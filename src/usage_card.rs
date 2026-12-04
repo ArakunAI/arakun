@@ -1,6 +1,7 @@
 //! The usage card at the bottom of the rail, and the bars it shares with the
 //! Usage tab.
 
+use crate::ui::{Type, Typography as _};
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use gpui::prelude::FluentBuilder as _;
@@ -216,7 +217,7 @@ pub fn rail_line(
             .px(crate::ui::sp(8.))
             .rounded(crate::ui::rad(8.))
             .w_full()
-            .text_size(px(ui::TEXT_XS))
+            .ty(Type::Caption)
             .text_color(theme::text_subtle())
             .cursor_pointer()
             .hover(|s| s.bg(theme::fill_selected()))
@@ -352,7 +353,7 @@ pub fn rail_card(
         .items_center()
         .gap(crate::ui::sp(8.))
         .h(px(22.))
-        .text_size(px(ui::TEXT_SM))
+        .ty(Type::Label)
         .font_weight(FontWeight::MEDIUM)
         .text_color(theme::text_subtle())
         .child(icon("gauge", 14.).text_color(theme::text_faint()))
@@ -384,7 +385,7 @@ pub fn rail_card(
                 .items_center()
                 .gap(crate::ui::sp(6.))
                 .h(px(14.))
-                .text_size(px(ui::TEXT_XS))
+                .ty(Type::Caption)
                 .text_color(if dim {
                     theme::text_faint()
                 } else {
@@ -435,7 +436,7 @@ pub fn rail_card(
             .gap(crate::ui::sp(5.))
             .h(px(16.))
             .mt(px(3.))
-            .text_size(px(ui::TEXT_XS))
+            .ty(Type::Caption)
             .font_weight(FontWeight::MEDIUM)
             .text_color(theme::text_muted())
             .child(agent.icon(10.))
@@ -447,7 +448,7 @@ pub fn rail_card(
             .gap(crate::ui::sp(4.))
             .when(compact, |d| d.mt(px(3.)))
             .children(lead(agent, true).map(|d| d.h(px(14.))))
-            .text_size(px(ui::TEXT_XS))
+            .ty(Type::Caption)
             .line_height(px(14.))
             .text_color(theme::text_faint())
             .child(div().flex_1().min_w_0().child(text))
@@ -580,7 +581,7 @@ pub fn rail_card(
     if !show_claude && !show_droid && !show_go && !show_devin {
         card = card.child(
             div()
-                .text_size(px(ui::TEXT_XS))
+                .ty(Type::Caption)
                 .line_height(px(14.))
                 .text_color(theme::text_faint())
                 .child(t!("usage-rail-all-hidden")),

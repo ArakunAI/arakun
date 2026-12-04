@@ -4,6 +4,7 @@
 //! it is the one measure both agents share. Next to it, the plans' limits
 //! (OpenCode's too, for its Go plan).
 
+use crate::ui::Type;
 use crate::ui::Typography as _;
 use std::collections::HashMap;
 use std::convert::Infallible;
@@ -1226,7 +1227,7 @@ impl UsageView {
                         .child(kind.icon(12.))
                         .child(
                             div()
-                                .text_size(px(ui::TEXT_SM))
+                                .ty(Type::Label)
                                 .font_weight(FontWeight::MEDIUM)
                                 .text_color(theme::content())
                                 .child(provider.name()),
@@ -1364,7 +1365,7 @@ impl UsageView {
                 d.child(
                     div()
                         .mr(crate::ui::sp(4.))
-                        .text_size(px(ui::TEXT_XS))
+                        .ty(Type::Caption)
                         .text_color(theme::text_faint())
                         .child(match self.proxy_busy {
                             Some("Reading…") => "Reading…".to_string(),
@@ -1489,7 +1490,7 @@ impl UsageView {
         if let Some(blocked) = &info.blocked {
             rows = rows.child(
                 div()
-                    .text_size(px(ui::TEXT_SM))
+                    .ty(Type::Label)
                     .line_height(px(17.))
                     .text_color(theme::warn())
                     .child(blocked.notice()),
@@ -1526,7 +1527,7 @@ impl UsageView {
                                 .flex_1()
                                 .min_w_0()
                                 .truncate()
-                                .text_size(px(ui::TEXT_SM))
+                                .ty(Type::Label)
                                 .font_weight(FontWeight::MEDIUM)
                                 .text_color(theme::text_muted())
                                 .child(name),
@@ -1534,7 +1535,7 @@ impl UsageView {
                         .child(
                             div()
                                 .flex_none()
-                                .text_size(px(ui::TEXT_XS))
+                                .ty(Type::Caption)
                                 .text_color(if live > 0 {
                                     theme::text_muted()
                                 } else {
@@ -1576,12 +1577,7 @@ impl UsageView {
                 (false, None) => None,
             };
             if let Some((text, color)) = quiet {
-                seat = seat.child(
-                    div()
-                        .text_size(px(ui::TEXT_SM))
-                        .text_color(color)
-                        .child(text),
-                );
+                seat = seat.child(div().ty(Type::Label).text_color(color).child(text));
             }
             rows = rows.child(seat);
         }
@@ -1617,7 +1613,7 @@ impl UsageView {
         if go.windows.is_empty() {
             rows = rows.child(
                 div()
-                    .text_size(px(ui::TEXT_SM))
+                    .ty(Type::Caption)
                     .text_color(theme::text_subtle())
                     .child(t!("usage-go-no-windows")),
             );
@@ -1707,7 +1703,7 @@ impl UsageView {
                     col = col.child(
                         div()
                             .flex()
-                            .text_size(px(ui::TEXT_SM))
+                            .ty(Type::Label)
                             .child(
                                 div()
                                     .flex_1()
@@ -1719,7 +1715,7 @@ impl UsageView {
                 }
                 col.children(idle_line(&idle)).child(
                     div()
-                        .text_size(px(ui::TEXT_XS))
+                        .ty(Type::Caption)
                         .line_height(px(16.))
                         .text_color(match mode {
                             UsageMode::Blocked => theme::danger().into(),
@@ -1730,7 +1726,7 @@ impl UsageView {
                 )
             }
             None => div()
-                .text_size(px(ui::TEXT_SM))
+                .ty(Type::Caption)
                 .text_color(theme::text_subtle())
                 .child(match account.error() {
                     Some(e) => e.to_string(),
@@ -1753,7 +1749,7 @@ impl UsageView {
         let error = account.and_then(|a| a.error().cloned());
         let hint = |text: SharedString| {
             div()
-                .text_size(px(ui::TEXT_SM))
+                .ty(Type::Caption)
                 .line_height(px(17.))
                 .text_color(theme::text_subtle())
                 .child(text)
@@ -1821,7 +1817,7 @@ impl UsageView {
             .children(read.map(|r| {
                 div()
                     .mr(crate::ui::sp(4.))
-                    .text_size(px(ui::TEXT_XS))
+                    .ty(Type::Caption)
                     .text_color(theme::text_faint())
                     .child(r)
             }))
@@ -2187,7 +2183,7 @@ fn agent_share(agent: AgentKind, t: &Tally, total: &Tally) -> AnyElement {
                 .flex()
                 .items_center()
                 .gap(crate::ui::sp(8.))
-                .text_size(px(ui::TEXT_LG))
+                .ty(Type::Body)
                 .child(agent.icon(15.))
                 .child(
                     div()
@@ -2217,7 +2213,7 @@ fn agent_share(agent: AgentKind, t: &Tally, total: &Tally) -> AnyElement {
         )
         .child(
             div()
-                .text_size(px(ui::TEXT_SM))
+                .ty(Type::Caption)
                 .text_color(theme::text_subtle())
                 .child(detail.join(" · ")),
         )
@@ -2270,14 +2266,14 @@ fn limits_block(
                 .child(
                     div()
                         .flex_1()
-                        .text_size(px(ui::TEXT_MD))
+                        .ty(Type::Body)
                         .font_weight(FontWeight::MEDIUM)
                         .text_color(theme::content())
                         .child(title.to_string()),
                 )
                 .children(right.map(|r| {
                     div()
-                        .text_size(px(ui::TEXT_SM))
+                        .ty(Type::Caption)
                         .text_color(theme::text_subtle())
                         .child(r)
                 })),
@@ -2301,7 +2297,7 @@ fn connect_hint(
         .gap(crate::ui::sp(10.))
         .child(
             div()
-                .text_size(px(ui::TEXT_SM))
+                .ty(Type::Caption)
                 .line_height(px(17.))
                 .text_color(theme::text_subtle())
                 .child(hint.to_string()),
@@ -2338,7 +2334,7 @@ pub(crate) fn window_label(label: &str) -> SharedString {
 fn idle_line(labels: &[String]) -> Option<AnyElement> {
     (!labels.is_empty()).then(|| {
         div()
-            .text_size(px(ui::TEXT_XS))
+            .ty(Type::Caption)
             .text_color(theme::text_faint())
             .child(t!("usage-not-active", windows = labels.join(", ")))
             .into_any_element()
@@ -2348,7 +2344,7 @@ fn idle_line(labels: &[String]) -> Option<AnyElement> {
 /// A line of small text in the proxy's block.
 fn proxy_note(text: String, color: Hsla) -> gpui::Div {
     div()
-        .text_size(px(ui::TEXT_SM))
+        .ty(Type::Label)
         .line_height(px(17.))
         .text_color(color)
         .child(text)
@@ -2372,7 +2368,7 @@ fn proxy_account(a: &cliproxy::Account, at: u64) -> AnyElement {
                         .flex_1()
                         .min_w_0()
                         .truncate()
-                        .text_size(px(ui::TEXT_SM))
+                        .ty(Type::Label)
                         .font_weight(FontWeight::MEDIUM)
                         .text_color(theme::text_muted())
                         .child(crate::redact::value(&a.name).to_string()),
@@ -2381,7 +2377,7 @@ fn proxy_account(a: &cliproxy::Account, at: u64) -> AnyElement {
                     d.child(
                         div()
                             .flex_none()
-                            .text_size(px(ui::TEXT_XS))
+                            .ty(Type::Caption)
                             .text_color(theme::text_faint())
                             .child(cliproxy::plan_name(&a.plan)),
                     )
@@ -2457,7 +2453,7 @@ fn breakdown_table(
             .h(px(32.))
             .border_b_1()
             .border_color(theme::border())
-            .text_size(px(ui::TEXT_SM))
+            .ty(Type::Caption)
             .text_color(theme::text_subtle())
             .child(div().flex_1().child(header.to_string()))
             .child(cell(96.).child("Cost"))
@@ -2478,7 +2474,7 @@ fn breakdown_table(
                 .border_b_1()
                 .border_color(theme::border_subtle())
                 .hover(|d| d.bg(theme::fill_raised()))
-                .text_size(px(ui::TEXT_MD))
+                .ty(Type::Body)
                 .children(agent.map(|a| a.icon(13.)))
                 .child(
                     div()
@@ -2620,7 +2616,7 @@ impl UsageView {
             .flex()
             .items_center()
             .gap(crate::ui::sp(8.))
-            .text_size(px(ui::TEXT_SM));
+            .ty(Type::Label);
         if let Some(d) = delta {
             let up = d >= 0.;
             trend = trend.child(
@@ -2677,7 +2673,7 @@ impl UsageView {
                     .child(trend)
                     .child(
                         div()
-                            .text_size(px(ui::TEXT_XS))
+                            .ty(Type::Caption)
                             .text_color(theme::text_faint())
                             .child(if self.access.is_some() {
                                 // A key, a gateway or a cloud provider may bill these tokens.
@@ -2693,7 +2689,7 @@ impl UsageView {
         if s.agents.is_empty() {
             hero = hero.child(
                 div()
-                    .text_size(px(ui::TEXT_MD))
+                    .ty(Type::Body)
                     .text_color(theme::text_subtle())
                     .child(t!("usage-empty-range")),
             );
@@ -2723,7 +2719,7 @@ impl UsageView {
                     .when(self.agent_filter == Some(agent), |d| {
                         d.bg(theme::fill_hover())
                     })
-                    .text_size(px(ui::TEXT_SM))
+                    .ty(Type::Label)
                     .text_color(if on {
                         theme::text_muted()
                     } else {
@@ -2902,7 +2898,7 @@ impl UsageView {
                 d.child(
                     div()
                         .id("usage-show-all")
-                        .text_size(px(ui::TEXT_SM))
+                        .ty(Type::Label)
                         .text_color(theme::text_subtle())
                         .cursor_pointer()
                         .hover(|s| s.text_color(theme::content()))
@@ -2956,7 +2952,7 @@ impl UsageView {
                     // alarming; say where they come from.
                     .child(
                         div()
-                            .text_size(px(ui::TEXT_XS))
+                            .ty(Type::Caption)
                             .line_height(px(15.))
                             .text_color(theme::text_subtle())
                             .child(crate::agent::cli_login::usage_note()),
@@ -3034,7 +3030,7 @@ impl UsageView {
             .child(ui::heading(t!("usage-where-title")))
             .child(
                 div()
-                    .text_size(px(ui::TEXT_XS))
+                    .ty(Type::Caption)
                     .text_color(theme::text_faint())
                     .child(t!("usage-where-subtitle")),
             );
@@ -3050,7 +3046,7 @@ impl UsageView {
     fn where_findings(&self, mut out: gpui::Div, cx: &mut Context<Self>) -> gpui::Div {
         let note = |text: String| {
             div()
-                .text_size(px(ui::TEXT_SM))
+                .ty(Type::Caption)
                 .text_color(theme::text_subtle())
                 .child(text)
         };
@@ -3123,7 +3119,7 @@ impl UsageView {
             d.child(
                 div()
                     .id("usage-where-all")
-                    .text_size(px(ui::TEXT_SM))
+                    .ty(Type::Label)
                     .text_color(theme::text_subtle())
                     .cursor_pointer()
                     .hover(|s| s.text_color(theme::content()))
@@ -3189,7 +3185,7 @@ impl UsageView {
                 .flex()
                 .items_center()
                 .gap(crate::ui::sp(6.))
-                .text_size(px(ui::TEXT_SM))
+                .ty(Type::Caption)
                 .text_color(theme::text_subtle())
                 .child(ui::spinner(12., theme::text_subtle()))
                 .child(if applied.is_some() {
@@ -3206,13 +3202,13 @@ impl UsageView {
                 .gap(crate::ui::sp(8.))
                 .child(
                     div()
-                        .text_size(px(ui::TEXT_SM))
+                        .ty(Type::Label)
                         .text_color(theme::success())
                         .child(t!("usage-fix-turned-off")),
                 )
                 .child(
                     div()
-                        .text_size(px(ui::TEXT_SM))
+                        .ty(Type::Caption)
                         .text_color(theme::text_faint())
                         .child("·"),
                 )
@@ -3282,13 +3278,13 @@ impl UsageView {
                     .gap(crate::ui::sp(2.))
                     .child(
                         div()
-                            .text_size(px(ui::TEXT_SM))
+                            .ty(Type::Label)
                             .text_color(theme::text())
                             .child(f.title.clone()),
                     )
                     .child(
                         div()
-                            .text_size(px(ui::TEXT_XS))
+                            .ty(Type::Caption)
                             .text_color(theme::text_subtle())
                             .child(subtitle),
                     ),
@@ -3296,7 +3292,7 @@ impl UsageView {
             .child(
                 div()
                     .flex_none()
-                    .text_size(px(ui::TEXT_SM))
+                    .ty(Type::Caption)
                     .text_color(theme::text_muted())
                     .child(format!("~{} tokens", usage_where::count(f.tokens))),
             )
@@ -3321,12 +3317,7 @@ impl UsageView {
                 d.child(self.fix_confirm(i, ask, &projects, cx))
             })
             .when_some(error, |d, e| {
-                d.child(
-                    div()
-                        .text_size(px(ui::TEXT_XS))
-                        .text_color(theme::error())
-                        .child(e),
-                )
+                d.child(div().ty(Type::Caption).text_color(theme::error()).child(e))
             })
             .into_any_element()
     }
@@ -3407,7 +3398,7 @@ impl UsageView {
             })
             .child(
                 div()
-                    .text_size(px(ui::TEXT_SM))
+                    .ty(Type::Label)
                     .text_color(theme::text())
                     .child(confirm_text(
                         &ask.fix,
@@ -3419,7 +3410,7 @@ impl UsageView {
             .when(!ready, |d| {
                 d.child(
                     div()
-                        .text_size(px(ui::TEXT_SM))
+                        .ty(Type::Caption)
                         .text_color(theme::text_subtle())
                         .child(t!("usage-fix-checking-skills")),
                 )
@@ -3487,7 +3478,7 @@ impl UsageView {
                     .flex()
                     .items_center()
                     .gap(crate::ui::sp(6.))
-                    .text_size(px(ui::TEXT_SM))
+                    .ty(Type::Caption)
                     .text_color(theme::text_subtle())
                     .child(ui::spinner(12., theme::text_subtle()))
                     .child(t!("usage-fix-turning-on"))
@@ -3524,13 +3515,13 @@ impl UsageView {
                                     .gap(crate::ui::sp(2.))
                                     .child(
                                         div()
-                                            .text_size(px(ui::TEXT_SM))
+                                            .ty(Type::Label)
                                             .text_color(theme::text())
                                             .child(self.record_text(r)),
                                     )
                                     .child(
                                         div()
-                                            .text_size(px(ui::TEXT_XS))
+                                            .ty(Type::Caption)
                                             .text_color(theme::text_subtle())
                                             .child(detail),
                                     ),
@@ -3545,12 +3536,7 @@ impl UsageView {
                             ),
                     )
                     .when_some(error, |d, e| {
-                        d.child(
-                            div()
-                                .text_size(px(ui::TEXT_XS))
-                                .text_color(theme::error())
-                                .child(e),
-                        )
+                        d.child(div().ty(Type::Caption).text_color(theme::error()).child(e))
                     }),
             );
         }
@@ -3567,14 +3553,14 @@ impl UsageView {
                         .gap(crate::ui::sp(10.))
                         .child(
                             div()
-                                .text_size(px(ui::TEXT_SM))
+                                .ty(Type::Label)
                                 .font_weight(FontWeight::MEDIUM)
                                 .text_color(theme::text())
                                 .child(t!("usage-fixes-applied")),
                         )
                         .child(
                             div()
-                                .text_size(px(ui::TEXT_XS))
+                                .ty(Type::Caption)
                                 .text_color(theme::text_faint())
                                 .child(t!("usage-fix-after")),
                         ),
