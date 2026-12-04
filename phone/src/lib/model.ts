@@ -32,6 +32,9 @@ export interface Place {
   env?: string;
   branch?: string;
   agent?: string;
+  /** Whether its agents run sandboxed (`place_sandbox` changes it). The page
+   * shows no switch for it: Settings in the app does. */
+  sandbox?: boolean;
   [k: string]: unknown;
 }
 

@@ -1789,6 +1789,7 @@ impl Shell {
             }
             // The desktop's projects are added in its own window, not from a device.
             ClientMsg::AddPlace { .. }
+            | ClientMsg::PlaceSandbox { .. }
             | ClientMsg::Clone { .. }
             | ClientMsg::NewEnv { .. }
             | ClientMsg::RenameBranch { .. } => self.phone_send(
@@ -2126,6 +2127,8 @@ impl Shell {
                     repo: Some(&p.path),
                     // The page a phone opens has no use for it.
                     origin: None,
+                    // Set in this app's own window, not from a device.
+                    sandbox: None,
                 });
                 for s in &e.sessions {
                     let id = match &e.remote {

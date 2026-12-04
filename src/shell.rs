@@ -3258,6 +3258,7 @@ impl Shell {
                 secrets: p.secrets.clone(),
                 remote: p.is_remote(),
                 space: p.is_space(),
+                servers: self.server_sandboxes(p),
             }
         });
         let look = crate::customize_view::Summary::of(
@@ -3345,6 +3346,9 @@ impl Shell {
                         p.sandbox = *on;
                         this.save(cx);
                     }
+                }
+                SettingsEvent::ServerSandbox { server, places, on } => {
+                    this.servers_set_sandbox(server, places, *on, cx)
                 }
                 SettingsEvent::ProjectPassEnv { project, names } => {
                     if let Some(p) = this.projects.iter_mut().find(|p| p.path == *project) {

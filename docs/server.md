@@ -253,7 +253,10 @@ arakun server service install   # keep it running; see Keep it running
   for each folder is kept in the server's `state.json` (`"sandbox": true` or `false`);
   a folder without one follows the other folders of its repository, so a new
   environment follows its project, and then the variable. Uploaded files and a
-  continued session's conversation stay readable. A cloud environment sets it.
+  continued session's conversation stay readable. A cloud environment sets it. In the app,
+  Settings › Project shows **Sandbox agents on** the server for a project with folders
+  there, and changes it for all of them. It shows on only when it is on for all of
+  them, and can be changed only while the server is connected.
 - **How devices reach it.** `serve --reach relay` (the default) dials out to the relay,
   so it works behind a firewall, and everything between the device and the server is
   end to end encrypted; `--relay <url>` names a relay of your own. It needs `login`

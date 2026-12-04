@@ -2867,6 +2867,9 @@ impl Daemon {
 
     /// Every session, newest first, with what a waiting one asks, and the places.
     fn inbox(&self, cx: &App) -> String {
+        let repo_of = |p: &Path| self.meta_of(p).repo.map(|(root, _)| root);
+        // As the sandbox was told: an environment may follow its project.
+        let sandboxed = store::sandbox_folders(&self.store, repo_of, store::sandbox_by_default());
         let places = self
             .store
             .places
@@ -2891,6 +2894,9 @@ impl Daemon {
                         .and_then(|(_, o)| o.as_deref())
                         .map(without_login)
                         .as_deref(),
+                    // Windows has no sandbox: no switch is offered for one.
+                    sandbox: (!cfg!(windows))
+                        .then(|| sandboxed.iter().any(|(f, on)| *on && *f == p.path)),
                 })
             })
             .collect();
@@ -3456,6 +3462,12 @@ impl Daemon {
             // Only the desktop app says this; phones have no idle time to tell.
             ClientMsg::Idle { secs } => self.heard_idle.heard(client, secs, Instant::now()),
             ClientMsg::AddPlace { path } => self.add_device_place(client, path, cx),
+            ClientMsg::PlaceSandbox { place, on } => {
+                let place = PathBuf::from(place);
+                if self.own_place(client, &place) {
+                    self.set_place_sandbox(client, &place, on, cx);
+                }
+            }
             ClientMsg::Clone { url } => self.clone_place(client, &url, cx),
             ClientMsg::LinearSettings(settings) => self.linear_settings(client, settings, cx),
             ClientMsg::NewEnv { from, branch } => self.new_env(client, from.into(), branch, cx),
@@ -4059,6 +4071,49 @@ impl Daemon {
     }
 
     /// Whether `place` is one of this server's folders; tells the device when not.
+    /// Whether the agents of `place` run sandboxed, for sessions started
+    /// from now on. A choice that can't be saved is undone, and `client` told.
+    fn set_place_sandbox(
+        &mut self,
+        client: ClientId,
+        place: &Path,
+        on: bool,
+        cx: &mut Context<Self>,
+    ) {
+        // Every agent there would then fail to start: Windows has no sandbox.
+        if on && cfg!(windows) {
+            self.transport.send(
+                client,
+                // l10n: to the device, which shows it as is
+                wire::error("Windows has no agent sandbox, so it can't be turned on here"),
+            );
+            return;
+        }
+        let Some(p) = self.store.place_mut(place) else {
+            return;
+        };
+        let before = p.sandbox.replace(on);
+        let saved = self.store.save();
+        if saved.is_err()
+            && let Some(p) = self.store.place_mut(place)
+        {
+            p.sandbox = before;
+        }
+        self.sandbox_places();
+        self.inbox_dirty = true;
+        self.sync_inbox(cx);
+        if let Err(e) = saved {
+            // It showed the change at once; an inbox like the last one would
+            // not be sent, so it gets its own to take it back.
+            self.transport.send(client, self.inbox(cx));
+            self.transport.send(
+                client,
+                // l10n: to the device, which shows it as is
+                wire::error(&format!("could not save the sandbox choice: {e}")),
+            );
+        }
+    }
+
     fn own_place(&self, client: ClientId, place: &Path) -> bool {
         let own = self.store.place(place).is_some();
         if !own {

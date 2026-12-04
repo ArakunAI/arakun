@@ -64,6 +64,12 @@ describe("reduce", () => {
     expect(s.places).toEqual([place]);
   });
 
+  it("a place's sandbox choice comes through as the server sent it", () => {
+    const sandboxed = { ...place, sandbox: true };
+    const s = run(emptyLink(), { type: "inbox", host: "mbp", sessions: [], places: [sandboxed] });
+    expect(s.places).toEqual([sandboxed]);
+  });
+
   it("inbox without places leaves none", () => {
     const s = run({ ...emptyLink(), places: [place] }, { type: "inbox", host: "mbp", sessions: [] });
     expect(s.places).toEqual([]);
