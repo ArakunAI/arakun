@@ -315,9 +315,9 @@ impl ThreadView {
                     summary
                 };
                 let color = if thought {
-                    theme::mix(0.5)
+                    theme::text_subtle()
                 } else {
-                    theme::mix(0.7)
+                    theme::text_muted()
                 };
                 let streaming = thought && live && ix + 1 == self.thread.read(cx).entries().len();
                 let group: SharedString = format!("row-{ix}").into();
@@ -327,7 +327,7 @@ impl ThreadView {
                     .truncate()
                     .ty(Type::Body)
                     .text_color(color)
-                    .group_hover(group.clone(), |s| s.text_color(theme::text_muted()))
+                    .group_hover(group.clone(), |s| s.text_color(theme::text()))
                     .child(if open && thought || streaming && summary == "Thinking" {
                         "Thinking…".to_string()
                     } else {

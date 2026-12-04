@@ -248,6 +248,7 @@ impl GitHubView {
                         q.trim(),
                         crate::agent::markdown::MdStyle {
                             color: theme::text(),
+                            quiet: theme::text_muted(),
                             ..super::body_style()
                         },
                     );
