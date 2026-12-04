@@ -1846,6 +1846,7 @@ mod tests {
         ];
         for (group, list) in [
             ("radius", &radii[..]),
+            ("space", &ui::space::STEPS[..]),
             ("text", &text[..]),
             ("size", &sizes[..]),
         ] {
@@ -1857,6 +1858,13 @@ mod tests {
                 );
             }
         }
+        // A step added to the file and not to `ui::space` would pass the
+        // loop above, and design_lint would still fail views that use it.
+        assert_eq!(
+            tokens["space"].as_object().map(|o| o.len()),
+            Some(ui::space::STEPS.len()),
+            "design/tokens.json and ui::space list different spacing steps"
+        );
         for t in Type::ALL {
             let (size, line, weight) = t.metrics_at(false);
             let at = format!("/type/{}", t.name().to_lowercase());

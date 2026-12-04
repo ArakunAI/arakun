@@ -1515,7 +1515,7 @@ impl Ctx<'_> {
                     .flex()
                     .flex_col()
                     .gap(crate::ui::sp(8.))
-                    .pl(crate::ui::sp(14.))
+                    .pl(crate::ui::sp(12.))
                     .border_l_2()
                     .border_color(theme::border_strong())
                     .children(self.blocks(blocks, inner))
@@ -1719,7 +1719,7 @@ impl Ctx<'_> {
         // follows the Spacing setting: a fixed width would squeeze the
         // numbers at a roomier spacing.
         let gutter =
-            (px(count.to_string().len() as f32 * 6.5 + 4.) + crate::ui::sp(10.)).max(px(24.));
+            (px(count.to_string().len() as f32 * 6.5 + 4.) + crate::ui::sp(8.)).max(px(24.));
         let base = theme::mix(0.85);
         let runs = code_runs(shown, spans, base);
         div()
@@ -1767,7 +1767,7 @@ impl Ctx<'_> {
                 div()
                     .flex()
                     .min_w_0()
-                    .py(crate::ui::sp(10.))
+                    .py(crate::ui::sp(8.))
                     .font_family(theme::FONT_MONO)
                     .line_height(px(20.))
                     .when(count > 1, |d| {
@@ -1775,7 +1775,7 @@ impl Ctx<'_> {
                             div()
                                 .flex_none()
                                 .w(gutter)
-                                .pr(crate::ui::sp(10.))
+                                .pr(crate::ui::sp(8.))
                                 .text_right()
                                 .text_size(px(crate::ui::TEXT_XS))
                                 .text_color(theme::text_faint())
@@ -2129,7 +2129,7 @@ pub fn render_preview(image: ImageRef, window: &mut Window, cx: &mut App) -> Any
         .flex_col()
         .items_center()
         .justify_center()
-        .gap(crate::ui::sp(10.))
+        .gap(crate::ui::sp(8.))
         .p(crate::ui::sp(32.))
         .bg(gpui::black().opacity(0.82))
         .occlude()

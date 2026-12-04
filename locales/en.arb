@@ -13336,7 +13336,7 @@
   "@gallery-section-space": {
     "description": "Design system tab: a section title."
   },
-  "gallery-section-space-about": "Spacing in steps of 4 (2 for hairlines). Radii follow the rule of 4. Controls of a kind share a height.",
+  "gallery-section-space-about": "Spacing on one scale, from 2 to 32. Radii follow the rule of 4. Controls of a kind share a height.",
   "@gallery-section-space-about": {
     "description": "Design system tab › Space and shape: the line under the section title. The numbers are pixels."
   },

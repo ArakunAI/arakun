@@ -442,7 +442,7 @@ impl PeopleTab {
         div()
             .flex()
             .flex_col()
-            .gap(ui::sp(10.))
+            .gap(ui::sp(8.))
             .w(px(400.))
             .flex_none()
             .child(
@@ -656,7 +656,7 @@ impl PeopleTab {
         let mut left = div()
             .flex()
             .flex_col()
-            .gap(ui::sp(10.))
+            .gap(ui::sp(8.))
             .flex_1()
             .min_w(px(320.))
             .child(label(t!("posthog-people-identity")))
@@ -666,7 +666,7 @@ impl PeopleTab {
                     .flex()
                     .items_center()
                     .justify_between()
-                    .pt(ui::sp(14.))
+                    .pt(ui::sp(12.))
                     .child(label(t!("posthog-people-properties", count = n_props)))
                     .when(n_props > TOP_PROPS, |d| {
                         d.child(
@@ -695,7 +695,7 @@ impl PeopleTab {
             });
         if let Some(cohorts) = &p.cohorts {
             left = left
-                .child(label(t!("posthog-people-cohorts")).pt(ui::sp(14.)))
+                .child(label(t!("posthog-people-cohorts")).pt(ui::sp(12.)))
                 .child(if cohorts.is_empty() {
                     quiet(t!("posthog-people-no-cohorts")).into_any_element()
                 } else {
@@ -708,7 +708,7 @@ impl PeopleTab {
                 });
         }
         left = left
-            .child(label(t!("posthog-people-flags")).pt(ui::sp(14.)))
+            .child(label(t!("posthog-people-flags")).pt(ui::sp(12.)))
             .child(match &p.flags {
                 Ok(f) if !f.is_empty() => kv_card(f.clone()).into_any_element(),
                 Ok(_) => quiet(t!("posthog-people-no-flags")).into_any_element(),
@@ -758,7 +758,7 @@ impl PeopleTab {
                             .flex()
                             .items_center()
                             .gap(ui::sp(12.))
-                            .px(ui::sp(10.))
+                            .px(ui::sp(8.))
                             .py(ui::sp(8.))
                             .child(ui::icon_tile("video01", 14., theme::text_muted()))
                             .child(
@@ -860,7 +860,7 @@ impl PeopleTab {
         let right = div()
             .flex()
             .flex_col()
-            .gap(ui::sp(10.))
+            .gap(ui::sp(8.))
             .flex_1()
             .min_w(px(320.))
             .child(label(t!("posthog-people-events-days", count = pp::DAYS)))
@@ -868,14 +868,14 @@ impl PeopleTab {
                 Ok(daily) => bars::bars(daily, 56., peak_ticks),
                 Err(e) => div().pt(ui::sp(16.)).child(quiet(e.message())),
             }))
-            .child(label(t!("posthog-people-sessions")).pt(ui::sp(14.)))
+            .child(label(t!("posthog-people-sessions")).pt(ui::sp(12.)))
             .child(sessions)
             .child(
                 div()
                     .flex()
                     .items_center()
                     .justify_between()
-                    .pt(ui::sp(14.))
+                    .pt(ui::sp(12.))
                     .child(label(t!("posthog-people-timeline")))
                     .child(seg),
             )

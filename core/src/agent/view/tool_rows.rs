@@ -496,7 +496,7 @@ impl ThreadView {
                 .flex()
                 .flex_wrap()
                 .gap(crate::ui::sp(6.))
-                .pl(crate::ui::sp(20.))
+                .pl(crate::ui::sp(16.))
                 .pb(crate::ui::sp(6.))
                 .children(thumbs)
                 .into_any_element(),
@@ -534,7 +534,7 @@ impl ThreadView {
                     })
                     .flex_none()
                     .h(px(24.))
-                    .px(crate::ui::sp(10.))
+                    .px(crate::ui::sp(8.))
                     .flex()
                     .items_center()
                     .rounded(crate::ui::rad(8.))
@@ -941,7 +941,7 @@ pub(super) fn terminal_card(tool: &ToolCall, reveal: &Reveal) -> AnyElement {
                     .flex()
                     .items_start()
                     .gap(crate::ui::sp(8.))
-                    .px(crate::ui::sp(10.))
+                    .px(crate::ui::sp(8.))
                     .py(crate::ui::sp(6.))
                     .child(div().flex_none().text_color(theme::text_faint()).child("$"))
                     .child(
@@ -959,7 +959,7 @@ pub(super) fn terminal_card(tool: &ToolCall, reveal: &Reveal) -> AnyElement {
         .when(hidden > 0, |d| {
             d.child(
                 div()
-                    .px(crate::ui::sp(10.))
+                    .px(crate::ui::sp(8.))
                     .pt(crate::ui::sp(6.))
                     .text_color(theme::text_faint())
                     .child(t!("agent-view-tool-rows-earlier-lines", count = hidden)),
@@ -970,7 +970,7 @@ pub(super) fn terminal_card(tool: &ToolCall, reveal: &Reveal) -> AnyElement {
                 reveal.text(
                     div()
                         .id("terminal-output")
-                        .px(crate::ui::sp(10.))
+                        .px(crate::ui::sp(8.))
                         .py(crate::ui::sp(6.))
                         .text_color(theme::text_subtle()),
                     &shown,
@@ -980,7 +980,7 @@ pub(super) fn terminal_card(tool: &ToolCall, reveal: &Reveal) -> AnyElement {
         .when(failed, |d| {
             d.child(
                 div()
-                    .px(crate::ui::sp(10.))
+                    .px(crate::ui::sp(8.))
                     .py(crate::ui::sp(4.))
                     .text_color(red().opacity(0.85))
                     .child(match tool.exit_code {
@@ -1078,7 +1078,7 @@ pub(super) fn mono_block(ix: usize, text: &str, color: Hsla, reveal: &Reveal) ->
             div()
                 .id(("mono-block", ix))
                 .min_w_0()
-                .px(crate::ui::sp(10.))
+                .px(crate::ui::sp(8.))
                 .font_family(theme::FONT_MONO)
                 .text_size(px(crate::ui::TEXT_SM))
                 .line_height(px(20.))
