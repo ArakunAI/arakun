@@ -916,9 +916,16 @@ impl Shell {
         let mut projects = div().flex().flex_col().gap(crate::ui::sp(4.));
         // Listed in the Chats tab instead (`render_chats`).
         let chats = self.chats_apart();
+        // With Chats open, the first work project stands in for the open
+        // one, so its row still opens the project switcher.
+        let shown = if chats == Some(self.active_project) {
+            (0..self.projects.len()).find(|pi| Some(*pi) != chats)
+        } else {
+            Some(self.active_project)
+        };
         for (pi, project) in self.projects.iter().enumerate() {
             let selected = pi == self.active_project;
-            if (only_open && !selected) || chats == Some(pi) {
+            if (only_open && Some(pi) != shown) || chats == Some(pi) {
                 continue;
             }
             let (added, removed) = project

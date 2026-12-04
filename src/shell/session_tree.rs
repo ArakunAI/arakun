@@ -1131,10 +1131,14 @@ impl Shell {
             }
         }
         // Archived sessions are a click away, as in the projects list.
+        // Those of Chats count in the Chats tab, where they show.
+        let chats = self.chats_apart();
         let archived = self
             .projects
             .iter()
-            .flat_map(|p| &p.environments)
+            .enumerate()
+            .filter(|(pi, _)| chats != Some(*pi))
+            .flat_map(|(_, p)| &p.environments)
             .flat_map(|e| &e.sessions)
             .filter(|s| s.settled)
             .count();
@@ -1203,7 +1207,7 @@ impl Shell {
     /// The Chats space, while the Work and Chats tabs keep it out of the
     /// projects. Narrowed, the tabs hide and it stays a project tile.
     pub(super) fn chats_apart(&self) -> Option<usize> {
-        if self.rail_narrow() || !self.sidebar.has(&crate::sidebar::Piece::WorkChats) {
+        if !self.work_chats_tabs_drawn() {
             return None;
         }
         let root = crate::model::chats_root();
@@ -1213,9 +1217,20 @@ impl Shell {
     /// The projects piece lists the chats: the Chats tab is picked and the
     /// tabs are in the sidebar to switch back.
     pub(super) fn chats_tab_shown(&self) -> bool {
-        self.rail.chats_tab
-            && !self.rail_narrow()
-            && self.sidebar.has(&crate::sidebar::Piece::WorkChats)
+        self.rail.chats_tab && self.work_chats_tabs_drawn()
+    }
+
+    /// The tabs are on screen to switch with: not narrowed to icons, in the
+    /// strip, which draws a piece as its icon alone, or in a folded segment.
+    /// Otherwise Chats stays among the projects, so it can't be lost.
+    fn work_chats_tabs_drawn(&self) -> bool {
+        let Some((si, _)) = self.sidebar.find(&crate::sidebar::Piece::WorkChats) else {
+            return false;
+        };
+        let section = &self.sidebar.sections[si];
+        !self.rail_narrow()
+            && section.mode != crate::sidebar::Mode::Strip
+            && !(section.collapsible && section.collapsed)
     }
 
     /// Work and Chats, as two tabs the width of the sidebar.
@@ -1263,7 +1278,8 @@ impl Shell {
     pub(super) fn render_chats(&self, heading: bool, cx: &mut Context<Self>) -> AnyElement {
         let layout = crate::tab_layout::current();
         let open_id = self.active_session_id();
-        let rows = match self.chats_apart() {
+        let chats = self.chats_apart();
+        let rows = match chats {
             Some(pi) => {
                 let above: Vec<SharedString> =
                     self.needs_rows(cx).into_iter().map(|r| r.id).collect();
@@ -1328,6 +1344,25 @@ impl Shell {
         for row in rows {
             let selected = open_id.as_ref() == Some(&row.id);
             list = list.child(self.render_tree_row(row, selected, false, &layout, cx));
+        }
+        // Archived chats are a click away, as in the tree.
+        let archived = chats
+            .map(|pi| &self.projects[pi])
+            .into_iter()
+            .flat_map(|p| &p.environments)
+            .flat_map(|e| &e.sessions)
+            .filter(|s| s.settled)
+            .count();
+        if archived > 0 {
+            list = list.child(
+                super::panel::archived_toggle("chats-archived", archived, "", self.show_settled)
+                    // action: none, shows or hides rows in this list.
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.show_settled = !this.show_settled;
+                        this.drop_pick();
+                        cx.notify();
+                    })),
+            );
         }
         list.into_any_element()
     }
