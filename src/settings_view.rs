@@ -2,6 +2,7 @@
 //! Arakun's own and the agents', and the chosen section on the right as
 //! captioned cards of rows.
 
+use crate::ui::Type;
 use crate::ui::Typography as _;
 use std::sync::atomic::{AtomicU8, Ordering};
 
@@ -1098,7 +1099,7 @@ impl SettingsDialog {
             parts.push(
                 div()
                     .px(crate::ui::sp(4.))
-                    .text_size(px(ui::TEXT_SM))
+                    .ty(Type::Label)
                     .text_color(if *failed {
                         theme::danger().into()
                     } else {
@@ -1543,7 +1544,7 @@ impl SettingsDialog {
             .h(px(NAV_ROW_H))
             .px(crate::ui::sp(8.))
             .rounded(crate::ui::rad(ui::RADIUS))
-            .text_size(px(ui::TEXT_MD))
+            .ty(Type::Body)
             .cursor_pointer()
             .when(selected, |d| {
                 d.bg(theme::fill_selected()).text_color(theme::text())
@@ -1607,7 +1608,7 @@ impl SettingsDialog {
             .child(div().ty(ui::Type::Heading).child(s.title()))
             .child(
                 div()
-                    .text_size(px(ui::TEXT_SM))
+                    .ty(Type::Caption)
                     .line_height(px(16.))
                     .text_color(theme::text_subtle())
                     .child(s.description()),
@@ -2410,14 +2411,14 @@ impl SettingsDialog {
             .border_color(theme::warn())
             .child(
                 div()
-                    .text_size(px(ui::TEXT_SM))
+                    .ty(Type::Label)
                     .text_color(theme::warn())
                     .font_weight(FontWeight::MEDIUM)
                     .child(t!("settings-update-nightly-warning-title")),
             )
             .child(
                 div()
-                    .text_size(px(ui::TEXT_SM))
+                    .ty(Type::Caption)
                     .text_color(theme::text_muted())
                     .child(t!("settings-update-nightly-warning")),
             )
@@ -2611,7 +2612,7 @@ impl SettingsDialog {
                 .flex_none()
                 .max_w(px(360.))
                 .truncate()
-                .text_size(px(ui::TEXT_SM))
+                .ty(Type::Label)
                 .text_color(theme::text())
                 .child(text)
                 .into_any_element()
@@ -2632,7 +2633,7 @@ impl SettingsDialog {
             )
             .child(
                 div()
-                    .text_size(px(ui::TEXT_SM))
+                    .ty(Type::Caption)
                     .text_color(theme::text_subtle())
                     .child(t!("settings-appearance-customize-hint")),
             )
@@ -2667,7 +2668,7 @@ impl SettingsDialog {
                         div()
                             .w(px(44.))
                             .text_center()
-                            .text_size(px(ui::TEXT_SM))
+                            .ty(Type::Label)
                             .child(format!("{pct}%")),
                     )
                     .child(step(
@@ -2919,7 +2920,7 @@ impl SettingsDialog {
                 .child(
                     div()
                         .w(px(32.))
-                        .text_size(px(ui::TEXT_SM))
+                        .ty(Type::Label)
                         .text_color(theme::text())
                         .child(format!("{w:.0}")),
                 )
@@ -2979,7 +2980,7 @@ impl SettingsDialog {
                     d.child(
                         div()
                             .px(crate::ui::sp(4.))
-                            .text_size(px(ui::TEXT_SM))
+                            .ty(Type::Caption)
                             .text_color(theme::text_subtle())
                             .child(reg::entry(Id::TabsPreset).hint.get()),
                     )
@@ -2999,7 +3000,7 @@ impl SettingsDialog {
                             )
                             .child(
                                 div()
-                                    .text_size(px(ui::TEXT_XS))
+                                    .ty(Type::Caption)
                                     .text_color(theme::text_faint())
                                     .child(note),
                             ),
@@ -3196,7 +3197,7 @@ impl SettingsDialog {
             blocks.push(Some(
                 div()
                     .px(crate::ui::sp(4.))
-                    .text_size(px(ui::TEXT_SM))
+                    .ty(Type::Label)
                     .line_height(px(17.))
                     .text_color(if failed {
                         theme::danger().into()
@@ -3226,7 +3227,7 @@ impl SettingsDialog {
             return div()
                 .py(crate::ui::sp(24.))
                 .text_center()
-                .text_size(px(ui::TEXT_SM))
+                .ty(Type::Caption)
                 .text_color(theme::text_subtle())
                 .child(t!("settings-shortcuts-none"))
                 .into_any_element();
@@ -3251,7 +3252,7 @@ impl SettingsDialog {
                                         div()
                                             .flex_1()
                                             .min_w_0()
-                                            .text_size(px(ui::TEXT_MD))
+                                            .ty(Type::Body)
                                             .text_color(theme::text_muted())
                                             .child(line.label.get()),
                                     )
@@ -3285,7 +3286,7 @@ fn field(input: Entity<TextInput>, width: f32) -> gpui::Div {
         .border_1()
         .border_color(theme::border())
         .bg(theme::background())
-        .text_size(px(ui::TEXT_SM))
+        .ty(Type::Label)
         .overflow_hidden()
         .child(input)
 }
@@ -3296,7 +3297,7 @@ fn error_line(text: SharedString) -> AnyElement {
     div()
         .px(crate::ui::sp(14.))
         .pb(crate::ui::sp(10.))
-        .text_size(px(ui::TEXT_SM))
+        .ty(Type::Label)
         .text_color(theme::error())
         .child(text)
         .into_any_element()
@@ -3419,7 +3420,7 @@ fn preset_tile(
                 .child(
                     div()
                         .flex_1()
-                        .text_size(px(ui::TEXT_MD))
+                        .ty(Type::Body)
                         .font_weight(FontWeight::MEDIUM)
                         .text_color(theme::text())
                         .child(p.label()),
@@ -3430,7 +3431,7 @@ fn preset_tile(
         )
         .child(
             div()
-                .text_size(px(ui::TEXT_SM))
+                .ty(Type::Caption)
                 .text_color(theme::text_subtle())
                 .child(p.blurb()),
         )
@@ -3483,7 +3484,7 @@ fn label_block(title: impl Into<SharedString>, hint: impl Into<SharedString>) ->
         .gap(crate::ui::sp(2.))
         .child(
             div()
-                .text_size(px(ui::TEXT_MD))
+                .ty(Type::Body)
                 .line_height(px(18.))
                 .font_weight(FontWeight::MEDIUM)
                 .text_color(theme::text())
@@ -3492,7 +3493,7 @@ fn label_block(title: impl Into<SharedString>, hint: impl Into<SharedString>) ->
         .when(!hint.is_empty(), |d| {
             d.child(
                 div()
-                    .text_size(px(ui::TEXT_SM))
+                    .ty(Type::Caption)
                     .line_height(px(16.))
                     .text_color(theme::text_subtle())
                     .child(hint),
@@ -3582,14 +3583,14 @@ fn keycaps(keys: &str) -> AnyElement {
             .border_color(theme::border())
             .bg(theme::fill_hover())
             .font_family(theme::FONT_MONO)
-            .text_size(px(ui::TEXT_XS))
+            .ty(Type::Caption)
             .text_color(theme::text_muted())
             .child(k.to_string())
     };
     let sep = |s: &str| {
         div()
             .px(crate::ui::sp(2.))
-            .text_size(px(ui::TEXT_XS))
+            .ty(Type::Caption)
             .text_color(theme::text_faint())
             .child(s.to_string())
     };
@@ -3645,7 +3646,7 @@ impl Render for SettingsDialog {
             .px(crate::ui::sp(10.))
             .rounded(crate::ui::rad(ui::RADIUS))
             .bg(theme::fill_hover())
-            .text_size(px(ui::TEXT_MD))
+            .ty(Type::Body)
             .line_height(px(20.))
             .child(icon("search01", 14.).text_color(theme::text_subtle()))
             .child(self.input.clone());
@@ -3699,7 +3700,7 @@ impl Render for SettingsDialog {
                     .flex_none()
                     .px(crate::ui::sp(8.))
                     .pt(crate::ui::sp(8.))
-                    .text_size(px(ui::TEXT_XS))
+                    .ty(Type::Caption)
                     .text_color(theme::text_faint())
                     .child(foot),
             );
@@ -3714,7 +3715,7 @@ impl Render for SettingsDialog {
                 .gap(crate::ui::sp(10.))
                 .h_full()
                 .px(crate::ui::sp(24.))
-                .text_size(px(ui::TEXT_SM))
+                .ty(Type::Caption)
                 .text_color(theme::text_subtle())
                 .child(icon("search01", 20.).text_color(theme::text_faint()))
                 .child(crate::platform::shortcut_label(&t!(
