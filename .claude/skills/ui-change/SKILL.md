@@ -16,7 +16,7 @@ Colors, grays, text sizes, radii and fonts come from `core/src/theme.rs` and
 | Border | `theme::border_subtle()`, `border()`, `border_strong()` |
 | Background | `theme::fill_raised()`, `fill_hover()`, `fill_selected()`, `surface(..)` |
 | Status | `theme::success()`, `error()`, `attention()`, `link()`, `accent()`, `danger()` |
-| Text size | `ui::TEXT_XS` .. `TEXT_LG`, `TEXT_TITLE`, or `.ty(Type::…)` |
+| Text | `.ty(Type::…)` or `ui::text(Type::…, color, text)`: `Body`, `Label`, `Caption`, `Heading`, `Title`, `Mono` (the roles in `core/src/ui/kit.rs`) |
 | Radius, heights | `ui::RADIUS_*`, `BUTTON_H`, `INPUT_H`, `CONTROL_H`, `TOOLBAR_H`, `PAGE_PAD` |
 | Padding, gaps | `ui::sp(n)` with `n` a step of `ui::space`: 2, 4, 6, 8, 12, 16, 24, 32 |
 | Font | `theme::FONT_SANS`, `theme::FONT_MONO` |
@@ -47,9 +47,10 @@ backdrop that closes a dialog) says why in an `// a11y: …` comment instead.
 cargo test --locked --no-default-features --features extras --bin arakun a11y_lint
 ```
 
-`src/design_lint.rs` fails `cargo test` on hand-written text colors, faint
-borders and fills from `theme::mix(..)`, literal `.text_size(px(N))`, font
-names, animations with a literal duration and `.repeat()` loops, and on `ui::sp(n)` with `n` off the spacing scale. Files that
+`src/design_lint.rs` fails `cargo test` on hand-written text colors, a text
+color from `theme::mix(..)`, faint borders and fills from it, literal
+`.text_size(px(N))`, the retired `ui::TEXT_*` sizes and `theme::stroke()` /
+`hover()` / `selection()`, font names, animations with a literal duration and `.repeat()` loops, and on `ui::sp(n)` with `n` off the spacing scale. Files that
 had such values when that check came in are counted in `src/spacing_baseline.txt`,
 which may only go down. Run it alone while you work:
 

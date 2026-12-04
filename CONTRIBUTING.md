@@ -396,10 +396,13 @@ tools/bench/releases.sh v0.10.0 v0.11.1       # the same on your own Linux machi
 
 ### UI changes
 
-- **Use the design system.** Colors, grays, text sizes and fonts come from `theme` and
-  `ui` (`theme::text_muted()`, `theme::border()`, `ui::TEXT_SM`, `theme::FONT_MONO`...).
-  A test in `src/design_lint.rs` fails on hand-written values where the system has a
-  name for them. The **Design system** tab (Settings → Design system → Open) shows every
+- **Use the design system.** Colors, grays, text styles and fonts come from `theme` and
+  `ui` (`theme::text_muted()`, `theme::border()`, `.ty(Type::Body)`, `theme::FONT_MONO`...).
+  Text takes a `Type` role by what it is: `Body` for running text, `Label` for
+  controls, `Caption` for hints and meta, `Heading` and `Title` for headings, `Mono`
+  for code. A test in `src/design_lint.rs` fails on hand-written values where the
+  system has a name for them, on a text color made with `theme::mix(…)`, and on the
+  retired `ui::TEXT_*` sizes and `theme::stroke()`, `hover()` and `selection()`. The **Design system** tab (Settings → Design system → Open) shows every
   token and component live.
 - **Space on the scale.** Padding and gaps go through `ui::sp(n)` with `n` a step of
   `ui::space` (2, 4, 6, 8, 12, 16, 24, 32), so the Spacing setting reaches them and
