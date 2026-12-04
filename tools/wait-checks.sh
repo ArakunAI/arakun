@@ -46,6 +46,13 @@ required=$(gh api "repos/{owner}/{repo}/rules/branches/main" \
   die "could not read the required checks of main"
 required=$(grep -vxF "$SKIP_CHECK" <<< "$required" || true)
 
+# Older gh (2.45, which Ubuntu ships) has no `gh pr checks --json`. Its plain
+# output, when piped, is tab-separated with the same bucket second.
+json=""
+if gh pr checks --help 2>&1 | grep -q -- '--json'; then
+  json=1
+fi
+
 head_sha() {
   gh pr view "$pr" --json headRefOid --jq .headRefOid 2> /dev/null || true
 }
@@ -132,7 +139,11 @@ while :; do
   fi
   # gh exits 8 while checks are pending, so read the output, not the exit code.
   # One "name<TAB>bucket" line per check: gh's own --jq, so no jq to install.
-  checks=$(gh pr checks "$pr" --json name,bucket --jq '.[] | "\(.name)\t\(.bucket)"' 2> /dev/null || true)
+  if [ -n "$json" ]; then
+    checks=$(gh pr checks "$pr" --json name,bucket --jq '.[] | "\(.name)\t\(.bucket)"' 2> /dev/null || true)
+  else
+    checks=$(gh pr checks "$pr" 2> /dev/null | cut -f 1,2 || true)
+  fi
 
   pending=() failed=()
   while IFS= read -r name; do
