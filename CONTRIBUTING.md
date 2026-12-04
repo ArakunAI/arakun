@@ -579,9 +579,9 @@ the source. To add or change text:
    the `l10n` branch, and its next export overwrites a hand edit. Fix a translation in
    POEditor instead. Only `en.arb` changes in a pull request of your own.
 
-**Translating.** Translators work on POEditor, not in pull requests. To join, open a
-[GitHub issue](https://github.com/arakunhq/arakun/issues) that names the language, and
-a maintainer invites you to the POEditor project. You agree to [CLA.md](CLA.md) there,
+**Translating.** Translators work on POEditor, not in pull requests. To join, sign up
+for [the POEditor project](https://poeditor.com/join/project/8rgde3jrKS); a maintainer
+approves you. You agree to [CLA.md](CLA.md) there,
 as the project's description says. Only proofread text ships, and a language ships once
 90% of it is translated.
 
