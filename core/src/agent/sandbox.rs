@@ -582,10 +582,16 @@ pub struct Session {
     pub extra_ro: Vec<PathBuf>,
     /// Variables the project passes to its agents ([`passed`]).
     pub pass: Vec<String>,
+    /// The agent runs as another user ([`Session::new`]), who must empty its
+    /// `tmp` before arakun can remove the folder.
+    pub other_user: bool,
 }
 
 impl Drop for Session {
     fn drop(&mut self) {
+        if self.other_user {
+            let _ = super::agent_files::clear(&self.tmp);
+        }
         let _ = std::fs::remove_dir_all(&self.dir);
     }
 }
@@ -783,6 +789,7 @@ impl Session {
             socket,
             extra_ro,
             pass: passed(cwd),
+            other_user,
         })
     }
 
@@ -1129,7 +1136,12 @@ fn remove_leftovers_in(
     running: impl Fn(u32) -> bool,
 ) -> usize {
     crate::housekeep::remove_old_dirs(dir, age, |name| {
-        folder_pid(name).is_some_and(|pid| !running(pid))
+        let gone = folder_pid(name).is_some_and(|pid| !running(pid));
+        // An agent of another user may have left folders only it can enter.
+        if gone {
+            let _ = super::agent_files::clear(&dir.join(name).join("tmp"));
+        }
+        gone
     })
 }
 
@@ -1476,6 +1488,7 @@ mod tests {
             socket: Some("/run/user/1/arakun/sandbox/control.sock".into()),
             extra_ro: Vec::new(),
             pass: Vec::new(),
+            other_user: false,
         }
     }
 
