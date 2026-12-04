@@ -510,33 +510,35 @@ impl SurveyDialog {
                     .flex()
                     .flex_col()
                     .gap(ui::sp(6.))
-                    .child(ui::toggle_group(
-                        "survey-rating",
-                        &options,
-                        current,
-                        |seg, n| {
-                            // Equal steps across the dialog, under the scale's labels.
-                            let face = labelled.iter().find_map(|(v, l)| match l {
-                                Label::Face(name) if *v == n => Some(*name),
-                                _ => None,
-                            });
-                            let color = if n == current {
-                                theme::text()
-                            } else {
-                                theme::text_subtle()
-                            };
-                            seg.flex_1()
-                                .justify_center()
-                                .when_some(face, |s, name| {
-                                    s.h(gpui::px(28.))
-                                        .child(ui::icon(name, 18.).text_color(color))
-                                })
-                                .on_click(cx.listener(move |this, _, _, cx| {
-                                    this.flow.set(Answer::Rating(n));
-                                    cx.notify();
-                                }))
-                        },
-                    ))
+                    .child(
+                        ui::segmented()
+                            .w_full()
+                            // A face is taller than a number.
+                            .when(*emoji, |d| d.h_auto())
+                            .children(options.iter().enumerate().map(|(i, &(n, text))| {
+                                let face = labelled.iter().find_map(|(v, l)| match l {
+                                    Label::Face(name) if *v == n => Some(*name),
+                                    _ => None,
+                                });
+                                let color = if n == current {
+                                    theme::text()
+                                } else {
+                                    theme::text_subtle()
+                                };
+                                // Equal steps across the dialog, under the scale's labels.
+                                ui::segment(("survey-rating", i), None, text, n == current)
+                                    .flex_1()
+                                    .justify_center()
+                                    .when_some(face, |s, name| {
+                                        s.h(gpui::px(28.))
+                                            .child(ui::icon(name, 18.).text_color(color))
+                                    })
+                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                        this.flow.set(Answer::Rating(n));
+                                        cx.notify();
+                                    }))
+                            })),
+                    )
                     .when(!lower.is_empty() || !upper.is_empty(), |d| {
                         d.child(
                             div()

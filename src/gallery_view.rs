@@ -21,7 +21,7 @@ pub struct GalleryView {
     switches: [bool; 2],
     radio: usize,
     segment: usize,
-    toggle: usize,
+    tab: usize,
     focus: FocusHandle,
     scroll: ScrollHandle,
 }
@@ -104,7 +104,7 @@ impl GalleryView {
             switches: [true, false],
             radio: 1,
             segment: 0,
-            toggle: 0,
+            tab: 0,
             focus: cx.focus_handle(),
             scroll: ScrollHandle::new(),
         }
@@ -488,16 +488,34 @@ impl Render for GalleryView {
                 )),
             );
         }
-        let toggle = ui::toggle_group(
-            "ds-toggle",
-            &[(0usize, "Cost"), (1, "Tokens")],
-            self.toggle,
-            |seg, v| {
-                seg.on_click(cx.listener(move |this, _, _, cx| {
-                    this.toggle = v;
-                    cx.notify();
-                }))
-            },
+        let tabs = ui::tabs("ds-tabs", t!("gallery-specimen-tabs")).children(
+            [
+                ("Timeline", None, Some("message-multiple01")),
+                ("Files", Some(8), Some("file01")),
+                ("Checks", Some(5), None),
+            ]
+            .into_iter()
+            .enumerate()
+            .map(|(i, (label, count, lead))| {
+                let on = self.tab == i;
+                ui::tab(("ds-tab", i), label, on)
+                    .flex_none()
+                    .when_some(lead, |d, name| {
+                        d.child(ui::icon(name, 14.).text_color(if on {
+                            theme::content()
+                        } else {
+                            theme::text_subtle()
+                        }))
+                    })
+                    .child(label)
+                    .when_some(count, |d, n: usize| {
+                        d.child(ui::text(Type::Caption, theme::text_faint(), n.to_string()))
+                    })
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.tab = i;
+                        cx.notify();
+                    }))
+            }),
         );
         let chips = row().gap(crate::ui::sp(6.)).children(
             [
@@ -830,8 +848,6 @@ impl Render for GalleryView {
                 ui::PillKind::Primary,
                 true,
             ))
-            .child(ui::outline_tab("ds-ot-1", "Timeline", None, true))
-            .child(ui::outline_tab("ds-ot-2", "Files", Some("8".into()), false))
             .child(ui::key_hint("Next", "J"))
             .child(ui::icon_tile("git-pull-request", 26., green))
             .child(ui::avatar("rikvisser-dev", 24.))
@@ -891,9 +907,10 @@ impl Render for GalleryView {
                     .gap(crate::ui::sp(24.))
                     .child(specimen(&t!("gallery-specimen-buttons"), buttons))
                     .child(specimen(&t!("gallery-specimen-icon-buttons"), icon_buttons))
+                    .child(specimen(&t!("gallery-specimen-tabs"), tabs))
                     .child(specimen(
                         &t!("gallery-specimen-segmented"),
-                        row().gap(crate::ui::sp(16.)).child(seg).child(toggle),
+                        row().child(seg),
                     ))
                     .child(specimen(&t!("gallery-specimen-chips"), chips))
                     .child(specimen(&t!("gallery-specimen-switches"), switches))

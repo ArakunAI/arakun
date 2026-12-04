@@ -714,20 +714,22 @@ impl GitHubView {
 
     /// Oldest or newest first, for the conversation and its threads.
     fn order_toggle(&self, newest_first: bool, cx: &mut Context<Self>) -> gpui::Div {
-        ui::toggle_group(
-            "gh-order",
-            &[
+        ui::segmented().children(
+            [
                 (false, t!("github-timeline-oldest-first")),
                 (true, t!("github-timeline-newest-first")),
-            ],
-            newest_first,
-            |seg, on| {
-                seg.on_click(cx.listener(move |this, _, _, cx| {
-                    this.github.update(cx, |g, cx| g.set_newest_first(on, cx));
-                    this.timeline_list.scroll_to(gpui::ListOffset::default());
-                    cx.notify();
-                }))
-            },
+            ]
+            .into_iter()
+            .enumerate()
+            .map(|(i, (on, label))| {
+                ui::segment(("gh-order", i), None, label, on == newest_first).on_click(cx.listener(
+                    move |this, _, _, cx| {
+                        this.github.update(cx, |g, cx| g.set_newest_first(on, cx));
+                        this.timeline_list.scroll_to(gpui::ListOffset::default());
+                        cx.notify();
+                    },
+                ))
+            }),
         )
     }
 

@@ -573,18 +573,22 @@ fn choice(
                 .w(px(48.))
                 .flex_none(),
         )
-        .child(ui::toggle_group(key, options, current, |seg, v| {
-            seg.on_click(cx.listener(move |this, _, _, cx| {
-                this.element_edit(
-                    Cmd::Style {
-                        prop: key,
-                        value: v.to_string(),
+        .child(
+            ui::segmented().children(options.iter().cloned().enumerate().map(|(i, (v, label))| {
+                ui::segment((key, i), None, label, v == current).on_click(cx.listener(
+                    move |this, _, _, cx| {
+                        this.element_edit(
+                            Cmd::Style {
+                                prop: key,
+                                value: v.to_string(),
+                            },
+                            cx,
+                        );
+                        cx.notify();
                     },
-                    cx,
-                );
-                cx.notify();
-            }))
-        }))
+                ))
+            })),
+        )
 }
 
 #[cfg(test)]

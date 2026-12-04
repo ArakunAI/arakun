@@ -2763,17 +2763,27 @@ impl UsageView {
                         .flex_1(),
                     )
                     .child(legend)
-                    .child(ui::toggle_group(
-                        "usage-measure",
-                        &[(Measure::Cost, "Cost"), (Measure::Tokens, "Tokens")],
-                        self.measure,
-                        |seg, m| {
-                            seg.on_click(cx.listener(move |this, _, _, cx| {
-                                this.measure = m;
-                                cx.notify();
-                            }))
-                        },
-                    )),
+                    .child(
+                        ui::segmented().children(
+                            [(Measure::Cost, "Cost"), (Measure::Tokens, "Tokens")]
+                                .into_iter()
+                                .enumerate()
+                                .map(|(i, (m, label))| {
+                                    ui::segment(
+                                        ("usage-measure", i),
+                                        None,
+                                        label,
+                                        m == self.measure,
+                                    )
+                                    .on_click(cx.listener(
+                                        move |this, _, _, cx| {
+                                            this.measure = m;
+                                            cx.notify();
+                                        },
+                                    ))
+                                }),
+                        ),
+                    ),
             )
             .child(self.chart.clone());
 
@@ -2870,23 +2880,26 @@ impl UsageView {
                     .flex()
                     .items_center()
                     .child(ui::heading("Breakdown").flex_1())
-                    .child(ui::toggle_group(
-                        "usage-group",
-                        &[
-                            (Group::Model, "Model"),
-                            (Group::Project, "Project"),
-                            (Group::Session, "Session"),
-                            (Group::Day, "Day"),
-                        ],
-                        self.group,
-                        |seg, g| {
-                            seg.on_click(cx.listener(move |this, _, _, cx| {
-                                this.group = g;
-                                this.show_all = false;
-                                cx.notify();
-                            }))
-                        },
-                    )),
+                    .child(
+                        ui::segmented().children(
+                            [
+                                (Group::Model, "Model"),
+                                (Group::Project, "Project"),
+                                (Group::Session, "Session"),
+                                (Group::Day, "Day"),
+                            ]
+                            .into_iter()
+                            .enumerate()
+                            .map(|(i, (g, label))| {
+                                ui::segment(("usage-group", i), None, label, g == self.group)
+                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                        this.group = g;
+                                        this.show_all = false;
+                                        cx.notify();
+                                    }))
+                            }),
+                        ),
+                    ),
             )
             .child(breakdown_table(&shown_rows, total, header))
             .when(hidden > 0, |d| {
