@@ -425,6 +425,44 @@ fn retired(line: &str) -> Vec<String> {
 /// can put its `Type::…` on the next line.
 const TEXT_COLOR_CALLS: &[&str] = &[".text_color(", "ui::text(", "kit::text(", "text(Type::"];
 
+/// Structs whose colors are all text colors, so a `theme::mix(…)` anywhere in
+/// a literal of one is a text gray off the roles. `MdStyle` carries the colors
+/// of a reply or a thought into the markdown renderer, out of sight of
+/// `TEXT_COLOR_CALLS`.
+const TEXT_STYLES: &[&str] = &["MdStyle {"];
+
+const MIXED: &str = "text color from theme::mix: use theme::text / text_muted / text_subtle / \
+                     text_faint";
+
+/// `first` up to the `close` that balances its `open`, over the next lines if
+/// it runs on.
+fn balanced(first: String, lines: &[&str], open: char, close: char) -> String {
+    let mut depth = 0;
+    let mut out = String::new();
+    let rest = lines.iter().take(15).map(|l| code_only(l));
+    for part in std::iter::once(first).chain(rest) {
+        for c in part.chars() {
+            out.push(c);
+            if c == open {
+                depth += 1;
+            } else if c == close {
+                depth -= 1;
+                if depth == 0 {
+                    return out;
+                }
+            }
+        }
+        out.push('\n');
+    }
+    out
+}
+
+/// A call to `mix(`, not to a name that ends in it.
+fn calls_mix(code: &str) -> bool {
+    code.match_indices("mix(")
+        .any(|(j, _)| !code[..j].ends_with(|c: char| c.is_ascii_alphanumeric() || c == '_'))
+}
+
 /// A text color made with `theme::mix(…)` in a call that starts on line `n`:
 /// any strength, since a gray off the roles is one that neither the Grays
 /// setting nor high contrast reaches. The argument may run over the next
@@ -434,35 +472,39 @@ fn mixed_text(lines: &[&str], n: usize) -> Option<String> {
     let line = code_only(lines[n]);
     for call in TEXT_COLOR_CALLS {
         for (i, _) in line.match_indices(call) {
-            let mut depth = 0;
-            let mut arg = String::new();
-            let first = line[i + call.len() - 1..].to_string();
-            let rest = lines[n + 1..].iter().take(15).map(|l| code_only(l));
-            'call: for part in std::iter::once(first).chain(rest) {
-                for c in part.chars() {
-                    arg.push(c);
-                    match c {
-                        '(' => depth += 1,
-                        ')' => {
-                            depth -= 1;
-                            if depth == 0 {
-                                break 'call;
-                            }
-                        }
-                        _ => {}
-                    }
-                }
-                arg.push('\n');
+            let arg = balanced(
+                line[i + call.len() - 1..].to_string(),
+                &lines[n + 1..],
+                '(',
+                ')',
+            );
+            if calls_mix(&arg) {
+                return Some(MIXED.into());
             }
-            let mixed = arg
-                .match_indices("mix(")
-                .any(|(j, _)| !arg[..j].ends_with(|c: char| c.is_ascii_alphanumeric() || c == '_'));
-            if mixed {
-                return Some(
-                    "text color from theme::mix: use theme::text / text_muted / text_subtle / \
-                     text_faint"
-                        .into(),
-                );
+        }
+    }
+    None
+}
+
+/// A `theme::mix(…)` in a literal of one of the `TEXT_STYLES` that starts on
+/// line `n`, such as `MdStyle { color: theme::mix(0.78), .. }`.
+fn mixed_style(lines: &[&str], n: usize) -> Option<String> {
+    let line = code_only(lines[n]);
+    for name in TEXT_STYLES {
+        for (i, _) in line.match_indices(name) {
+            // The definition and its methods are not a literal.
+            let before = line[..i].trim_end();
+            if before.ends_with("struct") || before.ends_with("impl") {
+                continue;
+            }
+            let body = balanced(
+                line[i + name.len() - 1..].to_string(),
+                &lines[n + 1..],
+                '{',
+                '}',
+            );
+            if calls_mix(&body) {
+                return Some(MIXED.into());
             }
         }
     }
@@ -543,7 +585,7 @@ fn views_use_the_design_system() {
             }
             if rel != "core/src/theme.rs"
                 && rel != "src/design_lint.rs"
-                && let Some(p) = mixed_text(&lines, n)
+                && let Some(p) = mixed_text(&lines, n).or_else(|| mixed_style(&lines, n))
             {
                 report.push(format!("{rel}:{}: {p}", n + 1));
             }
@@ -813,6 +855,40 @@ fn the_lint_catches_a_text_color_from_mix() {
     assert!(one(".text_color(theme::text_subtle()).bg(theme::mix(0.8))").is_none());
     assert!(one(".text_color(theme::text_faint()) // not theme::mix(0.3)").is_none());
     assert!(one(".text_color(remix(0.3))").is_none());
+}
+
+#[test]
+fn the_lint_catches_a_text_color_from_mix_in_a_style() {
+    let reply = [
+        "MdStyle {",
+        "    size: 14.,",
+        "    color: theme::mix(0.78),",
+        "    strong: theme::text(),",
+        "}",
+    ];
+    assert!(mixed_style(&reply, 0).is_some());
+    assert!(mixed_style(&["let st = MdStyle { color: theme::mix(0.5), ..st };"], 0).is_some());
+    let roles = [
+        "crate::agent::markdown::MdStyle {",
+        "    color: theme::text(),",
+        "    ..super::body_style()",
+        "},",
+    ];
+    assert!(mixed_style(&roles, 0).is_none());
+    // A mix after the literal has closed is not one of its colors.
+    let after = [
+        "MdStyle { color: theme::text_muted(), ..st }",
+        ".bg(theme::mix(0.8))",
+    ];
+    assert!(mixed_style(&after, 0).is_none());
+    // The definition and its methods are not a literal.
+    let methods = [
+        "impl MdStyle {",
+        "    fn tint() -> Hsla { theme::mix(0.3) }",
+        "}",
+    ];
+    assert!(mixed_style(&methods, 0).is_none());
+    assert!(mixed_style(&["pub struct MdStyle {"], 0).is_none());
 }
 
 #[test]
