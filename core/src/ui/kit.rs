@@ -788,7 +788,7 @@ pub fn refresh_control(
         .flex_none()
         .items_center()
         .gap(crate::ui::sp(6.))
-        .text_size(px(super::TEXT_XS))
+        .ty(Type::Caption)
         .text_color(theme::text_faint())
         .when_some(updated.filter(|_| !busy), |d, u| {
             d.child(format!("updated {u}"))
