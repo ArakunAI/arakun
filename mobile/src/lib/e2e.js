@@ -4,12 +4,11 @@
 // whole handshake, HKDF-SHA256 for the two session keys, AES-256-GCM for the
 // frames. WebCrypto where the page has it; a page served over plain http on the
 // network is not a secure context and has none, so the bundle puts the same
-// primitives in plain JavaScript at `E2E_SUBTLE` (src/lib/subtle.ts). Loaded as a
-// plain script before the page's bundle; phone/test/e2e.test.mjs checks it against
-// the vectors the Rust side writes.
-"use strict";
+// primitives in plain JavaScript at `E2E_SUBTLE` (subtle.ts). Shared by the
+// phone page and the Expo app; e2e.test.ts checks it against the vectors the
+// Rust side writes. Its types are in e2e.d.ts.
 
-const E2E = (() => {
+export const E2E = (() => {
   const VERSION = 1;
   const HELLO = 0x01;
   const DATA = 0x02;
@@ -205,5 +204,3 @@ const E2E = (() => {
 
   return { VERSION, HELLO, DATA, CONTROL, labelOf, helloLabel, transcript, verifyPc, deriveKeys, sessionFromKeys, begin, encodeFrame, decodeFrame, b64url, fromB64url, utf8, text };
 })();
-
-globalThis.E2E = E2E;

@@ -2,6 +2,7 @@
 // over them.
 import "./styles/tokens.css";
 import "./styles/base.css";
+import "./lib/protocol";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { RouterProvider } from "@tanstack/react-router";
 import { StrictMode, useSyncExternalStore } from "react";

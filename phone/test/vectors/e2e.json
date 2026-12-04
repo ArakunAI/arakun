@@ -1,5 +1,5 @@
 {
-  "note": "Written by `WRITE_VECTORS=1 cargo test phone::e2e::vectors`; checked by phone/test/e2e.test.mjs.",
+  "note": "Written by `WRITE_VECTORS=1 cargo test phone::e2e::vectors`; checked by mobile/src/lib/e2e.test.js.",
   "label": "lmx5lt63vsxoyes4",
   "channel": 7,
   "pc_pub": "BFLuOS7pGD84BjXShEnuNT6EOx0OJh3rvl2gsOaTFN7CYyy8GZLgSZEP5a3Dj3bG2kQlJv0dQvcw7ZinDCyLk54",

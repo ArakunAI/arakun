@@ -1,5 +1,5 @@
 {
-  "note": "Written by `WRITE_VECTORS=1 cargo test phone::relay::tests::part_vectors`; checked by phone/test/relay.test.mjs.",
+  "note": "Written by `WRITE_VECTORS=1 cargo test phone::relay::tests::part_vectors`; checked by mobile/src/lib/relay.test.js.",
   "message": "{\"type\":\"entries\",\"text\":\"aé€😀 aé€😀 aé€😀 aé€😀 aé€😀 aé€😀 aé€😀 aé€😀 \"}",
   "cases": [
     {

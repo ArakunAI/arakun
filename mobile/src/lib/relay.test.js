@@ -1,17 +1,15 @@
-// phone/public/relay.js joining the pieces of a message the computer split for the
-// relay (`say` in core/src/phone/relay.rs), against the pieces Rust wrote
-// (vectors/part.json). Run with `node --test phone/test/`.
+// relay.js joining the pieces of a message the computer split for the relay
+// (`say` in core/src/phone/relay.rs), against the pieces Rust wrote
+// (vectors/part.json).
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { test } from "node:test";
-import { fileURLToPath } from "node:url";
-import vm from "node:vm";
+import { join } from "node:path";
 
-const here = dirname(fileURLToPath(import.meta.url));
-for (const file of ["e2e.js", "relay.js"]) vm.runInThisContext(readFileSync(join(here, "..", "public", file), "utf8"), { filename: file });
-const { E2E, RELAY } = globalThis;
-const vectors = JSON.parse(readFileSync(join(here, "vectors", "part.json"), "utf8"));
+import { E2E } from "./e2e";
+import { test, VECTORS } from "./node-test";
+import { RELAY } from "./relay";
+
+const vectors = JSON.parse(readFileSync(join(VECTORS, "part.json"), "utf8"));
 
 test("the pieces the computer makes join into its message", () => {
   for (const c of vectors.cases) {

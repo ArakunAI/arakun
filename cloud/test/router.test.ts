@@ -27,7 +27,7 @@ describe("the one Worker", () => {
     const res = await SELF.fetch("https://app.arakun.dev/");
     expect(res.status).toBe(200);
     expect(res.headers.get("Content-Type")).toMatch(/^text\/html/);
-    expect(await res.text()).toContain('<script src="relay.js"></script>');
+    expect(await res.text()).toContain('<script type="module" crossorigin src="./assets/app.js"></script>');
   });
 
   it("serves the page with a policy that keeps it to its own host", async () => {
@@ -60,7 +60,7 @@ describe("the one Worker", () => {
     expect(res.status).toBe(200);
     expect(res.headers.get("Content-Type")).toMatch(/javascript/);
     expect(res.headers.get("Cache-Control")).not.toBe("no-store");
-    // The bundle reads the globals relay.js sets.
+    // The bundle carries the protocol (mobile/src/lib/relay.js) and sets it up as RELAY.
     expect(await res.text()).toContain("RELAY");
   });
 

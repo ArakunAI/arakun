@@ -1356,7 +1356,7 @@ final class AppModel {
     }
 
     /// A tap on a notification: its session, on the computer open now. With
-    /// none open yet, the one the app would open at launch, as phone/relay.js
+    /// none open yet, the one the app would open at launch, as mobile/src/lib/relay.js
     /// `tapRoute` does.
     func tapped(session id: String) {
         guard signedIn != nil, !id.isEmpty, !blocked else { return }

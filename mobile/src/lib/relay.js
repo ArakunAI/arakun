@@ -5,11 +5,12 @@
 // the relay only passes bytes along. Inside the channel the phone speaks the
 // same JSON it would on a socket of its own, plus `{req}` for what it would
 // ask over HTTP; the computer answers `{res}` in pieces, and sends any other
-// message too big for one relay frame as `{part}` pieces. Loaded before the
-// page's bundle, which uses `RELAY.detect()`, `RELAY.boot()` and the link `open` gives.
-"use strict";
+// message too big for one relay frame as `{part}` pieces. The phone page uses
+// `RELAY.detect()`, `RELAY.boot()` and the link `open` gives. Its types are in
+// relay.d.ts.
+import { E2E } from "./e2e";
 
-const RELAY = (() => {
+export const RELAY = (() => {
   /// This page's own name to the relay. It stays the same across reconnects,
   /// so a socket left behind by a network switch can be replaced, and differs
   /// between tabs, even duplicated ones, so live tabs never replace each other.
@@ -604,5 +605,3 @@ const RELAY = (() => {
     joiner,
   };
 })();
-
-globalThis.RELAY = RELAY;

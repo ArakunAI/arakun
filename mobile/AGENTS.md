@@ -10,6 +10,11 @@ app will replace the phone page (`phone/`), the iOS app (`ios/`) and the Android
   (`https://docs.expo.dev/versions/v<major>.0.0/`).
 - **Add packages with `npx expo install <package>`**, which picks the versions this
   SDK supports, and commit `package-lock.json` with them.
+- **`src/lib` is the phone's protocol** (`e2e.js`, `relay.js`), and the phone page
+  builds it in too: a change there changes the page people use today. Run the phone
+  page's checks as well and commit the rebuilt `phone/dist`
+  (`(cd phone && npm ci && npm test && npm run build)`). Its encryption must match
+  `core/src/phone` byte for byte; the tests read the vectors in `phone/test/vectors`.
 - **Routes are files** in `src/app/`. Nothing else goes in that folder: expo-router
   makes a route of every file there, tests included.
 - **Colors, corners and text sizes come from the theme** (`src/theme`), which reads

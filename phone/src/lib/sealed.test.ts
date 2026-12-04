@@ -1,15 +1,12 @@
 // The sealed socket (sealed.ts) against a computer played here with WebCrypto,
 // as core/src/phone/lan.rs plays it: the computer signs the handshake for
 // channel 0, takes the greeting, then answers `{req}`s and says things.
-import { afterEach, beforeAll, describe, expect, it } from "vitest";
-import e2eSource from "../../public/e2e.js?raw";
+import { afterEach, describe, expect, it } from "vitest";
+import { E2E as shared } from "../../../mobile/src/lib/e2e";
+import "./protocol";
 import { openSealed, type SealedHandlers, type SealedOptions } from "./sealed";
 
-const E2E: any = {};
-beforeAll(() => {
-  new Function(e2eSource)();
-  Object.assign(E2E, (globalThis as any).E2E);
-});
+const E2E: any = shared;
 afterEach(() => {
   Computer.all = [];
 });

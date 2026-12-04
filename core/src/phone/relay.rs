@@ -1348,7 +1348,7 @@ fn say(ws: &mut Socket, channel: u32, session: &mut Session, text: &str) -> Resu
 /// Joins the `{part}` pieces of [`parts`] back into the message they carry,
 /// for the desktop app when it is the one a server talks to: arakun-server
 /// sends through this same client, so its big messages come in pieces too.
-/// The phone's page does the same in `phone/public/relay.js` (`joiner`).
+/// The phone's page does the same in `mobile/src/lib/relay.js` (`joiner`).
 #[derive(Default)]
 pub struct Joiner {
     bytes: Vec<u8>,
@@ -1389,7 +1389,7 @@ impl Joiner {
 }
 
 /// `text` as `{part: {body, more}}` messages that each carry `chunk` of its
-/// bytes; `phone/public/relay.js` joins them (`joiner`), and [`Joiner`] does here.
+/// bytes; `mobile/src/lib/relay.js` joins them (`joiner`), and [`Joiner`] does here.
 pub fn parts(text: &str, chunk: usize) -> Vec<String> {
     let last = text.len().div_ceil(chunk).saturating_sub(1);
     text.as_bytes()
@@ -2670,7 +2670,7 @@ mod tests {
         assert!(parts(&text, CHUNK).iter().all(|p| p.len() <= WHOLE));
     }
 
-    /// What `phone/public/relay.js` is checked against: `WRITE_VECTORS=1 cargo test
+    /// What `mobile/src/lib/relay.js` is checked against: `WRITE_VECTORS=1 cargo test
     /// phone::relay::tests::part_vectors` writes it; the plain run checks Rust
     /// still splits the same way, so a change on either side shows up.
     const PART_VECTORS: &str = "../phone/test/vectors/part.json";
@@ -2686,7 +2686,7 @@ mod tests {
             .collect();
         if std::env::var_os("WRITE_VECTORS").is_some() {
             let v = json!({
-                "note": "Written by `WRITE_VECTORS=1 cargo test phone::relay::tests::part_vectors`; checked by phone/test/relay.test.mjs.",
+                "note": "Written by `WRITE_VECTORS=1 cargo test phone::relay::tests::part_vectors`; checked by mobile/src/lib/relay.test.js.",
                 "message": message,
                 "cases": cases,
             });

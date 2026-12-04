@@ -18,7 +18,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
 
-/** The vectors core/src/phone/e2e.rs writes, which phone/e2e.js and the iOS app are checked against too. */
+/** The vectors core/src/phone/e2e.rs writes, which mobile/src/lib/e2e.js and the iOS app are checked against too. */
 private fun load(name: String): JsonElement =
     parseJson(File(System.getProperty("vectors"), name).readText())!!
 

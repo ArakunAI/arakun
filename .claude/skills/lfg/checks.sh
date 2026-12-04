@@ -70,9 +70,9 @@ done
 if printf '%s\n' "$files" | grep '^cloud/' | grep -Eqv '^cloud/(admin|artifacts|canvas)/' || has '^phone/'; then
   add "(cd cloud && npm ci && npm run check)"
 fi
-if has '^phone/'; then
+if has '^phone/' || has '^mobile/src/lib/'; then
   add "(cd phone && npm ci && npm test && npm run build)"
-  note "phone/ changed: commit the rebuilt phone/dist with it."
+  note "phone/ or mobile/src/lib/ changed: commit the rebuilt phone/dist with it."
 fi
 has '^mobile/' && add "(cd mobile && npm ci && npm run check && npm test)"
 if has '^artifacts-kit/'; then

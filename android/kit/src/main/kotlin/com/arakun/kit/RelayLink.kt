@@ -1,5 +1,5 @@
 // One connection to one of the account's computers through the relay, as
-// phone/relay.js makes it: a WebSocket to `/machines/<label>/ws` with the
+// mobile/src/lib/relay.js makes it: a WebSocket to `/machines/<label>/ws` with the
 // account's session, a handshake sealed end to end so the relay only passes
 // bytes along, then the same JSON the phone page speaks. Inside the channel
 // `{req}` asks what the page would ask over HTTP, the computer answers `{res}`
