@@ -1,5 +1,5 @@
-// The + for a new session: in the phone's top bar, the desktop sidebar's New
-// session row and the tablet rail's tile. A tap asks which project (straight on with only one)
+// The + for a new session: floating at the bottom right of a phone's list,
+// the desktop sidebar's New session row and the tablet rail's tile. A tap asks which project (straight on with only one)
 // and opens the quick sheet there; holding it (Shift+F10 or the menu key from
 // the keyboard) opens a menu of the places, to
 // start in one of them or reach the full form. The tiles and the quick sheet
@@ -254,7 +254,7 @@ function Quick({ init, onClose, onProjects, onMore }: { init: StartForm; onClose
  * The + and what it opens over the screen. `className` gives it the look of
  * where it sits; `label` writes "New session" next to the +.
  */
-export function PlusButton({ disabled, className = "tplus", label = false }: { disabled: boolean; className?: string; label?: boolean }) {
+export function PlusButton({ disabled, className = "fab", label = false }: { disabled: boolean; className?: string; label?: boolean }) {
   const router = useRouter();
   const navigate = useNavigate();
   const places = useLink((s) => s.places);
@@ -379,4 +379,10 @@ export function PlusButton({ disabled, className = "tplus", label = false }: { d
       {over ? createPortal(over, document.body) : null}
     </>
   );
+}
+
+/** The floating + at the bottom right of a phone's list, off while no computer is connected. */
+export function NewSessionFab() {
+  const canStart = useLink((s) => s.connected && s.places.length > 0);
+  return <PlusButton disabled={!canStart} />;
 }

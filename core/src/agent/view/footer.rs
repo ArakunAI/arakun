@@ -14,7 +14,7 @@ impl ThreadView {
                 .items_center()
                 .gap(crate::ui::sp(8.))
                 .px(crate::ui::sp(16.))
-                .py(crate::ui::sp(10.))
+                .py(crate::ui::sp(8.))
                 .text_size(px(crate::ui::TEXT_MD))
                 .text_color(theme::text_subtle())
                 .child(spinner(self.active, 14., theme::mix(0.45)))
@@ -54,7 +54,7 @@ impl ThreadView {
                                     .gap(crate::ui::sp(8.))
                                     .child(
                                         div()
-                                            .pt(crate::ui::sp(3.))
+                                            .pt(crate::ui::sp(4.))
                                             .child(icon("alert-circle", 14.).text_color(red())),
                                     )
                                     .child(
@@ -92,7 +92,7 @@ impl ThreadView {
                                                 .items_center()
                                                 .gap(crate::ui::sp(6.))
                                                 .h(px(24.))
-                                                .px(crate::ui::sp(10.))
+                                                .px(crate::ui::sp(8.))
                                                 .rounded(crate::ui::rad(8.))
                                                 .bg(theme::content())
                                                 .text_color(theme::background())
@@ -117,7 +117,7 @@ impl ThreadView {
                                                 .items_center()
                                                 .gap(crate::ui::sp(6.))
                                                 .h(px(24.))
-                                                .px(crate::ui::sp(10.))
+                                                .px(crate::ui::sp(8.))
                                                 .rounded(crate::ui::rad(8.))
                                                 .bg(theme::fill_selected())
                                                 .text_color(theme::text_muted())
@@ -143,7 +143,7 @@ impl ThreadView {
                                                 .flex()
                                                 .items_center()
                                                 .h(px(24.))
-                                                .px(crate::ui::sp(10.))
+                                                .px(crate::ui::sp(8.))
                                                 .rounded(crate::ui::rad(8.))
                                                 .bg(theme::fill_selected())
                                                 .text_color(theme::text_muted())
@@ -208,7 +208,7 @@ impl ThreadView {
                             .items_start()
                             .gap(crate::ui::sp(8.))
                             .child(
-                                div().pt(crate::ui::sp(3.)).child(
+                                div().pt(crate::ui::sp(4.)).child(
                                     icon("square-lock02", 14.).text_color(theme::text_subtle()),
                                 ),
                             )
@@ -292,7 +292,7 @@ impl ThreadView {
                             .items_start()
                             .gap(crate::ui::sp(8.))
                             .child(
-                                div().pt(crate::ui::sp(3.)).child(
+                                div().pt(crate::ui::sp(4.)).child(
                                     icon("download04", 14.).text_color(theme::text_subtle()),
                                 ),
                             )
@@ -463,7 +463,7 @@ impl ThreadView {
                     div()
                         .w_full()
                         .max_w(px(COLUMN_W))
-                        .px(crate::ui::sp(14.))
+                        .px(crate::ui::sp(12.))
                         .child(
                             div()
                                 .flex()

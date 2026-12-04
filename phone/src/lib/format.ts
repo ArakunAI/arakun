@@ -10,6 +10,12 @@ export function ago(unix: number, now: number = Date.now() / 1000): string {
   return `${Math.floor(d / 86400)}d`;
 }
 
+/** `ago` in a sentence: "now", "5m ago". */
+export function agoText(unix: number, now: number = Date.now() / 1000): string {
+  const a = ago(unix, now);
+  return a && a !== "now" ? `${a} ago` : a;
+}
+
 /** The time of day of a unix moment, as the phone's clock shows it. */
 export function clock(unix: number): string {
   return new Date(unix * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
@@ -25,7 +31,7 @@ export function fmtElapsed(ms: number): string {
 const LABELS: Record<SessionStatus, string> = {
   working: "Working",
   needs_input: "Needs you",
-  error: "Error",
+  error: "Failed",
   idle: "Done",
 };
 

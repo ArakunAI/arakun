@@ -229,7 +229,7 @@ pub(super) fn code_block(path: &str, line: Option<u32>, lines: Vec<AnyElement>) 
                 .justify_between()
                 .gap(crate::ui::sp(12.))
                 .px(crate::ui::sp(12.))
-                .py(crate::ui::sp(7.))
+                .py(crate::ui::sp(8.))
                 .border_b_1()
                 .border_color(theme::border_subtle())
                 .child(
@@ -460,7 +460,7 @@ impl GitHubView {
             .child(comments)
             .child(
                 div()
-                    .pt(crate::ui::sp(10.))
+                    .pt(crate::ui::sp(8.))
                     .child(self.render_thread_foot(key, t, cx)),
             )
             .into_any_element()
@@ -706,7 +706,7 @@ impl GitHubView {
         let (lead, body) = self.timeline_row(&t, ix, row, cx);
         div()
             .px(crate::ui::sp(24.))
-            .when(ix == 0, |d| d.pt(crate::ui::sp(20.)))
+            .when(ix == 0, |d| d.pt(crate::ui::sp(16.)))
             .when(last, |d| d.pb(crate::ui::sp(4.)))
             .child(event(lead, last_event, t.part(ix), body))
             .into_any_element()
@@ -848,9 +848,9 @@ impl GitHubView {
                                 div()
                                     .flex()
                                     .items_center()
-                                    .gap(crate::ui::sp(10.))
+                                    .gap(crate::ui::sp(8.))
                                     .min_w_0()
-                                    .px(crate::ui::sp(14.))
+                                    .px(crate::ui::sp(12.))
                                     .h(px(30.))
                                     .child(icon("git-commit", 14.).text_color(if new {
                                         theme::text_muted()
@@ -879,7 +879,7 @@ impl GitHubView {
                     if run.len() > 8 {
                         list = list.child(
                             div()
-                                .px(crate::ui::sp(14.))
+                                .px(crate::ui::sp(12.))
                                 .h(px(26.))
                                 .flex()
                                 .items_center()

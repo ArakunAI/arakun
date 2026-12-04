@@ -72,17 +72,17 @@ import com.arakun.kit.SecretAsk
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-/** The frame both asks share: amber, since they are what the session waits on. */
+/** The frame both asks share: in the accent, since they are what the session waits on. */
 @Composable
 private fun AskFrame(icon: Int, title: String, trailing: String? = null, content: @Composable () -> Unit) {
     val c = Palette.current
     Column(
-        Modifier.fillMaxWidth().card(c.amberSoft, Brand.amber.copy(alpha = 0.4f)).padding(14.dp),
+        Modifier.fillMaxWidth().card(c.raised, c.accent.copy(alpha = 0.4f)).padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            BrandIcon(icon, 15.dp, c.amberInk)
-            Eyebrow(title, c.amberInk)
+            BrandIcon(icon, 15.dp, c.accentInk)
+            Eyebrow(title, c.accentInk)
             Spacer(Modifier.weight(1f))
             trailing?.let { Text(it, style = mono(11f), color = c.textFaint) }
         }
@@ -132,7 +132,7 @@ fun PermissionCard(ask: PermissionAsk, enabled: Boolean, pick: (PermissionAsk.Op
                         pick(o)
                     },
                     enabled = enabled,
-                ) { Text(o.name, color = if (enabled) c.amberInk else c.textFaint, style = geist(15f, FontWeight.Medium)) }
+                ) { Text(o.name, color = if (enabled) c.accentInk else c.textFaint, style = geist(15f, FontWeight.Medium)) }
             },
             dismissButton = {
                 TextButton(onClick = { always = null }) { Text("Cancel", color = c.textMuted, style = geist(15f, FontWeight.Medium)) }
@@ -142,11 +142,12 @@ fun PermissionCard(ask: PermissionAsk, enabled: Boolean, pick: (PermissionAsk.Op
     }
 }
 
-private const val HOLD_MS = 700
+private val HOLD_MS = Tokens.Motion.hold
 
 /** The primary button, answered only once the finger has stayed down while it fills. */
 @Composable
 private fun HoldButton(title: String, enabled: Boolean, action: () -> Unit) {
+    val c = Palette.current
     val fill = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
     val view = LocalView.current
@@ -156,7 +157,7 @@ private fun HoldButton(title: String, enabled: Boolean, action: () -> Unit) {
             .heightIn(min = 40.dp)
             .alpha(if (enabled) 1f else 0.4f)
             .clip(shape)
-            .background(Brand.amber, shape)
+            .background(c.accent, shape)
             // TalkBack's double tap is deliberate already.
             .semantics(mergeDescendants = true) {
                 role = Role.Button
@@ -193,12 +194,12 @@ private fun HoldButton(title: String, enabled: Boolean, action: () -> Unit) {
         contentAlignment = Alignment.CenterStart,
     ) {
         Box(Modifier.matchParentSize()) {
-            Box(Modifier.fillMaxHeight().fillMaxWidth(fill.value).background(Brand.onAmber.copy(alpha = 0.18f)))
+            Box(Modifier.fillMaxHeight().fillMaxWidth(fill.value).background(c.onAccent.copy(alpha = 0.18f)))
         }
         Text(
             "Hold to ${title.lowercase()}",
             style = geist(15f, FontWeight.SemiBold),
-            color = Brand.onAmber,
+            color = c.onAccent,
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
         )
     }
@@ -334,7 +335,7 @@ fun SecretCard(ask: SecretAsk, enabled: Boolean, save: (List<String>) -> Boolean
             Text(
                 url,
                 style = Type.small,
-                color = c.amberInk,
+                color = c.accentInk,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.tap(role = Role.Button) { runCatching { uris.openUri(url) } },
@@ -350,7 +351,7 @@ fun SecretCard(ask: SecretAsk, enabled: Boolean, save: (List<String>) -> Boolean
                         enabled = enabled,
                         textObfuscationMode = if (shown[i]) TextObfuscationMode.Visible else TextObfuscationMode.RevealLastTyped,
                         textStyle = Type.callout.copy(color = c.text),
-                        cursorBrush = SolidColor(c.amberInk),
+                        cursorBrush = SolidColor(c.accentInk),
                         keyboardOptions = KeyboardOptions(imeAction = if (i == ask.fields.lastIndex) ImeAction.Send else ImeAction.Next),
                         onKeyboardAction = if (i == ask.fields.lastIndex) KeyboardActionHandler { send() } else null,
                         modifier = Modifier
@@ -409,15 +410,15 @@ private fun OptionRow(text: String, on: Boolean, multi: Boolean, enabled: Boolea
             .fillMaxWidth()
             .clip(shape)
             .background(if (on) c.raised else androidx.compose.ui.graphics.Color.Transparent, shape)
-            .border(1.dp, if (on) Brand.amber.copy(alpha = 0.5f) else c.line, shape)
+            .border(1.dp, if (on) c.accent.copy(alpha = 0.5f) else c.line, shape)
             .toggleable(on, enabled = enabled, role = if (multi) Role.Checkbox else Role.RadioButton) { toggle() }
             .padding(horizontal = 12.dp, vertical = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         val markShape = if (multi) RoundedCornerShape(Radius.chip) else CircleShape
-        Box(Modifier.size(18.dp).border(1.5.dp, if (on) c.amberInk else c.lineStrong, markShape), contentAlignment = Alignment.Center) {
-            if (on) Box(Modifier.size(10.dp).background(c.amberInk, if (multi) RoundedCornerShape(2.dp) else CircleShape))
+        Box(Modifier.size(18.dp).border(1.5.dp, if (on) c.accentInk else c.lineStrong, markShape), contentAlignment = Alignment.Center) {
+            if (on) Box(Modifier.size(10.dp).background(c.accentInk, if (multi) RoundedCornerShape(Radius.chip) else CircleShape))
         }
         Text(text, style = Type.callout, modifier = Modifier.weight(1f))
     }

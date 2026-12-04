@@ -7,8 +7,17 @@
 //! pressed white button) and borders above the strong role. Text sizes that
 //! scale with something (`px(size * 0.4)`) are not literals and pass. Corners,
 //! padding and gaps must go through a scale whatever they are made of.
+//!
+//! `ui::sp` takes a step of the spacing scale (`ui::space`). The app had many
+//! values off it when that check came in; `spacing_baseline.txt` counts them
+//! per file. A file may not get more, and when one gets fewer, the test asks
+//! for the lower count: `ARAKUN_BLESS=1 cargo test --no-default-features
+//! --features extras --bin arakun design_lint` writes it.
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+
+const SPACING_BASELINE: &str = "src/spacing_baseline.txt";
 
 /// Files that define the system or show it off, and the island: a black HUD
 /// over the desktop with type of its own, the same whatever the app's scale.
@@ -349,6 +358,26 @@ fn hand_timed(line: &str, next: &str) -> Vec<String> {
     found
 }
 
+/// The literal values in `sp(…)` on `line` that are not a step of the
+/// spacing scale. Zero is no space, so it passes. A variable or an
+/// expression is not checked: it is a named value or derived from one.
+fn off_scale(line: &str) -> Vec<f32> {
+    let code = code_only(line);
+    code.match_indices("sp(")
+        .filter(|(i, _)| !code[..*i].ends_with(|c: char| c.is_ascii_alphanumeric() || c == '_'))
+        .filter_map(|(i, m)| {
+            let rest = code[i + m.len()..].trim_start();
+            let n: String = rest
+                .chars()
+                .take_while(|c| c.is_ascii_digit() || *c == '.')
+                .collect();
+            let v = n.parse::<f32>().ok()?;
+            rest[n.len()..].trim_start().starts_with(')').then_some(v)
+        })
+        .filter(|&v| v != 0. && !crate::ui::space::STEPS.iter().any(|&(_, s)| s == v))
+        .collect()
+}
+
 /// What is wrong with a line, if anything.
 fn problems(line: &str) -> Vec<String> {
     let mut found = Vec::new();
@@ -448,6 +477,105 @@ fn views_use_the_design_system() {
         report.len(),
         report.join("\n")
     );
+}
+
+/// Every `sp(…)` takes a step of the scale, so gaps line up from one screen
+/// to the next. Files counted in the baseline may only get fewer values off it.
+#[test]
+fn spacing_stays_on_the_scale() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let mut files = Vec::new();
+    sources(&root.join("src"), &mut files);
+    sources(&root.join("core/src"), &mut files);
+    let mut found: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    for file in files {
+        let rel = file
+            .strip_prefix(root)
+            .unwrap_or(&file)
+            .to_string_lossy()
+            .replace('\\', "/");
+        if SCALE_EXEMPT.iter().any(|d| rel.starts_with(d)) {
+            continue;
+        }
+        let Ok(text) = std::fs::read_to_string(&file) else {
+            continue;
+        };
+        for (n, line) in text.lines().enumerate() {
+            for v in off_scale(line) {
+                found
+                    .entry(rel.clone())
+                    .or_default()
+                    .push(format!("{rel}:{}: sp({v})", n + 1));
+            }
+        }
+    }
+
+    let path = root.join(SPACING_BASELINE);
+    if crate::env_flag::on("ARAKUN_BLESS") {
+        let mut out = String::from(
+            "# Spacing off the scale (ui::space), per file (see src/design_lint.rs).\n\
+             # Only ever lower these: move the value to the nearest step instead.\n",
+        );
+        for (rel, at) in &found {
+            out.push_str(&format!("{rel} {}\n", at.len()));
+        }
+        std::fs::write(&path, out).expect("write the baseline");
+        return;
+    }
+    let baseline: BTreeMap<String, usize> = std::fs::read_to_string(&path)
+        .unwrap_or_default()
+        .lines()
+        .filter(|l| !l.starts_with('#'))
+        .filter_map(|l| {
+            let (file, n) = l.rsplit_once(' ')?;
+            Some((file.to_string(), n.parse().ok()?))
+        })
+        .collect();
+    let mut more = Vec::new();
+    let mut fewer = Vec::new();
+    for (rel, at) in &found {
+        let allowed = baseline.get(rel).copied().unwrap_or(0);
+        if at.len() > allowed {
+            more.push(format!(
+                "{rel}: {} off the scale, {allowed} allowed. One of these is new:\n  {}",
+                at.len(),
+                at.join("\n  ")
+            ));
+        }
+    }
+    for (rel, &allowed) in &baseline {
+        let now = found.get(rel).map_or(0, Vec::len);
+        if now < allowed {
+            fewer.push(format!("{rel}: {now}, was {allowed}"));
+        }
+    }
+    assert!(
+        more.is_empty(),
+        "Spacing off the scale. Use a step of ui::space (2, 4, 6, 8, 12, 16, 24, 32):\n{}",
+        more.join("\n")
+    );
+    assert!(
+        fewer.is_empty(),
+        "Fewer spacing values off the scale than {SPACING_BASELINE} allows. Lower it with \
+         `ARAKUN_BLESS=1 cargo test --no-default-features --features extras --bin arakun \
+         design_lint`:\n{}",
+        fewer.join("\n")
+    );
+}
+
+#[test]
+fn the_lint_catches_spacing_off_the_scale() {
+    assert_eq!(off_scale(".gap(ui::sp(10.))"), vec![10.]);
+    assert_eq!(off_scale(".px(sp(14.0)).py(sp( 5. ))"), vec![14., 5.]);
+    assert!(off_scale(".gap(ui::sp(8.)).p(ui::sp(32.))").is_empty());
+    // Zero, names and expressions pass; the call is `sp` and nothing longer.
+    assert!(off_scale(".p(ui::sp(0.))").is_empty());
+    assert!(off_scale(".p(ui::sp(ui::PAGE_PAD)).gap(sp(GAP))").is_empty());
+    assert!(off_scale(".gap(ui::sp(10. * scale))").is_empty());
+    assert!(off_scale("let w = wsp(10.);").is_empty());
+    // Comments and strings don't count.
+    assert!(off_scale(".gap(ui::sp(8.)) // was sp(10.)").is_empty());
+    assert!(off_scale("let s = \"sp(10.)\";").is_empty());
 }
 
 #[test]

@@ -61,6 +61,9 @@ val AGENTS: List<Pair<String, String>> = listOf(
     "antigravity" to "Antigravity",
 )
 
+/** An agent's display name ("Codex") from its id; an id not on the list stands for itself. */
+fun agentName(id: String): String = AGENTS.firstOrNull { it.first == id }?.second ?: id
+
 /** The agent a place starts with: its own, else the first. */
 fun Place.startAgent(): String = agent.ifEmpty { AGENTS.first().first }
 

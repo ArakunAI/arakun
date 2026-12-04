@@ -8,6 +8,7 @@ import { accept, type Command, complete, type Completion, wants } from "../../li
 import { BLANK, type Cut, cutSends } from "../../lib/drafts";
 import { Icon } from "../../lib/icons";
 import type { Session } from "../../lib/model";
+import { agentName } from "../../lib/places";
 import { readShot, type Shot } from "../../lib/shots";
 import { toast } from "../../lib/toast";
 import { CutsRow, usedCut } from "./Shortcuts";
@@ -108,6 +109,8 @@ export function Composer({ session: s, draft, setDraft, shots, setShots, onSubmi
   };
 
   const waiting = s.status !== "working" && !hasDraft;
+  // A message sent while the agent works waits for its turn to end.
+  const hint = s.status === "working" ? "Queue a follow-up" : `Message ${s.agent ? agentName(s.agent) : "the agent"}`;
   return (
     <>
       <Queue session={s} onTakeBack={onTakeBack} onResume={onResumeQueue} />
@@ -130,7 +133,8 @@ export function Composer({ session: s, draft, setDraft, shots, setShots, onSubmi
         <textarea
           ref={box}
           rows={1}
-          placeholder={`Message ${s.agent || "the agent"}…`}
+          placeholder={hint}
+          aria-label={hint}
           value={draft}
           onChange={(ev) => {
             setDraft(ev.target.value);

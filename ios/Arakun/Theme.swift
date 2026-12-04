@@ -1,52 +1,68 @@
 import SwiftUI
 import UIKit
 
-// The brand book's tokens (.claude/skills/arakun-brand/reference.md): black
-// and white grounds with no tint, one amber accent, Geist and Geist Mono.
-// Every view takes its colors, type and corners from here.
+// Every view takes its colors, type and corners from here. The values come
+// from Tokens.swift, which tools/design-tokens.py writes from
+// design/tokens.json, so the app matches the desktop and the phone page.
 
 extension Color {
-    /// A color with a dark-book and a light-book value.
-    private static func pair(_ dark: UInt32, _ light: UInt32) -> Color {
-        Color(UIColor { $0.userInterfaceStyle == .dark ? UIColor(hex: dark) : UIColor(hex: light) })
+    /// A token's dark and light value, by the system's appearance. With
+    /// Increase Contrast on (SwiftUI's `colorSchemeContrast` is `.increased`),
+    /// a gray takes at least `high`, the alpha of desktop's high contrast
+    /// grays (`HIGH_CONTRAST_RAMP` in core/src/theme.rs).
+    private static func token(_ dark: Tokens.Rgba, _ light: Tokens.Rgba, high: CGFloat? = nil) -> Color {
+        Color(UIColor { traits in
+            let c = traits.userInterfaceStyle == .dark ? dark : light
+            let alpha = traits.accessibilityContrast == .high ? max(c.alpha, high ?? c.alpha) : c.alpha
+            return UIColor(rgb: c.hex, alpha: alpha)
+        })
     }
 
     /// The page background.
-    static let ground = pair(0x0B0B0B, 0xFFFFFF)
-    /// Cards, sheets and menus.
-    static let raised = pair(0x161616, 0xF7F7F7)
+    static let ground = token(Tokens.Dark.background, Tokens.Light.background)
+    /// Cards and menus.
+    static let raised = token(Tokens.Dark.raised, Tokens.Light.raised)
     /// Wells and code.
-    static let deep = pair(0x050505, 0xF2F2F2)
-    static let line = pair(0x1F1F1F, 0xEBEBEB)
-    static let lineStrong = pair(0x2B2B2B, 0xDCDCDC)
-    static let text = pair(0xF2F2F2, 0x0B0B0B)
-    static let textMuted = pair(0xA3A3A3, 0x595959)
-    static let textFaint = pair(0x737373, 0x757575)
+    static let deep = token(Tokens.Dark.sunk, Tokens.Light.sunk)
+    /// Rules between rows, and card outlines.
+    static let line = token(Tokens.Dark.borderSubtle, Tokens.Light.borderSubtle, high: 0.24)
+    /// Inputs and controls that must be seen at a glance.
+    static let lineStrong = token(Tokens.Dark.border, Tokens.Light.border, high: 0.5)
+    /// A pressed or picked row.
+    static let fillSelected = token(Tokens.Dark.fillSelected, Tokens.Light.fillSelected, high: 0.2)
+    static let text = token(Tokens.Dark.text, Tokens.Light.text)
+    /// Body text that is not the point of the row.
+    static let textMuted = token(Tokens.Dark.textMuted, Tokens.Light.textMuted, high: 0.9)
+    /// Labels, hints and placeholders.
+    static let textSubtle = token(Tokens.Dark.textSubtle, Tokens.Light.textSubtle, high: 0.8)
+    /// Ages, counts and marks that only need to be seen.
+    static let textFaint = token(Tokens.Dark.textFaint, Tokens.Light.textFaint, high: 0.62)
     /// The one accent, as a fill or a mark.
-    static let amber = Color(UIColor(hex: 0xFFB547))
+    static let amber = token(Tokens.Dark.accent, Tokens.Light.accent)
     /// Amber as text or a thin line: darker on white so it stays readable.
-    static let amberInk = pair(0xFFB547, 0x995C00)
-    /// Amber behind something, faintly.
-    static let amberSoft = pair(0x2A1F0D, 0xFFF1DB)
+    static let amberInk = token(Tokens.Dark.accentInk, Tokens.Light.accentInk)
     /// Text on an amber fill.
-    static let onAmber = Color(UIColor(hex: 0x151515))
-    /// The raccoon's paper fur and its ink, the same on every ground, as the
-    /// brand's marks draw it.
-    static let fur = Color(UIColor(hex: 0xF1EFE8))
-    static let furInk = Color(UIColor(hex: 0x151515))
+    static let onAmber = token(Tokens.Dark.onAccent, Tokens.Light.onAccent)
+    static let link = token(Tokens.Dark.link, Tokens.Light.link)
+    /// The raccoon's amber, the same on every ground as the brand's marks
+    /// draw it: the dark theme's accent.
+    static let mascotAmber = token(Tokens.Dark.accent, Tokens.Dark.accent)
+    /// The raccoon's paper fur and its ink, the same on every ground. They
+    /// are the mascot's own colors (assets/brand), not interface tokens.
+    static let fur = Color(UIColor(rgb: 0xF1EFE8, alpha: 1))
+    static let furInk = Color(UIColor(rgb: 0x151515, alpha: 1))
 
-    // Status: state only, always with a word beside it.
-    static let success = pair(0x3FB950, 0x1A7F37)
-    static let failure = pair(0xF85149, 0xCF222E)
-    static let attention = pair(0xD29922, 0x9A6700)
-    static let merged = Color(UIColor(hex: 0xA371F7))
-    static let danger = Color(UIColor(hex: 0xE81123))
+    // Status: state only, always with a word beside it. Which color each
+    // state takes is in Tokens.Status.
+    static let success = token(Tokens.Dark.success, Tokens.Light.success)
+    static let failure = token(Tokens.Dark.error, Tokens.Light.error)
+    static let attention = token(Tokens.Dark.attention, Tokens.Light.attention)
 }
 
 extension UIColor {
-    convenience init(hex: UInt32) {
-        self.init(red: CGFloat((hex >> 16) & 0xFF) / 255, green: CGFloat((hex >> 8) & 0xFF) / 255,
-                  blue: CGFloat(hex & 0xFF) / 255, alpha: 1)
+    convenience init(rgb: UInt32, alpha: CGFloat) {
+        self.init(red: CGFloat((rgb >> 16) & 0xFF) / 255, green: CGFloat((rgb >> 8) & 0xFF) / 255,
+                  blue: CGFloat(rgb & 0xFF) / 255, alpha: alpha)
     }
 }
 
@@ -65,19 +81,21 @@ extension Font {
         .custom("GeistMono-\(weight == .semibold ? "Medium" : weight.rawValue)", size: size, relativeTo: style)
     }
 
-    static let body16 = geist(16)
-    static let callout = geist(15)
-    static let small = geist(13, relativeTo: .footnote)
-    static let caption12 = geist(12, relativeTo: .caption)
-    static let code = mono(12.5, relativeTo: .footnote)
+    static let body16 = geist(Tokens.Text.pageBody)
+    static let callout = geist(Tokens.Text.mSub)
+    static let small = geist(Tokens.Text.md, relativeTo: .footnote)
+    static let caption12 = geist(Tokens.Text.sm, relativeTo: .caption)
+    static let code = mono(Tokens.Style.mono.size, relativeTo: .footnote)
+    /// A top-level page's title, the size of the system's large title.
+    static let pageTitle = geist(Tokens.Text.mLarge, .semibold, relativeTo: .largeTitle)
 }
 
-/// Corners: chips, buttons and inputs, cards, dialogs.
+/// Corners: chips, buttons and inputs, cards, dialogs and floating buttons.
 enum Radius {
-    static let chip: CGFloat = 4
-    static let control: CGFloat = 8
-    static let card: CGFloat = 12
-    static let dialog: CGFloat = 16
+    static let chip = Tokens.Radius.sm
+    static let control = Tokens.Radius.md
+    static let card = Tokens.Radius.lg
+    static let dialog = Tokens.Radius.xl
 }
 
 /// One of the brand's line icons (assets/icons), drawn in the color around it.
@@ -111,8 +129,8 @@ struct Eyebrow: View {
 
     var body: some View {
         Text(text.uppercased())
-            .font(.mono(11, .medium, relativeTo: .caption2))
-            .tracking(11 * 0.08)
+            .font(.mono(Tokens.Text.xs, .medium, relativeTo: .caption2))
+            .tracking(Tokens.Text.xs * 0.08)
             .foregroundStyle(color)
     }
 }
@@ -145,7 +163,7 @@ struct OutlineButtonStyle: ButtonStyle {
             .foregroundStyle(tone)
             .padding(.horizontal, 14)
             .frame(minHeight: 40)
-            .background(RoundedRectangle(cornerRadius: Radius.control).fill(configuration.isPressed ? Color.lineStrong : Color.raised))
+            .background(RoundedRectangle(cornerRadius: Radius.control).fill(configuration.isPressed ? Color.fillSelected : Color.raised))
             .overlay(RoundedRectangle(cornerRadius: Radius.control).strokeBorder(Color.lineStrong))
             .opacity(enabled ? 1 : 0.4)
     }
@@ -188,16 +206,16 @@ enum Appearance {
         nav.backgroundColor = UIColor(Color.ground)
         nav.shadowColor = UIColor(Color.line)
         nav.titleTextAttributes = [
-            .font: UIFont(name: "Geist-SemiBold", size: 17) ?? .systemFont(ofSize: 17, weight: .semibold),
+            .font: UIFont(name: "Geist-SemiBold", size: Tokens.Text.mBody) ?? .systemFont(ofSize: Tokens.Text.mBody, weight: .semibold),
             .foregroundColor: UIColor(Color.text),
         ]
         nav.largeTitleTextAttributes = [
-            .font: UIFont(name: "Geist-SemiBold", size: 32) ?? .systemFont(ofSize: 32, weight: .semibold),
+            .font: UIFont(name: "Geist-SemiBold", size: Tokens.Text.mLarge) ?? .systemFont(ofSize: Tokens.Text.mLarge, weight: .semibold),
             .foregroundColor: UIColor(Color.text),
-            .kern: -0.96,
+            .kern: -1.0,
         ]
         let back = UIBarButtonItemAppearance()
-        back.normal.titleTextAttributes = [.font: UIFont(name: "Geist-Regular", size: 17) ?? .systemFont(ofSize: 17)]
+        back.normal.titleTextAttributes = [.font: UIFont(name: "Geist-Regular", size: Tokens.Text.mBody) ?? .systemFont(ofSize: Tokens.Text.mBody)]
         nav.backButtonAppearance = back
         nav.buttonAppearance = back
         UINavigationBar.appearance().standardAppearance = nav

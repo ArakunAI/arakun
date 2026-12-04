@@ -29,9 +29,10 @@ request.
   once #2126 ships.]** Together they may be awake 20 hours each month (UTC). One
   task stops after 2 hours unless you choose another limit. Each has 1 vCPU,
   6 GiB of memory and 20 GB of disk.
-- **Sleep.** A cloud environment sleeps after 15 minutes with no agent turn
-  running and no device connected. Its disk is saved when it sleeps, and comes
-  back when it wakes.
+- **Sleep.** A cloud environment sleeps 2 minutes after its last agent turn ends
+  and you last used it, or after 15 minutes while a session waits on you. Its
+  disk is saved when it sleeps, and comes back when it wakes, which takes up to a
+  few minutes. Starting a task on a sleeping one wakes it.
 - **Your own model account.** The agents use your account with the model
   provider: a sign-in to your plan, or your API key. That provider's terms apply
   to that use, and it bills you, not us.

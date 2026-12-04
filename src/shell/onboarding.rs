@@ -789,7 +789,7 @@ impl Shell {
         let composer = div()
             .flex()
             .flex_col()
-            .gap(ui::sp(10.))
+            .gap(ui::sp(8.))
             .p(ui::sp(12.))
             .rounded(ui::rad(ui::RADIUS_LG))
             .border_1()
@@ -798,7 +798,7 @@ impl Shell {
             .child(ui::text(
                 ui::Type::Body,
                 theme::text_faint(),
-                super::composer::PLACEHOLDER.get(),
+                super::composer::placeholder(agent, false),
             ))
             .child(
                 div()
@@ -815,7 +815,7 @@ impl Shell {
             .items_center()
             .gap(ui::sp(6.))
             .h(px(ui::BUTTON_H))
-            .px(ui::sp(10.))
+            .px(ui::sp(8.))
             .rounded(ui::rad(ui::RADIUS))
             .bg(theme::fill_selected())
             .ty(ui::Type::Label)
@@ -846,7 +846,7 @@ impl Shell {
                     .bg(theme::sheet())
                     .child(
                         ui::text(ui::Type::Title, theme::text(), heading)
-                            .px(ui::sp(10.))
+                            .px(ui::sp(8.))
                             .mb(ui::sp(12.)),
                     )
                     .child(composer),
@@ -1126,7 +1126,7 @@ impl Shell {
                     .flex_col()
                     .gap(ui::sp(2.))
                     .py(ui::sp(8.))
-                    .px(ui::sp(10.))
+                    .px(ui::sp(8.))
                     .rounded(ui::rad(ui::RADIUS_LG))
                     .border_1()
                     .border_color(if on {
@@ -1367,7 +1367,7 @@ impl Shell {
                 div()
                     .flex()
                     .flex_col()
-                    .gap(ui::sp(10.))
+                    .gap(ui::sp(8.))
                     .ty(ui::Type::Body)
                     .text_color(theme::text_muted())
                     .child(ui::overline(&t!("onboarding-reports-holds")).pl(ui::sp(4.)))
@@ -1440,7 +1440,7 @@ fn palette_tile(i: usize, p: &theme::Palette, on: bool, cx: &mut Context<Shell>)
                 .flex()
                 .flex_col()
                 .gap(ui::sp(4.))
-                .p(ui::sp(5.))
+                .p(ui::sp(6.))
                 .bg(p.surface(0.07))
                 .child(bar(0.7, p.accent()))
                 .child(bar(0.9, p.content().opacity(0.22))),
@@ -1463,7 +1463,7 @@ fn palette_tile(i: usize, p: &theme::Palette, on: bool, cx: &mut Context<Shell>)
         .min_w_0()
         .flex()
         .flex_col()
-        .gap(ui::sp(5.))
+        .gap(ui::sp(6.))
         .p(ui::sp(4.))
         .rounded(ui::rad(ui::RADIUS_LG))
         .border_1()
@@ -1526,7 +1526,7 @@ fn scan_row(
     div()
         .flex()
         .items_center()
-        .gap(ui::sp(10.))
+        .gap(ui::sp(8.))
         .min_h(px(28.))
         .px(ui::sp(4.))
         .child(div().flex().flex_none().child(mark))
@@ -1562,7 +1562,7 @@ fn titled(name: impl Into<SharedString>, says: impl Into<SharedString>) -> gpui:
         .flex_col()
         .flex_1()
         .min_w_0()
-        .gap(ui::sp(3.))
+        .gap(ui::sp(4.))
         .child(
             ui::text(ui::Type::Body, theme::text(), name)
                 .font_weight(FontWeight::MEDIUM)
@@ -1588,7 +1588,7 @@ fn pick_row(
         .gap(ui::sp(12.))
         .min_h(px(48.))
         .py(ui::sp(6.))
-        .px(ui::sp(10.))
+        .px(ui::sp(8.))
         .rounded(ui::nested(ui::RADIUS_XL, 5.))
         .when(on, |d| d.bg(theme::fill_selected()))
         .child(
@@ -1632,7 +1632,7 @@ fn found_point(icon_name: &str, text: SharedString) -> gpui::Div {
     div()
         .flex()
         .items_start()
-        .gap(ui::sp(10.))
+        .gap(ui::sp(8.))
         .child(
             div()
                 .pt(ui::sp(2.))

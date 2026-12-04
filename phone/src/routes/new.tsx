@@ -1,9 +1,11 @@
 // The full New session form, for the agent's model and reasoning before the
 // first message. The + reaches it through "More options".
 
-import { useNavigate, useRouter, useRouterState } from "@tanstack/react-router";
+import { useRouterState } from "@tanstack/react-router";
 import { useMemo, useRef } from "react";
 import { Shots } from "../components/session/Shots";
+import { useBack } from "../components/PageHeader";
+import { Loading } from "../components/states";
 import { StatusBar } from "../components/StatusBar";
 import { Icon } from "../lib/icons";
 import { useLink } from "../lib/link";
@@ -54,7 +56,7 @@ function Form({ init }: { init: StartForm }) {
           </button>
         ))}
       </div>
-      {options ? options.map((set) => <Rows key={set.key} set={set} picked={form.picked[set.key]} onPick={pick} />) : <div className="nhint">Loading models…</div>}
+      {options ? options.map((set) => <Rows key={set.key} set={set} picked={form.picked[set.key]} onPick={pick} />) : <Loading what="Reading models" />}
       <label className="nlabel" htmlFor="ntext">
         First message
       </label>
@@ -89,8 +91,6 @@ function Form({ init }: { init: StartForm }) {
 }
 
 export function NewSession() {
-  const router = useRouter();
-  const navigate = useNavigate();
   const host = useLink((s) => s.host);
   const places = useLink((s) => s.places);
   const carried = useRouterState({ select: (s) => s.location.state.startForm });
@@ -103,10 +103,7 @@ export function NewSession() {
     const p = lastPlace(places);
     return p ? formAt(p) : null;
   }, [carried, first]);
-  const back = () => {
-    if (router.history.canGoBack()) router.history.back();
-    else void navigate({ to: "/inbox" });
-  };
+  const back = useBack();
   return (
     <div className="screen">
       <StatusBar />
@@ -119,7 +116,7 @@ export function NewSession() {
           <div className="sub">{host}</div>
         </div>
       </div>
-      {init ? <Form init={init} /> : <div className="nhint">Loading…</div>}
+      {init ? <Form init={init} /> : <Loading what="Reading projects" />}
     </div>
   );
 }

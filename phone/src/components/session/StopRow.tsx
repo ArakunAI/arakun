@@ -58,7 +58,7 @@ export function StopRow({ session: s, hasDraft, onStop }: StopRowProps) {
   const [word, again, hint] = hasDraft ? ["Stop and send", "Send now?", "Tap again to stop and send"] : ["Stop", "Stop?", "Tap again to stop"];
   return (
     <div className="stoprow">
-      <span className="live">{bits.join(" · ") || "Working…"}</span>
+      <span className="live">{bits.join(" · ") || "Working"}</span>
       <button type="button" className={`btn danger small${armed ? " armed" : ""}`} aria-label={armed ? hint : word} onClick={() => tap() && onStop()}>
         <Icon name="stop" />
         <span>{armed ? again : word}</span>

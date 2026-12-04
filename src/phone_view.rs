@@ -468,7 +468,7 @@ impl PhoneView {
         let section = div()
             .flex()
             .flex_col()
-            .gap(crate::ui::sp(10.))
+            .gap(crate::ui::sp(8.))
             .child(Self::section_title(t!("phone-beta-title")))
             .child(note(t!("phone-beta-about"), theme::text_muted()));
         match &self.beta {
@@ -524,7 +524,7 @@ impl PhoneView {
                 div()
                     .flex()
                     .items_center()
-                    .gap(crate::ui::sp(10.))
+                    .gap(crate::ui::sp(8.))
                     .child(
                         div()
                             .w(px(64.))
@@ -587,7 +587,7 @@ impl PhoneView {
         div()
             .flex()
             .flex_col()
-            .gap(crate::ui::sp(10.))
+            .gap(crate::ui::sp(8.))
             .child(Self::section_title(t!("phone-reach-title")))
             .child(
                 div().flex().child(
@@ -671,7 +671,7 @@ impl PhoneView {
         let section = div()
             .flex()
             .flex_col()
-            .gap(crate::ui::sp(10.))
+            .gap(crate::ui::sp(8.))
             .child(Self::section_title(t!("phone-account-title")));
         match &relay.account {
             RelayAccount::Checking => section
@@ -745,7 +745,7 @@ impl PhoneView {
                 div()
                     .flex()
                     .flex_col()
-                    .gap(crate::ui::sp(10.))
+                    .gap(crate::ui::sp(8.))
                     .min_w_0()
                     .child(
                         div()
@@ -764,7 +764,7 @@ impl PhoneView {
                                     .font_family(theme::FONT_MONO)
                                     .text_size(px(ui::TEXT_SM))
                                     .px(crate::ui::sp(8.))
-                                    .py(crate::ui::sp(3.))
+                                    .py(crate::ui::sp(4.))
                                     .rounded(crate::ui::rad(ui::RADIUS))
                                     .bg(theme::fill_raised())
                                     .text_color(theme::content())
@@ -815,7 +815,7 @@ impl PhoneView {
         div()
             .flex()
             .flex_col()
-            .gap(crate::ui::sp(10.))
+            .gap(crate::ui::sp(8.))
             .child(Self::section_title(t!("phone-signed-in-title")))
             .child(list)
     }
@@ -905,7 +905,7 @@ impl PhoneView {
         div()
             .flex()
             .flex_col()
-            .gap(crate::ui::sp(10.))
+            .gap(crate::ui::sp(8.))
             .child(Self::section_title(t!("phone-computers-title")))
             .child(list)
     }
@@ -1099,7 +1099,7 @@ impl PhoneView {
                     div()
                         .font_family(theme::FONT_MONO)
                         .px(crate::ui::sp(8.))
-                        .py(crate::ui::sp(3.))
+                        .py(crate::ui::sp(4.))
                         .rounded(crate::ui::rad(ui::RADIUS))
                         .bg(theme::fill_raised())
                         .text_color(theme::content())
@@ -1154,7 +1154,7 @@ impl PhoneView {
                 div()
                     .flex()
                     .flex_col()
-                    .gap(crate::ui::sp(10.))
+                    .gap(crate::ui::sp(8.))
                     .min_w_0()
                     .child(
                         div()
@@ -1360,7 +1360,7 @@ impl Render for PhoneView {
                 PhoneState::Off { .. } => div()
                     .flex()
                     .flex_col()
-                    .gap(crate::ui::sp(20.))
+                    .gap(crate::ui::sp(16.))
                     .child(intro)
                     .child(self.render_beta(cx))
                     .child(Self::render_reach(reach, cx))
@@ -1416,7 +1416,7 @@ impl Render for PhoneView {
                     div()
                         .flex()
                         .flex_col()
-                        .gap(crate::ui::sp(20.))
+                        .gap(crate::ui::sp(16.))
                         .child(intro)
                         .child(self.render_beta(cx))
                         .child(Self::render_reach(reach, cx))
@@ -1429,7 +1429,7 @@ impl Render for PhoneView {
                                 div()
                                     .flex()
                                     .flex_col()
-                                    .gap(crate::ui::sp(10.))
+                                    .gap(crate::ui::sp(8.))
                                     .child(Self::section_title(t!("phone-paired-title")))
                                     .child(list)
                                     .child(match &pairing {

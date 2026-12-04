@@ -3,7 +3,8 @@ import { useNavigate } from "@tanstack/react-router";
 import { CloudGroup } from "../components/CloudGroup";
 import { SharedArtifacts } from "../components/SharedArtifacts";
 import { NoticeBanners } from "../components/NoticeBanners";
-import { TopBar } from "../components/shell/TopBar";
+import { PageHeader } from "../components/PageHeader";
+import { Empty, Failed } from "../components/states";
 import { meQuery, pick, pickedMachine, useMachines, useRemoveMachine, useSaid, useSignOut } from "../lib/account";
 import { CLOUD_FLAG, cloudRemoveQuestion, useCloudMachines, useMachineAction } from "../lib/cloud";
 import { ago } from "../lib/format";
@@ -68,15 +69,7 @@ export function Computers() {
 
   let body = null;
   if (me.isError) {
-    body = (
-      <div className="empty">
-        <img className="mascot" src="mascot.svg" alt="" />
-        <div>{RELAY.unreachable()}</div>
-        <button className="btn outline" onClick={() => location.reload()}>
-          Try again
-        </button>
-      </div>
-    );
+    body = <Failed title="Your computers didn't load" why={RELAY.unreachable()} onRetry={() => location.reload()} />;
   } else if (boot && !blockedBy) {
     const computers = list.length ? (
       <section className="group">
@@ -106,10 +99,7 @@ export function Computers() {
         </div>
       </section>
     ) : (
-      <div className="empty">
-        <img className="mascot" src="mascot.svg" alt="" />
-        <div>No computers yet. Sign in to Arakun on your computer. Signed in already? Turn on its Phone tab.</div>
-      </div>
+      <Empty title="No computers yet" hint="Sign in to Arakun on your computer. Signed in already? Turn on its Phone tab." />
     );
     body = (
       <>
@@ -124,18 +114,13 @@ export function Computers() {
     <div className="screen">
       {/* The bar is empty here: it only keeps the header clear of the notch. */}
       <div className="statusbar" />
-      <TopBar />
-      <div className="hdr">
-        <div className="grow">
-          <h1>Computers</h1>
-          {login ? <div className="sub">Signed in as {login}</div> : null}
-        </div>
+      <PageHeader title="Computers" sub={login ? `Signed in as ${login}` : undefined}>
         {login ? (
           <button className="btn ghost" onClick={askSignOut}>
             Sign out
           </button>
         ) : null}
-      </div>
+      </PageHeader>
       <div className="settings">
         <NoticeBanners notices={boot?.me?.notices || []} />
         {!me.isError && sentence ? <div className="err">{sentence}</div> : null}

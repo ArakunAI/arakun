@@ -580,9 +580,36 @@ pub fn nested(outer: f32, inset: f32) -> Pixels {
     px((outer * scale - inset).max(RADIUS_SM * scale).max(0.))
 }
 
-/// Padding or a gap, given at the default spacing: every one goes through
-/// here so one setting makes the whole app tighter or roomier. Rounded to
-/// whole pixels so text and borders stay crisp.
+/// The spacing scale, the same steps as `space` in design/tokens.json, so
+/// the desktop, the phone page and the mobile apps keep the same rhythm.
+/// `sp` takes one of these; `design_lint` fails on a literal off the scale.
+pub mod space {
+    pub const XXS: f32 = 2.;
+    pub const XS: f32 = 4.;
+    pub const SM: f32 = 6.;
+    pub const MD: f32 = 8.;
+    pub const LG: f32 = 12.;
+    pub const XL: f32 = 16.;
+    pub const XXL: f32 = 24.;
+    pub const XXXL: f32 = 32.;
+
+    /// Each step under its name in design/tokens.json.
+    pub const STEPS: [(&str, f32); 8] = [
+        ("xxs", XXS),
+        ("xs", XS),
+        ("sm", SM),
+        ("md", MD),
+        ("lg", LG),
+        ("xl", XL),
+        ("xxl", XXL),
+        ("xxxl", XXXL),
+    ];
+}
+
+/// Padding or a gap, given at the default spacing as a step of
+/// [`space`]: every one goes through here so one setting makes the whole
+/// app tighter or roomier. Rounded to whole pixels so text and borders stay
+/// crisp.
 pub fn sp(n: f32) -> Pixels {
     let s = space_scale();
     // At the default, exactly what the view asked for.

@@ -16,8 +16,9 @@
 # Two users. `arakun` runs the server and holds its sign-in and relay key.
 # `agent` runs the agents: the server starts an adapter through
 # /opt/arakun/bin/claude-acp or codex-acp, which may only become `agent`, with
-# no capabilities, and only to run an adapter, an agent's CLI or a terminal
-# (/opt/arakun/bin/terminal), so what a terminal makes is the agents'. Both are in the group `work`,
+# no capabilities, and only to run an adapter, an agent's CLI, a terminal
+# (/opt/arakun/bin/terminal) or bubblewrap around an adapter
+# (/opt/arakun/bin/sandbox), so what a terminal makes is the agents'. Both are in the group `work`,
 # which owns /work, where sessions start. Neither may write where the server
 # and the adapters live (/var/opt/arakun, root's).
 FROM node:24-trixie-slim@sha256:83079001d4ca6bf276035aa1c7b819b9542fc87a858a4fdc52ccc014bbf92143
@@ -26,9 +27,11 @@ ENV DEBIAN_FRONTEND=noninteractive \
     NPM_CONFIG_UPDATE_NOTIFIER=false \
     NPM_CONFIG_FUND=false
 # openssl checks a release's signature (machine/update); sudo and setpriv
-# (util-linux) start the agents as their own user.
+# (util-linux) start the agents as their own user, and bubblewrap keeps a
+# sandboxed one to the folders the server lets it write. The container allows
+# user namespaces to a user without capabilities, so bwrap needs no setuid.
 RUN apt-get update && apt-get install -y --no-install-recommends \
-      ca-certificates curl git openssl procps ripgrep sudo util-linux \
+      bubblewrap ca-certificates curl git openssl procps ripgrep sudo util-linux \
     && rm -rf /var/lib/apt/lists/*
 
 # What agents reach for while they work. `agent` is not root and cannot add
@@ -49,10 +52,11 @@ RUN groupadd --system work \
     && useradd --create-home --shell /bin/bash --groups work agent \
     && chown agent:work /home/agent \
     && chmod 750 /home/agent \
-    && install -d -o agent -g work -m 2775 /work
+    && install -d -o agent -g work -m 2775 /work \
+    && install -d -o arakun -g work -m 2770 /var/lib/arakun-sandboxes
 
-# machine/run under the five names it answers to: the adapters and the
-# terminals for the server, the CLIs on the PATH for the owner's sign-in.
+# machine/run under the six names it answers to: the adapters, the terminals
+# and the sandbox for the server, the CLIs on the PATH for the owner's sign-in.
 # The server's path is the one `arakun-server status` is run at: a link to
 # the version machine/update put on the disk.
 COPY entrypoint.sh run as-agent model-env update /opt/arakun/bin/
@@ -65,6 +69,7 @@ RUN chown root:root /opt/arakun/bin/* /opt/arakun/release-keys /etc/sudoers.d/ar
     && ln -s run /opt/arakun/bin/claude-acp \
     && ln -s run /opt/arakun/bin/codex-acp \
     && ln -s run /opt/arakun/bin/terminal \
+    && ln -s run /opt/arakun/bin/sandbox \
     && ln -s /opt/arakun/bin/run /usr/local/bin/claude \
     && ln -s /opt/arakun/bin/run /usr/local/bin/codex \
     && chmod 440 /etc/sudoers.d/arakun \

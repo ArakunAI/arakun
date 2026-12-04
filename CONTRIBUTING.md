@@ -401,6 +401,11 @@ tools/bench/releases.sh v0.10.0 v0.11.1       # the same on your own Linux machi
   A test in `src/design_lint.rs` fails on hand-written values where the system has a
   name for them. The **Design system** tab (Settings → Design system → Open) shows every
   token and component live.
+- **Space on the scale.** Padding and gaps go through `ui::sp(n)` with `n` a step of
+  `ui::space` (2, 4, 6, 8, 12, 16, 24, 32), so the Spacing setting reaches them and
+  screens keep one rhythm. `design_lint` fails on a value off the scale. The files
+  counted in `src/spacing_baseline.txt` may only get fewer; lower a count with
+  `ARAKUN_BLESS=1 cargo test --no-default-features --features extras --bin arakun design_lint`.
 - **One set of tokens for every surface.** `design/tokens.json` holds the default
   theme's colors, corners, spacing, type and motion. `tools/design-tokens.py` writes
   it into the phone page (`phone/src/styles/tokens.css`), iOS (`ios/Arakun/Tokens.swift`)

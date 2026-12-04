@@ -6,12 +6,12 @@ import { PlusButton } from "../PlusMenu";
 import { AgentAvatar, useOpenSession } from "../SessionRow";
 import { ComputerPicker } from "./ComputerPicker";
 
-type Tab = { to: "/inbox" | "/sessions" | "/usage" | "/settings"; label: string; icon: IconName };
+type Tab = { to: "/inbox" | "/usage" | "/settings"; label: string; icon: IconName };
 
+// The one list of sessions is at /inbox, the address it had as the Inbox.
 export const WIDE_TABS: Tab[] = [
-  { to: "/inbox", label: "Inbox", icon: "inbox" },
-  { to: "/sessions", label: "Sessions", icon: "chats" },
-  { to: "/usage", label: "Usage", icon: "gauge" },
+  { to: "/inbox", label: "Sessions", icon: "chats" },
+  { to: "/usage", label: "Plan limits", icon: "gauge" },
   { to: "/settings", label: "Settings", icon: "settings" },
 ];
 
@@ -22,7 +22,7 @@ export function Rail() {
   const path = useRouterState({ select: (s) => s.location.pathname });
   const inbox = useLink((s) => s.inbox);
   const canStart = useLink((s) => s.connected && s.places.length > 0);
-  // What waits on you first, then what runs; what ended is in the inbox.
+  // What waits on you first, then what runs; what ended is in the list.
   const live = [...inbox.filter(needsYou), ...inbox.filter((s) => s.status === "working")];
   const waiting = inbox.some(needsYou);
   const open = /^\/s\/([^/]+)$/.exec(path)?.[1];

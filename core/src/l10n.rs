@@ -584,12 +584,14 @@ mod tests {
     }
 
     #[test]
-    fn translations_have_english_keys_with_the_same_arguments() {
+    fn translations_take_the_english_arguments() {
         let english = messages(ENGLISH, &file(ENGLISH));
         for lang in translations() {
             for (key, m) in messages(&lang, &file(&lang)) {
+                // A key removed from English stays in the translations until
+                // POEditor's next export, and nothing looks it up.
                 let Some(en) = english.get(&key) else {
-                    panic!("locales/{lang}.arb: {key} is not in English");
+                    continue;
                 };
                 assert_eq!(m.args(), en.args(), "locales/{lang}.arb: {key}'s arguments");
             }

@@ -54,8 +54,7 @@ struct SessionView: View {
                     } else if gone {
                         GoneSession { dismiss() }
                     } else {
-                        ProgressView().tint(Color.textMuted).frame(maxWidth: .infinity).padding(.top, 60)
-                            .accessibilityLabel("Loading")
+                        LoadingRow(text: "Reading the session").padding(.top, 48)
                     }
                     // Room for the raccoon perched over the composer, inside the
                     // list so scrolling to the end keeps the last entry clear of it.
@@ -114,7 +113,7 @@ struct SessionView: View {
                         .lineLimit(1)
                     if let s {
                         HStack(spacing: 6) {
-                            StatusDot(status: s.status)
+                            StatusMark(status: s.status)
                             Text([s.agent, s.status.word].filter { !$0.isEmpty }.joined(separator: " · "))
                                 .font(.mono(11, relativeTo: .caption2))
                                 .foregroundStyle(Color.textMuted)
@@ -176,7 +175,8 @@ struct SessionView: View {
                 QueueCard(queue: s.queue, paused: s.queuePaused, linked: model.isLinked,
                           takeBack: takeBack, resume: model.resumeQueue)
             }
-            Composer(draft: $draft, photos: $photos, typing: $typing, working: s?.status == .working, linked: model.isLinked,
+            Composer(draft: $draft, photos: $photos, typing: $typing, agent: s?.agent ?? "", working: s?.status == .working,
+                     linked: model.isLinked,
                      send: { send() }, stopAndSend: { send(now: true) }, stop: model.stop)
         }
         .padding(.horizontal, 12)
@@ -229,17 +229,8 @@ private struct GoneSession: View {
     let back: () -> Void
 
     var body: some View {
-        VStack(spacing: 14) {
-            Mascot(mood: .idle, width: 110)
-            Text("This session is gone").font(.geist(18, .semibold))
-            Text("It was deleted, or it is on another computer.")
-                .font(.callout)
-                .foregroundStyle(Color.textMuted)
-                .multilineTextAlignment(.center)
-            Button("Back to inbox", action: back).buttonStyle(.outline)
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 48)
+        EmptyState(mood: .idle, title: "This session is gone", line: "It was deleted, or it is on another computer.",
+                   button: "Back to sessions", action: back)
     }
 }
 
@@ -326,7 +317,7 @@ private struct WorkingLine: View {
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1)) { ctx in
             HStack(spacing: 8) {
-                StatusDot(status: .working)
+                StatusMark(status: .working)
                 Text("Working · \(Duration.seconds(max(0, ctx.date.timeIntervalSince(since))).formatted(.time(pattern: .minuteSecond)))")
                     .font(.mono(12))
                     .foregroundStyle(Color.textMuted)
@@ -339,12 +330,21 @@ struct Composer: View {
     @Binding var draft: String
     @Binding var photos: [Photo]
     var typing: FocusState<Bool>.Binding
+    /// The agent's display name, for the placeholder.
+    let agent: String
     let working: Bool
     let linked: Bool
     let send: () -> Void
     /// Stops the running turn and sends what is written once it stopped.
     let stopAndSend: () -> Void
     let stop: () -> Void
+    @Environment(\.accessibilityReduceMotion) private var still
+
+    /// "Message Claude"; while the agent works, a message waits for the turn to end.
+    private var placeholder: String {
+        if working { return "Queue a follow-up" }
+        return agent.isEmpty ? "Message the agent" : "Message \(agent)"
+    }
 
     private var empty: Bool { draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && photos.isEmpty }
 
@@ -364,7 +364,7 @@ struct Composer: View {
             PhotoButton(photos: $photos)
                 .padding(.leading, 6)
                 .padding(.vertical, 6)
-            TextField("", text: $draft, prompt: Text(working ? "Queue a follow-up" : "Message the agent").foregroundStyle(Color.textFaint),
+            TextField("", text: $draft, prompt: Text(placeholder).foregroundStyle(Color.textSubtle),
                       axis: .vertical)
                 .font(.body16)
                 .lineLimit(1...6)
@@ -409,7 +409,7 @@ struct Composer: View {
                         .background(RoundedRectangle(cornerRadius: Radius.control).fill(ready ? Color.amber : Color.lineStrong))
                 }
                 .disabled(!ready)
-                .animation(.snappy(duration: 0.15), value: ready)
+                .animation(still ? nil : .snappy(duration: Tokens.Motion.fast), value: ready)
                 .padding(6)
                 .accessibilityLabel("Send")
             }

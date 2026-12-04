@@ -115,7 +115,7 @@ private fun ItemsView(items: List<Item>) {
                     item.checked != null -> BrandIcon(
                         if (item.checked == true) R.drawable.ic_checkmark_circle02 else R.drawable.ic_circle,
                         16.dp,
-                        if (item.checked == true) c.amberInk else c.textFaint,
+                        if (item.checked == true) c.accentInk else c.textFaint,
                         Modifier.padding(top = 4.dp).semantics { contentDescription = if (item.checked == true) "Done" else "To do" },
                     )
                     item.number != null -> Text("${item.number}.", style = Prose, color = c.textMuted, modifier = marker)
@@ -258,7 +258,7 @@ private fun TableView(t: MdBlock.Table) {
  */
 fun markdown(s: String, c: Palette): AnnotatedString = buildAnnotatedString {
     val code = SpanStyle(fontFamily = GeistMono, fontSize = 14.5.sp, background = c.lineStrong.copy(alpha = 0.6f))
-    val link = TextLinkStyles(SpanStyle(color = c.amberInk))
+    val link = TextLinkStyles(SpanStyle(color = c.accentInk))
     var i = 0
     val plain = StringBuilder()
     fun flush() {
