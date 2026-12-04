@@ -6,7 +6,7 @@ use super::*;
 use crate::agent::{SubagentState, Thread, ThreadView, ThreadViewEvent};
 use crate::l10n::Text;
 use crate::t;
-use crate::ui::{Tone, Type, Typography as _};
+use crate::ui::{Tone, Type};
 
 /// The pull request a session is connected to, as the panel shows it.
 #[derive(Clone, Debug, PartialEq)]

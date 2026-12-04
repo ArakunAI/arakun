@@ -8,6 +8,7 @@ pub(super) mod keys;
 use super::*;
 use crate::t;
 use crate::tab_layout::{LongTitles, Quiet, Sort, StateMark, TabLayout};
+use crate::ui::Type;
 
 /// Height of a session row whose title fits on one line.
 const ROW_H: f32 = 30.;
@@ -874,7 +875,7 @@ impl Shell {
                 div()
                     .px(crate::ui::sp(8.))
                     .py(crate::ui::sp(4.))
-                    .text_size(px(ui::TEXT_XS))
+                    .ty(Type::Caption)
                     .text_color(theme::text_faint())
                     .child(t!("session-pick-count", count = n)),
             )
@@ -960,7 +961,7 @@ impl Shell {
                 .pr(crate::ui::sp(4.))
                 .rounded(crate::ui::rad(8.))
                 .bg(theme::selection_strong())
-                .text_size(px(ui::TEXT_SM))
+                .ty(Type::Label)
                 .text_color(theme::content())
                 .child(
                     div()
@@ -1183,13 +1184,13 @@ impl Shell {
                     .items_center()
                     .h(px(28.))
                     .px(crate::ui::sp(8.))
-                    .text_size(px(ui::TEXT_SM))
+                    .ty(Type::Caption)
                     .text_color(theme::text_subtle())
                     .child(div().flex_1().min_w_0().child(t!("session-needs-you")))
                     .child(
                         div()
                             .flex_none()
-                            .text_size(px(ui::TEXT_XS))
+                            .ty(Type::Caption)
                             .text_color(theme::needs_you())
                             .child(n.to_string()),
                     ),
@@ -1312,7 +1313,7 @@ impl Shell {
                         .items_center()
                         .h(px(28.))
                         .pl(crate::ui::sp(8.))
-                        .text_size(px(ui::TEXT_SM))
+                        .ty(Type::Caption)
                         .text_color(theme::text_subtle())
                         .child(div().flex_1().min_w_0().child(t!("sidebar-tab-chats")))
                         .child(new_chat("chats-new")),
@@ -1331,7 +1332,7 @@ impl Shell {
                     .px(crate::ui::sp(8.))
                     .rounded(crate::ui::rad(8.))
                     .cursor_pointer()
-                    .text_size(px(ui::TEXT_MD))
+                    .ty(Type::Body)
                     .text_color(theme::text_subtle())
                     .hover(|s| s.bg(theme::fill_hover()).text_color(theme::content()))
                     .child(icon("add01", 14.))
@@ -1389,7 +1390,7 @@ impl Shell {
             .items_center()
             .h(px(28.))
             .pl(crate::ui::sp(8.))
-            .text_size(px(ui::TEXT_SM))
+            .ty(Type::Caption)
             .text_color(theme::text_subtle())
             .child(div().flex_1().min_w_0().child(t!("session-tree-label")))
             .child(self.tree_sort_button("tree-sort", cx))
@@ -1416,7 +1417,7 @@ impl Shell {
             .gap(crate::ui::sp(4.))
             .child(
                 div()
-                    .text_size(px(ui::TEXT_XS))
+                    .ty(Type::Caption)
                     .text_color(theme::text_subtle())
                     .child(sort.label()),
             )
@@ -1476,7 +1477,7 @@ impl Shell {
             .px(crate::ui::sp(4.))
             .rounded(crate::ui::rad(8.))
             .cursor_pointer()
-            .text_size(px(ui::TEXT_MD))
+            .ty(Type::Body)
             .font_weight(FontWeight::MEDIUM)
             .text_color(theme::text())
             .child(
@@ -1511,7 +1512,7 @@ impl Shell {
                 div()
                     .flex_none()
                     .pr(crate::ui::sp(4.))
-                    .text_size(px(ui::TEXT_XS))
+                    .ty(Type::Caption)
                     .text_color(theme::text_faint())
                     .group_hover("tree-project", |s| s.invisible())
                     .child(count.to_string()),
@@ -1583,7 +1584,7 @@ impl Shell {
             .px(crate::ui::sp(8.))
             .rounded(crate::ui::rad(8.))
             .cursor_pointer()
-            .text_size(px(ui::TEXT_SM))
+            .ty(Type::Label)
             .text_color(theme::text_faint())
             .hover(|s| s.text_color(theme::text_muted()))
             .child(ui::hover_fill(
@@ -1727,7 +1728,7 @@ impl Shell {
             .px(crate::ui::sp(8.))
             .rounded(crate::ui::rad(8.))
             .cursor_pointer()
-            .text_size(px(ui::TEXT_MD))
+            .ty(Type::Body)
             .text_color(if selected || state == RowState::NeedsYou {
                 theme::content()
             } else if dimmed {
@@ -1767,7 +1768,7 @@ impl Shell {
             .children(issue.map(|issue| {
                 div()
                     .flex_none()
-                    .text_size(px(ui::TEXT_XS))
+                    .ty(Type::Caption)
                     .text_color(theme::text_faint())
                     .when(dimmed, |d| d.opacity(DIMMED))
                     .child(issue)
@@ -1797,7 +1798,7 @@ impl Shell {
                     .when(archive_shown, |d| d.mr(px(ui::ICON_BUTTON)))
                     .children(end.map(|text| {
                         div()
-                            .text_size(px(ui::TEXT_XS))
+                            .ty(Type::Caption)
                             .text_color(state.word_color())
                             .child(text)
                     }))

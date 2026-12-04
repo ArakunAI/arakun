@@ -2,6 +2,7 @@
 //! the pointer, the rows slide out of its way, Esc puts it back), or drop a
 //! session on the composer to hand its conversation to the session there.
 
+use crate::ui::{Type, Typography as _};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
@@ -93,7 +94,7 @@ impl Render for DraggedSession {
                 .bg(theme::dialog())
                 .shadow_md()
                 .font_sans()
-                .text_size(px(crate::ui::TEXT_MD))
+                .ty(Type::Body)
                 .text_color(theme::content())
                 .child(div().min_w_0().truncate().child(title))
                 .with_animation(
@@ -129,14 +130,14 @@ impl Render for DraggedSession {
                     .child(self.agent.icon(14.))
                     .child(
                         div()
-                            .text_size(px(crate::ui::TEXT_XS))
+                            .ty(Type::Caption)
                             .text_color(theme::text_subtle())
                             .child(self.agent.label()),
                     ),
             )
             .child(
                 div()
-                    .text_size(px(crate::ui::TEXT_MD))
+                    .ty(Type::Body)
                     .font_weight(FontWeight::SEMIBOLD)
                     .truncate()
                     .child(title),
@@ -180,7 +181,7 @@ impl Render for DraggedTab {
                 .bg(theme::dialog())
                 .shadow_lg()
                 .font_sans()
-                .text_size(px(crate::ui::TEXT_MD))
+                .ty(Type::Body)
                 .text_color(theme::content())
                 .child(div().min_w_0().truncate().child(self.title.clone())),
         )
@@ -557,10 +558,10 @@ impl Shell {
                             .flex()
                             .flex_col()
                             .gap(crate::ui::sp(1.))
-                            .child(div().text_size(px(crate::ui::TEXT_MD)).child(label))
+                            .child(div().ty(Type::Body).child(label))
                             .child(
                                 div()
-                                    .text_size(px(crate::ui::TEXT_XS))
+                                    .ty(Type::Caption)
                                     .text_color(theme::text_subtle())
                                     .child(hint),
                             ),
@@ -595,7 +596,7 @@ impl Shell {
                                     .px(crate::ui::sp(8.))
                                     .pt(crate::ui::sp(4.))
                                     .pb(crate::ui::sp(6.))
-                                    .text_size(px(crate::ui::TEXT_XS))
+                                    .ty(Type::Caption)
                                     .text_color(theme::text_subtle())
                                     .truncate()
                                     .child(title),

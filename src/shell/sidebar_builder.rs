@@ -4,6 +4,7 @@
 //! (`shell::arrange`). Every change applies to the rail at once and saves
 //! (`crate::sidebar`).
 
+use crate::ui::Type;
 use std::time::{Duration, Instant};
 
 use gpui::Point;
@@ -90,7 +91,7 @@ fn drag_pill(title: SharedString, offset: Point<Pixels>, icon_name: &str) -> gpu
         .bg(theme::dialog())
         .shadow_lg()
         .font_sans()
-        .text_size(px(ui::TEXT_MD))
+        .ty(Type::Body)
         .text_color(theme::content())
         .child(icon(icon_name, 14.).text_color(theme::text_subtle()))
         .child(div().min_w_0().truncate().child(title))
@@ -157,7 +158,7 @@ fn panel_title(text: &str) -> gpui::Div {
         .pt(crate::ui::sp(14.))
         .pb(crate::ui::sp(6.))
         .px(crate::ui::sp(4.))
-        .text_size(px(ui::TEXT_XS))
+        .ty(Type::Caption)
         .font_weight(FontWeight::SEMIBOLD)
         .text_color(theme::text_faint())
         .child(text.to_uppercase())

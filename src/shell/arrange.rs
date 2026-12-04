@@ -7,6 +7,7 @@ use super::sidebar_builder::{BuilderSel, DraggedPiece, PinAsk};
 use super::*;
 use crate::sidebar::{Item, Piece};
 use crate::t;
+use crate::ui::Type;
 use gpui::{BorderStyle, Bounds, Corners, Edges, Hsla, Pixels, Point, canvas, quad};
 
 impl Shell {
@@ -154,7 +155,7 @@ impl Shell {
             .gap(crate::ui::sp(8.))
             .h(px(self.sidebar.style.density.row_h()))
             .px(crate::ui::sp(8.))
-            .text_size(px(ui::TEXT_SM))
+            .ty(Type::Caption)
             .text_color(theme::text_faint())
             .child(icon(item.piece.icon(), 14.).text_color(theme::text_faint()))
             .child(div().min_w_0().truncate().child(item.name()))
@@ -195,7 +196,7 @@ impl Shell {
                     .flex_1()
                     .min_w_0()
                     .truncate()
-                    .text_size(px(ui::TEXT_SM))
+                    .ty(Type::Label)
                     .font_weight(FontWeight::MEDIUM)
                     .text_color(theme::text())
                     .child(t!("arrange-arranging")),
@@ -256,7 +257,7 @@ impl Shell {
                 .rounded(crate::ui::rad(ui::RADIUS))
                 .border_1()
                 .border_color(theme::border())
-                .text_size(px(ui::TEXT_SM))
+                .ty(Type::Label)
                 .text_color(theme::text_muted())
                 .cursor_pointer()
                 .hover(|s| s.bg(theme::fill_hover()).text_color(theme::content()))
@@ -349,7 +350,7 @@ impl Shell {
                 .child(arrange_heading(t!("arrange-selected"), String::new()))
                 .child(
                     div()
-                        .text_size(px(ui::TEXT_SM))
+                        .ty(Type::Caption)
                         .text_color(theme::text_subtle())
                         .child(t!("arrange-hint")),
                 )
@@ -380,7 +381,7 @@ fn arrange_heading(title: SharedString, note: String) -> gpui::Div {
         .gap(crate::ui::sp(8.))
         .child(
             div()
-                .text_size(px(ui::TEXT_MD))
+                .ty(Type::Body)
                 .font_weight(FontWeight::MEDIUM)
                 .text_color(theme::text())
                 .child(title),
@@ -390,7 +391,7 @@ fn arrange_heading(title: SharedString, note: String) -> gpui::Div {
                 div()
                     .min_w_0()
                     .truncate()
-                    .text_size(px(ui::TEXT_XS))
+                    .ty(Type::Caption)
                     .text_color(theme::text_faint())
                     .child(note),
             )

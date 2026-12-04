@@ -2,6 +2,7 @@
 //! (see `model::Split`); each other pane shows one more tab, of any environment,
 //! or a view.
 
+use crate::ui::Type;
 use gpui::{AnyElement, Context, IntoElement, MouseButton, Window, canvas, div, px, relative};
 
 use super::*;
@@ -432,7 +433,7 @@ impl Shell {
                             .border_2()
                             .border_color(theme::active().opacity(0.25))
                             .bg(theme::background().opacity(0.4))
-                            .text_size(px(ui::TEXT_MD))
+                            .ty(Type::Body)
                             .text_color(theme::text_subtle())
                             .child(t!("panes-drop-beside"))
                             .drag_over::<crate::zoom::DraggedImage>(|s, _, _, _| {

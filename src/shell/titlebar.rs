@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::t;
+use crate::ui::Type;
 
 /// The title bar's height.
 pub(super) const TITLEBAR_H: f32 = 40.;
@@ -208,7 +209,7 @@ impl Shell {
                 .px(crate::ui::sp(8.))
                 .rounded(crate::ui::rad(8.))
                 .cursor_pointer()
-                .text_size(px(ui::TEXT_MD))
+                .ty(Type::Body)
                 .text_color(theme::text_subtle())
                 .hover(|s| s.bg(theme::fill_hover()).text_color(theme::content()))
                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
@@ -384,7 +385,7 @@ impl Shell {
                         .max_w(px(140.))
                         .truncate()
                         .px(crate::ui::sp(4.))
-                        .text_size(px(ui::TEXT_XS))
+                        .ty(Type::Caption)
                         .text_color(theme::text_faint())
                         .child(crate::redact::text(&label).into_owned()),
                 );

@@ -3,6 +3,7 @@
 use super::*;
 use crate::git_call::DiffText;
 use crate::t;
+use crate::ui::Type;
 
 impl Shell {
     pub(super) fn ensure_explorer(&mut self, cx: &mut Context<Self>) {
@@ -448,7 +449,7 @@ impl Shell {
                             .pl(crate::ui::sp(8. + row.depth as f32 * 12.))
                             .pr(crate::ui::sp(8.))
                             .rounded(crate::ui::rad(4.))
-                            .text_size(px(ui::TEXT_MD))
+                            .ty(Type::Body)
                             .text_color(name_color)
                             .cursor_pointer()
                             .when(is_selected, |d| d.bg(theme::fill_selected()))
@@ -627,7 +628,7 @@ impl Shell {
             .px(crate::ui::sp(14.))
             .border_b_1()
             .border_color(theme::border_subtle())
-            .text_size(px(ui::TEXT_SM))
+            .ty(Type::Caption)
             .text_color(theme::text_subtle())
             .child(
                 icon(if is_diff { "file-diff" } else { "file01" }, 14.)
@@ -734,7 +735,7 @@ impl Shell {
                     .gap(crate::ui::sp(12.))
                     .items_center()
                     .justify_center()
-                    .text_size(px(ui::TEXT_MD))
+                    .ty(Type::Body)
                     .text_color(theme::text_subtle())
                     .child(e.clone())
                     .when_some(file, |d, file| {
@@ -973,7 +974,7 @@ impl Shell {
                 .min_h_0()
                 .py(crate::ui::sp(8.))
                 .font_family(theme::FONT_MONO)
-                .text_size(px(ui::TEXT_MD))
+                .ty(Type::Mono)
                 .line_height(px(19.))
                 .into_any_element()
             }
@@ -1091,7 +1092,7 @@ fn render_sheet(
     .track_scroll(&tab.scroll)
     .flex_1()
     .min_h_0()
-    .text_size(px(ui::TEXT_SM));
+    .ty(Type::Label);
     let id = tab.id;
     let bar = (book.sheets.len() > 1 || sheet.truncated).then(|| {
         div()
@@ -1120,7 +1121,7 @@ fn render_sheet(
                 d.child(div().flex_1()).child(
                     div()
                         .flex_none()
-                        .text_size(px(ui::TEXT_SM))
+                        .ty(Type::Caption)
                         .text_color(theme::text_faint())
                         .child(t!("documents-large-sheet")),
                 )

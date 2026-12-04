@@ -9,7 +9,7 @@ use super::*;
 use crate::github::pr::{self, ItemKind, ItemRef};
 use crate::issue_link::{IssueLink, IssueRef};
 use crate::t;
-use crate::ui::{Type, Typography as _};
+use crate::ui::Type;
 
 /// The assigned Linear issues are read again once this old...
 const STALE: Duration = Duration::from_secs(5 * 60);

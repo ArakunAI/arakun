@@ -3,6 +3,7 @@
 //! nothing is selected. Pasted images are saved under arakun's data dir and
 //! attached, the same way the attach picker attaches files.
 
+use crate::ui::{Type, Typography as _};
 use std::path::{Path, PathBuf};
 
 use gpui::prelude::FluentBuilder as _;
@@ -236,7 +237,7 @@ fn file_chip(path: &Path, name: String) -> gpui::Div {
         .child(
             div()
                 .truncate()
-                .text_size(px(crate::ui::TEXT_SM))
+                .ty(Type::Caption)
                 .text_color(theme::text_muted())
                 .child(name),
         )

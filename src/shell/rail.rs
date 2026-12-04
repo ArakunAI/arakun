@@ -4,6 +4,7 @@ use super::*;
 use crate::l10n::Text;
 use crate::servers_view::Reach;
 use crate::t;
+use crate::ui::Type;
 
 /// Height of an environment row under its project, and the space between rows.
 const ENV_ROW_H: f32 = 28.;
@@ -205,7 +206,7 @@ fn diff_label(a: u32, r: u32) -> gpui::Div {
     div()
         .flex()
         .gap(crate::ui::sp(3.))
-        .text_size(px(ui::TEXT_XS))
+        .ty(Type::Caption)
         .font_family(theme::FONT_MONO)
         .child(div().text_color(theme::diff_add()).child(format!("+{a}")))
         .when(r > 0, |d| {
@@ -263,7 +264,7 @@ fn pending_env_row(id: usize, name: String) -> gpui::Stateful<gpui::Div> {
         .h(px(ENV_ROW_H))
         .px(crate::ui::sp(8.))
         .rounded(crate::ui::rad(8.))
-        .text_size(px(ui::TEXT_MD))
+        .ty(Type::Body)
         .text_color(theme::text_muted())
         .child(
             div()
@@ -278,7 +279,7 @@ fn pending_env_row(id: usize, name: String) -> gpui::Stateful<gpui::Div> {
         .child(
             div()
                 .flex_none()
-                .text_size(px(ui::TEXT_XS))
+                .ty(Type::Caption)
                 .text_color(theme::text_faint())
                 .child(t!("sidebar-env-making")),
         )
@@ -790,14 +791,14 @@ impl Shell {
                         .gap(crate::ui::sp(2.))
                         .child(
                             div()
-                                .text_size(px(ui::TEXT_MD))
+                                .ty(Type::Body)
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .text_color(theme::text())
                                 .child(title),
                         )
                         .child(
                             div()
-                                .text_size(px(ui::TEXT_SM))
+                                .ty(Type::Caption)
                                 .text_color(theme::text_subtle())
                                 .child(body),
                         ),
@@ -841,7 +842,7 @@ impl Shell {
                         .flex_1()
                         .min_w_0()
                         .truncate()
-                        .text_size(px(ui::TEXT_SM))
+                        .ty(Type::Caption)
                         .text_color(theme::text_muted())
                         .child(what),
                 )
@@ -952,7 +953,7 @@ impl Shell {
                     .px(crate::ui::sp(8.))
                     .rounded(crate::ui::rad(8.))
                     .cursor_pointer()
-                    .text_size(px(ui::TEXT_LG))
+                    .ty(Type::Body)
                     .font_weight(FontWeight::MEDIUM)
                     .when(selected, |d| {
                         d.bg(theme::selection_strong()).text_color(theme::content())
@@ -987,7 +988,7 @@ impl Shell {
                             div()
                                 .flex()
                                 .gap(crate::ui::sp(4.))
-                                .text_size(px(ui::TEXT_XS))
+                                .ty(Type::Caption)
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .child(
                                     div()
@@ -1092,7 +1093,7 @@ impl Shell {
                             .pr(crate::ui::sp(8.))
                             .rounded(crate::ui::rad(8.))
                             .cursor_pointer()
-                            .text_size(px(ui::TEXT_MD))
+                            .ty(Type::Body)
                             .text_color(theme::text_faint())
                             .hover(|s| s.bg(theme::fill_hover()).text_color(theme::text_muted()))
                             .tooltip(ui::tip_text(crate::platform::shortcut_label(&t!(
@@ -1136,7 +1137,7 @@ impl Shell {
                     .border_dashed()
                     .border_color(theme::border_strong())
                     .cursor_pointer()
-                    .text_size(px(ui::TEXT_SM))
+                    .ty(Type::Label)
                     .text_color(theme::text_subtle())
                     .hover(|s| s.bg(theme::fill_hover()).text_color(theme::content()))
                     .child(hover_icon(
@@ -1184,7 +1185,7 @@ impl Shell {
                     .px(crate::ui::sp(8.))
                     .rounded(crate::ui::rad(6.))
                     .cursor_pointer()
-                    .text_size(px(ui::TEXT_MD))
+                    .ty(Type::Body)
                     .when(selected, |d| d.bg(theme::fill_selected()))
                     .hover(|s| s.bg(theme::fill_hover()))
                     .child(
@@ -1208,7 +1209,7 @@ impl Shell {
                                 .flex()
                                 .items_center()
                                 .gap(crate::ui::sp(6.))
-                                .text_size(px(ui::TEXT_XS))
+                                .ty(Type::Caption)
                                 .text_color(if a.needs_you > 0 {
                                     theme::needs_you()
                                 } else {
@@ -1224,7 +1225,7 @@ impl Shell {
                             div()
                                 .flex()
                                 .gap(crate::ui::sp(4.))
-                                .text_size(px(ui::TEXT_XS))
+                                .ty(Type::Caption)
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .child(
                                     div()
@@ -1308,7 +1309,7 @@ impl Shell {
                 .h(px(28.))
                 .mt(crate::ui::sp(6.))
                 .pl(crate::ui::sp(8.))
-                .text_size(px(ui::TEXT_SM))
+                .ty(Type::Caption)
                 .text_color(theme::text_subtle())
                 .child(t!("sidebar-other-projects")),
         );
@@ -1335,7 +1336,7 @@ impl Shell {
                     .px(crate::ui::sp(8.))
                     .rounded(crate::ui::rad(8.))
                     .cursor_pointer()
-                    .text_size(px(ui::TEXT_MD))
+                    .ty(Type::Body)
                     .text_color(if needs_you {
                         theme::content()
                     } else {
@@ -1379,7 +1380,7 @@ impl Shell {
                             .flex()
                             .items_center()
                             .when(needs_you, |d| {
-                                d.text_size(px(ui::TEXT_XS))
+                                d.ty(Type::Caption)
                                     .text_color(theme::needs_you())
                                     .child(t!("sidebar-needs-you"))
                             })
@@ -1419,7 +1420,7 @@ impl Shell {
                 .items_center()
                 .gap(crate::ui::sp(4.))
                 .max_w(px(96.))
-                .text_size(px(ui::TEXT_XS))
+                .ty(Type::Caption)
                 .text_color(theme::text_faint())
                 .when(note.is_some(), |d| d.opacity(0.6))
                 .tooltip(ui::tip_text(match note {
@@ -1449,7 +1450,7 @@ impl Shell {
                     .h(px(28.))
                     .mt(crate::ui::sp(6.))
                     .pl(crate::ui::sp(8.))
-                    .text_size(px(ui::TEXT_SM))
+                    .ty(Type::Caption)
                     .text_color(theme::text_subtle())
                     .child(
                         div()
@@ -1474,7 +1475,7 @@ impl Shell {
                     .cursor_pointer()
                     .border_1()
                     .border_color(theme::border())
-                    .text_size(px(ui::TEXT_MD))
+                    .ty(Type::Body)
                     .text_color(theme::text_muted())
                     .hover(|s| s.bg(theme::fill_hover()).text_color(theme::content()))
                     .tooltip(ui::tip_text(crate::platform::shortcut_label(&t!(
@@ -1497,7 +1498,7 @@ impl Shell {
                     .child(
                         div()
                             .flex_none()
-                            .text_size(px(ui::TEXT_XS))
+                            .ty(Type::Caption)
                             .text_color(theme::text_faint())
                             .child(crate::platform::shortcut_label("Ctrl+T")),
                     )
@@ -1572,7 +1573,7 @@ impl Shell {
         let end: Option<AnyElement> = match signal {
             EnvSignal::NeedsYou => Some(
                 div()
-                    .text_size(px(ui::TEXT_XS))
+                    .ty(Type::Caption)
                     .text_color(theme::needs_you())
                     .child(t!("sidebar-needs-you"))
                     .into_any_element(),
@@ -1584,7 +1585,7 @@ impl Shell {
                     .aria_description(t!("sidebar-ci-failed-open"))
                     .px(crate::ui::sp(4.))
                     .rounded(crate::ui::rad(4.))
-                    .text_size(px(ui::TEXT_XS))
+                    .ty(Type::Caption)
                     .text_color(theme::error())
                     .hover(|s| s.bg(theme::fill_selected()))
                     .tooltip(ui::tip_text(t!("sidebar-ci-failed-open")))
@@ -1603,7 +1604,7 @@ impl Shell {
                     .aria_description(t!("sidebar-review-open"))
                     .px(crate::ui::sp(4.))
                     .rounded(crate::ui::rad(4.))
-                    .text_size(px(ui::TEXT_XS))
+                    .ty(Type::Caption)
                     .text_color(theme::needs_you())
                     .hover(|s| s.bg(theme::fill_selected()))
                     .tooltip(ui::tip_text(t!("sidebar-review-open")))
@@ -1640,7 +1641,7 @@ impl Shell {
                 .flex_none()
                 .px(crate::ui::sp(4.))
                 .rounded(crate::ui::rad(4.))
-                .text_size(px(ui::TEXT_XS))
+                .ty(Type::Caption)
                 .text_color(theme::text_faint())
                 .hover(|s| s.bg(theme::fill_selected()).text_color(theme::content()))
                 .tooltip(ui::tip_text(pr.tip()))
@@ -1679,7 +1680,7 @@ impl Shell {
             .px(crate::ui::sp(8.))
             .rounded(crate::ui::rad(8.))
             .cursor_pointer()
-            .text_size(px(ui::TEXT_MD))
+            .ty(Type::Body)
             .text_color(if active || status == Status::NeedsInput {
                 theme::content()
             } else {
@@ -1705,7 +1706,7 @@ impl Shell {
                         d.child(
                             div()
                                 .flex_none()
-                                .text_size(px(ui::TEXT_XS))
+                                .ty(Type::Caption)
                                 .text_color(theme::text_faint())
                                 .child(format!("+{more}")),
                         )

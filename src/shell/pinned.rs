@@ -9,6 +9,7 @@ use super::drag::DraggedSession;
 use super::session_tree::RowState;
 use super::*;
 use crate::t;
+use crate::ui::Type;
 
 /// A pinned tab's width while the bar has room, and the least it shrinks to.
 pub(super) const TAB_W: f32 = 180.;
@@ -369,7 +370,7 @@ impl Shell {
                     .px(crate::ui::sp(8.))
                     .py(crate::ui::sp(4.))
                     .font_family(theme::FONT_MONO)
-                    .text_size(px(ui::TEXT_XS))
+                    .ty(Type::Caption)
                     .text_color(theme::text_faint())
                     .child(t!("pinned-more", count = more.len())),
             );
@@ -394,7 +395,7 @@ impl Shell {
                     .px(crate::ui::sp(8.))
                     .rounded(ui::menu_row_radius())
                     .cursor_pointer()
-                    .text_size(px(ui::TEXT_MD))
+                    .ty(Type::Body)
                     .text_color(theme::text_muted())
                     .hover(|s| s.bg(theme::selection_hover()).text_color(theme::content()))
                     .child(mark)
@@ -539,7 +540,7 @@ impl Shell {
                 div()
                     .px(crate::ui::sp(8.))
                     .py(crate::ui::sp(4.))
-                    .text_size(px(ui::TEXT_XS))
+                    .ty(Type::Caption)
                     .text_color(theme::text_faint())
                     .child(t!("pinned-shortcut-hint")),
             )
@@ -572,7 +573,7 @@ impl Shell {
             .mr(crate::ui::sp(2.))
             .rounded(crate::ui::rad(8.))
             .cursor_pointer()
-            .text_size(px(ui::TEXT_MD))
+            .ty(Type::Body)
             .text_color(theme::text_muted())
             .bg(theme::fill_raised())
             .hover(|s| s.bg(theme::fill_hover()).text_color(theme::content()))

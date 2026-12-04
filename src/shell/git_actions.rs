@@ -1,6 +1,7 @@
 //! The git workflow of the Changes panel: commit, push, pull, pull requests, merging
 //! a worktree into the main checkout, and per-file stage / unstage / discard.
 
+use crate::ui::{Type, Typography as _};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -647,7 +648,7 @@ impl Shell {
                     .flex_1()
                     .min_w_0()
                     .truncate()
-                    .text_size(px(ui::TEXT_SM))
+                    .ty(Type::Mono)
                     .font_family(theme::FONT_MONO)
                     .text_color(theme::text_muted())
                     .child(env.branch.clone()),
@@ -672,7 +673,7 @@ impl Shell {
                         .min_w_0()
                         .max_h(px(120.))
                         .overflow_y_scroll()
-                        .text_size(px(ui::TEXT_XS))
+                        .ty(Type::Caption)
                         .line_height(px(16.))
                         .font_family(theme::FONT_MONO)
                         .text_color(theme::error())
@@ -771,7 +772,7 @@ impl Shell {
             .pl(crate::ui::sp(14.))
             .pr(crate::ui::sp(8.))
             .pt(crate::ui::sp(6.))
-            .text_size(px(ui::TEXT_XS))
+            .ty(Type::Caption)
             .text_color(theme::text_subtle())
             .child(
                 div()
@@ -1094,7 +1095,7 @@ impl Shell {
             .mt(crate::ui::sp(4.))
             .pl(crate::ui::sp(14.))
             .pr(crate::ui::sp(8.))
-            .text_size(px(ui::TEXT_XS))
+            .ty(Type::Caption)
             .text_color(theme::text_subtle())
             .child(fold)
             .child(actions)
@@ -1203,7 +1204,7 @@ impl Shell {
             .pl(crate::ui::sp(indent(depth)))
             .pr(crate::ui::sp(8.))
             .rounded(crate::ui::rad(4.))
-            .text_size(px(ui::TEXT_MD))
+            .ty(Type::Body)
             .text_color(theme::text_muted())
             .cursor_pointer()
             .hover(|s| s.bg(theme::fill_hover()))
@@ -1244,7 +1245,7 @@ impl Shell {
                     .min_w(px(44.))
                     .child(
                         div()
-                            .text_size(px(ui::TEXT_XS))
+                            .ty(Type::Caption)
                             .text_color(theme::text_faint())
                             .group_hover(group, |s| s.invisible())
                             .child(n.to_string()),
@@ -1371,7 +1372,7 @@ impl Shell {
             }))
             .pr(crate::ui::sp(8.))
             .rounded(crate::ui::rad(4.))
-            .text_size(px(ui::TEXT_MD))
+            .ty(Type::Body)
             .cursor_pointer()
             .when(current, |d| d.bg(theme::fill_selected()))
             .hover(|s| s.bg(theme::fill_hover()))
@@ -1398,7 +1399,7 @@ impl Shell {
                     .flex_1()
                     .min_w_0()
                     .truncate()
-                    .text_size(px(ui::TEXT_XS))
+                    .ty(Type::Caption)
                     .text_color(theme::text_faint())
                     .child(dir.to_string()),
             )
@@ -1417,7 +1418,7 @@ impl Shell {
                         div()
                             .flex()
                             .gap(crate::ui::sp(4.))
-                            .text_size(px(ui::TEXT_XS))
+                            .ty(Type::Caption)
                             .font_weight(FontWeight::SEMIBOLD)
                             .group_hover(group, |s| s.invisible())
                             .when(c.added > 0, |d| {
@@ -1440,7 +1441,7 @@ impl Shell {
             .child(
                 div()
                     .w(px(12.))
-                    .text_size(px(ui::TEXT_XS))
+                    .ty(Type::Caption)
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(color)
                     .child(letter),
@@ -1689,7 +1690,7 @@ fn sync_chip(
         .h(px(ui::ICON_BUTTON))
         .px(crate::ui::sp(6.))
         .rounded(crate::ui::rad(ui::RADIUS))
-        .text_size(px(ui::TEXT_SM))
+        .ty(Type::Label)
         .font_weight(FontWeight::MEDIUM)
         .text_color(theme::text_muted())
         .when(enabled && !busy, |d| {

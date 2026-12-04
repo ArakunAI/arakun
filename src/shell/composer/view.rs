@@ -4,6 +4,7 @@
 use super::*;
 use crate::agent::notes::NoteKind;
 use crate::t;
+use crate::ui::Type;
 
 /// The composer caret, in pixels.
 pub(super) const CARET_WIDTH: f32 = 1.5;
@@ -29,7 +30,7 @@ impl Render for Composer {
             div()
                 .px(crate::ui::sp(12.))
                 .pt(crate::ui::sp(8.))
-                .text_size(px(ui::TEXT_SM))
+                .ty(Type::Caption)
                 .text_color(theme::text_subtle())
                 .child(f)
         });
@@ -129,7 +130,7 @@ impl Composer {
                         .border_1()
                         .border_color(theme::border())
                         .bg(theme::fill_hover())
-                        .text_size(px(ui::TEXT_SM))
+                        .ty(Type::Caption)
                         .child(icon("file01", 12.).text_color(theme::text_subtle()))
                         .child(
                             div()
@@ -202,7 +203,7 @@ impl Composer {
                                 .px(crate::ui::sp(8.))
                                 .rounded_full()
                                 .bg(crate::agent::mark_color().opacity(0.14))
-                                .text_size(px(crate::ui::TEXT_XS))
+                                .ty(Type::Caption)
                                 .font_weight(FontWeight::MEDIUM)
                                 .text_color(crate::agent::mark_color())
                                 .child(
@@ -224,7 +225,7 @@ impl Composer {
                                     .cursor_pointer()
                                     .bg(theme::content())
                                     .text_color(theme::background())
-                                    .text_size(px(crate::ui::TEXT_XS))
+                                    .ty(Type::Caption)
                                     .font_weight(FontWeight::SEMIBOLD)
                                     .child(t!("composer-notes-submit-review"))
                                     .on_click(cx.listener(|_, _, _, cx| {
@@ -236,7 +237,7 @@ impl Composer {
                         .child(
                             div()
                                 .id("notes-clear")
-                                .text_size(px(crate::ui::TEXT_XS))
+                                .ty(Type::Caption)
                                 .text_color(theme::text_subtle())
                                 .cursor_pointer()
                                 .hover(|s| s.text_color(theme::text_muted()))
@@ -263,7 +264,7 @@ impl Composer {
                             .border_1()
                             .border_color(theme::border())
                             .bg(theme::fill_hover())
-                            .text_size(px(crate::ui::TEXT_SM))
+                            .ty(Type::Label)
                             .child(
                                 icon(if review { "comment-add01" } else { "note01" }, 12.)
                                     .text_color(theme::text_subtle()),
@@ -322,7 +323,7 @@ impl Composer {
                         .border_1()
                         .border_color(theme::active().opacity(0.3))
                         .bg(theme::active().opacity(0.08))
-                        .text_size(px(crate::ui::TEXT_SM))
+                        .ty(Type::Label)
                         .child(icon("chatting01", 12.).text_color(theme::active()))
                         .child(
                             div()
@@ -398,7 +399,7 @@ impl Composer {
                             div()
                                 .flex_none()
                                 .font_family(theme::FONT_MONO)
-                                .text_size(px(ui::TEXT_SM))
+                                .ty(Type::Mono)
                                 .text_color(if selected {
                                     theme::content()
                                 } else {
@@ -412,7 +413,7 @@ impl Composer {
                                     .flex_1()
                                     .min_w_0()
                                     .truncate()
-                                    .text_size(px(ui::TEXT_XS))
+                                    .ty(Type::Caption)
                                     .text_color(theme::text_subtle())
                                     .child(det),
                             )
@@ -433,7 +434,7 @@ impl Composer {
                             .mt(px(2.))
                             .border_t_1()
                             .border_color(theme::border_subtle())
-                            .text_size(px(ui::TEXT_XS))
+                            .ty(Type::Caption)
                             .text_color(theme::text_faint())
                             .child(crate::platform::shortcut_label(&t!(
                                 "composer-prompts-keys"
@@ -459,7 +460,7 @@ impl Composer {
                 .py(crate::ui::sp(6.))
                 .rounded(crate::ui::rad(ui::RADIUS))
                 .bg(Hsla::from(theme::attention()).opacity(0.10))
-                .text_size(px(ui::TEXT_SM))
+                .ty(Type::Caption)
                 .text_color(theme::text_muted())
                 .child(icon("alert-circle", 14.).text_color(theme::attention()))
                 .child(div().flex_1().min_w_0().child(why))
@@ -541,7 +542,8 @@ impl Composer {
             .px(crate::ui::sp(12.))
             .pt(crate::ui::sp(if home { 12. } else { COMPOSER_PAD }))
             .pb(crate::ui::sp(if home { 16. } else { COMPOSER_PAD }))
-            .text_size(px(ui::TEXT_LG))
+            // Typed text at the size of the replies it answers.
+            .text_size(px(crate::agent::markdown::MdStyle::reply().size))
             .line_height(px(22.))
             .max_h(px(160.))
             .overflow_y_scroll()
@@ -700,7 +702,7 @@ impl Composer {
                     div()
                         .flex_none()
                         .px(crate::ui::sp(6.))
-                        .text_size(px(ui::TEXT_XS))
+                        .ty(Type::Caption)
                         .text_color(theme::text_subtle())
                         .child(line),
                 )
@@ -730,7 +732,7 @@ impl Composer {
             .h(px(22.))
             .px(crate::ui::sp(6.))
             .rounded(crate::ui::rad(ui::RADIUS))
-            .text_size(px(ui::TEXT_XS))
+            .ty(Type::Caption)
             .text_color(color);
         if !gauge.detail {
             return base
@@ -803,7 +805,7 @@ impl Composer {
                         .items_center()
                         .gap(crate::ui::sp(4.))
                         .px(crate::ui::sp(6.))
-                        .text_size(px(ui::TEXT_XS))
+                        .ty(Type::Caption)
                         .text_color(theme::text_subtle())
                         .child(icon("user", 11.).text_color(theme::text_faint()))
                         .child(seat)
@@ -928,7 +930,7 @@ fn render_keys_hint() -> impl IntoElement {
         .items_center()
         .gap(crate::ui::sp(10.))
         .px(crate::ui::sp(6.))
-        .text_size(px(ui::TEXT_XS))
+        .ty(Type::Caption)
         .text_color(theme::text_faint())
         .child(key("/", t!("composer-hint-commands")))
         .child(key("@", t!("composer-hint-files")))

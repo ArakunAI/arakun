@@ -5,6 +5,7 @@
 use super::rail::status_dot;
 use super::*;
 use crate::t;
+use crate::ui::Type;
 
 const ROW_H: f32 = 28.;
 
@@ -145,7 +146,7 @@ impl Shell {
             .px(crate::ui::sp(8.))
             .pt(crate::ui::sp(6.))
             .pb(crate::ui::sp(2.))
-            .text_size(px(ui::TEXT_XS))
+            .ty(Type::Caption)
             .font_weight(FontWeight::SEMIBOLD)
             .text_color(if group == Group::NeedsYou {
                 theme::needs_you()
@@ -188,7 +189,7 @@ impl Shell {
             .px(crate::ui::sp(8.))
             .rounded(crate::ui::rad(8.))
             .cursor_pointer()
-            .text_size(px(ui::TEXT_MD))
+            .ty(Type::Body)
             .text_color(if current || needs_you {
                 theme::content()
             } else {
@@ -234,7 +235,7 @@ impl Shell {
                         .flex_none()
                         .max_w(px(88.))
                         .truncate()
-                        .text_size(px(ui::TEXT_XS))
+                        .ty(Type::Caption)
                         .text_color(theme::text_faint())
                         .child(project.name.clone()),
                 )

@@ -6,6 +6,7 @@
 //! backdrop that takes the pointer, and this one follows the pointer, from
 //! tile to tile and onto itself, and closes once the pointer leaves both.
 
+use crate::ui::Type;
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -282,7 +283,7 @@ impl Shell {
                 div()
                     .min_w_0()
                     .truncate()
-                    .text_size(px(ui::TEXT_MD))
+                    .ty(Type::Body)
                     .font_weight(FontWeight::MEDIUM)
                     .text_color(theme::text())
                     .child(name.clone()),
@@ -292,7 +293,7 @@ impl Shell {
                     .min_w_0()
                     .truncate()
                     .font_family(theme::FONT_MONO)
-                    .text_size(px(ui::TEXT_XS))
+                    .ty(Type::Caption)
                     .text_color(theme::text_faint())
                     .child(b)
             }))
@@ -300,7 +301,7 @@ impl Shell {
             .child(
                 div()
                     .flex_none()
-                    .text_size(px(ui::TEXT_XS))
+                    .ty(Type::Caption)
                     .text_color(theme::text_faint())
                     .child(count.to_string()),
             );
@@ -319,7 +320,7 @@ impl Shell {
                 div()
                     .px(crate::ui::sp(8.))
                     .py(crate::ui::sp(6.))
-                    .text_size(px(ui::TEXT_SM))
+                    .ty(Type::Caption)
                     .text_color(theme::text_faint())
                     .child(t!("session-flyout-empty")),
             );
@@ -333,7 +334,7 @@ impl Shell {
         let shortcut = (pi == self.active_project).then(|| {
             div()
                 .flex_none()
-                .text_size(px(ui::TEXT_XS))
+                .ty(Type::Caption)
                 .text_color(theme::text_faint())
                 .child(crate::platform::shortcut_label("Ctrl+T"))
         });

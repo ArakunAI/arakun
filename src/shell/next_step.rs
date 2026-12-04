@@ -4,7 +4,7 @@
 
 use super::*;
 use crate::t;
-use crate::ui::{Type, Typography as _};
+use crate::ui::Type;
 
 /// The pull request as the line weighs it.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

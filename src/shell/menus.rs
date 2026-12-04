@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::t;
+use crate::ui::Type;
 
 /// The model menu: one column, wide enough for seven agents in its strip.
 const MODEL_MENU_W: f32 = 340.;
@@ -56,7 +57,7 @@ impl Shell {
                         .px(crate::ui::sp(8.))
                         .pt(crate::ui::sp(4.))
                         .pb(crate::ui::sp(6.))
-                        .text_size(px(ui::TEXT_XS))
+                        .ty(Type::Caption)
                         .text_color(theme::text_subtle())
                         .child(t!("menu-env-heading", project = &*project.name)),
                 )
@@ -71,7 +72,7 @@ impl Shell {
                         .px(crate::ui::sp(8.))
                         .rounded(ui::menu_row_radius())
                         .cursor_pointer()
-                        .text_size(px(ui::TEXT_MD))
+                        .ty(Type::Body)
                         .when(active, |d| d.bg(theme::fill_selected()))
                         .hover(|s| s.bg(theme::selection_hover()))
                         .child(
@@ -94,7 +95,7 @@ impl Shell {
                         ))
                         .child(
                             div()
-                                .text_size(px(ui::TEXT_XS))
+                                .ty(Type::Caption)
                                 .text_color(theme::text_faint())
                                 .child(t!(
                                     "menu-env-tabs",
@@ -123,7 +124,7 @@ impl Shell {
                         .px(crate::ui::sp(8.))
                         .rounded(ui::menu_row_radius())
                         .cursor_pointer()
-                        .text_size(px(ui::TEXT_MD))
+                        .ty(Type::Body)
                         .text_color(theme::text_subtle())
                         .hover(|s| s.bg(theme::selection_hover()).text_color(theme::content()))
                         .child(icon("add01", 14.).text_color(theme::text_subtle()))
@@ -629,7 +630,7 @@ impl Shell {
                 .child(
                     div()
                         .flex_none()
-                        .text_size(px(ui::TEXT_XS))
+                        .ty(Type::Caption)
                         .text_color(theme::text_subtle())
                         .child(focus_hint(focus)),
                 )
@@ -656,7 +657,7 @@ impl Shell {
                     .child(
                         div()
                             .flex_none()
-                            .text_size(px(ui::TEXT_XS))
+                            .ty(Type::Caption)
                             .text_color(theme::text_subtle())
                             .child(sort.hint()),
                     )
@@ -764,7 +765,7 @@ impl Shell {
                     .h(px(ui::MENU_ROW_H))
                     .px(crate::ui::sp(8.))
                     .rounded(crate::ui::rad(ui::RADIUS))
-                    .text_size(px(ui::TEXT_MD))
+                    .ty(Type::Body)
                     .text_color(theme::text())
                     .cursor_pointer()
                     .map(ui::focusable)
@@ -795,7 +796,7 @@ impl Shell {
                 div()
                     .px(crate::ui::sp(8.))
                     .py(crate::ui::sp(4.))
-                    .text_size(px(ui::TEXT_XS))
+                    .ty(Type::Caption)
                     .text_color(theme::text_subtle())
                     .child(note),
             )
@@ -838,7 +839,7 @@ impl Shell {
                 d.child(
                     div()
                         .pt(crate::ui::sp(3.))
-                        .text_size(px(ui::TEXT_XS))
+                        .ty(Type::Caption)
                         .text_color(theme::text_faint())
                         .child(t!("menu-model-switches")),
                 )
@@ -848,7 +849,7 @@ impl Shell {
             div()
                 .px(crate::ui::sp(8.))
                 .py(crate::ui::sp(6.))
-                .text_size(px(ui::TEXT_SM))
+                .ty(Type::Caption)
                 .text_color(theme::text_subtle())
                 .child(t!("menu-model-empty", agent = shown.label()))
                 .into_any_element()
@@ -890,7 +891,7 @@ impl Shell {
                         .rounded(ui::menu_row_radius())
                         .cursor_pointer()
                         .map(crate::ui::focusable)
-                        .text_size(px(ui::TEXT_MD))
+                        .ty(Type::Body)
                         .text_color(theme::text())
                         .hover(|d| d.bg(theme::fill_hover()))
                         .when(self.menu_focus(fast_ix), |d| d.bg(theme::fill_hover()))
@@ -910,7 +911,7 @@ impl Shell {
             .child(div().flex_1())
             .child(
                 ui::menu_item("model-reset", "undo", t!("menu-model-reset"), false, true)
-                    .text_size(px(ui::TEXT_SM))
+                    .ty(Type::Label)
                     .when(self.menu_focus(reset_ix), |d| d.bg(theme::fill_hover()))
                     .tooltip(ui::tip_text(t!("menu-model-reset-tip")))
                     .on_click(cx.listener(move |this, _, window, cx| {
@@ -1046,7 +1047,7 @@ impl Shell {
                     .px(crate::ui::sp(6.))
                     .py(crate::ui::sp(1.))
                     .rounded(crate::ui::rad(ui::RADIUS_SM))
-                    .text_size(px(ui::TEXT_SM))
+                    .ty(Type::Label)
                     .text_color(if on {
                         theme::text()
                     } else {
@@ -1129,7 +1130,7 @@ impl Shell {
             .h(px(ui::MENU_ROW_H))
             .px(crate::ui::sp(8.))
             .rounded(ui::menu_row_radius())
-            .text_size(px(ui::TEXT_MD))
+            .ty(Type::Body)
             .text_color(theme::text())
             .when(focused, |d| d.bg(theme::fill_hover()))
             .child(div().flex_none().child(t!("menu-model-reasoning")))
@@ -1148,7 +1149,7 @@ impl Shell {
                         .flex_none()
                         .w(px(40.))
                         .text_right()
-                        .text_size(px(ui::TEXT_SM))
+                        .ty(Type::Label)
                         .text_color(if previewing {
                             theme::text_subtle()
                         } else {
@@ -1242,7 +1243,7 @@ impl Shell {
                         .when_some(description, |d, text| {
                             d.child(
                                 div()
-                                    .text_size(px(ui::TEXT_XS))
+                                    .ty(Type::Caption)
                                     .text_color(theme::text_subtle())
                                     .child(text),
                             )
@@ -1254,7 +1255,7 @@ impl Shell {
                             .flex_none()
                             .max_w(px(130.))
                             .truncate()
-                            .text_size(px(ui::TEXT_XS))
+                            .ty(Type::Caption)
                             .text_color(theme::text_subtle())
                             .child(note),
                     )
