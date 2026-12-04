@@ -105,6 +105,56 @@ fn write_through(runner: &str, path: &Path, bytes: &[u8]) -> io::Result<()> {
     Ok(())
 }
 
+/// Makes `path` as the agents' user when nothing is there, not even a link:
+/// a file holding `bytes`, or a folder when `None`. The check is theirs too,
+/// since this user may not see into the agent's folders and would take a file
+/// it can't see for one that isn't there.
+pub(crate) fn create_new(path: &Path, bytes: Option<&[u8]>) -> io::Result<()> {
+    as_agent(CREATE, &create_args(path, bytes), bytes.unwrap_or_default())
+}
+
+// l10n: a shell script.
+const CREATE: &str = r#"[ -e "$1" ] || [ -L "$1" ] || { mkdir -p -- "${1%/*}" && if [ "$2" = dir ]; then mkdir -- "$1"; else set -C && cat >"$1"; fi; }"#;
+
+fn create_args<'a>(path: &'a Path, bytes: Option<&[u8]>) -> [&'a Path; 2] {
+    [
+        path,
+        Path::new(if bytes.is_some() { "file" } else { "dir" }),
+    ]
+}
+
+/// Copies `from` to `to` as the agents' user, for them alone, only when
+/// nothing is at `to`, not even a dangling link, and `from` is a file.
+pub(crate) fn seed(from: &Path, to: &Path) -> io::Result<()> {
+    as_agent(SEED, &[from, to], b"")
+}
+
+// l10n: a shell script.
+const SEED: &str = r#"[ -e "$2" ] || [ -L "$2" ] || [ ! -f "$1" ] || { umask 077 && set -C && cat -- "$1" >"$2"; }"#;
+
+fn as_agent(script: &str, args: &[&Path], input: &[u8]) -> io::Result<()> {
+    let runner = runner().ok_or_else(|| {
+        io::Error::other(format!(
+            // l10n: names the variables, which stay English.
+            "no program to run it as the agents' user: set {}",
+            crate::server::TERMINAL_VAR
+        ))
+    })?;
+    as_agent_with(&runner, script, args, input)
+}
+
+fn as_agent_with(runner: &str, script: &str, args: &[&Path], input: &[u8]) -> io::Result<()> {
+    let mut cmd = crate::platform::command(runner);
+    cmd.args(["sh", "-c", script, "sh"]).args(args);
+    let out = crate::platform::output_within(&mut cmd, Some(input), LIMIT)?;
+    if !out.status.success() {
+        return Err(io::Error::other(
+            String::from_utf8_lossy(&out.stderr).trim().to_owned(),
+        ));
+    }
+    Ok(())
+}
+
 /// The runner when a folder in `root` must be written as the agents' user.
 pub(crate) fn writer_for(root: &Path) -> Option<String> {
     runner().filter(|_| root.starts_with(home()))
@@ -184,6 +234,62 @@ mod tests {
         );
         assert_eq!(read_through("env", &dir.join("none")).unwrap(), None);
         assert!(read_through("env", &dir).is_err());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn creates_only_what_is_not_there() {
+        let dir = crate::stored::tests::scratch("agent-files-create");
+        let create = |path: &Path, bytes: Option<&[u8]>| {
+            as_agent_with(
+                "env",
+                CREATE,
+                &create_args(path, bytes),
+                bytes.unwrap_or_default(),
+            )
+        };
+        let settings = dir.join(".claude").join("settings.json");
+        create(&settings, Some(b"{}\n")).unwrap();
+        assert_eq!(std::fs::read(&settings).unwrap(), b"{}\n");
+        // The agent's own settings stay as they are.
+        std::fs::write(&settings, "{\"model\":\"x\"}").unwrap();
+        create(&settings, Some(b"{}\n")).unwrap();
+        assert_eq!(std::fs::read(&settings).unwrap(), b"{\"model\":\"x\"}");
+        let hooks = dir.join(".claude").join("hooks");
+        create(&hooks, None).unwrap();
+        assert!(hooks.is_dir());
+        // A link the agent left, even one leading nowhere, is not followed.
+        let link = dir.join("config.toml");
+        std::os::unix::fs::symlink(dir.join("elsewhere"), &link).unwrap();
+        create(&link, Some(b"")).unwrap();
+        assert!(!dir.join("elsewhere").exists());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn seeds_a_copy_for_the_agent_alone_once() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let dir = crate::stored::tests::scratch("agent-files-seed");
+        let seed = |from: &Path, to: &Path| as_agent_with("env", SEED, &[from, to], b"");
+        let from = dir.join(".claude.json");
+        let to = dir.join("inside.json");
+        // Nothing to copy yet: nothing made.
+        seed(&from, &to).unwrap();
+        assert!(!to.exists());
+        std::fs::write(&from, "{\"a\":1}").unwrap();
+        seed(&from, &to).unwrap();
+        assert_eq!(std::fs::read(&to).unwrap(), b"{\"a\":1}");
+        assert_eq!(
+            std::fs::metadata(&to).unwrap().permissions().mode() & 0o777,
+            0o600
+        );
+        std::fs::write(&from, "{\"a\":2}").unwrap();
+        seed(&from, &to).unwrap();
+        assert_eq!(std::fs::read(&to).unwrap(), b"{\"a\":1}");
+        let link = dir.join("link.json");
+        std::os::unix::fs::symlink(dir.join("nowhere"), &link).unwrap();
+        seed(&from, &link).unwrap();
+        assert!(!dir.join("nowhere").exists());
     }
 
     // `mv -T` is GNU's, as on a cloud machine.
