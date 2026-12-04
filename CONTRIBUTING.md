@@ -635,7 +635,8 @@ as the project's description says. Only proofread text ships, and a language shi
   are still responsible for the change: read the diff, run the checks, and make sure you
   can explain it. [AGENTS.md](AGENTS.md) gives agents the rules from this guide
   (`CLAUDE.md` loads it for Claude Code, and a hook in `.claude/hooks/` stops Claude Code
-  from running the commands it bans). If you change a rule here, change it there too.
+  from running the commands it bans). Its [Work modes](AGENTS.md#work-modes) give agents
+  a skill for each kind of task, and another hook picks the skill from the message. If you change a rule here, change it there too.
 
 You don't need to set labels. A workflow gives pull requests area labels
 (`area: cloud`, `area: ci`, ...) from the paths they change, and issues from
