@@ -3706,6 +3706,18 @@ impl Daemon {
                     }
                 }
             }
+            ClientMsg::ListSkills { place } => {
+                let place = PathBuf::from(place);
+                match self.place_to_read(&place) {
+                    Ok(()) => {
+                        self.answer_off_thread(client, move || files::list_skills(&place), cx)
+                    }
+                    Err(_) => {
+                        let msg = json!({ "type": "skills", "place": place, "commands": [] });
+                        self.transport.send(client, msg.to_string());
+                    }
+                }
+            }
             ClientMsg::Usage => {
                 // Fresh numbers follow through `usage_changed` once the reads land.
                 // Claude's and the other plans are read here, off the main thread:

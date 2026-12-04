@@ -1829,6 +1829,7 @@ impl Shell {
             | ClientMsg::ReadFile { .. }
             | ClientMsg::ReadImage { .. }
             | ClientMsg::ListArtifacts { .. }
+            | ClientMsg::ListSkills { .. }
             | ClientMsg::ReadArtifact { .. } => {
                 // l10n: to the phone, which shows it as is
                 self.phone_send(client, wire::error("files are browsed on servers only"));

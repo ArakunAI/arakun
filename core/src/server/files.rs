@@ -1,7 +1,7 @@
 //! The files of the server's folders, for a paired app to browse: a folder's
 //! listing (`list_dir`), a file's text (`read_file`), an image's bytes
 //! (`read_image`), every file name for
-//! `@` mentions (`list_files`), and the files of the `artifacts/` folder for
+//! `@` mentions (`list_files`), the skills `/` completes (`list_skills`), and the files of the `artifacts/` folder for
 //! the Artifacts tab (`list_artifacts`, `read_artifact`). A device names what it wants relative to one
 //! of the server's folders, and nothing outside that folder is read.
 //!
@@ -78,6 +78,13 @@ pub fn read_image(place: &Path, path: &str) -> Value {
 pub fn list_files(place: &Path) -> Value {
     let files = crate::git::ls_files(place).unwrap_or_default();
     json!({ "type": "files", "place": place, "files": files })
+}
+
+/// The skills Claude Code offers in `place` (its own, this computer's and
+/// the plugins'), as `/` completes them before a session there runs.
+pub fn list_skills(place: &Path) -> Value {
+    let skills = crate::agent::claude_ext::skill_choices(place);
+    json!({ "type": "skills", "place": place, "commands": crate::phone::wire::command_list(&skills) })
 }
 
 /// The files of `place`'s `artifacts/` folder, each with its `size` and
@@ -160,6 +167,26 @@ mod tests {
         assert_eq!(read_file(&place, "src/main.rs")["text"], "fn main() {}\n");
         assert_eq!(read_file(&place, "blob.bin")["error"], "Binary file");
         assert!(read_file(&place, "gone.txt")["error"].is_string());
+        let _ = std::fs::remove_dir_all(place);
+    }
+
+    #[test]
+    fn the_skills_of_a_place_come_first_and_read_back_as_commands() {
+        let place = folder();
+        let skill = place.join(".claude/skills/zz-ship-here");
+        std::fs::create_dir_all(&skill).unwrap();
+        std::fs::write(
+            skill.join("SKILL.md"),
+            "---\nname: zz-ship-here\ndescription: Ship it\n---\n",
+        )
+        .unwrap();
+        let msg = list_skills(&place);
+        assert_eq!(msg["type"], "skills");
+        assert_eq!(msg["place"], place.to_string_lossy().as_ref());
+        // Ahead of the skills this computer and its plugins add.
+        let commands = crate::phone::wire::read_commands(&msg["commands"]);
+        assert_eq!(commands[0].name, "zz-ship-here");
+        assert_eq!(commands[0].description.as_deref(), Some("Ship it"));
         let _ = std::fs::remove_dir_all(place);
     }
 

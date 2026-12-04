@@ -1205,7 +1205,12 @@ const CLIP_COMMAND_DETAIL: usize = 160;
 /// `commands`: the slash commands a watched session's agent offers, for the
 /// composer of an app or a phone that shows the session.
 pub fn commands_message(id: &str, commands: &[Choice]) -> String {
-    let list: Vec<Value> = commands
+    json!({ "type": "commands", "id": id, "commands": command_list(commands) }).to_string()
+}
+
+/// `commands` as a message carries them; [`read_commands`] reads them back.
+pub fn command_list(commands: &[Choice]) -> Vec<Value> {
+    commands
         .iter()
         .map(|c| {
             json!({
@@ -1213,11 +1218,10 @@ pub fn commands_message(id: &str, commands: &[Choice]) -> String {
                 "description": c.description.as_deref().map(|d| head(d, CLIP_COMMAND_DETAIL)),
             })
         })
-        .collect();
-    json!({ "type": "commands", "id": id, "commands": list }).to_string()
+        .collect()
 }
 
-/// The commands of a [`commands_message`].
+/// The commands of a [`commands_message`] or a [`command_list`].
 pub fn read_commands(v: &Value) -> Vec<Choice> {
     v.as_array()
         .into_iter()
