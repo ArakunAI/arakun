@@ -1,4 +1,4 @@
-import { fireEvent, screen } from "@testing-library/react";
+import { act, fireEvent, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TopBar } from "../components/shell/TopBar";
 import type { OptionsMessage, Place } from "../lib/model";
@@ -141,5 +141,37 @@ describe("the + in the top bar", () => {
     await screen.findByRole("button", { name: "New session" });
     await new Promise((r) => setTimeout(r, 0));
     expect(screen.queryByText("Which project?")).toBeNull();
+  });
+
+  it("opens the + menu from the keyboard, focus on its first place, and closes it on Escape", async () => {
+    await renderScreen(<TopBar />, "/inbox", fakeLink({ places }));
+    const plus = screen.getByRole("button", { name: "New session" });
+    plus.focus();
+    // The menu key and Shift+F10 both send contextmenu to what has focus.
+    fireEvent.contextMenu(plus);
+    const menu = screen.getByRole("menu", { name: "New session" });
+    const items = within(menu).getAllByRole("menuitem");
+    expect(items.map((i) => i.textContent)).toEqual([expect.stringContaining("New in web"), expect.stringContaining("New in api"), expect.stringContaining("More options")]);
+    expect(document.activeElement).toBe(items[0]);
+    fireEvent.keyDown(document.activeElement!, { key: "ArrowUp" });
+    expect(document.activeElement).toBe(items[2]);
+    fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+    expect(screen.queryByRole("menu")).toBeNull();
+    expect(document.activeElement).toBe(plus);
+  });
+
+  it("leaves a finger's long press on the + to the hold", async () => {
+    await renderScreen(<TopBar />, "/inbox", fakeLink({ places }));
+    const plus = screen.getByRole("button", { name: "New session" });
+    vi.useFakeTimers();
+    try {
+      fireEvent.pointerDown(plus);
+      fireEvent.contextMenu(plus);
+      expect(screen.queryByRole("menu")).toBeNull();
+      act(() => void vi.advanceTimersByTime(420));
+      expect(screen.getByRole("menu")).toBeTruthy();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

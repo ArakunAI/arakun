@@ -30,6 +30,7 @@
 .btn.hold.holding i { width: 100%; transition: width 0.7s linear; }
 .btn.hold span { position: relative; }
 .btn.hold.holding span { color: var(--color-on-accent); transition: color 0s 0.35s; }
+.btn.hold.armed span { color: var(--color-attention); }
 .perm .always {
   display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; margin-top: 12px; padding: 10px 2px 0;
   border-top: 1px solid var(--color-border-subtle); text-align: left;

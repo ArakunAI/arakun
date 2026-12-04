@@ -10,6 +10,7 @@ import { ago } from "../../lib/format";
 import { type Machine, RELAY } from "../../lib/globals";
 import { Icon } from "../../lib/icons";
 import { useLink } from "../../lib/link";
+import { moveInMenu } from "../../lib/menu";
 import { mode } from "../../lib/start";
 import "./ComputerPicker.css";
 
@@ -64,18 +65,8 @@ function Menu({ look, onClose }: { look: PickerLook; onClose: () => void }) {
   }, [onClose]);
 
   const onKeyDown = (e: KeyboardEvent) => {
-    const all = items();
-    const at = all.indexOf(document.activeElement as HTMLElement);
-    let next = -1;
-    if (e.key === "ArrowDown") next = (at + 1) % all.length;
-    else if (e.key === "ArrowUp") next = (at - 1 + all.length) % all.length;
-    else if (e.key === "Home") next = 0;
-    else if (e.key === "End") next = all.length - 1;
-    else if (e.key === "Tab") onClose();
-    if (next < 0) return;
-    e.preventDefault();
-    moved.current = true;
-    all[next]?.focus();
+    if (e.key === "Tab") onClose();
+    else if (moveInMenu(e, box.current)) moved.current = true;
   };
 
   const choose = (m: Machine) => {

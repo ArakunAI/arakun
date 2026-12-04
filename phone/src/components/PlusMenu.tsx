@@ -1,15 +1,17 @@
 // The + for a new session: in the phone's top bar, the desktop sidebar's New
 // session row and the tablet rail's tile. A tap asks which project (straight on with only one)
-// and opens the quick sheet there; holding it opens a menu of the places, to
+// and opens the quick sheet there; holding it (Shift+F10 or the menu key from
+// the keyboard) opens a menu of the places, to
 // start in one of them or reach the full form. The tiles and the quick sheet
 // are one step in the history, so the phone's back closes them.
 
 import { useNavigate, useRouter, useRouterState } from "@tanstack/react-router";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ago } from "../lib/format";
 import { Icon } from "../lib/icons";
 import { useLink } from "../lib/link";
+import { moveInMenu } from "../lib/menu";
 import type { Place } from "../lib/model";
 import { AGENTS, agentName, branchOf, currentSetting, formAt, lastPlace, placeFor, projectList, type StartForm, useStartForm } from "../lib/places";
 import { refit } from "../lib/viewport";
@@ -65,6 +67,14 @@ function Tiles({ onPick, onClose }: { onPick: (project: string) => void; onClose
 
 function Menu({ onQuick, onFull, onClose }: { onQuick: (p: Place) => void; onFull: () => void; onClose: () => void }) {
   const places = useLink((s) => s.places);
+  const card = useRef<HTMLDivElement>(null);
+  // Opened from the keyboard or not, the arrows work at once.
+  useEffect(() => card.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus(), []);
+  useEffect(() => {
+    const onKey = (e: globalThis.KeyboardEvent) => e.key === "Escape" && onClose();
+    addEventListener("keydown", onKey);
+    return () => removeEventListener("keydown", onKey);
+  }, [onClose]);
   const inbox = useLink((s) => s.inbox);
   const shown = projectList(places, inbox)
     .slice(0, 6)
@@ -73,9 +83,18 @@ function Menu({ onQuick, onFull, onClose }: { onQuick: (p: Place) => void; onFul
   return (
     <div id="plusmenu">
       <div className="pmscrim" onClick={onClose} />
-      <div className="pmcard">
+      <div
+        ref={card}
+        className="pmcard"
+        role="menu"
+        aria-label="New session"
+        onKeyDown={(e) => {
+          if (e.key === "Tab") onClose();
+          else moveInMenu(e, card.current);
+        }}
+      >
         {shown.map((p, i) => (
-          <button key={p.path} type="button" className={`pmitem${i === 0 ? " hl" : ""}`} onClick={() => onQuick(p)}>
+          <button key={p.path} type="button" role="menuitem" className={`pmitem${i === 0 ? " hl" : ""}`} onClick={() => onQuick(p)}>
             <span className="pmic ppmark" aria-hidden="true">
               <ProjectMark name={p.project} />
             </span>
@@ -88,7 +107,7 @@ function Menu({ onQuick, onFull, onClose }: { onQuick: (p: Place) => void; onFul
           </button>
         ))}
         <div className="pmsep" />
-        <button type="button" className="pmitem" onClick={onFull}>
+        <button type="button" role="menuitem" className="pmitem" onClick={onFull}>
           <span className="pmic">
             <Icon name="tune" />
           </span>
@@ -244,7 +263,8 @@ export function PlusButton({ disabled, className = "tplus", label = false }: { d
   const stepped = useRouterState({ select: (s) => !!s.location.state.newStep });
   const [layer, setLayer] = useState<Layer>(null);
   const count = useRef(0);
-  const hold = useRef<{ timer?: ReturnType<typeof setTimeout>; held: boolean }>({ held: false });
+  const hold = useRef<{ timer?: ReturnType<typeof setTimeout>; held: boolean; pressing: boolean }>({ held: false, pressing: false });
+  const button = useRef<HTMLButtonElement>(null);
 
   // The phone's back took the step away: what it put there goes too.
   const was = useRef(stepped);
@@ -276,6 +296,18 @@ export function PlusButton({ disabled, className = "tplus", label = false }: { d
     setLayer({ kind: "pick" });
     step();
   };
+  const menu = () => {
+    if (connected && places.length) setLayer({ kind: "menu" });
+  };
+  // Closed, the focus goes back to the +.
+  const closeMenu = useCallback(() => {
+    setLayer(null);
+    button.current?.focus();
+  }, []);
+  const release = () => {
+    hold.current.pressing = false;
+    clearTimeout(hold.current.timer);
+  };
   const full = (form?: StartForm) => {
     setLayer(null);
     // The form takes the step the sheet put there: back from it goes where the + was.
@@ -296,7 +328,7 @@ export function PlusButton({ disabled, className = "tplus", label = false }: { d
   else if (layer?.kind === "menu")
     over = (
       <Menu
-        onClose={() => setLayer(null)}
+        onClose={closeMenu}
         onQuick={(p) => quick(p)}
         onFull={() => full()}
       />
@@ -307,22 +339,34 @@ export function PlusButton({ disabled, className = "tplus", label = false }: { d
   return (
     <>
       <button
+        ref={button}
         className={className}
         aria-label="New session"
+        aria-haspopup="menu"
+        aria-keyshortcuts="Shift+F10"
         disabled={disabled}
-        onPointerDown={() => {
+        onPointerDown={(ev) => {
           hold.current.held = false;
           clearTimeout(hold.current.timer);
+          // A right click goes to the contextmenu below.
+          if (ev.button !== 0) return;
+          hold.current.pressing = true;
           hold.current.timer = setTimeout(() => {
             hold.current.held = true;
+            hold.current.pressing = false;
             navigator.vibrate?.(12);
-            if (connected && places.length) setLayer({ kind: "menu" });
+            menu();
           }, HOLD_MS);
         }}
-        onPointerUp={() => clearTimeout(hold.current.timer)}
-        onPointerLeave={() => clearTimeout(hold.current.timer)}
-        onPointerCancel={() => clearTimeout(hold.current.timer)}
-        onContextMenu={(ev) => ev.preventDefault()}
+        onPointerUp={release}
+        onPointerLeave={release}
+        onPointerCancel={release}
+        // The keyboard's way to the menu: the menu key, Shift+F10 or a right
+        // click. A finger's long press sends this too, and the hold answers that one.
+        onContextMenu={(ev) => {
+          ev.preventDefault();
+          if (!hold.current.pressing) menu();
+        }}
         onClick={(ev) => {
           ev.preventDefault();
           if (hold.current.held) return;

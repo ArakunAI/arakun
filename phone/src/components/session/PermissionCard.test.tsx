@@ -56,9 +56,74 @@ describe("PermissionCard", () => {
   it("says to hold on a plain tap", () => {
     const onAnswer = vi.fn();
     render(<PermissionCard permission={permission} onAnswer={onAnswer} />);
-    fireEvent.click(hold());
+    const b = hold();
+    fireEvent.pointerDown(b);
+    fireEvent.pointerUp(b);
+    fireEvent.click(b);
     expect(lastToast()).toBe("Hold to allow");
+    expect(screen.queryByText("Press again to allow")).toBeNull();
     expect(onAnswer).not.toHaveBeenCalled();
+  });
+
+  it("names the keys that allow", () => {
+    render(<PermissionCard permission={permission} onAnswer={vi.fn()} />);
+    expect(screen.getByRole("button", { name: "Hold to allow, or press twice" })).toBe(hold());
+  });
+
+  it("allows once when Enter stays down for 700 ms", () => {
+    const onAnswer = vi.fn();
+    render(<PermissionCard permission={permission} onAnswer={onAnswer} />);
+    const b = hold();
+    fireEvent.keyDown(b, { key: "Enter" });
+    expect(b.className).toContain("holding");
+    act(() => void vi.advanceTimersByTime(300));
+    // The keyboard repeats a held key: that must not count as a second press.
+    fireEvent.keyDown(b, { key: "Enter", repeat: true });
+    act(() => void vi.advanceTimersByTime(400));
+    expect(onAnswer).toHaveBeenCalledTimes(1);
+    expect(onAnswer).toHaveBeenCalledWith("allow");
+    fireEvent.keyUp(b, { key: "Enter" });
+    expect(onAnswer).toHaveBeenCalledTimes(1);
+  });
+
+  it("allows when Space is pressed twice within 3000 ms", () => {
+    const onAnswer = vi.fn();
+    render(<PermissionCard permission={permission} onAnswer={onAnswer} />);
+    const b = hold();
+    fireEvent.keyDown(b, { key: " " });
+    fireEvent.keyUp(b, { key: " " });
+    expect(onAnswer).not.toHaveBeenCalled();
+    expect(b.textContent).toBe("Press again to allow");
+    act(() => void vi.advanceTimersByTime(2999));
+    fireEvent.keyDown(b, { key: " " });
+    fireEvent.keyUp(b, { key: " " });
+    expect(onAnswer).toHaveBeenCalledTimes(1);
+    expect(onAnswer).toHaveBeenCalledWith("allow");
+  });
+
+  it("does not allow on one key press", () => {
+    const onAnswer = vi.fn();
+    render(<PermissionCard permission={permission} onAnswer={onAnswer} />);
+    const b = hold();
+    fireEvent.keyDown(b, { key: "Enter" });
+    fireEvent.keyUp(b, { key: "Enter" });
+    act(() => void vi.advanceTimersByTime(3001));
+    fireEvent.keyDown(b, { key: "Enter" });
+    fireEvent.keyUp(b, { key: "Enter" });
+    expect(onAnswer).not.toHaveBeenCalled();
+  });
+
+  it("asks a screen reader's click to confirm", () => {
+    const onAnswer = vi.fn();
+    render(<PermissionCard permission={permission} onAnswer={onAnswer} />);
+    const b = hold();
+    // A screen reader clicks without a pointer going down first.
+    fireEvent.click(b);
+    expect(onAnswer).not.toHaveBeenCalled();
+    expect(b.textContent).toBe("Press again to allow");
+    expect(lastToast()).toBe("");
+    fireEvent.click(b);
+    expect(onAnswer).toHaveBeenCalledWith("allow");
   });
 
   it("answers Always allow only on a second tap within 3000 ms", () => {
