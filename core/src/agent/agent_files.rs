@@ -108,13 +108,14 @@ fn write_through(runner: &str, path: &Path, bytes: &[u8]) -> io::Result<()> {
 /// Makes `path` as the agents' user when nothing is there, not even a link:
 /// a file holding `bytes`, or a folder when `None`. The check is theirs too,
 /// since this user may not see into the agent's folders and would take a file
-/// it can't see for one that isn't there.
+/// it can't see for one that isn't there. One another session made between
+/// the check and the write counts as made.
 pub(crate) fn create_new(path: &Path, bytes: Option<&[u8]>) -> io::Result<()> {
     as_agent(CREATE, &create_args(path, bytes), bytes.unwrap_or_default())
 }
 
 // l10n: a shell script.
-const CREATE: &str = r#"[ -e "$1" ] || [ -L "$1" ] || { mkdir -p -- "${1%/*}" && if [ "$2" = dir ]; then mkdir -- "$1"; else set -C && cat >"$1"; fi; }"#;
+const CREATE: &str = r#"[ -e "$1" ] || [ -L "$1" ] || { mkdir -p -- "${1%/*}" && if [ "$2" = dir ]; then mkdir -p -- "$1"; else (set -C && cat >"$1") || [ -e "$1" ] || [ -L "$1" ]; fi; }"#;
 
 fn create_args<'a>(path: &'a Path, bytes: Option<&[u8]>) -> [&'a Path; 2] {
     [
@@ -124,13 +125,27 @@ fn create_args<'a>(path: &'a Path, bytes: Option<&[u8]>) -> [&'a Path; 2] {
 }
 
 /// Copies `from` to `to` as the agents' user, for them alone, only when
-/// nothing is at `to`, not even a dangling link, and `from` is a file.
+/// nothing is at `to`, not even a dangling link, and `from` is a file. A copy
+/// another session made in the meantime counts as made.
 pub(crate) fn seed(from: &Path, to: &Path) -> io::Result<()> {
     as_agent(SEED, &[from, to], b"")
 }
 
 // l10n: a shell script.
-const SEED: &str = r#"[ -e "$2" ] || [ -L "$2" ] || [ ! -f "$1" ] || { umask 077 && set -C && cat -- "$1" >"$2"; }"#;
+const SEED: &str = r#"[ -e "$2" ] || [ -L "$2" ] || [ ! -f "$1" ] || { umask 077 && { (set -C && cat -- "$1" >"$2") || [ -e "$2" ] || [ -L "$2" ]; }; }"#;
+
+/// Empties the folder `dir` as the agents' user, when they are another user:
+/// what they made there may be theirs alone (`mktemp -d` makes 0700), and this
+/// user could not remove it. Nothing to do when they are this user.
+pub(crate) fn clear(dir: &Path) -> io::Result<()> {
+    match runner() {
+        Some(r) => as_agent_with(&r, CLEAR, &[dir], b""),
+        None => Ok(()),
+    }
+}
+
+// l10n: a shell script.
+const CLEAR: &str = r#"[ -d "$1" ] && [ ! -L "$1" ] || exit 0; find "$1" -mindepth 1 -delete"#;
 
 fn as_agent(script: &str, args: &[&Path], input: &[u8]) -> io::Result<()> {
     let runner = runner().ok_or_else(|| {
@@ -263,6 +278,30 @@ mod tests {
         std::os::unix::fs::symlink(dir.join("elsewhere"), &link).unwrap();
         create(&link, Some(b"")).unwrap();
         assert!(!dir.join("elsewhere").exists());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn clears_a_folder_with_private_folders_in_it() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let dir = crate::stored::tests::scratch("agent-files-clear");
+        let tmp = dir.join("tmp");
+        let private = tmp.join("tmp.Xa1b2");
+        std::fs::create_dir_all(&private).unwrap();
+        std::fs::write(private.join("f"), "x").unwrap();
+        std::fs::set_permissions(&private, std::fs::Permissions::from_mode(0o700)).unwrap();
+        as_agent_with("env", CLEAR, &[&tmp], b"").unwrap();
+        assert!(tmp.is_dir());
+        assert_eq!(std::fs::read_dir(&tmp).unwrap().count(), 0);
+        // A link in its place is not followed, and a folder not there is no error.
+        let outside = dir.join("outside");
+        std::fs::create_dir_all(&outside).unwrap();
+        std::fs::write(outside.join("keep"), "x").unwrap();
+        let link = dir.join("link");
+        std::os::unix::fs::symlink(&outside, &link).unwrap();
+        as_agent_with("env", CLEAR, &[&link], b"").unwrap();
+        assert!(outside.join("keep").exists());
+        as_agent_with("env", CLEAR, &[&dir.join("none")], b"").unwrap();
     }
 
     #[cfg(unix)]
