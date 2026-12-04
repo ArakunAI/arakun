@@ -25167,5 +25167,537 @@
   "teams-hub-channel-rename-wait": "Kon het kanaal nog niet hernoemen: de naam wordt versleuteld met de nieuwe sleutel van het team. Probeer het zo meteen opnieuw.",
   "@teams-hub-channel-rename-wait": {
     "description": "Team tab › error line: an admin renamed a channel while this device was sealing the channel names again with a new team key. The rename field stays open with the typed name."
+  },
+  "app-menu-new-chat": "Nieuwe chat",
+  "@app-menu-new-chat": {
+    "description": "Menu bar › File: starts a session in the built-in Chats space, which needs no project. Title case like the other menu items."
+  },
+  "computers-cloud-new-title": "Nieuwe cloudomgeving",
+  "@computers-cloud-new-title": {
+    "description": "Computers tab › Cloud: the name on the card of a cloud environment that was asked for and is not in the list yet."
+  },
+  "computers-cloud-step-start": "De omgeving starten",
+  "@computers-cloud-step-start": {
+    "description": "Computers tab › Cloud: the first step of making a cloud environment, while Arakun Cloud starts its machine."
+  },
+  "computers-cloud-step-install": "Arakun en de agents installeren",
+  "@computers-cloud-step-install": {
+    "description": "Computers tab › Cloud: the second step of making a cloud environment, while it installs the Arakun server, Claude Code and Codex."
+  },
+  "computers-cloud-step-connect": "Verbinding maken met de omgeving",
+  "@computers-cloud-step-connect": {
+    "description": "Computers tab › Cloud: the third step of making a cloud environment, while the app connects to it."
+  },
+  "computers-cloud-step-sign-in": "Een agent aanmelden",
+  "@computers-cloud-step-sign-in": {
+    "description": "Computers tab › Cloud: the last step of making a cloud environment, where the person signs Claude Code or Codex in there, or skips it."
+  },
+  "computers-cloud-sign-in-ask": "Meld daar een agent aan in een terminal, zodat de sessies ervan antwoorden. Je kunt dit ook overslaan.",
+  "@computers-cloud-sign-in-ask": {
+    "description": "Computers tab › Cloud: under the sign-in step of making a cloud environment, above its Sign in to Claude, Sign in to Codex and Skip buttons."
+  },
+  "computers-cloud-sign-in": "Aanmelden bij {agent}",
+  "@computers-cloud-sign-in": {
+    "description": "Computers tab › Cloud: a button that opens a terminal on the cloud environment with the agent's sign-in. $agent is Claude or Codex."
+  },
+  "computers-cloud-sign-in-skip": "Overslaan",
+  "@computers-cloud-sign-in-skip": {
+    "description": "Computers tab › Cloud: the button that ends the setup of a cloud environment without signing an agent in."
+  },
+  "computers-cloud-sign-in-finish": "De installatie is klaar. Rond het aanmelden bij {agent} af in de terminal.",
+  "@computers-cloud-sign-in-finish": {
+    "description": "Computers tab › Cloud: under a cloud environment once its setup is done and a sign-in terminal opened. $agent is Claude or Codex."
+  },
+  "computers-cloud-sign-in-skipped": "De installatie is klaar. Er is geen agent aangemeld. Een sessie daar biedt de aanmelding aan.",
+  "@computers-cloud-sign-in-skipped": {
+    "description": "Computers tab › Cloud: under a cloud environment once its setup is done and the person skipped the sign-in."
+  },
+  "computers-cloud-sign-in-no-folder": "Deze omgeving heeft nog geen map voor sessies, dus er wordt daar geen terminal geopend.",
+  "@computers-cloud-sign-in-no-folder": {
+    "description": "Computers tab › Cloud: in place of the sign-in buttons when the cloud environment's server has no folder yet."
+  },
+  "computers-cloud-slow": "Dit duurt langer dan gewoonlijk. Je kunt wachten, het stoppen of verwijderen.",
+  "@computers-cloud-slow": {
+    "description": "Computers tab › Cloud: under a step of making a cloud environment that runs past its usual time, above the Stop and Remove buttons."
+  },
+  "computers-cloud-try-again": "Opnieuw proberen",
+  "@computers-cloud-try-again": {
+    "description": "Computers tab › Cloud: the button under a failed step of making a cloud environment that starts it again."
+  },
+  "computers-cloud-reconnect": "Opnieuw verbinden",
+  "@computers-cloud-reconnect": {
+    "description": "Computers tab › Cloud: the button under a failed Connect step that tries to connect to the cloud environment again."
+  },
+  "computers-cloud-failed-not-up": "De omgeving is niet gestart.",
+  "@computers-cloud-failed-not-up": {
+    "description": "Computers tab › Cloud: why the first step of making a cloud environment failed: its machine never came up."
+  },
+  "computers-cloud-failed-exited": "De omgeving is gestopt tijdens de installatie.",
+  "@computers-cloud-failed-exited": {
+    "description": "Computers tab › Cloud: why the install step of making a cloud environment failed: its machine stopped before the server ran."
+  },
+  "computers-cloud-failed-stopped": "De omgeving is gestopt voordat de installatie klaar was.",
+  "@computers-cloud-failed-stopped": {
+    "description": "Computers tab › Cloud: why the install step of making a cloud environment failed, when the service has not said more yet."
+  },
+  "computers-cloud-failed-start": "Arakun Cloud kon de omgeving niet starten.",
+  "@computers-cloud-failed-start": {
+    "description": "Computers tab › Cloud: why the first step of making a cloud environment failed, for a reason the app has no words of its own for."
+  },
+  "palette-cmd-new-chat": "Nieuwe chat",
+  "@palette-cmd-new-chat": {
+    "description": "Command palette: the command that starts a session in the built-in Chats space, which needs no project."
+  },
+  "palette-cmd-new-chat-blurb": "Start een sessie in Chats, een eigen ruimte die geen project nodig heeft.",
+  "@palette-cmd-new-chat-blurb": {
+    "description": "Command palette: help text in the preview of \"New chat\"; also what the new-chat action does in the list of actions."
+  },
+  "chats-folder-failed": "De map Chats kon niet worden aangemaakt",
+  "@chats-folder-failed": {
+    "description": "Notice title when the folder of the built-in Chats space can't be created. The error follows in the body."
+  },
+  "space-chats": "Chats",
+  "@space-chats": {
+    "description": "The name of the built-in space for quick conversations with an agent, kept in Arakun's own data folder. Shown in the sidebar's project list."
+  },
+  "picker-add-space": "Toevoegen als ruimte",
+  "@picker-add-space": {
+    "description": "Repository picker: a button in the notice that adds the chosen folder as a space: a plain folder for work that is not code, without git."
+  },
+  "keymap-new-chat": "Nieuwe chat",
+  "@keymap-new-chat": {
+    "description": "Settings › Keyboard shortcuts: starting a session in the built-in Chats space."
+  },
+  "canvas-view-signed-out": "Meld je aan bij Arakun via Instellingen → Account om je canvassen te zien.",
+  "@canvas-view-signed-out": {
+    "description": "Canvas tab: there is no Arakun sign-in, or the server refused it. Settings → Account is the page where the person signs in."
+  },
+  "canvas-view-not-allowed": "Canvas is nog niet open voor dit account. De server laat alleen accounts toe waarvan is aangegeven dat ze toegang mogen krijgen.",
+  "@canvas-view-not-allowed": {
+    "description": "Canvas tab: the server answered 403 for the account, which is not on its allowlist."
+  },
+  "canvas-view-index-title": "Canvassen",
+  "@canvas-view-index-title": {
+    "description": "Canvas tab › home: the heading over the list of the account's canvases."
+  },
+  "canvas-view-index-other": "Overig",
+  "@canvas-view-index-other": {
+    "description": "Canvas tab › home: the heading of the last group in the list, the canvases whose names do not share a project prefix with another."
+  },
+  "canvas-view-index-page": "Pagina {name} tonen",
+  "@canvas-view-index-page": {
+    "description": "Canvas tab › home: the screen reader name of a page's cover in the strip under the large preview. {name} is the page's name."
+  },
+  "canvas-view-index-no-cover": "Geen voorbeeld",
+  "@canvas-view-index-no-cover": {
+    "description": "Canvas tab › home: shown in place of the large preview when the canvas has no frame to draw or could not be read."
+  },
+  "canvas-view-index-hint": "↑↓ canvas · ←→ pagina · Enter openen · Ctrl+C id kopiëren",
+  "@canvas-view-index-hint": {
+    "description": "Canvas tab › home: the line of keys under the list. Keep the keys as written: Ctrl+C turns into the platform's own symbol."
+  },
+  "menu-focus-heading": "Deze sessie is voor",
+  "@menu-focus-heading": {
+    "description": "Composer › focus menu: heading over what a new session can be for (code, talk, research, writing, planning)."
+  },
+  "focus-code": "Code",
+  "@focus-code": {
+    "description": "A session's focus: changing and running code. Shown on the composer's focus chip and in its menu."
+  },
+  "focus-code-hint": "Code wijzigen en uitvoeren",
+  "@focus-code-hint": {
+    "description": "Composer › focus menu: what the Code focus asks of the agent."
+  },
+  "focus-talk": "Praten",
+  "@focus-talk": {
+    "description": "A session's focus: a plain back-and-forth with the agent, no coding. Shown on the composer's focus chip and in its menu."
+  },
+  "focus-talk-hint": "Vragen stellen en dingen doorspreken",
+  "@focus-talk-hint": {
+    "description": "Composer › focus menu: what the Talk focus asks of the agent."
+  },
+  "focus-research": "Onderzoek",
+  "@focus-research": {
+    "description": "A session's focus: finding and reading sources. Shown on the composer's focus chip and in its menu."
+  },
+  "focus-research-hint": "Bronnen zoeken en ernaar verwijzen",
+  "@focus-research-hint": {
+    "description": "Composer › focus menu: what the Research focus asks of the agent."
+  },
+  "focus-write": "Schrijven",
+  "@focus-write": {
+    "description": "A session's focus: drafting and revising documents. Shown on the composer's focus chip and in its menu."
+  },
+  "focus-write-hint": "Documenten opstellen en herzien",
+  "@focus-write-hint": {
+    "description": "Composer › focus menu: what the Write focus asks of the agent."
+  },
+  "focus-plan": "Plan",
+  "@focus-plan": {
+    "description": "A session's focus: thinking work through before doing it. Shown on the composer's focus chip and in its menu."
+  },
+  "focus-plan-hint": "Opties afwegen, de stappen opschrijven",
+  "@focus-plan-hint": {
+    "description": "Composer › focus menu: what the Plan focus asks of the agent."
+  },
+  "composer-focus-tip": "Waar deze sessie voor is. De agent wordt hiervan op de hoogte gesteld en kan worden gekozen tot de eerste prompt.",
+  "@composer-focus-tip": {
+    "description": "Composer › focus chip: tooltip."
+  },
+  "needs-you-review-tip": "Deze pull request beoordelen in een sessie",
+  "@needs-you-review-tip": {
+    "description": "Sidebar › Needs you: tooltip of a row for a pull request whose review is asked of you."
+  },
+  "needs-you-red-branch": "Controles zijn mislukt op {branch}",
+  "@needs-you-red-branch": {
+    "description": "Sidebar › Needs you: a row for a project whose default branch failed its checks. {branch} is the branch name."
+  },
+  "needs-you-red-branch-tip": "Open de mislukte run",
+  "@needs-you-red-branch-tip": {
+    "description": "Sidebar › Needs you: tooltip of a row for a project whose default branch failed its checks."
+  },
+  "needs-you-review-failed": "De pull request kon niet worden geopend",
+  "@needs-you-review-failed": {
+    "description": "Notice title when reading a pull request to review failed."
+  },
+  "home-issues-title": "aan jou toegewezen",
+  "@home-issues-title": {
+    "description": "Start screen: title of the list of Linear and GitHub issues assigned to you, shown in capitals."
+  },
+  "home-pulls-title": "Je open pull requests",
+  "@home-pulls-title": {
+    "description": "Start screen: title of the list of your open pull requests that no session works on, shown in capitals."
+  },
+  "home-issue-start-tip": "Start een sessie voor dit issue",
+  "@home-issue-start-tip": {
+    "description": "Start screen: tooltip of an assigned issue; a click starts a session on its own branch, linked to it."
+  },
+  "home-issue-start-failed": "Er kon geen sessie voor het issue worden gestart",
+  "@home-issue-start-failed": {
+    "description": "Notice title when starting a session from an assigned issue failed."
+  },
+  "needs-you-more-reviews": "{count, plural, one {# extra reviewverzoek} other {# extra reviewverzoeken}}",
+  "@needs-you-more-reviews": {
+    "description": "Sidebar › Needs you: a row that counts the review requests not listed one by one."
+  },
+  "needs-you-more-reviews-tip": "Het tabblad GitHub openen",
+  "@needs-you-more-reviews-tip": {
+    "description": "Sidebar › Needs you: tooltip of the row that counts the other review requests."
+  },
+  "settings-section-github-description": "Welke organisaties en repositories Needs you en de reviewwachtrij tonen, en het markeren van hun meldingen als gelezen.",
+  "@settings-section-github-description": {
+    "description": "Settings › GitHub: the section's description in the list."
+  },
+  "settings-section-github-keywords": "filter focus organisaties repositories meldingen alles als gelezen markeren reviewverzoeken",
+  "@settings-section-github-keywords": {
+    "description": "Settings › GitHub: words a search finds the section by, in lower case."
+  },
+  "settings-section-linear-description": "Je Linear-aanmeldingen en of Linear sessies op deze computer mag starten.",
+  "@settings-section-linear-description": {
+    "description": "Settings › Linear: the section's description in the list."
+  },
+  "settings-section-linear-keywords": "aanmelden api-sleutel werkruimte starten vanuit linear delegatie",
+  "@settings-section-linear-keywords": {
+    "description": "Settings › Linear: words a search finds the section by, in lower case."
+  },
+  "settings-github-focus-title": "getoond",
+  "@settings-github-focus-title": {
+    "description": "Settings › GitHub: title above the switches for each organization and repository."
+  },
+  "settings-github-focus-all": "Alles",
+  "@settings-github-focus-all": {
+    "description": "Settings › GitHub: the switch that shows every organization and repository."
+  },
+  "settings-github-focus-empty": "Nog niets gelezen van GitHub. Meld je aan bij gh om je reviewverzoeken te zien.",
+  "@settings-github-focus-empty": {
+    "description": "Settings › GitHub: shown when no organization or repository is known yet."
+  },
+  "settings-github-mark-all": "Markeer alles als gelezen",
+  "@settings-github-mark-all": {
+    "description": "Settings › GitHub: marks every unread notification that is shown as read."
+  },
+  "settings-github-mark-all-confirm": "{count} als gelezen markeren?",
+  "@settings-github-mark-all-confirm": {
+    "description": "Settings › GitHub: asks to confirm marking the notifications read. {count} is how many."
+  },
+  "home-new-chat": "Nieuwe chat",
+  "@home-new-chat": {
+    "description": "Welcome screen (no project yet): a button that starts a session in the built-in Chats space, beside Add project."
+  },
+  "teams-hub-sign-log-conflict": "Dit team is veranderd terwijl je aan het ondertekenen was. Controleer het lidmaatschap opnieuw.",
+  "@teams-hub-sign-log-conflict": {
+    "description": "Team tab › error line: signing a team's membership failed because its members changed or another owner signed it first."
+  },
+  "teams-hub-sign-log-doubted": "Een apparaat werd als niet overeenkomend gemarkeerd terwijl je aan het ondertekenen was, dus er is niets ondertekend. Controleer het lidmaatschap opnieuw.",
+  "@teams-hub-sign-log-doubted": {
+    "description": "Team tab › error line: signing a team's membership stopped because the user marked a device as not matching after reviewing."
+  },
+  "teams-sign-log-unsigned": "Lidmaatschap niet ondertekend",
+  "@teams-sign-log-unsigned": {
+    "description": "Team tab › team page: a row on a team made before the membership log, which no owner has signed yet."
+  },
+  "teams-sign-log-unsigned-owner": "Wie er in dit team zit, is alleen wat de server zegt. Onderteken het zodat apps het kunnen controleren.",
+  "@teams-sign-log-unsigned-owner": {
+    "description": "Team tab › team page: the line under 'Membership not signed', for an owner."
+  },
+  "teams-sign-log-unsigned-member": "Wie er in dit team zit, is alleen wat de server zegt. Een eigenaar kan het ondertekenen.",
+  "@teams-sign-log-unsigned-member": {
+    "description": "Team tab › team page: the line under 'Membership not signed', for someone who is not an owner."
+  },
+  "teams-sign-log-review": "review",
+  "@teams-sign-log-review": {
+    "description": "Team tab › team page: the button on 'Membership not signed' that opens the Sign the membership page."
+  },
+  "teams-sign-log-title": "Het lidmaatschap ondertekenen",
+  "@teams-sign-log-title": {
+    "description": "Team tab › Sign the membership page: the page title."
+  },
+  "teams-sign-log-about": "Ondertekenen legt elke persoon, diens rol en het eerste apparaat waarmee die is toegetreden vast. Vanaf dan tellen alleen wijzigingen die een eigenaar of beheerder ondertekent.",
+  "@teams-sign-log-about": {
+    "description": "Team tab › Sign the membership page: the line under the title."
+  },
+  "teams-sign-log-done": "Het lidmaatschap van dit team is ondertekend.",
+  "@teams-sign-log-done": {
+    "description": "Team tab › Sign the membership page: shown once the team's membership is signed."
+  },
+  "teams-sign-log-back": "Terug naar het team",
+  "@teams-sign-log-back": {
+    "description": "Team tab › Sign the membership page: the button back to the team page."
+  },
+  "teams-sign-log-sign": "Ondertekenen",
+  "@teams-sign-log-sign": {
+    "description": "Team tab › Sign the membership page: the button that signs the membership."
+  },
+  "teams-sign-log-signing": "Ondertekenen…",
+  "@teams-sign-log-signing": {
+    "description": "Team tab › Sign the membership page: the Sign button while it works."
+  },
+  "teams-sign-log-owner-only": "Alleen een eigenaar kan het ondertekenen.",
+  "@teams-sign-log-owner-only": {
+    "description": "Team tab › Sign the membership page: footnote for someone who is not an owner."
+  },
+  "teams-hub-sign-log-failed": "Het lidmaatschap van het team kon niet worden ondertekend: {error}",
+  "@teams-hub-sign-log-failed": {
+    "description": "Team tab › error line: signing a team's membership failed. {error} is the detail."
+  },
+  "teams-log-start-refused": "Het lidmaatschap van het team kon niet worden ondertekend ({error}).",
+  "@teams-log-start-refused": {
+    "description": "Team tab › error: an entry that signs a team's membership could not be signed. {error} is the detail, a teams-log message."
+  },
+  "teams-log-start-not-owner": "Alleen een eigenaar kan het lidmaatschap van het team ondertekenen.",
+  "@teams-log-start-not-owner": {
+    "description": "Team tab › error: someone who is not an owner tried to sign a team's membership."
+  },
+  "teams-sign-log-blocked": "Niet al hun apparaten zijn in orde, dus hun eerste apparaat kan niet worden ondertekend. Verwijder ze eerst, of vraag hen hun apparaat opnieuw in te stellen.",
+  "@teams-sign-log-blocked": {
+    "description": "Team tab › Sign the membership page: shown under a member whose devices fail the check, which blocks signing."
+  },
+  "teams-sign-log-check": "Gebruik voordat je ondertekent Vergelijken om elk eerste apparaat met de eigenaar te controleren: de cijfers gelden voor beide sleutels ervan. Een apparaat dat je niet kent, kan van de server zijn.",
+  "@teams-sign-log-check": {
+    "description": "Team tab › Sign the membership page: footnote under the member list. Compare is the button on each device."
+  },
+  "action-next-env": "Toont de volgende omgeving.",
+  "@action-next-env": {
+    "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
+  },
+  "action-prev-env": "Toont de vorige omgeving.",
+  "@action-prev-env": {
+    "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
+  },
+  "action-tab-back": "Gaat terug naar het eerder getoonde tabblad.",
+  "@action-tab-back": {
+    "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
+  },
+  "action-tab-forward": "Gaat weer vooruit naar het tabblad dat met Terug is verlaten.",
+  "@action-tab-forward": {
+    "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
+  },
+  "action-open-setting": "Opent Instellingen bij een van de rijen.",
+  "@action-open-setting": {
+    "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
+  },
+  "action-select-project": "Toont een project.",
+  "@action-select-project": {
+    "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
+  },
+  "action-select-env": "Toont een omgeving.",
+  "@action-select-env": {
+    "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
+  },
+  "action-open-session": "Opent een sessie in de bijbehorende omgeving.",
+  "@action-open-session": {
+    "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
+  },
+  "action-project-sessions": "Toont de sessies van project 1–9 in de zijbalk.",
+  "@action-project-sessions": {
+    "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
+  },
+  "action-ask": "Start een agentsessie met een prompt, met een model of op een branch als die is opgegeven.",
+  "@action-ask": {
+    "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
+  },
+  "action-sign-in": "Opent een terminal met de login van een agent.",
+  "@action-sign-in": {
+    "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
+  },
+  "action-next-tab": "Toont het volgende tabblad, over alle omgevingen heen.",
+  "@action-next-tab": {
+    "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
+  },
+  "action-prev-tab": "Toont het vorige tabblad, over alle omgevingen heen.",
+  "@action-prev-tab": {
+    "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
+  },
+  "action-move-tab-left": "Verplaatst het actieve tabblad één plaats naar links.",
+  "@action-move-tab-left": {
+    "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
+  },
+  "action-move-tab-right": "Verplaatst het actieve tabblad één plaats naar rechts.",
+  "@action-move-tab-right": {
+    "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
+  },
+  "action-split-right": "Splitst het tabbladgebied in naast elkaar liggende deelvensters; nogmaals voor een derde deelvenster, daarna om de splitsing ongedaan te maken.",
+  "@action-split-right": {
+    "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
+  },
+  "action-split-down": "Splitst het tabbladgebied in deelvensters boven elkaar; nogmaals voor een derde deelvenster, daarna om de splitsing ongedaan te maken.",
+  "@action-split-down": {
+    "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
+  },
+  "action-focus-prev-pane": "Verplaatst de focus naar het vorige deelvenster.",
+  "@action-focus-prev-pane": {
+    "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
+  },
+  "action-focus-next-pane": "Verplaatst de focus naar het volgende deelvenster.",
+  "@action-focus-next-pane": {
+    "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
+  },
+  "action-run-in-terminal": "Voert een shellopdracht uit in een nieuwe terminal van de omgeving.",
+  "@action-run-in-terminal": {
+    "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
+  },
+  "action-open-file": "Opent een bestand in een tabblad, op een regel indien opgegeven.",
+  "@action-open-file": {
+    "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
+  },
+  "action-open-url": "Opent een link: in een browsertabblad, of waar die thuishoort.",
+  "@action-open-url": {
+    "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
+  },
+  "action-open-view": "Opent een weergave van de zijbalk, zoals Inbox of Usage.",
+  "@action-open-view": {
+    "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
+  },
+  "action-open-runs": "Opent het tabblad Runs, bij een run indien opgegeven.",
+  "@action-open-runs": {
+    "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
+  },
+  "action-open-branches": "Opent het tabblad Branches.",
+  "@action-open-branches": {
+    "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
+  },
+  "action-reveal-branch": "Toont een branch in het tabblad Branches.",
+  "@action-reveal-branch": {
+    "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
+  },
+  "action-open-github": "Opent het tabblad GitHub.",
+  "@action-open-github": {
+    "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
+  },
+  "action-open-memory": "Opent het tabblad Memory.",
+  "@action-open-memory": {
+    "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
+  },
+  "action-open-canvas": "Opent het tabblad Canvas.",
+  "@action-open-canvas": {
+    "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
+  },
+  "action-toggle-todo": "Vinkt een taak af, of opent deze weer.",
+  "@action-toggle-todo": {
+    "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
+  },
+  "action-rerun-ci": "Voert een CI-run opnieuw uit.",
+  "@action-rerun-ci": {
+    "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
+  },
+  "action-fix-run": "Start een agentsessie op een mislukte CI-run.",
+  "@action-fix-run": {
+    "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
+  },
+  "action-open-pull": "Toont een pull request of issue in het tabblad GitHub.",
+  "@action-open-pull": {
+    "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
+  },
+  "action-merge-pull": "Voegt een pull request samen op de head die is bevestigd.",
+  "@action-merge-pull": {
+    "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
+  },
+  "action-approve-pull": "Keurt een pull request goed, na de bevestiging in het bijbehorende venster.",
+  "@action-approve-pull": {
+    "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
+  },
+  "action-comment-pull": "Opent het reactievak van een pull request of issue.",
+  "@action-comment-pull": {
+    "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
+  },
+  "action-catch-up": "Laat een agent zeggen wat er sinds je laatste bekijken is veranderd aan een pull request of issue.",
+  "@action-catch-up": {
+    "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
+  },
+  "action-summarize": "Laat een agent een pull request of issue samenvatten.",
+  "@action-summarize": {
+    "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
+  },
+  "action-cloud-task": "Opent het formulier waarmee je een taak aan arakun-pilot overdraagt.",
+  "@action-cloud-task": {
+    "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
+  },
+  "action-pilot-connect": "Verbindt arakun-pilot, je pull request-agent, of wijzigt de instellingen ervan.",
+  "@action-pilot-connect": {
+    "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
+  },
+  "action-toggle-setting": "Zet een instelling aan of uit.",
+  "@action-toggle-setting": {
+    "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
+  },
+  "action-hide": "Verbergt Arakun totdat je er weer naar terugkeert.",
+  "@action-hide": {
+    "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
+  },
+  "action-hide-others": "Verbergt de andere apps.",
+  "@action-hide-others": {
+    "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
+  },
+  "composer-placeholder-agent": "Bericht {agent}",
+  "@composer-placeholder-agent": {
+    "description": "Composer: the placeholder of an empty composer, also shown in the setup's preview. {agent} is the agent's name, such as Claude Code or Codex."
+  },
+  "composer-placeholder-working": "Een opvolging in de wachtrij zetten",
+  "@composer-placeholder-working": {
+    "description": "Composer: the placeholder of an empty composer while the agent works. A message sent then waits until the agent's turn ends."
+  },
+  "composer-hint-commands": "Opdrachten",
+  "@composer-hint-commands": {
+    "description": "Composer › bar, while the composer is empty: shown after a / key, which lists commands and skills."
+  },
+  "composer-hint-files": "Bestanden",
+  "@composer-hint-files": {
+    "description": "Composer › bar, while the composer is empty: shown after an @ key, which lists the environment's files."
+  },
+  "sidebar-piece-work-chats": "Werk en chats",
+  "@sidebar-piece-work-chats": {
+    "description": "Sidebar builder: the name of the piece with two tabs, Work and Chats, that switch the sidebar's list between the projects and the sessions of the built-in Chats space."
+  },
+  "sidebar-tab-work": "Werk",
+  "@sidebar-tab-work": {
+    "description": "Sidebar: the tab that lists the projects and their sessions. Its neighbour is the Chats tab."
+  },
+  "sidebar-tab-chats": "Chats",
+  "@sidebar-tab-chats": {
+    "description": "Sidebar: the tab that lists the sessions of the built-in Chats space, a place for sessions that need no project. Also the heading above that list."
+  },
+  "sidebar-new-chat": "Nieuwe chat",
+  "@sidebar-new-chat": {
+    "description": "Sidebar: the tooltip and name of the + beside the Chats heading, which starts a session in the built-in Chats space."
   }
 }
