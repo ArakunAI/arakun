@@ -810,6 +810,28 @@ impl Composer {
                         .tooltip(ui::tip_text(t!("composer-seat-tip"))),
                 )
             })
+            .when_some(f.focus, |d, (focus, pick)| {
+                let chip = chip(
+                    "composer-focus",
+                    Some(
+                        icon(focus_icon(focus), 12.)
+                            .text_color(theme::text_subtle())
+                            .into_any_element(),
+                    ),
+                    focus_label(focus).to_string(),
+                    None,
+                    pick,
+                )
+                .tooltip(ui::tip_text(t!("composer-focus-tip")));
+                d.child(if pick {
+                    chip.on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                        .on_click(cx.listener(|_, ev: &gpui::ClickEvent, _, cx| {
+                            cx.emit(ComposerEvent::FocusMenu(ev.position()))
+                        }))
+                } else {
+                    chip
+                })
+            })
             .when_some(f.permissions.clone(), |d, (label, risky)| {
                 d.child(
                     chip(

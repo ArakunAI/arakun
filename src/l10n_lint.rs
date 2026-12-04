@@ -26,6 +26,8 @@ const EXEMPT: &[&str] = &[
     "src/l10n_lint.rs",
     "src/secrets_lint.rs",
     "src/words_lint.rs",
+    // What a session's focus tells the agent; the interface's names are in en.arb.
+    "core/src/agent/focus.rs",
     // The command line, which stays English.
     "core/src/cli.rs",
     "src/control.rs",

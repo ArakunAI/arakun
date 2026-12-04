@@ -126,6 +126,7 @@ pub(super) struct QueuedPrompt {
     /// takes its place once the worktree is made.
     tab: Option<u64>,
     agent: AgentKind,
+    focus: Option<crate::agent::Focus>,
     draft_settings: Vec<(Setting, String)>,
     claude_settings: Vec<(Setting, String)>,
     opencode_settings: Vec<(Setting, String)>,
@@ -146,6 +147,7 @@ impl QueuedPrompt {
     /// back the text and where it was written.
     pub(super) fn settle_in(self, env: &mut model::Environment) -> (String, PathBuf) {
         env.agent = self.agent;
+        env.focus = self.focus;
         env.draft_settings = self.draft_settings;
         env.claude_settings = self.claude_settings;
         env.opencode_settings = self.opencode_settings;
@@ -410,7 +412,15 @@ impl Shell {
         let Some(session) = self.session_mut(env_path, id) else {
             return;
         };
-        let (kind, meta, title) = (session.agent, session.meta.clone(), session.title.clone());
+        let (kind, title) = (session.agent, session.title.clone());
+        // A session that ended before its agent named it has no meta, but has a focus.
+        let meta = Some(match session.meta.clone() {
+            Some(meta) => crate::agent::SessionMeta {
+                focus: session.focus,
+                ..meta
+            },
+            None => crate::agent::SessionMeta::new(kind, env_path.to_path_buf(), session.focus),
+        });
         let thread = match restored {
             Ok(Some(r)) => Thread::restored(r, cx),
             Ok(None) => Thread::start(kind, env_path.to_path_buf(), meta, cx),
@@ -1426,9 +1436,14 @@ impl Shell {
         }
         let visible = self.has_projects() && self.env().path == env_path;
         let id = new_session_id();
+        let focus = {
+            let project = self.project_of_env(env_path)?;
+            project.next_focus(&project.environments[project.env_index(env_path)?])
+        };
         let env = self.find_env_mut(env_path)?;
         let mut session = Session::new(id.clone(), title.clone(), agent);
         session.status = Status::Working;
+        session.focus = focus;
         env.sessions.insert(0, session);
         if show {
             let tab = Tab::of(
@@ -1448,7 +1463,7 @@ impl Shell {
         let env_path = env_path.to_path_buf();
         // Every way a session starts (the composer, automations, `arakun agent new`) passes here.
         self.name_after_first_prompt(&env_path, &text, agent, cx);
-        let thread = Thread::start(agent, env_path.clone(), None, cx);
+        let thread = Thread::start_new(agent, env_path.clone(), focus, cx);
         self.apply_env_settings(&env_path, agent, extra, &thread, cx);
         thread.update(cx, |t, cx| t.send(text, cx));
         self.attach(&env_path, &id, thread, window, cx);
@@ -1574,6 +1589,7 @@ impl Shell {
             session.task = old.task.clone();
         }
         session.continues = old.continues.clone();
+        session.focus = old.focus;
         let talked = entries
             .iter()
             .any(|e| matches!(&**e, crate::agent::Entry::User { .. }));
@@ -1601,6 +1617,7 @@ impl Shell {
                 old.title.to_string(),
                 entries,
                 handoff,
+                session.focus,
                 cx,
             )
         } else {
@@ -1610,7 +1627,7 @@ impl Shell {
                 let _ = std::fs::remove_file(path);
             }))
             .detach();
-            Thread::start(agent, env_path.clone(), None, cx)
+            Thread::start_new(agent, env_path.clone(), session.focus, cx)
         };
         drop(old);
         let env = self.env_mut();
@@ -2612,6 +2629,7 @@ impl Shell {
                 pr: None,
                 seat: None,
                 seat_key: None,
+                focus: crate::agent::Focus::Code,
             });
             env.sessions.insert(0, session);
         }
@@ -3050,6 +3068,7 @@ pub(super) fn queued_from(env: &model::Environment, text: String) -> QueuedPromp
         from: env.path.clone(),
         tab: None,
         agent: env.agent,
+        focus: env.focus,
         draft_settings: env.draft_settings.clone(),
         claude_settings: env.claude_settings.clone(),
         // What it uses now: one it inherits could change while it waits.
@@ -3158,6 +3177,16 @@ mod tests {
     }
 
     use super::*;
+
+    #[test]
+    fn a_queued_prompt_takes_its_focus_to_the_new_worktree() {
+        let mut main = model::Environment::new("/tmp/arakun-q".into(), None, true);
+        main.focus = Some(crate::agent::Focus::Plan);
+        let prompt = queued_from(&main, "plan the launch".into());
+        let mut worktree = model::Environment::new("/tmp/arakun-q-2".into(), None, false);
+        prompt.settle_in(&mut worktree);
+        assert_eq!(worktree.focus, Some(crate::agent::Focus::Plan));
+    }
 
     #[test]
     fn a_session_keeps_one_notification_and_other_notices_each_get_their_own() {
@@ -3284,6 +3313,7 @@ mod tests {
                 pr: None,
                 seat: None,
                 seat_key: None,
+                focus: crate::agent::Focus::Code,
             },
             entries: Vec::new(),
             usage: Default::default(),

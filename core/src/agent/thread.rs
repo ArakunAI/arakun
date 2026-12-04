@@ -135,6 +135,32 @@ pub struct SessionMeta {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     // Not a secret: a fingerprint of the token.
     pub seat_key: Option<String>,
+    /// What the session is for; files from before it read as Code.
+    #[serde(default, skip_serializing_if = "is_code")]
+    pub focus: super::Focus,
+}
+
+fn is_code(focus: &super::Focus) -> bool {
+    *focus == super::Focus::Code
+}
+
+impl SessionMeta {
+    /// A session not started yet: no agent session, no title.
+    pub fn new(agent: AgentKind, cwd: PathBuf, focus: super::Focus) -> Self {
+        let now = unix_now();
+        SessionMeta {
+            agent,
+            session_id: None,
+            title: String::new(),
+            cwd,
+            created: now,
+            updated: now,
+            pr: None,
+            seat: None,
+            seat_key: None,
+            focus,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -1051,10 +1077,28 @@ fn summarize(text: &str) -> String {
 
 /// What Claude's adapter appends to its system prompt: the window's commands
 /// when there is a window, and always how to draw a picture in the chat.
-fn claude_system_hint(cwd: &Path) -> String {
-    match launch::agent_hint(AgentKind::Claude, Some(cwd)) {
+fn claude_system_hint(cwd: &Path, focus: super::Focus) -> String {
+    let mut s = match launch::agent_hint(AgentKind::Claude, Some(cwd)) {
         Some(hint) => format!("{hint}\n\n{}", super::chart::DRAW_NOTE),
         None => super::chart::DRAW_NOTE.to_string(),
+    };
+    if let Some(note) = focus.note() {
+        s.push_str("\n\n");
+        s.push_str(note);
+    }
+    s
+}
+
+/// What goes, hidden, after the first prompt: how to draw, and what the session
+/// is for. Claude has both in its system prompt, so its prompts go out as typed.
+fn first_prompt_hint(kind: AgentKind, focus: super::Focus) -> String {
+    if kind == AgentKind::Claude {
+        return String::new();
+    }
+    let draw = super::chart::hint(super::chart::DRAW_NOTE);
+    match focus.note() {
+        Some(note) => format!("{draw}{}", super::chart::hint(note)),
+        None => draw,
     }
 }
 
@@ -1313,6 +1357,21 @@ impl Thread {
         })
     }
 
+    /// Starts a new session of `kind` in `cwd`, told what it is for.
+    pub fn start_new(
+        kind: AgentKind,
+        cwd: PathBuf,
+        focus: super::Focus,
+        cx: &mut App,
+    ) -> Entity<Thread> {
+        Self::start(
+            kind,
+            cwd.clone(),
+            Some(SessionMeta::new(kind, cwd, focus)),
+            cx,
+        )
+    }
+
     /// Reopens a saved transcript: its history shows at once, and the agent's
     /// session is resumed underneath without replaying it again.
     pub fn restore(path: &Path, cx: &mut App) -> Result<Entity<Thread>> {
@@ -1378,10 +1437,15 @@ impl Thread {
         title: String,
         earlier: Vec<Arc<Entry>>,
         handoff: String,
+        focus: super::Focus,
         cx: &mut App,
     ) -> Entity<Thread> {
         cx.new(|cx| {
-            let mut this = Thread::new(kind, cwd.clone(), None);
+            let mut this = Thread::new(
+                kind,
+                cwd.clone(),
+                Some(SessionMeta::new(kind, cwd.clone(), focus)),
+            );
             if !title.is_empty() {
                 this.meta.title = title;
                 this.title_locked = true;
@@ -1440,18 +1504,8 @@ impl Thread {
     }
 
     fn new(kind: AgentKind, cwd: PathBuf, resume: Option<SessionMeta>) -> Self {
-        let now = unix_now();
-        let meta = resume.unwrap_or_else(|| SessionMeta {
-            agent: kind,
-            session_id: None,
-            title: String::new(),
-            cwd: cwd.clone(),
-            created: now,
-            updated: now,
-            pr: None,
-            seat: None,
-            seat_key: None,
-        });
+        let meta =
+            resume.unwrap_or_else(|| SessionMeta::new(kind, cwd.clone(), super::Focus::Code));
         let backend = if kind == AgentKind::Droid && launch::droid_native() {
             Backend::Native
         } else {
@@ -2331,11 +2385,13 @@ impl Thread {
         let servers = self.acp_mcp_servers();
         let meta = match self.kind {
             AgentKind::Claude => json!({
-                "systemPrompt": {"append": claude_system_hint(&self.cwd)},
+                "systemPrompt": {"append": claude_system_hint(&self.cwd, self.meta.focus)},
                 // Claude's Read tool reads from disk, never through
                 // `fs/read_text_file`: only its own rules make it ask first.
                 "claudeCode": {"options": {"settings": super::secret_reads::claude_settings()}},
             }),
+            // Arakun's own agent words its system prompt for the focus (`workers_ai::focus_in`).
+            AgentKind::WorkersAi => json!({"arakun": {"focus": self.meta.focus}}),
             _ => json!({}),
         };
         self._setup = Some(cx.spawn(async move |this, cx| {
@@ -2989,9 +3045,8 @@ impl Thread {
                 .filter(|e| matches!(&***e, Entry::User { .. }))
                 .count()
                 <= 1;
-        // Claude has it in its system prompt, so its prompts go out as typed.
-        let hint = if first && self.kind != AgentKind::Claude {
-            super::chart::hint(super::chart::DRAW_NOTE)
+        let hint = if first {
+            first_prompt_hint(self.kind, self.meta.focus)
         } else {
             String::new()
         };
@@ -5865,9 +5920,46 @@ mod tests {
 
     #[test]
     fn claude_learns_to_draw_from_its_system_prompt() {
-        let hint = claude_system_hint(Path::new("/p"));
+        let hint = claude_system_hint(Path::new("/p"), crate::agent::Focus::Code);
         assert!(hint.ends_with(crate::agent::chart::DRAW_NOTE));
         assert!(!hint.contains("<arakun-hint>"));
+    }
+
+    #[test]
+    fn claude_hears_the_sessions_focus_in_its_system_prompt() {
+        use crate::agent::Focus;
+        let code = claude_system_hint(Path::new("/p"), Focus::Code);
+        let talk = claude_system_hint(Path::new("/p"), Focus::Talk);
+        assert!(talk.starts_with(&code));
+        assert!(talk.ends_with(Focus::Talk.note().unwrap()));
+    }
+
+    #[test]
+    fn other_agents_hear_the_focus_with_their_first_prompt() {
+        use crate::agent::{Focus, chart};
+        assert_eq!(
+            first_prompt_hint(AgentKind::Codex, Focus::Code),
+            chart::hint(chart::DRAW_NOTE)
+        );
+        let research = first_prompt_hint(AgentKind::Codex, Focus::Research);
+        assert!(research.contains(chart::DRAW_NOTE));
+        assert!(research.contains(Focus::Research.note().unwrap()));
+        assert_eq!(first_prompt_hint(AgentKind::Claude, Focus::Research), "");
+    }
+
+    #[test]
+    fn a_session_saved_before_focus_resumes_as_code() {
+        use crate::agent::Focus;
+        let json =
+            r#"{"agent":"claude","session_id":"s","title":"t","cwd":"/p","created":1,"updated":2}"#;
+        let meta: SessionMeta = serde_json::from_str(json).unwrap();
+        assert_eq!(meta.focus, Focus::Code);
+        assert!(!serde_json::to_string(&meta).unwrap().contains("focus"));
+        let talk = SessionMeta::new(AgentKind::Codex, "/p".into(), Focus::Talk);
+        assert!(talk.session_id.is_none() && talk.title.is_empty());
+        let back: SessionMeta =
+            serde_json::from_str(&serde_json::to_string(&talk).unwrap()).unwrap();
+        assert_eq!(back.focus, Focus::Talk);
     }
 
     #[test]

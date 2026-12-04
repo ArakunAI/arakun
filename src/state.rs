@@ -369,6 +369,9 @@ pub struct EnvState {
     /// Native Droid settings picked on the New session tab, as (key, value).
     #[serde(default)]
     pub settings: Vec<(String, String)>,
+    /// The focus picked on the New session tab (`Environment::focus`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub focus: Option<crate::agent::Focus>,
     /// Claude Code settings for the next session, as (key, value).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub claude_settings: Vec<(String, String)>,
@@ -515,6 +518,8 @@ pub struct SessionState {
     pub cli_model: Option<String>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub auto_allow: bool,
+    #[serde(default, skip_serializing_if = "is_code")]
+    pub focus: crate::agent::Focus,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub continues: Vec<crate::model::Earlier>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -1257,6 +1262,7 @@ pub fn snapshot_with(
                             follow_branch: e.follow_branch,
                             used: e.used,
                             agent: Some(e.agent.id().into()),
+                            focus: e.focus,
                             settings: e
                                 .draft_settings
                                 .iter()
@@ -1322,6 +1328,7 @@ pub fn snapshot_with(
                                     issue: s.issue.clone(),
                                     cli_model: s.cli_model.clone(),
                                     auto_allow: s.auto_allow,
+                                    focus: s.focus,
                                     continues: s.continues.clone(),
                                     settled: s.settled,
                                     settled_at: s.settled_at,
@@ -1445,6 +1452,7 @@ pub fn restore(state: State) -> (Vec<Project>, usize, Layout, TabStrip, Drafts) 
                     if let Some(agent) = e.agent {
                         env.agent = AgentKind::from_id(&agent);
                     }
+                    env.focus = e.focus;
                     env.draft_settings = e
                         .settings
                         .into_iter()
@@ -1513,6 +1521,7 @@ pub fn restore(state: State) -> (Vec<Project>, usize, Layout, TabStrip, Drafts) 
                             session.issue = loaded_issue(s.issue, s.linear.as_deref());
                             session.cli_model = s.cli_model;
                             session.auto_allow = s.auto_allow;
+                            session.focus = s.focus;
                             session.continues = s.continues;
                             session.settled = s.settled;
                             session.settled_at = s.settled_at;
@@ -1687,6 +1696,10 @@ pub fn restore(state: State) -> (Vec<Project>, usize, Layout, TabStrip, Drafts) 
         (true, None) => {}
     }
     (projects, active, layout, strip, drafts)
+}
+
+fn is_code(focus: &crate::agent::Focus) -> bool {
+    *focus == crate::agent::Focus::Code
 }
 
 fn is_repo(kind: &crate::model::ProjectKind) -> bool {
@@ -2292,6 +2305,22 @@ mod tests {
         let env = &projects[0].environments[0];
         assert!(env.branch.is_empty());
         assert_eq!(env.name, "arakun-space-test");
+    }
+
+    #[test]
+    fn a_sessions_focus_and_the_one_picked_for_the_next_survive_a_restart() {
+        use crate::agent::Focus;
+        let mut space = new_space(Path::new("/tmp/arakun-focus-test"));
+        let env = &mut space.environments[0];
+        env.focus = Some(Focus::Write);
+        let mut session = Session::new("s1".into(), "Draft".into(), AgentKind::Claude);
+        session.focus = Focus::Research;
+        env.sessions.push(session);
+        let bytes = snapshot(std::slice::from_ref(&space), 0, test_layout());
+        let (projects, _, _, _, _) = restore(serde_json::from_slice(&bytes).unwrap());
+        let env = &projects[0].environments[0];
+        assert_eq!(env.focus, Some(Focus::Write));
+        assert_eq!(env.sessions[0].focus, Focus::Research);
     }
 
     #[test]

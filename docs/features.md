@@ -84,6 +84,14 @@ copy of it, rename it back, and start a version that can read it.
   worktree, branch, Changes or pull request, and no check is offered. Settings ›
   Project shows only what applies to it: the sandbox, the variables passed to agents
   and saved secrets.
+- **Focus.** The chip beside the agent in the composer says what a new session is for:
+  **Code**, **Talk**, **Research**, **Write** or **Plan**. Pick it before the first
+  prompt; after that the session keeps it, also when it moves to another agent, and the
+  chip shows it unless it is Code. A space's sessions start as Talk, a repository's as
+  Code, and the pick stays for the environment's next session. Every agent is told
+  what the focus asks of it (Claude in its system prompt, the others with the first
+  prompt), and Workers AI stops calling itself a coding agent. Code adds nothing, so a
+  coding session gets what it always did. Sessions on a server are Code for now.
 - **Several at once.** `Ctrl`+click (`Cmd`+click on macOS) rows of the sidebar's list
   to pick them, and `Shift`+click to pick a run of them. In the Active list, either
   picks the session's worktree. A bar under them settles their
