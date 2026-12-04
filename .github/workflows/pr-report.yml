@@ -1,0 +1,65 @@
+name: PR report
+
+# After CI finishes on a pull request, posts one comment on it, updated in
+# place on each push: how the sizes of what Arakun ships changed (the desktop
+# app's release binary, the bundles the app embeds, the cloud Workers, the
+# Android release bundle), which dependencies the lockfiles added, removed or
+# updated, how many Rust tests ran, and how long each CI job took, against main.
+#
+# The CI jobs that build those parts measure them with
+# .github/scripts/pr-report/measure.mjs and upload pr-report-* artifacts. On
+# main the same artifacts are the baselines; this workflow takes the newest
+# one of each and main's median job times, and renders the comment with
+# .github/scripts/pr-report/render.mjs.
+#
+# workflow_run runs this file from the default branch with a write token, even
+# for pull requests from forks, whose CI run wrote the artifacts. That is safe
+# only because nothing from the pull request runs here: the checkout is the
+# default branch's scripts, and render.mjs takes only numbers and checked
+# names from the artifacts. Keep it that way. A change to this file or to
+# those scripts takes effect once it is on main.
+
+on:
+  # Safe as the comment above says; zizmor can't see that nothing from the
+  # pull request runs.
+  workflow_run: # zizmor: ignore[dangerous-triggers]
+    workflows: [CI]
+    types: [completed]
+
+permissions: {}
+
+jobs:
+  comment:
+    name: Comment the report
+    # A cancelled run was replaced by a newer push, which reports instead.
+    if: github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.conclusion != 'cancelled'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # One report at a time per pull request branch; the newest run wins.
+    concurrency:
+      group: pr-report-${{ github.event.workflow_run.head_repository.full_name }}-${{ github.event.workflow_run.head_branch }}
+      cancel-in-progress: true
+    permissions:
+      actions: read # the runs' artifacts and job times
+      contents: read
+      pull-requests: write # the comment
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.repository.default_branch }}
+          sparse-checkout: .github/scripts/pr-report
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+
+      - name: Post the report
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          RUN_URL: ${{ github.event.workflow_run.html_url }}
+          WORK: ${{ runner.temp }}/pr-report
+        run: node .github/scripts/pr-report/post.mjs

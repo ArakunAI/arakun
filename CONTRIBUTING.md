@@ -156,6 +156,16 @@ lockfile or workflow
 gets a dependency review that fails on a new high or critical advisory. CodeQL and
 OpenSSF Scorecard run on `main` and weekly, with results in the Security tab.
 
+When CI finishes, a **PR report** comment on the pull request (one, updated on each
+push) compares it with `main`: the size of the desktop app's Linux release binary
+(a release build on every pull request that changes Rust), of `phone/dist`,
+`artifacts-kit/dist`, the cloud Workers and the Android release bundle; the crates and
+npm packages its lockfiles add, remove or update; the number of Rust tests; and each CI
+job's time against `main`'s median. Growth of 1% or more is in bold. It is information,
+not a check: nothing fails on it. The jobs measure with
+`.github/scripts/pr-report/measure.mjs`, and `.github/workflows/pr-report.yml` posts
+the comment; see the comment at its top for why a fork's pull request is safe there.
+
 CI is the gate, not your machine. Before you push, run the quick checks for what you
 changed: `tools/rustfmt.sh --check` and clippy for Rust, and the tests of the modules
 you touched (`cargo test --locked --no-default-features --features extras <module>`, for example
