@@ -503,14 +503,17 @@ describe("the environment a machine starts with", () => {
     await new Promise((r) => setTimeout(r, 100));
     expect(await lastActive()).toBeUndefined();
 
-    // A device from before wakes it by coming to the door.
-    await openPhone(m.label, me.session);
-    let woke: number | undefined;
-    for (let i = 0; i < 50 && woke === undefined; i++) {
-      await new Promise((r) => setTimeout(r, 20));
-      woke = await lastActive();
+    // `wake=1`, and a device from before, wake it by coming to the door.
+    for (const query of ["wake=1", ""]) {
+      await withLife(m, new FakeBox(), (_life, storage) => storage.delete("last_active"));
+      await openPhone(m.label, me.session, query);
+      let woke: number | undefined;
+      for (let i = 0; i < 50 && woke === undefined; i++) {
+        await new Promise((r) => setTimeout(r, 20));
+        woke = await lastActive();
+      }
+      expect(woke).toBeGreaterThan(0);
     }
-    expect(woke).toBeGreaterThan(0);
   });
 
   it("leaves the key out when the disk has it", async () => {

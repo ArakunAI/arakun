@@ -82,12 +82,10 @@ describe("what the relay says of a machine's use", () => {
     await old.inbox.control();
     const asks = await openPhone(me.label, (await device(owner)).session, "wake=0");
     await asks.inbox.control();
+    const wakes = await openPhone(me.label, (await device(owner)).session, "wake=1");
+    await wakes.inbox.control();
     expect((await stateOf(me.label)).holding).toBe(1);
     old.ws.close(1000, "bye");
-    await until(me.label, (s) => s.holding === 0);
-    // Only `0` means it: anything else is a device from before.
-    const other = await openPhone(me.label, (await device(owner)).session, "wake=1");
-    await other.inbox.control();
-    expect((await stateOf(me.label)).holding).toBe(1);
+    expect((await until(me.label, (s) => s.holding === 0)).holding).toBe(0);
   });
 });

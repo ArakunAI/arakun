@@ -11,8 +11,8 @@
 //   DELETE /machines/<label>      → forgets the machine and closes its sockets; 409
 //                                   for a cloud machine, which /cloud/machines removes
 //   GET    /machines/<label>/pc   → the computer's socket
-//   GET    /machines/<label>/ws   → a device's socket; with `?wake=0` it does not
-//                                   wake a sleeping cloud machine
+//   GET    /machines/<label>/ws   → a device's socket; with `?wake=` it keeps no
+//                                   cloud machine awake, and `?wake=0` wakes none
 
 import { session, type Session } from "./auth";
 import { dialedIfCloud, wakeIfCloud } from "./cloud_machines";
@@ -123,11 +123,14 @@ async function deviceDoor(request: Request, env: Env, url: URL, label: string, c
   if (row.account_id !== s.accountId) return refuseSocket("ws", "not_yours");
   // A start takes seconds: the socket opens now, and the relay tells the
   // device the computer is offline until the server has dialed in.
-  // A device that asks for a wake itself (POST /cloud/machines/<label>/wake,
-  // when its person starts a task) says `?wake=0`: its connecting wakes
-  // nothing, and its staying keeps nothing awake.
-  const passive = url.searchParams.get("wake") === "0";
-  if (row.cloud === 1 && !passive) ctx.waitUntil(wakeIfCloud(env, label));
+  // A device that knows a cloud machine sleeps says `?wake=`: its staying
+  // keeps nothing awake, and it asks for a wake itself
+  // (POST /cloud/machines/<label>/wake) when its person starts a task. With
+  // `wake=0` its connecting wakes nothing either: the desktop app connects
+  // to every machine at launch.
+  const wake = url.searchParams.get("wake");
+  const passive = wake !== null;
+  if (row.cloud === 1 && wake !== "0") ctx.waitUntil(wakeIfCloud(env, label));
   const page = url.searchParams.get("page");
   return toObject(env, label, "ws", page !== null && PAGE_ID.test(page) ? page : null, s, {
     "x-arakun-device": s.id,

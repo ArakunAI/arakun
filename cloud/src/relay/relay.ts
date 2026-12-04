@@ -67,8 +67,8 @@ export type Tag =
       name: string;
       kind: string;
       page: string | null;
-      /// It asked not to wake a cloud machine by connecting (`?wake=0`): it
-      /// asks for a wake itself, and its being here keeps none awake.
+      /// It knows a cloud machine sleeps (`?wake=`): it asks for a wake
+      /// itself, and its being here keeps none awake.
       passive?: boolean;
       since?: number;
       /// The computer heard this channel close already: we closed it.
