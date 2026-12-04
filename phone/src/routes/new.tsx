@@ -7,7 +7,7 @@ import { Shots } from "../components/session/Shots";
 import { StatusBar } from "../components/StatusBar";
 import { Icon } from "../lib/icons";
 import { useLink } from "../lib/link";
-import { AGENTS, formAt, lastPlace, placeLabel, type SettingSet, type StartForm, useStartForm } from "../lib/places";
+import { formAt, lastPlace, placeLabel, type SettingSet, type StartForm, useStartForm } from "../lib/places";
 import { readShot } from "../lib/shots";
 import { toast } from "../lib/toast";
 import "./new.css";
@@ -32,7 +32,7 @@ function Rows({ set, picked, onPick }: { set: SettingSet; picked?: string; onPic
 
 function Form({ init }: { init: StartForm }) {
   const places = useLink((s) => s.places);
-  const { form, options, sent, canSend, shots, setShots, setPlace, setAgent, setText, pick, start } = useStartForm(init);
+  const { form, options, agents, sent, canSend, shots, setShots, setPlace, setAgent, setText, pick, start } = useStartForm(init);
   const files = useRef<HTMLInputElement>(null);
   return (
     <div className="newform">
@@ -48,7 +48,7 @@ function Form({ init }: { init: StartForm }) {
       </select>
       <div className="nlabel">Agent</div>
       <div className="chips">
-        {AGENTS.map(([key, label]) => (
+        {agents.map(([key, label]) => (
           <button key={key} type="button" className={`chip${form.agent === key ? " on" : ""}`} onClick={() => setAgent(key)}>
             {label}
           </button>

@@ -124,7 +124,8 @@ export type ServerMessage =
   | { type: "changes"; id: string; turns: unknown[] }
   | { type: "diff"; id: string; entry: number; index: number; [k: string]: unknown }
   | { type: "settings"; id: string; settings: Setting[] }
-  | { type: "options"; env: string; agent: string; settings: Setting[] }
+  /** `agents`: those a session can start on there; a computer from before it said sends none. */
+  | { type: "options"; env: string; agent: string; settings: Setting[]; agents?: string[] }
   | { type: "started"; id: string }
   /** The prompt this phone sent as `sent` did not reach session `id`. */
   | { type: "unsent"; id: string; sent: string; message: string }

@@ -43,7 +43,7 @@ use serde_json::{Value, json};
 use crate::account::{self, Limits, UsageMode};
 use crate::agent::plan::PlanUsage;
 use crate::agent::{
-    AskUserRequest, Choice, Entry, PermissionRequest, Setting, SettingOption, Subagent,
+    AgentKind, AskUserRequest, Choice, Entry, PermissionRequest, Setting, SettingOption, Subagent,
     SubagentRecord, SubagentState, Thread, ToolCall, ToolContent, ToolStatus, Usage, attach, diff,
     fmt_cost,
 };
@@ -1509,6 +1509,23 @@ pub fn read_settings(v: &Value) -> Vec<(Setting, (String, Vec<SettingOption>))> 
         .collect()
 }
 
+/// The agents an `options` answer lists: those a session can start on there.
+pub fn agents(list: &[AgentKind]) -> Value {
+    list.iter().map(|k| k.id()).collect()
+}
+
+/// The agents of an `options` answer. None from a server that sends no
+/// list, one from before it did: every agent stays offered. An agent this
+/// app does not know of is left out.
+pub fn read_agents(v: &Value) -> Option<Vec<AgentKind>> {
+    let list = v.as_array()?;
+    Some(
+        list.iter()
+            .filter_map(|id| AgentKind::parse(id.as_str()?))
+            .collect(),
+    )
+}
+
 /// The most text one message carries. The relay passes frames of 256 KiB at
 /// most, and sealing adds to what goes in one.
 pub const FRAME_TEXT: usize = 180 * 1024;
@@ -1814,6 +1831,17 @@ mod tests {
             .push(json!({ "key": "newThing", "current": "x", "options": [] }));
         assert_eq!(read_settings(&sent), list);
         assert!(read_settings(&json!("nonsense")).is_empty());
+    }
+
+    #[test]
+    fn agents_read_back_and_a_missing_list_offers_every_agent() {
+        let list = [AgentKind::Claude, AgentKind::WorkersAi];
+        assert_eq!(read_agents(&agents(&list)).as_deref(), Some(&list[..]));
+        assert_eq!(
+            read_agents(&json!(["codex", "someday"])),
+            Some(vec![AgentKind::Codex])
+        );
+        assert_eq!(read_agents(&Value::Null), None);
     }
 
     fn scope(cwd: &std::path::Path) -> Scope {

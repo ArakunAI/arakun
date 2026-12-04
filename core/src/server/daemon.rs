@@ -3421,6 +3421,7 @@ impl Daemon {
                     "type": "options", "env": env,
                     "agent": kind.map_or(agent.as_str(), |k| k.id()),
                     "settings": wire::settings(list),
+                    "agents": wire::agents(&crate::agent::runnable()),
                 });
                 self.transport.send(client, reply.to_string());
             }

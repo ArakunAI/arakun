@@ -18,6 +18,10 @@ export const AGENTS: [string, string][] = [
   ["antigravity", "Antigravity"],
 ];
 
+/** The agents to offer, in their usual order: those `listed`, or every one when nothing is, and always `current`. */
+export const agentChoices = (listed: string[] | undefined, current: string): [string, string][] =>
+  AGENTS.filter(([k]) => k === current || !listed || listed.includes(k));
+
 export const agentName = (key: string): string => (AGENTS.find(([k]) => k === key) || [key, key])[1];
 
 // A place that does not say its agent starts with the first one.
@@ -111,6 +115,8 @@ export function useStartForm(init: StartForm, { needLink = false } = {}) {
     if (connected) link.send({ type: "options", env: form.path, agent: form.agent });
   }, [link, connected, form.path, form.agent]);
   const options = answer && answer.env === form.path && answer.agent === form.agent ? (answer.settings as unknown as SettingSet[]) : null;
+  // The folder's agents, whichever agent's answer said them.
+  const agents = agentChoices(answer && answer.env === form.path ? answer.agents : undefined, form.agent);
 
   // The computer refused the start: the form can send again.
   useEffect(() => link.subscribeEvents((e) => void (e.type === "error" && setSent(false))), [link]);
@@ -165,7 +171,7 @@ export function useStartForm(init: StartForm, { needLink = false } = {}) {
     return true;
   };
 
-  return { form, options, sent, canSend, shots, setShots, setPlace, setAgent, setText, pick, start };
+  return { form, options, agents, sent, canSend, shots, setShots, setPlace, setAgent, setText, pick, start };
 }
 
 declare module "@tanstack/history" {

@@ -275,6 +275,9 @@ pub(super) struct ServersLink {
     /// The model and reasoning each server offers a new session of an agent
     /// in one of its folders, by server, place and agent, as it last said.
     options: HashMap<OptionsKey, SettingList>,
+    /// The agents each server can start a session on, as it last said. None
+    /// listed for a server from before it said: every agent is offered.
+    agents: HashMap<String, Vec<AgentKind>>,
     /// The slash commands each server's agent offered last in one of its
     /// folders: a session opened there has them before its agent runs again.
     commands: HashMap<OptionsKey, Vec<crate::agent::Choice>>,
@@ -1264,6 +1267,7 @@ impl Shell {
             no_new_env: HashSet::new(),
             first_prompts: HashMap::new(),
             options: HashMap::new(),
+            agents: HashMap::new(),
             commands: HashMap::new(),
             phone_options: HashMap::new(),
             deleting: Vec::new(),
@@ -2460,6 +2464,17 @@ impl Shell {
         let key = (remote.server.clone(), remote.place.clone(), agent);
         let offered = self.servers.as_ref()?.options.get(&key)?;
         draft_on_server(offered, agent, super::sessions::agent_draft(env, agent), s)
+    }
+
+    /// The agents the server of `env` can start a session on, as it last
+    /// said. None for a folder here, and before the server said.
+    pub(super) fn server_agents(&self, env: &Environment) -> Option<&[AgentKind]> {
+        let remote = env.remote.as_ref()?;
+        self.servers
+            .as_ref()?
+            .agents
+            .get(&remote.server)
+            .map(Vec::as_slice)
     }
 
     /// Where git runs for the environment at `env_path`: in its folder here,
@@ -3856,6 +3871,9 @@ impl Shell {
                 let waiting = link.phone_options.remove(&key).unwrap_or_default();
                 link.options
                     .insert(key, wire::read_settings(&msg["settings"]));
+                if let Some(agents) = wire::read_agents(&msg["agents"]) {
+                    link.agents.insert(id.to_string(), agents);
+                }
                 for (client, env_path, agent) in waiting {
                     let reply = self.phone_options(&env_path, agent);
                     self.phone_send(client, reply);
