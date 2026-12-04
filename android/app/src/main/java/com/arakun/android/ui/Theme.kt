@@ -128,21 +128,25 @@ private val LightBook = with(Tokens.Light) {
     )
 }
 
-/**
- * The desktop's high contrast grays (`HIGH_CONTRAST_RAMP` in core/src/theme.rs):
- * muted and subtle text at 7:1, faint at 4.5:1, outlines at 3:1.
- */
-internal fun Palette.contrasted() = copy(
-    textMuted = text.copy(alpha = 0.9f),
-    textSubtle = text.copy(alpha = 0.8f),
-    textFaint = text.copy(alpha = 0.62f),
-    line = text.copy(alpha = 0.24f),
-    lineStrong = text.copy(alpha = 0.5f),
-)
+private val DarkHighContrast = with(Tokens.HighContrast.Dark) {
+    DarkBook.copy(
+        line = borderSubtle, lineStrong = border,
+        textMuted = textMuted, textSubtle = textSubtle, textFaint = textFaint,
+    )
+}
 
-internal fun palette(dark: Boolean, highContrast: Boolean): Palette {
-    val book = if (dark) DarkBook else LightBook
-    return if (highContrast) book.contrasted() else book
+private val LightHighContrast = with(Tokens.HighContrast.Light) {
+    LightBook.copy(
+        line = borderSubtle, lineStrong = border,
+        textMuted = textMuted, textSubtle = textSubtle, textFaint = textFaint,
+    )
+}
+
+internal fun palette(dark: Boolean, highContrast: Boolean): Palette = when {
+    dark && highContrast -> DarkHighContrast
+    dark -> DarkBook
+    highContrast -> LightHighContrast
+    else -> LightBook
 }
 
 /** The raccoon's own colors, the same on every ground. */
