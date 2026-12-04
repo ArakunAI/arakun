@@ -9,8 +9,9 @@
     "web": "expo start --web",
     "ios": "expo start --ios",
     "android": "expo start --android",
-    "check": "tsc --noEmit && expo lint --max-warnings 0",
-    "test": "jest"
+    "check": "tsc --noEmit && npm run lint",
+    "test": "jest",
+    "lint": "expo lint --max-warnings 0"
   },
   "jest": {
     "preset": "jest-expo"

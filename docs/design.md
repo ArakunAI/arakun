@@ -29,6 +29,7 @@ Each picture shows the pattern on all four surfaces, in the dark theme.
 | Surface | Generated file | Notes |
 | --- | --- | --- |
 | Phone page | `phone/src/styles/tokens.css` | CSS variables. Text sizes are in `rem`, so the browser's text size applies. High contrast applies under `prefers-contrast: more`. |
+| Expo app (`mobile/`, replacing the three below it) | `mobile/src/theme/tokens.ts` | Read by `src/theme/index.ts`. Text sizes are in points, which React Native scales with the system text size. |
 | iOS | `ios/Arakun/Tokens.swift` | Read by `Theme.swift`. Fonts stay `relativeTo:` a text style for Dynamic Type. High contrast follows Increase Contrast. |
 | Android | `android/app/src/main/java/com/arakun/android/ui/Tokens.kt` | Mapped to Material3 roles by `Theme.kt`. Text sizes are in sp. High contrast follows the system's contrast setting, from Android 14. |
 
