@@ -798,7 +798,7 @@ impl Shell {
             .child(ui::text(
                 ui::Type::Body,
                 theme::text_faint(),
-                super::composer::PLACEHOLDER.get(),
+                super::composer::placeholder(agent, false),
             ))
             .child(
                 div()
