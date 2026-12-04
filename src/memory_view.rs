@@ -2,6 +2,7 @@
 //! the user (`arakun mem`), to read, search, edit and prune. Agents write the
 //! files from their own processes, so the tab watches them.
 
+use crate::ui::{Type, Typography as _};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
@@ -238,7 +239,7 @@ impl MemoryView {
                             .rounded(crate::ui::rad(ui::RADIUS_SM))
                             .bg(kind_color(&m.kind).opacity(0.14))
                             .text_color(kind_color(&m.kind))
-                            .text_size(px(ui::TEXT_XS))
+                            .ty(Type::Caption)
                             .font_weight(FontWeight::MEDIUM)
                             .child(m.kind.clone()),
                     )
@@ -246,7 +247,7 @@ impl MemoryView {
                         div()
                             .flex_1()
                             .min_w_0()
-                            .text_size(px(ui::TEXT_MD))
+                            .ty(Type::Body)
                             .font_weight(FontWeight::MEDIUM)
                             .child(m.title.clone()),
                     )
@@ -267,7 +268,7 @@ impl MemoryView {
                             .hover(|s| s.bg(theme::fill_selected()))
                             .map(|d| {
                                 if confirming {
-                                    d.text_size(px(ui::TEXT_XS))
+                                    d.ty(Type::Caption)
                                         .text_color(theme::error())
                                         .child(t!("memory-delete-confirm"))
                                 } else {
@@ -286,14 +287,14 @@ impl MemoryView {
             )
             .child(
                 div()
-                    .text_size(px(ui::TEXT_XS))
+                    .ty(Type::Caption)
                     .text_color(theme::text_subtle())
                     .child(meta.join(" · ")),
             )
             .when(!m.body.is_empty(), |d| {
                 d.child(
                     div()
-                        .text_size(px(ui::TEXT_SM))
+                        .ty(Type::Caption)
                         .line_height(px(18.))
                         .text_color(theme::text_muted())
                         .child(m.body.clone()),
@@ -331,7 +332,7 @@ impl MemoryView {
                 div()
                     .px(crate::ui::sp(2.))
                     .py(crate::ui::sp(4.))
-                    .text_size(px(ui::TEXT_SM))
+                    .ty(Type::Caption)
                     .text_color(theme::text_faint())
                     .child(match scope {
                         Scope::Project => t!("memory-project-empty"),
@@ -353,7 +354,7 @@ impl MemoryView {
                         .items_center()
                         .gap(crate::ui::sp(6.))
                         .h(px(ui::ICON_BUTTON))
-                        .text_size(px(ui::TEXT_SM))
+                        .ty(Type::Label)
                         .font_weight(FontWeight::MEDIUM)
                         .text_color(theme::text_subtle())
                         .child(div().min_w_0().truncate().child(title))
@@ -458,7 +459,7 @@ impl Render for MemoryView {
                             .border_1()
                             .border_color(theme::border_strong())
                             .bg(theme::background())
-                            .text_size(px(ui::TEXT_MD))
+                            .ty(Type::Body)
                             .child(icon("search01", 14.).text_color(theme::text_faint()))
                             .child(div().flex_1().min_w_0().child(self.query.clone())),
                     ),
@@ -476,12 +477,7 @@ impl Render for MemoryView {
                     .py(crate::ui::sp(16.))
                     .gap(crate::ui::sp(20.))
                     .when_some(self.error.clone(), |d, e| {
-                        d.child(
-                            div()
-                                .text_size(px(ui::TEXT_SM))
-                                .text_color(theme::error())
-                                .child(e),
-                        )
+                        d.child(div().ty(Type::Label).text_color(theme::error()).child(e))
                     })
                     .when(nothing, |d| {
                         d.child(ui::empty_state(

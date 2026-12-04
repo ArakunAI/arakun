@@ -1,6 +1,7 @@
 //! The Automations dialog: a project's saved shell commands and agent prompts,
 //! run by hand or on a schedule.
 
+use crate::ui::{Type, Typography as _};
 use std::path::PathBuf;
 
 use gpui::prelude::FluentBuilder as _;
@@ -252,15 +253,10 @@ impl AutomationsDialog {
                     .flex_1()
                     .min_w_0()
                     .gap(crate::ui::sp(2.))
+                    .child(div().ty(Type::Body).truncate().child(r.title.clone()))
                     .child(
                         div()
-                            .text_size(px(ui::TEXT_MD))
-                            .truncate()
-                            .child(r.title.clone()),
-                    )
-                    .child(
-                        div()
-                            .text_size(px(ui::TEXT_XS))
+                            .ty(Type::Caption)
                             .text_color(theme::text_subtle())
                             .truncate()
                             .child(facts.join(" · ")),
@@ -487,15 +483,10 @@ impl AutomationsDialog {
                     .flex_1()
                     .min_w_0()
                     .gap(crate::ui::sp(2.))
+                    .child(div().ty(Type::Body).truncate().child(a.name.clone()))
                     .child(
                         div()
-                            .text_size(px(ui::TEXT_MD))
-                            .truncate()
-                            .child(a.name.clone()),
-                    )
-                    .child(
-                        div()
-                            .text_size(px(ui::TEXT_XS))
+                            .ty(Type::Caption)
                             .text_color(theme::text_subtle())
                             .truncate()
                             .child(facts.join(" · ")),
@@ -577,7 +568,7 @@ impl AutomationsDialog {
                     .px(crate::ui::sp(8.))
                     .pt(crate::ui::sp(4.))
                     .pb(crate::ui::sp(2.))
-                    .text_size(px(ui::TEXT_XS))
+                    .ty(Type::Caption)
                     .text_color(theme::text_faint())
                     .child(t!("automations-rules-heading")),
             );
@@ -590,7 +581,7 @@ impl AutomationsDialog {
                         .px(crate::ui::sp(8.))
                         .pt(crate::ui::sp(8.))
                         .pb(crate::ui::sp(2.))
-                        .text_size(px(ui::TEXT_XS))
+                        .ty(Type::Caption)
                         .text_color(theme::text_faint())
                         .child(t!("automations-saved-heading")),
                 );
@@ -635,7 +626,7 @@ impl AutomationsDialog {
                         .rounded(crate::ui::rad(ui::RADIUS))
                         .border_1()
                         .border_color(theme::border())
-                        .text_size(px(ui::TEXT_SM))
+                        .ty(Type::Label)
                         .text_color(theme::text_muted())
                         .cursor_pointer()
                         .hover(|s| s.bg(theme::fill_hover()))
@@ -788,26 +779,21 @@ impl AutomationsDialog {
                     .child(field_box().w(px(96.)).child(self.time.clone()))
                     .child(
                         div()
-                            .text_size(px(ui::TEXT_SM))
+                            .ty(Type::Caption)
                             .text_color(theme::text_subtle())
                             .child(preview),
                     ),
             ));
             body = body.child(
                 div()
-                    .text_size(px(ui::TEXT_XS))
+                    .ty(Type::Caption)
                     .line_height(px(16.))
                     .text_color(theme::text_faint())
                     .child(t!("automations-schedule-note")),
             );
         }
         body.when_some(self.error.clone(), |d, e| {
-            d.child(
-                div()
-                    .text_size(px(ui::TEXT_SM))
-                    .text_color(theme::error())
-                    .child(e),
-            )
+            d.child(div().ty(Type::Label).text_color(theme::error()).child(e))
         })
     }
 }
@@ -819,7 +805,7 @@ fn field(label: &str, content: impl IntoElement) -> gpui::Div {
         .gap(crate::ui::sp(6.))
         .child(
             div()
-                .text_size(px(ui::TEXT_SM))
+                .ty(Type::Caption)
                 .text_color(theme::text_muted())
                 .child(label.to_string()),
         )
