@@ -26,6 +26,9 @@ function code(text: string): string {
 
 const HEX = /(?<![\w&-])#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{3,4})(?![\w-])/g;
 const FUNC = /\b(?:rgba?|hsla?)\(/g;
+// A color by name, such as "white", given to a style key or a prop that ends in
+// color. "transparent" is no color, so it may be written.
+const NAMED = /\b(\w*[cC]olor\s*[:=]\s*(["'])(?!transparent\2)[a-zA-Z]+\2)/g;
 // A number written for a corner or a text size. 0 is allowed: it is no corner.
 const SIZE = /\b((?:border(?:[A-Z][a-z]+)*Radius|fontSize|lineHeight)\s*:\s*(?!0\b)\d[\d.]*)/g;
 
@@ -38,6 +41,7 @@ export function lint(text: string): string[] {
       const at = `${i + 1}: `;
       for (const m of line.matchAll(HEX)) out.push(at + m[0]);
       for (const m of line.matchAll(FUNC)) out.push(at + m[0]);
+      for (const m of line.matchAll(NAMED)) out.push(at + m[1]);
       for (const m of line.matchAll(SIZE)) out.push(at + m[1]);
     });
   return out;
@@ -50,7 +54,7 @@ describe("the theme", () => {
     expect(themeFor("light").color.background).toBe(tokens.light.background);
   });
 
-  it("catches a hand-written color, corner or text size", () => {
+  it("catches a hand-written color, color name, corner or text size", () => {
     expect(lint('const s = { color: "#fff", backgroundColor: "rgba(0, 0, 0, 0.5)", borderRadius: 6 };')).toEqual([
       "1: #fff",
       "1: rgba(",
@@ -61,6 +65,9 @@ describe("the theme", () => {
       "1: fontSize: 13",
       "1: lineHeight: 18",
     ]);
+    expect(lint('const s = { color: "white", backgroundColor: \'black\' };')).toEqual(["1: color: \"white\"", "1: backgroundColor: 'black'"]);
+    expect(lint('<ActivityIndicator color="red" />')).toEqual(['1: color="red"']);
+    expect(lint('{ borderColor: "transparent", shadowColor: theme.color.text }')).toEqual([]);
     expect(lint("{ borderRadius: 0, fontSize: theme.type.body.fontSize, color: theme.color.text }")).toEqual([]);
     expect(lint("// amber on white is #995C00\n/* rgb( in a comment */")).toEqual([]);
   });

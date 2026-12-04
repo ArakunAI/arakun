@@ -59,10 +59,11 @@ pre-commit:
       glob: ["phone/*", "phone/**/*", "core/src/phone/*"]
       run: cd phone && (test node_modules/.package-lock.json -nt package-lock.json || npm ci) && npm test
 
-    # The Expo app's tests, among them the check that colors and sizes come from the theme.
+    # The Expo app's types, lint and tests, among them the check that colors and
+    # sizes come from the theme. The same paths as the cloud job in ci.yml, which runs them.
     - name: mobile
-      glob: ["mobile/*", "mobile/**/*"]
-      run: cd mobile && (test node_modules/.package-lock.json -nt package-lock.json || npm ci) && npm test
+      glob: ["mobile/*", "mobile/**/*", "design/*", "tools/design-tokens.py"]
+      run: cd mobile && (test node_modules/.package-lock.json -nt package-lock.json || npm ci) && npm run check && npm test
 
 # The slower tests, once per push, for the commits you push.
 pre-push:
