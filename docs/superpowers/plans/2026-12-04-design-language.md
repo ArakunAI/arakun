@@ -93,11 +93,12 @@ Issue: ARAKUN-998.
 
 Issue: ARAKUN-999.
 
-- [ ] Mobile navigation: mockups for the phone page, iOS and Android with the
-  `design-ui` skill; the user picks one model.
-- [ ] `docs/design.md`: the token file and generator, then each pattern from the spec
+- [x] Mobile navigation: mockups for the phone page, iOS and Android with the
+  `design-ui` skill; the user picks one model. Picked: one list, a floating New
+  session button and an account sheet.
+- [x] `docs/design.md`: the token file and generator, then each pattern from the spec
   with a picture per surface.
-- [ ] CONTRIBUTING "UI changes", AGENTS.md and the `design-system` and `ui-change`
+- [x] CONTRIBUTING "UI changes", AGENTS.md and the `design-system` and `ui-change`
   skills point to it; run `tools/check-doc-links.py`.
 
 ## Part 7: `feat(phone): follow the shared patterns and the system text size`
