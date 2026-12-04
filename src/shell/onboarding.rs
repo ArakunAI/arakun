@@ -207,7 +207,9 @@ impl Shell {
                     &picker,
                     window,
                     |this, _, ev: &PickerEvent, window, cx| match ev {
-                        PickerEvent::Picked(path) => this.add_project(path.clone(), window, cx),
+                        PickerEvent::Picked(path, kind) => {
+                            this.add_folder(path.clone(), *kind, window, cx)
+                        }
                         // Esc in its field steps back, as it does on the other steps.
                         PickerEvent::Dismissed => this.onboarding_back(window, cx),
                         // The setup's picker is given no servers to offer.

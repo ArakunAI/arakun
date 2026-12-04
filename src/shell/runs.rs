@@ -54,8 +54,8 @@ impl Shell {
         let projects = self
             .projects
             .iter()
-            // CI is read from git here; a server's folders are not.
-            .filter(|p| !p.is_remote())
+            // CI is read from git here; a server's folders and spaces are not.
+            .filter(|p| !p.is_remote() && !p.is_space())
             .map(|p| {
                 (
                     p.path.clone(),

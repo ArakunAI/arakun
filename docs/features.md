@@ -77,6 +77,13 @@ copy of it, rename it back, and start a version that can read it.
   project's right-click menu (Open main checkout, one per machine). Before a
   repository's first commit there is nothing to branch from, so sessions start in
   the main checkout.
+- **Spaces.** A folder that is no git repository can be added as a space: in the Add
+  project picker, choose the folder, then **Add as a space**. It is for research,
+  writing, planning and other work that is not code. Git is never asked about a space,
+  even one inside a repository: every session runs in the folder itself, with no
+  worktree, branch, Changes or pull request, and no check is offered. Settings ›
+  Project shows only what applies to it: the sandbox, the variables passed to agents
+  and saved secrets.
 - **Several at once.** `Ctrl`+click (`Cmd`+click on macOS) rows of the sidebar's list
   to pick them, and `Shift`+click to pick a run of them. In the Active list, either
   picks the session's worktree. A bar under them settles their
