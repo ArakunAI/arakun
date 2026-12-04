@@ -935,6 +935,9 @@ pub fn file_line(s: &str) -> Option<usize> {
         .filter(|&n| n > 0)
 }
 
+/// A code block's line height, shared by the code and its line numbers.
+const CODE_LINE_H: f32 = 20.;
+
 /// Text sizes and colors for one markdown surface (a reply, a thought, ...).
 #[derive(Clone, Copy)]
 pub struct MdStyle {
@@ -1770,7 +1773,6 @@ impl Ctx<'_> {
                     .min_w_0()
                     .py(crate::ui::sp(8.))
                     .font_family(theme::FONT_MONO)
-                    .line_height(px(20.))
                     .when(count > 1, |d| {
                         d.child(
                             div()
@@ -1779,6 +1781,9 @@ impl Ctx<'_> {
                                 .pr(crate::ui::sp(8.))
                                 .text_right()
                                 .ty(Type::Caption)
+                                // The code's line height, so each number stays
+                                // beside its line.
+                                .line_height(px(CODE_LINE_H))
                                 .text_color(theme::text_faint())
                                 .child(numbers.clone()),
                         )
@@ -1797,6 +1802,7 @@ impl Ctx<'_> {
                                     .pr(crate::ui::sp(12.))
                                     .whitespace_nowrap()
                                     .ty(Type::Body)
+                                    .line_height(px(CODE_LINE_H))
                                     .text_color(base)
                                     .child(self.piece(
                                         ("code-text", ix).into(),
