@@ -2411,6 +2411,7 @@ mod tests {
                 pr: None,
                 seat: None,
                 seat_key: None,
+                focus: crate::agent::Focus::Code,
             },
             entries: vec![
                 std::sync::Arc::new(Entry::User {

@@ -15048,6 +15048,54 @@
   "@menu-rail-usage-open": {
     "description": "Sidebar › usage card menu: opens the Usage tab."
   },
+  "menu-focus-heading": "This session is for",
+  "@menu-focus-heading": {
+    "description": "Composer › focus menu: heading over what a new session can be for (code, talk, research, writing, planning)."
+  },
+  "focus-code": "Code",
+  "@focus-code": {
+    "description": "A session's focus: changing and running code. Shown on the composer's focus chip and in its menu."
+  },
+  "focus-code-hint": "Change and run code",
+  "@focus-code-hint": {
+    "description": "Composer › focus menu: what the Code focus asks of the agent."
+  },
+  "focus-talk": "Talk",
+  "@focus-talk": {
+    "description": "A session's focus: a plain back-and-forth with the agent, no coding. Shown on the composer's focus chip and in its menu."
+  },
+  "focus-talk-hint": "Ask and talk things through",
+  "@focus-talk-hint": {
+    "description": "Composer › focus menu: what the Talk focus asks of the agent."
+  },
+  "focus-research": "Research",
+  "@focus-research": {
+    "description": "A session's focus: finding and reading sources. Shown on the composer's focus chip and in its menu."
+  },
+  "focus-research-hint": "Find sources and cite them",
+  "@focus-research-hint": {
+    "description": "Composer › focus menu: what the Research focus asks of the agent."
+  },
+  "focus-write": "Write",
+  "@focus-write": {
+    "description": "A session's focus: drafting and revising documents. Shown on the composer's focus chip and in its menu."
+  },
+  "focus-write-hint": "Draft and revise documents",
+  "@focus-write-hint": {
+    "description": "Composer › focus menu: what the Write focus asks of the agent."
+  },
+  "focus-plan": "Plan",
+  "@focus-plan": {
+    "description": "A session's focus: thinking work through before doing it. Shown on the composer's focus chip and in its menu."
+  },
+  "focus-plan-hint": "Weigh options, write the steps",
+  "@focus-plan-hint": {
+    "description": "Composer › focus menu: what the Plan focus asks of the agent."
+  },
+  "composer-focus-tip": "What this session is for. The agent is told, and it can be picked until the first prompt.",
+  "@composer-focus-tip": {
+    "description": "Composer › focus chip: tooltip."
+  },
   "menu-tree-sort-heading": "Order sessions by",
   "@menu-tree-sort-heading": {
     "description": "Sessions list › sort menu: heading over the orders the list can take."

@@ -302,6 +302,8 @@ pub struct Session {
     pub cli_model: Option<String>,
     /// Its agent's permission requests are allowed without asking.
     pub auto_allow: bool,
+    /// What it is for, picked before its first prompt.
+    pub focus: crate::agent::Focus,
     /// The sessions it took over from other agents ("Continue with"), oldest
     /// first; their history is already in this one's transcript.
     pub continues: Vec<Earlier>,
@@ -351,6 +353,7 @@ impl Session {
             issue: None,
             cli_model: None,
             auto_allow: false,
+            focus: crate::agent::Focus::Code,
             continues: Vec::new(),
             settled: false,
             settled_at: 0,
@@ -678,6 +681,9 @@ pub struct Environment {
     pub agent: AgentKind,
     /// Native Droid settings picked on the New session tab, for the next session.
     pub draft_settings: Vec<(crate::agent::Setting, String)>,
+    /// The focus picked on the New session tab; None takes the project's
+    /// (`Project::next_focus`).
+    pub focus: Option<crate::agent::Focus>,
     /// Claude Code settings for the next session: picked on the New session tab,
     /// or last changed in one of this environment's sessions.
     pub claude_settings: Vec<(crate::agent::Setting, String)>,
@@ -1355,6 +1361,7 @@ impl Environment {
             changes: Vec::new(),
             agent: default_agent(),
             draft_settings: Vec::new(),
+            focus: None,
             claude_settings: Vec::new(),
             opencode_settings: Vec::new(),
             codex_settings: Vec::new(),
@@ -1513,6 +1520,17 @@ impl Project {
 
     /// Whether a new session in `env` waits for a worktree of its own: one
     /// session per worktree in a repository, never a worktree in a space.
+    /// The focus of the next session started in `env`: the one picked there,
+    /// else Talk in a space and Code in a repository.
+    pub fn next_focus(&self, env: &Environment) -> crate::agent::Focus {
+        use crate::agent::Focus;
+        env.focus.unwrap_or(if self.is_space() {
+            Focus::Talk
+        } else {
+            Focus::Code
+        })
+    }
+
     pub fn new_session_needs_worktree(&self, env: &Environment) -> bool {
         !self.is_space() && (env.is_checkout || !env.sessions.is_empty())
     }
@@ -1710,6 +1728,17 @@ mod tests {
             .sessions
             .push(Session::new("a".into(), "A".into(), AgentKind::Claude));
         assert!(p.new_session_needs_worktree(&worktree));
+    }
+
+    #[test]
+    fn a_spaces_sessions_are_talks_unless_another_focus_is_picked() {
+        use crate::agent::Focus;
+        let repo = crate::state::new_project(Path::new("/tmp/arakun-repo"));
+        let mut space = crate::state::new_space(Path::new("/tmp/arakun-space"));
+        assert_eq!(repo.next_focus(&repo.environments[0]), Focus::Code);
+        assert_eq!(space.next_focus(&space.environments[0]), Focus::Talk);
+        space.environments[0].focus = Some(Focus::Research);
+        assert_eq!(space.next_focus(&space.environments[0]), Focus::Research);
     }
 
     #[test]

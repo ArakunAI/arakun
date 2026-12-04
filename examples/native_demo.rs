@@ -318,6 +318,7 @@ fn main() {
                     pr: None,
                     seat: None,
                     seat_key: None,
+                    focus: Default::default(),
                 });
                 Thread::start(AgentKind::Droid, args.cwd.clone(), resume, cx)
             }

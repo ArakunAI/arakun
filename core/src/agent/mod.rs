@@ -17,6 +17,7 @@ pub mod context_fix;
 pub mod devin_plan;
 pub mod diff;
 pub mod extensions;
+mod focus;
 mod kind;
 mod knobs;
 pub(crate) mod launch;
@@ -53,6 +54,7 @@ mod view;
 mod web;
 pub mod workers_ai;
 
+pub use focus::Focus;
 pub use kind::AgentKind;
 pub use launch::{
     adapter_install, agy_bin, antigravity_env_key, antigravity_signed_in, child_path_env,

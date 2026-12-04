@@ -108,6 +108,9 @@ pub(super) struct Frame {
     pub effort_label: Option<String>,
     pub fast: bool,
     pub permissions: Option<(String, bool)>,
+    /// What the session is for, and whether it can still be picked: only
+    /// before the first prompt. None hides the chip.
+    pub focus: Option<(crate::agent::Focus, bool)>,
     /// Tokens, cost and plan limits; the context is in `context`.
     pub usage_line: Option<String>,
     /// How full the session's context is, shown on its own after the line.
@@ -138,6 +141,7 @@ impl Default for Frame {
             effort_label: None,
             fast: false,
             permissions: None,
+            focus: None,
             usage_line: None,
             context: None,
             seat: None,
@@ -174,6 +178,7 @@ pub(super) enum ComposerEvent {
     CyclePermissions,
     ModelMenu(gpui::Point<Pixels>),
     PermissionMenu(gpui::Point<Pixels>),
+    FocusMenu(gpui::Point<Pixels>),
     /// The context in the bar: open where this session's context goes.
     ContextDialog,
     AttachFiles,
@@ -801,6 +806,22 @@ impl Shell {
             };
             (why, other, self.agent_out_of_limits(other, cx).is_none())
         });
+        let focus = if remote {
+            // A server's sessions have no focus yet.
+            None
+        } else {
+            match &session_id {
+                Some(id) => env
+                    .sessions
+                    .iter()
+                    .find(|s| &s.id == id)
+                    .map(|s| s.focus)
+                    // A session that codes says nothing about it.
+                    .filter(|f| *f != crate::agent::Focus::Code)
+                    .map(|f| (f, false)),
+                None => Some((self.project().next_focus(env), true)),
+            }
+        };
         let active = self.active_thread(cx);
         Frame {
             env: env.path.clone(),
@@ -820,6 +841,7 @@ impl Shell {
                 .setting_choices(Setting::Fast, cx)
                 .is_some_and(|(current, _)| current == "on"),
             permissions: self.permissions_label(cx),
+            focus,
             usage_line: thread
                 .as_ref()
                 .and_then(|t| t.read(cx).usage().summary_without_context()),
@@ -901,6 +923,7 @@ impl Shell {
             ComposerEvent::PermissionMenu(at) => {
                 self.open_composer_menu(MenuTarget::PermissionMenu, *at, cx)
             }
+            ComposerEvent::FocusMenu(at) => self.open_composer_menu(MenuTarget::FocusMenu, *at, cx),
             ComposerEvent::ContextDialog => self.open_context_coach(window, cx),
             ComposerEvent::AttachFiles => self.attach_files(window, cx),
             ComposerEvent::DropSession(d) => self.drop_session_on_composer(d, window, cx),
@@ -1155,6 +1178,41 @@ impl Shell {
         if tab != self.strip.active_tab {
             self.select_tab(tab, window, cx);
         }
+    }
+}
+
+/// The name of a focus in the interface.
+pub(super) fn focus_label(focus: crate::agent::Focus) -> SharedString {
+    use crate::agent::Focus;
+    match focus {
+        Focus::Code => t!("focus-code"),
+        Focus::Talk => t!("focus-talk"),
+        Focus::Research => t!("focus-research"),
+        Focus::Write => t!("focus-write"),
+        Focus::Plan => t!("focus-plan"),
+    }
+}
+
+/// What a focus asks of the agent, beside its name in the menu.
+pub(super) fn focus_hint(focus: crate::agent::Focus) -> SharedString {
+    use crate::agent::Focus;
+    match focus {
+        Focus::Code => t!("focus-code-hint"),
+        Focus::Talk => t!("focus-talk-hint"),
+        Focus::Research => t!("focus-research-hint"),
+        Focus::Write => t!("focus-write-hint"),
+        Focus::Plan => t!("focus-plan-hint"),
+    }
+}
+
+pub(super) fn focus_icon(focus: crate::agent::Focus) -> &'static str {
+    use crate::agent::Focus;
+    match focus {
+        Focus::Code => "file-code",
+        Focus::Talk => "message01",
+        Focus::Research => "search01",
+        Focus::Write => "pencil-edit01",
+        Focus::Plan => "check-list",
     }
 }
 

@@ -22,6 +22,12 @@ _Avoid_: workspace, folder project, non-git project
 One talk with an agent, and what is in it. A session belongs to one **environment**.
 _Avoid_: chat, conversation, thread
 
+**Focus**:
+What a **session** is for: Code, Talk, Research, Write or Plan. It is picked before
+the first prompt and tells the agent what kind of help is wanted. A **space**'s
+sessions start as Talk, a repository's as Code.
+_Avoid_: mode (the agent's permission level), persona, preset
+
 **Turn**:
 One run of the agent in a **Session**, from a prompt until the agent stops.
 A turn is open while it runs or is **Waiting on you**.

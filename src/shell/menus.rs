@@ -308,6 +308,10 @@ impl Shell {
                     .flat_map(|s| choices(agent, s))
                     .collect()
             }
+            MenuTarget::FocusMenu => crate::agent::Focus::ALL
+                .into_iter()
+                .map(MenuKey::Focus)
+                .collect(),
             MenuTarget::RailUsage => AgentKind::WITH_PLAN
                 .into_iter()
                 .map(MenuKey::Rail)
@@ -387,6 +391,13 @@ impl Shell {
             MenuKey::TreeArchived => {
                 self.drop_pick();
                 self.show_settled = !self.show_settled;
+            }
+            MenuKey::Focus(focus) => {
+                self.menu = None;
+                if self.has_projects() {
+                    self.env_mut().focus = Some(focus);
+                    self.save(cx);
+                }
             }
         }
     }
@@ -521,6 +532,9 @@ impl Shell {
                 .agent_choices(*agent, *s, cx)
                 .is_some_and(|(c, _)| c == *id),
             MenuKey::TreeSort(sort) => self.tree_menu_sort() == Some(*sort),
+            MenuKey::Focus(focus) => {
+                self.has_projects() && self.project().next_focus(self.env()) == *focus
+            }
             _ => false,
         }
     }
@@ -594,6 +608,37 @@ impl Shell {
     /// what it lists, and which projects the order goes to. Settings has the
     /// order and the grouping too, and the end of the tree shows the archived
     /// sessions as well. On Select projects the list of projects opens beside it.
+    /// The focus chip's menu: what the next session here is for.
+    pub(super) fn render_focus_menu(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        use super::composer::{focus_hint, focus_icon, focus_label};
+        use crate::agent::Focus;
+        let current = self
+            .has_projects()
+            .then(|| self.project().next_focus(self.env()));
+        ui::menu_panel("focus-menu", 300.)
+            .child(ui::menu_heading(&t!("menu-focus-heading")))
+            .children(Focus::ALL.into_iter().enumerate().map(|(i, focus)| {
+                ui::choice_row(
+                    ("focus-choice", i),
+                    focus_label(focus),
+                    current == Some(focus),
+                )
+                .child(icon(focus_icon(focus), 13.).text_color(theme::text_subtle()))
+                .child(div().flex_1().child(focus_label(focus)))
+                .child(
+                    div()
+                        .flex_none()
+                        .text_size(px(ui::TEXT_XS))
+                        .text_color(theme::text_subtle())
+                        .child(focus_hint(focus)),
+                )
+                .when(self.menu_focus(i), |d| d.bg(theme::fill_hover()))
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    this.menu_run(MenuKey::Focus(focus), window, cx)
+                }))
+            }))
+    }
+
     pub(super) fn render_tree_sort_menu(&self, cx: &mut Context<Self>) -> impl IntoElement {
         use crate::tab_layout::Sort;
         let layout = crate::tab_layout::current();
@@ -1234,7 +1279,10 @@ impl Shell {
         cx: &mut Context<Self>,
     ) -> (gpui::Point<Pixels>, bool, AnyElement) {
         let above = match m.target {
-            MenuTarget::ModelMenu | MenuTarget::PermissionMenu | MenuTarget::RailUsage => true,
+            MenuTarget::ModelMenu
+            | MenuTarget::PermissionMenu
+            | MenuTarget::FocusMenu
+            | MenuTarget::RailUsage => true,
             // Help can be anywhere in the rail; low down it opens upward.
             // So can Running, which the status bar opens too.
             MenuTarget::Help | MenuTarget::Running | MenuTarget::MoreViews => {
@@ -1524,6 +1572,7 @@ impl Shell {
             MenuTarget::PermissionMenu => {
                 return self.render_permission_menu(cx).into_any_element();
             }
+            MenuTarget::FocusMenu => return self.render_focus_menu(cx).into_any_element(),
             MenuTarget::RailUsage => return self.render_rail_usage_menu(cx).into_any_element(),
             MenuTarget::Session(i) => return self.render_session_menu(i, cx),
             MenuTarget::Tab(i) => return self.render_tab_menu(i, cx),

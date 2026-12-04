@@ -282,6 +282,8 @@ enum MenuTarget {
     ModelMenu,
     /// The composer's permissions chip: Claude's mode, Droid's mode and autonomy.
     PermissionMenu,
+    /// The composer's focus chip: what the next session is for.
+    FocusMenu,
     /// Which providers the rail's usage card shows.
     RailUsage,
     /// Sessions across all projects that want attention, and past notices.
@@ -364,6 +366,8 @@ enum MenuKey {
     TreeGroup,
     /// Whether the tree lists archived sessions too.
     TreeArchived,
+    /// What the next session in the open environment is for.
+    Focus(crate::agent::Focus),
 }
 
 /// Opens a view, once what it needs is there (`Shell::pick_project_for`).

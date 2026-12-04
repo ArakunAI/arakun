@@ -16,9 +16,9 @@ Two parts, and one built-in place that uses both.
   environment, the folder itself, and every session runs there. No git worktrees,
   Changes panel, branch naming, pull request or CI watch, base branch or check
   command. Sandbox, secrets, notes, memory and automations work as in a project.
-- **Focus**: what a session is for: Code (today's behavior), Chat, Research, Write or
+- **Focus**: what a session is for: Code (today's behavior), Talk, Research, Write or
   Plan. It picks the text Arakun adds to the agent's instructions and the default
-  permission level. A project defaults to Code, a space to Chat; the new session
+  permission level. A project defaults to Code, a space to Talk; the new session
   composer lets you change it before the first prompt.
 - **Chats**: a built-in space in the data folder (`paths::CHATS`), shown as "Chats" in
   the sidebar, so a conversation is one click away, even with no project added.
@@ -28,7 +28,7 @@ Two parts, and one built-in place that uses both.
 | Focus | Added to the agent's instructions | Default permissions |
 | --- | --- | --- |
 | Code | Today's hint, unchanged | Unchanged |
-| Chat | Talk with the user; answer directly; use tools only when asked or clearly needed | Ask before edits |
+| Talk | Talk with the user; answer directly; use tools only when asked or clearly needed | Ask before edits |
 | Research | Search and read sources, cite them, write findings to a file in the folder when long | Ask before edits |
 | Write | Draft and revise documents in the folder; keep the user's voice | Edits allowed in the folder |
 | Plan | Break work down, weigh options, write the plan to a file | Read-only (plan mode where the agent has one) |
@@ -70,6 +70,18 @@ artifacts note writes to `artifacts/` in the space as it does in a project.
 - Spaces on `arakun-server` and cloud environments.
 - Custom focuses written by the user (a later step: a focus as a file of instructions).
 - Turning a space into a git project or back.
+
+## Decided while building
+
+- **Talk, not Chat.** The words table retires "chat" for "session"; a focus named Chat
+  would blur the two, and `words_lint` refuses it. The built-in Chats space needs
+  another name for the same reason.
+- **Default permissions wait.** Each agent names its permission levels its own way;
+  mapping a focus onto them (Plan to Claude's plan mode, for one) is its own change.
+  The focus text alone steers the agent for now.
+- **Where the agent hears it.** Claude in its appended system prompt; Workers AI in
+  `session/new`'s `_meta`, which words its own prompt; the others in the hidden
+  first-prompt hint, next to the drawing note. No launch command changes.
 
 ## Decisions left to the builder
 

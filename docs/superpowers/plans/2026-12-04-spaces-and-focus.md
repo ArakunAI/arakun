@@ -25,20 +25,21 @@ Three stacked pull requests, one Linear issue each, in one Linear project.
 
 ## PR 2: focus for each session
 
-1. `core/src/agent/focus.rs`: `Focus { Code, Chat, Research, Write, Plan }`, serde
+1. `core/src/agent/focus.rs`: `Focus { Code, Talk, Research, Write, Plan }`, serde
    lower case, `hint(&self) -> Option<&str>` and `default_permission`. Tests for each.
 2. `Session.focus` and `SessionState.focus` (default Code); `Project` default focus:
-   Code for Repo, Chat for Space.
+   Code for Repo, Talk for Space.
 3. Pass the focus into `launch::agent_hint` and `thread.rs`'s `claude_system_hint`, so
-   every agent gets the focus text where it gets the hint today. Test: the Chat hint
+   every agent gets the focus text where it gets the hint today. Test: the Talk hint
    is in Claude's `_meta.systemPrompt.append` and Codex's developer instructions.
 4. `workers_ai::system_prompt`: the opening line and rules depend on focus; Code stays
    byte-for-byte the same (test).
-5. Apply the default permission level through `apply_env_settings`.
+5. Deferred: the default permission level per focus (see the spec, "Decided while
+   building").
 6. Composer chip to pick the focus before the first prompt; read-only after. Roles and
    names for `a11y_lint`, keys in `locales/en.arb`. Screenshots with `arakun dev`.
 7. GLOSSARY.md "Focus", docs.
-8. `bench`: run a Chat and a Research task on Claude and Workers AI against main.
+8. `bench`: run a Talk and a Research task on Claude and Workers AI against main.
 
 ## PR 3: Chats
 

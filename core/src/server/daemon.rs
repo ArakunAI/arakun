@@ -2208,12 +2208,14 @@ impl Daemon {
                 &linked.to_string_lossy(),
                 agent::notes::HANDOFF_BUDGET,
             );
+            // A server's sessions have no focus yet: they all code.
             Thread::continued(
                 agent,
                 old.place.clone(),
                 old.title.clone(),
                 entries,
                 handoff,
+                agent::Focus::Code,
                 cx,
             )
         } else {
@@ -8045,6 +8047,7 @@ hB4c5Ctl3gH87t2sYgahkwsrsgaPmTiVB9bYTD52y70dAtxVNNOhFsNf\n\
                 pr: None,
                 seat: None,
                 seat_key: None,
+                focus: agent::Focus::Code,
             },
             entries: vec![Arc::new(Entry::Agent { text: text.into() })],
             usage: agent::Usage::default(),
