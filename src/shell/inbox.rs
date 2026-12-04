@@ -145,7 +145,7 @@ impl Shell {
             .border_color(theme::border_subtle())
             .child(ui::text(Type::Heading, theme::text(), t!("inbox-title")))
             .when(unseen > 0, |d| {
-                d.child(ui::pill(
+                d.child(ui::tag(
                     t!("inbox-unseen", count = unseen),
                     theme::text_muted(),
                 ))

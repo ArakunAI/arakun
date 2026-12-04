@@ -72,7 +72,7 @@ impl CloudflareView {
     fn fix_button(&self, fix: &Fix, id: String, cx: &mut Context<Self>) -> AnyElement {
         let key = fix.key();
         if self.fixed.contains(&key) {
-            return ui::badge(t!("cloudflare-overview-fixed"), Tone::Success).into_any_element();
+            return ui::tag(t!("cloudflare-overview-fixed"), Tone::Success).into_any_element();
         }
         if self.fixing.as_ref() == Some(&key) {
             return div()
@@ -630,7 +630,7 @@ impl CloudflareView {
                         .child(t!("cloudflare-overview-attention")),
                 )
                 .when(real > 0, |d| {
-                    d.child(ui::badge(
+                    d.child(ui::tag(
                         real.to_string(),
                         if urgent > 0 {
                             Tone::Danger
@@ -741,7 +741,7 @@ impl CloudflareView {
                                             .text_color(theme::text())
                                             .child(g.title),
                                     )
-                                    .child(ui::badge(g.issues.len().to_string(), tone)),
+                                    .child(ui::tag(g.issues.len().to_string(), tone)),
                             )
                             .child(
                                 div()
@@ -1136,13 +1136,13 @@ impl CloudflareView {
                             .flex_wrap()
                             .gap(crate::ui::sp(4.))
                             .when(z.live_server_errors() > 0, |d| {
-                                d.child(ui::badge(
+                                d.child(ui::tag(
                                     format!("{} × 5xx", count(z.live_server_errors())),
                                     Tone::Danger,
                                 ))
                             })
                             .when_some(cert, |d, days| {
-                                d.child(ui::badge(
+                                d.child(ui::tag(
                                     t!("cloudflare-overview-zone-cert", count = days),
                                     if days < 14 {
                                         Tone::Danger
@@ -1154,13 +1154,10 @@ impl CloudflareView {
                                 ))
                             })
                             .when(z.email_enabled == Some(true), |d| {
-                                d.child(ui::badge(
-                                    t!("cloudflare-overview-email-badge"),
-                                    Tone::Info,
-                                ))
+                                d.child(ui::tag(t!("cloudflare-overview-email-badge"), Tone::Info))
                             })
                             .when(z.settings.read, |d| {
-                                d.child(ui::badge(
+                                d.child(ui::tag(
                                     format!("SSL {}", z.settings.ssl_label()),
                                     if z.settings.weak_ssl() {
                                         Tone::Warning
@@ -1259,7 +1256,7 @@ impl CloudflareView {
                     .and_then(|f| self.fix_confirmation(f, id.clone(), cx));
                 let button = if settled {
                     Some(
-                        ui::badge(t!("cloudflare-overview-security-settled"), Tone::Success)
+                        ui::tag(t!("cloudflare-overview-security-settled"), Tone::Success)
                             .into_any_element(),
                     )
                 } else {
@@ -1349,7 +1346,7 @@ impl CloudflareView {
                             .flex()
                             .items_center()
                             .gap(crate::ui::sp(8.))
-                            .child(ui::badge(sev, tone))
+                            .child(ui::tag(sev, tone))
                             .child(
                                 div()
                                     .ty(Type::Caption)
@@ -1496,9 +1493,9 @@ impl CloudflareView {
         for z in &s.zones {
             let name = z.name.clone();
             let state = match z.email_enabled {
-                Some(true) => ui::badge(t!("cloudflare-overview-email-on"), Tone::Success),
-                Some(false) => ui::badge(t!("cloudflare-overview-email-off"), Tone::Neutral),
-                None => ui::badge(t!("cloudflare-overview-email-unreadable"), Tone::Warning),
+                Some(true) => ui::tag(t!("cloudflare-overview-email-on"), Tone::Success),
+                Some(false) => ui::tag(t!("cloudflare-overview-email-off"), Tone::Neutral),
+                None => ui::tag(t!("cloudflare-overview-email-unreadable"), Tone::Warning),
             };
             let mut rows = div().flex().flex_col().gap(crate::ui::sp(6.));
             for r in &z.email_rules {
@@ -1977,7 +1974,7 @@ impl CloudflareView {
                                     .bg(tone.color()),
                             )
                             .children(e.status.map(|st| {
-                                ui::badge(
+                                ui::tag(
                                     st.to_string(),
                                     if st >= 500 {
                                         Tone::Danger
@@ -1989,7 +1986,7 @@ impl CloudflareView {
                                 )
                             }))
                             .when(e.outcome != "ok", |d| {
-                                d.child(ui::badge(e.outcome.clone(), Tone::Danger))
+                                d.child(ui::tag(e.outcome.clone(), Tone::Danger))
                             })
                             .child(
                                 div()

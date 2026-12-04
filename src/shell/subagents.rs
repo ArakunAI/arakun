@@ -502,7 +502,7 @@ impl Shell {
                         .text_color(theme::text())
                         .child(name.clone()),
                 )
-                .child(ui::badge(state.label(), tone(*state)))
+                .child(ui::tag(state.label(), tone(*state)))
         });
 
         let body: AnyElement = match (&opened, &thread) {
@@ -744,7 +744,7 @@ impl Shell {
                             .text_color(theme::text_faint())
                             .child(repo),
                     )
-                    .when_some(state, |d, (label, tone)| d.child(ui::badge(label, tone))),
+                    .when_some(state, |d, (label, tone)| d.child(ui::tag(label, tone))),
             )
             .when_some(title, |d, title| {
                 d.child(
@@ -769,18 +769,18 @@ impl Shell {
                                 Some(id) => div()
                                     .id("session-pr-checks")
                                     .tooltip(ui::tip_text(t!("subagents-open-failed-run")))
-                                    .child(ui::badge(label, tone))
+                                    .child(ui::tag(label, tone))
                                     .on_click(cx.listener(move |this, _, window, cx| {
                                         cx.stop_propagation();
                                         this.open_runs_tab(Some(id), window, cx);
                                     }))
                                     .into_any_element(),
-                                None => ui::badge(label, tone).into_any_element(),
+                                None => ui::tag(label, tone).into_any_element(),
                             })
                         })
-                        .when_some(review, |d, (label, tone)| d.child(ui::badge(label, tone)))
+                        .when_some(review, |d, (label, tone)| d.child(ui::tag(label, tone)))
                         .when(conflicts, |d| {
-                            d.child(ui::badge(t!("subagents-conflicts"), Tone::Danger))
+                            d.child(ui::tag(t!("subagents-conflicts"), Tone::Danger))
                         }),
                 )
             })
@@ -898,7 +898,7 @@ impl Shell {
                     .flex_none()
                     .items_end()
                     .gap(crate::ui::sp(2.))
-                    .child(ui::badge(state.label(), tone(state)))
+                    .child(ui::tag(state.label(), tone(state)))
                     .child(ui::text(Type::Caption, theme::text_faint(), fmt_secs(secs))),
             )
             .on_click(cx.listener(move |this, _, window, cx| {

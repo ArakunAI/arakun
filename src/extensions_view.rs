@@ -1318,7 +1318,7 @@ impl ExtensionsView {
             ))
             .child(cell(Some(STATUS_W)).child(self.status_cell(&uses, droid_server_state(s))))
             .child(cell(Some(AGENTS_W)).child(agents::cell(self.show, &uses)))
-            .child(cell(Some(SOURCE_W)).child(ui::badge(s.source.clone(), Tone::Neutral)))
+            .child(cell(Some(SOURCE_W)).child(ui::tag(s.source.clone(), Tone::Neutral)))
             .child(cell(Some(TAGS_W)).child(tag_list(&tags, 3)))
             .child(
                 cell(Some(ACTIONS_W))
@@ -1440,7 +1440,7 @@ impl ExtensionsView {
             ))
             .child(cell(Some(STATUS_W)).child(self.status_cell(&uses, (word, tone))))
             .child(cell(Some(AGENTS_W)).child(agents::cell(self.show, &uses)))
-            .child(cell(Some(SOURCE_W)).child(ui::badge(s.scope.label(), Tone::Neutral)))
+            .child(cell(Some(SOURCE_W)).child(ui::tag(s.scope.label(), Tone::Neutral)))
             .child(cell(Some(TAGS_W)).child(tag_list(&tags, 3)))
             .child(
                 cell(Some(ACTIONS_W))
@@ -1965,7 +1965,7 @@ impl ExtensionsView {
                                                     .child(display_name(&s.name)),
                                             )
                                             .child(status_pill(word, tone))
-                                            .child(ui::badge(s.scope.label(), Tone::Neutral)),
+                                            .child(ui::tag(s.scope.label(), Tone::Neutral)),
                                     )
                                     .child(
                                         div()
@@ -2081,7 +2081,7 @@ impl ExtensionsView {
                 },
             )))
             .child(cell(Some(AGENTS_W)).child(agents::cell(self.show, &uses)))
-            .child(cell(Some(SOURCE_W)).child(ui::badge("user", Tone::Neutral)))
+            .child(cell(Some(SOURCE_W)).child(ui::tag("user", Tone::Neutral)))
             .child(cell(Some(TAGS_W)).child(tag_list(&tags, 2)))
             .child(
                 cell(Some(ACTIONS_W))
@@ -2159,7 +2159,7 @@ impl ExtensionsView {
                 self.status_cell(&uses, (t!("extensions-seo-not-installed"), Tone::Neutral)),
             ))
             .child(cell(Some(AGENTS_W)).child(agents::cell(self.show, &uses)))
-            .child(cell(Some(SOURCE_W)).child(ui::badge("user", Tone::Neutral)))
+            .child(cell(Some(SOURCE_W)).child(ui::tag("user", Tone::Neutral)))
             .child(cell(Some(TAGS_W)).child(tag_list(
                 &[(t!("extensions-seo-agents").to_string(), CAT_GREEN)],
                 1,
@@ -2256,7 +2256,7 @@ impl ExtensionsView {
         let row = row_base(SharedString::from(format!("skill-{source}-{i}")), 52.)
             .child(name_cell(mark, 28., short.clone(), description, dim))
             .child(cell(Some(AGENTS_W)).child(agents::cell(self.show, &uses)))
-            .child(cell(Some(SOURCE_W)).child(ui::badge(source.to_string(), Tone::Neutral)))
+            .child(cell(Some(SOURCE_W)).child(ui::tag(source.to_string(), Tone::Neutral)))
             .child(
                 cell(Some(ACTIONS_W))
                     .justify_end()
@@ -2376,7 +2376,7 @@ impl ExtensionsView {
                                     .font_weight(FontWeight::MEDIUM)
                                     .child(t!("extensions-permissions-mode")),
                             )
-                            .child(ui::badge(mode, Tone::Accent)),
+                            .child(ui::tag(mode, Tone::Accent)),
                     )
                     .child(
                         div()
@@ -2455,7 +2455,7 @@ impl ExtensionsView {
                     )
                     .child(cell(Some(STATUS_W)).child(status_pill(rule_word(r.kind), tone)))
                     .child(cell(Some(AGENTS_W)).child(agents::cell(self.show, &RULE_USES)))
-                    .child(cell(Some(SOURCE_W)).child(ui::badge(r.source, Tone::Neutral)))
+                    .child(cell(Some(SOURCE_W)).child(ui::tag(r.source, Tone::Neutral)))
                     .into_any_element(),
             );
         }
@@ -2779,7 +2779,7 @@ fn tag_list(tags: &[(String, u32)], max: usize) -> Div {
                 .map(|(t, c)| ui::tag(t.clone(), rgb(*c))),
         )
         .when(tags.len() > max, |d| {
-            d.child(ui::badge(format!("+{}", tags.len() - max), Tone::Neutral))
+            d.child(ui::tag(format!("+{}", tags.len() - max), Tone::Neutral))
         })
 }
 

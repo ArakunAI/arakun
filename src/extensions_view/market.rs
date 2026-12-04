@@ -1813,7 +1813,7 @@ impl ExtensionsView {
                     .items_start()
                     .child(logos::tile(mark, 40.))
                     .child(div().flex_1())
-                    .child(ui::pill("Popular", Tone::Accent.color())),
+                    .child(ui::tag("Popular", Tone::Accent)),
             )
             .child(
                 div()
@@ -2023,7 +2023,7 @@ impl ExtensionsView {
             facts = facts.child(ui::tag(t, rgb(c)));
         }
         if let Some(n) = item.installs() {
-            facts = facts.child(ui::badge(
+            facts = facts.child(ui::tag(
                 format!("{} installs", marketplace::short_count(n)),
                 Tone::Neutral,
             ));
@@ -2660,13 +2660,13 @@ impl ExtensionsView {
                                     .child(input.name.clone()),
                             )
                             .when(input.required, |d| {
-                                d.child(ui::badge(
+                                d.child(ui::tag(
                                     t!("extensions-market-field-required"),
                                     Tone::Warning,
                                 ))
                             })
                             .when(input.secret, |d| {
-                                d.child(ui::badge(
+                                d.child(ui::tag(
                                     t!("extensions-market-field-secret-badge"),
                                     Tone::Neutral,
                                 ))

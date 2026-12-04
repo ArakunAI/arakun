@@ -168,7 +168,7 @@ pub(super) fn prop_row(p: Prop) -> gpui::Div {
 }
 
 /// A label in its own color, lightened enough to read on the dark card.
-fn label_chip(l: &pr::Label) -> gpui::Div {
+fn label_chip(l: &pr::Label) -> gpui::Stateful<gpui::Div> {
     let raw = u32::from_str_radix(l.color.trim_start_matches('#'), 16).unwrap_or(0x8b949e);
     let mut c: Hsla = gpui::rgb(raw).into();
     c.l = c.l.max(0.68);

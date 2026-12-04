@@ -88,7 +88,7 @@ fn draw(block: &Block, width: f32) -> Div {
                     }),
             ),
         Block::Dot { tone, label } => ui::legend(label.clone(), color(*tone)).ty(Type::Label),
-        Block::Badge { text, tone } => div().child(ui::pill(text.clone(), color(*tone))),
+        Block::Badge { text, tone } => div().child(ui::tag(text.clone(), color(*tone))),
         Block::List(rows) => rows
             .iter()
             .fold(div().flex().flex_col().gap(ui::sp(6.)).min_w_0(), |d, r| {

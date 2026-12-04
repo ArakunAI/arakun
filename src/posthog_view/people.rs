@@ -703,7 +703,7 @@ impl PeopleTab {
                         .flex()
                         .flex_wrap()
                         .gap(ui::sp(6.))
-                        .children(cohorts.iter().map(|c| ui::badge(c.clone(), Tone::Neutral)))
+                        .children(cohorts.iter().map(|c| ui::tag(c.clone(), Tone::Neutral)))
                         .into_any_element()
                 });
         }

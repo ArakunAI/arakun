@@ -7,9 +7,9 @@
 //! pressed white button) and borders above the strong role. Text sizes that
 //! scale with something (`px(size * 0.4)`) are not literals and pass. Corners,
 //! padding and gaps must go through a scale whatever they are made of. A text
-//! color is a role, never `theme::mix(…)`. A retired name (an old text size or
-//! gray alias) fails everywhere but where it is defined and the team code that
-//! still needs it.
+//! color is a role, never `theme::mix(…)`. A retired name (an old text size,
+//! gray alias or `ui::badge`) fails everywhere but where it is defined and the
+//! team code that still needs it.
 //!
 //! `ui::sp` takes a step of the spacing scale (`ui::space`). The app had many
 //! values off it when that check came in; `spacing_baseline.txt` counts them
@@ -393,6 +393,8 @@ const RETIRED: &[(&str, &str)] = &[
     ("theme::stroke()", "theme::border_subtle()"),
     ("theme::hover()", "theme::fill_hover()"),
     ("theme::selection()", "theme::fill_selected()"),
+    ("ui::badge", "ui::tag"),
+    ("kit::badge", "kit::tag"),
 ];
 
 /// Where the retired names may still be used: where they are defined, and the
@@ -772,6 +774,12 @@ fn the_lint_catches_retired_names() {
     assert!(retired(".bg(my_theme::hover())").is_empty());
     assert!(retired(".bg(theme::fill_hover()) // was theme::hover()").is_empty());
     assert!(retired("let s = \"theme::stroke()\";").is_empty());
+    assert_eq!(
+        retired(".child(ui::badge(t!(\"x\"), Tone::Success))").len(),
+        1
+    );
+    assert!(retired(".child(ui::tag(t!(\"x\"), Tone::Success))").is_empty());
+    assert!(retired("fn avatar_badge(").is_empty());
 }
 
 #[test]

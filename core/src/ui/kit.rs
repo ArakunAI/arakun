@@ -245,16 +245,66 @@ impl Tone {
 // ---------------------------------------------------------------------------
 // Small labels.
 
-/// A status word on a tinted ground: "Live", "Failed", "Team · Max 5x".
-/// Screen readers read the word: see `said`.
-pub fn badge(content: impl Into<SharedString>, tone: Tone) -> gpui::Stateful<gpui::Div> {
+/// What colors a `tag`: a status `Tone`, or any color for a kind of
+/// record, a category or a PR state.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum TagColor {
+    Tone(Tone),
+    Color(Hsla),
+}
+
+impl From<Tone> for TagColor {
+    fn from(t: Tone) -> Self {
+        TagColor::Tone(t)
+    }
+}
+
+impl From<Hsla> for TagColor {
+    fn from(c: Hsla) -> Self {
+        TagColor::Color(c)
+    }
+}
+
+impl From<gpui::Rgba> for TagColor {
+    fn from(c: gpui::Rgba) -> Self {
+        TagColor::Color(c.into())
+    }
+}
+
+/// A word on a tinted ground: a state ("Live", "Failed"), a kind of record,
+/// a category. Neutral sits on the selected fill. Screen readers read the
+/// word: see `said`.
+pub fn tag(
+    content: impl Into<SharedString>,
+    color: impl Into<TagColor>,
+) -> gpui::Stateful<gpui::Div> {
     let content = content.into();
-    let badge = if tone == Tone::Neutral {
-        tag(content.clone(), tone.color()).bg(theme::fill_selected())
-    } else {
-        tag(content.clone(), tone.color())
+    let (fg, bg) = match color.into() {
+        TagColor::Tone(Tone::Neutral) => (Tone::Neutral.color(), theme::fill_selected()),
+        TagColor::Tone(t) => (t.color(), t.color().opacity(0.14)),
+        TagColor::Color(c) => (c, c.opacity(0.14)),
     };
-    said(badge, "badge", content)
+    let tag = div()
+        .flex()
+        .flex_none()
+        .items_center()
+        .gap(crate::ui::sp(4.))
+        .h(px(20.))
+        .px(crate::ui::sp(6.))
+        .rounded(crate::ui::rad(RADIUS_SM))
+        .bg(bg)
+        .ty(Type::Caption)
+        .font_weight(FontWeight::MEDIUM)
+        .text_color(fg)
+        .child(content.clone());
+    said(tag, "tag", content)
+}
+
+/// `tag` under its old name. Code behind the private `team` feature and
+/// src/arakun_teams still calls it, so it stays for them; `design_lint`
+/// fails on it anywhere else.
+pub fn badge(content: impl Into<SharedString>, tone: Tone) -> gpui::Stateful<gpui::Div> {
+    tag(content, tone)
 }
 
 /// Gives a piece of status text a node that screen readers read: plain text
@@ -265,24 +315,6 @@ fn said(d: gpui::Div, kind: &'static str, words: SharedString) -> gpui::Stateful
     d.id((ElementId::Name(kind.into()), words.clone()))
         .role(Role::Label)
         .aria_label(words)
-}
-
-/// `badge` in any color: a kind of record, a category, a PR state.
-pub fn tag(content: impl Into<SharedString>, color: impl Into<Hsla>) -> gpui::Div {
-    let c: Hsla = color.into();
-    div()
-        .flex()
-        .flex_none()
-        .items_center()
-        .gap(crate::ui::sp(4.))
-        .h(px(20.))
-        .px(crate::ui::sp(6.))
-        .rounded(crate::ui::rad(RADIUS_SM))
-        .bg(c.opacity(0.14))
-        .ty(Type::Caption)
-        .font_weight(FontWeight::MEDIUM)
-        .text_color(c)
-        .child(content.into())
 }
 
 /// A dot and a word, for states in dense lists. Screen readers read the
@@ -852,30 +884,16 @@ pub fn icon_tile(name: &str, size: f32, color: Hsla) -> gpui::Div {
         .child(icon(name, size * 0.5).text_color(color))
 }
 
-/// A count or state on a tinted pill: "4 waiting on you".
-pub fn pill(content: impl Into<SharedString>, color: impl Into<Hsla>) -> gpui::Div {
-    let c: Hsla = color.into();
-    div()
-        .flex()
-        .flex_none()
-        .items_center()
-        .h(px(22.))
-        .px(crate::ui::sp(8.))
-        .rounded_full()
-        .bg(c.opacity(0.12))
-        .ty(Type::Label)
-        .text_color(c)
-        .child(content.into())
-}
-
 /// A verdict or state with its icon on a tinted pill: `✓ Approved`.
+/// Screen readers read the word: see `said`.
 pub fn state_pill(
     icon_name: &str,
     content: impl Into<SharedString>,
     color: impl Into<Hsla>,
-) -> gpui::Div {
+) -> gpui::Stateful<gpui::Div> {
     let c: Hsla = color.into();
-    div()
+    let content = content.into();
+    let pill = div()
         .flex()
         .flex_none()
         .items_center()
@@ -889,7 +907,8 @@ pub fn state_pill(
         .font_weight(FontWeight::MEDIUM)
         .text_color(c)
         .child(icon(icon_name, 12.).text_color(c))
-        .child(content.into())
+        .child(content.clone());
+    said(pill, "state", content)
 }
 
 /// How a `key_pill` stands out.
