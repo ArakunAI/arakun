@@ -1233,6 +1233,7 @@ impl Shell {
             .role(gpui::Role::RadioGroup)
             .aria_label(t!("sidebar-piece-work-chats"))
             .child(
+                // action: none, switches which list the sidebar shows.
                 tab("rail-tab-work", "folder01", t!("sidebar-tab-work"), !chats).on_click(
                     cx.listener(|this, _, _, cx| {
                         this.rail.chats_tab = false;
@@ -1241,6 +1242,7 @@ impl Shell {
                 ),
             )
             .child(
+                // action: none, switches which list the sidebar shows.
                 tab(
                     "rail-tab-chats",
                     "chatting01",
