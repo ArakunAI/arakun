@@ -61,7 +61,7 @@ Three clients speak one protocol and show one set of screens: `phone/` (about 15
 - R8. The desktop app still embeds the built page and serves it with no internet; the Worker serves the same files. The built page is committed and CI fails when it is stale.
 - R9. The screens follow `docs/design.md` and take every color, size and font from `design/tokens.json`.
 - R10. Every control has a role and a name; the system's text size, dark and light, and Reduce Motion are followed on all three.
-- R11. The web page keeps its three widths, its addresses (`/s/<session>`, `/pair` and the rest in `phone/src/router.tsx`), its place on the home screen and its web push.
+- R11. The web page keeps its three widths, its place on the home screen and its web push. Links people already have (`#/s/<session>`, `#/pair` and the rest in `phone/src/router.tsx`) still open the right screen.
 
 **The way there**
 
@@ -89,13 +89,26 @@ Three clients speak one protocol and show one set of screens: `phone/` (about 15
 
 - KTD1. **One Expo app in a new folder, `mobile/`, with expo-router.** Routes are files; their web addresses match today's router. The name avoids `app/` (the desktop is "the app" in the labels) and `phone/` (which exists until U10). Governs R1, R11.
 - KTD2. **Native projects are generated, not committed.** `expo prebuild` writes `mobile/ios` and `mobile/android` from `app.config.ts` and config plugins; both are in `.gitignore`. What xcodegen's `project.yml` and the Gradle files say today (ids, entitlements, the Keychain group, the network security config, icons) moves into the config. Governs R1, R7.
-- KTD3. **The protocol is the TypeScript the page already has.** `phone/src/lib` (`link`, `sealed`, `account`, `model`, `cloud`, `start`, `reply`, `push`, …) and the plain scripts `phone/public/e2e.js` and `relay.js` move to `mobile/src/lib` as modules, with their tests. Three seams get a native and a web file: random bytes and the P-256, HKDF and AES-GCM calls (`subtle.ts` uses WebCrypto, which Hermes lacks; native uses the `@noble` packages the page already depends on), storage (`token.ts` uses `localStorage` and a cookie), and the WebSocket. `ios/ArakunKit` and `android/kit` are deleted in U9, apart from KTD5's files. Governs R4.
+- KTD3. **The protocol is the TypeScript the page already has.** `phone/src/lib` (`link`, `sealed`, `account`, `model`, `cloud`, `start`, `reply`, `push`, …) and the plain scripts `phone/public/e2e.js` and `relay.js` move to `mobile/src/lib` as modules, with their tests. Three seams get a native and a web file: random bytes and the P-256, HKDF and AES-GCM calls (the web uses WebCrypto where it has it; native uses `subtle.ts`, the `@noble` stand-in the page already ships for http), storage (`token.ts` uses `localStorage` and a cookie), and the WebSocket. `ios/ArakunKit` and `android/kit` are deleted in U9, apart from KTD5's files. Governs R4.
 - KTD4. **Screens use React Native components and `StyleSheet`; no CSS files.** `tools/design-tokens.py` gains a TypeScript output (`mobile/src/theme/tokens.ts`) and loses its CSS, Swift and Kotlin outputs as their readers go. One markdown reader and one raccoon replace three of each: the raccoon is a port of `core/src/mascot.rs` over `assets/brand/mascot.json`, read from there and not copied. Fonts and icons come from `assets/` at build time. Governs R9, R10.
 - KTD5. **Notices with the app closed stay native, in one local module, `mobile/modules/push`.** iOS runs a notification service extension, which cannot run JavaScript; Android's FCM service must open a data message with the app's process dead. The module keeps today's Swift (`NotificationService.swift`, `WebPush.swift`, `NoticeAsk.swift`, the push key store, `NoticeAnswers.swift`) and Kotlin (`PushService.kt`, `WebPush.kt`, `Push.kt`, `NoticeAnswer.kt`, `NoticeAnswers.kt`), about 2,000 lines, with their tests against the vectors, and a config plugin that adds the extension target and the Keychain group. The push keys are made and kept by the module, so the extension can read them; JavaScript gets the public key and the token. Governs R5, R6.
 - KTD6. **Credentials go through a secure store on native.** The system Keychain and Keystore through Expo's secure store module; the web keeps `token.ts` as it is. The old apps' saved sign-ins are not read: a person signs in once after the update (R7 keeps the app, not the session). Governs R6.
-- KTD7. **The web page is a static export, committed.** `expo export` for the web, as a single page, writes `mobile/dist`; `core/src/phone_page.rs` and `cloud/wrangler.toml` point there in U10, and a `check-dist.sh` like today's guards it. The export must load from a relative base, need nothing from the network, and build to the same bytes twice. The service worker (`sw.js`), the manifest and `frame.html` stay web-only files. Governs R8, R11.
+- KTD7. **The web page is a static export, committed.** `expo export` for the web, as a single page, writes `mobile/dist`; `core/src/phone_page.rs` and `cloud/wrangler.toml` point there in U10, and a `check-dist.sh` like today's guards it. The export is served from the root, needs nothing from the network, and builds to the same bytes twice. Both servers answer an unknown page path with the page (see Spike Findings). The service worker (`sw.js`), the manifest and `frame.html` stay web-only files. Governs R8, R11.
 - KTD8. **Tests move with the code.** Library tests stay as they are (node and vitest). Screen tests move from `@testing-library/react` to its React Native counterpart under jest, one scenario for one. The demo mode (sample account and sessions, `-demo` today) is kept for development builds and for screenshots. Governs R3.
 - KTD9. **CI and releases keep their shape.** The cloud job runs the tests and the dist check; the iOS and Android jobs run prebuild and then the same `xcodebuild` and Gradle steps as today; `ios-release.yml` and `android-release.yml` sign and upload as they do now. Governs R12.
+
+### Spike Findings (U1)
+
+Run on 2026-12-04 on Linux (Node 22, Expo SDK 58, React Native 0.88, branch `spike/expo-risks`, not pushed).
+
+- **Check 1, the web export: it depends.**
+  - Two exports with a cleared cache are byte for byte the same, hashed file names included. A dist check like today's works.
+  - The export uses paths from the root (`/_expo/static/js/web/…`), not relative ones. The desktop's page server and the Worker both serve the page at the root, so this is enough.
+  - expo-router uses path addresses (`/s/abc`). Today's page uses hash addresses (`#/s/abc`) because neither server answers an unknown path with the page: the desktop's `page_file` gives a 404, and on the Worker `/sessions` and `/machines` are API routes. Served the way the desktop serves, `/s/abc` got a 404. U10 has to add that answer to both servers, keep page routes clear of the API's names, and send old `#/…` links (notices, pairing links) to their new address.
+  - Size: an app with two routes and nothing else is 1.15 MB of JavaScript (303 KB gzipped). Today's whole page is 519 KB (159 KB gzipped). Expect the finished page to be about twice today's, in the Worker's assets and in the desktop binary.
+  - Not done: loading the export in a browser with the network off. No browser runs on the machine used; `index.html` names only its own files.
+- **Check 2, the encryption on Hermes: mostly answered.** The page already has the encryption in plain JavaScript with `@noble` (`phone/src/lib/subtle.ts`), for pages served over http, and `subtle.test.ts` checks it against the vectors. Native can use that file as it is. Not done: running it on Hermes itself, which needs a simulator or a device.
+- **Checks 3 and 4, notices with the app closed: not done.** They need a Mac with Xcode, an Android phone and push credentials.
 
 ### Assumptions
 
@@ -200,7 +213,7 @@ Each unit is one issue and one pull request unless it says otherwise.
 - **Goal:** `app.arakun.dev` and the desktop app serve `mobile/dist`; `phone/` is deleted.
 - **Requirements:** R8, R11, R12. **Dependencies:** U5 to U7.
 - **Files:** `mobile/web/**`, `mobile/dist/**`, `core/src/phone_page.rs`, `core/src/phone/mod.rs` (the file names it serves), `cloud/wrangler.toml` (the assets folder only), `phone/**` (deleted), `tools/design-tokens.py` (CSS output removed).
-- **Test scenarios:** the three widths; every address of today's router; web push shows and answers a notice (`sw.test.mjs`); pairing by link from a computer with the network off.
+- **Test scenarios:** the three widths; a reload on every route, from the desktop's server and from the Worker; every `#/…` address of today's router lands on its screen; an API path still answers as JSON; web push shows and answers a notice (`sw.test.mjs`); pairing by link from a computer with the network off.
 - **Verification:** `cargo test --locked --no-default-features --features extras -p arakun-core phone`, `(cd cloud && npm ci && npm run check)`, the dist check, and screenshots at the three widths next to today's page.
 
 ### U11. Docs and rules
