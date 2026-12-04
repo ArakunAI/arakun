@@ -1,5 +1,6 @@
 //! Durable file replacement for state, transcripts and caches.
 
+use std::borrow::Cow;
 use std::collections::HashMap;
 use std::ffi::OsString;
 use std::fs::File;
@@ -181,7 +182,7 @@ pub fn write_soon(path: PathBuf, bytes: Vec<u8>, what: &'static str) {
     queue(Save {
         path,
         bytes: bytes.into(),
-        what,
+        what: what.into(),
         private: false,
         done: None,
         seq: 0,
@@ -196,12 +197,23 @@ pub fn write_private_soon(
     bytes: Vec<u8>,
     what: &'static str,
 ) -> futures::channel::oneshot::Receiver<bool> {
+    write_soon_saving(path, bytes, what.into(), true)
+}
+
+/// `write_soon`, or `write_private_soon` when `private`, telling like the
+/// latter whether it reached the disk.
+pub fn write_soon_saving(
+    path: PathBuf,
+    bytes: Vec<u8>,
+    what: Cow<'static, str>,
+    private: bool,
+) -> futures::channel::oneshot::Receiver<bool> {
     let (done, saved) = futures::channel::oneshot::channel();
     queue(Save {
         path,
         bytes: bytes.into(),
         what,
-        private: true,
+        private,
         done: Some(vec![done]),
         seq: 0,
     });
@@ -252,7 +264,7 @@ pub fn flush() {
 struct Save {
     path: PathBuf,
     bytes: Arc<[u8]>,
-    what: &'static str,
+    what: Cow<'static, str>,
     private: bool,
     /// Its number in `queued`, which it leaves once written unless a later
     /// save of the same file took its place there.
@@ -547,7 +559,7 @@ mod tests {
         super::Soon::Write(super::Save {
             path: path.to_path_buf(),
             bytes: bytes.into(),
-            what: "test",
+            what: "test".into(),
             private: false,
             done: None,
             seq: 0,
