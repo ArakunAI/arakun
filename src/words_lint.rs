@@ -49,6 +49,8 @@ const ALLOWED_PHRASES: &[&str] = &[
     "in chats",
     "chats folder",
     "chats space",
+    // The sidebar's tabs between the projects and the Chats space.
+    "work and chats",
 ];
 
 /// Files whose strings are not the interface: prompts and requests to an

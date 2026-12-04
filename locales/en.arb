@@ -8716,6 +8716,22 @@
   "@sidebar-piece-new-session": {
     "description": "Sidebar builder: the name of the piece that starts a session. Also the sidebar's button that starts one, and the name of a session's row before its first prompt."
   },
+  "sidebar-piece-work-chats": "Work and Chats",
+  "@sidebar-piece-work-chats": {
+    "description": "Sidebar builder: the name of the piece with two tabs, Work and Chats, that switch the sidebar's list between the projects and the sessions of the built-in Chats space."
+  },
+  "sidebar-tab-work": "Work",
+  "@sidebar-tab-work": {
+    "description": "Sidebar: the tab that lists the projects and their sessions. Its neighbour is the Chats tab."
+  },
+  "sidebar-tab-chats": "Chats",
+  "@sidebar-tab-chats": {
+    "description": "Sidebar: the tab that lists the sessions of the built-in Chats space, a place for sessions that need no project. Also the heading above that list."
+  },
+  "sidebar-new-chat": "New chat",
+  "@sidebar-new-chat": {
+    "description": "Sidebar: the tooltip and name of the + beside the Chats heading, which starts a session in the built-in Chats space."
+  },
   "sidebar-piece-projects": "Projects",
   "@sidebar-piece-projects": {
     "description": "Sidebar builder: the name of the piece that lists projects and their sessions."

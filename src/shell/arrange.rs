@@ -225,6 +225,7 @@ impl Shell {
             Piece::active(),
             Piece::Sessions,
             Piece::NewSession,
+            Piece::WorkChats,
             Piece::User,
             Piece::usage(),
             Piece::MoreViews,

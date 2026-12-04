@@ -455,7 +455,13 @@ impl Shell {
         // user, nor a pinned one, which says why it is first.
         let fold_done = layout.group && query.is_none();
         let active = self.active_session_id();
+        // Listed in the Chats tab instead (`render_chats`); a search
+        // still finds them here.
+        let chats = self.chats_apart().filter(|_| query.is_none());
         let rows_of = |pi: usize| {
+            if chats == Some(pi) {
+                return Vec::new();
+            }
             let mut rows = self.tree_rows(pi, cx);
             rows.retain(|r| !above.contains(&r.id));
             if fold_done {
@@ -491,6 +497,9 @@ impl Shell {
         }
         let mut out = Vec::new();
         for (pi, project) in self.projects.iter().enumerate() {
+            if chats == Some(pi) {
+                continue;
+            }
             let mut rows = rows_of(pi);
             if query.is_some() && rows.is_empty() {
                 continue;
@@ -1122,10 +1131,14 @@ impl Shell {
             }
         }
         // Archived sessions are a click away, as in the projects list.
+        // Those of Chats count in the Chats tab, where they show.
+        let chats = self.chats_apart();
         let archived = self
             .projects
             .iter()
-            .flat_map(|p| &p.environments)
+            .enumerate()
+            .filter(|(pi, _)| chats != Some(*pi))
+            .flat_map(|(_, p)| &p.environments)
             .flat_map(|e| &e.sessions)
             .filter(|s| s.settled)
             .count();
@@ -1189,6 +1202,169 @@ impl Shell {
             list = list.child(self.render_needs_extra(i, extra, cx));
         }
         Some(list.into_any_element())
+    }
+
+    /// The Chats space, while the Work and Chats tabs keep it out of the
+    /// projects. Narrowed, the tabs hide and it stays a project tile.
+    pub(super) fn chats_apart(&self) -> Option<usize> {
+        if !self.work_chats_tabs_drawn() {
+            return None;
+        }
+        let root = crate::model::chats_root();
+        self.projects.iter().position(|p| p.path == root)
+    }
+
+    /// The projects piece lists the chats: the Chats tab is picked and the
+    /// tabs are in the sidebar to switch back.
+    pub(super) fn chats_tab_shown(&self) -> bool {
+        self.rail.chats_tab && self.work_chats_tabs_drawn()
+    }
+
+    /// The tabs are on screen to switch with: not narrowed to icons, in the
+    /// strip, which draws a piece as its icon alone, or in a folded segment.
+    /// Otherwise Chats stays among the projects, so it can't be lost.
+    fn work_chats_tabs_drawn(&self) -> bool {
+        let Some((si, _)) = self.sidebar.find(&crate::sidebar::Piece::WorkChats) else {
+            return false;
+        };
+        let section = &self.sidebar.sections[si];
+        !self.rail_narrow()
+            && section.mode != crate::sidebar::Mode::Strip
+            && !(section.collapsible && section.collapsed)
+    }
+
+    /// Work and Chats, as two tabs the width of the sidebar.
+    pub(super) fn render_work_chats_tabs(&self, cx: &mut Context<Self>) -> AnyElement {
+        let chats = self.rail.chats_tab;
+        let tab = |id: &'static str, icon: &'static str, label: SharedString, on: bool| {
+            ui::segment(id, Some(icon), label, on)
+                .flex_1()
+                .justify_center()
+        };
+        ui::segmented()
+            .id("rail-work-chats")
+            .w_full()
+            .my(px(2.))
+            .role(gpui::Role::RadioGroup)
+            .aria_label(t!("sidebar-piece-work-chats"))
+            .child(
+                // action: none, switches which list the sidebar shows.
+                tab("rail-tab-work", "folder01", t!("sidebar-tab-work"), !chats).on_click(
+                    cx.listener(|this, _, _, cx| {
+                        this.rail.chats_tab = false;
+                        cx.notify();
+                    }),
+                ),
+            )
+            .child(
+                // action: none, switches which list the sidebar shows.
+                tab(
+                    "rail-tab-chats",
+                    "chatting01",
+                    t!("sidebar-tab-chats"),
+                    chats,
+                )
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.rail.chats_tab = true;
+                    cx.notify();
+                })),
+            )
+            .into_any_element()
+    }
+
+    /// The Chats tab's list: the sessions of the Chats space, without
+    /// environments, and a heading with a + when the segment has no title to
+    /// carry it. Those in Needs you show there only, as in the tree.
+    pub(super) fn render_chats(&self, heading: bool, cx: &mut Context<Self>) -> AnyElement {
+        let layout = crate::tab_layout::current();
+        let open_id = self.active_session_id();
+        let chats = self.chats_apart();
+        let rows = match chats {
+            Some(pi) => {
+                let above: Vec<SharedString> =
+                    self.needs_rows(cx).into_iter().map(|r| r.id).collect();
+                let mut rows = self.tree_rows(pi, cx);
+                rows.retain(|r| !above.contains(&r.id));
+                let sort = self.projects[pi].sort.unwrap_or(layout.sort);
+                sort_rows(&mut rows, sort, self.rail.tree_held.as_ref());
+                rows
+            }
+            None => Vec::new(),
+        };
+        let new_chat = |id: &'static str| {
+            icon_button(id, "add01", 14., t!("sidebar-new-chat")).on_click(cx.listener(
+                |this, _, window, cx| {
+                    let _ = this.run_action(Act::NewChat, Caller::Person, None, window, cx);
+                },
+            ))
+        };
+        let mut list = div()
+            .id("chats")
+            .role(gpui::Role::Tree)
+            .aria_label(t!("sidebar-tab-chats"))
+            .flex()
+            .flex_col()
+            .gap(crate::ui::sp(1.))
+            .when(heading, |d| {
+                d.child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .h(px(28.))
+                        .pl(crate::ui::sp(8.))
+                        .text_size(px(ui::TEXT_SM))
+                        .text_color(theme::text_subtle())
+                        .child(div().flex_1().min_w_0().child(t!("sidebar-tab-chats")))
+                        .child(new_chat("chats-new")),
+                )
+            });
+        if rows.is_empty() {
+            // Nothing to list yet: the way to start one, where the rows go.
+            list = list.child(
+                div()
+                    .id("chats-empty-new")
+                    .map(|d| ui::labelled(d, gpui::Role::Button, t!("sidebar-new-chat")))
+                    .flex()
+                    .items_center()
+                    .gap(crate::ui::sp(8.))
+                    .h(px(ROW_H))
+                    .px(crate::ui::sp(8.))
+                    .rounded(crate::ui::rad(8.))
+                    .cursor_pointer()
+                    .text_size(px(ui::TEXT_MD))
+                    .text_color(theme::text_subtle())
+                    .hover(|s| s.bg(theme::hover()).text_color(theme::content()))
+                    .child(icon("add01", 14.))
+                    .child(t!("sidebar-new-chat"))
+                    .on_click(cx.listener(|this, _, window, cx| {
+                        let _ = this.run_action(Act::NewChat, Caller::Person, None, window, cx);
+                    })),
+            );
+        }
+        for row in rows {
+            let selected = open_id.as_ref() == Some(&row.id);
+            list = list.child(self.render_tree_row(row, selected, false, &layout, cx));
+        }
+        // Archived chats are a click away, as in the tree.
+        let archived = chats
+            .map(|pi| &self.projects[pi])
+            .into_iter()
+            .flat_map(|p| &p.environments)
+            .flat_map(|e| &e.sessions)
+            .filter(|s| s.settled)
+            .count();
+        if archived > 0 {
+            list = list.child(
+                super::panel::archived_toggle("chats-archived", archived, "", self.show_settled)
+                    // action: none, shows or hides rows in this list.
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.show_settled = !this.show_settled;
+                        this.drop_pick();
+                        cx.notify();
+                    })),
+            );
+        }
+        list.into_any_element()
     }
 
     /// Starts a session in project `pi`, which comes on screen first, and
