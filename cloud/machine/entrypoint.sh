@@ -135,6 +135,11 @@ unset ARAKUN_CLOUD_SESSION ARAKUN_CLOUD_SESSION_ID ARAKUN_CLOUD_IDENTITY ARAKUN_
 # the sign-ins in that home (ARAKUN_AGENT_HOME), and reads the files only
 # `agent` may open through the terminal program. New environments' worktrees
 # go under /work (ARAKUN_WORKSPACES): `agent` cannot enter the server's home.
+# Agents run sandboxed unless the owner turns it off for a project
+# (ARAKUN_SERVER_SANDBOX): bubblewrap starts as `agent` through machine/run
+# (ARAKUN_BWRAP), and each sandbox keeps its folder and its /tmp where both
+# users may write (ARAKUN_SANDBOXES). A server that has no sandbox of its own
+# yet ignores all three.
 as_arakun() {
   setpriv --reuid=arakun --regid=arakun --init-groups -- env -i \
     PATH=/usr/local/bin:/usr/bin:/bin HOME="$home" USER=arakun LOGNAME=arakun LANG=C.UTF-8 SHELL=/bin/bash \
@@ -142,6 +147,7 @@ as_arakun() {
     ARAKUN_CLAUDE_ACP=/opt/arakun/bin/claude-acp ARAKUN_CODEX_ACP=/opt/arakun/bin/codex-acp \
     ARAKUN_SERVER_TERMINAL=/opt/arakun/bin/terminal ARAKUN_AGENT_HOME=/home/agent \
     ARAKUN_WORKSPACES=/work/arakun-workspaces \
+    ARAKUN_SERVER_SANDBOX=1 ARAKUN_BWRAP=/opt/arakun/bin/sandbox ARAKUN_SANDBOXES=/var/lib/arakun-sandboxes \
     sh -c 'umask 002 && exec "$@"' sh "$@"
 }
 

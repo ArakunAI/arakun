@@ -1401,12 +1401,22 @@ on `CLOUD_MACHINE_LIMIT` (`namespace_id` 1009 at the top level and 1010 in
   root's capabilities whatever its user, as Cloudflare says of the
   `durable_object` policy; the object runs `arakun-server status`, `rm`, `cat` of
   the update status and `machine/model-env` that way, never an agent. The session's one door still limits a token that leaks.
+  A sandboxed agent runs inside bubblewrap, which `machine/as-agent` starts after
+  the user changes, as `sandbox`, with the arguments the server gives it
+  (`ARAKUN_BWRAP=/opt/arakun/bin/sandbox`). Around `sudo`, bwrap would stop it
+  (`no_new_privs`) and hide `/run`, where the model key is. The container lets a
+  user without capabilities make user namespaces, so bwrap needs no setuid; Landlock
+  is not there (`ENOSYS`). Tried on a Cloudflare container as `agent`, 4 Dec 2026:
+  `unshare -Urm --pid` works under `no_new_privs`. Each sandbox keeps its folder and
+  its `/tmp` in `/var/lib/arakun-sandboxes` (`arakun:work`, 2770).
+  `ARAKUN_SERVER_SANDBOX=1` makes it the default; a server that does not read
+  these variables yet (#2392) starts every agent without a sandbox.
   Agents run at a lower CPU priority (`nice` 10) and with an OOM score of 500,
   so a build cannot stall the server and the kernel kills an agent, not the
   server, when memory runs out.
 - **Size.** 1 vCPU, 6 GiB and 20 GB of disk (`INSTANCE`), the most disk an
   account gets and a snapshot holds.
-- **Tools.** Besides git and ripgrep, the image has a C toolchain
+- **Tools.** Besides git, ripgrep and bubblewrap, the image has a C toolchain
   (`build-essential`, `pkg-config`), Python 3 with `pip` and `venv`, `jq`, `zip`,
   `unzip`, `xz`, `file` and `ssh-keygen`. `agent` cannot install packages, so a
   Python package goes into a venv and other tools into its home folder.
