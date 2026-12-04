@@ -1345,19 +1345,24 @@ on `CLOUD_MACHINE_LIMIT` (`namespace_id` 1009 at the top level and 1010 in
   email only has no GitHub account to act for and is refused. `api.github.com`
   (the `gh` CLI) and Git LFS get no token yet, and Cloudflare refuses a request
   body over 100 MiB, so a larger push fails with `413`.
-- **Lifecycle.** A device at the machine's door wakes it, from its snapshot when
-  there is one. Every 5 minutes an alarm asks the server (`arakun-server status`)
-  whether an agent turn runs or a device is connected; while one does, it renews
-  the container's inactivity timeout, since work inside the container is no
-  activity to Cloudflare. After 15 minutes of neither, it snapshots the disk and
-  stops the container. Taking the `cloud` flag or blocking the account stops the
-  machine at the next check and refuses the next wake. A device that asks for a
-  wake itself opens the door with `?wake=1`, or `?wake=0` when its connecting
-  should wake nothing either (the desktop app connects to every machine at
-  launch). The relay tells such devices from the rest and keeps when it last
-  passed a frame between a device and the server (`/_state` on the label's
-  object: `{online, used_at, holding}`, `holding` being the devices without
-  `wake`), for a lifecycle that tells use from a connection; nothing reads it yet.
+- **Lifecycle** (`docs/adr/0007-a-cloud-machine-wakes-for-a-task-not-a-connection.md`).
+  A device at the machine's door wakes it, from its snapshot when there is one,
+  and so does `POST /cloud/machines/<label>/wake`. A device that asks for a wake
+  itself, through that route when its person starts a task, opens the door with
+  `?wake=1`, or `?wake=0` when its connecting should wake nothing either (the
+  desktop app connects to every machine at launch). Every minute an alarm asks the
+  server (`arakun-server status --json`) whether an agent turn works, and the
+  label's relay (`/_state`: `{online, used_at, holding}`) when it last passed a
+  hello or data frame between a device and the server, and how many devices
+  connected without `wake` (app versions from before it). While a turn works, a
+  frame or a wake came in the last 2 minutes, or such a device is connected, it
+  renews the container's inactivity timeout, since work inside the container is
+  no activity to Cloudflare; otherwise it snapshots the disk and stops the
+  container. A turn waiting on the person keeps it 15 minutes, and one stuck for
+  20 sleeps it at once. When the relay does not answer, every connected device
+  keeps it up and it sleeps after 15 quiet minutes, as before. Taking the `cloud`
+  flag or blocking the account stops the machine at the next check and refuses
+  the next wake.
 - **A failed start.** A start from the image (a new machine, or a disk that is
   gone) waits for the install before the server runs, so its alarm comes every 20
   seconds until the server answers or 3 minutes have passed. A container that
