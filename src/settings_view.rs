@@ -3067,6 +3067,7 @@ impl SettingsDialog {
                     hint,
                     s.on,
                 )
+                // action: none, a setting of this dialog.
                 .on_click(cx.listener(move |this, _, _, cx| {
                     let Some(s) = this
                         .project
