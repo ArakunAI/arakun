@@ -6,14 +6,20 @@ description: Use when a check on a pull request or a workflow on main has failed
 # ci-red: a failed check
 
 Read the failure before you change anything. Budget: **one** rerun for a failure that
-is not the change's fault, and **two** fix-and-push rounds. Past that, stop and report.
+is not the change's fault, and **two** fix-and-push rounds for the red check. Past
+that, stop and report. A global `recover-ci` skill does the same job; in this
+repository, use this one.
+
+With review comments open too (`pr-feedback`): fix the red check first, then the
+comments, and push them together when you can. Greptile re-reviewing a push does not
+count against the budget.
 
 ## Steps
 
 1. **Name the check.** Take the names from GitHub; never guess them.
 
    ```sh
-   gh pr checks <number>                  # the pull request of this branch without one
+   gh pr checks <number>                  # without a number: this branch's pull request
    gh run list --branch main -L 10        # a workflow on main
    ```
 
@@ -29,7 +35,7 @@ is not the change's fault, and **two** fix-and-push rounds. Past that, stop and 
    | --- | --- | --- |
    | clippy or rustfmt on lines the pull request changed | the change | fix |
    | a test the pull request touches, or its module | the change | fix (the `debug` skill if not obvious) |
-   | **Pull request title** | the title | `gh pr edit --title "…"`, check with `tools/conventional-commits.sh title` |
+   | **Pull request title** | the title | check with `tools/conventional-commits.sh title "<new title>"`, then `gh pr edit --title "<new title>"` |
    | **Changelog entry** | a version bump without its entry | the `release-notes` skill |
    | **Secrets** (TruffleHog) | a secret, or a fake one in a new file | remove and rotate a real one (tell the user); end a fake one's line with `trufflehog:ignore` |
    | `cargo deny` | a dependency, advisory or license | the `deps` skill; a license needs the user |
@@ -43,7 +49,8 @@ is not the change's fault, and **two** fix-and-push rounds. Past that, stop and 
    and leave the build to CI.
 
 5. **Fix, commit, push** (`LEFTHOOK_EXCLUDE=cargo-test git push`), then
-   `tools/wait-checks.sh`. Done when it exits 0.
+   `tools/wait-checks.sh`. Done when it exits 0; a draft then gets `gh pr ready`
+   (AGENTS.md "Every task").
 
 ## Out of budget
 

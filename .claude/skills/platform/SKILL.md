@@ -5,6 +5,9 @@ description: Use when working in ios/, android/, cloud/, phone/ or artifacts-kit
 
 # platform: the parts with their own rules
 
+Outside `lfg`, AGENTS.md "Every task" still applies: find or open the issue and
+claim it, branch from `origin/main`, and open a draft at the end.
+
 ## First, read that folder's rules
 
 | Folder | Read | License |

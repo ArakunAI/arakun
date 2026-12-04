@@ -9,6 +9,9 @@ Red, green, refactor: watch the test fail for the right reason before writing th
 then write only enough code to pass it. A skill pack of your own for TDD discipline
 still applies; this skill adds where tests live here and how to run them.
 
+Outside `lfg`, AGENTS.md "Every task" still applies: find or open the issue and
+claim it, branch from `origin/main`, and open a draft at the end.
+
 ## Where the test goes
 
 | Code | Test | Run it |
@@ -20,7 +23,8 @@ still applies; this skill adds where tests live here and how to run them.
 | `cloud/`, `phone/`, `artifacts-kit/` | next to the code, as that folder already does (Vitest) | `(cd <dir> && npm test)` |
 | `ios/ArakunKit`, `android/kit` | that folder's AGENTS.md | that folder's AGENTS.md |
 
-Never a separate `tests/` file for a Rust module: AGENTS.md puts tests at the bottom of
+The filter is a substring: `<module>::` or the test's name narrows it when the module
+name is common. Never a separate `tests/` file for a Rust module: AGENTS.md puts tests at the bottom of
 the file they test. Look at the module's existing tests first and copy their helpers
 and naming.
 
@@ -40,8 +44,10 @@ and naming.
 4. Next behavior: back to 1. Edge cases are their own tests (zero, empty, the largest
    value, a non-ASCII name, Windows paths behind `cfg(windows)`).
 
-5. **Finish.** `sh .claude/skills/lfg/checks.sh --run`, then commit the test together
-   with the code that makes it pass: a commit with a failing test breaks `git bisect`.
+5. **Finish.** Inside `lfg`, hand back at its step 4 (checks, anti-slop, commit).
+   On its own: `sh .claude/skills/lfg/checks.sh --run`, the `anti-slop` pass, then
+   commit the test together with the code that makes it pass: a commit with a failing
+   test breaks `git bisect`.
 
 ## Traps here
 
@@ -54,5 +60,7 @@ and naming.
   `#[ignore]`, so CI skips them. Don't make a new test depend on the machine.
 - **Lint tests** (`design_lint`, `a11y_lint`, `words_lint`, `l10n_lint`) fail on UI
   code that skips `theme`, a role or `t!`; they are part of green.
+- **Interface text** a helper returns (a size, a count) goes through `t!` with ICU
+  in the view, not `format!` (AGENTS.md "Interface text").
 - **A bug fix** starts with the test that reproduces the report; if you cannot make
   one fail, switch to `debug`.

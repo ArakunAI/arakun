@@ -14,7 +14,8 @@
 # the README and docs/: these barely occur there. Whole words, any case.
 prose='comprehensive|robust|seamless(ly)?|leverag(e|es|ed|ing)|utili[sz](e|es|ed|ing)|delv(e|es|ing)|streamlin(e|es|ed|ing)|cutting-edge|state-of-the-art|powerful|elegant(ly)?|effortless(ly)?|enhanc(e|es|ed|ing|ement)|ensur(e|es|ed|ing)|crucial|vital|pivotal|paramount|best practices|under the hood|game-?changer|in order to|a variety of|it is worth noting|it.s worth noting|note that|needless to say|in summary|in conclusion|overall,|furthermore|moreover|additionally|simply|basically|essentially|actually|very|really|properly|various|various improvements|this (pr|pull request|commit|change) (introduces|adds|implements)|i have|i.ve|let.s|we.ve|happy to|hope this helps|great question'
 # Emoji and decoration that the voice rules out.
-deco='🚀|✨|🎉|💡|✅|🔥|👉|📝|⚡'
+# (Not ✅ or 🤖: the pull request template uses them.)
+deco='🚀|✨|🎉|💡|🔥|👉|📝|⚡'
 # Comments that say what the next line does instead of why.
 narrate='(//|#) *(increment|decrement|set|get|create|return|call|loop (over|through)|iterate|check if|initiali[sz]e|import|define|declare|add|update) (the |a |an )?[a-z_]+( [a-z_]+)?\.?$'
 # Leftovers in code.

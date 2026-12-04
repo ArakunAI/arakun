@@ -6,7 +6,8 @@ description: Use when stopping before a task is done - end of day, out of contex
 # handoff: leave it ready to pick up
 
 Whoever comes next reads the issue, the branch and the pull request. Put everything
-they need there, not in this chat.
+they need there, not in this chat. With no issue yet, open one first (AGENTS.md
+"Every task"): it is where the handoff lives.
 
 ## Steps
 
@@ -14,8 +15,11 @@ they need there, not in this chat.
    environments). Use a valid Conventional Commits type so the Git hooks accept it,
    and don't skip them with `--no-verify`:
 
+   Look at `git status` first, and add only the work: no scratch files, logs or
+   anything with a secret in it.
+
    ```sh
-   git add -A
+   git add <the files>
    git commit -m "chore(<scope>): wip, <what state it is in>"
    LEFTHOOK_EXCLUDE=cargo-test git push -u origin HEAD
    ```
@@ -24,8 +28,9 @@ they need there, not in this chat.
    is fine. If the hooks fail on half-done code, say which in the comment below.
 
 2. **The draft.** With no pull request yet, open one as a draft so the branch has a
-   home (`gh pr create --draft`, the template with what exists so far). Never mark it
-   ready.
+   home: check the title with `tools/conventional-commits.sh title "<title>"`, then
+   `gh pr create --draft` with the template as far as it goes and `Refs #<n>` (not
+   `Closes`, since it is not done). Never mark it ready.
 
 3. **Comment on the issue** (Linear `save_comment`, or `gh issue comment`):
 
@@ -37,8 +42,9 @@ they need there, not in this chat.
    Branch: <branch>, draft #<number>
    ```
 
-4. **Release the issue**: unassign yourself and move it back to Todo (Linear
-   `assignee: null`, `state: "Todo"`; GitHub `gh issue edit <n> --remove-assignee "@me"`).
+4. **Release the issue**: unassign yourself and move it back to Todo. In Linear:
+   `assignee: null`, `state: "Todo"`. With GitHub only, unassign
+   (`gh issue edit <n> --remove-assignee "@me"`); the sync moves the Linear status.
 
 5. **Clean up** what you started: stop the processes you started by their PID (never
    `pkill -f` or `killall`), and remove a temporary worktree you added.

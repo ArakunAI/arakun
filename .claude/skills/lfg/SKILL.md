@@ -17,8 +17,9 @@ rule for each.
    `team: "Arakun"` and a `query`, else `save_issue` with every field from
    `docs/agents/issue-tracker.md` (type label, `area:` label, priority, estimate),
    `assignee: "me"`, `state: "In Progress"`. Without Linear, `gh issue list --search`,
-   `gh issue create`, `gh issue edit <n> --add-assignee "@me"`. Note the synced GitHub
-   number for `Closes #`. Done when the issue is yours and In Progress.
+   `gh issue create`, `gh issue edit <n> --add-assignee "@me"`. The GitHub number for
+   `Closes #` is on the synced GitHub issue, linked from the Linear issue
+   (`get_issue`), or `gh issue list --search "<title>"`. Done when the issue is yours and In Progress.
 
 2. **Branch from `origin/main`.** Your environment's branch may hold someone else's
    commits; leave them alone.
@@ -61,10 +62,11 @@ rule for each.
    BODY
    ```
 
-   Run the body through `slop-check.sh --text -` before you send it. The body: Problem with `Closes #<GitHub number>` and the Linear identifier next to
+   The body: Problem with `Closes #<GitHub number>` and the Linear identifier next to
    it; Changes in what a person notices; under "Ran" only the commands you ran;
    **Agent context** with the model and every skill that ran (`/lfg` and the mode
    skills); the collapsed "More context for AI agents" with decisions and follow-ups.
+   Run it through `slop-check.sh --text -` before you send it.
 
 8. **Wait, then mark ready.**
 

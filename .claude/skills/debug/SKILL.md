@@ -9,6 +9,9 @@ No fix before you can say what causes the bug and show it. A guessed fix that ma
 the symptom go away hides the cause and comes back. A skill pack of your own for
 systematic debugging still applies; this skill adds Arakun's tools for each step.
 
+Outside `lfg`, AGENTS.md "Every task" still applies: find or open the issue and
+claim it, branch from `origin/main`, and open a draft at the end.
+
 ## Steps
 
 1. **Read the report.** The issue, its comments, screenshots (Linear's
@@ -41,7 +44,8 @@ systematic debugging still applies; this skill adds Arakun's tools for each step
    `tdd` cycle). Fix the cause, not the symptom, and look for the same mistake in its
    siblings (`grep` for the pattern).
 
-6. **Check and record.** `sh .claude/skills/lfg/checks.sh --run`. In the pull request,
+6. **Check and record.** Inside `lfg`, hand back at its step 4. On its own:
+   `sh .claude/skills/lfg/checks.sh --run` and the `anti-slop` pass. In the pull request,
    Problem says who hits it and on which platform; "More context" gives the cause in
    one line. A cause someone will meet again goes in `docs/solutions/`.
 

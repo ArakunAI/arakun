@@ -9,6 +9,9 @@ A refactor changes no behavior, so the tests that pass before pass after, untouc
 Its commits use the `refactor` type, and its pull request has nothing a person notices
 ("Changes: mechanical").
 
+Outside `lfg`, AGENTS.md "Every task" still applies: find or open the issue and
+claim it, branch from `origin/main`, and open a draft at the end.
+
 ## Steps
 
 1. **Pin the behavior.** Run the tests of the modules you will touch, and read them.
