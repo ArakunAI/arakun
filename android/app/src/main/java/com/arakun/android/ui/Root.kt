@@ -17,8 +17,10 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
@@ -41,6 +43,10 @@ fun Root(model: AppModel) {
             else -> {
                 val open = model.session?.id
                 val still = rememberStill()
+                val focus = LocalFocusManager.current
+                // The list's search field would otherwise keep the keyboard, and the
+                // text typed, under the session.
+                LaunchedEffect(open) { if (open != null) focus.clearFocus() }
                 // The list stays under the session, so Back finds it as it was.
                 Box(Modifier.fillMaxSize().then(if (open != null) Modifier.clearAndSetSemantics {} else Modifier)) {
                     InboxScreen(model)
