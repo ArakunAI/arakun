@@ -480,6 +480,8 @@ adapter is installed, Arakun updates it to the pinned version without asking.
   assignments and other activity from watched repositories still alert as before. Click the
   repository line above the verdict to show only some organizations or repositories; the rest
   doesn't show, count or alert. "Mark all read" marks only what that choice shows.
+  Settings › GitHub has the same choice, a switch per organization and repository, and
+  Mark all read; the choice also scopes Needs you's review requests.
 - **Pull request agent.** Connect arakun-pilot, a pull request agent on a server of
   your own, and its board fills the queue. See [arakun-pilot](github-pilot.md).
 
@@ -680,7 +682,8 @@ Arakun starts, any draft that has not changed for 90 days goes.
   `ARAKUN_POSTHOG_FIXTURE="$PWD/tools/posthog-fixture.json" arakun dev start`.
 - **Linear.** The open [Linear](https://linear.app) issues assigned to you, grouped
   by state (in progress, todo, backlog) with their identifier, title, team and
-  priority, and a search box over them. Sign in with a personal API key (Linear ›
+  priority, and a search box over them. Sign in here or in Settings › Linear, which
+  also holds Start from Linear, with a personal API key (Linear ›
   Settings › Security & access › Personal API keys; read access is enough). Add one
   sign-in per workspace; the header switches between them. The keys are kept in the
   system keyring, and who signed in in the data folder. A key goes to Linear's
@@ -701,7 +704,8 @@ Arakun starts, any draft that has not changed for 90 days goes.
   still behind the `linear` flag. The server side is turned on by the operator (see
   `cloud/README.md`), and only after an app release with this feature is out.
 
-  *Setting it up.* The switch **Let Linear start sessions on this computer** is off
+  *Setting it up.* The switch **Let Linear start sessions on this computer** (here, or
+  in Settings › Linear › Start sessions from Linear) is off
   until you turn it on. It needs an Arakun sign-in, "Reach this computer from
   anywhere" on in the Phone tab, and Arakun installed in the Linear workspace by a
   Linear admin (the page links to the install). **Add a mapping** sends a Linear

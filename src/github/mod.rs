@@ -720,7 +720,7 @@ pub use arakun_core::host::github_read_only as read_only;
 
 // l10n: the command line stays English.
 pub const USAGE: &str = "arakun github draft <owner/repo>#<n> --verdict <approve|request-changes|comment> --body-file <file|-> [--head <sha>] [--agent <name>]
-    save a review as a draft for the GitHub tab; nothing is sent to GitHub.
+    save a review as a draft for the pull request's sheet; nothing is sent to GitHub.
     `--body-file -` reads the review from stdin.
     `--head` is the commit you read (`gh pr view <url> --json headRefOid`); an approval needs it.";
 
@@ -785,7 +785,7 @@ fn save_draft_cli(args: &[String]) -> Result<String, String> {
     pr::save_draft(&draft).map_err(|e| format!("could not save the draft: {e}"))?; // l10n: CLI output
     Ok(format!(
         // l10n: CLI output, read by the agent that ran it.
-        "Saved a draft {} for {} (written for {}). Nothing was sent to GitHub: the user posts it from the GitHub tab.",
+        "Saved a draft {} for {} (written for {}). Nothing was sent to GitHub: the user posts it from the pull request's sheet in Arakun.",
         parsed.verdict.name(),
         parsed.item.label(),
         pr::short_sha(&draft.head_sha),

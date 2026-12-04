@@ -306,14 +306,14 @@ pub fn unread_line(computer: &str) -> String {
 pub fn reply_off_line(computer: &str) -> String {
     format!(
         "{computer} no longer takes work from Linear, so your message was not passed on. Turn \
-         it on in Arakun's Linear tab, then send it again."
+         it on in Arakun's Settings › Linear, then send it again."
     )
 }
 
 pub fn reply_no_sign_in_line(computer: &str) -> String {
     format!(
         "{computer} is not signed in to this Linear workspace, so it could not read your \
-         message. Sign in in Arakun's Linear tab, then send it again."
+         message. Sign in in Arakun's Settings › Linear, then send it again."
     )
 }
 
@@ -419,7 +419,7 @@ pub fn remember_answer(text: Option<&str>, team: &str) -> Option<bool> {
 
 pub fn remembered_line(team: &str, project: &str, computer: &str) -> String {
     format!(
-        "Saved: issues of {} now go to {project} on {computer}. Change it in Arakun's Linear tab.",
+        "Saved: issues of {} now go to {project} on {computer}. Change it in Arakun's Settings › Linear.",
         team.trim()
     )
 }
@@ -427,7 +427,7 @@ pub fn remembered_line(team: &str, project: &str, computer: &str) -> String {
 /// The team was mapped meanwhile, to this project or another: that stays.
 pub fn already_mapped_line(team: &str, computer: &str) -> String {
     format!(
-        "{} is already mapped on {computer}. Change it in Arakun's Linear tab.",
+        "{} is already mapped on {computer}. Change it in Arakun's Settings › Linear.",
         team.trim()
     )
 }
@@ -959,12 +959,12 @@ mod tests {
         assert_eq!(
             reply_off_line("rik-mac"),
             "rik-mac no longer takes work from Linear, so your message was not passed on. Turn \
-             it on in Arakun's Linear tab, then send it again."
+             it on in Arakun's Settings › Linear, then send it again."
         );
         assert_eq!(
             reply_no_sign_in_line("rik-mac"),
             "rik-mac is not signed in to this Linear workspace, so it could not read your \
-             message. Sign in in Arakun's Linear tab, then send it again."
+             message. Sign in in Arakun's Settings › Linear, then send it again."
         );
         assert_eq!(
             interrupted_line("rik-mac"),

@@ -565,7 +565,8 @@ impl Shell {
                             .on_click(cx.listener(
                                 |this, _, window, cx| {
                                     cx.stop_propagation();
-                                    this.open_linear_tab(window, cx);
+                                    crate::settings_view::start_on_linear();
+                                    this.open_settings(window, cx);
                                 },
                             )),
                         )

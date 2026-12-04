@@ -38,6 +38,8 @@ pub enum Section {
     Branches,
     Privacy,
     Account,
+    GitHub,
+    Linear,
     #[cfg(feature = "coderlabs")]
     CoderSpace,
     Shortcuts,
@@ -60,6 +62,8 @@ impl Section {
         Section::Branches,
         Section::Privacy,
         Section::Account,
+        Section::GitHub,
+        Section::Linear,
         #[cfg(feature = "coderlabs")]
         Section::CoderSpace,
         Section::Shortcuts,
@@ -108,6 +112,9 @@ impl Section {
             Section::Branches => Text::Key("settings-section-branches"),
             Section::Privacy => Text::Key("settings-section-privacy"),
             Section::Account => Text::Key("settings-section-account"),
+            // l10n: the products' names stay as they are.
+            Section::GitHub => Plain("GitHub"),
+            Section::Linear => Plain("Linear"),
             #[cfg(feature = "coderlabs")]
             Section::CoderSpace => Plain("CoderSpace"),
             Section::Shortcuts => Text::Key("settings-section-shortcuts"),
@@ -132,6 +139,8 @@ impl Section {
             Section::Branches => "git-branch",
             Section::Privacy => "shield-alert",
             Section::Account => "user",
+            Section::GitHub => "github",
+            Section::Linear => "check-list",
             #[cfg(feature = "coderlabs")]
             Section::CoderSpace => "check-list",
             Section::Shortcuts => "keyboard",
@@ -154,6 +163,8 @@ impl Section {
             Section::Branches => t!("settings-section-branches-description"),
             Section::Privacy => t!("settings-section-privacy-description"),
             Section::Account => t!("settings-section-account-description"),
+            Section::GitHub => t!("settings-section-github-description"),
+            Section::Linear => t!("settings-section-linear-description"),
             #[cfg(feature = "coderlabs")]
             Section::CoderSpace => "Your pending tasks, inside Arakun.".into(),
             Section::Shortcuts => t!("settings-section-shortcuts-description"),
@@ -175,6 +186,8 @@ impl Section {
     pub fn keywords(self) -> Option<Text> {
         Some(match self {
             Section::Account => Text::Key("settings-section-account-keywords"),
+            Section::GitHub => Text::Key("settings-section-github-keywords"),
+            Section::Linear => Text::Key("settings-section-linear-keywords"),
             #[cfg(feature = "coderlabs")]
             Section::CoderSpace => Plain("tasks sign in sign out email"),
             Section::Shortcuts => Text::Key("settings-section-shortcuts-keywords"),

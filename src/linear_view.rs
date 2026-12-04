@@ -134,6 +134,15 @@ fn page_for(sessions: &[Session], page: Page) -> Page {
     }
 }
 
+/// Settings has no list of issues: its view stays on the sign-ins.
+fn settings_page(page: Page, settings: bool) -> Page {
+    if settings && page == Page::Main {
+        Page::Accounts
+    } else {
+        page
+    }
+}
+
 /// The page once the shell says what it knows: without the flag the opt-in
 /// page goes, even while it is open.
 fn page_after_host(page: Page, host: &Host) -> Page {
@@ -194,6 +203,9 @@ pub struct LinearView {
     /// The id of the session in view.
     current: Option<String>,
     page: Page,
+    /// Shown in Settings: only the sign-ins and Start from Linear, never
+    /// the list of issues.
+    settings: bool,
     key_input: Entity<TextInput>,
     signing_in: Loadable<Session, ApiError>,
     menu: Option<Point<Pixels>>,
@@ -277,6 +289,7 @@ impl LinearView {
             sessions: linear::sessions(),
             current: None,
             page: Page::Main,
+            settings: false,
             key_input,
             signing_in: Loadable::default(),
             menu: None,
@@ -304,6 +317,15 @@ impl LinearView {
             adding: None,
             _subs: vec![sub, search_sub],
         }
+    }
+
+    /// The view Settings › Linear shows: the sign-ins, and Start from
+    /// Linear when the account may use it.
+    pub fn for_settings(window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let mut view = Self::new(window, cx);
+        view.settings = true;
+        view.page = Page::Accounts;
+        view
     }
 
     pub fn focus(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -435,7 +457,7 @@ impl LinearView {
     }
 
     fn page(&self) -> Page {
-        page_for(&self.sessions, self.page)
+        settings_page(page_for(&self.sessions, self.page), self.settings)
     }
 
     fn session(&self) -> Option<&Session> {
@@ -671,6 +693,55 @@ impl LinearView {
             .into_any_element()
     }
 
+    /// In Settings: a switch between the sign-ins and Start from Linear, the
+    /// second only when the account may use it.
+    fn render_settings_header(&self, cx: &mut Context<Self>) -> AnyElement {
+        let page = self.page();
+        div()
+            .flex()
+            .px(crate::ui::sp(ui::PAGE_PAD))
+            .py(crate::ui::sp(12.))
+            .when(self.host.flagged && !self.sessions.is_empty(), |d| {
+                d.child(
+                    ui::segmented()
+                        .id("lin-set-pages")
+                        .role(Role::TabList)
+                        .child(
+                            ui::segment(
+                                "lin-set-accounts",
+                                None,
+                                t!("linear-view-accounts"),
+                                page == Page::Accounts,
+                            )
+                            .role(Role::Tab)
+                            .aria_selected(page == Page::Accounts)
+                            // action: none, switches this view's page.
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.page = Page::Accounts;
+                                cx.notify();
+                            })),
+                        )
+                        .child(
+                            ui::segment(
+                                "lin-set-delegation",
+                                None,
+                                t!("linear-delegation-title"),
+                                page == Page::Delegation,
+                            )
+                            .role(Role::Tab)
+                            .aria_selected(page == Page::Delegation)
+                            // action: none, switches this view's page.
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.page = Page::Delegation;
+                                this.read_places(cx);
+                                cx.notify();
+                            })),
+                        ),
+                )
+            })
+            .into_any_element()
+    }
+
     fn render_body(&self, cx: &mut Context<Self>) -> AnyElement {
         match self.page() {
             Page::Accounts => self.render_accounts(cx),
@@ -691,7 +762,11 @@ impl Render for LinearView {
         // Set when it draws, so a new Language setting reaches an open field.
         self.search
             .update(cx, |i, cx| i.set_placeholder(t!("linear-view-search"), cx));
-        let header = self.render_header(cx);
+        let header = if self.settings {
+            self.render_settings_header(cx)
+        } else {
+            self.render_header(cx)
+        };
         let body = self.render_body(cx);
         // One floating menu at a time: the workspace switch or the add menu.
         let menu = match (self.menu.filter(|_| self.session().is_some()), &self.adding) {
@@ -758,6 +833,13 @@ impl Render for LinearView {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn settings_never_shows_the_list_of_issues() {
+        assert_eq!(settings_page(Page::Main, true), Page::Accounts);
+        assert_eq!(settings_page(Page::Delegation, true), Page::Delegation);
+        assert_eq!(settings_page(Page::Main, false), Page::Main);
+    }
     use crate::linear::Credential;
 
     fn map(entries: &[(&str, bool)]) -> HashMap<String, bool> {
