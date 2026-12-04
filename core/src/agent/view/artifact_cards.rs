@@ -69,8 +69,33 @@ pub(super) fn turn_artifacts(
             }
         }
     }
+    // Shell changes cover the whole checkout over the turn, so they also hold
+    // what another chat or the person changed meanwhile. A page counts as
+    // the turn's only when one of its commands names the file.
+    let commands: Vec<String> = content
+        .iter()
+        .filter_map(|e| match &**e {
+            Entry::Tool(t) if t.kind == "execute" => Some(format!(
+                "{} {}",
+                t.title,
+                t.raw_input
+                    .as_ref()
+                    .map(serde_json::Value::to_string)
+                    .unwrap_or_default()
+            )),
+            _ => None,
+        })
+        .collect();
     for c in shell {
-        note(c.path.clone(), c.old.is_none(), c.new.is_empty());
+        let gone = c.new.is_empty();
+        let named = c
+            .path
+            .file_name()
+            .map(|n| n.to_string_lossy())
+            .is_some_and(|n| commands.iter().any(|cmd| cmd.contains(&*n)));
+        if named || gone {
+            note(c.path.clone(), c.old.is_none(), gone);
+        }
     }
     out
 }
@@ -315,10 +340,23 @@ mod tests {
         );
     }
 
+    fn run(command: &str) -> Arc<Entry> {
+        Arc::new(
+            serde_json::from_value(serde_json::json!({
+                "type": "tool", "id": command, "title": "Bash", "kind": "execute",
+                "status": "completed", "raw_input": {"command": command},
+            }))
+            .unwrap(),
+        )
+    }
+
     #[test]
     fn pages_written_by_commands_count_until_deleted() {
         let cwd = Path::new("/w");
-        let content = [write("/w/artifacts/a.html", None, "completed")];
+        let content = [
+            write("/w/artifacts/a.html", None, "completed"),
+            run("cat > artifacts/b.html <<EOF"),
+        ];
         let changes = [
             shell("/w/artifacts/b.html", None, "<p>"),
             shell("/w/artifacts/a.html", Some("<p>"), ""),
@@ -332,5 +370,15 @@ mod tests {
                 new: true
             }]
         );
+    }
+
+    #[test]
+    fn a_page_no_command_names_is_not_the_turns() {
+        // The checkout is diffed as a whole, so a page another chat wrote
+        // during this turn shows up among its shell changes too.
+        let cwd = Path::new("/w");
+        let content = [run("cargo test"), run("ls artifacts/")];
+        let changes = [shell("/w/artifacts/other.html", Some("<p>"), "<h1>")];
+        assert_eq!(turn_artifacts(&changes, &content, cwd), []);
     }
 }
