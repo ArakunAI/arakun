@@ -314,15 +314,37 @@ jobs:
           shared-key: test
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
+      # The output also goes to a log the pull request report counts the tests
+      # in. `shell: bash` adds pipefail, so a failing test still fails the step.
       - name: cargo test
-        run: cargo test --locked --no-default-features --features extras --config "$CI_CARGO_CONFIG"
+        shell: bash
+        run: cargo test --locked --no-default-features --features extras --config "$CI_CARGO_CONFIG" 2>&1 | tee -a "$RUNNER_TEMP/tests.log"
 
       - name: cargo test (lienzo)
-        run: cargo test --locked -p lienzo --config "$CI_CARGO_CONFIG"
+        shell: bash
+        run: cargo test --locked -p lienzo --config "$CI_CARGO_CONFIG" 2>&1 | tee -a "$RUNNER_TEMP/tests.log"
 
       # The Canvas tab's modules, which only the `canvas` feature builds.
       - name: cargo test (canvas)
-        run: cargo test --locked --no-default-features --features canvas --bin arakun --config "$CI_CARGO_CONFIG" canvas
+        shell: bash
+        run: cargo test --locked --no-default-features --features canvas --bin arakun --config "$CI_CARGO_CONFIG" canvas 2>&1 | tee -a "$RUNNER_TEMP/tests.log"
+
+      # For the pull request report (pr-report.yml); on main, its baseline.
+      # Only after every test step passed: a partial count would look like
+      # tests were removed.
+      - name: Count the tests
+        if: github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
+        env:
+          REPORT_DIR: ${{ runner.temp }}/pr-report
+        run: node .github/scripts/pr-report/measure.mjs tests "$RUNNER_TEMP/tests.log"
+
+      - name: Upload the report
+        if: github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pr-report-tests
+          path: ${{ runner.temp }}/pr-report/report.json
+          retention-days: 90
 
   # arakun-server (server/) is the app's server for a machine with no display:
   # the same code (core/), against GPUI without Wayland and X11. It is a package
@@ -544,6 +566,32 @@ jobs:
         working-directory: artifacts-kit
         run: npm ci && npm test && npm run check
 
+      # For the pull request report (pr-report.yml); on main, its baseline.
+      # What each Worker deploys: wrangler's bundle for the two without a
+      # page, vite's build (Worker and page) for admin and artifacts.
+      - name: Measure the Workers
+        if: github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
+        working-directory: .
+        env:
+          REPORT_DIR: ${{ runner.temp }}/pr-report
+          WRANGLER_SEND_METRICS: "false"
+        run: |
+          measure=.github/scripts/pr-report/measure.mjs
+          (cd cloud && npx wrangler deploy --dry-run --outdir "$RUNNER_TEMP/worker-cloud")
+          (cd cloud/canvas && npx wrangler deploy --dry-run --outdir "$RUNNER_TEMP/worker-canvas")
+          node "$measure" size worker-cloud "$RUNNER_TEMP"/worker-cloud/*.js
+          node "$measure" size worker-canvas "$RUNNER_TEMP"/worker-canvas/*.js
+          node "$measure" size worker-admin cloud/admin/dist
+          node "$measure" size worker-artifacts cloud/artifacts/dist
+
+      - name: Upload the report
+        if: github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pr-report-cloud
+          path: ${{ runner.temp }}/pr-report/report.json
+          retention-days: 90
+
   # The iOS app (ios/): its protocol package's tests, which check the Swift
   # crypto against phone/test/vectors, and an unsigned build for the
   # simulator, so a change to the app or what it reads cannot break it
@@ -644,3 +692,115 @@ jobs:
           aab=app/build/outputs/bundle/release/app-release.aab
           jarsigner -verify "$aab" | grep -q "jar verified" || { echo "::error::$aab is not signed"; exit 1; }
           jarsigner -verify -verbose -certs "$aab" | grep -q "CN=Arakun CI" || { echo "::error::$aab is not signed with the throwaway key"; exit 1; }
+
+      # For the pull request report (pr-report.yml); on main, its baseline.
+      - name: Measure the release bundle
+        if: github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
+        working-directory: .
+        env:
+          REPORT_DIR: ${{ runner.temp }}/pr-report
+        run: node .github/scripts/pr-report/measure.mjs size android-aab android/app/build/outputs/bundle/release/app-release.aab
+
+      - name: Upload the report
+        if: github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pr-report-android
+          path: ${{ runner.temp }}/pr-report/report.json
+          retention-days: 90
+
+  # The pull request report (pr-report.yml): what the pull request changes in
+  # the lockfiles, and the size of the bundles the app embeds, read from the
+  # committed copies. On main, its baseline. The other measurements come from
+  # the jobs that build those parts. Not a required check.
+  report:
+    name: Report (dependencies and embedded bundles)
+    if: github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
+    runs-on: ubuntu-latest
+    steps:
+      # A pull request checks out its merge commit, whose first parent is the
+      # base branch: HEAD^1 is what the lockfiles are compared with.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+
+      - name: Test the report scripts
+        run: node --test .github/scripts/pr-report/*.test.mjs
+
+      - name: Pull request and dependencies
+        if: github.event_name == 'pull_request'
+        env:
+          REPORT_DIR: ${{ runner.temp }}/pr-report
+        run: |
+          node .github/scripts/pr-report/measure.mjs pr
+          node .github/scripts/pr-report/measure.mjs deps HEAD^1
+
+      - name: Embedded bundles
+        env:
+          REPORT_DIR: ${{ runner.temp }}/pr-report
+        run: |
+          node .github/scripts/pr-report/measure.mjs size phone-dist phone/dist
+          node .github/scripts/pr-report/measure.mjs size artifacts-kit-dist artifacts-kit/dist
+
+      - name: Upload the report
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pr-report-sizes
+          path: ${{ runner.temp }}/pr-report/report.json
+          retention-days: 90
+
+  # The size of the desktop app as releases build it on Linux, for the pull
+  # request report (pr-report.yml); on main, its baseline. Without the browser,
+  # whose CEF libraries ship beside the binary and only change with CEF. Not a
+  # required check. 8 CPUs: thin LTO and one codegen unit per dependency make
+  # this the longest build in CI.
+  release-size:
+    name: Release size (Linux)
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.rust != 'false' && (github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main')) }}
+    runs-on: depot-ubuntu-24.04-8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # CPU and memory use for the weekly runner-sizing report.
+      - uses: $/.github/actions/runner-usage
+
+      - uses: $/.github/actions/gpui-libs
+
+      # The version and components in rust-toolchain.toml. Runner images ship rustup.
+      - name: Rust toolchain
+        run: rustup toolchain install --no-self-update
+
+      # Only main saves; pull requests restore main's entry. Depot Cache does not
+      # keep branches apart, so a pull request's save would reach main's builds.
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: release-size
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      # The release profile as Cargo.toml has it: not CI_CARGO_CONFIG, which
+      # only changes dev builds, and the optional parts a release ships.
+      - name: cargo build --release
+        run: cargo build --locked --release --no-default-features --features shipped --bin arakun
+
+      # Stripped, as release.yml packs it.
+      - name: Measure the binary
+        env:
+          REPORT_DIR: ${{ runner.temp }}/pr-report
+        run: |
+          strip -o "$RUNNER_TEMP/arakun" target/release/arakun
+          node .github/scripts/pr-report/measure.mjs size release-binary "$RUNNER_TEMP/arakun"
+
+      - name: Upload the report
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pr-report-release
+          path: ${{ runner.temp }}/pr-report/report.json
+          retention-days: 90
