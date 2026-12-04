@@ -22,12 +22,12 @@ src/arakun_teams/decisions_view.rs 9
 src/arakun_teams/methods.rs 8
 src/arakun_teams/request.rs 1
 src/arakun_teams/sign_in.rs 12
-src/arakun_teams/view.rs 64
+src/arakun_teams/view.rs 62
 src/artifacts_view.rs 15
 src/automations_view.rs 14
 src/branches_view.rs 11
 src/canvas_view.rs 17
-src/canvas_view/edit.rs 12
+src/canvas_view/edit.rs 9
 src/canvas_view/elements.rs 3
 src/canvas_view/inspect.rs 1
 src/canvas_view/present.rs 5
