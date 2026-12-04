@@ -21,6 +21,7 @@ Colors, grays, text sizes, radii and fonts come from `core/src/theme.rs` and
 | Padding, gaps | `ui::sp(n)` with `n` a step of `ui::space`: 2, 4, 6, 8, 12, 16, 24, 32 |
 | Font | `theme::FONT_SANS`, `theme::FONT_MONO` |
 | Building blocks | `ui::button`, `icon_button`, `card`, `field`, `tabs` and `tab`, `segmented` and `segment`, `modal_panel`, `page_title`, and `core/src/ui/kit.rs` |
+| Labels and keys | `ui::tag` (a `Tone` or any color), `state_pill`, `keycap`, `shortcut`, `key_hint` |
 
 A page header, an empty, loading, error or offline state, a status mark, a
 permission card or the composer follows its rule in
@@ -49,7 +50,7 @@ cargo test --locked --no-default-features --features extras --bin arakun a11y_li
 
 `src/design_lint.rs` fails `cargo test` on hand-written text colors, a text
 color from `theme::mix(..)`, faint borders and fills from it, literal
-`.text_size(px(N))`, the retired `ui::TEXT_*` sizes and `theme::stroke()` /
+`.text_size(px(N))`, the retired `ui::TEXT_*` sizes, `ui::badge` and `theme::stroke()` /
 `hover()` / `selection()`, font names, animations with a literal duration and `.repeat()` loops, and on `ui::sp(n)` with `n` off the spacing scale. Files that
 had such values when that check came in are counted in `src/spacing_baseline.txt`,
 which may only go down. Run it alone while you work:

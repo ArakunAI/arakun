@@ -402,8 +402,13 @@ tools/bench/releases.sh v0.10.0 v0.11.1       # the same on your own Linux machi
   controls, `Caption` for hints and meta, `Heading` and `Title` for headings, `Mono`
   for code. A test in `src/design_lint.rs` fails on hand-written values where the
   system has a name for them, on a text color made with `theme::mix(…)`, and on the
-  retired `ui::TEXT_*` sizes and `theme::stroke()`, `hover()` and `selection()`. The **Design system** tab (Settings → Design system → Open) shows every
+  retired `ui::TEXT_*` sizes, `ui::badge` and `theme::stroke()`, `hover()` and `selection()`. The **Design system** tab (Settings → Design system → Open) shows every
   token and component live.
+- **One of each control.** The kit has one tab (`ui::tabs`, `ui::tab`), one
+  segmented control (`ui::segmented`, `ui::segment`), one text field (`ui::field`),
+  one tinted label (`ui::tag`, with `ui::state_pill` for a state with its icon) and
+  one key cap (`ui::keycap`, `ui::shortcut`, `ui::key_hint`). Use them instead of
+  drawing your own; if one doesn't fit, change it in `core/src/ui`.
 - **Space on the scale.** Padding and gaps go through `ui::sp(n)` with `n` a step of
   `ui::space` (2, 4, 6, 8, 12, 16, 24, 32), so the Spacing setting reaches them and
   screens keep one rhythm. `design_lint` fails on a value off the scale. The files
