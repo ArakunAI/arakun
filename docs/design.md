@@ -136,9 +136,10 @@ thumb.
 
 ### Composer
 
-The placeholder names the agent: "Message Claude". While the agent works, it says
-"Queue a follow-up", because a message sent then waits for the turn to end. The
-agent's name is its display name ("Claude", "Codex"), not its id.
+The placeholder names the agent: "Message Claude Code". While the agent works, it
+says "Queue a follow-up", because a message sent then waits for the turn to end. The
+agent's name is the display name the app shows everywhere else ("Claude Code",
+"Codex"), not its id.
 
 ![The composer, waiting and working, on each surface](design/composer.svg)
 
