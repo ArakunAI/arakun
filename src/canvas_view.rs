@@ -449,6 +449,11 @@ pub struct CanvasView {
     /// Frames whose content changed since their render (a live edit): they render again,
     /// the old render standing in meanwhile.
     stale: Vec<bool>,
+    /// Presenting: the frame's raster shows page time 0 (its animations not started),
+    /// so stepping to it starts them from the beginning.
+    at_zero: Vec<bool>,
+    /// The page time each render in flight was started at is 0 (lands in `at_zero`).
+    job_zero: Vec<bool>,
     /// Hands out render and epoch tokens.
     token: u64,
     /// The renders lienzo could not make, per frame: a frame that fails at a scale
@@ -610,6 +615,8 @@ impl CanvasView {
             epochs: Vec::new(),
             jobs: Vec::new(),
             stale: Vec::new(),
+            at_zero: Vec::new(),
+            job_zero: Vec::new(),
             token: 0,
             fails: Vec::new(),
             anims: Vec::new(),
@@ -786,6 +793,8 @@ impl CanvasView {
         let mut epochs = vec![0; n];
         let mut jobs = vec![0; n];
         let mut stale = vec![false; n];
+        let mut at_zero = vec![false; n];
+        let mut job_zero = vec![false; n];
         let mut fails = vec![schedule::Fails::default(); n];
         let mut anims: Vec<Option<Anim>> = (0..n).map(|_| None).collect();
         let mut kept = vec![false; old.frames.len()];
@@ -824,6 +833,8 @@ impl CanvasView {
                 stale[j] = self.stale[i];
                 fails[j] = self.fails[i];
                 anims[j] = self.anims[i].take();
+                at_zero[j] = self.at_zero[i];
+                job_zero[j] = self.job_zero[i];
             } else if adopted {
                 // a render in flight is of the old source: it lands nowhere
                 rasters[j] = self.rasters[i].take();
@@ -863,6 +874,8 @@ impl CanvasView {
         self.stale = stale;
         self.fails = fails;
         self.anims = anims;
+        self.at_zero = at_zero;
+        self.job_zero = job_zero;
         let on_page: HashSet<&str> = next.frames.iter().map(|f| f.id.as_str()).collect();
         self.selection.retain(|id| on_page.contains(id.as_str()));
         // sharp tiles of frames edited, resized or gone
@@ -885,6 +898,8 @@ impl CanvasView {
         self.epochs = vec![0; canvas.frames.len()];
         self.jobs = vec![0; canvas.frames.len()];
         self.stale = vec![false; canvas.frames.len()];
+        self.at_zero = vec![false; canvas.frames.len()];
+        self.job_zero = vec![false; canvas.frames.len()];
         self.fails = vec![schedule::Fails::default(); canvas.frames.len()];
         self.anims = (0..canvas.frames.len()).map(|_| None).collect();
         self.anim_busy = 0;
@@ -970,6 +985,21 @@ impl CanvasView {
                 .collect(),
             _ => Vec::new(),
         };
+        // presenting, the frames kept ready hold their first moment, so each one's
+        // animations play from the start when it is shown (the one shown, once started,
+        // plays on)
+        if let Some(p) = only {
+            let started = self.present.as_ref().is_some_and(|pr| pr.started.is_some());
+            for &(k, _) in &kept {
+                let f = &canvas.frames[k];
+                if f.scene || !f.loaded || (k == p && started) {
+                    continue;
+                }
+                if !self.at_zero[k] && self.rasters[k].is_some() && self.rendering[k].is_none() {
+                    self.stale[k] = true;
+                }
+            }
+        }
         // (order, distance, frame, scale, exact)
         let mut todo: Vec<(u8, f32, usize, f32, bool)> = Vec::new();
         let mut trims: Vec<(usize, Raster)> = Vec::new();
@@ -1056,8 +1086,9 @@ impl CanvasView {
             return;
         }
         todo.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
-        let page_now = self.clock.elapsed().as_secs_f64() * 1000.;
+        let now = Instant::now();
         for (_, _, i, scale, exact) in todo.into_iter().take(JOBS - self.in_flight) {
+            let page_now = self.page_ms(i, now);
             if exact {
                 self.start_exact(&canvas, i, scale, page_now);
                 continue;
@@ -1067,6 +1098,7 @@ impl CanvasView {
             let job = self.next_token();
             self.jobs[i] = job;
             self.stale[i] = false;
+            self.job_zero[i] = page_now == 0.;
             let f = canvas.frames[i].clone();
             let base = f.base_url.clone().or_else(|| canvas.base_url.clone());
             let tx = self.done_tx.clone();
@@ -1411,6 +1443,11 @@ impl CanvasView {
                 self.jobs[index] = 0;
                 self.rendering[index] = None;
                 self.fails[index].rendered();
+                self.at_zero[index] = self.job_zero[index];
+                // the frame presented waited for its first moment: it starts now
+                if self.at_zero[index] && self.present_index() == Some(index) {
+                    self.start_presented();
+                }
                 self.rendered_ms += first.raster.render_ms + first.raster.tile_ms;
                 let next = Arc::new(first.raster);
                 if let Some(prev) = self.rasters[index].replace(next.clone()) {
@@ -1451,6 +1488,7 @@ impl CanvasView {
                 st.render.push(tick.raster.render_ms);
                 st.tile.push(tick.raster.tile_ms);
                 st.tiles.push(tick.tiles as u32);
+                self.at_zero[index] = false;
                 if let Some(a) = self.anims[index].as_mut() {
                     a.busy = false;
                     a.next_ms = tick.next_ms;
@@ -1510,7 +1548,6 @@ impl CanvasView {
         let device = cam.zoom * self.scale.get();
         let refresh = self.stats.borrow().refresh_ms.unwrap_or(DISPLAY_MS);
         let (sw, sh) = (stage.size.width.as_f32(), stage.size.height.as_f32());
-        let page_now = now.duration_since(self.clock).as_secs_f64() * 1000.;
         let mut wait = IDLE;
         let mut due: Vec<(Instant, Instant, usize)> = Vec::new();
         let only = self.present_index();
@@ -1519,6 +1556,10 @@ impl CanvasView {
             if only.is_some_and(|p| p != i) {
                 continue;
             }
+            // presenting, a frame holds its first moment until it is shown
+            let Some(origin) = self.page_origin(i) else {
+                continue;
+            };
             let Some(next_ms) = a.next_ms else { continue };
             if a.busy {
                 continue;
@@ -1538,7 +1579,7 @@ impl CanvasView {
             };
             let gap = Duration::from_secs_f32(floor.max(a.cost_ms * SLOW_RATIO) / 1000.);
             let by_pace = a.last_start.map_or(now, |s| s + gap);
-            let by_page = self.clock + Duration::from_secs_f64(next_ms.max(0.) / 1000.);
+            let by_page = origin + Duration::from_secs_f64(next_ms.max(0.) / 1000.);
             let at = by_pace.max(by_page);
             if at <= now {
                 due.push((a.last_start.unwrap_or(self.clock), at, i));
@@ -1570,6 +1611,7 @@ impl CanvasView {
             let tx = self.done_tx.clone();
             let generation = self.generation;
             let epoch = self.epochs[i];
+            let page_now = self.page_ms(i, now);
             raster::pool().spawn(move || {
                 let t0 = Instant::now();
                 // a poisoned lock is a tick that panicked before: stop, don't panic again
