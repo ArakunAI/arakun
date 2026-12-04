@@ -26,8 +26,16 @@ pub(super) use coach::{Coach, ContextDialog};
 use completion::Completion;
 pub(super) use completion::{SkillIndex, host_skills_reach};
 
-/// What an empty composer says; the setup's preview of the window shows it too.
-pub(super) const PLACEHOLDER: crate::l10n::Text = crate::l10n::Text::Key("composer-placeholder");
+/// What an empty composer says: the agent's name, or, while it works, that a
+/// message sent now waits for the turn to end (docs/design.md, "Composer").
+/// The setup's preview of the window shows it too.
+pub(super) fn placeholder(agent: AgentKind, busy: bool) -> SharedString {
+    if busy {
+        t!("composer-placeholder-working")
+    } else {
+        t!("composer-placeholder-agent", agent = agent.label())
+    }
+}
 const DRAFT_SAVE_DELAY: Duration = Duration::from_millis(600);
 
 /// What one environment's composer holds until it is sent.
@@ -1235,6 +1243,13 @@ pub(super) fn focus_icon(focus: crate::agent::Focus) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_placeholder_names_the_agent_and_queues_while_it_works() {
+        assert_eq!(placeholder(AgentKind::Codex, false), "Message Codex");
+        assert_eq!(placeholder(AgentKind::Claude, false), "Message Claude Code");
+        assert_eq!(placeholder(AgentKind::Codex, true), "Queue a follow-up");
+    }
 
     #[test]
     fn sends_the_text_then_what_waits_with_it() {
