@@ -21,6 +21,11 @@ Colors, grays, text sizes, radii and fonts come from `core/src/theme.rs` and
 | Font | `theme::FONT_SANS`, `theme::FONT_MONO` |
 | Building blocks | `ui::button`, `icon_button`, `card`, `field`, `segmented`, `modal_panel`, `page_title`, and `core/src/ui/kit.rs` |
 
+A page header, an empty, loading, error or offline state, a status mark, a
+permission card or the composer follows its rule in
+[docs/design.md](../../../docs/design.md), the same on desktop, the phone page, iOS
+and Android.
+
 Read the code around you and reuse its components before writing new ones. The
 Design system tab (Settings → Design system → Open) shows every token and
 component; it is behind the `gallery` feature, which `--features extras` turns on. A new reusable component goes in `ui`, and shows up in

@@ -145,7 +145,7 @@ the gallery and each mobile app.
 | Status | Working: link-blue ring, slow pulse. Needs you: amber dot. Done: no mark. Failed: red dot plus the word. Same on all surfaces |
 | Permission card | Hold to allow (700 ms) or press twice from the keyboard; same words on all surfaces |
 | Composer | Placeholder "Message {agent}", "Queue a follow-up" while the agent works |
-| Navigation (mobile) | One model for phone page, iOS and Android, decided in the patterns step |
+| Navigation (mobile) | One list (Needs you first), a floating New session button and an account sheet, on the phone page, iOS and Android |
 
 Mobile navigation is the one open design question. The phone page has four tabs, and
 the native apps use an inbox with a menu. The patterns step settles it with mockups,
@@ -182,4 +182,5 @@ following the `design-ui` skill, before any surface changes.
 - The brand book canvas (Doop) was not reachable when this was written. Before step 1
   lands, compare `design/tokens.json` with the canvas's `get_tokens`, and raise any
   difference with the brand owner.
-- Mobile navigation model (see Shared patterns).
+- Mobile navigation model: settled in ARAKUN-999 (see Shared patterns and
+  `docs/design.md`).
