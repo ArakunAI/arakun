@@ -18,6 +18,10 @@ const FILE_KINDS: [&str; 3] = ["list_dir", "read_file", "list_files"];
 /// still open.
 const IMAGE_KINDS: [&str; 1] = ["read_image"];
 
+/// The message a server older than listing skills refuses; `/` then offers
+/// what this computer mirrors there.
+const SKILL_KINDS: [&str; 1] = ["list_skills"];
+
 /// Said where the files would be when the server is too old to send them.
 fn too_old() -> SharedString {
     t!("servers-files-too-old")
@@ -156,6 +160,35 @@ impl Shell {
         true
     }
 
+    /// Asks the server for the skills `/` completes in its environment
+    /// `env_path`. False when it cannot be asked now.
+    pub(in crate::shell) fn server_list_skills(&self, env_path: &Path) -> bool {
+        let Some(remote) = self.find_env(env_path).and_then(|e| e.remote.as_ref()) else {
+            return false;
+        };
+        let Some(client) = self.connected(&remote.server) else {
+            return false;
+        };
+        client.send(&json!({ "type": "list_skills", "place": remote.place }));
+        true
+    }
+
+    /// `server` can't list skills: `/` in its environments falls back.
+    fn server_skills_failed(&mut self, server: &str, cx: &mut Context<Self>) {
+        let envs: Vec<PathBuf> = self
+            .projects
+            .iter()
+            .flat_map(|p| p.environments.iter())
+            .filter(|e| e.remote.as_ref().is_some_and(|r| r.server == server))
+            .map(|e| e.path.clone())
+            .collect();
+        self.composer.update(cx, |c, cx| {
+            for env in &envs {
+                c.skill_index_failed(env, cx);
+            }
+        });
+    }
+
     /// A message about files, or false when `msg` is not one.
     pub(super) fn server_files_message(
         &mut self,
@@ -170,6 +203,17 @@ impl Shell {
         }
         if kind == "error" && older_server_refused(&text(msg, "message"), &FILE_KINDS) {
             self.server_files_failed(server, &too_old(), cx);
+            return true;
+        }
+        if kind == "error" && older_server_refused(&text(msg, "message"), &SKILL_KINDS) {
+            self.server_skills_failed(server, cx);
+            return true;
+        }
+        if kind == "skills" {
+            let env_path = Remote::env_path(server, &text(msg, "place"));
+            let skills = crate::phone::wire::read_commands(&msg["commands"]);
+            self.composer
+                .update(cx, |c, cx| c.set_skill_index(env_path, skills, false, cx));
             return true;
         }
         if !matches!(kind, "dir" | "file" | "image_file" | "files") {
@@ -333,6 +377,9 @@ impl Shell {
                     tab.doc = Some(Document::Failed(away(&machine).into()));
                 }
             }
+            Some("list_skills") => self
+                .composer
+                .update(cx, |c, cx| c.skill_index_failed(&env_path, cx)),
             _ => self
                 .composer
                 .update(cx, |c, _| c.file_index_failed(&env_path)),

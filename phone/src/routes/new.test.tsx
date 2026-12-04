@@ -75,6 +75,16 @@ describe("new session", () => {
     expect(screen.queryByRole("button", { name: "Remove photo" })).toBeNull();
   });
 
+  it("offers only the agents the computer lists for the folder, and the one picked", async () => {
+    const link = fakeLink({ places });
+    await renderScreen(<NewSession />, "/new", link);
+    fireEvent.change(screen.getByLabelText("Project"), { target: { value: "/w/api" } });
+    expect(screen.getByRole("button", { name: "Devin" })).toBeTruthy();
+    link.set({ options: { type: "options", env: "/w/api", agent: "codex", settings: [], agents: ["claude"] } });
+    const chips = ["Claude Code", "Droid", "OpenCode", "Codex", "Devin", "Cursor", "Antigravity"].filter((name) => screen.queryByRole("button", { name }));
+    expect(chips).toEqual(["Claude Code", "Codex"]);
+  });
+
   it("starts on the place used last, with its agent", async () => {
     localStorage.setItem("arakun.place", "/w/api");
     await renderScreen(<NewSession />, "/new", fakeLink({ places }));
@@ -104,6 +114,16 @@ describe("the + in the top bar", () => {
     fireEvent.click(screen.getByRole("button", { name: "Start" }));
     expect(last(link)).toEqual({ type: "start", env: "/w/api", agent: "codex", text: "Add a test", settings: [] });
     expect(localStorage.getItem("arakun.place")).toBe("/w/api");
+  });
+
+  it("lists the folder's agents in the quick sheet", async () => {
+    const link = fakeLink({ places: places.slice(0, 1) });
+    await renderScreen(<TopBar />, "/inbox", link);
+    fireEvent.click(screen.getByRole("button", { name: "New session" }));
+    link.set({ options: { type: "options", env: "/w/web", agent: "claude", settings: [], agents: ["claude", "devin"] } });
+    fireEvent.click(screen.getByRole("button", { name: /^Claude Code/ }));
+    expect(screen.getByRole("button", { name: "Devin" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Codex" })).toBeNull();
   });
 
   it("goes straight to the quick sheet with one project", async () => {

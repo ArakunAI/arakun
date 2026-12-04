@@ -1197,9 +1197,15 @@ pub fn agent_skills(cwd: &Path, personal: bool) -> Vec<Skill> {
 }
 
 /// The skills Claude Code would offer in `cwd`, as `/` commands: what the
-/// popup shows before a session has said what it has.
+/// popup shows before a session has said what it has. The project's come
+/// first, so a bare `/` shows them ahead of the many a plugin brings.
 pub fn skill_choices(cwd: &Path) -> Vec<super::Choice> {
-    as_choices(agent_skills(cwd, true))
+    as_choices(project_first(agent_skills(cwd, true)))
+}
+
+fn project_first(mut skills: Vec<Skill>) -> Vec<Skill> {
+    skills.sort_by_key(|s| s.source != "project");
+    skills
 }
 
 /// The `/` commands this computer mirrors to its servers: the skills of the
@@ -1912,6 +1918,24 @@ mod tests {
             .collect();
         assert_eq!(names, [("deploy", "Ship it"), ("review", "")]);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn project_skills_come_first_and_keep_their_order() {
+        let skill = |name: &str, source: &str| Skill {
+            name: name.into(),
+            description: String::new(),
+            source: source.into(),
+            path: PathBuf::new(),
+        };
+        let sorted = project_first(vec![
+            skill("mine", "personal"),
+            skill("tdd", "project"),
+            skill("posthog:query", "posthog"),
+            skill("lfg", "project"),
+        ]);
+        let names: Vec<_> = sorted.iter().map(|s| s.name.as_str()).collect();
+        assert_eq!(names, ["tdd", "lfg", "mine", "posthog:query"]);
     }
 
     #[test]

@@ -24,7 +24,7 @@ pub(super) use paste::save_image;
 
 pub(super) use coach::{Coach, ContextDialog};
 use completion::Completion;
-pub(super) use completion::host_skills_reach;
+pub(super) use completion::{SkillIndex, host_skills_reach};
 
 /// What an empty composer says; the setup's preview of the window shows it too.
 pub(super) const PLACEHOLDER: crate::l10n::Text = crate::l10n::Text::Key("composer-placeholder");
@@ -121,9 +121,8 @@ pub(super) struct Frame {
     pub limits: Option<(String, AgentKind, bool)>,
     /// The active session, whose reported commands `/` completes.
     pub thread: Option<Entity<crate::agent::Thread>>,
-    /// Where `/` completion reads skills: `Some(true)` what this computer
-    /// mirrors to servers, `Some(false)` its own, `None` nowhere.
-    pub skills: Option<bool>,
+    /// Where `/` completion reads skills, if anywhere.
+    pub skills: Option<SkillSource>,
 }
 
 impl Default for Frame {
@@ -189,6 +188,17 @@ pub(super) enum ComposerEvent {
     NotesChanged(PathBuf),
     /// `@` completion wants a server environment's files.
     ListFiles(PathBuf),
+    /// `/` completion wants the skills of a server's environment.
+    ListSkills(PathBuf),
+}
+
+/// Where `/` completion reads the skills of the composer's environment.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SkillSource {
+    /// From its folder on this computer.
+    Here,
+    /// From the server it is on, which reads its folder there.
+    Server,
 }
 
 /// A draft taken out of the composer to be sent.
@@ -232,8 +242,9 @@ pub(super) struct Composer {
     /// The environment whose file index is being read, if any.
     file_index_loading: Option<PathBuf>,
     /// The skills an environment's agents read, cached briefly for `/` completion.
-    skill_index: Option<(PathBuf, Instant, Arc<Vec<crate::agent::Choice>>)>,
-    skill_index_loading: bool,
+    skill_index: Option<SkillIndex>,
+    /// The environment whose skills are being read, and since when.
+    skill_index_loading: Option<(PathBuf, Instant)>,
     /// A one-line note under the composer (a prompt was saved, ...), until the next key.
     flash: Option<SharedString>,
     /// The secrets each session was told to send anyway.
@@ -281,7 +292,7 @@ impl Composer {
             file_index: None,
             file_index_loading: None,
             skill_index: None,
-            skill_index_loading: false,
+            skill_index_loading: None,
             flash: None,
             allowed: secret::Allowed::default(),
         }
@@ -867,7 +878,7 @@ impl Shell {
         &self,
         thread: Option<&Entity<crate::agent::Thread>>,
         cx: &App,
-    ) -> Option<bool> {
+    ) -> Option<SkillSource> {
         let claude_like = matches!(
             self.composer_agent(),
             AgentKind::Claude | AgentKind::WorkersAi
@@ -876,10 +887,8 @@ impl Shell {
             return None;
         }
         if self.env().remote.is_some() || self.project().is_remote() {
-            // Until the server says what its session has, what this
-            // computer mirrored there. An empty list it sent still counts.
-            let none_reported = thread.is_none_or(|t| !t.read(cx).commands_known());
-            return none_reported.then_some(true);
+            // The server reads its own folders, which this computer can't.
+            return Some(SkillSource::Server);
         }
         // This computer's skills, where the agent sees them.
         let session = match self.strip.tabs.get(self.composer_tab()).map(|t| &t.kind) {
@@ -887,7 +896,8 @@ impl Shell {
             _ => None,
         };
         let sandboxed = thread.map(|t| t.read(cx).sandbox().is_some());
-        host_skills_reach(self.project(), self.env(), session, sandboxed).then_some(false)
+        host_skills_reach(self.project(), self.env(), session, sandboxed)
+            .then_some(SkillSource::Here)
     }
 
     pub(super) fn on_composer_event(
@@ -941,6 +951,12 @@ impl Shell {
             ComposerEvent::ListFiles(env) => {
                 if !self.server_list_files(env) {
                     self.composer.update(cx, |c, _| c.file_index_failed(env));
+                }
+            }
+            ComposerEvent::ListSkills(env) => {
+                if !self.server_list_skills(env) {
+                    self.composer
+                        .update(cx, |c, cx| c.skill_index_failed(env, cx));
                 }
             }
         }

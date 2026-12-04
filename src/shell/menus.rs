@@ -257,14 +257,15 @@ impl Shell {
         self.menu_agent.unwrap_or_else(|| self.composer_agent())
     }
 
-    /// The agents the model menu offers: all of them, unless the session can't
-    /// be handed over.
+    /// The agents the model menu offers: all of them, or in a server's
+    /// environment those the server can start, unless the session can't be
+    /// handed over. The composer's own agent is always one of them.
     fn menu_agents(&self) -> Vec<AgentKind> {
-        if self.can_switch_agent() {
-            AgentKind::ALL.to_vec()
-        } else {
-            vec![self.composer_agent()]
+        let current = self.composer_agent();
+        if !self.can_switch_agent() {
+            return vec![current];
         }
+        offered_agents(self.server_agents(self.env()), current)
     }
 
     /// The rows the keyboard walks in the open menu, top to bottom. In the
@@ -1919,10 +1920,29 @@ impl Shell {
     }
 }
 
+/// The agents to offer, in their usual order: those `listed`, or every one
+/// when nothing is, and always `current`.
+fn offered_agents(listed: Option<&[AgentKind]>, current: AgentKind) -> Vec<AgentKind> {
+    AgentKind::ALL
+        .into_iter()
+        .filter(|a| *a == current || listed.is_none_or(|l| l.contains(a)))
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::agent::Setting;
+
+    #[test]
+    fn a_server_offers_its_agents_and_the_current_one() {
+        use AgentKind::*;
+        assert_eq!(offered_agents(None, Droid), AgentKind::ALL);
+        assert_eq!(
+            offered_agents(Some(&[WorkersAi, Claude]), Droid),
+            [Claude, Droid, WorkersAi]
+        );
+    }
 
     #[test]
     fn model_menu_stays_open_for_the_same_agent() {

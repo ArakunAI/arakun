@@ -186,7 +186,8 @@ pub enum ClientMsg {
         uploads: Vec<String>,
     },
     /// The model and reasoning a new session of `agent` in `env` would start with,
-    /// and their choices.
+    /// and their choices. The answer lists the agents a session can start on
+    /// there as `agents`.
     Options {
         env: String,
         agent: String,
@@ -488,6 +489,11 @@ pub enum ClientMsg {
     /// The files of place `place` that `@` mentions complete. Answered with
     /// `files`.
     ListFiles {
+        place: String,
+    },
+    /// The skills Claude Code offers in place `place`, for `/` completion
+    /// before a session there says what it has. Answered with `skills`.
+    ListSkills {
         place: String,
     },
     /// The files of place `place`'s `artifacts/` folder, with their sizes

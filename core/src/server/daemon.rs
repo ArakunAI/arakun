@@ -3368,6 +3368,18 @@ impl Daemon {
                 self.answer_in_place(client, place.into(), refused, job, cx);
             }
             ClientMsg::ListFiles { place } => self.list_files(client, PathBuf::from(place), cx),
+            ClientMsg::ListSkills { place } => {
+                let place = PathBuf::from(place);
+                match self.place_to_read(&place) {
+                    Ok(()) => {
+                        self.answer_off_thread(client, move || files::list_skills(&place), cx)
+                    }
+                    Err(_) => {
+                        let msg = json!({ "type": "skills", "place": place, "commands": [] });
+                        self.transport.send(client, msg.to_string());
+                    }
+                }
+            }
             ClientMsg::Usage => self.send_usage(client, cx),
             ClientMsg::Market => {
                 self.answer_off_thread(client, marketplace::report, cx);
@@ -3689,6 +3701,7 @@ impl Daemon {
             "type": "options", "env": env,
             "agent": kind.map_or(agent, |k| k.id()),
             "settings": wire::settings(list),
+            "agents": wire::agents(&crate::agent::runnable()),
         });
         self.transport.send(client, reply.to_string());
     }
