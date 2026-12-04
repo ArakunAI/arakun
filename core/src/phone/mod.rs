@@ -186,7 +186,8 @@ pub enum ClientMsg {
         uploads: Vec<String>,
     },
     /// The model and reasoning a new session of `agent` in `env` would start with,
-    /// and their choices.
+    /// and their choices. The answer lists the agents a session can start on
+    /// there as `agents`.
     Options {
         env: String,
         agent: String,
