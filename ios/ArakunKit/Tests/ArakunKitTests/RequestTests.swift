@@ -3,7 +3,7 @@ import Testing
 @testable import ArakunKit
 
 /// `fetch` over the channel: `{req}` out, `{res}` back in pieces, as
-/// phone/relay.js and core/src/phone/relay.rs speak it.
+/// mobile/src/lib/relay.js and core/src/phone/relay.rs speak it.
 struct RequestTests {
     @Test func theRequestIsWhatThePageSends() throws {
         let post = try JSONSerialization.data(withJSONObject: RelayLink.request(id: 3, method: "POST", path: "/push", body: #"{"subscription":null}"#))

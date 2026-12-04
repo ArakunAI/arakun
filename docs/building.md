@@ -43,9 +43,12 @@ If you change `phone/`, test and build it with Node 24 or newer, and commit
 ```sh
 cd phone
 npm ci
-npm test        # the encryption against the Rust side's vectors, and the screens
+npm test        # the screens
 npm run build   # writes phone/dist
 ```
+
+The encryption and the relay link are in `mobile/src/lib`, shared with the Expo app;
+`npm test` in `mobile/` checks them against the Rust side's vectors.
 
 CI fails a pull request whose `phone/dist` is not what `npm run build` writes
 (`phone/tools/check-dist.sh`).

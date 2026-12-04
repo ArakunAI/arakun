@@ -115,7 +115,7 @@ object LimitWait {
     }
 }
 
-/** Why a channel ended, from what the relay or the computer said (phone/relay.js's kindOf). */
+/** Why a channel ended, from what the relay or the computer said (mobile/src/lib/relay.js's kindOf). */
 enum class EndKind {
     /** The account's session is gone: sign in again. */
     SIGNED_OUT,

@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import ArakunKit
 
-/// The vectors core/src/phone/e2e.rs writes, which phone/e2e.js is checked against too.
+/// The vectors core/src/phone/e2e.rs writes, which mobile/src/lib/e2e.js is checked against too.
 private let vectorsDir = URL(fileURLWithPath: #filePath)
     .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
     .deletingLastPathComponent().deletingLastPathComponent()

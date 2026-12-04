@@ -10,10 +10,10 @@ ios/
   Arakun/            the app: sign-in, computers, inbox, a live session and what it changed, new session
   Notifications/     the notification service extension: decrypts each notice, adds its buttons
   ArakunKit/         the protocol, testable on a Mac
-    Sources/ArakunKit/E2E.swift        P-256 handshake, HKDF keys, AES-GCM frames (phone/e2e.js)
+    Sources/ArakunKit/E2E.swift        P-256 handshake, HKDF keys, AES-GCM frames (mobile/src/lib/e2e.js)
     Sources/ArakunKit/Account.swift    sign-in with GitHub, /me, /machines, /sessions (core/src/cloud.rs),
                                        /artifacts/shares (cloud/src/artifact_shares.ts)
-    Sources/ArakunKit/RelayLink.swift  the WebSocket to the relay, pings, {part}, {req} (phone/relay.js)
+    Sources/ArakunKit/RelayLink.swift  the WebSocket to the relay, pings, {part}, {req} (mobile/src/lib/relay.js)
     Sources/ArakunKit/WebPush.swift    push keys, RFC 8291 decryption of notices (core/src/phone/push.rs)
     Sources/ArakunKit/NoticeAsk.swift  a notice's buttons, the answer and `answered` (core/src/phone/notify.rs)
     Sources/ArakunKit/Models.swift     inbox, session, entries, state, changes, diffs (core/src/phone/wire.rs)

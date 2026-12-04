@@ -8,7 +8,7 @@
 //! other end holds the key the pairing link named (`phone::e2e`), then the
 //! pairing code or the token, and every message sealed from then on. To a
 //! server of the same account it goes through the relay as
-//! `phone/public/relay.js` does: one WebSocket to the relay with the app's
+//! `mobile/src/lib/relay.js` does: one WebSocket to the relay with the app's
 //! sign-in, the same handshake against the key the account lists for it, and
 //! every message sealed.
 
@@ -344,7 +344,7 @@ struct Link {
     timing: Timing,
     /// Where the token is kept.
     vault: Arc<dyn Vault>,
-    /// This client's name to the relay, as `phone/public/relay.js` has one per page.
+    /// This client's name to the relay, as `mobile/src/lib/relay.js` has one per page.
     /// It stays the same across reconnects, so the relay replaces the socket
     /// a sleep or a network switch left behind instead of counting it as one
     /// more phone until it is full.

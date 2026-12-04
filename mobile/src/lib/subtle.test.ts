@@ -1,27 +1,37 @@
 // The stand-in for WebCrypto (subtle.ts) under e2e.js, as on a page served
-// over plain http: it must agree byte for byte with the vectors the Rust side
-// wrote, and shake hands with a computer that uses real WebCrypto.
-import { describe, expect, it, vi } from "vitest";
-import e2eSource from "../../public/e2e.js?raw";
-import vectorsText from "../../test/vectors/e2e.json?raw";
+// over plain http or in the native app: it must agree byte for byte with the
+// vectors the Rust side wrote, and shake hands with a computer that uses real
+// WebCrypto.
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
+import { E2E } from "./e2e";
+import { VECTORS } from "./node-test";
 import { subtle } from "./subtle";
 
-const vectors = JSON.parse(vectorsText);
-
-/** e2e.js as on a page with no `crypto.subtle`: only the stand-in. */
-function insecurePage(): any {
-  const page: Record<string, unknown> = { E2E_SUBTLE: subtle };
-  const noSubtle = { getRandomValues: <T extends ArrayBufferView>(a: T) => crypto.getRandomValues(a as any) as T };
-  return new Function("globalThis", "crypto", `${e2eSource}\nreturn E2E;`)(page, noSubtle);
-}
-
-const E2E = insecurePage();
-const bytes = (name: string): Uint8Array => E2E.fromB64url(vectors[name]);
+const vectors = JSON.parse(readFileSync(join(VECTORS, "e2e.json"), "utf8"));
+const bytes = (name: string): Uint8Array => E2E.fromB64url(vectors[name])!;
 const plain = (b: Uint8Array) => Array.from(b);
+
+// What the computer uses: the real WebCrypto, kept before it is hidden.
+const real = globalThis.crypto.subtle;
+const page = globalThis as { crypto: Crypto; E2E_SUBTLE?: unknown };
+const before = Object.getOwnPropertyDescriptor(globalThis, "crypto");
+
+// e2e.js asks for WebCrypto at each use; without it, it takes the stand-in.
+beforeAll(() => {
+  const random = globalThis.crypto.getRandomValues.bind(globalThis.crypto);
+  Object.defineProperty(globalThis, "crypto", { configurable: true, value: { getRandomValues: random } });
+  page.E2E_SUBTLE = subtle;
+});
+afterAll(() => {
+  if (before) Object.defineProperty(globalThis, "crypto", before);
+  delete page.E2E_SUBTLE;
+});
 
 describe("the stand-in for WebCrypto", () => {
   it("is what e2e.js uses on a page without crypto.subtle", async () => {
-    const digest = vi.spyOn(subtle, "digest");
+    const digest = jest.spyOn(subtle, "digest");
     await E2E.labelOf(bytes("pc_pub"));
     expect(digest).toHaveBeenCalled();
     digest.mockRestore();
@@ -42,30 +52,29 @@ describe("the stand-in for WebCrypto", () => {
     const phone = await E2E.sessionFromKeys(bytes("key_phone_to_pc"), bytes("key_pc_to_phone"));
     const pc = await E2E.sessionFromKeys(bytes("key_pc_to_phone"), bytes("key_phone_to_pc"));
     for (const f of vectors.frames) {
-      const sealed = E2E.fromB64url(f.sealed);
+      const sealed = E2E.fromB64url(f.sealed)!;
       const [from, to] = f.from === "pc" ? [pc, phone] : [phone, pc];
       expect(plain(await from.seal(f.plain))).toEqual(plain(sealed));
       expect(E2E.text(await to.open(sealed))).toBe(f.plain);
     }
-    const forged = E2E.fromB64url(vectors.frames[1].sealed);
+    const forged = E2E.fromB64url(vectors.frames[1].sealed)!;
     forged[12] ^= 1;
     const fresh = await E2E.sessionFromKeys(bytes("key_phone_to_pc"), bytes("key_pc_to_phone"));
     await expect(fresh.open(forged)).rejects.toThrow("frame does not decrypt");
   });
 
   it("shakes hands with a computer that uses WebCrypto", async () => {
-    const real = crypto.subtle;
     const identity = await real.generateKey({ name: "ECDSA", namedCurve: "P-256" }, false, ["sign"]);
     const pub = new Uint8Array(await real.exportKey("raw", identity.publicKey));
     const label = await E2E.labelOf(pub);
     const phone = await E2E.begin();
     const hello = JSON.parse(E2E.text(phone.hello));
-    const ePhone = Uint8Array.from(E2E.fromB64url(hello.e));
-    const noncePhone = Uint8Array.from(E2E.fromB64url(hello.nonce));
+    const ePhone = Uint8Array.from(E2E.fromB64url(hello.e)!);
+    const noncePhone = Uint8Array.from(E2E.fromB64url(hello.nonce)!);
 
     const pcPair = await real.generateKey({ name: "ECDH", namedCurve: "P-256" }, false, ["deriveBits"]);
     const ePc = new Uint8Array(await real.exportKey("raw", pcPair.publicKey));
-    const noncePc = crypto.getRandomValues(new Uint8Array(16));
+    const noncePc = globalThis.crypto.getRandomValues(new Uint8Array(16));
     const signed = Uint8Array.from(E2E.transcript(label, 0, ePhone, ePc, noncePhone, noncePc));
     const sig = new Uint8Array(await real.sign({ name: "ECDSA", hash: "SHA-256" }, identity.privateKey, signed));
     const reply = E2E.utf8(JSON.stringify({ v: 1, pub: E2E.b64url(pub), e: E2E.b64url(ePc), nonce: E2E.b64url(noncePc), sig: E2E.b64url(sig), arakun: "t" }));

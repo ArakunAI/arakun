@@ -1,5 +1,5 @@
 // The phone's half of the end-to-end encryption with the computer through the
-// relay, as phone/e2e.js does it (core/src/phone/e2e.rs is the computer's):
+// relay, as mobile/src/lib/e2e.js does it (core/src/phone/e2e.rs is the computer's):
 // P-256 ECDH for the shared secret, the computer's P-256 ECDSA signature over
 // the whole handshake, HKDF-SHA256 for the two session keys, AES-256-GCM for
 // the frames. Tests check it against phone/test/vectors.

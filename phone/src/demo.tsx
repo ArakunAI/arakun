@@ -6,6 +6,7 @@
 // never ships.
 import "./styles/tokens.css";
 import "./styles/base.css";
+import "./lib/protocol";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createHashHistory, createRootRoute, createRoute, createRouter, RouterProvider } from "@tanstack/react-router";
 import { StrictMode } from "react";

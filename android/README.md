@@ -10,8 +10,8 @@ android/
   kit/               the protocol, plain Kotlin, testable on any JVM
     Account.kt       GitHub's device flow, /me, /machines, /sessions (core/src/cloud.rs),
                      /artifacts/shares (cloud/src/artifact_shares.ts)
-    E2E.kt           P-256 handshake, HKDF keys, AES-GCM frames (phone/e2e.js)
-    RelayLink.kt     the WebSocket to the relay, pings, {req}/{res}, {part} (phone/relay.js)
+    E2E.kt           P-256 handshake, HKDF keys, AES-GCM frames (mobile/src/lib/e2e.js)
+    RelayLink.kt     the WebSocket to the relay, pings, {req}/{res}, {part} (mobile/src/lib/relay.js)
     Pairing.kt       why a channel ended, and what an opened link gets told
     Models.kt        inbox, session, entries, state, changes, diffs (core/src/phone/wire.rs),
                      artifact pages (core/src/phone/mod.rs)

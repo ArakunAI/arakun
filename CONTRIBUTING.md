@@ -277,9 +277,10 @@ Some notes:
 - Tests marked `#[ignore]` read this machine's own state (Claude Code, the Cloudflare
   sign-in and so on), so CI skips them. Run one with `cargo test <name> -- --ignored` if
   you work on that part.
-- The phone tests check the phone's encryption against vectors the Rust side writes, and
-  so do the Android app's (`android/kit`). If you change the format in
-  `core/src/phone`, update every side.
+- The phone's encryption lives in `mobile/src/lib` (`e2e.js`, `relay.js`), which the
+  phone page and the Expo app share; its tests (`npm test` in `mobile/`) check it against
+  vectors the Rust side writes, and so do the Android app's (`android/kit`) and the iOS
+  app's. If you change the format in `core/src/phone`, update every side.
 - The phone page in `phone/` is built: the app embeds `phone/dist` and the Worker in
   `cloud/` serves it, so `phone/dist` is committed. `npm run build` in `phone/` writes
   it, and `tools/check-dist.sh` fails when it is not what the build writes now.
@@ -298,7 +299,8 @@ lefthook install
 - **On commit:** a secret scan of the staged changes with gitleaks, every time
   (`tools/setup-dev.sh --hooks` installs it; a fake secret in a test ends its line with
   `gitleaks:allow`), clippy (also with the `canvas` feature) if Rust files changed, the cloud Worker's types if `cloud/` changed, the phone tests if `phone/` or
-  `core/src/phone/` changed, and `tools/design-tokens.py --check` if the tokens or their
+  `core/src/phone/` changed, the Expo app's checks and tests if `mobile/`, the tokens or the
+  vectors changed, and `tools/design-tokens.py --check` if the tokens or their
   generated copies changed. Apart from the secret scan, they check the files on disk, not only what you staged.
 - **On push:** `cargo test` and the Canvas tab's and lienzo's tests, the cloud tests, on macOS the iOS
   protocol tests (`swift test` in `ios/ArakunKit`), and the Android app's tests, lint

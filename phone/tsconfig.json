@@ -9,7 +9,10 @@
     "noEmit": true,
     "skipLibCheck": true,
     "isolatedModules": true,
-    "types": ["vite/client"]
+    "types": ["vite/client"],
+    // mobile/src/lib (the shared protocol) imports these; check it against this
+    // folder's copies, as Vite builds it.
+    "paths": { "@noble/*": ["./node_modules/@noble/*"] }
   },
   "include": ["src", "vite.config.ts"]
 }
