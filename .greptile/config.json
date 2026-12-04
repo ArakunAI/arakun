@@ -61,6 +61,7 @@
         "cloud/**",
         "src/arakun_teams/**",
         "phone/**",
+        "mobile/**",
         "ios/ArakunKit/**",
         "ios/Arakun/AppModel.swift",
         "ios/Arakun/Keychain.swift",
@@ -142,6 +143,7 @@
       "scope": [
         "core/src/phone/**",
         "phone/**",
+        "mobile/**",
         "ios/**",
         "android/kit/**"
       ],
@@ -156,6 +158,8 @@
         "phone/public/*.js",
         "phone/src/**/*.ts",
         "phone/src/**/*.tsx",
+        "mobile/**/*.ts",
+        "mobile/**/*.tsx",
         "ios/**/*.swift",
         "android/**/*.kt",
         "core/src/account.rs",

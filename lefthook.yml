@@ -47,10 +47,10 @@ pre-commit:
       glob: &cloud ["design/*", "tools/design-tokens.py", "cloud/*", "cloud/**/*", ".github/workflows/ci.yml", ".github/actions/*", ".github/actions/**/*"]
       run: cd cloud && (test node_modules/.package-lock.json -nt package-lock.json || npm ci) && npm run check
 
-    # The phone page's, iOS's and Android's tokens against design/tokens.json,
+    # The phone page's, the Expo app's, iOS's and Android's tokens against design/tokens.json,
     # as the cloud job in ci.yml checks them.
     - name: design-tokens
-      glob: ["design/*", "tools/design-tokens.py", "phone/src/styles/tokens.css", "ios/Arakun/Tokens.swift", "android/app/src/main/java/com/arakun/android/ui/Tokens.kt"]
+      glob: ["design/*", "tools/design-tokens.py", "phone/src/styles/tokens.css", "mobile/src/theme/tokens.ts", "ios/Arakun/Tokens.swift", "android/app/src/main/java/com/arakun/android/ui/Tokens.kt"]
       run: python3 tools/design-tokens.py --check
 
     # The phone's encryption against the vectors the Rust side writes, so a
@@ -58,6 +58,11 @@ pre-commit:
     - name: phone
       glob: ["phone/*", "phone/**/*", "core/src/phone/*"]
       run: cd phone && (test node_modules/.package-lock.json -nt package-lock.json || npm ci) && npm test
+
+    # The Expo app's tests, among them the check that colors and sizes come from the theme.
+    - name: mobile
+      glob: ["mobile/*", "mobile/**/*"]
+      run: cd mobile && (test node_modules/.package-lock.json -nt package-lock.json || npm ci) && npm test
 
 # The slower tests, once per push, for the commits you push.
 pre-push:

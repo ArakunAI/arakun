@@ -131,7 +131,9 @@ The Cloudflare Worker in [`cloud/`](cloud), with the phone relay and the teams A
 separate TypeScript project. It needs Node 24 or newer; see
 [cloud/README.md](cloud/README.md). The Android app in
 [`android/`](android) is a Gradle project that needs JDK 17 and the Android SDK; see
-[android/README.md](android/README.md).
+[android/README.md](android/README.md). The Expo app in [`mobile/`](mobile), which
+will replace the phone page and both apps, needs Node 22.13 or newer; see
+[mobile/README.md](mobile/README.md).
 
 ### Features you can ignore
 
@@ -142,7 +144,7 @@ off, and do not add code behind them.
 
 CI runs the checks below that a pull request can affect. A change to docs or
 `tools/` (apart from `tools/rustfmt.sh` and the layout audit) alone skips the Rust
-jobs, the cloud job runs only when `cloud/`, `phone/`, `artifacts-kit/` or CI itself changes, the iOS job only when `ios/`, `phone/`,
+jobs, the cloud job runs only when `cloud/`, `phone/`, `mobile/`, `artifacts-kit/` or CI itself changes, the iOS job only when `ios/`, `phone/`,
 the mascot's drawing or the fonts in `assets/`, or CI itself changes (a change to `ios/`
 alone skips the Rust jobs), the Android job likewise for `android/`, cargo-deny runs only
 when `Cargo.toml`, `Cargo.lock` or `deny.toml` changes, and zizmor runs only when
@@ -201,9 +203,11 @@ cargo deny check
 (cd cloud/artifacts && npm ci && npm run check && npm test && npm run build)
 (cd cloud/canvas && npm ci && npm run check && npm test)
 (cd phone && npm ci && npm test && tools/check-dist.sh)
+# mobile/ changed
+(cd mobile && npm ci && npm run check && npm test)
 # artifacts-kit/ changed
 (cd artifacts-kit && npm ci && npm test && npm run check)
-# design/tokens.json changed: regenerate the phone, iOS and Android tokens, then
+# design/tokens.json changed: regenerate the phone, Expo, iOS and Android tokens, then
 # rebuild phone/dist and run the theme test
 tools/design-tokens.py
 cargo test --locked --no-default-features -p arakun-core theme
@@ -411,7 +415,8 @@ tools/bench/releases.sh v0.10.0 v0.11.1       # the same on your own Linux machi
   `ARAKUN_BLESS=1 cargo test --no-default-features --features extras --bin arakun design_lint`.
 - **One set of tokens for every surface.** `design/tokens.json` holds the default
   theme's colors, corners, spacing, type and motion. `tools/design-tokens.py` writes
-  it into the phone page (`phone/src/styles/tokens.css`), iOS (`ios/Arakun/Tokens.swift`)
+  it into the phone page (`phone/src/styles/tokens.css`), the Expo app
+  (`mobile/src/theme/tokens.ts`), iOS (`ios/Arakun/Tokens.swift`)
   and Android (`android/.../ui/Tokens.kt`); never edit those by hand, CI runs
   `tools/design-tokens.py --check`. The desktop derives its colors in `theme.rs`, and
   a test there fails when they no longer match the file: change both together.
@@ -609,7 +614,7 @@ as the project's description says. Only proofread text ships, and a language shi
     in behavior), `perf`, `test`, `build` (Cargo, dependencies, tools), `ci`, `chore`
     or `revert` (`revert: <the title of the change you undo>`).
   - **scope** (optional): the part of Arakun it touches, usually the module or folder:
-    `terminal`, `agent`, `browser`, `phone`, `cloud`, `server`, `teams`, `ios`,
+    `terminal`, `agent`, `browser`, `phone`, `mobile`, `cloud`, `server`, `teams`, `ios`,
     `android`, `iso`, `windows`... `cloud` is the Worker in `cloud/` and replaces
     `relay`.
   - **description:** imperative and lower case, with no period at the end, for example

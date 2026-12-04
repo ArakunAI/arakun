@@ -1,6 +1,6 @@
 ---
 name: platform
-description: Use when working in ios/, android/, cloud/, phone/ or artifacts-kit/, or on code for one operating system - each has its own rules, checks and license.
+description: Use when working in ios/, android/, cloud/, phone/, mobile/ or artifacts-kit/, or on code for one operating system - each has its own rules, checks and license.
 ---
 
 # platform: the parts with their own rules
@@ -15,6 +15,7 @@ claim it, branch from `origin/main`, and open a draft at the end.
 | `ios/` | `ios/AGENTS.md` | AGPL-3.0 |
 | `android/` | `android/AGENTS.md` | AGPL-3.0 |
 | `cloud/` | `cloud/AGENTS.md` | **PolyForm Noncommercial** |
+| `mobile/` | `mobile/AGENTS.md` | AGPL-3.0 |
 | `phone/`, `artifacts-kit/` | AGENTS.md "Before you commit" | AGPL-3.0 |
 
 ## The license line

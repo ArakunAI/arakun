@@ -16,7 +16,7 @@
       - any-glob-to-any-file: ["cloud/**"]
 "area: phone":
   - changed-files:
-      - any-glob-to-any-file: ["phone/**", "core/src/phone/**"]
+      - any-glob-to-any-file: ["phone/**", "mobile/**", "core/src/phone/**"]
 "area: artifacts":
   - changed-files:
       - any-glob-to-any-file:
