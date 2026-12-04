@@ -1,6 +1,7 @@
 //! The browser toolbar and the small overlays drawn over the page, shared by the real view
 //! and the placeholder used when arakun is built without the `browser` feature.
 
+use crate::ui::{Type, Typography as _};
 use std::sync::Arc;
 
 use gpui::{
@@ -82,7 +83,7 @@ pub fn toolbar(t: Toolbar, address: Entity<TextField>) -> Div {
                     gpui::transparent_black()
                 })
                 .bg(theme::mix(if t.address_focused { 0.08 } else { 0.05 }))
-                .text_size(px(crate::ui::TEXT_SM))
+                .ty(Type::Label)
                 .child(site_icon)
                 .child(address)
                 .children(t.download),
@@ -144,7 +145,7 @@ pub fn popover(id: impl Into<ElementId>) -> Stateful<Div> {
         .border_color(theme::border())
         .rounded(crate::ui::rad(12.))
         .shadow_lg()
-        .text_size(px(crate::ui::TEXT_MD))
+        .ty(Type::Body)
         .text_color(theme::content())
 }
 
@@ -166,7 +167,7 @@ pub fn menu_item(
         .child(label.to_string())
         .children(shortcut.map(|s| {
             div()
-                .text_size(px(crate::ui::TEXT_XS))
+                .ty(Type::Caption)
                 .text_color(theme::text_faint())
                 .child(crate::platform::shortcut_label(s))
         }));
@@ -201,7 +202,7 @@ pub fn button(
         .px(crate::ui::sp(12.))
         .rounded(crate::ui::rad(8.))
         .cursor_pointer()
-        .text_size(px(crate::ui::TEXT_SM))
+        .ty(Type::Label)
         .font_weight(gpui::FontWeight::MEDIUM)
         .when(primary, |d| {
             d.bg(theme::accent())
@@ -233,7 +234,7 @@ pub fn notice(
         .gap(crate::ui::sp(10.))
         .px(crate::ui::sp(32.))
         .bg(theme::background())
-        .text_size(px(crate::ui::TEXT_MD))
+        .ty(Type::Body)
         .text_color(theme::text_subtle())
         .child(icon(icon_name, 28.).text_color(theme::text_faint()))
         .child(div().text_color(theme::content()).child(title.to_string()))
@@ -241,7 +242,7 @@ pub fn notice(
             div()
                 .max_w(px(560.))
                 .text_center()
-                .text_size(px(crate::ui::TEXT_SM))
+                .ty(Type::Caption)
                 .text_color(theme::text_subtle())
                 .child(d)
         }))

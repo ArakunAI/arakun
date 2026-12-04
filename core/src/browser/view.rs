@@ -1,6 +1,7 @@
 //! `BrowserView`: one browser tab (toolbar + page) backed by an off-screen CEF browser.
 //! `BrowserView::bare` is the page alone, for a view that shows a page of its own.
 
+use crate::ui::{Type, Typography as _};
 use std::cell::{Cell, RefCell};
 use std::ops::Range;
 use std::rc::Rc;
@@ -1424,19 +1425,14 @@ impl BrowserView {
                     .max_h_full()
                     .p(crate::ui::sp(16.))
                     .gap(crate::ui::sp(12.))
-                    .child(
-                        div()
-                            .flex_none()
-                            .text_size(px(crate::ui::TEXT_MD))
-                            .child(host),
-                    )
+                    .child(div().flex_none().ty(Type::Body).child(host))
                     .child(
                         div()
                             .id("browser-dialog-message")
                             .overflow_y_scroll()
                             .max_h(px(260.))
                             .min_h_0()
-                            .text_size(px(crate::ui::TEXT_MD))
+                            .ty(Type::Body)
                             .text_color(theme::text_muted())
                             .child(dialog.request.message.clone()),
                     )
@@ -1451,7 +1447,7 @@ impl BrowserView {
                             .border_1()
                             .border_color(theme::border_strong())
                             .bg(theme::fill_hover())
-                            .text_size(px(crate::ui::TEXT_MD))
+                            .ty(Type::Body)
                             .child(field)
                     }))
                     .child(
@@ -1510,7 +1506,7 @@ impl BrowserView {
                 .overflow_hidden()
                 .rounded(crate::ui::rad(4.))
                 .bg(theme::fill_selected())
-                .text_size(px(crate::ui::TEXT_XS))
+                .ty(Type::Caption)
                 .text_color(if d.failed {
                     gpui::Hsla::from(theme::danger())
                 } else {
@@ -1949,7 +1945,7 @@ impl Render for BrowserView {
                             .border_t_1()
                             .border_r_1()
                             .border_color(theme::border())
-                            .text_size(px(crate::ui::TEXT_SM))
+                            .ty(Type::Caption)
                             .text_color(theme::text_muted())
                             .child(div().truncate().child(status)),
                     )
