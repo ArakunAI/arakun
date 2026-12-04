@@ -597,8 +597,9 @@ Arakun starts, any draft that has not changed for 90 days goes.
   On the phone, open `https://app.arakun.dev`,
   sign in with GitHub or with a code emailed to you, and pick the computer (with one,
   the page opens it straight away).
-  Each computer in the list has **Remove**, and the page's Settings tab lists the
-  account's signed-in devices with **Sign out**. Under the computers, **Shared
+  Each computer in the list has **Remove**, and the page's Settings (from the account
+  button at the top right) lists the account's signed-in devices with **Sign out**.
+  Under the computers, **Shared
   artifacts** lists the artifacts you shared by link from the Artifacts tab: open one,
   send its link with the phone's share sheet (or copy it), or stop sharing it, which
   ends the link for everyone. The group shows only once you have shared one, and
@@ -618,8 +619,8 @@ Arakun starts, any draft that has not changed for 90 days goes.
   2 minutes without using it. A permission request or a question waits until you
   leave, and goes only if the agent still waits. A turn shorter than 30 seconds sends
   no notice. Change both under **Only when I'm away for** and **Turns shorter than
-  this stay quiet**: in the page's Settings tab, in Settings in the iOS app's inbox
-  menu, or in Account in the Android app's inbox menu. The bell in a session mutes
+  this stay quiet**: in Settings, which the account button at the top right of the
+  list opens on the page, in the iOS app and in the Android app. The bell in a session mutes
   that session's notices on the phone.
   In the Android app, a notice for a permission or a short question can be answered
   where it shows: Allow or Deny, a button per choice (up to three), or an Answer field.

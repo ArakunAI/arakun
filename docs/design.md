@@ -166,9 +166,6 @@ desktop keeps its sidebar.
 
 ## What still differs
 
-These issues bring each surface to the patterns above:
-
-- Phone page: ARAKUN-1000 (also the system text size and high contrast).
-- iOS: ARAKUN-1001.
-- Android: ARAKUN-1002.
-- Desktop composer placeholder: ARAKUN-1013.
+- **High contrast** has no values in `design/tokens.json` yet. The phone page, iOS and
+  Android copy the high contrast grays from `HIGH_CONTRAST_RAMP` in
+  `core/src/theme.rs` by hand.
