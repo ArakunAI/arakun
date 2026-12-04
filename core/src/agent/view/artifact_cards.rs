@@ -2,6 +2,7 @@
 //! page the agent wrote shows in the chat and not only in the Artifacts tab.
 
 use super::*;
+use crate::ui::Type;
 use std::time::SystemTime;
 
 /// A page of `artifacts/` that a turn wrote.
@@ -189,7 +190,7 @@ impl ThreadView {
                         div()
                             .min_w_0()
                             .truncate()
-                            .text_size(px(crate::ui::TEXT_LG))
+                            .ty(Type::Body)
                             .font_weight(FontWeight::MEDIUM)
                             .text_color(theme::content())
                             .child(name),
@@ -200,7 +201,7 @@ impl ThreadView {
                                 .min_w_0()
                                 .line_clamp(2)
                                 .text_ellipsis()
-                                .text_size(px(crate::ui::TEXT_MD))
+                                .ty(Type::Body)
                                 .text_color(theme::text_muted())
                                 .child(about),
                         )
@@ -211,7 +212,7 @@ impl ThreadView {
                             .items_center()
                             .gap(crate::ui::sp(6.))
                             .min_w_0()
-                            .text_size(px(crate::ui::TEXT_SM))
+                            .ty(Type::Caption)
                             .text_color(theme::text_subtle())
                             .child(div().flex_none().child(kind))
                             .when(title.is_some(), |d| {
@@ -237,7 +238,7 @@ impl ThreadView {
                 .h(px(24.))
                 .px(crate::ui::sp(10.))
                 .rounded(crate::ui::rad(8.))
-                .text_size(px(crate::ui::TEXT_SM))
+                .ty(Type::Label)
                 .bg(theme::fill_selected())
                 .text_color(theme::content())
                 .cursor_pointer()

@@ -1,6 +1,7 @@
 //! What sits on the composer: the session's footer, the queue and the banners above it.
 
 use super::*;
+use crate::ui::Type;
 
 /// Queued messages shown before the queue scrolls: five rows.
 const QUEUE_LIST_H: f32 = 5. * 28.;
@@ -15,7 +16,7 @@ impl ThreadView {
                 .gap(crate::ui::sp(8.))
                 .px(crate::ui::sp(16.))
                 .py(crate::ui::sp(8.))
-                .text_size(px(crate::ui::TEXT_MD))
+                .ty(Type::Body)
                 .text_color(theme::text_subtle())
                 .child(spinner(self.active, 14., theme::mix(0.45)))
                 .child(
@@ -61,7 +62,7 @@ impl ThreadView {
                                         div()
                                             .flex_1()
                                             .min_w_0()
-                                            .text_size(px(crate::ui::TEXT_MD))
+                                            .ty(Type::Body)
                                             .line_height(px(20.))
                                             .text_color(theme::text_muted())
                                             .child(headline),
@@ -72,7 +73,7 @@ impl ThreadView {
                                     div()
                                         .pl(crate::ui::sp(22.))
                                         .font_family(theme::FONT_MONO)
-                                        .text_size(px(crate::ui::TEXT_XS))
+                                        .ty(Type::Caption)
                                         .line_height(px(17.))
                                         .text_color(theme::text_subtle())
                                         .child(rest.join("\n")),
@@ -96,7 +97,7 @@ impl ThreadView {
                                                 .rounded(crate::ui::rad(8.))
                                                 .bg(theme::content())
                                                 .text_color(theme::background())
-                                                .text_size(px(crate::ui::TEXT_SM))
+                                                .ty(Type::Label)
                                                 .cursor_pointer()
                                                 .hover(|s| s.bg(theme::mix(0.8)))
                                                 .child(
@@ -121,7 +122,7 @@ impl ThreadView {
                                                 .rounded(crate::ui::rad(8.))
                                                 .bg(theme::fill_selected())
                                                 .text_color(theme::text_muted())
-                                                .text_size(px(crate::ui::TEXT_SM))
+                                                .ty(Type::Label)
                                                 .cursor_pointer()
                                                 .hover(|s| s.bg(theme::mix(0.18)))
                                                 .child(
@@ -147,7 +148,7 @@ impl ThreadView {
                                                 .rounded(crate::ui::rad(8.))
                                                 .bg(theme::fill_selected())
                                                 .text_color(theme::text_muted())
-                                                .text_size(px(crate::ui::TEXT_SM))
+                                                .ty(Type::Label)
                                                 .cursor_pointer()
                                                 .hover(|s| s.bg(theme::mix(0.18)))
                                                 .child(t!("agent-view-footer-tell-us"))
@@ -168,7 +169,7 @@ impl ThreadView {
                                             div()
                                                 .min_w_0()
                                                 .truncate()
-                                                .text_size(px(crate::ui::TEXT_XS))
+                                                .ty(Type::Caption)
                                                 .text_color(theme::text_faint())
                                                 .child(format!("Log: {}", log.display())),
                                         )
@@ -216,7 +217,7 @@ impl ThreadView {
                                 div()
                                     .flex_1()
                                     .min_w_0()
-                                    .text_size(px(crate::ui::TEXT_MD))
+                                    .ty(Type::Body)
                                     .line_height(px(20.))
                                     .text_color(theme::text_muted())
                                     .child(t!(
@@ -300,7 +301,7 @@ impl ThreadView {
                                 div()
                                     .flex_1()
                                     .min_w_0()
-                                    .text_size(px(crate::ui::TEXT_MD))
+                                    .ty(Type::Body)
                                     .line_height(px(20.))
                                     .text_color(theme::text_muted())
                                     .child(t!(
@@ -316,7 +317,7 @@ impl ThreadView {
                             .flex_col()
                             .gap(crate::ui::sp(2.))
                             .pl(crate::ui::sp(22.))
-                            .text_size(px(crate::ui::TEXT_XS))
+                            .ty(Type::Caption)
                             .line_height(px(17.))
                             .children(rows.into_iter().map(|(label, value)| {
                                 div()
@@ -342,7 +343,7 @@ impl ThreadView {
                     .child(
                         div()
                             .pl(crate::ui::sp(22.))
-                            .text_size(px(crate::ui::TEXT_XS))
+                            .ty(Type::Caption)
                             .line_height(px(17.))
                             .text_color(theme::text_faint())
                             .child(t!(
@@ -472,7 +473,7 @@ impl ThreadView {
                                 .py(crate::ui::sp(4.))
                                 .rounded_t(crate::ui::rad(10.))
                                 .bg(theme::raised())
-                                .text_size(px(crate::ui::TEXT_SM))
+                                .ty(Type::Caption)
                                 .text_color(theme::text_subtle())
                                 .when_some(background, |d, n| {
                                     d.child(

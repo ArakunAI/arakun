@@ -1,5 +1,6 @@
 //! A host key and a command approval belong to one local view, not to the agent.
 
+use crate::ui::Type;
 use std::collections::VecDeque;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -506,14 +507,14 @@ fn row() -> Div {
 
 fn caption(text: impl Into<SharedString>) -> Div {
     div()
-        .text_size(px(ui::TEXT_SM))
+        .ty(Type::Caption)
         .text_color(theme::text_subtle())
         .child(text.into())
 }
 
 fn label(text: impl Into<SharedString>) -> Div {
     div()
-        .text_size(px(ui::TEXT_SM))
+        .ty(Type::Label)
         .font_weight(FontWeight::SEMIBOLD)
         .child(text.into())
 }
@@ -537,7 +538,7 @@ fn literal(text: impl Into<SharedString>) -> Div {
         .whitespace_normal()
         .font_family(theme::FONT_MONO)
         .font_features(gpui::FontFeatures::disable_ligatures())
-        .text_size(px(ui::TEXT_MD))
+        .ty(Type::Mono)
         .child(text.into())
 }
 
@@ -556,14 +557,14 @@ fn heading(step: SharedString, title: SharedString, detail: SharedString) -> Div
         .gap(ui::sp(4.))
         .child(
             div()
-                .text_size(px(ui::TEXT_XS))
+                .ty(Type::Caption)
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(theme::text_subtle())
                 .child(step),
         )
         .child(
             div()
-                .text_size(px(ui::TEXT_TITLE))
+                .ty(Type::Title)
                 .font_weight(FontWeight::SEMIBOLD)
                 .child(title),
         )
@@ -926,7 +927,7 @@ impl ThreadView {
                 div()
                     .flex_none()
                     .text_color(color)
-                    .text_size(px(ui::TEXT_SM))
+                    .ty(Type::Label)
                     .child(status),
             )
             .child(
@@ -935,7 +936,7 @@ impl ThreadView {
                     .min_w_0()
                     .truncate()
                     .font_family(theme::FONT_MONO)
-                    .text_size(px(ui::TEXT_SM))
+                    .ty(Type::Mono)
                     .text_color(theme::text_subtle())
                     .child(host.clone()),
             )

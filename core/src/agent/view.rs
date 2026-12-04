@@ -5,6 +5,7 @@
 //! The list is virtualized per turn. Streaming only remeasures the live turn;
 //! a settled transcript does no work until something changes.
 
+use crate::ui::{Type, Typography as _};
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
 use std::ops::Range;
@@ -1205,7 +1206,7 @@ impl ThreadView {
             .flex_col()
             .pl(crate::ui::sp(12.))
             .pt(crate::ui::sp(2.))
-            .text_size(px(crate::ui::TEXT_SM));
+            .ty(Type::Label);
         for (k, place) in places.iter().take(NOTICE_PLACES).enumerate() {
             let target = self.resolve_file(&place.path, cx);
             let row = div()
@@ -2091,7 +2092,7 @@ impl ThreadView {
                         .child(icon("file-diff", 13.).text_color(theme::text_subtle()))
                         .child(
                             div()
-                                .text_size(px(crate::ui::TEXT_SM))
+                                .ty(Type::Caption)
                                 .text_color(theme::text_subtle())
                                 .child(if n == 1 {
                                     "1 file".to_string()
@@ -2150,7 +2151,7 @@ impl ThreadView {
                                 .flex_1()
                                 .min_w_0()
                                 .truncate()
-                                .text_size(px(crate::ui::TEXT_LG))
+                                .ty(Type::Body)
                                 .text_color(theme::text_subtle())
                                 .group_hover(group, |s| s.text_color(theme::text_muted()))
                                 .child(label),
@@ -2173,7 +2174,7 @@ impl ThreadView {
                     div()
                         .px(crate::ui::sp(16.))
                         .py(crate::ui::sp(4.))
-                        .text_size(px(crate::ui::TEXT_LG))
+                        .ty(Type::Body)
                         .child(shimmer(
                             self.active,
                             &working_label,
@@ -2195,7 +2196,7 @@ impl ThreadView {
                         .py(crate::ui::sp(6.))
                         .rounded(crate::ui::rad(12.))
                         .bg(theme::fill_raised())
-                        .text_size(px(crate::ui::TEXT_MD))
+                        .ty(Type::Body)
                         .text_color(theme::text_muted())
                         .child(spinner(self.active, 12., theme::text_subtle()))
                         .child(div().min_w_0().truncate().child(retry.to_string())),
@@ -2416,7 +2417,8 @@ impl ThreadView {
                             .py(crate::ui::sp(8.))
                             .rounded(crate::ui::rad(if single { 18. } else { 12. }))
                             .bg(theme::raised())
-                            .text_size(px(crate::ui::TEXT_LG))
+                            // What the person wrote reads at the reply's size.
+                            .text_size(px(MdStyle::reply().size))
                             .line_height(px(20.))
                             .text_color(theme::content())
                             .when(!text.is_empty(), |d| d.child(self.user_text(ix, shown, cx)))
@@ -2461,7 +2463,7 @@ impl ThreadView {
                                                             .with_fallback(|| {
                                                                 div()
                                                                 .p(crate::ui::sp(8.))
-                                                                .text_size(px(crate::ui::TEXT_SM))
+                                                                .ty(Type::Caption)
                                                                 .text_color(theme::text_subtle())
                                                                 .child(t!("agent-view-image-not-found"))
                                                                 .into_any_element()
@@ -2512,7 +2514,7 @@ impl ThreadView {
                                                 .px(crate::ui::sp(8.))
                                                 .rounded(crate::ui::rad(8.))
                                                 .bg(theme::fill_selected())
-                                                .text_size(px(crate::ui::TEXT_SM))
+                                                .ty(Type::Label)
                                                 .cursor_pointer()
                                                 .hover(|s| s.bg(theme::mix(0.14)))
                                                 .child(
@@ -2550,7 +2552,7 @@ impl ThreadView {
                                         .px(crate::ui::sp(4.))
                                         .py(crate::ui::sp(2.))
                                         .rounded(crate::ui::rad(4.))
-                                        .text_size(px(crate::ui::TEXT_SM))
+                                        .ty(Type::Label)
                                         .text_color(theme::text_subtle())
                                         .cursor_pointer()
                                         .hover(|s| {
@@ -2601,7 +2603,7 @@ impl ThreadView {
                             })
                             .child(
                                 div()
-                                    .text_size(px(crate::ui::TEXT_SM))
+                                    .ty(Type::Caption)
                                     .text_color(theme::text_faint())
                                     .child(fmt_clock(at)),
                             ),
@@ -2658,7 +2660,7 @@ impl ThreadView {
             .gap(crate::ui::sp(8.))
             .px(crate::ui::sp(16.))
             .py(crate::ui::sp(4.))
-            .text_size(px(crate::ui::TEXT_LG))
+            .ty(Type::Body)
             .text_color(theme::text_subtle())
             .child(beacon(state, color))
             .child(div().flex_none().child(kind.label()))
@@ -2686,7 +2688,7 @@ impl ThreadView {
                                     .min_w_0()
                                     .truncate()
                                     .font_family(theme::FONT_MONO)
-                                    .text_size(px(crate::ui::TEXT_MD))
+                                    .ty(Type::Mono)
                                     .text_color(theme::text_subtle())
                                     .child(cmd),
                             )
@@ -2776,7 +2778,7 @@ impl ThreadView {
                     div()
                         .min_w_0()
                         .truncate()
-                        .text_size(px(crate::ui::TEXT_LG))
+                        .ty(Type::Body)
                         .text_color(theme::text_subtle())
                         .group_hover(group.clone(), |s| s.text_color(theme::text_muted()))
                         .child(summary),
@@ -3141,7 +3143,7 @@ fn turn_footer(
         .child(markdown::copy_button(("reply-copy", ix), reply))
         .child(
             div()
-                .text_size(px(crate::ui::TEXT_SM))
+                .ty(Type::Caption)
                 .text_color(theme::text_faint())
                 .child(meta.join(" · ")),
         )
@@ -3187,7 +3189,7 @@ fn compaction_divider(removed: u64, before: Option<u64>, after: Option<u64>) -> 
                 .flex_none()
                 .items_center()
                 .gap(crate::ui::sp(6.))
-                .text_size(px(crate::ui::TEXT_SM))
+                .ty(Type::Caption)
                 .text_color(theme::text_subtle())
                 .child(icon("archive02", 13.).text_color(theme::text_subtle()))
                 .child(label),
@@ -3217,7 +3219,7 @@ fn notice_row(text: &str, error: bool, mark: Option<NoticeMark>) -> AnyElement {
         .gap(crate::ui::sp(6.))
         .px(crate::ui::sp(16.))
         .py(crate::ui::sp(6.))
-        .text_size(px(crate::ui::TEXT_MD))
+        .ty(Type::Body)
         .text_color(if error {
             red().opacity(0.85)
         } else {
@@ -3376,7 +3378,7 @@ fn document_chip(id: usize, path: PathBuf, cx: &Context<ThreadView>) -> AnyEleme
         .px(crate::ui::sp(8.))
         .rounded(crate::ui::rad(8.))
         .bg(theme::fill_selected())
-        .text_size(px(crate::ui::TEXT_SM))
+        .ty(Type::Label)
         .cursor_pointer()
         .hover(|s| s.bg(theme::mix(0.14)))
         .child(icon("pdf01", 12.).text_color(theme::text_subtle()))

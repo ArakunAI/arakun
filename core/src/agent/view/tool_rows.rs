@@ -2,6 +2,7 @@
 
 use super::arakun_cmd;
 use super::*;
+use crate::ui::Type;
 use std::borrow::Cow;
 
 #[derive(Default)]
@@ -269,7 +270,7 @@ fn run_timer(ix: usize, elapsed: Duration, wait: Option<Wait>) -> AnyElement {
         .flex_none()
         .items_center()
         .gap(crate::ui::sp(6.))
-        .text_size(px(crate::ui::TEXT_SM))
+        .ty(Type::Caption)
         .text_color(if late { amber() } else { theme::text_faint() })
         .when_some(fraction, |d, f| {
             d.child(
@@ -324,7 +325,7 @@ impl ThreadView {
                     .flex_1()
                     .min_w_0()
                     .truncate()
-                    .text_size(px(crate::ui::TEXT_LG))
+                    .ty(Type::Body)
                     .text_color(color)
                     .group_hover(group.clone(), |s| s.text_color(theme::text_muted()))
                     .child(if open && thought || streaming && summary == "Thinking" {
@@ -402,7 +403,7 @@ impl ThreadView {
                 ..
             } => div()
                 .py(crate::ui::sp(4.))
-                .text_size(px(crate::ui::TEXT_LG))
+                .ty(Type::Body)
                 .text_color(if *error {
                     red().opacity(0.85)
                 } else {
@@ -480,7 +481,7 @@ impl ThreadView {
                     .with_fallback(|| {
                         div()
                             .p(crate::ui::sp(8.))
-                            .text_size(px(crate::ui::TEXT_SM))
+                            .ty(Type::Caption)
                             .text_color(theme::text_subtle())
                             .child(t!("agent-view-image-not-found"))
                             .into_any_element()
@@ -518,7 +519,7 @@ impl ThreadView {
                 div()
                     .flex_1()
                     .min_w_0()
-                    .text_size(px(crate::ui::TEXT_SM))
+                    .ty(Type::Caption)
                     .text_color(theme::text_muted())
                     .child(t!("agent-view-tool-rows-secret-hidden", file = file)),
             )
@@ -538,7 +539,7 @@ impl ThreadView {
                     .flex()
                     .items_center()
                     .rounded(crate::ui::rad(8.))
-                    .text_size(px(crate::ui::TEXT_SM))
+                    .ty(Type::Label)
                     .bg(theme::fill_selected())
                     .text_color(theme::text_muted())
                     .hover(|s| s.bg(theme::mix(0.18)))
@@ -675,7 +676,7 @@ impl ThreadView {
                 d.child(
                     div()
                         .flex_none()
-                        .text_size(px(crate::ui::TEXT_LG))
+                        .ty(Type::Body)
                         .text_color(if failed { red() } else { theme::text_subtle() })
                         .child(label.action),
                 )
@@ -709,7 +710,7 @@ impl ThreadView {
                     } else {
                         theme::FONT_MONO
                     })
-                    .text_size(px(crate::ui::TEXT_MD))
+                    .ty(Type::Body)
                     .text_color(target_color)
                     .when(label.file, |d| {
                         d.child(icon("file01", 12.).text_color(theme::text_subtle()))
@@ -725,7 +726,7 @@ impl ThreadView {
                         .flex()
                         .flex_none()
                         .gap(crate::ui::sp(4.))
-                        .text_size(px(crate::ui::TEXT_XS))
+                        .ty(Type::Caption)
                         .font_weight(FontWeight::SEMIBOLD)
                         .when(tool.added > 0, |d| {
                             d.child(
@@ -767,7 +768,7 @@ impl ThreadView {
                         .h(px(20.))
                         .px(crate::ui::sp(6.))
                         .rounded(crate::ui::rad(4.))
-                        .text_size(px(crate::ui::TEXT_SM))
+                        .ty(Type::Label)
                         .text_color(theme::text_subtle())
                         .cursor_pointer()
                         .hover(|s| s.bg(theme::fill_selected()).text_color(theme::content()))
@@ -808,7 +809,7 @@ fn row_button(
         .h(px(20.))
         .px(crate::ui::sp(6.))
         .rounded(crate::ui::rad(4.))
-        .text_size(px(crate::ui::TEXT_SM))
+        .ty(Type::Label)
         .text_color(theme::text_subtle())
         .cursor_pointer()
         .hover(|s| s.bg(theme::fill_selected()).text_color(theme::content()))
@@ -933,7 +934,7 @@ pub(super) fn terminal_card(tool: &ToolCall, reveal: &Reveal) -> AnyElement {
         .bg(theme::sunk())
         .overflow_hidden()
         .font_family(theme::FONT_MONO)
-        .text_size(px(crate::ui::TEXT_SM))
+        .ty(Type::Mono)
         .line_height(px(20.))
         .when_some(cmd, |d, cmd| {
             d.child(
@@ -1080,7 +1081,7 @@ pub(super) fn mono_block(ix: usize, text: &str, color: Hsla, reveal: &Reveal) ->
                 .min_w_0()
                 .px(crate::ui::sp(8.))
                 .font_family(theme::FONT_MONO)
-                .text_size(px(crate::ui::TEXT_SM))
+                .ty(Type::Mono)
                 .line_height(px(20.))
                 .text_color(color),
             &shown,
