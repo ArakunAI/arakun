@@ -1724,14 +1724,14 @@ mod tests {
     #[test]
     fn a_pull_is_owner_name_and_number() {
         assert_eq!(
-            build("open-pull", &[("pull", "ArakunHQ/arakun#12")]),
+            build("open-pull", &[("pull", "ArakunAI/arakun#12")]),
             Ok(Act::OpenPull(ItemRef {
-                repo: "ArakunHQ/arakun".into(),
+                repo: "ArakunAI/arakun".into(),
                 number: 12,
                 kind: ItemKind::Pull,
             }))
         );
-        for bad in ["ArakunHQ/arakun", "#12", "arakun#12"] {
+        for bad in ["ArakunAI/arakun", "#12", "arakun#12"] {
             let refused = build("open-pull", &[("pull", bad)]).unwrap_err();
             assert_eq!(refused.code(), "bad-argument", "{bad}");
             assert!(

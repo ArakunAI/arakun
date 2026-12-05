@@ -457,11 +457,11 @@ branch has diverged from the pull request: say so and stop.",
 mod tests {
     use super::*;
 
-    const URL: &str = "https://github.com/ArakunHQ/arakun/pull/41";
+    const URL: &str = "https://github.com/ArakunAI/arakun/pull/41";
 
     fn pr() -> PullRequest {
         PullRequest {
-            repo: "ArakunHQ/arakun".into(),
+            repo: "ArakunAI/arakun".into(),
             number: 41,
             url: URL.into(),
             title: "fix(terminal): keep the tab name on resize".into(),
@@ -491,7 +491,7 @@ mod tests {
     #[test]
     fn the_review_prompt_asks_for_a_draft_and_nothing_else() {
         let p = review_prompt(&pr());
-        assert!(p.starts_with("Review the pull request \"fix(terminal): keep the tab name on resize\" (ArakunHQ/arakun#41)"), "{p}");
+        assert!(p.starts_with("Review the pull request \"fix(terminal): keep the tab name on resize\" (ArakunAI/arakun#41)"), "{p}");
         assert!(p.contains(&format!("URL: {URL}\n")), "{p}");
         assert!(
             p.contains(
@@ -501,7 +501,7 @@ mod tests {
         );
         assert!(p.contains(&format!("`gh pr diff {URL}`")), "{p}");
         assert!(
-            p.contains("`gh api repos/ArakunHQ/arakun/pulls/41/comments`"),
+            p.contains("`gh api repos/ArakunAI/arakun/pulls/41/comments`"),
             "{p}"
         );
         assert!(
@@ -509,7 +509,7 @@ mod tests {
             "{p}"
         );
         assert!(
-            p.contains("\narakun github draft ArakunHQ/arakun#41 --verdict <approve|request-changes|comment> --head <that commit> --body-file - --agent <your name> <<'EOF'\n"),
+            p.contains("\narakun github draft ArakunAI/arakun#41 --verdict <approve|request-changes|comment> --head <that commit> --body-file - --agent <your name> <<'EOF'\n"),
             "{p}"
         );
         assert!(
@@ -526,7 +526,7 @@ mod tests {
             headline: "test the resize".into(),
         }];
         let text = catch_up_prompt(&pr(), "2h ago", &new);
-        assert!(text.starts_with("Catch me up on the pull request \"fix(terminal): keep the tab name on resize\" (ArakunHQ/arakun#41)"), "{text}");
+        assert!(text.starts_with("Catch me up on the pull request \"fix(terminal): keep the tab name on resize\" (ArakunAI/arakun#41)"), "{text}");
         assert!(text.contains("I last reviewed it 2h ago. These commits arrived after my review:\n- bbbbbbb test the resize\n"), "{text}");
         assert!(text.contains(&format!("`gh pr diff {URL}`")), "{text}");
         assert!(text.ends_with(HANDS_OFF), "{text}");
@@ -544,7 +544,7 @@ mod tests {
         let mut pr = pr();
         pr.head = "pr/resize".into();
         pr.local_branch = "pr/resize".into();
-        let here = "https://github.com/ArakunHQ/arakun/actions/runs";
+        let here = "https://github.com/ArakunAI/arakun/actions/runs";
         let failed = [
             FailedCheck {
                 name: "Clippy".into(),
@@ -595,7 +595,7 @@ mod tests {
         );
         // In a fork checkout `origin` is the fork: its pull 41 is another one.
         assert!(
-            prompt.contains("remote that points at ArakunHQ/arakun"),
+            prompt.contains("remote that points at ArakunAI/arakun"),
             "{prompt}"
         );
         // A stale local branch would leave the newest conflicts unmerged.
@@ -634,7 +634,7 @@ mod tests {
             thread(
                 "src/terminal.rs",
                 42,
-                "https://github.com/ArakunHQ/arakun/pull/41#discussion_r101",
+                "https://github.com/ArakunAI/arakun/pull/41#discussion_r101",
                 &[
                     ("Karlo", "This reads the name too early."),
                     ("rik", "Moved it after the resize."),
@@ -646,7 +646,7 @@ mod tests {
         assert!(prompt.contains("Open threads (2):"), "{prompt}");
         assert!(
             prompt.contains(
-                "1. `src/terminal.rs` line 42, https://github.com/ArakunHQ/arakun/pull/41#discussion_r101\n   Karlo: This reads the name too early.\n   rik: Moved it after the resize."
+                "1. `src/terminal.rs` line 42, https://github.com/ArakunAI/arakun/pull/41#discussion_r101\n   Karlo: This reads the name too early.\n   rik: Moved it after the resize."
             ),
             "{prompt}"
         );

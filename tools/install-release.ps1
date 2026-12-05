@@ -18,7 +18,7 @@ function Install-Arakun {
     # 5.1 may still default to TLS 1.0, which GitHub refuses.
     [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
 
-    $repo = 'arakunhq/arakun'
+    $repo = 'arakunai/arakun'
     # The minisign keys SHA256SUMS may be signed with: the one release.yml uses
     # (assets/release-key.pub), and an offline backup (assets/release-key-backup.pub).
     $releaseKeys = @(

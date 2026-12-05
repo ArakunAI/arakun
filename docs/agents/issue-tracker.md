@@ -1,14 +1,14 @@
 # Issue tracker: Linear
 
 Issues, specs and Wayfinder maps for this repository live in [Linear](https://linear.app/arakun), in
-the **Arakun** team. Linear syncs both ways with GitHub issues on `ArakunHQ/arakun`, so
+the **Arakun** team. Linear syncs both ways with GitHub issues on `ArakunAI/arakun`, so
 an issue made in one shows up in the other with its comments, status and assignee.
 AGENTS.md says when to open, claim and update an issue ("Every task"). This file says
 how to fill one in, and how the skills map onto Linear.
 
 Use the Linear MCP tools (`mcp__plugin_linear_linear__*`). Someone outside the
-ArakunHQ organization, or a session without Linear, uses `gh issue` on
-`ArakunHQ/arakun` instead, and the sync copies it into Linear.
+ArakunAI organization, or a session without Linear, uses `gh issue` on
+`ArakunAI/arakun` instead, and the sync copies it into Linear.
 
 ## Fields
 
@@ -40,7 +40,7 @@ the user before creating a team, label or cycle.
 | Linear workspace | Arakun (`3d5896d9-bd35-411c-b605-b62e034eaabf`) |
 | Scope | The **Arakun** team, not one project: projects are epics (see **Epics**) |
 | Default creation team | `ARAKUN` (`8b4b9034-fa97-447d-b9db-04ee52b0f360`) |
-| GitHub PR repository | `ArakunHQ/arakun` |
+| GitHub PR repository | `ArakunAI/arakun` |
 | Completed status | Done (`9b2c4172-42a3-43eb-9c1d-de1b36fcb43f`) |
 | Canceled status | Canceled (`88d2e49f-cfa4-4bed-b29b-865eeec5a362`); Duplicate for duplicates |
 

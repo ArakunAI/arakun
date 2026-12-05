@@ -649,9 +649,9 @@ pub struct CloudAccess {
 /// The terms for cloud environments, and what the cloud keeps for one. The
 /// request for access links to both; the service keeps the version agreed to.
 pub const CLOUD_TERMS_URL: &str =
-    "https://github.com/ArakunHQ/arakun/blob/main/docs/cloud-terms.md";
+    "https://github.com/ArakunAI/arakun/blob/main/docs/cloud-terms.md";
 pub const CLOUD_PRIVACY_URL: &str =
-    "https://github.com/ArakunHQ/arakun/blob/main/docs/privacy.md#cloud-environments";
+    "https://github.com/ArakunAI/arakun/blob/main/docs/privacy.md#cloud-environments";
 
 fn linked() -> bool {
     true

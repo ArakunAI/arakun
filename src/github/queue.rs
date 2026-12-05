@@ -995,8 +995,8 @@ mod tests {
     const DAY: u64 = 1_763_078_400; // 2025-11-14T00:00:00Z
 
     const SEARCH: &str = r#"[{"author":{"id":"U_1","is_bot":false,"login":"rikvisser-dev","type":"User","url":"https://github.com/rikvisser-dev"},
-      "createdAt":"2026-11-14T22:21:33Z","isDraft":false,"number":55,"repository":{"name":"arakun","nameWithOwner":"ArakunHQ/arakun"},
-      "state":"open","title":"ci: run clippy and tests on macos","updatedAt":"2026-11-14T22:22:11Z","url":"https://github.com/ArakunHQ/arakun/pull/55"},
+      "createdAt":"2026-11-14T22:21:33Z","isDraft":false,"number":55,"repository":{"name":"arakun","nameWithOwner":"ArakunAI/arakun"},
+      "state":"open","title":"ci: run clippy and tests on macos","updatedAt":"2026-11-14T22:22:11Z","url":"https://github.com/ArakunAI/arakun/pull/55"},
       {"author":null,"number":16,"repository":{"name":"Habitae","nameWithOwner":"KarloAldrete/Habitae"},"isPullRequest":false,
       "state":"open","title":"landing review","updatedAt":"2026-06-14T05:01:21Z","url":"https://github.com/KarloAldrete/Habitae/issues/16","closedAt":null}]"#;
 
@@ -1047,10 +1047,10 @@ mod tests {
                 kind: kind.into(),
             },
             repository: Repository {
-                full_name: "ArakunHQ/arakun".into(),
-                html_url: "https://github.com/ArakunHQ/arakun".into(),
+                full_name: "ArakunAI/arakun".into(),
+                html_url: "https://github.com/ArakunAI/arakun".into(),
                 owner: Owner {
-                    login: "ArakunHQ".into(),
+                    login: "ArakunAI".into(),
                 },
             },
         }
@@ -1060,7 +1060,7 @@ mod tests {
     fn search_results_are_read() {
         let list = parse_found(SEARCH.as_bytes()).unwrap();
         assert_eq!(list.len(), 2);
-        assert_eq!(list[0].repository.name_with_owner, "ArakunHQ/arakun");
+        assert_eq!(list[0].repository.name_with_owner, "ArakunAI/arakun");
         assert_eq!(list[0].author.login, "rikvisser-dev");
         assert_eq!(
             list[0].item(Why::ReviewRequested).unwrap().kind,
@@ -1103,16 +1103,16 @@ mod tests {
     #[test]
     fn sources_join_into_one_entry_per_item() {
         let list = [
-            found(Why::ReviewRequested, "ArakunHQ/arakun", 34, "open", None),
-            found(Why::Mentioned, "arakunhq/arakun", 34, "open", Some(true)),
-            found(Why::Assigned, "ArakunHQ/arakun", 33, "open", Some(false)),
+            found(Why::ReviewRequested, "ArakunAI/arakun", 34, "open", None),
+            found(Why::Mentioned, "arakunai/arakun", 34, "open", Some(true)),
+            found(Why::Assigned, "ArakunAI/arakun", 33, "open", Some(false)),
         ];
         let notes = [
             note(
                 "1",
                 "review_requested",
                 "PullRequest",
-                Some("https://api.github.com/repos/ArakunHQ/arakun/pulls/34"),
+                Some("https://api.github.com/repos/ArakunAI/arakun/pulls/34"),
             ),
             note("2", "ci_activity", "CheckSuite", None),
         ];

@@ -451,7 +451,7 @@ admin secret cannot grant flags or make sessions in production.
    npx wrangler secret put ADMIN_SECRET --env production
    ```
 
-   Then the OAuth App's client secret (GitHub → ArakunHQ → Settings → Developer
+   Then the OAuth App's client secret (GitHub → ArakunAI → Settings → Developer
    settings → OAuth Apps → Arakun → Generate a new client secret). Without it,
    sign-in answers 503:
 

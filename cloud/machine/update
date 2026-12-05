@@ -41,7 +41,7 @@ export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 root=/var/opt/arakun
 status=$root/update.json
 keys=/opt/arakun/release-keys
-repo=ArakunHQ/arakun
+repo=ArakunAI/arakun
 
 if [ "$(id -u)" != 0 ]; then
   echo "update: only root updates the machine" >&2

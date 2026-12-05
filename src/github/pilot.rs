@@ -29,7 +29,7 @@ const POLL: Duration = Duration::from_secs(60);
 const POLL_IDLE: Duration = Duration::from_secs(300);
 /// The only repository the Worker works on (SPEC.md): a task's `pr` is a
 /// number in it.
-pub const REPO: &str = "ArakunHQ/arakun";
+pub const REPO: &str = "ArakunAI/arakun";
 /// The most ready answers a card or the board shows; the Worker sends 2 to 4.
 pub(super) const OPCIONES_MAX: usize = 4;
 /// Ids kept in the book: far more than the Worker ever has open.
@@ -1387,12 +1387,12 @@ pub(super) mod tests {
         "id": "brief-95-40a1b2c",
         "at": "2026-11-15T17:02:11Z",
         "kind": "brief",
-        "repo": "ArakunHQ/arakun",
+        "repo": "ArakunAI/arakun",
         "number": 95,
         "title": "feat: name new environments after the branch",
         "author": "rikvisser-dev",
         "head": "40a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3",
-        "url": "https://github.com/ArakunHQ/arakun/pull/95",
+        "url": "https://github.com/ArakunAI/arakun/pull/95",
         "resumen": "Los entornos nuevos toman el nombre de su rama. Antes salían como env-3.",
         "toca": ["entornos", "src/env.rs"],
         "riesgo": "medio",
@@ -1422,7 +1422,7 @@ pub(super) mod tests {
         let r = i.item_ref().unwrap();
         assert_eq!(
             (r.repo.as_str(), r.number, r.kind),
-            ("ArakunHQ/arakun", 95, ItemKind::Pull)
+            ("ArakunAI/arakun", 95, ItemKind::Pull)
         );
         // The wrapped answer reads the same.
         let wrapped = parse_items(format!("{{\"items\": [{FULL}], \"next\": null}}").as_bytes());
@@ -1448,7 +1448,7 @@ pub(super) mod tests {
         assert_eq!(items[1].puntos[0].place(), "");
         // The number can come from the address alone.
         let by_url = Item {
-            url: "https://github.com/ArakunHQ/arakun/pull/88".into(),
+            url: "https://github.com/ArakunAI/arakun/pull/88".into(),
             ..Item::default()
         };
         assert_eq!(by_url.item_ref().map(|r| r.number), Some(88));
@@ -1470,10 +1470,10 @@ pub(super) mod tests {
             ..Item::default()
         };
         let focus = vec!["other-org".to_string()];
-        assert!(!card("ArakunHQ/arakun").in_focus(&focus));
+        assert!(!card("ArakunAI/arakun").in_focus(&focus));
         assert!(card("other-org/x").in_focus(&focus));
         // No focus keeps everything; a card about no repository always shows.
-        assert!(card("ArakunHQ/arakun").in_focus(&[]));
+        assert!(card("ArakunAI/arakun").in_focus(&[]));
         assert!(card("").in_focus(&focus));
     }
 
@@ -1492,12 +1492,12 @@ pub(super) mod tests {
         assert!(elsewhere.item_ref().is_none());
         // An address on another host names nothing, even with the right path.
         let host = Item {
-            url: "https://evil.example/ArakunHQ/arakun/pull/95".into(),
+            url: "https://evil.example/ArakunAI/arakun/pull/95".into(),
             ..Item::default()
         };
         assert!(host.item_ref().is_none());
         let ours = Item {
-            repo: "arakunhq/arakun".into(),
+            repo: "arakunai/arakun".into(),
             number: 95,
             ..Item::default()
         };

@@ -41,7 +41,7 @@ const DDG: &str = "https://html.duckduckgo.com/html/?q=";
 const USER_AGENT: &str = concat!(
     "Arakun-Agent/",
     env!("ARAKUN_VERSION"),
-    " (+https://github.com/ArakunHQ/arakun)"
+    " (+https://github.com/ArakunAI/arakun)"
 );
 /// Prefer Markdown when a site supports content negotiation (e.g. Cloudflare Markdown for Agents).
 const DIRECT_ACCEPT: &str = "text/markdown, text/html;q=0.9, text/plain;q=0.8, */*;q=0.5";

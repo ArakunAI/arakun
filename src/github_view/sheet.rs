@@ -1738,7 +1738,7 @@ mod tests {
         assert!(
             task_for("x", Some(1), true, true, false, true)
                 .unwrap_err()
-                .contains("ArakunHQ/arakun")
+                .contains("ArakunAI/arakun")
         );
         assert!(
             task_for("  ", Some(1), true, true, true, true)

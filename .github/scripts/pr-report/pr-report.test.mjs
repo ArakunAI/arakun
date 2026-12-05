@@ -124,7 +124,7 @@ test("renders a report with every section", () => {
     jobs: [job("Tests (Linux, no browser)", "2026-12-04T10:00:00Z", "2026-12-04T10:12:00Z")],
     baseline: new Map([["Tests (Linux, no browser)", 360]]),
     headSha: "0123456789abcdef0123456789abcdef01234567",
-    runUrl: "https://github.com/ArakunHQ/arakun/actions/runs/1",
+    runUrl: "https://github.com/ArakunAI/arakun/actions/runs/1",
     baseShas: ["fedcba9876543210fedcba9876543210fedcba98"],
   });
   assert.ok(body.startsWith(MARKER));

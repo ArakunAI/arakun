@@ -9,7 +9,7 @@ internet. We take reports about any of these seriously.
 Please **do not open a public issue** for security problems.
 
 Report it privately through GitHub Security Advisories:
-<https://github.com/arakunhq/arakun/security/advisories/new>
+<https://github.com/arakunai/arakun/security/advisories/new>
 (the repository's **Security** tab, then **Report a vulnerability**).
 
 Include what you can of:

@@ -628,7 +628,7 @@ mod tests {
         let b = parse_board(FIXTURE.as_bytes()).unwrap();
         assert_eq!(b.verdict.te_necesita, 1);
         assert!(b.prs.len() >= 5);
-        let p = b.find("arakunhq/arakun", 151).unwrap();
+        let p = b.find("arakunai/arakun", 151).unwrap();
         assert_eq!(p.estado, Estado::TeNecesita);
         assert_eq!(p.lo_tiene.tipo, Tipo::Tu);
         let d = p.open_decision().unwrap();
@@ -654,7 +654,7 @@ mod tests {
             .collect();
         assert_eq!(order, [(184, false), (185, true)]);
         // The Worker sends the newest step first; the sheet shows the oldest first.
-        let p = b.find("ArakunHQ/arakun", 184).unwrap();
+        let p = b.find("ArakunAI/arakun", 184).unwrap();
         let steps = p.steps();
         assert!(
             steps
@@ -775,12 +775,12 @@ mod tests {
     fn an_entry_named_by_its_address_is_found_by_its_repository() {
         // On the host gh talks to, whatever GH_HOST says on this machine.
         let url = format!(
-            "https://{}/ArakunHQ/arakun/pull/7",
+            "https://{}/ArakunAI/arakun/pull/7",
             crate::github::pr::gh_host()
         );
         let json = serde_json::json!({"prs": [{"number": 7, "url": url}]});
         let b = parse_board(json.to_string().as_bytes()).unwrap();
-        assert_eq!(b.find("arakunhq/arakun", 7).map(|p| p.number), Some(7));
+        assert_eq!(b.find("arakunai/arakun", 7).map(|p| p.number), Some(7));
     }
 
     #[test]
@@ -799,7 +799,7 @@ mod tests {
                 ..Verdict::default()
             },
             prs: vec![BoardPr {
-                repo: "ArakunHQ/arakun".into(),
+                repo: "ArakunAI/arakun".into(),
                 number: 7,
                 decision: Some(Decision {
                     item: "q1".into(),
@@ -812,11 +812,11 @@ mod tests {
         };
         let cards = [
             // The board's own question: the sheet asks it.
-            card("q1", Kind::NeedsYou, "ArakunHQ/arakun", 7),
+            card("q1", Kind::NeedsYou, "ArakunAI/arakun", 7),
             // A brief on a pull request the board follows: in its sheet.
-            card("b1", Kind::Brief, "arakunhq/arakun", 7),
+            card("b1", Kind::Brief, "arakunai/arakun", 7),
             // A fix on a pull request the board doesn't follow, and a failure about none.
-            card("f1", Kind::Fixed, "ArakunHQ/arakun", 3),
+            card("f1", Kind::Fixed, "ArakunAI/arakun", 3),
             card("e1", Kind::Failed, "", 0),
         ];
         let places: Vec<CardPlace> = cards.iter().map(|c| card_place(&b, c)).collect();
@@ -848,7 +848,7 @@ mod tests {
         // card either: it shows in its pull request's sheet.
         let mut blank = b.clone();
         blank.prs[0].decision.as_mut().unwrap().pregunta.clear();
-        let q1 = card("q1", Kind::NeedsYou, "ArakunHQ/arakun", 7);
+        let q1 = card("q1", Kind::NeedsYou, "ArakunAI/arakun", 7);
         assert_eq!(card_place(&blank, &q1), CardPlace::Sheet);
         // The headline and the badge both count te_necesita only: it has
         // #7, whose question and brief are about it, and a fix or a failure
@@ -866,12 +866,12 @@ mod tests {
         let card = |id: &str, kind: Kind, number: u64| Item {
             id: id.into(),
             kind,
-            repo: "ArakunHQ/arakun".into(),
+            repo: "ArakunAI/arakun".into(),
             number,
             ..Item::default()
         };
         let pr = |number: u64, estado: Estado| BoardPr {
-            repo: "ArakunHQ/arakun".into(),
+            repo: "ArakunAI/arakun".into(),
             number,
             estado,
             ..BoardPr::default()
@@ -902,7 +902,7 @@ mod tests {
             card("e1", Kind::Failed, 0),
         ]);
         let row = Entry {
-            item: ItemRef::parse("arakunhq/arakun#9"),
+            item: ItemRef::parse("arakunai/arakun#9"),
             title: String::new(),
             author: String::new(),
             updated_at: String::new(),

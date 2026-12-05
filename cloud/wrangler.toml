@@ -45,7 +45,7 @@ database_name = "arakun-cloud-dev"
 database_id = "92565c5a-7896-4228-8c59-b6e4e402903a"
 migrations_dir = "migrations"
 
-# The GitHub OAuth App "Arakun" (ArakunHQ). The desktop app runs the device
+# The GitHub OAuth App "Arakun" (ArakunAI). The desktop app runs the device
 # flow with this public ID and no secret; the Worker asks GitHub whether that
 # app issued a token with `wrangler secret put GITHUB_CLIENT_SECRET`.
 [vars]

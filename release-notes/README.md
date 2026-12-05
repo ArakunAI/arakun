@@ -49,4 +49,4 @@ is new for them and whether to update.
   case, without the version and without a period.
 
 A release fixed after it is out: edit the notes on GitHub, or add an entry to
-`src/release-notes.ts` in ArakunHQ/arakun.dev, which wins over the GitHub notes.
+`src/release-notes.ts` in ArakunAI/arakun.dev, which wins over the GitHub notes.

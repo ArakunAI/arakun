@@ -15,7 +15,7 @@ your reason, for the reviewer (AGENTS.md "Never").
 
    ```sh
    gh api graphql -F n=<number> -f query='
-     query($n: Int!) { repository(owner: "ArakunHQ", name: "arakun") {
+     query($n: Int!) { repository(owner: "ArakunAI", name: "arakun") {
        pullRequest(number: $n) { reviewThreads(first: 100) { nodes {
          id isResolved path line
          comments(first: 20) { nodes { author { login } body url } } } } } } }' \
@@ -42,7 +42,7 @@ your reason, for the reviewer (AGENTS.md "Never").
    ```sh
    gh api graphql -f id=<thread id> -f query='
      mutation($id: ID!) { resolveReviewThread(input: { threadId: $id }) { thread { isResolved } } }'
-   gh api repos/ArakunHQ/arakun/pulls/<number>/comments/<comment id>/replies -f body='<reason>'
+   gh api repos/ArakunAI/arakun/pulls/<number>/comments/<comment id>/replies -f body='<reason>'
    ```
 
    The comment id is the number at the end of the comment's `url` (`#discussion_r<id>`).

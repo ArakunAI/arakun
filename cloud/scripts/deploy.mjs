@@ -62,7 +62,7 @@ function run(cmd, argv, opts = {}) {
 
 const wrangler = (argv, opts) => run("npx", ["wrangler", ...argv], opts);
 
-const release = args.release ?? run("gh", ["release", "view", "--repo", "ArakunHQ/arakun", "--json", "tagName", "--jq", ".tagName"], { capture: true }).trim();
+const release = args.release ?? run("gh", ["release", "view", "--repo", "ArakunAI/arakun", "--json", "tagName", "--jq", ".tagName"], { capture: true }).trim();
 if (!SERVER_VERSION.test(release)) {
   console.error(`${release} is not a release`);
   process.exit(2);

@@ -216,7 +216,7 @@ fn agent() -> ureq::Agent {
         .user_agent(concat!(
             "Arakun-Widget/",
             env!("ARAKUN_VERSION"),
-            " (+https://github.com/ArakunHQ/arakun)"
+            " (+https://github.com/ArakunAI/arakun)"
         ))
         .build();
     ureq::Agent::with_parts(config, DefaultConnector::new(), PublicOnly)
@@ -355,13 +355,13 @@ mod tests {
     #[test]
     fn remotes_give_owner_and_repo() {
         for url in [
-            "git@github.com:ArakunHQ/arakun.git",
-            "https://github.com/ArakunHQ/arakun",
-            "https://github.com/ArakunHQ/arakun.git/",
+            "git@github.com:ArakunAI/arakun.git",
+            "https://github.com/ArakunAI/arakun",
+            "https://github.com/ArakunAI/arakun.git/",
         ] {
             assert_eq!(
                 owner_repo(url),
-                Some(("ArakunHQ".into(), "arakun".into())),
+                Some(("ArakunAI".into(), "arakun".into())),
                 "{url}"
             );
         }

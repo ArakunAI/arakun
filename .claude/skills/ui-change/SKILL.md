@@ -113,7 +113,7 @@ first edit, and save it as `before.png` the same way.
   `docs/screenshots/`, which holds the README's images.
 - The pull request needs before and after screenshots (a short GIF for an
   interaction). GitHub has no API to upload images, so `tools/pr-assets.sh`
-  pushes them to the public [ArakunHQ/pr-assets](https://github.com/ArakunHQ/pr-assets)
+  pushes them to the public [ArakunAI/pr-assets](https://github.com/ArakunAI/pr-assets)
   repository and prints the Markdown to paste under Changes. Name each file; never pass a glob,
   which could publish an old capture:
 

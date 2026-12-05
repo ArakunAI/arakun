@@ -1664,7 +1664,7 @@ pub fn preview_pane(id: impl Into<ElementId>) -> gpui::Stateful<gpui::Div> {
         .overflow_y_scroll()
 }
 
-/// The small line over a preview's title: `ArakunHQ/arakun · #61`.
+/// The small line over a preview's title: `ArakunAI/arakun · #61`.
 pub fn preview_eyebrow(icon_name: &str, text: impl Into<SharedString>) -> gpui::Div {
     div()
         .flex()
