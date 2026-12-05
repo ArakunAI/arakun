@@ -472,8 +472,9 @@ pub const COMMANDS: &[Command] = &[
     internal(
         "mcp",
         "mcp",
-        "Arakun's MCP server on stdio (request_secret, run_with_secrets, secret_to_file); \
-         Arakun starts it for each agent session",
+        "Arakun's MCP server on stdio (the secret tools: request_secret, run_with_secrets, \
+         secret_to_file, list_saved_secrets, use_saved_secret); Arakun starts it for each \
+         agent session",
     ),
     internal(
         "dev",

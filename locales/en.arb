@@ -7672,7 +7672,7 @@
   "@settings-row-agent-notes-title": {
     "description": "Settings › General › Agents: the name of a setting."
   },
-  "settings-row-agent-notes-description": "Agents Arakun starts are told about the arakun command in their system prompt, so they can show their work in the window. Off, their prompts are their own, without memory either.",
+  "settings-row-agent-notes-description": "Agents Arakun starts are told about the arakun command in their system prompt, so they can show their work in the window. Off, they hear only how to draw a picture and what the session is for, without memory.",
   "@settings-row-agent-notes-description": {
     "description": "Settings › General › Agents: the help text under Notes to agents. arakun is a command; keep it."
   },
