@@ -143,6 +143,7 @@ struct BytesTests {
 struct PairingTests {
     @Test func anOldRelayLinkIsRefusedWithTheSentence() {
         #expect(PairingText("https://lmx5lt63vsxoyes4.arakun.dev/#p=abc123&s=s%2Fecret") == .relayLink)
+        #expect(PairingText("https://lmx5lt63vsxoyes4.arakun.ai/#p=abc123&s=s%2Fecret") == .relayLink)
         #expect(PairingText("http://lab.localhost:8787/#p=a&s=b") == .relayLink)
         // The same words as Android and the desktop.
         #expect(PairingText.relayLinkSentence == "Relay links are no longer used. Sign in to reach your computers.")
