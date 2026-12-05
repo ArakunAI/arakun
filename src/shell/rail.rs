@@ -48,6 +48,9 @@ pub(super) struct Rail {
     /// The Chats tab of the Work and Chats tabs is picked: the projects
     /// piece lists the sessions of the Chats space.
     pub chats_tab: bool,
+    /// Where the Work and Chats tabs' fill was drawn, and its slide. Noted
+    /// while drawing, which only borrows the shell.
+    pub chats_fill: std::cell::Cell<session_tree::TabsFill>,
     /// The search of the Sessions menu.
     pub tree_filter: Entity<TextInput>,
     _tree_filter: Subscription,
@@ -82,6 +85,7 @@ impl Rail {
             flyout: Default::default(),
             keys: None,
             chats_tab: false,
+            chats_fill: Default::default(),
             slide: Default::default(),
             tree_filter,
             _tree_filter: sub,

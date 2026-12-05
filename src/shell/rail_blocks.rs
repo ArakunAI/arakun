@@ -1220,13 +1220,28 @@ impl Shell {
             } => {
                 if narrow {
                     self.render_project_tiles(cx)
-                } else if self.chats_tab_shown() {
+                } else if self.work_chats_tabs_drawn() {
                     let titled = self
                         .sidebar
                         .sections
                         .get(path.0)
                         .is_some_and(|s| s.show_title || self.arranging());
-                    self.render_chats(!titled, cx)
+                    // The list of the tab picked comes in from its side.
+                    let (list, key, index) = if self.rail.chats_tab {
+                        (self.render_chats(!titled, cx), "chats", 1)
+                    } else if crate::tab_layout::current().tree() {
+                        (self.render_session_tree(false, !titled, cx), "work", 0)
+                    } else {
+                        let list = self.render_projects_block(*envs, *changes, *only_open, cx);
+                        (list.into_any_element(), "work", 0)
+                    };
+                    crate::subnav::page(
+                        div().min_w_0().child(list),
+                        "rail-work-chats",
+                        key,
+                        index,
+                        crate::subnav::Run::Across,
+                    )
                 } else if crate::tab_layout::current().tree() {
                     // A segment that shows its title heads the tree already.
                     let titled = self
