@@ -5,10 +5,10 @@
 // that never reached a server's session stays, marked, to send again or take back.
 
 import { useEffect, useRef, useState } from "react";
-import { keepWaiting, loadWaiting, sendWaiting } from "../../lib/drafts";
-import type { Link } from "../../lib/link";
-import type { Session } from "../../lib/model";
-import type { Shot } from "../../lib/shots";
+import { keepWaiting, loadWaiting, sendWaiting } from "../../../../mobile/src/lib/drafts";
+import type { Link } from "../../../../mobile/src/lib/link";
+import type { Session } from "../../../../mobile/src/lib/model";
+import type { Shot } from "../../../../mobile/src/lib/shots";
 import "./transcript.css";
 
 export interface PendingMessage {

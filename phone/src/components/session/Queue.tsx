@@ -2,7 +2,7 @@
 // ends. Each can be taken back into the box to change or drop. After a Stop
 // the queue waits paused, and Resume lets it go again.
 
-import type { Session } from "../../lib/model";
+import type { Session } from "../../../../mobile/src/lib/model";
 import "./Queue.css";
 
 export interface QueueProps {

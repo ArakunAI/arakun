@@ -1,4 +1,3 @@
-import { describe, expect, it } from "vitest";
 import { betaLine, canJoin, type Signup, thisPlatform } from "./beta";
 
 const signup = (status: Signup["status"], retry_at: number | null = null): Signup => ({ status, email: "me@icloud.com", retry_at });

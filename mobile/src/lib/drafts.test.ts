@@ -1,4 +1,7 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+/**
+ * @jest-environment ./src/lib/page-environment.js
+ */
+// localStorage, as the page keeps drafts there.
 import { claimWaiting, DRAFT_KEY, keepDraft, keepWaiting, kept, loadDraft, loadWaiting, PLACE_KEY, waitingSessions } from "./drafts";
 
 beforeEach(() => {

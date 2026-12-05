@@ -4,12 +4,12 @@
 
 import { useNavigate } from "@tanstack/react-router";
 import { type RefObject, useContext, useRef, useState } from "react";
-import { pick, pickedMachine, useMachines, useMe } from "../../lib/account";
-import type { Machine } from "../../lib/globals";
+import { pick, pickedMachine, useMachines, useMe } from "../../../../mobile/src/lib/account";
+import type { Machine } from "../../../../mobile/src/lib/globals";
 import { Icon, type IconName } from "../../lib/icons";
-import { LinkContext, useLink } from "../../lib/link";
-import { mode } from "../../lib/start";
-import { toast } from "../../lib/toast";
+import { LinkContext, useLink } from "../../../../mobile/src/lib/link";
+import { mode } from "../../../../mobile/src/lib/start";
+import { toast } from "../../../../mobile/src/lib/toast";
 import { ModalSheet } from "../ModalSheet";
 import { seen, useAskSignOut } from "./ComputerPicker";
 

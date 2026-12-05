@@ -4,7 +4,7 @@
 
 import { useEffect, useReducer } from "react";
 import { Icon } from "../../lib/icons";
-import type { Session } from "../../lib/model";
+import type { Session } from "../../../../mobile/src/lib/model";
 import { useArmed } from "./PermissionCard";
 import "./StopRow.css";
 

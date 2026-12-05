@@ -6,17 +6,17 @@
 // never ships.
 import "./styles/tokens.css";
 import "./styles/base.css";
-import "./lib/protocol";
+import "../../mobile/src/lib/protocol";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createHashHistory, createRootRoute, createRoute, createRouter, RouterProvider } from "@tanstack/react-router";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { Shell } from "./components/shell/Shell";
 import { validateSessionSearch } from "./components/session/sheetNav";
-import type { Link } from "./lib/link";
-import { LinkContext } from "./lib/link";
-import { emptyLink, type InboxSession, type LinkState, type Session, type Subagent } from "./lib/model";
-import { detectWay } from "./lib/start";
+import type { Link } from "../../mobile/src/lib/link";
+import { LinkContext } from "../../mobile/src/lib/link";
+import { emptyLink, type InboxSession, type LinkState, type Session, type Subagent } from "../../mobile/src/lib/model";
+import { detectWay } from "../../mobile/src/lib/start";
 import { Computers } from "./routes/computers";
 import { Toaster } from "./lib/toast";
 import { SessionList } from "./routes/list";

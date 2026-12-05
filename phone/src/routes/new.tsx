@@ -8,11 +8,22 @@ import { useBack } from "../components/PageHeader";
 import { Loading } from "../components/states";
 import { StatusBar } from "../components/StatusBar";
 import { Icon } from "../lib/icons";
-import { useLink } from "../lib/link";
-import { formAt, lastPlace, placeLabel, type SettingSet, type StartForm, useStartForm } from "../lib/places";
-import { readShot } from "../lib/shots";
-import { toast } from "../lib/toast";
+import { useLink } from "../../../mobile/src/lib/link";
+import { formAt, lastPlace, placeLabel, type SettingSet, type StartForm, useStartForm } from "../../../mobile/src/lib/places";
+import { readShot } from "../lib/readShot";
+import { toast } from "../../../mobile/src/lib/toast";
 import "./new.css";
+
+// The page's router keeps these on a history step; the form itself is shared
+// (mobile/src/lib/places.ts).
+declare module "@tanstack/history" {
+  interface HistoryState {
+    /** What the quick sheet held when it opened the full form. */
+    startForm?: StartForm;
+    /** Set on the step the project tiles or the quick sheet put in the history, so the phone's back closes them. */
+    newStep?: boolean;
+  }
+}
 
 function Rows({ set, picked, onPick }: { set: SettingSet; picked?: string; onPick: (key: string, id: string) => void }) {
   const current = picked ?? set.current;

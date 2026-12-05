@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { type Access, CLOUD_PRIVACY_URL, CLOUD_TERMS_URL, type CloudMachine, type Usage } from "../lib/cloud";
+import { type Access, CLOUD_PRIVACY_URL, CLOUD_TERMS_URL, type CloudMachine, type Usage } from "../../../mobile/src/lib/cloud";
 import { CloudGroup } from "./CloudGroup";
 
 let access: Access;

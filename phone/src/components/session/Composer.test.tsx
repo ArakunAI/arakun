@@ -1,6 +1,6 @@
 import { act, fireEvent, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { Session } from "../../lib/model";
+import type { Session } from "../../../../mobile/src/lib/model";
 import { SessionScreen } from "../../routes/session";
 import { fakeLink, renderScreen } from "../../test/screen";
 import { STOP_WINDOW } from "./StopRow";

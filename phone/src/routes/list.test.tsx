@@ -1,7 +1,7 @@
 import { act, fireEvent, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { LOADING_DELAY_MS } from "../components/states";
-import { needsYou } from "../lib/sessions";
+import { needsYou } from "../../../mobile/src/lib/sessions";
 import { fakeLink, renderScreen, widthIs } from "../test/screen";
 import { SessionList } from "./list";
 

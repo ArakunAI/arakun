@@ -6,7 +6,7 @@
 
 import { useRouter, useSearch } from "@tanstack/react-router";
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { ClientMessage } from "../../lib/model";
+import type { ClientMessage } from "../../../../mobile/src/lib/model";
 import type { SheetState } from "./Sheet";
 
 export type SheetKind = SheetState["kind"];

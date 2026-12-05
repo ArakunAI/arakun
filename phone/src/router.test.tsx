@@ -1,19 +1,19 @@
 import { QueryClient } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createAppRouter, followLink, onLinkEvent } from "./router";
-import { setActiveLink } from "./lib/api";
-import { keepWaiting, loadWaiting } from "./lib/drafts";
+import { setActiveLink } from "../../mobile/src/lib/api";
+import { keepWaiting, loadWaiting } from "../../mobile/src/lib/drafts";
 import { fakeLink } from "./test/screen";
-import { useSaid } from "./lib/account";
-import { noteNoticeOpen, openSession, pairMessage, resetStart, whereTo } from "./lib/start";
+import { useSaid } from "../../mobile/src/lib/account";
+import { noteNoticeOpen, openSession, pairMessage, resetStart, whereTo } from "../../mobile/src/lib/start";
 import { render, renderHook, screen } from "@testing-library/react";
 import { Crashed } from "./routes/crashed";
-import type { Link } from "./lib/link";
-import { PIN_KEY, TOKEN_KEY } from "./lib/token";
+import type { Link } from "../../mobile/src/lib/link";
+import { PIN_KEY, TOKEN_KEY } from "../../mobile/src/lib/token";
 
 // The computer's sealed socket, faked: it never answers unless a test says so.
 const sealed = vi.hoisted(() => ({ links: [] as { opts: any; h: any }[] }));
-vi.mock("./lib/sealed", () => ({
+vi.mock("../../mobile/src/lib/sealed", () => ({
   openSealed: (opts: any, h: any) => {
     sealed.links.push({ opts, h });
     return { send() {}, close() {}, fetch: () => new Promise(() => {}), ready: false };

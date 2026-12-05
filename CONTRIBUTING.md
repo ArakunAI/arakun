@@ -277,8 +277,9 @@ Some notes:
 - Tests marked `#[ignore]` read this machine's own state (Claude Code, the Cloudflare
   sign-in and so on), so CI skips them. Run one with `cargo test <name> -- --ignored` if
   you work on that part.
-- The phone's encryption lives in `mobile/src/lib` (`e2e.js`, `relay.js`), which the
-  phone page and the Expo app share; its tests (`npm test` in `mobile/`) check it against
+- The phone's encryption, relay link and model live in `mobile/src/lib` (`e2e.js`,
+  `relay.js`, `link.ts`, `model.ts` and the rest), which the phone page and the Expo app
+  share; its tests (`npm test` in `mobile/`) check it against
   vectors the Rust side writes, and so do the Android app's (`android/kit`) and the iOS
   app's. If you change the format in `core/src/phone`, update every side.
 - The phone page in `phone/` is built: the app embeds `phone/dist` and the Worker in

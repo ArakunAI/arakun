@@ -2,10 +2,10 @@
 // each diff (read-only), the model and reasoning, and the shortcuts.
 
 import { useEffect, useRef, useState } from "react";
-import { ago } from "../../lib/format";
+import { ago } from "../../../../mobile/src/lib/format";
 import { Icon } from "../../lib/icons";
-import { useLink } from "../../lib/link";
-import type { ClientMessage, Session } from "../../lib/model";
+import { useLink } from "../../../../mobile/src/lib/link";
+import type { ClientMessage, Session } from "../../../../mobile/src/lib/model";
 import { Counts } from "./Entry";
 import { CutSheet, type CutSeed, CutsSheet } from "./Shortcuts";
 import { SheetHeader } from "./Views";

@@ -10,11 +10,23 @@ app will replace the phone page (`phone/`), the iOS app (`ios/`) and the Android
   (`https://docs.expo.dev/versions/v<major>.0.0/`).
 - **Add packages with `npx expo install <package>`**, which picks the versions this
   SDK supports, and commit `package-lock.json` with them.
-- **`src/lib` is the phone's protocol** (`e2e.js`, `relay.js`), and the phone page
-  builds it in too: a change there changes the page people use today. Run the phone
-  page's checks as well and commit the rebuilt `phone/dist`
-  (`(cd phone && npm ci && npm test && npm run build)`). Its encryption must match
-  `core/src/phone` byte for byte; the tests read the vectors in `phone/test/vectors`.
+- **`src/lib` is the phone's protocol and model** (`e2e.js`, `relay.js`, `link.ts`,
+  `model.ts`, `account.ts` and the rest), and the phone page builds it in too: a change
+  there changes the page people use today. Run the phone page's checks as well and
+  commit the rebuilt `phone/dist` (`(cd phone && npm ci && npm test && npm run build)`).
+  Its encryption must match `core/src/phone` byte for byte; the tests read the vectors
+  in `phone/test/vectors`.
+- **The page builds `src/lib` with its own packages**, not these: a package imported
+  there must be in `phone/package.json` too, at the same version, and in the `dedupe`
+  of `phone/vite.config.ts` and the `paths` of `phone/tsconfig.json`. Nothing in
+  `src/lib` imports from `phone/`.
+- **Some of `src/lib` still reads the page's globals** (`localStorage`, `document`,
+  `location`, `navigator`, `WebSocket`): `relay.js`, `token.ts`, `drafts.ts`, `link.ts`,
+  `sealed.ts`, `pair.ts`, `push.ts`, `account.ts`, `start.ts`, `sessions.ts`,
+  `artifacts.ts`, `beta.ts`. They need a native file each
+  before a native screen calls them. Their tests ask for
+  `@jest-environment ./src/lib/page-environment.js`, which adds those globals to the
+  native test environment.
 - **Routes are files** in `src/app/`. Nothing else goes in that folder: expo-router
   makes a route of every file there, tests included.
 - **Colors, corners and text sizes come from the theme** (`src/theme`), which reads

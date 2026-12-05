@@ -1,7 +1,7 @@
 import { useRouter } from "@tanstack/react-router";
 import { useEffect } from "react";
-import { RELAY } from "../lib/globals";
-import { nextFatalWait, retryStart } from "../lib/start";
+import { RELAY } from "../../../mobile/src/lib/globals";
+import { nextFatalWait, retryStart } from "../../../mobile/src/lib/start";
 import "./pair.css";
 
 // The account host failed before saying which way in this is. Never the

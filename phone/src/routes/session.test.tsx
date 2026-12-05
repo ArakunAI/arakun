@@ -6,7 +6,7 @@ import { LOADING_DELAY_MS } from "../components/states";
 import permissionCss from "../components/session/PermissionCard.css?raw";
 import shortcutsCss from "../components/session/Shortcuts.css?raw";
 import transcriptCss from "../components/session/transcript.css?raw";
-import type { Session } from "../lib/model";
+import type { Session } from "../../../mobile/src/lib/model";
 import baseCss from "../styles/base.css?raw";
 import { fakeLink, renderScreen, styleAt, widthIs } from "../test/screen";
 import sessionCss from "./session.css?raw";

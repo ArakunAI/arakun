@@ -1,8 +1,8 @@
 import { Navigate } from "@tanstack/react-router";
 import { useContext, useSyncExternalStore } from "react";
 import { Failed } from "../components/states";
-import { clock } from "../lib/format";
-import { LinkContext } from "../lib/link";
+import { clock } from "../../../mobile/src/lib/format";
+import { LinkContext } from "../../../mobile/src/lib/link";
 
 const noLink = () => () => {};
 

@@ -7,8 +7,8 @@ import { act, render } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { vi } from "vitest";
 import { validateSessionSearch } from "../components/session/sheetNav";
-import { type Link, LinkContext } from "../lib/link";
-import { closeSession, emptyLink, type LinkEvent, type LinkState, openSession, watchSubagent } from "../lib/model";
+import { type Link, LinkContext } from "../../../mobile/src/lib/link";
+import { closeSession, emptyLink, type LinkEvent, type LinkState, openSession, watchSubagent } from "../../../mobile/src/lib/model";
 
 export type FakeLink = Link & {
   sent: unknown[];

@@ -1,8 +1,8 @@
 import { render } from "@testing-library/react";
 import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import * as push from "../lib/push";
-import { LinkContext } from "../lib/link";
+import * as push from "../../../mobile/src/lib/push";
+import { LinkContext } from "../../../mobile/src/lib/link";
 import { fakeLink } from "../test/screen";
 import { Resubscribe } from "./Resubscribe";
 

@@ -32,9 +32,9 @@ import {
   useMachineAction,
   useMakeMachine,
   useSetRunLimit,
-} from "../lib/cloud";
+} from "../../../mobile/src/lib/cloud";
 import { Icon } from "../lib/icons";
-import { toast } from "../lib/toast";
+import { toast } from "../../../mobile/src/lib/toast";
 import "./CloudGroup.css";
 
 /** The request for access, with an optional reason for the reviewer. Asking agrees to `terms`, the version the service named. */

@@ -8,12 +8,12 @@
 import { useNavigate, useRouter, useRouterState } from "@tanstack/react-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { ago } from "../lib/format";
+import { ago } from "../../../mobile/src/lib/format";
 import { Icon } from "../lib/icons";
-import { useLink } from "../lib/link";
+import { useLink } from "../../../mobile/src/lib/link";
 import { moveInMenu } from "../lib/menu";
-import type { Place } from "../lib/model";
-import { AGENTS, agentName, branchOf, currentSetting, formAt, lastPlace, placeFor, projectList, type StartForm, useStartForm } from "../lib/places";
+import type { Place } from "../../../mobile/src/lib/model";
+import { AGENTS, agentName, branchOf, currentSetting, formAt, lastPlace, placeFor, projectList, type StartForm, useStartForm } from "../../../mobile/src/lib/places";
 import { refit } from "../lib/viewport";
 import "./PlusMenu.css";
 

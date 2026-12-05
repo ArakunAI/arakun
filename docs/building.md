@@ -47,8 +47,9 @@ npm test        # the screens
 npm run build   # writes phone/dist
 ```
 
-The encryption and the relay link are in `mobile/src/lib`, shared with the Expo app;
-`npm test` in `mobile/` checks them against the Rust side's vectors.
+The encryption, the relay link and the model are in `mobile/src/lib`, shared with the
+Expo app; `npm test` in `mobile/` runs their tests and checks the encryption against
+the Rust side's vectors. A change there changes `phone/dist` too.
 
 CI fails a pull request whose `phone/dist` is not what `npm run build` writes
 (`phone/tools/check-dist.sh`).
