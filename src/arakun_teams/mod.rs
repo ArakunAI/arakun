@@ -42,10 +42,12 @@ fn keyring_account() -> String {
 }
 
 /// Keyed by the address as given, not as checked, so a session stored for a
-/// server whose address is now wrong can still be found and cleared.
+/// server whose address is now wrong can still be found and cleared. The
+/// default server under either of its names keeps the one entry.
 fn keyring_account_for(url: Option<&str>) -> String {
     let url = url.map_or("", |u| u.trim().trim_end_matches('/'));
-    if url.is_empty() || url == api::DEFAULT_URL {
+    let canonical = cloud::canonical_origin;
+    if url.is_empty() || canonical(url) == canonical(api::DEFAULT_URL) {
         "teams-session".into()
     } else {
         format!("teams-session@{url}")
@@ -1288,6 +1290,14 @@ mod tests {
         assert_eq!(
             keyring_account_for(Some("https://app.arakun.dev/")),
             "teams-session"
+        );
+        assert_eq!(
+            keyring_account_for(Some("https://app.arakun.ai")),
+            "teams-session"
+        );
+        assert_eq!(
+            keyring_account_for(Some("https://app.arakun.dev.evil.com")),
+            "teams-session@https://app.arakun.dev.evil.com"
         );
         assert_eq!(
             keyring_account_for(Some("http://localhost:8787/")),

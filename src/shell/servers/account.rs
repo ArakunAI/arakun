@@ -695,6 +695,21 @@ mod tests {
     }
 
     #[test]
+    fn a_server_kept_under_arakun_dev_is_dialed_after_a_sign_in_at_arakun_ai() {
+        let s = account_server();
+        let session = Some(("https://app.arakun.ai".to_string(), "tok".to_string()));
+        let machines = Machines {
+            asked: session.clone(),
+            list: Some(vec![machine(LABEL, "server")]),
+            ..Machines::default()
+        };
+        assert!(matches!(
+            start_for(&s, session.as_ref(), &machines),
+            Start::Dialed(_)
+        ));
+    }
+
+    #[test]
     fn a_server_that_removed_this_app_is_not_dialed_again() {
         let mut s = account_server();
         let was = start_for(&s, signed("tok").as_ref(), &listed("tok"));

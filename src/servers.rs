@@ -656,6 +656,29 @@ mod tests {
     }
 
     #[test]
+    fn a_server_added_under_arakun_dev_is_dialed_with_an_arakun_ai_sign_in() {
+        let mut s = old_relay_entry();
+        s.way = Way::Account {
+            label: "abcdefghij234567".into(),
+        };
+        s.origin = "https://app.arakun.dev".into();
+        assert!(account_label(&s, "https://app.arakun.ai").is_ok());
+        s.origin = "https://app.arakun.ai".into();
+        assert!(account_label(&s, "https://app.arakun.dev/").is_ok());
+        for other in [
+            "https://abcdefghij234567.arakun.dev",
+            "https://app.arakun.dev.evil.com",
+            "https://evil@app.arakun.dev",
+        ] {
+            s.origin = other.into();
+            assert!(
+                account_label(&s, "https://app.arakun.ai").is_err(),
+                "{other}"
+            );
+        }
+    }
+
+    #[test]
     fn an_old_relay_server_comes_through_the_account_once_listed() {
         let mut saved = vec![old_relay_entry(), direct()];
         assert!(!adopt(

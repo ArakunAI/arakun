@@ -105,7 +105,70 @@ pub fn origin(url: &str) -> Option<String> {
 /// Whether two addresses are the same server. A session goes only to the
 /// server that issued it, so this is asked before one is sent.
 pub fn same_origin(a: &str, b: &str) -> bool {
-    matches!((origin(a), origin(b)), (Some(x), Some(y)) if x == y)
+    let (a, b) = (canonical_origin(a), canonical_origin(b));
+    matches!((origin(&a), origin(&b)), (Some(x), Some(y)) if x == y)
+}
+
+/// The `arakun.dev` hosts that are the same servers as their `arakun.ai`
+/// names (ADR 0008). Old relay hosts, `<label>.arakun.dev`, are not.
+const ALIASED: [&str; 7] = [
+    "arakun.dev",
+    "www.arakun.dev",
+    "app.arakun.dev",
+    "artifacts.arakun.dev",
+    "canvas.arakun.dev",
+    "teams.arakun.dev",
+    "doop.arakun.dev",
+];
+
+/// An address as it is compared, stored and looked up: lower-case scheme and
+/// host, no default port or trailing slash, and an Arakun host by its
+/// `arakun.ai` name, so a stored `arakun.dev` address still matches.
+pub fn canonical_origin(url: &str) -> String {
+    with_host(url, |host| {
+        ALIASED
+            .contains(&host)
+            .then(|| format!("{}.ai", host.trim_end_matches(".dev")))
+    })
+}
+
+/// The `arakun.dev` name of an aliased Arakun address, as [`canonical_origin`]
+/// writes it otherwise: what an older build stored it under.
+pub fn former_origin(url: &str) -> Option<String> {
+    let canonical = canonical_origin(url);
+    let former = with_host(&canonical, |host| {
+        let dev = format!("{}.dev", host.strip_suffix(".ai")?);
+        ALIASED.contains(&dev.as_str()).then_some(dev)
+    });
+    (former != canonical).then_some(former)
+}
+
+/// `url` trimmed, its scheme and host lower case and the default port gone,
+/// with the host `rename` gives. An address with a user part is left as it
+/// is: it is never a server a session goes to.
+fn with_host(url: &str, rename: impl Fn(&str) -> Option<String>) -> String {
+    let url = url.trim().trim_end_matches('/');
+    let (scheme, rest) = match url.split_once("://") {
+        Some((scheme, rest)) => (Some(scheme.to_ascii_lowercase()), rest),
+        None => (None, url),
+    };
+    let end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
+    let (authority, path) = rest.split_at(end);
+    if authority.contains('@') {
+        return url.to_string();
+    }
+    let authority = authority.to_ascii_lowercase();
+    let port = if scheme.as_deref() == Some("http") {
+        ":80"
+    } else {
+        ":443"
+    };
+    let host = authority.strip_suffix(port).unwrap_or(&authority);
+    let host = rename(host).unwrap_or_else(|| host.to_string());
+    match scheme {
+        Some(scheme) => format!("{scheme}://{host}{path}"),
+        None => format!("{host}{path}"),
+    }
 }
 
 /// GitHub's answer to the first step of the device flow. The device code is
@@ -266,7 +329,7 @@ pub fn client_id(base: &str) -> Result<String, Error> {
 /// Arakun's own for the default server, without asking it; a server of one's
 /// own names its own app.
 pub fn github_client_id(base: &str) -> Result<String, Error> {
-    if base == DEFAULT_URL {
+    if same_origin(base, DEFAULT_URL) {
         Ok(CLIENT_ID.into())
     } else {
         client_id(base)
@@ -1640,6 +1703,93 @@ mod tests {
             "https://app.arakun.dev"
         ));
         assert!(!same_origin("app.arakun.dev", "app.arakun.dev"));
+    }
+
+    #[test]
+    fn an_arakun_dev_host_is_its_arakun_ai_host() {
+        assert_eq!(
+            canonical_origin(" HTTPS://App.Arakun.dev:443/ "),
+            "https://app.arakun.ai"
+        );
+        for host in [
+            "",
+            "www.",
+            "app.",
+            "artifacts.",
+            "canvas.",
+            "teams.",
+            "doop.",
+        ] {
+            assert_eq!(
+                canonical_origin(&format!("https://{host}arakun.dev")),
+                format!("https://{host}arakun.ai")
+            );
+        }
+        assert_eq!(
+            canonical_origin("https://artifacts.arakun.dev/abc"),
+            "https://artifacts.arakun.ai/abc"
+        );
+        assert_eq!(canonical_origin("app.arakun.dev/"), "app.arakun.ai");
+        assert_eq!(
+            canonical_origin("http://app.arakun.dev"),
+            "http://app.arakun.ai"
+        );
+        // Old relay hosts and anything else stay as they are.
+        for kept in [
+            "https://abcdefghij234567.arakun.dev",
+            "https://app.arakun.dev:8443",
+            "https://app.arakun.dev.evil.com",
+            "https://evil@app.arakun.dev",
+            "https://relay.example",
+        ] {
+            assert_eq!(canonical_origin(kept), kept);
+        }
+    }
+
+    #[test]
+    fn the_former_name_of_an_arakun_ai_host_is_its_arakun_dev_one() {
+        assert_eq!(
+            former_origin("https://app.arakun.ai/").as_deref(),
+            Some("https://app.arakun.dev")
+        );
+        assert_eq!(
+            former_origin("https://app.arakun.dev").as_deref(),
+            Some("https://app.arakun.dev")
+        );
+        assert_eq!(former_origin("https://workspace.arakun.ai"), None);
+        assert_eq!(former_origin("https://relay.example"), None);
+    }
+
+    #[test]
+    fn arakun_dev_and_arakun_ai_are_one_server() {
+        assert!(same_origin(
+            "https://app.arakun.dev",
+            "https://app.arakun.ai/"
+        ));
+        assert!(same_origin(
+            "https://app.arakun.ai",
+            "https://APP.arakun.dev"
+        ));
+        assert!(!same_origin(
+            "https://abcdefghij234567.arakun.dev",
+            "https://abcdefghij234567.arakun.ai"
+        ));
+        assert!(!same_origin(
+            "https://app.arakun.dev.evil.com",
+            "https://app.arakun.ai"
+        ));
+        assert!(!same_origin(
+            "https://evil@app.arakun.dev",
+            "https://app.arakun.ai"
+        ));
+        assert!(!same_origin(
+            "http://app.arakun.dev",
+            "https://app.arakun.ai"
+        ));
+        assert_eq!(
+            github_client_id("https://app.arakun.ai"),
+            Ok(CLIENT_ID.into())
+        );
     }
     use std::io::{Read as _, Write as _};
     use std::sync::mpsc::Receiver;

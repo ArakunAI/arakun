@@ -35,22 +35,35 @@ struct Scope {
     entry: String,
     file: PathBuf,
     legacy: Option<String>,
-    /// The entry and file this account had at [`FORMER_DEFAULT_URL`], for the
-    /// default server only.
-    former: Option<(String, PathBuf)>,
+    /// The entries and files this account had under earlier names of its
+    /// server, newest first: its `arakun.dev` name, then
+    /// [`FORMER_DEFAULT_URL`] for the default server.
+    former: Vec<(String, PathBuf)>,
 }
 
 impl Scope {
     fn new(base: &str, github_id: u64, state: Option<&str>, dir: &Path) -> Self {
-        let (entry, file) = scope_names(base, github_id, state, dir);
-        let default = base == DEFAULT_URL;
+        use crate::cloud::{canonical_origin, former_origin};
+        // An Arakun server is kept under its `arakun.ai` name (ADR 0008);
+        // any other address as given, as it always was.
+        let (name, dev_name) = match former_origin(base) {
+            Some(dev) => (canonical_origin(base), Some(dev)),
+            None => (base.to_string(), None),
+        };
+        let (entry, file) = scope_names(&name, github_id, state, dir);
+        let default = canonical_origin(base) == canonical_origin(DEFAULT_URL);
+        let former = dev_name
+            .into_iter()
+            .chain(default.then(|| FORMER_DEFAULT_URL.to_string()))
+            .map(|old| scope_names(&old, github_id, state, dir))
+            .collect();
         Self {
             entry,
             file,
             // An override could echo a production device's public keys. The
             // old entry did not record an origin; don't entrust it to one.
             legacy: default.then(|| account_for(DEVICE_ACCOUNT, state)),
-            former: default.then(|| scope_names(FORMER_DEFAULT_URL, github_id, state, dir)),
+            former,
         }
     }
 }
@@ -199,11 +212,13 @@ fn load_in(
         return Ok(Local::from_entry(&text, &scope.file)?);
     }
     let cached = scope.file.try_exists().map_err(|e| e.to_string())?;
-    // The same account at the former default address: its own entry, so no
-    // proof of ownership is needed. Copied like the legacy entry below.
-    if let Some((entry, file)) = &scope.former
-        && let Some(text) = read(entry)?
-    {
+    // The same account under an earlier name of its server: its own entry,
+    // so no proof of ownership is needed. Copied like the legacy entry
+    // below, and the old one stays for an older build on this computer.
+    for (entry, file) in &scope.former {
+        let Some(text) = read(entry)? else {
+            continue;
+        };
         let local = Local::from_entry(&text, &scope.file)?;
         if cached {
             local.read()?;
@@ -1061,7 +1076,12 @@ mod tests {
 
     /// A device kept under the scope of the old default address.
     fn former(f: &Fixture, id: u64) -> Local {
-        let (entry, file) = scope_names(FORMER_DEFAULT_URL, id, None, &f.dir);
+        kept_at(f, FORMER_DEFAULT_URL, id)
+    }
+
+    /// A device kept under the scope of `base` as an older build named it.
+    fn kept_at(f: &Fixture, base: &str, id: u64) -> Local {
+        let (entry, file) = scope_names(base, id, None, &f.dir);
         let device = Device::generate();
         let file_key = crypto::new_team_key();
         f.ring.borrow_mut().insert(
@@ -1095,10 +1115,10 @@ mod tests {
         assert!(scope.file.exists());
         assert_eq!(
             f.ring.borrow()[&scope.entry],
-            f.ring.borrow()[&scope.former.as_ref().unwrap().0]
+            f.ring.borrow()[&scope.former.last().unwrap().0]
         );
         // Found under the new scope from now on: the old one is not read again.
-        let former_entry = scope.former.clone().unwrap().0;
+        let former_entry = scope.former.last().unwrap().0.clone();
         let again = load_in(
             &scope,
             |name| {
@@ -1110,6 +1130,34 @@ mod tests {
         )
         .unwrap();
         assert_eq!(again.device.id(), old.device.id());
+    }
+
+    #[test]
+    fn a_device_kept_under_arakun_dev_is_found_under_arakun_ai_too() {
+        let f = Fixture::new();
+        let old = kept_at(&f, "https://app.arakun.dev", 7);
+        let (old_entry, _) = scope_names("https://app.arakun.dev", 7, None, &f.dir);
+        let scope = Scope::new("https://app.arakun.ai", 7, None, &f.dir);
+        assert_eq!(scope.entry, f.scope(7).entry);
+        let moved = f.load(&scope, no_lookup).unwrap();
+        assert_eq!(moved.device.id(), old.device.id());
+        assert_eq!(moved.read().unwrap(), old.read().unwrap());
+        // Written under the new name; the old entry stays for an older build.
+        assert_eq!(f.ring.borrow()[&scope.entry], f.ring.borrow()[&old_entry]);
+    }
+
+    #[test]
+    fn only_an_arakun_server_changes_its_scope_name() {
+        let f = Fixture::new();
+        for base in [
+            "https://staging.example",
+            "https://abcdefghij234567.arakun.dev",
+            "https://app.arakun.dev.evil.com",
+        ] {
+            let scope = Scope::new(base, 7, None, &f.dir);
+            assert_eq!(scope.entry, scope_names(base, 7, None, &f.dir).0, "{base}");
+            assert!(scope.former.is_empty(), "{base}");
+        }
     }
 
     #[test]
@@ -1128,12 +1176,12 @@ mod tests {
         let f = Fixture::new();
         let old = former(&f, 7);
         let staging = Scope::new("https://staging.example", 7, None, &f.dir);
-        assert!(staging.former.is_none());
+        assert!(staging.former.is_empty());
         let other = f.load(&staging, no_lookup).unwrap();
         assert_ne!(other.device.id(), old.device.id());
         // A test Arakun's own state is its own scope at the new address only.
         let state = Scope::new(DEFAULT_URL, 7, Some("/tmp/dev/state-2.json"), &f.dir);
-        let (entry, _) = state.former.unwrap();
+        let (entry, _) = state.former.last().cloned().unwrap();
         assert!(!f.ring.borrow().contains_key(&entry));
     }
 
