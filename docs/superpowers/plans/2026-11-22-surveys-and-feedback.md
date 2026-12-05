@@ -97,12 +97,12 @@ The user approved writing to Arakun's live PostHog project.
 
   Every survey description says: "Shown natively by Arakun. Reword choices freely, but keep their order and don't delete questions."
 - [ ] **Step 2:** Read each survey back and write its id and question ids into `src/surveys/ids.rs`. The env var overrides are `ARAKUN_SURVEY_USER`, `ARAKUN_SURVEY_AGENT` and `ARAKUN_SURVEY_ERROR`, read with `option_env!` the way `telemetry::KEY` is.
-- [ ] **Step 3:** Create the GitHub destination on `survey sent`. It is filtered to `kind in [bug, feature, ux]` and opens an issue in `ArakunHQ/arakun` with:
+- [ ] **Step 3:** Create the GitHub destination on `survey sent`. It is filtered to `kind in [bug, feature, ux]` and opens an issue in `ArakunAI/arakun` with:
   - labels `feedback` and `feedback:{kind}`, plus `from-agent` when `source = agent`;
   - a body built only from the `*_scrubbed` properties (Task 3), with `source`, `$app_version`, `$os`, and links to the response and to `error_event` when set;
   - never the email question.
 
-  Use a GitHub template if PostHog has one, else a webhook to `POST /repos/ArakunHQ/arakun/issues`. Leave it **disabled**, with an empty token input. Report back that the user must add a fine-grained token (issues: write, on that repo only) and enable it.
+  Use a GitHub template if PostHog has one, else a webhook to `POST /repos/ArakunAI/arakun/issues`. Leave it **disabled**, with an empty token input. Report back that the user must add a fine-grained token (issues: write, on that repo only) and enable it.
 - [ ] **Step 4:** Create the dashboard "Feedback" with three insights:
   - `survey sent` per week, broken down by `kind`;
   - the same, broken down by `source`;

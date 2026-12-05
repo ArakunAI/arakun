@@ -456,7 +456,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         let pr = item(ItemKind::Pull);
         let draft = Draft {
-            repo: "ArakunHQ/arakun".into(),
+            repo: "ArakunAI/arakun".into(),
             number: 41,
             verdict: Verdict::RequestChanges,
             body: "The name is read too early.\n\n- `src/terminal.rs:42`".into(),
@@ -473,7 +473,7 @@ mod tests {
             load_draft_in(
                 &dir,
                 &ItemRef {
-                    repo: "arakunhq/ARAKUN".into(),
+                    repo: "arakunai/ARAKUN".into(),
                     ..pr.clone()
                 }
             ),
@@ -501,9 +501,9 @@ mod tests {
         assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1);
 
         // The stored form names the verdict the way the command line does.
-        let text = std::fs::read_to_string(draft_file(&dir, "ArakunHQ/arakun", 41)).unwrap();
+        let text = std::fs::read_to_string(draft_file(&dir, "ArakunAI/arakun", 41)).unwrap();
         assert!(text.contains("\"verdict\": \"approve\""), "{text}");
-        assert!(draft_file(&dir, "ArakunHQ/arakun", 41).ends_with("arakunhq_arakun#41.json"));
+        assert!(draft_file(&dir, "ArakunAI/arakun", 41).ends_with("arakunai_arakun#41.json"));
 
         // Once posted, only the draft that was posted goes.
         delete_draft_if_in(&dir, &draft).unwrap();
@@ -564,7 +564,7 @@ mod tests {
     /// A draft saved in a fresh folder, last changed `days` ago.
     fn aged_draft(dir: &Path, number: u64, days: u64) -> PathBuf {
         let draft = Draft {
-            repo: "ArakunHQ/arakun".into(),
+            repo: "ArakunAI/arakun".into(),
             number,
             verdict: Verdict::Comment,
             body: "Read the name later.".into(),
@@ -589,7 +589,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("arakun-drafts-closed-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         let at = |number| ItemRef {
-            repo: "ArakunHQ/arakun".into(),
+            repo: "ArakunAI/arakun".into(),
             number,
             kind: ItemKind::Pull,
         };
@@ -677,19 +677,19 @@ mod tests {
     #[test]
     fn only_names_a_removal_gave_count_as_taken() {
         assert_eq!(
-            parse_taken(".arakunhq_arakun#3.json.7.stale"),
-            Some(("arakunhq_arakun#3.json", 7))
+            parse_taken(".arakunai_arakun#3.json.7.stale"),
+            Some(("arakunai_arakun#3.json", 7))
         );
         assert_eq!(
-            parse_taken(".arakunhq_arakun#3.json.7.posted"),
-            Some(("arakunhq_arakun#3.json", 7))
+            parse_taken(".arakunai_arakun#3.json.7.posted"),
+            Some(("arakunai_arakun#3.json", 7))
         );
         for name in [
-            "arakunhq_arakun#3.json.7.stale",
-            ".arakunhq_arakun#3.json.x.stale",
-            ".arakunhq_arakun#3.json.7.tmp",
+            "arakunai_arakun#3.json.7.stale",
+            ".arakunai_arakun#3.json.x.stale",
+            ".arakunai_arakun#3.json.7.tmp",
             ".notes.txt.7.stale",
-            "..arakunhq_arakun#3.json.7.stale",
+            "..arakunai_arakun#3.json.7.stale",
         ] {
             assert_eq!(parse_taken(name), None, "{name}");
         }
@@ -699,7 +699,7 @@ mod tests {
     fn a_draft_approves_only_the_commit_it_was_written_for() {
         let p = pull();
         let draft = Draft {
-            repo: "ArakunHQ/arakun".into(),
+            repo: "ArakunAI/arakun".into(),
             number: 41,
             verdict: Verdict::Approve,
             body: "LGTM".into(),
@@ -796,13 +796,13 @@ mod tests {
     fn draft_arguments_are_parsed() {
         let parse = |args: &[&str]| parse_draft_args_on(&strings(args), "github.com");
         let pr = ItemRef {
-            repo: "ArakunHQ/arakun".into(),
+            repo: "ArakunAI/arakun".into(),
             number: 41,
             kind: ItemKind::Pull,
         };
         assert_eq!(
             parse(&[
-                "ArakunHQ/arakun#41",
+                "ArakunAI/arakun#41",
                 "--verdict",
                 "request-changes",
                 "--body-file",
@@ -824,7 +824,7 @@ mod tests {
                 "codex",
                 "--verdict=approve",
                 &format!("--head={}", SHA.to_uppercase()),
-                "https://github.com/ArakunHQ/arakun/pull/41"
+                "https://github.com/ArakunAI/arakun/pull/41"
             ]),
             Ok(DraftArgs {
                 item: pr,

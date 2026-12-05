@@ -170,7 +170,7 @@ mod tests {
     use super::fixtures::*;
     use super::*;
 
-    const URL: &str = "https://github.com/ArakunHQ/arakun/pull/41";
+    const URL: &str = "https://github.com/ArakunAI/arakun/pull/41";
 
     fn send(step: Step) -> (String, String) {
         match step {

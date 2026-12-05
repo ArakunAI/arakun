@@ -60,7 +60,7 @@ Nightly `SHA256SUMS` are signed with their own key,
 [assets/nightly-key.pub](../assets/nightly-key.pub), which the updater accepts for nightly
 versions only: it can't sign a release. The install scripts and `releases/latest` never
 see nightlies. The newest 14 are kept on the
-[releases page](https://github.com/arakunhq/arakun/releases).
+[releases page](https://github.com/arakunai/arakun/releases).
 
 ## What the updater keeps and checks
 
@@ -107,7 +107,7 @@ with `--version` (`ARAKUN_VERSION` on Windows); an unsigned latest release is re
 ## Manual download
 
 Download the archive or disk image for your platform from
-[GitHub Releases](https://github.com/arakunhq/arakun/releases) and check it against
+[GitHub Releases](https://github.com/arakunai/arakun/releases) and check it against
 `SHA256SUMS`. Release builds include the browser: each carries CEF (Chromium), a few
 hundred MB unpacked. To check that `SHA256SUMS` is signed with Arakun's release key
 (releases after v0.3.0), download `SHA256SUMS.minisig` next to it and run
@@ -125,7 +125,7 @@ release workflow built it, and from which commit. Check it with the
 [GitHub CLI](https://cli.github.com):
 
 ```sh
-gh attestation verify arakun-<version>-linux-x86_64.tar.gz -R arakunhq/arakun
+gh attestation verify arakun-<version>-linux-x86_64.tar.gz -R arakunai/arakun
 ```
 
 **Linux:** extract `arakun-<version>-linux-x86_64.tar.gz` (on ARM,

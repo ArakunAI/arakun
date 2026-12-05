@@ -284,7 +284,7 @@ mod tests {
             key: format!("{PREFIX}{id}").into(),
             state,
             agent: "Claude Code".into(),
-            project: "ArakunHQ".into(),
+            project: "ArakunAI".into(),
             doing: doing.into(),
         }
     }
@@ -304,7 +304,7 @@ mod tests {
         let hook = |event: &str, extra: Value| {
             let mut v = json!({
                 "session_id": "abc",
-                "cwd": "C:\\Users\\me\\proyectos\\ArakunHQ",
+                "cwd": "C:\\Users\\me\\proyectos\\ArakunAI",
                 "hook_event_name": event,
             });
             v.as_object_mut()
@@ -315,7 +315,7 @@ mod tests {
         let prompt = hook("UserPromptSubmit", json!({"prompt": "arregla el\nbuild"})).unwrap();
         assert_eq!(prompt.key, "ext:abc");
         assert_eq!(prompt.state, State::Working);
-        assert_eq!(prompt.project, "ArakunHQ");
+        assert_eq!(prompt.project, "ArakunAI");
         assert_eq!(prompt.agent, "Claude Code");
         // Its first line, as the island shows every text.
         assert_eq!(prompt.doing, "arregla el");
@@ -389,7 +389,7 @@ mod tests {
         assert_eq!(asks.kind, AlertKind::Input);
         assert_eq!(asks.key, "ext:a");
         assert_eq!(asks.title, "Claude Code te necesita");
-        assert_eq!(asks.subtitle, "ArakunHQ · needs your permission");
+        assert_eq!(asks.subtitle, "ArakunAI · needs your permission");
         // A permission prompt says so at a glance, and which tool it wants.
         let tool = s
             .update(
@@ -402,20 +402,20 @@ mod tests {
             )
             .unwrap();
         assert_eq!(tool.title, "Claude Code pide permiso");
-        assert_eq!(tool.subtitle, "ArakunHQ · quiere usar Bash");
+        assert_eq!(tool.subtitle, "ArakunAI · quiere usar Bash");
         assert_eq!(s.update(update("a", State::Working, ""), NOW + 20), None);
         let done = s.update(update("a", State::Done, ""), NOW + 30).unwrap();
         assert_eq!(done.kind, AlertKind::Finished);
         assert_eq!(done.title, "Claude Code terminó");
         // The prompt it worked on, not what it last waited for.
-        assert_eq!(done.subtitle, "ArakunHQ · arregla el build");
+        assert_eq!(done.subtitle, "ArakunAI · arregla el build");
         // A second Stop is no news.
         assert_eq!(s.update(update("a", State::Done, ""), NOW + 40), None);
         // Waiting after done, told by hand, is news.
         let again = s
             .update(update("a", State::Waiting, "Review this"), NOW + 99)
             .unwrap();
-        assert_eq!(again.subtitle, "ArakunHQ · Review this");
+        assert_eq!(again.subtitle, "ArakunAI · Review this");
         let failed = s.update(update("b", State::Error, "sin red"), NOW).unwrap();
         assert_eq!(failed.kind, AlertKind::Error);
         assert_eq!(failed.title, "Claude Code falló");
@@ -437,10 +437,10 @@ mod tests {
         let busy = row("busy").unwrap();
         assert_eq!(busy.status, isl::Status::Working);
         assert_eq!(busy.model, "Claude Code");
-        assert_eq!(busy.doing, "ArakunHQ · migra la base");
+        assert_eq!(busy.doing, "ArakunAI · migra la base");
         assert_eq!(busy.updated, NOW);
         assert_eq!(row("asks").unwrap().status, isl::Status::Waiting);
-        assert_eq!(row("asks").unwrap().doing, "ArakunHQ · despliega");
+        assert_eq!(row("asks").unwrap().doing, "ArakunAI · despliega");
         assert_eq!(row("done").unwrap().status, isl::Status::Done);
         // Done ones go after a while; any that went silent for long, too.
         assert_eq!(s.rows(NOW + RECENT_SECS + 1).len(), 2);

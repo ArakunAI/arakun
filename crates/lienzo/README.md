@@ -33,4 +33,4 @@ repository. Work that proves out there comes back as a pull request on `main`; t
 private repository takes `crates/lienzo` from here, never the other way around.
 What still lives only there (the navigation layer, page scripts, the Chrome
 comparison harness) is moving in step by step: see
-[#2258](https://github.com/ArakunHQ/arakun/issues/2258).
+[#2258](https://github.com/ArakunAI/arakun/issues/2258).

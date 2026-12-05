@@ -1568,7 +1568,7 @@ mod tests {
         assert_eq!(clock_with(local(2026, 1, 21, 9, 0), &c), "21/01 09:00");
     }
 
-    const REPO: &str = "ArakunHQ/arakun";
+    const REPO: &str = "ArakunAI/arakun";
 
     fn pr(checks: &str) -> PullFacts {
         PullFacts {

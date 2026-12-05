@@ -549,7 +549,7 @@ mod tests {
                 .iter()
                 .map(ReviewRequest::who)
                 .collect::<Vec<_>>(),
-            ["ana", "ArakunHQ/core"]
+            ["ana", "ArakunAI/core"]
         );
         // A deleted account and a review with no commit are nulls, not failures.
         assert_eq!(
@@ -572,7 +572,7 @@ mod tests {
         assert_eq!(p.status_check_rollup[6].target_url, "");
         assert_eq!(
             p.comments[0].url,
-            "https://github.com/ArakunHQ/arakun/pull/41#issuecomment-1"
+            "https://github.com/ArakunAI/arakun/pull/41#issuecomment-1"
         );
 
         // Both pages of inline comments, with their nulls.
@@ -614,7 +614,7 @@ mod tests {
         let issue: Issue = read(
             br#"{"number": 33, "title": "Depot Windows runners never start", "body": "The job stays queued.", "state": "OPEN",
             "author": {"login": "rik"}, "labels": [], "assignees": [{"login": "karlo", "name": "Karlo"}], "milestone": null,
-            "createdAt": "2026-11-14T20:00:00Z", "updatedAt": "2026-11-14T21:30:00Z", "url": "https://github.com/ArakunHQ/arakun/issues/33",
+            "createdAt": "2026-11-14T20:00:00Z", "updatedAt": "2026-11-14T21:30:00Z", "url": "https://github.com/ArakunAI/arakun/issues/33",
             "comments": [
               {"id": "IC_2", "author": {"login": "karlo"}, "body": "Yes, back to windows-latest.", "createdAt": "2026-11-14T21:30:00Z", "url": "u2"},
               {"id": "IC_1", "author": {"login": "rik"}, "body": "Revert for now?", "createdAt": "2026-11-14T21:05:57Z", "url": "u1"}
@@ -815,7 +815,7 @@ mod tests {
         assert_eq!(Ok(&me), super::me().as_ref());
         println!("signed in as {me}");
 
-        let pr = ItemRef::from_url("https://github.com/ArakunHQ/arakun/pull/34").unwrap();
+        let pr = ItemRef::from_url("https://github.com/ArakunAI/arakun/pull/34").unwrap();
         let pull = fetch_pull(&pr).unwrap_or_else(|p| fail(p));
         assert_eq!(pull.number, 34);
         assert!(
@@ -949,7 +949,7 @@ mod tests {
         // A pull request with a comment on its diff: the comment knows its
         // thread's state and sits under the review it came with.
         let with_inline =
-            fetch_pull(&ItemRef::parse("ArakunHQ/arakun#29").unwrap()).unwrap_or_else(|p| fail(p));
+            fetch_pull(&ItemRef::parse("ArakunAI/arakun#29").unwrap()).unwrap_or_else(|p| fail(p));
         assert!(!with_inline.inline.is_empty());
         for c in &with_inline.inline {
             assert!(
@@ -991,7 +991,7 @@ mod tests {
             waiting_on(&with_inline, &me)
         );
 
-        let issue_ref = ItemRef::from_url("https://github.com/ArakunHQ/arakun/issues/33").unwrap();
+        let issue_ref = ItemRef::from_url("https://github.com/ArakunAI/arakun/issues/33").unwrap();
         let issue = fetch_issue(&issue_ref).unwrap_or_else(|p| fail(p));
         assert_eq!(issue.number, 33);
         assert!(

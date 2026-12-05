@@ -185,8 +185,8 @@ mod tests {
     #[test]
     fn only_a_github_pull_request_is_marked() {
         assert_eq!(
-            pr_of("https://github.com/ArakunHQ/arakun/pull/1422"),
-            Some(("ArakunHQ/arakun".into(), 1422))
+            pr_of("https://github.com/ArakunAI/arakun/pull/1422"),
+            Some(("ArakunAI/arakun".into(), 1422))
         );
         assert_eq!(
             pr_of("https://github.com/a/b/pull/7#issuecomment-1"),

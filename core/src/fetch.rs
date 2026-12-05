@@ -41,7 +41,7 @@ fn agent() -> &'static ureq::Agent {
             .user_agent(concat!(
                 "Arakun-Agent/",
                 env!("ARAKUN_VERSION"),
-                " (+https://github.com/ArakunHQ/arakun)"
+                " (+https://github.com/ArakunAI/arakun)"
             ))
             .build()
             .into()

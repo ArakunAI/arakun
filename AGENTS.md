@@ -22,7 +22,7 @@ disagree it is right, and you update this file to match. `ios/`, `android/`,
 ## Every task
 
 1. **Issue first.** Before you change anything, find the issue or open one: what is
-   wrong or missing, and the plan. One issue per fix or feature. For an ArakunHQ
+   wrong or missing, and the plan. One issue per fix or feature. For an ArakunAI
    member with a Linear tool, use Linear (Arakun team) and fill in every field as
    [docs/agents/issue-tracker.md](docs/agents/issue-tracker.md) says; otherwise
    `gh issue list --search` and `gh issue create`. The two sync both ways.

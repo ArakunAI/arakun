@@ -88,7 +88,7 @@ on:
 permissions: {}
 
 env:
-  # The members of the ArakunHQ/maintainers team. The workflow's token can't
+  # The members of the ArakunAI/maintainers team. The workflow's token can't
   # read team membership, so keep this in step by hand, here and in
   # human-approval.yml.
   TEAM: KarloAldrete rikvisser-dev daniektj

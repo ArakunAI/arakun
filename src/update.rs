@@ -34,7 +34,7 @@ use sha2::Digest as _;
 
 use crate::t;
 
-const REPO: &str = "arakunhq/arakun";
+const REPO: &str = "arakunai/arakun";
 /// How often the app looks for a new release.
 pub const CHECK_EVERY: Duration = Duration::from_secs(6 * 60 * 60);
 /// A release download bigger than this is refused.
@@ -1365,16 +1365,16 @@ mod tests {
     #[test]
     fn the_tag_comes_from_the_redirect() {
         assert_eq!(
-            tag_from_url("https://github.com/arakunhq/arakun/releases/tag/v0.3.0").as_deref(),
+            tag_from_url("https://github.com/arakunai/arakun/releases/tag/v0.3.0").as_deref(),
             Some("v0.3.0")
         );
         // No release yet: GitHub stays on /releases.
         assert_eq!(
-            tag_from_url("https://github.com/arakunhq/arakun/releases"),
+            tag_from_url("https://github.com/arakunai/arakun/releases"),
             None
         );
         assert_eq!(
-            tag_from_url("https://github.com/arakunhq/arakun/releases/tag/"),
+            tag_from_url("https://github.com/arakunai/arakun/releases/tag/"),
             None
         );
     }

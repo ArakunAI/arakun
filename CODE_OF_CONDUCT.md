@@ -61,7 +61,7 @@ representative at an online or offline event.
 Instances of abusive, harassing, or otherwise unacceptable behavior may be
 reported to the community leaders responsible for enforcement through GitHub:
 use GitHub's "Report content" option on the comment, issue or pull request, or
-contact the maintainers of the [arakunhq](https://github.com/arakunhq)
+contact the maintainers of the [arakunai](https://github.com/arakunai)
 organization on GitHub. If the report contains information you do not want to
 share publicly, ask a maintainer for a private channel first.
 All complaints will be reviewed and investigated promptly and fairly.

@@ -218,18 +218,18 @@ mod tests {
             &item(ItemKind::Pull),
             "fix(terminal): keep the tab name on resize",
         );
-        assert!(p.starts_with("Review the pull request \"fix(terminal): keep the tab name on resize\" (ArakunHQ/arakun#41)"), "{p}");
+        assert!(p.starts_with("Review the pull request \"fix(terminal): keep the tab name on resize\" (ArakunAI/arakun#41)"), "{p}");
         assert!(p.contains(&format!("URL: {url}\n")), "{p}");
     }
 
     #[test]
     fn the_issue_prompt_changes_code_and_nothing_on_github() {
         let p = issue_prompt(&item(ItemKind::Issue), "Tab name is lost");
-        assert!(p.starts_with("Work on the issue \"Tab name is lost\" (ArakunHQ/arakun#41)."));
+        assert!(p.starts_with("Work on the issue \"Tab name is lost\" (ArakunAI/arakun#41)."));
         assert!(
-            p.contains("gh issue view https://github.com/ArakunHQ/arakun/issues/41 --comments")
+            p.contains("gh issue view https://github.com/ArakunAI/arakun/issues/41 --comments")
         );
-        assert!(p.contains("if it isn't ArakunHQ/arakun, say so and stop"));
+        assert!(p.contains("if it isn't ArakunAI/arakun, say so and stop"));
         assert!(p.contains("Don't commit or push"));
         assert!(p.contains("don't comment on the issue, close it or open a pull request"));
     }
@@ -240,7 +240,7 @@ mod tests {
         let it = item(ItemKind::Pull);
         let new = new_since_my_review(&p, ME);
         let text = catch_up_prompt(&it, &p.title, "2h ago", &new);
-        assert!(text.starts_with("Catch me up on the pull request \"fix(terminal): keep the tab name on resize\" (ArakunHQ/arakun#41)"), "{text}");
+        assert!(text.starts_with("Catch me up on the pull request \"fix(terminal): keep the tab name on resize\" (ArakunAI/arakun#41)"), "{text}");
         assert!(text.contains("I last reviewed it 2h ago. These commits arrived after my review:\n- bbbbbbb test the resize\n"), "{text}");
         assert!(
             text.contains(&format!("`gh pr diff {}`", it.url())),
@@ -318,7 +318,7 @@ mod tests {
         assert!(prompt.contains("Open threads (2):"), "{prompt}");
         assert!(
             prompt.contains(
-                "1. `src/terminal.rs` line 42, https://github.com/ArakunHQ/arakun/pull/41#discussion_r101\n   Karlo: This reads the name too early.\n   rik: Moved it after the resize."
+                "1. `src/terminal.rs` line 42, https://github.com/ArakunAI/arakun/pull/41#discussion_r101\n   Karlo: This reads the name too early.\n   rik: Moved it after the resize."
             ),
             "{prompt}"
         );

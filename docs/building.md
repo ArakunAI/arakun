@@ -19,7 +19,7 @@ installs them. See [docs/windows.md](windows.md).
 The quickest path:
 
 ```sh
-git clone https://github.com/arakunhq/arakun
+git clone https://github.com/arakunai/arakun
 cd arakun
 cargo build --release --no-default-features --features shipped
 ./target/release/arakun

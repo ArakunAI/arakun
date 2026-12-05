@@ -376,7 +376,7 @@ pub use prompts::ask_prompt;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Settings {
-    /// Owners (`arakunhq`) and repositories (`owner/repo`) whose every new
+    /// Owners (`arakunai`) and repositories (`owner/repo`) whose every new
     /// notification gets a notice.
     #[serde(default)]
     pub watch: Vec<String>,
@@ -1986,11 +1986,11 @@ mod tests {
     #[test]
     fn focus_keeps_owners_and_repositories() {
         assert!(in_focus("rikvisser-dev/x", &[]));
-        let focus = vec!["ArakunHQ".to_string(), "KarloAldrete/hpo".to_string()];
-        assert!(in_focus("arakunhq/arakun", &focus));
+        let focus = vec!["ArakunAI".to_string(), "KarloAldrete/hpo".to_string()];
+        assert!(in_focus("arakunai/arakun", &focus));
         assert!(in_focus("karloaldrete/HPO", &focus));
         assert!(!in_focus("KarloAldrete/other", &focus));
-        assert!(!in_focus("arakunhq-fork/arakun", &focus));
+        assert!(!in_focus("arakunai-fork/arakun", &focus));
         let (owners, repos) = scopes(["b/x", "a/y", "b/x", "b/z", ""]);
         assert_eq!(owners, vec![("a".to_string(), 1), ("b".to_string(), 3)]);
         assert_eq!(
@@ -2035,11 +2035,11 @@ mod tests {
     #[test]
     fn mark_all_read_keeps_to_the_focus() {
         let list = [
-            note("1", "PullRequest", "mention", None, "ArakunHQ/arakun", AT),
+            note("1", "PullRequest", "mention", None, "ArakunAI/arakun", AT),
             note("2", "PullRequest", "mention", None, "other/repo", AT),
         ];
         assert_eq!(unread_ids_in_focus(&list, &[]), ["1", "2"]);
-        assert_eq!(unread_ids_in_focus(&list, &["arakunhq".to_string()]), ["1"]);
+        assert_eq!(unread_ids_in_focus(&list, &["arakunai".to_string()]), ["1"]);
     }
 
     #[test]
@@ -2049,7 +2049,7 @@ mod tests {
             "PullRequest",
             "review_requested",
             None,
-            "ArakunHQ/arakun",
+            "ArakunAI/arakun",
             AT,
         );
         assert_eq!(
@@ -2060,7 +2060,7 @@ mod tests {
             notice_line(&n, Some(61), ""),
             "arakun #61 · Your review was requested"
         );
-        let n = note("2", "Issue", "author", None, "ArakunHQ/arakun", AT);
+        let n = note("2", "Issue", "author", None, "ArakunAI/arakun", AT);
         assert_eq!(
             notice_line(&n, None, "rik"),
             "arakun · New activity on your issue"
@@ -2075,20 +2075,20 @@ mod tests {
     fn parses_what_gh_returns() {
         let json = r#"[{"id":"27219075342","unread":true,"reason":"review_requested","updated_at":"2026-11-14T21:20:45Z",
             "last_read_at":null,"subject":{"title":"ci: run only the jobs a change can affect",
-            "url":"https://api.github.com/repos/ArakunHQ/arakun/pulls/39",
-            "latest_comment_url":"https://api.github.com/repos/ArakunHQ/arakun/pulls/39","type":"PullRequest"},
-            "repository":{"id":1458074519,"name":"arakun","full_name":"ArakunHQ/arakun","private":false,
-            "owner":{"login":"ArakunHQ","id":356445173},"html_url":"https://github.com/ArakunHQ/arakun"}},
+            "url":"https://api.github.com/repos/ArakunAI/arakun/pulls/39",
+            "latest_comment_url":"https://api.github.com/repos/ArakunAI/arakun/pulls/39","type":"PullRequest"},
+            "repository":{"id":1458074519,"name":"arakun","full_name":"ArakunAI/arakun","private":false,
+            "owner":{"login":"ArakunAI","id":356445173},"html_url":"https://github.com/ArakunAI/arakun"}},
             {"id":"2","unread":false,"reason":"ci_activity","updated_at":"2026-11-14T20:00:00Z",
             "subject":{"title":"CI failed","url":null,"latest_comment_url":null,"type":"CheckSuite"},
             "repository":{"full_name":"k/app","html_url":"https://github.com/k/app","owner":{"login":"k"}}}]"#;
         let list: Vec<Notification> = serde_json::from_str(json).unwrap();
         assert_eq!(list.len(), 2);
         assert_eq!(list[0].kind(), Kind::PullRequest);
-        assert_eq!(list[0].repository.owner.login, "ArakunHQ");
+        assert_eq!(list[0].repository.owner.login, "ArakunAI");
         assert_eq!(
             list[0].web_url(),
-            "https://github.com/ArakunHQ/arakun/pull/39"
+            "https://github.com/ArakunAI/arakun/pull/39"
         );
         assert_eq!(
             list[0].updated(),
@@ -2190,31 +2190,31 @@ mod tests {
         ] {
             assert!(!alerts(&n(reason, "stranger/repo"), &[]), "{reason}");
         }
-        let watch = ["arakunhq".to_string(), "Karlo/Dotfiles".to_string()];
-        assert!(alerts(&n("subscribed", "ArakunHQ/arakun"), &watch));
+        let watch = ["arakunai".to_string(), "Karlo/Dotfiles".to_string()];
+        assert!(alerts(&n("subscribed", "ArakunAI/arakun"), &watch));
         assert!(alerts(&n("comment", "karlo/dotfiles"), &watch));
         // An owner entry is the whole owner, never a prefix; a repository entry is that one only.
-        assert!(!alerts(&n("subscribed", "arakunhq-labs/arakun"), &watch));
+        assert!(!alerts(&n("subscribed", "arakunai-labs/arakun"), &watch));
         assert!(!alerts(&n("subscribed", "karlo/other"), &watch));
-        assert!(!alerts(&n("subscribed", "other/arakunhq"), &watch));
+        assert!(!alerts(&n("subscribed", "other/arakunai"), &watch));
         assert!(alerts(&n("mention", "karlo/other"), &watch));
     }
 
     #[test]
     fn watch_entries_are_owners_or_repositories() {
-        assert_eq!(watch_entry(" arakunhq ").as_deref(), Some("arakunhq"));
-        assert_eq!(watch_entry("@ArakunHQ").as_deref(), Some("ArakunHQ"));
+        assert_eq!(watch_entry(" arakunai ").as_deref(), Some("arakunai"));
+        assert_eq!(watch_entry("@ArakunAI").as_deref(), Some("ArakunAI"));
         assert_eq!(
             watch_entry("zed-industries/zed").as_deref(),
             Some("zed-industries/zed")
         );
         assert_eq!(
-            watch_entry("https://github.com/arakunhq/arakun/").as_deref(),
-            Some("arakunhq/arakun")
+            watch_entry("https://github.com/arakunai/arakun/").as_deref(),
+            Some("arakunai/arakun")
         );
         assert_eq!(
-            watch_entry("github.com/arakunhq").as_deref(),
-            Some("arakunhq")
+            watch_entry("github.com/arakunai").as_deref(),
+            Some("arakunai")
         );
         for bad in ["", "  ", "a/b/c", "a//b", "two words", "a/b?tab=x", "/"] {
             assert_eq!(watch_entry(bad), None, "{bad:?}");
@@ -2547,24 +2547,24 @@ mod tests {
             "1",
             "PullRequest",
             "review_requested",
-            Some("https://api.github.com/repos/ArakunHQ/arakun/pulls/39"),
-            "ArakunHQ/arakun",
+            Some("https://api.github.com/repos/ArakunAI/arakun/pulls/39"),
+            "ArakunAI/arakun",
             AT,
         );
         let p = ask_prompt(&n);
         assert!(
             p.contains(
-                "the pull request \"ci: run only the jobs a change can affect\" in ArakunHQ/arakun"
+                "the pull request \"ci: run only the jobs a change can affect\" in ArakunAI/arakun"
             ),
             "{p}"
         );
         assert!(p.contains("because my review was requested."), "{p}");
         assert!(
-            p.contains("URL: https://github.com/ArakunHQ/arakun/pull/39"),
+            p.contains("URL: https://github.com/ArakunAI/arakun/pull/39"),
             "{p}"
         );
         assert!(
-            p.contains("`gh pr diff https://github.com/ArakunHQ/arakun/pull/39`"),
+            p.contains("`gh pr diff https://github.com/ArakunAI/arakun/pull/39`"),
             "{p}"
         );
         assert!(

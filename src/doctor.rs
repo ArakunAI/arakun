@@ -291,7 +291,7 @@ fn gh(state: GitHub) -> Check {
 // System
 
 const APPARMOR_DOC: &str =
-    "https://github.com/ArakunHQ/arakun/blob/main/docs/browser.md#browser-tabs-on-ubuntu";
+    "https://github.com/ArakunAI/arakun/blob/main/docs/browser.md#browser-tabs-on-ubuntu";
 
 fn browser(health: crate::browser::Health) -> Check {
     use crate::browser::Health;

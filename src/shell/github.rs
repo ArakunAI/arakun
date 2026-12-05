@@ -491,7 +491,7 @@ fn pull_env(
     Ok(None)
 }
 
-/// The repositories of `list`, each once: "ArakunHQ/arakun, k/app".
+/// The repositories of `list`, each once: "ArakunAI/arakun, k/app".
 fn repo_names(list: &[&Notification]) -> String {
     let mut names: Vec<&str> = Vec::new();
     for n in list {

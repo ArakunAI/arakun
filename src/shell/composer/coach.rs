@@ -2335,7 +2335,7 @@ mod tests {
         assert_eq!(fix_button(What::Skills, &skills(3), 3), "Turn off");
         assert_eq!(fix_button(What::Server, &server, 1), "Turn off");
         assert_eq!(fix_button(What::Connector, &server, 1), "Turn off here");
-        assert_eq!(fix_button_long(&server, "arakunhq"), "Turn off in arakunhq");
+        assert_eq!(fix_button_long(&server, "arakunai"), "Turn off in arakunai");
         assert_eq!(fix_button_long(&skills(1), "x"), "Turn the skill off");
     }
 

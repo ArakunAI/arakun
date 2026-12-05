@@ -2,7 +2,7 @@
 
 The skills speak in terms of seven canonical triage roles: two categories and five
 states. This file maps those roles to the label names in Arakun's Linear workspace. The
-GitHub sync carries them to ArakunHQ/arakun.
+GitHub sync carries them to ArakunAI/arakun.
 
 | Role              | Label in Linear   | Meaning                                        |
 | ----------------- | ----------------- | ---------------------------------------------- |

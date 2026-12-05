@@ -25,8 +25,8 @@ export interface Access {
 }
 
 /** The terms for cloud environments, and what is kept about them. The request links to both. */
-export const CLOUD_TERMS_URL = "https://github.com/ArakunHQ/arakun/blob/main/docs/cloud-terms.md";
-export const CLOUD_PRIVACY_URL = "https://github.com/ArakunHQ/arakun/blob/main/docs/privacy.md#cloud-environments";
+export const CLOUD_TERMS_URL = "https://github.com/ArakunAI/arakun/blob/main/docs/cloud-terms.md";
+export const CLOUD_PRIVACY_URL = "https://github.com/ArakunAI/arakun/blob/main/docs/privacy.md#cloud-environments";
 
 /** The service's `error` when the account has no GitHub account linked. */
 export const GITHUB_REQUIRED = "github required";

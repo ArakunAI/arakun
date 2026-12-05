@@ -3642,7 +3642,7 @@ fn in_project(project: &str) -> String {
 }
 
 /// What turning off skills reaches, by where they live: "53 are yours and
-/// turn off in every project; 3 are only in arakunhq".
+/// turn off in every project; 3 are only in arakunai".
 fn scopes_text(scopes: &[(String, SkillScope)], project: &str) -> String {
     let n = |scope: SkillScope| scopes.iter().filter(|(_, s)| *s == scope).count();
     let mut parts = Vec::new();
@@ -3771,19 +3771,19 @@ mod tests {
         // "In this project" covers every environment: Claude Code keeps it
         // under the main checkout.
         assert_eq!(
-            confirm_text(&server, Reach::Folder, "arakunhq", None),
-            "Claude Code stops loading the runpod server in arakunhq (and all its \
+            confirm_text(&server, Reach::Folder, "arakunai", None),
+            "Claude Code stops loading the runpod server in arakunai (and all its \
              environments). New sessions start without it; Undo brings it back."
         );
         assert!(
-            confirm_text(&server, Reach::Everywhere, "arakunhq", None).contains("every project")
+            confirm_text(&server, Reach::Everywhere, "arakunai", None).contains("every project")
         );
         // A plugin's server everywhere turns its plugin off: the confirm says so.
         let of_plugin = Fix::ServerOff {
             name: "plugin:linear:linear".into(),
             plugin: Some("linear@claude-plugins-official".into()),
         };
-        let text = confirm_text(&of_plugin, Reach::Everywhere, "arakunhq", None);
+        let text = confirm_text(&of_plugin, Reach::Everywhere, "arakunai", None);
         assert!(text.contains("the linear plugin"), "{text}");
         assert!(text.contains("whole plugin"), "{text}");
 
@@ -3818,12 +3818,12 @@ mod tests {
         let text = confirm_text(
             &skills(&["loop", "triage-ci", "ship-pr", "superpowers:tdd"]),
             Reach::Folder,
-            "arakunhq",
+            "arakunai",
             Some(&scopes),
         );
         assert!(
             text.contains(
-                "Of these, 2 are yours and turn off in every project; 1 is only in arakunhq; \
+                "Of these, 2 are yours and turn off in every project; 1 is only in arakunai; \
                  1 comes from a plugin (turn the plugin off instead)."
             ),
             "{text}"

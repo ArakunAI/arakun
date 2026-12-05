@@ -9,8 +9,8 @@
 Projects, git worktrees, agent sessions, terminals, a browser and GitHub, side by side.<br>
 Written in Rust with [GPUI](https://github.com/zed-industries/zed/tree/main/crates/gpui).
 
-[![CI](https://img.shields.io/github/actions/workflow/status/ArakunHQ/arakun/ci.yml?branch=main&style=flat-square&label=CI&labelColor=151515)](https://github.com/ArakunHQ/arakun/actions/workflows/ci.yml?query=branch%3Amain)
-[![Release](https://img.shields.io/github/v/release/ArakunHQ/arakun?style=flat-square&labelColor=151515&color=ffb647)](https://github.com/ArakunHQ/arakun/releases/latest)
+[![CI](https://img.shields.io/github/actions/workflow/status/ArakunAI/arakun/ci.yml?branch=main&style=flat-square&label=CI&labelColor=151515)](https://github.com/ArakunAI/arakun/actions/workflows/ci.yml?query=branch%3Amain)
+[![Release](https://img.shields.io/github/v/release/ArakunAI/arakun?style=flat-square&labelColor=151515&color=ffb647)](https://github.com/ArakunAI/arakun/releases/latest)
 [![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-ffb647?style=flat-square&labelColor=151515)](LICENSE)
 [![Rust 1.100](https://img.shields.io/badge/rust-1.100-ffb647?style=flat-square&labelColor=151515&logo=rust&logoColor=f1efe8)](rust-toolchain.toml)
 <br>

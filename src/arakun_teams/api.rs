@@ -1041,7 +1041,7 @@ mod tests {
         );
         // The server invites only what GitHub calls a user.
         for other in [
-            r#"{"login":"ArakunHQ","name":null,"type":"Organization"}"#,
+            r#"{"login":"ArakunAI","name":null,"type":"Organization"}"#,
             r#"{"login":"some-bot","type":"Bot"}"#,
             r#"{"login":"rik"}"#,
         ] {

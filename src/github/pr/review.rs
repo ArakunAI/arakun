@@ -468,11 +468,11 @@ mod tests {
         let reviewers = |p: &mut Pull| p.review_requests = pull().review_requests;
         assert_eq!(
             with(ME, reviewers),
-            WaitingOn::Reviewers(vec!["ana".into(), "ArakunHQ/core".into()])
+            WaitingOn::Reviewers(vec!["ana".into(), "ArakunAI/core".into()])
         );
         assert_eq!(
             with("rik", reviewers),
-            WaitingOn::Reviewers(vec!["ana".into(), "ArakunHQ/core".into()])
+            WaitingOn::Reviewers(vec!["ana".into(), "ArakunAI/core".into()])
         );
         assert_eq!(
             with(ME, |p| p.review_decision = "REVIEW_REQUIRED".into()),

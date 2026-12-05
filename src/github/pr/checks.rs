@@ -359,7 +359,7 @@ mod tests {
         );
         assert_eq!(
             sum.checks[0].url,
-            "https://github.com/ArakunHQ/arakun/actions/runs/1/job/2"
+            "https://github.com/ArakunAI/arakun/actions/runs/1/job/2"
         );
         assert_eq!(sum.checks[4].url, "https://cla.example/41");
         assert_eq!(sum.names(CheckState::Running), ["Tests", "deploy/preview"]);
@@ -436,17 +436,17 @@ mod tests {
     #[test]
     fn a_check_names_its_actions_job() {
         let a = ActionsJob::from_url(
-            "https://github.com/ArakunHQ/arakun/actions/runs/12/job/34?pr=41#step:3:1",
+            "https://github.com/ArakunAI/arakun/actions/runs/12/job/34?pr=41#step:3:1",
         )
         .unwrap();
         assert_eq!(
             (a.repo.as_str(), a.run, a.job),
-            ("ArakunHQ/arakun", 12, Some(34))
+            ("ArakunAI/arakun", 12, Some(34))
         );
-        assert!(a.in_repo("arakunhq/ARAKUN", "GitHub.com"));
-        assert!(!a.in_repo("ArakunHQ/other", "github.com"));
+        assert!(a.in_repo("arakunai/ARAKUN", "GitHub.com"));
+        assert!(!a.in_repo("ArakunAI/other", "github.com"));
         // The same repository name and ids on another host are another job.
-        assert!(!a.in_repo("ArakunHQ/arakun", "ghe.example"));
+        assert!(!a.in_repo("ArakunAI/arakun", "ghe.example"));
         // A run's own page names no job; another host still names its repository.
         let run = ActionsJob::from_url("https://ghe.example/o/r/actions/runs/7").unwrap();
         assert_eq!((run.repo.as_str(), run.run, run.job), ("o/r", 7, None));
@@ -475,7 +475,7 @@ mod tests {
             workflow_name: "CI".into(),
             ..Default::default()
         };
-        let here = "https://github.com/ArakunHQ/arakun/actions/runs";
+        let here = "https://github.com/ArakunAI/arakun/actions/runs";
         let p = Pull {
             head_ref_name: "pr/resize".into(),
             head_ref_oid: SHA.into(),
@@ -508,14 +508,14 @@ mod tests {
             ..Default::default()
         };
         let sum = checks_summary(&p);
-        assert_eq!(rerunnable(&sum, "arakunhq/arakun", "github.com"), [7]);
-        assert!(rerunnable(&sum, "arakunhq/arakun", "ghe.example").is_empty());
+        assert_eq!(rerunnable(&sum, "arakunai/arakun", "github.com"), [7]);
+        assert!(rerunnable(&sum, "arakunai/arakun", "ghe.example").is_empty());
         let jobs: Vec<(u64, &str)> = sum
             .checks
             .iter()
             .filter_map(|c| {
                 Some((
-                    c.failed_job("ArakunHQ/arakun", "github.com")?,
+                    c.failed_job("ArakunAI/arakun", "github.com")?,
                     c.name.as_str(),
                 ))
             })
@@ -523,12 +523,12 @@ mod tests {
         // Not the job that passed, the one still running or the fork's.
         assert_eq!(jobs, [(70, "Clippy"), (71, "Tests"), (80, "Docs")]);
         // The fixture's only failure isn't an Actions job: nothing to start.
-        assert!(rerunnable(&checks_summary(&pull()), "ArakunHQ/arakun", "github.com").is_empty());
+        assert!(rerunnable(&checks_summary(&pull()), "ArakunAI/arakun", "github.com").is_empty());
 
         let pr = item(ItemKind::Pull);
         assert_eq!(
             rerun_cmd(&pr, 7).unwrap().args.join(" "),
-            "run rerun 7 --failed -R ArakunHQ/arakun"
+            "run rerun 7 --failed -R ArakunAI/arakun"
         );
         assert!(rerun_cmd(&item(ItemKind::Issue), 7).is_err());
         assert!(rerun_failed(&pr, &[]).is_err());

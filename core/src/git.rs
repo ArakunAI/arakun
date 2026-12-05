@@ -2008,15 +2008,15 @@ mod tests {
         assert_eq!(remote_owner("/srv/git/arakun.git"), None);
         // Pushed to a fork of the repository the pull request opens in.
         assert_eq!(
-            qualified_head(Some("me"), Some("ArakunHQ"), "pr/x"),
+            qualified_head(Some("me"), Some("ArakunAI"), "pr/x"),
             "me:pr/x"
         );
         // The same repository, or one of them unknown: the bare name.
         assert_eq!(
-            qualified_head(Some("arakunhq"), Some("ArakunHQ"), "pr/x"),
+            qualified_head(Some("arakunai"), Some("ArakunAI"), "pr/x"),
             "pr/x"
         );
-        assert_eq!(qualified_head(None, Some("ArakunHQ"), "pr/x"), "pr/x");
+        assert_eq!(qualified_head(None, Some("ArakunAI"), "pr/x"), "pr/x");
         assert_eq!(qualified_head(Some("me"), None, "pr/x"), "pr/x");
     }
 
@@ -2295,11 +2295,11 @@ test: cover the resize\u{1f}\u{1e}\n";
             "remote",
             "add",
             "origin",
-            "https://github.com/ArakunHQ/arakun.git",
+            "https://github.com/ArakunAI/arakun.git",
         ]);
         assert_eq!(
             super::push_owner(&dir, "origin").as_deref(),
-            Some("ArakunHQ")
+            Some("ArakunAI")
         );
         // Fetches from upstream, pushes to a fork.
         git(&[
@@ -2319,7 +2319,7 @@ test: cover the resize\u{1f}\u{1e}\n";
             "set-url",
             "--push",
             "origin",
-            "https://github.com/ArakunHQ/arakun.git",
+            "https://github.com/ArakunAI/arakun.git",
         ]);
         assert!(!super::pushes_elsewhere(&dir, "origin"));
         let _ = std::fs::remove_dir_all(&dir);
@@ -2686,14 +2686,14 @@ test: cover the resize\u{1f}\u{1e}\n";
     #[test]
     fn a_remote_names_its_repository() {
         for url in [
-            "git@github.com:ArakunHQ/arakun.git",
-            "https://github.com/ArakunHQ/arakun",
-            "https://github.com/ArakunHQ/arakun.git/",
-            "ssh://git@github.com/ArakunHQ/arakun.git",
+            "git@github.com:ArakunAI/arakun.git",
+            "https://github.com/ArakunAI/arakun",
+            "https://github.com/ArakunAI/arakun.git/",
+            "ssh://git@github.com/ArakunAI/arakun.git",
         ] {
             assert_eq!(
                 super::remote_slug(url).as_deref(),
-                Some("ArakunHQ/arakun"),
+                Some("ArakunAI/arakun"),
                 "{url}"
             );
         }

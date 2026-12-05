@@ -233,7 +233,7 @@ never show it:
 | **Error feedback** | "What were you doing when it happened?" (open); "How bad was it?" (rating, 1–5, optional). |
 
 **GitHub triage.** A PostHog destination on `survey sent`, filtered to `kind` in
-`bug`, `feature` or `ux`, opens an issue in `ArakunHQ/arakun` with:
+`bug`, `feature` or `ux`, opens an issue in `ArakunAI/arakun` with:
 
 - labels `feedback` plus `feedback:<kind>`, and `from-agent` for agent reports;
 - the response text, scrubbed the way `telemetry::scrub` does: no paths, links,

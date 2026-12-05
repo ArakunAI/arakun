@@ -4,7 +4,7 @@ Thanks for helping out. Issues, ideas and pull requests are all welcome.
 
 ## Ways to help
 
-- **Report a bug** with the [bug report form](https://github.com/arakunhq/arakun/issues/new/choose).
+- **Report a bug** with the [bug report form](https://github.com/arakunai/arakun/issues/new/choose).
   Steps to reproduce, the version or commit, and the platform help most. Run `arakun`
   from a terminal with `RUST_BACKTRACE=1` for the output, or on Windows read
   `%LOCALAPPDATA%\arakun\arakun.log`. Remove tokens and private paths first.
@@ -21,9 +21,9 @@ Thanks for helping out. Issues, ideas and pull requests are all welcome.
   assign it to yourself (or comment that you are on it) so no one else does the same
   work. For anything bigger than a small fix, wait until we agree on the approach in
   the issue before you spend time on it. Link the issue from the pull request.
-- **Where issues live.** Members of the ArakunHQ organization open and track issues in
+- **Where issues live.** Members of the ArakunAI organization open and track issues in
   [Linear](https://linear.app/arakun). Everyone else uses
-  [GitHub issues](https://github.com/arakunhq/arakun/issues). The two sync both ways:
+  [GitHub issues](https://github.com/arakunai/arakun/issues). The two sync both ways:
   an issue opened in Linear also appears on GitHub, and the other way round, with
   comments, status and assignees kept in step, so search either one before you open a
   new issue.
@@ -476,7 +476,7 @@ tools/bench/releases.sh v0.10.0 v0.11.1       # the same on your own Linux machi
   ```
 - **Add a screenshot** to the pull request, before and after if something changed.
   Drag it into the description. With write access to
-  [ArakunHQ/pr-assets](https://github.com/ArakunHQ/pr-assets), `tools/pr-assets.sh
+  [ArakunAI/pr-assets](https://github.com/ArakunAI/pr-assets), `tools/pr-assets.sh
   <file>...` uploads it there instead and prints the Markdown to paste; agents do
   this, since GitHub has no API to upload images. That repository is public: no
   real accounts, tokens, email addresses or home-directory paths in the picture.

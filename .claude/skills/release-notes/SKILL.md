@@ -63,5 +63,5 @@ release, and arakun.dev/changelog shows it.
 ## After a release is out
 
 To fix the wording of a published entry, edit the release notes on GitHub, or add an
-entry to `src/release-notes.ts` in ArakunHQ/arakun.dev, which wins over GitHub. The
+entry to `src/release-notes.ts` in ArakunAI/arakun.dev, which wins over GitHub. The
 file here is only read when the release is made.
