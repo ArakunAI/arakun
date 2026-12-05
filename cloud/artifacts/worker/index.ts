@@ -7,6 +7,10 @@
 //   GET /raw/<id>         → the page itself, sandboxed
 //   GET anything else     → the React page, which frames /raw/<id> at /<id>
 //
+// With CANONICAL_HOST set, any other host answers 301 to the same path and
+// query there, so a link on artifacts.arakun.dev keeps working after links
+// moved to artifacts.arakun.ai (docs/adr/0008).
+//
 // Anyone with a link may read; nothing here is written. The ID is the only
 // key: 120 random bits, so a link cannot be guessed, and nothing lists them.
 //
@@ -61,8 +65,11 @@ function error(status: number, message: string): Response {
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
-    const { pathname } = new URL(request.url);
+    const url = new URL(request.url);
+    const { pathname } = url;
     if (request.method !== "GET" && request.method !== "HEAD") return error(405, "method not allowed");
+    const canonical = env.CANONICAL_HOST?.toLowerCase();
+    if (canonical && url.hostname !== canonical) return moved(url, canonical);
     const about = /^\/api\/shares\/([^/]+)$/.exec(pathname);
     if (about) return describe(env, about[1]!);
     if (pathname.startsWith("/api/")) return error(404, "not found");
@@ -72,6 +79,16 @@ export default {
     return app(request, env);
   },
 } satisfies ExportedHandler<Env>;
+
+/// The same path and query on the canonical host. Kept by caches and
+/// browsers: the old host will not serve a page again.
+function moved(url: URL, host: string): Response {
+  const to = new URL(url);
+  to.protocol = "https:";
+  to.hostname = host;
+  to.port = "";
+  return new Response(null, { status: 301, headers: { ...COMMON, Location: to.href } });
+}
 
 /// What the frame around a shared page shows about it.
 async function describe(env: Env, id: string): Promise<Response> {

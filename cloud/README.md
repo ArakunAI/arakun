@@ -120,7 +120,7 @@ cloud/
                         Cloudflare account
   admin/                the admin Worker: the operator panel at admin.arakun.dev (see
                         "The admin panel"); its own package, wrangler.toml and tests
-  artifacts/            the artifacts Worker: shared artifacts at artifacts.arakun.dev
+  artifacts/            the artifacts Worker: shared artifacts at artifacts.arakun.ai
                         (see "Artifact sharing"); its own package, wrangler.toml and tests
   canvas/               the canvas backend: the design canvases of the Canvas tab at
                         canvas.arakun.dev (see canvas/README.md); its own package,
@@ -1181,7 +1181,7 @@ under Teams access; with curl, the routes are those of cloud access under
 
 An artifact is one HTML page an agent made in Arakun. An account can share one by
 link: the app exports it as a single file and posts it to `POST /artifacts/shares`,
-and the answer is a link with a random ID, `https://artifacts.arakun.dev/<id>`, that
+and the answer is a link with a random ID, `https://artifacts.arakun.ai/<id>`, that
 anyone can open without signing in. The ID is 24 characters of base32, 120 random
 bits, and nothing lists the links.
 
@@ -1202,7 +1202,7 @@ Two Workers share the work, and one R2 bucket:
 
 - The cloud Worker knows the account. It writes the page into the bucket under the
   ID, with its title, and keeps a row in `artifact_shares` that says whose it is.
-- The artifacts Worker (`cloud/artifacts`), on `artifacts.arakun.dev`, only reads
+- The artifacts Worker (`cloud/artifacts`), on `artifacts.arakun.ai`, only reads
   the bucket. It has no database, no session and no secret.
 
 A shared page is script we did not write. The artifacts Worker serves it at
@@ -1260,9 +1260,11 @@ deploy fails without them, the cloud Worker's included:
    edit permission, since both Workers deploy with a bucket binding.
 
 The deploy workflow then deploys the artifacts Worker after the cloud Worker, on the
-route `artifacts.arakun.dev/*`. It needs no secret. A copy of the repository with its
-own domain sets that route in `cloud/artifacts/wrangler.toml` and `ARTIFACTS_ORIGIN`
-in `cloud/wrangler.toml`.
+routes `artifacts.arakun.ai/*` and `artifacts.arakun.dev/*`. It needs no secret. Links
+name `artifacts.arakun.ai`; `CANONICAL_HOST` sends a request on `artifacts.arakun.dev`
+there with a 301, path and query kept, so older links still open. A copy of the
+repository with its own domain sets that route and `CANONICAL_HOST` in
+`cloud/artifacts/wrangler.toml` and `ARTIFACTS_ORIGIN` in `cloud/wrangler.toml`.
 
 ## Cloud machines
 

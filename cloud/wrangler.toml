@@ -494,7 +494,7 @@ SESSION_CACHE_SECONDS = "10"
 APNS_TEAM_ID = "V9JGU28UV7"
 APNS_TOPIC = "com.arakun.ios"
 EMAIL_FROM = "sign-in@arakun.dev"
-ARTIFACTS_ORIGIN = "https://artifacts.arakun.dev"
+ARTIFACTS_ORIGIN = "https://artifacts.arakun.ai"
 # The Arakun team in Linear, where feedback becomes customer requests
 # (src/feedback.ts). The key is `wrangler secret put LINEAR_API_KEY`.
 LINEAR_TEAM_ID = "8b4b9034-fa97-447d-b9db-04ee52b0f360"
