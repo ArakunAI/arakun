@@ -231,6 +231,7 @@ impl IconEditor {
                 continue;
             }
             choice = choice.child(
+                // action: none, a choice in this dialog's draft.
                 ui::segment(id, None, label, self.source == source).on_click(cx.listener(
                     move |this, _, _, cx| {
                         this.source = source;
@@ -268,6 +269,7 @@ impl IconEditor {
                             ButtonKind::Outline,
                             true,
                         )
+                        // action: none, fills this dialog's draft from a file.
                         .on_click(cx.listener(|this, _, _, cx| this.choose_image(cx))),
                     ),
             )
