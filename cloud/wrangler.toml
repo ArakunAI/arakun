@@ -57,7 +57,7 @@ BASE_DOMAIN = "arakun.dev"
 APNS_TEAM_ID = "V9JGU28UV7"
 APNS_TOPIC = "com.arakun.ios"
 # Where sign-in codes come from (src/email_auth.ts).
-EMAIL_FROM = "sign-in@arakun.dev"
+EMAIL_FROM = "sign-in@arakun.ai"
 # Where the artifacts Worker serves shared artifacts: a link is
 # `<ARTIFACTS_ORIGIN>/<id>`. `npm run dev` in cloud/artifacts listens here.
 ARTIFACTS_ORIGIN = "http://localhost:8789"
@@ -102,11 +102,11 @@ namespace_id = "1021"
   period = 60
 
 # Email Sending, for the sign-in codes. The domain is onboarded once per
-# Cloudflare account: `npx wrangler email sending enable arakun.dev`. The
+# Cloudflare account: `npx wrangler email sending enable arakun.ai`. The
 # binding may only send from EMAIL_FROM.
 [[send_email]]
 name = "EMAIL"
-allowed_sender_addresses = ["sign-in@arakun.dev"]
+allowed_sender_addresses = ["sign-in@arakun.ai"]
 
 # Messages each device may send on channel sockets: 60 every 10 seconds.
 [[ratelimits]]
@@ -318,7 +318,7 @@ namespace_id = "1022"
 
 [[env.production.send_email]]
 name = "EMAIL"
-allowed_sender_addresses = ["sign-in@arakun.dev"]
+allowed_sender_addresses = ["sign-in@arakun.ai"]
 
 [[env.production.ratelimits]]
 name = "SEND_LIMIT"
@@ -493,7 +493,7 @@ ACCOUNT_HOSTS = "app.arakun.dev,app.arakun.ai"
 SESSION_CACHE_SECONDS = "10"
 APNS_TEAM_ID = "V9JGU28UV7"
 APNS_TOPIC = "com.arakun.ios"
-EMAIL_FROM = "sign-in@arakun.dev"
+EMAIL_FROM = "sign-in@arakun.ai"
 ARTIFACTS_ORIGIN = "https://artifacts.arakun.ai"
 # The Arakun team in Linear, where feedback becomes customer requests
 # (src/feedback.ts). The key is `wrangler secret put LINEAR_API_KEY`.

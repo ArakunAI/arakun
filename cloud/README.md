@@ -214,7 +214,7 @@ open links, a link would sign in whatever browser opened it, and the desktop app
 cannot receive one.
 
 1. `POST /auth/email` with `{"email": "..."}` mails a code from `EMAIL_FROM`
-   (`sign-in@arakun.dev`) through Email Sending, and answers
+   (`sign-in@arakun.ai`) through Email Sending, and answers
    `{"sent": true, "expires_in": 600}`. The answer is the same whether the address has
    an account or not. The database keeps the address in lower case and the SHA-256 of
    the code, never the code.
@@ -460,12 +460,12 @@ admin secret cannot grant flags or make sessions in production.
    npx wrangler secret put GITHUB_CLIENT_SECRET --env production
    ```
 
-   Email sign-in sends from `sign-in@arakun.dev` through Email Sending. Onboard the
+   Email sign-in sends from `sign-in@arakun.ai` through Email Sending. Onboard the
    domain once per Cloudflare account; it adds the DNS records. Without it, asking for
    a code answers 502:
 
    ```sh
-   npx wrangler email sending enable arakun.dev
+   npx wrangler email sending enable arakun.ai
    ```
 
    Optionally, a Discord webhook URL that hears of each new request for cloud
@@ -761,7 +761,7 @@ Switching needs the arakun.dev zone in the new account. Once it is there:
    `canvas/wrangler.toml` (`cloud/.migrate/state.json` has them). Put the new account
    ID in `.github/workflows/cloud-deploy.yml`, and the new token in the `production`
    environment's `CLOUDFLARE_API_TOKEN`.
-2. Run `npx wrangler email sending enable arakun.dev` in the new account.
+2. Run `npx wrangler email sending enable arakun.ai` in the new account.
 3. Delete the old Workers' routes, or the old Workers, so the old cron stops too.
    Then run the Cloud deploy workflow on main and `npm run deploy` in `canvas/`.
    They put the routes and the cron on the new Workers.
