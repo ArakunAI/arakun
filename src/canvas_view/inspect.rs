@@ -8,7 +8,8 @@ use std::collections::HashMap;
 use gpui::prelude::FluentBuilder as _;
 use gpui::{
     AppContext as _, Context, Entity, Focusable as _, InteractiveElement as _, IntoElement,
-    ParentElement as _, StatefulInteractiveElement as _, Styled as _, Window, div, px,
+    ParentElement as _, SharedString, StatefulInteractiveElement as _, Styled as _, Window, div,
+    px,
 };
 use lienzo::embed::{NodeRef, Page};
 
@@ -18,6 +19,7 @@ use super::elements::Cmd;
 use crate::canvas::element;
 use crate::canvas::props::{self, Kind};
 use crate::input::{InputEvent, TextInput};
+use crate::l10n::Text;
 use crate::t;
 use crate::theme;
 use crate::ui::{self, Type};
@@ -34,12 +36,12 @@ enum Read {
 /// A field: the property it sets, its label, how its value reads.
 struct Prop {
     key: &'static str,
-    label: &'static str,
+    label: Text,
     kind: Kind,
     read: Read,
 }
 
-const fn prop(key: &'static str, label: &'static str, kind: Kind) -> Prop {
+const fn prop(key: &'static str, label: Text, kind: Kind) -> Prop {
     Prop {
         key,
         label,
@@ -48,7 +50,7 @@ const fn prop(key: &'static str, label: &'static str, kind: Kind) -> Prop {
     }
 }
 
-const fn side(key: &'static str, label: &'static str, of: &'static str, i: usize) -> Prop {
+const fn side(key: &'static str, label: Text, of: &'static str, i: usize) -> Prop {
     Prop {
         key,
         label,
@@ -57,66 +59,112 @@ const fn side(key: &'static str, label: &'static str, of: &'static str, i: usize
     }
 }
 
-/// The fields, by section.
+/// The fields, by group: layout, type, fill, border, effects.
 static SECTIONS: &[(&str, &[Prop])] = &[
+    (
+        "LAYOUT",
+        &[
+            prop("width", Text::Plain("W"), Kind::Px),
+            prop("height", Text::Plain("H"), Kind::Px),
+            prop("gap", Text::Plain("Gap"), Kind::Px),
+            side(
+                "padding-top",
+                Text::Key("canvas-view-field-pad-top"),
+                "padding",
+                0,
+            ),
+            side(
+                "padding-right",
+                Text::Key("canvas-view-field-pad-right"),
+                "padding",
+                1,
+            ),
+            side(
+                "padding-bottom",
+                Text::Key("canvas-view-field-pad-bottom"),
+                "padding",
+                2,
+            ),
+            side(
+                "padding-left",
+                Text::Key("canvas-view-field-pad-left"),
+                "padding",
+                3,
+            ),
+            side(
+                "margin-top",
+                Text::Key("canvas-view-field-margin-top"),
+                "margin",
+                0,
+            ),
+            side(
+                "margin-right",
+                Text::Key("canvas-view-field-margin-right"),
+                "margin",
+                1,
+            ),
+            side(
+                "margin-bottom",
+                Text::Key("canvas-view-field-margin-bottom"),
+                "margin",
+                2,
+            ),
+            side(
+                "margin-left",
+                Text::Key("canvas-view-field-margin-left"),
+                "margin",
+                3,
+            ),
+        ],
+    ),
     (
         "TYPE",
         &[
-            prop("color", "Color", Kind::Color),
-            prop("font-size", "Size", Kind::Px),
-            prop("font-weight", "Weight", Kind::Number),
-            prop("font-family", "Font", Kind::Plain),
-            prop("line-height", "Line", Kind::Px),
-            prop("letter-spacing", "Spacing", Kind::Px),
+            prop("color", Text::Plain("Color"), Kind::Color),
+            prop("font-size", Text::Plain("Size"), Kind::Px),
+            prop("font-weight", Text::Plain("Weight"), Kind::Number),
+            prop("font-family", Text::Plain("Font"), Kind::Plain),
+            prop("line-height", Text::Plain("Line"), Kind::Px),
+            prop("letter-spacing", Text::Plain("Spacing"), Kind::Px),
         ],
     ),
     (
         "FILL",
-        &[
-            prop("background-color", "Fill", Kind::Color),
-            prop("opacity", "Opacity", Kind::Number),
-        ],
-    ),
-    (
-        "LAYOUT",
-        &[
-            prop("width", "W", Kind::Px),
-            prop("height", "H", Kind::Px),
-            prop("gap", "Gap", Kind::Px),
-        ],
-    ),
-    (
-        "PADDING",
-        &[
-            side("padding-top", "Top", "padding", 0),
-            side("padding-right", "Right", "padding", 1),
-            side("padding-bottom", "Bottom", "padding", 2),
-            side("padding-left", "Left", "padding", 3),
-        ],
-    ),
-    (
-        "MARGIN",
-        &[
-            side("margin-top", "Top", "margin", 0),
-            side("margin-right", "Right", "margin", 1),
-            side("margin-bottom", "Bottom", "margin", 2),
-            side("margin-left", "Left", "margin", 3),
-        ],
+        &[prop("background-color", Text::Plain("Fill"), Kind::Color)],
     ),
     (
         "BORDER",
         &[
-            side("border-radius", "Radius", "border-radius", 0),
-            side("border-width", "Width", "border-width", 0),
+            side("border-radius", Text::Plain("Radius"), "border-radius", 0),
+            side("border-width", Text::Plain("Width"), "border-width", 0),
             Prop {
                 key: "border-color",
-                label: "Color",
+                label: Text::Plain("Color"),
                 kind: Kind::Color,
                 read: Read::Side("border-color", 0),
             },
         ],
     ),
+    (
+        "EFFECTS",
+        &[
+            prop("opacity", Text::Plain("Opacity"), Kind::Number),
+            prop(
+                "z-index",
+                Text::Key("canvas-view-field-z-index"),
+                Kind::Number,
+            ),
+            prop("overflow", Text::Plain("Overflow"), Kind::Plain),
+            prop("box-shadow", Text::Plain("Shadow"), Kind::Plain),
+            prop("transform", Text::Plain("Transform"), Kind::Plain),
+        ],
+    ),
 ];
+
+/// What the panel says when several elements are selected: edits go to the primary one.
+fn multi_note(extra: usize) -> Option<SharedString> {
+    (extra > 0).then(|| t!("canvas-view-multi-note", count = extra + 1))
+}
 
 /// Properties picked from a few values, shown as segmented controls.
 type Choice = (
@@ -242,7 +290,7 @@ impl CanvasView {
                 for p in *list {
                     let v = value(p, &c);
                     let input = cx.new(|cx| {
-                        let mut i = TextInput::new(p.label, cx);
+                        let mut i = TextInput::new(p.label.get(), cx);
                         i.set_text(v, cx);
                         i
                     });
@@ -423,6 +471,9 @@ impl CanvasView {
                 t!("canvas-view-read-only"),
             ));
         }
+        if let Some(note) = multi_note(self.elements.also.len()) {
+            body = body.child(ui::text(Type::Caption, theme::text_subtle(), note));
+        }
         if let Some((input, _)) = self.elements.fields.ask.as_ref().filter(|_| editable) {
             body = body
                 .child(ui::overline(&t!("canvas-view-ask-heading")))
@@ -480,7 +531,7 @@ impl CanvasView {
                     let swatch = (p.kind == Kind::Color)
                         .then(|| props::parse_color(&value(p, &c)))
                         .flatten();
-                    row = row.child(field(p.label, input.clone(), swatch));
+                    row = row.child(field(p.label.get(), input.clone(), swatch));
                 }
                 if pair.len() == 1 {
                     row = row.child(div().flex_1());
@@ -512,7 +563,7 @@ impl CanvasView {
 }
 
 /// A labelled field, with a swatch of its color when it holds one.
-fn field(label: &'static str, input: Entity<TextInput>, swatch: Option<[u8; 4]>) -> gpui::Div {
+fn field(label: SharedString, input: Entity<TextInput>, swatch: Option<[u8; 4]>) -> gpui::Div {
     div()
         .flex()
         .flex_1()
@@ -628,5 +679,62 @@ mod tests {
         keys.sort_unstable();
         keys.dedup();
         assert_eq!(keys.len(), n);
+    }
+
+    #[test]
+    fn fields_come_in_five_groups_in_order() {
+        let titles: Vec<&str> = SECTIONS.iter().map(|(t, _)| *t).collect();
+        assert_eq!(titles, ["LAYOUT", "TYPE", "FILL", "BORDER", "EFFECTS"]);
+        let group = |k: &str| {
+            SECTIONS
+                .iter()
+                .find(|(_, l)| l.iter().any(|p| p.key == k))
+                .map(|(t, _)| *t)
+        };
+        assert_eq!(group("padding-left"), Some("LAYOUT"));
+        assert_eq!(group("margin-top"), Some("LAYOUT"));
+        assert_eq!(group("font-size"), Some("TYPE"));
+        assert_eq!(group("background-color"), Some("FILL"));
+        assert_eq!(group("border-radius"), Some("BORDER"));
+        assert_eq!(group("box-shadow"), Some("EFFECTS"));
+        assert_eq!(group("opacity"), Some("EFFECTS"));
+    }
+
+    #[test]
+    fn more_than_one_selected_says_the_first_is_edited() {
+        assert_eq!(multi_note(0), None);
+        let n = multi_note(2).unwrap();
+        assert!(n.starts_with("3 elements") && n.contains("first"), "{n}");
+    }
+
+    #[test]
+    fn a_typed_value_edits_the_page_and_undo_restores_it() {
+        use crate::canvas::element::{Session, patch};
+        use crate::canvas::model::apply_edits;
+        use std::sync::Arc;
+        let html = "<body style='margin:0'><p id=a style='opacity:1;color:red'>hi</p></body>";
+        let mut s = Session::open("f".into(), Arc::from(html), 200, 100, None, 1., 0.);
+        let p = s.page();
+        let n = p.children(p.body().unwrap())[0];
+        let shown = |p: &Page, n, key: &str| {
+            let all: Vec<&Prop> = SECTIONS.iter().flat_map(|(_, l)| l.iter()).collect();
+            value(all.iter().find(|q| q.key == key).unwrap(), &computed(p, n))
+        };
+        assert_eq!(shown(p, n, "opacity"), "1");
+        let typed = props::css(Kind::Number, "0.5").unwrap();
+        let edits: Vec<_> = p
+            .set_inline_style(n, "opacity", &typed)
+            .into_iter()
+            .collect();
+        let patch = patch(s.html(), &edits).unwrap();
+        // the other declarations stay
+        assert!(patch.html.contains("opacity:0.5") && patch.html.contains("color:red"));
+        s.apply(Arc::from(patch.html.as_str()), 200, 100, None, 0.);
+        assert_eq!(shown(s.page(), n, "opacity"), "0.5");
+        // the inverse patch is the undo
+        let back = apply_edits(&patch.html, &patch.inverse).unwrap();
+        assert_eq!(back, html);
+        s.apply(Arc::from(back.as_str()), 200, 100, None, 0.);
+        assert_eq!(shown(s.page(), n, "opacity"), "1");
     }
 }
