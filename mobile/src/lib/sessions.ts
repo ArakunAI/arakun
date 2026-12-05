@@ -72,11 +72,14 @@ export function listGroups(inbox: InboxSession[], query = "") {
 export function connecting(s: { pcOffline: number | null; host: string }): string {
   if (s.pcOffline) return `Arakun on ${s.host || "the computer"} has been away since ${clock(s.pcOffline)}`;
   const machine = mode() === "account" ? pickedMachine() : null;
-  return machine ? `Reaching ${machine.name} through the relay` : `Connecting to ${location.hostname}`;
+  return machine ? `Reaching ${machine.name} through the relay` : `Connecting to ${page()?.hostname || "the computer"}`;
 }
+
+// The page's address; the app on iOS and Android has none.
+const page = (): Location | undefined => (typeof location === "undefined" ? undefined : location);
 
 export function connectingHint(): string {
   if (mode() === "account") return "Arakun must be running on the computer, signed in to the same GitHub account.";
-  if (location.protocol === "https:") return "Make sure Tailscale is on, on the phone and on the computer, and Arakun is running.";
+  if (page()?.protocol === "https:") return "Make sure Tailscale is on, on the phone and on the computer, and Arakun is running.";
   return "Make sure the phone is on the same network and Arakun is running.";
 }
