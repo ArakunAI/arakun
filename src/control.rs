@@ -1687,6 +1687,8 @@ fn agent_wait(cwd: &Path, ids: &[String], any: bool, timeout: Duration) -> Cli {
                         cmd: "agent".into(),
                         args: vec!["status".into(), id.clone()],
                         side: false,
+                        action: None,
+                        sandboxed: false,
                     };
                     match ask(&req) {
                         Ok(text) => {
@@ -1750,6 +1752,8 @@ fn agent_pending(cwd: &Path, json: bool) -> Cli {
             vec!["pending".into()]
         },
         side: false,
+        action: None,
+        sandboxed: false,
     };
     let window_reply = send(&req)
         .ok()

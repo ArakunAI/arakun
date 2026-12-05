@@ -1294,6 +1294,8 @@ mod tests {
                 String::new(),
             ],
             side: false,
+            action: None,
+            sandboxed: false,
         };
         apply_handoff(&mut req, "s1", "all green");
         assert!(req.args[5].starts_with("Previous session (s1) finished with:\nall green\n\n"));
@@ -1311,6 +1313,8 @@ mod tests {
                 "next".into(),
             ],
             side: false,
+            action: None,
+            sandboxed: false,
         };
         let huge = "a".repeat(HANDOFF_MAX_BYTES + 200);
         apply_handoff(&mut req2, "s2", &huge);
@@ -1332,6 +1336,8 @@ mod tests {
                 cmd: "agent".into(),
                 args: vec!["new".into(), "claude/sonnet".into()],
                 side: false,
+                action: None,
+                sandboxed: false,
             },
             handoff: None,
             waiting_quota,
