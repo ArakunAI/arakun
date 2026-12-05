@@ -36,12 +36,23 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 # What agents reach for while they work. `agent` is not root and cannot add
 # packages, so a build that needs a compiler or Python finds it here. pip installs
-# into a venv (`python3 -m venv`): Debian refuses system-wide installs. No `gh`:
-# api.github.com gets no token from the Worker yet (cloud/README.md, GitHub).
+# into a venv (`python3 -m venv`): Debian refuses system-wide installs.
 RUN apt-get update && apt-get install -y --no-install-recommends \
       build-essential file jq less openssh-client pkg-config \
       python3 python3-pip python3-venv unzip xz-utils zip \
     && rm -rf /var/lib/apt/lists/*
+
+# gh, from its release, checked against the hash in its checksums file (the
+# image is linux/amd64 only). It reaches api.github.com through the Worker,
+# which drops gh's token and adds one of its own (cloud/src/cloud_github.ts);
+# as-agent gives gh a dummy token so it never asks anyone to log in. To bump
+# it, take the hash from the release's gh_<version>_checksums.txt.
+ARG GH_VERSION=2.106.1
+ADD --checksum=sha256:1bbab1a7006c882dcfb729ea48dd592958b0a681b38da26692018f941955266d \
+    https://github.com/cli/cli/releases/download/v${GH_VERSION}/gh_${GH_VERSION}_linux_amd64.tar.gz /tmp/gh.tar.gz
+RUN tar -xzf /tmp/gh.tar.gz -C /tmp \
+    && install -m 755 "/tmp/gh_${GH_VERSION}_linux_amd64/bin/gh" /usr/local/bin/gh \
+    && rm -rf /tmp/gh.tar.gz "/tmp/gh_${GH_VERSION}_linux_amd64"
 
 # The server sees into the agents' home through `work`, to tell whether they
 # are signed in and what plugins and skills they have; it cannot write there.
