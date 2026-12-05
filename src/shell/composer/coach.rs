@@ -368,6 +368,41 @@ fn fold(mut blocks: Vec<Block>, keep: usize) -> Vec<Block> {
     blocks
 }
 
+/// The finding that sets the subagent model. It is not setup sent with every
+/// message, so it has no block: the Coach shows it as a card of its own.
+fn subagent_finding(report: &SessionReport) -> Option<usize> {
+    report
+        .findings
+        .iter()
+        .position(|f| matches!(f.fix, Fix::SubagentModel { .. }))
+}
+
+/// Puts an applied subagent model fix back on its finding. Once the fix is
+/// on, a fresh report sees the lighter model in settings and gives the
+/// finding `Fix::None`; the card, with its Undo, stays while the saved
+/// record is. The finding is the one the Opus subagents raise: no fix, and
+/// the Opus context as its tokens.
+fn restore_subagent_fix(report: &mut Arc<SessionReport>, applied: &[FixRecord]) {
+    if subagent_finding(report).is_some() || report.subagents.opus_messages == 0 {
+        return;
+    }
+    let Some(fix) = applied
+        .iter()
+        .find(|r| matches!(r.fix, Fix::SubagentModel { .. }) && r.cwd == report.cwd)
+        .map(|r| r.fix.clone())
+    else {
+        return;
+    };
+    let opus = report.subagents.opus_context;
+    if let Some(at) = report
+        .findings
+        .iter()
+        .position(|f| f.fix == Fix::None && f.tokens == opus)
+    {
+        Arc::make_mut(report).findings[at].fix = fix;
+    }
+}
+
 /// Tokens a fix takes off every message: what it turns off.
 fn per_message(report: &SessionReport, fix: &Fix) -> u64 {
     report
@@ -377,7 +412,7 @@ fn per_message(report: &SessionReport, fix: &Fix) -> u64 {
             Fix::ServerOff { name, .. } => s.kind == Kind::Server && s.name == *name,
             Fix::PluginOff { id } => s.plugin.as_deref() == Some(plugin_short(id)),
             Fix::SkillsOff { names } => s.kind == Kind::Skill && names.contains(&s.name),
-            Fix::None => false,
+            Fix::SubagentModel { .. } | Fix::None => false,
         })
         .map(|s| s.tokens)
         .sum()
@@ -439,6 +474,9 @@ fn fix_button(what: What, fix: &Fix, total: usize) -> String {
         Fix::SkillsOff { names } if names.len() != total => {
             t!("composer-coach-turn-count-off", count = names.len()).into()
         }
+        Fix::SubagentModel { model } => {
+            t!("usage-fix-subagent-model-short", model = model.as_str()).into()
+        }
         _ if what == What::Connector => t!("composer-coach-turn-off-here").into(),
         _ => t!("composer-coach-turn-off").into(),
     }
@@ -453,6 +491,9 @@ fn fix_button_long(fix: &Fix, project: &str) -> String {
         Fix::SkillsOff { names } => {
             t!("composer-coach-turn-skills-off", count = names.len()).into()
         }
+        Fix::SubagentModel { model } => {
+            t!("usage-fix-subagent-model-button", model = model.as_str()).into()
+        }
         Fix::None => String::new(),
     }
 }
@@ -462,6 +503,9 @@ fn confirm_button(block: &Block, fix: &Fix) -> String {
     match fix {
         Fix::SkillsOff { names } => {
             t!("composer-coach-turn-skills-off", count = names.len()).into()
+        }
+        Fix::SubagentModel { model } => {
+            t!("usage-fix-subagent-model-button", model = model.as_str()).into()
         }
         _ => t!("composer-coach-turn-name-off", name = &block.name).into(),
     }
@@ -476,6 +520,11 @@ fn confirm_text(block: &Block, fix: &Fix, project: &str, reach: &str) -> String 
         (_, Fix::SkillsOff { .. }) => t!("composer-coach-confirm-skills", reach = reach)
             .trim_start()
             .to_string(),
+        (_, Fix::SubagentModel { model }) => t!(
+            "usage-fix-subagent-model-coach-confirm",
+            model = model.as_str()
+        )
+        .into(),
         _ => String::new(),
     }
 }
@@ -903,7 +952,8 @@ impl ContextDialog {
     }
 
     fn facts(&self, read: &Read) -> Option<Facts> {
-        let report = read.report.clone()?;
+        let mut report = read.report.clone()?;
+        restore_subagent_fix(&mut report, &read.applied);
         let blocks = blocks(&report);
         let applied: HashMap<usize, String> = report
             .findings
@@ -1083,13 +1133,25 @@ impl ContextDialog {
     ) -> gpui::Div {
         let working = self.working == Some(i);
         let busy = self.working.is_some();
+        let model = self
+            .read()
+            .and_then(|r| {
+                let mut report = r.report?;
+                restore_subagent_fix(&mut report, &r.applied);
+                Some(report)
+            })
+            .is_some_and(|r| subagent_finding(&r) == Some(i));
         let actions = div().flex().items_center().gap(crate::ui::sp(8.));
         match record {
             Some(rid) => actions
                 .child(ui::text(
                     Type::Caption,
                     theme::success().into(),
-                    t!("composer-coach-turned-off"),
+                    if model {
+                        t!("usage-fix-subagent-model-applied").to_string()
+                    } else {
+                        t!("composer-coach-turned-off").to_string()
+                    },
                 ))
                 .child(
                     ui::button_with(
@@ -1124,7 +1186,9 @@ impl ContextDialog {
             None => actions.child(
                 ui::button(
                     (id, i * 4 + 3),
-                    if working {
+                    if working && model {
+                        t!("usage-fix-subagent-model-working").to_string()
+                    } else if working {
                         t!("composer-coach-turning-off").to_string()
                     } else {
                         label
@@ -1405,12 +1469,16 @@ impl ContextDialog {
                         )
                     }),
             );
-        if fixes.is_empty() {
+        let subagent = subagent_finding(&f.report);
+        if fixes.is_empty() && subagent.is_none() {
             return col.child(ui::text(
                 Type::Caption,
                 theme::text_subtle(),
                 t!("composer-coach-nothing-to-fix"),
             ));
+        }
+        if let Some(i) = subagent {
+            col = col.child(self.render_subagent_fix(f, i, cx));
         }
         for b in fixes.into_iter().take(shown) {
             let Some(i) = b.finding else { continue };
@@ -1515,6 +1583,100 @@ impl ContextDialog {
             );
         }
         col
+    }
+
+    /// The card for the subagent model finding: it has no block, as it is not
+    /// setup sent with every message.
+    fn render_subagent_fix(&self, f: &Facts, i: usize, cx: &mut Context<Self>) -> gpui::Div {
+        let finding = &f.report.findings[i];
+        let record = f.applied.get(&i).cloned();
+        let confirming = self.confirm == Some(i) && record.is_none();
+        let (button, confirm, text) = match &finding.fix {
+            Fix::SubagentModel { model } => (
+                crate::t!("usage-fix-subagent-model-short", model = model.as_str()).to_string(),
+                crate::t!("usage-fix-subagent-model-button", model = model.as_str()).to_string(),
+                crate::t!(
+                    "usage-fix-subagent-model-coach-confirm",
+                    model = model.as_str()
+                )
+                .to_string(),
+            ),
+            _ => Default::default(),
+        };
+        div()
+            .flex()
+            .flex_col()
+            .gap(crate::ui::sp(8.))
+            .px(crate::ui::sp(10.))
+            .py(crate::ui::sp(8.))
+            .rounded(crate::ui::rad(ui::RADIUS_LG))
+            .border_1()
+            .border_color(if confirming {
+                theme::border_strong()
+            } else {
+                theme::border_subtle()
+            })
+            .bg(theme::fill_raised())
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(crate::ui::sp(10.))
+                    .child(
+                        div()
+                            .flex()
+                            .flex_none()
+                            .items_center()
+                            .justify_center()
+                            .size(px(24.))
+                            .rounded(crate::ui::rad(ui::RADIUS_SM))
+                            .bg(theme::fill_selected())
+                            .child(icon("bot", 24. * 0.58).text_color(theme::text_muted())),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .flex_1()
+                            .min_w_0()
+                            .child(
+                                ui::text(Type::Label, theme::text(), finding.title.clone())
+                                    .truncate(),
+                            )
+                            .child(
+                                ui::text(
+                                    Type::Caption,
+                                    theme::text_subtle(),
+                                    crate::t!("usage-fix-subagent-model-coach-note").to_string(),
+                                )
+                                .truncate(),
+                            ),
+                    )
+                    .when(!confirming, |d| {
+                        d.child(self.fix_actions(
+                            "context-subagents",
+                            i,
+                            button,
+                            confirm.clone(),
+                            record.clone(),
+                            cx,
+                        ))
+                    }),
+            )
+            .when(confirming, |d| {
+                d.child(ui::text(Type::Caption, theme::text_muted(), text))
+                    .child(self.fix_actions(
+                        "context-subagents",
+                        i,
+                        String::new(),
+                        confirm,
+                        None,
+                        cx,
+                    ))
+            })
+            .when_some(self.error_for(i), |d, e| {
+                d.child(ui::text(Type::Caption, theme::error().into(), e))
+            })
     }
 
     fn render_overview(
@@ -2260,7 +2422,63 @@ mod tests {
             tools: Vec::new(),
             tools_total: 0,
             curve: Vec::new(),
+            subagents: Default::default(),
         }
+    }
+
+    #[test]
+    fn the_subagent_model_fix_has_a_card_but_no_block() {
+        let mut r = report();
+        assert_eq!(subagent_finding(&r), None);
+        r.findings.push(finding(Fix::SubagentModel {
+            model: "sonnet".into(),
+        }));
+        let at = r.findings.len() - 1;
+        assert_eq!(subagent_finding(&r), Some(at));
+        assert!(blocks(&r).iter().all(|b| b.finding != Some(at)));
+        assert_eq!(per_message(&r, &r.findings[at].fix), 0);
+    }
+
+    /// A saved record of `fix` applied in `cwd`. Its undo is private to the
+    /// core, so it is read back from the stored form.
+    fn applied_record(fix: Fix, cwd: &str) -> FixRecord {
+        serde_json::from_value(serde_json::json!({
+            "id": "r1",
+            "fix": fix,
+            "reach": Reach::Folder,
+            "cwd": cwd,
+            "at": 1,
+            "undo": {"kind": "plugin_on", "id": "x"},
+        }))
+        .unwrap()
+    }
+
+    #[test]
+    fn an_applied_subagent_fix_keeps_its_card_after_the_report_is_read_again() {
+        let fix = Fix::SubagentModel {
+            model: "sonnet".into(),
+        };
+        let record = applied_record(fix.clone(), "/w/app");
+        let mut r = report();
+        r.subagents.opus_messages = 4;
+        r.subagents.opus_context = 90_000;
+        // The fresh report: settings already name Sonnet, so no fix.
+        let mut opus = finding(Fix::None);
+        opus.tokens = 90_000;
+        r.findings.push(opus);
+        let at = r.findings.len() - 1;
+        assert_eq!(subagent_finding(&r), None);
+
+        let mut other = Arc::new(r.clone());
+        restore_subagent_fix(&mut other, &[applied_record(fix.clone(), "/w/other")]);
+        assert_eq!(subagent_finding(&other), None, "another folder's record");
+        restore_subagent_fix(&mut other, &[]);
+        assert_eq!(subagent_finding(&other), None, "no record");
+
+        let mut r = Arc::new(r);
+        restore_subagent_fix(&mut r, &[record]);
+        assert_eq!(subagent_finding(&r), Some(at));
+        assert_eq!(r.findings[at].fix, fix);
     }
 
     #[test]

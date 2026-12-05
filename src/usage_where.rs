@@ -72,6 +72,8 @@ struct Session {
     used: BTreeMap<(Kind, String), u64>,
     /// Bytes each tool's results put in the context, by [`tool_key`].
     tools: BTreeMap<String, ToolUse>,
+    /// Token use of subagents spawned by this session.
+    subagents: Subagents,
 }
 
 impl Session {
@@ -514,6 +516,31 @@ pub struct Tool {
     pub tokens: u64,
 }
 
+/// Token use of subagents spawned by one or more sessions.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
+pub struct Subagents {
+    /// Subagent transcripts spawned.
+    pub count: u64,
+    /// Assistant responses across those subagents.
+    pub messages: u64,
+    /// Total input context tokens across those subagents.
+    pub context: u64,
+    /// Subagent responses that ran on an Opus model.
+    pub opus_messages: u64,
+    /// Input context tokens of subagent responses that ran on Opus.
+    pub opus_context: u64,
+}
+
+impl Subagents {
+    fn add(&mut self, other: &Subagents) {
+        self.count += other.count;
+        self.messages += other.messages;
+        self.context += other.context;
+        self.opus_messages += other.opus_messages;
+        self.opus_context += other.opus_context;
+    }
+}
+
 /// What a finding suggests opening. Arakun opens the place; the person
 /// makes the change.
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -558,6 +585,7 @@ pub struct Report {
     /// Sessions whose context passed half its window.
     pub past_half: u64,
     pub tools: Vec<Tool>,
+    pub subagents: Subagents,
     pub findings: Vec<Finding>,
     /// What was installed when it was made, so fixes name what can change.
     #[serde(skip)]
@@ -594,10 +622,115 @@ struct Cached {
     session: Option<Session>,
 }
 
-static CACHE: Mutex<Option<HashMap<PathBuf, Cached>>> = Mutex::new(None);
+struct CachedSubagent {
+    modified: Option<SystemTime>,
+    len: u64,
+    usage: Option<Subagents>,
+}
 
-/// The sessions of Claude Code's transcripts. Subagents' transcripts are left
-/// out: they run on their own context and repeat their parent's session id.
+static CACHE: Mutex<Option<HashMap<PathBuf, Cached>>> = Mutex::new(None);
+static SUBAGENT_CACHE: Mutex<Option<HashMap<PathBuf, CachedSubagent>>> = Mutex::new(None);
+
+/// Reads usage totals from one subagent transcript. Only lines carrying
+/// assistant usage are parsed.
+fn read_subagent(path: &Path) -> Option<Subagents> {
+    let file = std::fs::File::open(path).ok()?;
+    let mut sub = Subagents::default();
+    let mut seen: HashSet<String> = HashSet::new();
+    let mut buf = Vec::new();
+    let mut reader = BufReader::new(file);
+    loop {
+        buf.clear();
+        match reader.read_until(b'\n', &mut buf) {
+            Ok(0) | Err(_) => break,
+            Ok(_) => {}
+        }
+        let Ok(line) = std::str::from_utf8(&buf) else {
+            continue;
+        };
+        if !line.contains("\"usage\"") {
+            continue;
+        }
+        let Ok(v) = serde_json::from_str::<Value>(line.trim_end()) else {
+            continue;
+        };
+        if v["type"].as_str() != Some("assistant") {
+            continue;
+        }
+        let m = &v["message"];
+        let u = &m["usage"];
+        let model = m["model"].as_str().unwrap_or_default();
+        if !u.is_object() || model.is_empty() || model.starts_with('<') {
+            continue;
+        }
+        let key = format!(
+            "{}:{}",
+            m["id"].as_str().unwrap_or_default(),
+            v["requestId"].as_str().unwrap_or_default()
+        );
+        if !seen.insert(key) {
+            continue;
+        }
+        let n = |k: &str| u[k].as_u64().unwrap_or(0);
+        let context =
+            n("input_tokens") + n("cache_read_input_tokens") + n("cache_creation_input_tokens");
+        sub.messages += 1;
+        sub.context += context;
+        if model.to_ascii_lowercase().contains("opus") {
+            sub.opus_messages += 1;
+            sub.opus_context += context;
+        }
+    }
+    if sub.messages == 0 {
+        return None;
+    }
+    sub.count = 1;
+    Some(sub)
+}
+
+/// Aggregates subagent transcripts under `<session_stem>/subagents/*.jsonl`,
+/// using `sub_cache` so unchanged files are not re-read.
+fn read_subagents(
+    session_path: &Path,
+    sub_cache: &mut HashMap<PathBuf, CachedSubagent>,
+    present: &mut HashSet<PathBuf>,
+) -> Subagents {
+    let dir = session_path.with_extension("").join("subagents");
+    let mut total = Subagents::default();
+    for entry in std::fs::read_dir(&dir).into_iter().flatten().flatten() {
+        let p = entry.path();
+        if !p.extension().is_some_and(|x| x == "jsonl") {
+            continue;
+        }
+        present.insert(p.clone());
+        let Ok(meta) = std::fs::metadata(&p) else {
+            continue;
+        };
+        let modified = meta.modified().ok();
+        let cached = sub_cache
+            .get(&p)
+            .is_some_and(|c| c.modified == modified && c.len == meta.len());
+        if !cached {
+            let usage = read_subagent(&p);
+            sub_cache.insert(
+                p.clone(),
+                CachedSubagent {
+                    modified,
+                    len: meta.len(),
+                    usage,
+                },
+            );
+        }
+        if let Some(u) = sub_cache.get(&p).and_then(|c| c.usage.as_ref()) {
+            total.add(u);
+        }
+    }
+    total
+}
+
+/// The sessions of Claude Code's transcripts. Subagents' transcripts are
+/// rolled up under their parent session so they don't duplicate its id or
+/// distort its setup counts.
 fn sessions(root: &Path) -> Vec<Session> {
     cached(root, |cache| {
         cache.values().filter_map(|c| c.session.clone()).collect()
@@ -622,32 +755,38 @@ fn cached<T>(root: &Path, f: impl FnOnce(&HashMap<PathBuf, Cached>) -> T) -> T {
     }
     let mut slot = CACHE.lock().unwrap();
     let cache = slot.get_or_insert_with(HashMap::new);
+    let mut sub_slot = SUBAGENT_CACHE.lock().unwrap();
+    let sub_cache = sub_slot.get_or_insert_with(HashMap::new);
     let present: HashSet<&PathBuf> = files.iter().collect();
     cache.retain(|p, _| present.contains(p));
+    let mut present_subs: HashSet<PathBuf> = HashSet::new();
     for file in &files {
         let Ok(meta) = std::fs::metadata(file) else {
             continue;
         };
         let modified = meta.modified().ok();
-        if cache
+        let unchanged = cache
             .get(file)
-            .is_some_and(|c| c.modified == modified && c.len == meta.len())
-        {
-            continue;
+            .is_some_and(|c| c.modified == modified && c.len == meta.len());
+        if !unchanged {
+            let session = read_session(file).map(|mut s| {
+                fold_servers(&mut s);
+                s
+            });
+            cache.insert(
+                file.clone(),
+                Cached {
+                    modified,
+                    len: meta.len(),
+                    session,
+                },
+            );
         }
-        let session = read_session(file).map(|mut s| {
-            fold_servers(&mut s);
-            s
-        });
-        cache.insert(
-            file.clone(),
-            Cached {
-                modified,
-                len: meta.len(),
-                session,
-            },
-        );
+        if let Some(Some(s)) = cache.get_mut(file).map(|c| &mut c.session) {
+            s.subagents = read_subagents(file, sub_cache, &mut present_subs);
+        }
     }
+    sub_cache.retain(|p, _| present_subs.contains(p));
     f(cache)
 }
 
@@ -752,6 +891,7 @@ fn report<'a>(
         r.sessions += 1;
         r.messages += s.responses;
         r.context += s.context;
+        r.subagents.add(&s.subagents);
         let project = repos.root(&s.cwd).unwrap_or_else(|| s.cwd.clone());
         let f = firsts.entry(project.clone()).or_default();
         f.0.push(s.first);
@@ -981,6 +1121,43 @@ fn findings(r: &Report, worth: u64) -> Vec<Finding> {
             });
         }
     }
+    if r.subagents.opus_messages > 0 && r.subagents.opus_context >= worth {
+        let current = r.installed.subagent_model.as_deref().map(str::trim);
+        let already_lighter = current.is_some_and(|m| {
+            let lower = m.to_ascii_lowercase();
+            !lower.is_empty() && lower != "inherit" && !lower.contains("opus")
+        });
+        let (suggestion, fix) = if already_lighter {
+            (
+                crate::t!(
+                    "usage-where-subagents-opus-already",
+                    model = current.unwrap_or_default()
+                )
+                .to_string(),
+                Fix::None,
+            )
+        } else {
+            (
+                crate::t!("usage-where-subagents-opus-set").to_string(),
+                Fix::SubagentModel {
+                    model: "sonnet".into(),
+                },
+            )
+        };
+        out.push(Finding {
+            title: crate::t!(
+                "usage-where-subagents-opus-title",
+                count = r.subagents.opus_messages,
+                tokens = count(r.subagents.opus_context)
+            )
+            .to_string(),
+            suggestion,
+            place: Place::Nothing,
+            tokens: r.subagents.opus_context,
+            fix,
+            projects: Vec::new(),
+        });
+    }
     if r.sessions > 0 && r.past_half * 5 >= r.sessions && r.past_half > 0 {
         out.push(Finding {
             title: t!(
@@ -1176,6 +1353,8 @@ pub struct SessionReport {
     /// Context tokens of its responses in order, thinned to a few dozen
     /// points: how it grew.
     pub curve: Vec<u64>,
+    /// Token use of subagents spawned by this session.
+    pub subagents: Subagents,
 }
 
 /// Tool results a session report lists.
@@ -1214,6 +1393,7 @@ fn session_of(s: &Session, installed: Installed) -> SessionReport {
         tools,
         tools_total,
         curve: s.curve.clone(),
+        subagents: s.subagents.clone(),
     }
 }
 
@@ -1327,6 +1507,22 @@ fn text(r: &Report, days: u64) -> String {
         r.messages,
         count(r.context)
     );
+    if r.subagents.count > 0 {
+        let opus = if r.subagents.opus_messages > 0 {
+            // l10n: CLI output stays English.
+            format!(" ({} on Opus)", r.subagents.opus_messages)
+        } else {
+            String::new()
+        };
+        let _ = writeln!(
+            out,
+            // l10n: CLI output stays English.
+            "Subagents: {} spawned, {} messages, ~{} input tokens{opus}.\n",
+            r.subagents.count,
+            r.subagents.messages,
+            count(r.subagents.context)
+        );
+    }
     if r.findings.is_empty() {
         // l10n: `arakun usage where` output, which stays English.
         out.push_str("Nothing stands out to fix.\n");
@@ -1566,6 +1762,7 @@ mod tests {
             ]
             .into(),
             skills: ["loop".to_string(), "ship-pr".to_string()].into(),
+            subagent_model: None,
         }
     }
 
@@ -1839,6 +2036,78 @@ mod tests {
         let items = item_costs(&r);
         assert_eq!(items[0].projects, std::slice::from_ref(&main));
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn subagents_are_rolled_up_and_opus_burn_offers_a_fix() {
+        let dir =
+            std::env::temp_dir().join(format!("arakun-where-subagents-{}", std::process::id()));
+        let proj = dir.join("proj");
+        let subs = proj.join("s1/subagents");
+        std::fs::create_dir_all(&subs).unwrap();
+        std::fs::write(proj.join("s1.jsonl"), fixture()).unwrap();
+        let sub_opus = [
+            r#"{"type":"assistant","timestamp":"2026-11-20T10:02:00Z","sessionId":"s1","requestId":"sr1","message":{"id":"sm1","model":"claude-opus-5-5","usage":{"input_tokens":10,"cache_creation_input_tokens":50000,"cache_read_input_tokens":150000,"output_tokens":40}}}"#,
+            r#"{"type":"assistant","timestamp":"2026-11-20T10:02:00Z","sessionId":"s1","requestId":"sr1","message":{"id":"sm1","model":"claude-opus-5-5","usage":{"input_tokens":10,"cache_creation_input_tokens":50000,"cache_read_input_tokens":150000,"output_tokens":40}}}"#,
+        ]
+        .join("\n")
+            + "\n";
+        let sub_sonnet = r#"{"type":"assistant","timestamp":"2026-11-20T10:03:00Z","sessionId":"s1","requestId":"sr2","message":{"id":"sm2","model":"claude-sonnet-5-5","usage":{"input_tokens":5,"cache_creation_input_tokens":1000,"cache_read_input_tokens":20000,"output_tokens":30}}}"#;
+        std::fs::write(subs.join("agent-a1.jsonl"), sub_opus).unwrap();
+        std::fs::write(subs.join("agent-a2.jsonl"), format!("{sub_sonnet}\n")).unwrap();
+
+        let all = sessions(&dir);
+        assert_eq!(all.len(), 1);
+        assert_eq!(
+            all[0].subagents,
+            Subagents {
+                count: 2,
+                messages: 2,
+                context: 221_015,
+                opus_messages: 1,
+                opus_context: 200_010,
+            }
+        );
+
+        let r = report([&all[0]], Installed::default(), WORTH);
+        let finding = r
+            .findings
+            .iter()
+            .find(|f| f.title.contains("ran on Opus"))
+            .unwrap();
+        assert_eq!(finding.tokens, 200_010);
+        assert_eq!(
+            finding.fix,
+            Fix::SubagentModel {
+                model: "sonnet".into(),
+            }
+        );
+        let rendered = text(&r, 7);
+        assert!(
+            rendered.contains("Subagents: 2 spawned, 2 messages, ~221k input tokens (1 on Opus)."),
+            "{rendered}"
+        );
+
+        // When CLAUDE_CODE_SUBAGENT_MODEL is already set to a lighter model,
+        // the finding stays informational with Fix::None.
+        let already = Installed {
+            subagent_model: Some("sonnet".into()),
+            ..Default::default()
+        };
+        let r2 = report([&all[0]], already, WORTH);
+        let f2 = r2
+            .findings
+            .iter()
+            .find(|f| f.title.contains("ran on Opus"))
+            .unwrap();
+        assert_eq!(f2.fix, Fix::None);
+        assert!(
+            f2.suggestion.contains("already set to sonnet"),
+            "{}",
+            f2.suggestion
+        );
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
