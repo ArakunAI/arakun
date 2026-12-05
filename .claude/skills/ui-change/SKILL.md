@@ -29,7 +29,7 @@ permission card or the composer follows its rule in
 and Android.
 
 Read the code around you and reuse its components before writing new ones. The
-Design system tab (Settings → Design system → Open) shows every token and
+Design system tab (Customize → Colors and Shape → Open Design system) shows every token and
 component; it is behind the `gallery` feature, which `--features extras` turns on. A new reusable component goes in `ui`, and shows up in
 `src/gallery_view.rs`.
 

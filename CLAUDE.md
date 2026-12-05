@@ -11,8 +11,9 @@
   recognizes, and the session starts with the table of modes; invoke the routed skill
   before you start. Its rules are in `.claude/hooks/routes.tsv`; after changing them or
   adding a skill, run `.claude/hooks/route-mode.test.sh`.
-- **On the web**, `.claude/settings.json` runs `tools/setup-dev.sh` when the session
-  starts; its log is in `$TMPDIR/arakun-setup-dev.log` (`/tmp` if `TMPDIR` is unset).
+- **On the web**, a new session runs `.claude/hooks/setup-remote.sh`, which runs
+  `tools/setup-dev.sh --yes --relay` when `CLAUDE_CODE_REMOTE=true` (a resumed session
+  does not); its log is in `$TMPDIR/arakun-setup-dev.log` (`/tmp` if `TMPDIR` is unset).
 - **A hook** blocks the commands AGENTS.md bans for the shared checkout (bare
   `git stash` and `git stash pop`, `pkill -f`, `killall`, `gh pr merge`,
   `gh stack merge`) and says what to run instead. After changing
