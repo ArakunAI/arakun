@@ -3,7 +3,7 @@
 
 import { type ReactNode, useEffect, useState } from "react";
 import { Icon } from "../lib/icons";
-import { toast } from "../lib/toast";
+import { toast } from "../../../mobile/src/lib/toast";
 import "./states.css";
 
 // Most reads finish within this; a spinner that flashes reads as a glitch.

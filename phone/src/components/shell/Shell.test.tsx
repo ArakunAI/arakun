@@ -3,9 +3,9 @@ import { createMemoryHistory, createRootRoute, createRoute, createRouter, Router
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { LinkContext } from "../../lib/link";
-import type { LinkState } from "../../lib/model";
-import { detectWay, resetStart } from "../../lib/start";
+import { LinkContext } from "../../../../mobile/src/lib/link";
+import type { LinkState } from "../../../../mobile/src/lib/model";
+import { detectWay, resetStart } from "../../../../mobile/src/lib/start";
 import { SessionList } from "../../routes/list";
 import { SessionScreen } from "../../routes/session";
 import { validateSessionSearch } from "../session/sheetNav";

@@ -17,7 +17,7 @@
 
 import { memo, type ReactNode, type Ref, useEffect, useImperativeHandle, useLayoutEffect, useReducer, useRef, useState } from "react";
 import { Icon } from "../../lib/icons";
-import type { Entry, Session } from "../../lib/model";
+import type { Entry, Session } from "../../../../mobile/src/lib/model";
 import { type Edits, EntryBody, entryClass, estimate, turnEdits } from "./Entry";
 import "./transcript.css";
 

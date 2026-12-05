@@ -4,8 +4,8 @@
 
 import { type KeyboardEvent, type MouseEvent, type PointerEvent, useCallback, useEffect, useRef, useState } from "react";
 import { Icon } from "../../lib/icons";
-import type { Entry } from "../../lib/model";
-import { toast } from "../../lib/toast";
+import type { Entry } from "../../../../mobile/src/lib/model";
+import { toast } from "../../../../mobile/src/lib/toast";
 import "./PermissionCard.css";
 
 export interface PermissionOption {

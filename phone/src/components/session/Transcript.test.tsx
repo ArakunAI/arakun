@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { Entry, Session } from "../../lib/model";
+import type { Entry, Session } from "../../../../mobile/src/lib/model";
 import { Transcript } from "./Transcript";
 
 const session = (entries: Entry[], from = 0): Session => ({

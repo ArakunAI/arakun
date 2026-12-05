@@ -3,7 +3,7 @@
 
 import { useMemo } from "react";
 import { Icon } from "../../lib/icons";
-import type { Session, Subagent, SubagentTranscript } from "../../lib/model";
+import type { Session, Subagent, SubagentTranscript } from "../../../../mobile/src/lib/model";
 import { ranFor, stateLabel, useTicking } from "./Subagents";
 import { Transcript } from "./Transcript";
 import "./Subagents.css";

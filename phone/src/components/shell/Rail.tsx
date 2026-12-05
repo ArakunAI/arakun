@@ -1,7 +1,7 @@
 import { useNavigate, useRouterState } from "@tanstack/react-router";
 import { Icon, type IconName } from "../../lib/icons";
-import { useLink } from "../../lib/link";
-import { needsYou } from "../../lib/sessions";
+import { useLink } from "../../../../mobile/src/lib/link";
+import { needsYou } from "../../../../mobile/src/lib/sessions";
 import { PlusButton } from "../PlusMenu";
 import { AgentAvatar, useOpenSession } from "../SessionRow";
 import { ComputerPicker } from "./ComputerPicker";

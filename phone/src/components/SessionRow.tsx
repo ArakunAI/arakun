@@ -1,13 +1,13 @@
 import { useNavigate } from "@tanstack/react-router";
 import { useContext } from "react";
-import { agoText, type SessionStatus } from "../lib/format";
+import { agoText, type SessionStatus } from "../../../mobile/src/lib/format";
 import { Icon } from "../lib/icons";
-import { LinkContext } from "../lib/link";
-import type { InboxSession } from "../lib/model";
-import { useMuted } from "../lib/mute";
-import { agentName } from "../lib/places";
-import { asksLine } from "../lib/sessions";
-import { openSession } from "../lib/start";
+import { LinkContext } from "../../../mobile/src/lib/link";
+import type { InboxSession } from "../../../mobile/src/lib/model";
+import { useMuted } from "../../../mobile/src/lib/mute";
+import { agentName } from "../../../mobile/src/lib/places";
+import { asksLine } from "../../../mobile/src/lib/sessions";
+import { openSession } from "../../../mobile/src/lib/start";
 import "./SessionRow.css";
 
 /** Who runs a session, as a tile: Claude's mark, the cloud for Workers AI, else the agent's first letter. */

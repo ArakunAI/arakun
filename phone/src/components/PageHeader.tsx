@@ -5,7 +5,7 @@
 import { useNavigate, useRouter } from "@tanstack/react-router";
 import { type ReactNode, useCallback, useContext } from "react";
 import { Icon } from "../lib/icons";
-import { LinkContext } from "../lib/link";
+import { LinkContext } from "../../../mobile/src/lib/link";
 import { useWidth } from "../lib/useWidth";
 
 /** Back where the phone came from, or the list when it came straight here. */

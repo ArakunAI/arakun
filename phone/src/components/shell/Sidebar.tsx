@@ -1,11 +1,11 @@
 import { useNavigate, useRouterState } from "@tanstack/react-router";
-import { useMe } from "../../lib/account";
-import { ago, statusLabel } from "../../lib/format";
+import { useMe } from "../../../../mobile/src/lib/account";
+import { ago, statusLabel } from "../../../../mobile/src/lib/format";
 import { Icon } from "../../lib/icons";
-import { useLink } from "../../lib/link";
-import type { InboxSession } from "../../lib/model";
-import { inboxGroups } from "../../lib/sessions";
-import { mode } from "../../lib/start";
+import { useLink } from "../../../../mobile/src/lib/link";
+import type { InboxSession } from "../../../../mobile/src/lib/model";
+import { inboxGroups } from "../../../../mobile/src/lib/sessions";
+import { mode } from "../../../../mobile/src/lib/start";
 import { PlusButton } from "../PlusMenu";
 import { StatusMark, useOpenSession } from "../SessionRow";
 import { ComputerPicker, useAskSignOut } from "./ComputerPicker";

@@ -1,4 +1,3 @@
-import { describe, expect, it } from "vitest";
 import { type Access, accessLine, canAsk, canMake, type CloudMachine, diskLine, hours, isStarting, limitLabel, machineLine, makeLine, type Usage, usageLine } from "./cloud";
 
 const access = (status: Access["status"], retry_at: number | null = null): Access => ({ status, requested_at: 1, decided_at: null, retry_at });

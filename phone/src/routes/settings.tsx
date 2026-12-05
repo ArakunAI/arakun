@@ -5,17 +5,17 @@ import { turnOnNotifications, appleTab } from "../components/SetupCards";
 import { BetaGroup } from "../components/BetaSignup";
 import { StatusBar } from "../components/StatusBar";
 import { PageHeader } from "../components/PageHeader";
-import { meQuery, signedOut, useMachines, useSignedInSessions, useSignOut } from "../lib/account";
-import { activeLink, api, setActiveLink } from "../lib/api";
-import { ago, clock } from "../lib/format";
-import { type Machine, RELAY } from "../lib/globals";
+import { meQuery, signedOut, useMachines, useSignedInSessions, useSignOut } from "../../../mobile/src/lib/account";
+import { activeLink, api, setActiveLink } from "../../../mobile/src/lib/api";
+import { ago, clock } from "../../../mobile/src/lib/format";
+import { type Machine, RELAY } from "../../../mobile/src/lib/globals";
 import { Icon, type IconName } from "../lib/icons";
-import { useLink } from "../lib/link";
-import { deviceName } from "../lib/pair";
-import { notifyState } from "../lib/push";
-import { mode, setPairMessage } from "../lib/start";
-import { toast } from "../lib/toast";
-import { forgetToken } from "../lib/token";
+import { useLink } from "../../../mobile/src/lib/link";
+import { deviceName } from "../../../mobile/src/lib/pair";
+import { notifyState } from "../../../mobile/src/lib/push";
+import { mode, setPairMessage } from "../../../mobile/src/lib/start";
+import { toast } from "../../../mobile/src/lib/toast";
+import { forgetToken } from "../../../mobile/src/lib/token";
 
 type Notices = { done: boolean; input: boolean; error: boolean; away_after_secs: number; min_turn_secs: number };
 // What the computer does for a field it did not send: older ones know no numbers.

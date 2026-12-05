@@ -5,14 +5,16 @@ written once in React Native with [Expo](https://expo.dev) and drawn natively on
 iOS and Android and through react-native-web in the browser. It replaces `phone/`,
 `ios/` and `android/` step by step; see
 [the decision](../docs/adr/0007-one-expo-app-for-web-ios-and-android.md). For now it
-has one route, the theme and the protocol.
+has one route, the theme, and the protocol and model the screens will use.
 
 ```
 mobile/
   app.config.ts         the app's name, ids, URL scheme and plugins
   src/app/              the routes, one file each (expo-router)
-  src/lib/              the protocol, which the phone page builds in too: e2e.js (the
-                        encryption), subtle.ts (it without WebCrypto), relay.js (the relay link)
+  src/lib/              the protocol and the model, which the phone page builds in too:
+                        e2e.js (the encryption), subtle.ts (it without WebCrypto),
+                        relay.js (the relay link), link.ts (the connection to a computer),
+                        model.ts (what the computer says), account.ts, cloud.ts and the rest
   src/theme/            the theme; tokens.ts is generated from design/tokens.json
 ```
 

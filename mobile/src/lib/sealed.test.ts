@@ -1,14 +1,17 @@
 // The sealed socket (sealed.ts) against a computer played here with WebCrypto,
 // as core/src/phone/lan.rs plays it: the computer signs the handshake for
 // channel 0, takes the greeting, then answers `{req}`s and says things.
-import { afterEach, describe, expect, it } from "vitest";
-import { E2E as shared } from "../../../mobile/src/lib/e2e";
+import { E2E as shared } from "./e2e";
 import "./protocol";
 import { openSealed, type SealedHandlers, type SealedOptions } from "./sealed";
+import { stubGlobal, unstubAllGlobals } from "./stub-global";
 
 const E2E: any = shared;
+// The socket's address comes from the page that served it.
+beforeEach(() => stubGlobal("location", new URL("http://localhost:3000/")));
 afterEach(() => {
   Computer.all = [];
+  unstubAllGlobals();
 });
 
 const real = () => crypto.subtle;

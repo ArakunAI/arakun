@@ -1,4 +1,3 @@
-import { describe, expect, it } from "vitest";
 import { accept, commandItems, complete, fileItems, readCommands, ROWS, wants } from "./complete";
 
 describe("complete", () => {

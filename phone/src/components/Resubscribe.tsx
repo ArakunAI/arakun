@@ -1,6 +1,6 @@
 import { useContext, useEffect, useRef } from "react";
-import { LinkContext, useLink } from "../lib/link";
-import { notifyState, subscribePush } from "../lib/push";
+import { LinkContext, useLink } from "../../../mobile/src/lib/link";
+import { notifyState, subscribePush } from "../../../mobile/src/lib/push";
 
 function Watch() {
   const me = useLink((s) => s.me);

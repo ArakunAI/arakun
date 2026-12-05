@@ -173,12 +173,3 @@ export function useStartForm(init: StartForm, { needLink = false } = {}) {
 
   return { form, options, agents, sent, canSend, shots, setShots, setPlace, setAgent, setText, pick, start };
 }
-
-declare module "@tanstack/history" {
-  interface HistoryState {
-    /** What the quick sheet held when it opened the full form. */
-    startForm?: StartForm;
-    /** Set on the step the project tiles or the quick sheet put in the history, so the phone's back closes them. */
-    newStep?: boolean;
-  }
-}

@@ -1,13 +1,13 @@
 import { act, fireEvent, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NewSessionFab } from "../components/PlusMenu";
-import type { OptionsMessage, Place } from "../lib/model";
+import type { OptionsMessage, Place } from "../../../mobile/src/lib/model";
 import { fakeLink, renderScreen } from "../test/screen";
 import { NewSession } from "./new";
 
 // jsdom draws no pictures: a picked file reads as a small shot.
-vi.mock("../lib/shots", async (real) => ({
-  ...(await real<typeof import("../lib/shots")>()),
+vi.mock("../lib/readShot", async (real) => ({
+  ...(await real<typeof import("../lib/readShot")>()),
   readShot: async (f: File) => ({ name: f.name, b64: "AAEC", thumb: "data:," }),
 }));
 

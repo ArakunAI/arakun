@@ -1,10 +1,10 @@
 import { fireEvent, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { setActiveLink } from "../lib/api";
+import { setActiveLink } from "../../../mobile/src/lib/api";
 import { fakeLink, renderScreen } from "../test/screen";
 import { Settings } from "./settings";
 
-vi.mock("../lib/push", async (load) => ({ ...(await load<typeof import("../lib/push")>()), notifyState: () => "on" }));
+vi.mock("../../../mobile/src/lib/push", async (load) => ({ ...(await load<typeof import("../../../mobile/src/lib/push")>()), notifyState: () => "on" }));
 
 beforeEach(() => {
   (globalThis as any).RELAY = { scoped: (key: string) => key };

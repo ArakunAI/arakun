@@ -1,4 +1,3 @@
-import { describe, expect, it } from "vitest";
 import { ago, agoText, clock, counts, fmtElapsed, statusLabel } from "./format";
 
 // Expected strings come from running the functions of the same name in

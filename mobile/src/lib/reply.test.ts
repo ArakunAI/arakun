@@ -1,4 +1,3 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Link } from "./link";
 import { emptyLink, type InboxSession, type LinkEvent, type LinkState } from "./model";
 import { isNoticeReply, replyFromNotice } from "./reply";
@@ -43,15 +42,15 @@ describe("isNoticeReply", () => {
 });
 
 describe("replyFromNotice", () => {
-  beforeEach(() => vi.useFakeTimers());
-  afterEach(() => vi.useRealTimers());
+  beforeEach(() => jest.useFakeTimers());
+  afterEach(() => jest.useRealTimers());
 
   it("sends the option with its request once the inbox shows it waits", async () => {
     const f = fakeLink();
     const out = replyFromNotice(f.link, allow);
     expect(f.sent).toEqual([]);
     f.set({ connected: true, inbox: [waiting("c1")] });
-    await vi.advanceTimersByTimeAsync(0);
+    await jest.advanceTimersByTimeAsync(0);
     expect(f.sent).toEqual([{ type: "permission", session: "s1", option: "allow", call: "c1" }]);
     f.set({ inbox: [{ id: "s1", status: "working" }] });
     expect(await out).toBe("done");
@@ -60,9 +59,9 @@ describe("replyFromNotice", () => {
   it("sends a question's answer as its only answer", async () => {
     const f = fakeLink({ connected: true, inbox: [waiting("c2")] });
     const out = replyFromNotice(f.link, { session: "s1", call: "c2", answer: "Yes" });
-    await vi.advanceTimersByTimeAsync(0);
+    await jest.advanceTimersByTimeAsync(0);
     expect(f.sent).toEqual([{ type: "answer", session: "s1", answers: ["Yes"], call: "c2" }]);
-    await vi.advanceTimersByTimeAsync(5000);
+    await jest.advanceTimersByTimeAsync(5000);
     expect(await out).toBe("done");
   });
 
@@ -78,7 +77,7 @@ describe("replyFromNotice", () => {
   it("says it was answered when the computer refuses it as too late", async () => {
     const f = fakeLink({ connected: true, inbox: [waiting("c1")] });
     const out = replyFromNotice(f.link, allow);
-    await vi.advanceTimersByTimeAsync(0);
+    await jest.advanceTimersByTimeAsync(0);
     f.emit({ type: "error", message: "That was already answered" });
     expect(await out).toBe("answered");
   });
@@ -86,7 +85,7 @@ describe("replyFromNotice", () => {
   it("does not say it went when the link drops before the computer took it", async () => {
     const f = fakeLink({ connected: true, inbox: [waiting("c1")] });
     const out = replyFromNotice(f.link, allow);
-    await vi.advanceTimersByTimeAsync(0);
+    await jest.advanceTimersByTimeAsync(0);
     expect(f.sent.length).toBe(1);
     f.set({ connected: false });
     expect(await out).toBe("offline");
@@ -95,7 +94,7 @@ describe("replyFromNotice", () => {
   it("gives up when the computer never comes", async () => {
     const f = fakeLink();
     const out = replyFromNotice(f.link, allow, 1000);
-    await vi.advanceTimersByTimeAsync(1000);
+    await jest.advanceTimersByTimeAsync(1000);
     expect(await out).toBe("offline");
     expect(f.sent).toEqual([]);
   });

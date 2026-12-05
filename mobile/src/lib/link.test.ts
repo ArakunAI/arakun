@@ -1,6 +1,9 @@
-import { act, renderHook } from "@testing-library/react";
+/**
+ * @jest-environment ./src/lib/page-environment.js
+ */
+// The page's localStorage and document, which the link reads.
+import { act, renderHook } from "@testing-library/react-native";
 import { createElement, type ReactNode } from "react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RelayHandlers } from "./globals";
 import { createLink, type Link, LinkContext, type LinkEvent, LOCAL_OPEN_MS, LOCAL_PING_MS, LOCAL_SILENT_MS, useLink } from "./link";
 import type { SealedHandlers, SealedOptions } from "./sealed";
@@ -12,7 +15,7 @@ class FakeSealed {
   sent: any[] = [];
   closed = false;
   ready = false;
-  fetch = vi.fn((path: string, init?: object): Promise<Response> => fetchMe(path, init) as Promise<Response>);
+  fetch = jest.fn((path: string, init?: object): Promise<Response> => fetchMe(path, init) as Promise<Response>);
   constructor(
     readonly opts: SealedOptions,
     readonly h: SealedHandlers,
@@ -41,7 +44,7 @@ class FakeSealed {
 }
 
 const last = () => FakeSealed.all[FakeSealed.all.length - 1];
-const flush = () => vi.advanceTimersByTimeAsync(0);
+const flush = () => jest.advanceTimersByTimeAsync(0);
 
 function setVisibility(v: "visible" | "hidden") {
   Object.defineProperty(document, "visibilityState", { configurable: true, get: () => v });
@@ -67,10 +70,10 @@ async function linkedLocal(): Promise<{ link: Link; ws: FakeSealed }> {
 }
 
 beforeEach(() => {
-  vi.useFakeTimers();
+  jest.useFakeTimers();
   FakeSealed.all = [];
   localStorage.setItem(TOKEN_KEY, "tok");
-  fetchMe = vi.fn(async () => new Response(JSON.stringify({ id: "p1", host: "mbp", push_key: "k" }), { status: 200 }));
+  fetchMe = jest.fn(async () => new Response(JSON.stringify({ id: "p1", host: "mbp", push_key: "k" }), { status: 200 }));
   setVisibility("visible");
 });
 
@@ -79,7 +82,7 @@ afterEach(() => {
   link = null;
   localStorage.clear();
   delete (globalThis as any).RELAY;
-  vi.useRealTimers();
+  jest.useRealTimers();
 });
 
 describe("local link", () => {
@@ -102,19 +105,19 @@ describe("local link", () => {
 
   it("pings, and with no word for 40 s closes the socket and reconnects", async () => {
     const { link: l, ws } = await linkedLocal();
-    await vi.advanceTimersByTimeAsync(LOCAL_PING_MS);
+    await jest.advanceTimersByTimeAsync(LOCAL_PING_MS);
     expect(ws.sent).toContainEqual({ type: "ping" });
-    await vi.advanceTimersByTimeAsync(LOCAL_SILENT_MS);
+    await jest.advanceTimersByTimeAsync(LOCAL_SILENT_MS);
     expect(ws.closed).toBe(true);
     expect(l.getState().connected).toBe(false);
-    await vi.advanceTimersByTimeAsync(500);
+    await jest.advanceTimersByTimeAsync(500);
     expect(FakeSealed.all.length).toBe(2);
   });
 
   it("a pong keeps it open", async () => {
     const { ws } = await linkedLocal();
     for (let i = 0; i < 5; i++) {
-      await vi.advanceTimersByTimeAsync(LOCAL_PING_MS);
+      await jest.advanceTimersByTimeAsync(LOCAL_PING_MS);
       ws.say({ type: "pong" });
     }
     expect(ws.closed).toBe(false);
@@ -123,9 +126,9 @@ describe("local link", () => {
   it("gives up on a socket that does not open in time", async () => {
     local();
     await flush();
-    await vi.advanceTimersByTimeAsync(LOCAL_OPEN_MS);
+    await jest.advanceTimersByTimeAsync(LOCAL_OPEN_MS);
     expect(last().closed).toBe(true);
-    await vi.advanceTimersByTimeAsync(500);
+    await jest.advanceTimersByTimeAsync(500);
     expect(FakeSealed.all.length).toBe(2);
   });
 
@@ -134,12 +137,12 @@ describe("local link", () => {
     await flush();
     last().end("gone");
     expect(FakeSealed.all.length).toBe(1);
-    await vi.advanceTimersByTimeAsync(500);
+    await jest.advanceTimersByTimeAsync(500);
     expect(FakeSealed.all.length).toBe(2);
     last().end("gone");
-    await vi.advanceTimersByTimeAsync(500);
+    await jest.advanceTimersByTimeAsync(500);
     expect(FakeSealed.all.length).toBe(2);
-    await vi.advanceTimersByTimeAsync(500);
+    await jest.advanceTimersByTimeAsync(500);
     expect(FakeSealed.all.length).toBe(3);
   });
 
@@ -152,7 +155,7 @@ describe("local link", () => {
     expect(events).toContainEqual({ type: "unpaired", message: "This phone is no longer paired. Pair it again from Arakun." });
     expect(localStorage.getItem(TOKEN_KEY)).toBeNull();
     expect(localStorage.getItem(PIN_KEY)).toBeNull();
-    await vi.advanceTimersByTimeAsync(10_000);
+    await jest.advanceTimersByTimeAsync(10_000);
     expect(FakeSealed.all.length).toBe(1);
   });
 
@@ -165,7 +168,7 @@ describe("local link", () => {
     expect(events[0]).toMatchObject({ type: "unpaired" });
     expect((events[0] as { message: string }).message).toContain("bad hello: label");
     expect(localStorage.getItem(TOKEN_KEY)).toBe("tok");
-    await vi.advanceTimersByTimeAsync(10_000);
+    await jest.advanceTimersByTimeAsync(10_000);
     expect(FakeSealed.all.length).toBe(1);
   });
 
@@ -222,7 +225,7 @@ describe("messages", () => {
 
   it("reduces into the state and tells subscribers", async () => {
     const { link: l, ws } = await linkedLocal();
-    const seen = vi.fn();
+    const seen = jest.fn();
     l.subscribe(seen);
     ws.say({ type: "inbox", host: "mbp", sessions: [{ id: "s1", title: "T" }], places: [] });
     expect(seen).toHaveBeenCalled();
@@ -236,7 +239,7 @@ describe("messages", () => {
     expect(l.getState().session).toMatchObject({ id: "s1", entries: [] });
     ws.say({ type: "entries", id: "s1", from: 0, count: 1, entries: [{ n: 0 }] });
     ws.end("gone");
-    await vi.advanceTimersByTimeAsync(500);
+    await jest.advanceTimersByTimeAsync(500);
     last().open();
     await flush();
     expect(last().sent).toContainEqual({ type: "open", session: "s1", append: true });
@@ -296,13 +299,13 @@ describe("relay link", () => {
 
   beforeEach(() => {
     relayLink = {
-      send: vi.fn(),
-      fetch: vi.fn(async () => new Response(JSON.stringify({ id: "p1", host: "mbp" }), { status: 200 })),
-      close: vi.fn(),
+      send: jest.fn(),
+      fetch: jest.fn(async () => new Response(JSON.stringify({ id: "p1", host: "mbp" }), { status: 200 })),
+      close: jest.fn(),
       ready: true,
     };
     (globalThis as any).RELAY = {
-      open: vi.fn((_m: unknown, h: RelayHandlers) => {
+      open: jest.fn((_m: unknown, h: RelayHandlers) => {
         handlers = h;
         return relayLink;
       }),
@@ -328,7 +331,7 @@ describe("relay link", () => {
     handlers.onstatus!({ pc: false, since: 5_000 });
     expect(link.getState()).toMatchObject({ connected: false, pcOffline: 5 });
     handlers.onclose!({ kind: "gone", detail: "" });
-    await vi.advanceTimersByTimeAsync(500);
+    await jest.advanceTimersByTimeAsync(500);
     expect((globalThis as any).RELAY.open).toHaveBeenCalledTimes(2);
   });
 
@@ -338,7 +341,7 @@ describe("relay link", () => {
     link.subscribeEvents((e) => events.push(e));
     await flush();
     handlers.onclose!({ kind: "signed_out", detail: "" });
-    await vi.advanceTimersByTimeAsync(10_000);
+    await jest.advanceTimersByTimeAsync(10_000);
     expect(events).toContainEqual({ type: "closed", kind: "signed_out", detail: "" });
     expect((globalThis as any).RELAY.open).toHaveBeenCalledTimes(1);
   });
@@ -350,7 +353,7 @@ describe("relay link", () => {
     await flush();
     handlers.onclose!({ kind: "limit", detail: "sockets" });
     expect(events).toContainEqual({ type: "toast", text: "The relay is busy (sockets). Trying again in a moment." });
-    await vi.advanceTimersByTimeAsync(500);
+    await jest.advanceTimersByTimeAsync(500);
     expect((globalThis as any).RELAY.open).toHaveBeenCalledTimes(2);
   });
 });
@@ -359,9 +362,9 @@ describe("useLink", () => {
   it("follows the part of the state it selects", async () => {
     const { link: l, ws } = await linkedLocal();
     const wrapper = ({ children }: { children: ReactNode }) => createElement(LinkContext.Provider, { value: l }, children);
-    const { result } = renderHook(() => useLink((s) => s.inbox), { wrapper });
+    const { result } = await renderHook(() => useLink((s) => s.inbox), { wrapper });
     expect(result.current).toEqual([]);
-    act(() => ws.say({ type: "inbox", host: "mbp", sessions: [{ id: "s1" }] }));
+    await act(() => ws.say({ type: "inbox", host: "mbp", sessions: [{ id: "s1" }] }));
     expect(result.current).toEqual([{ id: "s1" }]);
   });
 });

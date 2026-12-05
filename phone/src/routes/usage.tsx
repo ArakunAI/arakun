@@ -2,10 +2,10 @@ import { useContext, useEffect } from "react";
 import { StatusBar } from "../components/StatusBar";
 import { PageHeader } from "../components/PageHeader";
 import { Loading } from "../components/states";
-import { ago } from "../lib/format";
+import { ago } from "../../../mobile/src/lib/format";
 import { Icon } from "../lib/icons";
-import { LinkContext, useLink } from "../lib/link";
-import { connecting } from "../lib/sessions";
+import { LinkContext, useLink } from "../../../mobile/src/lib/link";
+import { connecting } from "../../../mobile/src/lib/sessions";
 import "./usage.css";
 
 interface Row {

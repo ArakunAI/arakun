@@ -1,6 +1,6 @@
 import { useContext } from "react";
-import { clock } from "../lib/format";
-import { type Link, LinkContext, useLink } from "../lib/link";
+import { clock } from "../../../mobile/src/lib/format";
+import { type Link, LinkContext, useLink } from "../../../mobile/src/lib/link";
 import "./StatusBar.css";
 
 // When each link last went down after it had been up, in unix seconds. A link

@@ -1,5 +1,5 @@
-import { type Notice, useMarkNoticeRead } from "../lib/account";
-import { RELAY } from "../lib/globals";
+import { type Notice, useMarkNoticeRead } from "../../../mobile/src/lib/account";
+import { RELAY } from "../../../mobile/src/lib/globals";
 import { Icon } from "../lib/icons";
 import "./SetupCards.css";
 

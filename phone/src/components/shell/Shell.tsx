@@ -8,10 +8,10 @@
 
 import { Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
 import { useContext, useEffect, useState } from "react";
-import { useMe } from "../../lib/account";
-import { LinkContext, useLink } from "../../lib/link";
-import { connecting, connectingHint, needsYou } from "../../lib/sessions";
-import { mode } from "../../lib/start";
+import { useMe } from "../../../../mobile/src/lib/account";
+import { LinkContext, useLink } from "../../../../mobile/src/lib/link";
+import { connecting, connectingHint, needsYou } from "../../../../mobile/src/lib/sessions";
+import { mode } from "../../../../mobile/src/lib/start";
 import { useWidth } from "../../lib/useWidth";
 import { SessionList } from "../../routes/list";
 import { NoticeBanners } from "../NoticeBanners";

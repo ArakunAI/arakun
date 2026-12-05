@@ -5,13 +5,13 @@
 
 import { useNavigate } from "@tanstack/react-router";
 import { type KeyboardEvent, useEffect, useRef, useState } from "react";
-import { pick, pickedMachine, useMachines, useMe, useRemoveMachine, useSignOut } from "../../lib/account";
-import { ago } from "../../lib/format";
-import { type Machine, RELAY } from "../../lib/globals";
+import { pick, pickedMachine, useMachines, useMe, useRemoveMachine, useSignOut } from "../../../../mobile/src/lib/account";
+import { ago } from "../../../../mobile/src/lib/format";
+import { type Machine, RELAY } from "../../../../mobile/src/lib/globals";
 import { Icon } from "../../lib/icons";
-import { useLink } from "../../lib/link";
+import { useLink } from "../../../../mobile/src/lib/link";
 import { moveInMenu } from "../../lib/menu";
-import { mode } from "../../lib/start";
+import { mode } from "../../../../mobile/src/lib/start";
 import "./ComputerPicker.css";
 
 /** Where the picker sits: the list's title on a phone, the desktop sidebar or the tablet rail. */

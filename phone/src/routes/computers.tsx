@@ -5,12 +5,12 @@ import { SharedArtifacts } from "../components/SharedArtifacts";
 import { NoticeBanners } from "../components/NoticeBanners";
 import { PageHeader } from "../components/PageHeader";
 import { Empty, Failed } from "../components/states";
-import { meQuery, pick, pickedMachine, useMachines, useRemoveMachine, useSaid, useSignOut } from "../lib/account";
-import { CLOUD_FLAG, cloudRemoveQuestion, useCloudMachines, useMachineAction } from "../lib/cloud";
-import { ago } from "../lib/format";
-import { type Machine, RELAY } from "../lib/globals";
+import { meQuery, pick, pickedMachine, useMachines, useRemoveMachine, useSaid, useSignOut } from "../../../mobile/src/lib/account";
+import { CLOUD_FLAG, cloudRemoveQuestion, useCloudMachines, useMachineAction } from "../../../mobile/src/lib/cloud";
+import { ago } from "../../../mobile/src/lib/format";
+import { type Machine, RELAY } from "../../../mobile/src/lib/globals";
 import { Icon } from "../lib/icons";
-import { noteNoticeOpen, takePendingOpen } from "../lib/start";
+import { noteNoticeOpen, takePendingOpen } from "../../../mobile/src/lib/start";
 
 // What a row says about when the computer was there.
 function seen(m: Machine): string {

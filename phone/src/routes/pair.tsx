@@ -1,8 +1,8 @@
 import { useNavigate } from "@tanstack/react-router";
 import { type FormEvent, useState } from "react";
-import { dropMachine } from "../lib/account";
-import { pair } from "../lib/pair";
-import { pairMessage, setPairMessage, startLocal } from "../lib/start";
+import { dropMachine } from "../../../mobile/src/lib/account";
+import { pair } from "../../../mobile/src/lib/pair";
+import { pairMessage, setPairMessage, startLocal } from "../../../mobile/src/lib/start";
 import "./pair.css";
 
 // The computer's own server: a code from Arakun's Phone panel, traded for a token.

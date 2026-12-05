@@ -48,7 +48,7 @@ export interface SealedLink {
 export async function ensureCrypto(): Promise<void> {
   const g = globalThis as { crypto?: Crypto; E2E_SUBTLE?: unknown };
   if (g.crypto?.subtle || g.E2E_SUBTLE) return;
-  const { installSubtle } = await import("../../../mobile/src/lib/subtle");
+  const { installSubtle } = await import("./subtle");
   installSubtle();
 }
 

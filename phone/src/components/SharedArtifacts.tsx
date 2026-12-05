@@ -2,9 +2,9 @@
 // link on, or stop sharing it. Hidden while there are none, which is most
 // accounts: sharing is asked for in Arakun on the computer.
 
-import { type Share, sendLink, shareLine, stopQuestion, useShares, useStopSharing } from "../lib/artifacts";
+import { type Share, sendLink, shareLine, stopQuestion, useShares, useStopSharing } from "../../../mobile/src/lib/artifacts";
 import { Icon } from "../lib/icons";
-import { toast } from "../lib/toast";
+import { toast } from "../../../mobile/src/lib/toast";
 import "./SharedArtifacts.css";
 
 function ShareRow({ share }: { share: Share }) {

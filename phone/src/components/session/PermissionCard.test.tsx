@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { lastToast, toast } from "../../lib/toast";
+import { lastToast, toast } from "../../../../mobile/src/lib/toast";
 import { type Permission, PermissionCard } from "./PermissionCard";
 
 const permission: Permission = {

@@ -4,13 +4,14 @@
 // sets the agent to work. Only the button sends.
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { accept, type Command, complete, type Completion, wants } from "../../lib/complete";
-import { BLANK, type Cut, cutSends } from "../../lib/drafts";
+import { accept, type Command, complete, type Completion, wants } from "../../../../mobile/src/lib/complete";
+import { BLANK, type Cut, cutSends } from "../../../../mobile/src/lib/drafts";
 import { Icon } from "../../lib/icons";
-import type { Session } from "../../lib/model";
-import { agentName } from "../../lib/places";
-import { readShot, type Shot } from "../../lib/shots";
-import { toast } from "../../lib/toast";
+import type { Session } from "../../../../mobile/src/lib/model";
+import { agentName } from "../../../../mobile/src/lib/places";
+import { readShot } from "../../lib/readShot";
+import type { Shot } from "../../../../mobile/src/lib/shots";
+import { toast } from "../../../../mobile/src/lib/toast";
 import { CutsRow, usedCut } from "./Shortcuts";
 import { Shots } from "./Shots";
 import { Queue } from "./Queue";

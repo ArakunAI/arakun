@@ -15,14 +15,15 @@ import {
   useRouterState,
 } from "@tanstack/react-router";
 import { useEffect } from "react";
-import { dropMachine, leaveMachine, pickedMachine, signedOut, useMe } from "./lib/account";
-import { activeLink, subscribeActiveLink } from "./lib/api";
-import { sendAllWaiting } from "./lib/drafts";
-import type { LinkEvent } from "./lib/link";
-import type { ClientMessage } from "./lib/model";
-import { answerForWorker } from "./lib/reply";
-import { mode, setPairMessage, tappedNotice, whereTo } from "./lib/start";
-import { Toaster, toast } from "./lib/toast";
+import { dropMachine, leaveMachine, pickedMachine, signedOut, useMe } from "../../mobile/src/lib/account";
+import { activeLink, subscribeActiveLink } from "../../mobile/src/lib/api";
+import { sendAllWaiting } from "../../mobile/src/lib/drafts";
+import type { LinkEvent } from "../../mobile/src/lib/link";
+import type { ClientMessage } from "../../mobile/src/lib/model";
+import { answerForWorker } from "../../mobile/src/lib/reply";
+import { mode, setPairMessage, tappedNotice, whereTo } from "../../mobile/src/lib/start";
+import { toast } from "../../mobile/src/lib/toast";
+import { Toaster } from "./lib/toast";
 import { useViewportFit } from "./lib/viewport";
 import { Resubscribe } from "./components/Resubscribe";
 import { Shell } from "./components/shell/Shell";
