@@ -56,7 +56,7 @@ import { RUN_LIMITS, STOP_ALL_KEY, TOO_OFTEN_TEXT, budgetOf, countStart, isRunLi
 import { isProvider, keyUsable, parseModel } from "./cloud_model";
 import { recheckMachine } from "./machines";
 import { planFor } from "./relay/limits";
-import { error, isObject, jsonBody, now, type Env } from "./util";
+import { accountHosts, error, isObject, jsonBody, now, type Env } from "./util";
 
 const MAX_NAME = 100;
 const MAX_BODY = 4096;
@@ -244,9 +244,11 @@ export async function rateLimited(env: Env, accountId: number): Promise<Response
   return counted ? null : error(429, TOO_OFTEN_TEXT);
 }
 
-/// The account host the machine's server signs in to and dials.
+/// The account host the machine's server signs in to and dials: the canonical
+/// one, whichever name the app asked on.
 function accountBase(env: Env, url: URL): string {
-  return env.ACCOUNT_HOST ? `https://${env.ACCOUNT_HOST.toLowerCase()}` : url.origin;
+  const canonical = accountHosts(env)[0];
+  return canonical ? `https://${canonical}` : url.origin;
 }
 
 async function refusal(stub: DurableObjectStub<import("./cloud_machine").CloudMachine>, why: Refused): Promise<Response> {

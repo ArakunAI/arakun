@@ -35,11 +35,15 @@ CLOUD_ORIGIN = "http://localhost:8787"
 # admin.arakun.dev. The more specific pattern wins, so this one takes the host:
 # https://developers.cloudflare.com/workers/configuration/routing/routes/
 # ("When more than one route pattern could match a request URL, the most
-# specific route pattern wins.")
+# specific route pattern wins.") admin.arakun.ai is the same panel
+# (docs/adr/0008).
 [env.production]
 name = "arakun-admin"
 workers_dev = false
-routes = [{ pattern = "admin.arakun.dev/*", zone_name = "arakun.dev" }]
+routes = [
+  { pattern = "admin.arakun.dev/*", zone_name = "arakun.dev" },
+  { pattern = "admin.arakun.ai/*", zone_name = "arakun.ai" },
+]
 
 [env.production.assets]
 binding = "ASSETS"
@@ -50,10 +54,11 @@ run_worker_first = true
 binding = "CLOUD"
 service = "arakun-cloud"
 
-# The Cloudflare Access application in front of admin.arakun.dev: the team
-# domain and the application's Audience (AUD) tag, from Zero Trust, Access,
-# Applications, the application's Overview. Neither is a secret. The Worker
-# checks every request's Access token against both. cloud-deploy.yml skips this
+# The Cloudflare Access application in front of admin.arakun.dev and
+# admin.arakun.ai: the team domain and the application's Audience (AUD) tag,
+# from Zero Trust, Access, Applications, the application's Overview. Neither is
+# a secret. The Worker checks every request's Access token against both, so a
+# host the application does not cover yet lets nobody in. cloud-deploy.yml skips this
 # Worker while ACCESS_AUD is PLACEHOLDER, which a copy without Access of its own
 # keeps.
 [env.production.vars]

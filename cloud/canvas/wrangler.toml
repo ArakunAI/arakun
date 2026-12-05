@@ -55,6 +55,7 @@ workers_dev = false
 routes = [
   { pattern = "canvas.arakun.dev", custom_domain = true },
   { pattern = "canvas.arakun.dev/*", zone_name = "arakun.dev" },
+  { pattern = "canvas.arakun.ai", custom_domain = true },
 ]
 
 [env.production.vars]

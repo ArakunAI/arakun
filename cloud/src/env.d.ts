@@ -14,9 +14,11 @@ declare namespace Cloudflare {
     /// The old relay hosts are `<label>.<BASE_DOMAIN>`; they only tell old
     /// apps and pages to update.
     BASE_DOMAIN: string;
-    /// The one host that serves the account, its API and the page, such as
-    /// `app.arakun.dev`; unset, any host that is not an old relay host does.
-    ACCOUNT_HOST?: string;
+    /// The hosts that serve the account, its API and the page, comma-separated,
+    /// such as `app.arakun.dev,app.arakun.ai`. The first is canonical: cloud
+    /// machines and old apps are sent there. Unset, any host that is not an
+    /// old relay host serves them.
+    ACCOUNT_HOSTS?: string;
     /// Seconds a session check is kept in the Cache API of the location that
     /// served it (auth.ts). Unset or 0: every check reads D1.
     SESSION_CACHE_SECONDS?: string;

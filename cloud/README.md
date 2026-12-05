@@ -16,10 +16,11 @@ Arakun's Cloudflare Worker, one package for two jobs:
   envelopes, and channels with live messages. The server stores and forwards; it never
   holds a key that opens team content.
 
-One host serves both: the account host (`app.arakun.dev` in production). The old
+One host serves both: the account host (`app.arakun.dev` in production, and
+`app.arakun.ai`, its other name while the hosts move to arakun.ai). The old
 relay hosts, `<label>.<BASE_DOMAIN>` (a label is 16 base32 characters), only tell an
 old app or page to update: `/pc` and `/ws` close with the reason `update`, `/_relay`
-answers `410 { "update": true, "account_host": "<ACCOUNT_HOST>" }` (no `account_host`
+answers `410 { "update": true, "account_host": "<first of ACCOUNT_HOSTS>" }` (no `account_host`
 while that is unset), and the page itself still loads.
 On the account host, a `GET` or `HEAD` outside the API's paths serves the page, so
 `https://app.arakun.dev/` opens it; an unknown path under an API route stays a JSON 404.
@@ -354,8 +355,8 @@ the account host. Do these once, in this order:
    with GitHub's `redirect_uri` error without it.
 6. Add a proxied DNS record for `app.arakun.dev` in the `arakun.dev` zone (an `AAAA`
    to `100::` is enough; the Worker route answers). The `*.arakun.dev/*` route already
-   covers the host, and `ACCOUNT_HOST` in `[env.production.vars]` makes it the only
-   account host.
+   covers the host, and `ACCOUNT_HOSTS` in `[env.production.vars]` makes it and
+   `app.arakun.ai` (its own route on the `arakun.ai` zone) the only account hosts.
 7. In the CONFIG KV, give each plan in `plans` its `machines`, how many machines an
    account on it may register (10 when it is missing). The namespace is the same as
    the old relay's, so the other limits carry over:
@@ -690,7 +691,7 @@ It doesn't move these:
   coming from the old account until arakun.dev moves.
 - **Hosts.** Routes and custom domains need the zone in the same account. Until it
   moves, the new cloud Worker answers 404 to everything but `/_transfer`, because
-  `ACCOUNT_HOST` is still `app.arakun.dev`.
+  `ACCOUNT_HOSTS` still lists the old account's hosts.
 
 ### Before you start
 
@@ -946,9 +947,9 @@ Worker route `app.<domain>/*`. For `arakun.dev` this is `[env.production]` in
 `wrangler.toml`, which the release deploys (see Deploying above); its route
 `*.arakun.dev/*` also keeps the old label hosts answering `update`. Add a zone
 rate-limiting rule (one rule is free) on `/machines/*` per IP, so nobody can open
-sockets without limit. With a wildcard route, set `ACCOUNT_HOST` under `[vars]` to
-that one host, so no other name under the domain serves the page or the session
-cookie.
+sockets without limit. With a wildcard route, set `ACCOUNT_HOSTS` under `[vars]` to
+that one host (or a comma-separated list, the canonical one first), so no other
+name under the domain serves the page or the session cookie.
 
 ## Granting flags
 
