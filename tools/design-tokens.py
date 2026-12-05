@@ -142,6 +142,8 @@ def typescript(t):
     out += ts_map("dark", [(k, ts_color(v)) for k, v in dark.items()])
     # The full set, so a key light mode leaves out still has a value.
     out += ts_map("light", [(k, ts_color(light.get(k, v))) for k, v in dark.items()])
+    brand = {k: v for k, v in t["brand"].items() if not k.startswith("$")}
+    out += ts_map("brand", [(k, ts_color(v)) for k, v in brand.items()], "The raccoon's fur and ink, the same in dark and light.")
     out += ts_map("status", [(k, f'"{camel(v)}"') for k, v in t["status"].items()], "Which color each state takes, by name in dark and light.")
     out += ts_map("family", [(k, f'"{v}"') for k, v in t["font"].items()])
     for group in ("radius", "space", "text", "size"):

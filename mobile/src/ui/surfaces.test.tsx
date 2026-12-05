@@ -1,0 +1,109 @@
+import { fireEvent, render, screen } from "@testing-library/react-native";
+import { AccessibilityInfo, Animated } from "react-native";
+
+import { Card } from "./Card";
+import { Group, Row } from "./List";
+import { Sheet } from "./Sheet";
+import { Status, StatusMark } from "./Status";
+import { Text } from "./Text";
+
+describe("Sheet", () => {
+  it("is a dialog named by its title, with a heading, and the scrim closes it", async () => {
+    const onClose = jest.fn();
+    await render(
+      <Sheet open title="Account" onClose={onClose}>
+        <Text>Signed in</Text>
+      </Sheet>,
+    );
+    // Not an accessibility element itself, which would hide what is in it,
+    // so it is found by its name, not its role.
+    const dialog = screen.getByLabelText("Account");
+    expect([dialog.props.role, dialog.props["aria-modal"]]).toEqual(["dialog", true]);
+    expect(screen.getByRole("header", { name: "Account" })).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Close", includeHiddenElements: true }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+    // A screen reader closes it with its escape gesture.
+    await fireEvent(dialog, "accessibilityEscape");
+    expect(onClose).toHaveBeenCalledTimes(2);
+  });
+
+  it("shows nothing while closed", async () => {
+    await render(
+      <Sheet open={false} title="Account" onClose={() => {}}>
+        <Text>Signed in</Text>
+      </Sheet>,
+    );
+    expect(screen.queryByText("Signed in")).toBeNull();
+  });
+});
+
+describe("Group and Row", () => {
+  it("labels the group, and a row that presses is a button named by its words", async () => {
+    const onPress = jest.fn();
+    await render(
+      <Group label="Computers">
+        <Row title="Studio" detail="Connected" icon="computer" onPress={onPress} chevron />
+        <Row title="Version" detail="0.1.0" />
+      </Group>,
+    );
+    expect(screen.getByRole("header", { name: "Computers" })).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Studio, Connected" }));
+    expect(onPress).toHaveBeenCalled();
+    // A row that does nothing is not a button.
+    expect(screen.getAllByRole("button")).toHaveLength(1);
+    expect(screen.getByText("0.1.0")).toBeTruthy();
+  });
+});
+
+describe("Card", () => {
+  it("is a button only when it presses, named by its label", async () => {
+    const onPress = jest.fn();
+    await render(
+      <>
+        <Card onPress={onPress} label="Fix the login bug, Needs you">
+          <Text>Fix the login bug</Text>
+        </Card>
+        <Card>
+          <Text>Just words</Text>
+        </Card>
+      </>,
+    );
+    await fireEvent.press(screen.getByRole("button", { name: "Fix the login bug, Needs you" }));
+    expect(onPress).toHaveBeenCalled();
+    expect(screen.getAllByRole("button")).toHaveLength(1);
+  });
+});
+
+describe("Status", () => {
+  afterEach(() => jest.restoreAllMocks());
+
+  it("says the state in words, never by color alone", async () => {
+    await render(
+      <>
+        <Status state="working" detail="2 min" />
+        <Status state="needsYou" detail="Run npm test?" />
+        <Status state="done" detail="5 min ago" />
+        <Status state="failed" />
+      </>,
+    );
+    for (const words of ["Working · 2 min", "Needs you · Run npm test?", "Done · 5 min ago", "Failed"]) {
+      expect(screen.getByLabelText(words)).toBeTruthy();
+    }
+    // Done has no mark.
+    expect(screen.queryByTestId("mark-done")).toBeNull();
+  });
+
+  it("pulses while working, and holds still with Reduce Motion", async () => {
+    const loop = jest.spyOn(Animated, "loop");
+    await render(<StatusMark state="working" />);
+    expect(loop).toHaveBeenCalled();
+
+    loop.mockClear();
+    jest.spyOn(AccessibilityInfo, "isReduceMotionEnabled").mockResolvedValue(true);
+    await render(<StatusMark state="working" />);
+    // The first frame cannot know yet; after the answer the loop stops and none starts again.
+    loop.mockClear();
+    await render(<StatusMark state="working" />);
+    expect(loop).not.toHaveBeenCalled();
+  });
+});

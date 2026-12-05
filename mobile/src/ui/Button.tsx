@@ -1,0 +1,138 @@
+import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
+
+import { useTheme, type Colors, type Theme } from "../theme";
+import { Icon, type IconName } from "./Icon";
+import { Text } from "./Text";
+
+/**
+ * `primary` is a view's one main action, in amber. `outline` and `ghost` are
+ * the rest; `danger` is for what removes or stops something.
+ */
+export type ButtonKind = "primary" | "outline" | "ghost" | "danger";
+
+export interface ButtonProps {
+  label: string;
+  onPress: () => void;
+  kind?: ButtonKind;
+  /** Shorter, for a row or a card; still a full touch target. */
+  small?: boolean;
+  /** An icon before the label. */
+  icon?: IconName;
+  disabled?: boolean;
+  /** Work the button started is under way: a spinner in place of the icon, and no second press. */
+  busy?: boolean;
+}
+
+function look(theme: Theme, kind: ButtonKind): { fill: string; ink: keyof Colors; edge?: string } {
+  switch (kind) {
+    case "primary":
+      return { fill: theme.color.accent, ink: "onAccent" };
+    case "outline":
+      return { fill: theme.color.raised, ink: "text", edge: theme.color.border };
+    case "ghost":
+      return { fill: "transparent", ink: "textMuted" };
+    case "danger":
+      return { fill: theme.color.raised, ink: "error", edge: theme.color.border };
+  }
+}
+
+/** A button with words on it, as the phone page draws `.btn`. */
+export function Button({ label, onPress, kind = "primary", small, icon, disabled, busy }: ButtonProps) {
+  const theme = useTheme();
+  const { fill, ink, edge } = look(theme, kind);
+  const height = small ? theme.size.toolbar : theme.size.touch;
+  // A small button keeps a 44-point target around its smaller face.
+  const slop = (theme.size.touch - height) / 2;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ disabled: !!disabled, busy: !!busy }}
+      disabled={disabled || busy}
+      onPress={onPress}
+      hitSlop={slop > 0 ? slop : undefined}
+      style={({ pressed }) => [
+        styles.base,
+        {
+          minHeight: height,
+          paddingHorizontal: small ? theme.space.lg : theme.space.xl,
+          borderRadius: theme.radius.md,
+          backgroundColor: pressed && kind === "ghost" ? theme.color.fillHover : fill,
+          borderColor: edge ?? "transparent",
+          gap: theme.space.md,
+        },
+        disabled && styles.disabled,
+        pressed && kind !== "ghost" && styles.pressed,
+      ]}
+    >
+      {busy ? (
+        <ActivityIndicator size="small" color={theme.color[ink]} />
+      ) : icon ? (
+        <Icon name={icon} size={small ? 14 : 16} tone={ink} />
+      ) : null}
+      <Text variant={small ? "buttonSmall" : "button"} tone={ink}>
+        {label}
+      </Text>
+    </Pressable>
+  );
+}
+
+export interface IconButtonProps {
+  icon: IconName;
+  /** What it does, for screen readers and a long press: "Back", "Close". */
+  label: string;
+  onPress: () => void;
+  disabled?: boolean;
+}
+
+/** A round button with only an icon, as in a page header. */
+export function IconButton({ icon, label, onPress, disabled }: IconButtonProps) {
+  const theme = useTheme();
+  const side = theme.size.bar;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ disabled: !!disabled }}
+      disabled={disabled}
+      onPress={onPress}
+      hitSlop={(theme.size.touch - side) / 2}
+      style={({ pressed }) => [
+        styles.round,
+        {
+          width: side,
+          height: side,
+          borderRadius: side / 2,
+          backgroundColor: pressed ? theme.color.fillSelected : theme.color.raised,
+          borderColor: theme.color.borderSubtle,
+        },
+        disabled && styles.faint,
+      ]}
+    >
+      <Icon name={icon} size={18} />
+    </Pressable>
+  );
+}
+
+/** Work inside a control or a loading row: the system's spinner, in the working blue. */
+export function Spinner() {
+  const theme = useTheme();
+  return (
+    <View accessible={false} importantForAccessibility="no-hide-descendants">
+      <ActivityIndicator size="small" color={theme.color.link} />
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  base: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  round: { alignItems: "center", justifyContent: "center", borderWidth: StyleSheet.hairlineWidth },
+  disabled: { opacity: 0.4 },
+  faint: { opacity: 0.25 },
+  pressed: { opacity: 0.85 },
+});

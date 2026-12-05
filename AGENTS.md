@@ -116,6 +116,8 @@ cargo test --locked --no-default-features --features canvas --bin arakun canvas
 (cd phone && npm ci && npm test && npm run build)
 # mobile/ changed: see mobile/AGENTS.md
 (cd mobile && npm ci && npm run check && npm test)
+# assets/icons changed: regenerate the Expo app's icon table
+tools/mobile-icons.py
 # artifacts-kit/ changed: commit the rebuilt artifacts-kit/dist with it
 (cd artifacts-kit && npm ci && npm test && npm run build)
 # design/tokens.json changed: regenerate the phone, Expo, iOS and Android tokens, then

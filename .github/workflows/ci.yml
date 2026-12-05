@@ -125,8 +125,12 @@ jobs:
               ios/*) ios=true ;;
               # The Android app alone: nothing the Rust build reads.
               android/*) android=true ;;
-              # The iOS and Android apps read the mascot's drawing and the fonts from assets/.
-              assets/brand/mascot.json | assets/fonts/*) rust=true ios=true android=true ;;
+              # The iOS, Android and Expo apps read the mascot's drawing and the fonts from assets/.
+              assets/brand/mascot.json | assets/fonts/*) rust=true cloud=true ios=true android=true ;;
+              # The desktop draws the icons, and the Expo app's icon table is
+              # written from them; the cloud job checks that table.
+              assets/icons/*) rust=true cloud=true ;;
+              tools/mobile-icons.py) cloud=true ;;
               # The browser job prepares CEF with it.
               tools/install-cef.sh) rust=true ;;
               # The Clippy job runs it to check the formatting.
@@ -566,6 +570,11 @@ jobs:
       - name: design tokens
         working-directory: .
         run: python3 tools/design-tokens.py --check
+
+      # The Expo app's icon table against assets/icons.
+      - name: mobile icons
+        working-directory: .
+        run: python3 tools/mobile-icons.py --check
 
       # The phone's encryption against the vectors the Rust side wrote, and
       # the committed phone/dist against a fresh build.

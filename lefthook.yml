@@ -53,6 +53,11 @@ pre-commit:
       glob: ["design/*", "tools/design-tokens.py", "phone/src/styles/tokens.css", "mobile/src/theme/tokens.ts", "ios/Arakun/Tokens.swift", "android/app/src/main/java/com/arakun/android/ui/Tokens.kt"]
       run: python3 tools/design-tokens.py --check
 
+    # The Expo app's icon table against assets/icons, as the cloud job in ci.yml checks it.
+    - name: mobile-icons
+      glob: ["assets/icons/*", "tools/mobile-icons.py", "mobile/src/ui/icon-data.ts"]
+      run: python3 tools/mobile-icons.py --check
+
     # The phone's encryption against the vectors the Rust side writes, so a
     # change on either side runs it. No `root:`, which would drop src/phone.
     - name: phone
@@ -62,7 +67,7 @@ pre-commit:
     # The Expo app's types, lint and tests, among them the check that colors and
     # sizes come from the theme. The same paths as the cloud job in ci.yml, which runs them.
     - name: mobile
-      glob: ["mobile/*", "mobile/**/*", "design/*", "tools/design-tokens.py", "phone/test/vectors/*"]
+      glob: ["mobile/*", "mobile/**/*", "design/*", "tools/design-tokens.py", "tools/mobile-icons.py", "phone/test/vectors/*", "assets/brand/mascot.json", "assets/fonts/*", "assets/icons/*"]
       run: cd mobile && (test node_modules/.package-lock.json -nt package-lock.json || npm ci) && npm run check && npm test
 
 # The slower tests, once per push, for the commits you push.

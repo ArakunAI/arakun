@@ -33,6 +33,18 @@ app will replace the phone page (`phone/`), the iOS app (`ios/`) and the Android
   `src/theme/tokens.ts`. `tools/design-tokens.py` writes that file from
   `design/tokens.json`; never edit it. `src/theme/theme.test.ts` fails on one written
   anywhere else.
+- **Screens are made of the kit** in `src/ui` ([its README](src/ui/README.md) lists
+  each part and its props). Need something it lacks? Add it there, with a test that
+  it has a role and a name, and show it in the gallery (`src/screens/Gallery.tsx`);
+  `src/screens/gallery.test.tsx` fails on a control in it without both. Something
+  that moves on its own holds still with `useReduceMotion()`.
+- **Icons come from `assets/icons`.** `tools/mobile-icons.py` writes
+  `src/ui/icon-data.ts` from them; never edit that file. After adding an icon, run
+  `tools/mobile-icons.py`; `--check` (CI, and `src/ui/icons.test.tsx`) fails while it
+  is stale. The fonts and the raccoon's drawing (`assets/brand/mascot.json`) are read
+  from `assets/` too, through `metro.config.js`: never copy them in.
+- **Code for one platform** goes in a file with a platform suffix (`.ios.tsx`,
+  `.android.tsx`, `.web.tsx`), with a comment saying why it cannot be shared.
 - **The native projects are generated** by `npx expo prebuild` from `app.config.ts`
   and are not committed (`ios/` and `android/` here are in `.gitignore`).
 
@@ -40,6 +52,7 @@ app will replace the phone page (`phone/`), the iOS app (`ios/`) and the Android
 
 ```sh
 (cd mobile && npm ci && npm run check && npm test)
+tools/mobile-icons.py --check   # if assets/icons or the script changed
 ```
 
 `npm run check` is the type check and `npm run lint` (ESLint, with no warnings allowed).
