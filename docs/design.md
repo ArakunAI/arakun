@@ -16,6 +16,7 @@ Each picture shows the pattern on all four surfaces, in the dark theme.
 | --- | --- |
 | `color.dark`, `color.light` | Surfaces (background, sheet, raised, sunk), text and its three grays, borders, fills, accent, link, success, error, attention, diff colors. A color written as `["#rrggbb", alpha]` is drawn over the page. |
 | `high-contrast.dark`, `high-contrast.light` | The text grays, borders and fills drawn in place of `color`'s when the system asks for more contrast: the desktop's `HIGH_CONTRAST_RAMP`, with light text lifted as in `color.light` |
+| `brand` | The raccoon's paper fur and its ink, the same in dark and light. Only the Expo app reads them from here so far. |
 | `status` | The color of each status: working, needs-you, success, failed, attention |
 | `font` | Geist and Geist Mono |
 | `radius` | `sm` 4, `md` 8, `lg` 12, `xl` 16, and `m-sheet` 28 for mobile sheets |

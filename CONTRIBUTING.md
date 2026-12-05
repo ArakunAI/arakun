@@ -205,6 +205,8 @@ cargo deny check
 (cd phone && npm ci && npm test && tools/check-dist.sh)
 # mobile/ changed
 (cd mobile && npm ci && npm run check && npm test)
+# assets/icons changed: regenerate the Expo app's icon table (CI runs --check)
+tools/mobile-icons.py
 # artifacts-kit/ changed
 (cd artifacts-kit && npm ci && npm test && npm run check)
 # design/tokens.json changed: regenerate the phone, Expo, iOS and Android tokens, then
@@ -300,9 +302,10 @@ lefthook install
 - **On commit:** a secret scan of the staged changes with gitleaks, every time
   (`tools/setup-dev.sh --hooks` installs it; a fake secret in a test ends its line with
   `gitleaks:allow`), clippy (also with the `canvas` feature) if Rust files changed, the cloud Worker's types if `cloud/` changed, the phone tests if `phone/` or
-  `core/src/phone/` changed, the Expo app's checks and tests if `mobile/`, the tokens or the
-  vectors changed, and `tools/design-tokens.py --check` if the tokens or their
-  generated copies changed. Apart from the secret scan, they check the files on disk, not only what you staged.
+  `core/src/phone/` changed, the Expo app's checks and tests if `mobile/`, the tokens, the
+  vectors or the fonts, icons and mascot it reads from `assets/` changed, `tools/design-tokens.py --check` if the tokens or their
+  generated copies changed, and `tools/mobile-icons.py --check` if the icons or the
+  Expo app's icon table changed. Apart from the secret scan, they check the files on disk, not only what you staged.
 - **On push:** `cargo test` and the Canvas tab's and lienzo's tests, the cloud tests, on macOS the iOS
   protocol tests (`swift test` in `ios/ArakunKit`), and the Android app's tests, lint
   and build, if the commits you push change those parts.
