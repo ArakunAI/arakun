@@ -52,8 +52,6 @@ mod find_bar;
 mod footer;
 mod note_box;
 mod outline;
-#[cfg(any(target_os = "linux", target_os = "macos"))]
-mod ssh;
 mod tool_rows;
 
 // Free helpers the split-out parts of the transcript share.
@@ -398,8 +396,6 @@ impl EventEmitter<ThreadViewEvent> for ThreadView {}
 
 pub struct ThreadView {
     thread: Entity<Thread>,
-    #[cfg(any(target_os = "linux", target_os = "macos"))]
-    ssh: ssh::State,
     can_tell_us: bool,
     ask: Option<AskState>,
     secret: Option<SecretState>,
@@ -537,9 +533,6 @@ impl ThreadView {
         });
         let subs = vec![
             cx.subscribe_in(&thread, window, |this, source, ev, window, cx| {
-                #[cfg(any(target_os = "linux", target_os = "macos"))]
-                this.ssh
-                    .sync(source.read(cx), matches!(ev, ThreadEvent::Reset));
                 this.thread_event(source, ev, window, cx);
             }),
             cx.observe_window_activation(window, |this, window, cx| {
@@ -550,8 +543,6 @@ impl ThreadView {
         ];
         let mut this = ThreadView {
             thread,
-            #[cfg(any(target_os = "linux", target_os = "macos"))]
-            ssh: ssh::State::default(),
             can_tell_us: true,
             ask: None,
             secret: None,
@@ -3259,22 +3250,11 @@ impl Render for ThreadView {
         let note = self.render_note_box(cx);
         let outline_room = self.outline_room(window, cx);
         let outline = self.render_outline(cx);
-        #[cfg(any(target_os = "linux", target_os = "macos"))]
-        let (ssh_bar, ssh_body) = self.render_ssh(cx);
-        #[cfg(not(any(target_os = "linux", target_os = "macos")))]
-        let (ssh_bar, ssh_body): (Option<AnyElement>, Option<AnyElement>) = (None, None);
         div()
             .id("thread-view")
             .key_context("ThreadView")
             .track_focus(&self.focus)
-            .on_key_down(cx.listener(|this, ev, window, cx| {
-                // Keys in SSH fields must never answer a transcript permission.
-                #[cfg(any(target_os = "linux", target_os = "macos"))]
-                if this.ssh.shown() {
-                    return;
-                }
-                this.on_key(ev, window, cx);
-            }))
+            .on_key_down(cx.listener(|this, ev, window, cx| this.on_key(ev, window, cx)))
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(|this, _, window, cx| {
@@ -3298,8 +3278,7 @@ impl Render for ThreadView {
             .min_h_0()
             .font_sans()
             .text_color(theme::content())
-            .children(ssh_bar)
-            .child(ssh_body.unwrap_or_else(|| {
+            .child(
                 div()
                     .relative()
                     .flex_1()
@@ -3351,9 +3330,8 @@ impl Render for ThreadView {
                                         ),
                                 ),
                         )
-                    })
-                    .into_any_element()
-            }))
+                    }),
+            )
             .when_some(queue, |d, q| d.child(q))
             .when_some(menu, |d, m| d.child(m))
             .when_some(note, |d, n| d.child(n))
