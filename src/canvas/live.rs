@@ -55,7 +55,7 @@ pub struct Link {
 }
 
 pub struct Dial {
-    /// The server's origin (`https://canvas.arakun.dev`).
+    /// The server's origin (`https://canvas.arakun.ai`).
     pub base: String,
     pub canvas: String,
     pub client: String,

@@ -25,7 +25,7 @@ pub const COMMANDS: &[&str] = &[
 ];
 
 const HELP: &str = "\
-arakun canvas — design canvases on canvas.arakun.dev, for agents and scripts
+arakun canvas — design canvases on canvas.arakun.ai, for agents and scripts
 
 Read
   ls                                  canvases: id frames pages size role name
@@ -121,7 +121,7 @@ WxH size, then one line per frame: id name. Scene frames are skipped.\n",
     ),
     (
         "share",
-        "arakun canvas share <canvas> <github-id> --role editor|viewer\n  Gives that GitHub account access to the canvas (owner only); prints: account role.\n  <github-id> is the number (github.com/<login>'s id: `gh api users/<login> --jq .id`).\n  Run it again with the other role to change it. The account must already be let in\n  to canvas.arakun.dev; the server says so when it is not. Viewers read, editors edit.\n",
+        "arakun canvas share <canvas> <github-id> --role editor|viewer\n  Gives that GitHub account access to the canvas (owner only); prints: account role.\n  <github-id> is the number (github.com/<login>'s id: `gh api users/<login> --jq .id`).\n  Run it again with the other role to change it. The account must already be let in\n  to canvas.arakun.ai; the server says so when it is not. Viewers read, editors edit.\n",
     ),
     (
         "unshare",

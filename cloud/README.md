@@ -123,7 +123,7 @@ cloud/
   artifacts/            the artifacts Worker: shared artifacts at artifacts.arakun.ai
                         (see "Artifact sharing"); its own package, wrangler.toml and tests
   canvas/               the canvas backend: the design canvases of the Canvas tab at
-                        canvas.arakun.dev (see canvas/README.md); its own package,
+                        canvas.arakun.ai (see canvas/README.md); its own package,
                         wrangler.toml and tests
 ```
 

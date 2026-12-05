@@ -1,4 +1,4 @@
-//! A client for the canvas backend (canvas.arakun.dev): typed calls for its routes, errors
+//! A client for the canvas backend (canvas.arakun.ai): typed calls for its routes, errors
 //! that say what went wrong and what to do about it, and retries with backoff when the
 //! server is busy or failing. `arakun canvas …` runs on it; the Canvas tab can too.
 //!
@@ -13,7 +13,9 @@ use std::time::Duration;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-pub const DEFAULT_URL: &str = "https://canvas.arakun.dev";
+pub const DEFAULT_URL: &str = "https://canvas.arakun.ai";
+/// The default server's name before arakun.ai.
+const FORMER_DEFAULT_URL: &str = "https://canvas.arakun.dev";
 /// Points the client at another server (a `wrangler dev` one, say).
 pub const URL_ENV: &str = "ARAKUN_CANVAS_URL";
 /// A file holding a session to use instead of the keyring's, for tests and scripts on
@@ -844,13 +846,30 @@ impl Client {
     }
 }
 
-/// The server: `ARAKUN_CANVAS_URL`, or canvas.arakun.dev. No slash at the end.
+/// The server: `ARAKUN_CANVAS_URL`, or canvas.arakun.ai. No slash at the end.
 pub fn base_url() -> String {
     std::env::var(URL_ENV)
         .ok()
         .map(|u| u.trim().trim_end_matches('/').to_string())
         .filter(|u| !u.is_empty())
         .unwrap_or_else(|| DEFAULT_URL.to_string())
+}
+
+/// The canvas id in `url` when it is a canvas on the server `base`: `<base>/<id>`.
+/// On the default server a link to its former name counts too: links and stored sources
+/// from before the move name it, and it still serves the API (docs/adr/0008).
+pub fn canvas_in<'a>(url: &'a str, base: &str) -> Option<&'a str> {
+    let on = |base: &str| {
+        url.strip_prefix(base)?
+            .strip_prefix('/')
+            .map(|rest| rest.trim_end_matches('/'))
+            .filter(|id| !id.is_empty() && !id.contains('/'))
+    };
+    on(base).or_else(|| {
+        (base == DEFAULT_URL)
+            .then(|| on(FORMER_DEFAULT_URL))
+            .flatten()
+    })
 }
 
 /// The sha256 in an asset path: `/assets/<64 hex>` with an optional `.ext`.
@@ -1374,5 +1393,40 @@ mod tests {
             "/frames/a%20b%2Fc?canvas=x%26y&raw=1"
         );
         assert_eq!(frame_path("f1", None, false), "/frames/f1");
+    }
+
+    #[test]
+    fn the_default_server_is_canvas_arakun_ai() {
+        assert_eq!(DEFAULT_URL, "https://canvas.arakun.ai");
+    }
+
+    #[test]
+    fn finds_the_canvas_in_a_link_to_the_server() {
+        let local = "http://127.0.0.1:8790";
+        assert_eq!(
+            canvas_in("https://canvas.arakun.ai/c1x9", DEFAULT_URL),
+            Some("c1x9")
+        );
+        assert_eq!(
+            canvas_in("https://canvas.arakun.ai/c1x9/", DEFAULT_URL),
+            Some("c1x9")
+        );
+        assert_eq!(canvas_in("http://127.0.0.1:8790/c1x9", local), Some("c1x9"));
+        for other in [
+            "https://canvas.arakun.ai/",
+            "https://canvas.arakun.ai/assets/ab.png",
+            "https://doop.design/c1x9",
+            "c1x9",
+        ] {
+            assert_eq!(canvas_in(other, DEFAULT_URL), None, "{other}");
+        }
+    }
+
+    #[test]
+    fn a_canvas_arakun_dev_link_still_opens_on_the_default_server() {
+        let old = "https://canvas.arakun.dev/c1x9";
+        assert_eq!(canvas_in(old, DEFAULT_URL), Some("c1x9"));
+        // only the default server had that name
+        assert_eq!(canvas_in(old, "http://127.0.0.1:8790"), None);
     }
 }
