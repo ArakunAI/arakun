@@ -282,12 +282,17 @@ new_sqlite_classes = ["Events"]
 # GITHUB_CLIENT_SECRET, CLOUD_REQUESTS_WEBHOOK, BETA_REQUESTS_WEBHOOK,
 # STAFF_WEBHOOK, PUSHOVER_TOKEN, PUSHOVER_USER, APNS_KEY, APNS_KEY_ID, FCM_SERVICE_ACCOUNT and LINEAR_API_KEY stay Worker
 # secrets. An
-# environment inherits no bindings, so they are all here again. The one route covers the account host
-# app.arakun.dev and the old label hosts, which tell old apps to update.
+# environment inherits no bindings, so they are all here again. The wildcard
+# route covers the account host app.arakun.dev and the old label hosts, which
+# tell old apps to update. On arakun.ai the route is one host: the zone's
+# apex, www and workspace hosts belong to other Workers.
 [env.production]
 name = "arakun-cloud"
 workers_dev = false
-routes = [{ pattern = "*.arakun.dev/*", zone_name = "arakun.dev" }]
+routes = [
+  { pattern = "*.arakun.dev/*", zone_name = "arakun.dev" },
+  { pattern = "app.arakun.ai/*", zone_name = "arakun.ai" },
+]
 
 [[env.production.d1_databases]]
 binding = "DB"
@@ -479,8 +484,9 @@ POSTHOG_TOKEN = "phc_kXKrLfaWumKa3mfXcFVBCRpyKa6DZiUv7hCkQW2epLQZ"
 POSTHOG_HOST = "https://us.i.posthog.com"
 GITHUB_CLIENT_ID = "Ov23lipgmMeATCa5aTr3"
 BASE_DOMAIN = "arakun.dev"
-# The route takes every host under arakun.dev; only this one is the account's.
-ACCOUNT_HOST = "app.arakun.dev"
+# The routes take every host under arakun.dev and app.arakun.ai; only these
+# are the account's. The first is canonical (docs/adr/0008).
+ACCOUNT_HOSTS = "app.arakun.dev,app.arakun.ai"
 # Each location keeps a session check for 10 seconds (src/auth.ts), so most
 # requests skip D1. A sign-out shows at once where it was made; a block, a
 # flag change or a sign-out from another location shows within these seconds.

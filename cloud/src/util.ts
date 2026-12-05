@@ -3,6 +3,15 @@ export type Env = Cloudflare.Env;
 
 export const DAY = 24 * 60 * 60;
 
+/// The account hosts from ACCOUNT_HOSTS, lower case; the first is canonical.
+/// Empty when unset.
+export function accountHosts(env: { ACCOUNT_HOSTS?: string }): string[] {
+  return (env.ACCOUNT_HOSTS ?? "")
+    .split(",")
+    .map((h) => h.trim().toLowerCase())
+    .filter((h) => h !== "");
+}
+
 /// The flag that lets an account start a team. One name, so the checks in the
 /// Worker and the SQL cannot drift apart.
 export const TEAMS_FLAG = "teams";

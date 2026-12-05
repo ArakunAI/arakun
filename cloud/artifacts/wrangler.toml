@@ -26,11 +26,15 @@ bucket_name = "arakun-artifacts-dev"
 # so they are all here again.
 # The cloud Worker's route is `*.arakun.dev/*`, which also matches
 # artifacts.arakun.dev. The more specific pattern wins, so this one takes the
-# host, as admin.arakun.dev does (../admin/wrangler.toml).
+# host, as admin.arakun.dev does (../admin/wrangler.toml). artifacts.arakun.ai
+# serves the same pages (docs/adr/0008).
 [env.production]
 name = "arakun-artifacts"
 workers_dev = false
-routes = [{ pattern = "artifacts.arakun.dev/*", zone_name = "arakun.dev" }]
+routes = [
+  { pattern = "artifacts.arakun.dev/*", zone_name = "arakun.dev" },
+  { pattern = "artifacts.arakun.ai/*", zone_name = "arakun.ai" },
+]
 
 [env.production.assets]
 binding = "ASSETS"

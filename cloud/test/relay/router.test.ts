@@ -70,8 +70,8 @@ describe("an old host under a label", () => {
     expect(await res.json()).toEqual({ update: true });
   });
 
-  it("names the account host in that answer when one is set", async () => {
-    const res = await worker.fetch(new Request(`https://${LABEL}.arakun.dev/_relay`), { ...env, ACCOUNT_HOST: "Account.Example.com" }, createExecutionContext());
+  it("names the first account host in that answer when one is set", async () => {
+    const res = await worker.fetch(new Request(`https://${LABEL}.arakun.dev/_relay`), { ...env, ACCOUNT_HOSTS: "Account.Example.com,app.example.org" }, createExecutionContext());
     expect(res.status).toBe(410);
     expect(await res.json()).toEqual({ update: true, account_host: "account.example.com" });
   });
