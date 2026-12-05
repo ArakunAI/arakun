@@ -31,9 +31,10 @@
 // So a snapshot alone gives no token.
 //
 // GitHub (cloud_github.ts). Before each start the object hands the
-// container's HTTPS traffic to github.com to the `GitHubGit` entrypoint, which
-// adds a one-hour token from the Arakun Cloud GitHub App to git's requests
-// from outside the container. The object keeps those tokens in memory only.
+// container's HTTPS traffic to github.com and api.github.com to the
+// `GitHubGit` entrypoint, which adds a one-hour token from the Arakun Cloud
+// GitHub App to git's and gh's requests from outside the container. The
+// object keeps those tokens in memory only.
 //
 // Lifecycle. A device knocking at the machine's door wakes it (machines.ts),
 // unless it asks for a wake itself (`?wake=0`), and so does the wake route
@@ -64,7 +65,20 @@ import { DurableObject } from "cloudflare:workers";
 import { newCloudSession } from "./auth";
 import { CLOUD_FLAG, hasGitHub } from "./access_requests";
 import { diskGone, markDisk } from "./cloud_disk";
-import { appConfigured, githubUserOf, installUrl, mintToken, TokenCache, GITHUB_HOST, type Access, type GitRequest } from "./cloud_github";
+import {
+  appConfigured,
+  githubUserOf,
+  installUrl,
+  mintToken,
+  TokenCache,
+  API_HOST,
+  GITHUB_HOST,
+  NO_RECENT_REPO,
+  RECENT_REPO_MS,
+  type Access,
+  type GitRequest,
+  type RepoName,
+} from "./cloud_github";
 import { addAwake, addNotice, budgetOf, countStart, limitOf, limitText, msLeft, noticeStop, type Budget, type Limit, type RunLimit } from "./cloud_meter";
 import { modelVars, replacedBy, seal, PROVIDERS, type Model, type Provider, type Stored } from "./cloud_model";
 import { ACP_PACKAGE, SERVER_VERSION } from "./machine_versions";
@@ -264,7 +278,7 @@ export type Box = Pick<
   "running" | "images" | "start" | "monitor" | "destroy" | "snapshotContainer" | "setInactivityTimeout" | "exec" | "interceptOutboundHttps"
 >;
 
-/// Makes the handler a machine's github.com traffic goes to (cloud_github.ts).
+/// Makes the handler a machine's github.com and api.github.com traffic goes to (cloud_github.ts).
 export type GitHandler = (label: string) => Fetcher;
 
 /// The part of the object's storage the lifecycle uses.
@@ -559,6 +573,9 @@ export class MachineLife {
   private sleeping: Promise<boolean> | null = null;
   /// The GitHub tokens of this start, never on disk.
   private readonly tokens = new TokenCache();
+  /// The repository the last API request named, and when: a change that
+  /// names none is for it (cloud_github.ts).
+  private recentRepo: (RepoName & { at: number }) | null = null;
 
   constructor(
     private readonly storage: Store,
@@ -768,14 +785,33 @@ export class MachineLife {
     return "running";
   }
 
-  /// Hands the container's github.com traffic to the GitHub handler. An
-  /// intercept lasts until the container stops, so each start needs its own,
-  /// and it comes before the start so the entrypoint finds the CA to trust.
-  /// Without a GitHub App, github.com is reached as from any computer.
+  /// Hands the container's github.com and api.github.com traffic to the
+  /// GitHub handler. An intercept lasts until the container stops, so each
+  /// start needs its own, and it comes before the start so the entrypoint
+  /// finds the CA to trust. Without a GitHub App, GitHub is reached as from
+  /// any computer.
   private async intercept(box: Box, m: MachineRecord): Promise<void> {
     this.tokens.clear();
+    this.recentRepo = null;
     if (!this.git || !appConfigured(this.env)) return;
-    await box.interceptOutboundHttps(GITHUB_HOST, this.git(m.label));
+    const handler = this.git(m.label);
+    await box.interceptOutboundHttps(GITHUB_HOST, handler);
+    await box.interceptOutboundHttps(API_HOST, handler);
+  }
+
+  /// A token for an API request about `target`, or, when it names none, about
+  /// the repository the last one named within RECENT_REPO_MS.
+  async apiAccess(target: RepoName | null, write: boolean, nowMs = Date.now()): Promise<Access> {
+    let repo: RepoName;
+    if (target) {
+      repo = target;
+      this.recentRepo = { owner: target.owner, repo: target.repo, at: nowMs };
+    } else if (this.recentRepo && nowMs - this.recentRepo.at <= RECENT_REPO_MS) {
+      repo = this.recentRepo;
+    } else {
+      return { refused: NO_RECENT_REPO };
+    }
+    return this.gitAccess({ owner: repo.owner, repo: repo.repo, push: write, api: true });
   }
 
   /// A token for git to reach one repository, from the cache while it has
@@ -1044,6 +1080,7 @@ export class MachineLife {
     if (!m) return false;
     await endCloudSession(this.env, m.label);
     this.tokens.clear();
+    this.recentRepo = null;
     await this.storage.delete(["turns", "first_start"]);
     if (!box?.running) {
       await this.storage.delete("metered_at");
@@ -1185,6 +1222,10 @@ export class CloudMachine extends DurableObject<Env> {
 
   gitAccess(req: GitRequest): Promise<Access> {
     return this.life.gitAccess(req);
+  }
+
+  apiAccess(target: RepoName | null, write: boolean): Promise<Access> {
+    return this.life.apiAccess(target, write);
   }
 
   model(): Promise<ModelState[]> {

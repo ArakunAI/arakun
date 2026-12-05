@@ -10,9 +10,23 @@
 // entrypoint adds an installation token for the one repository in the URL and
 // passes the request on. Other github.com requests go on as they came.
 //
-// A token is for one repository and lasts an hour; it can read, or with a push
-// write, the repository's contents and nothing else. The machine's object
-// keeps it in memory, never on disk, so a snapshot holds none.
+// api.github.com (the `gh` CLI) comes here the same way. A request about one
+// repository, a REST path under `/repos/<owner>/<repo>` or a GraphQL document
+// that names it in `repository(owner:, name:)`, gets a token for that
+// repository; anything else goes on with no token. The container's own
+// `Authorization` never reaches GitHub. A GraphQL mutation that names no
+// repository (gh's `createPullRequest` and `addComment` name node IDs) is for
+// the repository the machine's last API request named, within RECENT_REPO_MS:
+// gh asks for it by name just before. GitHub holds a token to its one
+// repository and its permissions, so a wrong guess here fails there and never
+// gives more.
+//
+// A token is for one repository and lasts an hour. git's reads, or with a push
+// writes, the repository's contents and nothing else. The API's reads
+// pull requests, issues, checks and Actions too, and with a change writes pull
+// requests and issues; it never writes contents, Actions or workflows, so the
+// API cannot merge, push or rerun a workflow. The machine's object keeps
+// tokens in memory, never on disk, so a snapshot holds none.
 //
 // A fetch with no token to give (the app is not on the repository, or the
 // owner cannot read it) goes on without one, as it did before: a public
@@ -26,12 +40,28 @@
 import { WorkerEntrypoint } from "cloudflare:workers";
 import { b64url, type Env } from "./util";
 
-/// What git asks for at a repository: its owner and name as written in the
-/// URL, and whether it pushes.
+/// What git, or the API, asks for at a repository: its owner and name as
+/// written in the request, and whether it writes (a push, or an API change).
+/// `api`: the token is for api.github.com (API_READ or API_WRITE), not git's.
 export interface GitRequest {
   owner: string;
   repo: string;
   push: boolean;
+  api?: boolean;
+}
+
+/// A repository an API request names.
+export interface RepoName {
+  owner: string;
+  repo: string;
+}
+
+/// An API request about a repository: the one it names, null when it names
+/// none (a GraphQL mutation by node IDs), or `unclear` when it names more than
+/// one or one that cannot be read. `write`: anything but a read.
+export interface ApiRequest {
+  target: RepoName | null | "unclear";
+  write: boolean;
 }
 
 /// A token for one repository, or why there is none. `anonymous`: a fetch that
@@ -43,8 +73,14 @@ export interface GitProps {
   label: string;
 }
 
-/// The host whose HTTPS traffic the machine's object hands to `GitHubGit`.
+/// The hosts whose HTTPS traffic the machine's object hands to `GitHubGit`.
 export const GITHUB_HOST = "github.com";
+export const API_HOST = "api.github.com";
+/// How long an API request that names no repository is taken to be about the
+/// last one named.
+export const RECENT_REPO_MS = 5 * 60 * 1000;
+/// How long the Worker waits for each of its own calls to the GitHub App API.
+export const GITHUB_TIMEOUT_MS = 10_000;
 /// A token is used again while it has longer than this to live: a clone or a
 /// push of a large repository takes minutes.
 export const TOKEN_MARGIN_MS = 10 * 60 * 1000;
@@ -58,21 +94,160 @@ const USER_AGENT = "arakun-cloud";
 /// The Accept and version GitHub's REST API asks for.
 const API_HEADERS = { Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28", "User-Agent": USER_AGENT };
 
+/// What an API token may do: read for a read, and for a change also write
+/// pull requests and issues. Commit statuses (read) are added where the
+/// installation has them (see `apiPermissions`).
+export const API_READ: Readonly<Record<string, string>> = {
+  metadata: "read",
+  contents: "read",
+  pull_requests: "read",
+  issues: "read",
+  checks: "read",
+  actions: "read",
+};
+export const API_WRITE: Readonly<Record<string, string>> = { ...API_READ, pull_requests: "write", issues: "write" };
+
+const OWNER = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/;
+const REPO = /^[A-Za-z0-9._-]{1,100}$/;
+
+/// A repository's owner and name as GitHub takes them, or null.
+function repoName(owner: unknown, repo: unknown): RepoName | null {
+  if (typeof owner !== "string" || typeof repo !== "string") return null;
+  const name = repo.replace(/\.git$/, "");
+  if (!OWNER.test(owner) || !REPO.test(name) || name === "." || name === "..") return null;
+  return { owner, repo: name };
+}
+
 /// The parts of a git smart-HTTP request: `/<owner>/<repo>[.git]/info/refs`
 /// with a `service`, `git-upload-pack` (fetch) or `git-receive-pack` (push).
 /// Null for anything else on github.com.
 export function parseGitRequest(url: URL): GitRequest | null {
   const m = /^\/([A-Za-z0-9](?:[A-Za-z0-9-]{0,38}))\/([A-Za-z0-9._-]{1,100})\/(info\/refs|git-upload-pack|git-receive-pack)$/.exec(url.pathname);
   if (!m) return null;
-  const owner = m[1]!;
-  const repo = m[2]!.replace(/\.git$/, "");
-  if (repo === "" || repo === "." || repo === "..") return null;
+  const named = repoName(m[1], m[2]);
+  if (!named) return null;
   let service = m[3]!;
   if (service === "info/refs") {
     service = url.searchParams.get("service") ?? "";
     if (service !== "git-upload-pack" && service !== "git-receive-pack") return null;
   }
-  return { owner, repo, push: service === "git-receive-pack" };
+  return { ...named, push: service === "git-receive-pack" };
+}
+
+/// What an api.github.com request is about, or null for one about no
+/// repository, which goes on with no token. `body`: a GraphQL request's.
+export function parseApiRequest(method: string, url: URL, body?: string): ApiRequest | null {
+  const write = method !== "GET" && method !== "HEAD";
+  if (url.pathname === "/graphql") {
+    if (method !== "POST") return null;
+    let doc: unknown;
+    try {
+      doc = JSON.parse(body ?? "");
+    } catch {
+      return { target: "unclear", write: true };
+    }
+    if (typeof doc !== "object" || doc === null || typeof (doc as { query?: unknown }).query !== "string") return { target: "unclear", write: true };
+    const { query, variables } = doc as { query: string; variables?: unknown };
+    return graphqlRequest(query, typeof variables === "object" && variables !== null ? (variables as Record<string, unknown>) : {});
+  }
+  const m = /^\/repos\/([^/]+)\/([^/]+)(?:\/|$)/.exec(url.pathname);
+  if (!m) return null;
+  let named: RepoName | null = null;
+  try {
+    named = repoName(decodeURIComponent(m[1]!), decodeURIComponent(m[2]!));
+  } catch {
+    // A malformed escape: unclear, as a name GitHub would not take.
+  }
+  return { target: named ?? "unclear", write };
+}
+
+/// A GraphQL token: a name, a `$variable`, a string's value, or punctuation
+/// and numbers as they are.
+type Token = { kind: "name" | "var" | "string" | "other"; value: string };
+
+/// The tokens of a GraphQL document, without comments, whitespace and commas.
+export function graphqlTokens(src: string): Token[] {
+  const out: Token[] = [];
+  let i = 0;
+  while (i < src.length) {
+    const c = src[i]!;
+    if (c === "#") {
+      while (i < src.length && src[i] !== "\n" && src[i] !== "\r") i++;
+    } else if (/[\s,\uFEFF]/.test(c)) {
+      i++;
+    } else if (src.startsWith('"""', i)) {
+      let j = i + 3;
+      let value = "";
+      while (j < src.length && !src.startsWith('"""', j)) {
+        if (src.startsWith('\\"""', j)) {
+          value += '"""';
+          j += 4;
+        } else value += src[j++];
+      }
+      out.push({ kind: "string", value });
+      i = j + 3;
+    } else if (c === '"') {
+      let j = i + 1;
+      while (j < src.length && src[j] !== '"' && src[j] !== "\n") j += src[j] === "\\" ? 2 : 1;
+      let value: string;
+      try {
+        value = JSON.parse(src.slice(i, j + 1)) as string;
+      } catch {
+        // Not a string JSON reads (an escape GraphQL has and JSON not): a value nothing matches.
+        value = "\u0000";
+      }
+      out.push({ kind: "string", value });
+      i = j + 1;
+    } else if (/[A-Za-z_]/.test(c) || (c === "$" && /[A-Za-z_]/.test(src[i + 1] ?? ""))) {
+      let j = i + 1;
+      while (j < src.length && /\w/.test(src[j]!)) j++;
+      out.push(c === "$" ? { kind: "var", value: src.slice(i + 1, j) } : { kind: "name", value: src.slice(i, j) });
+      i = j;
+    } else {
+      out.push({ kind: "other", value: c });
+      i++;
+    }
+  }
+  return out;
+}
+
+function isPunct(t: Token | undefined, value: string): boolean {
+  return t?.kind === "other" && t.value === value;
+}
+
+/// Which repository a GraphQL document is about, from its
+/// `repository(owner:, name:)` fields, and whether it is a mutation. The word
+/// `mutation` anywhere outside strings and comments counts: taking a read for
+/// a change only asks more of the owner, and the other way GitHub refuses it.
+export function graphqlRequest(query: string, variables: Record<string, unknown>): ApiRequest {
+  const toks = graphqlTokens(query);
+  const write = toks.some((t) => t.kind === "name" && t.value === "mutation");
+  const found = new Map<string, RepoName>();
+  for (let i = 0; i < toks.length; i++) {
+    if (toks[i]!.kind !== "name" || toks[i]!.value !== "repository" || !isPunct(toks[i + 1], "(")) continue;
+    const args = new Map<string, unknown>();
+    let depth = 0;
+    let j = i + 1;
+    for (; j < toks.length; j++) {
+      const t = toks[j]!;
+      if (t.kind === "other" && "([{".includes(t.value)) depth++;
+      else if (t.kind === "other" && ")]}".includes(t.value)) {
+        if (--depth === 0) break;
+      } else if (depth === 1 && t.kind === "name" && isPunct(toks[j + 1], ":")) {
+        const v = toks[j + 2];
+        // A literal, a variable, or something else (a list, an object): not a name.
+        args.set(t.value, v?.kind === "string" ? v.value : v?.kind === "var" ? variables[v.value] : undefined);
+        j++;
+      }
+    }
+    const named = repoName(args.get("owner"), args.get("name"));
+    if (!named) return { target: "unclear", write };
+    const key = `${named.owner}/${named.repo}`.toLowerCase();
+    if (!found.has(key)) found.set(key, named);
+    i = j;
+  }
+  if (found.size > 1) return { target: "unclear", write };
+  return { target: found.values().next().value ?? null, write };
 }
 
 /// Whether this Worker has a GitHub App to give machines access with.
@@ -83,6 +258,27 @@ export function appConfigured(env: Env): boolean {
 /// Where the owner installs the app, or picks more repositories for it.
 export function installUrl(env: Env): string {
   return `https://github.com/apps/${encodeURIComponent(env.GITHUB_APP_SLUG ?? "")}/installations/new`;
+}
+
+/// Where the owner accepts the permissions the app asks for on one installation.
+export function installationUrl(account: { login?: string; type?: string } | undefined, id: number): string {
+  return account?.type === "Organization" && account.login
+    ? `https://github.com/organizations/${encodeURIComponent(account.login)}/settings/installations/${id}`
+    : `https://github.com/settings/installations/${id}`;
+}
+
+/// The permissions to ask for an API token with, from what the installation
+/// has; null when it has not accepted all the app asks for.
+export function apiPermissions(granted: Record<string, string>, write: boolean): Record<string, string> | null {
+  const want: Record<string, string> = { ...(write ? API_WRITE : API_READ) };
+  for (const [k, level] of Object.entries(want)) {
+    const has = granted[k];
+    if (has !== "write" && has !== level) return null;
+  }
+  // Greptile and others post commit statuses, which `gh pr checks` reads.
+  // Not one the app requires: a person adds it in the app's settings.
+  if (granted.statuses) want.statuses = "read";
+  return want;
 }
 
 /// What git shows the owner when a repository is refused: the body of a
@@ -137,6 +333,11 @@ export async function githubUserOf(env: Env, accountId: number): Promise<number 
   return Number.isSafeInteger(id) && id > 0 ? id : null;
 }
 
+/// A call to the GitHub App API that gives up after GITHUB_TIMEOUT_MS.
+function appFetch(url: string, init: RequestInit = {}): Promise<Response> {
+  return fetch(url, { ...init, signal: AbortSignal.timeout(GITHUB_TIMEOUT_MS) });
+}
+
 function bearer(token: string): Record<string, string> {
   return { ...API_HEADERS, Authorization: `Bearer ${token}` };
 }
@@ -150,29 +351,38 @@ const WRITES = new Set(["admin", "maintain", "write"]);
 export async function mintToken(env: Env, githubUser: number, req: GitRequest): Promise<Access> {
   const where = `${encodeURIComponent(req.owner)}/${encodeURIComponent(req.repo)}`;
   const jwt = await appJwt(env);
-  const inst = await fetch(`${API}/repos/${where}/installation`, { headers: bearer(jwt) });
+  const inst = await appFetch(`${API}/repos/${where}/installation`, { headers: bearer(jwt) });
   if (inst.status === 404) return { refused: notInstalled(env, req.owner, req.repo), anonymous: !req.push };
   if (!inst.ok) throw new Error(`GitHub answered ${inst.status} for the installation of ${req.owner}/${req.repo}`);
-  const { id } = await inst.json<{ id: number }>();
-  const made = await fetch(`${API}/app/installations/${id}/access_tokens`, {
+  const { id, account, permissions: granted } = await inst.json<{ id: number; account?: { login?: string; type?: string }; permissions?: Record<string, string> }>();
+  let permissions: Record<string, string> | null = { contents: req.push ? "write" : "read", metadata: "read" };
+  if (req.api) {
+    permissions = apiPermissions(granted ?? {}, req.push);
+    if (!permissions) {
+      return {
+        refused: `Arakun Cloud cannot use the GitHub API on ${req.owner}/${req.repo} yet: the Arakun Cloud GitHub App there asks for permissions that were not accepted.\nAccept them in the app's settings: ${installationUrl(account, id)}\n`,
+      };
+    }
+  }
+  const made = await appFetch(`${API}/app/installations/${id}/access_tokens`, {
     method: "POST",
     headers: { ...bearer(jwt), "Content-Type": "application/json" },
-    body: JSON.stringify({ repositories: [req.repo], permissions: { contents: req.push ? "write" : "read", metadata: "read" } }),
+    body: JSON.stringify({ repositories: [req.repo], permissions }),
   });
   // 422: the installation covers some of the account's repositories, not this one.
   if (made.status === 422 || made.status === 404) return { refused: notInstalled(env, req.owner, req.repo), anonymous: !req.push };
   if (!made.ok) throw new Error(`GitHub answered ${made.status} to a token for ${req.owner}/${req.repo}`);
   const { token, expires_at } = await made.json<{ token: string; expires_at: string }>();
   // The login may have changed since sign-in; the ID does not.
-  const user = await fetch(`${API}/user/${githubUser}`, { headers: bearer(token) });
+  const user = await appFetch(`${API}/user/${githubUser}`, { headers: bearer(token) });
   if (!user.ok) throw new Error(`GitHub answered ${user.status} for user ${githubUser}`);
   const { login } = await user.json<{ login: string }>();
-  const perm = await fetch(`${API}/repos/${where}/collaborators/${encodeURIComponent(login)}/permission`, { headers: bearer(token) });
+  const perm = await appFetch(`${API}/repos/${where}/collaborators/${encodeURIComponent(login)}/permission`, { headers: bearer(token) });
   const level = perm.ok ? (await perm.json<{ permission?: string }>()).permission ?? "none" : "none";
   if (req.push ? !WRITES.has(level) : level === "none") {
     await revoke(token);
     return {
-      refused: `Arakun Cloud will not ${req.push ? "push to" : "read"} ${req.owner}/${req.repo}: your GitHub account ${login} ${req.push ? "cannot write to it" : "has no access to it"}.\n`,
+      refused: `Arakun Cloud will not ${req.push ? (req.api ? "change" : "push to") : "read"} ${req.owner}/${req.repo}: your GitHub account ${login} ${req.push ? "cannot write to it" : "has no access to it"}.\n`,
       anonymous: !req.push,
     };
   }
@@ -182,7 +392,7 @@ export async function mintToken(env: Env, githubUser: number, req: GitRequest): 
 /// Ends a token we made and will not use.
 async function revoke(token: string): Promise<void> {
   try {
-    await fetch(`${API}/installation/token`, { method: "DELETE", headers: bearer(token) });
+    await appFetch(`${API}/installation/token`, { method: "DELETE", headers: bearer(token) });
   } catch (e) {
     console.error("could not revoke an unused installation token:", e);
   }
@@ -195,7 +405,7 @@ export class TokenCache {
 
   private static key(req: GitRequest): string {
     // GitHub's names are not case-sensitive.
-    return `${req.owner}/${req.repo}:${req.push ? "w" : "r"}`.toLowerCase();
+    return `${req.owner}/${req.repo}:${req.api ? "api-" : ""}${req.push ? "w" : "r"}`.toLowerCase();
   }
 
   get(req: GitRequest, nowMs = Date.now()): Access | null {
@@ -229,16 +439,31 @@ function refusal(status: number, text: string): Response {
   return new Response(text, { status, headers: { "Content-Type": "text/plain; charset=utf-8" } });
 }
 
-/// Gets every HTTPS request a cloud machine makes to github.com. The machine's
-/// object makes one per container start with the machine's label as props.
+/// An API refusal as GitHub words its own, so gh prints the message.
+function apiRefusal(status: number, text: string): Response {
+  return Response.json({ message: text.trim() }, { status });
+}
+
+/// What gh hears for a GraphQL request it cannot be told the repository of.
+export const UNCLEAR_REPO =
+  "Arakun Cloud cannot tell which repository this request is for: it names more than one, or one that is not a GitHub name. Ask about one repository at a time.\n";
+/// What gh hears for a change that names no repository, with none named just before.
+export const NO_RECENT_REPO =
+  "Arakun Cloud cannot tell which repository this request is for. Run gh in the repository's folder, or name it with --repo.\n";
+
+/// Gets every HTTPS request a cloud machine makes to github.com and
+/// api.github.com. The machine's object makes one per container start with
+/// the machine's label as props.
 export class GitHubGit extends WorkerEntrypoint<Env, GitProps> {
   override async fetch(request: Request): Promise<Response> {
     const url = new URL(request.url);
     // The intercept matched the TLS name; the URL comes from the Host header,
-    // which the container writes. Credentials go to github.com only.
-    if (url.protocol !== "https:" || url.hostname !== GITHUB_HOST || (url.port !== "" && url.port !== "443")) {
-      return refusal(421, `Arakun Cloud: this connection is for ${GITHUB_HOST} only.\n`);
+    // which the container writes. Credentials go to GitHub's hosts only.
+    const host = url.hostname;
+    if (url.protocol !== "https:" || (host !== GITHUB_HOST && host !== API_HOST) || (url.port !== "" && url.port !== "443")) {
+      return refusal(421, `Arakun Cloud: this connection is for ${GITHUB_HOST} and ${API_HOST} only.\n`);
     }
+    if (host === API_HOST) return this.api(request, url);
     const git = parseGitRequest(url);
     if (!git) return fetch(request, { redirect: "manual" });
     const ns = this.env.CLOUD_MACHINE;
@@ -261,5 +486,36 @@ export class GitHubGit extends WorkerEntrypoint<Env, GitProps> {
     headers.set("Authorization", basicAuth(access.token));
     // A redirect (a renamed repository) goes back to git without the token.
     return fetch(new Request(request, { headers, redirect: "manual" }));
+  }
+
+  /// An api.github.com request: with a token for the repository it is about,
+  /// or with none. The container's own `Authorization` (gh's dummy token)
+  /// never goes on.
+  private async api(request: Request, url: URL): Promise<Response> {
+    const headers = new Headers(request.headers);
+    headers.delete("Authorization");
+    // A GraphQL request is read here to find its repository, then sent as read.
+    const body = url.pathname === "/graphql" && request.method === "POST" ? await request.text() : undefined;
+    const send = (h: Headers) =>
+      fetch(body === undefined ? new Request(request, { headers: h, redirect: "manual" }) : new Request(url, { method: request.method, headers: h, body, redirect: "manual" }));
+    const what = parseApiRequest(request.method, url, body);
+    if (!what) return send(headers);
+    if (what.target === "unclear") return apiRefusal(403, UNCLEAR_REPO);
+    const ns = this.env.CLOUD_MACHINE;
+    if (!ns) return apiRefusal(503, "Arakun Cloud: cloud machines are not set up here.");
+    let access: Access;
+    try {
+      access = await ns.getByName(this.ctx.props.label).apiAccess(what.target, what.write);
+    } catch (e) {
+      console.error(`cloud machine ${this.ctx.props.label}: no GitHub API token:`, e);
+      return apiRefusal(502, "Arakun Cloud could not get access to the repository from GitHub. Try again in a minute.");
+    }
+    if ("refused" in access) {
+      if (!access.anonymous) return apiRefusal(403, access.refused);
+      const res = await send(headers);
+      return res.status === 401 ? apiRefusal(403, access.refused) : res;
+    }
+    headers.set("Authorization", `Bearer ${access.token}`);
+    return send(headers);
   }
 }
