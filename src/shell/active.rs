@@ -74,6 +74,9 @@ impl Shell {
     pub(super) fn render_active_block(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let mut rows = Vec::new();
         for (pi, p) in self.projects.iter().enumerate() {
+            if !self.in_picked_tab(pi) {
+                continue;
+            }
             for (ei, e) in p.environments.iter().enumerate() {
                 for session in &e.sessions {
                     rows.push(Row {

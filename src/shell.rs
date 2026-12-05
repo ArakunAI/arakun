@@ -4306,7 +4306,7 @@ impl Shell {
         }
         self.add_folder(root, model::ProjectKind::Space, window, cx);
         // The new chat's row is in the Chats tab.
-        self.rail.chats_tab = true;
+        self.pick_chats_tab(true, cx);
         self.new_session(window, cx);
     }
 
