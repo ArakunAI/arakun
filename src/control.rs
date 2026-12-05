@@ -1301,7 +1301,8 @@ fn agent_args(rest: &[String]) -> Result<AgentCmd, Stop> {
         ("new", _) => {
             let (mut model, mut dir, mut title, mut ask) =
                 (String::new(), String::new(), String::new(), false);
-            let (mut effort, mut mode, mut worktree) = (String::new(), String::new(), false);
+            let (mut effort, mut mode, mut worktree, mut after) =
+                (String::new(), String::new(), false, String::new());
             let mut i = 0;
             while let Some(flag) = rest.get(i) {
                 let slot = match flag.as_str() {
@@ -1310,6 +1311,7 @@ fn agent_args(rest: &[String]) -> Result<AgentCmd, Stop> {
                     "--dir" => &mut dir,
                     "--title" => &mut title,
                     "--mode" => &mut mode,
+                    "--after" => &mut after,
                     "--ask" => {
                         ask = true;
                         i += 1;
@@ -1342,8 +1344,15 @@ fn agent_args(rest: &[String]) -> Result<AgentCmd, Stop> {
                 String::new()
             };
             let mut args = vec!["new".into(), model, dir, title, ask, prompt, effort, mode];
-            if worktree {
-                args.push("worktree".into());
+            if worktree || !after.is_empty() {
+                args.push(if worktree {
+                    "worktree".into()
+                } else {
+                    String::new()
+                });
+            }
+            if !after.is_empty() {
+                args.push(after);
             }
             args
         }
@@ -1496,6 +1505,7 @@ const START_FLAGS: &[(&str, bool, [bool; 3])] = &[
     ("--effort", true, [true, true, true]),
     ("--dir", true, [true, true, true]),
     ("--worktree", false, [true, false, false]),
+    ("--after", true, [true, false, false]),
     ("--cwd", true, [false, true, true]),
     ("--title", true, [true, true, true]),
     ("--mode", true, [true, false, false]),
@@ -2862,6 +2872,26 @@ mod tests {
             args(&["new", "--worktree", "--dir", "/repo", "fix it"]),
             sent(&["new", "", "/repo", "", "", "fix it", "", "", "worktree"])
         );
+        assert_eq!(
+            args(&["new", "--after", "dep1", "follow up"]),
+            sent(&["new", "", "", "", "", "follow up", "", "", "", "dep1"])
+        );
+        assert_eq!(
+            args(&["new", "--worktree", "--after", "dep1", "follow up"]),
+            sent(&[
+                "new",
+                "",
+                "",
+                "",
+                "",
+                "follow up",
+                "",
+                "",
+                "worktree",
+                "dep1"
+            ])
+        );
+        assert_eq!(args(&["new", "--after", "", "go"]), None);
         assert_eq!(args(&["status", "abc"]), sent(&["status", "abc"]));
         assert_eq!(args(&["status"]), None);
         assert_eq!(args(&["pending"]), Some(AgentCmd::Pending { json: false }));

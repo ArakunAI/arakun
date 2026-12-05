@@ -134,6 +134,7 @@ impl TabViews {
                 }
                 UsageEvent::PlanUpdated => {
                     this.check_limit_alerts(cx);
+                    this.resume_quota_chains(window, cx);
                     this.phone_usage_changed(cx);
                 }
                 UsageEvent::Open(place) => this.open_usage_place(place, window, cx),

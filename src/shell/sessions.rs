@@ -725,6 +725,11 @@ impl Shell {
                 if status == Status::Error {
                     report_failure(thread, false, cx);
                 }
+                // A failure with no finished turn (it never connected, or its
+                // process ended) still cancels the sessions queued after it.
+                if status == Status::Error {
+                    self.run_chains_after(id, status, "", window, cx);
+                }
                 if let Some(s) = self.session_mut(env_path, id)
                     && s.status != status
                 {
@@ -746,6 +751,17 @@ impl Shell {
                     &[("agent", t.kind().id()), ("stop_reason", stop_reason)],
                     seconds.as_slice(),
                 );
+                let last_reply = t
+                    .entries()
+                    .iter()
+                    .rev()
+                    .find_map(|e| match &**e {
+                        crate::agent::Entry::Agent { text } if !text.trim().is_empty() => {
+                            Some(text.trim().to_string())
+                        }
+                        _ => None,
+                    })
+                    .unwrap_or_default();
                 let (status, (added, removed), meta) = (listed_status(t), t.diff_stats(), t.meta());
                 let transcript = t.transcript(cx);
                 let mut turns: Vec<crate::memory::Turn> = Vec::new();
@@ -816,6 +832,7 @@ impl Shell {
                 .detach();
                 self.save(cx);
                 self.check_after_turn(env_path, id, thread, stop_reason, window, cx);
+                self.run_chains_after(id, status, &last_reply, window, cx);
                 // The island keeps how the turn ended, for after the thread is retired.
                 self.feed_island(window, cx);
                 self.retire_if_hidden(env_path, id, cx);
