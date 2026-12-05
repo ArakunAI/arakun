@@ -65,7 +65,7 @@ src/runs_view/mod.rs 1
 src/settings_view.rs 12
 src/shell.rs 7
 src/shell/arrange.rs 1
-src/shell/composer/coach.rs 8
+src/shell/composer/coach.rs 6
 src/shell/composer/paste.rs 2
 src/shell/composer/secret.rs 1
 src/shell/composer/view.rs 8
