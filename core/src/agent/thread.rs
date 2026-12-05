@@ -2804,12 +2804,6 @@ impl Thread {
         self.remote
     }
 
-    /// Host-side SSH must not lend local credentials to a confined session.
-    #[cfg(any(target_os = "linux", target_os = "macos"))]
-    pub(super) fn is_confined(&self) -> bool {
-        self.sandbox.is_some() || std::env::var_os("ARAKUN_SANDBOX").is_some()
-    }
-
     /// What signs the agent in on the session's server, as its `state` says
     /// it (`phone::wire::sign_in`), or `None` once it is signed in.
     pub fn set_remote_sign_in(&mut self, line: Option<String>, cx: &mut Context<Self>) {

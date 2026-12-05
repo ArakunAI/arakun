@@ -9,7 +9,6 @@ core/src/agent/view/find_bar.rs 1
 core/src/agent/view/footer.rs 9
 core/src/agent/view/note_box.rs 3
 core/src/agent/view/outline.rs 1
-core/src/agent/view/ssh.rs 4
 core/src/browser/chrome.rs 2
 core/src/browser/home.rs 2
 core/src/terminal/view.rs 1

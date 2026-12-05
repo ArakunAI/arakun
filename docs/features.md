@@ -360,25 +360,6 @@ sees the project's skills.
   **Refresh** forgets it. A read waits up to 45 seconds for you to unlock. Install
   `op` and turn on **Integrate with 1Password CLI** in the 1Password app first.
 
-- **SSH in a session (Linux and macOS).** To use a build machine from a local
-  agent session without installing Arakun there, open **Connect SSH** in that
-  session. Sandboxed sessions can't use it: it would lend them your local SSH
-  agent. Enter the literal `user@host` and port. Compare the ED25519
-  fingerprint with one you got from the machine's administrator or console
-  before trusting it. The account needs a key already loaded in your local
-  `ssh-agent`; Arakun uses system OpenSSH, without SSH config aliases, password
-  prompts or agent forwarding. The remote account's permissions apply.
-
-  Tell the agent about the connection to let it suggest a command. Review
-  the exact command and run it once, or enter one yourself. Each run starts a
-  fresh non-interactive shell: a `cd` doesn't carry over. A run is limited
-  to 10 minutes and 64 KiB of combined output. Output stays in
-  the panel unless you share it with that session. Disconnect cancels the
-  local SSH client and forgets the connection; it cannot undo a command or
-  guarantee that a process on the remote machine stops. Connections are not
-  saved across restarts. The panel is not a boundary: an agent that isn't
-  sandboxed runs as you and can reach your `ssh-agent` without it. Sandbox the
-  project to keep your SSH keys from the agent.
 - **Headless and sandboxed agents.** `arakun agent start --headless` starts an agent that keeps going
   with the app closed, and Sandbox agents keeps a project's agents away from your
   logins and secret files. See [Headless and sandboxed agents](headless.md).
