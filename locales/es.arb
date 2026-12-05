@@ -25699,5 +25699,101 @@
   "sidebar-new-chat": "Nueva conversación",
   "@sidebar-new-chat": {
     "description": "Sidebar: the tooltip and name of the + beside the Chats heading, which starts a session in the built-in Chats space."
+  },
+  "palette-tabs-label": "Filtrar resultados",
+  "@palette-tabs-label": {
+    "description": "Command palette: what screen readers call the row of filter tabs under the search field (All, Sessions, Files…)."
+  },
+  "settings-project-server-sandbox": "Agentes de sandbox en {server}",
+  "@settings-project-server-sandbox": {
+    "description": "Settings › Project: the switch for the project's agents on one server, such as a cloud environment. {server} is the server's name."
+  },
+  "settings-project-server-sandbox-hint": "Los agentes de este proyecto en {server} se ejecutan en un sandbox de bubblewrap. Solo pueden escribir en el entorno, en su carpeta de Git (no en su configuración ni en sus hooks), en sus propios ajustes, en las cachés de compilación y en las carpetas temporales. Se aplica a las sesiones iniciadas a partir de ahora.",
+  "@settings-project-server-sandbox-hint": {
+    "description": "Under Sandbox agents on {server}. bubblewrap is the name of the sandbox tool; keep it."
+  },
+  "settings-project-server-sandbox-offline": "Los agentes de este proyecto en {server} se ejecutan en un sandbox de bubblewrap. Solo pueden escribir en el entorno, en su carpeta de Git (no en su configuración ni en sus hooks), en sus propios ajustes, en las cachés de compilación y en las carpetas temporales. Conéctate a {server} para cambiar esto.",
+  "@settings-project-server-sandbox-offline": {
+    "description": "Under Sandbox agents on {server} while that server isn't connected, so the switch can't be changed. bubblewrap is the name of the sandbox tool; keep it."
+  },
+  "canvas-view-field-pad-top": "Relleno superior",
+  "@canvas-view-field-pad-top": {
+    "description": "Canvas tab › inspector: label of the field for an element's top padding. Keep it short: the label has little room."
+  },
+  "canvas-view-field-pad-right": "Relleno derecho",
+  "@canvas-view-field-pad-right": {
+    "description": "Canvas tab › inspector: label of the field for an element's right padding. Keep it short: the label has little room."
+  },
+  "canvas-view-field-pad-bottom": "Relleno inferior",
+  "@canvas-view-field-pad-bottom": {
+    "description": "Canvas tab › inspector: label of the field for an element's bottom padding. Keep it short: the label has little room."
+  },
+  "canvas-view-field-pad-left": "Relleno izquierdo",
+  "@canvas-view-field-pad-left": {
+    "description": "Canvas tab › inspector: label of the field for an element's left padding. Keep it short: the label has little room."
+  },
+  "canvas-view-field-margin-top": "Margen superior",
+  "@canvas-view-field-margin-top": {
+    "description": "Canvas tab › inspector: label of the field for an element's top margin. Keep it short: the label has little room."
+  },
+  "canvas-view-field-margin-right": "Margen derecho",
+  "@canvas-view-field-margin-right": {
+    "description": "Canvas tab › inspector: label of the field for an element's right margin. Keep it short: the label has little room."
+  },
+  "canvas-view-field-margin-bottom": "Margen inferior",
+  "@canvas-view-field-margin-bottom": {
+    "description": "Canvas tab › inspector: label of the field for an element's bottom margin. Keep it short: the label has little room."
+  },
+  "canvas-view-field-margin-left": "Margen izquierdo",
+  "@canvas-view-field-margin-left": {
+    "description": "Canvas tab › inspector: label of the field for an element's left margin. Keep it short: the label has little room."
+  },
+  "canvas-view-field-z-index": "Índice Z",
+  "@canvas-view-field-z-index": {
+    "description": "Canvas tab › inspector: label of the field for an element's stacking order (CSS z-index). Keep it short: the label has little room."
+  },
+  "canvas-view-multi-note": "{count} elementos seleccionados. Los cambios solo se aplican al primero.",
+  "@canvas-view-multi-note": {
+    "description": "Canvas tab › inspector: under the fields when several elements are selected. {count} is how many, at least 2."
+  },
+  "gallery-specimen-tabs": "Pestañas",
+  "@gallery-specimen-tabs": {
+    "description": "Design system gallery: the label over the tab examples (Timeline, Files 8, Checks 5); screen readers also call the example row this."
+  },
+  "gallery-hint-move": "mover",
+  "@gallery-hint-move": {
+    "description": "Design system tab › Keys: the sample hint after the arrow keys (↑ ↓ move), as the palette's footer shows."
+  },
+  "project-icon-show": "Mostrar",
+  "@project-icon-show": {
+    "description": "Project icon editor: heading over the choice of what the icon shows (pixel art, favicon or an image). Shown in capitals."
+  },
+  "project-icon-pixel": "Arte de píxeles",
+  "@project-icon-pixel": {
+    "description": "Project icon editor: choice that shows the drawn 8×8 icon."
+  },
+  "project-icon-favicon": "Favicon",
+  "@project-icon-favicon": {
+    "description": "Project icon editor: choice that shows the favicon found in the project's folder."
+  },
+  "project-icon-image": "Imagen",
+  "@project-icon-image": {
+    "description": "Project icon editor: choice that shows the image the user picked."
+  },
+  "project-icon-choose": "Elegir imagen…",
+  "@project-icon-choose": {
+    "description": "Project icon editor: button that opens a file dialog to pick an image as the icon."
+  },
+  "project-icon-choose-prompt": "Elige una imagen para el icono",
+  "@project-icon-choose-prompt": {
+    "description": "Project icon editor: title of the file dialog for picking an icon image."
+  },
+  "project-icon-choose-failed": "Ese archivo no se puede usar como icono. Elige una imagen PNG, SVG, ICO, JPEG, GIF o WebP.",
+  "@project-icon-choose-failed": {
+    "description": "Project icon editor: shown under the choices when the picked file is not an image Arakun can show, or could not be read."
+  },
+  "project-icon-fallback": "El arte de píxeles se muestra cuando la imagen no se puede cargar.",
+  "@project-icon-fallback": {
+    "description": "Project icon editor: hint under the choices while a favicon or image is chosen."
   }
 }
