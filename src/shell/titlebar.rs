@@ -819,7 +819,7 @@ impl Shell {
                 .items_center()
                 .justify_center()
                 .size(px(14.))
-                .child(ui::project_icon(p.icon, 1.25, logo))
+                .child(ui::project_badge(p.icon_file(), p.icon, 1.25, logo))
                 .into_any_element(),
         )
     }

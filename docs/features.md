@@ -183,9 +183,13 @@ copy of it, rename it back, and start a version that can read it.
   folder right under the root, such as `/work`, holds the clones itself.
   With a server connected, the picker also offers to clone the URL on that server,
   with its git and logins. The new folder opens in its project once the server has it.
-  Each project gets its own 8×8 pixel-art icon, drawn from its path. "Edit icon…" in
-  the project's menu lets you draw it pixel by pixel (mirrored or not), shuffle a new
-  one, start from a classic drawing, or change its color.
+  A project's icon is its favicon when its folder has one (`favicon.svg`, `.png` or
+  `.ico`, or `icon.*`, in the root or a folder such as `public/`, `static/` or `app/`).
+  Without one, it gets its own 8×8 pixel-art icon, drawn from its path. "Edit icon…"
+  in the project's menu lets you pick an image of your own (PNG, SVG, ICO, JPEG, GIF or
+  WebP; Arakun keeps a copy), keep the pixel art over the favicon, draw it pixel by
+  pixel (mirrored or not), shuffle a new one, start from a classic drawing, or change
+  its color. The pixel art also shows when an image can't load.
 - **Order your projects.** Drag a project in the sidebar to another place: in the
   Projects list, on its heading in the session tree, or on its tile when the sidebar
   is folded. A line shows where it lands. "Move up" and "Move down" in the project's

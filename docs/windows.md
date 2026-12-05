@@ -155,6 +155,7 @@ With `ARAKUN_STATE` set, these are in the folder of that file instead.
 | Sessions and their transcripts | `%LOCALAPPDATA%\arakun\sessions\` |
 | Sessions written out as Markdown for another agent to read | `%LOCALAPPDATA%\arakun\linked\` |
 | Images pasted into the composer, sent from the phone, or returned by a tool | `%LOCALAPPDATA%\arakun\pastes\` |
+| Images picked as project icons | `%LOCALAPPDATA%\arakun\project-icons\` |
 | Sessions that run without a window | `%LOCALAPPDATA%\arakun\headless\` |
 | The Chats space: the folder its sessions work in, and what they write there | `%LOCALAPPDATA%\arakun\chats\` |
 | Memory (or the folder `ARAKUN_MEMORY_DIR` names) | `%LOCALAPPDATA%\arakun\memory\` |

@@ -450,7 +450,12 @@ fn project_heading(project: &Project, memory: u64) -> impl IntoElement {
                 .items_center()
                 .justify_center()
                 .size(px(14.))
-                .child(ui::project_icon(project.icon, 1.25, logo)),
+                .child(ui::project_badge(
+                    project.icon_file(),
+                    project.icon,
+                    1.25,
+                    logo,
+                )),
         )
         .child(
             div()

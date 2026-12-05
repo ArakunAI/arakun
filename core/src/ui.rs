@@ -486,6 +486,29 @@ pub fn project_icon(bits: u64, unit: f32, color: Hsla) -> impl IntoElement {
     .flex_none()
 }
 
+/// A project's icon: its image when it has one (`Project::icon_file`), the
+/// pixel art otherwise or when the image does not load. Both take the same
+/// `8 * unit` square, so swapping one for the other moves nothing.
+pub fn project_badge(
+    image: Option<&std::path::Path>,
+    bits: u64,
+    unit: f32,
+    color: Hsla,
+) -> gpui::AnyElement {
+    let Some(image) = image else {
+        return project_icon(bits, unit, color).into_any_element();
+    };
+    use gpui::StyledImage as _;
+    let side = px(8. * unit);
+    gpui::img(image.to_path_buf())
+        .size(side)
+        .flex_none()
+        .rounded(rad(RADIUS_SM * unit / 2.))
+        .object_fit(gpui::ObjectFit::Contain)
+        .with_fallback(move || project_icon(bits, unit, color).into_any_element())
+        .into_any_element()
+}
+
 pub fn paint_bits(
     bits: u64,
     origin: gpui::Point<Pixels>,

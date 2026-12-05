@@ -1464,7 +1464,14 @@ pub struct Project {
     pub kind: ProjectKind,
     pub logo: u32,
     /// The project's 8×8 pixel-art icon (`ui::project_icon`), drawn in `logo`.
+    /// Shown when it has no image (`Project::icon_file`), or the image fails.
     pub icon: u64,
+    /// An image picked as its icon, copied into `paths::PROJECT_ICONS`.
+    pub icon_image: Option<PathBuf>,
+    /// The pixel art was chosen over the favicon its folder has.
+    pub icon_pixel: bool,
+    /// A favicon in its folder (`find_favicon`), looked up when it loads.
+    pub favicon: Option<PathBuf>,
     pub environments: Vec<Environment>,
     pub active_env: usize,
     /// Shell command run in a terminal when a new environment is created.
@@ -1513,6 +1520,14 @@ pub enum ProjectKind {
 }
 
 impl Project {
+    /// The image its icon shows, if any: the one picked, else its favicon
+    /// unless the pixel art was chosen over it.
+    pub fn icon_file(&self) -> Option<&Path> {
+        self.icon_image
+            .as_deref()
+            .or(self.favicon.as_deref().filter(|_| !self.icon_pixel))
+    }
+
     /// Only on servers: nothing of it is on this machine.
     pub fn is_space(&self) -> bool {
         self.kind == ProjectKind::Space
@@ -1640,6 +1655,68 @@ fn path_hash(path: &Path) -> u64 {
 pub fn logo_for(path: &Path) -> (u32, u64) {
     let h = path_hash(path);
     (LOGO_COLORS[(h % 8) as usize], icon_from_seed(h))
+}
+
+/// Folders a web project keeps its favicon in, most likely first.
+const FAVICON_DIRS: &[&str] = &[
+    "",
+    "public",
+    "static",
+    "app",
+    "src/app",
+    "assets",
+    "src/assets",
+    "web",
+    "web/public",
+    "site",
+    "docs",
+    "www",
+    "frontend/public",
+    "client/public",
+];
+
+/// Names a favicon goes by, best first: a vector draws sharp at any size.
+const FAVICON_NAMES: &[&str] = &[
+    "favicon.svg",
+    "icon.svg",
+    "favicon.png",
+    "icon.png",
+    "apple-touch-icon.png",
+    "favicon.ico",
+];
+
+/// The favicon in a project's folder, if a well-known path has one. It only
+/// asks whether files exist, so it is cheap enough to run on load.
+pub fn find_favicon(dir: &Path) -> Option<PathBuf> {
+    let dirs: Vec<PathBuf> = FAVICON_DIRS
+        .iter()
+        .map(|d| dir.join(d))
+        .filter(|d| d.is_dir())
+        .collect();
+    FAVICON_NAMES
+        .iter()
+        .find_map(|name| dirs.iter().map(|d| d.join(name)).find(|p| p.is_file()))
+}
+
+/// Images that can be picked as a project's icon.
+pub const ICON_IMAGE_EXTENSIONS: &[&str] = &["png", "svg", "ico", "jpg", "jpeg", "gif", "webp"];
+
+/// Copies a picked image into `dir` under a name from its bytes, so the icon
+/// survives the original moving, and the same image is stored once.
+pub fn store_icon_image(from: &Path, dir: &Path) -> std::io::Result<PathBuf> {
+    let ext = from
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(str::to_ascii_lowercase)
+        .filter(|e| ICON_IMAGE_EXTENSIONS.contains(&e.as_str()))
+        .ok_or(std::io::ErrorKind::InvalidInput)?;
+    let bytes = std::fs::read(from)?;
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    std::hash::Hash::hash(&bytes, &mut h);
+    let to = dir.join(format!("{:016x}.{ext}", std::hash::Hasher::finish(&h)));
+    std::fs::create_dir_all(dir)?;
+    std::fs::write(&to, bytes)?;
+    Ok(to)
 }
 
 fn splitmix(state: &mut u64) -> u64 {
@@ -1794,6 +1871,61 @@ mod tests {
         }
         assert!(seen.len() > 495, "only {} different icons", seen.len());
         assert_eq!(logo_for(Path::new("/a")), logo_for(Path::new("/a")));
+    }
+
+    /// An empty folder for one test, removed when it ends.
+    struct Scratch(PathBuf);
+
+    impl Scratch {
+        fn path(&self) -> &Path {
+            &self.0
+        }
+    }
+
+    impl Drop for Scratch {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    fn scratch(name: &str) -> Scratch {
+        let dir = std::env::temp_dir().join(format!("arakun-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        Scratch(dir)
+    }
+
+    #[test]
+    fn the_favicon_is_found_best_name_first() {
+        let dir = scratch("favicon");
+        assert_eq!(find_favicon(dir.path()), None);
+        std::fs::create_dir_all(dir.path().join("public")).unwrap();
+        std::fs::write(dir.path().join("favicon.ico"), b"x").unwrap();
+        assert_eq!(
+            find_favicon(dir.path()),
+            Some(dir.path().join("favicon.ico"))
+        );
+        std::fs::write(dir.path().join("public/favicon.svg"), b"x").unwrap();
+        assert_eq!(
+            find_favicon(dir.path()),
+            Some(dir.path().join("public").join("favicon.svg"))
+        );
+    }
+
+    #[test]
+    fn a_picked_icon_image_is_copied_once() {
+        let dir = scratch("icon-image");
+        let from = dir.path().join("Logo.PNG");
+        std::fs::write(&from, b"png").unwrap();
+        let store = dir.path().join("icons");
+        let a = store_icon_image(&from, &store).unwrap();
+        let b = store_icon_image(&from, &store).unwrap();
+        assert_eq!(a, b);
+        assert_eq!(a.extension().unwrap(), "png");
+        assert_eq!(std::fs::read(&a).unwrap(), b"png");
+        let text = dir.path().join("notes.txt");
+        std::fs::write(&text, b"x").unwrap();
+        assert!(store_icon_image(&text, &store).is_err());
     }
 
     #[test]

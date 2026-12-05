@@ -22088,6 +22088,38 @@
   "@project-icon-start-from": {
     "description": "Project icon editor: heading over the ready-made icons to start from. Shown in capitals."
   },
+  "project-icon-show": "Show",
+  "@project-icon-show": {
+    "description": "Project icon editor: heading over the choice of what the icon shows (pixel art, favicon or an image). Shown in capitals."
+  },
+  "project-icon-pixel": "Pixel art",
+  "@project-icon-pixel": {
+    "description": "Project icon editor: choice that shows the drawn 8×8 icon."
+  },
+  "project-icon-favicon": "Favicon",
+  "@project-icon-favicon": {
+    "description": "Project icon editor: choice that shows the favicon found in the project's folder."
+  },
+  "project-icon-image": "Image",
+  "@project-icon-image": {
+    "description": "Project icon editor: choice that shows the image the user picked."
+  },
+  "project-icon-choose": "Choose image…",
+  "@project-icon-choose": {
+    "description": "Project icon editor: button that opens a file dialog to pick an image as the icon."
+  },
+  "project-icon-choose-prompt": "Choose an icon image",
+  "@project-icon-choose-prompt": {
+    "description": "Project icon editor: title of the file dialog for picking an icon image."
+  },
+  "project-icon-choose-failed": "That file can't be used as an icon. Pick a PNG, SVG, ICO, JPEG, GIF or WebP image.",
+  "@project-icon-choose-failed": {
+    "description": "Project icon editor: shown under the choices when the picked file is not an image Arakun can show, or could not be read."
+  },
+  "project-icon-fallback": "The pixel art shows when the image can't load.",
+  "@project-icon-fallback": {
+    "description": "Project icon editor: hint under the choices while a favicon or image is chosen."
+  },
   "project-icon-mirror": "Mirror",
   "@project-icon-mirror": {
     "description": "Project icon editor: switch that draws each cell on both sides at once, so the icon is symmetric."

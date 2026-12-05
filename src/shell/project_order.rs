@@ -23,6 +23,7 @@ pub(super) struct DraggedProject {
     from: usize,
     name: SharedString,
     icon: u64,
+    image: Option<PathBuf>,
     logo: u32,
 }
 
@@ -46,7 +47,12 @@ impl Render for DraggedProject {
             .ty(Type::Body)
             .font_weight(FontWeight::MEDIUM)
             .text_color(theme::content())
-            .child(ui::project_icon(self.icon, 1.5, logo))
+            .child(ui::project_badge(
+                self.image.as_deref(),
+                self.icon,
+                1.5,
+                logo,
+            ))
             .child(div().min_w_0().truncate().child(self.name.clone()))
             .with_animation(
                 "project-lift",
@@ -78,6 +84,7 @@ impl Shell {
             from: pi,
             name: project.name.clone(),
             icon: project.icon,
+            image: project.icon_file().map(Path::to_path_buf),
             logo: project.logo,
         };
         let shell = cx.entity().downgrade();

@@ -1,7 +1,7 @@
 //! The "New" dialog behind the + on the rail's Projects heading: start a
 //! session in a project the user has, or add a project.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use gpui::AppContext as _;
 use gpui::prelude::FluentBuilder as _;
@@ -33,6 +33,8 @@ pub struct ProjectChoice {
     /// The environment the session would start in.
     pub env: SharedString,
     pub icon: u64,
+    /// The image its icon shows (`Project::icon_file`).
+    pub image: Option<PathBuf>,
     pub logo: u32,
 }
 
@@ -231,7 +233,7 @@ impl NewDialog {
                     .items_center()
                     .justify_center()
                     .size(px(16.))
-                    .child(ui::project_icon(p.icon, 1.5, logo)),
+                    .child(ui::project_badge(p.image.as_deref(), p.icon, 1.5, logo)),
             )
             .child(
                 div()
@@ -391,6 +393,7 @@ impl super::Shell {
                 .map(|e| e.name.clone())
                 .unwrap_or_default(),
             icon: p.icon,
+            image: p.icon_file().map(Path::to_path_buf),
             logo: p.logo,
         };
         let open = self
