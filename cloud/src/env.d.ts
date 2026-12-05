@@ -47,7 +47,7 @@ declare namespace Cloudflare {
     /// Worker (cloud/artifacts) reads the same bucket. Unset = no sharing.
     ARTIFACTS?: R2Bucket;
     /// Where the artifacts Worker serves them, such as
-    /// `https://artifacts.arakun.dev`: a link is `<origin>/<id>`. Unset = no sharing.
+    /// `https://artifacts.arakun.ai`: a link is `<origin>/<id>`. Unset = no sharing.
     ARTIFACTS_ORIGIN?: string;
     /// Counts the artifacts each account shares.
     ARTIFACT_SHARE_LIMIT: RateLimit;

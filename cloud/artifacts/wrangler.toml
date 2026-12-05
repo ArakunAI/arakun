@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 (see cloud/LICENSE)
 # Arakun's artifact share server, a third Worker: it serves the artifacts
-# people shared by link, at `artifacts.arakun.dev/<id>`. The cloud Worker
+# people shared by link, at `artifacts.arakun.ai/<id>`. The cloud Worker
 # writes each page into the R2 bucket (../src/artifact_shares.ts); this one
 # only reads it. It has no database, no session and no secret, on a host of
 # its own: a shared page is script we did not write.
@@ -44,6 +44,11 @@ run_worker_first = true
 [[env.production.r2_buckets]]
 binding = "ARTIFACTS"
 bucket_name = "arakun-artifacts"
+
+# Links name artifacts.arakun.ai (ARTIFACTS_ORIGIN in ../wrangler.toml), so
+# artifacts.arakun.dev sends each request there, path and query kept.
+[env.production.vars]
+CANONICAL_HOST = "artifacts.arakun.ai"
 
 # Logs go to PostHog Logs through the account's `posthog-logs` destination
 # (see ../wrangler.toml). Not kept in Cloudflare as well, which would be billed.

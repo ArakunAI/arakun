@@ -7,6 +7,9 @@ declare namespace Cloudflare {
     /// The pages of shared artifacts, by the ID in their link. The cloud
     /// Worker writes them; this Worker only reads.
     ARTIFACTS: R2Bucket;
+    /// The host links name, such as `artifacts.arakun.ai`. Another host
+    /// answers 301 to it. Unset: every host serves.
+    CANONICAL_HOST?: string;
   }
 }
 
