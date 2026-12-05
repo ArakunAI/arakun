@@ -245,9 +245,9 @@ class AccountClient(
     /** GitHub's address; tests swap it. */
     private val github: String = "https://github.com",
 ) {
-    /** The OAuth App to ask GitHub with: the known one for [Account.HOST], else `GET /auth/config`. */
+    /** The OAuth App to ask GitHub with: the known one for [Account.HOST] under either name, else `GET /auth/config`. */
     fun clientId(): String {
-        if (base == Account.HOST) return Account.CLIENT_ID
+        if (ArakunHost.same(base, Account.HOST)) return Account.CLIENT_ID
         val (status, body) = send("GET", "/auth/config", null, null, SMALL)
         return json(status, body)["github_client_id"].string?.takeIf { it.isNotEmpty() }
             ?: throw AccountError.Refused("sign-in is not set up on this server")

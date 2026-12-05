@@ -236,6 +236,7 @@ class PairingTest {
         val relay = "Relay links are no longer used. Sign in to reach your computers."
         assertEquals(LinkKind.RELAY, LinkKind.of("https://lmx5lt63vsxoyes4.arakun.dev/#p=abc123&s=s%2Fecret"))
         assertEquals(relay, LinkKind.of("https://lmx5lt63vsxoyes4.arakun.dev/#p=abc123&s=secret").sentence)
+        assertEquals(LinkKind.RELAY, LinkKind.of("https://lmx5lt63vsxoyes4.arakun.ai/#p=abc123&s=secret"))
         // A relay run by hand had no label in its host.
         assertEquals(LinkKind.RELAY, LinkKind.of("http://127.0.0.1:8787/#p=a&s=b"))
         // The computer's own page on the network or tailnet.

@@ -277,6 +277,7 @@ class AccountTest {
     @Test
     fun theKnownHostNeedsNoConfigAndAnotherIsAsked() {
         assertEquals(Account.CLIENT_ID, AccountClient().clientId())
+        assertEquals(Account.CLIENT_ID, AccountClient("https://app.arakun.ai/").clientId())
         answer(200, """{"github_client_id": "Ov23other"}""")
         assertEquals("Ov23other", api.clientId())
         assertEquals("/auth/config", server.takeRequest().target)
