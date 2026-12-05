@@ -1660,6 +1660,26 @@ mod tests {
     }
 
     #[test]
+    fn a_relay_under_arakun_ai_takes_the_session_of_arakun_dev_and_back() {
+        assert!(takes_session_from(
+            "app.arakun.ai",
+            "https://app.arakun.dev"
+        ));
+        assert!(takes_session_from(
+            "https://app.arakun.dev",
+            "https://app.arakun.ai/"
+        ));
+        assert!(!takes_session_from(
+            "abcdefghij234567.arakun.ai",
+            "https://abcdefghij234567.arakun.dev"
+        ));
+        assert!(!takes_session_from(
+            "app.arakun.dev.evil.com",
+            "https://app.arakun.ai"
+        ));
+    }
+
+    #[test]
     fn frames_round_trip() {
         let f = frame(DATA, 7, b"hi");
         assert_eq!(f, [0x02, 0, 0, 0, 7, b'h', b'i']);

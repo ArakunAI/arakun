@@ -273,9 +273,15 @@ fn parse_doop_url(url: &str) -> Option<(String, String)> {
 
 /// Doop instances the agent key may go to: the hosted ones, and any the user signed
 /// in to in the Doop tab. Anything else could be a link made to collect the key.
+/// Compared by canonical origin, so `doop.arakun.dev` and `doop.arakun.ai` are one.
 fn trusted_origin(origin: &str, signed_in: &[String]) -> bool {
-    const HOSTED: [&str; 2] = [crate::doop::DEFAULT_HOST, "https://doop.arakun.dev"];
-    HOSTED.contains(&origin) || signed_in.iter().any(|h| h.trim_end_matches('/') == origin)
+    use crate::cloud::canonical_origin;
+    const HOSTED: [&str; 2] = [crate::doop::DEFAULT_HOST, "https://doop.arakun.ai"];
+    let origin = canonical_origin(origin);
+    HOSTED
+        .into_iter()
+        .chain(signed_in.iter().map(String::as_str))
+        .any(|h| canonical_origin(h) == origin)
 }
 
 fn doop_key() -> Result<String, String> {
@@ -411,6 +417,16 @@ mod tests {
             "https://doop.design.evil.example",
             &signed_in
         ));
+    }
+
+    #[test]
+    fn doop_under_arakun_dev_and_arakun_ai_is_one_instance() {
+        assert!(trusted_origin("https://doop.arakun.ai", &[]));
+        assert!(trusted_origin("https://DOOP.arakun.dev:443", &[]));
+        assert!(!trusted_origin("https://doop.arakun.dev.evil.com", &[]));
+        assert!(!trusted_origin("https://evil@doop.arakun.dev", &[]));
+        assert!(!trusted_origin("https://abcdefghij234567.arakun.ai", &[]));
+        assert!(!trusted_origin("http://doop.arakun.ai", &[]));
     }
 
     #[test]

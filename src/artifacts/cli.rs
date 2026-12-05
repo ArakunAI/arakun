@@ -435,6 +435,7 @@ mod tests {
             "https://artifacts.arakun.dev/abcdefghijklmnopqrstuvwx",
             "https://artifacts.arakun.dev/abcdefghijklmnopqrstuvwx/",
             "https://artifacts.arakun.dev/abcdefghijklmnopqrstuvwx?x=1#top",
+            "https://artifacts.arakun.ai/abcdefghijklmnopqrstuvwx",
         ] {
             assert_eq!(share_id(given), id, "{given:?}");
         }

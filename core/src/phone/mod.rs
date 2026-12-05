@@ -696,8 +696,8 @@ impl Reach {
 pub const DEFAULT_RELAY_BASE: &str = crate::cloud::DEFAULT_URL;
 
 /// The default before relays went by account, when each computer had a host
-/// under it. It answers only "update" now, so a file that still names it means
-/// the default.
+/// under it. It answers only "update" now, so a file that still names it, by
+/// either name, means the default.
 const FORMER_RELAY_BASE: &str = "https://arakun.dev";
 
 fn default_relay_base() -> String {
@@ -706,7 +706,8 @@ fn default_relay_base() -> String {
 
 fn relay_base_or_default<'de, D: serde::Deserializer<'de>>(d: D) -> Result<String, D::Error> {
     let base = String::deserialize(d)?;
-    Ok(if base.trim().trim_end_matches('/') == FORMER_RELAY_BASE {
+    let canonical = crate::cloud::canonical_origin;
+    Ok(if canonical(&base) == canonical(FORMER_RELAY_BASE) {
         default_relay_base()
     } else {
         base
@@ -3247,6 +3248,8 @@ mod tests {
             "https://arakun.dev",
             "https://arakun.dev/",
             " https://arakun.dev ",
+            "HTTPS://Arakun.dev:443",
+            "https://arakun.ai",
         ] {
             let s: Settings = serde_json::from_value(
                 serde_json::json!({"enabled": true, "port": 7474, "relay_base": old}),
@@ -3260,6 +3263,12 @@ mod tests {
         )
         .unwrap();
         assert_eq!(s.relay_base, "https://relay.example");
+        // So does an old relay host, which exists only under arakun.dev.
+        let s: Settings = serde_json::from_value(serde_json::json!({
+            "enabled": true, "port": 7474, "relay_base": "https://abcdefghij234567.arakun.dev"
+        }))
+        .unwrap();
+        assert_eq!(s.relay_base, "https://abcdefghij234567.arakun.dev");
     }
 
     /// A device the relay brought in, as the relay client records it.
