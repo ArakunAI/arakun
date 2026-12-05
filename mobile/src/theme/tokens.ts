@@ -62,6 +62,12 @@ export const light = {
   scrim: "rgba(0, 0, 0, 0.4)",
 } as const;
 
+/** The raccoon's fur and ink, the same in dark and light. */
+export const brand = {
+  paper: "#f1efe8",
+  ink: "#151515",
+} as const;
+
 /** Which color each state takes, by name in dark and light. */
 export const status = {
   working: "link",
