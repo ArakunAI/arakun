@@ -1,7 +1,11 @@
 // The kit: the parts every screen is made of. README.md lists them.
 export { Button, IconButton, Spinner, type ButtonKind, type ButtonProps, type IconButtonProps } from "./Button";
+export { Card, type CardProps } from "./Card";
 export { HoldButton, type HoldButtonProps } from "./HoldButton";
 export { Icon, type IconName, type IconProps } from "./Icon";
+export { Group, Row, type GroupProps, type RowProps } from "./List";
 export { useReduceMotion } from "./motion";
+export { Sheet, type SheetProps } from "./Sheet";
+export { Status, StatusMark, type SessionState, type StatusMarkProps, type StatusProps } from "./Status";
 export { Text, type TextProps } from "./Text";
 export { lastToast, toast, Toaster } from "./toast";

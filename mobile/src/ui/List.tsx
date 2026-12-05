@@ -1,0 +1,97 @@
+import { Children, Fragment, type ReactNode } from "react";
+import { Pressable, StyleSheet, View } from "react-native";
+
+import { useTheme } from "../theme";
+import { Icon, type IconName } from "./Icon";
+import { Text } from "./Text";
+
+export interface GroupProps {
+  /** The uppercase label over the box: "Computers". */
+  label?: string;
+  children: ReactNode;
+}
+
+/** Rows in one rounded box, with a label over it, as in Settings and Computers. */
+export function Group({ label, children }: GroupProps) {
+  const theme = useTheme();
+  const rows = Children.toArray(children);
+  return (
+    <View style={{ gap: theme.space.md }}>
+      {label ? (
+        <Text variant="eyebrow" accessibilityRole="header" style={{ paddingHorizontal: theme.space.xs }}>
+          {label}
+        </Text>
+      ) : null}
+      <View
+        style={[
+          styles.box,
+          { backgroundColor: theme.color.raised, borderColor: theme.color.borderSubtle, borderRadius: theme.radius.lg },
+        ]}
+      >
+        {rows.map((row, i) => (
+          <Fragment key={i}>
+            {i ? <View style={[styles.line, { backgroundColor: theme.color.borderSubtle }]} /> : null}
+            {row}
+          </Fragment>
+        ))}
+      </View>
+    </View>
+  );
+}
+
+export interface RowProps {
+  title: string;
+  /** The line under the title. */
+  detail?: string;
+  icon?: IconName;
+  /** Makes the row a button. */
+  onPress?: () => void;
+  /** Points onward: the row opens a page. */
+  chevron?: boolean;
+  /** Red, for a row that removes something. */
+  danger?: boolean;
+  /** What sits at the end: a small button, a state. */
+  trailing?: ReactNode;
+}
+
+/** One row in a `Group`. With `onPress` it is a button named by its title. */
+export function Row({ title, detail, icon, onPress, chevron, danger, trailing }: RowProps) {
+  const theme = useTheme();
+  const tone = danger ? "error" : "text";
+  const inner = (
+    <>
+      {icon ? <Icon name={icon} size={20} tone={danger ? "error" : "textMuted"} /> : null}
+      <View style={[styles.grow, { gap: theme.space.xxs }]}>
+        <Text variant="bodyStrong" tone={tone}>
+          {title}
+        </Text>
+        {detail ? (
+          <Text variant="callout" tone="textSubtle">
+            {detail}
+          </Text>
+        ) : null}
+      </View>
+      {trailing}
+      {chevron ? <Icon name="arrow-right01" tone="textSubtle" /> : null}
+    </>
+  );
+  const pad = { minHeight: theme.size.touch, paddingVertical: theme.space.lg, paddingHorizontal: theme.space.lg + theme.space.xxs, gap: theme.space.lg };
+  if (!onPress) return <View style={[styles.row, pad]}>{inner}</View>;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={detail ? `${title}, ${detail}` : title}
+      onPress={onPress}
+      style={({ pressed }) => [styles.row, pad, pressed && { backgroundColor: theme.color.fillHover }]}
+    >
+      {inner}
+    </Pressable>
+  );
+}
+
+const styles = StyleSheet.create({
+  box: { borderWidth: StyleSheet.hairlineWidth, overflow: "hidden" },
+  line: { height: StyleSheet.hairlineWidth },
+  row: { flexDirection: "row", alignItems: "center" },
+  grow: { flex: 1, minWidth: 0 },
+});
