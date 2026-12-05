@@ -1,19 +1,18 @@
-import { StyleSheet, Text, View } from "react-native";
+import { useContext, useState } from "react";
 
-import { useTheme } from "../theme";
+import { LinkContext } from "../lib/link";
+import { demoLink } from "../screens/demo";
+import { SessionList } from "../screens/SessionList";
 
-// A placeholder until the session list (ARAKUN-1043) takes this route.
 export default function Home() {
-  const theme = useTheme();
+  const link = useContext(LinkContext);
+  // Until sign-in and pairing (ARAKUN-1042) put a computer's link above the
+  // routes, the list shows made-up sessions.
+  const [demo] = useState(() => (link ? null : demoLink()));
+  if (link) return <SessionList />;
   return (
-    <View style={styles.page}>
-      <Text accessibilityRole="header" style={[theme.type.title, { color: theme.color.text }]}>
-        Arakun
-      </Text>
-    </View>
+    <LinkContext.Provider value={demo}>
+      <SessionList />
+    </LinkContext.Provider>
   );
 }
-
-const styles = StyleSheet.create({
-  page: { flex: 1, alignItems: "center", justifyContent: "center" },
-});

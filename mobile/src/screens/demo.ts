@@ -1,0 +1,64 @@
+// A link that holds its state here, with no computer behind it: made-up
+// sessions for development builds until sign-in and pairing give the app a
+// real one, and the link the screen tests set.
+
+import type { Link } from "../lib/link";
+import { closeSession, emptyLink, openSession, watchSubagent, type InboxSession, type LinkState } from "../lib/model";
+
+export type HeldLink = Link & {
+  /** What the screens sent, in order. */
+  sent: unknown[];
+  /** Changes the state as a message from the computer would. */
+  set(over: Partial<LinkState>): void;
+};
+
+export function heldLink(over: Partial<LinkState> = {}): HeldLink {
+  let state: LinkState = { ...emptyLink(), connected: true, ...over };
+  const sent: unknown[] = [];
+  const listeners = new Set<() => void>();
+  const put = (next: LinkState) => {
+    state = next;
+    for (const fn of listeners) fn();
+  };
+  return {
+    sent,
+    subscribe(fn) {
+      listeners.add(fn);
+      return () => listeners.delete(fn);
+    },
+    subscribeEvents: () => () => {},
+    getState: () => state,
+    // As the real link: `open` and `close` change the session in the state too.
+    send(m) {
+      sent.push(m);
+      const msg = m as { type: string; session?: unknown; subagent?: unknown };
+      if (msg.type === "open" && typeof msg.session === "string") put(openSession(state, msg.session));
+      else if (msg.type === "close") put(closeSession(state));
+      else if (msg.type === "subagent") put(watchSubagent(state, typeof msg.subagent === "string" ? msg.subagent : null));
+    },
+    fetch: () => Promise.reject(new Error("no computer behind a held link")),
+    reconnectNow() {},
+    retryNow() {},
+    watchNotice() {},
+    setMe(patch) {
+      put({ ...state, me: { ...state.me, ...patch } as LinkState["me"] });
+    },
+    close() {},
+    set(o) {
+      put({ ...state, ...o });
+    },
+  };
+}
+
+/** The phone page's demo sessions (phone/src/demo.tsx), as the computer "studio" would list them. */
+export function demoLink(): HeldLink {
+  const now = Math.floor(Date.now() / 1000);
+  const inbox: InboxSession[] = [
+    { id: "a", title: "Fix the relay reconnect", agent: "claude", status: "needs_input", project: "arakun", env: "env/brave-otter", updated: now - 60, asks: { kind: "permission", text: "cargo test --locked relay" } },
+    { id: "b", title: "Pairing code expiry", agent: "codex", status: "error", project: "arakun", env: "feat/pair-expiry", updated: now - 240 },
+    { id: "c", title: "Phone tab empty state", agent: "claude", status: "working", project: "arakun", env: "env/quiet-heron", updated: now - 5, added: 24, removed: 6 },
+    { id: "d", title: "Deploy the relay worker", agent: "droid", status: "working", project: "relay", env: "main", updated: now - 20 },
+    { id: "e", title: "Windows ISO build", agent: "codex", status: "idle", project: "iso", env: "main", updated: now - 3600, added: 3, removed: 1 },
+  ] as InboxSession[];
+  return heldLink({ host: "studio", inbox });
+}
