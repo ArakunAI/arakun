@@ -27,6 +27,9 @@ if [ "${1:-}" != terminal ] && [ -r "$model" ]; then
     esac
   done <"$model"
 fi
+# gh needs a token to send a request at all. This one never reaches GitHub: the
+# Worker drops it and adds one for the repository (cloud/src/cloud_github.ts).
+export GH_TOKEN=arakun-cloud GH_NO_UPDATE_NOTIFIER=1
 # Node (the adapters, Codex) keeps a CA list of its own: it must also trust the
 # system's, which has the CA github.com's traffic is ended with (entrypoint.sh).
 export NODE_EXTRA_CA_CERTS=/etc/ssl/certs/ca-certificates.crt

@@ -33,7 +33,13 @@ updates its server and the agents' CLIs (Claude Code, Codex) to the latest Araku
 release, and keeps your files. If the update fails, it starts with the versions it had.
 Rarely, a change to the environment's system starts it with empty files; you get a notice
 at least a week before. Its agents run in a sandbox: they can change the folder a session
-works in, their own settings and caches, and nothing else on the environment's disk. One
+works in, their own settings and caches, and nothing else on the environment's disk.
+They reach GitHub through the Arakun Cloud GitHub App, on the repositories you install it
+on and only as far as your own GitHub account may: git clones and pushes, and `gh` reads
+issues, pull requests, checks and Actions runs, and opens and comments on pull requests
+and issues. It cannot merge, rerun a workflow or upload a release asset. Where the app
+has not been given the permissions it now asks for, `gh` says so with a link to accept
+them. One
 goes to sleep 2 minutes after its sessions stop working and
 you last used it, and keeps your files. Starting a session or sending a message wakes it,
 and the message goes once it is back. A sleeping one keeps its disk for 30 days:

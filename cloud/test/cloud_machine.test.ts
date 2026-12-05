@@ -865,8 +865,11 @@ describe("a machine's lifecycle", () => {
     // The first start, the restore that failed, and the start from the image after it.
     expect(box.intercepts.map((i) => [i.host, i.startsBefore])).toEqual([
       ["github.com", 0],
+      ["api.github.com", 0],
       ["github.com", 1],
+      ["api.github.com", 1],
       ["github.com", 2],
+      ["api.github.com", 2],
     ]);
     expect(labels).toEqual([m.label, m.label, m.label]);
   });

@@ -1328,7 +1328,8 @@ on `CLOUD_MACHINE_LIMIT` (`namespace_id` 1009 at the top level and 1010 in
   App, a GitHub App apart from the OAuth App used for sign-in, on chosen
   repositories or a whole account. No GitHub token goes into the container.
   Before each start the machine's object hands the container's HTTPS traffic to
-  `github.com` to the Worker (outbound interception, the `GitHubGit` entrypoint),
+  `github.com` and `api.github.com` to the Worker (outbound interception, the
+  `GitHubGit` entrypoint),
   and Cloudflare ends that TLS with a CA made for that start, which the
   entrypoint trusts. For git's smart HTTP (`info/refs`, `git-upload-pack`,
   `git-receive-pack`) the Worker adds an installation token for the one
@@ -1345,9 +1346,29 @@ on `CLOUD_MACHINE_LIMIT` (`namespace_id` 1009 at the top level and 1010 in
   give goes on without one, so public repositories (dependencies, say) still
   clone; git gets the refusal only when GitHub answers `401`, for a private one.
   The Worker asks GitHub again for that repository after 2 minutes. An account that signs in by
-  email only has no GitHub account to act for and is refused. `api.github.com`
-  (the `gh` CLI) and Git LFS get no token yet, and Cloudflare refuses a request
-  body over 100 MiB, so a larger push fails with `413`.
+  email only has no GitHub account to act for and is refused. Git LFS and
+  `uploads.github.com` (release assets) get no token, and Cloudflare refuses a
+  request body over 100 MiB, so a larger push fails with `413`.
+  `gh` is in the image, with a dummy `GH_TOKEN` (`machine/as-agent`) so it sends
+  requests without asking to log in; the Worker drops every `Authorization` the
+  container sends to `api.github.com`. A REST request under
+  `/repos/<owner>/<repo>`, or a GraphQL document whose `repository(owner:, name:)`
+  fields name one repository (literals or `$variables`), gets a token for that
+  repository after the same checks as git's: a read token for `GET`, `HEAD` or a
+  query (metadata, contents, pull requests, issues, checks and Actions, all read),
+  a write token for anything else (pull requests and issues write, the rest read),
+  which needs the owner's write access. No token writes contents, Actions or
+  workflows, so the API cannot merge, push or rerun a workflow. Commit statuses
+  (read) are added where the installation has them. A GraphQL request that names
+  no repository (gh's `createPullRequest` and `addComment` take node IDs) is for
+  the repository the machine's last API request named, within 5 minutes; gh asks
+  for it by name just before. One that names two, or one it cannot read, is
+  refused. GitHub holds each token to its one repository and its permissions, so
+  a wrong guess fails at GitHub and never grants more. Anything else on
+  `api.github.com` passes on with no token. Refusals are a `403` with a JSON
+  `message`, which gh prints; an installation that has not accepted the
+  permissions below links to its settings page to accept them. Every call the
+  Worker makes to the GitHub App API gives up after 10 seconds.
 - **Lifecycle** (`docs/adr/0007-a-cloud-machine-wakes-for-a-task-not-a-connection.md`).
   A device at the machine's door wakes it, from its snapshot when there is one,
   and so does `POST /cloud/machines/<label>/wake`. A device that asks for a wake
@@ -1555,7 +1576,11 @@ clones, the commits not pushed and the plan sign-ins are gone. So:
    `node scripts/deploy.mjs --env production --release <tag> --new-image`.
 
 The GitHub App: on GitHub, make an app with the repository permissions Contents
-(read and write) and Metadata (read), no webhook, installable by any account. Put
+(read and write), Metadata (read), Pull requests (read and write), Issues (read and
+write), Checks (read), Actions (read) and Commit statuses (read), no webhook,
+installable by any account. Adding a permission to the app asks every installation to
+accept it; until one does, `gh` on its repositories is refused with the link to accept
+(git goes on as before). Put
 its ID and its name in the URL (`github.com/apps/<slug>`) in `wrangler.toml` as
 `GITHUB_APP_ID` and `GITHUB_APP_SLUG`, then generate a private key and
 `npx wrangler secret put GITHUB_APP_PRIVATE_KEY --env="" < key.pem` (the PEM as
