@@ -1,6 +1,7 @@
 // The kit: the parts every screen is made of. README.md lists them.
 export { Button, IconButton, Spinner, type ButtonKind, type ButtonProps, type IconButtonProps } from "./Button";
 export { Card, type CardProps } from "./Card";
+export { Mascot, type MascotProps, type Mood } from "./mascot/Mascot";
 export { HoldButton, type HoldButtonProps } from "./HoldButton";
 export { Icon, type IconName, type IconProps } from "./Icon";
 export { Group, Row, type GroupProps, type RowProps } from "./List";
