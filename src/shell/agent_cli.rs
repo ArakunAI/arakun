@@ -4,10 +4,11 @@
 
 use std::path::{Path, PathBuf};
 
-use gpui::{App, Context, SharedString, Window};
+use futures::channel::oneshot;
+use gpui::{App, AppContext as _, Context, SharedString, Window};
 
-use super::Shell;
 use super::sessions::{opencode_draft, status_of};
+use super::{PendingEnv, Shell};
 use crate::agent::log::{head, render_log};
 use crate::agent::{AgentKind, Entry, Setting, Thread, ThreadStatus, workers_ai};
 use crate::control::{self, Reply, Request};
@@ -25,10 +26,34 @@ impl Shell {
         let arg = |i: usize| req.args.get(i).map_or("", String::as_str);
         let sub = arg(0);
         if sub == "new" {
-            return self.agent_new(req, window, cx);
+            let mut deferred = false;
+            let reply = self.agent_new(req, None, &mut deferred, window, cx);
+            // `agent new --worktree` is routed to `agent_new_worktree` before this.
+            return if deferred {
+                // l10n: CLI output stays English.
+                Reply::err("could not create the environment here")
+            } else {
+                reply
+            };
         }
         if sub == "ls" {
-            return Reply::ok(self.agent_listing(arg(1) == "all", cx));
+            let mut all = false;
+            let mut working = false;
+            let mut limit = None;
+            for flag in req.args.iter().skip(1) {
+                match flag.as_str() {
+                    "all" => all = true,
+                    "working" => working = true,
+                    s if let Some(n) = s.strip_prefix("limit=").and_then(|n| n.parse().ok()) => {
+                        limit = Some(n);
+                    }
+                    _ => {}
+                }
+            }
+            return Reply::ok(self.agent_listing(all, working, limit, cx));
+        }
+        if sub == "pending" {
+            return Reply::ok(self.window_pending(arg(1) == "json", cx));
         }
         let (env_path, id) = match self.find_session(arg(1)) {
             Ok(found) => found,
@@ -37,9 +62,18 @@ impl Shell {
         match sub {
             "status" => {
                 let (status, _, error) = self.agent_state(&env_path, &id, cx);
+                if let Some((perm_title, perm_id)) =
+                    self.pending_permission_info(&env_path, &id, cx)
+                {
+                    // l10n: CLI output stays English.
+                    // l10n: CLI output stays English.
+                    return Reply::ok(format!("waiting\npermission: {perm_title} ({perm_id})"));
+                }
                 let last = match error {
                     Some(e) => e,
-                    None if status == Status::Working => String::new(),
+                    None if status == Status::Working => {
+                        self.working_detail(&env_path, &id, cx).unwrap_or_default()
+                    }
                     None => self
                         .with_entries(&id, cx, |entries| {
                             entries.iter().rev().find_map(|e| match &**e {
@@ -53,6 +87,11 @@ impl Shell {
                         .unwrap_or_default(),
                 };
                 Reply::ok(format!("{}\n{last}", wire::status(status)))
+            }
+            "approve" | "deny" => {
+                let req_id = arg(2);
+                let note = arg(3);
+                self.resolve_window_permission(&env_path, &id, req_id, sub == "approve", note, cx)
             }
             "log" => {
                 let lines = arg(2).parse().unwrap_or(control::AGENT_LOG);
@@ -110,13 +149,24 @@ impl Shell {
         }
     }
 
-    /// `arakun agent new`, from `[new, model, dir, title, ask, prompt, effort]`
-    /// (clients before `--effort` leave the effort out).
-    fn agent_new(&mut self, req: &Request, window: &mut Window, cx: &mut Context<Self>) -> Reply {
-        let (model, dir, title, ask, prompt, effort, mode) = match &req.args[..] {
-            [_, model, dir, title, ask, prompt] => (model, dir, title, ask, prompt, "", ""),
+    /// `arakun agent new`, from `[new, model, dir, title, ask, prompt, effort, mode, worktree]`
+    /// (older clients omit trailing optional elements).
+    ///
+    /// With `--worktree` and no `made` environment yet, everything is checked
+    /// and `deferred` is set instead of starting: the caller makes the worktree
+    /// off the window thread and calls again with its path.
+    fn agent_new(
+        &mut self,
+        req: &Request,
+        made: Option<PathBuf>,
+        deferred: &mut bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Reply {
+        let (model, dir, title, ask, prompt, effort, mode, worktree) = match &req.args[..] {
+            [_, model, dir, title, ask, prompt] => (model, dir, title, ask, prompt, "", "", false),
             [_, model, dir, title, ask, prompt, effort] => {
-                (model, dir, title, ask, prompt, effort.as_str(), "")
+                (model, dir, title, ask, prompt, effort.as_str(), "", false)
             }
             [_, model, dir, title, ask, prompt, effort, mode] => (
                 model,
@@ -126,6 +176,17 @@ impl Shell {
                 prompt,
                 effort.as_str(),
                 mode.as_str(),
+                false,
+            ),
+            [_, model, dir, title, ask, prompt, effort, mode, wt] => (
+                model,
+                dir,
+                title,
+                ask,
+                prompt,
+                effort.as_str(),
+                mode.as_str(),
+                wt == "worktree",
             ),
             // l10n: a reply to `arakun agent`, printed in the terminal.
             _ => return Reply::err("arakun agent new: bad request (see arakun help)"),
@@ -150,8 +211,12 @@ impl Shell {
             } else {
                 PathBuf::from(dir)
             };
-            let env_path = match self.env_holding(&dir, window, cx) {
-                Ok(path) => path,
+            let env_path = match self.target_env(&dir, worktree, made, window, cx) {
+                Ok(Some(path)) => path,
+                Ok(None) => {
+                    *deferred = true;
+                    return Reply::ok("");
+                }
                 Err(e) => return Reply::err(e),
             };
             let title: SharedString = match title.as_str() {
@@ -222,8 +287,12 @@ impl Shell {
         } else {
             PathBuf::from(dir)
         };
-        let env_path = match self.env_holding(&dir, window, cx) {
-            Ok(path) => path,
+        let env_path = match self.target_env(&dir, worktree, made, window, cx) {
+            Ok(Some(path)) => path,
+            Ok(None) => {
+                *deferred = true;
+                return Reply::ok("");
+            }
             Err(e) => return Reply::err(e),
         };
         let title: SharedString = match title.as_str() {
@@ -307,6 +376,309 @@ impl Shell {
         self.save(cx);
         cx.notify();
         Reply::ok(format!("{id}  {picked}  {}", env_path.display()))
+    }
+
+    /// The environment to start a session in: the `made` worktree, else the
+    /// existing environment holding `dir`. `None`: `worktree` asks for a new
+    /// one, which [`Self::agent_new_worktree`] makes first.
+    fn target_env(
+        &mut self,
+        dir: &Path,
+        worktree: bool,
+        made: Option<PathBuf>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Result<Option<PathBuf>, String> {
+        match made {
+            Some(path) => Ok(Some(path)),
+            None if worktree => Ok(None),
+            None => self.env_holding(dir, window, cx).map(Some),
+        }
+    }
+
+    /// `arakun agent new --worktree`: the request is checked, the worktree is
+    /// made on the background executor so the window stays responsive, and
+    /// `done` is answered once the session started in it (or that failed).
+    pub(super) fn agent_new_worktree(
+        &mut self,
+        req: Request,
+        done: oneshot::Sender<Reply>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let mut deferred = false;
+        let reply = self.agent_new(&req, None, &mut deferred, window, cx);
+        if !deferred {
+            let _ = done.send(reply);
+            return;
+        }
+        let dir = match req.args.get(2).map(String::as_str) {
+            Some("") | None => req.cwd.clone(),
+            Some(d) => PathBuf::from(d),
+        };
+        let plan = match self.worktree_plan(&dir, window, cx) {
+            Ok(plan) => plan,
+            Err(e) => {
+                let _ = done.send(Reply::err(e));
+                return;
+            }
+        };
+        let WorktreePlan {
+            repo,
+            project_name,
+            start,
+            name,
+        } = plan;
+        self.pending_envs.push(PendingEnv {
+            repo: repo.clone(),
+            name: name.clone(),
+        });
+        cx.notify();
+        cx.spawn_in(window, async move |this, cx| {
+            let (key, shown) = (repo.clone(), name.clone());
+            let made = cx
+                .background_spawn(crate::guard::task(async move {
+                    make_worktree(&repo, &project_name, start.as_deref(), name)
+                }))
+                .await;
+            let reply = this
+                .update_in(cx, |this, window, cx| {
+                    this.pending_envs
+                        .retain(|p| !(p.repo == key && p.name == shown));
+                    match made {
+                        Ok((path, branch)) => {
+                            this.worktree_created(&key, path.clone(), branch, window, cx);
+                            let mut deferred = false;
+                            this.agent_new(&req, Some(path), &mut deferred, window, cx)
+                        }
+                        Err(e) => {
+                            cx.notify();
+                            // l10n: CLI output stays English.
+                            Reply::err(format!("could not create the environment: {e}"))
+                        }
+                    }
+                })
+                // l10n: CLI output stays English.
+                .unwrap_or_else(|_| Reply::err("the window is gone"));
+            let _ = done.send(reply);
+        })
+        .detach();
+    }
+
+    /// What making a worktree for `dir` needs from the window: its project is
+    /// registered (without changing what is on screen) and a free name picked.
+    fn worktree_plan(
+        &mut self,
+        dir: &Path,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Result<WorktreePlan, String> {
+        if !dir.is_dir() {
+            // l10n: CLI output stays English.
+            return Err(format!("not a directory: {}", dir.display()));
+        }
+        let repo = crate::git::main_root(dir)
+            // l10n: CLI output stays English.
+            .map_err(|_| format!("{} is not a git repository", dir.display()))?;
+        if !crate::git::has_commits(&repo).unwrap_or(false) {
+            return Err(format!(
+                // l10n: CLI output stays English.
+                "{} has no commits yet, so a new environment can't be created",
+                repo.display()
+            ));
+        }
+        let _ = self.env_holding(&repo, window, cx)?;
+        let project = self
+            .projects
+            .iter()
+            .find(|p| p.path == repo)
+            // l10n: CLI output stays English.
+            .ok_or_else(|| format!("project not found for {}", repo.display()))?;
+        let project_name = project.name.to_string();
+        let start = project.base.clone();
+        let pending: Vec<&str> = self
+            .pending_envs
+            .iter()
+            .filter(|p| p.repo == repo)
+            .map(|p| p.name.as_str())
+            .collect();
+        let name = crate::env_name::random(|n| {
+            pending.contains(&n) || crate::dialogs::folder_taken(&project_name, n)
+        });
+        Ok(WorktreePlan {
+            repo,
+            project_name,
+            start,
+            name,
+        })
+    }
+
+    /// Adds the worktree made for a session to its project and runs the
+    /// project's setup script in a terminal there, the way a new environment
+    /// from the sidebar does, but leaves the visible environment alone.
+    fn worktree_created(
+        &mut self,
+        repo: &Path,
+        path: PathBuf,
+        branch: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(pi) = self.projects.iter().position(|p| p.path == repo) else {
+            return;
+        };
+        crate::telemetry::capture(
+            crate::telemetry::events::ENVIRONMENT_CREATED,
+            &[("auto_name", "true")],
+        );
+        let project = &mut self.projects[pi];
+        if project.env_index(&path).is_none() {
+            let mut env = crate::model::Environment::new(path.clone(), Some(branch.clone()), false);
+            env.placeholder = Some(branch);
+            env.follow_branch();
+            project.environments.push(env);
+        }
+        let setup = project.setup.clone();
+        self.refresh_project(pi, cx);
+        self.save(cx);
+        cx.notify();
+        if let Some(script) = setup {
+            self.run_in_terminal(&path, &script, false, window, cx);
+        }
+    }
+
+    /// Pending permission title and id for a live window session, if any.
+    fn pending_permission_info(
+        &self,
+        env_path: &Path,
+        id: &str,
+        cx: &App,
+    ) -> Option<(String, String)> {
+        let s = self
+            .find_env(env_path)
+            .and_then(|e| Some(&e.sessions[e.session_index(id)?]))?;
+        let t = s.live.as_ref()?.thread.read(cx);
+        let p = t.pending_permission()?;
+        Some((p.title.clone(), p.tool_call_id.clone()))
+    }
+
+    /// One-line live telemetry while a window session is working.
+    fn working_detail(&self, env_path: &Path, id: &str, cx: &App) -> Option<String> {
+        let s = self
+            .find_env(env_path)
+            .and_then(|e| Some(&e.sessions[e.session_index(id)?]))?;
+        let t = s.live.as_ref()?.thread.read(cx);
+        let mut parts = Vec::new();
+        let turns = t
+            .entries()
+            .iter()
+            .filter(|e| matches!(&***e, Entry::User { .. }))
+            .count();
+        if turns > 0 {
+            // l10n: CLI output stays English.
+            parts.push(if turns == 1 {
+                "1 turn".into()
+            } else {
+                format!("{turns} turns")
+            });
+        }
+        if let Some(pct) = t.usage().context_percent() {
+            // l10n: CLI output stays English.
+            parts.push(format!("{pct}% context"));
+        }
+        if let Some(elapsed) = t.turn_elapsed() {
+            parts.push(format!("{}s", elapsed.as_secs()));
+        }
+        if let Some(detail) = t.status_detail().filter(|d| !d.trim().is_empty()) {
+            parts.push(detail.trim().to_string());
+        }
+        (!parts.is_empty()).then(|| parts.join(" · "))
+    }
+
+    /// Pending permission requests across all live window sessions.
+    fn window_pending(&self, json: bool, cx: &App) -> String {
+        let mut items = Vec::new();
+        for e in self.projects.iter().flat_map(|p| &p.environments) {
+            for s in &e.sessions {
+                let Some(live) = &s.live else { continue };
+                let t = live.thread.read(cx);
+                let Some(p) = t.pending_permission() else {
+                    continue;
+                };
+                items.push((
+                    s.id.to_string(),
+                    p.tool_call_id.clone(),
+                    s.title.to_string(),
+                    p.title.clone(),
+                    e.path.display().to_string(),
+                ));
+            }
+        }
+        if json {
+            let v: Vec<serde_json::Value> = items
+                .into_iter()
+                .map(|(session, req_id, title, summary, cwd)| {
+                    serde_json::json!({
+                        "session": session,
+                        "req_id": req_id,
+                        "source": "window",
+                        "title": title,
+                        "summary": summary,
+                        "cwd": cwd,
+                    })
+                })
+                .collect();
+            return serde_json::to_string(&v).unwrap_or_else(|_| "[]".into());
+        }
+        items
+            .into_iter()
+            .map(|(session, req_id, title, summary, cwd)| {
+                format!("{session}  {req_id}  [window]  {title}  {cwd}\n  {summary}")
+            })
+            .collect::<Vec<_>>()
+            .join("\n")
+    }
+
+    fn resolve_window_permission(
+        &mut self,
+        env_path: &Path,
+        id: &str,
+        req_id: &str,
+        approve: bool,
+        note: &str,
+        cx: &mut Context<Self>,
+    ) -> Reply {
+        let thread = self
+            .session_mut(env_path, id)
+            .and_then(|s| s.live.as_ref().map(|l| l.thread.clone()));
+        let Some(thread) = thread else {
+            // l10n: CLI output stays English.
+            return Reply::err(format!("{id} is not running"));
+        };
+        let perm = thread
+            .read(cx)
+            .pending_permission()
+            .map(|p| (p.tool_call_id.clone(), p.title.clone()));
+        let Some((tool_call_id, title)) = perm else {
+            // l10n: CLI output stays English.
+            return Reply::err(format!("{id} has nothing pending"));
+        };
+        if !req_id.is_empty() && req_id != tool_call_id {
+            // l10n: CLI output stays English.
+            return Reply::err(format!("{id} is waiting on {tool_call_id}, not {req_id}"));
+        }
+        thread.update(cx, |t, cx| {
+            if approve {
+                t.allow_permission(cx);
+            } else if !note.trim().is_empty() {
+                t.decline_permission(note.trim(), cx);
+            } else {
+                t.reject_permission(cx);
+            }
+        });
+        cx.notify();
+        let verb = if approve { "approved" } else { "denied" };
+        Reply::ok(format!("{verb} {tool_call_id}: {title}"))
     }
 
     /// The environment holding `dir`. A folder of no project becomes one,
@@ -445,7 +817,7 @@ impl Shell {
         Some(f(&transcript.entries))
     }
 
-    fn agent_listing(&self, all: bool, cx: &App) -> String {
+    fn agent_listing(&self, all: bool, working: bool, limit: Option<usize>, cx: &App) -> String {
         let mut rows: Vec<(u64, String)> = Vec::new();
         for e in self.projects.iter().flat_map(|p| &p.environments) {
             let listed = |s: &&model::Session| {
@@ -454,6 +826,9 @@ impl Shell {
             };
             for s in e.sessions.iter().filter(listed) {
                 let (status, model, _) = self.agent_state(&e.path, &s.id, cx);
+                if working && status != Status::Working {
+                    continue;
+                }
                 let cli = if s.cli_model.is_some() { "  [cli]" } else { "" };
                 let kind = if all {
                     format!("{:?}  ", s.agent)
@@ -473,16 +848,63 @@ impl Shell {
             }
         }
         if rows.is_empty() {
-            // l10n: a reply to `arakun agent`, printed in the terminal.
-            return "no OpenCode or Workers AI sessions; `arakun agent new <prompt>` starts one"
-                .into();
+            return if working {
+                // l10n: a reply to `arakun agent`, printed in the terminal.
+                "no working sessions".into()
+            } else {
+                // l10n: a reply to `arakun agent`, printed in the terminal.
+                "no OpenCode or Workers AI sessions; `arakun agent new <prompt>` starts one".into()
+            };
         }
         rows.sort_by_key(|(updated, _)| std::cmp::Reverse(*updated));
+        if let Some(n) = limit {
+            rows.truncate(n);
+        }
         rows.into_iter()
             .map(|(_, row)| row)
             .collect::<Vec<_>>()
             .join("\n")
     }
+}
+
+/// What [`Shell::agent_new_worktree`] hands to the background executor.
+struct WorktreePlan {
+    repo: PathBuf,
+    project_name: String,
+    start: Option<String>,
+    name: String,
+}
+
+/// Adds the worktree and returns its path and branch. A branch can already
+/// have the random name, and git would check it out instead, so another is
+/// picked then, and once more if git refuses the first.
+fn make_worktree(
+    repo: &Path,
+    project_name: &str,
+    start: Option<&str>,
+    mut name: String,
+) -> anyhow::Result<(PathBuf, String)> {
+    let local = crate::git::branches(repo)
+        .map(|b| b.local)
+        .unwrap_or_default();
+    let taken = |n: &str, also: &str| {
+        n == also || local.iter().any(|b| b == n) || crate::dialogs::folder_taken(project_name, n)
+    };
+    if local.contains(&name) {
+        name = crate::env_name::random(|n| taken(n, ""));
+    }
+    let base = crate::git::new_env_base(repo, start);
+    let mut result = Err(anyhow::anyhow!("not tried"));
+    for _ in 0..2 {
+        let path = crate::model::worktree_path(project_name, &name);
+        result = crate::git::add_worktree(repo, &path, &name, base.as_deref(), true)
+            .map(|()| (path, name.clone()));
+        if result.is_ok() {
+            break;
+        }
+        name = crate::env_name::random(|n| taken(n, &name));
+    }
+    result
 }
 
 /// What a session is doing, for an agent waiting on it: a prompt still waiting

@@ -230,29 +230,36 @@ pub const COMMANDS: &[Command] = &[
     agent(
         "agent start",
         "agent start [--agent <agent>] [--headless | --server] [--model <id>] \
-         [--effort <level>] [--dir <dir>] [--title <text>] [<flags of new or run>] <prompt…>",
+         [--effort <level>] [--dir <dir>] [--worktree] [--title <text>] [<flags of new or run>] <prompt…>",
         "start an agent and print its id. Without --headless or --server it starts in the \
          window, listed in the sidebar, and takes the flags of agent new; --agent is claude, \
-         opencode or workers-ai there. --headless starts it in a process of its own that goes \
-         on with arakun closed (workers-ai only) and takes the flags of agent run. --server \
-         starts it on the arakun server running on this machine, with any agent the server \
-         runs (arakun server new)",
-        "`arakun agent <start|wait|log|send|stop|ls>` runs background agents.",
+         opencode or workers-ai there, and --worktree creates a fresh git worktree for it. \
+         --headless starts it in a process of its own that goes on with arakun closed \
+         (workers-ai only) and takes the flags of agent run. --server starts it on the arakun \
+         server running on this machine, with any agent the server runs (arakun server new)",
+        "`arakun agent <start|status|wait|log|send|stop|ls|pending|approve|deny>` runs and inspects background agents.",
     ),
     user(
         "agent new",
         "agent new [--model <provider/model>] [--effort <level>] [--mode <id>] [--dir <dir>] \
-         [--title <text>] [--ask] <prompt…>",
+         [--worktree] [--title <text>] [--ask] <prompt…>",
         "agent start in the window, the agent picked by the model: OpenCode, arakun's own \
          Workers AI agent for a workers-ai/@cf/… model, or Claude Code for a claude/<model> \
-         one; --effort sets the reasoning (none, low, high, max: per model); it allows its \
-         own tool calls unless --ask (Claude Code always asks in the window)",
+         one; --effort sets the reasoning (none, low, high, max: per model); --worktree \
+         creates a fresh git worktree for the session; it allows its own tool calls unless \
+         --ask (Claude Code always asks in the window)",
     ),
     user(
         "agent ls",
-        "agent ls [--all]",
+        "agent ls [--all] [--working] [-n N]",
         "list the OpenCode, Workers AI and headless sessions and their status; --all adds \
-         the Claude Code and Droid ones",
+         the Claude Code and Droid ones, --working shows only working sessions, and -n N \
+         keeps the N newest",
+    ),
+    user(
+        "agent status",
+        "agent status <id>",
+        "print a session's status (working, waiting, idle, error) and live turn/context summary or last message",
     ),
     user(
         "agent log",
@@ -261,9 +268,9 @@ pub const COMMANDS: &[Command] = &[
     ),
     user(
         "agent wait",
-        "agent wait [--timeout <secs>] <id>",
-        "wait until it stops working (at most 3600 s) and print its status and last message; \
-         fail on error",
+        "agent wait [--any] [--timeout <secs>] <id>…",
+        "wait until one or more sessions stop working (at most 3600 s) and print their \
+         status and last message; --any returns as soon as the first stops; fail on error",
     ),
     user(
         "agent send",
@@ -289,17 +296,17 @@ pub const COMMANDS: &[Command] = &[
     user(
         "agent pending",
         "agent pending [--json]",
-        "the tool calls headless agents wait on you for",
+        "the tool calls headless and window agents wait on you for",
     ),
     user(
         "agent approve",
-        "agent approve <id> <req_id>",
-        "allow one (it times out denied after 24 h)",
+        "agent approve <id> [req_id]",
+        "allow a pending permission request (req_id is optional for a window session)",
     ),
     user(
         "agent deny",
-        "agent deny <id> <req_id> [reason…]",
-        "decline one; the agent reads the reason",
+        "agent deny <id> [req_id] [-m <reason>]",
+        "decline a pending permission request; the agent reads the reason",
     ),
     user(
         "agent rm",
@@ -634,7 +641,7 @@ mod tests {
         let agent = usage("agent").unwrap();
         assert!(agent.starts_with("arakun agent start "));
         assert!(agent.contains("\n       arakun agent new "));
-        assert!(agent.contains("\n       arakun agent deny <id> <req_id> [reason…]"));
+        assert!(agent.contains("\n       arakun agent deny <id> [req_id] [-m <reason>]"));
         assert_eq!(usage("agent rm").unwrap(), "arakun agent rm <id>");
         // `agent` does not start `agent-host`.
         assert!(!agent.contains("agent-host"));

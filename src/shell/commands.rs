@@ -76,6 +76,16 @@ impl Shell {
                     });
                     continue;
                 }
+                // A new worktree is made off the window thread, so it answers later.
+                if req.cmd == "agent"
+                    && req.args.first().is_some_and(|a| a == "new")
+                    && req.args.get(8).is_some_and(|w| w == "worktree")
+                {
+                    let _ = this.update_in(cx, |this, window, cx| {
+                        this.agent_new_worktree(req, done, window, cx)
+                    });
+                    continue;
+                }
                 if req.cmd == "run"
                     && let Some(wait) = ReadyWait::parse(&req.args)
                 {

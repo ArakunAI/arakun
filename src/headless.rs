@@ -799,21 +799,35 @@ pub fn cli(rest: &[String], cwd: &Path) -> Option<i32> {
                 crate::control::report(stop, &crate::cli::usage("agent run").unwrap_or_default())
             }
         }),
-        "ls" if args.is_empty() => Some(ls()),
-        "pending" => Some(pending_cmd(args.iter().any(|a| a == "--json"))),
-        "approve" | "deny" => Some(match args {
-            [id, req, note @ ..] => answer(id, req, sub == "approve", &note.join(" ")),
-            _ => {
+        "ls" => ls_flags(args).map(|f| ls(&f)),
+        "approve" | "deny" => {
+            let usage = || {
                 eprintln!(
                     "usage: arakun agent {sub} <id> <req_id>{}",
-                    if sub == "deny" { " [reason…]" } else { "" }
+                    if sub == "deny" { " [-m <reason>]" } else { "" }
                 );
-                2
+                Some(2)
+            };
+            // A bad form is for `control` to report, unless this session is ours.
+            let parsed = crate::control::decision_args(args, sub == "deny");
+            let Some((id, req, note)) = parsed else {
+                return match args.first().map(|id| find(id)) {
+                    Some(Ok(Some(_))) => usage(),
+                    _ => None,
+                };
+            };
+            match find(&id) {
+                Ok(Some(_)) if req.is_empty() => usage(),
+                Ok(Some(_)) => Some(answer(&id, &req, sub == "approve", &note)),
+                Ok(None) => None,
+                Err(e) => Some(fail(&e)),
             }
-        }),
+        }
         "log" | "wait" | "send" | "stop" | "status" | "rm" => match session(args) {
             Err(e) => Some(fail(&e)),
             Ok(None) => None,
+            // Several ids or `--any` belong to the multi-session wait in `control`.
+            Ok(Some((_, _, _, tail))) if sub == "wait" && !tail.is_empty() => None,
             Ok(Some((m, lines, secs, tail))) => Some(match sub.as_str() {
                 "log" => {
                     println!("{}", log(&m, lines));
@@ -1161,28 +1175,96 @@ fn row(m: &Meta) -> String {
     )
 }
 
-fn ls() -> i32 {
-    let rows: Vec<String> = list().iter().map(row).collect();
-    for r in &rows {
-        println!("{r}");
+/// The flags of `agent ls`.
+#[derive(Debug, Default, PartialEq)]
+struct LsFlags {
+    all: bool,
+    working: bool,
+    limit: Option<usize>,
+}
+
+/// `[--all] [--working] [-n N]`; `None` for anything else, which `control` reports.
+fn ls_flags(args: &[String]) -> Option<LsFlags> {
+    let mut f = LsFlags::default();
+    let mut it = args.iter();
+    while let Some(a) = it.next() {
+        match a.as_str() {
+            "--all" => f.all = true,
+            "--working" => f.working = true,
+            "-n" | "--limit" => f.limit = Some(it.next()?.parse().ok().filter(|n| *n > 0)?),
+            _ => return None,
+        }
+    }
+    Some(f)
+}
+
+/// The window's answers that are no row.
+fn placeholder(message: &str) -> bool {
+    message.starts_with("no OpenCode") || message.starts_with("no working sessions")
+}
+
+/// Headless rows, then the window's, cut to `limit`. The window's rows carry
+/// no timestamp on the wire, so the two lists are not interleaved by time:
+/// headless sessions come first, each list newest first.
+fn merge_rows(headless: Vec<String>, window: Option<&str>, limit: Option<usize>) -> Vec<String> {
+    let mut rows = headless;
+    if let Some(w) = window.filter(|w| !placeholder(w)) {
+        rows.extend(w.lines().filter(|l| !l.is_empty()).map(str::to_string));
+    }
+    if let Some(n) = limit {
+        rows.truncate(n);
+    }
+    rows
+}
+
+fn ls(f: &LsFlags) -> i32 {
+    let headless: Vec<String> = list()
+        .iter()
+        .filter(|m| !f.working || status(m) == Status::Working)
+        .map(row)
+        .collect();
+    let mut args = vec!["ls".to_string()];
+    if f.all {
+        args.push("all".into());
+    }
+    if f.working {
+        args.push("working".into());
+    }
+    if let Some(n) = f.limit {
+        args.push(format!("limit={n}"));
     }
     let req = crate::control::Request {
         cmd: "agent".into(),
-        args: vec!["ls".into()],
+        args,
         cwd: std::env::current_dir().unwrap_or_default(),
         side: false,
         action: None,
         sandboxed: false,
     };
-    match crate::control::send(&req) {
-        Ok(reply)
-            if reply.ok && !(!rows.is_empty() && reply.message.starts_with("no OpenCode")) =>
-        {
-            println!("{}", reply.message)
+    let reply = crate::control::send(&req);
+    let window = match &reply {
+        Ok(r) if r.ok => Some(r.message.as_str()),
+        Ok(r) => {
+            eprintln!("arakun: {}", r.message);
+            None
         }
-        Ok(reply) if !reply.ok => eprintln!("arakun: {}", reply.message),
-        Err(_) if rows.is_empty() => println!("no agents; `arakun agent run <prompt>` starts one"),
-        _ => {}
+        Err(_) => None,
+    };
+    let rows = merge_rows(headless, window, f.limit);
+    if rows.is_empty() {
+        println!(
+            "{}",
+            match window {
+                Some(w) => w,
+                // l10n: CLI output stays English.
+                None if f.working => "no working sessions",
+                // l10n: CLI output stays English.
+                None => "no agents; `arakun agent run <prompt>` starts one",
+            }
+        );
+    }
+    for r in rows {
+        println!("{r}");
     }
     0
 }
@@ -1235,41 +1317,68 @@ fn last_message(id: &str) -> String {
         .unwrap_or_default()
 }
 
+/// Where a headless session stands, for a wait.
+pub struct Polled {
+    pub working: bool,
+    pub status: &'static str,
+    /// What to print after the status once it stopped: the question it waits on,
+    /// its error or its last message; may be empty.
+    pub detail: String,
+    pub failed: bool,
+}
+
+/// The headless session `id` names, as a wait sees it; `None` when no headless
+/// session has that id.
+pub fn poll(id: &str) -> Result<Option<Polled>, String> {
+    let Some(m) = find(id)? else {
+        return Ok(None);
+    };
+    let id = m.id.as_str();
+    let s = status(&m);
+    // Answered, and the host has yet to take it up.
+    let answered = s == Status::NeedsInput && !read_pending(id).is_some_and(|p| p.answer.is_none());
+    let detail = match s {
+        Status::Working => String::new(),
+        _ if answered => String::new(),
+        Status::NeedsInput => read_pending(id)
+            .map(|p| {
+                format!(
+                    // l10n: CLI output stays English.
+                    "pending {}: {}\n  {}\n  arakun agent approve {id} {}  |  arakun agent deny {id} {}",
+                    p.req_id, p.summary, p.why, p.req_id, p.req_id
+                )
+            })
+            .unwrap_or_default(),
+        Status::Error => m
+            .error
+            .clone()
+            // l10n: CLI output stays English.
+            .unwrap_or_else(|| "the agent's process ended mid-turn".into()),
+        Status::Idle => last_message(id),
+    };
+    Ok(Some(Polled {
+        working: s == Status::Working || answered,
+        status: s.name(),
+        detail,
+        failed: s == Status::Error,
+    }))
+}
+
 fn wait(id: &str, timeout: Duration) -> i32 {
     let start = Instant::now();
     loop {
-        let Some(m) = read_meta(id) else {
-            return fail(&format!("{id} is gone"));
+        let p = match poll(id) {
+            Ok(Some(p)) => p,
+            // l10n: CLI output stays English.
+            Ok(None) => return fail(&format!("{id} is gone")),
+            Err(e) => return fail(&e),
         };
-        let s = status(&m);
-        // Answered, and the host has yet to take it up.
-        let answered =
-            s == Status::NeedsInput && !read_pending(id).is_some_and(|p| p.answer.is_none());
-        if s != Status::Working && !answered {
-            println!("{}", s.name());
-            match s {
-                Status::NeedsInput => {
-                    if let Some(p) = read_pending(id) {
-                        println!(
-                            "pending {}: {}\n  {}\n  arakun agent approve {id} {}  |  arakun agent deny {id} {}",
-                            p.req_id, p.summary, p.why, p.req_id, p.req_id
-                        );
-                    }
-                }
-                Status::Error => println!(
-                    "{}",
-                    m.error
-                        .as_deref()
-                        .unwrap_or("the agent's process ended mid-turn")
-                ),
-                _ => {
-                    let last = last_message(id);
-                    if !last.is_empty() {
-                        println!("{last}");
-                    }
-                }
+        if !p.working {
+            println!("{}", p.status);
+            if !p.detail.is_empty() {
+                println!("{}", p.detail);
             }
-            return if s == Status::Error { 1 } else { 0 };
+            return if p.failed { 1 } else { 0 };
         }
         if start.elapsed() >= timeout {
             return fail(&format!(
@@ -1362,31 +1471,26 @@ pub fn pending_all() -> Vec<Pending> {
         .collect()
 }
 
-fn pending_cmd(json: bool) -> i32 {
-    let all = pending_all();
-    if json {
-        println!("{}", serde_json::to_string_pretty(&all).unwrap_or_default());
-        return 0;
-    }
-    if all.is_empty() {
-        println!("nothing is waiting for you");
-    }
-    for p in all {
+pub fn pending_text_lines() -> Vec<String> {
+    let mut out = Vec::new();
+    for p in pending_all() {
         let title = read_meta(&p.session).map(|m| m.title).unwrap_or_default();
         let level = if p.level == Level::Always {
             "always"
         } else {
             "confirm"
         };
-        println!(
+        let mut block = format!(
+            // l10n: CLI output stays English.
             "{}  {}  [{level}]  {title}\n  {}\n  why: {}\n  say: \"{}\"",
             p.session, p.req_id, p.summary, p.why, p.phrase
         );
         if let Some(c) = &p.command {
-            println!("  $ {}", clip(c, 300));
+            block.push_str(&format!("\n  $ {}", clip(c, 300)));
         }
+        out.push(block);
     }
-    0
+    out
 }
 
 /// Writes the user's answer for the host, which picks it up within a second.
@@ -2017,6 +2121,44 @@ mod tests {
 
     fn s(a: &[&str]) -> Vec<String> {
         a.iter().map(|s| s.to_string()).collect()
+    }
+
+    #[test]
+    fn ls_takes_the_window_flags() {
+        assert_eq!(ls_flags(&s(&[])), Some(LsFlags::default()));
+        assert_eq!(
+            ls_flags(&s(&["--all", "--working", "-n", "3"])),
+            Some(LsFlags {
+                all: true,
+                working: true,
+                limit: Some(3)
+            })
+        );
+        assert_eq!(ls_flags(&s(&["--limit", "2"])).unwrap().limit, Some(2));
+        assert_eq!(ls_flags(&s(&["-n"])), None);
+        assert_eq!(ls_flags(&s(&["-n", "0"])), None);
+        assert_eq!(ls_flags(&s(&["--bogus"])), None);
+        assert_eq!(ls_flags(&s(&["--help"])), None);
+    }
+
+    #[test]
+    fn ls_merges_headless_and_window_rows() {
+        let h = s(&["h1", "h2"]);
+        assert_eq!(
+            merge_rows(h.clone(), Some("w1\nw2"), None),
+            s(&["h1", "h2", "w1", "w2"])
+        );
+        assert_eq!(
+            merge_rows(h.clone(), Some("w1\nw2"), Some(3)),
+            s(&["h1", "h2", "w1"])
+        );
+        assert_eq!(merge_rows(h.clone(), Some("w1"), Some(1)), s(&["h1"]));
+        assert_eq!(merge_rows(h.clone(), None, None), h);
+        assert_eq!(merge_rows(h.clone(), Some("no working sessions"), None), h);
+        assert_eq!(
+            merge_rows(vec![], Some("no OpenCode or Workers AI sessions; x"), None),
+            Vec::<String>::new()
+        );
     }
 
     #[test]
