@@ -392,6 +392,12 @@ pub(super) fn needs_order(
     ix
 }
 
+/// Whether project `pi` belongs in the picked tab, `chats` being the Chats
+/// space while the Work and Chats tabs set it apart.
+fn in_tab(pi: usize, chats: Option<usize>, chats_tab: bool) -> bool {
+    chats.is_none_or(|chats| (pi == chats) == chats_tab)
+}
+
 impl Shell {
     /// The sessions of project `pi` the tree lists, in the projects list's
     /// order: archived ones only while archived sessions are shown.
@@ -553,6 +559,7 @@ impl Shell {
             return Vec::new();
         }
         let mut rows: Vec<Row> = (0..self.projects.len())
+            .filter(|&pi| self.in_picked_tab(pi))
             .flat_map(|pi| self.tree_rows(pi, cx))
             .filter(|r| !r.settled)
             .collect();
@@ -1215,6 +1222,12 @@ impl Shell {
         self.projects.iter().position(|p| p.path == root)
     }
 
+    /// Whether project `pi`'s sessions belong in the picked tab: Chats in the
+    /// Chats tab, the others in Work. Without the tabs, every project does.
+    pub(super) fn in_picked_tab(&self, pi: usize) -> bool {
+        in_tab(pi, self.chats_apart(), self.rail.chats_tab)
+    }
+
     /// The projects piece lists the chats: the Chats tab is picked and the
     /// tabs are in the sidebar to switch back.
     pub(super) fn chats_tab_shown(&self) -> bool {
@@ -1234,6 +1247,16 @@ impl Shell {
             && !(section.collapsible && section.collapsed)
     }
 
+    /// Picks the Chats tab, or Work. Needs you lists the new tab's sessions
+    /// at once, held again if the pointer holds it.
+    pub(super) fn pick_chats_tab(&mut self, chats: bool, cx: &mut Context<Self>) {
+        self.rail.chats_tab = chats;
+        if self.rail.needs_held.is_some() {
+            self.hold_rail_rows(true, cx);
+        }
+        cx.notify();
+    }
+
     /// Work and Chats, as two tabs the width of the sidebar.
     pub(super) fn render_work_chats_tabs(&self, cx: &mut Context<Self>) -> AnyElement {
         let chats = self.rail.chats_tab;
@@ -1250,12 +1273,8 @@ impl Shell {
             .aria_label(t!("sidebar-piece-work-chats"))
             .child(
                 // action: none, switches which list the sidebar shows.
-                tab("rail-tab-work", "folder01", t!("sidebar-tab-work"), !chats).on_click(
-                    cx.listener(|this, _, _, cx| {
-                        this.rail.chats_tab = false;
-                        cx.notify();
-                    }),
-                ),
+                tab("rail-tab-work", "folder01", t!("sidebar-tab-work"), !chats)
+                    .on_click(cx.listener(|this, _, _, cx| this.pick_chats_tab(false, cx))),
             )
             .child(
                 // action: none, switches which list the sidebar shows.
@@ -1265,10 +1284,7 @@ impl Shell {
                     t!("sidebar-tab-chats"),
                     chats,
                 )
-                .on_click(cx.listener(|this, _, _, cx| {
-                    this.rail.chats_tab = true;
-                    cx.notify();
-                })),
+                .on_click(cx.listener(|this, _, _, cx| this.pick_chats_tab(true, cx))),
             )
             .into_any_element()
     }
@@ -2153,6 +2169,18 @@ mod tests {
         // pointer to leave.
         assert_eq!(needs_order(&rows, Some(&held)), [0]);
         assert_eq!(needs_order(&rows, None), [1]);
+    }
+
+    #[test]
+    fn each_tab_lists_only_its_own_sessions() {
+        // Chats is project 1. Work lists the others, Chats only it.
+        assert!(in_tab(0, Some(1), false));
+        assert!(!in_tab(1, Some(1), false));
+        assert!(in_tab(1, Some(1), true));
+        assert!(!in_tab(0, Some(1), true));
+        // Without the tabs, every project shows, whichever was picked.
+        assert!(in_tab(0, None, true));
+        assert!(in_tab(1, None, false));
     }
 
     #[test]

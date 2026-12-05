@@ -57,8 +57,11 @@ fn red_run(repo: &ci::Repo, base: Option<&str>) -> Option<(String, u64)> {
 
 impl Shell {
     /// The rows Needs you shows besides its sessions: review requests, then
-    /// red default branches.
+    /// red default branches. None in the Chats tab: they are work.
     pub(super) fn needs_extras(&self, cx: &App) -> Vec<Extra> {
+        if self.chats_tab_shown() {
+            return Vec::new();
+        }
         let mut out: Vec<Extra> = self
             .github
             .read(cx)
