@@ -717,8 +717,8 @@ impl Composer {
     /// "N% context": past half the window in the attention color. For a
     /// Claude Code session on this computer it opens where the context goes.
     fn render_context(&self, gauge: ContextGauge, cx: &mut Context<Self>) -> AnyElement {
-        let past_half = super::coach::past_half(gauge.percent);
-        let color: gpui::Hsla = if past_half {
+        let attention = super::coach::needs_attention(gauge.percent, gauge.used);
+        let color: gpui::Hsla = if attention {
             theme::attention().into()
         } else {
             theme::text_subtle()

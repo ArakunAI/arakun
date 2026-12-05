@@ -163,6 +163,9 @@ impl Default for Frame {
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct ContextGauge {
     pub percent: u64,
+    /// Tokens currently in context, when reported: lets attention trigger at
+    /// 200k even on a 1M-token window.
+    pub used: Option<u64>,
     /// Where the context goes can be shown: a Claude Code session on this
     /// computer, whose transcript is here to read.
     pub detail: bool,
@@ -868,6 +871,7 @@ impl Shell {
                 let t = t.read(cx);
                 Some(ContextGauge {
                     percent: t.usage().context_percent()?,
+                    used: t.usage().context_used,
                     detail: coach::has_detail(agent, remote, t.session_id()),
                 })
             }),
