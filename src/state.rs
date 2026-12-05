@@ -307,6 +307,12 @@ pub struct ProjectState {
     /// from the path.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub icon: Option<u64>,
+    /// An image picked as its icon (`Project::icon_image`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub icon_image: Option<PathBuf>,
+    /// The pixel art was chosen over the folder's favicon.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub icon_pixel: bool,
     /// Shell command run in a terminal when a new environment is created.
     #[serde(default)]
     pub setup: Option<String>,
@@ -1229,6 +1235,8 @@ pub fn snapshot_with(
                 logo: p.logo,
                 art: 0,
                 icon: Some(p.icon),
+                icon_image: p.icon_image.clone(),
+                icon_pixel: p.icon_pixel,
                 setup: p.setup.clone(),
                 check: p.check.clone(),
                 check_declined: p.check_declined,
@@ -1585,6 +1593,9 @@ pub fn restore(state: State) -> (Vec<Project>, usize, Layout, TabStrip, Drafts) 
                 name: crate::model::project_name(&p.path),
                 kind: p.kind,
                 icon: p.icon.unwrap_or_else(|| crate::model::logo_for(&p.path).1),
+                icon_image: p.icon_image,
+                icon_pixel: p.icon_pixel,
+                favicon: crate::model::find_favicon(&p.path),
                 path: p.path,
                 logo: crate::model::current_logo(p.logo),
                 environments,
@@ -1724,6 +1735,9 @@ pub fn new_project(path: &Path) -> Project {
         path: path.to_path_buf(),
         logo,
         icon,
+        icon_image: None,
+        icon_pixel: false,
+        favicon: crate::model::find_favicon(path),
         environments: vec![Environment::new(path.to_path_buf(), None, true)],
         active_env: 0,
         setup: None,

@@ -159,7 +159,8 @@ impl Shell {
                         div()
                             .flex()
                             .when(!selected && !flyout, |d| d.opacity(0.65))
-                            .child(ui::project_icon(
+                            .child(ui::project_badge(
+                                project.icon_file(),
                                 project.icon,
                                 1.5,
                                 gpui::rgb(project.logo).into(),
@@ -277,7 +278,12 @@ impl Shell {
                     .items_center()
                     .justify_center()
                     .size(px(16.))
-                    .child(ui::project_icon(project.icon, 1.5, logo)),
+                    .child(ui::project_badge(
+                        project.icon_file(),
+                        project.icon,
+                        1.5,
+                        logo,
+                    )),
             )
             .child(
                 div()

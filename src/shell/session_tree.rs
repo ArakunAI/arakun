@@ -1514,7 +1514,12 @@ impl Shell {
                     .items_center()
                     .justify_center()
                     .size(px(16.))
-                    .child(ui::project_icon(project.icon, 1.5, logo)),
+                    .child(ui::project_badge(
+                        project.icon_file(),
+                        project.icon,
+                        1.5,
+                        logo,
+                    )),
             )
             .child(
                 div()
@@ -1776,7 +1781,12 @@ impl Shell {
                         .items_center()
                         .justify_center()
                         .size(px(14.))
-                        .child(ui::project_icon(project.icon, 1.25, logo)),
+                        .child(ui::project_badge(
+                            project.icon_file(),
+                            project.icon,
+                            1.25,
+                            logo,
+                        )),
                 )
             })
             // The issue a session from Linear was started for, before its
