@@ -393,11 +393,11 @@ fn help_with(all: bool, extra: &str) -> String {
 /// `arakun help` lines of the Canvas tab (the local `canvas` build).
 #[cfg(feature = "canvas")]
 const HELP_CANVAS: &str = "\
-  arakun canvas <command>      read and edit canvases on canvas.arakun.dev, for
+  arakun canvas <command>      read and edit canvases on canvas.arakun.ai, for
                              agents (ls, show, cat, new, edit, apply, shot, …);
                              arakun canvas --help lists them
   arakun canvas <source>       open the Canvas tab on a canvas: its
-                             https://canvas.arakun.dev/<id> URL (live and
+                             https://canvas.arakun.ai/<id> URL (live and
                              editable), a folder with canvas.json, a JSON
                              (Doop's get_canvas, or a list of frames), an .html, or a Doop canvas URL (read with
                              the agent key in DOOP_KEY or

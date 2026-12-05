@@ -14,7 +14,7 @@
 //! extra levels. A document has pages; the Pages list on the left switches between them,
 //! each page keeping its own camera.
 //!
-//! A canvas from the backend (canvas.arakun.dev) opens from the home list and is live and
+//! A canvas from the backend (canvas.arakun.ai) opens from the home list and is live and
 //! editable (`edit`): its frames' HTML loads as they come into view, others' edits land
 //! over its socket, and the select tool moves, resizes and edits frames.
 //!
@@ -676,13 +676,9 @@ impl CanvasView {
     /// Reads `source` (a canvas JSON, a folder, an `.html` or a Doop URL) off the UI
     /// thread and shows it.
     pub fn open(&mut self, source: String, cx: &mut Context<Self>) {
-        // a canvas on the backend (`https://canvas.arakun.dev/<id>`) opens live
-        let backend = format!("{}/", crate::canvas::client::base_url());
-        if let Some(id) = source
-            .strip_prefix(&backend)
-            .map(|rest| rest.trim_matches('/'))
-            .filter(|id| !id.is_empty() && !id.contains('/'))
-        {
+        // a canvas on the backend (`https://canvas.arakun.ai/<id>`) opens live
+        let backend = crate::canvas::client::base_url();
+        if let Some(id) = crate::canvas::client::canvas_in(&source, &backend) {
             return self.open_remote(id.to_string(), cx);
         }
         self.close_remote();

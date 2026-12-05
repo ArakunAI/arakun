@@ -633,6 +633,21 @@ async function canvasIds(env: Env): Promise<string[]> {
   );
 }
 
+/**
+ * The host's name before arakun.ai, and the host that took over. Apps from before the move
+ * still call the API, the assets and the socket there, so those keep answering; a page or
+ * a shared link (a GET no route takes) answers 301 to the same path on the new host
+ * (docs/adr/0008).
+ */
+const OLD_HOST = "canvas.arakun.dev";
+const NEW_ORIGIN = "https://canvas.arakun.ai";
+
+function toNewHost(request: Request, url: URL): Response | null {
+  if (url.hostname !== OLD_HOST || (request.method !== "GET" && request.method !== "HEAD"))
+    return null;
+  return Response.redirect(`${NEW_ORIGIN}${url.pathname}${url.search}`, 301);
+}
+
 export default {
   async fetch(request, env, ctx): Promise<Response> {
     const url = new URL(request.url);
@@ -650,7 +665,7 @@ export default {
       if (asset) return await serveAsset(env, asset[1] as string, request);
 
       const route = routes.find(([method, re]) => method === request.method && re.test(pathname));
-      if (!route) return fail(404, "not_found", "no such route");
+      if (!route) return toNewHost(request, url) ?? fail(404, "not_found", "no such route");
       // Every query of the request goes through one D1 session, on the nearest
       // read replica (../../src/d1_replicas.ts).
       const replicas = await openReplicas(request, env.DB, bearer(request));

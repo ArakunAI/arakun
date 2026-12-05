@@ -1,7 +1,9 @@
 # Canvas backend
 
 The design canvases of the Canvas tab and `arakun canvas` (`docs/canvas.md`), at
-`canvas.arakun.dev`. A Cloudflare Worker with:
+`canvas.arakun.ai`. Its old name, `canvas.arakun.dev`, keeps serving the API, the assets and
+the socket for apps from before the move; a page or link there (a `GET` no route takes)
+answers 301 to the same path on `canvas.arakun.ai`. A Cloudflare Worker with:
 
 - **D1** (`arakun-canvas-db`): the index and control plane. Workspaces, canvases with
   counts, pages, the frame index (geometry, size, no HTML), components and their

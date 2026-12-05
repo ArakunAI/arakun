@@ -5,7 +5,7 @@ the `canvas` feature (`shipped` turns it on). The canvas backend (`cloud/canvas`
 in only the accounts its operator allows: signed out, or on an account that is not
 allowed, the tab says so and the commands print the same reason.
 
-`arakun canvas <command>` reads and edits the design canvases on canvas.arakun.dev. It is
+`arakun canvas <command>` reads and edits the design canvases on canvas.arakun.ai. It is
 the interface for agents: an agent reads `arakun canvas --help`
 once, and each command prints a line per thing. It does not need the Arakun window, only
 the Arakun session the app keeps in the keyring (sign in from the app). Nothing prints
