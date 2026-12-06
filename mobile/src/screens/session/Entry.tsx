@@ -5,9 +5,10 @@ import { createContext, memo, useContext, type ReactNode } from "react";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 
 import { clock, fmtElapsed } from "../../lib/format";
-import type { Entry } from "../../lib/model";
 import { textStyles, useTheme } from "../../theme";
+import { subagentOf, type Entry } from "../../lib/model";
 import { Icon, Markdown, Spinner, Text, type TableData } from "../../ui";
+import { SubagentCard, SubagentContext } from "./Subagents";
 
 /**
  * What an entry asks of the screen: pictures, the full-screen views, the
@@ -95,7 +96,7 @@ export function ChangesChip({ edits, label }: { edits: Edits; label: string }) {
   if (!h.onChanges) return <View style={style}>{inner}</View>;
   const open = h.onChanges;
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={`${label} changed`} onPress={open} hitSlop={theme.space.md} style={style}>
+    <Pressable accessibilityRole="button" accessibilityLabel={label.endsWith(" changed") ? label : `${label} changed`} onPress={open} hitSlop={theme.space.md} style={style}>
       {inner}
     </Pressable>
   );
@@ -115,7 +116,16 @@ function Pics({ images }: { images: Pic[] }) {
     <View style={[styles.wrap, { gap: theme.space.sm }]}>
       {images.map((p, k) =>
         h.renderPic ? (
-          <View key={k}>{h.renderPic(p.url, p.name)}</View>
+          <Pressable
+            key={k}
+            accessibilityRole="imagebutton"
+            accessibilityLabel={p.name || "Picture"}
+            disabled={!h.onPic}
+            onPress={() => h.onPic?.(p.url, p.name)}
+            style={styles.full}
+          >
+            {h.renderPic(p.url, p.name)}
+          </Pressable>
         ) : (
           <View key={k} style={[styles.line, { gap: theme.space.xs }]}>
             <Icon name="image01" size={12} tone="textSubtle" />
@@ -311,6 +321,14 @@ function ThoughtEntry({ e, folds }: { e: Entry; folds: Folds }) {
   );
 }
 
+/** A Task or Agent call whose subagent the computer listed is its card; any other call stays a row. */
+function ToolOrSubagent({ e, folds }: { e: Entry; folds: Folds }) {
+  const sub = useContext(SubagentContext);
+  const h = useContext(EntryContext);
+  const a = sub ? subagentOf(e, sub.subagents) : undefined;
+  return a ? <SubagentCard a={a} onSubagent={h.onSubagent} /> : <ToolEntry e={e} folds={folds} />;
+}
+
 function PlanEntry({ e }: { e: Entry }) {
   const theme = useTheme();
   const items = (e.entries as { status: string; content: string }[] | undefined) ?? [];
@@ -355,7 +373,7 @@ function Body({ e, edits, folds, onHold }: Omit<EntryRowProps, "who" | "step">) 
     case "thought":
       return <ThoughtEntry e={e} folds={folds} />;
     case "tool":
-      return <ToolEntry e={e} folds={folds} />;
+      return <ToolOrSubagent e={e} folds={folds} />;
     case "plan":
       return <PlanEntry e={e} />;
     case "notice":
@@ -421,4 +439,5 @@ const styles = StyleSheet.create({
   box: { justifyContent: "center" },
   mine: { alignItems: "flex-end" },
   bubble: { maxWidth: "88%" },
+  full: { width: "100%" },
 });

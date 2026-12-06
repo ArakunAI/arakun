@@ -21,10 +21,12 @@ import { useTheme } from "../../theme";
 import { Empty, IconButton, Loading, OfflineBanner, Status, Text, toast, type SessionState } from "../../ui";
 import { Asks } from "./Asks";
 import { Composer } from "./Composer";
-import { ChangesChip, EntryContext, type EntryHandlers } from "./Entry";
+import { ChangesChip, EntryContext } from "./Entry";
+import { useOpens } from "./Opens";
 import { Pending, sentId, usePending, type PendingMessage } from "./Pending";
 import { CutsSheets, type CutsOpen } from "./Shortcuts";
 import { usageSummary } from "./StopRow";
+import { BackgroundLine, SubagentContext } from "./Subagents";
 import { Transcript, type TranscriptHandle } from "./Transcript";
 
 // The session this screen shows, while it is mounted. Leaving closes the
@@ -151,11 +153,7 @@ function useCompletions(link: Link, place: string | undefined, connected: boolea
   return { commands, files: mine?.files ?? null, filesCut: mine?.more ?? false, onNeedFiles };
 }
 
-/** What entries open over the session (pictures, tables, artifacts, subagents, the changes): nothing, so they draw plain rows. */
-const NO_HANDLERS: EntryHandlers = {};
-
 function SessionView({ link, s }: { link: Link; s: Session }) {
-  const handlers = NO_HANDLERS;
   const theme = useTheme();
   const back = useBack();
   const row = useLink((st) => st.inbox.find((r) => r.id === s.id));
@@ -182,6 +180,7 @@ function SessionView({ link, s }: { link: Link; s: Session }) {
   const status = row?.status ?? s.status;
   const place = row ? (row.project ?? "") + (row.env && row.env !== row.project ? ` · ${row.env}` : "") : s.place;
   const live = useMemo(() => ({ ...s, title, status, place }), [s, title, status, place]);
+  const opens = useOpens(link, live, connected);
   // While the agent works, the stop row carries the cost.
   const sub = [place, s.agent ? agentName(s.agent) : "", status !== "working" ? usageSummary(s) : ""].filter(Boolean).join(" · ");
   const changes = s.changes as { files?: number; added?: number; removed?: number } | undefined;
@@ -307,16 +306,20 @@ function SessionView({ link, s }: { link: Link; s: Session }) {
           {canMute ? (
             <IconButton icon={muted ? "notification-off01" : "notification01"} label={muted ? "Unmute" : "Mute"} onPress={() => void setMuted(link, s.id, !muted)} />
           ) : null}
+          <IconButton icon="preference-horizontal" label="Model and reasoning" onPress={opens.openSettings} />
         </View>
-        <EntryContext.Provider value={handlers}>
+        <EntryContext.Provider value={opens.handlers}>
           {changes?.files ? (
             <View style={{ paddingHorizontal: theme.space.xl, paddingVertical: theme.space.sm }}>
               <ChangesChip edits={{ files: changes.files, added: changes.added ?? 0, removed: changes.removed ?? 0 }} label={`${changes.files} file${changes.files === 1 ? "" : "s"} changed`} />
             </View>
           ) : null}
-          <Transcript ref={transcript} session={s} loadingOlder={loadingOlder} onLoadOlder={loadOlder} pending={pendingNode} onHoldBubble={keepAsCut} />
+          <SubagentContext.Provider value={opens.inSession}>
+            <Transcript ref={transcript} session={s} loadingOlder={loadingOlder} onLoadOlder={loadOlder} pending={pendingNode} onHoldBubble={keepAsCut} />
+          </SubagentContext.Provider>
         </EntryContext.Provider>
         <Asks session={live} place={place} onAnswer={answer} answered={answered} />
+        <BackgroundLine subagents={opens.subagents} status={status} />
         <Composer
           session={live}
           draft={draft}
@@ -330,6 +333,7 @@ function SessionView({ link, s }: { link: Link; s: Session }) {
         />
       </KeyboardAvoidingView>
       <CutsSheets open={cuts} setOpen={setCuts} />
+      {opens.layer}
     </SafeAreaView>
   );
 }
