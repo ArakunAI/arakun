@@ -17,6 +17,7 @@ pub enum Target {
     Env(usize, usize),
     Session(usize, usize, SharedString),
     NewSession,
+    NewChat,
     NewEnvironment,
     /// The form that asks for the branch and options first.
     NewEnvironmentWithOptions,
@@ -312,7 +313,7 @@ pub struct Item {
     /// Added to its score: what needs the person comes first.
     pub boost: i32,
     /// Names a `#` search can narrow to, lowercase: the pull request's
-    /// repository (`arakunhq/arakun`, `arakun`), its owner and its project.
+    /// repository (`arakunai/arakun`, `arakun`), its owner and its project.
     pub tags: Vec<String>,
 }
 

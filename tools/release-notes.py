@@ -21,7 +21,7 @@ ROOT = Path(__file__).resolve().parent.parent
 NOTES = ROOT / "release-notes"
 
 # Conventional Commit types that change nothing a user of the app sees.
-UNSEEN = re.compile(r"^(?:build|ci|test|tests|chore|docs|style|refactor)(?:\(.*?\))?!?:", re.I)
+UNSEEN = re.compile(r"^(?:build|ci|test|tests|chore|docs|style|refactor)(?:\([^)]*\))?!?:", re.I)
 HEADING = re.compile(r"^##\s+(.+?)\s*$")
 # What arakun.dev reads: `- **Area:** change`.
 AREA = re.compile(r"^-\s+\*\*([^*]+?):\*\*\s+(.+)$")

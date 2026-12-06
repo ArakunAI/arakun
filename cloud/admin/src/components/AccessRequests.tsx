@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 (see cloud/LICENSE)
 // The requests for one kind of access, by status, with grant and decline:
-// the Cloud access screen (/), the Teams access screen (/teams) and the
+// the Cloud access screen (/cloud), the Teams access screen (/teams) and the
 // Artifact sharing screen (/artifacts).
+import { Badge, Empty, Failure, Loading, PageHead, Tabs } from "./ui";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { Confirm } from "./Confirm";
@@ -21,8 +22,8 @@ export function validateAccessSearch(search: Record<string, unknown>): AccessSea
 }
 
 /// What differs between the kinds.
-const KINDS: Record<AccessKind, { title: string; to: "/" | "/teams" | "/artifacts"; chip: string }> = {
-  cloud: { title: "Cloud access", to: "/", chip: "has cloud access" },
+const KINDS: Record<AccessKind, { title: string; to: "/cloud" | "/teams" | "/artifacts"; chip: string }> = {
+  cloud: { title: "Cloud access", to: "/cloud", chip: "has cloud access" },
   teams: { title: "Teams access", to: "/teams", chip: "has Teams" },
   artifacts: { title: "Artifact sharing", to: "/artifacts", chip: "can share artifacts" },
 };
@@ -39,30 +40,22 @@ export function AccessRequests({ kind, status }: { kind: AccessKind; status: Req
   const requests = useQuery(requestsQuery(kind, status));
   return (
     <>
-      <h1>{title}</h1>
-      <nav className="tabs" aria-label="Request status">
-        {TABS.map((t) => (
-          <Link
-            key={t.status}
-            to={to}
-            search={t.status === "pending" ? {} : { status: t.status }}
-            className="tab"
-            // The default tab has no search param, so match by hand.
-            data-active={t.status === status || undefined}
-            aria-current={t.status === status ? "page" : undefined}
-          >
-            {t.label}
-          </Link>
-        ))}
-      </nav>
+      <PageHead title={title} />
+      <Tabs
+        label="Request status"
+        items={TABS.map((t) => ({
+          label: t.label,
+          to,
+          search: t.status === "pending" ? {} : { status: t.status },
+          active: t.status === status,
+        }))}
+      />
       {requests.isPending ? (
-        <p className="muted">Loading requests…</p>
+        <Loading>Loading requests…</Loading>
       ) : requests.isError ? (
-        <p className="message" data-tone="error" role="alert">
-          {requests.error.message}
-        </p>
+        <Failure error={requests.error} />
       ) : requests.data.length === 0 ? (
-        <p className="muted">{tab.empty}</p>
+        <Empty>{tab.empty}</Empty>
       ) : (
         <ul className="requests">
           {requests.data.map((r) => (
@@ -106,8 +99,8 @@ function Request({ kind, request: r }: { kind: AccessKind; request: AccessReques
           // Set up by an operator before its first sign-in: no login yet.
           <span className="request-login">Account {r.account_id}</span>
         )}
-        {r.blocked && <span className="chip">blocked</span>}
-        {r.has_access && <span className="chip">{KINDS[kind].chip}</span>}
+        {r.blocked && <Badge>blocked</Badge>}
+        {r.has_access && <Badge>{KINDS[kind].chip}</Badge>}
         <Link className="request-account" to="/users/$accountId" params={{ accountId: String(r.account_id) }}>
           Account
         </Link>
@@ -159,11 +152,7 @@ function Request({ kind, request: r }: { kind: AccessKind; request: AccessReques
               Decline
             </Confirm>
           )}
-          {error && (
-            <p className="message" data-tone="error" role="alert">
-              {error.message}
-            </p>
-          )}
+          <Failure error={error} />
         </div>
       )}
     </li>

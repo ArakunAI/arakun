@@ -22,6 +22,7 @@ use tungstenite::client::IntoClientRequest as _;
 use tungstenite::{Message, WebSocket, stream::MaybeTlsStream};
 
 use super::api::DEVICE_HEADER;
+use crate::t;
 
 const RETRY_MIN: Duration = Duration::from_secs(1);
 const RETRY_MAX: Duration = Duration::from_secs(60);
@@ -236,30 +237,38 @@ impl Runner {
                     let _ = ws.flush();
                     return match frame {
                         Some(f) if u16::from(f.code) == CLOSE_FORBIDDEN => {
-                            Ended::Refused("You are no longer a member of this team.".into())
+                            Ended::Refused(t!("teams-socket-removed").to_string())
                         }
-                        _ => Ended::Retry("The server closed the connection.".into()),
+                        _ => Ended::Retry(t!("teams-socket-closed").to_string()),
                     };
                 }
                 Ok(_) => last_heard = Instant::now(),
                 Err(e) if would_block(&e) => {}
-                Err(e) => return Ended::Retry(format!("The connection dropped: {e}")),
+                Err(e) => {
+                    return Ended::Retry(
+                        t!("teams-socket-dropped", error = e.to_string()).to_string(),
+                    );
+                }
             }
             let want = self.counted.load(Ordering::Relaxed);
             let presence = (want != counted).then(|| presence_frame(want));
             counted = want;
             for frame in presence.into_iter().chain(self.queued.try_iter()) {
                 if let Err(e) = ws.send(Message::text(frame)) {
-                    return Ended::Retry(format!("Could not write to the server: {e}"));
+                    return Ended::Retry(
+                        t!("teams-socket-write-failed", error = e.to_string()).to_string(),
+                    );
                 }
             }
             if last_heard.elapsed() >= SILENCE {
-                return Ended::Retry("The server went quiet.".into());
+                return Ended::Retry(t!("teams-socket-quiet").to_string());
             }
             if last_ping.elapsed() >= PING {
                 last_ping = Instant::now();
                 if let Err(e) = ws.send(Message::Ping(Vec::new().into())) {
-                    return Ended::Retry(format!("Could not write to the server: {e}"));
+                    return Ended::Retry(
+                        t!("teams-socket-write-failed", error = e.to_string()).to_string(),
+                    );
                 }
             }
         }
@@ -276,12 +285,15 @@ fn would_block(e: &tungstenite::Error) -> bool {
 /// TCP, TLS for `wss://`, and the WebSocket handshake with the session and
 /// the device in its headers.
 fn connect(dial: &Dial, counted: bool) -> Result<Socket, Ended> {
-    let (host, port) =
-        host_port(&dial.url).ok_or_else(|| Ended::Refused(format!("Bad address: {}", dial.url)))?;
+    let (host, port) = host_port(&dial.url).ok_or_else(|| {
+        Ended::Refused(t!("teams-socket-bad-address", address = dial.url.as_str()).to_string())
+    })?;
     let mut request = dial_url(&dial.url, counted)
         .as_str()
         .into_client_request()
-        .map_err(|e| Ended::Refused(format!("Bad address: {e}")))?;
+        .map_err(|e| {
+            Ended::Refused(t!("teams-socket-bad-address", address = e.to_string()).to_string())
+        })?;
     let headers = request.headers_mut();
     for (name, value) in [
         ("Authorization", format!("Bearer {}", dial.session)),
@@ -289,7 +301,7 @@ fn connect(dial: &Dial, counted: bool) -> Result<Socket, Ended> {
     ] {
         let value = value
             .parse()
-            .map_err(|_| Ended::Refused("The session can't go in a header.".into()))?;
+            .map_err(|_| Ended::Refused(t!("teams-socket-bad-session").to_string()))?;
         headers.insert(name, value);
     }
     let stream = match proxy_for(&dial.url) {
@@ -305,14 +317,16 @@ fn connect(dial: &Dial, counted: bool) -> Result<Socket, Ended> {
             match res.status().as_u16() {
                 // Not a member, or the device is not the user's: asking
                 // again would not change that.
-                401 => Ended::Refused("The Teams session ended. Sign in again.".into()),
-                403 | 404 => Ended::Refused("This channel is not open to you.".into()),
-                status => Ended::Retry(format!("The server answered {status}.")),
+                401 => Ended::Refused(t!("teams-socket-session-ended").to_string()),
+                403 | 404 => Ended::Refused(t!("teams-socket-not-open").to_string()),
+                status => Ended::Retry(t!("teams-socket-status", status = status).to_string()),
             }
         }
-        tungstenite::HandshakeError::Failure(e) => Ended::Retry(format!("Could not connect: {e}")),
+        tungstenite::HandshakeError::Failure(e) => {
+            Ended::Retry(t!("teams-socket-connect-failed", error = e.to_string()).to_string())
+        }
         tungstenite::HandshakeError::Interrupted(_) => {
-            Ended::Retry("The handshake was cut short.".into())
+            Ended::Retry(t!("teams-socket-handshake-cut").to_string())
         }
     })?;
     match ws.get_ref() {
@@ -330,7 +344,16 @@ fn connect(dial: &Dial, counted: bool) -> Result<Socket, Ended> {
 fn dial_tcp(host: &str, port: u16) -> Result<TcpStream, Ended> {
     let mut addrs: Vec<_> = (host, port)
         .to_socket_addrs()
-        .map_err(|e| Ended::Retry(format!("Could not resolve {host}: {e}")))?
+        .map_err(|e| {
+            Ended::Retry(
+                t!(
+                    "teams-socket-resolve-failed",
+                    host = host,
+                    error = e.to_string()
+                )
+                .to_string(),
+            )
+        })?
         .collect();
     // IPv4 first, and a short wait per address: on a network whose IPv6 is
     // broken, each IPv6 attempt would otherwise hang for the whole timeout.
@@ -340,7 +363,9 @@ fn dial_tcp(host: &str, port: u16) -> Result<TcpStream, Ended> {
         .into_iter()
         .enumerate()
         .find_map(|(i, addr)| TcpStream::connect_timeout(&addr, attempt_timeout(i == last)).ok())
-        .ok_or_else(|| Ended::Retry(format!("Could not reach {host}:{port}.")))?;
+        .ok_or_else(|| {
+            Ended::Retry(t!("teams-socket-unreachable", host = host, port = port).to_string())
+        })?;
     let _ = stream.set_nodelay(true);
     let _ = stream.set_read_timeout(Some(CONNECT_TIMEOUT));
     let _ = stream.set_write_timeout(Some(CONNECT_TIMEOUT));
@@ -374,34 +399,42 @@ fn tunnel(stream: &TcpStream, proxy: &ureq::Proxy, host: &str, port: u16) -> Res
     } else {
         format!("{host}:{port}")
     };
+    // l10n: the HTTP request to the proxy.
     let mut ask = format!("CONNECT {target} HTTP/1.1\r\nHost: {target}\r\n");
     if let Some(user) = proxy.username() {
         let pair = format!("{user}:{}", proxy.password().unwrap_or_default());
         let pair = base64::engine::general_purpose::STANDARD.encode(pair);
+        // l10n: an HTTP header.
         ask.push_str(&format!("Proxy-Authorization: Basic {pair}\r\n"));
     }
     ask.push_str("\r\n");
     let mut stream = stream;
-    stream
-        .write_all(ask.as_bytes())
-        .map_err(|e| Ended::Retry(format!("Could not reach the proxy: {e}")))?;
+    stream.write_all(ask.as_bytes()).map_err(|e| {
+        Ended::Retry(t!("teams-socket-proxy-unreachable", error = e.to_string()).to_string())
+    })?;
     // Byte by byte, so nothing after the proxy's answer is taken from TLS.
     let mut head = Vec::new();
     let mut byte = [0u8; 1];
     while !head.ends_with(b"\r\n\r\n") {
         if head.len() > 16 * 1024 {
-            return Err(Ended::Retry("The proxy's answer is too long.".into()));
+            return Err(Ended::Retry(t!("teams-socket-proxy-too-long").to_string()));
         }
         match stream.read(&mut byte) {
             Ok(1) => head.push(byte[0]),
-            Ok(_) => return Err(Ended::Retry("The proxy closed the connection.".into())),
-            Err(e) => return Err(Ended::Retry(format!("The proxy did not answer: {e}"))),
+            Ok(_) => return Err(Ended::Retry(t!("teams-socket-proxy-closed").to_string())),
+            Err(e) => {
+                return Err(Ended::Retry(
+                    t!("teams-socket-proxy-silent", error = e.to_string()).to_string(),
+                ));
+            }
         }
     }
     match tunnel_status(&head) {
         Some(200..=299) => Ok(()),
-        Some(status) => Err(Ended::Retry(format!("The proxy answered {status}."))),
-        None => Err(Ended::Retry("The proxy's answer is not HTTP.".into())),
+        Some(status) => Err(Ended::Retry(
+            t!("teams-socket-proxy-status", status = status).to_string(),
+        )),
+        None => Err(Ended::Retry(t!("teams-socket-proxy-not-http").to_string())),
     }
 }
 

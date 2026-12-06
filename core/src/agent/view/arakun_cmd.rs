@@ -3,10 +3,14 @@
 //! page", "New agent". The row shows that instead of the command line; opening
 //! it still shows the command and its output.
 
+use gpui::SharedString;
+
+use crate::t;
+
 /// What an `arakun` command does, for its row in the transcript.
 #[derive(Debug, PartialEq)]
 pub(super) struct ArakunCall {
-    pub(super) action: &'static str,
+    pub(super) action: SharedString,
     pub(super) target: String,
     pub(super) icon: &'static str,
     /// The target is a command, path, address or selector, not words.
@@ -32,22 +36,37 @@ pub(super) fn parse(command: &str) -> Option<ArakunCall> {
     };
     Some(match sub.as_str() {
         "mem" => memory(&rest)?,
-        "browse" => call("Browse", positional(&rest, &[]).join(" "), "globe", true),
-        "open" => call("Open", positional(&rest, &[]).join(" "), "file01", true),
+        "browse" => call(
+            t!("agent-view-arakun-cmd-browse"),
+            positional(&rest, &[]).join(" "),
+            "globe",
+            true,
+        ),
+        "open" => call(
+            t!("agent-view-arakun-cmd-open"),
+            positional(&rest, &[]).join(" "),
+            "file01",
+            true,
+        ),
         "run" => call(
-            "Start",
+            t!("agent-view-arakun-cmd-start"),
             positional_until_command(&rest, &["--port", "--ready", "--timeout"]).join(" "),
             "play",
             true,
         ),
         "logs" => call(
-            "Read logs",
+            t!("agent-view-arakun-cmd-read-logs"),
             positional(&rest, &["--until", "--timeout", "-n"]).join(" "),
             "computer-terminal01",
             true,
         ),
         "page" => page(&rest)?,
-        "check" => call("Check the project", String::new(), "check-list", false),
+        "check" => call(
+            t!("agent-view-arakun-cmd-check-the-project"),
+            String::new(),
+            "check-list",
+            false,
+        ),
         "shrink" => {
             let inner = match rest.iter().position(|w| *w == "--") {
                 Some(i) => &rest[i + 1..],
@@ -57,25 +76,40 @@ pub(super) fn parse(command: &str) -> Option<ArakunCall> {
                 return None;
             }
             ArakunCall {
-                action: "",
+                action: SharedString::default(),
                 target: inner.join(" "),
                 icon: "",
                 mono: true,
                 shell: true,
             }
         }
-        "fetch" => call("Fetch", positional(&rest, &[]).join(" "), "globe", true),
+        "fetch" => call(
+            t!("agent-view-arakun-cmd-fetch"),
+            positional(&rest, &[]).join(" "),
+            "globe",
+            true,
+        ),
         "crawl" => call(
-            "Crawl",
+            t!("agent-view-arakun-cmd-crawl"),
             positional(&rest, &["--limit", "--depth", "--include", "--exclude"]).join(" "),
             "globe",
             true,
         ),
         "agent" => agent(&rest)?,
-        "rename" => call("Rename to", rest.join(" "), "git-branch", true),
-        "notify" => call("Notify", rest.join(" "), "message01", false),
+        "rename" => call(
+            t!("agent-view-arakun-cmd-rename-to"),
+            rest.join(" "),
+            "git-branch",
+            true,
+        ),
+        "notify" => call(
+            t!("agent-view-arakun-cmd-notify"),
+            rest.join(" "),
+            "message01",
+            false,
+        ),
         "feedback" => call(
-            "Send feedback",
+            t!("agent-view-arakun-cmd-send-feedback"),
             positional(&rest, &["--kind"]).join(" "),
             "comment01",
             false,
@@ -87,18 +121,21 @@ pub(super) fn parse(command: &str) -> Option<ArakunCall> {
 fn memory(rest: &[&str]) -> Option<ArakunCall> {
     let (sub, rest) = rest.split_first()?;
     let (action, target) = match *sub {
-        "search" => ("Search memory", positional(rest, &["-n"]).join(" ")),
+        "search" => (
+            t!("agent-view-arakun-cmd-search-memory"),
+            positional(rest, &["-n"]).join(" "),
+        ),
         // The title is the first word; the flags carry the text.
         "save" => (
-            "Remember",
+            t!("agent-view-arakun-cmd-remember"),
             positional(rest, &["--kind", "--body", "--files", "--topic"])
                 .first()
                 .map(|t| t.to_string())
                 .unwrap_or_default(),
         ),
-        "get" => ("Recall memory", rest.join(", ")),
-        "forget" => ("Forget memory", rest.join(", ")),
-        "context" | "list" | "prompt" => ("Read memory", String::new()),
+        "get" => (t!("agent-view-arakun-cmd-recall-memory"), rest.join(", ")),
+        "forget" => (t!("agent-view-arakun-cmd-forget-memory"), rest.join(", ")),
+        "context" | "list" | "prompt" => (t!("agent-view-arakun-cmd-read-memory"), String::new()),
         _ => return None,
     };
     Some(ArakunCall {
@@ -116,26 +153,71 @@ fn page(rest: &[&str]) -> Option<ArakunCall> {
         _ => rest,
     };
     let (action, target, icon, mono) = match rest {
-        [] => ("List the browser tabs", String::new(), "app-window", false),
-        ["screenshot", ..] => ("Screenshot the page", String::new(), "image01", false),
+        [] => (
+            t!("agent-view-arakun-cmd-list-the-browser-tabs"),
+            String::new(),
+            "app-window",
+            false,
+        ),
+        ["screenshot", ..] => (
+            t!("agent-view-arakun-cmd-screenshot-the-page"),
+            String::new(),
+            "image01",
+            false,
+        ),
         ["console", ..] => (
-            "Read the page console",
+            t!("agent-view-arakun-cmd-read-the-page-console"),
             String::new(),
             "computer-terminal01",
             false,
         ),
-        ["text", ..] => ("Read the page", String::new(), "app-window", false),
-        ["open", url, ..] => ("Open page", url.to_string(), "globe", true),
-        ["reload", ..] => ("Reload the page", String::new(), "refresh01", false),
-        ["click", what @ ..] => ("Click", what.join(" "), "cursor01", true),
+        ["text", ..] => (
+            t!("agent-view-arakun-cmd-read-the-page"),
+            String::new(),
+            "app-window",
+            false,
+        ),
+        ["open", url, ..] => (
+            t!("agent-view-arakun-cmd-open-page"),
+            url.to_string(),
+            "globe",
+            true,
+        ),
+        ["reload", ..] => (
+            t!("agent-view-arakun-cmd-reload-the-page"),
+            String::new(),
+            "refresh01",
+            false,
+        ),
+        ["click", what @ ..] => (
+            t!("agent-view-arakun-cmd-click"),
+            what.join(" "),
+            "cursor01",
+            true,
+        ),
         ["type", field, text @ ..] => (
-            "Type",
-            format!("{} into {field}", text.join(" ")),
+            t!("agent-view-arakun-cmd-type"),
+            t!(
+                "agent-view-arakun-cmd-type-target",
+                text = text.join(" "),
+                field = *field
+            )
+            .into(),
             "keyboard",
             true,
         ),
-        ["press", key, ..] => ("Press", key.to_string(), "keyboard", true),
-        ["eval", js @ ..] => ("Run in the page", js.join(" "), "file-code", true),
+        ["press", key, ..] => (
+            t!("agent-view-arakun-cmd-press"),
+            key.to_string(),
+            "keyboard",
+            true,
+        ),
+        ["eval", js @ ..] => (
+            t!("agent-view-arakun-cmd-run-in-the-page"),
+            js.join(" "),
+            "file-code",
+            true,
+        ),
         _ => return None,
     };
     Some(ArakunCall {
@@ -165,25 +247,33 @@ fn agent(rest: &[&str]) -> Option<ArakunCall> {
                 None => positional_until_command(rest, &flags).join(" "),
             };
             let action = match *sub {
-                "start" => "Start agent",
-                "new" => "New agent",
-                _ => "Run agent",
+                "start" => t!("agent-view-arakun-cmd-start-agent"),
+                "new" => t!("agent-view-arakun-cmd-new-agent"),
+                _ => t!("agent-view-arakun-cmd-run-agent"),
             };
             (action, target, false)
         }
         "wait" => (
-            "Wait for agent",
+            t!("agent-view-arakun-cmd-wait-for-agent"),
             positional(rest, &["--timeout"]).join(" "),
             true,
         ),
-        "log" => ("Read agent log", positional(rest, &["-n"]).join(" "), true),
+        "log" => (
+            t!("agent-view-arakun-cmd-read-agent-log"),
+            positional(rest, &["-n"]).join(" "),
+            true,
+        ),
         "send" => (
-            "Message agent",
+            t!("agent-view-arakun-cmd-message-agent"),
             rest.get(1..).map(|t| t.join(" ")).unwrap_or_default(),
             false,
         ),
-        "stop" => ("Stop agent", rest.join(" "), true),
-        "ls" => ("List agents", String::new(), false),
+        "stop" => (t!("agent-view-arakun-cmd-stop-agent"), rest.join(" "), true),
+        "ls" => (
+            t!("agent-view-arakun-cmd-list-agents"),
+            String::new(),
+            false,
+        ),
         _ => return None,
     };
     Some(ArakunCall {
@@ -357,55 +447,58 @@ fn tokens(line: &str) -> Option<Vec<Token>> {
 mod tests {
     use super::*;
 
-    fn read(cmd: &str) -> (&'static str, String) {
+    fn read(cmd: &str) -> (String, String) {
         let c = parse(cmd).unwrap_or_else(|| panic!("not read: {cmd}"));
-        (c.action, c.target)
+        (c.action.to_string(), c.target)
     }
 
     #[test]
     fn memory_commands_read_as_memory() {
         assert_eq!(
             read("arakun mem search tool rows -n 5"),
-            ("Search memory", "tool rows".into())
+            ("Search memory".into(), "tool rows".into())
         );
         assert_eq!(
             read(
                 r#"arakun mem save "Shrink before tail" --kind gotcha --body "Use arakun shrink.""#
             ),
-            ("Remember", "Shrink before tail".into())
+            ("Remember".into(), "Shrink before tail".into())
         );
         assert_eq!(
             read("arakun mem get 12 g3"),
-            ("Recall memory", "12, g3".into())
+            ("Recall memory".into(), "12, g3".into())
         );
-        assert_eq!(read("arakun mem forget 4"), ("Forget memory", "4".into()));
+        assert_eq!(
+            read("arakun mem forget 4"),
+            ("Forget memory".into(), "4".into())
+        );
     }
 
     #[test]
     fn page_commands_say_what_they_do_to_the_page() {
         assert_eq!(
             read("arakun page screenshot"),
-            ("Screenshot the page", String::new())
+            ("Screenshot the page".into(), String::new())
         );
         assert_eq!(
             read("arakun page -t 2 console"),
-            ("Read the page console", String::new())
+            ("Read the page console".into(), String::new())
         );
         assert_eq!(
             read("arakun page open http://localhost:3000"),
-            ("Open page", "http://localhost:3000".into())
+            ("Open page".into(), "http://localhost:3000".into())
         );
         assert_eq!(
             read("arakun page click 'Sign in'"),
-            ("Click", "Sign in".into())
+            ("Click".into(), "Sign in".into())
         );
         assert_eq!(
             read(r##"arakun page type "#email" "a@b.c""##),
-            ("Type", "a@b.c into #email".into())
+            ("Type".into(), "a@b.c into #email".into())
         );
         assert_eq!(
             read("arakun page"),
-            ("List the browser tabs", String::new())
+            ("List the browser tabs".into(), String::new())
         );
     }
 
@@ -413,7 +506,7 @@ mod tests {
     fn the_command_of_run_and_shrink_is_kept_whole() {
         assert_eq!(
             read("arakun run --port 3000 --ready 'Local:' npm run dev -- --host"),
-            ("Start", "npm run dev -- --host".into())
+            ("Start".into(), "npm run dev -- --host".into())
         );
         let c = parse("arakun shrink -- cargo test --locked agent").unwrap();
         assert!(c.shell);
@@ -424,23 +517,23 @@ mod tests {
     fn an_agent_is_named_by_its_title_or_prompt() {
         assert_eq!(
             read("arakun agent new --model claude --title 'Fix the build' look at CI"),
-            ("New agent", "Fix the build".into())
+            ("New agent".into(), "Fix the build".into())
         );
         assert_eq!(
             read("arakun agent new --effort high look at --why CI"),
-            ("New agent", "look at --why CI".into())
+            ("New agent".into(), "look at --why CI".into())
         );
         assert_eq!(
             read("arakun agent start --agent claude --headless --mode plan fix CI"),
-            ("Start agent", "fix CI".into())
+            ("Start agent".into(), "fix CI".into())
         );
         assert_eq!(
             read("arakun agent wait --timeout 60 a1"),
-            ("Wait for agent", "a1".into())
+            ("Wait for agent".into(), "a1".into())
         );
         assert_eq!(
             read("arakun agent send a1 also run the tests"),
-            ("Message agent", "also run the tests".into())
+            ("Message agent".into(), "also run the tests".into())
         );
     }
 
@@ -448,24 +541,27 @@ mod tests {
     fn other_commands() {
         assert_eq!(
             read("arakun open -s src/main.rs:12"),
-            ("Open", "src/main.rs:12".into())
+            ("Open".into(), "src/main.rs:12".into())
         );
         assert_eq!(
             read("arakun browse -s https://arakun.dev"),
-            ("Browse", "https://arakun.dev".into())
+            ("Browse".into(), "https://arakun.dev".into())
         );
-        assert_eq!(read("arakun check"), ("Check the project", String::new()));
+        assert_eq!(
+            read("arakun check"),
+            ("Check the project".into(), String::new())
+        );
         assert_eq!(
             read("arakun logs dev --until ready"),
-            ("Read logs", "dev".into())
+            ("Read logs".into(), "dev".into())
         );
         assert_eq!(
             read("arakun rename fix/tool-rows"),
-            ("Rename to", "fix/tool-rows".into())
+            ("Rename to".into(), "fix/tool-rows".into())
         );
         assert_eq!(
             read("arakun feedback --kind ux 'The rows are nice'"),
-            ("Send feedback", "The rows are nice".into())
+            ("Send feedback".into(), "The rows are nice".into())
         );
     }
 
@@ -473,11 +569,11 @@ mod tests {
     fn the_command_may_be_wrapped() {
         assert_eq!(
             read("cd web && arakun page reload"),
-            ("Reload the page", String::new())
+            ("Reload the page".into(), String::new())
         );
         assert_eq!(
             read("./target/debug/arakun check 2>&1"),
-            ("Check the project", String::new())
+            ("Check the project".into(), String::new())
         );
     }
 

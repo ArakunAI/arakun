@@ -20,7 +20,7 @@ fn hint(keys: &[&str], label: SharedString) -> AnyElement {
         .items_center()
         .gap(crate::ui::sp(6.))
         .text_color(theme::text_faint())
-        .child(kit::keycaps(keys))
+        .child(kit::shortcut(keys))
         .child(label)
         .into_any_element()
 }
@@ -378,7 +378,8 @@ impl Palette {
             Preview::Command { blurb, keys, cli } => {
                 let mut props = kit::props();
                 if !keys.is_empty() {
-                    props = props.child(kit::prop(t!("palette-prop-shortcut"), kit::keycaps(keys)));
+                    props =
+                        props.child(kit::prop(t!("palette-prop-shortcut"), kit::shortcut(keys)));
                 }
                 if let Some(c) = cli {
                     props = props.child(kit::prop(

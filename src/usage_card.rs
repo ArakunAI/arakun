@@ -1,6 +1,7 @@
 //! The usage card at the bottom of the rail, and the bars it shares with the
 //! Usage tab.
 
+use crate::ui::{Type, Typography as _};
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use gpui::prelude::FluentBuilder as _;
@@ -12,6 +13,7 @@ use gpui::{
 use crate::account::{self, Account, Bucket, UsageMode};
 use crate::agent::AgentKind;
 use crate::agent::plan::{PlanUsage, Seats};
+use crate::t;
 use crate::theme;
 use crate::ui::{self, icon};
 
@@ -44,8 +46,23 @@ pub fn bar(pct: f32, height: f32) -> impl IntoElement {
 
 pub fn reset_label(b: &Bucket, now: u64) -> String {
     match b.window_end {
-        Some(end) if end > now => format!("resets {}", account::when(end, now)),
-        _ => "not started".into(),
+        Some(end) if end > now => {
+            t!("usage-window-resets", when = account::when(end, now)).to_string()
+        }
+        _ => t!("usage-window-not-started").to_string(),
+    }
+}
+
+/// A window's short name where rows are narrow, in the reader's language.
+/// Core keeps its window names English because code matches on them, so the
+/// known ones are translated here, as they show.
+fn short_label(w: &crate::agent::plan::Window) -> String {
+    match w.label.as_str() {
+        "5-hour limit" => t!("usage-window-short-five-hour").to_string(), // l10n: core's name, matched
+        "Weekly limit" => t!("usage-window-short-week").to_string(), // l10n: core's name, matched
+        "Monthly limit" => t!("usage-window-short-month").to_string(), // l10n: core's name, matched
+        "Daily limit" => t!("usage-window-short-day").to_string(),   // l10n: core's name, matched
+        _ => w.short_label(),
     }
 }
 
@@ -111,7 +128,7 @@ fn usage_windows(
         let ws: Vec<(String, f32)> = p
             .windows
             .iter()
-            .map(|w| (w.short_label(), w.percent as f32))
+            .map(|w| (short_label(w), w.percent as f32))
             .collect();
         (!ws.is_empty()).then_some(ws)
     };
@@ -181,8 +198,12 @@ pub fn rail_line(
         return None;
     }
     let name = match &window {
-        Some((label, pct)) => format!("Plan usage, {label} {:.0}%", pct.ceil()),
-        None => "Plan usage".to_string(),
+        Some((label, pct)) => t!(
+            "usage-rail-name",
+            window = label,
+            percent = format!("{:.0}", pct.ceil())
+        ),
+        None => t!("usage-rail"),
     };
     Some(
         div()
@@ -196,11 +217,11 @@ pub fn rail_line(
             .px(crate::ui::sp(8.))
             .rounded(crate::ui::rad(8.))
             .w_full()
-            .text_size(px(ui::TEXT_XS))
+            .ty(Type::Caption)
             .text_color(theme::text_subtle())
             .cursor_pointer()
             .hover(|s| s.bg(theme::fill_selected()))
-            .tooltip(ui::tip("Plan usage"))
+            .tooltip(ui::tip_text(t!("usage-rail")))
             .child(icon("gauge", 15.).text_color(theme::text_faint()))
             .map(|d| match window {
                 Some((label, pct)) => d
@@ -332,7 +353,7 @@ pub fn rail_card(
         .items_center()
         .gap(crate::ui::sp(8.))
         .h(px(22.))
-        .text_size(px(ui::TEXT_SM))
+        .ty(Type::Label)
         .font_weight(FontWeight::MEDIUM)
         .text_color(theme::text_subtle())
         .child(icon("gauge", 14.).text_color(theme::text_faint()))
@@ -364,7 +385,7 @@ pub fn rail_card(
                 .items_center()
                 .gap(crate::ui::sp(6.))
                 .h(px(14.))
-                .text_size(px(ui::TEXT_XS))
+                .ty(Type::Caption)
                 .text_color(if dim {
                     theme::text_faint()
                 } else {
@@ -415,7 +436,7 @@ pub fn rail_card(
             .gap(crate::ui::sp(5.))
             .h(px(16.))
             .mt(px(3.))
-            .text_size(px(ui::TEXT_XS))
+            .ty(Type::Caption)
             .font_weight(FontWeight::MEDIUM)
             .text_color(theme::text_muted())
             .child(agent.icon(10.))
@@ -427,7 +448,7 @@ pub fn rail_card(
             .gap(crate::ui::sp(4.))
             .when(compact, |d| d.mt(px(3.)))
             .children(lead(agent, true).map(|d| d.h(px(14.))))
-            .text_size(px(ui::TEXT_XS))
+            .ty(Type::Caption)
             .line_height(px(14.))
             .text_color(theme::text_faint())
             .child(div().flex_1().min_w_0().child(text))
@@ -447,13 +468,14 @@ pub fn rail_card(
         // two accounts, each with its own 5-hour and weekly windows.
         if let Some(plan) = own {
             if !compact {
+                // l10n: a product name.
                 card = card.child(provider(AgentKind::Claude, "Claude Code".into()));
             }
             for (i, w) in plan.windows.iter().take(3).enumerate() {
                 card = card.child(row(
                     AgentKind::Claude,
                     i,
-                    w.short_label(),
+                    short_label(w),
                     w.percent as f32,
                     !w.active,
                     w.resets_at,
@@ -473,7 +495,7 @@ pub fn rail_card(
                 card = card.child(row(
                     AgentKind::Claude,
                     i + 10,
-                    w.short_label(),
+                    short_label(w),
                     w.percent as f32,
                     !w.active,
                     w.resets_at,
@@ -484,13 +506,13 @@ pub fn rail_card(
     if show_droid {
         let mode = account.limits().map(|l| l.mode(now));
         let name = match mode {
-            Some(UsageMode::DroidCore) => "Droid · Core",
-            Some(UsageMode::ExtraUsage) => "Droid · Extra",
-            Some(UsageMode::Blocked) => "Droid · limit reached",
-            _ => "Droid",
+            Some(UsageMode::DroidCore) => t!("usage-rail-droid-core"),
+            Some(UsageMode::ExtraUsage) => t!("usage-rail-droid-extra"),
+            Some(UsageMode::Blocked) => t!("usage-rail-droid-blocked"),
+            _ => "Droid".into(),
         };
         if !compact || matches!(mode, Some(UsageMode::ExtraUsage | UsageMode::Blocked)) {
-            card = card.child(provider(AgentKind::Droid, name.into()));
+            card = card.child(provider(AgentKind::Droid, name.to_string()));
         }
         let pool = account.limits().and_then(|l| match l.mode(now) {
             UsageMode::DroidCore => l.core.or(l.standard),
@@ -518,15 +540,19 @@ pub fn rail_card(
             .iter()
             .find_map(crate::agent::opencode_plan::status);
         if !compact || status.is_some() {
-            let name =
-                status.map_or_else(|| "OpenCode Go".into(), |s| format!("OpenCode Go · {s}"));
+            let name = match status {
+                // l10n: a product name, with the status its endpoint gives.
+                Some(s) => format!("OpenCode Go · {s}"),
+                // l10n: a product name.
+                None => "OpenCode Go".into(),
+            };
             card = card.child(provider(AgentKind::OpenCode, name));
         }
         for (i, w) in go.windows.iter().enumerate() {
             card = card.child(row(
                 AgentKind::OpenCode,
                 i,
-                w.short_label(),
+                short_label(w),
                 w.percent as f32,
                 false,
                 w.resets_at,
@@ -545,7 +571,7 @@ pub fn rail_card(
             card = card.child(row(
                 AgentKind::Devin,
                 i,
-                w.short_label(),
+                short_label(w),
                 w.percent as f32,
                 false,
                 w.resets_at,
@@ -555,10 +581,10 @@ pub fn rail_card(
     if !show_claude && !show_droid && !show_go && !show_devin {
         card = card.child(
             div()
-                .text_size(px(ui::TEXT_XS))
+                .ty(Type::Caption)
                 .line_height(px(14.))
                 .text_color(theme::text_faint())
-                .child("All providers hidden here"),
+                .child(t!("usage-rail-all-hidden")),
         );
     }
     Some(card.into_any_element())

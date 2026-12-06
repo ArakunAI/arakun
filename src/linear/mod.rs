@@ -24,6 +24,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::secret::Secret;
+use crate::t;
 
 /// What a session signs its calls with.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -53,6 +54,7 @@ fn secret_account(id: &str) -> String {
     format!("linear:{id}")
 }
 
+// l10n: the name of the keyring entry, which stays the same in every language
 const SECRET_LABEL: &str = "arakun: Linear API key";
 
 /// The key `s` signs its calls with, from the keyring. A key still in the
@@ -67,9 +69,9 @@ pub(crate) fn key_for(s: &Session) -> Result<String, ApiError> {
     match crate::secret_store::get(&secret_account(&s.id)) {
         Ok(Some(key)) => Ok(key),
         Ok(None) => Err(ApiError::SignedOut),
-        Err(e) => Err(ApiError::Failed(format!(
-            "The keyring could not give the Linear key: {e}"
-        ))),
+        Err(e) => Err(ApiError::Failed(
+            t!("linear-error-keyring-read", error = e.to_string()).to_string(),
+        )),
     }
 }
 
@@ -150,7 +152,7 @@ impl Store {
     pub fn write_to(&self, file: &Path) -> Result<(), String> {
         let json = serde_json::to_vec_pretty(self).map_err(|e| e.to_string())?;
         crate::durable::write_private(file, &json)
-            .map_err(|e| format!("Couldn't save the Linear sign-in: {e}"))
+            .map_err(|e| t!("linear-error-save-sign-in", error = e.to_string()).to_string())
     }
 
     /// Adds `s`, or replaces the session of the same user and workspace.
@@ -190,7 +192,7 @@ pub fn save_session(mut s: Session) -> Result<(), String> {
     let _k = keyring_lock();
     if let Some(key) = s.credential.in_file() {
         crate::secret_store::set(&secret_account(&s.id), SECRET_LABEL, key)
-            .map_err(|e| format!("The keyring could not keep the Linear key: {e}"))?;
+            .map_err(|e| t!("linear-error-keyring-write", error = e.to_string()).to_string())?;
         s.credential = Credential::ApiKey {
             key: Secret::default(),
         };
@@ -278,7 +280,7 @@ fn session_from(data: &Value, credential: Credential, now: u64) -> Option<Sessio
 pub fn sign_in_with_key(key: &str) -> Result<Session, ApiError> {
     let key = key.trim();
     if key.is_empty() {
-        return Err(ApiError::Failed("Paste a Linear API key.".into()));
+        return Err(ApiError::Failed(t!("linear-error-paste-key").to_string()));
     }
     let credential = Credential::ApiKey { key: key.into() };
     let data = call(
@@ -287,7 +289,7 @@ pub fn sign_in_with_key(key: &str) -> Result<Session, ApiError> {
         json!({}),
     )?;
     session_from(&data, credential, crate::model::unix_now())
-        .ok_or_else(|| ApiError::Failed("Linear didn't say who this sign-in belongs to.".into()))
+        .ok_or_else(|| ApiError::Failed(t!("linear-error-no-user").to_string()))
 }
 
 #[cfg(test)]
@@ -397,7 +399,7 @@ mod tests {
     fn an_empty_key_is_not_sent() {
         assert_eq!(
             sign_in_with_key("  "),
-            Err(ApiError::Failed("Paste a Linear API key.".into()))
+            Err(ApiError::Failed(t!("linear-error-paste-key").to_string()))
         );
     }
 }

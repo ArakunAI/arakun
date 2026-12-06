@@ -2,6 +2,7 @@
 //! remove from the list) and importing the sessions Droid already has for an
 //! environment.
 
+use crate::ui::{Type, Typography as _};
 use std::collections::HashSet;
 use std::path::PathBuf;
 
@@ -18,6 +19,7 @@ use crate::agent::catalog::{self, AgentSession};
 use crate::input::{InputEvent, TextInput};
 use crate::loadable::Loadable;
 use crate::model::{self, Status};
+use crate::t;
 use crate::theme;
 use crate::ui::{self, ButtonKind, icon};
 
@@ -40,7 +42,7 @@ impl EventEmitter<SessionDialogEvent> for RenameDialog {}
 impl RenameDialog {
     pub fn new(title: &str, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let input = cx.new(|cx| {
-            let mut i = TextInput::new("Session title", cx);
+            let mut i = TextInput::new(t!("session-rename-placeholder"), cx);
             i.set_text(title.to_string(), cx);
             i.select_all_text(cx);
             i
@@ -76,9 +78,9 @@ impl Focusable for RenameDialog {
 impl Render for RenameDialog {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let ready = !self.title(cx).is_empty();
-        ui::modal_panel("rename-session", 420., "Rename session")
+        ui::modal_panel("rename-session", 420., t!("session-rename-title"))
             .child(ui::modal_header(
-                "Rename session",
+                t!("session-rename-title"),
                 None,
                 ui::close_button("rename-session-close")
                     .on_click(cx.listener(|_, _, _, cx| cx.emit(SessionDialogEvent::Dismissed))),
@@ -94,12 +96,12 @@ impl Render for RenameDialog {
                             .flex()
                             .items_center()
                             .h(px(ui::INPUT_H))
-                            .px(crate::ui::sp(10.))
+                            .px(crate::ui::sp(8.))
                             .rounded(crate::ui::rad(ui::RADIUS))
                             .border_1()
                             .border_color(theme::border_strong())
                             .bg(theme::background())
-                            .text_size(px(ui::TEXT_MD))
+                            .ty(Type::Body)
                             .line_height(px(20.))
                             .child(self.input.clone()),
                     )
@@ -111,7 +113,7 @@ impl Render for RenameDialog {
                             .child(
                                 ui::button(
                                     "rename-session-cancel",
-                                    "Cancel",
+                                    t!("session-cancel"),
                                     ButtonKind::Ghost,
                                     true,
                                 )
@@ -124,7 +126,7 @@ impl Render for RenameDialog {
                             .child(
                                 ui::button(
                                     "rename-session-submit",
-                                    "Rename",
+                                    t!("session-rename-submit"),
                                     ButtonKind::Primary,
                                     ready,
                                 )
@@ -174,24 +176,26 @@ impl Focusable for RemoveDialog {
 impl Render for RemoveDialog {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let kept = match self.agent {
-            AgentKind::Droid => "Droid keeps its own copy, so it can be imported again later.",
-            AgentKind::Claude => "Claude Code keeps its own copy of the session.",
-            AgentKind::OpenCode => "OpenCode keeps its own copy of the session.",
-            AgentKind::Codex => "Codex keeps its own copy of the session.",
-            AgentKind::Devin => "Devin keeps its own copy of the session.",
-            AgentKind::Cursor => "Cursor keeps its own copy of the session.",
-            AgentKind::Antigravity => "Antigravity keeps its own copy of the session.",
-            AgentKind::WorkersAi => "arakun keeps the messages the model saw until then.",
+            AgentKind::Droid => t!("session-remove-kept-droid"),
+            AgentKind::Claude
+            | AgentKind::OpenCode
+            | AgentKind::Codex
+            | AgentKind::Devin
+            | AgentKind::Cursor
+            | AgentKind::Antigravity => t!("session-remove-kept", agent = self.agent.label()),
+            AgentKind::WorkersAi => t!("session-remove-kept-workers"),
         };
-        ui::modal_panel("remove-session", 420., "Remove session from Arakun?")
+        ui::modal_panel("remove-session", 420., t!("session-remove-title"))
             .track_focus(&self.focus)
-            .on_key_down(cx.listener(|_, ev: &gpui::KeyDownEvent, _, cx| match ev.keystroke.key.as_str() {
-                "escape" => cx.emit(SessionDialogEvent::Dismissed),
-                "enter" => cx.emit(SessionDialogEvent::Remove),
-                _ => {}
+            .on_key_down(cx.listener(|_, ev: &gpui::KeyDownEvent, _, cx| {
+                match ev.keystroke.key.as_str() {
+                    "escape" => cx.emit(SessionDialogEvent::Dismissed),
+                    "enter" => cx.emit(SessionDialogEvent::Remove),
+                    _ => {}
+                }
             }))
             .child(ui::modal_header(
-                "Remove session from Arakun?",
+                t!("session-remove-title"),
                 None,
                 ui::close_button("remove-session-close")
                     .on_click(cx.listener(|_, _, _, cx| cx.emit(SessionDialogEvent::Dismissed))),
@@ -200,9 +204,9 @@ impl Render for RemoveDialog {
                 div()
                     .flex()
                     .flex_col()
-                    .gap(crate::ui::sp(14.))
+                    .gap(crate::ui::sp(12.))
                     .p(crate::ui::sp(16.))
-                    .text_size(px(ui::TEXT_MD))
+                    .ty(Type::Body)
                     .line_height(px(19.))
                     .child(
                         div()
@@ -214,14 +218,16 @@ impl Render for RemoveDialog {
                             .text_color(theme::content())
                             .child(self.title.clone()),
                     )
-                    .child(div().text_color(theme::text_muted()).child(format!(
-                        "It leaves the sessions list and Arakun's saved transcript is deleted. {kept}"
-                    )))
+                    .child(
+                        div()
+                            .text_color(theme::text_muted())
+                            .child(t!("session-remove-body", kept = &*kept)),
+                    )
                     .when(self.busy, |d| {
                         d.child(
                             div()
                                 .text_color(theme::warn())
-                                .child("The agent is still working; removing stops it."),
+                                .child(t!("session-remove-busy")),
                         )
                     })
                     .child(
@@ -230,12 +236,28 @@ impl Render for RemoveDialog {
                             .justify_end()
                             .gap(crate::ui::sp(8.))
                             .child(
-                                ui::button("remove-session-cancel", "Cancel", ButtonKind::Ghost, true)
-                                    .on_click(cx.listener(|_, _, _, cx| cx.emit(SessionDialogEvent::Dismissed))),
+                                ui::button(
+                                    "remove-session-cancel",
+                                    t!("session-cancel"),
+                                    ButtonKind::Ghost,
+                                    true,
+                                )
+                                .on_click(
+                                    cx.listener(|_, _, _, cx| {
+                                        cx.emit(SessionDialogEvent::Dismissed)
+                                    }),
+                                ),
                             )
                             .child(
-                                ui::button("remove-session-submit", "Remove", ButtonKind::Danger, true)
-                                    .on_click(cx.listener(|_, _, _, cx| cx.emit(SessionDialogEvent::Remove))),
+                                ui::button(
+                                    "remove-session-submit",
+                                    t!("session-remove-submit"),
+                                    ButtonKind::Danger,
+                                    true,
+                                )
+                                .on_click(
+                                    cx.listener(|_, _, _, cx| cx.emit(SessionDialogEvent::Remove)),
+                                ),
                             ),
                     ),
             )
@@ -338,20 +360,20 @@ impl Render for ImportDialog {
                 .flex()
                 .items_center()
                 .gap(crate::ui::sp(8.))
-                .py(crate::ui::sp(20.))
+                .py(crate::ui::sp(16.))
                 .justify_center()
-                .text_size(px(ui::TEXT_MD))
+                .ty(Type::Body)
                 .text_color(theme::text_subtle())
                 .child(ui::spinner(14., theme::mix(0.5)))
-                .child("Looking for sessions…")
+                .child(t!("session-import-loading"))
                 .into_any_element()
         } else if self.found().is_empty() {
             div()
-                .py(crate::ui::sp(20.))
+                .py(crate::ui::sp(16.))
                 .text_center()
-                .text_size(px(ui::TEXT_MD))
+                .ty(Type::Body)
                 .text_color(theme::text_subtle())
-                .child("Droid and Claude Code have no other sessions for this folder.")
+                .child(t!("session-import-empty"))
                 .into_any_element()
         } else {
             div()
@@ -371,13 +393,13 @@ impl Render for ImportDialog {
                         .id(("import-row", i))
                         .flex()
                         .items_center()
-                        .gap(crate::ui::sp(10.))
+                        .gap(crate::ui::sp(8.))
                         .h(px(32.))
                         .px(crate::ui::sp(8.))
                         .rounded(crate::ui::rad(8.))
                         .cursor_pointer()
                         .hover(|st| st.bg(theme::selection_hover()))
-                        .when(on, |d| d.bg(theme::selection()))
+                        .when(on, |d| d.bg(theme::fill_selected()))
                         .child(checkbox(on))
                         .child(s.agent.icon(12.))
                         .child(
@@ -385,14 +407,14 @@ impl Render for ImportDialog {
                                 .flex_1()
                                 .min_w_0()
                                 .truncate()
-                                .text_size(px(ui::TEXT_MD))
+                                .ty(Type::Body)
                                 .text_color(theme::text_muted())
                                 .child(s.title.clone()),
                         )
                         .child(
                             div()
                                 .flex_none()
-                                .text_size(px(ui::TEXT_XS))
+                                .ty(Type::Caption)
                                 .text_color(theme::text_subtle())
                                 .child(model::age(s.updated)),
                         )
@@ -405,7 +427,7 @@ impl Render for ImportDialog {
                 }))
                 .into_any_element()
         };
-        ui::modal_panel("import-sessions", 480., "Import sessions")
+        ui::modal_panel("import-sessions", 480., t!("session-import-title"))
             .track_focus(&self.focus)
             .on_key_down(cx.listener(|this, ev: &gpui::KeyDownEvent, _, cx| {
                 match ev.keystroke.key.as_str() {
@@ -415,14 +437,11 @@ impl Render for ImportDialog {
                 }
             }))
             .child(ui::modal_header(
-                "Import sessions",
-                Some(
-                    format!(
-                        "Sessions Droid and Claude Code have for {}",
-                        model::pretty_path(&self.path)
-                    )
-                    .into(),
-                ),
+                t!("session-import-title"),
+                Some(t!(
+                    "session-import-description",
+                    folder = model::pretty_path(&self.path)
+                )),
                 ui::close_button("import-close")
                     .on_click(cx.listener(|_, _, _, cx| cx.emit(SessionDialogEvent::Dismissed))),
             ))
@@ -431,7 +450,7 @@ impl Render for ImportDialog {
                     .flex()
                     .flex_col()
                     .min_h_0()
-                    .gap(crate::ui::sp(14.))
+                    .gap(crate::ui::sp(12.))
                     .p(crate::ui::sp(16.))
                     .child(body)
                     .child(
@@ -444,7 +463,11 @@ impl Render for ImportDialog {
                                 d.child(
                                     ui::button(
                                         "import-all",
-                                        if all { "Select none" } else { "Select all" },
+                                        if all {
+                                            t!("session-import-select-none")
+                                        } else {
+                                            t!("session-import-select-all")
+                                        },
                                         ButtonKind::Ghost,
                                         true,
                                     )
@@ -462,18 +485,22 @@ impl Render for ImportDialog {
                             })
                             .child(div().flex_1())
                             .child(
-                                ui::button("import-cancel", "Cancel", ButtonKind::Ghost, true)
-                                    .on_click(cx.listener(|_, _, _, cx| {
+                                ui::button(
+                                    "import-cancel",
+                                    t!("session-cancel"),
+                                    ButtonKind::Ghost,
+                                    true,
+                                )
+                                .on_click(
+                                    cx.listener(|_, _, _, cx| {
                                         cx.emit(SessionDialogEvent::Dismissed)
-                                    })),
+                                    }),
+                                ),
                             )
                             .child(
                                 ui::button(
                                     "import-submit",
-                                    match n {
-                                        0 | 1 => "Import session".to_string(),
-                                        n => format!("Import {n} sessions"),
-                                    },
+                                    t!("session-import-submit", count = n.max(1)),
                                     ButtonKind::Primary,
                                     n > 0,
                                 )
@@ -547,31 +574,40 @@ impl Shell {
         let can_archive = !settled && s.status != Status::Working;
         panel = panel
             .child(
-                ui::menu_item("sm-rename", "pencil-edit02", "Rename…", false, true).on_click(
-                    cx.listener(move |this, _, window, cx| {
-                        this.open_rename_dialog(rename.clone(), window, cx)
-                    }),
-                ),
+                ui::menu_item(
+                    "sm-rename",
+                    "pencil-edit02",
+                    t!("session-menu-rename"),
+                    false,
+                    true,
+                )
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    this.open_rename_dialog(rename.clone(), window, cx)
+                })),
             )
             .child(
-                ui::menu_item("sm-fork", "git-branch", "Fork", false, can_fork).when(
+                ui::menu_item(
+                    "sm-fork",
+                    "git-branch",
+                    t!("session-menu-fork"),
+                    false,
                     can_fork,
-                    |d| {
-                        d.on_click(cx.listener(move |this, _, window, cx| {
-                            this.menu = None;
-                            this.session_action(fork.clone(), true, window, cx)
-                        }))
-                    },
-                ),
+                )
+                .when(can_fork, |d| {
+                    d.on_click(cx.listener(move |this, _, window, cx| {
+                        this.menu = None;
+                        this.session_action(fork.clone(), true, window, cx)
+                    }))
+                }),
             )
             .child(
                 ui::menu_item(
                     "sm-compact",
                     "archive02",
                     if busy {
-                        "Compact (wait for the turn)"
+                        t!("session-menu-compact-busy")
                     } else {
-                        "Compact"
+                        t!("session-menu-compact")
                     },
                     false,
                     can_compact && !busy,
@@ -584,30 +620,44 @@ impl Shell {
                 }),
             )
             .child(if settled {
-                ui::menu_item("sm-restore", "undo", "Restore", false, true).on_click(cx.listener(
-                    move |this, _, _, cx| {
-                        this.menu = None;
-                        this.restore_sessions(&env_path, Some(&archive), cx);
-                    },
-                ))
-            } else {
-                ui::menu_item("sm-archive", "archive02", "Archive", false, can_archive).when(
-                    can_archive,
-                    |d| {
-                        d.on_click(cx.listener(move |this, _, _, cx| {
-                            this.menu = None;
-                            this.archive_sessions(&env_path, &[archive.to_string()], cx);
-                        }))
-                    },
+                ui::menu_item(
+                    "sm-restore",
+                    "undo",
+                    t!("session-menu-restore"),
+                    false,
+                    true,
                 )
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.menu = None;
+                    this.restore_sessions(&env_path, Some(&archive), cx);
+                }))
+            } else {
+                ui::menu_item(
+                    "sm-archive",
+                    "archive02",
+                    t!("session-menu-archive"),
+                    false,
+                    can_archive,
+                )
+                .when(can_archive, |d| {
+                    d.on_click(cx.listener(move |this, _, _, cx| {
+                        this.menu = None;
+                        this.archive_sessions(&env_path, &[archive.to_string()], cx);
+                    }))
+                })
             })
-            .child(div().my(px(4.)).h(px(1.)).bg(theme::stroke()))
+            .child(div().my(px(4.)).h(px(1.)).bg(theme::border_subtle()))
             .child(
-                ui::menu_item("sm-remove", "delete02", "Remove from list…", true, true).on_click(
-                    cx.listener(move |this, _, window, cx| {
-                        this.open_remove_dialog(remove.clone(), window, cx)
-                    }),
-                ),
+                ui::menu_item(
+                    "sm-remove",
+                    "delete02",
+                    t!("session-menu-remove"),
+                    true,
+                    true,
+                )
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    this.open_remove_dialog(remove.clone(), window, cx)
+                })),
             );
         panel
     }

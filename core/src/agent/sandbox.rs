@@ -36,6 +36,16 @@ struct Folder {
     git: Option<PathBuf>,
 }
 
+/// Read-only to a sandboxed agent though the hide list has them: on a server,
+/// the folders of the files its prompts name (uploads, a continued session's
+/// conversation).
+static SHOWN: RwLock<Vec<PathBuf>> = RwLock::new(Vec::new());
+
+/// The folders a sandboxed agent may read though arakun's own are hidden.
+pub fn set_shown(folders: Vec<PathBuf>) {
+    *SHOWN.write().unwrap() = folders;
+}
+
 /// A project's folder and its choices for its agents.
 pub struct ProjectFolder {
     pub path: PathBuf,
@@ -223,6 +233,7 @@ pub fn git_pin(dir: &Path) -> GitPin {
         let dot = root.join(".git");
         return if dot.is_dir() && std::fs::symlink_metadata(dot.join("commondir")).is_ok() {
             GitPin::Refused(format!(
+                // l10n: fails the way git does, in git's English
                 "{}: a main checkout's Git folder holds a commondir, which only a linked \
                  worktree's has; arakun won't run git here until it is gone",
                 dot.display()
@@ -234,6 +245,7 @@ pub fn git_pin(dir: &Path) -> GitPin {
     // A repository inside the sandboxed folder is the agent's to write, all of it.
     if root != top && root.starts_with(top) {
         return GitPin::Refused(format!(
+            // l10n: fails the way git does, in git's English
             "{}: a repository inside a sandboxed folder; arakun runs git only on the folder's own",
             root.display()
         ));
@@ -246,6 +258,7 @@ pub fn git_pin(dir: &Path) -> GitPin {
         },
         Ok(None) => GitPin::Open,
         Err(e) => GitPin::Refused(format!(
+            // l10n: fails the way git does, in git's English
             "{e}. Its agents run sandboxed, so arakun won't run git where that leads."
         )),
     }
@@ -275,16 +288,20 @@ fn git_dirs(ws: &Path) -> Result<Option<(PathBuf, PathBuf)>, String> {
                 Ok(None)
             }
             Some(d) if real(ws).is_some_and(|w| d.starts_with(w)) => Ok(Some((d.clone(), d))),
+            // l10n: fails the way git does, in git's English
             _ => bad("a link to a Git folder outside it"),
         };
     }
     let Some(text) = small_file(&dot) else {
+        // l10n: fails the way git does, in git's English
         return bad("not a folder nor a short file");
     };
     let Some(to) = text.trim().strip_prefix("gitdir:") else {
+        // l10n: fails the way git does, in git's English
         return bad("no gitdir line");
     };
     let Some(gitdir) = real(&ws.join(to.trim())) else {
+        // l10n: fails the way git does, in git's English
         return bad("it leads to a folder that is not there");
     };
     let common = small_file(&gitdir.join("commondir")).and_then(|c| real(&gitdir.join(c.trim())));
@@ -297,6 +314,7 @@ fn git_dirs(ws: &Path) -> Result<Option<(PathBuf, PathBuf)>, String> {
         {
             Ok(Some((common, gitdir)))
         }
+        // l10n: fails the way git does, in git's English
         _ => bad("its repository does not list this folder (git worktree repair fixes that)"),
     }
 }
@@ -393,10 +411,19 @@ fn materialize(p: &Path) -> std::io::Result<()> {
     if p.exists() {
         return Ok(());
     }
-    match p.extension().and_then(|e| e.to_str()) {
-        Some("json") => std::fs::write(p, "{}\n"),
-        Some(_) => std::fs::write(p, ""),
+    match stand_in_bytes(p) {
+        Some(bytes) => std::fs::write(p, bytes),
         None => std::fs::create_dir_all(p),
+    }
+}
+
+/// What an agent's frozen setting starts as when it isn't there: an empty
+/// JSON object, an empty file, or a folder (`None`).
+fn stand_in_bytes(p: &Path) -> Option<&'static [u8]> {
+    match p.extension().and_then(|e| e.to_str()) {
+        Some("json") => Some(b"{}\n"),
+        Some(_) => Some(b""),
+        None => None,
     }
 }
 
@@ -557,16 +584,31 @@ pub struct Session {
     pub tmp: PathBuf,
     /// An empty file, bound over hidden files (bubblewrap).
     pub empty: PathBuf,
-    /// The control socket for sandboxed agents.
-    pub socket: PathBuf,
+    /// The control socket for sandboxed agents. None for an agent of another
+    /// user: it lives in arakun's home, which that user can't enter, and
+    /// `arakun-server` doesn't listen on it.
+    pub socket: Option<PathBuf>,
     /// Read-only extras outside (a resolv.conf under /run).
     pub extra_ro: Vec<PathBuf>,
     /// Variables the project passes to its agents ([`passed`]).
     pub pass: Vec<String>,
+    /// The agent runs as another user ([`Session::new`]), who must empty its
+    /// `tmp` before arakun can remove the folder.
+    pub other_user: bool,
 }
 
 impl Drop for Session {
     fn drop(&mut self) {
+        if self.other_user {
+            // Emptying it as the agent goes through another program and may
+            // take seconds: the server drops sessions on its main thread.
+            let (tmp, dir) = (self.tmp.clone(), self.dir.clone());
+            std::thread::spawn(move || {
+                let _ = super::agent_files::clear(&tmp);
+                let _ = std::fs::remove_dir_all(&dir);
+            });
+            return;
+        }
         let _ = std::fs::remove_dir_all(&self.dir);
     }
 }
@@ -574,17 +616,28 @@ impl Drop for Session {
 impl Session {
     pub fn new(kind: AgentKind, cwd: &Path) -> Result<Self> {
         let runner = hs::find_runner().ok_or_else(|| {
-            anyhow!(if cfg!(target_os = "macos") {
-                "sandbox-exec is not at /usr/bin/sandbox-exec. Turn off Sandbox agents in Settings › Project to run this agent without it."
-            } else if cfg!(windows) {
-                "Windows has no agent sandbox yet. Turn off Sandbox agents in Settings › Project to run this agent."
-            } else {
-                "bubblewrap (bwrap) is not installed. Install it (pacman -S bubblewrap / apt install bubblewrap), or turn off Sandbox agents in Settings › Project."
-            })
+            // The footer shows this as the turn's error, so it is translated.
+            anyhow!(
+                "{}",
+                if cfg!(target_os = "macos") {
+                    crate::t!("agent-sandbox-no-runner-macos")
+                } else if cfg!(windows) {
+                    crate::t!("agent-sandbox-no-runner-windows")
+                } else {
+                    crate::t!("agent-sandbox-no-runner-linux")
+                }
+            )
         })?;
         let real = |p: PathBuf| crate::platform::canonicalize(&p).unwrap_or(p);
         // Seatbelt matches real paths: a deny on a linked $HOME would match nothing.
-        let home = real(crate::platform::home());
+        let own_home = real(crate::platform::home());
+        // On a cloud machine the agent is another user with a home of its own
+        // (`ARAKUN_AGENT_HOME`), and bwrap starts as that user
+        // (cloud/machine/as-agent). It can't enter arakun's home, and bwrap would
+        // fail on a bind from there, so nothing from there goes in.
+        let home = real(crate::platform::agent_home());
+        let other_user = home != own_home;
+        let reachable = |p: &Path| !other_user || !p.starts_with(&own_home);
         let workspace =
             crate::platform::canonicalize(cwd).map_err(|e| anyhow!("{}: {e}", cwd.display()))?;
         let mine = own(kind, &home);
@@ -592,7 +645,7 @@ impl Session {
         // of them stays hidden (the hide list goes first, then they come back).
         let mut hidden: Vec<Hidden> = hs::hidden(&home, &[])
             .into_iter()
-            .filter(|h| !mine.iter().any(|m| h.path.starts_with(m)))
+            .filter(|h| !mine.iter().any(|m| h.path.starts_with(m)) && reachable(&h.path))
             .collect();
         hidden.extend(
             hs::scan_secrets(&workspace)
@@ -624,7 +677,14 @@ impl Session {
             let made = git_frozen
                 .iter()
                 .map(|(p, kind)| (p, hs::stand_in(p, *kind)))
-                .chain(settings.iter().map(|p| (p, materialize(p))));
+                .chain(settings.iter().map(|p| {
+                    let made = if other_user {
+                        super::agent_files::create_new(p, stand_in_bytes(p))
+                    } else {
+                        materialize(p)
+                    };
+                    (p, made)
+                }));
             for (p, r) in made {
                 r.map_err(|e| {
                     anyhow!("{}: {e}; the sandbox can't keep it read-only", p.display())
@@ -644,7 +704,7 @@ impl Session {
             }
         }
         // Not under the control socket's folder, which a sandbox is shown.
-        let dir = crate::paths::shared(crate::paths::SANDBOXES).join(format!(
+        let dir = sandboxes().join(format!(
             "{}-{}-{}",
             kind.id(),
             std::process::id(),
@@ -657,16 +717,28 @@ impl Session {
         let tmp = real(tmp);
         let empty = dir.join("empty");
         std::fs::write(&empty, b"").map_err(|e| anyhow!("{}: {e}", empty.display()))?;
+        // The agent's user reaches them through the group they share
+        // (`work` on a cloud machine), whatever arakun's umask.
+        #[cfg(unix)]
+        if other_user {
+            use std::os::unix::fs::PermissionsExt as _;
+            for (p, mode) in [(&dir, 0o750), (&tmp, 0o2770), (&empty, 0o640)] {
+                std::fs::set_permissions(p, std::fs::Permissions::from_mode(mode))
+                    .map_err(|e| anyhow!("{}: {e}", p.display()))?;
+            }
+        }
         // Seatbelt matches real paths (/private/tmp, not /tmp); the socket may not
         // be there yet, its folder is.
-        let socket = (crate::host::get().sandbox_socket)();
-        if let Some(dir) = socket.parent() {
-            let _ = std::fs::create_dir_all(dir);
-        }
-        let socket = match (socket.parent(), socket.file_name()) {
-            (Some(dir), Some(name)) => real(dir.to_path_buf()).join(name),
-            _ => socket,
-        };
+        let socket = (!other_user).then(|| {
+            let socket = (crate::host::get().sandbox_socket)();
+            if let Some(dir) = socket.parent() {
+                let _ = std::fs::create_dir_all(dir);
+            }
+            match (socket.parent(), socket.file_name()) {
+                (Some(dir), Some(name)) => real(dir.to_path_buf()).join(name),
+                _ => socket,
+            }
+        });
         let mut shown = vec![super::launch::agents_dir()];
         if let Some(bin) = (crate::host::get().shim_dir)() {
             shown.push(bin);
@@ -675,11 +747,20 @@ impl Session {
         if let Ok(exe) = std::env::current_exe() {
             shown.push(exe);
         }
-        let shown = shown.into_iter().filter(|p| p.exists()).map(real).collect();
+        shown.extend(SHOWN.read().unwrap().iter().cloned());
+        let shown = shown
+            .into_iter()
+            .filter(|p| p.exists())
+            .map(real)
+            .filter(|p| reachable(p))
+            .collect();
         let memory = (crate::host::get().memory_root)();
         let _ = std::fs::create_dir_all(&memory);
         // Both sit in arakun's own folder, which the hide list has.
-        let shown_rw = vec![real(memory), tmp.clone()];
+        let shown_rw = [real(memory), tmp.clone()]
+            .into_iter()
+            .filter(|p| reachable(p))
+            .collect();
         let mut extra_ro = Vec::new();
         if let Ok(r) = crate::platform::canonicalize("/etc/resolv.conf")
             && r.starts_with("/run")
@@ -697,8 +778,13 @@ impl Session {
             && claude.is_dir()
         {
             let inside = claude.join(".claude.json");
-            seed(&home.join(".claude.json"), &inside)
-                .map_err(|e| anyhow!("{}: {e}", inside.display()))?;
+            let from = home.join(".claude.json");
+            if other_user {
+                super::agent_files::seed(&from, &inside)
+            } else {
+                seed(&from, &inside)
+            }
+            .map_err(|e| anyhow!("{}: {e}", inside.display()))?;
             env.push(("CLAUDE_CONFIG_DIR".into(), claude.into_os_string()));
         }
         made.0 = None;
@@ -721,6 +807,7 @@ impl Session {
             socket,
             extra_ro,
             pass: passed(cwd),
+            other_user,
         })
     }
 
@@ -766,9 +853,11 @@ impl Session {
     fn inside_env(&self) -> Vec<(String, std::ffi::OsString)> {
         let mut env = vec![
             ("TMPDIR".to_string(), self.tmp.clone().into_os_string()),
-            ("ARAKUN_SOCKET".into(), self.socket.clone().into_os_string()),
             ("ARAKUN_SANDBOX".into(), "1".into()),
         ];
+        if let Some(socket) = &self.socket {
+            env.push(("ARAKUN_SOCKET".into(), socket.clone().into_os_string()));
+        }
         env.extend(self.env.iter().cloned());
         env
     }
@@ -810,6 +899,7 @@ impl Session {
     /// Up to `max` bytes of `path`, read from inside: a link the agent swaps in
     /// leads only where the agent itself could read.
     pub fn read(&self, path: &Path, max: usize) -> Result<Vec<u8>> {
+        // l10n: a shell script
         let script = "[ -f \"$1\" ] || { echo \"$1 is not a regular file\" >&2; exit 3; }; \
                       exec head -c \"$2\" -- \"$1\"";
         self.run(script, &[&path.to_string_lossy(), &max.to_string()], None)
@@ -817,6 +907,7 @@ impl Session {
 
     /// Writes `content` to `path` from inside, its folders too.
     pub fn write(&self, path: &Path, content: &[u8]) -> Result<()> {
+        // l10n: a shell script
         let script = "mkdir -p -- \"$(dirname -- \"$1\")\" && cat > \"$1\"";
         self.run(script, &[&path.to_string_lossy()], Some(content))
             .map(drop)
@@ -877,7 +968,7 @@ impl Session {
         for p in &self.extra_ro {
             a.extend(["--ro-bind".into(), s(p), s(p)]);
         }
-        if let Some(dir) = self.socket.parent() {
+        if let Some(dir) = self.socket.as_deref().and_then(Path::parent) {
             let _ = std::fs::create_dir_all(dir);
             a.extend(["--bind".into(), s(dir), s(dir)]);
         }
@@ -888,9 +979,11 @@ impl Session {
     /// The Seatbelt profile. A later rule wins over an earlier one only when both
     /// name the same operations, so each allow repeats its deny's.
     pub fn seatbelt_profile(&self) -> String {
+        // l10n: a Seatbelt profile
         let mut out = String::from("(version 1)\n(allow default)\n(deny appleevent-send)\n");
         // Logins stay in the keychain, so it stays; the clipboard and `open` don't.
         out.push_str(
+            // l10n: a Seatbelt profile
             "(deny mach-lookup (global-name \"com.apple.pasteboard.1\") \
              (global-name \"com.apple.coreservices.launchservicesd\"))\n",
         );
@@ -901,6 +994,7 @@ impl Session {
             Path::new("/private/var/folders"),
         ]);
         out.push_str(&format!(
+            // l10n: a Seatbelt profile
             "(deny file-write*)\n(allow file-write* {} (literal \"/dev/null\") \
              (literal \"/dev/zero\") (literal \"/dev/dtracehelper\") (literal \"/dev/tty\") \
              (regex #\"^/dev/fd/\"))\n",
@@ -910,6 +1004,7 @@ impl Session {
         if self.writable.iter().any(|p| p.ends_with(".claude")) {
             let prefix = self.home.join(".claude.json");
             out.push_str(&format!(
+                // l10n: a Seatbelt profile
                 "(allow file-write* (regex #\"^{}\"))\n",
                 sbpl_regex_escape(&prefix.to_string_lossy())
             ));
@@ -918,6 +1013,7 @@ impl Session {
         if !hidden.is_empty() {
             let list = sbpl_list(&hidden);
             out.push_str(&format!(
+                // l10n: a Seatbelt profile
                 "(deny {READ} {list})\n(deny file-write* {list})\n"
             ));
         }
@@ -928,6 +1024,7 @@ impl Session {
         }
         if !self.shown_rw.is_empty() {
             out.push_str(&format!(
+                // l10n: a Seatbelt profile
                 "(allow file-write* {})\n",
                 sbpl_list(&paths(&self.shown_rw))
             ));
@@ -957,14 +1054,19 @@ impl Session {
         // host's (ssh-agent, Docker, tmux, arakun's main socket).
         let ws = sbpl_subpath(&self.workspace);
         let tmp = sbpl_subpath(&self.tmp);
+        let control = self
+            .socket
+            .as_deref()
+            // l10n: a Seatbelt profile
+            .map(|s| format!("(remote unix-socket (path-literal {})) ", sbpl_str(s)))
+            .unwrap_or_default();
         out.push_str(&format!(
+            // l10n: a Seatbelt profile
             "(deny network-outbound (remote unix-socket))\n\
              (allow network-outbound (remote unix-socket {ws}) (remote unix-socket {tmp}) \
-             (remote unix-socket (path-literal {})) \
-             (remote unix-socket (path-literal \"/private/var/run/mDNSResponder\")))\n\
+             {control}(remote unix-socket (path-literal \"/private/var/run/mDNSResponder\")))\n\
              (deny network-bind (local unix-socket))\n\
-             (allow network-bind (local unix-socket {ws}) (local unix-socket {tmp}))\n",
-            sbpl_str(&self.socket)
+             (allow network-bind (local unix-socket {ws}) (local unix-socket {tmp}))\n"
         ));
         out
     }
@@ -1043,11 +1145,7 @@ fn arakun_running(pid: u32) -> bool {
 /// `sandboxes/`: its pid is gone or now another program's, and the folder has
 /// been quiet for a day. Returns how many went.
 pub fn remove_leftovers() -> usize {
-    remove_leftovers_in(
-        &crate::paths::shared(crate::paths::SANDBOXES),
-        crate::housekeep::DAY,
-        arakun_running,
-    )
+    remove_leftovers_in(&sandboxes(), crate::housekeep::DAY, arakun_running)
 }
 
 fn remove_leftovers_in(
@@ -1056,8 +1154,26 @@ fn remove_leftovers_in(
     running: impl Fn(u32) -> bool,
 ) -> usize {
     crate::housekeep::remove_old_dirs(dir, age, |name| {
-        folder_pid(name).is_some_and(|pid| !running(pid))
+        let gone = folder_pid(name).is_some_and(|pid| !running(pid));
+        // An agent of another user may have left folders only it can enter.
+        if gone {
+            let _ = super::agent_files::clear(&dir.join(name).join("tmp"));
+        }
+        gone
     })
+}
+
+/// Where each sandbox keeps its folder. An agent of another user must reach its
+/// `/tmp` there, so a cloud machine names a folder outside arakun's home
+/// (`ARAKUN_SANDBOXES`).
+fn sandboxes() -> PathBuf {
+    sandboxes_from(std::env::var_os("ARAKUN_SANDBOXES"))
+}
+
+fn sandboxes_from(var: Option<std::ffi::OsString>) -> PathBuf {
+    var.map(PathBuf::from)
+        .filter(|p| p.is_absolute())
+        .unwrap_or_else(|| crate::paths::shared(crate::paths::SANDBOXES))
 }
 
 /// The tests that set the project list, one at a time: it is the process's.
@@ -1387,12 +1503,15 @@ mod tests {
             absent: vec!["/home/u/proj/.git/commondir".into()],
             tmp: "/home/u/.local/share/arakun/sandbox/claude-1/tmp".into(),
             empty: "/home/u/.local/share/arakun/sandbox/claude-1/empty".into(),
-            socket: "/run/user/1/arakun/sandbox/control.sock".into(),
+            socket: Some("/run/user/1/arakun/sandbox/control.sock".into()),
             extra_ro: Vec::new(),
             pass: Vec::new(),
+            other_user: false,
         }
     }
 
+    // Seatbelt, Unix paths: no sandbox on Windows.
+    #[cfg(unix)]
     #[test]
     fn seatbelt_hides_then_shows_then_freezes() {
         let p = session(Runner::Seatbelt("/usr/bin/sandbox-exec".into())).seatbelt_profile();
@@ -1433,6 +1552,29 @@ mod tests {
         assert!(!p.contains("^/dev/tty"));
         // Logins in the keychain still work.
         assert!(!p.contains("SecurityServer"));
+    }
+
+    #[test]
+    fn sandboxes_go_where_the_variable_says_when_it_is_a_full_path() {
+        let default = crate::paths::shared(crate::paths::SANDBOXES);
+        assert_eq!(sandboxes_from(None), default);
+        assert_eq!(sandboxes_from(Some("relative".into())), default);
+        assert_eq!(
+            sandboxes_from(Some("/var/lib/arakun-sandboxes".into())),
+            PathBuf::from("/var/lib/arakun-sandboxes")
+        );
+    }
+
+    // An agent of another user gets no control socket: no bind for its folder,
+    // no address inside.
+    #[test]
+    fn no_socket_no_bind_and_no_address() {
+        let mut sb = session(Runner::Bwrap("/usr/bin/bwrap".into()));
+        sb.socket = None;
+        let a = sb.bwrap_args();
+        assert!(!a.iter().any(|x| x.contains("/run/user/1/arakun/sandbox")));
+        assert!(!sb.inside_env().iter().any(|(k, _)| k == "ARAKUN_SOCKET"));
+        assert_eq!(a.last().unwrap(), "--");
     }
 
     #[test]

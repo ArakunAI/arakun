@@ -27,14 +27,22 @@ impl Edit {
     }
 
     fn summary(&self) -> String {
-        let state = |on| if on { "Enabled" } else { "Disabled" };
+        let state = |on| {
+            if on {
+                t!("posthog-flag-enabled")
+            } else {
+                t!("posthog-flag-disabled")
+            }
+        };
         match self.change {
             Change::Active(on) => format!("{} → {}", state(self.flag.active), state(on)),
-            Change::Rollout(i, pct) => format!(
-                "Condition {}: {}% → {pct}%",
-                i + 1,
-                flag_edit::rollout(&self.flag, i).unwrap_or(100.)
-            ),
+            Change::Rollout(i, pct) => t!(
+                "posthog-flag-condition-change",
+                number = i + 1,
+                from = flag_edit::rollout(&self.flag, i).unwrap_or(100.),
+                to = pct
+            )
+            .to_string(),
         }
     }
 }
@@ -54,25 +62,20 @@ impl PostHogView {
         let mut lines = vec![
             self.destination(&e.target),
             e.summary(),
-            "This changes the flag for everyone who evaluates it. It needs a key with \
-             feature_flag:write."
-                .into(),
+            t!("posthog-flag-confirm-effect").to_string(),
         ];
         if !current {
-            lines.push(
-                "The flag changed since you staged this. Cancel and review the latest version."
-                    .into(),
-            );
+            lines.push(t!("posthog-flag-confirm-stale").to_string());
         }
         let ask = Confirm {
             id: "ph-flag-confirm",
-            title: format!("Change {}?", e.flag.key),
+            title: t!("posthog-flag-confirm-title", key = &e.flag.key).to_string(),
             lines,
             key: e.flag.key.clone(),
             error: e.error.clone(),
             busy: e.busy,
             ready: current && self.confirm.read(cx).text() == e.flag.key,
-            submit: "Change flag".into(),
+            submit: t!("posthog-flag-confirm-submit").to_string(),
         };
         Some(self.confirm_dialog(ask, Self::cancel_flag_review, Self::apply_flag, cx))
     }
@@ -180,7 +183,8 @@ impl PostHogView {
                     match result {
                         Ok(()) => {
                             this.edit = None;
-                            this.write_note = Some(format!("Changed {key}."));
+                            this.write_note =
+                                Some(t!("posthog-flag-changed", key = &key).to_string());
                         }
                         // Stays open with PostHog's reason; Cancel goes back to the flag.
                         Err(err) => {
@@ -202,10 +206,7 @@ impl PostHogView {
         let mut body = div().flex().flex_col().items_start().gap(ui::sp(10.));
         if f.version.is_none() {
             return body
-                .child(quiet(
-                    "PostHog did not return a version for this flag, so it can only be \
-                     changed in PostHog.",
-                ))
+                .child(quiet(t!("posthog-flag-no-version")))
                 .into_any_element();
         }
         let id = f.id;
@@ -214,7 +215,7 @@ impl PostHogView {
             && self.current.as_ref() == Some(&e.target)
         {
             body = body
-                .child(ui::heading("1 change not sent"))
+                .child(ui::heading(t!("posthog-flag-staged")))
                 .child(quiet(format!(
                     "{} · {} · {}",
                     e.target.name, e.target.host, e.flag.key
@@ -225,29 +226,38 @@ impl PostHogView {
                 let mut row = div().flex().gap(ui::sp(8.));
                 if fresh {
                     row = row.child(
-                        ui::button("ph-review", "Review change", ButtonKind::Primary, true)
-                            .on_click(cx.listener(|this, _, window, cx| {
-                                if let Some(e) = &mut this.edit {
-                                    e.review = true;
-                                    e.error = None;
-                                }
-                                window.focus(&this.confirm.focus_handle(cx), cx);
-                                cx.notify();
-                            })),
+                        ui::button(
+                            "ph-review",
+                            t!("posthog-flag-review"),
+                            ButtonKind::Primary,
+                            true,
+                        )
+                        .on_click(cx.listener(|this, _, window, cx| {
+                            if let Some(e) = &mut this.edit {
+                                e.review = true;
+                                e.error = None;
+                            }
+                            window.focus(&this.confirm.focus_handle(cx), cx);
+                            cx.notify();
+                        })),
                     );
                 } else {
-                    body = body.child(quiet(
-                        "The flag changed since you staged this. Discard it and stage again.",
-                    ));
+                    body = body.child(quiet(t!("posthog-flag-stale")));
                 }
-                body = body.child(row.child(
-                    ui::button("ph-discard", "Discard", ButtonKind::Ghost, true).on_click(
-                        cx.listener(|this, _, _, cx| {
+                body = body.child(
+                    row.child(
+                        ui::button(
+                            "ph-discard",
+                            t!("posthog-flag-discard"),
+                            ButtonKind::Ghost,
+                            true,
+                        )
+                        .on_click(cx.listener(|this, _, _, cx| {
                             this.edit = None;
                             cx.notify();
-                        }),
+                        })),
                     ),
-                ));
+                );
             }
             return body.into_any_element();
         }
@@ -255,7 +265,11 @@ impl PostHogView {
         body = body.child(
             ui::button(
                 "ph-stage-active",
-                if active { "Disable…" } else { "Enable…" },
+                if active {
+                    t!("posthog-flag-disable")
+                } else {
+                    t!("posthog-flag-enable")
+                },
                 ButtonKind::Outline,
                 true,
             )
@@ -267,11 +281,11 @@ impl PostHogView {
             let Some(pct) = flag_edit::rollout(f, i) else {
                 continue;
             };
-            let mut row = div()
-                .flex()
-                .items_center()
-                .gap(ui::sp(10.))
-                .child(quiet(format!("Condition {} · {pct}%", i + 1)));
+            let mut row = div().flex().items_center().gap(ui::sp(10.)).child(quiet(t!(
+                "posthog-flag-condition",
+                number = i + 1,
+                percent = pct
+            )));
             for (n, (step, label)) in [(-10., "−10%"), (10., "+10%")].into_iter().enumerate() {
                 let to = (pct + step).clamp(0., 100.).round() as u64;
                 if to as f64 != pct {

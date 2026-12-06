@@ -1,98 +1,120 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 (see cloud/LICENSE)
 import type { QueryClient } from "@tanstack/react-query";
-import {
-  Link,
-  Outlet,
-  createRootRouteWithContext,
-  redirect,
-  useRouter,
-  useRouterState,
-  type ErrorComponentProps,
-  type LinkProps,
-} from "@tanstack/react-router";
-import { ApiError } from "../api";
-import { meQuery, useLogout } from "../queries";
+import { Link, Outlet, createRootRouteWithContext, useRouter, type ErrorComponentProps, type LinkProps } from "@tanstack/react-router";
+import { Toasts } from "../components/Toasts";
+import { countText, meQuery, usePending, type Pending } from "../queries";
 import type { Me } from "../types";
-import { isOutcome } from "../signIn";
 
 export interface RouterContext {
   queryClient: QueryClient;
 }
 
-/// The screens in the navigation. Each task that adds a screen adds it here,
-/// so the list never links to a route that does not exist.
-export const NAV: { to: LinkProps["to"]; label: string }[] = [
-  { to: "/", label: "Cloud access" },
-  { to: "/teams", label: "Teams access" },
-  { to: "/artifacts", label: "Artifact sharing" },
-  { to: "/beta", label: "Phone betas" },
-  { to: "/users", label: "Users" },
-  { to: "/machines", label: "Machines" },
-  { to: "/notices", label: "Notices" },
-  { to: "/activity", label: "Activity" },
-  { to: "/settings", label: "Settings" },
+export interface NavItem {
+  to: LinkProps["to"];
+  label: string;
+  /// The list whose pending rows the item counts.
+  pending?: keyof Pending;
+}
+
+/// The screens in the sidebar, by what an operator comes to do. Each task
+/// that adds a screen adds it here, so the list never links to a route that
+/// does not exist.
+export const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
+  { title: "Start", items: [{ to: "/", label: "Overview" }] },
+  {
+    title: "Requests",
+    items: [
+      { to: "/cloud", label: "Cloud access", pending: "cloud" },
+      { to: "/teams", label: "Teams access", pending: "teams" },
+      { to: "/artifacts", label: "Artifact sharing", pending: "artifacts" },
+      { to: "/beta", label: "Phone betas", pending: "beta" },
+    ],
+  },
+  {
+    title: "People",
+    items: [
+      { to: "/users", label: "Users" },
+      { to: "/machines", label: "Machines" },
+    ],
+  },
+  { title: "Cloud", items: [{ to: "/cloud-environments", label: "Cloud environments" }] },
+  {
+    title: "Published",
+    items: [
+      { to: "/shares", label: "Shared artifacts" },
+      { to: "/widgets", label: "Widget reports", pending: "widgets" },
+    ],
+  },
+  { title: "Messages", items: [{ to: "/notices", label: "Notices" }] },
+  { title: "Log", items: [{ to: "/activity", label: "Activity" }] },
 ];
 
 export const Route = createRootRouteWithContext<RouterContext>()({
-  beforeLoad: async ({ context, location }) => {
-    if (location.pathname === "/sign-in") return { me: null };
-    // The Worker sends GitHub's sign-in back to / with the outcome: the
-    // sign-in screen says what went wrong.
-    const signIn = (location.search as { sign_in?: unknown }).sign_in;
-    if (isOutcome(signIn)) throw redirect({ to: "/sign-in", search: { sign_in: signIn } });
-    try {
-      const me: Me | null = await context.queryClient.ensureQueryData(meQuery);
-      return { me };
-    } catch (e) {
-      if (e instanceof ApiError && e.status === 401) throw redirect({ to: "/sign-in" });
-      throw e;
-    }
+  // Cloudflare Access signs the operator in before the page loads. A 401 here
+  // means the Worker did not accept what Access sent, and the error screen
+  // says so.
+  beforeLoad: async ({ context }) => {
+    const me: Me = await context.queryClient.ensureQueryData(meQuery);
+    return { me };
   },
-  component: Root,
+  component: Shell,
   errorComponent: Failed,
   notFoundComponent: NotFound,
 });
 
-function Root() {
-  const signingIn = useRouterState({ select: (s) => s.location.pathname === "/sign-in" });
-  return signingIn ? <Outlet /> : <Shell />;
-}
-
 function Shell() {
   const me = Route.useRouteContext({ select: (c) => c.me });
-  const logout = useLogout();
+  const pending = usePending();
   return (
     <div className="shell">
-      <header className="bar">
+      <a className="skip" href="#main">
+        Skip to the page
+      </a>
+      <aside className="sidebar">
         <Link to="/" className="wordmark">
           Arakun <span className="wordmark-sub">admin</span>
         </Link>
         <nav className="nav" aria-label="Screens">
-          {NAV.map((item) => (
-            <Link key={String(item.to)} to={item.to} className="nav-item" activeOptions={{ exact: item.to === "/", includeSearch: false }}>
-              {item.label}
-            </Link>
+          {NAV_GROUPS.map((group) => (
+            <div key={group.title} className="nav-group" role="group" aria-label={group.title}>
+              <span className="nav-title" aria-hidden="true">
+                {group.title}
+              </span>
+              {group.items.map((item) => (
+                <Link key={String(item.to)} to={item.to} className="nav-item" activeOptions={{ exact: item.to === "/", includeSearch: false }}>
+                  {item.label}
+                  <Count n={item.pending ? pending[item.pending] : null} />
+                </Link>
+              ))}
+            </div>
           ))}
         </nav>
-        {me && (
-          <div className="operator">
-            <img className="avatar" src={`https://avatars.githubusercontent.com/u/${me.github_id}?s=48`} alt="" />
-            <span className="operator-login">{me.login}</span>
-            <button type="button" className="button quiet" disabled={logout.isPending} onClick={() => logout.mutate()}>
-              Sign out
-            </button>
-          </div>
-        )}
-        {logout.error && (
-          <p className="message" data-tone="error" role="alert">
-            {logout.error.message}
-          </p>
-        )}
-      </header>
-      <main className="main">
+        <div className="operator">
+          <span className="operator-login" title={me.email}>
+            {me.email}
+          </span>
+          {/* Cloudflare Access answers this path itself and ends its session. */}
+          <a className="button quiet" href="/cdn-cgi/access/logout">
+            Sign out
+          </a>
+        </div>
+      </aside>
+      <main className="main" id="main">
         <Outlet />
       </main>
+      <Toasts />
     </div>
+  );
+}
+
+/// How many rows wait behind a link. Nothing for zero: an empty queue needs
+/// no attention.
+function Count({ n }: { n: number | null }) {
+  if (!n) return null;
+  return (
+    <span className="count" aria-label={`${countText(n)} pending`}>
+      {countText(n)}
+    </span>
   );
 }
 
@@ -116,7 +138,7 @@ function NotFound() {
     <>
       <h1>No page here</h1>
       <p>
-        <Link to="/">Go to Cloud access</Link>
+        <Link to="/">Go to the Overview</Link>
       </p>
     </>
   );

@@ -2,6 +2,7 @@
 //! ```` ```chart ```` (JSON, or `label: value` lines) and ```` ```mermaid ````
 //! (flowcharts and pies). Anything else stays a code block.
 
+use crate::ui::Type;
 use crate::ui::Typography as _;
 use std::collections::HashMap;
 
@@ -1323,7 +1324,7 @@ fn card(
                         .flex_1()
                         .min_w_0()
                         .truncate()
-                        .text_size(px(crate::ui::TEXT_SM))
+                        .ty(Type::Label)
                         .font_weight(FontWeight::MEDIUM)
                         .text_color(theme::text_muted())
                         .child(title),
@@ -1362,7 +1363,7 @@ fn legend(series: &[Series]) -> AnyElement {
         .flex_wrap()
         .gap_x(crate::ui::sp(16.))
         .gap_y(crate::ui::sp(4.))
-        .text_size(px(crate::ui::TEXT_XS))
+        .ty(Type::Caption)
         .text_color(theme::text_subtle())
         .children(series.iter().enumerate().map(|(i, s)| {
             div()
@@ -1448,7 +1449,7 @@ fn bars(c: &Chart) -> AnyElement {
                                 .when(show_values, |d| {
                                     d.child(
                                         div()
-                                            .text_size(px(crate::ui::TEXT_XS))
+                                            .ty(Type::Caption)
                                             .line_height(px(12.))
                                             .text_color(theme::text_subtle())
                                             .whitespace_nowrap()
@@ -1469,7 +1470,7 @@ fn bars(c: &Chart) -> AnyElement {
                         .w_full()
                         .truncate()
                         .text_center()
-                        .text_size(px(crate::ui::TEXT_XS))
+                        .ty(Type::Caption)
                         .line_height(px(14.))
                         .text_color(theme::text_subtle())
                         .child(label.clone()),
@@ -1498,7 +1499,7 @@ fn hbars(c: &Chart) -> AnyElement {
                         .flex_none()
                         .truncate()
                         .text_right()
-                        .text_size(px(crate::ui::TEXT_SM))
+                        .ty(Type::Caption)
                         .text_color(theme::text_muted())
                         .child(label.clone()),
                 )
@@ -1534,7 +1535,7 @@ fn hbars(c: &Chart) -> AnyElement {
                                     div()
                                         .w(px(56.))
                                         .flex_none()
-                                        .text_size(px(crate::ui::TEXT_XS))
+                                        .ty(Type::Caption)
                                         .line_height(px(12.))
                                         .text_color(theme::text_subtle())
                                         .child(c.fmt(v)),
@@ -1653,7 +1654,7 @@ fn lines(ix: usize, c: &Chart, area: bool) -> AnyElement {
     };
     let label = |t: String| {
         div()
-            .text_size(px(crate::ui::TEXT_XS))
+            .ty(Type::Caption)
             .line_height(px(12.))
             .text_color(theme::text_subtle())
             .whitespace_nowrap()
@@ -1762,7 +1763,7 @@ fn pie(c: &Chart) -> AnyElement {
                 )
                 .child(
                     div()
-                        .text_size(px(crate::ui::TEXT_XS))
+                        .ty(Type::Caption)
                         .text_color(theme::text_subtle())
                         .child("total"),
                 ),
@@ -1774,7 +1775,7 @@ fn pie(c: &Chart) -> AnyElement {
                 .flex()
                 .flex_col()
                 .gap(crate::ui::sp(6.))
-                .text_size(px(crate::ui::TEXT_SM))
+                .ty(Type::Label)
                 .children(c.labels.iter().enumerate().map(|(i, label)| {
                     let v = values.get(i).copied().unwrap_or(0.);
                     let pct = if total > 0. { v / total * 100. } else { 0. };
@@ -1861,7 +1862,7 @@ fn render_flow(ix: usize, f: &Flow) -> AnyElement {
                 .flex_col()
                 .items_center()
                 .justify_center()
-                .text_size(px(crate::ui::TEXT_SM))
+                .ty(Type::Label)
                 .line_height(px(NODE_LINE_H))
                 .text_color(theme::content())
                 .children(
@@ -1889,7 +1890,7 @@ fn render_flow(ix: usize, f: &Flow) -> AnyElement {
                 .justify_center()
                 .rounded(crate::ui::rad(4.))
                 .bg(theme::background())
-                .text_size(px(crate::ui::TEXT_XS))
+                .ty(Type::Caption)
                 .line_height(px(EDGE_LINE_H))
                 .text_color(theme::text_subtle())
                 .children(
@@ -2016,6 +2017,7 @@ fn paint_flow(
 /// through, kept, exported and shared, and the chat row of its file opens it.
 /// The fenced blocks this module draws are only for a session that may not
 /// write files. It goes into every session, so it stays short.
+// l10n: what the agent is told, in its prompt.
 pub const DRAW_NOTE: &str = "\
 (arakun, the app showing this chat, shows artifacts: one self-contained HTML page each, in the project's `artifacts/` folder, opened from this chat with one click. Make one without being asked whenever a picture, a page or a small tool explains better than prose: every illustration, diagram, chart, dashboard, comparison, report, slide deck or interactive explainer. Plain answers stay text.
 - Start from `arakun artifact example <name>` (`dashboard`, `pipeline`, `architecture`, `report`, `deck`, `hello`); `arakun artifact docs` is the full guide. The kit it loads draws charts, Mermaid flowcharts, documents, slides and 3D scenes: don't draw those by hand.

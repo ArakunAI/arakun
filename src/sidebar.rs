@@ -387,6 +387,9 @@ pub enum Piece {
     Sessions,
     /// Starts a session, as Ctrl+T does.
     NewSession,
+    /// Two tabs, Work and Chats: the projects piece lists the projects, or
+    /// the sessions of the Chats space with a + for a new one.
+    WorkChats,
     View {
         view: View,
     },
@@ -480,6 +483,7 @@ impl Piece {
             Piece::Search => t!("sidebar-piece-search"),
             Piece::Sessions => t!("sidebar-piece-sessions"),
             Piece::NewSession => t!("sidebar-piece-new-session"),
+            Piece::WorkChats => t!("sidebar-piece-work-chats"),
             Piece::View { view } => view.label(),
             Piece::Projects { .. } => t!("sidebar-piece-projects"),
             Piece::Active => t!("sidebar-piece-active"),
@@ -500,6 +504,7 @@ impl Piece {
             Piece::Search => "search01",
             Piece::Sessions => "message-multiple01",
             Piece::NewSession => "add01",
+            Piece::WorkChats => "chatting01",
             Piece::View { view } => view.icon(),
             Piece::Projects { .. } => "folder01",
             Piece::Active => "clock01",
@@ -717,6 +722,7 @@ impl Preset {
                 Section::new(
                     "Top",
                     vec![
+                        Piece::WorkChats,
                         Piece::Search,
                         Piece::view(View::Inbox),
                         Piece::view(View::Teams),
@@ -749,6 +755,7 @@ impl Preset {
                 Section::new(
                     "Top",
                     vec![
+                        Piece::WorkChats,
                         Piece::Search,
                         Piece::view(View::Inbox),
                         Piece::view(View::Teams),
@@ -811,7 +818,7 @@ impl Preset {
                     .concat(),
                 ),
                 active(),
-                Section::new("Sessions", vec![Piece::projects()]),
+                Section::new("Sessions", vec![Piece::WorkChats, Piece::projects()]),
                 Section::new("New", vec![Piece::NewSession]),
             ],
         };
@@ -822,6 +829,7 @@ impl Preset {
             offered_active: true,
             offered_help: true,
             offered_user: true,
+            offered_chats: true,
             switcher_offered: true,
             left_switcher: true,
             trial_of: None,
@@ -1101,6 +1109,9 @@ pub struct Sidebar {
     /// preset held it had no way to sign in.
     #[serde(default)]
     pub offered_user: bool,
+    /// The Work and Chats tabs were put in once, the same way.
+    #[serde(default)]
+    pub offered_chats: bool,
     /// The Switcher was offered to this layout and answered. A layout saved
     /// before the Switcher was the default lacks it, so the rail offers it once.
     #[serde(default)]
@@ -1199,6 +1210,8 @@ impl Sidebar {
         s.tidy();
         s.leave_icon_grid();
         s.leave_retired_preset();
+        // Before the Switcher check: a saved Switcher is one only with them in.
+        s.offer_chats();
         s.leave_switcher();
         s.offer_active();
         s.offer_help();
@@ -1496,6 +1509,21 @@ impl Sidebar {
         }
     }
 
+    /// Puts the Work and Chats tabs first in the segment with Search, else
+    /// first in the one with the projects, once per layout.
+    fn offer_chats(&mut self) {
+        if std::mem::replace(&mut self.offered_chats, true) || self.has(&Piece::WorkChats) {
+            return;
+        }
+        let at = self
+            .find(&Piece::Search)
+            .or_else(|| self.find(&Piece::projects()))
+            .map(|(s, _)| (s, 0));
+        if let Some(at) = at {
+            self.insert(Item::new(Piece::WorkChats), at);
+        }
+    }
+
     fn tidy(&mut self) {
         let mut seen: Vec<Piece> = Vec::new();
         for sec in &mut self.sections {
@@ -1611,6 +1639,83 @@ impl OptionalTabs {
     }
 }
 
+/// The tabs whose contents moved into the Session tab, Needs you and the
+/// start screen, as their saved names.
+const RETIRING: [(&str, &str); 4] = [
+    ("github", "github"),
+    ("linear", "linear"),
+    ("artifacts", "artifacts"),
+    // An older name of the Artifacts tab.
+    ("isometric", "artifacts"),
+];
+
+/// Which of the retiring tabs were on, and whether the notice about them
+/// was closed. Read from the raw files, not through `View`: once the views
+/// are gone, parsing skips them and nothing else remembers.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RetiredTabs {
+    #[serde(default)]
+    pub on: Vec<String>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub told: bool,
+}
+
+impl RetiredTabs {
+    /// Adds the retiring tabs `tabs` (the optional tabs file) has on. Never
+    /// removes one, and stops once the notice was closed. True when it
+    /// learned something.
+    fn note(&mut self, tabs: &[u8]) -> bool {
+        if self.told {
+            return false;
+        }
+        let Ok(v) = serde_json::from_slice::<serde_json::Value>(tabs) else {
+            return false;
+        };
+        let mut learned = false;
+        for name in v["on"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|x| x.as_str())
+        {
+            let Some((_, tab)) = RETIRING.iter().find(|(saved, _)| *saved == name) else {
+                continue;
+            };
+            if !self.on.iter().any(|t| t == tab) {
+                self.on.push(tab.to_string());
+                learned = true;
+            }
+        }
+        learned
+    }
+
+    /// Notes the retiring tabs on now, at every launch until the notice
+    /// was closed.
+    pub fn remember() -> Self {
+        let path = crate::paths::store(crate::paths::RETIRED_TABS);
+        let mut it: Self = crate::stored::load_with(&path, |b| {
+            serde_json::from_slice(b).map_err(|e| e.to_string())
+        })
+        .unwrap_or_default();
+        if let Ok(tabs) = std::fs::read(extensions_file())
+            && it.note(&tabs)
+        {
+            it.save();
+        }
+        it
+    }
+
+    pub fn save(&self) {
+        if let Ok(bytes) = serde_json::to_vec_pretty(self) {
+            crate::stored::write_soon(
+                &crate::paths::store(crate::paths::RETIRED_TABS),
+                bytes,
+                "could not save the retired tabs", // l10n: logged
+            );
+        }
+    }
+}
+
 fn extensions_file() -> PathBuf {
     crate::paths::store(crate::paths::EXTENSIONS)
 }
@@ -1648,6 +1753,7 @@ mod tests {
             offered_active: true,
             offered_help: true,
             offered_user: true,
+            offered_chats: true,
             switcher_offered: false,
             left_switcher: true,
             trial_of: None,
@@ -1888,10 +1994,14 @@ mod tests {
             {"title":"B","mode":"fixed","items":[{"type":"view","view":"inbox","label":"Mail"},{"type":"projects"}]}
         ],"known":["inbox","teleporter"]}"#;
         let s = Sidebar::parse(json).unwrap();
-        // A layout from before the Active list gets it once, over the projects.
-        // The User row would sit out of sight under the projects, so it waits
-        // in Customize.
-        assert_eq!(names(&s), ["A[Inbox]", "Active[Active]", "B[Projects]"]);
+        // A layout from before the Active list gets it once, over the
+        // projects, and the tabs head them, with no Search to sit by. The
+        // User row would sit out of sight under the projects, so it waits in
+        // Customize.
+        assert_eq!(
+            names(&s),
+            ["A[Inbox]", "Active[Active]", "B[Work and Chats,Projects]"]
+        );
         assert_eq!(s.style.variant, Variant::Floating);
         assert_eq!(s.style.side, Side::Right);
         assert!(s.style.badges);
@@ -1921,7 +2031,7 @@ mod tests {
         assert!(!s.has(&Piece::active()));
         // An old file that already holds it does not get a second one.
         let json =
-            br#"{"sections":[{"title":"A","items":[{"type":"active"},{"type":"projects"}]}]}"#;
+            br#"{"sections":[{"title":"A","items":[{"type":"active"},{"type":"projects"}]}],"offered_chats":true}"#;
         let s = Sidebar::parse(json).unwrap();
         assert_eq!(names(&s), ["A[Active,Projects]"]);
         assert_eq!(s.get((0, 0)).unwrap().piece, Piece::Active);
@@ -1948,6 +2058,51 @@ mod tests {
         old.offered_help = false;
         let s = Sidebar::parse(old.to_json().as_bytes()).unwrap();
         assert_eq!(s.preset(), Some(Preset::NeedsYou));
+    }
+
+    #[test]
+    fn the_work_and_chats_tabs_are_offered_once() {
+        let mut s = small();
+        s.offered_chats = false;
+        let s = Sidebar::parse(s.to_json().as_bytes()).unwrap();
+        assert_eq!(
+            names(&s),
+            [
+                "A[Work and Chats,Search,Inbox]",
+                "B[Projects,Runs]",
+                "C[Settings]"
+            ]
+        );
+        // Taken out, they stay out.
+        let mut s = s;
+        s.remove((0, 0));
+        let s = Sidebar::parse(s.to_json().as_bytes()).unwrap();
+        assert!(!s.has(&Piece::WorkChats));
+        // Without Search, they head the projects' segment.
+        let mut s = small();
+        s.remove((0, 0));
+        s.offered_chats = false;
+        let s = Sidebar::parse(s.to_json().as_bytes()).unwrap();
+        assert_eq!(s.find(&Piece::WorkChats), Some((1, 0)));
+    }
+
+    #[test]
+    fn every_preset_saved_before_chats_is_still_that_preset() {
+        for preset in Preset::ALL {
+            let mut old = preset.layout();
+            let at = old.find(&Piece::WorkChats).unwrap();
+            old.remove(at);
+            old.offered_chats = false;
+            // A Switcher saved before the move to Needs you first still moves.
+            old.left_switcher = preset != Preset::Switcher;
+            let s = Sidebar::parse(old.to_json().as_bytes()).unwrap();
+            let expected = if preset == Preset::Switcher {
+                Preset::NeedsYou
+            } else {
+                preset
+            };
+            assert_eq!(s.preset(), Some(expected), "{preset:?}");
+        }
     }
 
     #[test]
@@ -2174,6 +2329,7 @@ mod tests {
             offered_active: true,
             offered_help: true,
             offered_user: true,
+            offered_chats: true,
             switcher_offered: false,
             left_switcher: true,
             trial_of: None,
@@ -2187,6 +2343,7 @@ mod tests {
             offered_active: true,
             offered_help: true,
             offered_user: true,
+            offered_chats: true,
             switcher_offered: false,
             left_switcher: true,
             trial_of: None,
@@ -2376,7 +2533,7 @@ mod tests {
         assert!(pieces.contains(&&Piece::Settings));
         assert!(pieces.contains(&&Piece::usage_line()));
         assert!(pieces.contains(&&Piece::view(View::Runs)));
-        // The panel holds the sessions and New session, nothing else.
+        // The panel holds the sessions with their tabs, and New session.
         let panel: Vec<&Piece> = s
             .sections
             .iter()
@@ -2386,7 +2543,12 @@ mod tests {
             .collect();
         assert_eq!(
             panel,
-            [&Piece::active(), &Piece::projects(), &Piece::NewSession]
+            [
+                &Piece::active(),
+                &Piece::WorkChats,
+                &Piece::projects(),
+                &Piece::NewSession
+            ]
         );
         assert_eq!(s.preset(), Some(Preset::ViewStrip));
         // Ctrl+B hides the panel; the strip stays whatever collapse says.
@@ -2398,7 +2560,7 @@ mod tests {
         let json = br#"{"sections":[
             {"title":"A","mode":"orbit","items":[{"type":"projects"}]},
             {"title":"B","mode":"strip","items":[{"type":"sessions"},{"type":"new_session"}]}
-        ]}"#;
+        ],"offered_chats":true}"#;
         let s = Sidebar::parse(json).unwrap();
         let a = s.sections.iter().find(|x| x.title == "A").unwrap();
         let b = s.sections.iter().find(|x| x.title == "B").unwrap();
@@ -2418,5 +2580,27 @@ mod tests {
                 assert!(preset_title(&sec.title).is_some(), "{}", sec.title);
             }
         }
+    }
+
+    #[test]
+    fn retired_tabs_are_noted_from_the_raw_file_and_never_forgotten() {
+        let mut r = RetiredTabs::default();
+        assert!(r.note(br#"{"on": ["github", "notes", "isometric"]}"#));
+        assert_eq!(r.on, ["github", "artifacts"]);
+        // Turned on later: noted at the next launch; turned off: kept.
+        assert!(r.note(br#"{"on": ["linear"]}"#));
+        assert_eq!(r.on, ["github", "artifacts", "linear"]);
+        assert!(!r.note(br#"{"on": []}"#));
+        // A file holding names this build has no view for still counts.
+        let mut fresh = RetiredTabs::default();
+        assert!(fresh.note(br#"{"on": ["github", "made-up"]}"#));
+        assert_eq!(fresh.on, ["github"]);
+        // After the notice, nothing more.
+        let mut told = RetiredTabs {
+            told: true,
+            ..Default::default()
+        };
+        assert!(!told.note(br#"{"on": ["github"]}"#));
+        assert!(told.on.is_empty());
     }
 }

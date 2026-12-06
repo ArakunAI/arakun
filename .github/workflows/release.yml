@@ -1122,7 +1122,7 @@ jobs:
           minisign -V -p "$GITHUB_WORKSPACE/repo/assets/release-key.pub" -m SHA256SUMS
 
       # Signs which workflow run and commit built each archive, so
-      # `gh attestation verify <archive> -R arakunhq/arakun` can check a download.
+      # `gh attestation verify <archive> -R arakunai/arakun` can check a download.
       # Before publishing, so a failure here leaves no unattested release.
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
@@ -1173,7 +1173,9 @@ jobs:
     # It lives in the `production` environment, which the called job uses.
     secrets:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+    # actions: write lets it start cloud-check.yml's machine check afterwards.
     permissions:
+      actions: write
       contents: read
 
   # The iOS app ships with the release too: once the release is out, upload

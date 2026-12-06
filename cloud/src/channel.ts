@@ -17,6 +17,7 @@
 import { DurableObject } from "cloudflare:workers";
 import { error, isObject, now, type Env } from "./util";
 import { messageSigned, parseMessage, sigKey, verify, type WireMessage } from "./wire";
+import { transferOp, type TransferOp } from "./transfer";
 
 /// Headers only the Worker sets, on a request it builds from scratch.
 export const TRUSTED = {
@@ -172,6 +173,11 @@ export class Channel extends DurableObject<Env> {
     )`);
     this.sql.exec(`CREATE TRIGGER IF NOT EXISTS retire_message BEFORE DELETE ON messages
       BEGIN INSERT OR IGNORE INTO retired_ids (id, epoch) VALUES (OLD.id, json_extract(OLD.message, '$.epoch')); END`);
+  }
+
+  /// Copies this object to another Cloudflare account (transfer.ts).
+  transfer(op: TransferOp): Promise<unknown> {
+    return transferOp(this.ctx.storage, op);
   }
 
   /// Opens a socket. Only the Worker calls this, after its checks.

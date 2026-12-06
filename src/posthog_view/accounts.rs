@@ -4,16 +4,20 @@
 use super::*;
 
 /// What a personal API key needs to show the tab.
+// l10n: PostHog's scope names, as PostHog writes them.
 const KEY_SCOPES: &str = "user:read, organization:read, project:read, query:read, feature_flag:read, experiment:read, error_tracking:read, person:read, event_definition:read, property_definition:read, insight:read";
-/// What it also needs to change flags and experiments from the tab.
-const WRITE_SCOPES: &str = "feature_flag:write and experiment:write";
 
 impl PostHogView {
     /// After a sign-in was saved: the new session's projects, and back to the project.
     fn signed_in(&mut self, s: &Session, cx: &mut Context<Self>) {
         self.sessions = posthog::sessions();
         self.connect_note = Some((
-            format!("Signed in as {} on {}.", s.email, s.region_label()),
+            t!(
+                "posthog-signed-in",
+                email = &s.email,
+                region = s.region_label()
+            )
+            .to_string(),
             false,
         ));
         self.key_input.update(cx, |i, cx| i.set_text("", cx));
@@ -90,17 +94,21 @@ impl PostHogView {
     /// The form that adds an account. `first`: nothing is saved yet.
     pub(super) fn render_connect(&self, first: bool, cx: &mut Context<Self>) -> AnyElement {
         let busy = self.connecting;
-        let regions: Vec<(Option<Region>, &'static str)> = vec![
-            (None, "Auto"),
-            (Some(Region::Us), "US"),
-            (Some(Region::Eu), "EU"),
+        // US and EU are PostHog's region names.
+        let regions: Vec<(Option<Region>, SharedString)> = vec![
+            (None, t!("posthog-region-auto")),
+            (Some(Region::Us), "US".into()),
+            (Some(Region::Eu), "EU".into()),
         ];
-        let region = ui::toggle_group("ph-region", &regions, self.region, |seg, r| {
-            seg.on_click(cx.listener(move |this, _, _, cx| {
-                this.region = r;
-                cx.notify();
-            }))
-        });
+        let region =
+            ui::segmented().children(regions.iter().cloned().enumerate().map(|(i, (r, label))| {
+                ui::segment(("ph-region", i), None, label, r == self.region).on_click(cx.listener(
+                    move |this, _, _, cx| {
+                        this.region = r;
+                        cx.notify();
+                    },
+                ))
+            }));
         let field = ui::field()
             .flex_1()
             .min_w_0()
@@ -118,20 +126,26 @@ impl PostHogView {
             .border_color(theme::border())
             .bg(theme::fill_raised());
         if first {
-            card = card.child(ui::heading("Sign in to PostHog")).child(ui::text(
-                Type::Body,
-                theme::text_muted(),
-                "Add every account you use; they stay signed in side by side. The tab shows the project that belongs to the Arakun project you have open.",
-            ));
+            card = card
+                .child(ui::heading(t!("posthog-connect-title")))
+                .child(ui::text(
+                    Type::Body,
+                    theme::text_muted(),
+                    t!("posthog-connect-body"),
+                ));
         } else {
-            card = card.child(ui::heading("Add an account"));
+            card = card.child(ui::heading(t!("posthog-connect-add-title")));
         }
         card.child(
             div()
                 .flex()
                 .flex_col()
                 .gap(crate::ui::sp(6.))
-                .child(ui::text(Type::Label, theme::text_subtle(), "Personal API key"))
+                .child(ui::text(
+                    Type::Label,
+                    theme::text_subtle(),
+                    t!("posthog-connect-key-label"),
+                ))
                 .child(
                     div()
                         .flex()
@@ -140,30 +154,55 @@ impl PostHogView {
                         .child(field)
                         .child(region)
                         .child(
-                            ui::button("ph-key-save", if busy { "Checking…" } else { "Add" }, ButtonKind::Primary, !busy)
-                                .when(!busy, |b| b.on_click(cx.listener(|this, _, _, cx| this.connect_key(cx)))),
+                            ui::button(
+                                "ph-key-save",
+                                if busy {
+                                    t!("posthog-connect-checking")
+                                } else {
+                                    t!("posthog-connect-add")
+                                },
+                                ButtonKind::Primary,
+                                !busy,
+                            )
+                            .when(!busy, |b| {
+                                b.on_click(cx.listener(|this, _, _, cx| this.connect_key(cx)))
+                            }),
                         ),
                 )
                 .child(ui::text(
                     Type::Caption,
                     theme::text_faint(),
-                    format!("PostHog › Settings › Personal API keys. Read scopes: {KEY_SCOPES}. Changing flags and experiments also needs {WRITE_SCOPES}. Saved on this computer only."),
+                    t!("posthog-connect-help", scopes = KEY_SCOPES),
                 )),
         )
         .when_some(self.connect_note.clone(), |d, (note, error)| {
             let note = crate::redact::text(&note).into_owned();
-            d.child(ui::text(Type::Body, if error { theme::error().into() } else { theme::text_muted() }, note))
+            d.child(ui::text(
+                Type::Body,
+                if error {
+                    theme::error().into()
+                } else {
+                    theme::text_muted()
+                },
+                note,
+            ))
         })
         .into_any_element()
     }
 
     pub(super) fn render_accounts(&self, cx: &mut Context<Self>) -> AnyElement {
         let dir = self.directory.data.as_ref();
-        let mut list = div().flex().flex_col().gap(crate::ui::sp(8.)).max_w(px(720.)).child(ui::heading("Accounts")).child(ui::text(
-            Type::Body,
-            theme::text_muted(),
-            "Every sign-in stays saved. Each one sees all the organizations its user belongs to.",
-        ));
+        let mut list = div()
+            .flex()
+            .flex_col()
+            .gap(crate::ui::sp(8.))
+            .max_w(px(720.))
+            .child(ui::heading(t!("posthog-accounts")))
+            .child(ui::text(
+                Type::Body,
+                theme::text_muted(),
+                t!("posthog-accounts-body"),
+            ));
         for (i, s) in self.sessions.iter().enumerate() {
             let projects: Vec<&Project> = dir
                 .map(|d| d.projects.iter().filter(|p| p.session == s.id).collect())
@@ -174,13 +213,12 @@ impl PostHogView {
                 .collect();
             orgs.dedup();
             let summary = if projects.is_empty() {
-                "no projects read yet".to_string()
+                t!("posthog-account-no-projects")
             } else {
-                format!(
-                    "{} · {} project{}",
-                    orgs.join(", "),
-                    projects.len(),
-                    if projects.len() == 1 { "" } else { "s" }
+                t!(
+                    "posthog-account-summary",
+                    orgs = orgs.join(", "),
+                    count = projects.len()
                 )
             };
             let id = s.id.clone();
@@ -213,16 +251,20 @@ impl PostHogView {
                                         theme::text(),
                                         crate::redact::value(&s.email),
                                     ))
-                                    .child(ui::badge(s.region_label(), Tone::Neutral)),
+                                    .child(ui::tag(s.region_label(), Tone::Neutral)),
                             )
                             .child(
                                 ui::text(Type::Caption, theme::text_faint(), summary).truncate(),
                             ),
                     )
                     .child(
-                        ui::button(("ph-remove", i), "Remove", ButtonKind::Ghost, true).on_click(
-                            cx.listener(move |this, _, _, cx| this.remove(id.clone(), cx)),
-                        ),
+                        ui::button(
+                            ("ph-remove", i),
+                            t!("posthog-account-remove"),
+                            ButtonKind::Ghost,
+                            true,
+                        )
+                        .on_click(cx.listener(move |this, _, _, cx| this.remove(id.clone(), cx))),
                     ),
             );
         }

@@ -1,13 +1,15 @@
 #!/bin/sh
 # SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 (see cloud/LICENSE)
 # One of the agents' programs as the user `agent`, by the name this file was
-# called with. The image links it under five names:
+# called with. The image links it under six names:
 #
 #   /opt/arakun/bin/claude-acp   what arakun-server runs for a Claude Code
 #   /opt/arakun/bin/codex-acp    or a Codex session (ARAKUN_CLAUDE_ACP,
 #                                ARAKUN_CODEX_ACP): the agent's ACP adapter
 #   /opt/arakun/bin/terminal     what it starts a terminal through
 #                                (ARAKUN_SERVER_TERMINAL), with its command
+#   /opt/arakun/bin/sandbox      bubblewrap, for a sandboxed session's
+#                                adapter (ARAKUN_BWRAP), with its arguments
 #   /usr/local/bin/claude        the agents' own CLIs in a terminal on the
 #   /usr/local/bin/codex         machine, for the owner's sign-in
 #

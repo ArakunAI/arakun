@@ -4,9 +4,6 @@ Arakun builds for Windows 10/11 (x86_64, MSVC toolchain). Linux is still the mai
 platform and the only one used daily; this guide says what has been verified and what has
 not.
 
-The **Connect SSH** panel for local agent sessions is available on Linux and
-macOS only. The Computers tab for paired Arakun servers is separate.
-
 **What was verified (from Linux):** `cargo check` and `cargo clippy --all-targets` for
 `x86_64-pc-windows-gnu` with no errors, and the unit tests running as Windows `.exe` files
 under Wine: 170 of 176 pass, two are ignored just as on Linux, and the other four need
@@ -79,9 +76,24 @@ response body is larger than request limit", fetch the archive with
 
 ## MSVC environment
 
-Build from a terminal that has the MSVC environment loaded: **Developer PowerShell for
-VS 2022**, or any terminal after running `vcvars64.bat`. In a terminal without it, `cc`
-cannot find `cl`/`link` and the build fails on the first C dependency.
+rustc and the `cc` crate find the Build Tools by themselves, so a build without the
+browser works from any terminal, Git Bash included, with no `vcvars64.bat`. The browser
+build also needs CMake and Ninja on the `PATH`: use the **Developer PowerShell for VS
+2022**, or run `vcvars64.bat` first.
+
+## From Git Bash
+
+- **`cargo` not found:** rustup puts `%USERPROFILE%\.cargo\bin` on your user `PATH`, which
+  a terminal (or an Arakun) started before the install does not see. Open a new one, or
+  add `export PATH="$HOME/.cargo/bin:$PATH"` to `~/.bashrc`.
+- **`.bat` scripts:** run them as `./script.bat`. Git Bash turns the `/c` of
+  `cmd /c script.bat` into a path, so cmd starts empty, runs nothing and exits 0; write
+  `cmd //c '.\script.bat'` instead (without the `.\` cmd does not look in the current
+  folder). A pipe (`./script.bat | tail`) gives the exit code of `tail`: read
+  `${PIPESTATUS[0]}`.
+- **Line endings:** with Git's default `core.autocrlf=true`, files are checked out with
+  CRLF. A script that edits them and looks for `\n` finds nothing: read them in text
+  mode, or use an editor.
 
 ## Build and run
 
@@ -140,11 +152,14 @@ With `ARAKUN_STATE` set, these are in the folder of that file instead.
 | Sessions and their transcripts | `%LOCALAPPDATA%\arakun\sessions\` |
 | Sessions written out as Markdown for another agent to read | `%LOCALAPPDATA%\arakun\linked\` |
 | Images pasted into the composer, sent from the phone, or returned by a tool | `%LOCALAPPDATA%\arakun\pastes\` |
+| Images picked as project icons | `%LOCALAPPDATA%\arakun\project-icons\` |
 | Sessions that run without a window | `%LOCALAPPDATA%\arakun\headless\` |
+| The Chats space: the folder its sessions work in, and what they write there | `%LOCALAPPDATA%\arakun\chats\` |
 | Memory (or the folder `ARAKUN_MEMORY_DIR` names) | `%LOCALAPPDATA%\arakun\memory\` |
 | Your settings from Settings › General, Privacy and Branches | `%LOCALAPPDATA%\arakun\settings.json` |
 | The sidebar's layout | `%LOCALAPPDATA%\arakun\sidebar.json` |
 | The optional tabs turned on in Settings › Tabs | `%LOCALAPPDATA%\arakun\extensions.json` |
+| Which of the GitHub, Linear and Artifacts tabs you had on, until the notice that says where they went is closed | `%LOCALAPPDATA%\arakun\retired-tabs.json` |
 | Prompts sent from the composer, for ↑ and ↓ | `%LOCALAPPDATA%\arakun\history.json` |
 | Saved prompts | `%LOCALAPPDATA%\arakun\prompts.json` |
 | Notice history | `%LOCALAPPDATA%\arakun\notices.json` |
@@ -363,8 +378,13 @@ Manager (Windows Credentials, Generic Credentials).
 
 - **Headless agents (`arakun agent start --headless`):** their sandbox is bubblewrap on Linux
   and Seatbelt on macOS; Windows has neither.
-- **`arakun dev`** (the test instance in Xvfb) and the **Claude SEO** installer in the
-  Marketplace tab are Linux-only; on Windows they print a notice instead of running.
+- The **Claude SEO** installer in the Marketplace tab is Linux-only; on Windows it prints
+  a notice instead of running.
+
+`arakun dev` runs the test Arakun in a window of its own, behind yours, that never takes
+the focus; it keeps its data in `%LOCALAPPDATA%\arakun\dev\data`, apart from yours, and
+starts without the island. `arakun dev text` and clicking by text need tesseract on the
+`PATH` (`winget install UB-Mannheim.TesseractOCR`).
 
 ## Known issues
 
@@ -393,7 +413,8 @@ Manager (Windows Credentials, Generic Credentials).
   be used. Started from the Start menu or Explorer, this shows as a notification too, and
   the whole error is in `arakun.log`. Update the graphics driver, or turn on 3D acceleration in a VM. If the error
   names DirectComposition, set `GPUI_DISABLE_DIRECT_COMPOSITION=1`.
-- **The build fails on a C dependency:** the MSVC environment is missing (see above).
+- **The build fails on a C dependency:** the Build Tools or their *Desktop development
+  with C++* workload are missing (see Requirements).
 - **`Failed to find fxc.exe`:** the Windows SDK is missing, or set `GPUI_FXC_PATH`.
 - **The build fails in `cef-dll-sys`:** CMake or Ninja is missing (see above), or CEF
   could not be downloaded. Without the browser, build with

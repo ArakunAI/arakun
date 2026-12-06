@@ -15,12 +15,16 @@ use gpui::{BorderStyle, PathBuilder};
 
 use super::*;
 use crate::agent::context_fix::{self, Fix, FixRecord, Reach, SkillScope};
+use crate::t;
 use crate::ui::Type;
 use crate::usage_where::{Kind, SessionReport, count};
 
 /// Past this share of the window the context gets the attention color and
 /// a new session is offered: each message sends all of it again.
 const ATTENTION_PERCENT: u64 = 50;
+/// Past this many tokens in context, attention fires even on a 1M window
+/// (50% of 1M is 500k, well after cache reads and misses start hurting).
+const ATTENTION_TOKENS: u64 = 200_000;
 
 /// The dialog's size on a roomy window; it never outgrows a short one.
 const WIDTH: f32 = 780.;
@@ -46,8 +50,8 @@ const AROUND_TREEMAP: f32 = 200.;
 const TREEMAP_MIN_H: f32 = 160.;
 const INSPECTOR_W: f32 = 260.;
 
-pub(in crate::shell) fn past_half(percent: u64) -> bool {
-    percent > ATTENTION_PERCENT
+pub(in crate::shell) fn needs_attention(percent: u64, used: Option<u64>) -> bool {
+    percent > ATTENTION_PERCENT || used.is_some_and(|u| u >= ATTENTION_TOKENS)
 }
 
 /// Only Claude Code's transcripts are read, and only on this computer.
@@ -181,15 +185,15 @@ impl What {
         }
     }
 
-    fn label(self) -> &'static str {
+    fn label(self) -> SharedString {
         match self {
-            What::Server => "MCP server",
-            What::Connector => "claude.ai connector",
-            What::Plugin => "Plugin",
-            What::Skills => "Skills",
-            What::File => "Instructions",
-            What::Hooks => "Hooks",
-            What::More => "Smaller items",
+            What::Server => t!("composer-coach-kind-server"),
+            What::Connector => t!("composer-coach-kind-connector"),
+            What::Plugin => t!("composer-coach-kind-plugin"),
+            What::Skills => t!("composer-coach-kind-skills"),
+            What::File => t!("composer-coach-kind-file"),
+            What::Hooks => t!("composer-coach-kind-hooks"),
+            What::More => t!("composer-coach-kind-more"),
         }
     }
 }
@@ -312,11 +316,7 @@ fn blocks(report: &SessionReport) -> Vec<Block> {
     }
     let skills = |(tokens, n): (u64, usize), unused: bool, finding| Block {
         what: What::Skills,
-        name: if n == 1 {
-            "1 skill".to_string()
-        } else {
-            format!("{n} skills")
-        },
+        name: t!("composer-coach-skills-count", count = n).into(),
         tokens,
         unused,
         calls: 0,
@@ -337,7 +337,7 @@ fn blocks(report: &SessionReport) -> Vec<Block> {
     if hooks > 0 {
         out.push(Block {
             what: What::Hooks,
-            name: "Hooks".into(),
+            name: What::Hooks.label().into(),
             tokens: hooks,
             unused: false,
             calls: 0,
@@ -360,7 +360,7 @@ fn fold(mut blocks: Vec<Block>, keep: usize) -> Vec<Block> {
     let rest = blocks.split_off(keep.saturating_sub(1));
     blocks.push(Block {
         what: What::More,
-        name: format!("+{} more", rest.len()),
+        name: t!("composer-coach-more-blocks", count = rest.len()).into(),
         tokens: rest.iter().map(|b| b.tokens).sum(),
         unused: rest.iter().all(|b| b.unused),
         calls: 0,
@@ -369,6 +369,41 @@ fn fold(mut blocks: Vec<Block>, keep: usize) -> Vec<Block> {
         detail: rest.iter().map(|b| b.name.clone()).collect(),
     });
     blocks
+}
+
+/// The finding that sets the subagent model. It is not setup sent with every
+/// message, so it has no block: the Coach shows it as a card of its own.
+fn subagent_finding(report: &SessionReport) -> Option<usize> {
+    report
+        .findings
+        .iter()
+        .position(|f| matches!(f.fix, Fix::SubagentModel { .. }))
+}
+
+/// Puts an applied subagent model fix back on its finding. Once the fix is
+/// on, a fresh report sees the lighter model in settings and gives the
+/// finding `Fix::None`; the card, with its Undo, stays while the saved
+/// record is. The finding is the one the Opus subagents raise: no fix, and
+/// the Opus context as its tokens.
+fn restore_subagent_fix(report: &mut Arc<SessionReport>, applied: &[FixRecord]) {
+    if subagent_finding(report).is_some() || report.subagents.opus_messages == 0 {
+        return;
+    }
+    let Some(fix) = applied
+        .iter()
+        .find(|r| matches!(r.fix, Fix::SubagentModel { .. }) && r.cwd == report.cwd)
+        .map(|r| r.fix.clone())
+    else {
+        return;
+    };
+    let opus = report.subagents.opus_context;
+    if let Some(at) = report
+        .findings
+        .iter()
+        .position(|f| f.fix == Fix::None && f.tokens == opus)
+    {
+        Arc::make_mut(report).findings[at].fix = fix;
+    }
 }
 
 /// Tokens a fix takes off every message: what it turns off.
@@ -380,7 +415,7 @@ fn per_message(report: &SessionReport, fix: &Fix) -> u64 {
             Fix::ServerOff { name, .. } => s.kind == Kind::Server && s.name == *name,
             Fix::PluginOff { id } => s.plugin.as_deref() == Some(plugin_short(id)),
             Fix::SkillsOff { names } => s.kind == Kind::Skill && names.contains(&s.name),
-            Fix::None => false,
+            Fix::SubagentModel { .. } | Fix::None => false,
         })
         .map(|s| s.tokens)
         .sum()
@@ -391,14 +426,20 @@ fn per_message(report: &SessionReport, fix: &Fix) -> u64 {
 fn skills_reach(scopes: &[(String, SkillScope)], plugins: usize) -> String {
     let n = |want: SkillScope| scopes.iter().filter(|(_, s)| *s == want).count();
     let mut parts = Vec::new();
-    for (k, word) in [
-        (n(SkillScope::User), "yours"),
-        (n(SkillScope::Project), "here"),
-        (n(SkillScope::Plugin) + plugins, "plugins"),
-        (n(SkillScope::Unknown), "built in"),
+    let say = |k: usize, scope: SkillScope| match scope {
+        SkillScope::User => t!("composer-coach-reach-yours", count = k),
+        SkillScope::Project => t!("composer-coach-reach-here", count = k),
+        SkillScope::Plugin => t!("composer-coach-reach-plugins", count = k),
+        SkillScope::Unknown => t!("composer-coach-reach-built-in", count = k),
+    };
+    for (k, scope) in [
+        (n(SkillScope::User), SkillScope::User),
+        (n(SkillScope::Project), SkillScope::Project),
+        (n(SkillScope::Plugin) + plugins, SkillScope::Plugin),
+        (n(SkillScope::Unknown), SkillScope::Unknown),
     ] {
         if k > 0 {
-            parts.push(format!("{k} {word}"));
+            parts.push(say(k, scope).to_string());
         }
     }
     parts.join(" · ")
@@ -410,16 +451,14 @@ fn skills_sentence(scopes: &[(String, SkillScope)], plugins: usize) -> String {
     let (user, project) = (n(SkillScope::User), n(SkillScope::Project));
     let mut parts = Vec::new();
     if user > 0 {
-        parts.push(format!("{user} of yours go off in every project"));
+        parts.push(t!("composer-coach-skills-off-user", count = user).to_string());
     }
     if project > 0 {
-        parts.push(format!("{project} only here"));
+        parts.push(t!("composer-coach-skills-off-project", count = project).to_string());
     }
     let plugins = plugins + n(SkillScope::Plugin);
     if plugins > 0 {
-        parts.push(format!(
-            "{plugins} from plugins stay (turn the plugin off instead)"
-        ));
+        parts.push(t!("composer-coach-skills-plugins-stay", count = plugins).to_string());
     }
     if parts.is_empty() {
         return String::new();
@@ -435,9 +474,14 @@ fn skills_sentence(scopes: &[(String, SkillScope)], plugins: usize) -> String {
 /// `Turn off here` for a connector.
 fn fix_button(what: What, fix: &Fix, total: usize) -> String {
     match fix {
-        Fix::SkillsOff { names } if names.len() != total => format!("Turn {} off", names.len()),
-        _ if what == What::Connector => "Turn off here".into(),
-        _ => "Turn off".into(),
+        Fix::SkillsOff { names } if names.len() != total => {
+            t!("composer-coach-turn-count-off", count = names.len()).into()
+        }
+        Fix::SubagentModel { model } => {
+            t!("usage-fix-subagent-model-short", model = model.as_str()).into()
+        }
+        _ if what == What::Connector => t!("composer-coach-turn-off-here").into(),
+        _ => t!("composer-coach-turn-off").into(),
     }
 }
 
@@ -445,10 +489,14 @@ fn fix_button(what: What, fix: &Fix, total: usize) -> String {
 /// how far it goes.
 fn fix_button_long(fix: &Fix, project: &str) -> String {
     match fix {
-        Fix::ServerOff { .. } => format!("Turn off in {project}"),
-        Fix::PluginOff { .. } => "Turn the plugin off".into(),
-        Fix::SkillsOff { names } if names.len() == 1 => "Turn the skill off".into(),
-        Fix::SkillsOff { names } => format!("Turn {} skills off", names.len()),
+        Fix::ServerOff { .. } => t!("composer-coach-turn-off-in", project = project).into(),
+        Fix::PluginOff { .. } => t!("composer-coach-turn-plugin-off").into(),
+        Fix::SkillsOff { names } => {
+            t!("composer-coach-turn-skills-off", count = names.len()).into()
+        }
+        Fix::SubagentModel { model } => {
+            t!("usage-fix-subagent-model-button", model = model.as_str()).into()
+        }
         Fix::None => String::new(),
     }
 }
@@ -456,87 +504,76 @@ fn fix_button_long(fix: &Fix, project: &str) -> String {
 /// The confirmation's button: names what goes.
 fn confirm_button(block: &Block, fix: &Fix) -> String {
     match fix {
-        Fix::SkillsOff { names } if names.len() == 1 => "Turn the skill off".into(),
-        Fix::SkillsOff { names } => format!("Turn {} skills off", names.len()),
-        _ => format!("Turn {} off", block.name),
+        Fix::SkillsOff { names } => {
+            t!("composer-coach-turn-skills-off", count = names.len()).into()
+        }
+        Fix::SubagentModel { model } => {
+            t!("usage-fix-subagent-model-button", model = model.as_str()).into()
+        }
+        _ => t!("composer-coach-turn-name-off", name = &block.name).into(),
     }
 }
 
 /// What a fix does, said before it runs.
 fn confirm_text(block: &Block, fix: &Fix, project: &str, reach: &str) -> String {
     match (block.what, fix) {
-        (What::Connector, _) => format!(
-            "Off in {project} and its environments only; claude.ai settings remove it \
-             everywhere. This session keeps it; the next one starts without it."
-        ),
-        (_, Fix::ServerOff { .. }) => format!(
-            "Off for {project} and its environments. This session keeps it; the next one \
-             starts without it."
-        ),
-        (_, Fix::PluginOff { .. }) => "Off for you in every project, as claude plugin disable \
-                                       does. This session keeps it."
-            .into(),
-        (_, Fix::SkillsOff { .. }) => {
-            format!("{reach} This session keeps them; the next one starts without them.")
-                .trim_start()
-                .to_string()
-        }
+        (What::Connector, _) => t!("composer-coach-confirm-connector", project = project).into(),
+        (_, Fix::ServerOff { .. }) => t!("composer-coach-confirm-server", project = project).into(),
+        (_, Fix::PluginOff { .. }) => t!("composer-coach-confirm-plugin").into(),
+        (_, Fix::SkillsOff { .. }) => t!("composer-coach-confirm-skills", reach = reach)
+            .trim_start()
+            .to_string(),
+        (_, Fix::SubagentModel { model }) => t!(
+            "usage-fix-subagent-model-coach-confirm",
+            model = model.as_str()
+        )
+        .into(),
         _ => String::new(),
     }
 }
 
 /// What the inspector says about a block.
 fn describe(block: &Block, project: &str, reach: &str) -> String {
-    let calls = if block.calls == 1 {
-        "Called once in this session.".to_string()
-    } else {
-        format!("Called {} times in this session.", block.calls)
-    };
+    let calls = t!("composer-coach-calls", count = block.calls);
     match block.what {
-        What::Server if block.unused => "Its instructions and tools ride along with every \
-                                         message. No call in this session."
-            .into(),
-        What::Server => {
-            format!("Its instructions and tools ride along with every message. {calls}")
-        }
+        What::Server if block.unused => t!("composer-coach-describe-server-unused").into(),
+        What::Server => t!("composer-coach-describe-server", calls = &*calls).into(),
         What::Connector => {
             let used = if block.unused {
-                "No call in this session.".to_string()
+                t!("composer-coach-no-call")
             } else {
                 calls
             };
-            format!(
-                "A connector from your Claude account. {used} Arakun can turn it off in \
-                 {project} only; claude.ai settings remove it everywhere."
+            t!(
+                "composer-coach-describe-connector",
+                used = &*used,
+                project = project
             )
+            .into()
         }
-        What::Plugin => {
-            "Its skills, servers and hooks ride along with every message. Nothing of it was \
-             used in this session."
-                .into()
-        }
-        What::Skills if block.unused => format!(
-            "{} listed in every message, none called in this session. {reach}",
-            block.name
+        What::Plugin => t!("composer-coach-describe-plugin").into(),
+        What::Skills if block.unused => t!(
+            "composer-coach-describe-skills-unused",
+            skills = &block.name,
+            reach = reach
         )
         .trim_end()
         .to_string(),
-        What::Skills => format!(
-            "{} this session called. They stay listed in every message.",
-            block.name
-        ),
-        What::File => format!(
-            "{} is sent with every message. Keep what every task needs in it, and move the \
-             rest to files the agent reads when it needs them.",
-            block
+        What::Skills => t!("composer-coach-describe-skills", skills = &block.name).into(),
+        What::File => t!(
+            "composer-coach-describe-file",
+            file = block
                 .detail
                 .first()
                 .map_or(block.name.as_str(), |p| p.as_str())
-        ),
-        What::Hooks => "What hooks added to the session. Check which plugin's hook adds it, \
-                        and turn that plugin off if you don't need it."
-            .into(),
-        What::More => format!("Smaller items: {}.", block.detail.join(", ")),
+        )
+        .into(),
+        What::Hooks => t!("composer-coach-describe-hooks").into(),
+        What::More => t!(
+            "composer-coach-describe-more",
+            items = block.detail.join(", ")
+        )
+        .into(),
     }
 }
 
@@ -918,7 +955,8 @@ impl ContextDialog {
     }
 
     fn facts(&self, read: &Read) -> Option<Facts> {
-        let report = read.report.clone()?;
+        let mut report = read.report.clone()?;
+        restore_subagent_fix(&mut report, &read.applied);
         let blocks = blocks(&report);
         let applied: HashMap<usize, String> = report
             .findings
@@ -937,7 +975,7 @@ impl ContextDialog {
             .as_deref()
             .unwrap_or(&report.cwd)
             .file_name()
-            .map_or("this project".to_string(), |n| {
+            .map_or(t!("composer-coach-this-project").to_string(), |n| {
                 n.to_string_lossy().into_owned()
             });
         let plugin_skills = report
@@ -1022,7 +1060,7 @@ impl ContextDialog {
                         context_fix::apply_with(&fix, &folder, Reach::Folder, &also)
                             .map_err(|e| e.to_string())
                     },
-                    |_| Err("Arakun hit an error.".to_string()),
+                    |_| Err(t!("composer-coach-error").to_string()),
                 ))
                 .await;
             let _ = this.update(cx, |this, cx| {
@@ -1057,7 +1095,7 @@ impl ContextDialog {
             let done = cx
                 .background_spawn(crate::guard::task_or(
                     async move { context_fix::undo(&id).map_err(|e| e.to_string()) },
-                    |_| Err("Arakun hit an error.".to_string()),
+                    |_| Err(t!("composer-coach-error").to_string()),
                 ))
                 .await;
             let _ = this.update(cx, |this, cx| {
@@ -1098,19 +1136,35 @@ impl ContextDialog {
     ) -> gpui::Div {
         let working = self.working == Some(i);
         let busy = self.working.is_some();
+        let model = self
+            .read()
+            .and_then(|r| {
+                let mut report = r.report?;
+                restore_subagent_fix(&mut report, &r.applied);
+                Some(report)
+            })
+            .is_some_and(|r| subagent_finding(&r) == Some(i));
         let actions = div().flex().items_center().gap(crate::ui::sp(8.));
         match record {
             Some(rid) => actions
                 .child(ui::text(
                     Type::Caption,
                     theme::success().into(),
-                    "Turned off",
+                    if model {
+                        t!("usage-fix-subagent-model-applied").to_string()
+                    } else {
+                        t!("composer-coach-turned-off").to_string()
+                    },
                 ))
                 .child(
                     ui::button_with(
                         (id, i * 4),
                         Some("undo"),
-                        if working { "Undoing…" } else { "Undo" },
+                        if working {
+                            t!("composer-coach-undoing")
+                        } else {
+                            t!("composer-coach-undo")
+                        },
                         ui::ButtonKind::Ghost,
                         !busy,
                     )
@@ -1124,14 +1178,21 @@ impl ContextDialog {
                         .on_click(cx.listener(move |this, _, _, cx| this.fix(i, cx))),
                 )
                 .child(
-                    ui::button((id, i * 4 + 2), "Cancel", ui::ButtonKind::Ghost, true)
-                        .on_click(cx.listener(|this, _, _, cx| this.cancel(cx))),
+                    ui::button(
+                        (id, i * 4 + 2),
+                        t!("composer-coach-cancel"),
+                        ui::ButtonKind::Ghost,
+                        true,
+                    )
+                    .on_click(cx.listener(|this, _, _, cx| this.cancel(cx))),
                 ),
             None => actions.child(
                 ui::button(
                     (id, i * 4 + 3),
-                    if working {
-                        "Turning off…".to_string()
+                    if working && model {
+                        t!("usage-fix-subagent-model-working").to_string()
+                    } else if working {
+                        t!("composer-coach-turning-off").to_string()
                     } else {
                         label
                     },
@@ -1154,7 +1215,7 @@ impl ContextDialog {
 
     /// A stat card: what it counts, the number, and a line under it.
     fn stat(
-        label: &'static str,
+        label: SharedString,
         value: String,
         under: String,
         spark: Option<AnyElement>,
@@ -1180,13 +1241,8 @@ impl ContextDialog {
 
     fn render_stats(&self, f: &Facts, used: u64, size: u64, percent: u64) -> gpui::Div {
         let r = &f.report;
-        let turns = if r.messages == 1 {
-            "1 turn".to_string()
-        } else {
-            format!("{} turns", r.messages)
-        };
         let spark = (r.curve.len() >= 2).then(|| {
-            let color: Hsla = if past_half(percent) {
+            let color: Hsla = if needs_attention(percent, Some(used)) {
                 theme::attention().into()
             } else {
                 theme::text_muted()
@@ -1197,34 +1253,70 @@ impl ContextDialog {
         let top = r
             .tools
             .first()
-            .map_or("No tool results yet".to_string(), |t| {
-                let calls = if t.calls == 1 {
-                    "1 call".to_string()
-                } else {
-                    format!("{} calls", t.calls)
-                };
-                format!("{}: {} in {calls}", t.tool, count(t.tokens))
+            .map_or(t!("composer-coach-no-tool-results").to_string(), |t| {
+                t!(
+                    "composer-coach-top-tool",
+                    tool = &t.tool,
+                    tokens = count(t.tokens),
+                    calls = t.calls
+                )
+                .to_string()
             });
+        let subagent_card = (r.subagents.count > 0).then(|| {
+            let detail = if r.subagents.opus_messages > 0 {
+                crate::t!(
+                    "coach-subagents-detail-opus",
+                    count = r.subagents.count,
+                    opus = r.subagents.opus_messages
+                )
+                .to_string()
+            } else {
+                crate::t!(
+                    "coach-subagents-detail",
+                    count = r.subagents.count,
+                    messages = r.subagents.messages
+                )
+                .to_string()
+            };
+            Self::stat(
+                crate::t!("coach-subagents-title"),
+                count(r.subagents.context),
+                detail,
+                None,
+            )
+        });
         div()
             .flex()
             .gap(crate::ui::sp(8.))
             .child(Self::stat(
-                "In context",
+                t!("composer-coach-in-context"),
                 count(used),
-                format!("{percent}% of {} · {turns}", count(size)),
+                t!(
+                    "composer-coach-window-share-turns",
+                    percent = percent,
+                    size = count(size),
+                    turns = r.messages
+                )
+                .to_string(),
                 spark,
             ))
             .child(Self::stat(
-                "Sent with every message",
+                t!("composer-coach-every-message-stat"),
                 count(f.setup),
                 if f.unused > 0 {
-                    format!("{} of it never used", count(f.unused))
+                    t!("composer-coach-never-used-share", tokens = count(f.unused)).to_string()
                 } else {
-                    "All of it used".to_string()
+                    t!("composer-coach-all-used").to_string()
                 },
                 None,
             ))
-            .child(Self::stat("Tool results", count(r.tools_total), top, None))
+            .child(Self::stat(
+                t!("composer-coach-tool-results"),
+                count(r.tools_total),
+                top,
+                None,
+            ))
+            .when_some(subagent_card, |d, card| d.child(card))
     }
 
     fn render_window(&self, parts: Split, size: u64) -> gpui::Div {
@@ -1247,7 +1339,7 @@ impl ContextDialog {
             cells.extend(std::iter::repeat_n(kind, k));
         }
         cells.resize(GRID_COLS * GRID_ROWS, Cell2::Free);
-        let row = |sw: gpui::Div, name: &'static str, value: u64| {
+        let row = |sw: gpui::Div, name: SharedString, value: u64| {
             div()
                 .flex()
                 .items_center()
@@ -1270,11 +1362,15 @@ impl ContextDialog {
                     .flex()
                     .items_baseline()
                     .justify_between()
-                    .child(ui::text(Type::Label, theme::text(), "The window"))
+                    .child(ui::text(
+                        Type::Label,
+                        theme::text(),
+                        t!("composer-coach-window"),
+                    ))
                     .child(tabular(ui::text(
                         Type::Caption,
                         theme::text_subtle(),
-                        format!("1 square = {}", count(unit)),
+                        t!("composer-coach-square", tokens = count(unit)),
                     ))),
             )
             .child(
@@ -1283,7 +1379,11 @@ impl ContextDialog {
                     .items_center()
                     .gap(crate::ui::sp(6.))
                     .child(window_grid(cells))
-                    .child(ui::text(Type::Caption, theme::text_subtle(), "half")),
+                    .child(ui::text(
+                        Type::Caption,
+                        theme::text_subtle(),
+                        t!("composer-coach-half"),
+                    )),
             )
             .child(
                 div()
@@ -1293,27 +1393,27 @@ impl ContextDialog {
                     .pt(crate::ui::sp(2.))
                     .child(row(
                         swatch(setup_color(), false, false),
-                        "Setup, every message",
+                        t!("composer-coach-legend-setup"),
                         parts.setup,
                     ))
                     .child(row(
                         swatch(setup_color(), true, false),
-                        "…never used, can go",
+                        t!("composer-coach-legend-unused"),
                         parts.unused,
                     ))
                     .child(row(
                         swatch(messages_color(), false, false),
-                        "Messages",
+                        t!("composer-coach-legend-messages"),
                         parts.messages,
                     ))
                     .child(row(
                         swatch(tools_color(), false, false),
-                        "Tool results",
+                        t!("composer-coach-tool-results"),
                         parts.tools,
                     ))
                     .child(row(
                         swatch(theme::border(), false, true),
-                        "Free",
+                        t!("composer-coach-legend-free"),
                         parts.free,
                     )),
             )
@@ -1365,12 +1465,19 @@ impl ContextDialog {
                     .flex()
                     .items_baseline()
                     .gap(crate::ui::sp(6.))
-                    .child(ui::text(Type::Label, theme::text(), "Fix first"))
+                    .child(ui::text(
+                        Type::Label,
+                        theme::text(),
+                        t!("composer-coach-fix-first"),
+                    ))
                     .when(pending > 0, |d| {
                         d.child(tabular(ui::text(
                             Type::Caption,
                             theme::text_muted(),
-                            format!("−{} on every message", count(pending)),
+                            t!(
+                                "composer-coach-saves-every-message",
+                                tokens = count(pending)
+                            ),
                         )))
                     })
                     .child(div().flex_1())
@@ -1378,7 +1485,7 @@ impl ContextDialog {
                         d.child(
                             ui::button(
                                 "context-more-fixes",
-                                format!("{more} more"),
+                                t!("composer-coach-more-fixes", count = more),
                                 ui::ButtonKind::Ghost,
                                 true,
                             )
@@ -1389,12 +1496,16 @@ impl ContextDialog {
                         )
                     }),
             );
-        if fixes.is_empty() {
+        let subagent = subagent_finding(&f.report);
+        if fixes.is_empty() && subagent.is_none() {
             return col.child(ui::text(
                 Type::Caption,
                 theme::text_subtle(),
-                "Nothing to turn off: what rides along was used this session.",
+                t!("composer-coach-nothing-to-fix"),
             ));
+        }
+        if let Some(i) = subagent {
+            col = col.child(self.render_subagent_fix(f, i, cx));
         }
         for b in fixes.into_iter().take(shown) {
             let Some(i) = b.finding else { continue };
@@ -1403,10 +1514,12 @@ impl ContextDialog {
             let total = if b.what == What::Skills { b.count } else { 1 };
             let note = match b.what {
                 What::Skills if !f.reach.0.is_empty() => f.reach.0.clone(),
-                What::Server | What::Connector if b.unused => {
-                    format!("{} · never called", b.what.label())
-                }
-                What::Plugin => "Plugin · never used".into(),
+                What::Server | What::Connector if b.unused => t!(
+                    "composer-coach-never-called",
+                    kind = b.what.label().to_string()
+                )
+                .to_string(),
+                What::Plugin => t!("composer-coach-plugin-never-used").to_string(),
                 _ => b.what.label().to_string(),
             };
             let record = f.applied.get(&i).cloned();
@@ -1417,7 +1530,7 @@ impl ContextDialog {
                     .flex()
                     .flex_col()
                     .gap(crate::ui::sp(8.))
-                    .px(crate::ui::sp(10.))
+                    .px(crate::ui::sp(12.))
                     .py(crate::ui::sp(8.))
                     .rounded(crate::ui::rad(ui::RADIUS_LG))
                     .border_1()
@@ -1431,7 +1544,7 @@ impl ContextDialog {
                         div()
                             .flex()
                             .items_center()
-                            .gap(crate::ui::sp(10.))
+                            .gap(crate::ui::sp(12.))
                             .child(block_tile(b, 24.))
                             .child(
                                 div()
@@ -1459,7 +1572,11 @@ impl ContextDialog {
                                         theme::text(),
                                         format!("−{}", count(per)),
                                     )))
-                                    .child(ui::text(Type::Caption, theme::text_subtle(), "/msg")),
+                                    .child(ui::text(
+                                        Type::Caption,
+                                        theme::text_subtle(),
+                                        t!("composer-coach-per-msg"),
+                                    )),
                             )
                             .when(!confirming, |d| {
                                 d.child(self.fix_actions(
@@ -1493,6 +1610,100 @@ impl ContextDialog {
             );
         }
         col
+    }
+
+    /// The card for the subagent model finding: it has no block, as it is not
+    /// setup sent with every message.
+    fn render_subagent_fix(&self, f: &Facts, i: usize, cx: &mut Context<Self>) -> gpui::Div {
+        let finding = &f.report.findings[i];
+        let record = f.applied.get(&i).cloned();
+        let confirming = self.confirm == Some(i) && record.is_none();
+        let (button, confirm, text) = match &finding.fix {
+            Fix::SubagentModel { model } => (
+                crate::t!("usage-fix-subagent-model-short", model = model.as_str()).to_string(),
+                crate::t!("usage-fix-subagent-model-button", model = model.as_str()).to_string(),
+                crate::t!(
+                    "usage-fix-subagent-model-coach-confirm",
+                    model = model.as_str()
+                )
+                .to_string(),
+            ),
+            _ => Default::default(),
+        };
+        div()
+            .flex()
+            .flex_col()
+            .gap(crate::ui::sp(8.))
+            .px(crate::ui::sp(12.))
+            .py(crate::ui::sp(8.))
+            .rounded(crate::ui::rad(ui::RADIUS_LG))
+            .border_1()
+            .border_color(if confirming {
+                theme::border_strong()
+            } else {
+                theme::border_subtle()
+            })
+            .bg(theme::fill_raised())
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(crate::ui::sp(12.))
+                    .child(
+                        div()
+                            .flex()
+                            .flex_none()
+                            .items_center()
+                            .justify_center()
+                            .size(px(24.))
+                            .rounded(crate::ui::rad(ui::RADIUS_SM))
+                            .bg(theme::fill_selected())
+                            .child(icon("bot", 24. * 0.58).text_color(theme::text_muted())),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .flex_1()
+                            .min_w_0()
+                            .child(
+                                ui::text(Type::Label, theme::text(), finding.title.clone())
+                                    .truncate(),
+                            )
+                            .child(
+                                ui::text(
+                                    Type::Caption,
+                                    theme::text_subtle(),
+                                    crate::t!("usage-fix-subagent-model-coach-note").to_string(),
+                                )
+                                .truncate(),
+                            ),
+                    )
+                    .when(!confirming, |d| {
+                        d.child(self.fix_actions(
+                            "context-subagents",
+                            i,
+                            button,
+                            confirm.clone(),
+                            record.clone(),
+                            cx,
+                        ))
+                    }),
+            )
+            .when(confirming, |d| {
+                d.child(ui::text(Type::Caption, theme::text_muted(), text))
+                    .child(self.fix_actions(
+                        "context-subagents",
+                        i,
+                        String::new(),
+                        confirm,
+                        None,
+                        cx,
+                    ))
+            })
+            .when_some(self.error_for(i), |d, e| {
+                d.child(ui::text(Type::Caption, theme::error().into(), e))
+            })
     }
 
     fn render_overview(
@@ -1545,7 +1756,11 @@ impl ContextDialog {
             let on = k == picked;
             let (bw, bh) = ((w - GAP).max(0.), (h - GAP).max(0.));
             let roomy = bw >= 64. && bh >= 44.;
-            let label = format!("{}, {} a message", b.name, count(b.tokens));
+            let label = t!(
+                "composer-coach-block-label",
+                name = &b.name,
+                tokens = count(b.tokens)
+            );
             let what = b.what;
             let name = b.name.clone();
             let block = div()
@@ -1598,7 +1813,7 @@ impl ContextDialog {
                         .child(tabular(ui::text(
                             Type::Caption,
                             theme::success().into(),
-                            format!("turned off · −{}", count(b.tokens)),
+                            t!("composer-coach-block-turned-off", tokens = count(b.tokens)),
                         ))),
                 )
             } else if roomy {
@@ -1621,7 +1836,7 @@ impl ContextDialog {
                                     d.child(ui::text(
                                         Type::Caption,
                                         theme::text_subtle(),
-                                        "never used",
+                                        t!("composer-coach-never-used"),
                                     ))
                                 }),
                         ),
@@ -1677,7 +1892,11 @@ impl ContextDialog {
                 div()
                     .flex()
                     .flex_col()
-                    .child(ui::text(Type::Caption, theme::text_subtle(), "Per message"))
+                    .child(ui::text(
+                        Type::Caption,
+                        theme::text_subtle(),
+                        t!("composer-coach-per-message"),
+                    ))
                     .child(tabular(ui::text(
                         Type::Title,
                         theme::text(),
@@ -1691,9 +1910,10 @@ impl ContextDialog {
                         d.child(tabular(ui::text(
                             Type::Caption,
                             theme::text_subtle(),
-                            format!(
-                                "≈{} over the next {turns} turns",
-                                count(per.saturating_mul(turns))
+                            t!(
+                                "composer-coach-over-turns",
+                                tokens = count(per.saturating_mul(turns)),
+                                turns = turns
                             ),
                         )))
                     }),
@@ -1720,7 +1940,7 @@ impl ContextDialog {
                 .child(ui::text(
                     Type::Caption,
                     theme::text_subtle(),
-                    "This session keeps it. Undo any time.",
+                    t!("composer-coach-keeps-it"),
                 ))
                 .when_some(self.error_for(i), |d, e| {
                     d.child(ui::text(Type::Caption, theme::error().into(), e))
@@ -1739,14 +1959,14 @@ impl ContextDialog {
         percent: u64,
         cx: &mut Context<Self>,
     ) -> gpui::Div {
-        let half = past_half(percent);
+        let half = needs_attention(percent, Some(used));
         let last = facts.zip(self.last).and_then(|(f, i)| {
             let record = f.applied.get(&i)?.clone();
             let name = f
                 .blocks
                 .iter()
                 .find(|b| b.finding == Some(i))
-                .map_or("Fix".to_string(), |b| b.name.clone());
+                .map_or(t!("composer-coach-fix").to_string(), |b| b.name.clone());
             Some((f, i, record, name))
         });
         let mut left = div()
@@ -1762,18 +1982,22 @@ impl ContextDialog {
                 .child(ui::text(
                     Type::Caption,
                     theme::success().into(),
-                    format!("{name} turned off"),
+                    t!("composer-coach-name-turned-off", name = name),
                 ))
                 .child(tabular(ui::text(
                     Type::Caption,
                     theme::text_muted(),
-                    format!("Each message now {} · was {}", count(f.now), count(f.setup)),
+                    t!(
+                        "composer-coach-now-was",
+                        now = count(f.now),
+                        was = count(f.setup)
+                    ),
                 )))
                 .child(
                     ui::button_with(
                         "context-footer-undo",
                         Some("undo"),
-                        "Undo",
+                        t!("composer-coach-undo"),
                         ui::ButtonKind::Ghost,
                         !busy,
                     )
@@ -1784,12 +2008,33 @@ impl ContextDialog {
                     }),
                 );
         } else if half {
-            let after = facts.filter(|f| f.best < f.now).map_or(String::new(), |f| {
-                format!(", or {} after these fixes", count(f.best))
-            });
-            let start = facts.map_or(String::new(), |f| {
-                format!(" A new session starts at {}{after}.", count(f.now))
-            });
+            let past_half = percent > ATTENTION_PERCENT;
+            let past = match (facts, past_half) {
+                (Some(f), true) if f.best < f.now => t!(
+                    "composer-coach-past-half-fixes",
+                    used = count(used),
+                    now = count(f.now),
+                    best = count(f.best)
+                ),
+                (Some(f), true) => t!(
+                    "composer-coach-past-half-new",
+                    used = count(used),
+                    now = count(f.now)
+                ),
+                (None, true) => t!("composer-coach-past-half", used = count(used)),
+                (Some(f), false) if f.best < f.now => t!(
+                    "composer-coach-past-200k-fixes",
+                    used = count(used),
+                    now = count(f.now),
+                    best = count(f.best)
+                ),
+                (Some(f), false) => t!(
+                    "composer-coach-past-200k-new",
+                    used = count(used),
+                    now = count(f.now)
+                ),
+                (None, false) => t!("composer-coach-past-200k", used = count(used)),
+            };
             left = left
                 .child(
                     div()
@@ -1799,23 +2044,16 @@ impl ContextDialog {
                         .bg(theme::attention()),
                 )
                 .child(
-                    ui::text(
-                        Type::Caption,
-                        theme::text_muted(),
-                        format!(
-                            "Past half: each message resends all {}.{start}",
-                            count(used)
-                        ),
-                    )
-                    .flex_1()
-                    .min_w_0(),
+                    ui::text(Type::Caption, theme::text_muted(), past)
+                        .flex_1()
+                        .min_w_0(),
                 );
         } else if let Some(f) = facts {
             left = left
                 .child(ui::text(
                     Type::Caption,
                     theme::text_muted(),
-                    "Each message now",
+                    t!("composer-coach-each-message-now"),
                 ))
                 .child(tabular(ui::text(Type::Label, theme::text(), count(f.now))))
                 .when(f.best < f.now, |d| {
@@ -1824,7 +2062,7 @@ impl ContextDialog {
                         .child(ui::text(
                             Type::Caption,
                             theme::text_muted(),
-                            "with every fix",
+                            t!("composer-coach-with-every-fix"),
                         ))
                 });
         }
@@ -1842,7 +2080,7 @@ impl ContextDialog {
                 d.child(
                     ui::button(
                         "context-new-session",
-                        "Start a new session",
+                        t!("composer-coach-new-session"),
                         ui::ButtonKind::Primary,
                         true,
                     )
@@ -1857,10 +2095,18 @@ impl ContextDialog {
                         .items_center()
                         .gap(crate::ui::sp(6.))
                         .child(swatch(setup_color(), true, false))
-                        .child(ui::text(Type::Caption, theme::text_subtle(), "never used"))
+                        .child(ui::text(
+                            Type::Caption,
+                            theme::text_subtle(),
+                            t!("composer-coach-never-used"),
+                        ))
                         .child(div().w(px(6.)))
                         .child(swatch(theme::fill_selected(), false, false))
-                        .child(ui::text(Type::Caption, theme::text_subtle(), "used")),
+                        .child(ui::text(
+                            Type::Caption,
+                            theme::text_subtle(),
+                            t!("composer-coach-used"),
+                        )),
                 )
             })
     }
@@ -1911,19 +2157,26 @@ impl Render for ContextDialog {
         match &facts {
             None => {
                 let why = if self.loading || read.is_none() {
-                    "Reading this session's transcript…"
+                    t!("composer-coach-reading")
                 } else if read.as_ref().is_some_and(|r| r.failed) {
-                    "Could not read this session's transcript."
+                    t!("composer-coach-read-failed")
                 } else {
-                    "This session's transcript is not on this computer yet."
+                    t!("composer-coach-not-here")
                 };
                 body = body
-                    .child(div().flex().child(Self::stat(
-                        "In context",
-                        count(used),
-                        format!("{percent}% of {}", count(size)),
-                        None,
-                    )))
+                    .child(
+                        div().flex().child(Self::stat(
+                            t!("composer-coach-in-context"),
+                            count(used),
+                            t!(
+                                "composer-coach-window-share",
+                                percent = percent,
+                                size = count(size)
+                            )
+                            .to_string(),
+                            None,
+                        )),
+                    )
                     .child(ui::text(Type::Body, theme::text_subtle(), why));
             }
             Some(f) => {
@@ -1935,7 +2188,7 @@ impl Render for ContextDialog {
                     View::EveryMessage => ui::text(
                         Type::Caption,
                         theme::text_muted(),
-                        "What rides along with each of your messages, by size.",
+                        t!("composer-coach-every-message-intro"),
                     )
                     .into_any_element(),
                 });
@@ -1958,7 +2211,7 @@ impl Render for ContextDialog {
                 ui::segment(
                     "context-view-overview",
                     None,
-                    "Overview",
+                    t!("composer-coach-view-overview"),
                     self.view == View::Overview,
                 )
                 .on_click(cx.listener(|this, _, _, cx| {
@@ -1970,7 +2223,7 @@ impl Render for ContextDialog {
                 ui::segment(
                     "context-view-every",
                     None,
-                    "Every message",
+                    t!("composer-coach-view-every-message"),
                     self.view == View::EveryMessage,
                 )
                 .on_click(cx.listener(|this, _, _, cx| {
@@ -1979,7 +2232,7 @@ impl Render for ContextDialog {
                 })),
             );
 
-        ui::modal_panel("context-dialog", width, "Where this session's context goes")
+        ui::modal_panel("context-dialog", width, t!("composer-coach-title"))
             .h(px(height))
             .track_focus(&self.focus)
             .on_key_down(cx.listener(|this, ev: &gpui::KeyDownEvent, _, cx| {
@@ -1994,7 +2247,7 @@ impl Render for ContextDialog {
             }))
             .child(ui::modal_header(
                 title,
-                Some("Where this session's context goes · estimates".into()),
+                Some(t!("composer-coach-subtitle")),
                 ui::close_button("context-dialog-close")
                     .on_click(cx.listener(|_, _, _, cx| cx.emit(ContextEvent::Dismissed))),
             ))
@@ -2038,7 +2291,7 @@ impl Shell {
                 ContextEvent::Dismissed => this.close_modal(window, cx),
                 ContextEvent::NewSession => {
                     this.close_modal(window, cx);
-                    window.dispatch_action(Box::new(NewSession), cx);
+                    let _ = this.run_action(Act::NewSession, Caller::Person, None, window, cx);
                 }
             },
         );
@@ -2054,9 +2307,11 @@ mod tests {
     use crate::usage_where::{Finding, Place, Setup, SetupTokens};
 
     #[test]
-    fn the_context_wants_attention_past_half_the_window() {
-        assert!(!past_half(50));
-        assert!(past_half(51));
+    fn the_context_wants_attention_past_half_or_200k() {
+        assert!(!needs_attention(50, None));
+        assert!(needs_attention(51, None));
+        assert!(!needs_attention(20, Some(199_999)));
+        assert!(needs_attention(20, Some(200_000)));
     }
 
     #[test]
@@ -2209,7 +2464,63 @@ mod tests {
             tools: Vec::new(),
             tools_total: 0,
             curve: Vec::new(),
+            subagents: Default::default(),
         }
+    }
+
+    #[test]
+    fn the_subagent_model_fix_has_a_card_but_no_block() {
+        let mut r = report();
+        assert_eq!(subagent_finding(&r), None);
+        r.findings.push(finding(Fix::SubagentModel {
+            model: "sonnet".into(),
+        }));
+        let at = r.findings.len() - 1;
+        assert_eq!(subagent_finding(&r), Some(at));
+        assert!(blocks(&r).iter().all(|b| b.finding != Some(at)));
+        assert_eq!(per_message(&r, &r.findings[at].fix), 0);
+    }
+
+    /// A saved record of `fix` applied in `cwd`. Its undo is private to the
+    /// core, so it is read back from the stored form.
+    fn applied_record(fix: Fix, cwd: &str) -> FixRecord {
+        serde_json::from_value(serde_json::json!({
+            "id": "r1",
+            "fix": fix,
+            "reach": Reach::Folder,
+            "cwd": cwd,
+            "at": 1,
+            "undo": {"kind": "plugin_on", "id": "x"},
+        }))
+        .unwrap()
+    }
+
+    #[test]
+    fn an_applied_subagent_fix_keeps_its_card_after_the_report_is_read_again() {
+        let fix = Fix::SubagentModel {
+            model: "sonnet".into(),
+        };
+        let record = applied_record(fix.clone(), "/w/app");
+        let mut r = report();
+        r.subagents.opus_messages = 4;
+        r.subagents.opus_context = 90_000;
+        // The fresh report: settings already name Sonnet, so no fix.
+        let mut opus = finding(Fix::None);
+        opus.tokens = 90_000;
+        r.findings.push(opus);
+        let at = r.findings.len() - 1;
+        assert_eq!(subagent_finding(&r), None);
+
+        let mut other = Arc::new(r.clone());
+        restore_subagent_fix(&mut other, &[applied_record(fix.clone(), "/w/other")]);
+        assert_eq!(subagent_finding(&other), None, "another folder's record");
+        restore_subagent_fix(&mut other, &[]);
+        assert_eq!(subagent_finding(&other), None, "no record");
+
+        let mut r = Arc::new(r);
+        restore_subagent_fix(&mut r, &[record]);
+        assert_eq!(subagent_finding(&r), Some(at));
+        assert_eq!(r.findings[at].fix, fix);
     }
 
     #[test]
@@ -2284,7 +2595,7 @@ mod tests {
         assert_eq!(fix_button(What::Skills, &skills(3), 3), "Turn off");
         assert_eq!(fix_button(What::Server, &server, 1), "Turn off");
         assert_eq!(fix_button(What::Connector, &server, 1), "Turn off here");
-        assert_eq!(fix_button_long(&server, "arakunhq"), "Turn off in arakunhq");
+        assert_eq!(fix_button_long(&server, "arakunai"), "Turn off in arakunai");
         assert_eq!(fix_button_long(&skills(1), "x"), "Turn the skill off");
     }
 

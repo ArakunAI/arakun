@@ -19,6 +19,7 @@ use crate::linear::delegation::{Delegation, Routes, offered, repositories_of, ro
 use crate::linear::{self, Session};
 use crate::linear_view::{Host, Sync, Target};
 use crate::phone;
+use crate::t;
 
 /// Where the shell stands with the server. No `Debug`: it holds the session.
 #[derive(Default)]
@@ -79,6 +80,7 @@ pub trait Key {
 impl Key for Session {
     fn read(&self) -> Result<String, String> {
         linear::key_for(self).map_err(|e| match e {
+            // l10n: never shown; the Linear tab says only how the sync went (`outcome`)
             linear::ApiError::SignedOut => "no Linear key for that workspace".into(),
             e => e.message(),
         })
@@ -150,6 +152,7 @@ pub fn run(
                 // the routes after it would only be refused.
                 let Some((_, sign_in)) = keys.iter().find(|(w, _)| w == workspace) else {
                     ran.error = Some(cloud::Error::Refused(
+                        // l10n: never shown; the Linear tab says only how the sync went
                         "no Linear sign-in for that workspace".into(),
                     ));
                     break;
@@ -235,7 +238,12 @@ impl Shell {
                 .filter_map(move |e| {
                     let r = e.remote.as_ref()?;
                     Some(Target {
-                        name: format!("{} on {}", p.name, r.machine),
+                        name: t!(
+                            "linear-sync-project-on",
+                            project = &*p.name,
+                            server = &*r.machine
+                        )
+                        .to_string(),
                         root: PathBuf::from(&r.place),
                         server: Some(r.server.clone()),
                     })
@@ -272,9 +280,22 @@ impl Shell {
         }
     }
 
+    /// Runs `f` on the Linear tab's view and on Settings' while it is open:
+    /// both show the sign-ins and Start from Linear.
+    pub(super) fn each_linear_view(
+        &self,
+        cx: &mut Context<Self>,
+        f: impl Fn(&mut crate::linear_view::LinearView, &mut Context<crate::linear_view::LinearView>),
+    ) {
+        self.views.linear.update(cx, |v, cx| f(v, cx));
+        if let Some(view) = self.settings_linear.as_ref().and_then(|w| w.upgrade()) {
+            view.update(cx, |v, cx| f(v, cx));
+        }
+    }
+
     pub(super) fn push_linear_host(&self, cx: &mut Context<Self>) {
         let host = self.linear_host(cx);
-        self.views.linear.update(cx, |v, cx| v.set_host(host, cx));
+        self.each_linear_view(cx, |v, cx| v.set_host(host.clone(), cx));
     }
 
     /// Teams changed: the page hears of it, and an account that may now use
@@ -287,9 +308,7 @@ impl Shell {
         let seen = teams.account().map(|a| a.session);
         if seen != self.linear_sync.seen {
             self.linear_sync.seen = seen;
-            self.views
-                .linear
-                .update(cx, |v, cx| v.set_installed(&[], cx));
+            self.each_linear_view(cx, |v, cx| v.set_installed(&[], cx));
         }
         let teams = self.teams.read(cx);
         let owner = teams.account().map(|a| (a.base, a.github_id));
@@ -396,9 +415,8 @@ impl Shell {
             return;
         }
         if ran.learned {
-            self.views
-                .linear
-                .update(cx, |v, cx| v.set_installed(&ran.installed, cx));
+            let installed = ran.installed.clone();
+            self.each_linear_view(cx, |v, cx| v.set_installed(&installed, cx));
         }
         if ran.stopped {
             self.linear_sync.owed = true;
@@ -415,7 +433,7 @@ impl Shell {
             Some(e) => {
                 self.linear_sync.owed = true;
                 let sync = outcome(&e);
-                self.views.linear.update(cx, |v, cx| v.set_sync(sync, cx));
+                self.each_linear_view(cx, |v, cx| v.set_sync(sync, cx));
                 if e == cloud::Error::SignedOut {
                     self.account_call_failed(e, cx);
                 }

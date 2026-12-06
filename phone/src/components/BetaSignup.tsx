@@ -5,11 +5,11 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useReducer, useState } from "react";
-import { meQuery } from "../lib/account";
-import { ACCOUNT, BETA_FLAG, betaLine, canJoin, HIDE_BETA, NAME, type Platform, PLATFORMS, type Signups, thisPlatform, useBeta, useJoinBeta } from "../lib/beta";
+import { meQuery } from "../../../mobile/src/lib/account";
+import { ACCOUNT, BETA_FLAG, betaLine, canJoin, HIDE_BETA, NAME, type Platform, PLATFORMS, type Signups, thisPlatform, useBeta, useJoinBeta } from "../../../mobile/src/lib/beta";
 import { Icon } from "../lib/icons";
-import { mode } from "../lib/start";
-import { toast } from "../lib/toast";
+import { mode } from "../../../mobile/src/lib/start";
+import { toast } from "../../../mobile/src/lib/toast";
 import "./SetupCards.css";
 
 /** The betas, once signed in on the account host with the flag; null anywhere else. */

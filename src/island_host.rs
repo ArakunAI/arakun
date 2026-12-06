@@ -95,8 +95,10 @@ fn send(msg: proto::ToIsland) -> i32 {
                     std::io::ErrorKind::NotFound | std::io::ErrorKind::ConnectionRefused
                 ) =>
             {
+                // l10n: command-line output.
                 fail("the island is not running; start it with `arakun island-host`")
             }
+            // l10n: command-line output.
             Err(e) => fail(&format!("could not reach the island: {e}")),
         }
     }
@@ -108,6 +110,7 @@ fn send(msg: proto::ToIsland) -> i32 {
 }
 
 /// Why there is no island here.
+// l10n: command-line output and the log.
 const NEEDS: &str = "the island needs macOS, or Linux on Wayland with layer-shell";
 
 fn fail(message: &str) -> i32 {
@@ -556,9 +559,11 @@ mod host {
             Ok(msg) => {
                 let (done, wait) = oneshot::channel();
                 let reply = if tx.unbounded_send(Msg::Request { msg, done }).is_err() {
+                    // l10n: a reply on the island's socket, for the program that asked.
                     Reply::err("the island is shutting down")
                 } else {
                     futures::executor::block_on(wait)
+                        // l10n: a reply on the island's socket, for the program that asked.
                         .unwrap_or_else(|_| Reply::err("the island did not answer"))
                 };
                 let _ = out.write_all(proto::encode(&reply).as_bytes());
@@ -876,6 +881,7 @@ mod host {
             }
             self.island.update(cx, |island, cx| match msg {
                 ToIsland::Hello { .. } | ToIsland::Feed { .. } => {
+                    // l10n: a reply on the island's socket.
                     Reply::err("only a connected app sends that")
                 }
                 ToIsland::Alert { alert } => {

@@ -9,30 +9,55 @@
 
 use gpui::{App, KeyBinding};
 
+use crate::l10n::Text;
 use crate::{palette, platform, shell};
 
 /// Makes the binding for one key of a row.
 type Make = fn(&'static str, Option<&str>) -> KeyBinding;
 
+/// What one key of a row does.
+#[derive(Clone, Copy)]
+struct Bind {
+    /// Makes the key's gpui binding; `None` when a view reads the key itself.
+    make: Option<Make>,
+    /// The entry of `crate::actions` the key runs; `None` for a local key,
+    /// which only moves focus, the selection or the text cursor in its view.
+    action: Option<&'static str>,
+}
+
+/// A bound key that runs an action of the list.
+macro_rules! act {
+    ($action:expr, $name:literal) => {
+        Bind {
+            make: Some((|keys, context| KeyBinding::new(keys, $action, context)) as Make),
+            action: Some($name),
+        }
+    };
+}
+
+/// A bound key that its view handles on its own selected row: local.
+macro_rules! local {
+    ($action:expr) => {
+        Bind {
+            make: Some((|keys, context| KeyBinding::new(keys, $action, context)) as Make),
+            action: None,
+        }
+    };
+}
+
 /// One line of the cheat sheet, and the bindings behind it.
 pub struct Shortcut {
     /// The cheat sheet's heading, and docs/shortcuts.md's.
-    pub group: &'static str,
+    pub group: Text,
     /// What the keys do. Rows of a group with the same label show as one line.
-    pub label: &'static str,
+    pub label: Text,
     /// Where the keys work, as a gpui key context. Empty when a view reads the
     /// keys itself (the composer, the GitHub tab, the terminal): then the row
     /// only shows them.
     pub context: &'static str,
     pub keys: &'static [&'static str],
-    /// One per key, or one for all of them; none when `context` is empty.
-    pub actions: &'static [Make],
-}
-
-macro_rules! act {
-    ($action:expr) => {
-        (|keys, context| KeyBinding::new(keys, $action, context)) as Make
-    };
+    /// One per key, or one for all of them; none for a local row a view reads.
+    binds: &'static [Bind],
 }
 
 const NOT_TERMINAL: &str = "Shell && !Terminal";
@@ -40,45 +65,66 @@ const ARROWS: [&str; 4] = ["left", "right", "up", "down"];
 
 /// A row the window binds.
 const fn bound(
-    group: &'static str,
-    label: &'static str,
+    group: Text,
+    label: Text,
     context: &'static str,
     keys: &'static [&'static str],
-    actions: &'static [Make],
+    binds: &'static [Bind],
 ) -> Shortcut {
     Shortcut {
         group,
         label,
         context,
         keys,
-        actions,
+        binds,
     }
 }
 
-/// A row a view handles itself: the table only lists it.
-const fn shown(
-    group: &'static str,
-    label: &'static str,
+/// A row a view handles itself that is local: the table only lists it.
+const fn shown(group: Text, label: Text, keys: &'static [&'static str]) -> Shortcut {
+    Shortcut {
+        group,
+        label,
+        context: "",
+        keys,
+        binds: &[],
+    }
+}
+
+/// A row a view handles itself that runs an action of the list. The view
+/// acts on its own picked item, calling what the action calls.
+const fn shown_act(
+    group: Text,
+    label: Text,
     keys: &'static [&'static str],
+    binds: &'static [Bind],
 ) -> Shortcut {
     Shortcut {
         group,
         label,
         context: "",
         keys,
-        actions: &[],
+        binds,
     }
 }
 
-const NAVIGATE: &str = "Navigate";
-const PROJECTS: &str = "Projects and sessions";
-const TABS: &str = "Tabs and panes";
-const TERMINAL: &str = "Terminal and browser";
-const SCREEN: &str = "Zoom and screen";
-const PALETTE: &str = "In the palette";
-const COMPOSER: &str = "In the composer";
-const GITHUB: &str = "In the GitHub tab";
-const CHANGES: &str = "In the Changes tab";
+/// The action a view's own key runs.
+const fn by_view(action: &'static str) -> Bind {
+    Bind {
+        make: None,
+        action: Some(action),
+    }
+}
+
+const NAVIGATE: Text = Text::Key("keymap-group-navigate");
+const PROJECTS: Text = Text::Key("keymap-group-projects");
+const TABS: Text = Text::Key("keymap-group-tabs");
+const TERMINAL: Text = Text::Key("keymap-group-terminal");
+const SCREEN: Text = Text::Key("keymap-group-screen");
+const PALETTE: Text = Text::Key("keymap-group-palette");
+const COMPOSER: Text = Text::Key("keymap-group-composer");
+const GITHUB: Text = Text::Key("keymap-group-github");
+const CHANGES: Text = Text::Key("keymap-group-changes");
 
 /// Keys a shell needs (ctrl-w, ctrl-t, alt-arrows...) stay with the terminal
 /// (`!Terminal`); on macOS `bind` makes most of them Cmd chords, which a shell
@@ -86,56 +132,62 @@ const CHANGES: &str = "In the Changes tab";
 pub const SHORTCUTS: &[Shortcut] = &[
     bound(
         NAVIGATE,
-        "Open the palette: jump to a session, environment or command",
+        Text::Key("keymap-open-palette"),
         NOT_TERMINAL,
         &["ctrl-k", "ctrl-p"],
-        &[act!(shell::QuickSwitch)],
+        &[act!(shell::QuickSwitch, "open-palette")],
     ),
     bound(
         NAVIGATE,
-        "Previous / next environment",
+        Text::Key("keymap-environment-prev-next"),
         NOT_TERMINAL,
         &["alt-up", "alt-down"],
-        &[act!(shell::PrevEnvironment), act!(shell::NextEnvironment)],
+        &[
+            act!(shell::PrevEnvironment, "prev-env"),
+            act!(shell::NextEnvironment, "next-env"),
+        ],
     ),
     bound(
         NAVIGATE,
-        "Back / forward through tabs",
+        Text::Key("keymap-tab-back-forward"),
         NOT_TERMINAL,
         &["alt-left", "alt-right"],
-        &[act!(shell::GoBackTab), act!(shell::GoForwardTab)],
+        &[
+            act!(shell::GoBackTab, "tab-back"),
+            act!(shell::GoForwardTab, "tab-forward"),
+        ],
     ),
     bound(
         NAVIGATE,
-        "Hide or show the sidebar",
+        Text::Key("keymap-toggle-sidebar"),
         NOT_TERMINAL,
         &["ctrl-b"],
-        &[act!(shell::ToggleSidebar)],
+        &[act!(shell::ToggleSidebar, "toggle-sidebar")],
     ),
     bound(
         NAVIGATE,
-        "Hide or show the Workspace panel",
+        Text::Key("keymap-toggle-workspace"),
         NOT_TERMINAL,
         &["ctrl-alt-b"],
-        &[act!(shell::TogglePanel)],
+        &[act!(shell::TogglePanel, "toggle-panel")],
     ),
     bound(
         NAVIGATE,
-        "Switch the Workspace panel to its Session tab and back",
+        Text::Key("keymap-workspace-session-tab"),
         NOT_TERMINAL,
         &["ctrl-alt-s"],
-        &[act!(shell::ToggleSubagents)],
+        &[act!(shell::ToggleSubagents, "toggle-subagents")],
     ),
     bound(
         NAVIGATE,
-        "Search the session",
+        Text::Key("keymap-search-session"),
         "Shell && !Terminal && !Browser",
         &["ctrl-f"],
-        &[act!(shell::FindInChat)],
+        &[act!(shell::FindInChat, "search-session")],
     ),
     bound(
         NAVIGATE,
-        "Open pin 1–9, from anywhere",
+        Text::Key("keymap-open-pin"),
         "Shell",
         &[
             "ctrl-alt-1",
@@ -149,142 +201,155 @@ pub const SHORTCUTS: &[Shortcut] = &[
             "ctrl-alt-9",
         ],
         &[
-            act!(palette::Pinned1),
-            act!(palette::Pinned2),
-            act!(palette::Pinned3),
-            act!(palette::Pinned4),
-            act!(palette::Pinned5),
-            act!(palette::Pinned6),
-            act!(palette::Pinned7),
-            act!(palette::Pinned8),
-            act!(palette::Pinned9),
+            act!(palette::Pinned1, "pinned"),
+            act!(palette::Pinned2, "pinned"),
+            act!(palette::Pinned3, "pinned"),
+            act!(palette::Pinned4, "pinned"),
+            act!(palette::Pinned5, "pinned"),
+            act!(palette::Pinned6, "pinned"),
+            act!(palette::Pinned7, "pinned"),
+            act!(palette::Pinned8, "pinned"),
+            act!(palette::Pinned9, "pinned"),
         ],
     ),
     bound(
         NAVIGATE,
-        "Settings",
+        Text::Key("keymap-settings"),
         "Shell",
         &["ctrl-,"],
-        &[act!(shell::OpenSettings)],
+        &[act!(shell::OpenSettings, "settings")],
     ),
     bound(
         PROJECTS,
-        "New session",
+        Text::Key("keymap-new-session"),
         NOT_TERMINAL,
         &["ctrl-t"],
-        &[act!(shell::NewSession)],
+        &[act!(shell::NewSession, "new-session")],
     ),
     bound(
         PROJECTS,
-        "New environment, at once on a random branch",
+        Text::Key("keymap-new-chat"),
+        NOT_TERMINAL,
+        &["ctrl-shift-j"],
+        &[act!(shell::NewChat, "new-chat")],
+    ),
+    bound(
+        PROJECTS,
+        Text::Key("keymap-new-environment-now"),
         "Shell",
         &["ctrl-shift-n"],
-        &[act!(shell::NewEnvironment)],
+        &[act!(shell::NewEnvironment, "new-env")],
     ),
     bound(
         PROJECTS,
-        "New environment, asking for the branch and options first",
+        Text::Key("keymap-new-environment-ask"),
         NOT_TERMINAL,
         &["ctrl-alt-n"],
-        &[act!(shell::NewEnvironmentWithOptions)],
+        &[act!(shell::NewEnvironmentWithOptions, "new-env-options")],
     ),
     bound(
         PROJECTS,
-        "Go to the sessions of project 1–9, then ↑ ↓ and Enter",
+        Text::Key("keymap-project-sessions"),
         NOT_TERMINAL,
         &[
             "alt-1", "alt-2", "alt-3", "alt-4", "alt-5", "alt-6", "alt-7", "alt-8", "alt-9",
         ],
         &[
-            act!(shell::ProjectSessions1),
-            act!(shell::ProjectSessions2),
-            act!(shell::ProjectSessions3),
-            act!(shell::ProjectSessions4),
-            act!(shell::ProjectSessions5),
-            act!(shell::ProjectSessions6),
-            act!(shell::ProjectSessions7),
-            act!(shell::ProjectSessions8),
-            act!(shell::ProjectSessions9),
+            act!(shell::ProjectSessions1, "project-sessions"),
+            act!(shell::ProjectSessions2, "project-sessions"),
+            act!(shell::ProjectSessions3, "project-sessions"),
+            act!(shell::ProjectSessions4, "project-sessions"),
+            act!(shell::ProjectSessions5, "project-sessions"),
+            act!(shell::ProjectSessions6, "project-sessions"),
+            act!(shell::ProjectSessions7, "project-sessions"),
+            act!(shell::ProjectSessions8, "project-sessions"),
+            act!(shell::ProjectSessions9, "project-sessions"),
         ],
     ),
     bound(
         PROJECTS,
-        "Add project",
+        Text::Key("keymap-add-project"),
         NOT_TERMINAL,
         &["ctrl-o"],
-        &[act!(shell::AddProject)],
+        &[act!(shell::AddProject, "add-project")],
     ),
     bound(
         TABS,
-        "Close the tab",
+        Text::Key("keymap-close-tab"),
         NOT_TERMINAL,
         &["ctrl-w"],
-        &[act!(shell::CloseTab)],
+        &[act!(shell::CloseTab, "close-tab")],
     ),
     bound(
         TABS,
-        "Reopen the last closed tab where it was",
+        Text::Key("keymap-reopen-tab"),
         NOT_TERMINAL,
         &["ctrl-alt-t"],
-        &[act!(shell::ReopenClosedTab)],
+        &[act!(shell::ReopenClosedTab, "reopen-tab")],
     ),
     bound(
         TABS,
-        "Next / previous tab, across environments",
+        Text::Key("keymap-tab-next-prev"),
         "Shell",
         &["ctrl-tab", "ctrl-shift-tab", "ctrl-pagedown", "ctrl-pageup"],
         &[
-            act!(shell::NextTab),
-            act!(shell::PrevTab),
-            act!(shell::NextTab),
-            act!(shell::PrevTab),
+            act!(shell::NextTab, "next-tab"),
+            act!(shell::PrevTab, "prev-tab"),
+            act!(shell::NextTab, "next-tab"),
+            act!(shell::PrevTab, "prev-tab"),
         ],
     ),
     bound(
         TABS,
-        "Go to tab 1–8, or the last tab",
+        Text::Key("keymap-go-to-tab"),
         "Shell",
         &[
             "ctrl-1", "ctrl-2", "ctrl-3", "ctrl-4", "ctrl-5", "ctrl-6", "ctrl-7", "ctrl-8",
             "ctrl-9",
         ],
         &[
-            act!(shell::SelectTab1),
-            act!(shell::SelectTab2),
-            act!(shell::SelectTab3),
-            act!(shell::SelectTab4),
-            act!(shell::SelectTab5),
-            act!(shell::SelectTab6),
-            act!(shell::SelectTab7),
-            act!(shell::SelectTab8),
-            act!(shell::SelectLastTab),
+            act!(shell::SelectTab1, "select-tab"),
+            act!(shell::SelectTab2, "select-tab"),
+            act!(shell::SelectTab3, "select-tab"),
+            act!(shell::SelectTab4, "select-tab"),
+            act!(shell::SelectTab5, "select-tab"),
+            act!(shell::SelectTab6, "select-tab"),
+            act!(shell::SelectTab7, "select-tab"),
+            act!(shell::SelectTab8, "select-tab"),
+            act!(shell::SelectLastTab, "select-tab"),
         ],
     ),
     bound(
         TABS,
-        "Move the tab left / right",
+        Text::Key("keymap-move-tab"),
         "Shell",
         &["ctrl-shift-pageup", "ctrl-shift-pagedown"],
-        &[act!(shell::MoveTabLeft), act!(shell::MoveTabRight)],
+        &[
+            act!(shell::MoveTabLeft, "move-tab-left"),
+            act!(shell::MoveTabRight, "move-tab-right"),
+        ],
     ),
     bound(
         TABS,
-        "Pin or unpin the session's tab in the title bar",
+        Text::Key("keymap-pin-tab"),
         "Shell && !Terminal && !TextInput",
         &["alt-p"],
-        &[act!(shell::TogglePin)],
+        &[act!(shell::TogglePin, "pin-tab")],
     ),
     bound(
         TABS,
-        "Split right / down (again for a third pane, then to unsplit)",
+        Text::Key("keymap-split"),
         // the Canvas tab duplicates frames with Ctrl+D, as design tools do
         "Shell && !Terminal && !Canvas",
         &["ctrl-d", "ctrl-shift-d"],
-        &[act!(shell::SplitRight), act!(shell::SplitDown)],
+        &[
+            act!(shell::SplitRight, "split-right"),
+            act!(shell::SplitDown, "split-down"),
+        ],
     ),
     bound(
         TABS,
-        "Move the focus to the previous / next pane",
+        Text::Key("keymap-focus-pane"),
         NOT_TERMINAL,
         &[
             "ctrl-alt-left",
@@ -293,15 +358,15 @@ pub const SHORTCUTS: &[Shortcut] = &[
             "ctrl-alt-down",
         ],
         &[
-            act!(shell::FocusPrevPane),
-            act!(shell::FocusNextPane),
-            act!(shell::FocusPrevPane),
-            act!(shell::FocusNextPane),
+            act!(shell::FocusPrevPane, "focus-prev-pane"),
+            act!(shell::FocusNextPane, "focus-next-pane"),
+            act!(shell::FocusPrevPane, "focus-prev-pane"),
+            act!(shell::FocusNextPane, "focus-next-pane"),
         ],
     ),
     bound(
         TABS,
-        "Swap the focused pane with the next one",
+        Text::Key("keymap-swap-pane"),
         NOT_TERMINAL,
         &[
             "ctrl-alt-shift-left",
@@ -309,128 +374,181 @@ pub const SHORTCUTS: &[Shortcut] = &[
             "ctrl-alt-shift-up",
             "ctrl-alt-shift-down",
         ],
-        &[act!(shell::SwapPanes)],
+        &[act!(shell::SwapPanes, "swap-panes")],
     ),
     bound(
         TERMINAL,
-        "Show or hide the terminal dock",
+        Text::Key("keymap-toggle-dock"),
         NOT_TERMINAL,
         &["ctrl-j"],
-        &[act!(shell::ToggleDock)],
+        &[act!(shell::ToggleDock, "toggle-dock")],
     ),
     bound(
         TERMINAL,
-        "Show or hide the terminal dock",
+        Text::Key("keymap-toggle-dock"),
         "Shell",
         &["ctrl-`"],
-        &[act!(shell::ToggleDock)],
+        &[act!(shell::ToggleDock, "toggle-dock")],
     ),
     bound(
         TERMINAL,
-        "New terminal",
+        Text::Key("keymap-new-terminal"),
         "Shell",
         &["ctrl-shift-t", "ctrl-shift-`"],
-        &[act!(shell::NewTerminal)],
+        &[act!(shell::NewTerminal, "new-terminal")],
     ),
     shown(
         TERMINAL,
-        "Find in the terminal (Enter older, ↓ newer)",
+        Text::Key("keymap-terminal-find"),
         &["ctrl-shift-f"],
     ),
     bound(
         TERMINAL,
-        "New browser tab",
+        Text::Key("keymap-new-browser-tab"),
         "Shell",
         &["ctrl-shift-b"],
-        &[act!(shell::NewBrowserTab)],
+        &[act!(shell::NewBrowserTab, "new-browser")],
     ),
     // A browser tab keeps these for the page's own zoom.
     bound(
         SCREEN,
-        "Zoom the interface in / out / back to 100%",
+        Text::Key("keymap-zoom"),
         "Shell && !Terminal && !Browser",
         &["ctrl-=", "ctrl-+", "ctrl--", "ctrl-0"],
         &[
-            act!(shell::ZoomIn),
-            act!(shell::ZoomIn),
-            act!(shell::ZoomOut),
-            act!(shell::ZoomReset),
+            act!(shell::ZoomIn, "zoom-in"),
+            act!(shell::ZoomIn, "zoom-in"),
+            act!(shell::ZoomOut, "zoom-out"),
+            act!(shell::ZoomReset, "zoom-reset"),
         ],
     ),
     // Works from a terminal too: hiding the screen can't wait for a click elsewhere.
     bound(
         SCREEN,
-        "Redacted mode: hide emails, keys and codes on screen",
+        Text::Key("keymap-redacted"),
         "Shell",
         &["ctrl-shift-h"],
-        &[act!(shell::ToggleRedacted)],
+        &[act!(shell::ToggleRedacted, "toggle-redacted")],
     ),
-    shown(PALETTE, "Open a row's actions, or go into it", &["right"]),
-    shown(PALETTE, "Go back", &["left"]),
+    shown(PALETTE, Text::Key("keymap-palette-row-actions"), &["right"]),
+    shown(PALETTE, Text::Key("keymap-palette-back"), &["left"]),
     bound(
         PALETTE,
-        "Mark rows, after the arrows, for the bar at the bottom",
+        Text::Key("keymap-palette-mark"),
         "Palette",
         &["space"],
-        &[act!(palette::MarkRow)],
+        &[local!(palette::MarkRow)],
     ),
     bound(
         PALETTE,
-        "Pin or unpin the selected row",
+        Text::Key("keymap-palette-pin"),
         "Palette",
         &["alt-p"],
-        &[act!(palette::TogglePin)],
+        &[local!(palette::TogglePin)],
     ),
     bound(
         PALETTE,
-        "Move the selected pin up / down",
+        Text::Key("keymap-palette-move-pin"),
         "Palette",
         &["alt-shift-up", "alt-shift-down"],
-        &[act!(palette::PinUp), act!(palette::PinDown)],
+        &[local!(palette::PinUp), local!(palette::PinDown)],
     ),
-    shown(PALETTE, "Switch the filter", &["tab"]),
-    shown(PALETTE, "Ask an agent", &["ctrl-enter"]),
-    shown(COMPOSER, "Send, or queue while the agent works", &["enter"]),
-    shown(COMPOSER, "New line", &["shift-enter"]),
-    shown(COMPOSER, "Stop the turn and send now", &["ctrl-enter"]),
-    shown(COMPOSER, "Stop the running agent turn", &["escape"]),
-    shown(COMPOSER, "Earlier prompts, on an empty composer", &["up"]),
-    shown(COMPOSER, "Save the draft as a ! prompt", &["ctrl-s"]),
+    shown(PALETTE, Text::Key("keymap-palette-filter"), &["tab"]),
+    shown(PALETTE, Text::Key("keymap-palette-ask"), &["ctrl-enter"]),
+    shown_act(
+        COMPOSER,
+        Text::Key("keymap-composer-send"),
+        &["enter"],
+        &[by_view("send")],
+    ),
+    shown(
+        COMPOSER,
+        Text::Key("keymap-composer-new-line"),
+        &["shift-enter"],
+    ),
+    shown_act(
+        COMPOSER,
+        Text::Key("keymap-composer-interrupt"),
+        &["ctrl-enter"],
+        &[by_view("send-now")],
+    ),
+    shown_act(
+        COMPOSER,
+        Text::Key("keymap-composer-stop"),
+        &["escape"],
+        &[by_view("stop")],
+    ),
+    shown(COMPOSER, Text::Key("keymap-composer-history"), &["up"]),
+    shown(
+        COMPOSER,
+        Text::Key("keymap-composer-save-prompt"),
+        &["ctrl-s"],
+    ),
     shown(
         CHANGES,
-        "Open the diff of the next / previous file",
+        Text::Key("keymap-changes-next-prev"),
         &["down", "up"],
     ),
     shown(
         CHANGES,
-        "Open the diff of the first / last file",
+        Text::Key("keymap-changes-first-last"),
         &["home", "end"],
     ),
-    shown(
+    shown_act(
         CHANGES,
-        "Keep the diff open when the next file's opens",
+        Text::Key("keymap-changes-keep"),
         &["enter"],
+        &[by_view("keep-diff")],
     ),
-    shown(GITHUB, "Next / previous item", &["j", "k", "down", "up"]),
     shown(
         GITHUB,
-        "Open the item's sheet / close it",
+        Text::Key("keymap-github-next-prev"),
+        &["j", "k", "down", "up"],
+    ),
+    shown(
+        GITHUB,
+        Text::Key("keymap-github-sheet"),
         &["enter", "escape"],
     ),
-    shown(GITHUB, "Approve", &["a"]),
-    shown(GITHUB, "Comment", &["c"]),
-    shown(GITHUB, "Review with an agent", &["r"]),
-    shown(GITHUB, "Catch me up", &["u"]),
-    shown(GITHUB, "Summarize", &["s"]),
-    shown(GITHUB, "All or fewer details", &["d"]),
-    shown(GITHUB, "Open on GitHub", &["o"]),
+    shown_act(
+        GITHUB,
+        Text::Key("keymap-github-approve"),
+        &["a"],
+        &[by_view("approve-pull")],
+    ),
+    shown_act(
+        GITHUB,
+        Text::Key("keymap-github-comment"),
+        &["c"],
+        &[by_view("comment-pull")],
+    ),
+    shown_act(
+        GITHUB,
+        Text::Key("keymap-github-review"),
+        &["r"],
+        &[by_view("review-pull")],
+    ),
+    shown_act(
+        GITHUB,
+        Text::Key("keymap-github-catch-up"),
+        &["u"],
+        &[by_view("catch-up")],
+    ),
+    shown_act(
+        GITHUB,
+        Text::Key("keymap-github-summarize"),
+        &["s"],
+        &[by_view("summarize")],
+    ),
+    shown(GITHUB, Text::Key("keymap-github-details"), &["d"]),
+    shown(GITHUB, Text::Key("keymap-github-open"), &["o"]),
     shown(
         GITHUB,
-        "On a pilot card: send ready answer 1–4",
+        Text::Key("keymap-github-pilot-answer"),
         &["1", "2", "3", "4"],
     ),
-    shown(GITHUB, "On a pilot card: Other answer…", &["e"]),
-    shown(GITHUB, "On a pilot card: mark it dealt with", &["y"]),
+    shown(GITHUB, Text::Key("keymap-github-pilot-other"), &["e"]),
+    shown(GITHUB, Text::Key("keymap-github-pilot-done"), &["y"]),
 ];
 
 /// Binds every row with a context.
@@ -442,7 +560,8 @@ fn bindings() -> Vec<KeyBinding> {
     let mut out = Vec::new();
     for sc in SHORTCUTS.iter().filter(|sc| !sc.context.is_empty()) {
         for (i, keys) in sc.keys.iter().enumerate() {
-            let make = sc.actions[if sc.actions.len() == 1 { 0 } else { i }];
+            let b = sc.binds[if sc.binds.len() == 1 { 0 } else { i }];
+            let make = b.make.expect("a bound row makes its bindings");
             out.push(bind(keys, make, sc.context));
         }
     }
@@ -465,8 +584,8 @@ fn bind(keys: &str, make: Make, context: &str) -> KeyBinding {
 
 /// A line of the cheat sheet: rows of a group with the same label, merged.
 pub struct Line {
-    pub group: &'static str,
-    pub label: &'static str,
+    pub group: Text,
+    pub label: Text,
     pub keys: Vec<&'static str>,
 }
 
@@ -513,6 +632,89 @@ pub fn key_labels(keys: &[&str], arrows: bool) -> Vec<String> {
         return vec![label(mods, "arrows", arrows)];
     }
     split.iter().map(|(m, k)| label(m, k, arrows)).collect()
+}
+
+/// The first key the window binds to `action`, as the palette's key caps:
+/// `["Ctrl", "⇧", "T"]`. `None` when no key runs it.
+pub fn caps_for(action: &str) -> Option<Vec<&'static str>> {
+    let keys = *rows_for(action)
+        .find(|(sc, _)| !sc.context.is_empty())?
+        .1
+        .first()?;
+    let (mods, key) = split_mods(keys);
+    let mut caps: Vec<&'static str> = mods
+        .split('-')
+        .filter(|m| !m.is_empty())
+        .map(|m| match m {
+            "ctrl" => "Ctrl",
+            "alt" => "Alt",
+            "shift" => "⇧",
+            _ => "Cmd",
+        })
+        .collect();
+    caps.push(platform::static_keys(&label("", key, true)));
+    Some(caps)
+}
+
+/// The rows with a key that runs `action`, each with those keys. A row of
+/// one bind runs it with every key; otherwise each key has its own.
+fn rows_for(action: &str) -> impl Iterator<Item = (&'static Shortcut, Vec<&'static str>)> + '_ {
+    SHORTCUTS.iter().filter_map(move |sc| {
+        let keys: Vec<&'static str> = if sc.binds.len() == 1 {
+            if sc.binds[0].action != Some(action) {
+                return None;
+            }
+            sc.keys.to_vec()
+        } else {
+            sc.binds
+                .iter()
+                .zip(sc.keys)
+                .filter(|(b, _)| b.action == Some(action))
+                .map(|(_, k)| *k)
+                .collect()
+        };
+        (!keys.is_empty()).then_some((sc, keys))
+    })
+}
+
+/// The keys that run `action`, as docs/shortcuts.md writes them: the
+/// window's keys, then a view's own keys with where they work.
+#[cfg(test)]
+pub fn doc_keys(action: &str) -> Option<String> {
+    let mut window = Vec::new();
+    let mut views = Vec::new();
+    for (sc, keys) in rows_for(action) {
+        let keys = key_labels(&keys, false)
+            .iter()
+            .map(|choice| {
+                choice
+                    .split(" … ")
+                    .map(code)
+                    .collect::<Vec<_>>()
+                    .join(" … ")
+            })
+            .collect::<Vec<_>>()
+            .join(" / ");
+        if sc.context.is_empty() {
+            // A view's group is where its keys work: "In the composer".
+            let place = sc.group.english().replacen("In ", "in ", 1);
+            views.push(format!("{keys} {place}"));
+        } else {
+            window.push(keys);
+        }
+    }
+    window.extend(views);
+    (!window.is_empty()).then(|| window.join(" / "))
+}
+
+/// Markdown code, with room for a backtick in it.
+#[cfg(test)]
+fn code(s: &str) -> String {
+    if s.contains('`') {
+        format!("`` {s} ``")
+    } else {
+        format!("`{s}`")
+    }
 }
 
 /// "ctrl-shift-t" as ("ctrl-shift-", "t"); "ctrl--" as ("ctrl-", "-").
@@ -570,10 +772,12 @@ mod tests {
     fn doc_section() -> String {
         let mut out = String::from(DOC_BEGIN);
         out.push('\n');
-        let mut group = "";
+        let mut group = None;
         for line in sheet() {
-            if line.group != group {
-                group = line.group;
+            // The docs stay English, whatever language the tests run in.
+            if group != Some(line.group) {
+                group = Some(line.group);
+                let group = line.group.english();
                 out.push_str(&format!(
                     "\n**{group}**\n\n| Keys | What they do |\n| -- | -- |\n"
                 ));
@@ -588,20 +792,15 @@ mod tests {
                         .join(" … ")
                 })
                 .collect();
-            out.push_str(&format!("| {} | {} |\n", keys.join(" / "), line.label));
+            out.push_str(&format!(
+                "| {} | {} |\n",
+                keys.join(" / "),
+                line.label.english()
+            ));
         }
         out.push('\n');
         out.push_str(DOC_END);
         out
-    }
-
-    /// Markdown code, with room for a backtick in it.
-    fn code(s: &str) -> String {
-        if s.contains('`') {
-            format!("`` {s} ``")
-        } else {
-            format!("`{s}`")
-        }
     }
 
     const DOC_BEGIN: &str = "<!-- shortcuts: begin; written from src/keymap.rs -->";
@@ -622,13 +821,15 @@ mod tests {
     fn every_bound_row_has_an_action_per_key() {
         for sc in SHORTCUTS {
             if sc.context.is_empty() {
-                assert!(sc.actions.is_empty(), "{}", sc.label);
+                assert!(sc.binds.iter().all(|b| b.make.is_none()), "{}", sc.label);
+                assert!(sc.binds.len() <= 1, "{}", sc.label);
             } else {
                 assert!(
-                    sc.actions.len() == 1 || sc.actions.len() == sc.keys.len(),
+                    sc.binds.len() == 1 || sc.binds.len() == sc.keys.len(),
                     "{}",
                     sc.label
                 );
+                assert!(sc.binds.iter().all(|b| b.make.is_some()), "{}", sc.label);
             }
         }
     }
@@ -649,15 +850,15 @@ mod tests {
     /// too must not do something else there.
     #[test]
     fn the_palette_gives_no_window_key_another_meaning() {
-        let window: HashMap<&str, &str> = SHORTCUTS
+        let window: HashMap<&str, Text> = SHORTCUTS
             .iter()
             .filter(|sc| sc.context.starts_with("Shell"))
             .flat_map(|sc| sc.keys.iter().map(move |k| (*k, sc.label)))
             .collect();
         for sc in SHORTCUTS.iter().filter(|sc| sc.context == "Palette") {
             for k in sc.keys {
-                let pins =
-                    sc.label.contains("Pin") && window.get(k).is_some_and(|l| l.contains("Pin"));
+                let pins = sc.label.english().contains("Pin")
+                    && window.get(k).is_some_and(|l| l.english().contains("Pin"));
                 assert!(
                     !window.contains_key(k) || pins,
                     "{k} is “{}” in the palette but “{}” in the window",
@@ -665,6 +866,74 @@ mod tests {
                     window[k]
                 );
             }
+        }
+    }
+
+    fn is_local(sc: &Shortcut) -> bool {
+        sc.binds.iter().all(|b| b.action.is_none())
+    }
+
+    #[test]
+    fn every_bound_row_runs_listed_actions() {
+        // The palette's own rows act on its selected row.
+        let window_rows = SHORTCUTS
+            .iter()
+            .filter(|sc| !sc.context.is_empty() && sc.context != "Palette");
+        for sc in window_rows {
+            for b in sc.binds {
+                let Some(name) = b.action else {
+                    panic!("“{}” runs no action of the list", sc.label.english());
+                };
+                assert!(
+                    crate::actions::find(name).is_some(),
+                    "“{}” runs `{name}`, which is not in crate::actions",
+                    sc.label.english()
+                );
+            }
+        }
+    }
+
+    /// Only the palette binds keys of its own, for its selected row; every
+    /// other bound key runs an action of the list.
+    #[test]
+    fn every_row_is_local_or_names_its_actions() {
+        for sc in SHORTCUTS {
+            let named = sc.binds.iter().filter(|b| b.action.is_some()).count();
+            assert!(
+                named == 0 || named == sc.binds.len(),
+                "“{}” names an action for some keys only",
+                sc.label.english()
+            );
+            if is_local(sc) && !sc.context.is_empty() {
+                assert_eq!(
+                    sc.context,
+                    "Palette",
+                    "“{}” is local but bound outside its own view; name its action",
+                    sc.label.english()
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn the_view_keys_that_act_name_their_actions() {
+        for (label, action) in [
+            ("keymap-composer-send", "send"),
+            ("keymap-composer-interrupt", "send-now"),
+            ("keymap-composer-stop", "stop"),
+            ("keymap-changes-keep", "keep-diff"),
+            ("keymap-github-approve", "approve-pull"),
+            ("keymap-github-comment", "comment-pull"),
+            ("keymap-github-review", "review-pull"),
+            ("keymap-github-catch-up", "catch-up"),
+            ("keymap-github-summarize", "summarize"),
+        ] {
+            let sc = SHORTCUTS
+                .iter()
+                .find(|sc| sc.label == Text::Key(label))
+                .unwrap_or_else(|| panic!("no row {label}"));
+            let names: Vec<_> = sc.binds.iter().map(|b| b.action).collect();
+            assert_eq!(names, [Some(action)], "{label}");
         }
     }
 
@@ -681,7 +950,7 @@ mod tests {
         assert_eq!(key_labels(&["escape", "j"], false), ["Esc", "J"]);
         let tabs = &SHORTCUTS
             .iter()
-            .find(|s| s.label.starts_with("Go to tab"))
+            .find(|s| s.label == Text::Key("keymap-go-to-tab"))
             .unwrap()
             .keys;
         assert_eq!(key_labels(tabs, true), ["Ctrl+1 … Ctrl+9"]);
@@ -703,7 +972,7 @@ mod tests {
     fn the_dock_merges_into_one_line() {
         let dock = sheet()
             .into_iter()
-            .find(|l| l.label == "Show or hide the terminal dock")
+            .find(|l| l.label == Text::Key("keymap-toggle-dock"))
             .unwrap();
         assert_eq!(dock.keys, ["ctrl-j", "ctrl-`"]);
     }
@@ -712,7 +981,10 @@ mod tests {
     #[test]
     fn the_docs_list_every_shortcut() {
         let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("docs/shortcuts.md");
-        let doc = std::fs::read_to_string(&path).unwrap();
+        // A Windows checkout has CRLF (Git's core.autocrlf); the section is LF.
+        let doc = std::fs::read_to_string(&path)
+            .unwrap()
+            .replace("\r\n", "\n");
         let start = doc
             .find(DOC_BEGIN)
             .expect("docs/shortcuts.md has no shortcuts: begin marker");

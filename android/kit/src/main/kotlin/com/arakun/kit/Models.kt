@@ -252,7 +252,21 @@ data class LiveSession(
      * asked by. Empty until a `session` message says.
      */
     val place: String = "",
+    /** The computer has sent the session since it was opened here. */
+    val loaded: Boolean = false,
+    /** The computer does not know the session, such as one deleted since a notice came. */
+    val gone: Boolean = false,
 ) {
+    /**
+     * Whether [error] refuses this session before it came. Once it has come,
+     * a refusal is about something else, such as a prompt.
+     */
+    fun refuses(error: JsonElement): Boolean {
+        if (loaded || error["type"].str != "error") return false
+        val about = error["id"].string ?: return error["message"].str == GONE_MESSAGE
+        return about == id
+    }
+
     /**
      * A `session` message: its tail of entries and its state. Opened again
      * after a reconnect, the tail overlaps what is loaded, older ones included.
@@ -272,13 +286,14 @@ data class LiveSession(
             title = j["title"].string?.takeIf { it.isNotEmpty() } ?: title,
             agent = j["agent"].string ?: agent,
             place = j["place"].string?.takeIf { it.isNotEmpty() } ?: place,
+            loaded = true,
         ).applyState(j, now)
     }
 
     /** An `entries` message: from `from` on changed, or older ones (`older`). */
     fun applyEntries(j: JsonElement): LiveSession {
         val (newFrom, newEntries) = page(from, entries, j)
-        return copy(from = newFrom, entries = newEntries, count = j["count"].int ?: count)
+        return copy(from = newFrom, entries = newEntries, count = j["count"].int ?: count, loaded = true)
     }
 
     /** A `state` message (and the same fields of a `session` one). */
@@ -298,6 +313,14 @@ data class LiveSession(
             turnStarted = j["elapsed_ms"].double?.let { now - it.toLong() },
             changes = Changes(c["files"].int ?: 0, c["added"].int ?: 0, c["removed"].int ?: 0),
         )
+    }
+
+    companion object {
+        /**
+         * What a computer says to an open of a session it does not have. The
+         * app says it with no id, so the words are all there is to go by.
+         */
+        const val GONE_MESSAGE = "that session is gone"
     }
 }
 

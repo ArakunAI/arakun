@@ -14,6 +14,7 @@ use super::{CheckLog, Diff, DiffState, GitHubView};
 use crate::ci::{LineKind as LogKind, LogLine};
 use crate::github::pr::{self, CheckState, FileDiff, FileStatus, ItemRef, Pull};
 use crate::github::queue::Details;
+use crate::t;
 use crate::theme;
 use crate::ui::{self, Type, Typography as _, icon};
 
@@ -95,23 +96,30 @@ impl GitHubView {
             .filter(|d| super::diff_is_current(&d.tip, &p.head_ref_oid, &p.base_ref_name))
             .map(|d| &d.state);
         match diff {
-            None | Some(DiffState::Loading) => ui::loading("Reading the diff…").into_any_element(),
+            None | Some(DiffState::Loading) => {
+                ui::loading(t!("github-diff-loading")).into_any_element()
+            }
             Some(DiffState::Failed(e)) => div()
-                .px(crate::ui::sp(18.))
-                .py(crate::ui::sp(14.))
+                .px(crate::ui::sp(16.))
+                .py(crate::ui::sp(12.))
                 .flex()
                 .flex_col()
                 .gap(crate::ui::sp(8.))
                 .child(ui::text(Type::Body, theme::error().into(), e.clone()))
                 .child(
                     div().flex().child(
-                        ui::button("gh-diff-retry", "Try again", ui::ButtonKind::Outline, true)
-                            .on_click(cx.listener(move |this, _, _, cx| {
-                                this.diffs.remove(&key);
-                                if let Some(item) = this.item() {
-                                    this.load_diff(item, cx);
-                                }
-                            })),
+                        ui::button(
+                            "gh-diff-retry",
+                            t!("github-diff-retry"),
+                            ui::ButtonKind::Outline,
+                            true,
+                        )
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.diffs.remove(&key);
+                            if let Some(item) = this.item() {
+                                this.load_diff(item, cx);
+                            }
+                        })),
                     ),
                 )
                 .into_any_element(),
@@ -147,23 +155,23 @@ impl GitHubView {
         // The rows stand as the files did in one column: 14 above and below,
         // 10 between.
         let row = div()
-            .px(crate::ui::sp(18.))
+            .px(crate::ui::sp(16.))
             .pt(crate::ui::sp(if ix == 0 { 14. } else { 10. }))
-            .when(ix == files.len(), |d| d.pb(crate::ui::sp(14.)));
+            .when(ix == files.len(), |d| d.pb(crate::ui::sp(12.)));
         if ix == 0 {
             // The row stays a block, so what is in it gets the list's whole
             // width: the pending bar puts its buttons at the far end.
             let head = div()
                 .flex()
                 .flex_col()
-                .gap(crate::ui::sp(10.))
+                .gap(crate::ui::sp(8.))
                 .child(
                     div()
                         .flex()
                         .items_center()
                         .gap(crate::ui::sp(8.))
                         .child(super::mono(
-                            format!("{} files", files.len()),
+                            t!("github-diff-files", count = files.len()),
                             theme::text_muted(),
                         ))
                         .child(super::mono(
@@ -177,7 +185,11 @@ impl GitHubView {
                 )
                 .child(self.render_pending_bar(cx))
                 .when(*cut, |d| {
-                    d.child(ui::text(Type::Caption, theme::text_muted(), "The diff was too large to read whole: the files after the last one here are missing."))
+                    d.child(ui::text(
+                        Type::Caption,
+                        theme::text_muted(),
+                        t!("github-diff-cut"),
+                    ))
                 });
             return row.child(head).into_any_element();
         }
@@ -231,7 +243,7 @@ impl GitHubView {
             .items_center()
             .gap(crate::ui::sp(8.))
             .px(crate::ui::sp(12.))
-            .py(crate::ui::sp(7.))
+            .py(crate::ui::sp(8.))
             .cursor_pointer()
             .hover(|s| s.bg(theme::fill_hover()))
             .when(!folded, |d| {
@@ -287,16 +299,16 @@ impl GitHubView {
                     ui::text(
                         Type::Caption,
                         theme::text_subtle(),
-                        "Binary file: nothing to show.",
+                        t!("github-diff-binary"),
                     ),
                 ));
             } else if f.hunks.is_empty() {
                 let what = if f.status == FileStatus::Renamed && counts.0 + counts.1 == 0 {
-                    "Renamed without changes."
+                    t!("github-diff-renamed")
                 } else if counts.0 + counts.1 > 0 {
-                    "GitHub doesn't show this file's lines: it is too large."
+                    t!("github-diff-too-large")
                 } else {
-                    "No changed lines."
+                    t!("github-diff-no-lines")
                 };
                 body = body.child(
                     div()
@@ -315,7 +327,7 @@ impl GitHubView {
                 body = body.child(
                     div()
                         .px(crate::ui::sp(12.))
-                        .py(crate::ui::sp(3.))
+                        .py(crate::ui::sp(4.))
                         .bg(theme::fill_raised())
                         .truncate()
                         .child(super::mono(h.header.clone(), theme::text_subtle())),
@@ -366,7 +378,7 @@ impl GitHubView {
                         .child(ui::text(
                             Type::Label,
                             theme::link().into(),
-                            format!("Show {} more lines", lines - shown),
+                            t!("github-diff-more-lines", count = lines - shown),
                         ))
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.unfolded_lines.insert(fi);
@@ -426,7 +438,7 @@ impl GitHubView {
         let started_on = item.clone();
         self.write(
             "rerun",
-            "Failed jobs started again.".into(),
+            t!("github-diff-rerun-done").to_string(),
             move |item| {
                 pr::rerun_failed(item, &runs)?;
                 // GitHub takes a moment to show the new attempt; the read
@@ -476,7 +488,12 @@ impl GitHubView {
             pr::fix_checks_prompt(&item, &title, p, &failed)
         };
         let on = self.target(&item, cx);
-        self.ask(format!("Fix checks: {title}"), prompt, on, cx);
+        self.ask(
+            t!("github-diff-fix-title", title = title.as_str()).to_string(),
+            prompt,
+            on,
+            cx,
+        );
     }
 
     /// The line over the checks when some failed: how many, and what to do
@@ -491,42 +508,39 @@ impl GitHubView {
         let host = pr::gh_host();
         let runs = pr::rerunnable(sum, &repo, &host);
         let (can, why) = if !p.open() {
-            (false, "The pull request is not open")
+            (false, t!("github-diff-rerun-not-open"))
         } else if runs.is_empty() && sum.running > 0 {
-            (false, "Wait for the run to finish")
+            (false, t!("github-diff-rerun-wait"))
         } else if runs.is_empty() {
-            (
-                false,
-                "These checks aren't GitHub Actions jobs of this repository",
-            )
+            (false, t!("github-diff-rerun-not-actions"))
         } else if self.busy.is_some() {
-            (false, "Still sending the last action")
+            (false, t!("github-diff-rerun-busy"))
         } else {
-            (true, "Start the failed jobs again")
+            (true, t!("github-diff-rerun-tip"))
         };
         let rerun = ui::button_with(
             "gh-checks-rerun",
             Some("refresh01"),
             if self.busy == Some("rerun") {
-                "Starting…"
+                t!("github-diff-rerun-starting")
             } else {
-                "Re-run failed"
+                t!("github-diff-rerun")
             },
             ui::ButtonKind::Outline,
             can,
         )
-        .tooltip(ui::tip(why))
+        .tooltip(ui::tip_text(why))
         .when(can, |b| {
             b.on_click(cx.listener(|this, _, _, cx| this.rerun_failed_checks(cx)))
         });
         let fix = ui::button_with(
             "gh-checks-fix",
             Some("sparkles"),
-            "Fix with agent",
+            t!("github-diff-fix"),
             ui::ButtonKind::Outline,
             true,
         )
-        .tooltip(ui::tip("Start an agent on the failed checks"))
+        .tooltip(ui::tip_text(t!("github-diff-fix-tip")))
         .on_click(cx.listener(|this, _, _, cx| this.fix_checks(cx)));
         div()
             .flex()
@@ -542,7 +556,7 @@ impl GitHubView {
                     .truncate()
                     .ty(Type::Label)
                     .text_color(theme::error())
-                    .child(format!("{} failed", sum.failed)),
+                    .child(t!("github-diff-failed", count = sum.failed)),
             )
             .child(fix)
             .child(rerun)
@@ -562,7 +576,9 @@ impl GitHubView {
             .border_color(theme::border_subtle())
             .bg(theme::background());
         match self.check_logs.get(&job) {
-            None | Some(CheckLog::Loading) => block.child(ui::loading("Reading the log…")),
+            None | Some(CheckLog::Loading) => {
+                block.child(ui::loading(t!("github-diff-log-loading")))
+            }
             Some(CheckLog::Failed(e)) => block
                 .gap(crate::ui::sp(8.))
                 .child(ui::text(Type::Caption, theme::error().into(), e.clone()))
@@ -570,7 +586,7 @@ impl GitHubView {
                     div().flex().child(
                         ui::button(
                             ("gh-check-log-retry", job),
-                            "Try again",
+                            t!("github-diff-retry"),
                             ui::ButtonKind::Outline,
                             true,
                         )
@@ -584,7 +600,7 @@ impl GitHubView {
             Some(CheckLog::Ready(lines)) if lines.is_empty() => block.child(ui::text(
                 Type::Caption,
                 theme::text_subtle(),
-                "The log is empty.",
+                t!("github-diff-log-empty"),
             )),
             Some(CheckLog::Ready(lines)) => block.children(lines.iter().map(log_line)),
         }
@@ -595,8 +611,8 @@ impl GitHubView {
         if sum.checks.is_empty() {
             return ui::empty_state(
                 "check-list",
-                "No checks",
-                "Nothing ran on the last commit of this pull request.",
+                &t!("github-diff-no-checks"),
+                &t!("github-diff-no-checks-body"),
                 None,
             )
             .into_any_element();
@@ -606,8 +622,8 @@ impl GitHubView {
         let mut list = div()
             .flex()
             .flex_col()
-            .px(crate::ui::sp(10.))
-            .py(crate::ui::sp(10.));
+            .px(crate::ui::sp(8.))
+            .py(crate::ui::sp(8.));
         if sum.failed > 0 {
             list = list.child(self.render_checks_head(p, &sum, cx));
         }
@@ -630,13 +646,17 @@ impl GitHubView {
                         ("gh-check-link", i),
                         "link-square02",
                         13.,
-                        "Open on GitHub",
+                        t!("github-diff-open-github"),
                     )
                     // Checks of different workflows can share a name.
                     .aria_label(if c.workflow.is_empty() {
-                        format!("Open {} on GitHub", c.name)
+                        t!("github-diff-open-check", name = c.name.as_str())
                     } else {
-                        format!("Open {} ({}) on GitHub", c.name, c.workflow)
+                        t!(
+                            "github-diff-open-check-workflow",
+                            name = c.name.as_str(),
+                            workflow = c.workflow.as_str()
+                        )
                     })
                     .on_click(cx.listener(move |this, _, _, cx| {
                         cx.stop_propagation();
@@ -656,7 +676,7 @@ impl GitHubView {
                         .items_center()
                         .gap(crate::ui::sp(11.))
                         .px(crate::ui::sp(8.))
-                        .py(crate::ui::sp(7.))
+                        .py(crate::ui::sp(8.))
                         .rounded(crate::ui::rad(ui::RADIUS))
                         .when(job.is_some() || !url.is_empty(), |d| {
                             d.cursor_pointer().hover(|s| s.bg(theme::fill_hover()))
@@ -754,13 +774,16 @@ impl GitHubView {
                                     .truncate()
                                     .ty(Type::Caption)
                                     .text_color(theme::text_subtle())
-                                    .child(format!(
-                                        "{who} committed {} ago",
-                                        super::ago_iso(&c.committed_date)
+                                    .child(t!(
+                                        "github-diff-committed",
+                                        who = who.as_str(),
+                                        ago = super::ago_iso(&c.committed_date)
                                     )),
                             ),
                     )
-                    .when(fresh, |d| d.child(ui::tag("new", theme::text_muted())))
+                    .when(fresh, |d| {
+                        d.child(ui::tag(t!("github-diff-new"), theme::text_muted()))
+                    })
                     .child(
                         super::mono(c.short_oid().to_string(), theme::text_subtle()).flex_none(),
                     ),

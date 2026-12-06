@@ -77,7 +77,7 @@ impl PostHogView {
             lines: vec![
                 self.destination(&e.project),
                 e.action.effect(),
-                "It needs a key with experiment:write.".into(),
+                t!("posthog-experiment-confirm-scope").to_string(),
             ],
             key: e.experiment.flag.clone(),
             error: e.error.clone(),

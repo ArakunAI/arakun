@@ -135,7 +135,7 @@ pub(crate) fn blank(text: &str) -> Vec<u8> {
 }
 
 /// Where the code ends: the tests at the bottom of a file don't draw.
-fn code_end(text: &str) -> usize {
+pub(crate) fn code_end(text: &str) -> usize {
     text.find("#[cfg(test)]\nmod tests").unwrap_or(text.len())
 }
 
@@ -153,7 +153,7 @@ fn word_before(code: &[u8], mut at: usize) -> &str {
 /// The chain `at` is in: from where the expression starts (after `(`, `,`,
 /// `=`, `;`, `{`, `|` or `=>` at its level) to where it ends. Also returns
 /// the open paren that starts it, when one does.
-fn chain(code: &[u8], at: usize) -> (usize, usize, Option<usize>) {
+pub(crate) fn chain(code: &[u8], at: usize) -> (usize, usize, Option<usize>) {
     let mut depth = 0i32;
     let mut start = 0;
     let mut paren = None;
@@ -291,7 +291,7 @@ fn has_role(code: &[u8], at: usize, makers: &HashSet<String>, hops: u32) -> bool
     {
         return has_role(code, p, makers, hops + 1);
     }
-    // `ui::toggle_group(…, |seg, v| seg.on_click(…))`: the kit made `seg`.
+    // `maker(…, |seg, v| seg.on_click(…))`: a role-setting function made `seg`.
     if let Some(p) = paren
         && makers.contains(word_before(code, p))
     {

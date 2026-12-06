@@ -2,18 +2,28 @@
 // One Worker for Arakun's cloud. A host `<label>.<BASE_DOMAIN>` is an old
 // relay host: an old app or page is told to update there. The account host
 // has the rest: sign-in, the account's machines and their sockets, the
-// operator's /admin, the teams API and the phone page. With ACCOUNT_HOST set
-// (production), that is the one host; any other answers 404, so the session
-// cookie and the page live on one name only. Unset (a Worker of one's own on
-// workers.dev, the tests), every other host is the account host.
+// operator's /admin, the teams API and the phone page. With ACCOUNT_HOSTS set
+// (production), only the hosts it lists are; any other answers 404, so the
+// session cookie and the page live on those names only. It lists both
+// app.arakun.dev and app.arakun.ai while the hosts move (docs/adr/0008).
+// Unset (a Worker of one's own on workers.dev, the tests), every other host
+// is the account host.
 //
 // The cron triggers of wrangler.toml run `scheduled`: once a day, it keeps
-// the Linear installs of quiet workspaces working.
+// the Linear installs of quiet workspaces working, sends the cloud summary
+// (alerts.ts) and tells the owners of sleeping cloud machines before
+// Cloudflare removes their disks; every five minutes (in production), it sends
+// the account's Workers metrics to PostHog; every 15 minutes, it checks the
+// cloud alerts.
 
+import { checkCloud, dailyCloud } from "./alerts";
+import { sendWorkerMetrics } from "./cf_metrics";
+import { checkDisks } from "./cloud_disk";
 import { keepWorkspaces } from "./linear_keep";
 import { labelFrom, oldHost } from "./relay/router";
 import { teamsFetch } from "./teams-router";
-import { error, type Env } from "./util";
+import { transferFetch, type TransferConfig } from "./transfer";
+import { accountHosts, error, type Env } from "./util";
 
 export { Channel } from "./channel";
 export { GitHubGit } from "./cloud_github";
@@ -21,14 +31,52 @@ export { CloudMachine } from "./cloud_machine";
 export { Events } from "./events";
 export { Relay } from "./relay/relay";
 
+/// The daily cron trigger in wrangler.toml; the other is every 15 minutes.
+export const DAILY = "17 4 * * *";
+
 export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(request.url);
+    // Before the host checks: during a move to another Cloudflare account the
+    // new Worker is reached on workers.dev, not on an account host.
+    const transfer = await transferFetch(request, url, transferConfig(env));
+    if (transfer) return transfer;
     if (labelFrom(url.hostname, env)) return oldHost(request, env, url.pathname);
-    if (env.ACCOUNT_HOST && url.hostname !== env.ACCOUNT_HOST.toLowerCase()) return error(404, "not found");
+    const hosts = accountHosts(env);
+    if (hosts.length > 0 && !hosts.includes(url.hostname)) return error(404, "not found");
     return teamsFetch(request, env, ctx);
   },
-  async scheduled(_controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
-    ctx.waitUntil(keepWorkspaces(env));
+  async scheduled(controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
+    if (controller.cron === METRICS_CRON) {
+      ctx.waitUntil(sendWorkerMetrics(env, controller.scheduledTime));
+    } else if (controller.cron === DAILY) {
+      ctx.waitUntil(keepWorkspaces(env));
+      ctx.waitUntil(dailyCloud(env, controller.scheduledTime));
+      ctx.waitUntil(checkDisks(env));
+    } else {
+      ctx.waitUntil(checkCloud(env, controller.scheduledTime));
+    }
   },
 } satisfies ExportedHandler<Env>;
+
+/// The cron in wrangler.toml that sends metrics (cf_metrics.ts).
+export const METRICS_CRON = "*/5 * * * *";
+
+/// What /_transfer copies (transfer.ts): every Durable Object that can hold
+/// data, named as the code names them, and the shared artifacts.
+function transferConfig(env: Env): TransferConfig {
+  const names = async (query: string) => (await env.DB.prepare(query).raw<[string]>()).map((r) => r[0]);
+  return {
+    secret: env.TRANSFER_SECRET,
+    objects: {
+      RELAY: { ns: env.RELAY, names: () => names("SELECT label FROM machines ORDER BY label") },
+      CHANNEL: { ns: env.CHANNEL, names: () => names("SELECT team_id || '/' || channel_id FROM channels ORDER BY 1") },
+      EVENTS: {
+        ns: env.EVENTS,
+        names: () => names("SELECT 'team:' || team_id FROM teams UNION ALL SELECT 'user:' || id FROM accounts ORDER BY 1"),
+      },
+      ...(env.CLOUD_MACHINE ? { CLOUD_MACHINE: { ns: env.CLOUD_MACHINE, names: () => names("SELECT label FROM cloud_machines ORDER BY label") } } : {}),
+    },
+    buckets: env.ARTIFACTS ? { ARTIFACTS: env.ARTIFACTS } : {},
+  };
+}

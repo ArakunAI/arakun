@@ -54,9 +54,17 @@ export interface Operator {
 const DEFAULT_LIMIT = 50;
 const MAX_LIMIT = 100;
 
-/// From X-Arakun-Operator-Id and X-Arakun-Operator-Login. Both or neither: a
-/// name without its ID, or the reverse, could name the wrong person.
+/// An email address as Cloudflare Access names an operator, kept short for
+/// the log.
+const EMAIL = /^[^\s@"<>]{1,64}@[A-Za-z0-9.-]{1,190}$/;
+
+/// From X-Arakun-Operator-Email, which the admin panel sets from the operator's
+/// Cloudflare Access sign-in, or else X-Arakun-Operator-Id and
+/// X-Arakun-Operator-Login, for a call by hand. Both or neither: a name without
+/// its ID, or the reverse, could name the wrong person.
 export function operator(request: Request): Operator {
+  const email = request.headers.get("X-Arakun-Operator-Email") ?? "";
+  if (EMAIL.test(email)) return { id: null, login: email };
   const idText = request.headers.get("X-Arakun-Operator-Id") ?? "";
   const login = request.headers.get("X-Arakun-Operator-Login") ?? "";
   const id = NUMERIC_ID.test(idText) ? Number(idText) : NaN;
@@ -98,12 +106,21 @@ async function notifyStaff(env: Env, webhook: string, op: Operator, action: LogA
   await postToWebhook(webhook, "staff", [staffMessage(op, action, accountId, login, detail)]);
 }
 
+/// An operator signed in with Access is named by their email; the staff
+/// channel gets only the part before the @, and only in plain characters.
+function operatorName(login: string): string {
+  const at = login.indexOf("@");
+  if (at < 0) return login;
+  const local = login.slice(0, at);
+  return /^[A-Za-z0-9._-]{1,64}$/.test(local) ? local : "an operator";
+}
+
 /// What the staff channel reads for one change. Only names in the shapes the
 /// routes accept (GitHub logins, flags, plans, widget IDs) and numbers go in:
 /// never a reason or a notice's text, which are free text and could ping or
 /// link anything, and never an email address.
 export function staffMessage(op: Operator, action: LogAction, accountId: number | null, login: string | null, detail: Detail): string {
-  const who = op.login === null ? "Someone with the admin secret" : `**${op.login}**`;
+  const who = op.login === null ? "Someone with the admin secret" : `**${operatorName(op.login)}**`;
   const account =
     accountId === null
       ? "everyone"

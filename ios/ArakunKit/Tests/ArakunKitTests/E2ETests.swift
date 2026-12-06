@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import ArakunKit
 
-/// The vectors core/src/phone/e2e.rs writes, which phone/e2e.js is checked against too.
+/// The vectors core/src/phone/e2e.rs writes, which mobile/src/lib/e2e.js is checked against too.
 private let vectorsDir = URL(fileURLWithPath: #filePath)
     .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
     .deletingLastPathComponent().deletingLastPathComponent()
@@ -143,6 +143,7 @@ struct BytesTests {
 struct PairingTests {
     @Test func anOldRelayLinkIsRefusedWithTheSentence() {
         #expect(PairingText("https://lmx5lt63vsxoyes4.arakun.dev/#p=abc123&s=s%2Fecret") == .relayLink)
+        #expect(PairingText("https://lmx5lt63vsxoyes4.arakun.ai/#p=abc123&s=s%2Fecret") == .relayLink)
         #expect(PairingText("http://lab.localhost:8787/#p=a&s=b") == .relayLink)
         // The same words as Android and the desktop.
         #expect(PairingText.relayLinkSentence == "Relay links are no longer used. Sign in to reach your computers.")

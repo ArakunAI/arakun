@@ -1,6 +1,6 @@
 # Privacy
 
-What Arakun hides on screen, and what it sends.
+What Arakun hides on screen, what it sends, and what its cloud keeps for a cloud environment.
 
 ## Secrets in sessions
 
@@ -65,7 +65,12 @@ one for usage counts, and a button for feedback:
   error: the agent's name and version number, a fixed category such as "rate
   limited" or "not signed in", the step that failed (such as starting the agent or
   a turn), the agent's error code or exit code, and whether the session's folder
-  still exists. Never the error's text.
+  still exists. Never the error's text. With usage counts off, a crash report goes
+  under an id that lasts for one launch, not the install's random id, so reports
+  can't be linked to each other or to your install. With usage counts on, it also
+  carries the install's id, an id for this launch that its usage counts share, how
+  long Arakun had been open, the OS version, Arakun's language and the names of the
+  last ten usage events before it (such as "session started"), never their details.
 - **Usage counts:** app launched, app quit (with the minutes it was open), setup
   finished (whether you added a project or skipped, and the step you were on),
   session started (with the agent), agent turn finished (with the agent, how it
@@ -93,7 +98,7 @@ usage counts on, and dropped if you don't. Arakun never
 sends prompts, replies or file contents. A panic's message is the one text that is
 sent: before it leaves your machine, Arakun replaces your home folder with `~` and
 removes paths, links, emails and anything shaped like a key or token. Its other words
-are sent as they are, so a crash message can still name something it was working on. Events carry a random id kept in
+are sent as they are, so a crash message can still name something it was working on. Usage counts, and crash reports sent while they are on, carry a random id kept in
 `telemetry-id` in Arakun's data folder (`~/.local/share/arakun` on Linux and macOS,
 `%LOCALAPPDATA%\arakun` on Windows); it is not tied to any account, PostHog makes no
 person profile from it and no location from your IP, and deleting the file starts a
@@ -109,3 +114,54 @@ Arakun: what was running shows an error, and the log says "Arakun carried on".
 `ARAKUN_TELEMETRY=1` turns both on. Debug builds send nothing unless
 `ARAKUN_TELEMETRY=1` is set, and the test Arakun of `arakun dev` never does. A build
 made with `ARAKUN_POSTHOG_KEY=` (empty) sends nothing at all.
+
+## Cloud environments
+
+<!--
+DRAFT. A person approves this section before it ships (#2129). Its version is
+the one of the terms (docs/cloud-terms.md): change both together.
+-->
+
+What Arakun's cloud keeps when you use a cloud environment, and for how long. The
+[terms for cloud environments](cloud-terms.md) say what you may use one for. You
+agree to both when you ask for access. Cloudflare runs the service and the
+machines; GitHub signs you in.
+
+- **Your account:** your GitHub login and ID, the email your GitHub account gives
+  as its main one (or the one you sign in with), when you were last seen, your
+  plan, and the names of your cloud environments. A block or a stop of your cloud
+  environments is kept with the reason the people who run the service gave. Kept
+  until the account is deleted.
+- **Your request for access:** what you wrote about what you would use it for,
+  when you asked, what GitHub's public profile said then (your login, when the
+  GitHub account was made, and how many public repositories, followers and
+  following it had), the version of the terms you agreed to, and the decision.
+  A new request writes over the old one. Kept until the account is deleted. The
+  people who run the service hear of a new request in a Discord channel: your
+  login, account number, GitHub account age, public repositories and followers.
+  Never your email or what you wrote.
+- **The disk:** everything you and your agents put on it, such as clones,
+  sessions and files. It lives at Cloudflare. When a cloud environment sleeps,
+  Cloudflare saves its disk as a snapshot, and keeps it for 30 days. A disk that
+  sleeps for 30 days is gone. Arakun's cloud has no route that reads your files.
+- **Model credentials:** an API key you give is kept encrypted, and no route gives
+  it back. A sign-in to your plan stays on the disk, and a snapshot holds it only
+  encrypted, under a key kept apart from the snapshot. A GitHub token for one of
+  your repositories is made for a push or a fetch, lasts an hour, and is kept
+  only in memory.
+- **Hours used:** how long your cloud environments were awake each month. Kept
+  until the account is deleted.
+- **What the people who run the service did:** a grant, a decline, a stop or a
+  block, with who did it and when. This record is kept, also after the account is
+  deleted.
+- **Hosts reached:** coming with the network limits (#1510). The names of the
+  hosts each cloud environment reached, kept 30 days.
+
+**Removing a cloud environment** stops it and deletes its record, its keys and
+its model credentials at once. Its last snapshot stays at Cloudflare for up to
+30 days, because Cloudflare gives no way to delete one. Nothing in Arakun points
+to it after the removal, and the plan sign-in in it stays encrypted under a key
+that is gone.
+
+**Deleting your account** is coming (#897). Until then, write to
+**[To fill in: the support address]** and we delete it by hand.

@@ -8,6 +8,8 @@ import { CLOUD_FLAG } from "../src/access_requests";
 import {
   BACKSTOP_MS,
   CHECK_MS,
+  FIRST_START_CHECK_MS,
+  GRACE_MS,
   IDLE_CPU_SECONDS,
   IDLE_MS,
   IMAGE,
@@ -17,6 +19,8 @@ import {
   SIGNIN_VAR,
   SERVER_DIR,
   STUCK_MS,
+  UPDATE_SECONDS,
+  UPDATE_STATUS,
   asleepText,
   judge,
   newMachineKey,
@@ -28,14 +32,16 @@ import {
   type Box,
   type TurnActivity,
   type GitHandler,
+  type LastStart,
   type MachineRecord,
 } from "../src/cloud_machine";
 import { MODEL_VAR, VERTEX_FILE, VERTEX_VAR, open, parseModel, seal } from "../src/cloud_model";
 import { STOP_ALL_KEY } from "../src/cloud_meter";
+import { rateLimited, workRefusal } from "../src/cloud_machines";
 import { labelOf } from "../src/relay/label";
 import { fromB64url } from "../src/util";
 import { ADMIN, as, call, signIn, type SignedIn } from "./helpers";
-import { claim, openPc, type Computer } from "./relay/helpers";
+import { claim, openPc, openPhone, type Computer } from "./relay/helpers";
 
 let nextId = 70_000;
 
@@ -81,8 +87,12 @@ class FakeBox implements Box {
   statusJson: string | null = null;
   /// The next exec of `true` throws, as when a snapshot does not restore.
   failNextStart = false;
+  /// Runs, once, while the start's first command waits.
+  onFirstCommand: (() => Promise<void>) | null = null;
   /// What removing the model credentials exits with.
   modelRemoval = 0;
+  /// What machine/update left in its status file; null when there is none.
+  update: string | null = null;
   /// The hosts handed to a handler, with how many starts came before each.
   intercepts: { host: string; binding: Fetcher; startsBefore: number }[] = [];
 
@@ -111,6 +121,11 @@ class FakeBox implements Box {
   }
   async exec(cmd: string[], options?: ContainerExecOptions): Promise<ExecProcess> {
     this.execs.push({ cmd, options });
+    if (cmd[0] === "true" && this.onFirstCommand) {
+      const run = this.onFirstCommand;
+      this.onFirstCommand = null;
+      await run();
+    }
     if (cmd[0] === "true" && this.failNextStart) {
       this.failNextStart = false;
       throw new Error("snapshot not found");
@@ -118,9 +133,14 @@ class FakeBox implements Box {
     const line = cmd.join(" ");
     const isStatus = line === "/usr/local/bin/arakun-server status";
     const isJson = line === "/usr/local/bin/arakun-server status --json";
-    const text = isStatus ? (this.status ?? "") : isJson ? (this.statusJson ?? "") : "";
+    const isUpdate = line === `cat ${UPDATE_STATUS}`;
+    const text = isStatus ? (this.status ?? "") : isJson ? (this.statusJson ?? "") : isUpdate ? (this.update ?? "") : "";
     const exitCode =
-      (isStatus && this.status === null) || (isJson && this.statusJson === null) ? 1 : line === `${MODEL_ENV} forget` ? this.modelRemoval : 0;
+      (isStatus && this.status === null) || (isJson && this.statusJson === null) || (isUpdate && this.update === null)
+        ? 1
+        : line === `${MODEL_ENV} forget`
+          ? this.modelRemoval
+          : 0;
     return {
       stdin: null,
       stdout: null,
@@ -223,7 +243,7 @@ describe("the cloud machine routes", () => {
     }
   });
 
-  it("make one machine per account, named, and list it", async () => {
+  it("make a named machine and list it", async () => {
     const me = await owner();
     const res = await post("/cloud/machines", me.session, { name: "  Builder  " });
     expect(res.status).toBe(201);
@@ -233,9 +253,103 @@ describe("the cloud machine routes", () => {
     const row = await env.DB.prepare("SELECT account_id, name FROM cloud_machines WHERE label = ?").bind(made.label).first();
     expect(row).toEqual({ account_id: me.account_id, name: "Builder" });
 
-    expect((await post("/cloud/machines", me.session)).status).toBe(409);
     const list = await (await call("GET", "/cloud/machines", as(me.session))).json<{ label: string }[]>();
     expect(list.map((m) => m.label)).toEqual([made.label]);
+  });
+
+  it("make as many machines as the plan gives, each with a name of its own, and refuse one more", async () => {
+    const me = await owner();
+    const names: string[] = [];
+    for (let i = 0; i < 3; i++) {
+      const res = await post("/cloud/machines", me.session);
+      expect(res.status).toBe(201);
+      names.push((await res.json<{ name: string }>()).name);
+    }
+    expect(names).toEqual(["Cloud", "Cloud 2", "Cloud 3"]);
+    const over = await post("/cloud/machines", me.session);
+    expect(over.status).toBe(403);
+    expect(await over.json()).toEqual({
+      error: "This account has 3 cloud environments, the most it may have. Remove one to make another.",
+      max_machines: 3,
+    });
+    const list = await (await call("GET", "/cloud/machines", as(me.session))).json<{ name: string; label: string }[]>();
+    expect(list.map((m) => m.name)).toEqual(["Cloud", "Cloud 2", "Cloud 3"]);
+    // Refused makes take nothing from the rate limit.
+    for (let i = 0; i < 12; i++) expect((await post("/cloud/machines", me.session)).status).toBe(403);
+    expect((await post(`/cloud/machines/${list[0]!.label}/wake`, me.session)).status).not.toBe(429);
+
+    // The count is a number on the plan, so KV moves it.
+    await env.CONFIG.put("plans", JSON.stringify({ free: { cloudMachines: 4 } }));
+    expect((await post("/cloud/machines", me.session)).status).toBe(201);
+  });
+
+  it("give a new machine the first default name no other machine of the account has", async () => {
+    const me = await owner();
+    const first = await (await post("/cloud/machines", me.session)).json<{ label: string }>();
+    await post("/cloud/machines", me.session, { name: "Cloud 3" });
+    expect((await (await post("/cloud/machines", me.session)).json<{ name: string }>()).name).toBe("Cloud 2");
+    await call("DELETE", `/cloud/machines/${first.label}`, as(me.session));
+    expect((await (await post("/cloud/machines", me.session)).json<{ name: string }>()).name).toBe("Cloud");
+  });
+
+  it("limit how often an account makes and wakes machines, and never refuse a stop", async () => {
+    const me = await owner();
+    const made = await (await post("/cloud/machines", me.session)).json<{ label: string }>();
+    // The limiter counts in windows of a minute: a window that ends between
+    // two requests starts the count again, so try again in the next one.
+    let make = 0;
+    for (let tries = 0; tries < 3 && make !== 429; tries++) {
+      let last = 0;
+      for (let i = 0; i < 40 && last !== 429; i++) last = (await post(`/cloud/machines/${made.label}/wake`, me.session)).status;
+      expect(last).toBe(429);
+      const res = await post("/cloud/machines", me.session);
+      make = res.status;
+      if (make === 429) expect(await res.json()).toEqual({ error: "Too many starts of cloud environments this minute. Try again in a minute." });
+    }
+    // Making counts on the same limit; a stop is never refused by it.
+    expect(make).toBe(429);
+    expect((await post(`/cloud/machines/${made.label}/sleep`, me.session)).status).toBe(204);
+    // Another account has its own.
+    const other = await owner();
+    expect((await post("/cloud/machines", other.session)).status).toBe(201);
+  });
+
+  it("answer 503 when the limit cannot be checked", async () => {
+    const broken = { ...env, CLOUD_MACHINE_LIMIT: { limit: async () => Promise.reject(new Error("down")) } } as unknown as typeof env;
+    const res = await rateLimited(broken, 1);
+    expect(res?.status).toBe(503);
+    expect(await res?.json()).toEqual({ error: "Could not check how often this account starts cloud environments. Try again." });
+  });
+
+  it("give two machines made at once names of their own", async () => {
+    const me = await owner();
+    const made = await Promise.all([post("/cloud/machines", me.session), post("/cloud/machines", me.session), post("/cloud/machines", me.session)]);
+    const names = await Promise.all(made.map(async (r) => (await r.json<{ name: string }>()).name));
+    expect(names.sort()).toEqual(["Cloud", "Cloud 2", "Cloud 3"]);
+  });
+
+  it("refuse one more cloud machine with its count before the plan's machines", async () => {
+    const me = await owner();
+    await env.CONFIG.put("plans", JSON.stringify({ free: { machines: 1, cloudMachines: 1 } }));
+    expect((await post("/cloud/machines", me.session)).status).toBe(201);
+    await env.DB.prepare("INSERT INTO machines (label, account_id, pub, name, kind, created_at, last_seen_at) VALUES ('deskdeskdeskdesk', ?, 'p', 'Desk', 'app', 1, 1)")
+      .bind(me.account_id)
+      .run();
+    const res = await post("/cloud/machines", me.session);
+    expect(res.status).toBe(403);
+    expect(await res.json()).toMatchObject({ max_machines: 1 });
+  });
+
+  it("keep a cloud machine from being forgotten as a plain machine, which would leave its container", async () => {
+    const me = await owner();
+    const made = await (await post("/cloud/machines", me.session)).json<{ label: string }>();
+    await env.DB.prepare("INSERT INTO machines (label, account_id, pub, name, kind, created_at, last_seen_at) VALUES (?, ?, 'p', 'Cloud', 'server', 1, 1)")
+      .bind(made.label, me.account_id)
+      .run();
+    const res = await call("DELETE", `/machines/${made.label}`, as(me.session));
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({ error: "This is a cloud environment. Remove it under Cloud, on your phone or in Arakun, so its files go too." });
+    expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM machines WHERE label = ?").bind(made.label).first<number>("n")).toBe(1);
   });
 
   it("refuse a bad name", async () => {
@@ -275,6 +389,18 @@ describe("the cloud machine routes", () => {
     expect((await post("/cloud/machines", me.session)).status).toBe(201);
   });
 
+  it("count a cloud machine that has not registered yet against the plan's machines", async () => {
+    const me = await owner();
+    await env.CONFIG.put("plans", JSON.stringify({ free: { machines: 2 } }));
+    await env.DB.prepare("INSERT INTO machines (label, account_id, pub, name, kind, created_at, last_seen_at) VALUES ('deskdeskdeskdesk', ?, 'p', 'Desk', 'app', 1, 1)")
+      .bind(me.account_id)
+      .run();
+    // Two at once: one place is left, so one gets it.
+    const made = await Promise.all([post("/cloud/machines", me.session), post("/cloud/machines", me.session)]);
+    expect(made.map((r) => r.status).sort()).toEqual([201, 409]);
+    expect((await post("/cloud/machines", me.session)).status).toBe(409);
+  });
+
   it("count against the plan's machines", async () => {
     const me = await owner();
     await env.CONFIG.put("plans", JSON.stringify({ free: { machines: 1 } }));
@@ -299,6 +425,29 @@ describe("the operator's cloud machine routes", () => {
     const log = await env.DB.prepare("SELECT action, account_id, detail FROM admin_log WHERE action = 'cloud.machine.sleep'").first();
     expect(log).toEqual({ action: "cloud.machine.sleep", account_id: me.account_id, detail: JSON.stringify({ label: made.label }) });
     expect((await call("POST", "/admin/cloud/machines/aaaaaaaaaaaaaaaa/sleep", ADMIN)).status).toBe(404);
+  });
+
+  it("show how long each machine's last start took", async () => {
+    const me = await owner();
+    const made = await (await post("/cloud/machines", me.session)).json<{ label: string }>();
+    const start: LastStart = { at: 5, restored: true, up_ms: 1200, dialed_ms: 3400 };
+    const ns = env.CLOUD_MACHINE!;
+    await runInDurableObject(ns.get(ns.idFromName(made.label)), (_i, state) => state.storage.put("last_start", start));
+    const list = await (await call("GET", "/admin/cloud/machines", ADMIN)).json<Record<string, unknown>[]>();
+    expect(list.find((r) => r["label"] === made.label)).toMatchObject({ last_start: start });
+  });
+
+  it("show the server each machine runs, once it has said", async () => {
+    const me = await owner();
+    const made = await (await post("/cloud/machines", me.session)).json<{ label: string }>();
+    const list = await (await call("GET", "/admin/cloud/machines", ADMIN)).json<Record<string, unknown>[]>();
+    expect(list.find((r) => r["label"] === made.label)).toMatchObject({ server_version: null, update_error: null });
+    const ns = env.CLOUD_MACHINE!;
+    await runInDurableObject(ns.get(ns.idFromName(made.label)), async (_i, state) => {
+      await state.storage.put("server", { version: "v0.41.2", error: "could not download v0.41.3", at: 1 });
+    });
+    const after = await (await call("GET", "/admin/cloud/machines", ADMIN)).json<Record<string, unknown>[]>();
+    expect(after.find((r) => r["label"] === made.label)).toMatchObject({ server_version: "v0.41.2", update_error: "could not download v0.41.3" });
   });
 });
 
@@ -339,6 +488,52 @@ describe("the environment a machine starts with", () => {
     expect(row).toEqual({ account_id: me.account_id, kind: "server", name: "Builder" });
   });
 
+  it("tells the machine's object when its server dials the relay", async () => {
+    const me = await owner();
+    const m = await machineOf(me);
+    const vars = (await startEnv(env, m, true))!;
+    const at = Date.now() - 4000;
+    const started: LastStart = { at, restored: true, up_ms: 1500, dialed_ms: null };
+    await withLife(m, new FakeBox(), (_life, storage) => storage.put("last_start", started));
+    await openPc(m.label, vars["ARAKUN_CLOUD_SESSION"]!, "name=Cloud&kind=server");
+    let last = started;
+    for (let i = 0; i < 50 && last.dialed_ms === null; i++) {
+      await new Promise((r) => setTimeout(r, 20));
+      last = (await withLife(m, new FakeBox(), (_life, storage) => storage.get<LastStart>("last_start")))!;
+    }
+    expect(last.dialed_ms).toBeGreaterThanOrEqual(4000);
+
+  });
+
+  it("opens the door to a device that asks for a wake itself without waking the machine", async () => {
+    const me = await owner();
+    const m = await machineOf(me);
+    await env.DB.batch([
+      env.DB.prepare("INSERT INTO cloud_machines (label, account_id, name, created_at) VALUES (?, ?, 'Cloud', 1)").bind(m.label, me.account_id),
+      env.DB.prepare("INSERT INTO machines (label, account_id, pub, name, kind, created_at, last_seen_at) VALUES (?, ?, 'p', 'Cloud', 'server', 1, 1)").bind(
+        m.label,
+        me.account_id,
+      ),
+    ]);
+    const lastActive = () => withLife(m, new FakeBox(), (_life, storage) => storage.get<number>("last_active"));
+    const asks = await openPhone(m.label, me.session, "wake=0");
+    expect(await asks.inbox.control()).toEqual({ type: "open", channel: 1 });
+    await new Promise((r) => setTimeout(r, 100));
+    expect(await lastActive()).toBeUndefined();
+
+    // `wake=1`, and a device from before, wake it by coming to the door.
+    for (const query of ["wake=1", ""]) {
+      await withLife(m, new FakeBox(), (_life, storage) => storage.delete("last_active"));
+      await openPhone(m.label, me.session, query);
+      let woke: number | undefined;
+      for (let i = 0; i < 50 && woke === undefined; i++) {
+        await new Promise((r) => setTimeout(r, 20));
+        woke = await lastActive();
+      }
+      expect(woke).toBeGreaterThan(0);
+    }
+  });
+
   it("leaves the key out when the disk has it", async () => {
     const me = await owner();
     const vars = (await startEnv(env, await machineOf(me), false))!;
@@ -355,6 +550,32 @@ describe("the environment a machine starts with", () => {
     expect(await cloudSessions(m.label)).toBe(1);
     const pc = await openPc(m.label, first["ARAKUN_CLOUD_SESSION"]!, "name=Cloud&kind=server");
     expect(await pc.inbox.control()).toEqual({ type: "bye", reason: "signed_out" });
+  });
+
+  it("names the server and the agents' adapters the machine updates its disk to", async () => {
+    const me = await owner();
+    const named = {
+      ...env,
+      CLOUD_SERVER_VERSION: "v0.41.2",
+      CLOUD_CLAUDE_ACP: "@agentclientprotocol/claude-agent-acp@0.102.0",
+      CLOUD_CODEX_ACP: "@agentclientprotocol/codex-acp@2.6.0",
+    };
+    const vars = (await startEnv(named, await machineOf(me), false))!;
+    expect(vars).toMatchObject({
+      ARAKUN_CLOUD_SERVER_VERSION: "v0.41.2",
+      ARAKUN_CLOUD_CLAUDE_ACP: "@agentclientprotocol/claude-agent-acp@0.102.0",
+      ARAKUN_CLOUD_CODEX_ACP: "@agentclientprotocol/codex-acp@2.6.0",
+      ARAKUN_CLOUD_UPDATE_SECONDS: String(UPDATE_SECONDS),
+    });
+  });
+
+  it("names no version it does not have, or one that is not a version", async () => {
+    const me = await owner();
+    const odd = { ...env, CLOUD_SERVER_VERSION: "v1.2.3; rm -rf /", CLOUD_CLAUDE_ACP: "claude-agent-acp@latest", CLOUD_CODEX_ACP: "@x/y@1.2" };
+    const vars = (await startEnv(odd, await machineOf(me), false))!;
+    expect(vars["ARAKUN_CLOUD_SERVER_VERSION"]).toBeUndefined();
+    expect(vars["ARAKUN_CLOUD_CLAUDE_ACP"]).toBeUndefined();
+    expect(vars["ARAKUN_CLOUD_CODEX_ACP"]).toBeUndefined();
   });
 
   it("is refused without the flag, or for a blocked account", async () => {
@@ -441,6 +662,36 @@ describe("the server's turns", () => {
     expect(judge(t, t - IDLE_MS, activity([]), {}).sleep).toBe("idle");
   });
 
+  describe("with what the relay says of use", () => {
+    const quiet = { used_at: null, holding: 0 };
+
+    it("sleeps GRACE_MS after the last frame or wake, not IDLE_MS", () => {
+      expect(judge(t, t - GRACE_MS + 1, activity([]), {}, quiet).sleep).toBeNull();
+      expect(judge(t, t - GRACE_MS, activity([]), {}, quiet)).toMatchObject({ sleep: "idle", lastActive: t - GRACE_MS });
+      // A frame after the last wake counts from the frame.
+      expect(judge(t, 0, activity([]), {}, { used_at: t - 1000, holding: 0 })).toMatchObject({ sleep: null, lastActive: t - 1000 });
+      expect(judge(t, 0, activity([]), {}, { used_at: t - GRACE_MS, holding: 0 }).sleep).toBe("idle");
+    });
+
+    it("stays up while a device from before is connected, and not for one that asks for its own wake", () => {
+      expect(judge(t, 0, activity([]), {}, { used_at: null, holding: 1 })).toMatchObject({ sleep: null, lastActive: t });
+      // The server counts every connected device; the relay knows which hold it.
+      expect(judge(t, 0, activity([], 2), {}, quiet).sleep).toBe("idle");
+    });
+
+    it("keeps a turn working, and gives one waiting on you IDLE_MS", () => {
+      expect(judge(t, 0, activity([turn({ last_event: secs(t - 60_000) })]), {}, quiet)).toMatchObject({ sleep: null, lastActive: t });
+      const asking = activity([turn({ waiting_on_you: true })]);
+      expect(judge(t, t - IDLE_MS + 1, asking, {}, quiet).sleep).toBeNull();
+      expect(judge(t, t - IDLE_MS, asking, {}, quiet).sleep).toBe("waiting");
+    });
+
+    it("still sleeps a stuck turn at once", () => {
+      const before = { s1: { cpu: null, workedAt: t - STUCK_MS } };
+      expect(judge(t, t, activity([turn()]), before, { used_at: t, holding: 0 }).sleep).toBe("stuck");
+    });
+  });
+
   it("stays up for a stuck turn while a device is connected, or another turn works", () => {
     const before = { s1: { cpu: null, workedAt: t - STUCK_MS }, s2: { cpu: null, workedAt: t } };
     expect(judge(t, 0, activity([turn()], 1), before).sleep).toBeNull();
@@ -463,6 +714,10 @@ describe("a machine's lifecycle", () => {
       expect(start.enableInternet).toBe(true);
       expect(start.env?.["ARAKUN_CLOUD_IDENTITY"]).toBe(m.identity);
       expect(box.timeouts).toEqual([BACKSTOP_MS]);
+      // The first start is checked on soon, then at the usual check once
+      // the server answers.
+      expect(await storage.getAlarm()).toBeLessThanOrEqual(Date.now() + FIRST_START_CHECK_MS);
+      await life.check();
       expect(await storage.getAlarm()).toBeGreaterThan(Date.now() + CHECK_MS - 5_000);
       expect(await cloudSessions(m.label)).toBe(1);
 
@@ -479,6 +734,75 @@ describe("a machine's lifecycle", () => {
       expect(await cloudSessions(m.label)).toBe(0);
       expect(await storage.getAlarm()).toBeNull();
       expect(await life.state()).toMatchObject({ running: false, snapshot: true });
+    });
+  });
+
+  it("times each start: from the image or a snapshot, until the container is up and the server dials", async () => {
+    const me = await owner();
+    const box = new FakeBox();
+    await withLife(await machineOf(me), box, async (life) => {
+      expect((await life.state())!.last_start).toBeNull();
+      await life.wake();
+      const first = (await life.state())!.last_start!;
+      expect(first).toMatchObject({ restored: false, dialed_ms: null });
+      expect(first.up_ms).toBeGreaterThanOrEqual(0);
+      expect(first.at).toBeLessThanOrEqual(Date.now());
+
+      await life.dialed();
+      const dialed = (await life.state())!.last_start!;
+      expect(dialed.dialed_ms).toBeGreaterThanOrEqual(dialed.up_ms!);
+      // The server dials again after every lost connection: the first counts.
+      await new Promise((r) => setTimeout(r, 5));
+      await life.dialed();
+      expect((await life.state())!.last_start).toEqual(dialed);
+
+      await life.sleep("idle");
+      expect((await life.state())!.last_start).toEqual(dialed);
+      await life.wake();
+      expect((await life.state())!.last_start).toMatchObject({ restored: true, dialed_ms: null });
+    });
+  });
+
+  it("keeps the server's dial when it comes before the container answered", async () => {
+    const me = await owner();
+    const box = new FakeBox();
+    await withLife(await machineOf(me), box, async (life) => {
+      await life.wake();
+      await life.sleep("idle");
+      // The server dials while the start still waits on its first command.
+      box.onFirstCommand = () => life.dialed();
+      await life.wake();
+      const start = (await life.state())!.last_start!;
+      expect(start.restored).toBe(true);
+      expect(start.dialed_ms).not.toBeNull();
+      expect(start.up_ms).not.toBeNull();
+    });
+  });
+
+  it("starts again from the snapshot when a wake comes during a sleep", async () => {
+    const me = await owner();
+    const m = await machineOf(me);
+    const box = new FakeBox();
+    let release!: () => void;
+    const held = new Promise<void>((r) => (release = r));
+    const snapshot = box.snapshotContainer.bind(box);
+    box.snapshotContainer = async (options) => {
+      await held;
+      return snapshot(options);
+    };
+    await withLife(m, box, async (life) => {
+      await life.wake();
+      const first = life.sleep("idle");
+      const second = life.sleep("owner stop");
+      const woke = life.wake();
+      await new Promise((r) => setTimeout(r, 10));
+      release();
+      await Promise.all([first, second]);
+      expect(await woke).toBe("running");
+      expect(box.snapshots).toBe(1);
+      expect(box.starts).toHaveLength(2);
+      expect(box.starts[1]!.containerSnapshot).toEqual({ id: "snap-1" });
+      expect(box.running).toBe(true);
     });
   });
 
@@ -541,8 +865,11 @@ describe("a machine's lifecycle", () => {
     // The first start, the restore that failed, and the start from the image after it.
     expect(box.intercepts.map((i) => [i.host, i.startsBefore])).toEqual([
       ["github.com", 0],
+      ["api.github.com", 0],
       ["github.com", 1],
+      ["api.github.com", 1],
       ["github.com", 2],
+      ["api.github.com", 2],
     ]);
     expect(labels).toEqual([m.label, m.label, m.label]);
   });
@@ -599,6 +926,39 @@ describe("a machine's lifecycle", () => {
     });
   });
 
+  it("sleeps GRACE_MS after the relay last passed a frame, not while a frame just passed", async () => {
+    const me = await owner();
+    const m = await machineOf(me);
+    const box = new FakeBox();
+    const relay = env.RELAY.get(env.RELAY.idFromName(m.label));
+    const passed = (ago: number) =>
+      runInDurableObject(relay, async (instance, state) => {
+        await state.storage.put("used_at", Date.now() - ago);
+        // As an object that left memory: it reads storage again.
+        (instance as unknown as { used: unknown }).used = null;
+      });
+    await withLife(m, box, async (life, storage) => {
+      await life.wake();
+      box.statusJson = JSON.stringify({ devices_connected: 3, turns: [] });
+      await storage.put("last_active", Date.now() - IDLE_MS);
+    });
+    await passed(GRACE_MS - 30_000);
+    await withLife(m, box, async (life, storage) => {
+      await life.check();
+      expect(box.running).toBe(true);
+      expect(await storage.get<number>("last_active")).toBeGreaterThan(Date.now() - GRACE_MS);
+      // The alarm comes every minute now.
+      expect(await storage.getAlarm()).toBeLessThanOrEqual(Date.now() + CHECK_MS);
+      await storage.put("last_active", Date.now() - GRACE_MS);
+    });
+    await passed(GRACE_MS);
+    await withLife(m, box, async (life) => {
+      await life.check();
+      expect(box.running).toBe(false);
+      expect(box.destroyed).toEqual(["idle"]);
+    });
+  });
+
   it("sleeps a machine whose turn looks stuck, and tells the owner", async () => {
     const me = await owner();
     const box = new FakeBox();
@@ -617,7 +977,7 @@ describe("a machine's lifecycle", () => {
       expect(box.snapshots).toBe(1);
       expect(box.destroyed).toEqual(["stuck"]);
       expect(await storage.get("turns")).toBeUndefined();
-      expect(await noticesOf(me.account_id)).toEqual([asleepText("stuck", true)]);
+      expect(await noticesOf(me.account_id)).toEqual([asleepText("stuck", true, "Cloud")]);
     });
   });
 
@@ -632,7 +992,7 @@ describe("a machine's lifecycle", () => {
       await storage.put("last_active", Date.now() - IDLE_MS);
       await life.check();
       expect(box.running).toBe(false);
-      expect(await noticesOf(me.account_id)).toEqual([asleepText("waiting", true)]);
+      expect(await noticesOf(me.account_id)).toEqual([asleepText("waiting", true, "Cloud")]);
     });
   });
 
@@ -647,8 +1007,9 @@ describe("a machine's lifecycle", () => {
       await life.check();
       expect(box.running).toBe(false);
       expect(box.snapshots).toBe(0);
-      expect(await noticesOf(me.account_id)).toEqual([asleepText("stuck", false)]);
-      expect(asleepText("stuck", false)).not.toContain("are saved");
+      expect(await noticesOf(me.account_id)).toEqual([asleepText("stuck", false, "Cloud")]);
+      expect(asleepText("stuck", false, "Cloud")).not.toContain("are saved");
+      expect(asleepText("waiting", true, "Cloud 2")).toMatch(/^Cloud 2 went to sleep after a session waited/);
     });
   });
 
@@ -717,6 +1078,109 @@ describe("a machine's lifecycle", () => {
     });
   });
 
+  it("says a start failed when the container never came up, and the next start forgets it", async () => {
+    const me = await owner();
+    const m = await machineOf(me);
+    const box = new FakeBox();
+    box.failNextStart = true;
+    await withLife(m, box, async (life) => {
+      await expect(life.wake("owner")).rejects.toThrow("snapshot not found");
+      expect((await life.state())!.start_failed).toMatchObject({ step: "start", reason: "not_up" });
+      expect(await life.wake("owner")).toBe("running");
+      expect((await life.state())!.start_failed).toBeNull();
+    });
+  });
+
+  it("says a start the owner asked for was refused", async () => {
+    const me = await owner();
+    const m = await machineOf(me);
+    const box = new FakeBox();
+    box.images = {};
+    await withLife(m, box, async (life) => {
+      expect(await life.wake("owner")).toBe("no_container");
+      expect((await life.state())!.start_failed).toMatchObject({ step: "start", reason: "no_container" });
+    });
+  });
+
+  it("checks soon after a first start, and says the start failed when the container stopped in the install", async () => {
+    const me = await owner();
+    const m = await machineOf(me);
+    const box = new FakeBox();
+    // No server yet: the install runs before it.
+    box.status = null;
+    await withLife(m, box, async (life, storage) => {
+      expect(await life.wake("owner")).toBe("running");
+      expect(await storage.getAlarm()).toBeLessThanOrEqual(Date.now() + FIRST_START_CHECK_MS);
+      await life.check();
+      expect(await storage.getAlarm()).toBeLessThanOrEqual(Date.now() + FIRST_START_CHECK_MS);
+      expect((await life.state())!.start_failed).toBeNull();
+      box.running = false;
+      await life.check();
+      expect((await life.state())!.start_failed).toMatchObject({ step: "install", reason: "exited" });
+    });
+  });
+
+  it("reads the install's result once the server answers after a first start, not the update's interim status", async () => {
+    const me = await owner();
+    const m = await machineOf(me);
+    const box = new FakeBox();
+    box.status = null;
+    await withLife(m, box, async (life, storage) => {
+      await life.wake("owner");
+      // Until its result is read, the app keeps the install step open.
+      expect((await life.state())!.installing).toBe(true);
+      // What machine/update writes while it still runs.
+      box.update = JSON.stringify({ server: null, error: "the update did not finish in time" });
+      await life.check();
+      expect((await life.state())!.update_error).toBeNull();
+      box.status = statusText(0, 0, 0);
+      box.update = JSON.stringify({ server: "v0.41.2", error: "could not install @agentclientprotocol/codex-acp@2.6.0; started what the disk has" });
+      await life.check();
+      expect((await life.state())!.update_error).toBe("could not install @agentclientprotocol/codex-acp@2.6.0; started what the disk has");
+      // The install is over: back to the usual checks.
+      expect(await storage.getAlarm()).toBeGreaterThan(Date.now() + CHECK_MS - 5_000);
+      expect((await life.state())!.installing).toBe(false);
+    });
+  });
+
+  it("forgets the update status of a disk it starts over from the image", async () => {
+    const me = await owner();
+    const m = await machineOf(me);
+    const box = new FakeBox();
+    await withLife(m, box, async (life) => {
+      await life.wake("owner");
+      box.update = JSON.stringify({ server: "v0.41.2", error: "could not install it" });
+      await life.check();
+      box.running = false;
+      await life.check();
+      box.update = null;
+      await life.wake("owner");
+      expect(await life.state()).toMatchObject({ update_error: null, server_version: null, start_failed: null });
+    });
+  });
+
+  it("says no start failed on a machine that started", async () => {
+    const me = await owner();
+    const box = new FakeBox();
+    await withLife(await machineOf(me), box, async (life) => {
+      await life.wake();
+      await life.check();
+      expect(await life.state()).toMatchObject({ start_failed: null, installing: false });
+    });
+  });
+
+  it("is not installing while asleep, or after a wake from its snapshot", async () => {
+    const me = await owner();
+    const box = new FakeBox();
+    await withLife(await machineOf(me), box, async (life) => {
+      await life.wake();
+      await life.sleep("idle");
+      expect((await life.state())!.installing).toBe(false);
+      await life.wake();
+      expect((await life.state())!.installing).toBe(false);
+    });
+  });
+
   it("forgets everything when removed", async () => {
     const me = await owner();
     const m = await machineOf(me);
@@ -733,6 +1197,135 @@ describe("a machine's lifecycle", () => {
   });
 });
 
+/// The machine's row in D1, which the daily disk check reads.
+async function rowOf(m: MachineRecord): Promise<{ disk_at: number | null; disk_notice: number; disk_synced: number }> {
+  const row = await env.DB.prepare("SELECT disk_at, disk_notice, disk_synced FROM cloud_machines WHERE label = ?")
+    .bind(m.label)
+    .first<{ disk_at: number | null; disk_notice: number; disk_synced: number }>();
+  return row!;
+}
+
+async function register(m: MachineRecord): Promise<void> {
+  await env.DB.prepare("INSERT INTO cloud_machines (label, account_id, name, created_at) VALUES (?, ?, ?, ?)")
+    .bind(m.label, m.githubId, m.name, Math.floor(Date.now() / 1000))
+    .run();
+}
+
+const DAY_MS = 86_400_000;
+
+describe("a machine's disk", () => {
+  it("is timed from before the snapshot, and the row has the time", async () => {
+    const me = await owner();
+    const m = await machineOf(me);
+    await register(m);
+    await env.DB.prepare("UPDATE cloud_machines SET disk_notice = 1 WHERE label = ?").bind(m.label).run();
+    const box = new FakeBox();
+    let asked = 0;
+    const snapshot = box.snapshotContainer.bind(box);
+    box.snapshotContainer = async (options) => {
+      asked = Date.now();
+      return snapshot(options);
+    };
+    await withLife(m, box, async (life, storage) => {
+      await life.wake();
+      await life.sleep("idle");
+      const snap = (await storage.get<{ at: number }>("snap"))!;
+      expect(snap.at).toBeLessThanOrEqual(asked);
+      expect(await life.diskAt()).toBe(snap.at);
+      // A new snapshot starts the notices over.
+      expect(await rowOf(m)).toEqual({ disk_at: Math.floor(snap.at / 1000), disk_notice: 0, disk_synced: 1 });
+    });
+  });
+
+  it("starts its 30 days again at a wake, from before the restore", async () => {
+    const me = await owner();
+    const m = await machineOf(me);
+    await register(m);
+    const box = new FakeBox();
+    await withLife(m, box, async (life, storage) => {
+      await life.wake();
+      await life.sleep("idle");
+      const old = Date.now() - 20 * DAY_MS;
+      await storage.put("snap", { ...(await storage.get<object>("snap")), at: old });
+      let started = 0;
+      const start = box.start.bind(box);
+      box.start = (options) => {
+        started = Date.now();
+        start(options);
+      };
+      const before = Date.now();
+      expect(await life.wake()).toBe("running");
+      const at = (await storage.get<{ at: number }>("snap"))!.at;
+      expect(at).toBeGreaterThanOrEqual(before);
+      expect(at).toBeLessThanOrEqual(started);
+      expect((await rowOf(m)).disk_at).toBe(Math.floor(at / 1000));
+    });
+  });
+
+  it("is not offered after its 30 days, and the next start is clean", async () => {
+    const me = await owner();
+    const m = await machineOf(me);
+    await register(m);
+    const box = new FakeBox();
+    await withLife(m, box, async (life, storage) => {
+      await life.wake();
+      await life.sleep("idle");
+      // An hour inside the 30 days counts as gone, for a clock behind Cloudflare's.
+      await storage.put("snap", { ...(await storage.get<object>("snap")), at: Date.now() - 30 * DAY_MS + 3_600_000 + 1000 });
+      expect(await life.state()).toMatchObject({ running: false, snapshot: true, disk_gone: false });
+      await storage.put("snap", { ...(await storage.get<object>("snap")), at: Date.now() - 30 * DAY_MS + 3_600_000 });
+      expect(await life.state()).toMatchObject({ running: false, snapshot: false, disk_gone: true });
+      expect(await life.wake()).toBe("running");
+      expect(box.starts).toHaveLength(2);
+      expect(box.starts[1]!.containerSnapshot).toBeUndefined();
+      expect(box.starts[1]!.env?.["ARAKUN_CLOUD_IDENTITY"]).toBe(m.identity);
+      expect(await storage.get("snap")).toBeUndefined();
+      expect(await rowOf(m)).toMatchObject({ disk_at: null });
+      await life.sleep("idle");
+      expect(await life.state()).toMatchObject({ snapshot: true, disk_gone: false });
+    });
+  });
+
+  it("is forgotten only once it is gone, and says so until the next start", async () => {
+    const me = await owner();
+    const m = await machineOf(me);
+    const box = new FakeBox();
+    await withLife(m, box, async (life, storage) => {
+      expect(await life.forgetDisk()).toBeNull();
+      expect(await life.state()).toMatchObject({ snapshot: false, disk_gone: false });
+      await life.wake();
+      await life.sleep("idle");
+      const kept = (await storage.get<{ at: number }>("snap"))!.at;
+      expect(await life.forgetDisk()).toBe(kept);
+      await storage.put("snap", { ...(await storage.get<object>("snap")), at: Date.now() - 31 * DAY_MS });
+      expect(await life.forgetDisk()).toBeNull();
+      expect(await storage.get("snap")).toBeUndefined();
+      expect(await life.diskAt()).toBeNull();
+      expect(await life.state()).toMatchObject({ running: false, snapshot: false, disk_gone: true });
+      expect(await life.wake()).toBe("running");
+      expect(box.starts[1]!.image).toBe(box.images[IMAGE]);
+      expect(await life.state()).toMatchObject({ running: true, disk_gone: false });
+      await life.sleep("idle");
+      expect(await life.state()).toMatchObject({ snapshot: true, disk_gone: false });
+    });
+  });
+
+  it("leaves the row without a snapshot when one does not restore", async () => {
+    const me = await owner();
+    const m = await machineOf(me);
+    await register(m);
+    const box = new FakeBox();
+    await withLife(m, box, async (life) => {
+      await life.wake();
+      await life.sleep("idle");
+      expect((await rowOf(m)).disk_at).not.toBeNull();
+      box.failNextStart = true;
+      expect(await life.wake()).toBe("running");
+      expect(await rowOf(m)).toMatchObject({ disk_at: null, disk_synced: 1 });
+    });
+  });
+});
+
 /// The account's awake milliseconds in the month of now.
 async function usedMs(accountId: number): Promise<number> {
   const month = new Date().toISOString().slice(0, 7);
@@ -743,6 +1336,83 @@ async function noticesOf(accountId: number): Promise<string[]> {
   const rows = await env.DB.prepare("SELECT text FROM notices WHERE account_id = ?").bind(accountId).all<{ text: string }>();
   return rows.results.map((r) => r.text);
 }
+
+describe("the server a machine runs", () => {
+  const updated = (fields: Record<string, unknown>) =>
+    JSON.stringify({ server: "v0.41.2", claude_acp: "@agentclientprotocol/claude-agent-acp@0.102.0", codex_acp: "@agentclientprotocol/codex-acp@2.6.0", error: null, ...fields });
+
+  it("is unknown until the machine says", async () => {
+    const me = await owner();
+    const box = new FakeBox();
+    await withLife(await machineOf(me), box, async (life) => {
+      await life.wake();
+      expect(await life.state()).toMatchObject({ server_version: null, update_error: null });
+    });
+  });
+
+  it("is what the update at start left, read before the snapshot and kept while it sleeps", async () => {
+    const me = await owner();
+    const box = new FakeBox();
+    await withLife(await machineOf(me), box, async (life) => {
+      await life.wake();
+      box.update = updated({});
+      await life.sleep("idle");
+      expect(await life.state()).toMatchObject({ running: false, server_version: "v0.41.2", update_error: null });
+      // Read as root, from the file the update writes.
+      expect(box.execs.find((e) => e.cmd[0] === "cat")!.options?.user).toBeUndefined();
+    });
+  });
+
+  it("is the version in use, not the one staged for the next start", async () => {
+    const me = await owner();
+    const box = new FakeBox();
+    await withLife(await machineOf(me), box, async (life) => {
+      await life.wake();
+      box.update = updated({ next: { server: "v0.42.0", claude_acp: null, codex_acp: "@agentclientprotocol/codex-acp@2.7.0" } });
+      await life.check();
+      expect(await life.state()).toMatchObject({ server_version: "v0.41.2", update_error: null });
+    });
+  });
+
+  it("says why the update failed, at the next check", async () => {
+    const me = await owner();
+    const box = new FakeBox();
+    await withLife(await machineOf(me), box, async (life) => {
+      await life.wake();
+      box.update = updated({ server: "v0.41.1", error: "could not download arakun-server v0.41.2; started v0.41.1" });
+      await life.check();
+      expect(await life.state()).toMatchObject({ running: true, server_version: "v0.41.1", update_error: "could not download arakun-server v0.41.2; started v0.41.1" });
+    });
+  });
+
+  it("keeps what it knew when the file is missing or does not read as one", async () => {
+    const me = await owner();
+    const box = new FakeBox();
+    await withLife(await machineOf(me), box, async (life) => {
+      await life.wake();
+      box.update = updated({});
+      await life.check();
+      for (const bad of [null, "not json", updated({ server: "v1.2.3\nsomething" }), updated({ error: 7 })]) {
+        box.update = bad;
+        await life.check();
+        expect(await life.state(), String(bad)).toMatchObject({ server_version: "v0.41.2", update_error: null });
+      }
+    });
+  });
+
+  it("cuts a long error and keeps only what can be printed", async () => {
+    const me = await owner();
+    const box = new FakeBox();
+    await withLife(await machineOf(me), box, async (life) => {
+      await life.wake();
+      box.update = updated({ error: "bad\u001b[31m " + "x".repeat(1000) });
+      await life.check();
+      const error = (await life.state())!.update_error!;
+      expect(error.startsWith("bad[31m x")).toBe(true);
+      expect(error.length).toBe(300);
+    });
+  });
+});
 
 describe("a machine's clock", () => {
   it("runs while it is awake, into the month and the task, and stops after the snapshot", async () => {
@@ -810,7 +1480,7 @@ describe("a machine's clock", () => {
       expect(box.snapshots).toBe(1);
       expect(box.destroyed).toEqual(["task_cap"]);
       expect(await life.state()).toMatchObject({ running: false, stopped: "task_cap" });
-      expect(await noticesOf(me.account_id)).toEqual(["The cloud environment stopped after 1 minute, the most one task may run. Wake it to go on."]);
+      expect(await noticesOf(me.account_id)).toEqual(["Cloud stopped after 1 minute, the most one task may run. Wake it to go on."]);
 
       // The phone knocks again: no new task.
       expect(await life.wake()).toBe("task_cap");
@@ -842,6 +1512,64 @@ describe("a machine's clock", () => {
       // More hours on the plan, and it runs again.
       await env.CONFIG.put("plans", JSON.stringify({ free: { cloudMinutes: 60 } }));
       expect(await life.wake()).toBe("running");
+    });
+  });
+
+  it("tells the owner once when the allowance stops several machines", async () => {
+    const me = await owner();
+    await env.CONFIG.put("plans", JSON.stringify({ free: { cloudMinutes: 1 } }));
+    // Both awake at once, then both meet the end of the month's minute.
+    const machines = [
+      { m: await machineOf(me, "Cloud"), box: new FakeBox() },
+      { m: await machineOf(me, "Cloud 2"), box: new FakeBox() },
+    ];
+    for (const { m, box } of machines) await withLife(m, box, async (life) => expect(await life.wake()).toBe("running"));
+    for (const { m, box } of machines) {
+      await withLife(m, box, async (life, storage) => {
+        await storage.put("metered_at", Date.now() - 61_000);
+        box.status = statusText(1, 1, 1);
+        await life.check();
+        expect(box.running).toBe(false);
+      });
+    }
+    const notices = await noticesOf(me.account_id);
+    expect(notices).toHaveLength(1);
+    expect(notices[0]).toMatch(/^This account used its 1 minute of cloud time/);
+  });
+
+  it("names the machine in a stop at its task cap", async () => {
+    const me = await owner();
+    await env.CONFIG.put("plans", JSON.stringify({ free: { cloudTaskMinutes: 1 } }));
+    const box = new FakeBox();
+    await withLife(await machineOf(me, "Cloud 3"), box, async (life, storage) => {
+      await life.wake();
+      await storage.put("metered_at", Date.now() - 61_000);
+      box.status = statusText(1, 1, 1);
+      await life.check();
+      expect(await noticesOf(me.account_id)).toEqual(["Cloud 3 stopped after 1 minute, the most one task may run. Wake it to go on."]);
+      expect(await life.limitText("task_cap")).toMatch(/^Cloud 3 stopped/);
+    });
+  });
+
+  it("counts a device's starts on the account's rate limit, but not a knock on a running machine", async () => {
+    const me = await owner();
+    const box = new FakeBox();
+    await withLife(await machineOf(me), box, async (life) => {
+      expect(await life.wake()).toBe("running");
+      // A running machine starts nothing, so knocks are free.
+      for (let i = 0; i < 20; i++) expect(await life.wake()).toBe("running");
+      // Stopped and knocked again and again: each is a start.
+      let last: string = "running";
+      for (let i = 0; i < 40 && last === "running"; i++) {
+        box.running = false;
+        last = await life.wake();
+      }
+      expect(last).toBe("too_often");
+      // Linear's delegator hears what to do in Linear.
+      expect(workRefusal("too_often")).toMatch(/^The cloud environment was started too often this minute.*Delegate the issue again in a minute\.$/);
+      expect(workRefusal("allowance_used")).toBeNull();
+      // The owner's wake is counted at its route, not here.
+      expect(await life.wake("owner")).toBe("running");
     });
   });
 
@@ -878,6 +1606,7 @@ describe("the cloud usage route", () => {
       allowance_ms: 20 * 3_600_000,
       left_ms: 19 * 3_600_000,
       task_cap_ms: 2 * 3_600_000,
+      max_machines: 3,
       stopped: null,
       message: null,
     });
@@ -903,8 +1632,13 @@ describe("the operator's switches", () => {
     expect(await (await call("GET", "/cloud/usage", as(me.session))).json()).toMatchObject({ stopped: "held" });
     expect(await (await call("GET", "/cloud/machines", as(me.session))).json()).toMatchObject([{ stopped: "held" }]);
 
+    const held = (await (await call("GET", `/admin/users/${me.account_id}`, ADMIN)).json()) as { cloud_hold: { reason: string | null; held_at: number } | null };
+    expect(held.cloud_hold).toMatchObject({ reason: "abuse report 12" });
+    expect(held.cloud_hold!.held_at).toBeGreaterThan(0);
+
     expect((await call("DELETE", `/admin/users/${me.account_id}/cloud/stop`, ADMIN)).status).toBe(204);
     expect((await call("DELETE", `/admin/users/${me.account_id}/cloud/stop`, ADMIN)).status).toBe(404);
+    expect(await (await call("GET", `/admin/users/${me.account_id}`, ADMIN)).json()).toMatchObject({ cloud_hold: null });
     // No container in the tests: past the hold, the wake gets as far as that.
     expect((await post(`/cloud/machines/${made.label}/wake`, me.session)).status).toBe(503);
     const log = await env.DB.prepare("SELECT action FROM admin_log WHERE account_id = ? ORDER BY id").bind(me.account_id).all<{ action: string }>();
@@ -920,6 +1654,7 @@ describe("the operator's switches", () => {
     expect(stop.status).toBe(200);
     expect(await stop.json()).toEqual({ machines: 2 });
     expect(await env.CONFIG.get(STOP_ALL_KEY)).toBe("a provider outage");
+    expect(await (await call("GET", "/admin/cloud/stop", ADMIN)).json()).toEqual({ stopped: true, reason: "a provider outage" });
 
     const woke = await post(`/cloud/machines/${made.label}/wake`, a.session);
     expect(woke.status).toBe(403);
@@ -928,12 +1663,18 @@ describe("the operator's switches", () => {
 
     expect((await call("DELETE", "/admin/cloud/stop", ADMIN)).status).toBe(204);
     expect(await env.CONFIG.get(STOP_ALL_KEY)).toBeNull();
+    expect(await (await call("GET", "/admin/cloud/stop", ADMIN)).json()).toEqual({ stopped: false, reason: null });
     const log = await env.DB.prepare("SELECT action FROM admin_log WHERE action LIKE 'cloud.%' ORDER BY id").all<{ action: string }>();
     expect(log.results.map((r) => r.action)).toEqual(["cloud.stop_all", "cloud.resume_all"]);
+    // Stopped with no reason: still stopped, and no reason to show.
+    await call("PUT", "/admin/cloud/stop", ADMIN);
+    expect(await (await call("GET", "/admin/cloud/stop", ADMIN)).json()).toEqual({ stopped: true, reason: null });
+    await call("DELETE", "/admin/cloud/stop", ADMIN);
   });
 
   it("need the admin secret, and an account that exists", async () => {
     expect((await call("PUT", "/admin/cloud/stop")).status).toBe(401);
+    expect((await call("GET", "/admin/cloud/stop")).status).toBe(401);
     expect((await call("PUT", "/admin/users/999999/cloud/stop", ADMIN)).status).toBe(404);
     expect((await call("PUT", "/admin/users/abc/cloud/stop", ADMIN)).status).toBe(400);
   });
@@ -1222,9 +1963,9 @@ describe("a machine's run limit", () => {
       await life.check();
       expect(box.running).toBe(false);
       expect(await life.state()).toMatchObject({ stopped: "task_cap", run_limit_minutes: 60, run_limit_default: false });
-      expect(await noticesOf(me.account_id)).toEqual(["The cloud environment stopped after 1 hour, the run limit chosen for it. Wake it to go on."]);
+      expect(await noticesOf(me.account_id)).toEqual(["Cloud stopped after 1 hour, the run limit chosen for it. Wake it to go on."]);
       expect(await life.wake()).toBe("task_cap");
-      expect(await life.limitText("task_cap")).toBe("The cloud environment stopped after 1 hour, the run limit chosen for it. Wake it to go on.");
+      expect(await life.limitText("task_cap")).toBe("Cloud stopped after 1 hour, the run limit chosen for it. Wake it to go on.");
     });
   });
 
@@ -1235,6 +1976,8 @@ describe("a machine's run limit", () => {
     await withLife(await machineOf(me), box, async (life, storage) => {
       await life.setRunLimit(null);
       await life.wake();
+      // Past the first start's early check: the server answers.
+      await life.check();
       // No early alarm for a cap: the usual check.
       expect(await storage.getAlarm()).toBeGreaterThan(Date.now() + CHECK_MS - 5_000);
       await storage.put("metered_at", Date.now() - 61_000);
@@ -1256,6 +1999,7 @@ describe("a machine's run limit", () => {
     const box = new FakeBox();
     await withLife(await machineOf(me), box, async (life, storage) => {
       await life.wake();
+      await life.check();
       await storage.put("metered_at", Date.now() - 61 * 60_000);
       expect(await storage.getAlarm()).toBeGreaterThan(Date.now() + CHECK_MS - 5_000);
       await life.setRunLimit(60);

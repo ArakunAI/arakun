@@ -11,6 +11,7 @@ use gpui::{
     StatefulInteractiveElement as _, Styled as _, Window, div, px,
 };
 
+use crate::t;
 use crate::theme::{self, FontSans as _};
 use crate::ui::{self, AreaChart, ButtonKind, Series, Tone, Type, Typography as _};
 
@@ -20,7 +21,7 @@ pub struct GalleryView {
     switches: [bool; 2],
     radio: usize,
     segment: usize,
-    toggle: usize,
+    tab: usize,
     focus: FocusHandle,
     scroll: ScrollHandle,
 }
@@ -43,14 +44,14 @@ fn demo_series() -> (Vec<Series>, Vec<SharedString>, Vec<Option<SharedString>>) 
         .collect();
     let b: Vec<f64> = (0..n).map(|i| wave(i, 0.31, 2.1, 4., 60.)).collect();
     let labels = (0..n)
-        .map(|i| SharedString::from(format!("Oct {}", i + 1)))
+        .map(|i| t!("gallery-chart-day", day = i + 1))
         .collect();
     let notes = (0..n)
         .map(|i| {
-            Some(SharedString::from(format!(
-                "{}M tokens",
-                ((a[i] + b[i]) * 1.4).round()
-            )))
+            Some(t!(
+                "gallery-chart-note",
+                millions = format!("{}", ((a[i] + b[i]) * 1.4).round())
+            ))
         })
         .collect();
     (
@@ -61,6 +62,7 @@ fn demo_series() -> (Vec<Series>, Vec<SharedString>, Vec<Option<SharedString>>) 
                 values: a,
             },
             Series {
+                // l10n: an agent's name, which stays as it is.
                 name: "Claude Code".into(),
                 color: gpui::rgb(0xd97757).into(),
                 values: b,
@@ -102,7 +104,7 @@ impl GalleryView {
             switches: [true, false],
             radio: 1,
             segment: 0,
-            toggle: 0,
+            tab: 0,
             focus: cx.focus_handle(),
             scroll: ScrollHandle::new(),
         }
@@ -151,7 +153,7 @@ fn specimen(label: &str, body: impl IntoElement) -> gpui::Div {
     div()
         .flex()
         .flex_col()
-        .gap(crate::ui::sp(10.))
+        .gap(crate::ui::sp(8.))
         .child(ui::overline(label))
         .child(body)
 }
@@ -161,7 +163,7 @@ fn row() -> gpui::Div {
         .flex()
         .flex_wrap()
         .items_center()
-        .gap(crate::ui::sp(10.))
+        .gap(crate::ui::sp(8.))
 }
 
 /// A color chip with its role name and where it comes from.
@@ -218,10 +220,10 @@ impl Render for GalleryView {
             .flex_none()
             .px(crate::ui::sp(ui::PAGE_PAD))
             .pt(crate::ui::sp(ui::PAGE_PAD))
-            .pb(crate::ui::sp(20.))
+            .pb(crate::ui::sp(16.))
             .child(ui::page_title(
-                "Design system",
-                Some("The tokens and components every view builds from. Change them in Customize and they change here, live.".into_any_element()),
+                t!("gallery-title"),
+                Some(t!("gallery-subtitle").into_any_element()),
             ));
 
         // ---- color -------------------------------------------------------------
@@ -232,28 +234,31 @@ impl Render for GalleryView {
             .child(ui::text(
                 Type::Heading,
                 theme::text(),
-                "Primary — titles, values, what is selected",
+                t!("gallery-text-primary"),
             ))
             .child(ui::text(
                 Type::Body,
                 theme::text_muted(),
-                format!(
-                    "Muted — names and descriptions (content at {:.0}%)",
-                    r.text_muted * 100.
+                t!(
+                    "gallery-text-muted",
+                    percent = format!("{:.0}", r.text_muted * 100.)
                 ),
             ))
             .child(ui::text(
                 Type::Body,
                 theme::text_subtle(),
-                format!(
-                    "Subtle — labels, units, placeholders, axis ticks ({:.0}%)",
-                    r.text_subtle * 100.
+                t!(
+                    "gallery-text-subtle",
+                    percent = format!("{:.0}", r.text_subtle * 100.)
                 ),
             ))
             .child(ui::text(
                 Type::Body,
                 theme::text_faint(),
-                format!("Faint — disabled text, icons ({:.0}%)", r.text_faint * 100.),
+                t!(
+                    "gallery-text-faint",
+                    percent = format!("{:.0}", r.text_faint * 100.)
+                ),
             ));
         let surfaces = row()
             .items_start()
@@ -268,15 +273,23 @@ impl Render for GalleryView {
             .child(swatch("Dialog", "theme::dialog", theme::dialog()));
         let borders = row().gap(crate::ui::sp(16.)).children(
             [
-                ("Subtle", "rules between rows", theme::border_subtle()),
-                ("Default", "cards and controls", theme::border()),
-                ("Strong", "inputs", theme::border_strong()),
+                (
+                    "Subtle",
+                    t!("gallery-border-subtle"),
+                    theme::border_subtle(),
+                ),
+                ("Default", t!("gallery-border-default"), theme::border()),
+                (
+                    "Strong",
+                    t!("gallery-border-strong"),
+                    theme::border_strong(),
+                ),
             ]
             .map(|(name, note, c)| {
                 div()
                     .w(px(180.))
                     .h(px(56.))
-                    .p(crate::ui::sp(10.))
+                    .p(crate::ui::sp(8.))
                     .rounded(crate::ui::rad(ui::RADIUS_LG))
                     .border_1()
                     .border_color(c)
@@ -302,14 +315,11 @@ impl Render for GalleryView {
             .flex()
             .flex_col()
             .gap(crate::ui::sp(24.))
-            .child(specimen("Text", text_roles))
-            .child(specimen("Surfaces", surfaces))
-            .child(specimen("Borders", borders))
-            .child(specimen("Status", tones))
-            .child(specimen(
-                "Categories — chart series, project logos",
-                category,
-            ));
+            .child(specimen(&t!("gallery-specimen-text"), text_roles))
+            .child(specimen(&t!("gallery-specimen-surfaces"), surfaces))
+            .child(specimen(&t!("gallery-specimen-borders"), borders))
+            .child(specimen(&t!("gallery-specimen-status"), tones))
+            .child(specimen(&t!("gallery-categories"), category));
 
         // ---- type ------------------------------------------------------------------
         let mut type_rows = div().flex().flex_col();
@@ -317,9 +327,9 @@ impl Render for GalleryView {
             let (size, line, weight) = t.metrics();
             let sample = match t {
                 Type::Display => "$1,989.64".to_string(),
-                Type::Overline => "RAW TOKEN COST".to_string(),
+                Type::Overline => t!("gallery-sample-overline").to_uppercase(),
                 Type::Mono => "src/usage_view.rs:812".to_string(),
-                _ => "Droid finished the session in 4m 12s".to_string(),
+                _ => t!("gallery-sample-text").to_string(),
             };
             let w = match weight {
                 FontWeight::SEMIBOLD => "Semibold",
@@ -331,7 +341,7 @@ impl Render for GalleryView {
                     .flex()
                     .items_center()
                     .gap(crate::ui::sp(16.))
-                    .py(crate::ui::sp(10.))
+                    .py(crate::ui::sp(8.))
                     .border_b_1()
                     .border_color(theme::border_subtle())
                     .child(
@@ -360,8 +370,10 @@ impl Render for GalleryView {
         }
 
         // ---- space & shape -----------------------------------------------------------
-        let spacing = row().items_end().gap(crate::ui::sp(14.)).children(
-            [2., 4., 8., 12., 16., 24., 32.].map(|s| {
+        let spacing = row()
+            .items_end()
+            .gap(crate::ui::sp(12.))
+            .children(ui::space::STEPS.map(|(_, s)| {
                 div()
                     .flex()
                     .flex_col()
@@ -378,14 +390,13 @@ impl Render for GalleryView {
                         theme::text_faint(),
                         format!("{s:.0}"),
                     ))
-            }),
-        );
-        let radii = row().gap(crate::ui::sp(14.)).children(
+            }));
+        let radii = row().gap(crate::ui::sp(12.)).children(
             [
-                (ui::RADIUS_SM, "4 · chips, badges"),
-                (ui::RADIUS, "8 · controls"),
-                (ui::RADIUS_LG, "12 · cards, menus"),
-                (ui::RADIUS_XL, "16 · window cards"),
+                (ui::RADIUS_SM, t!("gallery-radius-small")),
+                (ui::RADIUS, t!("gallery-radius-default")),
+                (ui::RADIUS_LG, t!("gallery-radius-large")),
+                (ui::RADIUS_XL, t!("gallery-radius-window")),
             ]
             .map(|(r, note)| {
                 div()
@@ -404,14 +415,14 @@ impl Render for GalleryView {
                     .child(ui::text(Type::Caption, theme::text_faint(), note))
             }),
         );
-        let heights = row().items_end().gap(crate::ui::sp(14.)).children(
+        let heights = row().items_end().gap(crate::ui::sp(12.)).children(
             [
-                (20., "Badge, kbd"),
-                (ui::ICON_BUTTON, "Icon button"),
-                (ui::CONTROL_H, "Chip, segmented"),
-                (ui::BUTTON_H, "Button"),
-                (ui::MENU_ROW_H, "Menu row"),
-                (ui::INPUT_H, "Input"),
+                (20., t!("gallery-height-badge")),
+                (ui::ICON_BUTTON, t!("gallery-height-icon-button")),
+                (ui::CONTROL_H, t!("gallery-height-chip")),
+                (ui::BUTTON_H, t!("gallery-height-button")),
+                (ui::MENU_ROW_H, t!("gallery-height-menu-row")),
+                (ui::INPUT_H, t!("gallery-height-input")),
             ]
             .map(|(h, note)| {
                 div()
@@ -447,7 +458,7 @@ impl Render for GalleryView {
             .child(ui::button_with(
                 "ds-b5",
                 Some("add01"),
-                "With icon",
+                t!("gallery-button-with-icon"),
                 ButtonKind::Outline,
                 true,
             ))
@@ -462,7 +473,9 @@ impl Render for GalleryView {
             ]
             .into_iter()
             .enumerate()
-            .map(|(i, name)| ui::icon_button(("ds-ib", i), name, 14., "Icon button")),
+            .map(|(i, name)| {
+                ui::icon_button(("ds-ib", i), name, 14., t!("gallery-icon-button-label"))
+            }),
         );
         let mut seg = ui::segmented();
         for (i, label) in ["7 days", "30 days", "90 days"].into_iter().enumerate() {
@@ -475,38 +488,62 @@ impl Render for GalleryView {
                 )),
             );
         }
-        let toggle = ui::toggle_group(
-            "ds-toggle",
-            &[(0usize, "Cost"), (1, "Tokens")],
-            self.toggle,
-            |seg, v| {
-                seg.on_click(cx.listener(move |this, _, _, cx| {
-                    this.toggle = v;
-                    cx.notify();
-                }))
-            },
+        let tabs = ui::tabs("ds-tabs", t!("gallery-specimen-tabs")).children(
+            [
+                ("Timeline", None, Some("message-multiple01")),
+                ("Files", Some(8), Some("file01")),
+                ("Checks", Some(5), None),
+            ]
+            .into_iter()
+            .enumerate()
+            .map(|(i, (label, count, lead))| {
+                let on = self.tab == i;
+                ui::tab(("ds-tab", i), label, on)
+                    .flex_none()
+                    .when_some(lead, |d, name| {
+                        d.child(ui::icon(name, 14.).text_color(if on {
+                            theme::content()
+                        } else {
+                            theme::text_subtle()
+                        }))
+                    })
+                    .child(label)
+                    .when_some(count, |d, n: usize| {
+                        d.child(ui::text(Type::Caption, theme::text_faint(), n.to_string()))
+                    })
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.tab = i;
+                        cx.notify();
+                    }))
+            }),
         );
         let chips = row().gap(crate::ui::sp(6.)).children(
-            ["Claude Code", "Droid", "This week", "Failed"]
-                .into_iter()
-                .enumerate()
-                .map(|(i, label)| {
-                    ui::chip(("ds-chip", i), label, self.chips[i]).on_click(cx.listener(
-                        move |this, _, _, cx| {
-                            this.chips[i] = !this.chips[i];
-                            cx.notify();
-                        },
-                    ))
-                }),
+            [
+                // l10n: agent names, which stay as they are.
+                SharedString::from("Claude Code"),
+                SharedString::from("Droid"),
+                t!("gallery-chip-this-week"),
+                t!("gallery-chip-failed"),
+            ]
+            .into_iter()
+            .enumerate()
+            .map(|(i, label)| {
+                ui::chip(("ds-chip", i), label, self.chips[i]).on_click(cx.listener(
+                    move |this, _, _, cx| {
+                        this.chips[i] = !this.chips[i];
+                        cx.notify();
+                    },
+                ))
+            }),
         );
-        let switches = row().gap(crate::ui::sp(20.)).children(
-            ["Glass", "Read aloud"]
+        let switches = row().gap(crate::ui::sp(16.)).children(
+            [t!("gallery-switch-glass"), t!("gallery-switch-read-aloud")]
                 .into_iter()
                 .enumerate()
                 .map(|(i, label)| {
                     div()
                         .id(("ds-switch", i))
-                        .map(|d| ui::as_switch(d, label, self.switches[i]))
+                        .map(|d| ui::as_switch(d, label.clone(), self.switches[i]))
                         .flex()
                         .items_center()
                         .gap(crate::ui::sp(8.))
@@ -519,10 +556,11 @@ impl Render for GalleryView {
                         }))
                 }),
         );
-        let badges = row()
+        let tags = row()
             .gap(crate::ui::sp(6.))
-            .children(Tone::ALL.map(|t| ui::badge(t.name(), t)))
+            .children(Tone::ALL.map(|t| ui::tag(t.name(), t)))
             .child(ui::tag("DNS", gpui::rgb(theme::CATEGORY[3])))
+            .child(ui::state_pill("tick02", "Approved", theme::success()))
             .child(div().w(px(12.)))
             .children(
                 [
@@ -535,29 +573,38 @@ impl Render for GalleryView {
             );
         let keys = row()
             .gap(crate::ui::sp(16.))
+            .child(ui::keycap("Esc"))
             .child(ui::shortcut(&["Ctrl", "K"]))
             .child(ui::shortcut(&["Shift", "Tab"]))
-            .child(ui::shortcut(&["Esc"]));
+            .child(
+                div()
+                    .ty(Type::Label)
+                    .text_color(theme::text_faint())
+                    .child(ui::key_hint(&["↑", "↓"], t!("gallery-hint-move"))),
+            );
         let input = ui::field()
             .w(px(280.))
             .child(ui::icon("search01", 14.).text_color(theme::text_faint()))
             .child(
                 div()
                     .text_color(theme::text_subtle())
-                    .child("Search sessions…"),
+                    .child(t!("gallery-search-placeholder")),
             );
 
         // ---- menus ----------------------------------------------------------------------------
         let modes = [
-            ("Manual", "Always ask before making changes"),
-            ("Accept edits", "Automatically accept all file edits"),
-            ("Plan", "Create a plan before making changes"),
-            ("Bypass permissions", "Accepts all permissions"),
+            (t!("gallery-mode-manual"), t!("gallery-mode-manual-about")),
+            (
+                t!("gallery-mode-accept-edits"),
+                t!("gallery-mode-accept-edits-about"),
+            ),
+            (t!("gallery-mode-plan"), t!("gallery-mode-plan-about")),
+            (t!("gallery-mode-bypass"), t!("gallery-mode-bypass-about")),
         ];
         let mut mode_menu = panel(300.).child(ui::menu_heading("Mode"));
         for (i, (name, desc)) in modes.into_iter().enumerate() {
             mode_menu = mode_menu.child(
-                ui::choice_row(("ds-radio", i), name, self.radio == i)
+                ui::choice_row(("ds-radio", i), name.clone(), self.radio == i)
                     .child(div().flex_1().flex().flex_col().child(name).child(ui::text(
                         Type::Caption,
                         theme::text_subtle(),
@@ -572,12 +619,12 @@ impl Render for GalleryView {
         let model_menu = panel(250.)
             .child(ui::submenu_row("ds-sub1", "Model", "Opus 5.5", true))
             .child(ui::submenu_row("ds-sub2", "Reasoning", "High", false))
-            .child(ui::switch_row("ds-fast", "Fast mode", true))
+            .child(ui::switch_row("ds-fast", &t!("gallery-fast-mode"), true))
             .child(ui::menu_divider())
             .child(ui::menu_item(
                 "ds-reset",
                 "undo",
-                "Reset to default",
+                t!("gallery-reset-to-default"),
                 false,
                 true,
             ));
@@ -606,7 +653,7 @@ impl Render for GalleryView {
                 .justify_between()
                 .gap(crate::ui::sp(8.))
                 .px(crate::ui::sp(16.))
-                .py(crate::ui::sp(14.))
+                .py(crate::ui::sp(12.))
                 .when(!last, |d| {
                     d.border_r_1().border_color(theme::border_subtle())
                 })
@@ -620,30 +667,30 @@ impl Render for GalleryView {
             .border_b_1()
             .border_color(theme::border_subtle())
             .child(stat_cell(
-                "Processed tokens",
+                &t!("gallery-stat-processed"),
                 "3.1B",
-                "148M/active day",
+                &t!("gallery-stat-processed-sub"),
                 0.2,
                 false,
             ))
             .child(stat_cell(
-                "Cached input",
+                &t!("gallery-stat-cached"),
                 "2.91B",
-                "94.7% of input",
+                &t!("gallery-stat-cached-sub"),
                 1.4,
                 false,
             ))
             .child(stat_cell(
-                "Output",
+                &t!("gallery-stat-output"),
                 "25.7M",
-                "227 sessions · 21 days",
+                &t!("gallery-stat-output-sub"),
                 2.6,
                 false,
             ))
             .child(stat_cell(
-                "Cache savings",
+                &t!("gallery-stat-savings"),
                 "$11,893",
-                "6.0× the raw cost",
+                &t!("gallery-stat-savings-sub"),
                 3.3,
                 true,
             ));
@@ -653,43 +700,44 @@ impl Render for GalleryView {
             .flex_col()
             .gap(crate::ui::sp(8.))
             .child(ui::limit_line(
-                "5-hour limit",
+                &t!("gallery-limit-five-hour"),
                 12.,
-                Some("resets in 2h 25m".into()),
+                Some(t!("gallery-limit-five-hour-resets").to_string()),
             ))
             .child(ui::limit_line(
-                "Core · Week",
+                &t!("gallery-limit-core-week"),
                 61.,
-                Some("resets Oct 31".into()),
+                Some(t!("gallery-limit-core-week-resets").to_string()),
             ))
             .child(ui::limit_line(
-                "Core · Month",
+                &t!("gallery-limit-core-month"),
                 78.,
-                Some("resets Nov 8".into()),
+                Some(t!("gallery-limit-core-month-resets").to_string()),
             ))
             .child(ui::limit_line(
-                "Standard · Month",
+                &t!("gallery-limit-standard-month"),
                 100.,
-                Some("resets Nov 1".into()),
+                Some(t!("gallery-limit-standard-month-resets").to_string()),
             ));
         let kvs = div()
             .w(px(340.))
             .flex()
             .flex_col()
-            .child(ui::kv("Model priced", "95.7%"))
-            .child(ui::kv("Unpriced", "4.3%"))
-            .child(ui::kv("Cache savings", "$11,893.75"));
+            .child(ui::kv(&t!("gallery-kv-priced"), "95.7%"))
+            .child(ui::kv(&t!("gallery-kv-unpriced"), "4.3%"))
+            .child(ui::kv(&t!("gallery-kv-savings"), "$11,893.75"));
         let chart = div()
             .flex()
             .flex_col()
-            .gap(crate::ui::sp(14.))
+            .gap(crate::ui::sp(12.))
             .child(
                 div()
                     .flex()
                     .items_center()
-                    .gap(crate::ui::sp(10.))
-                    .child(ui::heading("Daily cost").flex_1())
+                    .gap(crate::ui::sp(8.))
+                    .child(ui::heading(t!("gallery-daily-cost")).flex_1())
                     .child(ui::legend("Droid", theme::mix(0.72)))
+                    // l10n: an agent's name, which stays as it is.
                     .child(ui::legend("Claude Code", gpui::rgb(0xd97757).into())),
             )
             .child(self.chart.clone());
@@ -705,7 +753,7 @@ impl Render for GalleryView {
             .shadow_lg()
             .ty(Type::Caption)
             .text_color(theme::text())
-            .child("Read the logs again");
+            .child(t!("gallery-tooltip-sample"));
         let empty = div()
             .w(px(380.))
             .rounded(crate::ui::rad(ui::RADIUS_LG))
@@ -713,9 +761,17 @@ impl Render for GalleryView {
             .border_color(theme::border())
             .child(ui::empty_state(
                 "dashboard-square01",
-                "No usage in this range",
-                "Every turn Claude Code or Droid finishes shows up here, with its cost at API prices.",
-                Some(ui::button("ds-empty", "Show 90 days", ButtonKind::Outline, true).into_any_element()),
+                &t!("gallery-empty-title"),
+                &t!("gallery-empty-body"),
+                Some(
+                    ui::button(
+                        "ds-empty",
+                        t!("gallery-empty-action"),
+                        ButtonKind::Outline,
+                        true,
+                    )
+                    .into_any_element(),
+                ),
             ));
 
         // ---- work surfaces --------------------------------------------------------------------
@@ -728,7 +784,7 @@ impl Render for GalleryView {
                 row()
                     .gap(crate::ui::sp(11.))
                     .px(crate::ui::sp(16.))
-                    .pt(crate::ui::sp(14.))
+                    .pt(crate::ui::sp(12.))
                     .pb(crate::ui::sp(12.))
                     .child(ui::icon_chip("github", 34., None))
                     .child(
@@ -736,14 +792,18 @@ impl Render for GalleryView {
                             .flex()
                             .flex_col()
                             .flex_1()
-                            .child(ui::text(Type::Heading, theme::text(), "Review queue"))
+                            .child(ui::text(
+                                Type::Heading,
+                                theme::text(),
+                                t!("gallery-surface-title"),
+                            ))
                             .child(ui::text(
                                 Type::Label,
                                 theme::text_subtle(),
-                                "ArakunHQ · 11 tracked",
+                                t!("gallery-surface-subtitle"),
                             )),
                     )
-                    .child(ui::pill("4 waiting on you", amber)),
+                    .child(ui::tag(t!("gallery-surface-waiting"), amber)),
             )
             .child(div().px(crate::ui::sp(16.)).child(ui::segment_bar(
                 &[
@@ -758,13 +818,13 @@ impl Render for GalleryView {
                 ui::inset_panel().m(px(10.)).child(
                     row()
                         .gap(crate::ui::sp(11.))
-                        .px(crate::ui::sp(14.))
+                        .px(crate::ui::sp(12.))
                         .py(crate::ui::sp(8.))
                         .child(ui::icon_chip("git-pull-request", 28., Some(amber)))
                         .child(div().flex_1().child(ui::text(
                             Type::Body,
                             theme::text(),
-                            "ci: add a weekly report on runner sizing",
+                            t!("gallery-surface-row"),
                         )))
                         .child(ui::mini_squares(&[green, green, green, amber], 9.)),
                 ),
@@ -795,15 +855,11 @@ impl Render for GalleryView {
                 ui::PillKind::Primary,
                 true,
             ))
-            .child(ui::outline_tab("ds-ot-1", "Timeline", None, true))
-            .child(ui::outline_tab("ds-ot-2", "Files", Some("8".into()), false))
-            .child(ui::key_hint("Next", "J"))
             .child(ui::icon_tile("git-pull-request", 26., green))
             .child(ui::avatar("rikvisser-dev", 24.))
             .child(ui::avatar("karlo", 24.))
             // Pictures come from GitHub; with none on disk they show initials.
             .child(ui::avatar_image("ana", None, 24.))
-            .child(ui::state_pill("tick02", "Approved", green))
             .child(ui::avatar_badge(
                 "rikvisser-dev",
                 None,
@@ -826,50 +882,87 @@ impl Render for GalleryView {
             .flex()
             .flex_col()
             .gap(crate::ui::sp(36.))
-            .child(section("Color", "Roles, not numbers: views pick what a gray is for. The ramp behind them is Customize › Colors › Grays.", color))
-            .child(section("Type", "Each style is a size, a line height and a weight together. `.ty(Type::Body)` on any element.", type_rows))
             .child(section(
-                "Space and shape",
-                "Spacing in steps of 4 (2 for hairlines). Radii follow the rule of 4. Controls of a kind share a height.",
-                div().flex().flex_col().gap(crate::ui::sp(24.)).child(specimen("Spacing", spacing)).child(specimen("Radius", radii)).child(specimen("Heights", heights)),
+                &t!("gallery-section-color"),
+                &t!("gallery-section-color-about"),
+                color,
             ))
             .child(section(
-                "Controls",
-                "Buttons for actions, segmented for modes, toggle groups for what a chart shows, chips for filters.",
+                &t!("gallery-section-type"),
+                &t!("gallery-section-type-about"),
+                type_rows,
+            ))
+            .child(section(
+                &t!("gallery-section-space"),
+                &t!("gallery-section-space-about"),
                 div()
                     .flex()
                     .flex_col()
                     .gap(crate::ui::sp(24.))
-                    .child(specimen("Buttons", buttons))
-                    .child(specimen("Icon buttons", icon_buttons))
-                    .child(specimen("Segmented and toggle group", row().gap(crate::ui::sp(16.)).child(seg).child(toggle)))
-                    .child(specimen("Chips", chips))
-                    .child(specimen("Switches", switches))
-                    .child(specimen("Badges and status", badges))
-                    .child(specimen("Keys", keys))
-                    .child(specimen("Input", input)),
+                    .child(specimen(&t!("gallery-specimen-spacing"), spacing))
+                    .child(specimen(&t!("gallery-specimen-radius"), radii))
+                    .child(specimen(&t!("gallery-specimen-heights"), heights)),
             ))
-            .child(section("Menus", "Hover a row with a chevron to open its choices beside it; radio rows say what each choice means.", menus))
             .child(section(
-                "Data",
-                "Numbers line up, health reads from color, and the chart explains any day you point at.",
+                &t!("gallery-section-controls"),
+                &t!("gallery-section-controls-about"),
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(crate::ui::sp(24.))
+                    .child(specimen(&t!("gallery-specimen-buttons"), buttons))
+                    .child(specimen(&t!("gallery-specimen-icon-buttons"), icon_buttons))
+                    .child(specimen(&t!("gallery-specimen-tabs"), tabs))
+                    .child(specimen(
+                        &t!("gallery-specimen-segmented"),
+                        row().child(seg),
+                    ))
+                    .child(specimen(&t!("gallery-specimen-chips"), chips))
+                    .child(specimen(&t!("gallery-specimen-switches"), switches))
+                    .child(specimen(&t!("gallery-specimen-badges"), tags))
+                    .child(specimen(&t!("gallery-specimen-keys"), keys))
+                    .child(specimen(&t!("gallery-specimen-input"), input)),
+            ))
+            .child(section(
+                &t!("gallery-section-menus"),
+                &t!("gallery-section-menus-about"),
+                menus,
+            ))
+            .child(section(
+                &t!("gallery-section-data"),
+                &t!("gallery-section-data-about"),
                 div()
                     .flex()
                     .flex_col()
                     .gap(crate::ui::sp(28.))
-                    .child(specimen("Stats", stats))
-                    .child(row().items_start().gap(crate::ui::sp(40.)).child(specimen("Limits", limits)).child(specimen("Key and value", kvs)))
-                    .child(specimen("Area chart", chart)),
+                    .child(specimen(&t!("gallery-specimen-stats"), stats))
+                    .child(
+                        row()
+                            .items_start()
+                            .gap(crate::ui::sp(40.))
+                            .child(specimen(&t!("gallery-specimen-limits"), limits))
+                            .child(specimen(&t!("gallery-specimen-key-value"), kvs)),
+                    )
+                    .child(specimen(&t!("gallery-specimen-area-chart"), chart)),
             ))
             .child(section(
-                "Work surfaces",
-                "A card of its own inside a view, the darker panel nested in it, round status chips, pills with their key, outlined tabs.",
-                div().flex().flex_col().gap(crate::ui::sp(20.)).child(specimen("Card and inset", surfaces)).child(specimen("Pills, tabs and people", pills)),
+                &t!("gallery-section-surfaces"),
+                &t!("gallery-section-surfaces-about"),
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(crate::ui::sp(16.))
+                    .child(specimen(&t!("gallery-specimen-card"), surfaces))
+                    .child(specimen(&t!("gallery-specimen-pills"), pills)),
             ))
             .child(section(
-                "Feedback",
-                "Tooltips name icon-only buttons; empty states say what a place is for and the one thing to do.",
-                row().items_start().gap(crate::ui::sp(40.)).child(specimen("Tooltip", tooltip)).child(specimen("Empty state", empty)),
+                &t!("gallery-section-feedback"),
+                &t!("gallery-section-feedback-about"),
+                row()
+                    .items_start()
+                    .gap(crate::ui::sp(40.))
+                    .child(specimen(&t!("gallery-specimen-tooltip"), tooltip))
+                    .child(specimen(&t!("gallery-specimen-empty"), empty)),
             ));
 
         div()

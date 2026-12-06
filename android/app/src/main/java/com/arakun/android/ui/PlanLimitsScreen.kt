@@ -12,7 +12,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -57,7 +57,7 @@ fun PlanLimitsScreen(model: AppModel, onBack: () -> Unit) {
         )
         val limits = model.planLimits
         if (limits == null) {
-            Waiting(model)
+            Waiting(model, "Reading plan limits")
         } else {
             val now = rememberNow(30_000)
             Column(
@@ -123,12 +123,12 @@ private fun LimitRow(r: PlanLimits.Row) {
             Text(r.label, style = geist(14f, FontWeight.Medium), modifier = Modifier.weight(1f))
             Text(words, style = mono(11.5f), color = c.textMuted)
         }
-        Box(Modifier.fillMaxWidth().height(6.dp).background(c.line, RoundedCornerShape(3.dp))) {
+        Box(Modifier.fillMaxWidth().height(6.dp).background(c.line, CircleShape)) {
             Box(
                 Modifier
                     .fillMaxHeight()
                     .fillMaxWidth(r.percent.coerceIn(0, 100) / 100f)
-                    .background(barTone(r.percent, c.textMuted, c.attention, c.failure), RoundedCornerShape(3.dp)),
+                    .background(barTone(r.percent, c.textMuted, c.attention, c.failure), CircleShape),
             )
         }
     }

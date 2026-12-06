@@ -1,14 +1,15 @@
 import { act, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { setActiveLink } from "../lib/api";
-import type { Session } from "../lib/model";
+import { setActiveLink } from "../../../mobile/src/lib/api";
+import type { Session } from "../../../mobile/src/lib/model";
 import { fakeLink, renderScreen } from "../test/screen";
 import { SessionScreen } from "./session";
 
 // Through the relay: the computer's own picture links are fetched apart.
-vi.mock("../lib/start", async (load) => ({ ...(await load<typeof import("../lib/start")>()), mode: () => "account" }));
+vi.mock("../../../mobile/src/lib/start", async (load) => ({ ...(await load<typeof import("../../../mobile/src/lib/start")>()), mode: () => "account" }));
 
 const session = (over: Partial<Session> = {}): Session => ({
+  loaded: true,
   id: "a",
   title: "t",
   agent: "claude",

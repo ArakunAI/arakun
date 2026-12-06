@@ -14,16 +14,18 @@ use serde_json::{Value, json};
 use super::client::{self, Applied, CanvasState, CanvasSummary, Client, Op, PageRef, Token};
 
 mod el;
+mod images;
+mod sheet;
 
 /// The words after `arakun canvas` this module answers; anything else opens the tab.
 pub const COMMANDS: &[&str] = &[
     "ls", "show", "pages", "cat", "tokens", "comp", "shot", "create", "new", "put", "edit",
-    "apply", "mv", "rm", "dup", "page", "up", "find", "el", "set", "mv-el", "guide", "scene",
-    "help",
+    "apply", "mv", "rm", "dup", "page", "share", "unshare", "access", "up", "find", "el", "set",
+    "mv-el", "guide", "scene", "help",
 ];
 
 const HELP: &str = "\
-arakun canvas — design canvases on canvas.arakun.dev, for agents and scripts
+arakun canvas — design canvases on canvas.arakun.ai, for agents and scripts
 
 Read
   ls                                  canvases: id frames pages size role name
@@ -34,12 +36,20 @@ Read
   comp ls|get <canvas> …              components
   shot <frame|file.html> [--scale 2] [--el <path> [--pad 16]] [-o out.png]
                                       render locally; prints path WxH size
+  shot --page P --canvas C [--scale 0.5] [-o sheet.png]
+                                      one contact sheet of the page's frames
 Write
   create <name>                       new canvas; prints its id
+  share <canvas> <github-id> --role editor|viewer
+                                      give an account access (owner only)
+  unshare <canvas> <github-id>        take it away
+  access <canvas>                     who has access: account role
   new <canvas> --name N --size WxH [--at x,y] [--page P] < frame.html
   put <frame> < frame.html            replace the HTML
   edit <frame> --find A --replace B [--find C --replace D …]
                                       find/replace pairs, all or nothing
+  new, put, edit: a local file in src= or url() is uploaded and rewritten to
+  /assets/<hash>.<ext>; unknown /assets/ URLs warn (--strict: fail)
   apply <ops.jsonl|-> [--canvas C]    a batch of ops in one transaction
   mv <frame> [--at x,y] [--size WxH] [--page P]
   rm <frame> [--yes]
@@ -78,7 +88,7 @@ arakun canvas <folder|file|url> opens the Canvas tab in the app instead.
 const COMMAND_HELP: &[(&str, &str)] = &[
     (
         "ls",
-        "arakun canvas ls\n  Canvases you can open: id frames pages size role name.\n",
+        "arakun canvas ls\n  Canvases you can open: id frames pages size role name. A canvas you own can be\n  shared with `share`; `role` is yours (owner, editor or viewer).\n",
     ),
     (
         "show",
@@ -102,7 +112,24 @@ const COMMAND_HELP: &[(&str, &str)] = &[
     ),
     (
         "shot",
-        "arakun canvas shot <frame|file.html> [--scale S] [-o out.png] [--size WxH] [--canvas C]\n                   [--el <path> [--pad PX]]\n  Renders with lienzo on this machine (no browser) and prints: path WxH size.\n  Scale 1 by default (2 for @2x); the PNG goes to $TMPDIR/arakun-canvas/.\n  A local .html renders at --size (default 1440x900), assets from the server:\n  check a frame before you send it. --el: only the element at that path (from\n  find), its border box and --pad px around it (default 16), inside the frame.\n",
+        "arakun canvas shot <frame|file.html> [--scale S] [-o out.png] [--size WxH] [--canvas C]\n                   [--el <path> [--pad PX]]\n  Renders with lienzo on this machine (no browser) and prints: path WxH size.\n  Scale 1 by default (2 for @2x); the PNG goes to $TMPDIR/arakun-canvas/.\n  A local .html renders at --size (default 1440x900), assets from the server:\n  check a frame before you send it. --el: only the element at that path (from\n  find), its border box and --pad px around it (default 16), inside the frame.\n\
+arakun canvas shot --page P --canvas C [--scale S] [-o sheet.png]\n  \
+One contact sheet of every HTML frame on page P (id, name or number): frames\n  \
+tiled top to bottom, left to right, each labeled with its frame id and name.\n  \
+Scale 0.5 by default, a third of the bytes of a full-size PNG. Prints: path\n  \
+WxH size, then one line per frame: id name. Scene frames are skipped.\n",
+    ),
+    (
+        "share",
+        "arakun canvas share <canvas> <github-id> --role editor|viewer\n  Gives that GitHub account access to the canvas (owner only); prints: account role.\n  <github-id> is the number (github.com/<login>'s id: `gh api users/<login> --jq .id`).\n  Run it again with the other role to change it. The account must already be let in\n  to canvas.arakun.ai; the server says so when it is not. Viewers read, editors edit.\n",
+    ),
+    (
+        "unshare",
+        "arakun canvas unshare <canvas> <github-id>\n  Takes that account's access away (owner only); prints: account role.\n  The only owner cannot be removed.\n",
+    ),
+    (
+        "access",
+        "arakun canvas access <canvas>\n  Who has access (owner only): account role, owners first.\n",
     ),
     (
         "create",
@@ -110,15 +137,15 @@ const COMMAND_HELP: &[(&str, &str)] = &[
     ),
     (
         "new",
-        "arakun canvas new <canvas> --name N --size WxH [--at x,y] [--page P] < frame.html\n  Adds an HTML frame; prints: id page x,y wxh seq.\n  Without --at it goes right of the page's frames; without --page, on the first.\n",
+        "arakun canvas new <canvas> --name N --size WxH [--at x,y] [--page P] [--strict]\n                   < frame.html\n  Adds an HTML frame; prints: id page x,y wxh seq.\n  Without --at it goes right of the page's frames; without --page, on the first.\n  Pictures: see `put`.\n",
     ),
     (
         "put",
-        "arakun canvas put <frame> [--canvas C] < frame.html\n  Replaces the frame's HTML; prints the new seq.\n",
+        "arakun canvas put <frame> [--canvas C] [--strict] < frame.html\n  Replaces the frame's HTML; prints the new seq.\n  Pictures (new, put and edit's --replace): a src=\"…\" or url(…) that names a file\n  here (absolute, ~/ or relative to the current folder) is uploaded, as `up`\n  does, and becomes /assets/<hash>.<ext>. A path that is no file, and an\n  /assets/ URL the server does not have, print a warning on stderr; --strict\n  makes any warning an error that changes nothing.\n",
     ),
     (
         "edit",
-        "arakun canvas edit <frame> --find A --replace B [--find C --replace D …]\n                   [--canvas C] [--base SEQ]\n  One patch_html with every pair, applied in order, all or nothing. Each find\n  must occur exactly once. --base SEQ: refuse if another client changed the\n  frame after SEQ. An empty --replace deletes.\n",
+        "arakun canvas edit <frame> --find A --replace B [--find C --replace D …]\n                   [--canvas C] [--base SEQ] [--strict]\n  One patch_html with every pair, applied in order, all or nothing. Each find\n  must occur exactly once. --base SEQ: refuse if another client changed the\n  frame after SEQ. An empty --replace deletes. Pictures in --replace: see `put`.\n",
     ),
     (
         "apply",
@@ -342,6 +369,9 @@ fn dispatch<W: std::io::Write>(ctx: &mut Ctx<W>, args: &[String]) -> Res {
         "comp" => comp(ctx, rest),
         "shot" => shot(ctx, rest),
         "create" => create(ctx, rest),
+        "share" => share(ctx, rest),
+        "unshare" => unshare(ctx, rest),
+        "access" => access(ctx, rest),
         "new" => new_frame(ctx, rest),
         "put" => put(ctx, rest),
         "edit" => edit(ctx, rest),
@@ -1208,6 +1238,97 @@ fn create<W: std::io::Write>(ctx: &mut Ctx<W>, args: &[String]) -> Res {
     ctx.print(&format!("{} {} page {page}\n", r.value.id, r.value.name))
 }
 
+/// A GitHub id: digits only. A login is not accepted, since nothing the canvas server can
+/// reach resolves one.
+fn github_id(cmd: &'static str, arg: &str) -> Res<String> {
+    if !arg.is_empty() && arg.len() <= 20 && arg.bytes().all(|b| b.is_ascii_digit()) {
+        return Ok(arg.to_string());
+    }
+    Err(Fail::Usage(
+        cmd,
+        format!("{arg} is not a GitHub id (digits); find one with `gh api users/{arg} --jq .id`"),
+    ))
+}
+
+fn share<W: std::io::Write>(ctx: &mut Ctx<W>, args: &[String]) -> Res {
+    let a = parse("share", args, &["--role"], &[])?;
+    let [canvas, account] = a.pos.as_slice() else {
+        return Err(Fail::Usage(
+            "share",
+            "share <canvas> <github-id> --role R".into(),
+        ));
+    };
+    let role = match a.val("--role") {
+        Some(r @ ("editor" | "viewer")) => r,
+        Some(_) => return Err(Fail::Usage("share", "--role is editor or viewer".into())),
+        None => {
+            return Err(Fail::Usage(
+                "share",
+                "--role editor|viewer is required".into(),
+            ));
+        }
+    };
+    let account = github_id("share", account)?;
+    let id = canvas_id(ctx, canvas)?;
+    let r = ctx.client()?.share(&id, &account, role)?;
+    if ctx.json {
+        return ctx.json(&r);
+    }
+    ctx.print(&format!("{account} {role}\n"))
+}
+
+fn unshare<W: std::io::Write>(ctx: &mut Ctx<W>, args: &[String]) -> Res {
+    let a = parse("unshare", args, &[], &[])?;
+    let [canvas, account] = a.pos.as_slice() else {
+        return Err(Fail::Usage(
+            "unshare",
+            "unshare <canvas> <github-id>".into(),
+        ));
+    };
+    let account = github_id("unshare", account)?;
+    let id = canvas_id(ctx, canvas)?;
+    let r = ctx.client()?.unshare(&id, &account)?;
+    if ctx.json {
+        return ctx.json(&r);
+    }
+    let role = r.get("role").and_then(Value::as_str).unwrap_or("");
+    ctx.print(&format!("{account} {role}\n"))
+}
+
+fn access<W: std::io::Write>(ctx: &mut Ctx<W>, args: &[String]) -> Res {
+    let a = parse("access", args, &[], &[])?;
+    let canvas = one_pos("access", &a, "canvas")?;
+    let id = canvas_id(ctx, &canvas)?;
+    let r = ctx.client()?.access(&id)?;
+    if ctx.json {
+        return ctx.json(&r);
+    }
+    ctx.print(&fmt_access(&r))
+}
+
+fn fmt_access(v: &Value) -> String {
+    let mut rows = vec![vec!["account".to_string(), "role".to_string()]];
+    let mut list: Vec<(&str, &str)> = v
+        .get("access")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .map(|e| {
+            (
+                e.get("account").and_then(Value::as_str).unwrap_or(""),
+                e.get("role").and_then(Value::as_str).unwrap_or(""),
+            )
+        })
+        .collect();
+    list.sort_by_key(|(_, role)| match *role {
+        "owner" => 0,
+        "editor" => 1,
+        _ => 2,
+    });
+    rows.extend(list.into_iter().map(|(a, r)| vec![a.into(), r.into()]));
+    table(&rows)
+}
+
 /// Where a new frame goes when no --at is given: right of the page's frames, level
 /// with the topmost, 100 px apart.
 fn next_spot(state: &CanvasState, page: &str) -> (f64, f64) {
@@ -1221,7 +1342,12 @@ fn next_spot(state: &CanvasState, page: &str) -> (f64, f64) {
 }
 
 fn new_frame<W: std::io::Write>(ctx: &mut Ctx<W>, args: &[String]) -> Res {
-    let a = parse("new", args, &["--name", "--size", "--at", "--page"], &[])?;
+    let a = parse(
+        "new",
+        args,
+        &["--name", "--size", "--at", "--page"],
+        &["--strict"],
+    )?;
     let canvas = one_pos("new", &a, "canvas")?;
     let name = a
         .val("--name")
@@ -1231,6 +1357,7 @@ fn new_frame<W: std::io::Write>(ctx: &mut Ctx<W>, args: &[String]) -> Res {
         need_size("new", &a)?.ok_or_else(|| Fail::Usage("new", "--size is required".into()))?;
     let at = need_point("new", &a)?;
     let html = stdin_text()?.unwrap_or_default();
+    let html = images::ready(ctx, &html, a.has("--strict"))?;
     let state = canvas_state(ctx, &canvas)?.value;
     let page = match a.val("--page") {
         Some(p) => find_page(&state, p)?.clone(),
@@ -1272,11 +1399,12 @@ fn new_frame<W: std::io::Write>(ctx: &mut Ctx<W>, args: &[String]) -> Res {
 }
 
 fn put<W: std::io::Write>(ctx: &mut Ctx<W>, args: &[String]) -> Res {
-    let a = parse("put", args, &["--canvas"], &[])?;
+    let a = parse("put", args, &["--canvas"], &["--strict"])?;
     let frame = one_pos("put", &a, "frame")?;
     let html = stdin_text()?
         .filter(|s| !s.trim().is_empty())
         .ok_or_else(|| Fail::Usage("put", "pipe the HTML on stdin: put <frame> < f.html".into()))?;
+    let html = images::ready(ctx, &html, a.has("--strict"))?;
     let canvas = frame_canvas(ctx, &frame, &a)?;
     let r = ctx
         .client()?
@@ -1289,10 +1417,13 @@ fn edit<W: std::io::Write>(ctx: &mut Ctx<W>, args: &[String]) -> Res {
         "edit",
         args,
         &["--find", "--replace", "--canvas", "--base"],
-        &[],
+        &["--strict"],
     )?;
     let frame = one_pos("edit", &a, "frame")?;
-    let pairs = edit_pairs(&a).map_err(|e| Fail::Usage("edit", e))?;
+    let mut pairs = edit_pairs(&a).map_err(|e| Fail::Usage("edit", e))?;
+    for (_, replace) in &mut pairs {
+        *replace = images::ready(ctx, replace, a.has("--strict"))?;
+    }
     let base = need_seq("edit", &a)?;
     let canvas = frame_canvas(ctx, &frame, &a)?;
     let op = Op::PatchHtml {
@@ -1940,9 +2071,19 @@ fn shot<W: std::io::Write>(ctx: &mut Ctx<W>, args: &[String]) -> Res {
     let a = parse(
         "shot",
         args,
-        &["--scale", "--out", "--size", "--canvas", "--el", "--pad"],
+        &[
+            "--scale", "--out", "--size", "--canvas", "--el", "--pad", "--page",
+        ],
         &[],
     )?;
+    if a.val("--page").is_some() {
+        let scale = if a.val("--scale").is_some() {
+            shot_scale("shot", &a)?
+        } else {
+            sheet::SHEET_SCALE
+        };
+        return sheet::shot_page(ctx, &a, scale);
+    }
     let target = one_pos("shot", &a, "frame or .html file")?;
     let scale = shot_scale("shot", &a)?;
     let el = a
@@ -2153,6 +2294,26 @@ mod tests {
             "themes": ["light", "night"]
         }))
         .unwrap()
+    }
+
+    #[test]
+    fn share_takes_a_github_id_and_lists_owners_first() {
+        assert_eq!(github_id("share", "65110807").unwrap(), "65110807");
+        assert!(matches!(
+            github_id("share", "dani"),
+            Err(Fail::Usage("share", _))
+        ));
+        assert!(matches!(
+            github_id("share", ""),
+            Err(Fail::Usage("share", _))
+        ));
+        assert!(handles(&s(&["share", "cv", "1", "--role", "viewer"])));
+        assert!(command_help("share").is_some() && command_help("unshare").is_some());
+        let out = fmt_access(&json!({"access": [
+            {"account": "777", "role": "viewer"},
+            {"account": "1", "role": "owner"},
+        ]}));
+        assert!(out.find("owner").unwrap() < out.find("viewer").unwrap());
     }
 
     #[test]
@@ -2441,8 +2602,8 @@ mod tests {
             assert!(guide_text(Some(t)).is_some(), "{t}");
         }
         assert!(guide_text(Some("nope")).is_none());
-        // About 4 bytes a token: the whole guide stays under ~1.5k tokens.
-        assert!(guide_text(Some("all")).unwrap().len() < 6000);
+        // About 4 bytes a token: the whole guide stays under ~1.6k tokens.
+        assert!(guide_text(Some("all")).unwrap().len() < 6200);
     }
 
     #[test]
@@ -2508,6 +2669,125 @@ mod tests {
         assert_eq!(img.dimensions(), (400, 200));
         assert_eq!(img.get_pixel(390, 190).0, [0x12, 0x34, 0x56, 0xff]);
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// A server that gives each connection the next answer, for commands that call it.
+    fn serve(answers: Vec<String>) -> String {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}", listener.local_addr().unwrap());
+        std::thread::spawn(move || {
+            for body in answers {
+                let Ok((mut stream, _)) = listener.accept() else {
+                    return;
+                };
+                let mut buf = [0u8; 8192];
+                let mut req = Vec::new();
+                while !req.windows(4).any(|w| w == b"\r\n\r\n") {
+                    match stream.read(&mut buf) {
+                        Ok(0) | Err(_) => break,
+                        Ok(n) => req.extend_from_slice(&buf[..n]),
+                    }
+                }
+                let _ = write!(
+                    stream,
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                );
+            }
+        });
+        url
+    }
+
+    #[test]
+    fn shot_page_tiles_the_frames_into_one_labeled_sheet() {
+        let dir = std::env::temp_dir().join(format!("arakun-canvas-sheet-{}", std::process::id()));
+        let out = dir.join("sheet.png");
+        let url = serve(vec![
+            r#"{"canvases":[{"id":"cv1","name":"Demo","frames":3,"pages":2,"bytes":1,"seq":1,"role":"owner"}]}"#.into(),
+            json!({
+                "id": "cv1", "name": "Demo", "seq": 3,
+                "pages": [{"id": "p1", "name": "Home page"}, {"id": "p2", "name": "Other"}],
+                "frames": [
+                    {"id": "b2", "page": "p1", "name": "Phone <1>", "kind": "html", "x": 300, "y": 0, "w": 100, "h": 200, "z": 1, "locked": false, "bytes": 1, "rev": 1},
+                    {"id": "a1", "page": "p1", "name": "Desktop", "kind": "html", "x": 0, "y": 0, "w": 400, "h": 200, "z": 0, "locked": false, "bytes": 1, "rev": 1},
+                    {"id": "s3", "page": "p1", "name": "Anim", "kind": "scene", "x": 0, "y": 300, "w": 100, "h": 100, "z": 2, "locked": false, "bytes": 1, "rev": 1},
+                    {"id": "o4", "page": "p2", "name": "Elsewhere", "kind": "html", "x": 0, "y": 0, "w": 100, "h": 100, "z": 0, "locked": false, "bytes": 1, "rev": 1}
+                ],
+                "components": [], "tokens": [], "themes": []
+            })
+            .to_string(),
+            json!({"frames": [
+                {"id": "a1", "rev": 1, "source": "<body style='margin:0;background:#ff0000'>"},
+                {"id": "b2", "rev": 1, "source": "<body style='margin:0;background:#0000ff'>"}
+            ]})
+            .to_string(),
+        ]);
+        let mut ctx = Ctx {
+            json: false,
+            client: Some(Client::new(&url, "test-session".into())),
+            out: Vec::new(),
+        };
+        let args = s(&[
+            "--page",
+            "home PAGE",
+            "--canvas",
+            "demo",
+            "-o",
+            out.to_str().unwrap(),
+        ]);
+        shot(&mut ctx, &args).unwrap();
+        let printed = String::from_utf8(ctx.out).unwrap();
+        let lines: Vec<_> = printed.lines().collect();
+        // top to bottom, left to right; the scene and the other page's frame are left out
+        assert_eq!(&lines[1..], ["a1 Desktop", "b2 Phone <1>"], "{printed}");
+        let img = image::open(&out).unwrap().to_rgba8();
+        assert!(lines[0].starts_with(&out.display().to_string()));
+        assert!(lines[0].contains(&format!(" {}x{} ", img.width(), img.height())));
+        // at 0.5: a 200x100 tile and a 50x100 one, plus margins and label strips
+        assert!(
+            img.width() < 400 && img.height() < 300,
+            "{:?}",
+            img.dimensions()
+        );
+        let has = |c: [u8; 4]| img.pixels().any(|p| p.0 == c);
+        assert!(has([0xff, 0, 0, 0xff]), "the desktop tile is red");
+        assert!(has([0, 0, 0xff, 0xff]), "the phone tile is blue");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn shot_page_needs_a_canvas_and_no_frame() {
+        let run = |args: &[&str]| {
+            let mut ctx = Ctx {
+                json: false,
+                client: None,
+                out: Vec::new(),
+            };
+            shot(&mut ctx, &s(args))
+        };
+        assert!(matches!(
+            run(&["--page", "1"]),
+            Err(Fail::Usage("shot", m)) if m.contains("--canvas")
+        ));
+        assert!(matches!(
+            run(&["f1", "--page", "1", "--canvas", "c"]),
+            Err(Fail::Usage("shot", _))
+        ));
+        assert!(matches!(
+            run(&["--page", "1", "--canvas", "c", "--el", "1.0"]),
+            Err(Fail::Usage("shot", _))
+        ));
+        assert!(matches!(
+            run(&["--page", "1", "--canvas", "c", "--scale", "9"]),
+            Err(Fail::Usage("shot", _))
+        ));
+    }
+
+    #[test]
+    fn shot_help_describes_the_page_sheet() {
+        let help = command_help("shot").unwrap();
+        assert!(help.contains("--page P --canvas C"));
+        assert!(HELP.contains("shot --page P --canvas C"));
     }
 
     #[test]

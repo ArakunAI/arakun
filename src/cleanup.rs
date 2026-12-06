@@ -352,13 +352,15 @@ const SERVER_IMAGE_AGE: Duration = Duration::from_secs(7 * 86_400);
 /// (`server::store::Housekeeping`).
 /// Slow on a big folder: call it off the UI thread.
 pub fn sweep_leftovers(images: &Path) {
-    use crate::housekeep::{DAY, remove_old, remove_write_leftovers};
+    use crate::housekeep::{DAY, remove_old, remove_old_dirs, remove_write_leftovers};
     // Secret files and handles agents never used, now and every hour.
     crate::agent::secret::start_sweeper();
     let mut removed = remove_old(&std::env::temp_dir(), DAY, is_voice_clip);
     // The folder is in the shared temp folder: another user could put a link
     // there that points at the user's own files.
     if std::fs::symlink_metadata(images).is_ok_and(|m| m.is_dir()) {
+        removed += remove_old_dirs(images, SERVER_IMAGE_AGE, is_server_image_dir);
+        // Copies from before they were kept in folders.
         removed += remove_old(images, SERVER_IMAGE_AGE, is_server_image);
     }
     for dir in [
@@ -390,13 +392,20 @@ fn is_voice_clip(name: &str) -> bool {
         })
 }
 
-/// `servers::keep_image`: 32 hex digits and an image extension.
+/// What `servers::keep_image` wrote before copies were kept in folders: 32
+/// hex digits and an image extension.
 fn is_server_image(name: &str) -> bool {
     name.split_once('.').is_some_and(|(hash, ext)| {
         hash.len() == 32
             && hash.bytes().all(|b| b.is_ascii_hexdigit())
             && matches!(ext, "png" | "jpg" | "gif" | "webp")
     })
+}
+
+/// `servers::keep_image`: a folder named by 32 hex digits, with the copy
+/// inside named after the server's file.
+fn is_server_image_dir(name: &str) -> bool {
+    name.len() == 32 && name.bytes().all(|b| b.is_ascii_hexdigit())
 }
 
 fn is_number(s: &str) -> bool {
@@ -699,5 +708,14 @@ mod tests {
         assert!(!is_server_image(
             ".0123456789abcdef0123456789abcdef.png.1-0.tmp"
         ));
+    }
+
+    #[test]
+    fn only_server_image_folders_are_taken() {
+        assert!(is_server_image_dir("0123456789abcdef0123456789abcdef"));
+        assert!(!is_server_image_dir("abc"));
+        assert!(!is_server_image_dir("arakun-voice-1-2.wav"));
+        assert!(!is_server_image_dir("0123456789abcdef0123456789abcdef.png"));
+        assert!(!is_server_image_dir("0123456789abcdef0123456789abcdeg"));
     }
 }

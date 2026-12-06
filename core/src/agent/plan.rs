@@ -19,6 +19,7 @@ use serde_json::Value;
 
 use super::thread::LimitStatus;
 use super::{AgentKind, cli_login};
+use crate::t;
 
 /// Also read through CLIProxyAPI (`cliproxy`), with each account's own token.
 pub(crate) const ENDPOINT: &str = "https://api.anthropic.com/api/oauth/usage";
@@ -154,24 +155,22 @@ impl Seats {
 pub(crate) const FIVE_HOUR: &str = "5-hour limit";
 /// A token's headers and the older fields say "Weekly limit"; the endpoint's
 /// `limits[]` list calls the same window `weekly_all`.
+// l10n: a window's name is data: matched, stored and sent to phones
 const WEEKLY: [&str; 2] = ["Weekly limit", "Weekly all"];
 
 impl Window {
     /// "5h", "Fable", "Week": the window's name where rows are narrow.
     pub fn short_label(&self) -> String {
-        if self.label == "5-hour limit" {
-            "5h".into()
-        } else if self.label == "Weekly limit" {
-            "Week".into()
-        } else if self.label == "Monthly limit" {
-            "Month".into()
-        } else if self.label == "Daily limit" {
-            "Day".into()
-        } else {
-            self.label
-                .strip_prefix("Weekly · ")
-                .unwrap_or(&self.label)
-                .to_string()
+        // The names are data (see `Window::label`); what shows is translated.
+        match self.label.as_str() {
+            FIVE_HOUR => t!("agent-plan-short-five-hour").to_string(),
+            // l10n: a window's name, which is data
+            "Weekly limit" => t!("agent-plan-short-week").to_string(),
+            // l10n: a window's name, which is data
+            "Monthly limit" => t!("agent-plan-short-month").to_string(),
+            // l10n: a window's name, which is data
+            "Daily limit" => t!("agent-plan-short-day").to_string(),
+            label => label.strip_prefix("Weekly · ").unwrap_or(label).to_string(),
         }
     }
 
@@ -275,7 +274,7 @@ impl PlanUsage {
     /// "Team · Max 5x" for the settings list; empty when nothing is known.
     pub fn plan_label(&self) -> String {
         if self.borrowed {
-            return "Borrowed token".into();
+            return t!("agent-plan-borrowed-token").to_string();
         }
         let sub = match self.subscription.as_str() {
             "" => String::new(),
@@ -314,7 +313,7 @@ fn now() -> u64 {
 }
 
 fn credentials_path() -> PathBuf {
-    crate::platform::home()
+    super::agent_files::home()
         .join(".claude")
         .join(".credentials.json")
 }
@@ -649,7 +648,7 @@ struct Oauth {
 /// Claude Code's sign-in, shared with every tool that reads ~/.claude. Read
 /// only: see `cli_login`.
 fn credentials() -> Option<Oauth> {
-    let json: Value = crate::durable::load_json(credentials_path())?;
+    let json: Value = super::agent_files::load_json(&credentials_path())?;
     let o = json.get("claudeAiOauth")?;
     Some(Oauth {
         access_token: o["accessToken"].as_str()?.to_string(),
@@ -671,9 +670,7 @@ pub fn has_sign_in() -> bool {
 /// Whether Claude Code has a claude.ai sign-in of its own (not a token).
 pub fn own_sign_in() -> bool {
     credentials().is_some()
-        || std::fs::read_to_string(crate::platform::home().join(".claude.json"))
-            .ok()
-            .and_then(|s| serde_json::from_str::<Value>(&s).ok())
+        || super::agent_files::load_json::<Value>(&super::agent_files::home().join(".claude.json"))
             .is_some_and(|j| j["oauthAccount"].is_object())
 }
 
@@ -690,13 +687,10 @@ fn oauth_token() -> Option<String> {
 /// Claude Code assigns that block over its own environment, so while it is
 /// there every session runs on it, whatever token a session is started with.
 fn settings_oauth_token() -> Option<String> {
-    let settings = crate::platform::home()
+    let settings = super::agent_files::home()
         .join(".claude")
         .join("settings.json");
-    std::fs::read_to_string(settings)
-        .ok()
-        .and_then(|s| serde_json::from_str::<Value>(&s).ok())
-        .and_then(|j| settings_token_of(&j))
+    super::agent_files::load_json::<Value>(&settings).and_then(|j| settings_token_of(&j))
 }
 
 fn settings_token_of(settings: &Value) -> Option<String> {
@@ -764,6 +758,7 @@ pub(crate) fn fetch_borrowed(token: &str) -> Result<PlanUsage> {
     let body = serde_json::json!({
         "model": PROBE_MODEL,
         "max_tokens": 1,
+        // l10n: a request to Anthropic's API
         "system": "You are Claude Code, Anthropic's official CLI for Claude.",
         "messages": [{"role": "user", "content": "hi"}],
     })
@@ -793,6 +788,7 @@ fn parse_headers(headers: &Value) -> PlanUsage {
             .as_str()
             .map(str::to_string)
     };
+    // l10n: a window's name is data: matched, stored and sent to phones
     let windows = [("5h", "5-hour limit"), ("7d", "Weekly limit")]
         .into_iter()
         .filter_map(|(key, label)| {
@@ -870,6 +866,7 @@ fn curl_config(
     direct: bool,
 ) -> String {
     let mut config = format!(
+        // l10n: curl's config file
         "url = \"{url}\"\nsilent\nshow-error\nmax-time = 20\nwrite-out = \"{}\\n%{{http_code}}\"\n",
         extra.replace('"', "\\\"")
     );
@@ -881,7 +878,7 @@ fn curl_config(
         ));
     }
     if let Some(body) = post {
-        config.push_str("request = \"POST\"\n");
+        config.push_str("request = \"POST\"\n"); // l10n: curl's config file
         config.push_str(&format!(
             "data = \"{}\"\n",
             body.replace('\\', "\\\\").replace('"', "\\\"")
@@ -947,6 +944,7 @@ pub(crate) fn parse_usage(json: &Value, subscription: &str, tier: &str) -> PlanU
             let label = match kind {
                 "session" => "5-hour limit".to_string(),
                 "weekly_scoped" if !model.is_empty() => format!("Weekly · {model}"),
+                // l10n: a window name, which is data
                 "weekly_scoped" | "weekly" => "Weekly limit".to_string(),
                 other => {
                     let mut c = other.replace('_', " ");
@@ -967,9 +965,10 @@ pub(crate) fn parse_usage(json: &Value, subscription: &str, tier: &str) -> PlanU
     } else {
         for (key, label) in [
             ("five_hour", "5-hour limit"),
+            // l10n: a window's name is data: matched, stored and sent to phones
             ("seven_day", "Weekly limit"),
-            ("seven_day_opus", "Weekly · Opus"),
-            ("seven_day_sonnet", "Weekly · Sonnet"),
+            ("seven_day_opus", "Weekly · Opus"), // l10n: a window name, data
+            ("seven_day_sonnet", "Weekly · Sonnet"), // l10n: a window name, data
         ] {
             if let Some(w) = json.get(key).filter(|w| w.is_object()) {
                 windows.push(Window {

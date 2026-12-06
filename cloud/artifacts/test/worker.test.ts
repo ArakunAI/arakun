@@ -130,3 +130,25 @@ describe("the rest", () => {
     expect(res.headers.get("X-Robots-Tag")).toBe("noindex");
   });
 });
+
+describe("the old host", () => {
+  const at = (url: string, host?: string) => worker.fetch(new Request(url), { ...env, CANONICAL_HOST: host });
+
+  it("sends every path to the same path and query on CANONICAL_HOST", async () => {
+    for (const path of [`/${ID}`, `/${ID}?v=2&x=a%20b`, `/raw/${ID}`, `/api/shares/${ID}`, "/"]) {
+      const res = await at(`https://artifacts.arakun.dev${path}`, "artifacts.arakun.ai");
+      expect(res.status, path).toBe(301);
+      expect(res.headers.get("Location"), path).toBe(`https://artifacts.arakun.ai${path}`);
+    }
+  });
+
+  it("is not sent on from CANONICAL_HOST itself, nor anywhere while it is unset", async () => {
+    await store();
+    const here = await at(`https://Artifacts.Arakun.ai/api/shares/${ID}`, "artifacts.arakun.ai");
+    expect(here.status).toBe(200);
+    await here.text();
+    const unset = await at(`https://artifacts.arakun.dev/api/shares/${ID}`);
+    expect(unset.status).toBe(200);
+    await unset.text();
+  });
+});

@@ -19,7 +19,7 @@ class ModelTest {
                 {"type":"inbox","host":"mac","sessions":[{"id":"s1","title":"Fix it","agent":"Claude","status":"needs_input",
                  "updated":1700000000,"added":3,"removed":1,"project":"app","env":"main","place":"/w/app","pr":null,
                  "asks":{"kind":"permission","text":"Run cargo test"},"new_field":[1,2]}],
-                 "places":[{"path":"/w/app","project":"app","env":"main","branch":"main","agent":"claude"}]}
+                 "places":[{"path":"/w/app","project":"app","env":"main","branch":"main","agent":"claude","sandbox":true}]}
                 """,
             ),
         )
@@ -170,6 +170,27 @@ class ModelTest {
         // Another subagent's, or another session's, leaves it alone.
         assertEquals(t, t.apply(json("""{"type":"subagent_entries","id":"s1","subagent":"b","from":0,"count":1,"entries":[{"type":"agent","text":"x"}]}""")))
         assertEquals(t, t.apply(json("""{"type":"subagent_entries","id":"s2","subagent":"a","from":0,"count":1,"entries":[{"type":"agent","text":"x"}]}""")))
+    }
+
+    @Test
+    fun isLoadedOnceTheComputerSendsIt() {
+        val s = LiveSession("s1", "", "")
+        assertFalse(s.loaded)
+        assertTrue(s.applySession(json("""{"from":0,"count":0,"entries":[]}""")).loaded)
+        assertTrue(s.applyEntries(json("""{"from":0,"count":0,"entries":[]}""")).loaded)
+    }
+
+    @Test
+    fun tellsARefusedOpenFromOtherErrors() {
+        val s = LiveSession("s1", "", "")
+        // The app says it with no id, a server with the session's.
+        assertTrue(s.refuses(json("""{"type":"error","message":"that session is gone"}""")))
+        assertTrue(s.refuses(json("""{"type":"error","id":"s1","message":"that session is gone"}""")))
+        assertFalse(s.refuses(json("""{"type":"error","id":"s2","message":"that session is gone"}""")))
+        assertFalse(s.refuses(json("""{"type":"error","message":"something else"}""")))
+        // Once it came, a later refusal is about something else.
+        val loaded = s.applySession(json("""{"from":0,"count":0,"entries":[]}"""))
+        assertFalse(loaded.refuses(json("""{"type":"error","message":"that session is gone"}""")))
     }
 
     @Test

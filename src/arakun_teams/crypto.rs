@@ -19,6 +19,8 @@ use ring::{aead, agreement, hkdf, rand, signature};
 use serde::{Deserialize, Serialize};
 use sha2::Digest as _;
 
+use crate::t;
+
 /// The protocol's version, in every encrypted object.
 pub const V: u8 = 1;
 const PREFIX: &str = "arakun-teams/v1";
@@ -46,10 +48,12 @@ pub enum CryptoError {
 impl std::fmt::Display for CryptoError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            CryptoError::Malformed(what) => write!(f, "malformed {what}"),
-            CryptoError::BadSignature => write!(f, "the signature does not check out"),
-            CryptoError::NotForUs => write!(f, "sealed for another device, team or epoch"),
-            CryptoError::Decrypt => write!(f, "does not decrypt"),
+            CryptoError::Malformed(what) => {
+                f.write_str(&t!("teams-crypto-malformed", field = *what))
+            }
+            CryptoError::BadSignature => f.write_str(&t!("teams-crypto-bad-signature")),
+            CryptoError::NotForUs => f.write_str(&t!("teams-crypto-not-for-us")),
+            CryptoError::Decrypt => f.write_str(&t!("teams-crypto-decrypt")),
         }
     }
 }
@@ -119,6 +123,7 @@ pub fn compare_numbers(a: (&str, &str), b: (&str, &str)) -> Option<[String; 6]> 
     let (a, b) = (keys(a)?, keys(b)?);
     let (lo, hi) = if a <= b { (a, b) } else { (b, a) };
     let mut h = sha2::Sha512::new();
+    // l10n: a fixed label hashed into the compare code, never shown.
     h.update(b"arakun-teams compare v2");
     h.update(&lo);
     h.update(&hi);

@@ -2569,10 +2569,10 @@ mod tests {
     #[test]
     fn a_first_word_naming_a_repository_or_project_narrows() {
         let repos = vec![
-            ("app".to_string(), "ArakunHQ/arakun".to_string()),
-            ("site".to_string(), "ArakunHQ/web".to_string()),
+            ("app".to_string(), "ArakunAI/arakun".to_string()),
+            ("site".to_string(), "ArakunAI/web".to_string()),
         ];
-        let items = vec![pull("ArakunHQ/web", Some("site"), 3)];
+        let items = vec![pull("ArakunAI/web", Some("site"), 3)];
         // By name, before any of its pull requests is listed.
         assert_eq!(
             narrow_word("#arakun 86", &items, &repos),
@@ -2584,8 +2584,8 @@ mod tests {
             Some(("app".into(), String::new()))
         );
         assert_eq!(
-            narrow_word("arakunhq/web fix", &items, &repos),
-            Some(("arakunhq/web".into(), "fix".into()))
+            narrow_word("arakunai/web fix", &items, &repos),
+            Some(("arakunai/web".into(), "fix".into()))
         );
         // Any other first word is the search.
         assert_eq!(narrow_word("fix palette", &items, &repos), None);
@@ -2595,26 +2595,26 @@ mod tests {
     #[test]
     fn a_narrowed_lookup_asks_only_the_named_repository() {
         let repos = vec![
-            ("app".to_string(), "ArakunHQ/arakun".to_string()),
-            ("site".to_string(), "ArakunHQ/web".to_string()),
+            ("app".to_string(), "ArakunAI/arakun".to_string()),
+            ("site".to_string(), "ArakunAI/web".to_string()),
         ];
         let items = vec![
-            pull("ArakunHQ/web", Some("site"), 3),
+            pull("ArakunAI/web", Some("site"), 3),
             pull("other/lib", None, 9),
         ];
         assert_eq!(
             lookup_repos(&items, &repos, Some("app")),
-            vec!["arakunhq/arakun".to_string()]
+            vec!["arakunai/arakun".to_string()]
         );
         assert_eq!(
             lookup_repos(&items, &repos, Some("site")),
-            vec!["arakunhq/web".to_string()]
+            vec!["arakunai/web".to_string()]
         );
         assert_eq!(
             lookup_repos(&items, &repos, None),
             vec![
-                "arakunhq/arakun".to_string(),
-                "arakunhq/web".to_string(),
+                "arakunai/arakun".to_string(),
+                "arakunai/web".to_string(),
                 "other/lib".to_string()
             ]
         );

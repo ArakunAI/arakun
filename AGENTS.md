@@ -2,8 +2,8 @@
 
 This is the short form of [CONTRIBUTING.md](CONTRIBUTING.md), with the rules that cost
 the most when broken first. CONTRIBUTING.md is the source of truth: when the two
-disagree it is right, and you update this file to match. `ios/`, `android/` and
-`cloud/` have an AGENTS.md of their own; read it before you change code there.
+disagree it is right, and you update this file to match. `ios/`, `android/`,
+`mobile/` and `cloud/` have an AGENTS.md of their own; read it before you change code there.
 
 ## Never
 
@@ -22,7 +22,7 @@ disagree it is right, and you update this file to match. `ios/`, `android/` and
 ## Every task
 
 1. **Issue first.** Before you change anything, find the issue or open one: what is
-   wrong or missing, and the plan. One issue per fix or feature. For an ArakunHQ
+   wrong or missing, and the plan. One issue per fix or feature. For an ArakunAI
    member with a Linear tool, use Linear (Arakun team) and fill in every field as
    [docs/agents/issue-tracker.md](docs/agents/issue-tracker.md) says; otherwise
    `gh issue list --search` and `gh issue create`. The two sync both ways.
@@ -54,6 +54,44 @@ A change that needs an unmerged one below it is a stack: see
 [Stacked pull requests](CONTRIBUTING.md#stacked-pull-requests). A version bump also
 adds `release-notes/v<version>.md`.
 
+## Work modes
+
+Each kind of task has a skill in `.claude/skills` with the steps for it here; pick the
+one that fits before you start, and follow it together with the rules above. In Claude
+Code a hook picks it for you from each message (`.claude/hooks/route-mode.sh`, rules in
+`routes.tsv`); other agents find the same skills in `.agents/skills`. A message that
+starts with `mode: <name>` forces a mode, and `mode: none` turns routing off.
+
+| The task | Mode |
+| --- | --- |
+| From issue to ready pull request, without check-ins | `lfg` |
+| New behavior, or a bug fix, test first | `tdd` |
+| Something broken: find the cause before the fix | `debug` |
+| Large or unclear work: design and plan first | `plan` |
+| A throwaway experiment | `spike` |
+| A question about the code, no change | `explore` |
+| New structure, same behavior | `refactor` |
+| Review a diff or a pull request | `review` |
+| Review comments to answer | `pr-feedback` |
+| A failed check | `ci-red` |
+| Build on a pull request that is not merged yet | `stack` |
+| Add or update a dependency | `deps` |
+| `ios/`, `android/`, `cloud/`, `phone/`, `mobile/`, one operating system | `platform` |
+| Docs, agent rules, generated tables | `docs` |
+| Stop before the work is done | `handoff` |
+| Sort and label issues | `triage` |
+| Design a new screen, dialog or flow before building it | `design-ui` |
+| A new design token or reusable component | `design-system` |
+| Look over a UI change: visual QA and polish | `design-review` |
+| Build the interface, and the words in it | `ui-change`, `ui-copy` |
+| Cut filler from code and text before it ships (before every pull request) | `anti-slop` |
+| Speed, memory or agent quality | `bench` |
+| A version bump | `release-notes` |
+| A diagram, report or deck; the brand | `arakun-artifacts`, `arakun-brand` |
+
+`sh .claude/skills/lfg/checks.sh` prints the checks below that apply to what your branch
+changed (`--run` runs them).
+
 ## Before you commit
 
 CI is the gate: run the quick checks for what you changed, fix every warning, and
@@ -76,11 +114,23 @@ cargo test --locked --no-default-features --features canvas --bin arakun canvas
 (cd cloud/canvas && npm ci && npm run check && npm test)
 # phone/ changed: commit the rebuilt phone/dist with it
 (cd phone && npm ci && npm test && npm run build)
+# mobile/ changed: see mobile/AGENTS.md
+(cd mobile && npm ci && npm run check && npm test)
+# assets/icons changed: regenerate the Expo app's icon table
+tools/mobile-icons.py
 # artifacts-kit/ changed: commit the rebuilt artifacts-kit/dist with it
 (cd artifacts-kit && npm ci && npm test && npm run build)
+# design/tokens.json changed: regenerate the phone, Expo, iOS and Android tokens, then
+# rebuild phone/dist and run the theme test
+tools/design-tokens.py
+cargo test --locked --no-default-features -p arakun-core theme
 # ios/ or android/ changed: see that folder's AGENTS.md
 ```
 
+- **Qlty**: run `qlty check` (installed at `~/.qlty/bin/qlty`) to lint the scripts,
+  workflows, Dockerfiles, Kotlin and Python you changed. The repository is clean, so
+  fix what it finds, or turn the rule off in `.qlty/qlty.toml` with the reason. It is
+  not a CI check and does not replace the commands above. See [Checks](CONTRIBUTING.md#checks).
 - A new or updated dependency: commit `Cargo.lock` with it.
 - The Rust version in `rust-toolchain.toml` changes only in its own pull request that
   also fixes the new lints.
@@ -94,12 +144,18 @@ cargo test --locked --no-default-features --features canvas --bin arakun canvas
   include from another package.
 - **Tests** go in a `#[cfg(test)] mod tests` at the bottom of the file they test.
 - **Format** with `tools/rustfmt.sh`; plain `cargo fmt` stops at missing private modules.
-- **UI** takes colors, sizes and fonts from `theme` and `ui`, motion from `ui::motion`,
+- **UI** follows the shared patterns in [docs/design.md](docs/design.md) on every
+  surface, takes colors, sizes and fonts from `theme` and `ui`, motion from `ui::motion`,
   gives every clickable element a role and a name, uses the glossary's words, and
   shows new text with `t!`. `design_lint`, `a11y_lint`, `words_lint` and `l10n_lint`
   fail the tests otherwise. Before a UI
   change, read [UI changes](CONTRIBUTING.md#ui-changes), [Motion](CONTRIBUTING.md#motion)
   and [Words in the interface](CONTRIBUTING.md#words-in-the-interface).
+- **Interface text**: add a key and its `"@key"` description to `locales/en.arb`, show
+  it with `t!("key", name = value)`, and put counts and names in the message as ICU
+  (`{name}`, `{count, plural, …}`), never in `format!`. Keep the key when the wording
+  changes a little. Never edit `locales/<language>.arb`: POEditor exports those. See
+  [Words in other languages](CONTRIBUTING.md#words-in-other-languages).
 - **Platforms**: code for one platform goes behind `cfg(...)`; the others still build.
 - **Optional parts** sit behind a cargo feature, with everything only they use gated;
   a new feature goes in `shipped` if releases have it, `extras` if not (see

@@ -6,34 +6,28 @@
 use gpui::{App, Entity, prelude::*};
 
 use super::{Teams, TeamsRequest};
+use crate::t;
 use crate::ui::{self, ButtonKind};
-
-/// What Teams is, for an account that has never seen it.
-pub const WHAT: &str =
-    "Teams gives your team end-to-end encrypted channels in Arakun, for people and their agents.";
 
 /// What Teams is and where the account's request stands.
 pub fn line(r: &TeamsRequest, now: u64) -> String {
     let Some(a) = &r.access else {
-        return format!("{WHAT} We turn it on by hand for now.");
+        return t!("teams-request-new").to_string();
     };
-    match a.status.as_str() {
-        "pending" => "You asked for Teams. We look at each request by hand and send a notice when it is decided.".into(),
-        "granted" => "Teams is on for your account.".into(),
-        _ if !a.github => format!("{WHAT} Asking needs a GitHub account linked to your Arakun account. Link one in Settings › Account."),
+    let s = match a.status.as_str() {
+        "pending" => t!("teams-request-pending"),
+        "granted" => t!("teams-request-granted"),
+        _ if !a.github => t!("teams-request-needs-github"),
         "declined" => match a.retry_at.filter(|t| *t > now) {
-            Some(t) => {
-                let days = (t - now).div_ceil(86_400);
-                format!(
-                    "You asked for Teams, and it was not turned on this time. You can ask again in {} {}.",
-                    days,
-                    if days == 1 { "day" } else { "days" }
-                )
-            }
-            None => format!("{WHAT} It was not turned on last time, but you can ask again."),
+            Some(t) => t!(
+                "teams-request-declined-wait",
+                count = (t - now).div_ceil(86_400)
+            ),
+            None => t!("teams-request-declined"),
         },
-        _ => format!("{WHAT} We turn it on by hand for now."),
-    }
+        _ => t!("teams-request-new"),
+    };
+    s.to_string()
 }
 
 /// The line to show: what went wrong with the last ask, or else `line`.
@@ -68,7 +62,11 @@ pub fn button(
     Some(
         ui::button(
             id,
-            if busy { "Asking…" } else { "Request access" },
+            if busy {
+                t!("teams-request-asking")
+            } else {
+                t!("teams-request-ask")
+            },
             ButtonKind::Primary,
             !busy,
         )
@@ -85,10 +83,9 @@ mod tests {
         TeamsRequest {
             access: Some(CloudAccess {
                 status: status.into(),
-                requested_at: None,
-                decided_at: None,
                 retry_at,
                 github,
+                ..Default::default()
             }),
             busy: false,
             error: None,
@@ -97,9 +94,10 @@ mod tests {
 
     #[test]
     fn says_what_teams_is_until_the_account_has_asked() {
-        assert!(line(&TeamsRequest::default(), 0).starts_with(WHAT));
-        assert!(line(&request("none", None, true), 0).starts_with(WHAT));
-        assert!(!line(&request("pending", None, true), 0).contains(WHAT));
+        let what = "Teams gives your team end-to-end encrypted channels";
+        assert!(line(&TeamsRequest::default(), 0).starts_with(what));
+        assert!(line(&request("none", None, true), 0).starts_with(what));
+        assert!(!line(&request("pending", None, true), 0).contains(what));
     }
 
     #[test]

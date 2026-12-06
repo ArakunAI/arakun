@@ -17,6 +17,8 @@ declare namespace Cloudflare {
     ACCOUNT?: Fetcher;
     /// `token:account,…` sessions for development and tests, never production.
     DEV_TOKENS?: string;
+    /** Bearer for /_transfer (../../src/transfer.ts), set only during a move to another account. */
+    TRANSFER_SECRET?: string;
   }
   // The main module's exports, for `exports.default` in the tests.
   interface GlobalProps {

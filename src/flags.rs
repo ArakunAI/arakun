@@ -52,9 +52,11 @@ pub fn fetch() -> Result<HashMap<String, Flag>, String> {
         Some(body.to_string()),
         1024 * 1024,
     )
+    // l10n: an error for the log
     .map_err(|e| format!("could not reach PostHog for feature flags: {e}"))?;
     if !reply.ok() {
         return Err(format!(
+            // l10n: an error for the log
             "PostHog answered {} to the feature flags",
             reply.status
         ));
@@ -66,6 +68,7 @@ pub fn fetch() -> Result<HashMap<String, Flag>, String> {
 /// The properties flags can be targeted by.
 fn request_body(distinct_id: &str) -> Value {
     let os = match std::env::consts::OS {
+        // l10n: a PostHog property
         "macos" => "Mac OS X",
         "linux" => "Linux",
         "windows" => "Windows",
@@ -113,8 +116,10 @@ fn parse(text: &str) -> Result<HashMap<String, Flag>, String> {
         payload: Option<Value>,
     }
     let answer: Answer = serde_json::from_str(text)
+        // l10n: an error for the log
         .map_err(|e| format!("PostHog's feature flags can't be read: {e}"))?;
     if answer.errors && answer.flags.is_empty() {
+        // l10n: an error for the log
         return Err("PostHog could not work out the feature flags".into());
     }
     Ok(answer

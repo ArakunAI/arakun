@@ -5,7 +5,23 @@
 import { env, runInDurableObject } from "cloudflare:test";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { CLOUD_FLAG } from "../src/access_requests";
-import { ANONYMOUS_MS, appJwt, basicAuth, GitHubGit, installUrl, parseGitRequest, pkcs1ToPkcs8, TOKEN_MARGIN_MS, TokenCache } from "../src/cloud_github";
+import {
+  ANONYMOUS_MS,
+  API_READ,
+  API_WRITE,
+  appJwt,
+  basicAuth,
+  GitHubGit,
+  installUrl,
+  NO_RECENT_REPO,
+  parseApiRequest,
+  parseGitRequest,
+  pkcs1ToPkcs8,
+  RECENT_REPO_MS,
+  TOKEN_MARGIN_MS,
+  TokenCache,
+  UNCLEAR_REPO,
+} from "../src/cloud_github";
 import { MachineLife, newMachineKey, type MachineRecord } from "../src/cloud_machine";
 import { fromB64url } from "../src/util";
 import { ADMIN, call, signIn, signInByEmail } from "./helpers";
@@ -29,7 +45,16 @@ const app = {
   private: new Set<string>(),
   /// The JWTs the app signed in with.
   jwts: [] as string[],
+  /// Installation ID → the permissions it accepted, and its account; by
+  /// default all the app asks for, on a user.
+  grants: new Map<number, Record<string, string>>(),
+  orgs: new Set<number>(),
+  /// What the API's own requests looked like when they reached api.github.com,
+  /// with their bodies.
+  api: [] as { method: string; path: string; auth: string | null; body: string }[],
 };
+
+const ALL_GRANTED = { ...API_WRITE, contents: "write" };
 
 function repoKey(owner: string, repo: string): string {
   return `${owner}/${repo}`.toLowerCase();
@@ -44,6 +69,9 @@ beforeEach(() => {
   app.git = [];
   app.jwts = [];
   app.private.clear();
+  app.grants.clear();
+  app.orgs.clear();
+  app.api = [];
   const prior = vi.mocked(globalThis.fetch).getMockImplementation()!;
   vi.mocked(globalThis.fetch).mockImplementation(async (input, init) => {
     const req = new Request(input, init);
@@ -60,7 +88,12 @@ beforeEach(() => {
     if (m && req.method === "GET") {
       app.jwts.push(auth.replace(/^Bearer /, ""));
       const id = app.installed.get(repoKey(m[1]!, m[2]!));
-      return id ? Response.json({ id }) : Response.json({ message: "Not Found" }, { status: 404 });
+      if (!id) return Response.json({ message: "Not Found" }, { status: 404 });
+      return Response.json({
+        id,
+        account: { login: m[1], type: app.orgs.has(id) ? "Organization" : "User" },
+        permissions: app.grants.get(id) ?? ALL_GRANTED,
+      });
     }
     m = /^\/app\/installations\/(\d+)\/access_tokens$/.exec(url.pathname);
     if (m && req.method === "POST") {
@@ -82,6 +115,11 @@ beforeEach(() => {
     if (url.pathname === "/installation/token" && req.method === "DELETE") {
       app.revoked.push(auth.replace(/^Bearer /, ""));
       return new Response(null, { status: 204 });
+    }
+    // The API gh uses; sign-in's own calls go to the fake behind this one.
+    if (url.pathname === "/graphql" || url.pathname === "/rate_limit" || url.pathname.startsWith("/repos/")) {
+      app.api.push({ method: req.method, path: url.pathname, auth: req.headers.get("Authorization"), body: await req.text() });
+      return Response.json({ data: {} });
     }
     return prior(input, init);
   });
@@ -301,5 +339,190 @@ describe("the handler of a machine's github.com traffic", () => {
     expect((await h.fetch(new Request("http://github.com/octo/hello.git/git-upload-pack"))).status).toBe(421);
     expect(app.git.length).toBe(1);
     expect(app.minted).toEqual([]);
+  });
+});
+
+describe("an api.github.com request", () => {
+  const url = (path: string) => new URL(`https://api.github.com${path}`);
+  const gql = (query: string, variables?: unknown) => parseApiRequest("POST", url("/graphql"), JSON.stringify({ query, variables }));
+
+  it("is about the repository of a REST path, and writes with any method but GET and HEAD", () => {
+    expect(parseApiRequest("GET", url("/repos/octo/hello/pulls/3"))).toEqual({ target: { owner: "octo", repo: "hello" }, write: false });
+    expect(parseApiRequest("POST", url("/repos/octo/hello/issues/3/comments"))).toEqual({ target: { owner: "octo", repo: "hello" }, write: true });
+    expect(parseApiRequest("GET", url("/repos/octo"))).toBeNull();
+    expect(parseApiRequest("GET", url("/repos/octo/%E0%A4%A"))).toEqual({ target: "unclear", write: false });
+    expect(parseApiRequest("GET", url("/user"))).toBeNull();
+    expect(parseApiRequest("GET", url("/graphql"))).toBeNull();
+  });
+
+  it("is about the repository a GraphQL document names, by literal or variable", () => {
+    expect(gql('query { repository(owner: "octo", name: "hello") { id } }')).toEqual({ target: { owner: "octo", repo: "hello" }, write: false });
+    expect(
+      gql("query RepositoryInfo($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { id pullRequests(first: 1) { nodes { id } } } }", {
+        owner: "octo",
+        name: "hello",
+      }),
+    ).toEqual({ target: { owner: "octo", repo: "hello" }, write: false });
+    // The same one twice, in other cases, is one.
+    expect(gql('{ a: repository(owner: "Octo", name: "Hello") { id } b: repository(owner: "octo", name: "hello") { id } }')!.target).toEqual({ owner: "Octo", repo: "Hello" });
+  });
+
+  it("is a change when it is a mutation, and names no repository when it names node IDs", () => {
+    expect(gql('mutation PullRequestCreate($input: CreatePullRequestInput!) { createPullRequest(input: $input) { pullRequest { url } } }', { input: { repositoryId: "R_1" } })).toEqual({
+      target: null,
+      write: true,
+    });
+    // Not in a comment or a string.
+    expect(gql('# mutation\nquery { repository(owner: "octo", name: "hello") { issue(number: 1) { title(x: "mutation") } } }')).toEqual({
+      target: { owner: "octo", repo: "hello" },
+      write: false,
+    });
+    // A field that only looks like it: no arguments, so no repository.
+    expect(gql("query { node(id: \"X\") { ... on PullRequest { repository { name } } } }")).toEqual({ target: null, write: false });
+  });
+
+  it("is unclear with two repositories, a name it cannot read, or a body that is not GraphQL", () => {
+    expect(gql('{ repository(owner: "octo", name: "a") { id } other: repository(owner: "octo", name: "b") { id } }')!.target).toBe("unclear");
+    expect(gql("{ repository(owner: $o, name: \"a\") { id } }", {})!.target).toBe("unclear");
+    expect(gql('{ repository(name: "a") { id } }')!.target).toBe("unclear");
+    expect(gql('{ repository(owner: "octo/../x", name: "a") { id } }')!.target).toBe("unclear");
+    expect(parseApiRequest("POST", url("/graphql"), "not json")).toEqual({ target: "unclear", write: true });
+  });
+});
+
+describe("a machine's access to the API of a repository", () => {
+  it("is a token for that one repository with the API's permissions, read or write", async () => {
+    const me = await owner();
+    give("octo", "hello", me.login, "write");
+    await withMachine(await machineFor(me.accountId), async (life) => {
+      expect(await life.apiAccess({ owner: "octo", repo: "hello" }, false)).toMatchObject({ token: "ghs_1" });
+      expect(await life.apiAccess({ owner: "octo", repo: "hello" }, true)).toMatchObject({ token: "ghs_2" });
+      // git's token is its own.
+      expect(await life.gitAccess({ owner: "octo", repo: "hello", push: false })).toMatchObject({ token: "ghs_3" });
+    });
+    expect(app.minted.map((t) => t.body)).toEqual([
+      { repositories: ["hello"], permissions: API_READ },
+      { repositories: ["hello"], permissions: API_WRITE },
+      { repositories: ["hello"], permissions: { contents: "read", metadata: "read" } },
+    ]);
+    expect(API_WRITE).toMatchObject({ contents: "read", actions: "read", pull_requests: "write", issues: "write" });
+  });
+
+  it("reads commit statuses where the installation has them", async () => {
+    const me = await owner();
+    give("octo", "hello", me.login, "write", 79);
+    app.grants.set(79, { ...ALL_GRANTED, statuses: "read" });
+    await withMachine(await machineFor(me.accountId), (life) => life.apiAccess({ owner: "octo", repo: "hello" }, false));
+    expect(app.minted[0]!.body.permissions).toEqual({ ...API_READ, statuses: "read" });
+  });
+
+  it("is refused with the settings link where the new permissions are not accepted", async () => {
+    const me = await owner();
+    give("octo", "hello", me.login, "write", 80);
+    give("acme", "site", me.login, "write", 81);
+    app.grants.set(80, { contents: "write", metadata: "read" });
+    app.grants.set(81, { contents: "write", metadata: "read" });
+    app.orgs.add(81);
+    await withMachine(await machineFor(me.accountId), async (life) => {
+      expect(await life.apiAccess({ owner: "octo", repo: "hello" }, false)).toEqual({ refused: expect.stringContaining("https://github.com/settings/installations/80") });
+      expect(await life.apiAccess({ owner: "acme", repo: "site" }, false)).toEqual({
+        refused: expect.stringContaining("https://github.com/organizations/acme/settings/installations/81"),
+      });
+      // git goes on as before.
+      expect(await life.gitAccess({ owner: "octo", repo: "hello", push: true })).toMatchObject({ token: "ghs_1" });
+    });
+  });
+
+  it("refuses a change where the owner may only read", async () => {
+    const me = await owner();
+    give("octo", "hello", me.login, "triage");
+    await withMachine(await machineFor(me.accountId), async (life) => {
+      expect(await life.apiAccess({ owner: "octo", repo: "hello" }, true)).toEqual({ refused: expect.stringContaining("will not change octo/hello"), anonymous: false });
+      expect(await life.apiAccess({ owner: "octo", repo: "hello" }, false)).toMatchObject({ token: "ghs_2" });
+    });
+  });
+
+  it("is for the repository named last when it names none, for five minutes", async () => {
+    const me = await owner();
+    give("octo", "hello", me.login, "write");
+    await withMachine(await machineFor(me.accountId), async (life) => {
+      expect(await life.apiAccess(null, true, 1_000)).toEqual({ refused: NO_RECENT_REPO });
+      await life.apiAccess({ owner: "octo", repo: "hello" }, false, 2_000);
+      expect(await life.apiAccess(null, true, 2_000 + RECENT_REPO_MS)).toMatchObject({ token: "ghs_2" });
+      expect(await life.apiAccess(null, true, 2_001 + RECENT_REPO_MS)).toEqual({ refused: NO_RECENT_REPO });
+    });
+    expect(app.minted[1]!.body.permissions).toEqual(API_WRITE);
+  });
+});
+
+describe("the handler of a machine's api.github.com traffic", () => {
+  async function handler(label: string): Promise<GitHubGit> {
+    return new GitHubGit({ props: { label } } as unknown as ExecutionContext, env);
+  }
+
+  async function machine(): Promise<{ label: string; login: string }> {
+    const me = await owner();
+    const m = await machineFor(me.accountId);
+    await env.CLOUD_MACHINE!.getByName(m.label).create(m);
+    return { label: m.label, login: me.login };
+  }
+
+  const gh = (path: string, init: RequestInit = {}) =>
+    new Request(`https://api.github.com${path}`, { ...init, headers: { Authorization: "token arakun-cloud", ...(init.headers ?? {}) } });
+
+  it("opens a pull request as gh does: a query by name, then a mutation by node ID", async () => {
+    const { label, login } = await machine();
+    give("octo", "hello", login, "write");
+    const h = await handler(label);
+    const query = JSON.stringify({ query: "query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { id } }", variables: { owner: "octo", name: "hello" } });
+    expect((await h.fetch(gh("/graphql", { method: "POST", body: query }))).status).toBe(200);
+    const mutation = JSON.stringify({ query: "mutation($input: CreatePullRequestInput!) { createPullRequest(input: $input) { pullRequest { url } } }", variables: { input: {} } });
+    expect((await h.fetch(gh("/graphql", { method: "POST", body: mutation }))).status).toBe(200);
+    expect(app.api).toEqual([
+      { method: "POST", path: "/graphql", auth: "Bearer ghs_1", body: query },
+      { method: "POST", path: "/graphql", auth: "Bearer ghs_2", body: mutation },
+    ]);
+    expect(app.minted.map((t) => t.body.permissions)).toEqual([API_READ, API_WRITE]);
+  });
+
+  it("adds the token to a REST request about a repository, and drops gh's own", async () => {
+    const { label, login } = await machine();
+    give("octo", "hello", login, "read");
+    const res = await (await handler(label)).fetch(gh("/repos/octo/hello/commits/abc/check-runs"));
+    expect(res.status).toBe(200);
+    expect(app.api).toEqual([{ method: "GET", path: "/repos/octo/hello/commits/abc/check-runs", auth: "Bearer ghs_1", body: "" }]);
+  });
+
+  it("passes a request about no repository, or a public one without the app, on with no token", async () => {
+    const { label } = await machine();
+    const h = await handler(label);
+    expect((await h.fetch(gh("/rate_limit"))).status).toBe(200);
+    expect((await h.fetch(gh("/repos/octo/open/releases"))).status).toBe(200);
+    expect(app.api.map((r) => [r.path, r.auth])).toEqual([
+      ["/rate_limit", null],
+      ["/repos/octo/open/releases", null],
+    ]);
+    expect(app.minted).toEqual([]);
+  });
+
+  it("refuses in JSON gh prints: an unclear repository, a change it cannot place, a change the owner may not make", async () => {
+    const { label, login } = await machine();
+    give("octo", "hello", login, "read");
+    const h = await handler(label);
+    const two = await h.fetch(gh("/graphql", { method: "POST", body: JSON.stringify({ query: '{ a: repository(owner: "o", name: "a") { id } b: repository(owner: "o", name: "b") { id } }' }) }));
+    expect(two.status).toBe(403);
+    expect(await two.json()).toEqual({ message: UNCLEAR_REPO.trim() });
+    const none = await h.fetch(gh("/graphql", { method: "POST", body: JSON.stringify({ query: "mutation { addComment(input: {}) { clientMutationId } }" }) }));
+    expect(await none.json()).toEqual({ message: NO_RECENT_REPO.trim() });
+    const change = await h.fetch(gh("/repos/octo/hello/issues/1/comments", { method: "POST", body: "{}" }));
+    expect(change.status).toBe(403);
+    expect(((await change.json()) as { message: string }).message).toContain("will not change octo/hello");
+    expect(app.api).toEqual([]);
+  });
+
+  it("goes to GitHub's own hosts only", async () => {
+    const { label } = await machine();
+    const res = await (await handler(label)).fetch(new Request("https://uploads.github.com/repos/octo/hello/releases/1/assets"));
+    expect(res.status).toBe(421);
   });
 });

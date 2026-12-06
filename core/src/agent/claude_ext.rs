@@ -11,9 +11,12 @@ use std::process::{Command, Stdio};
 use std::time::Duration;
 
 use anyhow::{Result, anyhow};
+use gpui::SharedString;
 use serde_json::Value;
 
 use super::launch;
+use crate::l10n::Text;
+use crate::t;
 
 /// `claude mcp list` health-checks every server (stdio ones are started).
 const LIST_TIMEOUT: Duration = Duration::from_secs(45);
@@ -57,13 +60,13 @@ impl Scope {
         }
     }
 
-    pub fn about(&self) -> &'static str {
+    pub fn about(&self) -> SharedString {
         match self {
-            Scope::User => "Your user config (~/.claude.json): every project",
-            Scope::Local => "~/.claude.json, only in this folder and only for you",
-            Scope::Project => "The folder's .mcp.json, shared through the repo",
-            Scope::Plugin(_) => "Comes with an installed plugin",
-            Scope::ClaudeAi => "A connector of your claude.ai account",
+            Scope::User => t!("agent-claude-ext-scope-user"),
+            Scope::Local => t!("agent-claude-ext-scope-local"),
+            Scope::Project => t!("agent-claude-ext-scope-project"),
+            Scope::Plugin(_) => t!("agent-claude-ext-scope-plugin"),
+            Scope::ClaudeAi => t!("agent-claude-ext-scope-claude-ai"),
         }
     }
 }
@@ -141,21 +144,25 @@ impl Diagnosis {
         } else {
             format!(": “{}”", self.message)
         };
-        match self.status {
-            0 => {
-                format!("The server could not be reached{said}. Check the URL and your connection.")
-            }
-            401 | 403 if token => format!(
-                "The server rejected the token Claude sends ({}{said}). It expired, was revoked or belongs to another account.",
-                self.status
+        let status = self.status;
+        let said = said.as_str();
+        match status {
+            0 => t!("agent-claude-ext-unreachable", said = said),
+            401 | 403 if token => t!(
+                "agent-claude-ext-token-rejected",
+                status = status,
+                said = said
             ),
-            401 | 403 => format!("The server asks for a sign-in ({}{said}).", self.status),
-            404 => {
-                format!("Nothing answers at this URL (404{said}). The address may have changed.")
-            }
-            s if s >= 500 => format!("The server is having trouble ({s}{said}). Try again later."),
-            s => format!("The server answered {s}{said}."),
+            401 | 403 => t!(
+                "agent-claude-ext-needs-sign-in",
+                status = status,
+                said = said
+            ),
+            404 => t!("agent-claude-ext-not-found", said = said),
+            s if s >= 500 => t!("agent-claude-ext-server-trouble", status = s, said = said),
+            s => t!("agent-claude-ext-server-answered", status = s, said = said),
         }
+        .to_string()
     }
 }
 
@@ -364,6 +371,7 @@ pub fn load(cwd: &Path) -> ClaudeExtensions {
                 checked.mcp_list = Some(out);
                 l
             }
+            // l10n: the command's name and its own error.
             Err(e) => (Vec::new(), vec![format!("claude mcp list: {e}")]),
         },
         None => (Vec::new(), Vec::new()),
@@ -509,6 +517,7 @@ fn probe(raw: &Value) -> Option<Diagnosis> {
     let url = raw["url"].as_str()?;
     let quote = |s: &str| s.replace('\\', "\\\\").replace('"', "\\\"");
     let mut config = format!(
+        // l10n: curl's config file.
         "url = \"{}\"\nrequest = \"POST\"\nsilent\nmax-time = 10\nwrite-out = \"\\n%{{http_code}}\\n%header{{www-authenticate}}\"\n",
         quote(url)
     );
@@ -519,6 +528,7 @@ fn probe(raw: &Value) -> Option<Diagnosis> {
             quote(v.as_str().unwrap_or_default())
         ));
     }
+    // l10n: curl's config file.
     config.push_str("header = \"Content-Type: application/json\"\nheader = \"Accept: application/json, text/event-stream\"\n");
     let body = r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"arakun","version":"1"}}}"#;
     config.push_str(&format!("data = \"{}\"\n", quote(body)));
@@ -600,7 +610,7 @@ fn config_file(home: &Path, cwd: &Path, scope: &Scope) -> Result<(PathBuf, bool)
 fn write_server(home: &Path, cwd: &Path, name: &str, scope: &Scope, config: &Value) -> Result<()> {
     let (file, private) = config_file(home, cwd, scope)?;
     // Write where a symlinked config points, so the link stays a link.
-    let file = std::fs::canonicalize(&file).unwrap_or(file);
+    let file = crate::platform::canonicalize(&file).unwrap_or(file);
     let bytes =
         std::fs::read(&file).map_err(|e| anyhow!("could not read {}: {e}", file.display()))?;
     // A file that doesn't parse is never written over: it would be lost.
@@ -612,15 +622,10 @@ fn write_server(home: &Path, cwd: &Path, name: &str, scope: &Scope, config: &Val
                 .as_object_mut()
                 .ok_or_else(|| anyhow!("{name} is not in its config file anymore"))?;
             // The same key `project_entry` read the server under.
-            let key = cwd.to_string_lossy().trim_end_matches('/').to_string();
-            let key = if projects.contains_key(&key) {
-                key
-            } else {
-                std::fs::canonicalize(cwd)
-                    .unwrap_or_default()
-                    .to_string_lossy()
-                    .into_owned()
-            };
+            let key = project_keys(cwd)
+                .into_iter()
+                .find(|k| projects.contains_key(k))
+                .unwrap_or_default();
             &mut projects
                 .get_mut(&key)
                 .ok_or_else(|| anyhow!("{name} is not in its config file anymore"))?["mcpServers"]
@@ -714,71 +719,71 @@ pub fn add_http(cwd: &Path, name: &str, url: &str) -> Result<()> {
 }
 
 /// Popular remote servers to add in one click: (name, URL, what it gives, needs sign-in).
-pub const CATALOG: &[(&str, &str, &str, bool)] = &[
+pub const CATALOG: &[(&str, &str, Text, bool)] = &[
     (
         "linear",
         "https://mcp.linear.app/mcp",
-        "Issues, projects and cycles",
+        Text::Key("agent-claude-ext-catalog-linear"),
         true,
     ),
     (
         "notion",
         "https://mcp.notion.com/mcp",
-        "Pages, databases and search",
+        Text::Key("agent-claude-ext-catalog-notion"),
         true,
     ),
     (
         "sentry",
         "https://mcp.sentry.dev/mcp",
-        "Errors, traces and releases",
+        Text::Key("agent-claude-ext-catalog-sentry"),
         true,
     ),
     (
         "supabase",
         "https://mcp.supabase.com/mcp",
-        "Database, auth and edge functions",
+        Text::Key("agent-claude-ext-catalog-supabase"),
         true,
     ),
     (
         "stripe",
         "https://mcp.stripe.com",
-        "Payments, customers and billing",
+        Text::Key("agent-claude-ext-catalog-stripe"),
         true,
     ),
     (
         "figma",
         "https://mcp.figma.com/mcp",
-        "Designs, components and variables",
+        Text::Key("agent-claude-ext-catalog-figma"),
         true,
     ),
     (
         "vercel",
         "https://mcp.vercel.com",
-        "Deployments, logs and projects",
+        Text::Key("agent-claude-ext-catalog-vercel"),
         true,
     ),
     (
         "cloudflare",
         "https://mcp.cloudflare.com/mcp",
-        "Workers, DNS, storage and analytics",
+        Text::Key("agent-claude-ext-catalog-cloudflare"),
         true,
     ),
     (
         "posthog",
         "https://mcp.posthog.com/mcp",
-        "Product analytics, flags and errors",
+        Text::Key("agent-claude-ext-catalog-posthog"),
         true,
     ),
     (
         "neon",
         "https://mcp.neon.tech/mcp",
-        "Serverless Postgres and branches",
+        Text::Key("agent-claude-ext-catalog-neon"),
         true,
     ),
     (
         "context7",
         "https://mcp.context7.com/mcp",
-        "Up-to-date docs for any library",
+        Text::Key("agent-claude-ext-catalog-context7"),
         false,
     ),
 ];
@@ -798,7 +803,7 @@ pub fn turn_on(cwd: &Path, name: &str) -> Result<()> {
 fn turn_on_in(home: &Path, cwd: &Path, name: &str) -> Result<()> {
     let file = home.join(".claude.json");
     // Write where a symlinked config points, so the link stays a link.
-    let file = std::fs::canonicalize(&file).unwrap_or(file);
+    let file = crate::platform::canonicalize(&file).unwrap_or(file);
     let bytes =
         std::fs::read(&file).map_err(|e| anyhow!("could not read {}: {e}", file.display()))?;
     // A file that doesn't parse is never written over: it would be lost.
@@ -806,14 +811,10 @@ fn turn_on_in(home: &Path, cwd: &Path, name: &str) -> Result<()> {
         .map_err(|e| anyhow!("{} is not valid JSON ({e}); fix it first", file.display()))?;
     // The folder as given and as a real path, and Claude Code's project for
     // it: a worktree's turned-off servers sit under the main checkout.
-    let mut keys = vec![
-        cwd.to_string_lossy().trim_end_matches('/').to_string(),
-        std::fs::canonicalize(cwd)
-            .unwrap_or_default()
-            .to_string_lossy()
-            .into_owned(),
-    ];
+    let mut keys = project_keys(cwd);
     for dir in super::context_fix::project_folders(cwd, &[]) {
+        // As Claude Code writes it, and as an older Arakun did on Windows.
+        keys.push(claude_form(&dir));
         keys.push(dir.to_string_lossy().into_owned());
     }
     keys.sort_unstable();
@@ -859,6 +860,7 @@ pub fn set_plugin(cwd: &Path, id: &str, enabled: bool) -> Result<()> {
 
 /// The terminal command that signs in to a server (opens the browser).
 pub fn login_command(name: &str) -> String {
+    // l10n: a command to run.
     format!("claude mcp login {}", shell_quote(name))
 }
 
@@ -891,16 +893,45 @@ fn read_json(path: &Path) -> Value {
 
 /// This folder's entry in `~/.claude.json` (keyed by absolute path).
 pub(super) fn project_entry<'a>(state: &'a Value, cwd: &Path) -> &'a Value {
-    let key = cwd.to_string_lossy();
-    let entry = &state["projects"][key.trim_end_matches('/')];
-    if entry.is_null() {
-        let canon = std::fs::canonicalize(cwd).unwrap_or_default();
-        let canon = canon.to_string_lossy();
-        if let Some(v) = state["projects"].get(canon.as_ref()) {
-            return v;
+    project_keys(cwd)
+        .iter()
+        .map(|k| &state["projects"][k.as_str()])
+        .find(|v| !v.is_null())
+        .unwrap_or(&Value::Null)
+}
+
+/// `path` as Claude Code writes it as a key: with `/` on Windows
+/// (`C:/Users/me/proj`), and no `/` at the end.
+pub(super) fn claude_form(path: &Path) -> String {
+    let s = path.to_string_lossy();
+    let s = if cfg!(windows) {
+        s.replace('\\', "/")
+    } else {
+        s.into_owned()
+    };
+    match s.trim_end_matches('/') {
+        "" => s,
+        t => t.to_string(),
+    }
+}
+
+/// `dir`'s key for a new entry in `~/.claude.json`: its real path, as Claude
+/// Code writes it (std's canonical form on Windows starts with `\\?\`, which it
+/// never uses).
+pub(super) fn claude_key(dir: &Path) -> String {
+    claude_form(&crate::platform::canonicalize(dir).unwrap_or_else(|_| dir.to_path_buf()))
+}
+
+/// The keys `dir`'s entry may be under: as given (older Arakun wrote that),
+/// and as Claude Code names it.
+pub(super) fn project_keys(dir: &Path) -> Vec<String> {
+    let mut keys = vec![dir.to_string_lossy().trim_end_matches('/').to_string()];
+    for k in [claude_form(dir), claude_key(dir)] {
+        if !keys.contains(&k) {
+            keys.push(k);
         }
     }
-    entry
+    keys
 }
 
 /// Settings files Claude reads for `cwd`, most important first.
@@ -908,6 +939,7 @@ fn settings_files(home: &Path, cwd: &Path) -> Vec<(&'static str, PathBuf, Value)
     let managed = if cfg!(target_os = "macos") {
         PathBuf::from("/Library/Application Support/ClaudeCode/managed-settings.json")
     } else if cfg!(windows) {
+        // l10n: a path.
         PathBuf::from(r"C:\Program Files\ClaudeCode\managed-settings.json")
     } else {
         PathBuf::from("/etc/claude-code/managed-settings.json")
@@ -1141,7 +1173,11 @@ fn read_skills(home: &Path, cwd: &Path, plugins: &[Plugin]) -> Vec<Skill> {
 /// project's, for a sandbox whose home is empty. A name seen twice keeps its first skill,
 /// so a personal skill wins over a project one, as in Claude Code.
 pub fn agent_skills(cwd: &Path, personal: bool) -> Vec<Skill> {
-    let home = launch::home();
+    agent_skills_in(&launch::home(), cwd, personal)
+}
+
+/// [`agent_skills`], with the personal skills and plugins read from `home`.
+fn agent_skills_in(home: &Path, cwd: &Path, personal: bool) -> Vec<Skill> {
     let mut roots: Vec<SkillRoot> = Vec::new();
     if personal {
         roots.push(("personal".into(), home.join(".claude/skills"), None));
@@ -1152,7 +1188,7 @@ pub fn agent_skills(cwd: &Path, personal: bool) -> Vec<Skill> {
         roots.push(("project".into(), cwd.join(".agents/skills"), None));
     }
     let plugins = if personal {
-        read_plugins(&installed_plugins(&home, cwd))
+        read_plugins(&installed_plugins(home, cwd))
     } else {
         Vec::new()
     };
@@ -1165,9 +1201,22 @@ pub fn agent_skills(cwd: &Path, personal: bool) -> Vec<Skill> {
 }
 
 /// The skills Claude Code would offer in `cwd`, as `/` commands: what the
-/// popup shows before a session has said what it has.
+/// popup shows before a session has said what it has. The project's come
+/// first, so a bare `/` shows them ahead of the many a plugin brings.
 pub fn skill_choices(cwd: &Path) -> Vec<super::Choice> {
-    as_choices(agent_skills(cwd, true))
+    skill_choices_in(&launch::home(), cwd)
+}
+
+/// [`skill_choices`] for agents whose home is `home`: on a cloud machine
+/// they run as another user than the server (`agent_files::home`), and the
+/// skills and plugins mirrored to them are there.
+pub fn skill_choices_in(home: &Path, cwd: &Path) -> Vec<super::Choice> {
+    as_choices(project_first(agent_skills_in(home, cwd, true)))
+}
+
+fn project_first(mut skills: Vec<Skill>) -> Vec<Skill> {
+    skills.sort_by_key(|s| s.source != "project");
+    skills
 }
 
 /// The `/` commands this computer mirrors to its servers: the skills of the
@@ -1637,10 +1686,8 @@ mod tests {
         let wt = root.join("wt");
         std::fs::create_dir_all(&wt).unwrap();
         std::fs::write(wt.join(".git"), format!("gitdir: {}\n", gitdir.display())).unwrap();
-        let key = std::fs::canonicalize(&main)
-            .unwrap()
-            .to_string_lossy()
-            .into_owned();
+        // As Claude Code writes it: `C:/...` on Windows.
+        let key = claude_key(&main);
         let path = home.join(".claude.json");
         let mut state: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
         state["projects"][&key] = json!({"disabledMcpServers": ["sentry"]});
@@ -1789,6 +1836,21 @@ mod tests {
     }
 
     #[test]
+    fn a_folder_is_found_under_the_key_claude_code_writes() {
+        if cfg!(windows) {
+            assert_eq!(
+                claude_form(Path::new(r"C:\Users\u\proj\")),
+                "C:/Users/u/proj"
+            );
+            let state = json!({"projects": {"C:/Users/u/proj": {"x": 1}}});
+            assert_eq!(project_entry(&state, Path::new(r"C:\Users\u\proj"))["x"], 1);
+        }
+        assert_eq!(claude_form(Path::new("/p/")), "/p");
+        assert_eq!(claude_form(Path::new("/")), "/");
+        assert!(project_entry(&json!({}), Path::new("/nowhere")).is_null());
+    }
+
+    #[test]
     fn merges_scopes_health_and_off() {
         let state = json!({
             "mcpServers": {"posthog": {"type": "http", "url": "https://mcp.posthog.com/mcp", "headers": {"Authorization": "Bearer x"}}},
@@ -1867,6 +1929,24 @@ mod tests {
             .collect();
         assert_eq!(names, [("deploy", "Ship it"), ("review", "")]);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn project_skills_come_first_and_keep_their_order() {
+        let skill = |name: &str, source: &str| Skill {
+            name: name.into(),
+            description: String::new(),
+            source: source.into(),
+            path: PathBuf::new(),
+        };
+        let sorted = project_first(vec![
+            skill("mine", "personal"),
+            skill("tdd", "project"),
+            skill("posthog:query", "posthog"),
+            skill("lfg", "project"),
+        ]);
+        let names: Vec<_> = sorted.iter().map(|s| s.name.as_str()).collect();
+        assert_eq!(names, ["tdd", "lfg", "mine", "posthog:query"]);
     }
 
     #[test]

@@ -1,6 +1,8 @@
 //! The title bar: back and forward, the one row of tabs and the window buttons.
 
 use super::*;
+use crate::t;
+use crate::ui::Type;
 
 /// The title bar's height.
 pub(super) const TITLEBAR_H: f32 = 40.;
@@ -42,9 +44,9 @@ impl Shell {
                         .id(id)
                         .map(|d| {
                             let label = if rail {
-                                "Show sidebar"
+                                t!("titlebar-show-sidebar")
                             } else {
-                                "Workspace panel"
+                                t!("titlebar-workspace-panel")
                             };
                             ui::labelled(d, gpui::Role::Button, label)
                         })
@@ -56,24 +58,25 @@ impl Shell {
                         .mr(px(2.))
                         .rounded(crate::ui::rad(8.))
                         .cursor_pointer()
-                        .hover(|s| s.bg(theme::hover()))
+                        .hover(|s| s.bg(theme::fill_hover()))
                         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            if rail {
-                                this.toggle_rail(cx)
+                        .on_click(cx.listener(move |this, _, window, cx| {
+                            let act = if rail {
+                                Act::ToggleSidebar
                             } else {
-                                this.toggle_panel(cx)
-                            }
+                                Act::TogglePanel
+                            };
+                            let _ = this.run_action(act, Caller::Person, None, window, cx);
                         }))
-                        .tooltip(ui::tip(if rail {
-                            "Show sidebar (Ctrl+B)"
+                        .tooltip(ui::tip_text(crate::platform::shortcut_label(&if rail {
+                            t!("titlebar-show-sidebar-tip")
                         } else {
-                            "Workspace panel"
-                        }))
+                            t!("titlebar-workspace-panel")
+                        })))
                         .child(icon(icon_name, 14.).text_color(if lit {
                             theme::content()
                         } else {
-                            theme::mix(0.7)
+                            theme::text_muted()
                         })),
                 );
             }
@@ -100,7 +103,11 @@ impl Shell {
                 div()
                     .id(id)
                     .map(|d| {
-                        let label = if go_back { "Back" } else { "Forward" };
+                        let label = if go_back {
+                            t!("titlebar-back")
+                        } else {
+                            t!("titlebar-forward")
+                        };
                         ui::labelled(d, gpui::Role::Button, label)
                     })
                     .flex()
@@ -113,21 +120,21 @@ impl Shell {
                     .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                     .when(enabled, |d| {
                         d.cursor_pointer()
-                            .hover(|s| s.bg(theme::hover()))
+                            .hover(|s| s.bg(theme::fill_hover()))
                             .on_click(cx.listener(move |this, _, window, cx| {
                                 this.tab_history(go_back, window, cx)
                             }))
                     })
-                    .tooltip(ui::tip(if go_back {
-                        "Back (Alt+Left)"
+                    .tooltip(ui::tip_text(crate::platform::shortcut_label(&if go_back {
+                        t!("titlebar-back-tip")
                     } else {
-                        "Forward (Alt+Right)"
-                    }))
-                    .child(icon(icon_name, 14.).text_color(theme::mix(if enabled {
-                        0.7
+                        t!("titlebar-forward-tip")
+                    })))
+                    .child(icon(icon_name, 14.).text_color(if enabled {
+                        theme::text_muted()
                     } else {
-                        0.3
-                    }))),
+                        theme::text_faint()
+                    })),
             );
         }
         let strip_tabs = &self.strip;
@@ -192,7 +199,7 @@ impl Shell {
             let n = more.len();
             div()
                 .id("tab-more")
-                .map(|d| ui::labelled(d, gpui::Role::Button, format!("{n} more pinned tabs")))
+                .map(|d| ui::labelled(d, gpui::Role::Button, t!("titlebar-more-pinned", count = n)))
                 .flex()
                 .flex_none()
                 .items_center()
@@ -202,9 +209,9 @@ impl Shell {
                 .px(crate::ui::sp(8.))
                 .rounded(crate::ui::rad(8.))
                 .cursor_pointer()
-                .text_size(px(ui::TEXT_MD))
+                .ty(Type::Body)
                 .text_color(theme::text_subtle())
-                .hover(|s| s.bg(theme::hover()).text_color(theme::content()))
+                .hover(|s| s.bg(theme::fill_hover()).text_color(theme::content()))
                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                 .child(format!("{n} more"))
                 .child(icon("arrow-down01", 12.))
@@ -264,7 +271,7 @@ impl Shell {
                             this.bar_drag_out(ev.bounds, ev.event.position, cx)
                         },
                     ))
-                    .drag_over::<drag::DraggedSession>(|s, _, _, _| s.bg(theme::hover()))
+                    .drag_over::<drag::DraggedSession>(|s, _, _, _| s.bg(theme::fill_hover()))
                     .on_drop(cx.listener(|this, d: &drag::DraggedSession, _, cx| {
                         this.drop_session_on_bar(d, None, cx)
                     }))
@@ -378,13 +385,13 @@ impl Shell {
                         .max_w(px(140.))
                         .truncate()
                         .px(crate::ui::sp(4.))
-                        .text_size(px(ui::TEXT_XS))
+                        .ty(Type::Caption)
                         .text_color(theme::text_faint())
                         .child(crate::redact::text(&label).into_owned()),
                 );
             }
             let title = crate::redact::text(&tab.title).into_owned();
-            let close_label = format!("Close {title}");
+            let close_label = t!("titlebar-close-tab", title = title.as_str());
             let before = tab_motion::Anchor::Before(tab.id);
             let after = tab_motion::Anchor::After(tab.id);
             slot = slot.children(
@@ -399,7 +406,7 @@ impl Shell {
                     .top_0()
                     .h_full()
                     .rounded(ui::nested(ui::RADIUS_XL, ui::BAR_INSET))
-                    .bg(theme::selection())
+                    .bg(theme::fill_selected())
                     .with_animation(
                         SharedString::from(format!("tab-fill-{}", m.generation)),
                         gpui::Animation::new(crate::ui::motion::FAST)
@@ -425,9 +432,12 @@ impl Shell {
             let grows = motion.growing(tab.id);
             // A new tab's slot opens up to about its width; a run's label
             // in front of it needs more.
-            let grow_to = fit.map_or(224., |f| f.width) + if starts_run { 160. } else { 0. };
+            let grow_to =
+                fit.map_or(ui::TAB_MAX_W, |f| f.width) + if starts_run { 160. } else { 0. };
             slot = slot.child(
                 ui::tab(("tab", i), title, active)
+                    .min_w(px(ui::TAB_MIN_W))
+                    .max_w(px(ui::TAB_MAX_W))
                     .when(fill.is_some(), |d| d.bg(gpui::transparent_black()))
                     .children(fill)
                     .child(measure)
@@ -595,18 +605,21 @@ impl Shell {
                 .gap(crate::ui::sp(2.))
                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                 .child(
-                    icon_button("tab-new-session", "add01", 14., "New session (Ctrl+T)")
-                        .on_click(cx.listener(|this, _, window, cx| this.new_session(window, cx))),
+                    icon_button("tab-new-session", "add01", 14., t!("titlebar-new-session"))
+                        .on_click(cx.listener(|this, _, window, cx| {
+                            let _ =
+                                this.run_action(Act::NewSession, Caller::Person, None, window, cx);
+                        })),
                 )
                 .child(
                     icon_button(
                         "tab-new-browser",
                         "globe",
                         14.,
-                        "New browser tab (Ctrl+Shift+B)",
+                        t!("titlebar-new-browser-tab"),
                     )
                     .on_click(cx.listener(|this, _, window, cx| {
-                        this.open_browser_tab(String::new(), window, cx)
+                        let _ = this.run_action(Act::NewBrowser, Caller::Person, None, window, cx);
                     })),
                 )
                 .child(
@@ -619,11 +632,13 @@ impl Shell {
                         },
                         14.,
                         if !in_other_pane.is_empty() {
-                            "Close split"
+                            t!("titlebar-close-split")
                         } else {
-                            "Split right (Ctrl+D)"
+                            t!("titlebar-split-right")
                         },
                     )
+                    // action: none, split-right adds a pane to an open split and this
+                    // button closes it, so the button keeps its own toggle.
                     .on_click(cx.listener(|this, _, window, cx| {
                         if this.split_other().is_some() {
                             this.close_split(cx)
@@ -672,17 +687,21 @@ impl Shell {
                 d.child(
                     div()
                         .id("title-redacted")
-                        .map(|d| ui::labelled(d, gpui::Role::Button, "Redacted mode (Ctrl+Shift+H)"))
-                        .aria_description("Emails, keys and codes are hidden. Press to show them.")
+                        .map(|d| ui::labelled(d, gpui::Role::Button, t!("titlebar-redacted-label")))
+                        .aria_description(t!("titlebar-redacted-description"))
                         .flex_none()
                         .mr(crate::ui::sp(6.))
                         .cursor_pointer()
                         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                        .tooltip(ui::tip(
-                            "Redacted mode: emails, keys and codes are hidden. Click or Ctrl+Shift+H to show them.",
-                        ))
+                        .tooltip(ui::tip_text(crate::platform::shortcut_label(&t!(
+                            "titlebar-redacted-tip"
+                        ))))
                         .on_click(cx.listener(|this, _, _, cx| this.toggle_redacted(cx)))
-                        .child(ui::state_pill("view-off", "Redacted", theme::attention())),
+                        .child(ui::state_pill(
+                            "view-off",
+                            t!("titlebar-redacted"),
+                            theme::attention(),
+                        )),
                 )
             })
             // macOS draws its own traffic lights at the left.
@@ -693,7 +712,7 @@ impl Shell {
                         .flex_none()
                         .items_center()
                         .when(cfg!(windows), |d| {
-                            d.h_full().border_l_1().border_color(theme::stroke())
+                            d.h_full().border_l_1().border_color(theme::border_subtle())
                         })
                         .when(cfg!(not(windows)), |d| {
                             d.gap(crate::ui::sp(2.))
@@ -800,7 +819,7 @@ impl Shell {
                 .items_center()
                 .justify_center()
                 .size(px(14.))
-                .child(ui::project_icon(p.icon, 1.25, logo))
+                .child(ui::project_badge(p.icon_file(), p.icon, 1.25, logo))
                 .into_any_element(),
         )
     }
@@ -952,10 +971,10 @@ pub(super) fn window_button(
 ) -> gpui::Stateful<gpui::Div> {
     // The icon is all a sighted person sees; screen readers need the word.
     let label = match id {
-        "win-min" => "Minimize",
-        "win-max" if icon_name == "copy01" => "Restore",
-        "win-max" => "Maximize",
-        _ => "Close window",
+        "win-min" => t!("titlebar-minimize"),
+        "win-max" if icon_name == "copy01" => t!("titlebar-restore"),
+        "win-max" => t!("titlebar-maximize"),
+        _ => t!("titlebar-close-window"),
     };
     div()
         .id(id)

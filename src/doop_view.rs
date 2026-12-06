@@ -26,6 +26,7 @@ use crate::agent::AgentKind;
 use crate::doop::{self, Canvas, CanvasRef, Error, Frame, Session, Shown, Tool};
 use crate::input::{InputEvent, TextInput};
 use crate::loadable::Loadable;
+use crate::t;
 use crate::theme::{self, FontSans as _};
 use crate::ui::{self, ButtonKind, Tone, Type, Typography as _, icon};
 
@@ -113,8 +114,12 @@ impl EventEmitter<DoopEvent> for DoopView {}
 impl DoopView {
     pub fn new(cx: &mut Context<Self>) -> Self {
         let host_input = cx.new(|cx| TextInput::new("doop.example.com", cx).mono());
-        let key_input = cx.new(|cx| TextInput::new("Agent key", cx).mono().secret());
-        let canvas_input = cx.new(|cx| TextInput::new("Canvas link or id", cx));
+        let key_input = cx.new(|cx| {
+            TextInput::new(t!("doop-key-placeholder"), cx)
+                .mono()
+                .secret()
+        });
+        let canvas_input = cx.new(|cx| TextInput::new(t!("doop-canvas-placeholder"), cx));
         let clear = |this: &mut Self, cx: &mut Context<Self>| {
             this.connect_note = None;
             cx.notify();
@@ -486,16 +491,18 @@ impl DoopView {
             return;
         }
         let Some((its_host, id)) = doop::canvas_ref(&typed) else {
-            self.add_note =
-                Some("Paste a canvas link (…/c/bnj8ZjYM5d) or the id at its end.".into());
+            self.add_note = Some(t!("doop-canvas-bad-link").to_string());
             cx.notify();
             return;
         };
         if let Some(other) = its_host.filter(|h| *h != host) {
-            self.add_note = Some(format!(
-                "That canvas lives on {}. Add that instance in Accounts first.",
-                doop::host_label(&other)
-            ));
+            self.add_note = Some(
+                t!(
+                    "doop-canvas-other-instance",
+                    instance = doop::host_label(&other)
+                )
+                .to_string(),
+            );
             cx.notify();
             return;
         }
@@ -569,7 +576,7 @@ fn notice(icon_name: &str, tone: Tone, text: String) -> AnyElement {
 
 /// "12 frames", "1 frame".
 fn frames_label(n: usize) -> String {
-    format!("{n} frame{}", if n == 1 { "" } else { "s" })
+    t!("doop-frames", count = n).to_string()
 }
 
 /// A canvas as the list names it: its name, or its id until it was read.
@@ -607,7 +614,7 @@ impl DoopView {
                     doop::host_label(&s.host).to_string(),
                 ))
                 .when(s.self_hosted(), |d| {
-                    d.child(ui::badge("self-hosted", Tone::Neutral))
+                    d.child(ui::tag(t!("doop-self-hosted"), Tone::Neutral))
                 })
                 .child(icon("unfold-more", 14.).text_color(theme::text_subtle()))
                 .on_click(cx.listener(|this, ev: &gpui::ClickEvent, _, cx| {
@@ -619,18 +626,15 @@ impl DoopView {
                     cx.notify();
                 }))
                 .into_any_element(),
-            None => ui::text(
-                Type::Body,
-                theme::text_subtle(),
-                "Design canvases and their frames",
-            )
-            .into_any_element(),
+            None => {
+                ui::text(Type::Body, theme::text_subtle(), t!("doop-subtitle")).into_any_element()
+            }
         };
         let updated = self
             .canvas
             .data
             .as_ref()
-            .map(|c| crate::memory::ago(c.fetched_at, now));
+            .map(|c| crate::memory_view::ago(c.fetched_at, now));
         let refresh = ui::refresh_control(
             "doop-refresh",
             self.canvas.loading() || self.listing,
@@ -641,9 +645,9 @@ impl DoopView {
             "doop-accounts",
             Some("user"),
             if self.page == Page::Accounts {
-                "Back to the canvases"
+                t!("doop-back")
             } else {
-                "Accounts"
+                t!("doop-accounts")
             },
             ButtonKind::Outline,
             true,
@@ -662,7 +666,7 @@ impl DoopView {
             ui::button_with(
                 "doop-open",
                 Some("link-square02"),
-                "Open in Doop",
+                t!("doop-open"),
                 ButtonKind::Outline,
                 true,
             )
@@ -736,7 +740,7 @@ impl DoopView {
             let on = self.picked.as_ref() == Some(&c.id);
             let (pick, remove) = (c.id.clone(), c.id.clone());
             let label = canvas_label(&c);
-            let remove_label = format!("Remove {label}");
+            let remove_label = t!("doop-canvas-remove", name = label.as_str());
             rows = rows.child(
                 ui::choice_row(("doop-canvas", i), label.clone(), on)
                     .child(div().flex_1().min_w_0().truncate().child(label))
@@ -770,7 +774,11 @@ impl DoopView {
             .flex_col()
             .gap(crate::ui::sp(12.))
             .w(px(264.))
-            .child(ui::text(Type::Label, theme::text_subtle(), "Canvases"))
+            .child(ui::text(
+                Type::Label,
+                theme::text_subtle(),
+                t!("doop-canvases"),
+            ))
             .child(rows)
             .child(
                 div()
@@ -779,8 +787,13 @@ impl DoopView {
                     .gap(crate::ui::sp(8.))
                     .child(field)
                     .child(
-                        ui::button("doop-canvas-add", "Add", ButtonKind::Outline, true)
-                            .on_click(cx.listener(|this, _, _, cx| this.add_canvas(cx))),
+                        ui::button(
+                            "doop-canvas-add",
+                            t!("doop-canvas-add"),
+                            ButtonKind::Outline,
+                            true,
+                        )
+                        .on_click(cx.listener(|this, _, _, cx| this.add_canvas(cx))),
                     ),
             )
             .child(ui::text(
@@ -797,10 +810,9 @@ impl DoopView {
                     })
                     .unwrap_or_else(|| {
                         if self.listed.is_some() {
-                            "A canvas someone shared with you: add it by its link.".to_string()
+                            t!("doop-canvas-add-hint").to_string()
                         } else {
-                            "This instance doesn't list its canvases. Add each one by its link."
-                                .to_string()
+                            t!("doop-canvas-add-hint-unlisted").to_string()
                         }
                     }),
             ))
@@ -864,23 +876,28 @@ impl DoopView {
         let state = match e {
             Error::SignedOut(why) => ui::empty_state(
                 "square-lock02",
-                "Doop refused this sign-in",
-                &format!("{why} Sign in to the instance again."),
+                &t!("doop-signed-out-title"),
+                &t!("doop-signed-out-body", why = why.as_str()),
                 Some(
-                    ui::button("doop-reauth", "Accounts", ButtonKind::Primary, true)
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            this.page = Page::Accounts;
-                            cx.notify();
-                        }))
-                        .into_any_element(),
+                    ui::button(
+                        "doop-reauth",
+                        t!("doop-accounts"),
+                        ButtonKind::Primary,
+                        true,
+                    )
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.page = Page::Accounts;
+                        cx.notify();
+                    }))
+                    .into_any_element(),
                 ),
             ),
             Error::Failed(why) => ui::empty_state(
                 "alert-circle",
-                "Couldn't read Doop",
+                &t!("doop-read-failed"),
                 why,
                 Some(
-                    ui::button("doop-retry", "Try again", ButtonKind::Outline, true)
+                    ui::button("doop-retry", t!("doop-retry"), ButtonKind::Outline, true)
                         .on_click(cx.listener(|this, _, _, cx| this.refresh(false, cx)))
                         .into_any_element(),
                 ),
@@ -904,12 +921,12 @@ impl DoopView {
         }
         let Some(canvas) = &self.canvas.data else {
             if self.canvas.loading() || self.listing {
-                return ui::loading("Reading the canvas…").into_any_element();
+                return ui::loading(t!("doop-canvas-loading")).into_any_element();
             }
             return ui::empty_state(
                 "paint-board",
-                "No canvas yet",
-                "Paste the link of a canvas at the left to see its frames here.",
+                &t!("doop-no-canvas-title"),
+                &t!("doop-no-canvas-body"),
                 None,
             )
             .into_any_element();
@@ -966,7 +983,7 @@ impl DoopView {
                 d.child(ui::text(
                     Type::Body,
                     theme::text_subtle(),
-                    "This canvas has no frames yet.",
+                    t!("doop-no-frames"),
                 ))
             })
             .child(grid)
@@ -989,7 +1006,7 @@ impl DoopView {
         if self.tools.is_none() {
             return match self.list_error.as_ref().or(self.canvas.error.as_ref()) {
                 Some(e) => self.render_error(e, cx),
-                None => ui::loading("Reading Doop…").into_any_element(),
+                None => ui::loading(t!("doop-loading")).into_any_element(),
             };
         }
         div()
@@ -1010,6 +1027,13 @@ impl gpui::Focusable for DoopView {
 
 impl Render for DoopView {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // Set when it draws, so a new Language setting reaches an open field.
+        self.key_input.update(cx, |i, cx| {
+            i.set_placeholder(t!("doop-key-placeholder"), cx)
+        });
+        self.canvas_input.update(cx, |i, cx| {
+            i.set_placeholder(t!("doop-canvas-placeholder"), cx)
+        });
         let header = self.render_header(cx);
         let body = self.render_body(cx);
         let menu = self.menu.filter(|_| self.session().is_some());

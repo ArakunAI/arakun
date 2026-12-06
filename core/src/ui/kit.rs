@@ -72,8 +72,12 @@ impl Type {
 
     /// (size, line height, weight) in the current scale.
     pub fn metrics(self) -> (f32, f32, FontWeight) {
+        self.metrics_at(type_scale() == TypeScale::Comfortable)
+    }
+
+    /// (size, line height, weight) at the default scale or one step up.
+    pub fn metrics_at(self, comfy: bool) -> (f32, f32, FontWeight) {
         use FontWeight as W;
-        let comfy = type_scale() == TypeScale::Comfortable;
         match (self, comfy) {
             (Type::Display, false) => (32., 38., W::SEMIBOLD),
             (Type::Display, true) => (36., 42., W::SEMIBOLD),
@@ -241,16 +245,66 @@ impl Tone {
 // ---------------------------------------------------------------------------
 // Small labels.
 
-/// A status word on a tinted ground: "Live", "Failed", "Team · Max 5x".
-/// Screen readers read the word: see `said`.
-pub fn badge(content: impl Into<SharedString>, tone: Tone) -> gpui::Stateful<gpui::Div> {
+/// What colors a `tag`: a status `Tone`, or any color for a kind of
+/// record, a category or a PR state.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum TagColor {
+    Tone(Tone),
+    Color(Hsla),
+}
+
+impl From<Tone> for TagColor {
+    fn from(t: Tone) -> Self {
+        TagColor::Tone(t)
+    }
+}
+
+impl From<Hsla> for TagColor {
+    fn from(c: Hsla) -> Self {
+        TagColor::Color(c)
+    }
+}
+
+impl From<gpui::Rgba> for TagColor {
+    fn from(c: gpui::Rgba) -> Self {
+        TagColor::Color(c.into())
+    }
+}
+
+/// A word on a tinted ground: a state ("Live", "Failed"), a kind of record,
+/// a category. Neutral sits on the selected fill. Screen readers read the
+/// word: see `said`.
+pub fn tag(
+    content: impl Into<SharedString>,
+    color: impl Into<TagColor>,
+) -> gpui::Stateful<gpui::Div> {
     let content = content.into();
-    let badge = if tone == Tone::Neutral {
-        tag(content.clone(), tone.color()).bg(theme::fill_selected())
-    } else {
-        tag(content.clone(), tone.color())
+    let (fg, bg) = match color.into() {
+        TagColor::Tone(Tone::Neutral) => (Tone::Neutral.color(), theme::fill_selected()),
+        TagColor::Tone(t) => (t.color(), t.color().opacity(0.14)),
+        TagColor::Color(c) => (c, c.opacity(0.14)),
     };
-    said(badge, "badge", content)
+    let tag = div()
+        .flex()
+        .flex_none()
+        .items_center()
+        .gap(crate::ui::sp(4.))
+        .h(px(20.))
+        .px(crate::ui::sp(6.))
+        .rounded(crate::ui::rad(RADIUS_SM))
+        .bg(bg)
+        .ty(Type::Caption)
+        .font_weight(FontWeight::MEDIUM)
+        .text_color(fg)
+        .child(content.clone());
+    said(tag, "tag", content)
+}
+
+/// `tag` under its old name. Code behind the private `team` feature and
+/// src/arakun_teams still calls it, so it stays for them; `design_lint`
+/// fails on it anywhere else.
+pub fn badge(content: impl Into<SharedString>, tone: Tone) -> gpui::Stateful<gpui::Div> {
+    tag(content, tone)
 }
 
 /// Gives a piece of status text a node that screen readers read: plain text
@@ -261,24 +315,6 @@ fn said(d: gpui::Div, kind: &'static str, words: SharedString) -> gpui::Stateful
     d.id((ElementId::Name(kind.into()), words.clone()))
         .role(Role::Label)
         .aria_label(words)
-}
-
-/// `badge` in any color: a kind of record, a category, a PR state.
-pub fn tag(content: impl Into<SharedString>, color: impl Into<Hsla>) -> gpui::Div {
-    let c: Hsla = color.into();
-    div()
-        .flex()
-        .flex_none()
-        .items_center()
-        .gap(crate::ui::sp(4.))
-        .h(px(20.))
-        .px(crate::ui::sp(6.))
-        .rounded(crate::ui::rad(RADIUS_SM))
-        .bg(c.opacity(0.14))
-        .ty(Type::Caption)
-        .font_weight(FontWeight::MEDIUM)
-        .text_color(c)
-        .child(content.into())
 }
 
 /// A dot and a word, for states in dense lists. Screen readers read the
@@ -341,34 +377,55 @@ pub fn chip(
         .child(content)
 }
 
-/// A key of a shortcut: `kbd("Ctrl")`, `kbd("K")`.
-pub fn kbd(key: impl Into<SharedString>) -> gpui::Div {
+/// A key: `↵`, `Ctrl`. `shortcut` shows the keys of a shortcut together.
+pub fn keycap(key: impl Into<SharedString>) -> gpui::Div {
     div()
         .flex()
         .flex_none()
         .items_center()
         .justify_center()
         .min_w(px(20.))
-        .h(px(20.))
-        .px(crate::ui::sp(5.))
-        .rounded(crate::ui::rad(RADIUS_SM))
-        .border_1()
-        .border_b_2()
-        .border_color(theme::border())
-        .bg(theme::fill_raised())
-        .ty(Type::Caption)
+        .h(px(18.))
+        .px(crate::ui::sp(6.))
+        .rounded(crate::ui::rad(5.))
+        .bg(theme::fill_hover())
+        .shadow(vec![gpui::BoxShadow {
+            color: theme::mix(0.07),
+            offset: gpui::point(px(0.), px(-1.)),
+            blur_radius: px(0.),
+            spread_radius: px(0.),
+            inset: true,
+        }])
+        .text_size(px(P_KEY))
+        .line_height(px(14.))
         .font_family(theme::FONT_MONO)
         .text_color(theme::text_muted())
         .child(key.into())
 }
 
-/// A shortcut, keys joined: `shortcut(&["Ctrl", "K"])`, ⌘ K on macOS.
+/// The keys of one shortcut side by side: `shortcut(&["Ctrl", "K"])`.
+/// Given the Windows and Linux way; macOS shows its symbols (⌘ K).
 pub fn shortcut(keys: &[&str]) -> gpui::Div {
-    let mut row = div().flex().items_center().gap(crate::ui::sp(3.));
+    let mut row = div()
+        .flex()
+        .flex_none()
+        .items_center()
+        .gap(crate::ui::sp(4.));
     for k in crate::platform::keycaps(keys) {
-        row = row.child(kbd(k));
+        row = row.child(keycap(k));
     }
     row
+}
+
+/// Keys and what they do, in a footer or bar: `↑ ↓ move`.
+pub fn key_hint(keys: &[&str], label: impl Into<SharedString>) -> gpui::Div {
+    div()
+        .flex()
+        .flex_none()
+        .items_center()
+        .gap(crate::ui::sp(6.))
+        .child(shortcut(keys))
+        .child(label.into())
 }
 
 // ---------------------------------------------------------------------------
@@ -426,52 +483,6 @@ pub fn radio(on: bool) -> gpui::Div {
         .when(!on, |d| d.border_color(theme::border_strong()))
 }
 
-/// A small segmented toggle in caps, for switching what a chart or table
-/// shows (COST | TOKENS). `ui::segmented` is the larger one for page modes.
-pub fn toggle_group<T: Copy + PartialEq + 'static>(
-    id: &'static str,
-    options: &[(T, &'static str)],
-    current: T,
-    mut on_pick: impl FnMut(gpui::Stateful<gpui::Div>, T) -> gpui::Stateful<gpui::Div>,
-) -> gpui::Div {
-    let mut track = div()
-        .flex()
-        .flex_none()
-        .items_center()
-        .p(crate::ui::sp(2.))
-        .gap(crate::ui::sp(2.))
-        .rounded(crate::ui::rad(RADIUS))
-        .border_1()
-        .border_color(theme::border())
-        .bg(theme::fill_raised());
-    for (i, (value, label)) in options.iter().enumerate() {
-        let on = *value == current;
-        let seg = div()
-            .id((id, i))
-            .role(Role::RadioButton)
-            .aria_label(*label)
-            .aria_toggled(crate::ui::toggled(on))
-            .px(crate::ui::sp(8.))
-            .h(px(20.))
-            .flex()
-            .items_center()
-            .rounded(crate::ui::rad(RADIUS_SM))
-            .ty(Type::Overline)
-            .cursor_pointer()
-            .map(crate::ui::focusable)
-            .when(on, |d| {
-                d.bg(theme::fill_selected()).text_color(theme::text())
-            })
-            .when(!on, |d| {
-                d.text_color(theme::text_subtle())
-                    .hover(|s| s.text_color(theme::text()))
-            })
-            .child(label.to_uppercase());
-        track = track.child(on_pick(seg, *value));
-    }
-    track
-}
-
 // ---------------------------------------------------------------------------
 // Menus.
 
@@ -479,7 +490,7 @@ pub fn menu_heading(content: &str) -> gpui::Div {
     overline(content)
         .px(crate::ui::sp(8.))
         .pt(crate::ui::sp(6.))
-        .pb(crate::ui::sp(3.))
+        .pb(crate::ui::sp(4.))
 }
 
 pub fn menu_divider() -> gpui::Div {
@@ -504,9 +515,9 @@ pub fn choice_row(
         .aria_toggled(crate::ui::toggled(selected))
         .flex()
         .items_center()
-        .gap(crate::ui::sp(10.))
+        .gap(crate::ui::sp(8.))
         .min_h(px(MENU_ROW_H))
-        .py(crate::ui::sp(5.))
+        .py(crate::ui::sp(6.))
         .px(crate::ui::sp(8.))
         .rounded(crate::ui::rad(RADIUS))
         .ty(Type::Body)
@@ -763,7 +774,7 @@ pub fn loading(label: impl Into<SharedString>) -> gpui::Div {
         .flex()
         .flex_col()
         .items_center()
-        .gap(crate::ui::sp(10.))
+        .gap(crate::ui::sp(8.))
         .py(crate::ui::sp(32.))
         .child(super::spinner(16., theme::text_faint()))
         .child(text(Type::Body, theme::text_subtle(), label))
@@ -783,7 +794,7 @@ pub fn refresh_control(
         .flex_none()
         .items_center()
         .gap(crate::ui::sp(6.))
-        .text_size(px(super::TEXT_XS))
+        .ty(Type::Caption)
         .text_color(theme::text_faint())
         .when_some(updated.filter(|_| !busy), |d, u| {
             d.child(format!("updated {u}"))
@@ -873,30 +884,16 @@ pub fn icon_tile(name: &str, size: f32, color: Hsla) -> gpui::Div {
         .child(icon(name, size * 0.5).text_color(color))
 }
 
-/// A count or state on a tinted pill: "4 waiting on you".
-pub fn pill(content: impl Into<SharedString>, color: impl Into<Hsla>) -> gpui::Div {
-    let c: Hsla = color.into();
-    div()
-        .flex()
-        .flex_none()
-        .items_center()
-        .h(px(22.))
-        .px(crate::ui::sp(10.))
-        .rounded_full()
-        .bg(c.opacity(0.12))
-        .ty(Type::Label)
-        .text_color(c)
-        .child(content.into())
-}
-
 /// A verdict or state with its icon on a tinted pill: `✓ Approved`.
+/// Screen readers read the word: see `said`.
 pub fn state_pill(
     icon_name: &str,
     content: impl Into<SharedString>,
     color: impl Into<Hsla>,
-) -> gpui::Div {
+) -> gpui::Stateful<gpui::Div> {
     let c: Hsla = color.into();
-    div()
+    let content = content.into();
+    let pill = div()
         .flex()
         .flex_none()
         .items_center()
@@ -910,7 +907,8 @@ pub fn state_pill(
         .font_weight(FontWeight::MEDIUM)
         .text_color(c)
         .child(icon(icon_name, 12.).text_color(c))
-        .child(content.into())
+        .child(content.clone());
+    said(pill, "state", content)
 }
 
 /// How a `key_pill` stands out.
@@ -951,7 +949,7 @@ pub fn key_pill(
         .flex()
         .flex_none()
         .items_center()
-        .gap(crate::ui::sp(7.))
+        .gap(crate::ui::sp(8.))
         .h(px(30.))
         .px(crate::ui::sp(if primary { 14. } else { 12. }))
         .rounded_full()
@@ -970,7 +968,7 @@ pub fn key_pill(
                     .flex_none()
                     .items_center()
                     .h(px(18.))
-                    .px(crate::ui::sp(5.))
+                    .px(crate::ui::sp(6.))
                     .rounded(crate::ui::rad(RADIUS_SM))
                     .bg(if primary {
                         theme::background().opacity(0.12)
@@ -1000,87 +998,10 @@ pub fn key_pill(
     }
 }
 
-/// A shortcut hint in a bar: `Next [J]`.
-pub fn key_hint(label: impl Into<SharedString>, key: &str) -> gpui::Div {
-    div()
-        .flex()
-        .flex_none()
-        .items_center()
-        .gap(crate::ui::sp(5.))
-        .ty(Type::Label)
-        .font_weight(FontWeight::NORMAL)
-        .text_color(theme::text_muted())
-        .child(label.into())
-        .child(
-            div()
-                .flex()
-                .items_center()
-                .h(px(18.))
-                .px(crate::ui::sp(5.))
-                .rounded(crate::ui::rad(RADIUS_SM))
-                .bg(theme::fill_selected())
-                .ty(Type::Caption)
-                .font_family(theme::FONT_MONO)
-                .text_color(theme::text_subtle())
-                .child(key.to_string()),
-        )
-}
-
-/// One tab of a row of outlined tabs, with an optional count after its name:
-/// `Files 8`, `Checks 5/6`.
-pub fn outline_tab(
-    id: impl Into<ElementId>,
-    label: impl Into<SharedString>,
-    count: Option<String>,
-    on: bool,
-) -> gpui::Stateful<gpui::Div> {
-    let label = label.into();
-    div()
-        .id(id)
-        .role(Role::Tab)
-        .aria_label(label.clone())
-        .aria_selected(on)
-        .flex()
-        .flex_none()
-        .items_center()
-        .gap(crate::ui::sp(7.))
-        .h(px(28.))
-        .px(crate::ui::sp(11.))
-        .rounded(crate::ui::rad(RADIUS))
-        .border_1()
-        .ty(Type::Label)
-        .cursor_pointer()
-        .map(crate::ui::focusable)
-        .when(on, |d| {
-            d.bg(theme::fill_selected())
-                .border_color(theme::border_strong())
-                .text_color(theme::text())
-        })
-        .when(!on, |d| {
-            d.border_color(theme::border_subtle())
-                .text_color(theme::text_muted())
-                .hover(|s| s.text_color(theme::text()))
-                .child(hover_fill(
-                    super::motion::Fills::hover(theme::fill_hover()),
-                    crate::ui::rad(RADIUS),
-                ))
-        })
-        .child(label)
-        .when_some(count, |d, c| {
-            d.child(
-                div()
-                    .ty(Type::Caption)
-                    .font_family(theme::FONT_MONO)
-                    .text_color(theme::text_subtle())
-                    .child(c),
-            )
-        })
-}
-
 /// A bar split in parts as wide as their share: (amount, color).
 pub fn segment_bar(parts: &[(f32, Hsla)], height: f32) -> gpui::Div {
     let total: f32 = parts.iter().map(|p| p.0).sum();
-    let mut bar = div().flex().w_full().gap(crate::ui::sp(3.)).h(px(height));
+    let mut bar = div().flex().w_full().gap(crate::ui::sp(4.)).h(px(height));
     if total <= 0. {
         return bar.child(
             div()
@@ -1242,6 +1163,8 @@ pub fn avatar_stack(
 // footer. The accent is kept for what needs the person; matches are white and
 // underlined. Sizes are the palette's own (17 px query, 13.5 px rows).
 
+/// The Canvas home's list of canvases; its preview takes the rest of the width.
+pub const CANVAS_LIST_W: f32 = 340.;
 pub const PALETTE_W: f32 = 1000.;
 pub const PALETTE_PREVIEW_W: f32 = 360.;
 pub const PALETTE_BODY_H: f32 = 458.;
@@ -1366,62 +1289,6 @@ pub fn crumb_separator() -> gpui::Div {
     div().flex_none().text_color(theme::text_faint()).child("/")
 }
 
-/// The row of filter tabs under the query.
-pub fn palette_tabs() -> gpui::Div {
-    div()
-        .flex()
-        .flex_none()
-        .items_center()
-        .gap(crate::ui::sp(2.))
-        .px(crate::ui::sp(16.))
-        .pb(crate::ui::sp(12.))
-        .border_b_1()
-        .border_color(theme::border_subtle())
-}
-
-/// One filter tab: borderless, filled when on, with its count after it.
-pub fn palette_tab(
-    id: impl Into<ElementId>,
-    icon_name: Option<&str>,
-    label: impl Into<SharedString>,
-    count: Option<usize>,
-    on: bool,
-) -> gpui::Stateful<gpui::Div> {
-    let color = if on {
-        theme::text()
-    } else {
-        theme::text_subtle()
-    };
-    let label = label.into();
-    div()
-        .id(id)
-        .role(Role::Tab)
-        .aria_label(label.clone())
-        .aria_selected(on)
-        .flex()
-        .flex_none()
-        .items_center()
-        .gap(crate::ui::sp(6.))
-        .h(px(28.))
-        .px(crate::ui::sp(11.))
-        .rounded(crate::ui::rad(RADIUS))
-        .text_size(px(P_SMALL))
-        .text_color(color)
-        .cursor_pointer()
-        .when(on, |d| d.bg(theme::fill_hover()))
-        .when(!on, |d| d.hover(|s| s.text_color(theme::text_muted())))
-        .when_some(icon_name, |d, n| d.child(icon(n, 14.).text_color(color)))
-        .child(label)
-        .when_some(count.filter(|n| *n > 0), |d, n| {
-            d.child(
-                div()
-                    .text_size(px(P_META))
-                    .text_color(theme::text_faint())
-                    .child(n.to_string()),
-            )
-        })
-}
-
 /// A group's label over its rows, quiet, with its count at the right.
 pub fn palette_section(
     label: impl Into<SharedString>,
@@ -1434,7 +1301,7 @@ pub fn palette_section(
         .items_center()
         .justify_between()
         .pt(crate::ui::sp(if first { 6. } else { 14. }))
-        .pb(crate::ui::sp(5.))
+        .pb(crate::ui::sp(6.))
         .px(crate::ui::sp(12.))
         .text_size(px(P_META))
         .line_height(px(16.))
@@ -1551,7 +1418,7 @@ pub fn row_end(selected: bool) -> gpui::Div {
         .items_center()
         .gap(crate::ui::sp(8.))
         .ml_auto()
-        .pl(crate::ui::sp(10.))
+        .pl(crate::ui::sp(8.))
         .text_color(if selected {
             theme::text_muted()
         } else {
@@ -1566,46 +1433,6 @@ pub fn row_meta(text: impl Into<SharedString>) -> gpui::Div {
         .text_size(px(P_META))
         .font_family(theme::FONT_MONO)
         .child(text.into())
-}
-
-/// A key cap without a border: `↵`, `Ctrl`.
-pub fn keycap(key: impl Into<SharedString>) -> gpui::Div {
-    div()
-        .flex()
-        .flex_none()
-        .items_center()
-        .justify_center()
-        .min_w(px(20.))
-        .h(px(18.))
-        .px(crate::ui::sp(6.))
-        .rounded(crate::ui::rad(5.))
-        .bg(theme::fill_hover())
-        .shadow(vec![gpui::BoxShadow {
-            color: theme::mix(0.07),
-            offset: gpui::point(px(0.), px(-1.)),
-            blur_radius: px(0.),
-            spread_radius: px(0.),
-            inset: true,
-        }])
-        .text_size(px(P_KEY))
-        .line_height(px(14.))
-        .font_family(theme::FONT_MONO)
-        .text_color(theme::text_muted())
-        .child(key.into())
-}
-
-/// Keys of one shortcut side by side.
-pub fn keycaps(keys: &[&str]) -> gpui::Div {
-    let mut row = div()
-        .flex()
-        .flex_none()
-        .items_center()
-        .gap(crate::ui::sp(4.));
-    // Given the Windows and Linux way; macOS shows its symbols.
-    for k in crate::platform::keycaps(keys) {
-        row = row.child(keycap(k));
-    }
-    row
 }
 
 /// A tinted word at a row's end: `review`, `5 for you`.
@@ -1742,7 +1569,9 @@ pub fn palette_card(
         .gap(crate::ui::sp(12.))
         .my(px(4.))
         .py(crate::ui::sp(12.))
-        .px(crate::ui::sp(14.))
+        // 16, not 12: the icon tile then sits as far from the side as from
+        // the top and bottom (tools/layout-audit.sh checks it).
+        .px(crate::ui::sp(16.))
         .rounded(crate::ui::rad(RADIUS_LG))
         .cursor_pointer()
         .when(strong, |d| {
@@ -1835,7 +1664,7 @@ pub fn preview_pane(id: impl Into<ElementId>) -> gpui::Stateful<gpui::Div> {
         .overflow_y_scroll()
 }
 
-/// The small line over a preview's title: `ArakunHQ/arakun · #61`.
+/// The small line over a preview's title: `ArakunAI/arakun · #61`.
 pub fn preview_eyebrow(icon_name: &str, text: impl Into<SharedString>) -> gpui::Div {
     div()
         .flex()
@@ -1881,7 +1710,7 @@ pub fn prop(label: impl Into<SharedString>, value: impl IntoElement) -> gpui::Di
         .flex()
         .items_center()
         .justify_between()
-        .gap(crate::ui::sp(10.))
+        .gap(crate::ui::sp(8.))
         .child(
             div()
                 .flex_none()
@@ -1917,7 +1746,7 @@ pub fn code_well() -> gpui::Div {
         .flex_col()
         .flex_none()
         .py(crate::ui::sp(12.))
-        .px(crate::ui::sp(14.))
+        .px(crate::ui::sp(12.))
         .rounded(crate::ui::rad(10.))
         .bg(theme::surface(0.045))
         .text_size(px(P_META))
@@ -1931,7 +1760,7 @@ pub fn code_well() -> gpui::Div {
 pub fn code_line(number: Option<u32>, text: impl Into<SharedString>, color: Hsla) -> gpui::Div {
     div()
         .flex()
-        .gap(crate::ui::sp(10.))
+        .gap(crate::ui::sp(8.))
         .min_w_0()
         .when_some(number, |d, n| {
             d.child(
@@ -1972,7 +1801,7 @@ pub fn stat_grid(cells: &[(String, String, Option<Hsla>)]) -> gpui::Div {
                 .flex_col()
                 .flex_1()
                 .min_w_0()
-                .py(crate::ui::sp(10.))
+                .py(crate::ui::sp(8.))
                 .px(crate::ui::sp(12.))
                 .bg(theme::surface(0.135))
                 .child(
@@ -2019,23 +1848,12 @@ pub fn palette_footer() -> gpui::Div {
         .items_center()
         .gap(crate::ui::sp(16.))
         .py(crate::ui::sp(11.))
-        .px(crate::ui::sp(20.))
+        .px(crate::ui::sp(16.))
         .border_t_1()
         .border_color(theme::border_subtle())
         .text_size(px(12.))
         .line_height(px(18.))
         .text_color(theme::text_faint())
-}
-
-/// Keys and what they do: `↑ ↓ move`.
-pub fn footer_hint(keys: &[&str], label: impl Into<SharedString>) -> gpui::Div {
-    div()
-        .flex()
-        .flex_none()
-        .items_center()
-        .gap(crate::ui::sp(6.))
-        .child(keycaps(keys))
-        .child(label.into())
 }
 
 /// The floating bar for what is marked with Space.
@@ -2046,7 +1864,7 @@ pub fn bulk_bar() -> gpui::Div {
         .gap(crate::ui::sp(6.))
         .py(crate::ui::sp(6.))
         .pr(crate::ui::sp(6.))
-        .pl(crate::ui::sp(14.))
+        .pl(crate::ui::sp(12.))
         .rounded(crate::ui::rad(RADIUS_LG))
         .bg(theme::surface(0.16))
         .border_1()
@@ -2114,7 +1932,7 @@ pub fn pin_chip(
         .flex()
         .flex_none()
         .items_center()
-        .gap(crate::ui::sp(7.))
+        .gap(crate::ui::sp(8.))
         .h(px(32.))
         .px(crate::ui::sp(11.))
         .rounded(crate::ui::rad(9.))
@@ -2166,7 +1984,7 @@ pub fn rule_line(
     div()
         .flex()
         .items_center()
-        .gap(crate::ui::sp(10.))
+        .gap(crate::ui::sp(8.))
         .child(
             div()
                 .flex_none()
@@ -2180,7 +1998,7 @@ pub fn rule_line(
             div()
                 .flex()
                 .items_center()
-                .gap(crate::ui::sp(5.))
+                .gap(crate::ui::sp(6.))
                 .h(px(24.))
                 .px(crate::ui::sp(9.))
                 .rounded(crate::ui::rad(7.))
@@ -2197,7 +2015,7 @@ pub fn source_chip(icon_name: &str, label: impl Into<SharedString>) -> gpui::Div
         .flex()
         .flex_none()
         .items_center()
-        .gap(crate::ui::sp(5.))
+        .gap(crate::ui::sp(6.))
         .h(px(22.))
         .px(crate::ui::sp(8.))
         .rounded(crate::ui::rad(6.))
@@ -2230,7 +2048,7 @@ pub fn answer_header() -> gpui::Div {
 /// A quiet line in the palette: no key yet, nothing matches.
 pub fn palette_note(text: impl Into<SharedString>) -> gpui::Div {
     div()
-        .py(crate::ui::sp(10.))
+        .py(crate::ui::sp(8.))
         .px(crate::ui::sp(12.))
         .text_size(px(P_SMALL))
         .line_height(px(18.))

@@ -2,6 +2,8 @@
 
 use super::*;
 use crate::git_call::DiffText;
+use crate::t;
+use crate::ui::Type;
 
 impl Shell {
     pub(super) fn ensure_explorer(&mut self, cx: &mut Context<Self>) {
@@ -336,11 +338,10 @@ pub(super) fn lines_document(path: &str, lines: Vec<SharedString>, is_diff: bool
 
 /// Why a diff over the limit for a file tab is held back (`git_call::diff`).
 fn too_large(size: u64) -> SharedString {
-    format!(
-        "This diff is too large to show ({:.1} MB)",
-        size as f64 / 1e6
+    t!(
+        "documents-diff-too-large",
+        size = format!("{:.1}", size as f64 / 1e6)
     )
-    .into()
 }
 
 /// A file tab whose file is markdown, so it can be shown rendered.
@@ -406,12 +407,13 @@ impl Shell {
         let env = self.env();
         let ex = &env.explorer;
         if !ex.children.contains_key(&ex.root) {
-            let why = ex.failed.as_ref().map_or("Loading files…", |w| w.as_ref());
+            let loading = t!("documents-loading-files");
+            let why = ex.failed.as_ref().map_or(&*loading, |w| w.as_ref());
             return panel_empty(why).into_any_element();
         }
         let rows = Rc::new(ex.rows());
         if rows.is_empty() {
-            return panel_empty("This environment is empty.").into_any_element();
+            return panel_empty(&t!("documents-environment-empty")).into_any_element();
         }
         let selected = ex.selected.clone();
         let changed: Rc<std::collections::HashSet<std::path::PathBuf>> =
@@ -447,11 +449,11 @@ impl Shell {
                             .pl(crate::ui::sp(8. + row.depth as f32 * 12.))
                             .pr(crate::ui::sp(8.))
                             .rounded(crate::ui::rad(4.))
-                            .text_size(px(ui::TEXT_MD))
+                            .ty(Type::Body)
                             .text_color(name_color)
                             .cursor_pointer()
-                            .when(is_selected, |d| d.bg(theme::selection()))
-                            .when(!is_selected, |d| d.hover(|s| s.bg(theme::hover())))
+                            .when(is_selected, |d| d.bg(theme::fill_selected()))
+                            .when(!is_selected, |d| d.hover(|s| s.bg(theme::fill_hover())))
                             .child(div().flex().flex_none().w(px(12.)).when(entry.is_dir, |d| {
                                 d.child(
                                     icon(
@@ -475,9 +477,9 @@ impl Shell {
                                     14.,
                                 )
                                 .text_color(if entry.ignored {
-                                    theme::mix(0.3)
+                                    theme::text_faint()
                                 } else {
-                                    theme::mix(0.55)
+                                    theme::text_subtle()
                                 })
                             } else {
                                 icon(file_icon_name, 14.).text_color(if entry.ignored {
@@ -625,8 +627,8 @@ impl Shell {
             .h(px(36.))
             .px(crate::ui::sp(14.))
             .border_b_1()
-            .border_color(theme::stroke())
-            .text_size(px(ui::TEXT_SM))
+            .border_color(theme::border_subtle())
+            .ty(Type::Caption)
             .text_color(theme::text_subtle())
             .child(
                 icon(if is_diff { "file-diff" } else { "file01" }, 14.)
@@ -668,10 +670,10 @@ impl Shell {
                                 theme::content(),
                                 "doc-md-viewer",
                             ))
-                            .tooltip(ui::tip(if on {
-                                "MD Viewer: show the raw file"
+                            .tooltip(ui::tip_text(if on {
+                                t!("documents-md-viewer-raw")
                             } else {
-                                "MD Viewer: show it rendered"
+                                t!("documents-md-viewer-rendered")
                             }))
                             .on_click(
                                 cx.listener(move |this, _, _, cx| this.toggle_md_viewer(id, cx)),
@@ -690,21 +692,35 @@ impl Shell {
                     });
                 d.when(editable, |d| {
                     d.child(
-                        ui::button("doc-edit", "Edit", ui::ButtonKind::Ghost, true)
-                            .h(px(24.))
-                            .on_click(cx.listener(move |this, _, window, cx| {
+                        ui::button(
+                            "doc-edit",
+                            t!("documents-edit"),
+                            ui::ButtonKind::Ghost,
+                            true,
+                        )
+                        .h(px(24.))
+                        .on_click(cx.listener(
+                            move |this, _, window, cx| {
                                 this.edit_in_terminal(&path, line, window, cx)
-                            })),
+                            },
+                        )),
                     )
                 })
                 .child(
-                    ui::button("doc-open", "Open", ui::ButtonKind::Ghost, true)
-                        .h(px(24.))
-                        .on_click(move |_, _, cx| cx.open_with_system(&open)),
+                    ui::button(
+                        "doc-open",
+                        t!("documents-open"),
+                        ui::ButtonKind::Ghost,
+                        true,
+                    )
+                    .h(px(24.))
+                    .on_click(move |_, _, cx| cx.open_with_system(&open)),
                 )
             });
         let body: AnyElement = match &tab.doc {
-            None | Some(Document::Loading) => panel_empty("Loading…").into_any_element(),
+            None | Some(Document::Loading) => {
+                panel_empty(&t!("documents-loading")).into_any_element()
+            }
             Some(Document::Failed(e) | Document::TooLarge(e)) => {
                 let too_large = matches!(tab.doc, Some(Document::TooLarge(_)));
                 let (env, kind) = (tab.env.clone(), tab.kind.clone());
@@ -719,14 +735,14 @@ impl Shell {
                     .gap(crate::ui::sp(12.))
                     .items_center()
                     .justify_center()
-                    .text_size(px(ui::TEXT_MD))
+                    .ty(Type::Body)
                     .text_color(theme::text_subtle())
                     .child(e.clone())
                     .when_some(file, |d, file| {
                         d.child(
                             ui::button(
                                 "doc-open-system",
-                                "Open with default app",
+                                t!("documents-open-default-app"),
                                 ui::ButtonKind::Ghost,
                                 true,
                             )
@@ -738,7 +754,7 @@ impl Shell {
                         d.child(
                             ui::button(
                                 "doc-show-large",
-                                "Show anyway",
+                                t!("documents-show-anyway"),
                                 ui::ButtonKind::Ghost,
                                 true,
                             )
@@ -958,7 +974,7 @@ impl Shell {
                 .min_h_0()
                 .py(crate::ui::sp(8.))
                 .font_family(theme::FONT_MONO)
-                .text_size(px(ui::TEXT_MD))
+                .ty(Type::Mono)
                 .line_height(px(19.))
                 .into_any_element()
             }
@@ -987,7 +1003,7 @@ fn render_sheet(
     const ROW_H: f32 = 26.;
     let index = tab.sheet.min(book.sheets.len().saturating_sub(1));
     let Some(sheet) = book.sheets.get(index) else {
-        return panel_empty("This workbook is empty.").into_any_element();
+        return panel_empty(&t!("documents-workbook-empty")).into_any_element();
     };
     let digits = (sheet.rows.len().max(1) as f32).log10().floor() as usize + 1;
     let gutter_w = digits as f32 * 7.8 + 20.;
@@ -1004,7 +1020,7 @@ fn render_sheet(
             .px(crate::ui::sp(8.))
             .border_r_1()
             .border_b_1()
-            .border_color(theme::stroke())
+            .border_color(theme::border_subtle())
             .overflow_hidden()
             .whitespace_nowrap()
     };
@@ -1019,7 +1035,7 @@ fn render_sheet(
             .pr(crate::ui::sp(8.))
             .border_r_1()
             .border_b_1()
-            .border_color(theme::stroke())
+            .border_color(theme::border_subtle())
             .bg(theme::fill_raised())
             .text_color(theme::text_faint())
     };
@@ -1076,7 +1092,7 @@ fn render_sheet(
     .track_scroll(&tab.scroll)
     .flex_1()
     .min_h_0()
-    .text_size(px(ui::TEXT_SM));
+    .ty(Type::Label);
     let id = tab.id;
     let bar = (book.sheets.len() > 1 || sheet.truncated).then(|| {
         div()
@@ -1088,7 +1104,7 @@ fn render_sheet(
             .h(px(40.))
             .px(crate::ui::sp(12.))
             .border_t_1()
-            .border_color(theme::stroke())
+            .border_color(theme::border_subtle())
             .overflow_x_scroll()
             .children(
                 book.sheets
@@ -1105,9 +1121,9 @@ fn render_sheet(
                 d.child(div().flex_1()).child(
                     div()
                         .flex_none()
-                        .text_size(px(ui::TEXT_SM))
+                        .ty(Type::Caption)
                         .text_color(theme::text_faint())
-                        .child("Large sheet: only the first rows and columns are shown"),
+                        .child(t!("documents-large-sheet")),
                 )
             })
     });

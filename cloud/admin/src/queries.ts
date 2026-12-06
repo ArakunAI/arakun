@@ -3,13 +3,15 @@
 // touches, always the log, and never edits the cache by hand: the server's
 // answer after the change is the truth.
 
-import { queryOptions, useMutation, useQueryClient, type QueryClient, type QueryKey } from "@tanstack/react-query";
-import { useNavigate } from "@tanstack/react-router";
-import { ApiError, api } from "./api";
+import { queryOptions, useMutation, useQueries, useQueryClient, type QueryClient, type QueryKey } from "@tanstack/react-query";
+import { api } from "./api";
+import { toast } from "./components/Toasts";
 import type {
   BetaPlatform,
   BetaSignup,
   ClosedAnswer,
+  CloudMachineRow,
+  CloudStop,
   AccessKind,
   AccessRequest,
   FlagsAnswer,
@@ -21,8 +23,11 @@ import type {
   NoticeCreated,
   NoticeRow,
   Plans,
+  ShareRow,
+  StoppedAnswer,
   UserDetail,
   UserPage,
+  WidgetReports,
 } from "./types";
 
 export type RequestStatus = AccessRequest["status"];
@@ -71,6 +76,28 @@ export const machinesQuery = queryOptions({
   queryFn: () => api<MachineRow[]>("GET", "machines"),
 });
 
+export const cloudMachinesQuery = queryOptions({
+  queryKey: ["cloud-machines"],
+  queryFn: () => api<CloudMachineRow[]>("GET", "cloud/machines"),
+});
+
+export const cloudStopQuery = queryOptions({
+  queryKey: ["cloud-stop"],
+  queryFn: () => api<CloudStop>("GET", "cloud/stop"),
+});
+
+/// Every shared artifact, newest first, or one account's.
+export const sharesQuery = (accountId?: number) =>
+  queryOptions({
+    queryKey: ["shares", accountId ?? "all"],
+    queryFn: () => api<ShareRow[]>("GET", `artifacts/shares${search({ account_id: accountId })}`),
+  });
+
+export const widgetReportsQuery = queryOptions({
+  queryKey: ["widget-reports"],
+  queryFn: () => api<WidgetReports>("GET", "widgets/reports"),
+});
+
 export const noticesQuery = queryOptions({
   queryKey: ["notices"],
   queryFn: () => api<NoticeRow[]>("GET", "notices"),
@@ -87,12 +114,65 @@ export const logQuery = ({ accountId, before }: { accountId?: number; before?: n
     queryFn: () => api<LogPage>("GET", `log${search({ account_id: accountId, before })}`),
   });
 
+/// The most rows a pending list answers with (`MAX_LIST` in the cloud
+/// Worker's access_requests.ts and beta.ts). A count that reaches it means
+/// "at least this many".
+export const LIST_CAP = 500;
+
+/// What waits for a decision, by screen: the counts in the sidebar and on
+/// the Overview. They read the same lists as the screens, so a grant or a
+/// decline moves the count with the list. Null while a list loads or when its
+/// last read failed: the screen itself says why.
+export interface Pending {
+  cloud: number | null;
+  teams: number | null;
+  artifacts: number | null;
+  beta: number | null;
+  /// Widget reports nobody has decided.
+  widgets: number | null;
+}
+
+/// The count of a list. Query keeps the last answer when a refresh fails, and
+/// a count from before the failure would look current, so a failed read has none.
+function countOf(query: { isError: boolean; data: unknown[] | undefined }): number | null {
+  return query.isError ? null : (query.data?.length ?? null);
+}
+
+/// A count as the panel shows it: "500+" for a list that was cut off.
+export function countText(n: number): string {
+  return n >= LIST_CAP ? `${LIST_CAP}+` : String(n);
+}
+
+export function usePending(): Pending {
+  const [cloud, teams, artifacts, beta, widgets] = useQueries({
+    queries: [
+      requestsQuery("cloud", "pending"),
+      requestsQuery("teams", "pending"),
+      requestsQuery("artifacts", "pending"),
+      signupsQuery({ status: "pending" }),
+      widgetReportsQuery,
+    ],
+  });
+  return {
+    cloud: countOf(cloud),
+    teams: countOf(teams),
+    artifacts: countOf(artifacts),
+    beta: countOf(beta),
+    // Open reports only, counted by the Worker past the 200 it lists.
+    widgets: widgets.isError || !widgets.data ? null : widgets.data.open,
+  };
+}
+
 // The prefixes that invalidate every page or filter of a list.
 const REQUESTS: QueryKey = ["requests"];
 const SIGNUPS: QueryKey = ["signups"];
 const USERS: QueryKey = ["users"];
 const ANY_USER: QueryKey = ["user"];
 const NOTICES: QueryKey = ["notices"];
+const CLOUD_MACHINES: QueryKey = ["cloud-machines"];
+const CLOUD_STOP: QueryKey = ["cloud-stop"];
+const SHARES: QueryKey = ["shares"];
+const WIDGET_REPORTS: QueryKey = ["widget-reports"];
 const LOG: QueryKey = ["log"];
 
 /// Awaited, so the button stays busy until the lists show the change.
@@ -100,18 +180,27 @@ function invalidate(client: QueryClient, keys: QueryKey[]): Promise<unknown> {
   return Promise.all([...keys, LOG].map((queryKey) => client.invalidateQueries({ queryKey })));
 }
 
-/// A change to one account: the lists it shows in and its own screen.
+/// A change to one account: the lists it shows in and its own screen. `done`
+/// is what the toast says once the lists show it; a change that reports
+/// itself next to its button gives none.
 function useAccountChange<V, T>(
   mutationFn: (variables: V) => Promise<T>,
   accountId: (variables: V) => number,
   lists: QueryKey[],
+  done?: (variables: V) => string,
 ) {
   const client = useQueryClient();
   return useMutation({
     mutationFn,
-    onSuccess: (_data, variables) => invalidate(client, [...lists, userQuery(accountId(variables)).queryKey]),
+    onSuccess: async (_data, variables) => {
+      await invalidate(client, [...lists, userQuery(accountId(variables)).queryKey]);
+      if (done) toast(done(variables));
+    },
   });
 }
+
+/// What each kind of access is called in a sentence.
+const ACCESS: Record<AccessKind, string> = { cloud: "cloud access", teams: "Teams access", artifacts: "artifact sharing" };
 
 /// Grants a request and the kind's flag with it.
 export function useGrant(kind: AccessKind) {
@@ -119,6 +208,7 @@ export function useGrant(kind: AccessKind) {
     (accountId: number) => api<AccessRequest>("PUT", `${kind}/requests/${accountId}/grant`),
     (accountId) => accountId,
     [REQUESTS, USERS],
+    () => `Granted ${ACCESS[kind]}`,
   );
 }
 
@@ -127,6 +217,7 @@ export function useDecline(kind: AccessKind) {
     (accountId: number) => api<AccessRequest>("PUT", `${kind}/requests/${accountId}/decline`),
     (accountId) => accountId,
     [REQUESTS],
+    () => `Declined ${ACCESS[kind]}`,
   );
 }
 
@@ -139,6 +230,7 @@ export function useDecideSignup() {
     ({ accountId, platform, decision }: SignupDecision) => api<BetaSignup>("PUT", `beta/signups/${accountId}/${platform}/${decision}`),
     (v) => v.accountId,
     [SIGNUPS],
+    (v) => (v.decision === "admit" ? "Admitted to the beta" : "Declined for the beta"),
   );
 }
 
@@ -150,6 +242,7 @@ export function useAddFlag() {
     (v) => v.accountId,
     // A request shows whether the account has the `cloud` flag.
     [USERS, REQUESTS],
+    (v) => `Granted the flag ${v.flag}`,
   );
 }
 
@@ -158,6 +251,7 @@ export function useRemoveFlag() {
     ({ accountId, flag }: FlagChange) => api<FlagsAnswer>("DELETE", `users/${accountId}/flags/${encodeURIComponent(flag)}`),
     (v) => v.accountId,
     [USERS, REQUESTS],
+    (v) => `Took away the flag ${v.flag}`,
   );
 }
 
@@ -166,6 +260,7 @@ export function useSetPlan() {
     ({ accountId, plan }: { accountId: number; plan: string }) => api<void>("PUT", `users/${accountId}/plan`, { plan }),
     (v) => v.accountId,
     [USERS],
+    (v) => `Set the plan to ${v.plan}`,
   );
 }
 
@@ -175,6 +270,7 @@ export function useBlock() {
     (v) => v.accountId,
     // A request and a sign-up show whether the account is blocked.
     [USERS, REQUESTS, SIGNUPS],
+    () => "Blocked the account",
   );
 }
 
@@ -183,6 +279,7 @@ export function useUnblock() {
     (accountId: number) => api<void>("DELETE", `users/${accountId}/block`),
     (accountId) => accountId,
     [USERS, REQUESTS, SIGNUPS],
+    () => "Unblocked the account",
   );
 }
 
@@ -193,6 +290,116 @@ export function useCloseSessions() {
     (accountId) => accountId,
     [],
   );
+}
+
+/// Puts one cloud machine to sleep now. It may wake again at its owner's
+/// next knock: a hold keeps an account's machines down.
+export function useSleepMachine() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ label }: { label: string; accountId: number }) => api<void>("POST", `cloud/machines/${encodeURIComponent(label)}/sleep`),
+    onSuccess: async (_data, v) => {
+      await invalidate(client, [CLOUD_MACHINES, userQuery(v.accountId).queryKey]);
+      toast("Put the cloud environment to sleep");
+    },
+  });
+}
+
+/// Stops every cloud machine and keeps them down until useResumeAll.
+export function useStopAll() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (reason?: string) => api<StoppedAnswer>("PUT", "cloud/stop", { reason }),
+    onSuccess: async () => {
+      await invalidate(client, [CLOUD_MACHINES, CLOUD_STOP]);
+      toast("Stopped every cloud environment");
+    },
+  });
+}
+
+export function useResumeAll() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: () => api<void>("DELETE", "cloud/stop"),
+    onSuccess: async () => {
+      await invalidate(client, [CLOUD_MACHINES, CLOUD_STOP]);
+      toast("Cloud environments may run again");
+    },
+  });
+}
+
+/// Stops one account's cloud machines and keeps them down; its flag stays.
+export function useHold() {
+  return useAccountChange(
+    ({ accountId, reason }: { accountId: number; reason?: string }) => api<StoppedAnswer>("PUT", `users/${accountId}/cloud/stop`, { reason }),
+    (v) => v.accountId,
+    [CLOUD_MACHINES],
+    () => "Stopped the account's cloud environments",
+  );
+}
+
+export function useRelease() {
+  return useAccountChange(
+    (accountId: number) => api<void>("DELETE", `users/${accountId}/cloud/stop`),
+    (accountId) => accountId,
+    [CLOUD_MACHINES],
+    () => "The account's cloud environments may run again",
+  );
+}
+
+/// Takes a shared artifact down: its link stops working.
+export function useRemoveShare() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api<void>("DELETE", `artifacts/shares/${encodeURIComponent(id)}`),
+    onSuccess: async () => {
+      await invalidate(client, [SHARES]);
+      toast("Removed the shared artifact");
+    },
+  });
+}
+
+/// The path of a widget, or of one version of it. The ID is "<author>/<name>".
+function widgetPath(id: string, version: string | null): string {
+  const path = id.split("/").map(encodeURIComponent).join("/");
+  return version === null ? path : `${path}/${encodeURIComponent(version)}`;
+}
+
+type WidgetTarget = { id: string; version: string | null };
+
+/// Pulls a widget, or one version of it, from the list, with the reason people read.
+export function usePullWidget() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, version, reason }: WidgetTarget & { reason: string }) => api<void>("PUT", `widgets/${widgetPath(id, version)}/pull`, { reason }),
+    onSuccess: async (_data, v) => {
+      await invalidate(client, [WIDGET_REPORTS]);
+      toast(v.version === null ? `Pulled the widget ${v.id}` : `Pulled ${v.id} ${v.version}`);
+    },
+  });
+}
+
+export function useUnpullWidget() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, version }: WidgetTarget) => api<void>("DELETE", `widgets/${widgetPath(id, version)}/pull`),
+    onSuccess: async (_data, v) => {
+      await invalidate(client, [WIDGET_REPORTS]);
+      toast(v.version === null ? `Listed the widget ${v.id} again` : `Listed ${v.id} ${v.version} again`);
+    },
+  });
+}
+
+/// Marks a report decided, whatever was decided.
+export function useCloseReport() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (id: number) => api<void>("PUT", `widgets/reports/${id}/close`),
+    onSuccess: async () => {
+      await invalidate(client, [WIDGET_REPORTS]);
+      toast("Marked the report decided");
+    },
+  });
 }
 
 /// The account of a GitHub user, made if it has none, so the operator can set
@@ -219,23 +426,9 @@ export function useDeleteNotice() {
   return useMutation({
     mutationFn: (id: string) => api<void>("DELETE", `notices/${encodeURIComponent(id)}`),
     // The ID does not say whose notice it was, so every account's screen.
-    onSuccess: () => invalidate(client, [NOTICES, ANY_USER]),
-  });
-}
-
-/// Signs the operator out of the panel and forgets what it read.
-export function useLogout() {
-  const client = useQueryClient();
-  const navigate = useNavigate();
-  return useMutation({
-    mutationFn: async () => {
-      // Not under /api: the Worker itself clears the cookie.
-      const res = await fetch("/auth/logout", { method: "POST", credentials: "same-origin" });
-      if (!res.ok) throw new ApiError(res.status, `the server answered ${res.status}`);
-    },
     onSuccess: async () => {
-      client.clear();
-      await navigate({ to: "/sign-in" });
+      await invalidate(client, [NOTICES, ANY_USER]);
+      toast("Took back the notice");
     },
   });
 }

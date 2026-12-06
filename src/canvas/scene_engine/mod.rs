@@ -1888,6 +1888,7 @@ pub fn extent(
         let t = i as f32 / 48.;
         frames.push(frame(t, t * seconds)?);
     }
+    // l10n: a scene error, like Rhai's own, also printed by `arakun canvas`.
     rest_bounds(frames.into_iter()).ok_or_else(|| "the scene draws nothing".into())
 }
 

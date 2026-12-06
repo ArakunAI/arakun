@@ -1,4 +1,4 @@
-import { RELAY } from "../lib/globals";
+import { RELAY } from "../../../mobile/src/lib/globals";
 import "./pair.css";
 
 // An old relay host, `<label>.<base>`, from before sign-in.

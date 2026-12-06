@@ -12,7 +12,8 @@ import { artifactShares } from "./artifact_shares";
 import { cloudMachines } from "./cloud_machines";
 import { feedback } from "./feedback";
 import { emailAuth } from "./email_auth";
-import { authConfig, deleteSession, ForeignOrigin, listSessions, logout, me, signIn } from "./auth";
+import { authConfig, cookie, deleteSession, ForeignOrigin, listSessions, logout, me, SESSION_COOKIE, signIn } from "./auth";
+import { openReplicas } from "./d1_replicas";
 import { linear } from "./linear";
 import { signInMethods } from "./sign_in_methods";
 import { machines } from "./machines";
@@ -22,7 +23,8 @@ import { push } from "./push";
 import { teams } from "./teams";
 import { webAuthCallback, webAuthStart } from "./web_auth";
 import { widgets } from "./widgets";
-import { error, type Env } from "./util";
+import { STOP_ALL_KEY, stopReason } from "./cloud_meter";
+import { bearer, error, type Env } from "./util";
 
 /// The API's paths: the first segment of each route, so an unknown path under
 /// one stays a JSON 404 and never turns into the page.
@@ -36,7 +38,10 @@ export async function teamsFetch(request: Request, env: Env, ctx: ExecutionConte
     const res = await env.ASSETS.fetch(request);
     return url.pathname === FRAME ? withFramePolicy(res) : withPagePolicy(res, url.host);
   }
-  const res = await route(request, env, ctx);
+  // Every query of the request goes through one D1 session, on the nearest
+  // read replica (d1_replicas.ts).
+  const replicas = await openReplicas(request, env.DB, bearer(request) ?? cookie(request, SESSION_COOKIE));
+  const res = replicas.finish(request, await route(request, { ...env, DB: replicas.db }, ctx), ctx);
   // Every answer is about one account (sessions, flags, teams, keys), so no
   // cache, a browser's included, may keep it for the next account. A 101
   // carries the socket and no body. A copy, since an answer from the channel
@@ -149,7 +154,7 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
     if (methods) return methods;
     switch (`${request.method} ${pathname}`) {
       case "GET /healthz":
-        return Response.json({ ok: true });
+        return await health(env);
       case "POST /auth/github":
         return await signIn(request, env);
       case "GET /auth/github/start":
@@ -175,4 +180,18 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
     console.error(`${request.method} ${pathname}:`, e);
     return error(500, "internal error");
   }
+}
+
+/// GET /healthz, which .github/workflows/cloud-watch.yml calls: whether the
+/// database and the switches in KV answer, and whether the operator stopped
+/// every cloud machine (not why). 503 names what failed.
+async function health(env: Env): Promise<Response> {
+  // Inside async functions, so a binding that throws at once counts as failed too.
+  const [database, config] = await Promise.allSettled([(async () => env.DB.prepare("SELECT 1").first())(), (async () => env.CONFIG.get(STOP_ALL_KEY))()]);
+  const failed = [...(database.status === "rejected" ? ["database"] : []), ...(config.status === "rejected" ? ["config"] : [])];
+  if (failed.length > 0) {
+    console.error(`health: ${failed.join(", ")} failed`);
+    return Response.json({ ok: false, failed }, { status: 503 });
+  }
+  return Response.json({ ok: true, cloud_stopped: stopReason(config.status === "fulfilled" ? config.value : null) !== null });
 }

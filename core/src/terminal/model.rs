@@ -178,6 +178,9 @@ pub struct Terminal {
     exit_code: Option<i32>,
     size: WindowSize,
     hung_up: AtomicBool,
+    /// The person typed or pasted into it. One that ends before that ended
+    /// on its own, and stays on screen to say how.
+    typed: AtomicBool,
     /// Set for a terminal whose shell runs on a server.
     remote: Option<Remote>,
     _events: Task<()>,
@@ -436,6 +439,7 @@ impl Terminal {
             exit_code: None,
             size,
             hung_up: AtomicBool::new(false),
+            typed: AtomicBool::new(false),
             remote: None,
             _events: events,
         }
@@ -498,6 +502,9 @@ impl Terminal {
     fn set_exited(&mut self, code: i32, cx: &mut Context<Self>) {
         if self.exit_code.is_none() {
             self.exit_code = Some(code);
+            if !self.typed() {
+                show_ended(&mut self.term.lock(), code);
+            }
             self.process_name = None;
             cx.emit(TerminalEvent::Exited);
             cx.emit(TerminalEvent::TitleChanged);
@@ -566,6 +573,16 @@ impl Terminal {
 
     pub fn has_exited(&self) -> Option<i32> {
         self.exit_code
+    }
+
+    /// The person typed or pasted into it.
+    pub fn mark_typed(&self) {
+        self.typed.store(true, Ordering::Release);
+    }
+
+    /// Whether the person typed or pasted into it, rather than only the app.
+    pub fn typed(&self) -> bool {
+        self.typed.load(Ordering::Acquire)
     }
 
     /// Raw bytes to the PTY (no bracketed paste, no scroll reset).
@@ -1061,6 +1078,19 @@ fn basename(path: &Path) -> Option<SharedString> {
         .map(|n| SharedString::from(n.to_string_lossy().into_owned()))
 }
 
+/// Writes how a shell ended under what it printed. -1 is a server's shell
+/// that ended without a status.
+fn show_ended<T: EventListener>(term: &mut Term<T>, code: i32) {
+    let line = if code == -1 {
+        crate::t!("terminal-ended-no-status")
+    } else {
+        crate::t!("terminal-ended", code = code)
+    };
+    let text = format!("\r\n\x1b[2m{line}\x1b[0m\r\n");
+    let mut parser: Processor = Processor::new();
+    parser.advance(term, text.as_bytes());
+}
+
 #[cfg(test)]
 mod tests {
     use alacritty_terminal::event::VoidListener;
@@ -1082,6 +1112,23 @@ mod tests {
             "one\ntwo\nthis line wraps around\nlast"
         );
         assert_eq!(tail_text(&term, 2), "this line wraps around\nlast");
+    }
+
+    #[test]
+    fn a_shell_that_ended_says_how_under_what_it_printed() {
+        let mut term = Term::new(Config::default(), &TermSize::new(60, 6), VoidListener);
+        let mut parser: Processor = Processor::new();
+        parser.advance(&mut term, b"sudo: a terminal is required\r\n");
+        show_ended(&mut term, 126);
+        let text = tail_text(&term, 100);
+        assert!(text.starts_with("sudo: a terminal is required"), "{text}");
+        assert!(text.contains("126"), "{text}");
+
+        // A server's terminal that ended without a status says so, not -1.
+        let mut term = Term::new(Config::default(), &TermSize::new(60, 6), VoidListener);
+        show_ended(&mut term, -1);
+        let text = tail_text(&term, 100);
+        assert!(!text.is_empty() && !text.contains("-1"), "{text}");
     }
 
     #[test]

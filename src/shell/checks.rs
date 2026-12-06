@@ -16,6 +16,7 @@ use super::island::Open;
 use crate::agent::{CheckAnswer, NoticeMark, NoticePlace, Thread, ThreadEvent, ThreadStatus};
 use crate::island::AlertKind;
 use crate::model::Project;
+use crate::t;
 
 /// Tries an agent gets in a row before a failing check is left to the user.
 const CHECK_ROUNDS: u8 = 3;
@@ -59,11 +60,23 @@ impl CheckRun {
         !self.timed_out && self.code == Some(0)
     }
 
+    /// How it ended, for the prompt to the agent.
     fn outcome(&self) -> String {
         match self.code {
+            // l10n: goes to the agent in failure_prompt.
             _ if self.timed_out => format!("timed out after {} min", CHECK_TIMEOUT.as_secs() / 60),
             Some(code) => format!("exit {code}"),
+            // l10n: goes to the agent in failure_prompt.
             None => "killed by a signal".into(),
+        }
+    }
+
+    /// How it ended, for the transcript's notice.
+    fn shown_outcome(&self) -> SharedString {
+        match self.code {
+            _ if self.timed_out => t!("checks-timed-out", minutes = CHECK_TIMEOUT.as_secs() / 60),
+            Some(code) => t!("checks-exit", code = code),
+            None => t!("checks-killed"),
         }
     }
 }
@@ -179,6 +192,7 @@ impl Shell {
         let t = thread.read(cx);
         if project.check.is_some()
             || project.check_declined
+            || project.is_space()
             || t.check_offered()
             || !t.turn_edited()
         {
@@ -237,7 +251,7 @@ impl Shell {
         if sandbox.is_none() && crate::agent::sandbox::wanted(env_path).unwrap_or(true) {
             thread.update(cx, |t, cx| {
                 t.post_notice(
-                    format!("Not checking · {command}: the agent's sandbox is not running"),
+                    t!("checks-no-sandbox", command = command.as_str()),
                     true,
                     cx,
                 )
@@ -250,7 +264,7 @@ impl Shell {
         let generation = lp.generation;
         let notice = thread.update(cx, |t, cx| {
             t.post_marked_notice(
-                format!("Checking · {command}"),
+                t!("checks-running", command = command.as_str()),
                 false,
                 Some(NoticeMark::Busy),
                 cx,
@@ -270,7 +284,7 @@ impl Shell {
                 .spawn(move || tx.send(run_check(&dir, &cmd, sandbox.as_deref(), CHECK_TIMEOUT)));
             let result = rx
                 .await
-                .unwrap_or_else(|_| Err(std::io::Error::other("the check stopped")));
+                .unwrap_or_else(|_| Err(std::io::Error::other(t!("checks-stopped").to_string())));
             let _ = this.update_in(cx, |this, window, cx| {
                 this.check_done(
                     &env_path, &id, notice, generation, &command, result, window, cx,
@@ -326,7 +340,7 @@ impl Shell {
                     lp.rounds = 0;
                 }
                 (
-                    format!("Check passed · {command} · {}", took(run.elapsed)),
+                    t!("checks-passed", command = command, time = took(run.elapsed)),
                     false,
                     Some(NoticeMark::Passed),
                 )
@@ -337,9 +351,13 @@ impl Shell {
                     lp.rounds = round;
                 }
                 prompt = Some(failure_prompt(command, run, round));
-                let text = format!(
-                    "Check failed · {command} · {} · sent back to {agent} (try {round} of {CHECK_ROUNDS})",
-                    run.outcome()
+                let text = t!(
+                    "checks-failed-sent-back",
+                    command = command,
+                    outcome = run.shown_outcome().to_string(),
+                    agent = agent,
+                    round = round,
+                    rounds = CHECK_ROUNDS
                 );
                 (text, true, None)
             }
@@ -348,18 +366,32 @@ impl Shell {
                     lp.rounds = 0;
                 }
                 gave_up = true;
-                let text = format!(
-                    "Check still fails after {CHECK_ROUNDS} tries · {command} · {} · over to you",
-                    run.outcome()
+                let text = t!(
+                    "checks-gave-up",
+                    command = command,
+                    outcome = run.shown_outcome().to_string(),
+                    rounds = CHECK_ROUNDS
                 );
                 (text, true, None)
             }
             Ok(run) => (
-                format!("Check failed · {command} · {}", run.outcome()),
+                t!(
+                    "checks-failed",
+                    command = command,
+                    outcome = run.shown_outcome().to_string()
+                ),
                 true,
                 None,
             ),
-            Err(e) => (format!("Check could not run · {command} · {e}"), true, None),
+            Err(e) => (
+                t!(
+                    "checks-could-not-run",
+                    command = command,
+                    error = e.to_string()
+                ),
+                true,
+                None,
+            ),
         };
         thread.update(cx, |t, cx| {
             t.update_notice(notice, text, error, mark, places, cx)
@@ -373,7 +405,7 @@ impl Shell {
                 .session_mut(env_path, id)
                 .map(|s| s.title.to_string())
                 .unwrap_or_default();
-            let body = format!("The check still fails after {CHECK_ROUNDS} tries.");
+            let body = t!("checks-gave-up-alert", rounds = CHECK_ROUNDS);
             self.notify(
                 AlertKind::Failure,
                 &title,
@@ -416,6 +448,7 @@ fn suggest_check(dir: &Path) -> Option<String> {
         }
     }
     if has("Cargo.toml") {
+        // l10n: a command that runs in a shell.
         return Some("cargo check --all-targets".into());
     }
     if let Some(package) = read("package.json") {
@@ -443,20 +476,22 @@ fn suggest_check(dir: &Path) -> Option<String> {
             steps.push(format!("{pm} run {name}"));
         } else if has("tsconfig.json") {
             let tsc = match pm {
-                "pnpm" => "pnpm exec tsc --noEmit",
-                "yarn" => "yarn tsc --noEmit",
-                "bun" => "bunx tsc --noEmit",
-                _ => "npx tsc --noEmit",
+                "pnpm" => "pnpm exec tsc --noEmit", // l10n: a shell command
+                "yarn" => "yarn tsc --noEmit",      // l10n: a shell command
+                "bun" => "bunx tsc --noEmit",       // l10n: a shell command
+                _ => "npx tsc --noEmit",            // l10n: a shell command
             };
             steps.push(tsc.to_string());
         }
         // npm init's placeholder test script only fails.
         if script("test").is_some_and(|t| !t.contains("no test specified")) {
+            // l10n: a shell command.
             steps.push(format!("{pm} run test"));
         }
         return (!steps.is_empty()).then(|| steps.join(" && "));
     }
     if has("go.mod") {
+        // l10n: a command that runs in a shell.
         return Some("go test ./...".into());
     }
     if has("pyproject.toml") || has("setup.py") {
@@ -464,9 +499,9 @@ fn suggest_check(dir: &Path) -> Option<String> {
         if pyproject.contains("pytest") || has("pytest.ini") || has("tests") {
             return Some(
                 if has("uv.lock") {
-                    "uv run pytest -q"
+                    "uv run pytest -q" // l10n: a shell command
                 } else {
-                    "python -m pytest -q"
+                    "python -m pytest -q" // l10n: a shell command
                 }
                 .into(),
             );
@@ -727,6 +762,7 @@ fn tail(text: &str, max_lines: usize, max_bytes: usize) -> String {
     kept.reverse();
     let earlier = lines.len() - kept.len();
     let mut out = if earlier > 0 {
+        // l10n: part of the prompt to the agent.
         format!("[… {earlier} earlier lines]\n")
     } else {
         String::new()
@@ -735,8 +771,10 @@ fn tail(text: &str, max_lines: usize, max_bytes: usize) -> String {
     out
 }
 
+/// What goes back to the agent.
 fn failure_prompt(command: &str, run: &CheckRun, round: u8) -> String {
     let output = if run.output.trim().is_empty() {
+        // l10n: the prompt to the agent stays English.
         "(no output)".to_string()
     } else {
         tail(&run.output, PROMPT_LINES, PROMPT_BYTES)
@@ -750,9 +788,11 @@ fn failure_prompt(command: &str, run: &CheckRun, round: u8) -> String {
     let places = if places.is_empty() {
         places
     } else {
+        // l10n: the prompt to the agent stays English.
         format!("Errors it reported:\n{places}\n")
     };
     format!(
+        // l10n: the prompt to the agent stays English.
         "arakun ran this project's check after your turn and it failed (try {round} of {CHECK_ROUNDS}).\n\n\
          $ {command}\n{}\n\n{places}```\n{output}\n```\n\n\
          Fix the cause and end your turn; arakun runs the check again. If the failure has nothing \

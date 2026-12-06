@@ -4,8 +4,8 @@
 //!
 //! Only strings with a space in them count, so a git argument (`"worktree"`),
 //! a file name or a JSON key passes. Comments, log lines on stderr and the
-//! tests at the bottom of a file are skipped. The English in `locales/en/` is
-//! read too.
+//! tests at the bottom of a file are skipped. The English in `locales/en.arb`
+//! is read too.
 
 use std::path::Path;
 
@@ -44,6 +44,13 @@ const ALLOWED_PHRASES: &[&str] = &[
     "environment worktree",
     // Linear's marker in an issue body, stored in Linear, not read.
     "linear:extension",
+    // Chats, the built-in space, and New chat, which starts a session there.
+    "new chat",
+    "in chats",
+    "chats folder",
+    "chats space",
+    // The sidebar's tabs between the projects and the Chats space.
+    "work and chats",
 ];
 
 /// Files whose strings are not the interface: prompts and requests to an
@@ -180,25 +187,17 @@ fn the_interface_says_one_word_per_thing() {
             }
         }
     }
-    // The English that moved to Fluent (core/src/l10n.rs): every message's text.
-    for entry in std::fs::read_dir(root.join("locales/en"))
-        .into_iter()
-        .flatten()
-        .flatten()
-    {
-        let file = entry.path();
-        let Ok(text) = std::fs::read_to_string(&file) else {
+    // The English that moved to `locales/en.arb` (core/src/l10n.rs): every
+    // message's text, and not the descriptions, which only translators read.
+    let english = std::fs::read_to_string(root.join("locales/en.arb")).unwrap_or_default();
+    let english: serde_json::Map<String, serde_json::Value> =
+        serde_json::from_str(&english).expect("locales/en.arb is JSON");
+    for (key, text) in &english {
+        let Some(text) = text.as_str().filter(|_| !key.starts_with('@')) else {
             continue;
         };
-        let name = file.file_name().unwrap_or_default().to_string_lossy();
-        for (n, line) in text.lines().enumerate() {
-            if line.starts_with('#') {
-                continue;
-            }
-            let prose = line.split_once('=').map_or(line, |(_, v)| v);
-            for p in retired(prose) {
-                report.push(format!("locales/en/{name}:{}: {p}", n + 1));
-            }
+        for p in retired(text) {
+            report.push(format!("locales/en.arb: {key}: {p}"));
         }
     }
     assert!(

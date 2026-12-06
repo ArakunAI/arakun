@@ -1,10 +1,11 @@
 import { useContext, useEffect } from "react";
 import { StatusBar } from "../components/StatusBar";
-import { TopBar } from "../components/shell/TopBar";
-import { ago } from "../lib/format";
+import { PageHeader } from "../components/PageHeader";
+import { Loading } from "../components/states";
+import { ago } from "../../../mobile/src/lib/format";
 import { Icon } from "../lib/icons";
-import { LinkContext, useLink } from "../lib/link";
-import { connecting } from "../lib/sessions";
+import { LinkContext, useLink } from "../../../mobile/src/lib/link";
+import { connecting } from "../../../mobile/src/lib/sessions";
 import "./usage.css";
 
 interface Row {
@@ -130,15 +131,11 @@ export function Usage() {
   return (
     <div className="screen">
       <StatusBar />
-      <TopBar />
-      <div className="hdr">
-        <div className="grow">
-          <h1>Usage</h1>
-        </div>
+      <PageHeader title="Plan limits">
         <button className="iconbtn" aria-label="Refresh" onClick={ask}>
           <Icon name="refresh" />
         </button>
-      </div>
+      </PageHeader>
       <div className="usage">
         {usage ? (
           <>
@@ -150,10 +147,7 @@ export function Usage() {
             </div>
           </>
         ) : (
-          <div className="empty">
-            <img className="mascot" src="mascot.svg" alt="" />
-            <div>{connected ? "Reading usage…" : connecting({ pcOffline, host })}</div>
-          </div>
+          <Loading what={connected ? "Reading plan limits" : connecting({ pcOffline, host })} />
         )}
       </div>
     </div>

@@ -5,6 +5,7 @@ use serde_json::Value;
 
 use super::*;
 use crate::github::Problem;
+use crate::t;
 
 /// One call to `gh`: its arguments, and the text it reads from stdin. A body
 /// always travels through stdin, never as an argument.
@@ -47,6 +48,7 @@ pub enum MergeMethod {
 }
 
 /// What every action answers when `ARAKUN_GITHUB=readonly`.
+// l10n: a developer setting's answer; core gets it through `host` and it is matched by equality.
 pub const READ_ONLY: &str = "GitHub is read-only here (ARAKUN_GITHUB=readonly): nothing was sent.";
 
 /// Whether an action failed only because this Arakun must not write to GitHub.
@@ -65,13 +67,13 @@ pub(super) fn strings(args: &[&str]) -> Vec<String> {
 pub(super) fn pulls_only(item: &ItemRef) -> Result<(), Problem> {
     match item.kind {
         ItemKind::Pull => Ok(()),
-        ItemKind::Issue => Err(invalid("Only a pull request can do that.")),
+        ItemKind::Issue => Err(invalid(&t!("pr-only-pull"))),
     }
 }
 
 fn with_body(body: &str) -> Result<Option<String>, Problem> {
     if body.trim().is_empty() {
-        Err(invalid("Write something first."))
+        Err(invalid(&t!("pr-write-first")))
     } else {
         Ok(Some(body.to_string()))
     }
@@ -115,9 +117,7 @@ fn review_cmd(item: &ItemRef, verdict: Verdict, body: &str, head: &str) -> Resul
 /// is when GitHub gets it. The REST call takes `commit_id`.
 fn approve_cmd(item: &ItemRef, body: &str, head: &str) -> Result<Cmd, Problem> {
     if !is_sha(head) {
-        return Err(invalid(
-            "Arakun doesn't know which commit you looked at; reload the pull request, then approve.",
-        ));
+        return Err(invalid(&t!("pr-approve-no-head")));
     }
     // An approval may come with no words.
     let stdin = (!body.trim().is_empty()).then(|| body.to_string());
@@ -153,10 +153,10 @@ fn review_api_args(item: &ItemRef, event: &str, sha: &str, words: bool) -> Vec<S
 fn review_at_cmd(item: &ItemRef, verdict: Verdict, body: &str, sha: &str) -> Result<Cmd, Problem> {
     pulls_only(item)?;
     if !valid_repo(&item.repo) {
-        return Err(invalid("Not a repository name."));
+        return Err(invalid(&t!("pr-not-repo")));
     }
     if !(7..=64).contains(&sha.len()) || !sha.chars().all(|c| c.is_ascii_hexdigit()) {
-        return Err(invalid("Not a commit."));
+        return Err(invalid(&t!("pr-not-commit")));
     }
     let event = match verdict {
         Verdict::Approve => "APPROVE",
@@ -206,9 +206,7 @@ fn thread_cmd(node: &str, resolve: bool) -> Result<Cmd, Problem> {
             .chars()
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '=' | '+' | '/'));
     if !ok {
-        return Err(invalid(
-            "GitHub didn't say which thread this is; reload the pull request.",
-        ));
+        return Err(invalid(&t!("pr-thread-unknown")));
     }
     let query = if resolve {
         RESOLVE_THREAD
@@ -241,7 +239,7 @@ pub struct LineComment {
 /// One review of commit `sha` that carries `comments`, each on its line.
 fn line_review_cmd(item: &ItemRef, sha: &str, comments: &[LineComment]) -> Result<Cmd, Problem> {
     if comments.is_empty() {
-        return Err(invalid("Write something first."));
+        return Err(invalid(&t!("pr-write-first")));
     }
     comment_review_cmd(item, sha, "", comments)
 }
@@ -257,16 +255,14 @@ fn comment_review_cmd(
 ) -> Result<Cmd, Problem> {
     pulls_only(item)?;
     if !valid_repo(&item.repo) {
-        return Err(invalid("Not a repository name."));
+        return Err(invalid(&t!("pr-not-repo")));
     }
     if !is_sha(sha) {
-        return Err(invalid(
-            "Arakun doesn't know which commit these lines are of; reload the diff.",
-        ));
+        return Err(invalid(&t!("pr-lines-no-commit")));
     }
     let nothing = text.trim().is_empty() && comments.is_empty();
     if nothing || comments.iter().any(|c| c.body.trim().is_empty()) {
-        return Err(invalid("Write something first."));
+        return Err(invalid(&t!("pr-write-first")));
     }
     let list: Vec<Value> = comments
         .iter()
@@ -304,14 +300,25 @@ pub(super) fn is_sha(s: &str) -> bool {
     s.len() == 40 && s.bytes().all(|b| b.is_ascii_hexdigit())
 }
 
+fn ready_cmd(item: &ItemRef) -> Result<Cmd, Problem> {
+    pulls_only(item)?;
+    Ok(Cmd {
+        args: strings(&["pr", "ready", &item.number.to_string(), "-R", &item.repo]),
+        stdin: None,
+    })
+}
+
+/// Marks a draft pull request ready for review.
+pub fn mark_ready(item: &ItemRef) -> Result<(), Problem> {
+    act(ready_cmd(item)).map(|_| ())
+}
+
 /// `head` is the commit the user saw: GitHub refuses the merge when the
 /// branch moved since, so a late push is never merged unseen.
 fn merge_cmd(item: &ItemRef, method: MergeMethod, head: &str) -> Result<Cmd, Problem> {
     pulls_only(item)?;
     if !is_sha(head) {
-        return Err(invalid(
-            "Arakun doesn't know the pull request's last commit yet; reload it, then merge.",
-        ));
+        return Err(invalid(&t!("pr-merge-no-head")));
     }
     let flag = match method {
         MergeMethod::Squash => "--squash",
@@ -337,10 +344,7 @@ fn merge_cmd(item: &ItemRef, method: MergeMethod, head: &str) -> Result<Cmd, Pro
 fn merge_problem(p: Problem, head: &str) -> Problem {
     match &p {
         Problem::Other(text) if text.to_lowercase().contains("head branch was modified") => {
-            Problem::Other(format!(
-                "New commits were pushed after {}: nothing was merged. Look at them, then merge again.",
-                short_sha(head)
-            ))
+            Problem::Other(t!("pr-merge-moved", commit = short_sha(head)).to_string())
         }
         _ => p,
     }
@@ -356,7 +360,7 @@ fn request_review_cmd(item: &ItemRef, logins: &[String]) -> Result<Cmd, Problem>
                 .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.' | '/'))
     };
     if logins.is_empty() || !logins.iter().all(ok) {
-        return Err(invalid("Name who should review it."));
+        return Err(invalid(&t!("pr-name-reviewer")));
     }
     let number = item.number.to_string();
     Ok(Cmd {
@@ -498,7 +502,7 @@ fn merge_methods(repo: &Value) -> Vec<MergeMethod> {
 /// so to people who can push; for everyone else the list is empty.
 pub fn allowed_merge_methods(repo: &str) -> Result<Vec<MergeMethod>, Problem> {
     if !valid_repo(repo) {
-        return Err(invalid("Not a repository name."));
+        return Err(invalid(&t!("pr-not-repo")));
     }
     let out = crate::github::gh_out(&["api", &format!("repos/{repo}")])?;
     Ok(merge_methods(
@@ -512,6 +516,14 @@ mod tests {
     use crate::github::pr::fixtures::*;
 
     #[test]
+    fn mark_ready_asks_gh_for_the_pull_request_only() {
+        let cmd = ready_cmd(&item(ItemKind::Pull)).unwrap();
+        assert_eq!(cmd.args.join(" "), "pr ready 41 -R ArakunAI/arakun");
+        assert_eq!(cmd.stdin, None);
+        assert!(ready_cmd(&item(ItemKind::Issue)).is_err());
+    }
+
+    #[test]
     fn actions_build_the_arguments_gh_expects() {
         let (pr, issue) = (item(ItemKind::Pull), item(ItemKind::Issue));
         let args = |cmd: Result<Cmd, Problem>| cmd.unwrap().args.join(" ");
@@ -520,31 +532,31 @@ mod tests {
         let cmd = comment_cmd(&pr, body).unwrap();
         assert_eq!(
             cmd.args.join(" "),
-            "pr comment 41 -R ArakunHQ/arakun --body-file -"
+            "pr comment 41 -R ArakunAI/arakun --body-file -"
         );
         // The body is stdin, word for word, and in no argument.
         assert_eq!(cmd.stdin.as_deref(), Some(body));
         assert_eq!(
             args(comment_cmd(&issue, "hi")),
-            "issue comment 41 -R ArakunHQ/arakun --body-file -"
+            "issue comment 41 -R ArakunAI/arakun --body-file -"
         );
 
         let cmd = review_cmd(&pr, Verdict::RequestChanges, body, "").unwrap();
         assert_eq!(
             cmd.args.join(" "),
-            "pr review 41 -R ArakunHQ/arakun --request-changes --body-file -"
+            "pr review 41 -R ArakunAI/arakun --request-changes --body-file -"
         );
         assert_eq!(cmd.stdin.as_deref(), Some(body));
         assert_eq!(
             args(review_cmd(&pr, Verdict::Comment, "note", "")),
-            "pr review 41 -R ArakunHQ/arakun --comment --body-file -"
+            "pr review 41 -R ArakunAI/arakun --comment --body-file -"
         );
         // An approval names the commit it is for.
         let cmd = review_cmd(&pr, Verdict::Approve, "LGTM", SHA).unwrap();
         assert_eq!(
             cmd.args.join(" "),
             format!(
-                "api -X POST repos/ArakunHQ/arakun/pulls/41/reviews -f event=APPROVE -f commit_id={SHA} -F body=@- --jq .html_url"
+                "api -X POST repos/ArakunAI/arakun/pulls/41/reviews -f event=APPROVE -f commit_id={SHA} -F body=@- --jq .html_url"
             )
         );
         assert_eq!(cmd.stdin.as_deref(), Some("LGTM"));
@@ -553,7 +565,7 @@ mod tests {
             (bare.args.join(" "), bare.stdin),
             (
                 format!(
-                    "api -X POST repos/ArakunHQ/arakun/pulls/41/reviews -f event=APPROVE -f commit_id={SHA} --jq .html_url"
+                    "api -X POST repos/ArakunAI/arakun/pulls/41/reviews -f event=APPROVE -f commit_id={SHA} --jq .html_url"
                 ),
                 None
             )
@@ -568,7 +580,7 @@ mod tests {
         assert_eq!(
             cmd.args.join(" "),
             format!(
-                "api -X POST repos/ArakunHQ/arakun/pulls/41/reviews -f event=REQUEST_CHANGES -f commit_id={sha} -F body=@-"
+                "api -X POST repos/ArakunAI/arakun/pulls/41/reviews -f event=REQUEST_CHANGES -f commit_id={sha} -F body=@-"
             )
         );
         assert_eq!(cmd.stdin.as_deref(), Some(body));
@@ -577,7 +589,7 @@ mod tests {
             (bare.args.join(" "), bare.stdin),
             (
                 format!(
-                    "api -X POST repos/ArakunHQ/arakun/pulls/41/reviews -f event=APPROVE -f commit_id={sha}"
+                    "api -X POST repos/ArakunAI/arakun/pulls/41/reviews -f event=APPROVE -f commit_id={sha}"
                 ),
                 None
             )
@@ -591,21 +603,21 @@ mod tests {
         let cmd = reply_cmd(&pr, 101, body).unwrap();
         assert_eq!(
             cmd.args.join(" "),
-            "api -X POST repos/ArakunHQ/arakun/pulls/41/comments/101/replies -F body=@- --jq .html_url"
+            "api -X POST repos/ArakunAI/arakun/pulls/41/comments/101/replies -F body=@- --jq .html_url"
         );
         assert_eq!(cmd.stdin.as_deref(), Some(body));
 
         assert_eq!(
             args(merge_cmd(&pr, MergeMethod::Squash, SHA)),
-            format!("pr merge 41 -R ArakunHQ/arakun --squash --match-head-commit {SHA}")
+            format!("pr merge 41 -R ArakunAI/arakun --squash --match-head-commit {SHA}")
         );
         assert_eq!(
             args(merge_cmd(&pr, MergeMethod::Merge, SHA)),
-            format!("pr merge 41 -R ArakunHQ/arakun --merge --match-head-commit {SHA}")
+            format!("pr merge 41 -R ArakunAI/arakun --merge --match-head-commit {SHA}")
         );
         assert_eq!(
             args(merge_cmd(&pr, MergeMethod::Rebase, SHA)),
-            format!("pr merge 41 -R ArakunHQ/arakun --rebase --match-head-commit {SHA}")
+            format!("pr merge 41 -R ArakunAI/arakun --rebase --match-head-commit {SHA}")
         );
         // Without the commit the user saw, or with something that isn't one, no merge.
         assert!(merge_cmd(&pr, MergeMethod::Squash, "").is_err());
@@ -623,19 +635,19 @@ mod tests {
         let other = Problem::Other("Pull request is not mergeable".into());
         assert_eq!(merge_problem(other.clone(), SHA), other);
 
-        let who = ["ana".to_string(), "ArakunHQ/core".to_string()];
+        let who = ["ana".to_string(), "ArakunAI/core".to_string()];
         assert_eq!(
             args(request_review_cmd(&pr, &who)),
-            "pr edit 41 -R ArakunHQ/arakun --add-reviewer ana,ArakunHQ/core"
+            "pr edit 41 -R ArakunAI/arakun --add-reviewer ana,ArakunAI/core"
         );
 
         assert_eq!(
             state_cmd(&pr, "close").args.join(" "),
-            "pr close 41 -R ArakunHQ/arakun"
+            "pr close 41 -R ArakunAI/arakun"
         );
         assert_eq!(
             state_cmd(&issue, "reopen").args.join(" "),
-            "issue reopen 41 -R ArakunHQ/arakun"
+            "issue reopen 41 -R ArakunAI/arakun"
         );
         assert_eq!(state_cmd(&issue, "close").stdin, None);
 
@@ -679,7 +691,7 @@ mod tests {
         let cmd = line_review_cmd(&pr, SHA, &comments).unwrap();
         assert_eq!(
             cmd.args.join(" "),
-            "api -X POST repos/ArakunHQ/arakun/pulls/41/reviews --input - --jq .html_url"
+            "api -X POST repos/ArakunAI/arakun/pulls/41/reviews --input - --jq .html_url"
         );
         // The words travel as JSON on stdin, whatever they look like.
         let sent: Value = serde_json::from_str(cmd.stdin.as_deref().unwrap()).unwrap();
@@ -758,11 +770,11 @@ mod tests {
                 (cmd.args[1].as_str(), cmd.stdin.as_deref()),
                 ("comment", Some("hi"))
             );
-            Ok(b"https://github.com/ArakunHQ/arakun/pull/41#issuecomment-9\n".to_vec())
+            Ok(b"https://github.com/ArakunAI/arakun/pull/41#issuecomment-9\n".to_vec())
         });
         assert_eq!(
             ran.as_deref(),
-            Ok("https://github.com/ArakunHQ/arakun/pull/41#issuecomment-9")
+            Ok("https://github.com/ArakunAI/arakun/pull/41#issuecomment-9")
         );
         // A command that can't be built never reaches gh either.
         assert!(!refused_read_only(

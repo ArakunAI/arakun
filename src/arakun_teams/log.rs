@@ -15,6 +15,8 @@ use sha2::Digest as _;
 use super::api::{ApiError, DeviceRow, LogPage, Role};
 use super::crypto::{self, Device};
 use super::hub::trusted_devices_from;
+use crate::l10n::Text;
+use crate::t;
 
 const PREFIX: &str = "arakun-teams/v1/log";
 /// The most entries a log holds, as `MAX_LOG` in the Worker.
@@ -200,6 +202,7 @@ impl Change {
                 subject: e.subject,
                 role,
             }),
+            // l10n: the names of the entry's fields.
             _ => Err(bad("kind, role or subject")),
         }
     }
@@ -241,7 +244,7 @@ pub enum LogError {
     /// Its signature does not check out against a trusted device of the signer.
     BadSignature(u64),
     /// The signer may not make this change.
-    NotAllowed(u64, &'static str),
+    NotAllowed(u64, Text),
     /// The log has fewer entries than the pinned head: the server rolled it back.
     Rollback { pinned: u64, got: Option<u64> },
     /// The entry at the pinned `seq` is another one: the server forked the log.
@@ -251,20 +254,21 @@ pub enum LogError {
 impl std::fmt::Display for LogError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            LogError::Malformed(seq, what) => write!(f, "log entry {seq}: bad {what}"),
-            LogError::Broken(seq) => write!(f, "log entry {seq} does not follow the one before"),
-            LogError::BadSignature(seq) => {
-                write!(f, "log entry {seq}: the signature does not check")
+            LogError::Malformed(seq, what) => {
+                f.write_str(&t!("teams-log-malformed", seq = seq, field = *what))
             }
-            LogError::NotAllowed(seq, why) => write!(f, "log entry {seq}: {why}"),
+            LogError::Broken(seq) => f.write_str(&t!("teams-log-broken", seq = seq)),
+            LogError::BadSignature(seq) => f.write_str(&t!("teams-log-bad-signature", seq = seq)),
+            LogError::NotAllowed(seq, why) => f.write_str(&t!(
+                "teams-log-not-allowed",
+                seq = seq,
+                reason = why.get().to_string()
+            )),
             LogError::Rollback { pinned, got } => match got {
-                Some(got) => write!(
-                    f,
-                    "the log ends at entry {got}, before entry {pinned} seen earlier"
-                ),
-                None => write!(f, "the log ends before entry {pinned}, seen earlier"),
+                Some(got) => f.write_str(&t!("teams-log-rollback-at", got = got, pinned = pinned)),
+                None => f.write_str(&t!("teams-log-rollback", pinned = pinned)),
             },
-            LogError::Fork(seq) => write!(f, "log entry {seq} is not the one seen earlier"),
+            LogError::Fork(seq) => f.write_str(&t!("teams-log-fork", seq = seq)),
         }
     }
 }
@@ -315,43 +319,43 @@ impl State {
         let no = |why| Err(LogError::NotAllowed(seq, why));
         let by_role = self.role(by);
         if !matches!(change, Change::Create { .. }) && self.members.is_empty() {
-            return no("the log does not start with create");
+            return no(Text::Key("teams-log-why-no-create"));
         }
         match change {
             Change::Create { .. } if !self.members.is_empty() || seq != 0 => {
-                no("only the first entry creates the team")
+                no(Text::Key("teams-log-why-create-first"))
             }
             Change::Create { .. } => Ok(()),
-            _ if by_role.is_none() => no("the signer is not a member"),
+            _ if by_role.is_none() => no(Text::Key("teams-log-why-signer-not-member")),
             Change::Add { subject, .. } => {
                 if !by_role.is_some_and(Role::is_admin) {
-                    no("only an owner or admin adds a member")
+                    no(Text::Key("teams-log-why-add-admin"))
                 } else if self.members.contains_key(subject) {
-                    no("already a member")
+                    no(Text::Key("teams-log-why-already-member"))
                 } else {
                     Ok(())
                 }
             }
             Change::Remove { subject } => match self.role(*subject) {
-                None => no("not a member"),
-                _ if *subject == by => no("a member leaves rather than removes themselves"),
+                None => no(Text::Key("teams-log-why-not-member")),
+                _ if *subject == by => no(Text::Key("teams-log-why-leave-self")),
                 _ if !by_role.is_some_and(Role::is_admin) => {
-                    no("only an owner or admin removes a member")
+                    no(Text::Key("teams-log-why-remove-admin"))
                 }
                 Some(Role::Owner) if by_role != Some(Role::Owner) => {
-                    no("only an owner removes an owner")
+                    no(Text::Key("teams-log-why-remove-owner"))
                 }
                 _ => Ok(()),
             },
             Change::Leave if by_role == Some(Role::Owner) && self.owners() == 1 => {
-                no("the last owner cannot leave")
+                no(Text::Key("teams-log-why-last-owner"))
             }
             Change::Leave => Ok(()),
             Change::Role { subject, role } => match self.role(*subject) {
-                None => no("not a member"),
-                _ if by_role != Some(Role::Owner) => no("only an owner changes a role"),
+                None => no(Text::Key("teams-log-why-not-member")),
+                _ if by_role != Some(Role::Owner) => no(Text::Key("teams-log-why-role-owner")),
                 Some(Role::Owner) if *role != Role::Owner && self.owners() == 1 => {
-                    no("the team would have no owner")
+                    no(Text::Key("teams-log-why-no-owner"))
                 }
                 _ => Ok(()),
             },
@@ -570,9 +574,9 @@ fn fetch(
         }
         let got = p.entries.len();
         if entries.len().saturating_add(got) as u64 > room {
-            return Err(ApiError::Local(format!(
-                "The team's membership log has more than {MAX_LOG} entries."
-            )));
+            return Err(ApiError::Local(
+                t!("teams-log-too-long", max = MAX_LOG).to_string(),
+            ));
         }
         entries.extend(p.entries);
         // A page that says there is more but holds nothing would never end.
@@ -586,12 +590,10 @@ fn fetch(
 /// What a log that does not check out says on the team.
 fn refused(e: LogError) -> ApiError {
     match e {
-        LogError::Rollback { .. } | LogError::Fork(_) => ApiError::Local(format!(
-            "The server changed the team's membership log after this device checked it ({e}). Its members are not trusted."
-        )),
-        e => ApiError::Local(format!(
-            "The team's membership log does not check out ({e})."
-        )),
+        LogError::Rollback { .. } | LogError::Fork(_) => {
+            ApiError::Local(t!("teams-log-changed", error = e.to_string()).to_string())
+        }
+        e => ApiError::Local(t!("teams-log-unchecked", error = e.to_string()).to_string()),
     }
 }
 
@@ -674,9 +676,7 @@ pub fn make_change<T>(
                     return Err(ApiError::Status(409, why));
                 }
                 if attempt == ATTEMPTS {
-                    return Err(ApiError::Local(
-                        "Other changes to the team kept coming in first. Try again.".into(),
-                    ));
+                    return Err(ApiError::Local(t!("teams-log-busy").to_string()));
                 }
                 log = again;
             }
@@ -699,10 +699,7 @@ fn entry_for(
         return Ok(None);
     }
     if state.next_seq() >= MAX_LOG {
-        return Err(ApiError::Local(
-            "This team's membership log is full, so its members and roles can't change for now."
-                .into(),
-        ));
+        return Err(ApiError::Local(t!("teams-log-full").to_string()));
     }
     if let Some(me) = state.member(by) {
         let rows = log.devices.get(&by).map_or(&[][..], Vec::as_slice);
@@ -711,19 +708,14 @@ fn entry_for(
             .iter()
             .any(|d| d.device_id == device.id() && d.enc_pub == device.enc_pub());
         if !linked {
-            return Err(ApiError::Local(
-                "This device is not linked to the first device the team's membership log has for you."
-                    .into(),
-            ));
+            return Err(ApiError::Local(t!("teams-log-not-linked").to_string()));
         }
     }
     state
         .sign(device, by, now(), change.clone())
         .map(Some)
         .map_err(|e| {
-            ApiError::Local(format!(
-                "The team's membership log does not allow this ({e})."
-            ))
+            ApiError::Local(t!("teams-log-not-allowed-change", error = e.to_string()).to_string())
         })
 }
 
@@ -737,7 +729,70 @@ pub fn create(
 ) -> Result<Entry, ApiError> {
     State::new(team_id)
         .sign(device, by, now(), Change::Create { first_device })
-        .map_err(|e| ApiError::Local(format!("Could not sign the team's start ({e}).")))
+        .map_err(|e| {
+            ApiError::Local(t!("teams-log-sign-failed", error = e.to_string()).to_string())
+        })
+}
+
+/// A member of a team made before the log, as the owner who moves it onto
+/// the log reviewed them.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Reviewed {
+    pub github_id: u64,
+    pub role: Role,
+    pub first_device: FirstDevice,
+}
+
+/// The entries that move a team made before the log onto it, by `device` of
+/// owner `by`: their `create`, then an `add` for each other member, then a
+/// `role` for each one who is not a `member`, since an `add` makes a member.
+/// Signing fails if `by` is not an owner in `roster`.
+pub fn start(
+    team_id: &str,
+    device: &Device,
+    by: u64,
+    roster: &[Reviewed],
+) -> Result<Vec<Entry>, ApiError> {
+    let refused = |e: LogError| {
+        ApiError::Local(t!("teams-log-start-refused", error = e.to_string()).to_string())
+    };
+    let me = roster
+        .iter()
+        .find(|m| m.github_id == by)
+        .filter(|m| m.role == Role::Owner)
+        .ok_or_else(|| ApiError::Local(t!("teams-log-start-not-owner").to_string()))?;
+    let others = || roster.iter().filter(|m| m.github_id != by);
+    let changes = std::iter::once(Change::Create {
+        first_device: me.first_device.clone(),
+    })
+    .chain(others().map(|m| Change::Add {
+        subject: m.github_id,
+        first_device: m.first_device.clone(),
+    }))
+    .chain(
+        others()
+            .filter(|m| m.role != Role::Member)
+            .map(|m| Change::Role {
+                subject: m.github_id,
+                role: m.role,
+            }),
+    );
+    let mut state = State::new(team_id);
+    let at = now();
+    let mut entries = Vec::new();
+    for change in changes {
+        let entry = state
+            .sign(device, by, at, change.clone())
+            .map_err(refused)?;
+        // Signed here a moment ago: what is left to check is the change.
+        state.change(by, change);
+        state.head = Some(Head {
+            seq: entry.seq,
+            hash: entry.hash(),
+        });
+        entries.push(entry);
+    }
+    Ok(entries)
 }
 
 /// The signer's clock, which an entry carries for display only.
@@ -838,9 +893,9 @@ mod tests {
         }
     }
 
-    fn refused(r: Result<(), LogError>) -> &'static str {
+    fn refused(r: Result<(), LogError>) -> String {
         match r {
-            Err(LogError::NotAllowed(_, why)) => why,
+            Err(LogError::NotAllowed(_, why)) => why.to_string(),
             other => panic!("expected a refusal, got {other:?}"),
         }
     }
@@ -1638,5 +1693,72 @@ mod tests {
         devices.insert(o.id, o.rows.clone());
         let state = replay(TEAM, &[e], &devices, None).unwrap();
         assert_eq!(state.role(o.id), Some(Role::Owner));
+    }
+
+    fn reviewed(p: &Person, role: Role) -> Reviewed {
+        Reviewed {
+            github_id: p.id,
+            role,
+            first_device: FirstDevice::of(&p.rows[0]),
+        }
+    }
+
+    #[test]
+    fn moves_a_team_from_before_the_log_onto_it_as_it_is() {
+        let (o, o2, a, m) = (person(1), person(2), person(3), person(4));
+        let roster = [
+            reviewed(&m, Role::Member),
+            reviewed(&o, Role::Owner),
+            reviewed(&a, Role::Admin),
+            reviewed(&o2, Role::Owner),
+        ];
+        let entries = start(TEAM, &o.first, o.id, &roster).unwrap();
+        let kinds: Vec<(Kind, u64)> = entries.iter().map(|e| (e.kind, e.subject)).collect();
+        assert_eq!(
+            kinds,
+            [
+                (Kind::Create, o.id),
+                (Kind::Add, m.id),
+                (Kind::Add, a.id),
+                (Kind::Add, o2.id),
+                (Kind::Role, a.id),
+                (Kind::Role, o2.id),
+            ]
+        );
+        // The Worker's cap: a create, an add per other member, a role per member.
+        assert!(entries.len() <= 2 * roster.len());
+        let devices: HashMap<u64, Vec<DeviceRow>> = [&o, &o2, &a, &m]
+            .iter()
+            .map(|p| (p.id, p.rows.clone()))
+            .collect();
+        let state = replay(TEAM, &entries, &devices, None).unwrap();
+        for r in &roster {
+            let got = state.member(r.github_id).unwrap();
+            assert_eq!((got.role, &got.first_device), (r.role, &r.first_device));
+        }
+        assert_eq!(state.members().len(), roster.len());
+        assert_eq!(state.head().unwrap().seq, 5);
+    }
+
+    #[test]
+    fn a_team_of_one_moves_with_its_create_alone() {
+        let o = person(1);
+        let entries = start(TEAM, &o.first, o.id, &[reviewed(&o, Role::Owner)]).unwrap();
+        assert_eq!(entries.len(), 1);
+        assert_eq!(entries[0].kind, Kind::Create);
+    }
+
+    #[test]
+    fn only_an_owner_on_the_roster_moves_a_team() {
+        let (o, a) = (person(1), person(2));
+        let roster = [reviewed(&o, Role::Owner), reviewed(&a, Role::Admin)];
+        assert!(matches!(
+            start(TEAM, &a.first, a.id, &roster),
+            Err(ApiError::Local(_))
+        ));
+        assert!(matches!(
+            start(TEAM, &o.first, o.id, &roster[1..]),
+            Err(ApiError::Local(_))
+        ));
     }
 }

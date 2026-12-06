@@ -14,7 +14,7 @@ class Hidden(unittest.TestCase):
     def test_given_data(self):
         code, out = run("data")
         self.assertEqual(code, 0, out)
-        lines = {l.split(":")[0]: l for l in out.splitlines() if ":" in l}
+        lines = {line.split(":")[0]: line for line in out.splitlines() if ":" in line}
         self.assertIn("january.csv", lines)
         self.assertIn("35.00", lines["january.csv"])
         self.assertIn("february.csv", lines)

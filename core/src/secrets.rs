@@ -1313,7 +1313,7 @@ mod tests {
             "secret = config.secret_key",
             "auth = AuthConfig::new()",
             "TOKEN_BYTES = 32",
-            "git@github.com:ArakunHQ/arakun.git",
+            "git@github.com:ArakunAI/arakun.git",
             "git clone git@github.com:o/r.git",
             "https://user@example.com/repo",
             "Option B: keep the session id in the token store [3] [4]",

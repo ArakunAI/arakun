@@ -122,7 +122,7 @@ public enum LimitWait {
     }
 }
 
-/// What the relay's refusals say, in the phone page's words (phone/relay.js).
+/// What the relay's refusals say, in the phone page's words (mobile/src/lib/relay.js).
 public enum Refusal {
     /// `unpaired`: the computer's user removed this device there, so it is
     /// not dialed again.

@@ -18,7 +18,8 @@
 .perm .what code { font: var(--text-md) var(--font-mono); }
 .perm .where { font: var(--text-sm) var(--font-mono); color: var(--color-text-faint); margin-top: 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .perm .opts { display: flex; gap: 8px; margin-top: 12px; }
-.perm .opts .btn { flex: 1; min-width: 0; height: 48px; font-size: var(--text-m-sub); }
+/* Grows with the text size: a large size wraps the label instead of cutting it. */
+.perm .opts .btn { flex: 1; min-width: 0; height: auto; min-height: 48px; padding-block: 8px; font-size: var(--text-m-sub); }
 .perm .opts .btn.outline { flex: 0 1 auto; padding: 0 20px; }
 /* Hold to allow, the view's one primary action: amber fills it left to right
    while the finger stays down. */
@@ -30,6 +31,7 @@
 .btn.hold.holding i { width: 100%; transition: width 0.7s linear; }
 .btn.hold span { position: relative; }
 .btn.hold.holding span { color: var(--color-on-accent); transition: color 0s 0.35s; }
+.btn.hold.armed span { color: var(--color-attention); }
 .perm .always {
   display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; margin-top: 12px; padding: 10px 2px 0;
   border-top: 1px solid var(--color-border-subtle); text-align: left;
@@ -44,5 +46,5 @@
 .perm .always .s { font-size: var(--text-sm); color: var(--color-text-subtle); }
 /* A desktop is used with a mouse: the buttons can be smaller there, and only there. */
 @media (min-width: 1200px) {
-  .perm .opts .btn { height: 36px; font-size: var(--text-lg); }
+  .perm .opts .btn { min-height: 36px; padding-block: 4px; font-size: var(--text-lg); }
 }

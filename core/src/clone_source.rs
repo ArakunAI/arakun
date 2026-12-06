@@ -36,6 +36,7 @@ pub fn repo_key(origin: &str) -> Option<String> {
 /// `git clone …` or `gh repo clone …` line, or a GitHub `owner/repo`.
 pub fn parse_clone_source(query: &str) -> Option<CloneSource> {
     let mut q = query.trim();
+    // l10n: commands as they are typed.
     for prefix in ["gh repo clone ", "git clone "] {
         if let Some(rest) = q.strip_prefix(prefix) {
             q = rest;
@@ -207,8 +208,18 @@ fn is_github_name(s: &str) -> bool {
 /// root, such as a cloud machine's `/work`, holds the clones itself: few may
 /// write to the root, and its users may not reach the home folder.
 pub fn clone_parent<'a>(repos: impl IntoIterator<Item = &'a Path>, home: &Path) -> PathBuf {
+    clone_parent_in(repos, home, &crate::model::workspaces_root())
+}
+
+/// [`clone_parent`], with the worktrees in `workspaces` left out: a project
+/// with many of them would have the next clone made among them.
+fn clone_parent_in<'a>(
+    repos: impl IntoIterator<Item = &'a Path>,
+    home: &Path,
+    workspaces: &Path,
+) -> PathBuf {
     let mut counts: std::collections::HashMap<&Path, usize> = std::collections::HashMap::new();
-    for repo in repos {
+    for repo in repos.into_iter().filter(|r| !r.starts_with(workspaces)) {
         let Some(parent) = repo.parent() else {
             continue;
         };
@@ -355,6 +366,18 @@ mod tests {
         assert_eq!(clone_parent([Path::new(root)], &home), home.join("code"));
         let repos = [work.clone(), code.join("a"), code.join("b")];
         assert_eq!(clone_parent(repos.iter().map(|p| p.as_path()), &home), code);
+    }
+
+    #[test]
+    fn worktrees_do_not_draw_the_clones() {
+        let root = if cfg!(windows) { "C:\\" } else { "/" };
+        let home = Path::new(root).join("home").join("arakun");
+        let work = Path::new(root).join("work");
+        let workspaces = work.join("arakun-workspaces");
+        let app = workspaces.join("app");
+        let repos = [work.clone(), app.join("fix"), app.join("next")];
+        let repos = repos.iter().map(|p| p.as_path());
+        assert_eq!(clone_parent_in(repos, &home, &workspaces), work);
     }
 
     #[test]

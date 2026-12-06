@@ -5,6 +5,8 @@ On macOS, `Cmd` takes the place of `Ctrl` in the shortcuts below, except for
 forward through tabs, `Ctrl+Cmd+F` toggles full screen, and `Cmd+H`, `Cmd+M` and
 `Cmd+Q` hide, minimize and quit.
 
+Most shortcuts run an action of the window; [actions.md](actions.md) lists every action by name.
+
 <!-- shortcuts: begin; written from src/keymap.rs -->
 
 **Navigate**
@@ -26,6 +28,7 @@ forward through tabs, `Ctrl+Cmd+F` toggles full screen, and `Cmd+H`, `Cmd+M` and
 | Keys | What they do |
 | -- | -- |
 | `Ctrl+T` | New session |
+| `Ctrl+Shift+J` | New chat |
 | `Ctrl+Shift+N` | New environment, at once on a random branch |
 | `Ctrl+Alt+N` | New environment, asking for the branch and options first |
 | `Alt+1` … `Alt+9` | Go to the sessions of project 1–9, then ↑ ↓ and Enter |

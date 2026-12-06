@@ -213,7 +213,7 @@ private val SECRET_PREFIXES = listOf(
 
 private fun secretShaped(word: String): Boolean {
     if (word.length >= 12 && SECRET_PREFIXES.any(word::startsWith)) return true
-    val tokenish = word.all { it.isLetterOrDigit() && it.code < 128 || it in "-_+=." }
+    val tokenish = word.all { (it.isLetterOrDigit() && it.code < 128) || it in "-_+=." }
     val digits = word.count { it in '0'..'9' }
     val letters = word.count { it in 'a'..'z' || it in 'A'..'Z' }
     val hex = word.length >= 16 && word.all { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' }

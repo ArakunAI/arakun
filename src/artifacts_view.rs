@@ -10,7 +10,7 @@ use base64::Engine as _;
 use gpui::prelude::FluentBuilder as _;
 use gpui::{
     AppContext as _, ClipboardItem, Context, Entity, EventEmitter, FocusHandle, Focusable as _,
-    InteractiveElement as _, IntoElement, ParentElement as _, Render,
+    InteractiveElement as _, IntoElement, ParentElement as _, Render, SharedString,
     StatefulInteractiveElement as _, Styled as _, Subscription, Window, div, px,
 };
 
@@ -23,6 +23,7 @@ use crate::artifacts::{self, DIR, export, server};
 use crate::browser::{self, BrowserEvent, BrowserView};
 use crate::cloud::{self, ArtifactShare, CloudAccess};
 use crate::input::{InputEvent, TextInput};
+use crate::t;
 use crate::theme;
 use crate::ui::{self, ButtonKind, Type};
 
@@ -178,10 +179,10 @@ enum Kind {
 }
 
 impl Kind {
-    fn label(self) -> &'static str {
+    fn label(self) -> SharedString {
         match self {
-            Kind::Html => "Export HTML",
-            Kind::Png => "Export PNG",
+            Kind::Html => t!("artifacts-view-export-html"),
+            Kind::Png => t!("artifacts-view-export-png"),
         }
     }
 
@@ -292,36 +293,28 @@ fn holds(ticket: &Ticket, turn: u64, file: &str, session: Option<&(String, Strin
     ticket.turn == turn && ticket.file == file && session == Some(&ticket.session)
 }
 
-/// What sharing is, for an account that has never used it.
-const SHARING: &str = "Sharing gives an artifact a link that anyone can open.";
+/// The Share row's words when the account must sign in first.
+fn sign_in() -> String {
+    t!("artifacts-view-share-sign-in").into()
+}
 
-/// What the Share row says before the link is made.
-const CONFIRM: &str = "Anyone with the link can open this artifact, without signing in. It shows the artifact as it is now.";
-
-const SIGN_IN: &str = "Sign in to your Arakun account to share an artifact.";
-
-/// What sharing is and where the account's request stands.
+/// What sharing is and where the account's request stands. Until the account
+/// has asked, the line starts by saying what sharing is.
 fn access_line(access: Option<&CloudAccess>, now: u64) -> String {
-    let by_hand = || format!("{SHARING} We turn it on by hand for now.");
+    let by_hand = || t!("artifacts-view-access-by-hand").into();
     let Some(a) = access else {
         return by_hand();
     };
     match a.status.as_str() {
-        "pending" => "You asked to share artifacts. We look at each request by hand.".into(),
-        "granted" => "Sharing is on for your account.".into(),
-        _ if !a.github => format!(
-            "{SHARING} Asking needs a GitHub account linked to your Arakun account. Link one in Settings › Account."
-        ),
+        "pending" => t!("artifacts-view-access-pending").into(),
+        "granted" => t!("artifacts-view-access-granted").into(),
+        _ if !a.github => t!("artifacts-view-access-needs-github").into(),
         "declined" => match a.retry_at.filter(|t| *t > now) {
             Some(t) => {
                 let days = (t - now).div_ceil(86_400);
-                format!(
-                    "You asked to share artifacts, and it was not turned on this time. You can ask again in {} {}.",
-                    days,
-                    if days == 1 { "day" } else { "days" }
-                )
+                t!("artifacts-view-access-declined-wait", days = days).into()
             }
-            None => format!("{SHARING} It was not turned on last time, but you can ask again."),
+            None => t!("artifacts-view-access-declined").into(),
         },
         _ => by_hand(),
     }
@@ -337,10 +330,8 @@ fn can_ask(access: Option<&CloudAccess>, now: u64) -> bool {
 fn fixture_access(asked: bool) -> CloudAccess {
     CloudAccess {
         status: if asked { "pending" } else { "none" }.into(),
-        requested_at: None,
-        decided_at: None,
-        retry_at: None,
         github: true,
+        ..Default::default()
     }
 }
 
@@ -529,11 +520,14 @@ impl ArtifactsView {
     fn address(&self) -> Result<String, String> {
         match self.entries.get(self.selected) {
             Some(Entry::Page(a)) => {
-                let root = self.root.as_ref().ok_or("No environment is open")?;
+                let root = self
+                    .root
+                    .as_ref()
+                    .ok_or_else(|| t!("artifacts-view-no-environment").to_string())?;
                 artifacts::url(root, &a.path)
             }
             Some(Entry::Starter { starter, .. }) => server::starter_url(starter.file),
-            None => Err("No artifact to show".into()),
+            None => Err(t!("artifacts-view-no-artifact").into()),
         }
     }
 
@@ -583,9 +577,9 @@ impl ArtifactsView {
     /// Opens the prompt row for a new artifact, or for a change to this one.
     fn open_ask(&mut self, change: bool, window: &mut Window, cx: &mut Context<Self>) {
         let placeholder = if change {
-            "Describe the change"
+            t!("artifacts-view-ask-change")
         } else {
-            "Describe the artifact"
+            t!("artifacts-view-ask-new")
         };
         let input = cx.new(|cx| TextInput::new(placeholder, cx));
         let sub = cx.subscribe(&input, |this, input, ev: &InputEvent, cx| match ev {
@@ -633,7 +627,10 @@ impl ArtifactsView {
     }
 
     fn ask_for(&mut self, words: String, change: Option<String>) -> Result<Ask, String> {
-        let root = self.root.clone().ok_or("No environment is open")?;
+        let root = self
+            .root
+            .clone()
+            .ok_or_else(|| t!("artifacts-view-no-environment").to_string())?;
         let dir = root.join(DIR);
         let rel = |p: &Path| p.strip_prefix(&root).unwrap_or(p).to_path_buf();
         let mkdir = || std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()));
@@ -650,7 +647,7 @@ impl ArtifactsView {
             .entries
             .iter()
             .find(|e| e.file() == file)
-            .ok_or("That artifact is gone; pick it again")?;
+            .ok_or_else(|| t!("artifacts-view-ask-gone").to_string())?;
         match entry {
             Entry::Page(a) => Ok(Ask::Change {
                 path: rel(&a.path),
@@ -658,11 +655,9 @@ impl ArtifactsView {
                 copied_from: None,
             }),
             // The copy would be written here, not on the server.
-            Entry::Starter { .. } if self.on_server => Err(
-                "An artifact that ships with Arakun can be changed in a project on this \
-                 computer only. Ask for a new artifact instead."
-                    .into(),
-            ),
+            Entry::Starter { .. } if self.on_server => {
+                Err(t!("artifacts-view-ask-starter-on-server").into())
+            }
             // Never edited where it ships: the project gets its own copy,
             // under the same file name, so it takes the starter's place.
             Entry::Starter { starter, title, .. } => {
@@ -788,7 +783,7 @@ impl ArtifactsView {
             // Not while it is unknown whether the last upload made a link:
             // another would be a second page.
             (Sharing::Busy | Sharing::Shared { .. } | Sharing::Unsure { .. }, _) => return,
-            (Sharing::Idle, None) => Sharing::Failed(SIGN_IN.into()),
+            (Sharing::Idle, None) => Sharing::Failed(sign_in()),
             (Sharing::Idle, Some(_)) => Sharing::Confirm,
         };
         self.set_sharing(next, cx);
@@ -800,7 +795,7 @@ impl ArtifactsView {
             return;
         };
         let Some((base, session)) = self.teams.read(cx).session() else {
-            self.set_sharing(Sharing::Failed(SIGN_IN.into()), cx);
+            self.set_sharing(Sharing::Failed(sign_in()), cx);
             return;
         };
         let title = entry.title().to_string();
@@ -878,7 +873,7 @@ impl ArtifactsView {
                     }
                     Err(Lost::Refused(cloud::Error::SignedOut)) => {
                         v.teams.update(cx, |t, cx| t.session_ended(cx));
-                        v.set_sharing(Sharing::Failed(SIGN_IN.into()), cx);
+                        v.set_sharing(Sharing::Failed(sign_in()), cx);
                     }
                     Err(Lost::Refused(e)) => {
                         // The server's words, which may hold what redaction hides.
@@ -900,7 +895,7 @@ impl ArtifactsView {
             return;
         };
         let Some((base, session)) = self.teams.read(cx).session() else {
-            self.set_sharing(Sharing::Failed(SIGN_IN.into()), cx);
+            self.set_sharing(Sharing::Failed(sign_in()), cx);
             return;
         };
         let upload = *upload;
@@ -927,13 +922,13 @@ impl ArtifactsView {
                             v.set_sharing(shared, cx);
                         }
                         None => v.set_sharing(
-                            Sharing::Failed("The artifact was not shared. Share it again.".into()),
+                            Sharing::Failed(t!("artifacts-view-share-lost").into()),
                             cx,
                         ),
                     },
                     Err(cloud::Error::SignedOut) => {
                         v.teams.update(cx, |t, cx| t.session_ended(cx));
-                        v.set_sharing(Sharing::Failed(SIGN_IN.into()), cx);
+                        v.set_sharing(Sharing::Failed(sign_in()), cx);
                     }
                     Err(e) => {
                         if let Sharing::Unsure { said, checking, .. } = &mut v.sharing {
@@ -999,7 +994,7 @@ impl ArtifactsView {
             return;
         };
         let Some((base, session)) = self.teams.read(cx).session() else {
-            left.error = Some(SIGN_IN.into());
+            left.error = Some(sign_in());
             cx.notify();
             return;
         };
@@ -1046,22 +1041,18 @@ impl ArtifactsView {
                     .child(ui::text(
                         Type::Body,
                         theme::error().into(),
-                        format!(
-                            "A link to “{}” was made after its row closed, and could not be removed. Anyone with it can still open the artifact.",
-                            left.share.title
-                        ),
+                        t!("artifacts-view-leftover", title = left.share.title.clone()),
                     ))
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .child(ui::text(Type::Mono, theme::text(), url.clone())),
-                    )
+                    .child(div().flex_1().min_w_0().child(ui::text(
+                        Type::Mono,
+                        theme::text(),
+                        url.clone(),
+                    )))
                     .child(
                         ui::button_with(
                             ("artifact-leftover-copy", i),
                             Some("copy01"),
-                            "Copy link",
+                            t!("artifacts-view-copy-link"),
                             ButtonKind::Outline,
                             true,
                         )
@@ -1072,7 +1063,11 @@ impl ArtifactsView {
                     .child(
                         ui::button(
                             ("artifact-leftover-remove", i),
-                            if removing { "Removing…" } else { "Remove link" },
+                            if removing {
+                                t!("artifacts-view-removing")
+                            } else {
+                                t!("artifacts-view-remove-link")
+                            },
                             ButtonKind::Outline,
                             !removing,
                         )
@@ -1100,7 +1095,7 @@ impl ArtifactsView {
             return;
         };
         let Some((base, session)) = self.teams.read(cx).session() else {
-            *error = Some(SIGN_IN.into());
+            *error = Some(sign_in());
             cx.notify();
             return;
         };
@@ -1179,10 +1174,10 @@ impl ArtifactsView {
                     Ok(access) => v.access.access = Some(access),
                     Err(cloud::Error::SignedOut) => {
                         v.teams.update(cx, |t, cx| t.session_ended(cx));
-                        v.access.error = Some(SIGN_IN.into());
+                        v.access.error = Some(sign_in());
                     }
                     Err(cloud::Error::NeedsGitHub) => {
-                        v.access.error = Some("Asking needs a GitHub account linked to your Arakun account. Link one in Settings › Account.".into());
+                        v.access.error = Some(t!("artifacts-view-ask-needs-github").into());
                     }
                     // Only an ask the person made says what went wrong.
                     Err(e) if ask => {
@@ -1204,21 +1199,31 @@ impl ArtifactsView {
         Some(match &self.sharing {
             Sharing::Idle | Sharing::Busy => return None,
             Sharing::Confirm => row()
-                .child(div().flex_1().min_w_0().child(words(CONFIRM.into())))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .child(words(t!("artifacts-view-share-confirm").into())),
+                )
                 .child(
                     ui::button(
                         "artifact-share-make",
-                        "Create link",
+                        t!("artifacts-view-create-link"),
                         ButtonKind::Primary,
                         true,
                     )
                     .on_click(cx.listener(|this, _, _, cx| this.share(cx))),
                 )
                 .child(
-                    ui::button("artifact-share-cancel", "Cancel", ButtonKind::Ghost, true)
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            this.set_sharing(Sharing::Idle, cx);
-                        })),
+                    ui::button(
+                        "artifact-share-cancel",
+                        t!("artifacts-view-cancel"),
+                        ButtonKind::Ghost,
+                        true,
+                    )
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.set_sharing(Sharing::Idle, cx);
+                    })),
                 ),
             Sharing::Shared {
                 share,
@@ -1227,9 +1232,7 @@ impl ArtifactsView {
             } => {
                 let url = share.url.clone();
                 row()
-                    .child(words(
-                        "Link copied. Anyone with it can open this artifact.".into(),
-                    ))
+                    .child(words(t!("artifacts-view-link-copied").into()))
                     .child(div().flex_1().min_w_0().child(ui::text(
                         Type::Mono,
                         theme::text(),
@@ -1239,7 +1242,7 @@ impl ArtifactsView {
                         ui::button_with(
                             "artifact-share-copy",
                             Some("copy01"),
-                            "Copy link",
+                            t!("artifacts-view-copy-link"),
                             ButtonKind::Outline,
                             true,
                         )
@@ -1251,9 +1254,9 @@ impl ArtifactsView {
                         ui::button(
                             "artifact-share-stop",
                             if *removing {
-                                "Removing…"
+                                t!("artifacts-view-removing")
                             } else {
-                                "Stop sharing"
+                                t!("artifacts-view-stop-sharing")
                             },
                             ButtonKind::Outline,
                             !removing,
@@ -1261,7 +1264,7 @@ impl ArtifactsView {
                         .when(!removing, |b| {
                             b.on_click(cx.listener(|this, _, _, cx| this.stop_sharing(cx)))
                         })
-                        .tooltip(ui::tip("Removes the link: it stops working for everyone")),
+                        .tooltip(ui::tip_text(t!("artifacts-view-stop-sharing-tip"))),
                     )
                     .when_some(error.clone(), |d, e| d.child(failed(e)))
             }
@@ -1279,7 +1282,11 @@ impl ArtifactsView {
                         d.child(
                             ui::button(
                                 "artifact-share-ask",
-                                if busy { "Asking…" } else { "Request access" },
+                                if busy {
+                                    t!("artifacts-view-asking")
+                                } else {
+                                    t!("artifacts-view-request-access")
+                                },
                                 ButtonKind::Primary,
                                 !busy,
                             )
@@ -1292,16 +1299,16 @@ impl ArtifactsView {
             Sharing::Unsure { said, checking, .. } => {
                 let checking = *checking;
                 row()
-                    .child(div().flex_1().min_w_0().child(failed(format!(
-                        "{said} The link may have been made anyway."
-                    ))))
+                    .child(div().flex_1().min_w_0().child(failed(
+                        t!("artifacts-view-share-unsure", said = said.clone()).into(),
+                    )))
                     .child(
                         ui::button(
                             "artifact-share-check",
                             if checking {
-                                "Checking…"
+                                t!("artifacts-view-checking")
                             } else {
-                                "Check again"
+                                t!("artifacts-view-check-again")
                             },
                             ButtonKind::Primary,
                             !checking,
@@ -1341,14 +1348,18 @@ impl Job {
                 .await
             }
             Job::Shot(shot) => {
-                let reply = shot.await.map_err(|_| "The page is gone".to_string())??;
+                let reply = shot
+                    .await
+                    .map_err(|_| t!("artifacts-view-shot-gone").to_string())??;
                 let data = reply
                     .get("data")
                     .and_then(|d| d.as_str())
-                    .ok_or("The page gave no picture")?;
+                    .ok_or_else(|| t!("artifacts-view-shot-empty").to_string())?;
                 base64::engine::general_purpose::STANDARD
                     .decode(data)
-                    .map_err(|e| format!("The page's picture could not be read: {e}"))
+                    .map_err(|e| {
+                        t!("artifacts-view-shot-unreadable", error = e.to_string()).to_string()
+                    })
             }
         }
     }
@@ -1424,7 +1435,7 @@ impl Render for ArtifactsView {
         let new = ui::button_with(
             "artifact-new",
             Some("add01"),
-            "New artifact",
+            t!("artifacts-view-new"),
             ButtonKind::Outline,
             true,
         )
@@ -1432,7 +1443,7 @@ impl Render for ArtifactsView {
         let change = ui::button_with(
             "artifact-change",
             Some("pencil-edit01"),
-            "Change",
+            t!("artifacts-view-change"),
             ButtonKind::Outline,
             entry.is_some(),
         )
@@ -1440,15 +1451,13 @@ impl Render for ArtifactsView {
             b.on_click(cx.listener(|this, _, window, cx| this.open_ask(true, window, cx)))
         })
         .when(ships, |b| {
-            b.tooltip(ui::tip(
-                "This artifact ships with Arakun. Change works on a copy in the project.",
-            ))
+            b.tooltip(ui::tip_text(t!("artifacts-view-change-starter-tip")))
         });
         let can_reload = address.is_ok() && self.page.is_some();
         let reload = ui::button_with(
             "artifact-reload",
             Some("refresh01"),
-            "Reload",
+            t!("artifacts-view-reload"),
             ButtonKind::Outline,
             can_reload,
         )
@@ -1463,7 +1472,7 @@ impl Render for ArtifactsView {
         let open = ui::button_with(
             "artifact-open",
             Some("link-square02"),
-            "Open in your browser",
+            t!("artifacts-view-open-browser"),
             ButtonKind::Outline,
             open_url.is_some(),
         )
@@ -1477,7 +1486,7 @@ impl Render for ArtifactsView {
         };
         let exports = [Kind::Html, Kind::Png].map(|kind| {
             let label = match &self.exporting {
-                Exporting::Busy(k) if *k == kind => "Exporting…",
+                Exporting::Busy(k) if *k == kind => t!("artifacts-view-exporting"),
                 _ => kind.label(),
             };
             // A picture comes from the page, which only a build with the
@@ -1495,9 +1504,7 @@ impl Render for ArtifactsView {
                 b.on_click(cx.listener(move |this, _, _, cx| this.export(kind, cx)))
             })
             .when(!possible && entry.is_some(), |b| {
-                b.tooltip(ui::tip(
-                    "This build cannot draw pages, so it has no picture to save",
-                ))
+                b.tooltip(ui::tip_text(t!("artifacts-view-export-no-browser-tip")))
             })
         });
         let sharing = matches!(self.sharing, Sharing::Busy);
@@ -1510,14 +1517,18 @@ impl Render for ArtifactsView {
         let share = ui::button_with(
             "artifact-share",
             Some("share02"),
-            if sharing { "Sharing…" } else { "Share" },
+            if sharing {
+                t!("artifacts-view-sharing")
+            } else {
+                t!("artifacts-view-share")
+            },
             ButtonKind::Outline,
             can_share,
         )
         .when(can_share, |b| {
             b.on_click(cx.listener(|this, _, _, cx| this.open_share(cx)))
         })
-        .tooltip(ui::tip("Make a link that anyone can open"));
+        .tooltip(ui::tip_text(t!("artifacts-view-share-tip")));
         let ask_row = self.asking.as_ref().map(|a| {
             ui::field()
                 .child(ui::icon("sparkles", 14.).text_color(theme::text_muted()))
@@ -1539,7 +1550,7 @@ impl Render for ArtifactsView {
             (Ok(_), Some(page)) => stage.child(page.view.clone()),
             (Err(e), _) => stage.child(ui::empty_state(
                 "alert-circle",
-                "This artifact cannot be shown",
+                &t!("artifacts-view-cannot-show"),
                 e,
                 None,
             )),
@@ -1666,15 +1677,15 @@ mod tests {
     fn access(status: &str, retry_at: Option<u64>, github: bool) -> CloudAccess {
         CloudAccess {
             status: status.into(),
-            requested_at: None,
-            decided_at: None,
             retry_at,
             github,
+            ..Default::default()
         }
     }
 
     #[test]
     fn the_access_line_says_what_sharing_is_until_the_account_has_asked() {
+        const SHARING: &str = "Sharing gives an artifact a link that anyone can open.";
         assert!(access_line(None, 0).starts_with(SHARING));
         assert!(access_line(Some(&access("none", None, true)), 0).starts_with(SHARING));
         assert!(!access_line(Some(&access("pending", None, true)), 0).contains(SHARING));

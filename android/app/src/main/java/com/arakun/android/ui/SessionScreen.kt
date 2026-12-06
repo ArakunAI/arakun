@@ -3,7 +3,6 @@ package com.arakun.android.ui
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,13 +23,13 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -47,15 +46,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.arakun.android.AppModel
@@ -64,13 +65,57 @@ import com.arakun.android.Shot
 import com.arakun.kit.Entry
 import com.arakun.kit.LiveSession
 import com.arakun.kit.SessionStatus
+import com.arakun.kit.agentName
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+
+/**
+ * How long a connected computer may take to send the session. One that does
+ * not know it says so at once; this is for one too old to answer.
+ */
+const val GONE_AFTER_MS = 15_000L
+
+/**
+ * A session the computer does not have, such as one deleted since its notice
+ * came: what happened and the way back.
+ */
+@Composable
+private fun GoneSession(onBack: () -> Unit) {
+    val c = Palette.current
+    Column(
+        Modifier.fillMaxWidth().padding(vertical = 48.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Mascot(Mood.IDLE, 110.dp)
+        Text("This session is gone", style = geist(18f, FontWeight.SemiBold))
+        Text(
+            "It was deleted, or it is on another computer.",
+            style = Type.callout,
+            color = c.textMuted,
+            textAlign = TextAlign.Center,
+        )
+        OutlineButton("Back to inbox", onBack)
+    }
+}
 
 /** One session, live: its entries, what it asks, and the composer. */
 @Composable
 fun SessionScreen(model: AppModel, id: String) {
     val c = Palette.current
-    val s = model.session?.takeIf { it.id == id }
+    val opened = model.session?.takeIf { it.id == id }
+    // Nothing of it shows before the computer sent it, not even "Idle".
+    val s = opened?.takeIf { it.loaded }
+    // Connected for GONE_AFTER_MS with no session: taken as gone.
+    var late by remember(id) { mutableStateOf(false) }
+    val waiting = model.isLinked && opened != null && s == null && !opened.gone
+    LaunchedEffect(waiting) {
+        if (waiting) {
+            delay(GONE_AFTER_MS)
+            late = true
+        }
+    }
+    val gone = s == null && (opened?.gone == true || late)
     val draft = rememberTextFieldState()
     // Photos waiting to go with the next prompt; they stay when a send fails.
     val shots = remember(id) { mutableStateListOf<Shot>() }
@@ -124,6 +169,7 @@ fun SessionScreen(model: AppModel, id: String) {
         ) {
             SessionTopBar(
                 s,
+                title = opened?.title.orEmpty(),
                 muted = model.isMuted(id),
                 canMute = model.isLinked,
                 knowsMuting = model.knowsMuting,
@@ -141,12 +187,10 @@ fun SessionScreen(model: AppModel, id: String) {
                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(18.dp),
                 ) {
-                    if (s == null) {
-                        item {
-                            Box(Modifier.fillMaxWidth().padding(top = 60.dp), contentAlignment = Alignment.Center) {
-                                CircularProgressIndicator(Modifier.size(22.dp), color = c.textMuted, strokeWidth = 2.dp)
-                            }
-                        }
+                    if (s == null && gone) {
+                        item(key = "gone") { GoneSession(onBack = model::close) }
+                    } else if (s == null) {
+                        item { LoadingRow("Reading the session") }
                     } else {
                         item(key = "header") {
                             SessionHeader(s) {
@@ -186,7 +230,8 @@ fun SessionScreen(model: AppModel, id: String) {
                     }
                 }
             }
-            Box {
+            // Gone, there is nothing to answer: the way back is all that is left.
+            if (!gone) Box {
                 Column(
                     Modifier
                         .fillMaxWidth()
@@ -244,6 +289,7 @@ fun SessionScreen(model: AppModel, id: String) {
                         addShot = { if (shots.size < MAX_SHOTS) shots.add(it) },
                         removeShot = { shots.removeAt(it) },
                         failed = { model.notice = it },
+                        agent = agentName(s?.agent.orEmpty()).ifEmpty { "the agent" },
                         working = s?.status == SessionStatus.WORKING,
                         linked = linked,
                         send = { say(false) },
@@ -284,6 +330,8 @@ private fun sessionMood(model: AppModel, s: LiveSession?): Mood {
 @Composable
 private fun SessionTopBar(
     s: LiveSession?,
+    /** Known from the inbox before the session comes. */
+    title: String,
     muted: Boolean,
     canMute: Boolean,
     knowsMuting: Boolean,
@@ -326,16 +374,16 @@ private fun SessionTopBar(
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             Text(
-                s?.title?.ifEmpty { null } ?: "Session",
+                title.ifEmpty { "Session" },
                 style = geist(15f, FontWeight.SemiBold),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             if (s != null) {
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    StatusDot(s.status)
+                    StatusMark(s.status)
                     Text(
-                        listOf(s.agent, s.status.word).filter { it.isNotEmpty() }.joinToString(" · "),
+                        listOf(agentName(s.agent), s.status.word).filter { it.isNotEmpty() }.joinToString(" · "),
                         style = mono(11f),
                         color = c.textMuted,
                         maxLines = 1,
@@ -388,10 +436,10 @@ private fun ContextBar(percent: Int) {
         Modifier
             .padding(end = 8.dp)
             .size(32.dp, 4.dp)
-            .background(c.line, RoundedCornerShape(2.dp))
+            .background(c.line, CircleShape)
             .semantics { contentDescription = "Context $percent% full" },
     ) {
-        Box(Modifier.fillMaxHeight().fillMaxWidth(percent / 100f).background(fill, RoundedCornerShape(2.dp)))
+        Box(Modifier.fillMaxHeight().fillMaxWidth(percent / 100f).background(fill, CircleShape))
     }
 }
 
@@ -401,7 +449,7 @@ private fun WorkingLine(since: Long) {
     val now = rememberNow(1000)
     val secs = maxOf(0L, (now - since) / 1000)
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        StatusDot(SessionStatus.WORKING)
+        StatusMark(SessionStatus.WORKING)
         Text("Working · %d:%02d".format(secs / 60, secs % 60), style = mono(12f), color = Palette.current.textMuted)
     }
 }
@@ -413,6 +461,8 @@ private fun Composer(
     addShot: (Shot) -> Unit,
     removeShot: (Int) -> Unit,
     failed: (String) -> Unit,
+    /** The agent's display name, for the placeholder. */
+    agent: String,
     working: Boolean,
     linked: Boolean,
     send: () -> Unit,
@@ -430,7 +480,8 @@ private fun Composer(
             PhotoButton(shots.size, addShot, failed)
             Field(
                 state = draft,
-                placeholder = if (working) "Queue a follow-up" else "Message the agent",
+                // Sent while the agent works, a message waits for the turn to end.
+                placeholder = if (working) "Queue a follow-up" else "Message $agent",
                 style = Type.body,
                 lines = TextFieldLineLimits.MultiLine(maxHeightInLines = 6),
                 padding = PaddingValues(start = 2.dp, end = 14.dp, top = 12.dp, bottom = 12.dp),
@@ -473,12 +524,12 @@ private fun Composer(
                     Modifier
                         .padding(6.dp)
                         .size(34.dp)
-                        .background(if (ready) Brand.amber else c.lineStrong, RoundedCornerShape(Radius.control))
+                        .background(if (ready) c.accent else c.lineStrong, RoundedCornerShape(Radius.control))
                         .tap(enabled = ready, onClick = send)
                         .semantics { contentDescription = "Send" },
                     contentAlignment = Alignment.Center,
                 ) {
-                    BrandIcon(R.drawable.ic_arrow_up01, 18.dp, if (ready) Brand.onAmber else c.textFaint)
+                    BrandIcon(R.drawable.ic_arrow_up01, 18.dp, if (ready) c.onAccent else c.textFaint)
                 }
             }
         }

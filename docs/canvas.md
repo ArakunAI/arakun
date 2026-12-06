@@ -1,17 +1,24 @@
 # arakun canvas
 
-The Canvas tab and these commands are in builds with the `canvas` feature only
-(`cargo build --features canvas`); it is off by default. The canvas backend
-(`cloud/canvas`) lets in only the accounts its operator allows.
+The Canvas tab and these commands are in releases. A build from source has them with
+the `canvas` feature (`shipped` turns it on). The canvas backend (`cloud/canvas`) lets
+in only the accounts its operator allows: signed out, or on an account that is not
+allowed, the tab says so and the commands print the same reason.
 
-`arakun canvas <command>` reads and edits the design canvases on canvas.arakun.dev. It is
+`arakun canvas <command>` reads and edits the design canvases on canvas.arakun.ai. It is
 the interface for agents: an agent reads `arakun canvas --help`
 once, and each command prints a line per thing. It does not need the Arakun window, only
 the Arakun session the app keeps in the keyring (sign in from the app). Nothing prints
-the session.
+the session. Runs in parallel (`xargs -P 8 arakun canvas shot ...`) take turns: the first
+reads the keyring and leaves the session for ten minutes in a private file (mode 0600, in
+`$XDG_RUNTIME_DIR`), so the rest do not each open a keyring session. A keyring that does
+not answer in 8 seconds fails with "the keyring is locked; unlock it and try again".
 
 ```sh
 arakun canvas ls                                   # id frames pages size role name
+arakun canvas share "Demo App" 65110807 --role editor  # give a GitHub account access (owner only)
+arakun canvas access "Demo App"                    # who has access: account role
+arakun canvas unshare "Demo App" 65110807          # take it away
 arakun canvas show "Demo App" --page Onboarding      # id x,y wxh kb name
 arakun canvas cat <frame> > frame.html
 arakun canvas shot page.html --size 1440x900       # check a local file before sending it
@@ -26,6 +33,7 @@ arakun canvas set <frame> 1.0.1 --style color=#f00 # one exact patch; prints its
 arakun canvas mv-el <frame> 1.1.2 --into 1.0 --index 0  # moves it; prints its new path
 arakun canvas shot <frame> --scale 2               # $TMPDIR/arakun-canvas/<frame>@2x.png 2880x1800 1.2M
 arakun canvas shot <frame> --el 1.0.1 --scale 2    # only that element and 16 px around it
+arakun canvas shot --page Home --canvas "Demo App"  # one labeled contact sheet of the page, at 0.5
 arakun canvas guide                                # the HTML dialect and how to work efficiently
 arakun canvas scene new "Demo App" --name Billing --size 960x720 < billing.rhai
 arakun canvas scene shot <frame> --t 1.5 --scale 2 # one moment of a scene frame to PNG
@@ -33,6 +41,13 @@ arakun canvas scene shot <frame> --t 1.5 --scale 2 # one moment of a scene frame
 
 - `<canvas>` is an id or a name, `<page>` an id, a name or its number in `pages`. A frame
   is found by its id; `--canvas C` skips that lookup.
+- Sharing is the owner's: `share <canvas> <github-id> --role editor|viewer` gives a GitHub
+  account that role (run it again with the other role to change it), `access` lists who
+  has one and `unshare` takes it away; the only owner cannot be removed. The account is
+  the GitHub id, a number (`gh api users/<login> --jq .id`), not the login. It must
+  already be let in to the backend (its operator adds it to the allowlist or gives it the
+  `canvas` flag); if it is not, `share` says so and nothing changes. Viewers read, editors
+  edit. `ls` shows your own role on each canvas.
 - `edit` sends one `patch_html` with every pair. Each find must occur exactly once, or
   nothing changes and the error names the pair that failed.
 - `dup` copies frames in one batch (the backend has no copy op, so it reads them and
@@ -60,10 +75,21 @@ arakun canvas scene shot <frame> --t 1.5 --scale 2 # one moment of a scene frame
   a drag in the Canvas tab (no block in a paragraph, list items only in lists, nothing
   into itself). It prints the element's line at its new path.
 - `apply` takes one JSON op per line (or a JSON array); `guide ops` lists them.
+- Pictures in frames: `new`, `put` and `edit` (in its `--replace` text) upload a local file
+  that a `src="…"` or CSS `url(…)` names (an absolute path, `~/…` or a path relative to the
+  current folder, as `up` would) and write `/assets/<hash>.<ext>` in its place. A path that
+  is no file, and an `/assets/…` URL the server does not have, print a warning on stderr;
+  the frame is still sent. `--strict` turns any warning into an error that changes nothing.
+  Web, `data:` and `{{placeholder}}` values, and `srcset`, are left alone.
 - `shot` renders with lienzo on this machine. A frame's relative asset paths load from the
   server. The PNG goes to `arakun-canvas/` in the system temp folder (`$TMPDIR`, else
   `/tmp`; `%TEMP%` on Windows) unless `-o` says otherwise; the command prints its path. With
   `--el <path>` it paints only the element's border box and `--pad` px around it.
+  With `--page <page> --canvas <canvas>` (page id, name or number) it renders every HTML
+  frame of the page and tiles them into one PNG, top to bottom and left to right, each
+  with its frame id and name above it; the default scale is 0.5, a third of the bytes of a
+  full-size PNG. It prints the path and size, then `id name` per frame. Scene frames are
+  skipped.
 - Scene frames hold a Rhai scene of isometric shapes ([canvas-scenes.md](canvas-scenes.md))
   instead of HTML: `scene new|put|cat|shot`, `guide scene`. `new` and
   `put` run the whole loop here first and refuse a script that fails. In the Canvas tab

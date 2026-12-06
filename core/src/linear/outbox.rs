@@ -73,6 +73,7 @@ pub fn flush(base: &str, session: &str, reports: Vec<Report>) -> Flushed {
             .link
             .iter()
             .map(|url| LinearLinkOut {
+                // l10n: a link's label on the Linear issue.
                 label: "Pull request".into(),
                 url: url.clone(),
             })

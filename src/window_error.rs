@@ -9,10 +9,13 @@
 /// own messages: wgpu's on Linux, Direct3D's on Windows.
 fn is_gpu(error: &str) -> bool {
     const MARKERS: [&str; 9] = [
+        // l10n: gpui's own error text, which this matches
         "gpu adapter",
         "wgpu",
         "vulkan",
+        // l10n: gpui's own error text, which this matches
         "create surface",
+        // l10n: gpui's own error text, which this matches
         "surface reports",
         "directx",
         "direct3d",
@@ -24,6 +27,7 @@ fn is_gpu(error: &str) -> bool {
 }
 
 #[cfg(target_os = "linux")]
+// l10n: for the terminal and the log when the window can't open, like other CLI output; the desktop notice repeats it
 const GPU_HELP: &str = "\
 Arakun draws its window on the GPU, with Vulkan or OpenGL, and no driver it can use
 was found. This happens in a VM or remote desktop without a GPU, or when the graphics
@@ -35,6 +39,7 @@ driver is missing or broken. To fix it:
     mesa-vulkan-drivers (Debian, Ubuntu, Fedora) and vulkan-swrast (Arch).";
 
 #[cfg(windows)]
+// l10n: for the terminal and the log when the window can't open, like other CLI output; the desktop notice repeats it
 const GPU_HELP: &str = "\
 Arakun draws its window with Direct3D 11, and no graphics device could be used.
 To fix it:
@@ -43,15 +48,18 @@ To fix it:
   - If the error names DirectComposition, set GPUI_DISABLE_DIRECT_COMPOSITION=1.";
 
 #[cfg(target_os = "macos")]
+// l10n: for the terminal and the log when the window can't open, like other CLI output; the desktop notice repeats it
 const GPU_HELP: &str = "\
 Arakun draws its window with Metal, and the GPU could not be used.
 A Mac that runs a recent macOS has Metal; in a VM, turn on its graphics acceleration.";
 
 #[cfg(not(any(target_os = "linux", windows, target_os = "macos")))]
+// l10n: for the terminal and the log when the window can't open, like other CLI output; the desktop notice repeats it
 const GPU_HELP: &str = "Arakun draws its window on the GPU, and no driver it can use was found.";
 
 /// What [`check_display`] says when no display server can be reached. gpui's X11
 /// client panics with the first one when the X server is gone.
+// l10n: gpui's own error text, which this matches
 const DISPLAY_MARKERS: [&str; 2] = ["no display server", "failed to initialize x11 client"];
 
 fn is_display(error: &str) -> bool {
@@ -59,6 +67,7 @@ fn is_display(error: &str) -> bool {
     DISPLAY_MARKERS.iter().any(|m| error.contains(m))
 }
 
+// l10n: for the terminal and the log when the window can't open, like other CLI output; the desktop notice repeats it
 const DISPLAY_HELP: &str = "\
 Arakun shows its window on a Wayland or X11 desktop, and none could be reached.
 To fix it:
@@ -82,6 +91,7 @@ fn help(error: &str) -> Option<&'static str> {
 
 /// The whole text for `error`, gpui's error with its causes.
 fn message(error: &str) -> String {
+    // l10n: for the terminal and the log when the window can't open, like other CLI output; the desktop notice repeats it
     let text = format!("arakun: could not open its window: {error}");
     match help(error) {
         Some(help) => format!("{text}\n\n{help}"),
@@ -89,6 +99,7 @@ fn message(error: &str) -> String {
     }
 }
 
+// l10n: for the terminal and the log when the window can't open, like other CLI output; the desktop notice repeats it
 const NOTICE_TITLE: &str = "Arakun could not open its window";
 
 /// The desktop notification's body. The advice comes first: a toast shows only its
@@ -124,6 +135,7 @@ fn within(
     std::thread::spawn(move || tx.send(probe()));
     rx.recv_timeout(limit).unwrap_or_else(|_| {
         Err(format!(
+            // l10n: for the terminal and the log when the window can't open, like other CLI output; the desktop notice repeats it
             "no display server: it did not answer within {} seconds",
             limit.as_secs()
         ))
@@ -145,6 +157,7 @@ fn probe_display() -> Result<(), String> {
             }
             let path = wayland_socket(&name, var("XDG_RUNTIME_DIR")).ok_or_else(|| {
                 format!(
+                    // l10n: for the terminal and the log when the window can't open, like other CLI output; the desktop notice repeats it
                     "no display server: WAYLAND_DISPLAY is {}, but XDG_RUNTIME_DIR, \
                      where its socket is, is not set",
                     name.to_string_lossy()
@@ -154,6 +167,7 @@ fn probe_display() -> Result<(), String> {
                 .map(drop)
                 .map_err(|e| {
                     format!(
+                        // l10n: for the terminal and the log when the window can't open, like other CLI output; the desktop notice repeats it
                         "no display server: could not reach the Wayland compositor at {} \
                          (WAYLAND_DISPLAY={}): {e}",
                         path.display(),
@@ -163,11 +177,13 @@ fn probe_display() -> Result<(), String> {
         }
         Display::X11(name) => x11rb::connect(None).map(drop).map_err(|e| {
             format!(
+                // l10n: for the terminal and the log when the window can't open, like other CLI output; the desktop notice repeats it
                 "no display server: could not reach the X server at DISPLAY={}: {e}",
                 name.to_string_lossy()
             )
         }),
         Display::None => {
+            // l10n: for the terminal and the log when the window can't open, like other CLI output; the desktop notice repeats it
             Err("no display server found: neither WAYLAND_DISPLAY nor DISPLAY is set".into())
         }
     }

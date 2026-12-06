@@ -3,6 +3,7 @@
 //! grays; Shape holds corners, spacing, the window gap, text size and glass.
 //! Settings › Appearance only sums up what is chosen here.
 
+use crate::ui::{Type, Typography as _};
 use gpui::prelude::FluentBuilder as _;
 use gpui::{
     AnyElement, App, AppContext as _, Context, Entity, EventEmitter, Focusable as _, FontWeight,
@@ -12,6 +13,7 @@ use gpui::{
 
 use crate::input::{InputEvent, TextInput};
 use crate::sidebar::{Collapse, Density, Preset, Side, Style, Variant};
+use crate::t;
 use crate::theme::{self, DiffPalette, Grays};
 use crate::ui::{self, ButtonKind, TypeScale, icon};
 
@@ -99,11 +101,11 @@ impl CustomizeTab {
         CustomizeTab::Sidebar,
     ];
 
-    fn label(self) -> &'static str {
+    fn label(self) -> SharedString {
         match self {
-            CustomizeTab::Colors => "Colors",
-            CustomizeTab::Shape => "Shape",
-            CustomizeTab::Sidebar => "Sidebar",
+            CustomizeTab::Colors => t!("customize-colors"),
+            CustomizeTab::Shape => t!("customize-shape"),
+            CustomizeTab::Sidebar => t!("customize-sidebar"),
         }
     }
 
@@ -164,9 +166,8 @@ impl EventEmitter<CustomizeEvent> for CustomizeView {}
 
 impl CustomizeView {
     pub fn new(tab: CustomizeTab, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let share_input = cx.new(|cx| {
-            TextInput::new("Paste a look, a color scheme or a sidebar layout", cx).mono()
-        });
+        let share_input =
+            cx.new(|cx| TextInput::new(t!("customize-import-placeholder"), cx).mono());
         let share_sub =
             cx.subscribe_in(
                 &share_input,
@@ -182,7 +183,7 @@ impl CustomizeView {
             );
         let palettes = crate::palettes::load();
         let name_input = cx.new(|cx| {
-            let mut i = TextInput::new("Name this color scheme", cx);
+            let mut i = TextInput::new(t!("customize-scheme-name-placeholder"), cx);
             i.set_text(palettes.active().name, cx);
             i
         });
@@ -361,7 +362,7 @@ impl CustomizeView {
             self.sheet = None;
             // A Delete armed for the old palette must not delete the new one.
             self.confirm_delete = false;
-            self.palette_note = Some(("Color scheme added and in use.".into(), false));
+            self.palette_note = Some((t!("customize-scheme-added"), false));
             self.apply_palette(cx);
         } else if let Ok(layout) = serde_json::from_str::<serde_json::Value>(text.trim())
             && layout.get("sections").is_some()
@@ -378,11 +379,7 @@ impl CustomizeView {
             self.sheet = Some(Sheet::Import(Some((Box::new(look), parts))));
             self.palette_note = None;
         } else {
-            self.palette_note = Some((
-                "That isn't a look (arakun:look/v1:…), a color scheme (arakun:palette/v1:…) or a sidebar layout."
-                    .into(),
-                true,
-            ));
+            self.palette_note = Some((t!("customize-import-unknown"), true));
         }
         cx.notify();
     }
@@ -401,7 +398,7 @@ impl CustomizeView {
             self.confirm_delete = false;
             cx.emit(CustomizeEvent::Grays(c.grays()));
             cx.emit(CustomizeEvent::DiffPalette(c.diff()));
-            used.push("colors");
+            used.push(t!("customize-applied-colors"));
         }
         if parts.shape
             && let Some(s) = &look.shape
@@ -411,7 +408,7 @@ impl CustomizeView {
             self.palettes.window_gap = s.window_gap;
             cx.emit(CustomizeEvent::TypeScale(s.text()));
             cx.emit(CustomizeEvent::Glass(s.glass));
-            used.push("shape");
+            used.push(t!("customize-applied-shape"));
         }
         if parts.colors || parts.shape {
             self.apply_palette(cx);
@@ -420,14 +417,14 @@ impl CustomizeView {
             && let Some(layout) = look.sidebar
         {
             cx.emit(CustomizeEvent::ImportLayout(layout));
-            used.push("sidebar");
+            used.push(t!("customize-applied-sidebar"));
         }
         self.share_input.update(cx, |i, cx| i.set_text("", cx));
         self.palette_note = Some((
             if used.is_empty() {
-                "Nothing was chosen, so nothing changed.".into()
+                t!("customize-import-nothing")
             } else {
-                format!("Applied: {}.", used.join(", ")).into()
+                t!("customize-import-applied", parts = used.join(", "))
             },
             false,
         ));
@@ -458,10 +455,7 @@ impl CustomizeView {
             sidebar: parts.sidebar,
         });
         self.sheet = None;
-        self.palette_note = Some((
-            "Look copied. Anyone can paste it with Import and choose what to use.".into(),
-            false,
-        ));
+        self.palette_note = Some((t!("customize-look-copied"), false));
         cx.notify();
     }
 
@@ -469,30 +463,39 @@ impl CustomizeView {
     fn render_sheet(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let sheet = self.sheet.as_ref()?;
         let rail = self.rail.as_ref();
-        let colors_note = format!(
-            "{}, {} grays, {} diff colors{}",
-            self.palettes.active().name,
-            theme::grays().label().to_lowercase(),
-            theme::diff_palette().label().to_lowercase(),
-            if self.palettes.light { ", light" } else { "" }
-        );
+        let colors_note = if self.palettes.light {
+            t!(
+                "customize-export-colors-light",
+                scheme = self.palettes.active().name,
+                grays = theme::grays().label().to_lowercase(),
+                diff = theme::diff_palette().label().to_lowercase()
+            )
+        } else {
+            t!(
+                "customize-export-colors",
+                scheme = self.palettes.active().name,
+                grays = theme::grays().label().to_lowercase(),
+                diff = theme::diff_palette().label().to_lowercase()
+            )
+        }
+        .to_string();
         let shape_note = Summary::shape_of(&self.palettes);
         let sidebar_note: SharedString = rail
             .map(|r| r.summary.clone())
-            .unwrap_or_else(|| "The layout and its style".into());
+            .unwrap_or_else(|| t!("customize-export-sidebar"));
         let row = |id: &'static str,
                    on: bool,
                    enabled: bool,
-                   title: &'static str,
+                   title: SharedString,
                    note: String,
-                   warn: Option<&'static str>,
+                   warn: Option<SharedString>,
                    flip: fn(&mut Parts),
                    cx: &mut Context<Self>| {
             div()
                 .id(id)
                 .flex()
                 .items_start()
-                .gap(crate::ui::sp(10.))
+                .gap(crate::ui::sp(8.))
                 .py(crate::ui::sp(6.))
                 .when(enabled, |d| d.cursor_pointer())
                 .when(!enabled, |d| d.opacity(0.45))
@@ -533,7 +536,7 @@ impl CustomizeView {
                 })
                 .into_any_element()
         };
-        let card = |title: &'static str, hint: &'static str| {
+        let card = |title: SharedString, hint: SharedString| {
             div()
                 .flex()
                 .flex_col()
@@ -546,95 +549,98 @@ impl CustomizeView {
                 .child(heading(title, None))
                 .child(hint_label(hint))
         };
-        let cancel = ui::button("look-cancel", "Cancel", ButtonKind::Ghost, true).on_click(
-            cx.listener(|this, _, _, cx| {
-                this.sheet = None;
-                cx.notify();
-            }),
-        );
+        let cancel = ui::button(
+            "look-cancel",
+            t!("customize-cancel"),
+            ButtonKind::Ghost,
+            true,
+        )
+        .on_click(cx.listener(|this, _, _, cx| {
+            this.sheet = None;
+            cx.notify();
+        }));
         let el = match sheet {
             Sheet::Export(p) => {
                 let p = *p;
-                card(
-                    "Export look",
-                    "Choose what travels. Whoever imports it chooses again.",
-                )
-                .child(row(
-                    "look-colors",
-                    p.colors,
-                    true,
-                    "Colors",
-                    colors_note,
-                    None,
-                    |p| p.colors = !p.colors,
-                    cx,
-                ))
-                .child(row(
-                    "look-shape",
-                    p.shape,
-                    true,
-                    "Shape",
-                    shape_note,
-                    None,
-                    |p| p.shape = !p.shape,
-                    cx,
-                ))
-                .child(row(
-                    "look-sidebar",
-                    p.sidebar,
-                    true,
-                    "Sidebar",
-                    sidebar_note.to_string(),
-                    Some("Replaces theirs"),
-                    |p| p.sidebar = !p.sidebar,
-                    cx,
-                ))
+                card(t!("customize-export-title"), t!("customize-export-hint"))
+                    .child(row(
+                        "look-colors",
+                        p.colors,
+                        true,
+                        t!("customize-colors"),
+                        colors_note,
+                        None,
+                        |p| p.colors = !p.colors,
+                        cx,
+                    ))
+                    .child(row(
+                        "look-shape",
+                        p.shape,
+                        true,
+                        t!("customize-shape"),
+                        shape_note,
+                        None,
+                        |p| p.shape = !p.shape,
+                        cx,
+                    ))
+                    .child(row(
+                        "look-sidebar",
+                        p.sidebar,
+                        true,
+                        t!("customize-sidebar"),
+                        sidebar_note.to_string(),
+                        Some(t!("customize-export-replaces-theirs")),
+                        |p| p.sidebar = !p.sidebar,
+                        cx,
+                    ))
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(crate::ui::sp(6.))
+                            .pt(crate::ui::sp(4.))
+                            .child(value_label("arakun:look/v1:…".into()))
+                            .child(div().flex_1())
+                            .child(cancel)
+                            .child(
+                                ui::button_with(
+                                    "look-copy",
+                                    Some("copy01"),
+                                    t!("customize-copy"),
+                                    ButtonKind::Primary,
+                                    p.colors || p.shape || p.sidebar,
+                                )
+                                .on_click(cx.listener(
+                                    move |this, _, _, cx| {
+                                        if p.colors || p.shape || p.sidebar {
+                                            this.copy_look(p, cx)
+                                        }
+                                    },
+                                )),
+                            ),
+                    )
+                    .into_any_element()
+            }
+            Sheet::Import(None) => card(t!("customize-import"), t!("customize-import-hint"))
+                .child(field(self.share_input.clone()))
                 .child(
                     div()
                         .flex()
                         .items_center()
                         .gap(crate::ui::sp(6.))
-                        .pt(crate::ui::sp(4.))
-                        .child(value_label("arakun:look/v1:…".into()))
                         .child(div().flex_1())
                         .child(cancel)
                         .child(
-                            ui::button_with(
-                                "look-copy",
-                                Some("copy01"),
-                                "Copy",
+                            ui::button(
+                                "look-read",
+                                t!("customize-read"),
                                 ButtonKind::Primary,
-                                p.colors || p.shape || p.sidebar,
+                                true,
                             )
-                            .on_click(cx.listener(
-                                move |this, _, _, cx| {
-                                    if p.colors || p.shape || p.sidebar {
-                                        this.copy_look(p, cx)
-                                    }
-                                },
-                            )),
+                            .on_click(cx.listener(|this, _, _, cx| this.read_import(cx))),
                         ),
                 )
-                .into_any_element()
-            }
-            Sheet::Import(None) => card(
-                "Import",
-                "Paste a look, a color scheme line or a sidebar layout, then Read.",
-            )
-            .child(field(self.share_input.clone()))
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(crate::ui::sp(6.))
-                    .child(div().flex_1())
-                    .child(cancel)
-                    .child(
-                        ui::button("look-read", "Read", ButtonKind::Primary, true)
-                            .on_click(cx.listener(|this, _, _, cx| this.read_import(cx))),
-                    ),
-            )
-            .into_any_element(),
+                .into_any_element(),
             Sheet::Import(Some((look, p))) => {
                 let p = *p;
                 let has = (
@@ -643,68 +649,74 @@ impl CustomizeView {
                     look.sidebar.is_some(),
                 );
                 let from_look_colors = look.colors.as_ref().map(|c| {
-                    format!(
-                        "{}, {} grays",
-                        c.palette.name,
-                        c.grays().label().to_lowercase()
+                    t!(
+                        "customize-import-colors",
+                        scheme = &c.palette.name,
+                        grays = c.grays().label().to_lowercase()
                     )
+                    .to_string()
                 });
-                card(
-                    "Import look",
-                    "Choose what to use. The rest of yours stays.",
-                )
-                .child(row(
-                    "look-in-colors",
-                    p.colors,
-                    has.0,
-                    "Colors",
-                    from_look_colors.unwrap_or_else(|| "Not in this line".into()),
-                    None,
-                    |p| p.colors = !p.colors,
-                    cx,
-                ))
-                .child(row(
-                    "look-in-shape",
-                    p.shape,
-                    has.1,
-                    "Shape",
-                    if has.1 {
-                        "Corners, spacing, window gap, text size and glass".into()
-                    } else {
-                        "Not in this line".into()
-                    },
-                    None,
-                    |p| p.shape = !p.shape,
-                    cx,
-                ))
-                .child(row(
-                    "look-in-sidebar",
-                    p.sidebar,
-                    has.2,
-                    "Sidebar",
-                    if has.2 {
-                        "Its layout, without commands, which run on a click".into()
-                    } else {
-                        "Not in this line".into()
-                    },
-                    Some("Replaces yours"),
-                    |p| p.sidebar = !p.sidebar,
-                    cx,
-                ))
-                .child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap(crate::ui::sp(6.))
-                        .pt(crate::ui::sp(4.))
-                        .child(div().flex_1())
-                        .child(cancel)
-                        .child(
-                            ui::button("look-apply", "Apply", ButtonKind::Primary, true)
+                card(t!("customize-import-title"), t!("customize-import-choose"))
+                    .child(row(
+                        "look-in-colors",
+                        p.colors,
+                        has.0,
+                        t!("customize-colors"),
+                        from_look_colors
+                            .unwrap_or_else(|| t!("customize-import-missing").to_string()),
+                        None,
+                        |p| p.colors = !p.colors,
+                        cx,
+                    ))
+                    .child(row(
+                        "look-in-shape",
+                        p.shape,
+                        has.1,
+                        t!("customize-shape"),
+                        if has.1 {
+                            t!("customize-import-shape")
+                        } else {
+                            t!("customize-import-missing")
+                        }
+                        .to_string(),
+                        None,
+                        |p| p.shape = !p.shape,
+                        cx,
+                    ))
+                    .child(row(
+                        "look-in-sidebar",
+                        p.sidebar,
+                        has.2,
+                        t!("customize-sidebar"),
+                        if has.2 {
+                            t!("customize-import-sidebar")
+                        } else {
+                            t!("customize-import-missing")
+                        }
+                        .to_string(),
+                        Some(t!("customize-import-replaces-yours")),
+                        |p| p.sidebar = !p.sidebar,
+                        cx,
+                    ))
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(crate::ui::sp(6.))
+                            .pt(crate::ui::sp(4.))
+                            .child(div().flex_1())
+                            .child(cancel)
+                            .child(
+                                ui::button(
+                                    "look-apply",
+                                    t!("customize-apply"),
+                                    ButtonKind::Primary,
+                                    true,
+                                )
                                 .on_click(cx.listener(|this, _, _, cx| this.apply_import(cx))),
-                        ),
-                )
-                .into_any_element()
+                            ),
+                    )
+                    .into_any_element()
             }
         };
         Some(el)
@@ -760,7 +772,7 @@ impl CustomizeView {
                     .flex_1()
                     .min_w_0()
                     .truncate()
-                    .text_size(px(ui::TEXT_MD))
+                    .ty(Type::Body)
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(theme::text())
                     .child("Customize"),
@@ -836,13 +848,13 @@ impl CustomizeView {
                             .px(crate::ui::sp(8.))
                             // 2 px inside an 8 px track: parallel to it.
                             .rounded(ui::nested(ui::RADIUS, 2.))
-                            .text_size(px(ui::TEXT_SM))
+                            .ty(Type::Label)
                             .line_height(px(12.))
                             .cursor_pointer()
                             .text_color(color)
-                            .when(active, |d| d.bg(theme::selection()))
+                            .when(active, |d| d.bg(theme::fill_selected()))
                             .when(!active, |d| {
-                                d.hover(|s| s.bg(theme::hover()).text_color(theme::content()))
+                                d.hover(|s| s.bg(theme::fill_hover()).text_color(theme::content()))
                             })
                             .child(icon(tab.icon(), 12.).text_color(color))
                             .child(div().min_w_0().truncate().child(tab.label()))
@@ -873,7 +885,7 @@ impl CustomizeView {
                         .flex()
                         .flex_col()
                         .gap(crate::ui::sp(4.))
-                        .p(crate::ui::sp(5.))
+                        .p(crate::ui::sp(6.))
                         .rounded_l(ui::nested(ui::RADIUS_LG, 5.))
                         .bg(p.surface(0.07))
                         .child(bar(0.7, p.accent()))
@@ -896,14 +908,14 @@ impl CustomizeView {
                 .min_w_0()
                 .flex()
                 .flex_col()
-                .gap(crate::ui::sp(5.))
+                .gap(crate::ui::sp(6.))
                 .p(crate::ui::sp(4.))
                 .rounded(crate::ui::rad(ui::RADIUS_LG))
                 .border_1()
                 .border_color(if on {
                     theme::active().opacity(0.55)
                 } else {
-                    theme::stroke()
+                    theme::border_subtle()
                 })
                 .cursor_pointer()
                 .hover(|s| s.bg(theme::fill_hover()))
@@ -919,7 +931,7 @@ impl CustomizeView {
                                 .flex_1()
                                 .min_w_0()
                                 .truncate()
-                                .text_size(px(ui::TEXT_XS))
+                                .ty(Type::Caption)
                                 .font_weight(FontWeight::MEDIUM)
                                 .text_color(if on {
                                     theme::text()
@@ -951,7 +963,7 @@ impl CustomizeView {
             .border_dashed()
             .border_color(theme::border_strong())
             .cursor_pointer()
-            .text_size(px(ui::TEXT_XS))
+            .ty(Type::Caption)
             .text_color(theme::text_subtle())
             .hover(|s| s.bg(theme::fill_hover()).text_color(theme::content()))
             .child(icon("copy01", 13.).text_color(theme::text_subtle()))
@@ -984,13 +996,13 @@ impl CustomizeView {
         div()
             .flex()
             .flex_col()
-            .gap(crate::ui::sp(10.))
+            .gap(crate::ui::sp(8.))
             .child(heading(
-                "Color scheme",
+                t!("customize-scheme"),
                 Some(if custom {
-                    "Yours: edit it below"
+                    t!("customize-scheme-yours")
                 } else {
-                    "Duplicate one to edit it"
+                    t!("customize-scheme-duplicate")
                 }),
             ))
             .child(grid)
@@ -1006,7 +1018,7 @@ impl CustomizeView {
                 let _ = this.update(cx, |this, cx| this.edit_palette(|p| f(p, t), cx));
             }
         };
-        let line = |title: &'static str, value: String, control: AnyElement| {
+        let line = |title: SharedString, value: String, control: AnyElement| {
             div()
                 .flex()
                 .flex_col()
@@ -1015,7 +1027,7 @@ impl CustomizeView {
                     div()
                         .flex()
                         .justify_between()
-                        .text_size(px(ui::TEXT_SM))
+                        .ty(Type::Caption)
                         .text_color(theme::text_muted())
                         .child(title)
                         .child(value_label(value)),
@@ -1042,27 +1054,18 @@ impl CustomizeView {
         // the slider or swatch then shows something a little different.
         let text_ok = p.readable_bg() >= p.bg;
         let accent_ok = p.readable_accent() == p.accent;
-        let readable: (&str, gpui::Hsla) = match (text_ok, accent_ok) {
-            (true, true) => ("Text and accent read well", theme::success().into()),
-            (false, true) => (
-                "The background is drawn darker so text stays readable",
-                theme::attention().into(),
-            ),
-            (true, false) => (
-                "The accent is drawn lighter so it stays readable",
-                theme::attention().into(),
-            ),
-            (false, false) => (
-                "Drawn with a darker background and a lighter accent so text stays readable",
-                theme::attention().into(),
-            ),
+        let readable: (SharedString, gpui::Hsla) = match (text_ok, accent_ok) {
+            (true, true) => (t!("customize-readable-ok"), theme::success().into()),
+            (false, true) => (t!("customize-readable-bg"), theme::attention().into()),
+            (true, false) => (t!("customize-readable-accent"), theme::attention().into()),
+            (false, false) => (t!("customize-readable-both"), theme::attention().into()),
         };
         let id = p.id.clone();
         let armed = self.confirm_delete;
         div()
             .flex()
             .flex_col()
-            .gap(crate::ui::sp(14.))
+            .gap(crate::ui::sp(12.))
             .child(
                 div()
                     .flex()
@@ -1072,7 +1075,11 @@ impl CustomizeView {
                     .child(
                         ui::button(
                             "pal-delete",
-                            if armed { "Delete it?" } else { "Delete" },
+                            if armed {
+                                t!("customize-delete-confirm")
+                            } else {
+                                t!("customize-delete")
+                            },
                             ButtonKind::Danger,
                             true,
                         )
@@ -1089,7 +1096,7 @@ impl CustomizeView {
                     ),
             )
             .child(line(
-                "Tint",
+                t!("customize-tint"),
                 format!("{}°", p.hue.round()),
                 ui::slider(
                     "pal-hue",
@@ -1101,7 +1108,7 @@ impl CustomizeView {
                 .into_any_element(),
             ))
             .child(line(
-                "Background",
+                t!("customize-background"),
                 format!("{:.1}%", p.bg * 100.),
                 ui::slider(
                     "pal-bg",
@@ -1113,7 +1120,7 @@ impl CustomizeView {
                 .into_any_element(),
             ))
             .child(line(
-                "Tint strength",
+                t!("customize-tint-strength"),
                 format!("{}%", (p.tint / 0.6 * 100.).round()),
                 ui::slider(
                     "pal-tint",
@@ -1125,7 +1132,7 @@ impl CustomizeView {
                 .into_any_element(),
             ))
             .child(line(
-                "Accent",
+                t!("customize-accent"),
                 format!("#{:06x}", p.accent),
                 div()
                     .flex()
@@ -1149,7 +1156,7 @@ impl CustomizeView {
                     .flex()
                     .items_center()
                     .gap(crate::ui::sp(6.))
-                    .text_size(px(ui::TEXT_XS))
+                    .ty(Type::Caption)
                     .text_color(readable.1)
                     .child(
                         icon(
@@ -1180,7 +1187,7 @@ impl CustomizeView {
                     ),
                 );
             }
-            inline("Mode", seg.into_any_element())
+            inline(t!("customize-mode"), seg.into_any_element())
         };
         let grays = {
             let mut seg = ui::segmented();
@@ -1194,7 +1201,7 @@ impl CustomizeView {
                     ),
                 );
             }
-            inline("Grays", seg.into_any_element())
+            inline(t!("customize-grays"), seg.into_any_element())
         };
         let diffs = {
             let now = theme::diff_palette();
@@ -1213,13 +1220,17 @@ impl CustomizeView {
                 .flex()
                 .flex_col()
                 .gap(crate::ui::sp(8.))
-                .child(stacked("Diff colors", None, seg.into_any_element()))
+                .child(stacked(
+                    t!("customize-diff-colors"),
+                    None,
+                    seg.into_any_element(),
+                ))
                 // The session in the middle seldom shows a diff while
                 // this is picked, so a few lines show the choice here.
                 .child(diff_sample())
                 .child(
                     div()
-                        .text_size(px(ui::TEXT_XS))
+                        .ty(Type::Caption)
                         .text_color(theme::text_faint())
                         .child(now.note()),
                 )
@@ -1242,7 +1253,7 @@ impl CustomizeView {
                 .flex()
                 .flex_col()
                 .gap(crate::ui::sp(6.))
-                .child(inline("Contrast", seg.into_any_element()))
+                .child(inline(t!("customize-contrast"), seg.into_any_element()))
                 .child(hint_label(contrast_note(
                     now,
                     theme::system_high_contrast(),
@@ -1270,14 +1281,18 @@ impl CustomizeView {
             let mut seg = ui::segmented().w_full();
             for (i, (label, v)) in items.into_iter().enumerate() {
                 seg = seg.child(
-                    wide(ui::segment((id, i), None, label, (now - v).abs() < 0.01)).on_click(
-                        cx.listener(move |this, _, _, cx| this.set_shape(|s| set(s, v), cx)),
-                    ),
+                    wide(ui::segment(
+                        (id, i),
+                        None,
+                        choice(label),
+                        (now - v).abs() < 0.01,
+                    ))
+                    .on_click(cx.listener(move |this, _, _, cx| this.set_shape(|s| set(s, v), cx))),
                 );
             }
             seg
         };
-        let line = |title: &'static str,
+        let line = |title: SharedString,
                     value: String,
                     seg: gpui::Div,
                     slider: gpui::Stateful<gpui::Div>| {
@@ -1310,12 +1325,12 @@ impl CustomizeView {
                     ),
                 );
             }
-            inline("Text size", seg.into_any_element())
+            inline(t!("customize-text-size"), seg.into_any_element())
         };
         let glass = theme::glass_chosen();
         let glass_row = div()
             .id("cz-glass")
-            .map(|d| ui::as_switch(d, "Glass", glass))
+            .map(|d| ui::as_switch(d, t!("customize-glass"), glass))
             .flex()
             .items_center()
             .gap(crate::ui::sp(12.))
@@ -1327,11 +1342,11 @@ impl CustomizeView {
                     .flex_1()
                     .min_w_0()
                     .gap(crate::ui::sp(2.))
-                    .child(name_label("Glass"))
+                    .child(name_label(t!("customize-glass")))
                     .child(hint_label(if glass && theme::high_contrast() {
-                        "Off while high contrast is on."
+                        t!("customize-glass-off-high-contrast")
                     } else {
-                        "See-through window and sidebar; the compositor blurs what is behind."
+                        t!("customize-glass-hint")
                     })),
             )
             .child(ui::switch(glass))
@@ -1342,7 +1357,7 @@ impl CustomizeView {
             .into_any_element();
         vec![
             line(
-                "Corners",
+                t!("customize-corners"),
                 format!("{:.0}%", s.radius * 100.),
                 presets(
                     "shape-radius",
@@ -1361,7 +1376,7 @@ impl CustomizeView {
                 ),
             ),
             line(
-                "Spacing",
+                t!("customize-spacing"),
                 format!("{:.0}%", s.space * 100.),
                 presets(
                     "shape-space",
@@ -1380,7 +1395,7 @@ impl CustomizeView {
                 ),
             ),
             line(
-                "Window gap",
+                t!("customize-window-gap"),
                 format!("{:.0} px", s.window_gap),
                 presets(
                     "shape-gap",
@@ -1420,13 +1435,13 @@ impl CustomizeView {
             let mut seg = ui::segmented().w_full();
             for (i, (v, label)) in opts.iter().copied().enumerate() {
                 seg = seg.child(
-                    wide(ui::segment((id, i), None, label, current == v)).on_click(cx.listener(
-                        move |_, _, _, cx| {
+                    wide(ui::segment((id, i), None, choice(label), current == v)).on_click(
+                        cx.listener(move |_, _, _, cx| {
                             let mut s = style;
                             set(&mut s, v);
                             cx.emit(CustomizeEvent::SidebarStyle(s));
-                        },
-                    )),
+                        }),
+                    ),
                 );
             }
             seg.into_any_element()
@@ -1501,12 +1516,14 @@ impl CustomizeView {
             .collect();
         parts.extend([
             stacked(
-                "Start from",
-                look.preset.is_none().then_some("Arranged by you"),
+                t!("customize-start-from"),
+                look.preset
+                    .is_none()
+                    .then(|| t!("customize-arranged-by-you")),
                 presets,
             ),
             stacked(
-                "Style",
+                t!("customize-style"),
                 None,
                 choices(
                     "cz-variant",
@@ -1522,7 +1539,7 @@ impl CustomizeView {
                 ),
             ),
             stacked(
-                "Rows",
+                t!("customize-rows"),
                 None,
                 choices(
                     "cz-density",
@@ -1537,9 +1554,9 @@ impl CustomizeView {
                     cx,
                 ),
             ),
-            stacked("Width", None, width),
+            stacked(t!("customize-width"), None, width),
             stacked(
-                "Side",
+                t!("customize-side"),
                 None,
                 choices(
                     "cz-side",
@@ -1551,8 +1568,8 @@ impl CustomizeView {
                 ),
             ),
             stacked(
-                "When hidden",
-                Some("Ctrl+B"),
+                t!("customize-when-hidden"),
+                Some("Ctrl+B".into()),
                 choices(
                     "cz-collapse",
                     style.collapse,
@@ -1591,20 +1608,20 @@ impl CustomizeView {
             .flex()
             .flex_none()
             .flex_col()
-            .gap(crate::ui::sp(10.))
+            .gap(crate::ui::sp(8.))
             .mx(crate::ui::sp(12.))
-            .p(crate::ui::sp(10.))
+            .p(crate::ui::sp(8.))
             .rounded(crate::ui::rad(ui::RADIUS_LG))
             .border_1()
-            .border_color(theme::stroke())
+            .border_color(theme::border_subtle())
             .bg(theme::fill_raised())
             .child(
                 div()
                     .flex()
                     .items_center()
                     .justify_between()
-                    .child(name_label("See it on every component"))
-                    .child(ui::overline("Live")),
+                    .child(name_label(t!("customize-preview-title")))
+                    .child(ui::overline(&t!("customize-preview-live"))),
             )
             .child(div().flex().gap(crate::ui::sp(4.)).children(strip.map(|c| {
                 div()
@@ -1619,7 +1636,7 @@ impl CustomizeView {
                 ui::button_with(
                     "customize-gallery",
                     Some("dashboard-square01"),
-                    "Open Design system",
+                    t!("customize-open-design-system"),
                     ButtonKind::Outline,
                     true,
                 )
@@ -1645,9 +1662,9 @@ impl CustomizeView {
                     "customize-reset",
                     Some("refresh01"),
                     match tab {
-                        CustomizeTab::Colors => "Reset colors",
-                        CustomizeTab::Shape => "Reset shape",
-                        CustomizeTab::Sidebar => "Reset sidebar",
+                        CustomizeTab::Colors => t!("customize-reset-colors"),
+                        CustomizeTab::Shape => t!("customize-reset-shape"),
+                        CustomizeTab::Sidebar => t!("customize-reset-sidebar"),
                     },
                     ButtonKind::Ghost,
                     true,
@@ -1660,29 +1677,36 @@ impl CustomizeView {
             )
             .child(div().flex_1())
             .child(
-                ui::button("customize-import", "Import", ButtonKind::Ghost, true).on_click(
-                    cx.listener(|this, _, window, cx| {
-                        this.sheet = Some(Sheet::Import(None));
-                        this.palette_note = None;
-                        window.focus(&this.share_input.focus_handle(cx), cx);
-                        cx.notify();
-                    }),
-                ),
+                ui::button(
+                    "customize-import",
+                    t!("customize-import"),
+                    ButtonKind::Ghost,
+                    true,
+                )
+                .on_click(cx.listener(|this, _, window, cx| {
+                    this.sheet = Some(Sheet::Import(None));
+                    this.palette_note = None;
+                    window.focus(&this.share_input.focus_handle(cx), cx);
+                    cx.notify();
+                })),
             )
             .child(
-                ui::button("customize-export", "Export…", ButtonKind::Outline, true)
-                    .tooltip(ui::tip(
-                        "Copy the colors, shape or sidebar as one line to share",
-                    ))
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        this.sheet = Some(Sheet::Export(Parts {
-                            colors: true,
-                            shape: true,
-                            sidebar: tab == CustomizeTab::Sidebar,
-                        }));
-                        this.palette_note = None;
-                        cx.notify();
-                    })),
+                ui::button(
+                    "customize-export",
+                    t!("customize-export"),
+                    ButtonKind::Outline,
+                    true,
+                )
+                .tooltip(ui::tip_text(t!("customize-export-tip")))
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.sheet = Some(Sheet::Export(Parts {
+                        colors: true,
+                        shape: true,
+                        sidebar: tab == CustomizeTab::Sidebar,
+                    }));
+                    this.palette_note = None;
+                    cx.notify();
+                })),
             )
     }
 }
@@ -1696,7 +1720,7 @@ impl Render for CustomizeView {
         };
         let note = self.palette_note.clone().map(|(note, bad)| {
             div()
-                .text_size(px(ui::TEXT_SM))
+                .ty(Type::Label)
                 .text_color(if bad {
                     theme::error().into()
                 } else {
@@ -1760,26 +1784,14 @@ fn wide(segment: gpui::Stateful<gpui::Div>) -> gpui::Stateful<gpui::Div> {
     segment.flex_1().min_w_0().justify_center()
 }
 
-/// A text field as tall as a button.
+/// A text field that gives way in a narrow panel.
 fn field(input: Entity<TextInput>) -> gpui::Div {
-    div()
-        .flex()
-        .min_w_0()
-        .items_center()
-        .h(px(ui::BUTTON_H))
-        .px(crate::ui::sp(8.))
-        .rounded(crate::ui::rad(ui::RADIUS))
-        .border_1()
-        .border_color(theme::border())
-        .bg(theme::background())
-        .text_size(px(ui::TEXT_SM))
-        .overflow_hidden()
-        .child(input)
+    ui::field().min_w_0().child(input)
 }
 
 fn name_label(title: impl Into<SharedString>) -> gpui::Div {
     div()
-        .text_size(px(ui::TEXT_MD))
+        .ty(Type::Body)
         .font_weight(FontWeight::MEDIUM)
         .text_color(theme::text())
         .child(title.into())
@@ -1788,27 +1800,21 @@ fn name_label(title: impl Into<SharedString>) -> gpui::Div {
 /// What the Contrast choice does, said under it.
 /// `colors`: Windows' high contrast colors are drawn in place of the
 /// palette and the mode.
-fn contrast_note(c: theme::Contrast, system: bool, colors: bool) -> &'static str {
+fn contrast_note(c: theme::Contrast, system: bool, colors: bool) -> SharedString {
     if colors {
-        return "High now, in your Windows high contrast theme's colors. Palette and mode come back with Standard.";
+        return t!("customize-contrast-windows");
     }
     match (c, system) {
-        (theme::Contrast::System, true) => {
-            "High now: the system asks for more contrast, so text, borders and grays are stronger and glass is off."
-        }
-        (theme::Contrast::System, false) => {
-            "Standard now; switches to high when the system asks for more contrast."
-        }
-        (theme::Contrast::Standard, _) => "The usual grays, whatever the system asks for.",
-        (theme::Contrast::High, _) => {
-            "Stronger text, borders and grays, and no glass, whatever the system asks for."
-        }
+        (theme::Contrast::System, true) => t!("customize-contrast-system-high"),
+        (theme::Contrast::System, false) => t!("customize-contrast-system-standard"),
+        (theme::Contrast::Standard, _) => t!("customize-contrast-standard"),
+        (theme::Contrast::High, _) => t!("customize-contrast-high"),
     }
 }
 
 fn hint_label(hint: impl Into<SharedString>) -> gpui::Div {
     div()
-        .text_size(px(ui::TEXT_SM))
+        .ty(Type::Caption)
         .text_color(theme::text_subtle())
         .child(hint.into())
 }
@@ -1816,13 +1822,13 @@ fn hint_label(hint: impl Into<SharedString>) -> gpui::Div {
 fn value_label(value: String) -> gpui::Div {
     div()
         .font_family(theme::FONT_MONO)
-        .text_size(px(ui::TEXT_XS))
+        .ty(Type::Caption)
         .text_color(theme::text_subtle())
         .child(value)
 }
 
 /// A part's name, and on its right a short note.
-fn heading(title: &'static str, note: Option<&'static str>) -> gpui::Div {
+fn heading(title: impl Into<SharedString>, note: Option<SharedString>) -> gpui::Div {
     div()
         .flex()
         .items_center()
@@ -1832,7 +1838,7 @@ fn heading(title: &'static str, note: Option<&'static str>) -> gpui::Div {
         .when_some(note, |d, note| {
             d.child(
                 div()
-                    .text_size(px(ui::TEXT_XS))
+                    .ty(Type::Caption)
                     .text_color(theme::text_faint())
                     .child(note),
             )
@@ -1840,7 +1846,7 @@ fn heading(title: &'static str, note: Option<&'static str>) -> gpui::Div {
 }
 
 /// A setting with its control on the same line, for a narrow control.
-fn inline(title: &'static str, control: AnyElement) -> AnyElement {
+fn inline(title: impl Into<SharedString>, control: AnyElement) -> AnyElement {
     div()
         .flex()
         .items_center()
@@ -1852,7 +1858,11 @@ fn inline(title: &'static str, control: AnyElement) -> AnyElement {
 }
 
 /// A setting with its control under it, for one too wide for the line.
-fn stacked(title: &'static str, note: Option<&'static str>, control: AnyElement) -> AnyElement {
+fn stacked(
+    title: impl Into<SharedString>,
+    note: Option<SharedString>,
+    control: AnyElement,
+) -> AnyElement {
     div()
         .flex()
         .flex_col()
@@ -1865,8 +1875,11 @@ fn stacked(title: &'static str, note: Option<&'static str>, control: AnyElement)
 /// The lines of the diff sample: added (`Some(true)`), removed
 /// (`Some(false)`) or around them (`None`).
 const DIFF_SAMPLE: [(Option<bool>, &str); 5] = [
+    // l10n: code.
     (None, "fn wait(n: u32) -> u64 {"),
+    // l10n: code.
     (Some(false), "    let ms = 100;"),
+    // l10n: code.
     (Some(true), "    let ms = 100 * 2u64.pow(n);"),
     (Some(true), "    ms.min(30_000)"),
     (None, "}"),
@@ -1937,14 +1950,14 @@ fn diff_sample() -> AnyElement {
         .border_color(theme::border())
         .bg(theme::sunk())
         .font_family(theme::FONT_MONO)
-        .text_size(px(ui::TEXT_XS))
+        .ty(Type::Caption)
         .child(
             div()
                 .flex()
                 .items_center()
                 .gap(crate::ui::sp(8.))
                 .h(px(22.))
-                .px(crate::ui::sp(10.))
+                .px(crate::ui::sp(8.))
                 .border_b_1()
                 .border_color(theme::border_subtle())
                 .child(
@@ -1992,24 +2005,40 @@ impl Summary {
             saved.radius,
             &[("Sharp", 0.5), ("Default", 1.), ("Round", 1.5)],
         )
-        .map(|n| format!("{n} corners"))
-        .unwrap_or_else(|| format!("{:.0}% corners", saved.radius * 100.));
+        .map(|n| t!("customize-summary-corners", preset = choice(n).to_string()))
+        .unwrap_or_else(|| {
+            t!(
+                "customize-summary-corners-percent",
+                percent = format!("{:.0}", saved.radius * 100.)
+            )
+        });
         let spacing = preset_name(
             saved.space,
             &[("Compact", 0.8), ("Default", 1.), ("Roomy", 1.25)],
         )
-        .map(|n| format!("{n} spacing"))
-        .unwrap_or_else(|| format!("{:.0}% spacing", saved.space * 100.));
-        format!("{corners} · {spacing} · {:.0} px gap", saved.window_gap)
+        .map(|n| t!("customize-summary-spacing", preset = choice(n).to_string()))
+        .unwrap_or_else(|| {
+            t!(
+                "customize-summary-spacing-percent",
+                percent = format!("{:.0}", saved.space * 100.)
+            )
+        });
+        t!(
+            "customize-summary-shape",
+            corners = &*corners,
+            spacing = &*spacing,
+            gap = format!("{:.0}", saved.window_gap)
+        )
+        .to_string()
     }
 
     pub fn of(saved: &crate::palettes::Saved, sidebar: &crate::sidebar::Sidebar) -> Summary {
-        let mode = if saved.light { "Light" } else { "Dark" };
+        let mode = choice(if saved.light { "Light" } else { "Dark" });
         // High contrast replaces the Grays choice, so it is named instead.
         let grays = if theme::high_contrast() {
-            "High contrast".to_string()
+            t!("customize-summary-high-contrast").to_string()
         } else {
-            format!("{} grays", theme::grays().label())
+            t!("customize-summary-grays", grays = theme::grays().label()).to_string()
         };
         let colors = format!("{mode} · {} · {grays}", saved.active().name);
         let shape = Summary::shape_of(saved);
@@ -2019,8 +2048,8 @@ impl Summary {
             Variant::Floating => "Floating",
         };
         let side = match sidebar.style.side {
-            Side::Left => "left",
-            Side::Right => "right",
+            Side::Left => t!("customize-summary-left"),
+            Side::Right => t!("customize-summary-right"),
         };
         let pieces = sidebar
             .sections
@@ -2028,15 +2057,44 @@ impl Summary {
             .flat_map(|s| &s.items)
             .filter(|i| !i.piece.is_decoration())
             .count();
-        let sidebar = format!(
-            "{style}, {side} · {pieces} {}",
-            if pieces == 1 { "piece" } else { "pieces" }
-        );
+        let sidebar = t!(
+            "customize-summary-sidebar",
+            style = choice(style).to_string(),
+            side = &*side,
+            count = pieces
+        )
+        .to_string();
         Summary {
             colors,
             shape,
             sidebar,
         }
+    }
+}
+
+/// A preset's or a choice's name in the reader's language. The tables above
+/// keep the English, which the summary also matches presets by.
+fn choice(name: &'static str) -> SharedString {
+    match name {
+        "Sharp" => t!("customize-choice-sharp"),
+        "Default" => t!("customize-choice-default"),
+        "Round" => t!("customize-choice-round"),
+        "Compact" => t!("customize-choice-compact"),
+        "Roomy" => t!("customize-choice-roomy"),
+        "None" => t!("customize-choice-none"),
+        "Wide" => t!("customize-choice-wide"),
+        "Card" => t!("customize-choice-card"),
+        "Flush" => t!("customize-choice-flush"),
+        "Floating" => t!("customize-choice-floating"),
+        "Normal" => t!("customize-choice-normal"),
+        "Left" => t!("customize-choice-left"),
+        "Right" => t!("customize-choice-right"),
+        "Hides" => t!("customize-choice-hides"),
+        "Icons" => t!("customize-choice-icons"),
+        "Never" => t!("customize-choice-never"),
+        "Light" => t!("customize-choice-light"),
+        "Dark" => t!("customize-choice-dark"),
+        other => SharedString::new_static(other),
     }
 }
 

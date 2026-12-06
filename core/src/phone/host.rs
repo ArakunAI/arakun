@@ -38,7 +38,7 @@ pub fn session_error(session: &str, message: &str) -> String {
 }
 
 /// What a device hears when it answers a request that is no longer waiting.
-/// The phone page looks for these words (`phone/src/lib/reply.ts`).
+/// The phone page looks for these words (`mobile/src/lib/reply.ts`).
 const ANSWERED: &str = "That was already answered";
 /// Why a questionnaire can't be answered: it was answered or dropped.
 const GONE: &str = "that question is gone";

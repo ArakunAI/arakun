@@ -18,7 +18,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
 
-/** The vectors core/src/phone/e2e.rs writes, which phone/e2e.js and the iOS app are checked against too. */
+/** The vectors core/src/phone/e2e.rs writes, which mobile/src/lib/e2e.js and the iOS app are checked against too. */
 private fun load(name: String): JsonElement =
     parseJson(File(System.getProperty("vectors"), name).readText())!!
 
@@ -236,6 +236,7 @@ class PairingTest {
         val relay = "Relay links are no longer used. Sign in to reach your computers."
         assertEquals(LinkKind.RELAY, LinkKind.of("https://lmx5lt63vsxoyes4.arakun.dev/#p=abc123&s=s%2Fecret"))
         assertEquals(relay, LinkKind.of("https://lmx5lt63vsxoyes4.arakun.dev/#p=abc123&s=secret").sentence)
+        assertEquals(LinkKind.RELAY, LinkKind.of("https://lmx5lt63vsxoyes4.arakun.ai/#p=abc123&s=secret"))
         // A relay run by hand had no label in its host.
         assertEquals(LinkKind.RELAY, LinkKind.of("http://127.0.0.1:8787/#p=a&s=b"))
         // The computer's own page on the network or tailnet.

@@ -22,6 +22,7 @@ use super::{
     str_of, unix_now,
 };
 use crate::agent::subagent_trail::{self, Activity};
+use crate::t;
 
 /// Where AIR's left-out Agent call is stood in for in the transcript that started the subagent.
 const MARKER: &str = "subagent:";
@@ -254,6 +255,14 @@ impl Thread {
         self.held || self.running_subagents() > 0
     }
 
+    /// Whether the session's agent must stay: it works, or work it left runs
+    /// on, a command in the background too, whose end may wake it.
+    pub fn keeps_agent(&self) -> bool {
+        self.in_background()
+            || self.tasks.running() > 0
+            || self.tasks.lingering(std::time::Instant::now())
+    }
+
     /// A subagent's transcript, kept for it by the session that runs it.
     pub fn is_subagent_view(&self) -> bool {
         self.parent.is_some()
@@ -321,8 +330,12 @@ impl Thread {
             self.entries_changed(ix, cx);
         }
         match state {
-            SubagentState::Failed => self.notice("The subagent failed.", true, cx),
-            SubagentState::Cancelled => self.notice("Stopped", false, cx),
+            SubagentState::Failed => {
+                self.notice(t!("agent-subagents-failed").to_string(), true, cx)
+            }
+            SubagentState::Cancelled => {
+                self.notice(t!("agent-subagents-stopped").to_string(), false, cx)
+            }
             _ => {}
         }
         self.permissions.clear();
@@ -637,6 +650,9 @@ impl Thread {
             }
         }
         cx.emit(ThreadEvent::SubagentsChanged { spawned: None });
+        if !state.is_running() {
+            self.settle_if_done(cx);
+        }
         cx.notify();
     }
 

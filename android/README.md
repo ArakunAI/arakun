@@ -10,8 +10,8 @@ android/
   kit/               the protocol, plain Kotlin, testable on any JVM
     Account.kt       GitHub's device flow, /me, /machines, /sessions (core/src/cloud.rs),
                      /artifacts/shares (cloud/src/artifact_shares.ts)
-    E2E.kt           P-256 handshake, HKDF keys, AES-GCM frames (phone/e2e.js)
-    RelayLink.kt     the WebSocket to the relay, pings, {req}/{res}, {part} (phone/relay.js)
+    E2E.kt           P-256 handshake, HKDF keys, AES-GCM frames (mobile/src/lib/e2e.js)
+    RelayLink.kt     the WebSocket to the relay, pings, {req}/{res}, {part} (mobile/src/lib/relay.js)
     Pairing.kt       why a channel ended, and what an opened link gets told
     Models.kt        inbox, session, entries, state, changes, diffs (core/src/phone/wire.rs),
                      artifact pages (core/src/phone/mod.rs)
@@ -38,7 +38,8 @@ cd android
 Without an account or a computer, start a debug build with `demo`: it is signed in to a
 sample account with two computers, and sample sessions fill the inbox. `demoOpen s1`
 opens a session, `demoNew true` the New session sheet, `demoMachines true` the list of
-computers, `demoSignIn true` the sign-in screen and `demoMoods true` every mood of the
+computers, `demoSignIn true` the sign-in screen, `demoOffer true` the inbox's offer to
+turn notifications on and `demoMoods true` every mood of the
 raccoon side by side:
 
 ```sh
@@ -104,7 +105,7 @@ read -rs ORG_GRADLE_PROJECT_uploadKeyPassword && export ORG_GRADLE_PROJECT_uploa
 ## Crash reports
 
 On first launch a release build asks whether to send crash reports to Arakun's PostHog
-project, as the desktop does; the inbox's menu changes the answer later. Only uncaught
+project, as the desktop does; the account sheet (the button at the top right) changes the answer later. Only uncaught
 exceptions go: their type, message and stack trace, with URLs, paths, emails and
 anything shaped like a secret taken out of the message (`Telemetry.kt`, the same rules
 as the desktop's `src/telemetry.rs`). No usage events, screens, deep links or person
@@ -115,8 +116,8 @@ file.
 ## Notifications
 
 The computer tells the app when a turn finishes, the agent needs a permission or an
-answer, or a turn fails, as it tells the phone page. Turn them on under Account in the
-inbox's menu (Android 13 and later ask for the permission then), and pick which of the
+answer, or a turn fails, as it tells the phone page. Turn them on under Settings in the
+account sheet (Android 13 and later ask for the permission then), and pick which of the
 three you want. Each computer the app opens while they are on gets an endpoint on the
 account host, `/push/v1/fcm/<token>`, and this phone's own P-256 key and auth secret,
 which the Keystore seals (`Push.kt`, `CredentialStore.kt`). The computer seals each

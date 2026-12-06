@@ -1,24 +1,28 @@
-//! The interface's words in the reader's language (docs/adr/0003-localization.md).
+//! The interface's words in the reader's language (docs/adr/0004-arb-and-poeditor.md).
 //!
-//! English is the source, in `locales/en/*.ftl`; a translation is in
-//! `locales/<language>/*.ftl`. Both are in the binary. Crowdin exports only the
-//! languages that ship (`export_languages` in `crowdin.yml`), so every folder in
-//! `locales/` ships, and a test holds the two lists together.
+//! English is the source, in `locales/en.arb`; a translation is in
+//! `locales/<language>.arb`, exported from POEditor. Both are in the binary,
+//! and every file in `locales/` ships, so a test keeps out a language that is
+//! under 90% translated. A message is ICU MessageFormat (`message.rs`).
 //!
 //! `t!("key", name = value)` looks a key up in the language in use, then in
 //! English, then gives the key itself: a missing string shows, it never panics.
 //! The language is the system's until the Language setting picks one, and a new
 //! pick applies at once: views read their words when they draw.
 
+mod message;
+
 use std::borrow::Cow;
+use std::collections::HashMap;
 use std::sync::{Arc, RwLock};
 
-pub use fluent_bundle::FluentArgs;
-use fluent_bundle::FluentResource;
-use fluent_bundle::concurrent::FluentBundle;
 use gpui::SharedString;
+use intl_pluralrules::{PluralRuleType, PluralRules};
 use rust_embed::RustEmbed;
 use unic_langid::LanguageIdentifier;
+
+pub use message::{Arg, Args};
+use message::{Message, Transform};
 
 #[derive(RustEmbed)]
 #[folder = "../locales"]
@@ -45,7 +49,7 @@ macro_rules! t {
         $crate::l10n::text($key, None)
     };
     ($key:literal, $($name:ident = $value:expr),+ $(,)?) => {{
-        let mut args = $crate::l10n::FluentArgs::new();
+        let mut args = $crate::l10n::Args::new();
         $(args.set(stringify!($name), $value);)+
         $crate::l10n::text($key, Some(&args))
     }};
@@ -57,7 +61,7 @@ macro_rules! t {
 pub enum Text {
     /// English that has not moved to `locales/` yet.
     Plain(&'static str),
-    /// A key in `locales/en/*.ftl`, without arguments.
+    /// A key in `locales/en.arb`, without arguments.
     Key(&'static str),
 }
 
@@ -92,15 +96,20 @@ impl std::fmt::Display for Text {
     }
 }
 
-type Bundle = FluentBundle<FluentResource>;
+/// The messages of one language, with its plural rules.
+struct Catalog {
+    /// `None` for a language CLDR has no rules for: its plurals take `other`.
+    rules: Option<PluralRules>,
+    messages: HashMap<String, Message>,
+}
 
-/// The bundles of the language in use.
+/// The catalogs of the language in use.
 struct Loaded {
     /// The tag in use: `en`, a shipped language or `en-XA`.
     tag: String,
     /// `None` when the language in use is English.
-    active: Option<Bundle>,
-    english: Bundle,
+    active: Option<Catalog>,
+    english: Catalog,
     /// Worked out once here, since every window root asks each frame.
     han: Option<Han>,
 }
@@ -108,7 +117,7 @@ struct Loaded {
 static LOADED: RwLock<Option<Arc<Loaded>>> = RwLock::new(None);
 
 /// The text for `key`. `t!` is the way to call it.
-pub fn text(key: &str, args: Option<&FluentArgs>) -> SharedString {
+pub fn text(key: &str, args: Option<&Args>) -> SharedString {
     let loaded = loaded();
     let found = loaded
         .active
@@ -127,15 +136,14 @@ pub fn text(key: &str, args: Option<&FluentArgs>) -> SharedString {
     }
 }
 
-fn format(bundle: &Bundle, key: &str, args: Option<&FluentArgs>) -> Option<String> {
-    let pattern = bundle.get_message(key)?.value()?;
-    let mut errors = Vec::new();
-    let s = bundle.format_pattern(pattern, args, &mut errors);
-    // A missing argument shows as `{$name}`: wrong, but readable.
-    if cfg!(debug_assertions) && !errors.is_empty() {
-        eprintln!("arakun: {key}: {errors:?}");
+fn format(catalog: &Catalog, key: &str, args: Option<&Args>) -> Option<String> {
+    let message = catalog.messages.get(key)?;
+    let mut missing = Vec::new();
+    let s = message.format(args, catalog.rules.as_ref(), &mut missing);
+    if cfg!(debug_assertions) && !missing.is_empty() {
+        eprintln!("arakun: {key}: no value for {missing:?}");
     }
-    Some(s.into_owned())
+    Some(s)
 }
 
 fn loaded() -> Arc<Loaded> {
@@ -178,11 +186,11 @@ fn matching(system: &str, have: &[String]) -> Option<String> {
 }
 
 fn load(tag: &str) -> Loaded {
-    let english = bundle(ENGLISH, None);
+    let english = catalog(ENGLISH, ENGLISH, None);
     let active = match tag {
         ENGLISH => None,
-        PSEUDO => Some(bundle(ENGLISH, Some(accented))),
-        _ => Some(bundle(tag, None)),
+        PSEUDO => Some(catalog(ENGLISH, ENGLISH, Some(accented))),
+        _ => Some(catalog(tag, tag, None)),
     };
     Loaded {
         tag: tag.to_string(),
@@ -192,49 +200,88 @@ fn load(tag: &str) -> Loaded {
     }
 }
 
-fn bundle(folder: &str, transform: Option<fn(&str) -> Cow<'_, str>>) -> Bundle {
-    let id: LanguageIdentifier = folder.parse().unwrap_or_default();
-    let mut bundle = Bundle::new_concurrent(vec![id]);
-    // The marks Fluent puts around a variable are for right-to-left text,
-    // which the app does not lay out yet; GPUI would draw them as boxes.
-    bundle.set_use_isolating(false);
-    bundle.set_transform(transform);
-    for (name, source) in files(folder) {
-        let resource = FluentResource::try_new(source).unwrap_or_else(|(partial, errors)| {
-            eprintln!("arakun: locales/{name}: {errors:?}");
-            partial
-        });
-        if let Err(errors) = bundle.add_resource(resource) {
-            eprintln!("arakun: locales/{name}: {errors:?}");
+/// The messages of `locales/<file>.arb`, with the plural rules of `tag`.
+fn catalog(file: &str, tag: &str, transform: Option<Transform>) -> Catalog {
+    let name = format!("{file}.arb");
+    let source = Locales::get(&name).map(|f| f.data).unwrap_or_default();
+    let mut messages = HashMap::new();
+    match entries(&String::from_utf8_lossy(&source)) {
+        Ok(entries) => {
+            for (key, text) in texts(&entries) {
+                match Message::parse(text, transform) {
+                    Ok(message) => {
+                        messages.insert(key.to_string(), message);
+                    }
+                    // Without it the key falls back to English.
+                    Err(e) => eprintln!("arakun: locales/{name}: {key}: {e}"),
+                }
+            }
         }
+        Err(e) => eprintln!("arakun: locales/{name}: {e}"),
     }
-    bundle
+    Catalog {
+        rules: plural_rules(tag),
+        messages,
+    }
 }
 
-/// The `.ftl` files of one folder of `locales/`, by path.
-fn files(folder: &str) -> Vec<(String, String)> {
-    let prefix = format!("{folder}/");
-    let mut out: Vec<(String, String)> = Locales::iter()
-        .filter(|p| p.starts_with(&prefix) && p.ends_with(".ftl"))
-        .filter_map(|p| {
-            let source = Locales::get(&p)?.data;
-            Some((p.to_string(), String::from_utf8_lossy(&source).into_owned()))
+/// CLDR's plural rules for a tag, or for its language alone: `pt-BR` has
+/// none of its own and takes `pt`'s.
+fn plural_rules(tag: &str) -> Option<PluralRules> {
+    let id: LanguageIdentifier = tag.parse().ok()?;
+    PluralRules::create(id.clone(), PluralRuleType::CARDINAL)
+        .or_else(|_| {
+            let language = LanguageIdentifier::from_parts(id.language, None, None, &[]);
+            PluralRules::create(language, PluralRuleType::CARDINAL)
         })
-        .collect();
-    out.sort();
-    out
+        .ok()
+}
+
+/// The top level of an `.arb` file in the file's order: a message under its
+/// key, and what describes it under `@key`. A list, so a test can find a key
+/// that is there twice.
+fn entries(source: &str) -> Result<Vec<(String, serde_json::Value)>, serde_json::Error> {
+    struct Pairs;
+    impl<'de> serde::de::Visitor<'de> for Pairs {
+        type Value = Vec<(String, serde_json::Value)>;
+
+        fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+            // l10n: part of serde's error about a broken file, for the log.
+            f.write_str("an object of messages")
+        }
+
+        fn visit_map<A: serde::de::MapAccess<'de>>(
+            self,
+            mut map: A,
+        ) -> Result<Self::Value, A::Error> {
+            let mut out = Vec::new();
+            while let Some(entry) = map.next_entry()? {
+                out.push(entry);
+            }
+            Ok(out)
+        }
+    }
+    serde::Deserializer::deserialize_map(&mut serde_json::Deserializer::from_str(source), Pairs)
+}
+
+/// The messages among an `.arb` file's entries. An empty one is a string
+/// nobody translated yet, so it is left out and English shows.
+fn texts(entries: &[(String, serde_json::Value)]) -> impl Iterator<Item = (&str, &str)> {
+    entries
+        .iter()
+        .filter(|(key, _)| !key.starts_with('@'))
+        .filter_map(|(key, value)| Some((key.as_str(), value.as_str()?)))
+        .filter(|(_, text)| !text.is_empty())
 }
 
 /// The languages this build has, in the order the setting lists them:
 /// English, the shipped translations, then `en-XA` in a dev build.
 pub fn languages() -> Vec<String> {
     let mut shipped: Vec<String> = Locales::iter()
-        .filter(|p| p.ends_with(".ftl"))
-        .filter_map(|p| p.split_once('/').map(|(folder, _)| folder.to_string()))
-        .filter(|f| f != ENGLISH)
+        .filter_map(|p| p.strip_suffix(".arb").map(str::to_string))
+        .filter(|tag| tag != ENGLISH && !tag.contains('/'))
         .collect();
     shipped.sort();
-    shipped.dedup();
     let mut out = vec![ENGLISH.to_string()];
     out.extend(shipped);
     if cfg!(debug_assertions) {
@@ -309,7 +356,7 @@ pub fn set_choice(tag: Option<String>) -> crate::settings::Saving {
 pub fn name(tag: &str) -> Cow<'static, str> {
     let known = match tag {
         "en" => "English",
-        PSEUDO => "Pseudo (en-XA)",
+        PSEUDO => "Pseudo (en-XA)", // l10n: a dev build's test language, named for developers.
         "ar" => "العربية",
         "ca" => "Català",
         "cs" => "Čeština",
@@ -321,7 +368,7 @@ pub fn name(tag: &str) -> Cow<'static, str> {
         "fr" => "Français",
         "he" => "עברית",
         "hu" => "Magyar",
-        "id" => "Bahasa Indonesia",
+        "id" => "Bahasa Indonesia", // l10n: a language's own name, see above.
         "it" => "Italiano",
         "ja" => "日本語",
         "ko" => "한국어",
@@ -334,7 +381,7 @@ pub fn name(tag: &str) -> Cow<'static, str> {
         "sv" => "Svenska",
         "tr" => "Türkçe",
         "uk" => "Українська",
-        "vi" => "Tiếng Việt",
+        "vi" => "Tiếng Việt", // l10n: a language's own name, see above.
         "zh" => "中文",
         _ => return Cow::Owned(tag.to_string()),
     };
@@ -421,66 +468,36 @@ mod tests {
         Path::new(env!("CARGO_MANIFEST_DIR")).join("..")
     }
 
-    /// The messages of an `.ftl` source: key, the comment above it, and the
-    /// variables its text uses.
-    struct Message {
-        commented: bool,
-        vars: BTreeSet<String>,
+    /// The entries of `locales/<tag>.arb`, read from disk.
+    fn file(tag: &str) -> Vec<(String, serde_json::Value)> {
+        let path = root().join("locales").join(format!("{tag}.arb"));
+        entries(&std::fs::read_to_string(&path).unwrap())
+            .unwrap_or_else(|e| panic!("locales/{tag}.arb: {e}"))
     }
 
-    fn messages(source: &str) -> BTreeMap<String, Message> {
-        let var = regex::Regex::new(r"\{\s*\$([A-Za-z][A-Za-z0-9_-]*)").unwrap();
-        let mut out = BTreeMap::new();
-        let mut current: Option<String> = None;
-        let mut comment = false;
-        for line in source.lines() {
-            if line.starts_with('#') {
-                comment = true;
-                current = None;
-                continue;
-            }
-            if line.trim().is_empty() {
-                comment = false;
-                current = None;
-                continue;
-            }
-            let text = if line.starts_with([' ', '\t']) {
-                line
-            } else if let Some((key, rest)) = line.split_once('=') {
-                let key = key.trim().to_string();
-                out.insert(
-                    key.clone(),
-                    Message {
-                        commented: comment,
-                        vars: BTreeSet::new(),
-                    },
-                );
-                comment = false;
-                current = Some(key);
-                rest
-            } else {
-                continue;
-            };
-            if let Some(m) = current.as_ref().and_then(|k| out.get_mut(k)) {
-                m.vars
-                    .extend(var.captures_iter(text).map(|c| c[1].to_string()));
-            }
-        }
-        out
+    /// Every message of a file, read: a message that does not parse fails here.
+    fn messages(tag: &str, entries: &[(String, serde_json::Value)]) -> BTreeMap<String, Message> {
+        texts(entries)
+            .map(|(key, text)| {
+                let message = Message::parse(text, None)
+                    .unwrap_or_else(|e| panic!("locales/{tag}.arb: {key}: {e}"));
+                (key.to_string(), message)
+            })
+            .collect()
     }
 
-    /// Every message of one folder of `locales/`, read from disk.
-    fn folder(name: &str) -> BTreeMap<String, Message> {
-        let mut out = BTreeMap::new();
-        for e in std::fs::read_dir(root().join("locales").join(name))
-            .unwrap()
-            .flatten()
-        {
-            if e.path().extension().is_some_and(|x| x == "ftl") {
-                out.extend(messages(&std::fs::read_to_string(e.path()).unwrap()));
-            }
-        }
-        out
+    /// Whether a translation with `have` of the `english` messages may ship:
+    /// a half-translated screen reads worse than English
+    /// (docs/adr/0003-localization.md).
+    fn ships(have: usize, english: usize) -> bool {
+        have * 10 >= english * 9
+    }
+
+    fn translations() -> Vec<String> {
+        languages()
+            .into_iter()
+            .filter(|l| l != ENGLISH && l != PSEUDO)
+            .collect()
     }
 
     fn rust_files(dir: &Path, out: &mut Vec<PathBuf>) {
@@ -517,63 +534,81 @@ mod tests {
 
     #[test]
     fn every_key_the_code_uses_is_in_english_and_every_english_key_is_used() {
-        let english = folder(ENGLISH);
+        let english = messages(ENGLISH, &file(ENGLISH));
         let used = used_keys();
         let missing: Vec<String> = used
             .iter()
             .filter(|(k, _)| !english.contains_key(*k))
             .map(|(k, f)| format!("{k} ({f})"))
             .collect();
-        assert!(missing.is_empty(), "not in locales/en: {missing:?}");
+        assert!(missing.is_empty(), "not in locales/en.arb: {missing:?}");
         let unused: Vec<&String> = english.keys().filter(|k| !used.contains_key(*k)).collect();
-        assert!(unused.is_empty(), "in locales/en but not used: {unused:?}");
+        assert!(
+            unused.is_empty(),
+            "in locales/en.arb but not used: {unused:?}"
+        );
     }
 
     #[test]
-    fn every_english_key_has_a_comment_that_says_where_it_shows() {
-        let bare: Vec<String> = folder(ENGLISH)
-            .into_iter()
-            .filter(|(_, m)| !m.commented)
-            .map(|(k, _)| k)
+    fn every_english_key_has_a_description_that_says_where_it_shows() {
+        let entries = file(ENGLISH);
+        let described: BTreeSet<&str> = entries
+            .iter()
+            .filter(|(_, about)| {
+                about["description"]
+                    .as_str()
+                    .is_some_and(|d| !d.trim().is_empty())
+            })
+            .filter_map(|(key, _)| key.strip_prefix('@'))
             .collect();
-        assert!(bare.is_empty(), "no comment above: {bare:?}");
+        let bare: Vec<&str> = texts(&entries)
+            .map(|(key, _)| key)
+            .filter(|key| !described.contains(key))
+            .collect();
+        assert!(bare.is_empty(), "no \"@key\" with a description: {bare:?}");
     }
 
     #[test]
-    fn translations_have_english_keys_with_the_same_variables() {
-        let english = folder(ENGLISH);
-        for lang in languages()
-            .into_iter()
-            .filter(|l| l != ENGLISH && l != PSEUDO)
-        {
-            for (key, m) in folder(&lang) {
+    fn no_file_has_a_key_twice() {
+        let mut tags = translations();
+        tags.push(ENGLISH.to_string());
+        for tag in tags {
+            let mut seen = BTreeSet::new();
+            let twice: Vec<String> = file(&tag)
+                .into_iter()
+                .map(|(key, _)| key)
+                .filter(|key| !seen.insert(key.clone()))
+                .collect();
+            assert!(twice.is_empty(), "locales/{tag}.arb: twice: {twice:?}");
+        }
+    }
+
+    #[test]
+    fn translations_take_the_english_arguments() {
+        let english = messages(ENGLISH, &file(ENGLISH));
+        for lang in translations() {
+            for (key, m) in messages(&lang, &file(&lang)) {
+                // A key removed from English stays in the translations until
+                // POEditor's next export, and nothing looks it up.
                 let Some(en) = english.get(&key) else {
-                    panic!("locales/{lang}: {key} is not in English");
+                    continue;
                 };
-                assert_eq!(m.vars, en.vars, "locales/{lang}: {key}'s variables");
+                assert_eq!(m.args(), en.args(), "locales/{lang}.arb: {key}'s arguments");
             }
         }
     }
 
     #[test]
-    fn only_the_languages_crowdin_exports_ship() {
-        let yml = std::fs::read_to_string(root().join("crowdin.yml")).unwrap();
-        let exported: Vec<String> = yml
-            .lines()
-            .skip_while(|l| !l.starts_with("export_languages:"))
-            .skip(1)
-            .take_while(|l| l.starts_with("  - ") || l.trim_start().starts_with('#'))
-            .filter_map(|l| l.trim().strip_prefix("- "))
-            // `%two_letters_code%` names the folder: `pt-BR` goes in `pt/`.
-            .map(|id| id.split('-').next().unwrap_or(id).to_lowercase())
-            .collect();
-        for lang in languages()
-            .into_iter()
-            .filter(|l| l != ENGLISH && l != PSEUDO)
-        {
+    fn only_languages_that_are_nine_tenths_translated_ship() {
+        assert!(ships(9, 10) && ships(713, 792));
+        assert!(!ships(712, 792) && !ships(0, 1));
+        let english = messages(ENGLISH, &file(ENGLISH)).len();
+        for lang in translations() {
+            let have = messages(&lang, &file(&lang)).len();
             assert!(
-                exported.contains(&lang),
-                "locales/{lang} is not in crowdin.yml's export_languages {exported:?}"
+                ships(have, english),
+                "locales/{lang}.arb has {have} of the {english} English messages. A language \
+                 ships at 90%: take the file out until it is there."
             );
         }
     }
@@ -616,13 +651,35 @@ mod tests {
     }
 
     #[test]
-    fn variables_go_into_the_text() {
-        let mut b = Bundle::new_concurrent(vec![ENGLISH.parse().unwrap()]);
-        b.set_use_isolating(false);
-        b.add_resource(FluentResource::try_new("n = { $count } open".into()).unwrap())
-            .unwrap();
-        let mut args = FluentArgs::new();
+    fn arguments_and_plurals_go_into_the_text() {
+        let en = load(ENGLISH);
+        let mut args = Args::new();
+        args.set("count", 1);
+        assert_eq!(
+            format(&en.english, "picker-count-repositories", Some(&args)).as_deref(),
+            Some("1 repository")
+        );
+        let mut args = Args::new();
         args.set("count", 3);
-        assert_eq!(format(&b, "n", Some(&args)).as_deref(), Some("3 open"));
+        assert_eq!(
+            format(&en.english, "picker-count-repositories", Some(&args)).as_deref(),
+            Some("3 repositories")
+        );
+    }
+
+    #[test]
+    fn a_region_takes_the_plural_rules_of_its_language() {
+        for tag in ["en", "nl", "pt-BR", "zh-Hant", "ru"] {
+            assert!(plural_rules(tag).is_some(), "{tag}");
+        }
+        assert!(plural_rules("not a tag").is_none());
+    }
+
+    #[test]
+    fn an_empty_translation_is_left_to_english() {
+        let entries =
+            entries(r#"{"@@locale": "nl", "a": "", "b": "Taal", "@b": {"description": "x"}}"#)
+                .unwrap();
+        assert_eq!(texts(&entries).collect::<Vec<_>>(), [("b", "Taal")]);
     }
 }

@@ -1,11 +1,12 @@
 import { act, fireEvent, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { latestStep, ranFor } from "../components/session/Subagents";
-import { reduce, type Session, type Subagent } from "../lib/model";
+import { reduce, type Session, type Subagent } from "../../../mobile/src/lib/model";
 import { fakeLink, renderScreen } from "../test/screen";
 import { SessionScreen } from "./session";
 
 const session = (over: Partial<Session> = {}): Session => ({
+  loaded: true,
   id: "a",
   title: "Fix the build",
   agent: "claude",

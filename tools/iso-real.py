@@ -11,6 +11,7 @@ script-drawn SVG away (mem #303).
     iso-real.py swatches out.svg   # materials sheet (study 02)
 """
 import math
+import os
 import sys
 
 # --- projection -------------------------------------------------------------
@@ -123,7 +124,6 @@ def inset_path(outline, d):
 
 # --- svg accumulation -------------------------------------------------------
 # --- output -----------------------------------------------------------------
-import os
 # ISO_REAL_QUADS=1: the old output, a flat-lit facet per quad, to compare.
 QUADS = bool(os.environ.get("ISO_REAL_QUADS"))
 # How far (in 0-255 levels) a blended gradient may stray from the lit facets.
@@ -331,7 +331,7 @@ def extrude(svg, O, U, V, W, outline, depth, mat, bands=None, cap=None, edge=Non
         for _, pts, fill in quads:
             svg.poly(pts, fill, seam=False)
     else:
-        _walls_shaded(svg, O, U, V, W, outline, walls, real, mat, knurl, loc, pt)
+        _walls_shaded(svg, U, V, W, outline, walls, real, mat, knurl, loc, pt)
     top = dot(W, CAM) > 0
     wc = depth if top else 0
     ic = walls[-1][3] if top else walls[0][2]
@@ -340,7 +340,7 @@ def extrude(svg, O, U, V, W, outline, depth, mat, bands=None, cap=None, edge=Non
     return matrix(loc(0, 0, wc), U, V)
 
 
-def _walls_shaded(svg, O, U, V, W, outline, walls, real, mat, knurl, loc, pt):
+def _walls_shaded(svg, U, V, W, outline, walls, real, mat, knurl, loc, pt):
     """`extrude`'s walls as one gradient-filled column per outline segment
     (all its bands, back to front), runs of identical columns (a straight
     side) merged into one. Band edges are parallel to the segment on screen,
@@ -560,7 +560,6 @@ def _rings_shaded(quads, rings, pts, sides, hard):
     for k in sorted(by_k):
         fac = sorted(by_k[k], key=lambda q: q[4])
         # visible facets of a step: one run around the ring (split if not)
-        js = [q[4] for q in fac]
         runs, cur = [], [fac[0]]
         for a, b in zip(fac, fac[1:]):
             if b[4] == (a[4] + 1) % sides:
@@ -724,7 +723,6 @@ def plug(svg, cx, y0, cz):
     tw, tl, th = 8.3, 6.6, 2.5     # metal shell: stadium section
     bw, bl, bh = 12.4, 21.0, 6.6   # overmold
     oy_body = y0 + tl - 0.4
-    oy_neck = oy_body + bl - 1.5
     fb = rrect(bw, bl, 3.6)
     ground_shadow(svg, (cx - bw / 2, oy_body, 0), X, Y, fb, blur=5, alpha=0.65, dy=3)
     extrude(svg, (cx - tw / 2, y0, cz - th / 2), X, Y, Z, rrect(tw, tl + 0.6, 1.2), th,
@@ -817,7 +815,7 @@ def plug_flat(svg, cx, y0, cz):
     oy_body = y0 + tl - 0.4
     fb = rrect(bw, bl, 3.6)
     ground_shadow(svg, (cx - bw / 2, oy_body, 0), X, Y, fb, blur=5, alpha=0.35, dy=3)
-    mt = extrude(svg, (cx - tw / 2, y0, cz - th / 2), X, Y, Z, rrect(tw, tl + 0.6, 1.2), th,
+    extrude(svg, (cx - tw / 2, y0, cz - th / 2), X, Y, Z, rrect(tw, tl + 0.6, 1.2), th,
                  F_TIP, edge=th / 2 * 0.95, steps=8, cap="#fefefe")
     mb = extrude(svg, (cx - bw / 2, oy_body, cz - bh / 2), X, Y, Z, fb, bh, Mat("#5d5e63", "#636469", ks=0),
                  edge=2.2, steps=10, cap=F_SIDE)
@@ -873,7 +871,7 @@ def keyboard(u):
     return keys, y
 
 
-def deck(svg, W, deck_c, well, key, pad):
+def deck(W, well, key, pad):
     """Keyboard and trackpad in deck coords (v = 0 at the hinge). No side speaker
     grilles: the PROLED deck beside the keys is plain in Apple's photos."""
     u = 18.6
@@ -899,7 +897,7 @@ def study_macbook():
     out = rrect(W, D, 9, seg=24, smooth=True)
     ground_shadow(svg, (0, 0, 0), X, Y, out, blur=16, alpha=0.4, dy=10, spread=2)
     m = extrude(svg, (0, 0, 0), X, Y, Z, out, H, F_WALL, cap=deck_c)
-    svg.raw(f'<g transform="{m}">{deck(svg, W, deck_c, well, key, pad)}</g>')
+    svg.raw(f'<g transform="{m}">{deck(W, well, key, pad)}</g>')
     # front edge: the thumb scoop; right side, back to front: HDMI, Thunderbolt 5, SDXC
     # (Apple's PROLED specs; spacing from the newsroom photos)
     mf = matrix((0, D, H), X, NZ)
@@ -983,7 +981,7 @@ def study_macbook_back(turn=30.0):
     extrude(svg, O0, R, F, Z, out, H, F_WALL, cap="#4a4b4f")
     # the user sits on -F, so the deck reads from the far corner: hinge at v = 0
     md = matrix(add(add(O0, mul(R, W)), add(mul(F, D), mul(Z, H))), mul(R, -1), mul(F, -1))
-    svg.raw(f'<g transform="{md}">{deck(svg, W, "#4a4b4f", "#2a2b2e", "#1d1e20", "#505156")}</g>')
+    svg.raw(f'<g transform="{md}">{deck(W, "#2a2b2e", "#1d1e20", "#505156")}</g>')
     t = math.radians(tilt)
     up = add(mul(F, math.sin(t)), mul(Z, math.cos(t)))   # leans away from the user
     n = add(mul(F, math.cos(t)), mul(Z, -math.sin(t)))   # back of the lid
@@ -1084,7 +1082,6 @@ def magic_mouse(svg, c, F, Rp):
     NT, NW = 110, 34
     ts = [-1 + 2 * i / NT for i in range(NT + 1)]
     ws = [-1 + 2 * j / NW for j in range(NW + 1)]
-    lerp = lambda p0, p1, f: add(p0, mul(add(p1, mul(p0, -1)), f))
     for i in range(NT):
         for j in range(NW):
             t0, t1 = ts[i], ts[i + 1]
@@ -1130,7 +1127,6 @@ def study_desk():
     W, D, HB, HL = 312.6, 221.2, 9.8, 5.2      # 14-inch, 15 mm closed
     C = (350.0, 205.0, MH)
     at = lambda c, r=0.0, f=0.0, z=0.0: add(add(c, mul(Rp, r)), add(mul(F, f), mul(Z, z)))
-    items = []
 
     def macbook():
         O = at(C, W / 2, -D / 2)               # u runs along -Rp, v from the front edge
@@ -1179,9 +1175,6 @@ def study_desk():
                                      f'<rect x="{d0:.2f}" y="{HB / 2 - h / 2:.2f}" width="{w}" height="{h}" rx="{rx}" fill="{F_HOLE}"/>')
         svg.raw(f'<g transform="{ms}">{port(D - 100, 24, 1.6, 0.6)}{port(D - 64.6, 8.6, 2.8, 1.4)}{port(D - 48.5, 14.5, 4.6, 0.8)}</g>')
 
-    def mouse():
-        magic_mouse(svg, at(C, W / 2 + 95, -18, 0), F, Rp)
-
     def phone():
         c = at(C, -(W / 2 + 80), 10)
         phone_flat(svg, at(c, -71.6 / 2, 147.6 / 2), Rp, mul(F, -1), screen=False)
@@ -1212,7 +1205,6 @@ def _surface(f, mat, nu, nv, closed_u=True, reach=0.4, tint=None):
     """Quads of a parametric surface f(u, v) -> point, u, v in [0, 1], each lit
     from its own normal. Facets reach into their neighbours so no seam shows."""
     quads = []
-    lerp = lambda p0, p1, k: add(p0, mul(add(p1, mul(p0, -1)), k))
     for i in range(nu if closed_u else nu - 1):
         u0, u1 = i / nu if closed_u else i / (nu - 1), (i + 1) / nu if closed_u else (i + 1) / (nu - 1)
         for j in range(nv):
@@ -1224,7 +1216,6 @@ def _surface(f, mat, nu, nv, closed_u=True, reach=0.4, tint=None):
             n = norm(cross(du, dv))
             c = f(um, vm)
             if dot(n, CAM) <= 1e-4:
-                n2 = mul(n, -1)
                 continue
             u2 = u1 + reach * (u1 - u0)
             v2 = min(1.0, v1 + reach * (v1 - v0))
@@ -1294,7 +1285,6 @@ def study_airpods_max(tilt=30.5, turn_A=(0.643, -0.766, 0.0), extend=14.0):  # -
 
     def cup_frame(side):
         o = add(mul(A, side * math.cos(t)), mul(Z, math.sin(t)))   # outward, rolled
-        d = add(mul(A, side * -math.sin(t) * -1 * -1), mul(Z, -math.cos(t)))
         d = norm(cross(Fw, o)) if side > 0 else norm(cross(o, Fw))  # down, perpendicular
         if dot(d, Z) > 0:
             d = mul(d, -1)

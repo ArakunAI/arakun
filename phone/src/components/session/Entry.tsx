@@ -2,10 +2,10 @@
 // yours, the agent's words, a tool call or thought, a plan, a notice.
 
 import { createContext, Fragment, memo, type ReactNode, useContext } from "react";
-import { clock, fmtElapsed } from "../../lib/format";
+import { clock, fmtElapsed } from "../../../../mobile/src/lib/format";
 import { Icon } from "../../lib/icons";
 import { Markdown } from "../../lib/markdown";
-import { type Entry, subagentOf } from "../../lib/model";
+import { type Entry, subagentOf } from "../../../../mobile/src/lib/model";
 import { SubagentCard, SubagentContext } from "./Subagents";
 import "./transcript.css";
 
@@ -119,7 +119,8 @@ function UserEntry({ e, edits }: { e: Entry; edits: Edits | null }) {
   const pastes = (e.pastes as { lines: number; text: string }[] | undefined) ?? [];
   return (
     <>
-      <div className="bubble">
+      {/* Focusable so the keyboard can reach the hold's menu (Transcript). */}
+      <div className="bubble" tabIndex={e.text ? 0 : undefined} aria-keyshortcuts={e.text ? "Shift+F10" : undefined}>
         {e.text ? <div className="text">{str(e.text)}</div> : null}
         {/* Fixed heights: the list measures the bubble before the pictures arrive. */}
         {images.length ? (

@@ -35,7 +35,11 @@ copy of it, rename it back, and start a version that can read it.
   list takes the place of the project's worktrees below. Above it, **Needs you** lists
   the sessions of every project that wait on you, failed or whose checks failed, the
   worst first, each with its project's icon and how long it has waited or why it
-  failed. Its title shows the count, and it is gone when nothing needs you. A session
+  failed. Below them it lists the pull requests whose review is asked of you (three,
+  then one row that counts the rest and opens the GitHub tab) and the projects whose
+  default branch failed its checks. A review request opens the session already on its
+  branch, or starts one that reviews it; a failed branch opens its run. Its title
+  shows the count, and it is gone when nothing needs you. A session
   in it leaves its project's list until it works again or passes. A project's sessions
   whose pull request was merged or closed fold into one quiet line after the others, a check and "2 done";
   click it, or press `Enter` on it, to open them in place or fold them again. Each
@@ -73,6 +77,29 @@ copy of it, rename it back, and start a version that can read it.
   project's right-click menu (Open main checkout, one per machine). Before a
   repository's first commit there is nothing to branch from, so sessions start in
   the main checkout.
+- **Spaces.** A folder that is no git repository can be added as a space: in the Add
+  project picker, choose the folder, then **Add as a space**. It is for research,
+  writing, planning and other work that is not code. Git is never asked about a space,
+  even one inside a repository: every session runs in the folder itself, with no
+  worktree, branch, Changes or pull request, and no check is offered. Settings ›
+  Project shows only what applies to it: the sandbox, the variables passed to agents
+  and saved secrets.
+- **Chats.** **New chat** (`Ctrl+Shift+J`, the + in the sidebar's Chats tab, the
+  palette, File › New Chat, or the button on the welcome screen) starts a session in
+  Chats, a space Arakun keeps in its own data folder, so a quick question needs no
+  project. Chats is made the first time; its sessions start as Talk. Two tabs at the
+  top of the sidebar, **Work** and **Chats**, switch its list between the projects and
+  the chats; New chat opens the Chats tab. Take the tabs out in Customize › Sidebar
+  and Chats is listed with the projects instead. Removed from the sidebar, it comes
+  back with the next New chat, with its files still there.
+- **Focus.** The chip beside the agent in the composer says what a new session is for:
+  **Code**, **Talk**, **Research**, **Write** or **Plan**. Pick it before the first
+  prompt; after that the session keeps it, also when it moves to another agent, and the
+  chip shows it unless it is Code. A space's sessions start as Talk, a repository's as
+  Code, and the pick stays for the environment's next session. Every agent is told
+  what the focus asks of it (Claude in its system prompt, the others with the first
+  prompt), and Workers AI stops calling itself a coding agent. Code adds nothing, so a
+  coding session gets what it always did. Sessions on a server are Code for now.
 - **Several at once.** `Ctrl`+click (`Cmd`+click on macOS) rows of the sidebar's list
   to pick them, and `Shift`+click to pick a run of them. In the Active list, either
   picks the session's worktree. A bar under them settles their
@@ -99,9 +126,9 @@ copy of it, rename it back, and start a version that can read it.
   all of them: a session, file, diff or browser tab belongs to its environment, and
   going to the tab shows that environment. Going to an environment shows the tab it
   showed last. With tabs of several environments open, each run of tabs starts with
-  its environment's name. The Workspace panel shows Sessions, an Explorer and the
-  uncommitted
-  Changes; the Branches tab shows the default branch's history, newest first, with up
+  its environment's name. The Workspace panel shows Sessions, an Explorer, the
+  uncommitted Changes and, while a session is on screen, its Session tab
+  (`Ctrl+Alt+S`), described below; the Branches tab shows the default branch's history, newest first, with up
   to three branches as colored lanes beside it (more fold into a list above it). Point
   at a commit, or move to it with the arrow keys, to see its author and agent, what it
   changed and its pull request. A click or Enter on a commit of a branch opens that
@@ -122,6 +149,31 @@ copy of it, rename it back, and start a version that can read it.
   agent.
 
   <img src="screenshots/changes.png" alt="A file's diff in a tab, next to the Changes list with lines added and removed per file" width="760">
+- **Your work on the start screen.** Under the composer, the start screen lists the
+  issues assigned to you, in Linear and in the project's GitHub repository, the most
+  recently changed first, and your open pull requests there that no environment of
+  the project is on, five of each before Show all. Picking an issue starts a session
+  on its own branch (Linear's name for it, or `issue/<number>`), linked to the issue
+  in the Session tab. GitHub reads review requests and assigned issues in the
+  background whenever `gh` is installed and signed in.
+- **The session's task in the Session tab.** The Workspace panel's Session tab holds
+  what the session on screen works on. A line at the top says what comes next and
+  does it on a click: Open a pull request, Fix conflicts, Fix with agent for failed
+  checks, Address comments, Mark ready, Connect GitHub, or Review with agent for
+  someone else's pull request; Checks running, Ready for review and Merged are only
+  said. Nothing is offered while the agent is in a turn, and a project not on GitHub
+  has no line. **Issue** shows the session's Linear or GitHub issue with its title
+  and state: the one it was started from, one picked with **Link issue** (a search of
+  Linear and the project's GitHub issues, assigned ones first), or a Linear key in
+  the branch name (`ara-412-…`) for a team your Linear account has. A pick by hand
+  wins and stays after a restart; **Unlink** keeps the branch key from linking it
+  again. **Pull request** shows the session's pull request with its checks and
+  review, read in full at most once a minute, and offers Re-run failed, Fix with
+  agent, Fix conflicts, Address comments and Mark ready (`gh pr ready`) for a clean
+  draft; fixes go to the session itself. **Artifacts** lists the pages in
+  `artifacts/` the session made or changed, newest first; a row opens the page beside
+  the chat and **All artifacts** opens every page. Each section folds, and stays
+  folded after a restart.
 - **Add or clone a project.** "Add project" (`Ctrl+O`) searches the git repositories
   in your home folder, or browses a path you type (`~/code/`). Paste a clone URL
   (`https://github.com/o/r`, `git@host:o/r.git`, a `gh repo clone o/r` or `git clone …`
@@ -131,9 +183,13 @@ copy of it, rename it back, and start a version that can read it.
   folder right under the root, such as `/work`, holds the clones itself.
   With a server connected, the picker also offers to clone the URL on that server,
   with its git and logins. The new folder opens in its project once the server has it.
-  Each project gets its own 8×8 pixel-art icon, drawn from its path. "Edit icon…" in
-  the project's menu lets you draw it pixel by pixel (mirrored or not), shuffle a new
-  one, start from a classic drawing, or change its color.
+  A project's icon is its favicon when its folder has one (`favicon.svg`, `.png` or
+  `.ico`, or `icon.*`, in the root or a folder such as `public/`, `static/` or `app/`).
+  Without one, it gets its own 8×8 pixel-art icon, drawn from its path. "Edit icon…"
+  in the project's menu lets you pick an image of your own (PNG, SVG, ICO, JPEG, GIF or
+  WebP; Arakun keeps a copy), keep the pixel art over the favicon, draw it pixel by
+  pixel (mirrored or not), shuffle a new one, start from a classic drawing, or change
+  its color. The pixel art also shows when an image can't load.
 - **Order your projects.** Drag a project in the sidebar to another place: in the
   Projects list, on its heading in the session tree, or on its tile when the sidebar
   is folded. A line shows where it lands. "Move up" and "Move down" in the project's
@@ -304,25 +360,6 @@ sees the project's skills.
   **Refresh** forgets it. A read waits up to 45 seconds for you to unlock. Install
   `op` and turn on **Integrate with 1Password CLI** in the 1Password app first.
 
-- **SSH in a session (Linux and macOS).** To use a build machine from a local
-  agent session without installing Arakun there, open **Connect SSH** in that
-  session. Sandboxed sessions can't use it: it would lend them your local SSH
-  agent. Enter the literal `user@host` and port. Compare the ED25519
-  fingerprint with one you got from the machine's administrator or console
-  before trusting it. The account needs a key already loaded in your local
-  `ssh-agent`; Arakun uses system OpenSSH, without SSH config aliases, password
-  prompts or agent forwarding. The remote account's permissions apply.
-
-  Tell the agent about the connection to let it suggest a command. Review
-  the exact command and run it once, or enter one yourself. Each run starts a
-  fresh non-interactive shell: a `cd` doesn't carry over. A run is limited
-  to 10 minutes and 64 KiB of combined output. Output stays in
-  the panel unless you share it with that session. Disconnect cancels the
-  local SSH client and forgets the connection; it cannot undo a command or
-  guarantee that a process on the remote machine stops. Connections are not
-  saved across restarts. The panel is not a boundary: an agent that isn't
-  sandboxed runs as you and can reach your `ssh-agent` without it. Sandbox the
-  project to keep your SSH keys from the agent.
 - **Headless and sandboxed agents.** `arakun agent start --headless` starts an agent that keeps going
   with the app closed, and Sandbox agents keeps a project's agents away from your
   logins and secret files. See [Headless and sandboxed agents](headless.md).
@@ -397,7 +434,10 @@ adapter is installed, Arakun updates it to the pinned version without asking.
   requests, the open issues assigned to you ("Assigned issues"), what is ready to merge
   and what was done today, read from your notifications and searches through the `gh`
   CLI and its session. It opens before you add a project too.
-- **Pull request sheet.** A row opens a sheet on the right with where the pull request
+- **Pull request sheet.** A row, or a github.com link to a pull request or issue anywhere
+  in Arakun (a chat, the Session tab, the start screen, the palette, a notice, a pull
+  request just created), opens a sheet on the right, over the window when the GitHub tab
+  isn't in front. It shows where the pull request
   stands, who has it, what comes next, the checks and the stack, then tabs for what
   pilot did, the conversation, checks and files. On a window under 1000 pixels tall the
   details fold to one line (status, checks, review and merge) so the tabs keep the room;
@@ -448,6 +488,8 @@ adapter is installed, Arakun updates it to the pinned version without asking.
   assignments and other activity from watched repositories still alert as before. Click the
   repository line above the verdict to show only some organizations or repositories; the rest
   doesn't show, count or alert. "Mark all read" marks only what that choice shows.
+  Settings › GitHub has the same choice, a switch per organization and repository, and
+  Mark all read; the choice also scopes Needs you's review requests.
 - **Pull request agent.** Connect arakun-pilot, a pull request agent on a server of
   your own, and its board fills the queue. See [arakun-pilot](github-pilot.md).
 
@@ -502,6 +544,9 @@ Arakun starts, any draft that has not changed for 90 days goes.
   end-to-end encrypted relay. On the local network and over Tailscale the page comes
   from the computer itself, so it only opens while the computer is on and awake; the
   relay works from anywhere and says when the computer is offline (the Phone tab says so and offers Use Relay).
+  Signing in to the account in the app turns the Phone tab on through the relay, so the
+  phone lists the computer at once. It does not if you turned the Phone tab off before,
+  or already reach it over the local network or Tailscale.
   Every way is end-to-end encrypted between the phone and the computer. The computer
   signs each handshake with its own key, the phone checks it is the key it was paired
   with, and every message after that is sealed with AES-256-GCM. On the local network
@@ -537,8 +582,9 @@ Arakun starts, any draft that has not changed for 90 days goes.
   On the phone, open `https://app.arakun.dev`,
   sign in with GitHub or with a code emailed to you, and pick the computer (with one,
   the page opens it straight away).
-  Each computer in the list has **Remove**, and the page's Settings tab lists the
-  account's signed-in devices with **Sign out**. Under the computers, **Shared
+  Each computer in the list has **Remove**, and the page's Settings (from the account
+  button at the top right) lists the account's signed-in devices with **Sign out**.
+  Under the computers, **Shared
   artifacts** lists the artifacts you shared by link from the Artifacts tab: open one,
   send its link with the phone's share sheet (or copy it), or stop sharing it, which
   ends the link for everyone. The group shows only once you have shared one, and
@@ -558,8 +604,8 @@ Arakun starts, any draft that has not changed for 90 days goes.
   2 minutes without using it. A permission request or a question waits until you
   leave, and goes only if the agent still waits. A turn shorter than 30 seconds sends
   no notice. Change both under **Only when I'm away for** and **Turns shorter than
-  this stay quiet**: in the page's Settings tab, in Settings in the iOS app's inbox
-  menu, or in Account in the Android app's inbox menu. The bell in a session mutes
+  this stay quiet**: in Settings, which the account button at the top right of the
+  list opens on the page, in the iOS app and in the Android app. The bell in a session mutes
   that session's notices on the phone.
   In the Android app, a notice for a permission or a short question can be answered
   where it shows: Allow or Deny, a button per choice (up to three), or an Answer field.
@@ -645,7 +691,8 @@ Arakun starts, any draft that has not changed for 90 days goes.
   `ARAKUN_POSTHOG_FIXTURE="$PWD/tools/posthog-fixture.json" arakun dev start`.
 - **Linear.** The open [Linear](https://linear.app) issues assigned to you, grouped
   by state (in progress, todo, backlog) with their identifier, title, team and
-  priority, and a search box over them. Sign in with a personal API key (Linear ›
+  priority, and a search box over them. Sign in here or in Settings › Linear, which
+  also holds Start from Linear, with a personal API key (Linear ›
   Settings › Security & access › Personal API keys; read access is enough). Add one
   sign-in per workspace; the header switches between them. The keys are kept in the
   system keyring, and who signed in in the data folder. A key goes to Linear's
@@ -666,7 +713,8 @@ Arakun starts, any draft that has not changed for 90 days goes.
   still behind the `linear` flag. The server side is turned on by the operator (see
   `cloud/README.md`), and only after an app release with this feature is out.
 
-  *Setting it up.* The switch **Let Linear start sessions on this computer** is off
+  *Setting it up.* The switch **Let Linear start sessions on this computer** (here, or
+  in Settings › Linear › Start sessions from Linear) is off
   until you turn it on. It needs an Arakun sign-in, "Reach this computer from
   anywhere" on in the Phone tab, and Arakun installed in the Linear workspace by a
   Linear admin (the page links to the install). **Add a mapping** sends a Linear
@@ -1151,6 +1199,8 @@ Arakun starts, any draft that has not changed for 90 days goes.
   [cloud/PROTOCOL.md](../cloud/PROTOCOL.md)). With no team yet it offers **Start a team**,
   which makes one with a `general` channel. A channel shows the team's channels
   (**+** adds one) and people on the left, and the chat with a composer at the bottom.
+  An owner or admin renames the open channel with the pencil on its row: Enter saves
+  the name, Esc keeps the old one.
   A channel's row counts the messages from others you have not read there, up to
   "99+"; a message counts as read once its channel is on screen. On a new device the
   count starts at the newest message of each channel. Under **Here now**
@@ -1314,7 +1364,7 @@ and git stay in English. Only part of the interface is translated so far; the re
 in English. A development build also lists Pseudo (en-XA), English with accented letters
 and about a third more text in brackets, to find text that is cut off or not yet
 translated. The choice is kept in `settings.json` as `general.language`. Translations
-come from volunteers on Crowdin (see `docs/adr/0003-localization.md`).
+are made on POEditor (see `docs/adr/0004-arb-and-poeditor.md`).
 
 - **Colors.** Mode draws the color scheme on black or on a white background with dark text.
   There are built-in color schemes (Arakun Black, the default, then Calma, Arakun Night,

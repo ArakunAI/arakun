@@ -11,7 +11,7 @@ impl PostHogView {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let mut list = section(
-            "Experiments",
+            t!("posthog-tab-experiments"),
             None,
             limit
                 .filter(|_| o.experiment_error.is_none())
@@ -23,7 +23,7 @@ impl PostHogView {
         }
         if o.experiments.is_empty() {
             return list
-                .child(quiet("No experiments in this project."))
+                .child(quiet(t!("posthog-experiments-empty")))
                 .into_any_element();
         }
         for (i, e) in o
@@ -37,7 +37,7 @@ impl PostHogView {
                 ui::labelled(
                     div().id(("ph-experiment", i)),
                     gpui::Role::Button,
-                    format!("Open experiment {}", e.name),
+                    t!("posthog-experiments-open", name = &e.name),
                 )
                 .map(ui::focusable)
                 .flex()
@@ -64,7 +64,7 @@ impl PostHogView {
             list = list.child(
                 ui::button(
                     "ph-more-experiments",
-                    "More in PostHog",
+                    t!("posthog-experiments-more"),
                     ButtonKind::Outline,
                     true,
                 )

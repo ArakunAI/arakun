@@ -9,7 +9,7 @@ internet. We take reports about any of these seriously.
 Please **do not open a public issue** for security problems.
 
 Report it privately through GitHub Security Advisories:
-<https://github.com/arakunhq/arakun/security/advisories/new>
+<https://github.com/arakunai/arakun/security/advisories/new>
 (the repository's **Security** tab, then **Report a vulnerability**).
 
 Include what you can of:
@@ -50,7 +50,7 @@ Of particular interest:
 
 A phone (or the app reaching an `arakun-server`) talks to the computer one of three
 ways. All three use the same end-to-end encryption (`core/src/phone/e2e.rs`,
-`phone/public/e2e.js`): an ephemeral P-256 key exchange signed by the computer's
+`mobile/src/lib/e2e.js`): an ephemeral P-256 key exchange signed by the computer's
 identity key, then AES-256-GCM with a counter per direction, so a frame that is
 replayed, dropped or changed ends the connection.
 

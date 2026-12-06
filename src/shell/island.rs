@@ -19,6 +19,7 @@ use crate::island::{self as isl, AlertKind, one_line};
 use crate::island_host::brief;
 use crate::island_host::proto::{FromIsland, ToIsland};
 use crate::phone::notify::Kind;
+use crate::t;
 
 /// How often the island hears from active sessions: elapsed times tick in seconds.
 const FEED_EVERY: Duration = Duration::from_secs(1);
@@ -281,10 +282,14 @@ fn changed(sent: &mut Option<isl::Feed>, feed: isl::Feed) -> Option<isl::Feed> {
 impl Shell {
     /// Connects to the island to match Settings, starting it when none runs.
     pub(crate) fn sync_island(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let want = crate::island::enabled() && crate::island::supported(cx);
+        // On Windows the island is a window of its own, above all others: the
+        // test arakun of `arakun dev` would put one on the person's screen.
+        let dev_on_windows = cfg!(windows) && crate::dev::size().is_some();
+        let want = crate::island::enabled() && crate::island::supported(cx) && !dev_on_windows;
         if !want {
-            if crate::island::enabled() {
+            if crate::island::enabled() && !dev_on_windows {
                 log_once(
+                    // l10n: a log line
                     "arakun: no Dynamic Island: it needs macOS, or Linux on Wayland with layer-shell",
                 );
             }
@@ -678,23 +683,27 @@ impl Shell {
         let (kind, head, line) = match notice {
             Kind::Done => {
                 let reply = last_text(t.entries()).map(brief).filter(|b| !b.is_empty());
-                (AlertKind::Finished, format!("{model} finished"), reply)
+                (
+                    AlertKind::Finished,
+                    t!("island-alert-finished", model = &model),
+                    reply,
+                )
             }
             Kind::Input => (
                 AlertKind::Input,
-                format!("{model} needs your decision"),
+                t!("island-alert-input", model = &model),
                 waiting_on(t, brief),
             ),
             Kind::Error => (
                 AlertKind::Error,
-                format!("{model} failed"),
+                t!("island-alert-failed", model = &model),
                 error_line(t, brief),
             ),
         };
         isl::Alert {
             key: id.clone(),
             kind,
-            title: head.into(),
+            title: head,
             subtitle: line.unwrap_or_else(|| one_line(title)).into(),
             req: SharedString::default(),
             image: SharedString::default(),
@@ -720,14 +729,14 @@ fn spoken(title: &str, body: &str) -> String {
 pub(super) fn session_spoken(kind: Kind, agent: &str, place: Option<&str>) -> String {
     match place {
         None => match kind {
-            Kind::Done => "Turn finished".to_string(),
-            Kind::Input => format!("{agent} needs you"),
-            Kind::Error => format!("{agent} failed"),
+            Kind::Done => t!("island-spoken-done").into(),
+            Kind::Input => t!("island-spoken-input", agent = agent).into(),
+            Kind::Error => t!("island-spoken-failed", agent = agent).into(),
         },
         Some(place) => match kind {
-            Kind::Done => format!("{agent} in {place} finished its turn"),
-            Kind::Input => format!("{agent} in {place} needs you"),
-            Kind::Error => format!("{agent} in {place} failed"),
+            Kind::Done => t!("island-spoken-done-in", agent = agent, place = place).into(),
+            Kind::Input => t!("island-spoken-input-in", agent = agent, place = place).into(),
+            Kind::Error => t!("island-spoken-failed-in", agent = agent, place = place).into(),
         },
     }
 }
@@ -834,13 +843,13 @@ fn last_reply(entries: &[Arc<Entry>]) -> Option<String> {
 fn waiting_on(t: &Thread, shape: fn(&str) -> String) -> Option<String> {
     if let Some(p) = t.pending_permission() {
         return Some(if p.plan.is_some() {
-            "Has a plan ready to approve".into()
+            t!("island-plan-ready").into()
         } else {
             shape(&p.title)
         });
     }
     if let Some(r) = t.pending_secret() {
-        return Some(shape(&format!("Asks for a secret: {}", r.label)));
+        return Some(shape(&t!("island-asks-secret", secret = &r.label)));
     }
     t.pending_question()
         .and_then(|q| q.questions.first())

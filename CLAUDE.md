@@ -2,18 +2,15 @@
 
 ## Claude Code
 
-- **Skills** in `.claude/skills` carry the steps for the common tasks; use them:
-  `ship-pr` (checks, draft, wait, ready), `stack-pr` (stacked pull requests),
-  `triage-ci` (a red check), `release-notes` (a version bump), `ui-change` and
-  `ui-copy` (the interface and its words), `bench`, `arakun-artifacts`, `arakun-brand`.
-- **SuperMatt** (`svyatov/supermatt`, pinned in `.claude/settings.json`) adds the
-  engineering skills as `/supermatt:<name>`. **Pick one with the `pick-skill` skill
-  at the start of every task and at each phase boundary**: it reads the
-  `ask-supermatt` router (which only a person can type) and runs the skill or gives
-  the user its command. Accept the plugin when Claude Code offers it, and turn off the
-  `mattpocock-skills` plugin it replaces. Update it by bumping the `ref` in a pull
-  request. Where a SuperMatt skill and a skill in `.claude/skills` do the same job,
-  such as `ship-pr`, use ours.
+- **Skills** in `.claude/skills` carry the steps for each kind of task: the work modes
+  (`lfg`, `tdd`, `debug`, `plan` and the rest in AGENTS.md "Work modes"), the
+  design skills (`design-ui`, `design-system`, `design-review`), `anti-slop` and the
+  domain skills `release-notes`, `ui-change`, `ui-copy`, `bench`, `arakun-artifacts`
+  and `arakun-brand`.
+- **A router hook** (`.claude/hooks/route-mode.sh`) adds a `Route:` line to messages it
+  recognizes, and the session starts with the table of modes; invoke the routed skill
+  before you start. Its rules are in `.claude/hooks/routes.tsv`; after changing them or
+  adding a skill, run `.claude/hooks/route-mode.test.sh`.
 - **On the web**, `.claude/settings.json` runs `tools/setup-dev.sh` when the session
   starts; its log is in `$TMPDIR/arakun-setup-dev.log` (`/tmp` if `TMPDIR` is unset).
 - **A hook** blocks the commands AGENTS.md bans for the shared checkout (bare
@@ -34,7 +31,3 @@ Seven roles mapped onto existing labels: `Bug` and `Feature` for the categories,
 ### Domain docs
 
 Single-context: one `GLOSSARY.md` and `docs/adr/` at the repository root. See `docs/agents/domain.md`.
-
-### External peers
-
-`auto`: `code-review` and `jury` call the Claude or Codex CLI when it is installed, at high effort with its default model. See `docs/agents/cross-model.json`.

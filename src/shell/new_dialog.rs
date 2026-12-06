@@ -1,7 +1,7 @@
 //! The "New" dialog behind the + on the rail's Projects heading: start a
 //! session in a project the user has, or add a project.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use gpui::AppContext as _;
 use gpui::prelude::FluentBuilder as _;
@@ -11,6 +11,7 @@ use gpui::{
     StatefulInteractiveElement as _, Styled as _, Window, div, px,
 };
 
+use crate::t;
 use crate::theme;
 use crate::ui::{self, Type, Typography as _, icon};
 
@@ -32,6 +33,8 @@ pub struct ProjectChoice {
     /// The environment the session would start in.
     pub env: SharedString,
     pub icon: u64,
+    /// The image its icon shows (`Project::icon_file`).
+    pub image: Option<PathBuf>,
     pub logo: u32,
 }
 
@@ -126,7 +129,7 @@ impl NewDialog {
         id: &'static str,
         choice: Option<Choice>,
         glyph: &'static str,
-        title: &'static str,
+        title: SharedString,
         detail: SharedString,
         keys: &'static [&'static str],
         cx: &mut Context<Self>,
@@ -138,8 +141,8 @@ impl NewDialog {
             .flex_col()
             .flex_1()
             .min_w_0()
-            .gap(ui::sp(10.))
-            .p(ui::sp(14.))
+            .gap(ui::sp(8.))
+            .p(ui::sp(12.))
             .rounded(ui::rad(12.))
             .border_1()
             .border_color(if lit {
@@ -211,9 +214,9 @@ impl NewDialog {
             .id(("new-session-in", p.index))
             .flex()
             .items_center()
-            .gap(ui::sp(10.))
+            .gap(ui::sp(8.))
             .h(px(32.))
-            .px(ui::sp(10.))
+            .px(ui::sp(8.))
             .rounded(ui::rad(8.))
             .cursor_pointer()
             .when(lit, |d| d.bg(theme::fill_hover()))
@@ -230,7 +233,7 @@ impl NewDialog {
                     .items_center()
                     .justify_center()
                     .size(px(16.))
-                    .child(ui::project_icon(p.icon, 1.5, logo)),
+                    .child(ui::project_badge(p.image.as_deref(), p.icon, 1.5, logo)),
             )
             .child(
                 div()
@@ -267,8 +270,12 @@ impl Focusable for NewDialog {
 impl Render for NewDialog {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let session_detail: SharedString = match &self.open {
-            Some(p) => format!("In {} · {}", p.name, p.env).into(),
-            None => "Add a project first".into(),
+            Some(p) => t!(
+                "new-dialog-session-in",
+                project = &*p.name,
+                environment = &*p.env
+            ),
+            None => t!("new-dialog-add-project-first"),
         };
         let session = self.open.as_ref().map(|p| Choice::Session(p.index));
         let others: Vec<_> = self
@@ -276,7 +283,7 @@ impl Render for NewDialog {
             .iter()
             .map(|p| self.project_row(p, cx).into_any_element())
             .collect();
-        ui::modal_panel("new-dialog", 480., "New")
+        ui::modal_panel("new-dialog", 480., t!("new-dialog-title"))
             .track_focus(&self.focus)
             .on_key_down(cx.listener(move |this, ev: &gpui::KeyDownEvent, _, cx| {
                 match ev.keystroke.key.as_str() {
@@ -306,8 +313,8 @@ impl Render for NewDialog {
                 cx.listener(|this, _: &super::AddProject, _, cx| this.pick(Choice::Project, cx)),
             )
             .child(ui::modal_header(
-                "New",
-                Some("Start a session, or add a project to work in.".into()),
+                t!("new-dialog-title"),
+                Some(t!("new-dialog-description")),
                 ui::close_button("new-dialog-close")
                     .on_click(cx.listener(|_, _, _, cx| cx.emit(NewDialogEvent::Dismissed))),
             ))
@@ -316,17 +323,17 @@ impl Render for NewDialog {
                     .flex()
                     .flex_col()
                     .min_h_0()
-                    .gap(ui::sp(14.))
+                    .gap(ui::sp(12.))
                     .p(ui::sp(16.))
                     .child(
                         div()
                             .flex()
-                            .gap(ui::sp(10.))
+                            .gap(ui::sp(8.))
                             .child(self.card(
                                 "new-dialog-session",
                                 session,
                                 "message01",
-                                "Session",
+                                t!("new-dialog-session"),
                                 session_detail,
                                 &["Ctrl", "T"],
                                 cx,
@@ -335,8 +342,8 @@ impl Render for NewDialog {
                                 "new-dialog-project",
                                 Some(Choice::Project),
                                 "folder-add",
-                                "Project",
-                                "Open a folder or clone a repository".into(),
+                                t!("new-dialog-project"),
+                                t!("new-dialog-project-detail"),
                                 &["Ctrl", "O"],
                                 cx,
                             )),
@@ -350,10 +357,10 @@ impl Render for NewDialog {
                                 .gap(ui::sp(4.))
                                 .child(
                                     div()
-                                        .px(ui::sp(10.))
+                                        .px(ui::sp(8.))
                                         .ty(Type::Overline)
                                         .text_color(theme::text_faint())
-                                        .child("SESSION IN ANOTHER PROJECT"),
+                                        .child(t!("new-dialog-other-projects")),
                                 )
                                 .child(
                                     div()
@@ -386,6 +393,7 @@ impl super::Shell {
                 .map(|e| e.name.clone())
                 .unwrap_or_default(),
             icon: p.icon,
+            image: p.icon_file().map(Path::to_path_buf),
             logo: p.logo,
         };
         let open = self

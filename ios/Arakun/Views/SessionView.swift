@@ -17,9 +17,20 @@ struct SessionView: View {
     /// The session's model and reasoning, in a sheet over it.
     @State private var showingSettings = false
     @Environment(\.accessibilityReduceMotion) private var still
+    @Environment(\.dismiss) private var dismiss
+    /// Connected for `goneAfter` with no session: taken as gone.
+    @State private var late = false
+
+    /// How long a connected computer may take to send the session. One that
+    /// does not know it says so at once; this is for one too old to answer.
+    static let goneAfter: Duration = .seconds(15)
 
     var body: some View {
-        let s = model.session?.id == id ? model.session : nil
+        let opened = model.session?.id == id ? model.session : nil
+        // Nothing of it shows before the computer sent it, not even "Idle".
+        let s = opened?.loaded == true ? opened : nil
+        let gone = s == nil && (opened?.gone == true || late)
+        let waiting = model.isLinked && opened != nil && s == nil && opened?.gone != true
         ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 18) {
@@ -32,14 +43,18 @@ struct SessionView: View {
                                 // Offline it would ask nothing.
                                 .disabled(model.loadingOlder || !model.isLinked)
                         }
-                        ForEach(Array(s.entries.enumerated()), id: \.offset) { i, e in
-                            EntryView(entry: e).id(s.from + i)
+                        // Keyed by the index in the whole session: loading older
+                        // entries does not shift it, so an unfolded tool call stays open.
+                        ForEach(s.from..<s.from + s.entries.count, id: \.self) { n in
+                            EntryView(entry: s.entries[n - s.from])
                         }
                         if s.status == .working, let started = s.turnStarted {
                             WorkingLine(since: started)
                         }
+                    } else if gone {
+                        GoneSession { dismiss() }
                     } else {
-                        ProgressView().tint(Color.textMuted).frame(maxWidth: .infinity).padding(.top, 60)
+                        LoadingRow(text: "Reading the session").padding(.top, 48)
                     }
                     // Room for the raccoon perched over the composer, inside the
                     // list so scrolling to the end keeps the last entry clear of it.
@@ -78,50 +93,27 @@ struct SessionView: View {
         }
         .background(Color.ground.ignoresSafeArea())
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            VStack(spacing: 10) {
-                ConnectionBanner()
-                // Offline the cards stay but wait: an answer now would be lost.
-                Group {
-                    if let p = s?.permission {
-                        PermissionCard(ask: p) { model.allow($0) }
-                    } else if let q = s?.question {
-                        QuestionCard(ask: q, answer: model.answer, skip: model.skipQuestion).id(q.toolCallId)
-                    } else if let r = s?.secret {
-                        SecretCard(ask: r) { model.answerSecret(r, values: $0) }.id(r.id)
-                    }
-                }
-                .disabled(!model.isLinked)
-                if let s, !s.queue.isEmpty {
-                    QueueCard(queue: s.queue, paused: s.queuePaused, linked: model.isLinked,
-                              takeBack: takeBack, resume: model.resumeQueue)
-                }
-                Composer(draft: $draft, photos: $photos, typing: $typing, working: s?.status == .working, linked: model.isLinked,
-                         send: { send() }, stopAndSend: { send(now: true) }, stop: model.stop)
-            }
-            .padding(.horizontal, 12)
-            .padding(.top, 10)
-            .padding(.bottom, 6)
-            .background(Color.ground)
-            // The hairline first, so the raccoon perched across it is drawn over it.
-            .overlay(alignment: .top) { Rectangle().fill(Color.line).frame(height: 1) }
-            .overlay(alignment: .topTrailing) {
-                // Perched on the edge, over the last lines: it shows how the session is doing.
-                Mascot(mood: mood(s), width: 52)
-                    .offset(x: -20, y: -50)
-            }
+            if !gone { bottom(s) }
         }
-        .navigationTitle(s?.title.isEmpty == false ? s!.title : "Session")
+        .task(id: waiting) {
+            guard waiting else { return }
+            do {
+                try await Task.sleep(for: Self.goneAfter)
+                late = true
+            } catch {}
+        }
+        .navigationTitle(opened?.title.isEmpty == false ? opened!.title : "Session")
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(Color.ground, for: .navigationBar)
         .toolbar {
             ToolbarItem(placement: .principal) {
                 VStack(spacing: 2) {
-                    Text(s?.title.isEmpty == false ? s!.title : "Session")
+                    Text(opened?.title.isEmpty == false ? opened!.title : "Session")
                         .font(.geist(15, .semibold, relativeTo: .headline))
                         .lineLimit(1)
                     if let s {
                         HStack(spacing: 6) {
-                            StatusDot(status: s.status)
+                            StatusMark(status: s.status)
                             Text([s.agent, s.status.word].filter { !$0.isEmpty }.joined(separator: " · "))
                                 .font(.mono(11, relativeTo: .caption2))
                                 .foregroundStyle(Color.textMuted)
@@ -164,6 +156,42 @@ struct SessionView: View {
         .onDisappear { if model.session?.id == id { model.close() } }
     }
 
+    /// The cards, the queue and the composer under the transcript, with the raccoon on top.
+    private func bottom(_ s: LiveSession?) -> some View {
+        VStack(spacing: 10) {
+            ConnectionBanner()
+            // Offline the cards stay but wait: an answer now would be lost.
+            Group {
+                if let p = s?.permission {
+                    PermissionCard(ask: p) { model.allow($0) }
+                } else if let q = s?.question {
+                    QuestionCard(ask: q, answer: model.answer, skip: model.skipQuestion).id(q.toolCallId)
+                } else if let r = s?.secret {
+                    SecretCard(ask: r) { model.answerSecret(r, values: $0) }.id(r.id)
+                }
+            }
+            .disabled(!model.isLinked)
+            if let s, !s.queue.isEmpty {
+                QueueCard(queue: s.queue, paused: s.queuePaused, linked: model.isLinked,
+                          takeBack: takeBack, resume: model.resumeQueue)
+            }
+            Composer(draft: $draft, photos: $photos, typing: $typing, agent: s?.agent ?? "", working: s?.status == .working,
+                     linked: model.isLinked,
+                     send: { send() }, stopAndSend: { send(now: true) }, stop: model.stop)
+        }
+        .padding(.horizontal, 12)
+        .padding(.top, 10)
+        .padding(.bottom, 6)
+        .background(Color.ground)
+        // The hairline first, so the raccoon perched across it is drawn over it.
+        .overlay(alignment: .top) { Rectangle().fill(Color.line).frame(height: 1) }
+        .overlay(alignment: .topTrailing) {
+            // Perched on the edge, over the last lines: it shows how the session is doing.
+            Mascot(mood: mood(s), width: 52)
+                .offset(x: -20, y: -50)
+        }
+    }
+
     private func mood(_ s: LiveSession?) -> Mood {
         if case .computerAway = model.connection { return .sleeping }
         guard let s else { return .thinking }
@@ -192,6 +220,17 @@ struct SessionView: View {
         guard model.takeBack(index, text: text) else { return }
         let had = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         draft = had.isEmpty ? text : "\(had)\n\n\(text)"
+    }
+}
+
+/// A session the computer does not have, such as one deleted since its
+/// notice came: what happened and the way back.
+private struct GoneSession: View {
+    let back: () -> Void
+
+    var body: some View {
+        EmptyState(mood: .idle, title: "This session is gone", line: "It was deleted, or it is on another computer.",
+                   button: "Back to sessions", action: back)
     }
 }
 
@@ -278,7 +317,7 @@ private struct WorkingLine: View {
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1)) { ctx in
             HStack(spacing: 8) {
-                StatusDot(status: .working)
+                StatusMark(status: .working)
                 Text("Working · \(Duration.seconds(max(0, ctx.date.timeIntervalSince(since))).formatted(.time(pattern: .minuteSecond)))")
                     .font(.mono(12))
                     .foregroundStyle(Color.textMuted)
@@ -291,12 +330,21 @@ struct Composer: View {
     @Binding var draft: String
     @Binding var photos: [Photo]
     var typing: FocusState<Bool>.Binding
+    /// The agent's display name, for the placeholder.
+    let agent: String
     let working: Bool
     let linked: Bool
     let send: () -> Void
     /// Stops the running turn and sends what is written once it stopped.
     let stopAndSend: () -> Void
     let stop: () -> Void
+    @Environment(\.accessibilityReduceMotion) private var still
+
+    /// "Message Claude"; while the agent works, a message waits for the turn to end.
+    private var placeholder: String {
+        if working { return "Queue a follow-up" }
+        return agent.isEmpty ? "Message the agent" : "Message \(agent)"
+    }
 
     private var empty: Bool { draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && photos.isEmpty }
 
@@ -316,7 +364,7 @@ struct Composer: View {
             PhotoButton(photos: $photos)
                 .padding(.leading, 6)
                 .padding(.vertical, 6)
-            TextField("", text: $draft, prompt: Text(working ? "Queue a follow-up" : "Message the agent").foregroundStyle(Color.textFaint),
+            TextField("", text: $draft, prompt: Text(placeholder).foregroundStyle(Color.textSubtle),
                       axis: .vertical)
                 .font(.body16)
                 .lineLimit(1...6)
@@ -361,7 +409,7 @@ struct Composer: View {
                         .background(RoundedRectangle(cornerRadius: Radius.control).fill(ready ? Color.amber : Color.lineStrong))
                 }
                 .disabled(!ready)
-                .animation(.snappy(duration: 0.15), value: ready)
+                .animation(still ? nil : .snappy(duration: Tokens.Motion.fast), value: ready)
                 .padding(6)
                 .accessibilityLabel("Send")
             }

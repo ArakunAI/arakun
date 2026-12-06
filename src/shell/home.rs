@@ -2,7 +2,8 @@
 //! raccoon's ASCII face.
 
 use super::*;
-use crate::ui::Typography as _;
+use crate::t;
+use crate::ui::Type;
 
 impl Shell {
     pub(super) fn render_home(&self, cx: &mut Context<Self>) -> impl IntoElement {
@@ -41,7 +42,7 @@ impl Shell {
                         .px(crate::ui::sp(10.))
                         .ty(ui::Type::Title)
                         .opacity(alpha)
-                        .child(format!("What should we work on in {project}?")),
+                        .child(t!("home-title", project = &*project)),
                 )
                 .child(
                     div()
@@ -52,6 +53,9 @@ impl Shell {
                 .when(self.setup_tips, |d| {
                     d.child(self.render_setup_tips(cx).opacity(alpha))
                 })
+                .when_some(self.render_home_work(cx), |d, work| {
+                    d.child(div().flex_none().opacity(alpha).child(work))
+                })
                 .child(div().flex_1().max_h(crate::ui::sp(96.))),
         )
     }
@@ -59,7 +63,7 @@ impl Shell {
     /// Right after the setup: that it is done, and three keys worth knowing,
     /// in place of the setup's own last screen.
     fn render_setup_tips(&self, cx: &mut Context<Self>) -> gpui::Stateful<gpui::Div> {
-        let key = |keys: &[&str], what: &'static str| {
+        let key = |keys: &[&str], what: SharedString| {
             div()
                 .flex()
                 .items_center()
@@ -90,19 +94,19 @@ impl Shell {
                     .gap(crate::ui::sp(8.))
                     .text_color(theme::text())
                     .child(icon("checkmark-circle02", 14.).text_color(theme::success()))
-                    .child("Arakun is ready"),
+                    .child(t!("home-ready")),
             )
-            .child(key(&["Ctrl", "K"], "palette"))
-            .child(key(&["Ctrl", "T"], "new session"))
-            .child(key(&["Ctrl", "Shift", "N"], "new environment"))
+            .child(key(&["Ctrl", "K"], t!("home-key-palette")))
+            .child(key(&["Ctrl", "T"], t!("home-key-new-session")))
+            .child(key(&["Ctrl", "Shift", "N"], t!("home-key-new-environment")))
             .child(div().flex_1())
             .child(
-                icon_button("setup-tips-close", "cancel01", 12., "Close").on_click(cx.listener(
-                    |this, _, _, cx| {
+                icon_button("setup-tips-close", "cancel01", 12., t!("home-tips-close")).on_click(
+                    cx.listener(|this, _, _, cx| {
                         this.setup_tips = false;
                         cx.notify();
-                    },
-                )),
+                    }),
+                ),
             )
     }
 
@@ -140,34 +144,70 @@ impl Shell {
                     .child(
                         div()
                             .opacity(alpha)
-                            .text_size(px(ui::TEXT_TITLE))
+                            .ty(Type::Title)
                             .font_weight(FontWeight::SEMIBOLD)
-                            .child("Welcome to Arakun"),
+                            .child(t!("home-welcome")),
                     )
                     .child(
                         div()
                             .opacity(alpha)
                             .max_w(px(420.))
                             .text_center()
-                            .text_size(px(ui::TEXT_MD))
+                            .ty(Type::Body)
                             .line_height(px(20.))
                             .text_color(theme::text_subtle())
-                            .child("Add a git repository to start. Every branch you work on gets its own environment with agents, terminals and a browser."),
+                            .child(t!("home-welcome-body")),
                     )
                     .child(
-                        ui::button("welcome-add", "Add project", ui::ButtonKind::Primary, true)
-                            .opacity(alpha)
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(crate::ui::sp(8.))
                             .mt(px(8.))
-                            .h(px(32.))
-                            .px(crate::ui::sp(14.))
-                            .text_size(px(ui::TEXT_MD))
+                            .opacity(alpha)
                             .child(
-                                div()
-                                    .text_size(px(ui::TEXT_XS))
-                                    .text_color(theme::background().opacity(0.5))
-                                    .child(crate::platform::shortcut_label("Ctrl+O")),
+                                ui::button(
+                                    "welcome-add",
+                                    t!("home-add-project"),
+                                    ui::ButtonKind::Primary,
+                                    true,
+                                )
+                                .h(px(32.))
+                                .px(crate::ui::sp(14.))
+                                .ty(Type::Body)
+                                .child(
+                                    div()
+                                        .ty(Type::Caption)
+                                        .text_color(theme::background().opacity(0.5))
+                                        .child(crate::platform::shortcut_label("Ctrl+O")),
+                                )
+                                .on_click(
+                                    cx.listener(|this, _, window, cx| this.open_picker(window, cx)),
+                                ),
                             )
-                            .on_click(cx.listener(|this, _, window, cx| this.open_picker(window, cx))),
+                            // No folder to pick: a session in the Chats space.
+                            .child(
+                                ui::button(
+                                    "welcome-chat",
+                                    t!("home-new-chat"),
+                                    ui::ButtonKind::Outline,
+                                    true,
+                                )
+                                .h(px(32.))
+                                .px(crate::ui::sp(14.))
+                                .ty(Type::Body)
+                                .on_click(cx.listener(
+                                    |this, _, window, cx| {
+                                        let _ = this.run_action(
+                                            Act::NewChat,
+                                            Caller::Person,
+                                            None,
+                                            window,
+                                            cx,
+                                        );
+                                    },
+                                )),
+                            ),
                     ),
             )
     }
@@ -190,13 +230,8 @@ impl Shell {
         window: &Window,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
-        let back = icon_button(
-            "alone-back",
-            "arrow-left01",
-            14.,
-            "Back to the welcome screen",
-        )
-        .on_click(cx.listener(|this, _, _, cx| this.show_alone(None, cx)));
+        let back = icon_button("alone-back", "arrow-left01", 14., t!("home-back"))
+            .on_click(cx.listener(|this, _, _, cx| this.show_alone(None, cx)));
         let view = match alone {
             Alone::GitHub => {
                 self.views
@@ -230,7 +265,7 @@ impl Shell {
             "terminal-alone-back",
             "arrow-left01",
             14.,
-            "Close the terminal and go back",
+            t!("home-terminal-back"),
         )
         .on_click(cx.listener(|this, _, _, cx| {
             this.terminal_alone = None;

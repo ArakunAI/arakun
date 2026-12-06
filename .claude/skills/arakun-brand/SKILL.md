@@ -1,6 +1,6 @@
 ---
 name: arakun-brand
-description: Apply Arakun's brand book (black and white with one amber accent, the raccoon logo and mascot, Geist type, the plain voice) to anything people see outside the app's own UI code - the README, docs, the site, social cards, release notes, notifications, store pages, Doop frames and marketing images - and to user-facing copy anywhere. Use when the user asks for something "on brand", mentions the logo, mascot, raccoon, brand colors or the brand book, or when you write or review text or visuals that represent Arakun.
+description: Apply Arakun's brand book (B&W + amber, raccoon logo/mascot, Geist, plain voice) to docs, README, site, release notes, marketing visuals, and user-facing copy.
 ---
 
 # The Arakun brand

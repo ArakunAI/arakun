@@ -11,6 +11,7 @@ use gpui::EventEmitter;
 
 use super::*;
 use crate::agent::notes::ChatNote;
+use crate::t;
 
 mod coach;
 mod completion;
@@ -23,10 +24,18 @@ pub(super) use paste::save_image;
 
 pub(super) use coach::{Coach, ContextDialog};
 use completion::Completion;
-pub(super) use completion::host_skills_reach;
+pub(super) use completion::{SkillIndex, host_skills_reach};
 
-/// What an empty composer says; the setup's preview of the window shows it too.
-pub(super) const PLACEHOLDER: crate::l10n::Text = crate::l10n::Text::Key("composer-placeholder");
+/// What an empty composer says: the agent's name, or, while it works, that a
+/// message sent now waits for the turn to end (docs/design.md, "Composer").
+/// The setup's preview of the window shows it too.
+pub(super) fn placeholder(agent: AgentKind, busy: bool) -> SharedString {
+    if busy {
+        t!("composer-placeholder-working")
+    } else {
+        t!("composer-placeholder-agent", agent = agent.label())
+    }
+}
 const DRAFT_SAVE_DELAY: Duration = Duration::from_millis(600);
 
 /// What one environment's composer holds until it is sent.
@@ -107,6 +116,9 @@ pub(super) struct Frame {
     pub effort_label: Option<String>,
     pub fast: bool,
     pub permissions: Option<(String, bool)>,
+    /// What the session is for, and whether it can still be picked: only
+    /// before the first prompt. None hides the chip.
+    pub focus: Option<(crate::agent::Focus, bool)>,
     /// Tokens, cost and plan limits; the context is in `context`.
     pub usage_line: Option<String>,
     /// How full the session's context is, shown on its own after the line.
@@ -117,9 +129,8 @@ pub(super) struct Frame {
     pub limits: Option<(String, AgentKind, bool)>,
     /// The active session, whose reported commands `/` completes.
     pub thread: Option<Entity<crate::agent::Thread>>,
-    /// Where `/` completion reads skills: `Some(true)` what this computer
-    /// mirrors to servers, `Some(false)` its own, `None` nowhere.
-    pub skills: Option<bool>,
+    /// Where `/` completion reads skills, if anywhere.
+    pub skills: Option<SkillSource>,
 }
 
 impl Default for Frame {
@@ -137,6 +148,7 @@ impl Default for Frame {
             effort_label: None,
             fast: false,
             permissions: None,
+            focus: None,
             usage_line: None,
             context: None,
             seat: None,
@@ -151,6 +163,9 @@ impl Default for Frame {
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct ContextGauge {
     pub percent: u64,
+    /// Tokens currently in context, when reported: lets attention trigger at
+    /// 200k even on a 1M-token window.
+    pub used: Option<u64>,
     /// Where the context goes can be shown: a Claude Code session on this
     /// computer, whose transcript is here to read.
     pub detail: bool,
@@ -173,6 +188,7 @@ pub(super) enum ComposerEvent {
     CyclePermissions,
     ModelMenu(gpui::Point<Pixels>),
     PermissionMenu(gpui::Point<Pixels>),
+    FocusMenu(gpui::Point<Pixels>),
     /// The context in the bar: open where this session's context goes.
     ContextDialog,
     AttachFiles,
@@ -183,6 +199,17 @@ pub(super) enum ComposerEvent {
     NotesChanged(PathBuf),
     /// `@` completion wants a server environment's files.
     ListFiles(PathBuf),
+    /// `/` completion wants the skills of a server's environment.
+    ListSkills(PathBuf),
+}
+
+/// Where `/` completion reads the skills of the composer's environment.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SkillSource {
+    /// From its folder on this computer.
+    Here,
+    /// From the server it is on, which reads its folder there.
+    Server,
 }
 
 /// A draft taken out of the composer to be sent.
@@ -226,8 +253,9 @@ pub(super) struct Composer {
     /// The environment whose file index is being read, if any.
     file_index_loading: Option<PathBuf>,
     /// The skills an environment's agents read, cached briefly for `/` completion.
-    skill_index: Option<(PathBuf, Instant, Arc<Vec<crate::agent::Choice>>)>,
-    skill_index_loading: bool,
+    skill_index: Option<SkillIndex>,
+    /// The environment whose skills are being read, and since when.
+    skill_index_loading: Option<(PathBuf, Instant)>,
     /// A one-line note under the composer (a prompt was saved, ...), until the next key.
     flash: Option<SharedString>,
     /// The secrets each session was told to send anyway.
@@ -275,7 +303,7 @@ impl Composer {
             file_index: None,
             file_index_loading: None,
             skill_index: None,
-            skill_index_loading: false,
+            skill_index_loading: None,
             flash: None,
             allowed: secret::Allowed::default(),
         }
@@ -716,7 +744,7 @@ impl Composer {
             self.prompts[i].pinned = !self.prompts[i].pinned;
         } else {
             let gone = self.prompts.remove(i);
-            self.flash = Some(format!("Deleted !{}", gone.name).into());
+            self.flash = Some(t!("composer-prompt-deleted", name = gone.name));
         }
         crate::prompts::store(&self.prompts);
         let selected = self.completion.as_ref().map_or(0, |c| c.selected);
@@ -731,12 +759,10 @@ impl Composer {
     fn save_draft_as_prompt(&mut self, cx: &mut Context<Self>) {
         let text = self.here().text.trim().to_string();
         if text.is_empty() || text.starts_with('!') {
-            self.flash = Some(
-                crate::platform::shortcut_label("Write a prompt first; Ctrl+S saves it for !")
-                    .into(),
-            );
+            self.flash =
+                Some(crate::platform::shortcut_label(&t!("composer-prompt-save-empty")).into());
         } else if let Some(p) = self.prompts.iter().find(|p| p.text == text) {
-            self.flash = Some(format!("Already saved as !{}", p.name).into());
+            self.flash = Some(t!("composer-prompt-already-saved", name = &p.name));
         } else {
             let name = crate::prompts::name_for(&text, &self.prompts);
             self.prompts.push(crate::prompts::SavedPrompt {
@@ -747,7 +773,7 @@ impl Composer {
                 last_used: model::unix_now(),
             });
             crate::prompts::store(&self.prompts);
-            self.flash = Some(format!("Saved as !{name}. Type ! to use it.").into());
+            self.flash = Some(t!("composer-prompt-saved", name = name));
         }
         cx.notify();
     }
@@ -802,6 +828,22 @@ impl Shell {
             };
             (why, other, self.agent_out_of_limits(other, cx).is_none())
         });
+        let focus = if remote {
+            // A server's sessions have no focus yet.
+            None
+        } else {
+            match &session_id {
+                Some(id) => env
+                    .sessions
+                    .iter()
+                    .find(|s| &s.id == id)
+                    .map(|s| s.focus)
+                    // A session that codes says nothing about it.
+                    .filter(|f| *f != crate::agent::Focus::Code)
+                    .map(|f| (f, false)),
+                None => Some((self.project().next_focus(env), true)),
+            }
+        };
         let active = self.active_thread(cx);
         Frame {
             env: env.path.clone(),
@@ -821,6 +863,7 @@ impl Shell {
                 .setting_choices(Setting::Fast, cx)
                 .is_some_and(|(current, _)| current == "on"),
             permissions: self.permissions_label(cx),
+            focus,
             usage_line: thread
                 .as_ref()
                 .and_then(|t| t.read(cx).usage().summary_without_context()),
@@ -828,6 +871,7 @@ impl Shell {
                 let t = t.read(cx);
                 Some(ContextGauge {
                     percent: t.usage().context_percent()?,
+                    used: t.usage().context_used,
                     detail: coach::has_detail(agent, remote, t.session_id()),
                 })
             }),
@@ -846,7 +890,7 @@ impl Shell {
         &self,
         thread: Option<&Entity<crate::agent::Thread>>,
         cx: &App,
-    ) -> Option<bool> {
+    ) -> Option<SkillSource> {
         let claude_like = matches!(
             self.composer_agent(),
             AgentKind::Claude | AgentKind::WorkersAi
@@ -855,10 +899,8 @@ impl Shell {
             return None;
         }
         if self.env().remote.is_some() || self.project().is_remote() {
-            // Until the server says what its session has, what this
-            // computer mirrored there. An empty list it sent still counts.
-            let none_reported = thread.is_none_or(|t| !t.read(cx).commands_known());
-            return none_reported.then_some(true);
+            // The server reads its own folders, which this computer can't.
+            return Some(SkillSource::Server);
         }
         // This computer's skills, where the agent sees them.
         let session = match self.strip.tabs.get(self.composer_tab()).map(|t| &t.kind) {
@@ -866,7 +908,8 @@ impl Shell {
             _ => None,
         };
         let sandboxed = thread.map(|t| t.read(cx).sandbox().is_some());
-        host_skills_reach(self.project(), self.env(), session, sandboxed).then_some(false)
+        host_skills_reach(self.project(), self.env(), session, sandboxed)
+            .then_some(SkillSource::Here)
     }
 
     pub(super) fn on_composer_event(
@@ -902,6 +945,7 @@ impl Shell {
             ComposerEvent::PermissionMenu(at) => {
                 self.open_composer_menu(MenuTarget::PermissionMenu, *at, cx)
             }
+            ComposerEvent::FocusMenu(at) => self.open_composer_menu(MenuTarget::FocusMenu, *at, cx),
             ComposerEvent::ContextDialog => self.open_context_coach(window, cx),
             ComposerEvent::AttachFiles => self.attach_files(window, cx),
             ComposerEvent::DropSession(d) => self.drop_session_on_composer(d, window, cx),
@@ -919,6 +963,12 @@ impl Shell {
             ComposerEvent::ListFiles(env) => {
                 if !self.server_list_files(env) {
                     self.composer.update(cx, |c, _| c.file_index_failed(env));
+                }
+            }
+            ComposerEvent::ListSkills(env) => {
+                if !self.server_list_skills(env) {
+                    self.composer
+                        .update(cx, |c, cx| c.skill_index_failed(env, cx));
                 }
             }
         }
@@ -964,7 +1014,7 @@ impl Shell {
             files: true,
             directories: false,
             multiple: true,
-            prompt: Some("Attach".into()),
+            prompt: Some(t!("composer-attach-picker")),
         });
         cx.spawn(async move |this, cx| {
             let picked = match rx.await {
@@ -973,10 +1023,7 @@ impl Shell {
                 Ok(Err(err)) => {
                     eprintln!("arakun: file picker: {err:#}");
                     let _ = this.update(cx, |this, cx| {
-                        this.flash(
-                            "This system has no file picker. Drag files in or paste them instead.",
-                            cx,
-                        );
+                        this.flash(t!("composer-no-file-picker"), cx);
                     });
                     return;
                 }
@@ -1001,14 +1048,11 @@ impl Shell {
 
     /// Sends the draft; with `now`, a running turn is stopped for it instead of
     /// the draft waiting in the queue.
-    fn submit_with(&mut self, now: bool, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn submit_with(&mut self, now: bool, window: &mut Window, cx: &mut Context<Self>) {
         let env_path = self.env().path.clone();
         // A dropped session still being read would miss this prompt.
         if self.dropping.contains_key(&env_path) {
-            self.flash(
-                "Still reading the dropped session. Send again in a moment.",
-                cx,
-            );
+            self.flash(t!("composer-still-reading-drop"), cx);
             return;
         }
         // A server that cannot be reached would lose the prompt: it stays here.
@@ -1018,10 +1062,7 @@ impl Shell {
             if let Some(thread) = self.active_thread(cx) {
                 thread.update(cx, |t, cx| {
                     t.post_notice(
-                        format!(
-                            "{} is not connected; the prompt stays in the composer.",
-                            remote.machine
-                        ),
+                        t!("composer-server-not-connected", machine = &*remote.machine).to_string(),
                         true,
                         cx,
                     )
@@ -1168,9 +1209,59 @@ impl Shell {
     }
 }
 
+/// The name of a focus in the interface.
+pub(super) fn focus_label(focus: crate::agent::Focus) -> SharedString {
+    use crate::agent::Focus;
+    match focus {
+        Focus::Code => t!("focus-code"),
+        Focus::Talk => t!("focus-talk"),
+        Focus::Research => t!("focus-research"),
+        Focus::Write => t!("focus-write"),
+        Focus::Plan => t!("focus-plan"),
+    }
+}
+
+/// What a focus asks of the agent, beside its name in the menu.
+pub(super) fn focus_hint(focus: crate::agent::Focus) -> SharedString {
+    use crate::agent::Focus;
+    match focus {
+        Focus::Code => t!("focus-code-hint"),
+        Focus::Talk => t!("focus-talk-hint"),
+        Focus::Research => t!("focus-research-hint"),
+        Focus::Write => t!("focus-write-hint"),
+        Focus::Plan => t!("focus-plan-hint"),
+    }
+}
+
+pub(super) fn focus_icon(focus: crate::agent::Focus) -> &'static str {
+    use crate::agent::Focus;
+    match focus {
+        Focus::Code => "file-code",
+        Focus::Talk => "message01",
+        Focus::Research => "search01",
+        Focus::Write => "pencil-edit01",
+        Focus::Plan => "check-list",
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_placeholder_names_the_agent_and_queues_while_it_works() {
+        // Compared with the catalog, not English, so the language this
+        // machine's settings pick does not change the outcome.
+        assert_eq!(
+            placeholder(AgentKind::Codex, false),
+            t!("composer-placeholder-agent", agent = "Codex")
+        );
+        assert!(placeholder(AgentKind::Claude, false).contains("Claude Code"));
+        assert_eq!(
+            placeholder(AgentKind::Codex, true),
+            t!("composer-placeholder-working")
+        );
+    }
 
     #[test]
     fn sends_the_text_then_what_waits_with_it() {

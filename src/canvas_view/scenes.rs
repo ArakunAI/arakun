@@ -22,6 +22,7 @@ use crate::canvas::Frame;
 use crate::canvas::scene::Prepared;
 use crate::canvas::scene_engine::colors::Rgb;
 use crate::canvas::scene_engine::raster::Frames;
+use crate::t;
 use crate::theme;
 use crate::ui;
 
@@ -114,7 +115,7 @@ fn work(
             let compiled = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                 Prepared::compile(&source)
             }))
-            .unwrap_or_else(|_| Err("the scene engine stopped on this script".into()));
+            .unwrap_or_else(|_| Err(t!("canvas-view-scene-crashed").into()));
             let result = match &compiled {
                 Ok(p) => Ok((p.seconds(), p.ground())),
                 Err(e) => Err(e.clone()),
@@ -163,7 +164,7 @@ fn work(
         }))
         .unwrap_or_else(|_| {
             frames = Frames::default();
-            Err("the scene engine stopped while drawing".into())
+            Err(t!("canvas-view-scene-crashed-drawing").into())
         });
         let failed = drawn.is_err();
         if let Ok(mut s) = slot.lock() {
@@ -521,7 +522,7 @@ impl Players {
         let mut st = std::mem::take(&mut self.stats);
         let n = self.map.len();
         if n == 0 {
-            return "no scene frames".into();
+            return "no scene frames".into(); // l10n: CLI stats
         }
         let skipped: u32 = self
             .map
@@ -553,6 +554,7 @@ impl Players {
             .filter(|p| p.error.is_some() || p.slot.lock().is_ok_and(|s| s.error.is_some()))
             .count();
         format!(
+            // l10n: `arakun canvas --stats` output, for the CLI
             "scene frames {n} ({errors} with errors): {images} drawn in {secs:.1} s, {seen} shown \
              ({ips:.1}/s), {skipped} replaced unseen; shown every p50 {i50:.2} p90 {i90:.2} \
              p99 {i99:.2} max {imax:.1} ms; script p50 {e50:.2} p90 {e90:.2} ms, raster p50 \
@@ -575,7 +577,7 @@ impl Players {
             g90 = q(gaps, 0.9),
             p50 = q(paint, 0.5),
             p99 = q(paint, 0.99),
-            paused = if still { " (still: P)" } else { "" },
+            paused = if still { " (still: P)" } else { "" }, // l10n: CLI stats
         )
     }
 }
@@ -613,8 +615,8 @@ fn paint_error(text: &str, frame: Bounds<Pixels>, window: &mut Window, cx: &mut 
     if w < 80. {
         return;
     }
-    let size = px(ui::TEXT_SM);
-    let line_h = px(ui::TEXT_SM * 1.4);
+    let (size, line_h, _) = ui::Type::Mono.metrics();
+    let (size, line_h) = (px(size), px(line_h));
     let text: SharedString = text.trim().to_string().into();
     let run = TextRun {
         len: text.len(),

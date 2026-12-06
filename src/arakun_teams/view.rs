@@ -26,6 +26,7 @@ use super::socket;
 use super::store::DeviceError;
 use super::{Access, Teams};
 use crate::input::{InputEvent, TextInput};
+use crate::t;
 use crate::theme;
 use crate::ui::{self, ButtonKind, Tone, Type, Typography as _, icon};
 
@@ -61,6 +62,9 @@ enum Pane {
     Devices,
     /// The team's decision log.
     Decisions(String),
+    /// An owner reviews the members of a team made before the membership
+    /// log, and signs them onto it.
+    SignLog(String),
 }
 
 impl Pane {
@@ -283,6 +287,9 @@ pub struct TeamsView {
     /// The team the field for a new channel is for: it shows in that team's
     /// channel list, and what is typed in it never goes to another team.
     adding_channel: Option<String>,
+    /// The channel, as (team, channel), whose name is being changed: its row
+    /// in the channel column shows the rename field.
+    renaming: Option<(String, String)>,
     /// "Create team" was pressed: the team the server names for it
     /// (`Hub::created`) opens once it arrives. Any other team arriving
     /// meanwhile, say from an approved invite, is not it.
@@ -293,6 +300,7 @@ pub struct TeamsView {
     team_name: Entity<TextInput>,
     invite: Entity<TextInput>,
     channel_name: Entity<TextInput>,
+    channel_rename: Entity<TextInput>,
     composer: Entity<TextInput>,
     device_code: Entity<TextInput>,
     /// What was typed in other channels, by channel key.
@@ -371,7 +379,7 @@ struct Waiting {
     /// The team to remind, when the server knows the request.
     remind: Option<String>,
     name: String,
-    subtitle: &'static str,
+    subtitle: SharedString,
     approvers: Vec<String>,
     asked_at: Option<u64>,
     reminded_at: Option<u64>,
@@ -390,13 +398,15 @@ impl TeamsView {
     pub fn new(teams: Entity<Teams>, cx: &mut Context<Self>) -> Self {
         let hub = cx.new(|cx| Hub::new(teams.clone(), cx));
         let team_name = cx.new(|cx| TextInput::new("Arakun", cx));
-        let invite = cx.new(|cx| TextInput::new("GitHub login", cx).mono());
+        let invite = cx.new(|cx| TextInput::new(t!("teams-invite-login-placeholder"), cx).mono());
         let channel_name = cx.new(|cx| TextInput::new("new-channel", cx));
-        let composer = cx.new(|cx| TextInput::new("Message", cx));
+        let channel_rename = cx.new(|cx| TextInput::new("new-channel", cx));
+        let composer = cx.new(|cx| TextInput::new(t!("teams-composer-placeholder"), cx));
         let device_code = cx.new(|cx| TextInput::new("arakun-device.…", cx).mono());
         let decision_query =
-            cx.new(|cx| TextInput::new("Who decided what? Search a file, a word, a person", cx));
-        let reverse_reason = cx.new(|cx| TextInput::new("Why? (optional)", cx));
+            cx.new(|cx| TextInput::new(t!("teams-decision-search-placeholder"), cx));
+        let reverse_reason =
+            cx.new(|cx| TextInput::new(t!("teams-decision-reverse-placeholder"), cx));
         let on = |cx: &mut Context<Self>,
                   input: &Entity<TextInput>,
                   act: fn(&mut Self, InputEvent, &mut Context<Self>)| {
@@ -431,6 +441,14 @@ impl TeamsView {
                         && !this.channel_name.read(cx).text().is_empty() =>
                 {
                     this.adding_channel = this.selected_team().map(str::to_string);
+                }
+                _ => {}
+            }),
+            on(cx, &channel_rename, |this, ev, cx| match ev {
+                InputEvent::Submit => this.rename_channel(cx),
+                InputEvent::Cancel => {
+                    this.renaming = None;
+                    cx.notify();
                 }
                 _ => {}
             }),
@@ -472,11 +490,13 @@ impl TeamsView {
             team_menu: false,
             last_team: None,
             adding_channel: None,
+            renaming: None,
             creating: false,
             accepting: None,
             team_name,
             invite,
             channel_name,
+            channel_rename,
             composer,
             device_code,
             drafts: Drafts {
@@ -575,6 +595,7 @@ impl TeamsView {
         self.reply_to = None;
         self.confirm_remove = None;
         self.confirm_role = None;
+        self.renaming = None;
         self.comparing = None;
         self.flash = None;
         self._flash = None;
@@ -591,6 +612,7 @@ impl TeamsView {
             &self.composer,
             &self.team_name,
             &self.channel_name,
+            &self.channel_rename,
             &self.invite,
             &self.device_code,
             &self.decision_query,
@@ -617,12 +639,14 @@ impl TeamsView {
                 .and_then(|g| h.channels.get(&g.channel));
             let (Some(c), Some(project), [goal]) = (scope, project, args) else {
                 let _ = done.send(crate::control::Reply::err(
+                    // l10n: a reply to `arakun`, printed in the terminal.
                     "Pair one review in the Teams channel for this environment first.",
                 ));
                 return;
             };
             if Some(project) != h.bot.project.as_deref() {
                 let _ = done.send(crate::control::Reply::err(
+                    // l10n: a reply to `arakun`, printed in the terminal.
                     "This environment does not own the paired review.",
                 ));
                 return;
@@ -656,9 +680,11 @@ impl TeamsView {
                 .team
                 .get(t)
                 .is_some_and(|s| s.channels.iter().any(|ch| ch.id == *c)),
-            Pane::Team(t) | Pane::Invite(t) | Pane::Pending(t) | Pane::Decisions(t) => {
-                !hub.teams.iter().any(|r| r.team_id == *t)
-            }
+            Pane::Team(t)
+            | Pane::Invite(t)
+            | Pane::Pending(t)
+            | Pane::Decisions(t)
+            | Pane::SignLog(t) => !hub.teams.iter().any(|r| r.team_id == *t),
             // Turned down, or let in (handled below).
             Pane::Asked(t) => !hub.asked().iter().any(|(a, _)| a == t),
             _ => false,
@@ -764,6 +790,12 @@ impl TeamsView {
         } else {
             self.close_decision_links(cx);
         }
+        // A rename of the open channel shows in its composer too.
+        if let Pane::Channel(t, c) = &self.pane {
+            let placeholder = self.composer_placeholder(t, c, cx);
+            self.composer
+                .update(cx, |i, cx| i.set_placeholder(placeholder, cx));
+        }
         self.teams.update(cx, |t, cx| t.want_pictures(people, cx));
         self.sync_viewing(cx);
         cx.notify();
@@ -781,18 +813,11 @@ impl TeamsView {
             }
         }
         self.keep_draft(cx);
-        let name = self
-            .hub
-            .read(cx)
-            .team
-            .get(&team)
-            .and_then(|t| t.channels.iter().find(|c| c.id == channel))
-            .and_then(|c| c.name.clone())
-            .unwrap_or_else(|| "this channel".into());
+        let placeholder = self.composer_placeholder(&team, &channel, cx);
         let draft = self.drafts.channels.remove(&key).unwrap_or_default();
         self.composer.update(cx, |i, cx| {
             i.set_text(draft, cx);
-            i.set_placeholder(format!("Message {name}"), cx);
+            i.set_placeholder(placeholder, cx);
         });
         self.reply_to = None;
         self.editing = None;
@@ -841,7 +866,7 @@ impl TeamsView {
             Pane::Decisions(_) => Some(self.decision_query.clone()),
             _ => None,
         };
-        if let Pane::Team(t) | Pane::Pending(t) = &pane {
+        if let Pane::Team(t) | Pane::Pending(t) | Pane::SignLog(t) = &pane {
             let t = t.clone();
             self.hub.update(cx, |h, cx| h.load_team(&t, cx));
         }
@@ -860,6 +885,10 @@ impl TeamsView {
             self.adding_channel = None;
             self.channel_name.update(cx, |i, cx| i.set_text("", cx));
         }
+        // A rename is for the channel on show: moving on drops it.
+        if !rename_stays(self.renaming.as_ref(), &self.pane) {
+            self.renaming = None;
+        }
         self.close_decision_links(cx);
         if let Some(field) = field {
             let handle = field.read(cx).focus_handle(cx);
@@ -875,7 +904,8 @@ impl TeamsView {
             | Pane::Team(t)
             | Pane::Invite(t)
             | Pane::Pending(t)
-            | Pane::Decisions(t) => Some(t),
+            | Pane::Decisions(t)
+            | Pane::SignLog(t) => Some(t),
             _ => None,
         }
     }
@@ -979,13 +1009,7 @@ impl TeamsView {
             cx.notify();
             return;
         };
-        let name = self
-            .channel_name
-            .read(cx)
-            .text()
-            .trim()
-            .trim_start_matches('#')
-            .to_string();
+        let name = channel_name_typed(self.channel_name.read(cx).text()).to_string();
         if name.is_empty() {
             return;
         }
@@ -996,6 +1020,69 @@ impl TeamsView {
         }
         self.hub
             .update(cx, |h, cx| h.create_channel(&team, name, cx));
+        cx.notify();
+    }
+
+    /// What the composer shows while empty in a channel: its name as read now.
+    fn composer_placeholder(&self, team: &str, channel: &str, cx: &Context<Self>) -> SharedString {
+        let name = self
+            .hub
+            .read(cx)
+            .channel(team, channel)
+            .and_then(|c| c.name.clone())
+            .map_or_else(|| t!("teams-composer-this-channel"), SharedString::from);
+        t!("teams-composer-placeholder-channel", name = &*name)
+    }
+
+    /// Opens the rename field on a channel, with its name as it is now.
+    fn start_rename(
+        &mut self,
+        team_id: String,
+        channel_id: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let name = self
+            .hub
+            .read(cx)
+            .channel(&team_id, &channel_id)
+            .and_then(|c| c.name.clone())
+            .unwrap_or_default();
+        self.channel_rename.update(cx, |i, cx| i.set_text(name, cx));
+        self.renaming = Some((team_id, channel_id));
+        let handle = self.channel_rename.read(cx).focus_handle(cx);
+        window.focus(&handle, cx);
+        cx.notify();
+    }
+
+    fn rename_channel(&mut self, cx: &mut Context<Self>) {
+        let Some((team, channel)) = self.renaming.clone() else {
+            return;
+        };
+        let hub = self.hub.read(cx);
+        // The channel is gone from the team, or the team from this user.
+        let Some(old) = hub.channel(&team, &channel).map(|c| c.name.clone()) else {
+            self.renaming = None;
+            cx.notify();
+            return;
+        };
+        let typed = self.channel_rename.read(cx).text().to_string();
+        let name = match new_channel_name(old.as_deref(), &typed) {
+            Rename::To(name) => name,
+            Rename::Empty => return,
+            Rename::Same => {
+                self.renaming = None;
+                cx.notify();
+                return;
+            }
+        };
+        // A refusal (no key yet, names being sealed again) keeps the field
+        // to send later.
+        if hub.rename_blocked(&team).is_none() {
+            self.renaming = None;
+        }
+        self.hub
+            .update(cx, |h, cx| h.rename_channel(&team, &channel, name, cx));
         cx.notify();
     }
 
@@ -1307,7 +1394,7 @@ impl TeamsView {
     }
 
     /// A rail-style title over a group in the channel column.
-    fn column_title(title: &'static str) -> gpui::Div {
+    fn column_title(title: SharedString) -> gpui::Div {
         div()
             .flex()
             .items_center()
@@ -1366,7 +1453,7 @@ impl TeamsView {
                 // A chip that sits flush with the bar's padding until hovered.
                 div()
                     .id("teams-team-name")
-                    .map(|d| ui::labelled(d, gpui::Role::Button, "Teams, devices, a new team"))
+                    .map(|d| ui::labelled(d, gpui::Role::Button, t!("teams-menu-open")))
                     .map(ui::focusable)
                     .flex()
                     .items_center()
@@ -1387,7 +1474,8 @@ impl TeamsView {
                             .text_color(theme::content())
                             .child(name),
                     )
-                    .tooltip(ui::tip("Teams, devices, a new team"))
+                    .tooltip(ui::tip_text(t!("teams-menu-open")))
+                    // action: none, opens this view's team menu.
                     .on_click(cx.listener(|this, _, _, cx| {
                         this.team_menu = !this.team_menu;
                         cx.notify();
@@ -1415,10 +1503,11 @@ impl TeamsView {
                     .text_color(theme::text_subtle())
                     .when(encryption_open, |d| d.bg(theme::fill_selected()))
                     .when(in_channel, |d| {
-                        ui::labelled(d, gpui::Role::Button, "Encryption")
+                        ui::labelled(d, gpui::Role::Button, t!("teams-encryption-open"))
                             .map(ui::focusable)
                             .cursor_pointer()
                             .hover(|s| s.bg(theme::fill_hover()).text_color(theme::text()))
+                            // action: none, opens a side panel in this view.
                             .on_click(
                                 cx.listener(|this, _, _, cx| {
                                     this.toggle_side(Side::Encryption, cx)
@@ -1426,7 +1515,7 @@ impl TeamsView {
                             )
                     })
                     .child(icon("square-lock02", 12.).text_color(theme::text_subtle()))
-                    .child("Encrypted"),
+                    .child(t!("teams-encrypted")),
             )
             .child(div().flex_1())
             .when(invites > 0, |d| {
@@ -1440,11 +1529,12 @@ impl TeamsView {
                                 .bg(theme::needs_you())
                                 .into_any_element(),
                         ),
-                        plural(invites, "invite", "invites"),
+                        t!("teams-invites-count", count = invites),
                         ButtonKind::Ghost,
                         true,
                     )
-                    .tooltip(ui::tip("Invites to other teams"))
+                    .tooltip(ui::tip_text(t!("teams-invites-tip")))
+                    // action: none, shows a pane of this view.
                     .on_click(
                         cx.listener(|this, _, window, cx| this.show(Pane::Invites, window, cx)),
                     ),
@@ -1461,11 +1551,12 @@ impl TeamsView {
                                 .bg(theme::needs_you())
                                 .into_any_element(),
                         ),
-                        format!("{waiting} waiting"),
+                        t!("teams-waiting-count", count = waiting),
                         ButtonKind::Ghost,
                         true,
                     )
-                    .tooltip(ui::tip("People waiting for you to approve them"))
+                    .tooltip(ui::tip_text(t!("teams-waiting-tip")))
+                    // action: none, shows a pane of this view.
                     .on_click(cx.listener(move |this, _, window, cx| {
                         this.show(Pane::Pending(tid.clone()), window, cx)
                     })),
@@ -1475,7 +1566,7 @@ impl TeamsView {
                 d.child(
                     div()
                         .id("teams-people")
-                        .map(|d| ui::labelled(d, gpui::Role::Button, "The team's people"))
+                        .map(|d| ui::labelled(d, gpui::Role::Button, t!("teams-people-open")))
                         .map(ui::focusable)
                         .flex()
                         .items_center()
@@ -1485,7 +1576,7 @@ impl TeamsView {
                         .rounded(ui::rad(ui::RADIUS))
                         .cursor_pointer()
                         .hover(|s| s.bg(theme::fill_hover()))
-                        .tooltip(ui::tip("The team's people"))
+                        .tooltip(ui::tip_text(t!("teams-people-open")))
                         .children(members.iter().take(6).map(|l| faces.avatar(l, 20.)))
                         .when(members.len() > 6, |d| {
                             d.child(ui::text(
@@ -1494,6 +1585,7 @@ impl TeamsView {
                                 format!("+{}", members.len() - 6),
                             ))
                         })
+                        // action: none, shows a pane of this view.
                         .on_click(cx.listener(move |this, _, window, cx| {
                             this.show(Pane::Team(tid2.clone()), window, cx)
                         })),
@@ -1505,10 +1597,11 @@ impl TeamsView {
                         ui::button_with(
                             "teams-to-chat",
                             Some("comment01"),
-                            "Chat",
+                            t!("teams-to-chat"),
                             ButtonKind::Ghost,
                             true,
                         )
+                        // action: none, shows a pane of this view.
                         .on_click(cx.listener(
                             move |this, _, window, cx| {
                                 this.show(Pane::Channel(t.clone(), c.clone()), window, cx)
@@ -1518,12 +1611,17 @@ impl TeamsView {
                 })
             })
             .child(
-                ui::button("teams-decisions", "Decisions", ButtonKind::Ghost, true)
-                    .when(on_decisions, |d| d.bg(theme::fill_selected()))
-                    .tooltip(ui::tip("What the team decided with @bot"))
-                    .on_click(cx.listener(move |this, _, window, cx| {
-                        this.show(Pane::Decisions(tid4.clone()), window, cx)
-                    })),
+                ui::button(
+                    "teams-decisions",
+                    t!("teams-to-decisions"),
+                    ButtonKind::Ghost,
+                    true,
+                )
+                .when(on_decisions, |d| d.bg(theme::fill_selected()))
+                .tooltip(ui::tip_text(t!("teams-to-decisions-tip")))
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    this.show(Pane::Decisions(tid4.clone()), window, cx)
+                })),
             )
             .into_any_element()
     }
@@ -1551,7 +1649,7 @@ impl TeamsView {
                     ui::button_with(
                         "teams-to-new",
                         Some("add01"),
-                        "Start a team",
+                        t!("teams-new-team-start"),
                         ButtonKind::Ghost,
                         true,
                     )
@@ -1564,7 +1662,7 @@ impl TeamsView {
                 ui::button_with(
                     "teams-devices-back",
                     Some("arrow-left01"),
-                    "Back",
+                    t!("teams-back"),
                     ButtonKind::Ghost,
                     true,
                 )
@@ -1573,7 +1671,7 @@ impl TeamsView {
                 ui::button_with(
                     "teams-to-devices",
                     Some("computer"),
-                    "Your devices",
+                    t!("teams-devices-title"),
                     ButtonKind::Ghost,
                     true,
                 )
@@ -1637,21 +1735,33 @@ impl TeamsView {
             .child(ui::menu_divider())
             .when(has_invites, |d| {
                 d.child(
-                    ui::menu_item("teams-menu-invites", "mail01", "Invites", false, true).on_click(
+                    ui::menu_item(
+                        "teams-menu-invites",
+                        "mail01",
+                        t!("teams-invites-title"),
+                        false,
+                        true,
+                    )
+                    .on_click(
                         cx.listener(|this, _, window, cx| this.show(Pane::Invites, window, cx)),
                     ),
                 )
             })
             .child(
-                ui::menu_item("teams-menu-new", "add01", "Start a team", false, true).on_click(
-                    cx.listener(|this, _, window, cx| this.show(Pane::NewTeam, window, cx)),
-                ),
+                ui::menu_item(
+                    "teams-menu-new",
+                    "add01",
+                    t!("teams-new-team-start"),
+                    false,
+                    true,
+                )
+                .on_click(cx.listener(|this, _, window, cx| this.show(Pane::NewTeam, window, cx))),
             )
             .child(
                 ui::menu_item(
                     "teams-menu-devices",
                     "computer",
-                    "Your devices",
+                    t!("teams-devices-title"),
                     false,
                     true,
                 )
@@ -1672,11 +1782,8 @@ impl TeamsView {
             "teams-new-page",
             Self::page()
                 .child(ui::page_title(
-                    "Start a team",
-                    Some(
-                        "A place to talk ideas through, with @bot to check them. You will be its owner."
-                            .into_any_element(),
-                    ),
+                    t!("teams-new-team-start"),
+                    Some(t!("teams-new-team-about").into_any_element()),
                 ))
                 .child(
                     Self::card().child(
@@ -1691,8 +1798,12 @@ impl TeamsView {
                                     .flex_col()
                                     .gap(ui::sp(6.))
                                     .child(
-                                        ui::text(Type::Body, theme::text(), "Team name")
-                                            .font_weight(FontWeight::MEDIUM),
+                                        ui::text(
+                                            Type::Body,
+                                            theme::text(),
+                                            t!("teams-new-team-name"),
+                                        )
+                                        .font_weight(FontWeight::MEDIUM),
                                     )
                                     .child(
                                         ui::field()
@@ -1703,15 +1814,16 @@ impl TeamsView {
                                             .child(div().flex_1().child(self.team_name.clone())),
                                     ),
                             )
-                            .child(Self::note(
-                                "square-lock02",
-                                "This device makes the team key. The server never gets it.",
-                            ))
+                            .child(Self::note("square-lock02", t!("teams-new-team-key-note")))
                             .child(
                                 div().flex().justify_end().child(
                                     ui::button(
                                         "teams-create",
-                                        if creating { "Creating…" } else { "Create team" },
+                                        if creating {
+                                            t!("teams-new-team-creating")
+                                        } else {
+                                            t!("teams-new-team-create")
+                                        },
                                         ButtonKind::Primary,
                                         !creating,
                                     )
@@ -1752,35 +1864,35 @@ impl TeamsView {
             .unwrap_or_default();
         let mut page = Self::page().child(ui::page_title(
             if invites.len() == 1 {
-                "An invite"
+                t!("teams-invite-title")
             } else {
-                "Invites"
+                t!("teams-invites-title")
             },
-            Some(format!("You are signed in as {me}.").into_any_element()),
+            Some(t!("teams-invites-signed-in-as", me = &*me).into_any_element()),
         ));
         if invites.is_empty() {
-            page = page.child(Self::footnote("No invites are waiting."));
+            page = page.child(Self::footnote(t!("teams-invites-none")));
         }
         for (ix, (inv, busy, declining, muting)) in invites.into_iter().enumerate() {
             let idle = !busy && !declining && !muting;
             let by = inv.invited_by_login.clone();
             let title = match &by {
-                Some(by) => format!("{by} invited you to {}", inv.team_name),
-                None => format!("You are invited to {}", inv.team_name),
+                Some(by) => t!("teams-invite-from", by = by, team = &inv.team_name),
+                None => t!("teams-invite-to", team = &inv.team_name),
             };
             let accept = inv.clone();
             let decline = inv.clone();
             let mute = inv.clone();
-            let mut about = Vec::new();
-            if let Some(n) = inv.member_count {
-                about.push(format!("A team of {n}"));
-            }
-            about.push(format!("invited as {me}"));
-            about.push(ago(inv.created_at));
-            let mut about = about.join(" · ");
-            if let Some(first) = about.get(..1) {
-                about = first.to_uppercase() + &about[1..];
-            }
+            let when = ago(inv.created_at);
+            let about = match inv.member_count {
+                Some(n) => t!(
+                    "teams-invite-about-size",
+                    count = n,
+                    me = &*me,
+                    when = &*when
+                ),
+                None => t!("teams-invite-about", me = &*me, when = &*when),
+            };
             page = page.child(
                 Self::card().child(
                     div()
@@ -1808,19 +1920,12 @@ impl TeamsView {
                                                 .child(title),
                                         )
                                         .child(
-                                            ui::text(
-                                                Type::Label,
-                                                theme::text_subtle(),
-                                                about,
-                                            )
-                                            .font_weight(FontWeight::NORMAL),
+                                            ui::text(Type::Label, theme::text_subtle(), about)
+                                                .font_weight(FontWeight::NORMAL),
                                         ),
                                 ),
                         )
-                        .child(Self::note(
-                            "square-lock02",
-                            "After you accept, an admin approves this device. Then it can read the team.",
-                        ))
+                        .child(Self::note("square-lock02", t!("teams-invite-accept-note")))
                         .child(
                             div()
                                 .flex()
@@ -1830,16 +1935,14 @@ impl TeamsView {
                                     ui::button(
                                         ("teams-mute", ix),
                                         if muting {
-                                            "Hiding…"
+                                            t!("teams-invite-hiding")
                                         } else {
-                                            "Don't show invites from this team"
+                                            t!("teams-invite-hide")
                                         },
                                         ButtonKind::Ghost,
                                         idle,
                                     )
-                                    .tooltip(ui::tip(
-                                        "Decline, and hide this team's invites until you show them again",
-                                    ))
+                                    .tooltip(ui::tip_text(t!("teams-invite-hide-tip")))
                                     .on_click(cx.listener(
                                         move |this, _, _, cx| {
                                             this.hub.update(cx, |h, cx| h.decline(&mute, true, cx));
@@ -1849,20 +1952,29 @@ impl TeamsView {
                                 .child(
                                     ui::button(
                                         ("teams-decline", ix),
-                                        if declining { "Declining…" } else { "Decline" },
+                                        if declining {
+                                            t!("teams-invite-declining")
+                                        } else {
+                                            t!("teams-invite-decline")
+                                        },
                                         ButtonKind::Ghost,
                                         idle,
                                     )
                                     .on_click(cx.listener(
                                         move |this, _, _, cx| {
-                                            this.hub.update(cx, |h, cx| h.decline(&decline, false, cx));
+                                            this.hub
+                                                .update(cx, |h, cx| h.decline(&decline, false, cx));
                                         },
                                     )),
                                 )
                                 .child(
                                     ui::button(
                                         ("teams-accept", ix),
-                                        if busy { "Joining…" } else { "Accept" },
+                                        if busy {
+                                            t!("teams-invite-joining")
+                                        } else {
+                                            t!("teams-invite-accept")
+                                        },
                                         ButtonKind::Primary,
                                         idle,
                                     )
@@ -1888,16 +2000,16 @@ impl TeamsView {
                     Self::person_row(
                         faces.avatar(&m.team_name, 24.),
                         m.team_name.clone(),
-                        format!("Hidden {}", ago(m.muted_at)),
+                        t!("teams-invites-hidden-at", when = ago(m.muted_at)),
                         false,
                     )
                     .child(
                         ui::button(
                             ("teams-unmute", ix),
                             if unmuting {
-                                "Showing…"
+                                t!("teams-invites-showing")
                             } else {
-                                "Show invites"
+                                t!("teams-invites-show")
                             },
                             ButtonKind::Ghost,
                             !unmuting,
@@ -1909,9 +2021,7 @@ impl TeamsView {
                 );
             }
             page = page
-                .child(Self::footnote(
-                    "You don't see invites from these teams, and they can't invite you.",
-                ))
+                .child(Self::footnote(t!("teams-invites-hidden-note")))
                 .child(Self::card().child(rows));
         }
         Self::scrolling("teams-invites-page", page)
@@ -1921,9 +2031,9 @@ impl TeamsView {
     /// to load. Not the wait: nothing is left for an admin to do.
     fn render_joining(&self, team: &str, failed: bool, cx: &mut Context<Self>) -> AnyElement {
         let subtitle = if failed {
-            "An admin let you in, but the team did not load."
+            t!("teams-joining-failed")
         } else {
-            "An admin let you in. Loading the team…"
+            t!("teams-joining-loading")
         };
         let mut page = Self::page().child(ui::page_title(
             team.to_string(),
@@ -1934,7 +2044,7 @@ impl TeamsView {
                 div().flex().child(
                     ui::button(
                         "teams-joining-retry",
-                        "Try again",
+                        t!("teams-try-again"),
                         ButtonKind::Primary,
                         true,
                     )
@@ -1953,19 +2063,19 @@ impl TeamsView {
         let device = crate::redact::value(&hub::device_name());
         let admins = w.approvers;
         let asked = match w.asked_at {
-            Some(at) => format!("{device} · asked {}", ago(at)),
-            None => format!("{device} · asked to join"),
+            Some(at) => t!("teams-waiting-asked-at", device = &*device, when = ago(at)),
+            None => t!("teams-waiting-asked", device = &*device),
         };
         let wait_until = remind_wait(w.remind_after, w.reminded_at, now());
         let remind = w.remind.map(|team| {
             let who = admins
                 .first()
                 .cloned()
-                .unwrap_or_else(|| "the admins".into());
+                .unwrap_or_else(|| t!("teams-waiting-the-admins").to_string());
             let label = if w.reminding {
-                "Reminding…".to_string()
+                t!("teams-waiting-reminding")
             } else {
-                format!("Remind {who}")
+                t!("teams-waiting-remind", who = &who)
             };
             ui::button(
                 "teams-remind",
@@ -1978,17 +2088,17 @@ impl TeamsView {
             )
         });
         let remind_note = match (wait_until, w.reminded_at) {
-            (Some(at), Some(sent)) => Some(format!(
-                "Reminded {}. You can remind them again {}.",
-                ago(sent),
-                until(at)
+            (Some(at), Some(sent)) => Some(t!(
+                "teams-waiting-reminded-again",
+                when = ago(sent),
+                again = until(at)
             )),
-            (Some(at), None) => Some(format!("You can remind them again {}.", until(at))),
-            (None, Some(at)) => Some(format!("Reminded {}.", ago(at))),
+            (Some(at), None) => Some(t!("teams-waiting-remind-again", again = until(at))),
+            (None, Some(at)) => Some(t!("teams-waiting-reminded", when = ago(at))),
             _ => None,
         };
         let who: AnyElement = if admins.is_empty() {
-            "An admin of the team".into_any_element()
+            t!("teams-waiting-an-admin").into_any_element()
         } else {
             div()
                 .flex()
@@ -2037,7 +2147,7 @@ impl TeamsView {
                                             .child(ui::text(
                                                 Type::Heading,
                                                 theme::text(),
-                                                "Waiting for an admin to approve this device",
+                                                t!("teams-waiting-title"),
                                             ))
                                             .child(
                                                 ui::text(Type::Label, theme::text_subtle(), asked)
@@ -2049,12 +2159,15 @@ impl TeamsView {
                                 div()
                                     .flex()
                                     .flex_col()
-                                    .child(Self::fact("Who can approve", who))
+                                    .child(Self::fact(t!("teams-waiting-who"), who))
                                     .child(Self::fact(
-                                        "What you get",
-                                        "The team key, sent to this device only",
+                                        t!("teams-waiting-what"),
+                                        t!("teams-waiting-what-value"),
                                     ))
-                                    .child(Self::fact("Until then", "You can't read or write here"))
+                                    .child(Self::fact(
+                                        t!("teams-waiting-until"),
+                                        t!("teams-waiting-until-value"),
+                                    ))
                                     .child(div().border_t_1().border_color(theme::border_subtle())),
                             )
                             .child(
@@ -2063,12 +2176,9 @@ impl TeamsView {
                                     .items_center()
                                     .gap(ui::sp(12.))
                                     .child(
-                                        Self::note(
-                                            "square-lock02",
-                                            "An admin's device holds the key. The server does not.",
-                                        )
-                                        .flex_1()
-                                        .min_w_0(),
+                                        Self::note("square-lock02", t!("teams-waiting-key-note"))
+                                            .flex_1()
+                                            .min_w_0(),
                                     )
                                     .children(remind),
                             )
@@ -2084,7 +2194,7 @@ impl TeamsView {
     fn render_team(&self, team_id: &str, faces: &Faces, cx: &mut Context<Self>) -> AnyElement {
         let hub = self.hub.read(cx);
         let Some(t) = hub.team.get(team_id) else {
-            return ui::loading("Reading the team…").into_any_element();
+            return ui::loading(t!("teams-reading-team")).into_any_element();
         };
         let scope = hub.roster(team_id);
         let me = hub.me().map_or(0, |m| m.github_id);
@@ -2121,6 +2231,7 @@ impl TeamsView {
             })
             .collect();
         let changing_roles = hub.busy.contains(&format!("role:{team_id}"));
+        let unsigned = hub.unsigned(team_id);
         let role_open = self
             .confirm_role
             .as_ref()
@@ -2128,17 +2239,18 @@ impl TeamsView {
             .map(|(_, _, member)| member.clone());
 
         let subtitle = if members.len() == 1 && device_count <= 1 {
-            "Your team is ready. It has one person and one device.".to_string()
+            t!("teams-team-ready")
         } else {
-            format!(
-                "{} · {}. You are {}.",
-                plural(members.len(), "person", "people"),
-                plural(device_count, "device", "devices"),
-                match role {
-                    Role::Owner if owners > 1 => "an owner",
-                    Role::Owner => "its owner",
-                    Role::Admin => "an admin",
-                    Role::Member => "a member",
+            t!(
+                "teams-team-summary",
+                people = members.len(),
+                devices = device_count,
+                // l10n: select keys for teams-team-summary, not shown.
+                role = match role {
+                    Role::Owner if owners > 1 => "owner",
+                    Role::Owner => "sole",
+                    Role::Admin => "admin",
+                    Role::Member => "member",
                 }
             )
         };
@@ -2146,10 +2258,14 @@ impl TeamsView {
         for (i, m) in members.iter().enumerate() {
             let theirs = devices.get(&m.github_id).cloned().unwrap_or_default();
             let held = match theirs.as_slice() {
-                [one] => format!("{} holds the key", crate::redact::text(&one.name)),
-                more => plural(more.len(), "device", "devices"),
+                [one] => t!(
+                    "teams-team-holds-key",
+                    device = crate::redact::text(&one.name)
+                ),
+                more => t!("teams-team-devices", count = more.len()),
             };
-            let role_word = m.role.word();
+            // l10n: the select key of teams-role, not shown.
+            let role_word = t!("teams-role", role = m.role.word());
             let self_row = m.github_id == me;
             let confirmation = scope.map(|scope| (tid.clone(), scope, m.clone()));
             // While the list and the detail briefly disagree there is no
@@ -2194,15 +2310,17 @@ impl TeamsView {
                 Self::person_row(
                     faces.avatar(&m.login, AVATAR),
                     shown_login(&m.login, my_login.as_deref()),
-                    format!("{role_word} · {held}"),
+                    t!("teams-team-member-line", role = &*role_word, held = &*held),
                     false,
                 )
-                .when(self_row, |d| d.child(ui::badge("You", Tone::Neutral)))
+                .when(self_row, |d| {
+                    d.child(ui::badge(t!("teams-team-you"), Tone::Neutral))
+                })
                 .when(!can_become.is_empty() && !confirming && !role_here, |d| {
                     d.child(
                         ui::button(
                             ("teams-role", i),
-                            "Change role",
+                            t!("teams-team-change-role"),
                             ButtonKind::Ghost,
                             confirmation.is_some() && !changing_roles,
                         )
@@ -2220,11 +2338,16 @@ impl TeamsView {
                 })
                 .when(role_here, |d| {
                     d.child(
-                        ui::button(("teams-role-keep", i), "Keep", ButtonKind::Ghost, true)
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.confirm_role = None;
-                                cx.notify();
-                            })),
+                        ui::button(
+                            ("teams-role-keep", i),
+                            t!("teams-team-keep"),
+                            ButtonKind::Ghost,
+                            true,
+                        )
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.confirm_role = None;
+                            cx.notify();
+                        })),
                     )
                     .children(choice_buttons)
                 })
@@ -2232,7 +2355,11 @@ impl TeamsView {
                     d.child(
                         ui::button(
                             ("teams-remove", i),
-                            if self_row { "Leave" } else { "Remove" },
+                            if self_row {
+                                t!("teams-team-leave")
+                            } else {
+                                t!("teams-team-remove")
+                            },
                             ButtonKind::Ghost,
                             confirmation.is_some(),
                         )
@@ -2250,16 +2377,25 @@ impl TeamsView {
                 })
                 .when(confirming, |d| {
                     d.child(
-                        ui::button(("teams-remove-no", i), "Keep", ButtonKind::Ghost, true)
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.confirm_remove = None;
-                                cx.notify();
-                            })),
+                        ui::button(
+                            ("teams-remove-no", i),
+                            t!("teams-team-keep"),
+                            ButtonKind::Ghost,
+                            true,
+                        )
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.confirm_remove = None;
+                            cx.notify();
+                        })),
                     )
                     .child(
                         ui::button(
                             ("teams-remove-yes", i),
-                            if self_row { "Leave the team" } else { "Remove" },
+                            if self_row {
+                                t!("teams-team-leave-confirm")
+                            } else {
+                                t!("teams-team-remove")
+                            },
                             ButtonKind::Danger,
                             confirmation.is_some(),
                         )
@@ -2281,10 +2417,10 @@ impl TeamsView {
                 Self::person_row(
                     faces.avatar(&m.login, AVATAR),
                     shown_login(&m.login, my_login.as_deref()),
-                    "The server lists them, but the team's membership log does not. No key goes to them, and none is taken from them.",
+                    t!("teams-team-unlogged"),
                     false,
                 )
-                .child(ui::badge("Not trusted", Tone::Danger)),
+                .child(ui::badge(t!("teams-team-not-trusted"), Tone::Danger)),
             );
         }
         if admin {
@@ -2292,22 +2428,60 @@ impl TeamsView {
             rows = rows.child(
                 Self::person_row(
                     icon("add01", 16.).text_color(theme::text_subtle()),
-                    "Invite people",
-                    "By their GitHub login",
+                    t!("teams-invite-people"),
+                    t!("teams-team-invite-note"),
                     false,
                 )
                 .child(
-                    ui::button("teams-to-invite", "Invite", ButtonKind::Outline, true).on_click(
-                        cx.listener(move |this, _, window, cx| {
-                            this.show(Pane::Invite(t3.clone()), window, cx)
-                        }),
-                    ),
+                    ui::button(
+                        "teams-to-invite",
+                        t!("teams-team-invite"),
+                        ButtonKind::Outline,
+                        true,
+                    )
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        this.show(Pane::Invite(t3.clone()), window, cx)
+                    })),
                 ),
             );
         }
         let mut page = Self::page()
             .child(ui::page_title(name, Some(subtitle.into_any_element())))
             .child(Self::card().child(rows));
+        if unsigned {
+            let t6 = tid.clone();
+            page = page.child(
+                Self::card().child(
+                    Self::rows().child(
+                        Self::person_row(
+                            icon("shield-alert", 16.).text_color(theme::attention()),
+                            t!("teams-sign-log-unsigned"),
+                            if role == Role::Owner {
+                                t!("teams-sign-log-unsigned-owner")
+                            } else {
+                                t!("teams-sign-log-unsigned-member")
+                            },
+                            false,
+                        )
+                        .when(role == Role::Owner, |d| {
+                            d.child(
+                                ui::button(
+                                    "teams-to-sign-log",
+                                    t!("teams-sign-log-review"),
+                                    ButtonKind::Outline,
+                                    true,
+                                )
+                                .on_click(cx.listener(
+                                    move |this, _, window, cx| {
+                                        this.show(Pane::SignLog(t6.clone()), window, cx)
+                                    },
+                                )),
+                            )
+                        }),
+                    ),
+                ),
+            );
+        }
         if let Some(open) = &role_open {
             let handing_over = choices
                 .get(&open.github_id)
@@ -2319,9 +2493,9 @@ impl TeamsView {
         // Where Leave would be on this user's row.
         if role == Role::Owner && owners < 2 {
             page = page.child(Self::footnote(if members.len() > 1 {
-                "You are the only owner, so you can't leave. Make someone else an owner first, or hand the team over."
+                t!("teams-team-only-owner")
             } else {
-                "You are the only owner, so you can't leave. Invite someone and make them an owner first."
+                t!("teams-team-only-owner-alone")
             }));
         }
         if admin && pending > 0 {
@@ -2331,15 +2505,22 @@ impl TeamsView {
                     Self::rows().child(
                         Self::person_row(
                             icon("clock01", 16.).text_color(theme::needs_you()),
-                            format!("{} waiting for you", plural(pending, "person", "people")),
-                            "They accepted. Approve each of their devices.",
+                            t!("teams-team-pending", count = pending),
+                            t!("teams-team-pending-note"),
                             false,
                         )
                         .child(
-                            ui::button("teams-to-pending", "Review", ButtonKind::Outline, true)
-                                .on_click(cx.listener(move |this, _, window, cx| {
+                            ui::button(
+                                "teams-to-pending",
+                                t!("teams-team-review"),
+                                ButtonKind::Outline,
+                                true,
+                            )
+                            .on_click(cx.listener(
+                                move |this, _, window, cx| {
                                     this.show(Pane::Pending(t4.clone()), window, cx)
-                                })),
+                                },
+                            )),
                         ),
                     ),
                 ),
@@ -2356,23 +2537,20 @@ impl TeamsView {
                     .flex()
                     .items_center()
                     .gap(ui::sp(12.))
-                    .child(
-                        Self::footnote(format!(
-                            "A {cname} channel is waiting. Its name is encrypted like everything else."
-                        ))
-                        .flex_1(),
-                    )
+                    .child(Self::footnote(t!("teams-team-first-channel", name = &cname)).flex_1())
                     .child(
                         ui::button_with(
                             "teams-open-first",
                             Some("comment01"),
-                            format!("Open {cname}"),
+                            t!("teams-team-open-channel", name = &cname),
                             ButtonKind::Ghost,
                             true,
                         )
-                        .on_click(cx.listener(move |this, _, window, cx| {
-                            this.show(Pane::Channel(t5.clone(), cid.clone()), window, cx)
-                        })),
+                        .on_click(cx.listener(
+                            move |this, _, window, cx| {
+                                this.show(Pane::Channel(t5.clone(), cid.clone()), window, cx)
+                            },
+                        )),
                     ),
             );
         } else if can_add_channel {
@@ -2395,9 +2573,9 @@ impl TeamsView {
                             ui::button(
                                 "teams-first-channel",
                                 if making {
-                                    "Making…"
+                                    t!("teams-team-making-channel")
                                 } else {
-                                    "Make the first channel"
+                                    t!("teams-team-make-channel")
                                 },
                                 ButtonKind::Primary,
                                 !making && can_seal,
@@ -2467,7 +2645,11 @@ impl TeamsView {
                 .child(
                     ui::button(
                         "teams-invite",
-                        if inviting { "Inviting…" } else { "Invite" },
+                        if inviting {
+                            t!("teams-invite-inviting")
+                        } else {
+                            t!("teams-team-invite")
+                        },
                         ButtonKind::Primary,
                         scope.is_some() && !inviting && !typed.is_empty(),
                     )
@@ -2475,11 +2657,11 @@ impl TeamsView {
                 ),
         );
         let found = match self.lookup.as_ref().filter(|(l, _)| *l == typed) {
-            Some((_, Lookup::Found(Some(name)))) => format!("{name} · found on GitHub"),
-            Some((_, Lookup::Found(None))) => "Found on GitHub".to_string(),
-            Some((_, Lookup::Missing)) => "Not found on GitHub".to_string(),
-            Some((_, Lookup::Looking)) => "Looking on GitHub…".to_string(),
-            _ => "A GitHub login".to_string(),
+            Some((_, Lookup::Found(Some(name)))) => t!("teams-invite-found-name", name = name),
+            Some((_, Lookup::Found(None))) => t!("teams-invite-found"),
+            Some((_, Lookup::Missing)) => t!("teams-invite-not-found"),
+            Some((_, Lookup::Looking)) => t!("teams-invite-looking"),
+            _ => t!("teams-invite-a-login"),
         };
         if !typed.is_empty() {
             card = card.child(
@@ -2499,39 +2681,41 @@ impl TeamsView {
                                 .ty(Type::Caption)
                                 .text_color(theme::text_muted())
                                 .child(div().size(px(5.)).rounded_full().bg(theme::text_muted()))
-                                .child("Enter to invite"),
+                                .child(t!("teams-invite-enter")),
                         ),
                 ),
             );
         }
         let mut page = Self::page()
             .child(ui::page_title(
-                "Invite people",
-                Some(
-                    "By GitHub login. They accept, then an admin approves each of their devices."
-                        .into_any_element(),
-                ),
+                t!("teams-invite-people"),
+                Some(t!("teams-invite-about-page").into_any_element()),
             ))
             .child(card);
         if !sent.is_empty() {
             let mut rows = Self::rows();
             for (i, (invite_id, login, at, state, busy)) in sent.into_iter().enumerate() {
                 let note = if pending.contains(&login.to_ascii_lowercase()) {
-                    "accepted, waiting for approval"
+                    "accepted"
                 } else {
                     match state {
-                        Some(InviteeState::NoAccount) => "has not signed in to Arakun yet",
-                        Some(InviteeState::NotEnabled) => "Teams is not on for their account",
-                        _ => "has not answered",
+                        Some(InviteeState::NoAccount) => "no-account",
+                        Some(InviteeState::NotEnabled) => "not-enabled",
+                        _ => "waiting",
                     }
                 };
-                let note = format!("Invited {} · {note}", ago(at));
+                // l10n: `state` is a select key of teams-invite-sent, not shown.
+                let note = t!("teams-invite-sent", when = ago(at), state = note);
                 let t = tid.clone();
                 rows = rows.child(
                     Self::person_row(faces.avatar(&login, AVATAR), login, note, false).child(
                         ui::button(
                             ("teams-withdraw", i),
-                            if busy { "Withdrawing…" } else { "Withdraw" },
+                            if busy {
+                                t!("teams-invite-withdrawing")
+                            } else {
+                                t!("teams-invite-withdraw")
+                            },
                             ButtonKind::Ghost,
                             !busy && scope.is_some(),
                         )
@@ -2549,15 +2733,20 @@ impl TeamsView {
                     .flex()
                     .flex_col()
                     .gap(ui::sp(10.))
-                    .child(ui::text(Type::Overline, theme::text_subtle(), "INVITED").px(ui::sp(4.)))
+                    .child(
+                        ui::text(
+                            Type::Overline,
+                            theme::text_subtle(),
+                            t!("teams-invite-sent-title"),
+                        )
+                        .px(ui::sp(4.)),
+                    )
                     .child(Self::card().child(rows)),
             );
         }
         Self::scrolling(
             "teams-invite-page",
-            page.child(Self::footnote(
-                "An invite lasts 7 days. They see it in their Team tab once they sign in to Arakun with Teams on.",
-            )),
+            page.child(Self::footnote(t!("teams-invite-lasts"))),
         )
     }
 
@@ -2565,7 +2754,7 @@ impl TeamsView {
     fn render_pending(&self, team_id: &str, faces: &Faces, cx: &mut Context<Self>) -> AnyElement {
         let hub = self.hub.read(cx);
         let Some(t) = hub.team.get(team_id) else {
-            return ui::loading("Reading the team…").into_any_element();
+            return ui::loading(t!("teams-reading-team")).into_any_element();
         };
         let scope = hub.roster(team_id);
         let my_login = hub.me().map(|m| m.login.clone());
@@ -2591,16 +2780,16 @@ impl TeamsView {
                         faces.avatar(&p.login, AVATAR),
                         p.login.clone(),
                         match p.reminded_at {
-                            Some(at) => format!(
-                                "Accepted {} · {} · reminded you {}",
-                                ago(p.requested_at),
-                                plural(p.devices.len(), "device", "devices"),
-                                ago(at)
+                            Some(at) => t!(
+                                "teams-pending-line-reminded",
+                                when = ago(p.requested_at),
+                                count = p.devices.len(),
+                                reminded = ago(at)
                             ),
-                            None => format!(
-                                "Accepted {} · {}",
-                                ago(p.requested_at),
-                                plural(p.devices.len(), "device", "devices")
+                            None => t!(
+                                "teams-pending-line",
+                                when = ago(p.requested_at),
+                                count = p.devices.len()
                             ),
                         },
                         false,
@@ -2608,7 +2797,7 @@ impl TeamsView {
                     .child(
                         ui::button(
                             ("teams-reject", i),
-                            "Reject",
+                            t!("teams-pending-reject"),
                             ButtonKind::Ghost,
                             !busy && scope.is_some(),
                         )
@@ -2622,7 +2811,11 @@ impl TeamsView {
                     .child(
                         ui::button(
                             ("teams-approve", i),
-                            if busy { "Approving…" } else { "Approve" },
+                            if busy {
+                                t!("teams-pending-approving")
+                            } else {
+                                t!("teams-pending-approve")
+                            },
                             ButtonKind::Primary,
                             !busy && !keyless && scope.is_some(),
                         )
@@ -2651,11 +2844,11 @@ impl TeamsView {
                                     ui::text(
                                         Type::Label,
                                         theme::attention().into(),
-                                        format!(
-                                            "Invited as @{}. A GitHub login can change hands: check this is the person you invited.",
+                                        t!(
+                                            "teams-pending-invited-as",
                                             // Masked as the row's login is, or
                                             // there is nothing to compare.
-                                            shown_login(login, my_login.as_deref())
+                                            login = shown_login(login, my_login.as_deref())
                                         ),
                                     )
                                 }),
@@ -2664,25 +2857,160 @@ impl TeamsView {
                 );
         }
         let mut page = Self::page().child(ui::page_title(
-            "Waiting for you",
-            Some(
-                "Approving sends the team key from this device to each of theirs. The server cannot do it."
-                    .into_any_element(),
-            ),
+            t!("teams-pending-title"),
+            Some(t!("teams-pending-about").into_any_element()),
         ));
         if pending.is_empty() {
-            page = page.child(Self::footnote("Nobody is waiting. New requests show here."));
+            page = page.child(Self::footnote(t!("teams-pending-none")));
         } else {
-            page = page.child(Self::card().child(rows)).child(Self::footnote(
-                "Check a device you do not know with its owner before you approve. Its code is at the right.",
-            ));
+            page = page
+                .child(Self::card().child(rows))
+                .child(Self::footnote(t!("teams-pending-check")));
         }
         if keyless {
-            page = page.child(Self::footnote(
-                "This device holds no team key yet, so it can't approve anyone.",
-            ));
+            page = page.child(Self::footnote(t!("teams-pending-keyless")));
         }
         Self::scrolling("teams-pending-page", page)
+    }
+
+    /// A team made before the membership log: its members, roles and first
+    /// devices, which an owner checks and signs as the log's start.
+    fn render_sign_log(&self, team_id: &str, faces: &Faces, cx: &mut Context<Self>) -> AnyElement {
+        let hub = self.hub.read(cx);
+        let Some(t) = hub.team.get(team_id) else {
+            return ui::loading(t!("teams-reading-team")).into_any_element();
+        };
+        let tid = team_id.to_string();
+        let page = Self::page().child(ui::page_title(
+            t!("teams-sign-log-title"),
+            Some(t!("teams-sign-log-about").into_any_element()),
+        ));
+        if !hub.unsigned(team_id) {
+            let back = tid.clone();
+            return Self::scrolling(
+                "teams-sign-log-page",
+                page.child(Self::note("tick02", t!("teams-sign-log-done")))
+                    .child(
+                        div().child(
+                            ui::button(
+                                "teams-sign-log-back",
+                                t!("teams-sign-log-back"),
+                                ButtonKind::Ghost,
+                                true,
+                            )
+                            .on_click(cx.listener(
+                                move |this, _, window, cx| {
+                                    this.show(Pane::Team(back.clone()), window, cx)
+                                },
+                            )),
+                        ),
+                    ),
+            );
+        }
+        let owner = t.role == Role::Owner;
+        let scope = hub.roster(team_id);
+        let my_login = hub.me().map(|m| m.login.clone());
+        let roster = hub.unsigned_roster(team_id);
+        let signing = hub.busy.contains(&format!("log:{team_id}"));
+        let blocked = roster.iter().filter(|(_, d)| d.is_none()).count();
+        let mut rows = Self::rows();
+        for (i, (m, first)) in roster.iter().enumerate() {
+            // The device code covers only the `sig` key; Compare covers the
+            // `enc` key the log pins too. Your own device has no one to ask.
+            let mine = my_login
+                .as_deref()
+                .is_some_and(|me| me.eq_ignore_ascii_case(&m.login));
+            let compare = first
+                .as_ref()
+                .filter(|_| !mine)
+                .map(|d| d.device_id.clone());
+            rows = rows.child(
+                Self::person_row(
+                    faces.avatar(&m.login, AVATAR),
+                    shown_login(&m.login, my_login.as_deref()),
+                    m.role.word(),
+                    false,
+                )
+                .when_some(first.as_ref(), |d, first| {
+                    d.when(hub.verified(&first.device_id), |d| {
+                        d.child(ui::badge("Checked", Tone::Success))
+                    })
+                }),
+            );
+            rows = rows.child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .pl(ui::sp(50.))
+                    .pr(ui::sp(10.))
+                    .pb(ui::sp(8.))
+                    .child(match first {
+                        Some(d) => device_line(d).when_some(compare, |d, id| {
+                            d.child(
+                                ui::button(
+                                    ("teams-sign-log-compare", i),
+                                    t!("teams-devices-compare"),
+                                    ButtonKind::Ghost,
+                                    true,
+                                )
+                                .on_click(cx.listener(
+                                    move |this, _, _, cx| {
+                                        this.side = Some(Side::Compare(Some(id.clone())));
+                                        this.mismatch = None;
+                                        cx.notify();
+                                    },
+                                )),
+                            )
+                        }),
+                        None => ui::text(
+                            Type::Label,
+                            theme::attention().into(),
+                            t!("teams-sign-log-blocked"),
+                        ),
+                    }),
+            );
+        }
+        let mut page = page
+            .child(Self::card().child(rows))
+            .child(Self::footnote(t!("teams-sign-log-check")));
+        if owner {
+            let reviewed = roster.clone();
+            page = page.child(
+                div().child(
+                    ui::button(
+                        "teams-sign-log",
+                        if signing {
+                            t!("teams-sign-log-signing")
+                        } else {
+                            t!("teams-sign-log-sign")
+                        },
+                        ButtonKind::Primary,
+                        !signing && blocked == 0 && scope.is_some(),
+                    )
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        if let Some(scope) = scope {
+                            this.hub
+                                .update(cx, |h, cx| h.sign_log(&tid, scope, &reviewed, cx))
+                        }
+                    })),
+                ),
+            );
+        } else {
+            page = page.child(Self::footnote(t!("teams-sign-log-owner-only")));
+        }
+        // Only a compare: the Encryption panel belongs to a channel.
+        let side = self
+            .side
+            .clone()
+            .filter(|s| matches!(s, Side::Compare(Some(_))))
+            .map(|s| self.render_side(team_id, s, faces, cx));
+        div()
+            .flex()
+            .flex_1()
+            .min_h_0()
+            .child(Self::scrolling("teams-sign-log-page", page))
+            .children(side)
+            .into_any_element()
     }
 
     fn render_devices(&self, cx: &mut Context<Self>) -> AnyElement {
@@ -2705,21 +3033,21 @@ impl TeamsView {
                 Self::person_row(
                     icon("computer", 16.).text_color(theme::text_subtle()),
                     crate::redact::text(&d.name).into_owned(),
-                    format!(
-                        "{} · added {}",
-                        fingerprint(&d.device_id),
-                        when(d.created_at)
+                    t!(
+                        "teams-devices-line",
+                        code = fingerprint(&d.device_id),
+                        when = when(d.created_at)
                     ),
                     false,
                 )
                 .when(this_one, |r| {
-                    r.child(ui::badge("This device", Tone::Neutral))
+                    r.child(ui::badge(t!("teams-devices-this"), Tone::Neutral))
                 })
                 .when(hub.mismatched(&d.device_id), |r| {
-                    r.child(ui::badge("Does not match", Tone::Danger))
+                    r.child(ui::badge(t!("teams-devices-mismatch"), Tone::Danger))
                 })
                 .when(hub.verified(&d.device_id), |r| {
-                    r.child(ui::badge("Checked", Tone::Success))
+                    r.child(ui::badge(t!("teams-devices-checked"), Tone::Success))
                 })
                 // A device marked as not matching blocks a new team's keys,
                 // and without a team there is no channel to compare it from.
@@ -2727,7 +3055,7 @@ impl TeamsView {
                     r.child(
                         ui::button(
                             ("teams-device-compare", i),
-                            "Compare",
+                            t!("teams-devices-compare"),
                             ButtonKind::Ghost,
                             true,
                         )
@@ -2773,7 +3101,7 @@ impl TeamsView {
                                         "teams-device-compare-close",
                                         "cancel01",
                                         14.,
-                                        "Close",
+                                        t!("teams-close"),
                                     )
                                     .on_click(cx.listener(
                                         |this, _, _, cx| {
@@ -2789,19 +3117,20 @@ impl TeamsView {
             });
         let page = Self::page()
             .child(ui::page_title(
-                "Your devices",
-                Some(
-                    "Every device signs what it sends, and holds its own copy of each team key."
-                        .into_any_element(),
-                ),
+                t!("teams-devices-title"),
+                Some(t!("teams-devices-about").into_any_element()),
             ))
             .child(Self::card().child(rows))
             .children(compare)
-            .child(ui::text(Type::Heading, theme::text(), "Add a device"))
+            .child(ui::text(
+                Type::Heading,
+                theme::text(),
+                t!("teams-devices-add"),
+            ))
             .child(ui::text(
                 Type::Body,
                 theme::text_subtle(),
-                "On the new device, open Team: it shows a code. Paste it here to vouch for that device. Your teams' admins then give it the keys.",
+                t!("teams-devices-add-about"),
             ))
             .child(
                 div()
@@ -2812,7 +3141,11 @@ impl TeamsView {
                     .child(
                         ui::button(
                             "teams-approve-device",
-                            if busy { "Approving…" } else { "Approve" },
+                            if busy {
+                                t!("teams-pending-approving")
+                            } else {
+                                t!("teams-pending-approve")
+                            },
                             ButtonKind::Primary,
                             code.is_some() && !busy && !known,
                         )
@@ -2834,15 +3167,12 @@ impl TeamsView {
                         theme::text_subtle()
                     },
                     if known {
-                        format!(
-                            "{} is one of your devices already.",
-                            crate::redact::text(&c.name)
-                        )
+                        t!("teams-devices-known", name = crate::redact::text(&c.name))
                     } else {
-                        format!(
-                            "\"{}\", device {}. Check the new device shows the same code.",
-                            crate::redact::text(&c.name),
-                            fingerprint(&c.id)
+                        t!(
+                            "teams-devices-code",
+                            name = crate::redact::text(&c.name),
+                            code = fingerprint(&c.id)
                         )
                     },
                 )
@@ -2853,7 +3183,7 @@ impl TeamsView {
                     d.child(ui::text(
                         Type::Caption,
                         theme::attention().into(),
-                        "That is not a device code. Copy the whole line the new device shows.",
+                        t!("teams-devices-bad-code"),
                     ))
                 },
             );
@@ -2861,6 +3191,29 @@ impl TeamsView {
     }
 
     // ---- the chat -----------------------------------------------------------------------
+
+    /// A row of the channel column that holds a field for a channel's name:
+    /// a new channel's, or one being renamed.
+    fn channel_field(busy: bool, field: AnyElement) -> gpui::Div {
+        div()
+            .flex()
+            .items_center()
+            .gap(ui::sp(8.))
+            .h(px(ui::INPUT_H))
+            .px(ui::sp(8.))
+            .rounded(ui::rad(ui::RADIUS))
+            .border_1()
+            .border_color(theme::border())
+            .ty(Type::Body)
+            .child(if busy {
+                ui::spinner(12., theme::text_faint()).into_any_element()
+            } else {
+                icon("comment01", 14.)
+                    .text_color(theme::text_faint())
+                    .into_any_element()
+            })
+            .child(div().flex_1().min_w_0().child(field))
+    }
 
     /// The channel column: channels, people, and a word on names.
     fn render_column(
@@ -2883,6 +3236,12 @@ impl TeamsView {
                 (c.id.clone(), c.name.clone(), unread)
             })
             .collect();
+        let renaming_now: HashSet<&str> = t
+            .channels
+            .iter()
+            .filter(|c| hub.busy.contains(&hub::rename_busy(team_id, &c.id)))
+            .map(|c| c.id.as_str())
+            .collect();
         let here = hub
             .channels
             .get(&hub::channel_key(team_id, channel_id))
@@ -2896,35 +3255,50 @@ impl TeamsView {
         let making = hub.busy.contains(&format!("channel:{team_id}"));
         let tid = team_id.to_string();
         let add_to = team_id.to_string();
-        let mut list =
-            div()
-                .flex()
-                .flex_col()
-                .gap(ui::sp(2.))
-                .child(Self::column_title("Channels").when(admin, |d| {
-                    d.child(
-                        ui::icon_button("teams-add-channel", "add01", 12., "New channel").on_click(
-                            cx.listener(move |this, _, window, cx| {
-                                let open = this.adding_channel.as_deref() == Some(&*add_to);
-                                this.adding_channel = (!open).then(|| add_to.clone());
-                                if !open {
-                                    this.channel_name.update(cx, |i, cx| i.set_text("", cx));
-                                    let handle = this.channel_name.read(cx).focus_handle(cx);
-                                    window.focus(&handle, cx);
-                                }
-                                cx.notify();
-                            }),
-                        ),
-                    )
-                }));
+        let mut list = div().flex().flex_col().gap(ui::sp(2.)).child(
+            Self::column_title(t!("teams-channels")).when(admin, |d| {
+                d.child(
+                    ui::icon_button("teams-add-channel", "add01", 12., t!("teams-channel-new"))
+                        .on_click(cx.listener(move |this, _, window, cx| {
+                            let open = this.adding_channel.as_deref() == Some(&*add_to);
+                            this.adding_channel = (!open).then(|| add_to.clone());
+                            if !open {
+                                this.channel_name.update(cx, |i, cx| i.set_text("", cx));
+                                let handle = this.channel_name.read(cx).focus_handle(cx);
+                                window.focus(&handle, cx);
+                            }
+                            cx.notify();
+                        })),
+                )
+            }),
+        );
         for (i, (cid, cname, unread)) in channels.into_iter().enumerate() {
             let on = cid == channel_id;
             let (t2, c2) = (tid.clone(), cid.clone());
-            let cname = cname.unwrap_or_else(|| "locked channel".into());
+            let renamed = self
+                .renaming
+                .as_ref()
+                .is_some_and(|(t, c)| t == team_id && *c == cid);
+            if renamed {
+                list = list.child(Self::channel_field(
+                    false,
+                    self.channel_rename.clone().into_any_element(),
+                ));
+                continue;
+            }
+            let rename = (admin && on && cname.is_some()).then(|| (tid.clone(), cid.clone()));
+            let renaming = renaming_now.contains(cid.as_str());
+            let cname = cname.map_or_else(|| t!("teams-channel-locked"), SharedString::from);
             list = list.child(
                 div()
                     .id(("teams-channel", i))
-                    .map(|d| ui::labelled(d, gpui::Role::Button, format!("Open {cname}")))
+                    .map(|d| {
+                        ui::labelled(
+                            d,
+                            gpui::Role::Button,
+                            t!("teams-team-open-channel", name = &*cname),
+                        )
+                    })
                     .map(ui::focusable)
                     .flex()
                     .items_center()
@@ -2941,12 +3315,33 @@ impl TeamsView {
                     })
                     .when(on, |d| d.bg(theme::fill_selected()))
                     .hover(|s| s.bg(theme::fill_selected()).text_color(theme::content()))
-                    .child(icon("comment01", 14.).text_color(if on {
-                        theme::text_subtle()
+                    .child(if renaming {
+                        ui::spinner(12., theme::text_faint()).into_any_element()
                     } else {
-                        theme::text_faint()
-                    }))
+                        icon("comment01", 14.)
+                            .text_color(if on {
+                                theme::text_subtle()
+                            } else {
+                                theme::text_faint()
+                            })
+                            .into_any_element()
+                    })
                     .child(div().flex_1().min_w_0().truncate().child(cname))
+                    .children(rename.filter(|_| !renaming).map(|(t, c)| {
+                        ui::icon_button(
+                            "teams-rename-channel",
+                            "pencil-edit02",
+                            12.,
+                            t!("teams-channel-rename"),
+                        )
+                        .on_click(cx.listener(
+                            move |this, _, window, cx| {
+                                // The row under it would open the channel again.
+                                cx.stop_propagation();
+                                this.start_rename(t.clone(), c.clone(), window, cx)
+                            },
+                        ))
+                    }))
                     .children(unread.map(|n| {
                         ui::text(Type::Caption, theme::text_subtle(), n)
                             .flex_none()
@@ -2958,30 +3353,14 @@ impl TeamsView {
             );
         }
         if self.adding_channel.as_deref() == Some(team_id) || making {
-            list = list.child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(ui::sp(8.))
-                    .h(px(ui::INPUT_H))
-                    .px(ui::sp(8.))
-                    .rounded(ui::rad(ui::RADIUS))
-                    .border_1()
-                    .border_color(theme::border())
-                    .ty(Type::Body)
-                    .child(if making {
-                        ui::spinner(12., theme::text_faint()).into_any_element()
-                    } else {
-                        icon("comment01", 14.)
-                            .text_color(theme::text_faint())
-                            .into_any_element()
-                    })
-                    .child(div().flex_1().min_w_0().child(self.channel_name.clone())),
-            );
+            list = list.child(Self::channel_field(
+                making,
+                self.channel_name.clone().into_any_element(),
+            ));
         }
         list = list
             .child(div().h(px(ui::sp(8.).as_f32())))
-            .child(Self::column_title("Here now"));
+            .child(Self::column_title(t!("teams-here-now")));
         for (login, shown, on) in people {
             list = list.child(
                 div()
@@ -3034,7 +3413,7 @@ impl TeamsView {
                             .flex_1()
                             .min_w_0()
                             .whitespace_normal()
-                            .child("Channel names are encrypted too"),
+                            .child(t!("teams-channel-names-encrypted")),
                     ),
             )
             .into_any_element()
@@ -3066,7 +3445,7 @@ impl TeamsView {
                 let qid = q.id.clone();
                 div()
                     .id(("teams-quote", index))
-                    .map(|d| ui::labelled(d, gpui::Role::Button, "Jump to the message"))
+                    .map(|d| ui::labelled(d, gpui::Role::Button, t!("teams-message-jump")))
                     .map(ui::focusable)
                     .flex()
                     .items_center()
@@ -3093,7 +3472,7 @@ impl TeamsView {
                             .hover(|d| d.text_color(theme::text()))
                             .child(snippet(&crate::redact::text(&q.body.text))),
                     )
-                    .tooltip(ui::tip("Jump to the message"))
+                    .tooltip(ui::tip_text(t!("teams-message-jump")))
                     .on_click(cx.listener(move |this, _, _, cx| this.jump_to(qi, qid.clone(), cx)))
                     .into_any_element()
             }
@@ -3107,26 +3486,28 @@ impl TeamsView {
                     Type::Caption,
                     theme::text_faint(),
                     if target.is_empty() {
-                        "a reply"
+                        t!("teams-message-a-reply")
                     } else {
-                        "Replying to a message not loaded here"
+                        t!("teams-message-reply-not-loaded")
                     },
                 ))
                 .into_any_element(),
         });
         let compact = compact && quote.is_none() && mark.number.is_none();
-        let kind = match m.body.kind.as_str() {
+        let kind: Option<SharedString> = match m.body.kind.as_str() {
             "text" => None,
-            "bot" => Some("bot"),
-            "decision" => Some("decision"),
-            "decision_accept" => Some("accepted"),
-            "decision_reverse" => Some("reversed"),
-            "agent_review" => {
-                Some(super::coord::Event::read(&m.body).map_or("Agent review", |e| e.label()))
-            }
-            other => Some(other),
-        }
-        .map(|k| ui::badge(k.to_string(), Tone::Info));
+            "bot" => Some(t!("teams-message-kind-bot")),
+            "decision" => Some(t!("teams-message-kind-decision")),
+            "decision_accept" => Some(t!("teams-message-kind-accepted")),
+            "decision_reverse" => Some(t!("teams-message-kind-reversed")),
+            "agent_review" => Some(
+                super::coord::Event::read(&m.body)
+                    .map_or_else(|| t!("teams-message-kind-agent-review"), |e| e.label()),
+            ),
+            // A kind from a newer Arakun, as it is named on the wire.
+            other => Some(SharedString::from(other.to_string())),
+        };
+        let kind = kind.map(|k| ui::badge(k, Tone::Info));
         let delivery = self.delivery(index, m, team_channel, cx);
         let text_color = if m.delivery == Delivery::Sending {
             theme::text_subtle()
@@ -3158,7 +3539,7 @@ impl TeamsView {
                                 .font_family(theme::FONT_MONO)
                         }))
                         .when(former, |d| {
-                            d.child(ui::badge("Former member", Tone::Neutral))
+                            d.child(ui::badge(t!("teams-message-former-member"), Tone::Neutral))
                         })
                         .child(
                             ui::text(Type::Caption, theme::text_faint(), clock(m.at))
@@ -3233,7 +3614,7 @@ impl TeamsView {
                                     ("teams-edit", index),
                                     "pencil-edit01",
                                     13.,
-                                    "Edit (Up in an empty message)",
+                                    t!("teams-message-edit"),
                                 )
                                 .on_click(cx.listener(
                                     move |this, _, window, cx| {
@@ -3249,7 +3630,7 @@ impl TeamsView {
                                 ("teams-reply", index),
                                 "arrow-turn-backward",
                                 13.,
-                                "Reply",
+                                t!("teams-message-reply"),
                             )
                             .on_click(cx.listener(
                                 move |this, _, window, cx| {
@@ -3286,15 +3667,20 @@ impl TeamsView {
         };
         match delivery {
             Delivery::Sent => None,
-            Delivery::Sending => {
-                Some(ui::text(Type::Caption, theme::text_faint(), "sending…").into_any_element())
-            }
+            Delivery::Sending => Some(
+                ui::text(
+                    Type::Caption,
+                    theme::text_faint(),
+                    t!("teams-message-sending"),
+                )
+                .into_any_element(),
+            ),
             Delivery::Failed(why) => {
                 let (t, c) = (team_channel.0.to_string(), team_channel.1.to_string());
                 let why = if is_edit {
-                    format!("edit not sent: {why}")
+                    t!("teams-message-edit-not-sent", why = why)
                 } else {
-                    format!("not sent: {why}")
+                    t!("teams-message-not-sent", why = why)
                 };
                 Some(
                     div()
@@ -3305,12 +3691,14 @@ impl TeamsView {
                         .child(
                             div()
                                 .id(("teams-resend", index))
-                                .map(|d| ui::labelled(d, gpui::Role::Button, "Send again"))
+                                .map(|d| {
+                                    ui::labelled(d, gpui::Role::Button, t!("teams-message-resend"))
+                                })
                                 .map(ui::focusable)
                                 .cursor_pointer()
                                 .ty(Type::Caption)
                                 .text_color(theme::link())
-                                .child("Send again")
+                                .child(t!("teams-message-resend"))
                                 .on_click(cx.listener(move |this, _, _, cx| {
                                     this.hub.update(cx, |h, cx| h.resend(&t, &c, &mid, cx))
                                 })),
@@ -3328,6 +3716,16 @@ impl TeamsView {
         let hub = self.hub.read(cx);
         let verified = hub.verified(&n.device_id);
         let login = shown_login(&n.login, hub.me().map(|m| m.login.as_str()));
+        // The device's name is set apart in the sentence: split where it goes.
+        let mark = "\u{1}";
+        let line = t!("teams-notice-new-device", login = login, device = mark);
+        let (before, after) = line.split_once(mark).unwrap_or((&*line, ""));
+        // A space before a child of its own would be dropped: keep it.
+        let before = match before.strip_suffix(' ') {
+            Some(b) => format!("{b}\u{a0}"),
+            None => before.to_string(),
+        };
+        let after = after.to_string();
         div()
             .flex()
             .items_center()
@@ -3350,20 +3748,22 @@ impl TeamsView {
                     .flex_1()
                     .min_w_0()
                     .flex_wrap()
-                    .child(format!("{login} added a new device,\u{a0}"))
+                    .child(before)
                     .child(
                         div()
                             .font_weight(FontWeight::MEDIUM)
                             .text_color(theme::text())
                             .child(crate::redact::text(&n.device).into_owned()),
                     )
-                    .child("."),
+                    .child(after),
             )
-            .when(verified, |d| d.child(ui::badge("Checked", Tone::Success)))
+            .when(verified, |d| {
+                d.child(ui::badge(t!("teams-devices-checked"), Tone::Success))
+            })
             .child(
                 ui::button(
                     ("teams-notice-compare", i),
-                    "Compare",
+                    t!("teams-devices-compare"),
                     ButtonKind::Ghost,
                     true,
                 )
@@ -3376,12 +3776,16 @@ impl TeamsView {
             // Comparing may have to wait, or end in "They don't": the notice
             // must not stay in every channel of the team for the whole run.
             .child(
-                ui::icon_button(("teams-notice-dismiss", i), "cancel01", 12., "Dismiss").on_click(
-                    cx.listener(move |this, _, _, cx| {
-                        this.hub
-                            .update(cx, |h, cx| h.dismiss_notice(&dismiss_id, cx))
-                    }),
-                ),
+                ui::icon_button(
+                    ("teams-notice-dismiss", i),
+                    "cancel01",
+                    12.,
+                    t!("teams-dismiss"),
+                )
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.hub
+                        .update(cx, |h, cx| h.dismiss_notice(&dismiss_id, cx))
+                })),
             )
             .into_any_element()
     }
@@ -3412,6 +3816,16 @@ impl TeamsView {
         let typed = !self.composer.read(cx).text().trim().is_empty();
         let ready = typed && can_send;
         let reply_bar = reply.map(|r| {
+            // The login is set apart in the sentence: split where it goes.
+            let mark = "\u{1}";
+            let line = t!("teams-composer-replying-to", login = mark);
+            let (before, after) = line.split_once(mark).unwrap_or((&*line, ""));
+            // A space before a child of its own would be dropped: keep it.
+            let before = match before.strip_suffix(' ') {
+                Some(b) => format!("{b}\u{a0}"),
+                None => before.to_string(),
+            };
+            let after = after.to_string();
             Self::above_row()
                 .child(icon("arrow-turn-forward", 12.).text_color(theme::text_subtle()))
                 .child(
@@ -3420,7 +3834,7 @@ impl TeamsView {
                         .flex_1()
                         .min_w_0()
                         .overflow_hidden()
-                        .child(div().flex_none().child("Replying to\u{a0}"))
+                        .child(div().flex_none().child(before))
                         .child(
                             div()
                                 .flex_none()
@@ -3428,17 +3842,23 @@ impl TeamsView {
                                 .text_color(theme::text())
                                 .child(shown_login(&r.login, my_login.as_deref())),
                         )
+                        .child(div().flex_none().child(after))
                         .child(div().min_w_0().truncate().child(format!(
                             ":\u{a0}{}",
                             snippet(&crate::redact::text(&r.body.text))
                         ))),
                 )
                 .child(
-                    ui::icon_button("teams-reply-cancel", "cancel01", 12., "Cancel reply (Esc)")
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            this.reply_to = None;
-                            cx.notify();
-                        })),
+                    ui::icon_button(
+                        "teams-reply-cancel",
+                        "cancel01",
+                        12.,
+                        t!("teams-composer-cancel-reply"),
+                    )
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.reply_to = None;
+                        cx.notify();
+                    })),
                 )
         });
         let edit_bar = self.editing.as_ref().map(|_| {
@@ -3449,11 +3869,16 @@ impl TeamsView {
                         .flex_1()
                         .min_w_0()
                         .truncate()
-                        .child("Editing your message"),
+                        .child(t!("teams-composer-editing")),
                 )
                 .child(
-                    ui::icon_button("teams-edit-cancel", "cancel01", 12., "Cancel edit (Esc)")
-                        .on_click(cx.listener(|this, _, _, cx| this.stop_editing(cx))),
+                    ui::icon_button(
+                        "teams-edit-cancel",
+                        "cancel01",
+                        12.,
+                        t!("teams-composer-cancel-edit"),
+                    )
+                    .on_click(cx.listener(|this, _, _, cx| this.stop_editing(cx))),
                 )
         });
         let reply_bar = edit_bar.or(reply_bar);
@@ -3515,20 +3940,30 @@ impl TeamsView {
                                 square("teams-attach")
                                     .bg(theme::selection())
                                     .opacity(0.5)
-                                    .tooltip(ui::tip("Files come in a later version"))
+                                    .tooltip(ui::tip_text(t!("teams-composer-files-later")))
                                     .child(icon("add01", 14.).text_color(theme::text_subtle())),
                             )
                             .child(self.render_bot_chip(cx))
                             .child(div().flex_1())
                             .when(ready, |d| {
                                 d.child(
-                                    ui::text(Type::Caption, theme::text_faint(), "Enter to send")
-                                        .pr(ui::sp(8.)),
+                                    ui::text(
+                                        Type::Caption,
+                                        theme::text_faint(),
+                                        t!("teams-composer-enter"),
+                                    )
+                                    .pr(ui::sp(8.)),
                                 )
                             })
                             .child(
                                 square("teams-send")
-                                    .map(|d| ui::labelled(d, gpui::Role::Button, "Send (Enter)"))
+                                    .map(|d| {
+                                        ui::labelled(
+                                            d,
+                                            gpui::Role::Button,
+                                            t!("teams-composer-send"),
+                                        )
+                                    })
                                     .when(ready, ui::focusable)
                                     .bg(if ready {
                                         theme::content()
@@ -3536,7 +3971,9 @@ impl TeamsView {
                                         theme::fill_selected()
                                     })
                                     .when(ready, |d| d.cursor_pointer())
-                                    .tooltip(ui::tip("Send (Enter)"))
+                                    .tooltip(ui::tip_text(crate::platform::shortcut_label(&t!(
+                                        "teams-composer-send"
+                                    ))))
                                     .child(icon("arrow-up01", 14.).text_color(if ready {
                                         theme::background()
                                     } else {
@@ -3552,16 +3989,10 @@ impl TeamsView {
                         Type::Caption,
                         theme::text_faint(),
                         match blocked {
-                            _ if keyless => {
-                                "You can write here once this device holds the team key.".into()
-                            }
-                            Some(why) => why,
-                            None if can_send => {
-                                "Not connected right now. What you send goes out once it is back."
-                                    .into()
-                            }
-                            None => "The channel turned this device away. Open it again to retry."
-                                .into(),
+                            _ if keyless => t!("teams-composer-keyless"),
+                            Some(why) => why.into(),
+                            None if can_send => t!("teams-composer-offline"),
+                            None => t!("teams-composer-turned-away"),
                         },
                     )
                     .pt(ui::sp(6.))
@@ -3730,7 +4161,7 @@ impl TeamsView {
         let (messages, by_id) = self.held_messages(&key, cx);
         let hub = self.hub.read(cx);
         let Some(t): Option<&TeamState> = hub.team.get(team_id) else {
-            return ui::loading("Reading the team…").into_any_element();
+            return ui::loading(t!("teams-reading-team")).into_any_element();
         };
         let c: Option<&ChannelState> = hub.channels.get(&key);
         let name = t
@@ -3738,7 +4169,7 @@ impl TeamsView {
             .iter()
             .find(|ch| ch.id == channel_id)
             .and_then(|ch| ch.name.clone())
-            .unwrap_or_else(|| "locked channel".into());
+            .unwrap_or_else(|| t!("teams-channel-locked").to_string());
         let status = c.map_or(socket::Status::Connecting, |c| c.status.clone());
         // Senders who left the team: their rows say so.
         let former: HashSet<u64> = messages
@@ -3750,16 +4181,8 @@ impl TeamsView {
             .peer_review
             .as_ref()
             .filter(|g| g.channel == key && g.live())
-            .map(|g| {
-                format!(
-                    "Paired with @{} · /agents review <goal> · /agents off",
-                    t.login(g.peer)
-                )
-            })
-            .unwrap_or_else(|| {
-                "Pair agents: /agents pair @login · one Claude turn, shared text only ($0.10 limit)"
-                    .into()
-            });
+            .map(|g| t!("teams-channel-paired", login = t.login(g.peer)))
+            .unwrap_or_else(|| t!("teams-channel-pair-hint"));
         let loading = c.is_none_or(|c| c.loading);
         let (hidden, locked) = c.map_or((0, 0), |c| (c.hidden, c.locked()));
         let keyless = t.keyless;
@@ -3844,33 +4267,35 @@ impl TeamsView {
 
         let mut note = Vec::new();
         if hidden > 0 {
-            note.push(format!(
-                "{hidden} message{} did not check out and {} hidden.",
-                if hidden == 1 { "" } else { "s" },
-                if hidden == 1 { "is" } else { "are" }
-            ));
+            note.push(t!("teams-channel-hidden", count = hidden).to_string());
         }
         if locked > 0 {
-            note.push(format!(
-                "{locked} older message{} {} sealed with a key this device doesn't hold.",
-                if locked == 1 { "" } else { "s" },
-                if locked == 1 { "is" } else { "are" }
-            ));
+            note.push(t!("teams-channel-locked-older", count = locked).to_string());
         }
-        let joined_text = format!(
-            "{} approved {}. You can read {team_name} from here on, and the earlier messages this device got keys for.",
-            approved_by.as_deref().unwrap_or("An admin"),
-            crate::redact::text(&hub::device_name())
-        );
+        let device = crate::redact::text(&hub::device_name()).into_owned();
+        let joined_text = match approved_by.as_deref() {
+            Some(by) => t!(
+                "teams-channel-joined",
+                by = by,
+                device = &*device,
+                team = &*team_name
+            ),
+            None => t!(
+                "teams-channel-joined-admin",
+                device = &*device,
+                team = &*team_name
+            ),
+        }
+        .to_string();
         let hint = bot.hint.take();
         let list = if loading && messages.is_empty() {
-            Self::list_end(ui::loading("Reading the channel…").into_any_element())
+            Self::list_end(ui::loading(t!("teams-channel-reading")).into_any_element())
         } else if messages.is_empty() && hidden + locked == 0 && !joined {
             Self::list_end(
                 ui::empty_state(
                     "comment01",
-                    &format!("This is the start of {name}"),
-                    "Say hello. Only this team's devices can read what is said here.",
+                    &t!("teams-channel-start", name = &*name),
+                    &t!("teams-channel-start-about"),
                     None,
                 )
                 .into_any_element(),
@@ -3928,8 +4353,12 @@ impl TeamsView {
         let connected = status == socket::Status::Connected;
         let status_line = match &status {
             socket::Status::Connected => None,
-            socket::Status::Connecting => Some(("connecting…".to_string(), Tone::Neutral)),
-            socket::Status::Waiting(_) => Some(("reconnecting…".to_string(), Tone::Warning)),
+            socket::Status::Connecting => {
+                Some((t!("teams-status-connecting").to_string(), Tone::Neutral))
+            }
+            socket::Status::Waiting(_) => {
+                Some((t!("teams-status-reconnecting").to_string(), Tone::Warning))
+            }
             socket::Status::Refused(why) => Some((why.clone(), Tone::Danger)),
         };
         let center = div()
@@ -3987,11 +4416,11 @@ impl TeamsView {
     ) -> AnyElement {
         let (title, body) = match &side {
             Side::Encryption => (
-                "Encryption".to_string(),
+                t!("teams-encryption-open").to_string(),
                 self.render_encryption(team_id, cx),
             ),
             Side::Compare(None) => (
-                "Compare a device".to_string(),
+                t!("teams-compare-title").to_string(),
                 self.render_pick_device(team_id, faces, cx),
             ),
             Side::Compare(Some(device)) => self.render_compare(team_id, device, cx),
@@ -4023,13 +4452,12 @@ impl TeamsView {
                             .child(title),
                     )
                     .child(
-                        ui::icon_button("teams-side-close", "cancel01", 14., "Close").on_click(
-                            cx.listener(|this, _, _, cx| {
+                        ui::icon_button("teams-side-close", "cancel01", 14., t!("teams-close"))
+                            .on_click(cx.listener(|this, _, _, cx| {
                                 this.side = None;
                                 this.mismatch = None;
                                 cx.notify();
-                            }),
-                        ),
+                            })),
                     ),
             )
             .child(
@@ -4051,14 +4479,18 @@ impl TeamsView {
             .teams
             .read(cx)
             .server_host()
-            .unwrap_or_else(|| "The server".into());
+            .unwrap_or_else(|| t!("teams-encryption-the-server").to_string());
         let hub = self.hub.read(cx);
         let Some(t) = hub.team.get(team_id) else {
             return div().into_any_element();
         };
         let epoch = match t.epoch_made.get(&t.detail.epoch) {
-            Some(at) => format!("Epoch {} · made {}", t.detail.epoch, made_on(*at)),
-            None => format!("Epoch {}", t.detail.epoch),
+            Some(at) => t!(
+                "teams-encryption-epoch-made",
+                epoch = t.detail.epoch,
+                when = made_on(*at)
+            ),
+            None => t!("teams-encryption-epoch", epoch = t.detail.epoch),
         };
         let people = t.detail.members.len();
         let devices: usize = t.devices.values().map(Vec::len).sum();
@@ -4074,53 +4506,64 @@ impl TeamsView {
                     .child(ui::text(
                         Type::Heading,
                         theme::text(),
-                        "Encrypted. The server can't read it.",
+                        t!("teams-encryption-title"),
                     ))
                     .child(ui::text(
                         Type::Body,
                         theme::text_subtle(),
-                        format!(
-                            "Messages and channel names are locked on your devices before they leave. {host} only passes them on."
-                        ),
+                        t!("teams-encryption-about", host = &*host),
                     )),
             )
             .child(
                 div()
                     .flex()
                     .flex_col()
-                    .child(Self::fact("Team key", epoch))
+                    .child(Self::fact(t!("teams-encryption-key"), epoch))
                     .child(Self::fact(
-                        "Held by",
-                        format!(
-                            "{} · {}",
-                            plural(people, "person", "people"),
-                            plural(devices, "device", "devices")
+                        t!("teams-encryption-held-by"),
+                        t!(
+                            "teams-encryption-held-by-value",
+                            people = people,
+                            devices = devices
                         ),
                     ))
                     // As "What the server sees" in cloud/PROTOCOL.md has it.
                     .child(Self::fact(
-                        "The server sees",
-                        "Team and device names, GitHub logins, who is in the team, and when",
+                        t!("teams-encryption-server-sees"),
+                        t!("teams-encryption-server-sees-value"),
                     ))
-                    .child(Self::fact("The server can't see", "Messages and channel names")),
+                    .child(Self::fact(
+                        t!("teams-encryption-server-cannot"),
+                        t!("teams-encryption-server-cannot-value"),
+                    )),
             )
             .child(
                 div()
                     .flex()
                     .gap(ui::sp(8.))
                     .child(
-                        ui::button("teams-see-devices", "See devices", ButtonKind::Outline, true)
-                            .on_click(cx.listener(|this, _, window, cx| {
-                                this.hub.update(cx, |h, cx| h.load_my_devices(cx));
-                                this.show(Pane::Devices, window, cx)
-                            })),
+                        ui::button(
+                            "teams-see-devices",
+                            t!("teams-encryption-see-devices"),
+                            ButtonKind::Outline,
+                            true,
+                        )
+                        .on_click(cx.listener(|this, _, window, cx| {
+                            this.hub.update(cx, |h, cx| h.load_my_devices(cx));
+                            this.show(Pane::Devices, window, cx)
+                        })),
                     )
                     .child(
-                        ui::button("teams-compare-any", "Compare a device", ButtonKind::Ghost, true)
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.side = Some(Side::Compare(None));
-                                cx.notify();
-                            })),
+                        ui::button(
+                            "teams-compare-any",
+                            t!("teams-compare-title"),
+                            ButtonKind::Ghost,
+                            true,
+                        )
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.side = Some(Side::Compare(None));
+                            cx.notify();
+                        })),
                     ),
             )
             .into_any_element()
@@ -4156,14 +4599,14 @@ impl TeamsView {
         let mut list = div().flex().flex_col().gap(ui::sp(2.)).child(ui::text(
             Type::Body,
             theme::text_subtle(),
-            "Pick a device. Its owner opens Compare on it, and you both read the numbers.",
+            t!("teams-compare-pick"),
         ));
         if devices.is_empty() {
-            list = list.child(Self::footnote("No other devices in this team yet."));
+            list = list.child(Self::footnote(t!("teams-compare-none")));
         }
         for (i, (login, d, verified)) in devices.into_iter().enumerate() {
             let id = d.device_id.clone();
-            let label = format!("Compare {}", crate::redact::text(&d.name));
+            let label = t!("teams-compare-device", name = crate::redact::text(&d.name));
             list = list.child(
                 div()
                     .id(("teams-pick-device", i))
@@ -4220,8 +4663,8 @@ impl TeamsView {
         });
         let Some((login, device)) = found else {
             return (
-                "Compare a device".into(),
-                Self::footnote("That device is not in this team any more.").into_any_element(),
+                t!("teams-compare-title").to_string(),
+                Self::footnote(t!("teams-compare-gone")).into_any_element(),
             );
         };
         self.render_compare_device(&login, &device, cx)
@@ -4248,14 +4691,11 @@ impl TeamsView {
         });
         let verified = hub.verified(device_id);
         let mismatch = self.mismatch.as_deref() == Some(device_id) || hub.mismatched(device_id);
-        let title = format!("Compare {name}");
+        let title = t!("teams-compare-device", name = &*name).to_string();
         let Some(numbers) = numbers else {
             return (
                 title,
-                Self::footnote(
-                    "This device's keys could not be read, so there is nothing to compare.",
-                )
-                .into_any_element(),
+                Self::footnote(t!("teams-compare-no-keys")).into_any_element(),
             );
         };
         let cell = |n: &String| {
@@ -4300,13 +4740,9 @@ impl TeamsView {
                 Type::Body,
                 theme::text_subtle(),
                 if own {
-                    format!(
-                        "On {name}, open Your devices and press Compare for this device. If both show the same numbers, it is yours."
-                    )
+                    t!("teams-compare-how-own", name = &*name)
                 } else {
-                    format!(
-                        "Ask {login} to open Compare on {name}. If both show the same numbers, it is theirs."
-                    )
+                    t!("teams-compare-how", login = &*login, name = &*name)
                 },
             ))
             .child(grid)
@@ -4320,36 +4756,26 @@ impl TeamsView {
                         .font_weight(FontWeight::NORMAL)
                         .text_color(theme::success())
                         .child(icon("tick02", 14.).text_color(theme::success()))
-                        .child(
-                            div()
-                                .flex_1()
-                                .min_w_0()
-                                .child(if own {
-                                    format!("You checked {name}. It is yours.")
-                                } else {
-                                    format!("You checked {name} with {login}. It is theirs.")
-                                }),
-                        )
+                        .child(div().flex_1().min_w_0().child(if own {
+                            t!("teams-compare-checked-own", name = &*name)
+                        } else {
+                            t!("teams-compare-checked", name = &*name, login = &*login)
+                        }))
                         .into_any_element(),
                 )
             } else if mismatch {
                 Some(
-
-                ui::text(
-                    Type::Label,
-                    theme::error().into(),
-                    if own {
-                        format!(
-                            "The numbers differ: {name} may not be yours. It gets no team keys from this device until they match."
-                        )
-                    } else {
-                        format!(
-                            "The numbers differ: {name} may not be {login}'s. Tell {login} and a team admin, and read its messages with care."
-                        )
-                    },
-                )
-                .font_weight(FontWeight::NORMAL)
-                .into_any_element(),
+                    ui::text(
+                        Type::Label,
+                        theme::error().into(),
+                        if own {
+                            t!("teams-compare-differ-own", name = &*name)
+                        } else {
+                            t!("teams-compare-differ", name = &*name, login = &*login)
+                        },
+                    )
+                    .font_weight(FontWeight::NORMAL)
+                    .into_any_element(),
                 )
             } else {
                 None
@@ -4362,7 +4788,7 @@ impl TeamsView {
                         ui::button_with(
                             "teams-match",
                             Some("tick02"),
-                            "They match",
+                            t!("teams-compare-match"),
                             ButtonKind::Primary,
                             !verified,
                         )
@@ -4377,7 +4803,7 @@ impl TeamsView {
                         ui::button_with(
                             "teams-no-match",
                             Some("cancel01"),
-                            "They don't",
+                            t!("teams-compare-no-match"),
                             ButtonKind::Outline,
                             true,
                         )
@@ -4413,11 +4839,8 @@ impl TeamsView {
             "teams-unendorsed",
             Self::page()
                 .child(ui::page_title(
-                    "Approve this device from your other device",
-                    Some(
-                        "You use Team on another device already. There, open the team's menu › Your devices and paste this code. Only a device of yours can let this one in."
-                            .into_any_element(),
-                    ),
+                    t!("teams-unendorsed-title"),
+                    Some(t!("teams-unendorsed-about").into_any_element()),
                 ))
                 .child(
                     Self::card().child(
@@ -4451,17 +4874,23 @@ impl TeamsView {
                                         ui::button_with(
                                             "teams-copy-code",
                                             Some(if copied { "tick02" } else { "copy01" }),
-                                            if copied { "Copied" } else { "Copy" },
+                                            if copied {
+                                                t!("teams-unendorsed-copied")
+                                            } else {
+                                                t!("teams-unendorsed-copy")
+                                            },
                                             ButtonKind::Outline,
                                             true,
                                         )
-                                        .on_click(cx.listener(move |this, _, _, cx| {
-                                            cx.write_to_clipboard(ClipboardItem::new_string(
-                                                code_owned.clone(),
-                                            ));
-                                            this.copied = true;
-                                            cx.notify();
-                                        })),
+                                        .on_click(
+                                            cx.listener(move |this, _, _, cx| {
+                                                cx.write_to_clipboard(ClipboardItem::new_string(
+                                                    code_owned.clone(),
+                                                ));
+                                                this.copied = true;
+                                                cx.notify();
+                                            }),
+                                        ),
                                     ),
                             )
                             .child(
@@ -4474,10 +4903,7 @@ impl TeamsView {
                                         ui::text(
                                             Type::Label,
                                             theme::text_subtle(),
-                                            format!(
-                                                "Waiting for approval · this device's code is {}",
-                                                fingerprint(id)
-                                            ),
+                                            t!("teams-unendorsed-waiting", code = fingerprint(id)),
                                         )
                                         .font_weight(FontWeight::NORMAL),
                                     ),
@@ -4498,11 +4924,8 @@ impl TeamsView {
         let (icon, title) = device_failure_title(e);
         let mut body = crate::redact::text(&e.to_string()).into_owned();
         let action = if let DeviceError::KeysLost(_) = e {
-            body.push_str(
-                " Restore the keyring entry and try again, or set this computer up as a new \
-                 device. A new device starts with an empty cache, and another of your \
-                 devices has to approve it.",
-            );
+            body.push(' ');
+            body.push_str(&t!("teams-device-keys-lost-help"));
             div()
                 .flex()
                 .gap(ui::sp(8.))
@@ -4510,7 +4933,7 @@ impl TeamsView {
                 .child(
                     ui::button(
                         "teams-new-device",
-                        "Set up as a new device",
+                        t!("teams-device-set-up-new"),
                         ButtonKind::Primary,
                         true,
                     )
@@ -4522,7 +4945,7 @@ impl TeamsView {
         } else {
             retry
         };
-        Self::centered(ui::empty_state(icon, title, &body, Some(action)))
+        Self::centered(ui::empty_state(icon, &title, &body, Some(action)))
     }
 
     /// The sheet once this device is registered.
@@ -4568,7 +4991,7 @@ impl TeamsView {
         .filter(|t| keyless(t))
         .map(|t| (t.to_string(), name_of(t), admins_of(t)));
         let inviters = hub.inviters.clone();
-        let waiting_of = |t: &str, name: String, subtitle: &'static str, admins: Vec<String>| {
+        let waiting_of = |t: &str, name: String, subtitle: SharedString, admins: Vec<String>| {
             let row = hub.waiting_for(t);
             // The one who invited can approve; name them first.
             let mut approvers = admins;
@@ -4591,12 +5014,7 @@ impl TeamsView {
             }
         };
         let waiting_page = if let Some((t, name, admins)) = waiting_on.clone() {
-            Some(waiting_of(
-                &t,
-                name,
-                "This device is new to the team. One step is left, and it is not yours.",
-                admins,
-            ))
+            Some(waiting_of(&t, name, t!("teams-waiting-new-device"), admins))
         } else if let Pane::Asked(t) = &self.pane {
             let name = asked
                 .iter()
@@ -4606,7 +5024,7 @@ impl TeamsView {
             Some(waiting_of(
                 t,
                 name,
-                "You accepted the invite. One step is left, and it is not yours.",
+                t!("teams-waiting-accepted"),
                 Vec::new(),
             ))
         } else if no_teams && !has_invites && self.pane == Pane::None && !asked.is_empty() {
@@ -4614,7 +5032,7 @@ impl TeamsView {
             Some(waiting_of(
                 &t,
                 name,
-                "You accepted the invite. One step is left, and it is not yours.",
+                t!("teams-waiting-accepted"),
                 Vec::new(),
             ))
         } else {
@@ -4642,13 +5060,18 @@ impl TeamsView {
                         .team
                         .get(&t)
                         .and_then(|s| s.channels.iter().find(|ch| ch.id == c))
-                        .map(|ch| ch.name.clone().unwrap_or_else(|| "locked channel".into()));
+                        .map(|ch| {
+                            ch.name
+                                .clone()
+                                .unwrap_or_else(|| t!("teams-channel-locked").to_string())
+                        });
                     let body = self.render_channel(&t, &c, faces, cx);
                     (Some(t), name, body)
                 }
                 Pane::Team(t) => (Some(t.clone()), None, self.render_team(&t, faces, cx)),
                 Pane::Invite(t) => (Some(t.clone()), None, self.render_invite(&t, faces, cx)),
                 Pane::Pending(t) => (Some(t.clone()), None, self.render_pending(&t, faces, cx)),
+                Pane::SignLog(t) => (Some(t.clone()), None, self.render_sign_log(&t, faces, cx)),
                 // Not a channel: no channel name, no Encryption panel to
                 // open, and the Chat button leads back.
                 Pane::Decisions(t) => (Some(t.clone()), None, self.render_decisions(&t, faces, cx)),
@@ -4677,7 +5100,11 @@ impl TeamsView {
                     (None, None, self.render_waiting(w, faces, cx))
                 }
                 Pane::None if no_teams => (None, None, self.render_new_team(cx)),
-                Pane::None => (None, None, Self::centered(ui::loading("Opening the team…"))),
+                Pane::None => (
+                    None,
+                    None,
+                    Self::centered(ui::loading(t!("teams-opening-team"))),
+                ),
             };
         let header = match header_team {
             Some(t) => self.render_header(&t, header_channel, faces, cx),
@@ -4686,7 +5113,7 @@ impl TeamsView {
         let retry = ui::button_with(
             "teams-retry-banner",
             Some("refresh01"),
-            "Try again",
+            t!("teams-try-again"),
             ButtonKind::Outline,
             true,
         )
@@ -4701,7 +5128,7 @@ impl TeamsView {
                 Self::banner(
                     "alert-circle",
                     Tone::Warning,
-                    format!("Can't reach the Teams server: {}", crate::redact::text(&e)),
+                    t!("teams-unreachable-why", why = crate::redact::text(&e)),
                 )
                 .child(retry)
             }))
@@ -4712,14 +5139,13 @@ impl TeamsView {
                     crate::redact::text(&e).into_owned(),
                 )
                 .child(
-                    ui::icon_button("teams-info-dismiss", "cancel01", 12., "Dismiss").on_click(
-                        cx.listener(|this, _, _, cx| {
+                    ui::icon_button("teams-info-dismiss", "cancel01", 12., t!("teams-dismiss"))
+                        .on_click(cx.listener(|this, _, _, cx| {
                             this.hub.update(cx, |h, cx| {
                                 h.info = None;
                                 cx.notify();
                             })
-                        }),
-                    ),
+                        })),
                 )
             }))
             .children(error.map(|e| {
@@ -4729,14 +5155,13 @@ impl TeamsView {
                     crate::redact::text(&e).into_owned(),
                 )
                 .child(
-                    ui::icon_button("teams-error-dismiss", "cancel01", 12., "Dismiss").on_click(
-                        cx.listener(|this, _, _, cx| {
+                    ui::icon_button("teams-error-dismiss", "cancel01", 12., t!("teams-dismiss"))
+                        .on_click(cx.listener(|this, _, _, cx| {
                             this.hub.update(cx, |h, cx| {
                                 h.error = None;
                                 cx.notify();
                             })
-                        }),
-                    ),
+                        })),
                 )
             }))
             .child(body)
@@ -4760,7 +5185,7 @@ impl Render for TeamsView {
         if self.drafts.owner != Self::owner(teams)
             || self.drafts.owner != hub.me().map(|me| me.github_id)
         {
-            return Self::centered(ui::loading("Loading account…"));
+            return Self::centered(ui::loading(t!("teams-loading-account")));
         }
         let device = hub.device.clone();
         let load = hub.load.clone();
@@ -4770,7 +5195,7 @@ impl Render for TeamsView {
             ui::button_with(
                 id,
                 Some("refresh01"),
-                "Try again",
+                t!("teams-try-again"),
                 ButtonKind::Outline,
                 true,
             )
@@ -4779,12 +5204,11 @@ impl Render for TeamsView {
         };
 
         let body: AnyElement = if access == Access::Unknown {
+            let unknown = t!("teams-access-unknown");
             Self::centered(ui::empty_state(
                 "user",
-                "Checking your account",
-                account_error.as_deref().unwrap_or(
-                    "The Teams server has not said yet whether Teams is on for this account.",
-                ),
+                &t!("teams-access-checking"),
+                account_error.as_deref().unwrap_or(&*unknown),
                 None,
             ))
         } else if access == Access::Off {
@@ -4792,7 +5216,7 @@ impl Render for TeamsView {
             let ask = super::request::button("teams-request-access", &self.teams, cx);
             Self::centered(ui::empty_state(
                 "user",
-                "Team is not on for this account",
+                &t!("teams-access-off"),
                 &line,
                 ask.map(|b| b.into_any_element()),
             ))
@@ -4801,12 +5225,12 @@ impl Render for TeamsView {
             // the flag away. Only a signed-out account is asked to sign in.
             Self::centered(ui::empty_state(
                 "ungroup-items",
-                "Team is not on here",
-                "Sign in from your profile, with an account that has Teams.",
+                &t!("teams-signed-out"),
+                &t!("teams-signed-out-about"),
                 Some(
                     ui::button(
                         "teams-open-profile",
-                        "Open Profile",
+                        t!("teams-open-profile"),
                         ButtonKind::Outline,
                         true,
                     )
@@ -4817,7 +5241,7 @@ impl Render for TeamsView {
         } else {
             match (&device, &load) {
                 (DeviceState::Starting, _) => {
-                    Self::centered(ui::loading("Setting up this device…"))
+                    Self::centered(ui::loading(t!("teams-setting-up-device")))
                 }
                 (DeviceState::Unendorsed { code, id }, _) => {
                     let (code, id) = (code.clone(), id.clone());
@@ -4829,11 +5253,13 @@ impl Render for TeamsView {
                 }
                 (_, Load::Unreachable(e)) if empty => Self::centered(ui::empty_state(
                     "alert-circle",
-                    "Can't reach the Teams server",
+                    &t!("teams-unreachable"),
                     &crate::redact::text(e),
                     Some(retry("teams-retry-load", cx)),
                 )),
-                (_, Load::Loading) if empty => Self::centered(ui::loading("Reading your teams…")),
+                (_, Load::Loading) if empty => {
+                    Self::centered(ui::loading(t!("teams-reading-teams")))
+                }
                 _ => self.render_ready(&faces, cx),
             }
         };
@@ -4940,6 +5366,36 @@ fn new_channel_team(field: Option<&str>, shown: Option<&str>) -> Option<String> 
     shown.filter(|t| field == Some(*t)).map(str::to_string)
 }
 
+/// A channel's name as typed in a field, without spaces around it or a `#`
+/// before it.
+fn channel_name_typed(typed: &str) -> &str {
+    typed.trim().trim_start_matches('#').trim()
+}
+
+/// What a channel's rename field asks for.
+#[derive(Debug, PartialEq, Eq)]
+enum Rename {
+    /// Nothing typed: the field stays open.
+    Empty,
+    /// The name the channel has: nothing to send.
+    Same,
+    To(String),
+}
+
+fn new_channel_name(old: Option<&str>, typed: &str) -> Rename {
+    match channel_name_typed(typed) {
+        "" => Rename::Empty,
+        name if old == Some(name) => Rename::Same,
+        name => Rename::To(name.to_string()),
+    }
+}
+
+/// Whether a channel's rename field stays open on this page: only on that
+/// channel.
+fn rename_stays(renaming: Option<&(String, String)>, pane: &Pane) -> bool {
+    renaming.is_none_or(|(t, c)| matches!(pane, Pane::Channel(pt, pc) if pt == t && pc == c))
+}
+
 /// A login as the sheet shows it. The signed-in user's own one is masked in
 /// redacted mode, as on the Invites page: next to "You" it tells a screen
 /// share whose account this is. Other people's logins stay, the team is them.
@@ -4963,32 +5419,32 @@ impl RoleChoice {
     /// The button for it on `self_row` (this user's own) or someone else's.
     /// Whatever takes this user's own owner role away is marked as danger:
     /// only another owner can give it back.
-    fn label(self, self_row: bool) -> (&'static str, ButtonKind) {
+    fn label(self, self_row: bool) -> (SharedString, ButtonKind) {
         match (self, self_row) {
-            (RoleChoice::HandOver, _) => ("Hand over", ButtonKind::Danger),
-            (RoleChoice::To(Role::Owner), _) => ("Make owner", ButtonKind::Outline),
-            (RoleChoice::To(Role::Admin), false) => ("Make admin", ButtonKind::Outline),
-            (RoleChoice::To(Role::Member), false) => ("Make member", ButtonKind::Outline),
-            (RoleChoice::To(Role::Admin), true) => ("Become admin", ButtonKind::Danger),
-            (RoleChoice::To(Role::Member), true) => ("Become member", ButtonKind::Danger),
+            (RoleChoice::HandOver, _) => (t!("teams-role-hand-over"), ButtonKind::Danger),
+            (RoleChoice::To(Role::Owner), _) => (t!("teams-role-make-owner"), ButtonKind::Outline),
+            (RoleChoice::To(Role::Admin), false) => {
+                (t!("teams-role-make-admin"), ButtonKind::Outline)
+            }
+            (RoleChoice::To(Role::Member), false) => {
+                (t!("teams-role-make-member"), ButtonKind::Outline)
+            }
+            (RoleChoice::To(Role::Admin), true) => {
+                (t!("teams-role-become-admin"), ButtonKind::Danger)
+            }
+            (RoleChoice::To(Role::Member), true) => {
+                (t!("teams-role-become-member"), ButtonKind::Danger)
+            }
         }
     }
 }
 
 /// The line under the people while a member's roles are open; `to` is who
 /// "Hand over" would make the owner, when it is offered.
-fn roles_explained(to: Option<String>) -> String {
-    let roles = "Owners change roles and can remove anyone. Admins invite, approve devices, add channels and remove members.";
+fn roles_explained(to: Option<String>) -> SharedString {
     match to {
-        Some(login) => format!("{roles} Hand over makes {login} an owner and you an admin."),
-        None => roles.to_string(),
-    }
-}
-
-fn plural(n: usize, one: &str, many: &str) -> String {
-    match n {
-        1 => format!("1 {one}"),
-        n => format!("{n} {many}"),
+        Some(login) => t!("teams-roles-explained-hand-over", login = login),
+        None => t!("teams-roles-explained"),
     }
 }
 
@@ -5034,15 +5490,14 @@ fn ago(at: u64) -> String {
 
 fn ago_from(at: u64, now: u64) -> String {
     let secs = now.saturating_sub(at);
-    match secs {
-        0..60 => "just now".into(),
-        60..120 => "a minute ago".into(),
-        120..3600 => format!("{} minutes ago", secs / 60),
-        3600..7200 => "an hour ago".into(),
-        7200..86_400 => format!("{} hours ago", secs / 3600),
-        86_400..172_800 => "yesterday".into(),
-        _ => format!("{} days ago", secs / 86_400),
-    }
+    let text = match secs {
+        0..60 => t!("teams-ago-now"),
+        60..3600 => t!("teams-ago-minutes", count = secs / 60),
+        3600..86_400 => t!("teams-ago-hours", count = secs / 3600),
+        86_400..172_800 => t!("teams-ago-yesterday"),
+        _ => t!("teams-ago-days", count = secs / 86_400),
+    };
+    text.to_string()
 }
 
 /// The channel the user reads now: the pane's, while the tab is on screen.
@@ -5089,8 +5544,7 @@ fn edited_text(text: &str, edited: bool) -> gpui::StyledText {
     if !edited {
         return gpui::StyledText::new(text.to_string());
     }
-    let mark = "\u{a0}(edited)";
-    let full = format!("{text}{mark}");
+    let full = format!("{text}\u{a0}{}", t!("teams-message-edited"));
     let range = text.len()..full.len();
     gpui::StyledText::new(full).with_highlights([(
         range,
@@ -5108,15 +5562,15 @@ fn until(at: u64) -> String {
 
 fn until_from(at: u64, now: u64) -> String {
     let secs = at.saturating_sub(now);
-    match secs {
-        0..60 => "in a moment".into(),
-        60..120 => "in a minute".into(),
-        120..3600 => format!("in {} minutes", secs.div_ceil(60)),
-        3600..7200 => "in an hour".into(),
-        7200..86_400 => format!("in {} hours", secs / 3600),
-        86_400..172_800 => "tomorrow".into(),
-        _ => format!("in {} days", secs / 86_400),
-    }
+    let text = match secs {
+        0..60 => t!("teams-until-moment"),
+        60..120 => t!("teams-until-minutes", count = 1),
+        120..3600 => t!("teams-until-minutes", count = secs.div_ceil(60)),
+        3600..86_400 => t!("teams-until-hours", count = secs / 3600),
+        86_400..172_800 => t!("teams-until-tomorrow"),
+        _ => t!("teams-until-days", count = secs / 86_400),
+    };
+    text.to_string()
 }
 
 /// The day a key was made: "today", "yesterday" or "Nov 12".
@@ -5227,13 +5681,13 @@ fn when(at: u64) -> String {
 
 /// The icon and title for a device that could not be set up. Only the server
 /// kind is about the network; the rest happened on this computer.
-fn device_failure_title(e: &DeviceError) -> (&'static str, &'static str) {
+fn device_failure_title(e: &DeviceError) -> (&'static str, SharedString) {
     match e {
-        DeviceError::Server(_) => ("alert-circle", "Can't reach the Teams server"),
-        DeviceError::NoKeyring(_) => ("square-lock02", "No keyring for this device's keys"),
-        DeviceError::Keyring(_) => ("square-lock02", "The keyring didn't open"),
-        DeviceError::KeysLost(_) => ("shield-alert", "This device's Teams keys are missing"),
-        DeviceError::Local(_) => ("computer", "Can't set up this device"),
+        DeviceError::Server(_) => ("alert-circle", t!("teams-unreachable")),
+        DeviceError::NoKeyring(_) => ("square-lock02", t!("teams-device-no-keyring")),
+        DeviceError::Keyring(_) => ("square-lock02", t!("teams-device-keyring-closed")),
+        DeviceError::KeysLost(_) => ("shield-alert", t!("teams-device-keys-lost")),
+        DeviceError::Local(_) => ("computer", t!("teams-device-set-up-failed")),
     }
 }
 
@@ -5253,7 +5707,7 @@ mod tests {
         .map(|e| device_failure_title(&e).1);
         let network = titles.iter().filter(|t| t.contains("Teams server")).count();
         assert_eq!(network, 1);
-        assert_eq!(titles[0], "Can't reach the Teams server");
+        assert_eq!(&*titles[0], "Can't reach the Teams server");
         let distinct: HashSet<_> = titles.iter().collect();
         assert_eq!(distinct.len(), titles.len());
     }
@@ -5445,6 +5899,7 @@ mod tests {
             Pane::Team("a".into()),
             Pane::Invite("a".into()),
             Pane::Pending("a".into()),
+            Pane::SignLog("a".into()),
             Pane::Invites,
             Pane::Asked("a".into()),
             Pane::Devices,
@@ -5475,6 +5930,33 @@ mod tests {
         assert_eq!(new_channel_team(Some("a"), Some("b")), None);
         assert_eq!(new_channel_team(None, Some("b")), None);
         assert_eq!(new_channel_team(Some("a"), None), None);
+    }
+
+    #[test]
+    fn a_rename_sends_only_a_new_name() {
+        assert_eq!(
+            new_channel_name(Some("general"), " #ops "),
+            Rename::To("ops".into())
+        );
+        assert_eq!(new_channel_name(None, "ops"), Rename::To("ops".into()));
+        assert_eq!(new_channel_name(Some("general"), "  # "), Rename::Empty);
+        assert_eq!(new_channel_name(Some("general"), "# general"), Rename::Same);
+    }
+
+    #[test]
+    fn a_new_channel_name_is_cleaned_like_a_rename() {
+        assert_eq!(channel_name_typed("# ops "), "ops");
+    }
+
+    #[test]
+    fn a_rename_field_stays_only_on_its_channel() {
+        let r = ("t".to_string(), "c".to_string());
+        let on = |t: &str, c: &str| Pane::Channel(t.into(), c.into());
+        assert!(rename_stays(Some(&r), &on("t", "c")));
+        assert!(!rename_stays(Some(&r), &on("t", "d")));
+        assert!(!rename_stays(Some(&r), &on("u", "c")));
+        assert!(!rename_stays(Some(&r), &Pane::Team("t".into())));
+        assert!(rename_stays(None, &Pane::Team("t".into())));
     }
 
     #[test]
@@ -5551,8 +6033,8 @@ mod tests {
 
     #[test]
     fn counts_say_one_or_many() {
-        assert_eq!(plural(1, "device", "devices"), "1 device");
-        assert_eq!(plural(3, "person", "people"), "3 people");
+        assert_eq!(t!("teams-team-devices", count = 1), "1 device");
+        assert_eq!(t!("teams-team-devices", count = 3), "3 devices");
     }
 
     #[test]

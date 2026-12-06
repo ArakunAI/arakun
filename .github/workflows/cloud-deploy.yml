@@ -46,22 +46,28 @@ name: Cloud deploy
 #
 # A manual run on any other ref fails and names the refs to use.
 #
+# The cloud machines' image changes only with machine/ (scripts/deploy.mjs and
+# "Cloud machines" in cloud/README.md): a deploy reuses it when the registry
+# has it and pushes nothing. A new image starts every cloud machine from an
+# empty disk, so the deploy stops before one unless a person ran it by hand
+# with "new machine image", after the owners' notice.
+#
 # Whatever the way in, only the latest published release, a hotfix branch made
 # from it, or main (which contains it) deploys. So re-running an old release's
 # run can't put an old Worker back.
 #
 # The `production` environment holds CLOUDFLARE_API_TOKEN, a token for the
-# CoderLabs account that can edit Workers scripts and routes, read KV and edit D1 (it needs D1 edit
+# Arakun account that can edit Workers scripts and routes, read KV and edit D1 (it needs D1 edit
 # permission because the deploy applies the migrations); it can
 # also require a reviewer before a deploy. Its deployment rules must let v*
 # tags, cloud-hotfix/* branches and main through. The settings live in
 # cloud/wrangler.toml under [env.production] (the admin Worker's, in
 # cloud/admin/wrangler.toml). The deploy's message names the tag, the hotfix
 # branch and its commit, or main's commit. The admin Worker deploys with the
-# rest. Its client ID for arakun.dev is committed, and a person sets its four
-# secrets (see "The admin panel" in cloud/README.md). A copy of the repository
-# keeps PLACEHOLDER until it has an OAuth App of its own; the step then says so
-# and is skipped.
+# rest. Its Cloudflare Access values for arakun.dev are committed, and a person
+# sets its ADMIN_SECRET (see "The admin panel" in cloud/README.md). A copy of the
+# repository keeps PLACEHOLDER until it has an Access application of its own;
+# the step then says so and is skipped.
 
 on:
   workflow_call:
@@ -71,6 +77,11 @@ on:
       CLOUDFLARE_API_TOKEN:
         required: true
   workflow_dispatch:
+    inputs:
+      new_machine_image:
+        description: "Deploy a new cloud machine image: every cloud machine starts from an empty disk. Only after the owners' notice."
+        type: boolean
+        default: false
 
 permissions: {}
 
@@ -118,6 +129,7 @@ jobs:
       cancel-in-progress: false
       queue: max
     permissions:
+      actions: write # start cloud-check.yml's machine check after the deploy
       contents: read
     defaults:
       run:
@@ -186,6 +198,7 @@ jobs:
               exit 1
             }
             message="main $(git rev-parse --short HEAD) (after $latest)"
+            echo "tag=$latest" >> "$GITHUB_OUTPUT"
             echo "message=$message" >> "$GITHUB_OUTPUT"
             echo "::notice::deploying: $message"
             exit 0
@@ -215,6 +228,7 @@ jobs:
           else
             message="release $tag"
           fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
           echo "message=$message" >> "$GITHUB_OUTPUT"
           echo "::notice::deploying: $message"
 
@@ -244,49 +258,80 @@ jobs:
       - name: Apply the D1 migrations
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: 0156eeaadfaba2bf822554cefa9ea5d8
+          CLOUDFLARE_ACCOUNT_ID: ccb9d669cdd3197f708762cd21c4acfa
         run: npx wrangler d1 migrations apply DB --env production --remote
 
-      # wrangler from package-lock.json, so the version is the one tested.
+      # wrangler from package-lock.json, so the version is the one tested. The
+      # machines update to the release the ref belongs to, and the adapters its
+      # launch.rs pins (main's latest release, not main's own).
       - name: Deploy
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: 0156eeaadfaba2bf822554cefa9ea5d8
+          CLOUDFLARE_ACCOUNT_ID: ccb9d669cdd3197f708762cd21c4acfa
           MESSAGE: ${{ steps.ref.outputs.message }}
-        run: npx wrangler deploy --env production --message "$MESSAGE"
+          TAG: ${{ steps.ref.outputs.tag }}
+          NEW_IMAGE: ${{ github.event_name == 'workflow_dispatch' && inputs.new_machine_image && 'yes' || '' }}
+        run: node scripts/deploy.mjs --env production --release "$TAG" --message "$MESSAGE" ${NEW_IMAGE:+--new-image}
 
-      # The admin Worker's sign-in needs a GitHub OAuth App. arakun.dev's ID is
-      # committed; a copy of the repository creates its own (see "The admin
-      # panel" in cloud/README.md). While the client ID is PLACEHOLDER, skip the
-      # deploy instead of shipping a Worker that nobody can sign in to. A
-      # missing value is a broken file: fail.
+      # A real cloud machine on what was just deployed: cloud-check.yml runs the
+      # machine check and tells the staff's phones if it fails. Right after the
+      # cloud Worker, so a later step that fails does not skip it. It runs on
+      # its own, so a failed check fails that run, not this deploy, and nothing
+      # is rolled back. main's copy of the check runs, whatever this deploy's ref.
+      # If GitHub refuses to start it, the other Workers still deploy, and the
+      # last step fails this run so the missed check shows.
+      - name: Start the machine check
+        id: start-check
+        continue-on-error: true
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          for try in 1 2 3; do
+            gh workflow run cloud-check.yml --ref main && exit 0
+            [ "$try" = 3 ] || sleep 20
+          done
+          exit 1
+
+      # The admin Worker sits behind a Cloudflare Access application.
+      # arakun.dev's AUD tag is committed; a copy of the repository sets up its
+      # own (see "The admin panel" in cloud/README.md). While ACCESS_AUD or
+      # ACCESS_TEAM_DOMAIN is PLACEHOLDER, skip the deploy instead of shipping a
+      # Worker that nobody can sign in to. A missing value is a broken file: fail.
       - name: Check the admin Worker is set up
         id: admin
         working-directory: .
         run: |
           file=cloud/admin/wrangler.toml
-          # GITHUB_CLIENT_ID of the [env.production.vars] block, with either
-          # quote style and any spacing. Empty if anything is missing.
-          id=$(awk '
-            /^[[:space:]]*\[/ { inblock = ($0 ~ /^[[:space:]]*\[env\.production\.vars\][[:space:]]*(#.*)?$/) }
-            inblock && /^[[:space:]]*GITHUB_CLIENT_ID[[:space:]]*=/ {
-              v = $0
-              sub(/^[^=]*=[[:space:]]*/, "", v)
-              sub(/[[:space:]]*(#.*)?$/, "", v)
-              gsub(/^["\x27]|["\x27]$/, "", v)
-              print v
-              exit
-            }' "$file") || id=
-          if [ -z "$id" ]; then
-            echo "::error file=$file::No GITHUB_CLIENT_ID found under [env.production.vars]. See \"The admin panel\" in cloud/README.md"
-            exit 1
-          fi
-          if [ "$id" = PLACEHOLDER ]; then
-            echo "::notice file=$file::The admin Worker is not set up (GITHUB_CLIENT_ID is still PLACEHOLDER), so it is not deployed. See \"The admin panel\" in cloud/README.md"
-            echo "ready=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "ready=true" >> "$GITHUB_OUTPUT"
-          fi
+          # A variable of the [env.production.vars] block, with either quote
+          # style and any spacing. Empty if anything is missing.
+          read_var() {
+            awk -v name="$1" '
+              /^[[:space:]]*\[/ { inblock = ($0 ~ /^[[:space:]]*\[env\.production\.vars\][[:space:]]*(#.*)?$/) }
+              inblock && $0 ~ ("^[[:space:]]*" name "[[:space:]]*=") {
+                v = $0
+                sub(/^[^=]*=[[:space:]]*/, "", v)
+                sub(/[[:space:]]*(#.*)?$/, "", v)
+                gsub(/^["\x27]|["\x27]$/, "", v)
+                print v
+                exit
+              }' "$file" || true
+          }
+          # The Worker needs both; one without the other lets nobody in.
+          ready=true
+          for name in ACCESS_TEAM_DOMAIN ACCESS_AUD; do
+            value=$(read_var "$name")
+            if [ -z "$value" ]; then
+              echo "::error file=$file::No $name found under [env.production.vars]. See \"The admin panel\" in cloud/README.md"
+              exit 1
+            fi
+            if [ "$value" = PLACEHOLDER ]; then
+              echo "::notice file=$file::The admin Worker is not set up ($name is still PLACEHOLDER), so it is not deployed. See \"The admin panel\" in cloud/README.md"
+              ready=false
+            fi
+          done
+          echo "ready=$ready" >> "$GITHUB_OUTPUT"
 
       # After the cloud Worker, so the /admin/* routes it proxies to are there
       # first. The admin Worker has its own dependencies and page build.
@@ -324,7 +369,7 @@ jobs:
         working-directory: cloud/admin
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: 0156eeaadfaba2bf822554cefa9ea5d8
+          CLOUDFLARE_ACCOUNT_ID: ccb9d669cdd3197f708762cd21c4acfa
           MESSAGE: ${{ steps.ref.outputs.message }}
         run: npx wrangler deploy --env production --message "$MESSAGE"
 
@@ -356,6 +401,12 @@ jobs:
         working-directory: cloud/artifacts
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: 0156eeaadfaba2bf822554cefa9ea5d8
+          CLOUDFLARE_ACCOUNT_ID: ccb9d669cdd3197f708762cd21c4acfa
           MESSAGE: ${{ steps.ref.outputs.message }}
         run: npx wrangler deploy --env production --message "$MESSAGE"
+
+      - name: Check the machine check started
+        if: always() && steps.start-check.outcome == 'failure'
+        run: |
+          echo "::error::The machine check did not start after the deploy. Start it by hand: gh workflow run cloud-check.yml"
+          exit 1

@@ -1,6 +1,7 @@
 //! `BrowserView`: one browser tab (toolbar + page) backed by an off-screen CEF browser.
 //! `BrowserView::bare` is the page alone, for a view that shows a page of its own.
 
+use crate::ui::{Type, Typography as _};
 use std::cell::{Cell, RefCell};
 use std::ops::Range;
 use std::rc::Rc;
@@ -37,6 +38,7 @@ use super::text_field::{TextField, TextFieldEvent};
 use super::url;
 use super::{BrowserEvent, ConsoleLine, PageState};
 use crate::mascot::Mascot;
+use crate::t;
 use crate::theme;
 use crate::ui::icon;
 
@@ -171,8 +173,8 @@ impl BrowserView {
         } else {
             Some(url::from_input(&url))
         };
-        let address = cx.new(|cx| TextField::new("Search or enter address", cx));
-        let home_field = cx.new(|cx| TextField::new("Search or enter address", cx));
+        let address = cx.new(|cx| TextField::new(t!("browser-address-placeholder"), cx));
+        let home_field = cx.new(|cx| TextField::new(t!("browser-address-placeholder"), cx));
         let error = runtime::ensure(cx).err().map(SharedString::from);
         let tab = TabState::new(1280, 800, window.scale_factor());
         if error.is_none() {
@@ -269,7 +271,7 @@ impl BrowserView {
 
     pub fn title(&self) -> SharedString {
         match (self.title.as_ref(), self.url.as_ref()) {
-            (_, "" | "about:blank") => "New tab".into(),
+            (_, "" | "about:blank") => t!("browser-new-tab"),
             ("", url) => url::display(url).into(),
             _ => self.title.clone(),
         }
@@ -461,6 +463,7 @@ impl BrowserView {
             loading: self.loading,
             loads: self.loads,
             error: if self.closed {
+                // l10n: for the agent or command that asked for the page's state
                 Some("the tab was closed".into())
             } else {
                 self.error.clone()
@@ -518,7 +521,7 @@ impl BrowserView {
                 .unwrap_or_else(|| "about:blank".into());
             let browser = client::create_browser(&url, &tab);
             if browser.is_none() {
-                self.error = Some("Chromium could not create the page".into());
+                self.error = Some(t!("browser-create-failed"));
             }
             *tab.browser.borrow_mut() = browser;
             self.a11y_on = None;
@@ -1251,33 +1254,88 @@ impl BrowserView {
     }
 
     fn render_menu(&self, menu: &MenuRequest, cx: &mut Context<Self>) -> AnyElement {
-        let mut items: Vec<(MenuCommand, &str, Option<&str>, bool)> = Vec::new();
+        let mut items: Vec<(MenuCommand, SharedString, Option<&str>, bool)> = Vec::new();
         if !menu.link.is_empty() {
-            items.push((MenuCommand::OpenLink, "Open link in new tab", None, true));
-            items.push((MenuCommand::CopyLink, "Copy link address", None, true));
+            items.push((
+                MenuCommand::OpenLink,
+                t!("browser-menu-open-link"),
+                None,
+                true,
+            ));
+            items.push((
+                MenuCommand::CopyLink,
+                t!("browser-menu-copy-link"),
+                None,
+                true,
+            ));
         }
         if menu.image.is_some() {
-            items.push((MenuCommand::OpenImage, "Open image in new tab", None, true));
-            items.push((MenuCommand::CopyImage, "Copy image address", None, true));
+            items.push((
+                MenuCommand::OpenImage,
+                t!("browser-menu-open-image"),
+                None,
+                true,
+            ));
+            items.push((
+                MenuCommand::CopyImage,
+                t!("browser-menu-copy-image"),
+                None,
+                true,
+            ));
         }
         let has_selection = !menu.selection.is_empty();
         if menu.editable {
-            items.push((MenuCommand::Cut, "Cut", Some("Ctrl+X"), has_selection));
-            items.push((MenuCommand::Copy, "Copy", Some("Ctrl+C"), has_selection));
-            items.push((MenuCommand::Paste, "Paste", Some("Ctrl+V"), true));
-            items.push((MenuCommand::SelectAll, "Select all", Some("Ctrl+A"), true));
+            items.push((
+                MenuCommand::Cut,
+                t!("browser-menu-cut"),
+                Some("Ctrl+X"),
+                has_selection,
+            ));
+            items.push((
+                MenuCommand::Copy,
+                t!("browser-menu-copy"),
+                Some("Ctrl+C"),
+                has_selection,
+            ));
+            items.push((
+                MenuCommand::Paste,
+                t!("browser-menu-paste"),
+                Some("Ctrl+V"),
+                true,
+            ));
+            items.push((
+                MenuCommand::SelectAll,
+                t!("browser-menu-select-all"),
+                Some("Ctrl+A"),
+                true,
+            ));
         } else if has_selection {
-            items.push((MenuCommand::Copy, "Copy", Some("Ctrl+C"), true));
+            items.push((
+                MenuCommand::Copy,
+                t!("browser-menu-copy"),
+                Some("Ctrl+C"),
+                true,
+            ));
         }
         if items.is_empty() {
-            items.push((MenuCommand::Back, "Back", Some("Alt+←"), self.can_back));
+            items.push((
+                MenuCommand::Back,
+                t!("browser-menu-back"),
+                Some("Alt+←"),
+                self.can_back,
+            ));
             items.push((
                 MenuCommand::Forward,
-                "Forward",
+                t!("browser-menu-forward"),
                 Some("Alt+→"),
                 self.can_forward,
             ));
-            items.push((MenuCommand::Reload, "Reload", Some("Ctrl+R"), true));
+            items.push((
+                MenuCommand::Reload,
+                t!("browser-menu-reload"),
+                Some("Ctrl+R"),
+                true,
+            ));
         }
         let inspect = self.tab.browser.borrow().is_some();
 
@@ -1305,7 +1363,7 @@ impl BrowserView {
                     .enumerate()
                     .map(|(i, (cmd, label, shortcut, enabled))| {
                         let item =
-                            chrome::menu_item(("browser-menu-item", i), label, shortcut, enabled);
+                            chrome::menu_item(("browser-menu-item", i), &label, shortcut, enabled);
                         if enabled {
                             item.on_click(cx.listener(move |this, _, _, cx| this.run_menu(cmd, cx)))
                         } else {
@@ -1315,10 +1373,15 @@ impl BrowserView {
             )
             .when(inspect, |d| {
                 d.child(chrome::separator()).child(
-                    chrome::menu_item("browser-menu-inspect", "Inspect", Some("F12"), true)
-                        .on_click(
-                            cx.listener(|this, _, _, cx| this.run_menu(MenuCommand::Inspect, cx)),
-                        ),
+                    chrome::menu_item(
+                        "browser-menu-inspect",
+                        &t!("browser-menu-inspect"),
+                        Some("F12"),
+                        true,
+                    )
+                    .on_click(
+                        cx.listener(|this, _, _, cx| this.run_menu(MenuCommand::Inspect, cx)),
+                    ),
                 )
             })
             .into_any_element()
@@ -1332,7 +1395,10 @@ impl BrowserView {
             .nth(1)
             .and_then(|r| r.split('/').next())
             .filter(|h| !h.is_empty())
-            .map_or_else(|| "This page".to_string(), |h| h.to_string());
+            .map_or_else(
+                || t!("browser-dialog-page-says"),
+                |h| t!("browser-dialog-says", host = h.to_string()),
+            );
         div()
             .absolute()
             .inset_0()
@@ -1359,19 +1425,14 @@ impl BrowserView {
                     .max_h_full()
                     .p(crate::ui::sp(16.))
                     .gap(crate::ui::sp(12.))
-                    .child(
-                        div()
-                            .flex_none()
-                            .text_size(px(crate::ui::TEXT_MD))
-                            .child(format!("{host} says")),
-                    )
+                    .child(div().flex_none().ty(Type::Body).child(host))
                     .child(
                         div()
                             .id("browser-dialog-message")
                             .overflow_y_scroll()
                             .max_h(px(260.))
                             .min_h_0()
-                            .text_size(px(crate::ui::TEXT_MD))
+                            .ty(Type::Body)
                             .text_color(theme::text_muted())
                             .child(dialog.request.message.clone()),
                     )
@@ -1386,7 +1447,7 @@ impl BrowserView {
                             .border_1()
                             .border_color(theme::border_strong())
                             .bg(theme::fill_hover())
-                            .text_size(px(crate::ui::TEXT_MD))
+                            .ty(Type::Body)
                             .child(field)
                     }))
                     .child(
@@ -1397,15 +1458,22 @@ impl BrowserView {
                             .gap(crate::ui::sp(8.))
                             .when(kind != DialogKind::Alert, |d| {
                                 d.child(
-                                    chrome::button("browser-dialog-cancel", "Cancel", false)
-                                        .on_click(cx.listener(|this, _, _, cx| {
-                                            this.finish_dialog(false, cx)
-                                        })),
+                                    chrome::button(
+                                        "browser-dialog-cancel",
+                                        t!("browser-dialog-cancel"),
+                                        false,
+                                    )
+                                    .on_click(
+                                        cx.listener(|this, _, _, cx| this.finish_dialog(false, cx)),
+                                    ),
                                 )
                             })
-                            .child(chrome::button("browser-dialog-ok", "OK", true).on_click(
-                                cx.listener(|this, _, _, cx| this.finish_dialog(true, cx)),
-                            )),
+                            .child(
+                                chrome::button("browser-dialog-ok", t!("browser-dialog-ok"), true)
+                                    .on_click(
+                                        cx.listener(|this, _, _, cx| this.finish_dialog(true, cx)),
+                                    ),
+                            ),
                     ),
             )
             .into_any_element()
@@ -1438,11 +1506,11 @@ impl BrowserView {
                 .overflow_hidden()
                 .rounded(crate::ui::rad(4.))
                 .bg(theme::fill_selected())
-                .text_size(px(crate::ui::TEXT_XS))
+                .ty(Type::Caption)
                 .text_color(if d.failed {
                     gpui::Hsla::from(theme::danger())
                 } else {
-                    theme::mix(0.7)
+                    theme::text_muted()
                 })
                 .cursor_pointer()
                 .hover(|s| s.bg(theme::fill_selected()))
@@ -1639,6 +1707,11 @@ impl EntityInputHandler for BrowserView {
 
 impl Render for BrowserView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        for field in [&self.address, &self.home_field] {
+            field.update(cx, |f, cx| {
+                f.set_placeholder(t!("browser-address-placeholder"), cx)
+            });
+        }
         if let Some(focus) = self.pending_focus.take() {
             window.defer(cx, move |window, cx| window.focus(&focus, cx));
         }
@@ -1720,7 +1793,7 @@ impl Render for BrowserView {
                 if pane.supports_action(Action::CustomAction) {
                     pane.push_custom_action(CustomAction {
                         id: OPEN_IN_BROWSER,
-                        description: "Open in your browser".into(),
+                        description: t!("browser-open-system").to_string().into(),
                     });
                 }
                 let Some(tab) = a11y_tree else {
@@ -1872,7 +1945,7 @@ impl Render for BrowserView {
                             .border_t_1()
                             .border_r_1()
                             .border_color(theme::border())
-                            .text_size(px(crate::ui::TEXT_SM))
+                            .ty(Type::Caption)
                             .text_color(theme::text_muted())
                             .child(div().truncate().child(status)),
                     )
@@ -1880,18 +1953,18 @@ impl Render for BrowserView {
             )
             .when_some(self.error.clone(), |d, error| {
                 let (title, icon_name) = if self.crashed {
-                    ("This page crashed", "alert-circle")
+                    (t!("browser-error-crashed"), "alert-circle")
                 } else if self.tab.browser.borrow().is_none() && !self.closed {
-                    ("The browser is not available", "globe")
+                    (t!("browser-error-unavailable"), "globe")
                 } else {
-                    ("This page could not be loaded", "alert-circle")
+                    (t!("browser-error-load"), "alert-circle")
                 };
                 let retry = self.tab.browser.borrow().is_some().then(|| {
-                    chrome::button("browser-retry", "Try again", false)
+                    chrome::button("browser-retry", t!("browser-retry"), false)
                         .on_click(cx.listener(|this, _, _, cx| this.reload(cx)))
                         .into_any_element()
                 });
-                d.child(chrome::notice(icon_name, title, Some(error), retry))
+                d.child(chrome::notice(icon_name, &title, Some(error), retry))
             })
             .when_some(
                 self.menu.as_ref().map(|m| self.render_menu(m, cx)),

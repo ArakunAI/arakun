@@ -1,8 +1,8 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import * as start from "../lib/start";
-import { HIDE_BETA, type Signups } from "../lib/beta";
+import * as start from "../../../mobile/src/lib/start";
+import { HIDE_BETA, type Signups } from "../../../mobile/src/lib/beta";
 import { BetaCard } from "./BetaSignup";
 
 const none = { status: "none", email: null, retry_at: null } as const;

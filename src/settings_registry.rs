@@ -3,9 +3,12 @@
 //! this list, and the palette's `:` scope lists the same rows under the same
 //! names, so the two can't disagree.
 
+use gpui::SharedString;
+
 use crate::agent::AgentKind;
 use crate::l10n::Text::{self, Plain};
 use crate::settings::{Forced, Saving};
+use crate::t;
 
 /// Where a section sits in the list: Arakun's own settings, then the agents'.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -17,10 +20,11 @@ pub enum Group {
 impl Group {
     pub const ALL: [Group; 2] = [Group::Arakun, Group::Agents];
 
-    pub fn title(self) -> &'static str {
+    pub fn title(self) -> SharedString {
         match self {
-            Group::Arakun => "Arakun",
-            Group::Agents => "Agents",
+            // The app's name.
+            Group::Arakun => "Arakun".into(),
+            Group::Agents => t!("settings-group-agents"),
         }
     }
 }
@@ -34,6 +38,8 @@ pub enum Section {
     Branches,
     Privacy,
     Account,
+    GitHub,
+    Linear,
     #[cfg(feature = "coderlabs")]
     CoderSpace,
     Shortcuts,
@@ -56,6 +62,8 @@ impl Section {
         Section::Branches,
         Section::Privacy,
         Section::Account,
+        Section::GitHub,
+        Section::Linear,
         #[cfg(feature = "coderlabs")]
         Section::CoderSpace,
         Section::Shortcuts,
@@ -90,25 +98,34 @@ impl Section {
         }
     }
 
-    pub fn title(self) -> &'static str {
+    pub fn title(self) -> SharedString {
+        self.title_text().get()
+    }
+
+    /// The title as `Text`, so the search reads it in English too.
+    fn title_text(self) -> Text {
         match self {
-            Section::General => "General",
-            Section::Appearance => "Appearance",
-            Section::Tabs => "Tabs",
-            Section::Project => "Project",
-            Section::Branches => "Branches",
-            Section::Privacy => "Privacy",
-            Section::Account => "Account",
+            Section::General => Text::Key("settings-section-general"),
+            Section::Appearance => Text::Key("settings-section-appearance"),
+            Section::Tabs => Text::Key("settings-section-tabs"),
+            Section::Project => Text::Key("settings-section-project"),
+            Section::Branches => Text::Key("settings-section-branches"),
+            Section::Privacy => Text::Key("settings-section-privacy"),
+            Section::Account => Text::Key("settings-section-account"),
+            // l10n: the products' names stay as they are.
+            Section::GitHub => Plain("GitHub"),
+            Section::Linear => Plain("Linear"),
             #[cfg(feature = "coderlabs")]
-            Section::CoderSpace => "CoderSpace",
-            Section::Shortcuts => "Keyboard shortcuts",
-            Section::Claude => "Claude Code",
-            Section::Codex => "Codex",
-            Section::Droid => "Droid",
-            Section::OpenCode => "OpenCode",
-            Section::Devin => "Devin",
-            Section::Cursor => "Cursor",
-            Section::Antigravity => "Antigravity",
+            Section::CoderSpace => Plain("CoderSpace"),
+            Section::Shortcuts => Text::Key("settings-section-shortcuts"),
+            // l10n: the agents' product names stay as they are.
+            Section::Claude => Plain("Claude Code"),
+            Section::Codex => Plain("Codex"),
+            Section::Droid => Plain("Droid"),
+            Section::OpenCode => Plain("OpenCode"),
+            Section::Devin => Plain("Devin"),
+            Section::Cursor => Plain("Cursor"),
+            Section::Antigravity => Plain("Antigravity"),
         }
     }
 
@@ -122,6 +139,8 @@ impl Section {
             Section::Branches => "git-branch",
             Section::Privacy => "shield-alert",
             Section::Account => "user",
+            Section::GitHub => "github",
+            Section::Linear => "check-list",
             #[cfg(feature = "coderlabs")]
             Section::CoderSpace => "check-list",
             Section::Shortcuts => "keyboard",
@@ -135,72 +154,65 @@ impl Section {
         }
     }
 
-    pub fn description(self) -> &'static str {
+    pub fn description(self) -> SharedString {
         match self {
-            Section::General => "How Arakun behaves when nothing is going on.",
-            Section::Appearance => {
-                "Tabs and sessions, and zoom. Colors, shape and the sidebar are edited beside the app, not in this dialog."
-            }
-            Section::Tabs => {
-                "Which tabs show in the sidebar. Runs, Branches and the Marketplace always show."
-            }
-            Section::Project => {
-                "The open project's commands, base branch, sandbox, saved secrets and what its agents get, on this computer."
-            }
-            Section::Branches => {
-                "A new environment starts on a random branch name; an agent can rename it after the task. A merged pull request is archived."
-            }
-            Section::Privacy => {
-                "What shows on screen, what agents may do in the browser, and what Arakun sends to its PostHog under a random id."
-            }
-            Section::Account => {
-                "An optional sign-in with GitHub or an email address, for what Arakun is still trying out with some people, such as Teams. Agents never need it."
-            }
+            Section::General => t!("settings-section-general-description"),
+            Section::Appearance => t!("settings-section-appearance-description"),
+            Section::Tabs => t!("settings-section-tabs-description"),
+            Section::Project => t!("settings-section-project-description"),
+            Section::Branches => t!("settings-section-branches-description"),
+            Section::Privacy => t!("settings-section-privacy-description"),
+            Section::Account => t!("settings-section-account-description"),
+            Section::GitHub => t!("settings-section-github-description"),
+            Section::Linear => t!("settings-section-linear-description"),
             #[cfg(feature = "coderlabs")]
-            Section::CoderSpace => "Your pending tasks, inside Arakun.",
-            Section::Shortcuts => "Everything you can do without the mouse.",
-            Section::Claude => "Claude Code's sign-in and what your plan has left.",
-            Section::Codex => "Codex's sign-in: your ChatGPT plan or an OpenAI API key.",
+            Section::CoderSpace => "Your pending tasks, inside Arakun.".into(),
+            Section::Shortcuts => t!("settings-section-shortcuts-description"),
+            Section::Claude => t!("settings-section-claude-description"),
+            Section::Codex => t!("settings-section-codex-description"),
             Section::Droid if cfg!(feature = "voice") => {
-                "Your Factory plan, what Droid loads in the visible environment, and its questions read aloud."
+                t!("settings-section-droid-description-voice")
             }
-            Section::Droid => "Your Factory plan and what Droid loads in the visible environment.",
-            Section::OpenCode => "The providers OpenCode signs in to, OpenCode Go among them.",
-            Section::Devin => "Devin's sign-in: your Devin account or a Windsurf API key.",
-            Section::Cursor => "Cursor's sign-in: your Cursor account or a Cursor API key.",
-            Section::Antigravity => {
-                "Antigravity's sign-in: your Google account or a Gemini API key."
-            }
+            Section::Droid => t!("settings-section-droid-description"),
+            Section::OpenCode => t!("settings-section-opencode-description"),
+            Section::Devin => t!("settings-section-devin-description"),
+            Section::Cursor => t!("settings-section-cursor-description"),
+            Section::Antigravity => t!("settings-section-antigravity-description"),
         }
     }
 
     /// Words for the parts of a section that are not rows of the registry,
     /// such as an agent's sign-in. Rows carry their own.
-    pub fn keywords(self) -> &'static str {
-        match self {
-            Section::Account => "github sign in sign out login logout teams pilot device code",
+    pub fn keywords(self) -> Option<Text> {
+        Some(match self {
+            Section::Account => Text::Key("settings-section-account-keywords"),
+            Section::GitHub => Text::Key("settings-section-github-keywords"),
+            Section::Linear => Text::Key("settings-section-linear-keywords"),
             #[cfg(feature = "coderlabs")]
-            Section::CoderSpace => "tasks sign in sign out email",
-            Section::Shortcuts => "keys keyboard bindings hotkeys",
-            Section::Claude => {
-                "claude code anthropic plan usage limits weekly monthly window sign in logout"
-            }
-            Section::Codex => "codex openai chatgpt gpt api key sign in logout",
-            Section::Droid => "factory account plan usage api key credits",
-            Section::OpenCode => "opencode go zen provider api key models sign in logout",
-            Section::Devin => "devin cognition windsurf api key sign in logout",
-            Section::Cursor => "cursor cursor-agent api key sign in logout",
-            Section::Antigravity => "antigravity agy google gemini api key sign in",
-            _ => "",
-        }
+            Section::CoderSpace => Plain("tasks sign in sign out email"),
+            Section::Shortcuts => Text::Key("settings-section-shortcuts-keywords"),
+            Section::Claude => Text::Key("settings-section-claude-keywords"),
+            Section::Codex => Text::Key("settings-section-codex-keywords"),
+            Section::Droid => Text::Key("settings-section-droid-keywords"),
+            Section::OpenCode => Text::Key("settings-section-opencode-keywords"),
+            Section::Devin => Text::Key("settings-section-devin-keywords"),
+            Section::Cursor => Text::Key("settings-section-cursor-keywords"),
+            Section::Antigravity => Text::Key("settings-section-antigravity-keywords"),
+            _ => return None,
+        })
     }
 
     /// Whether the search `query` (lower case, trimmed) names the section
     /// itself, which shows all of it. Not its description: that mentions
-    /// rows, and a search for a row should leave that row alone.
+    /// rows, and a search for a row should leave that row alone. The title
+    /// and keywords count in the language in use and in English.
     pub fn matches_itself(self, query: &str) -> bool {
-        let text = format!("{} {}", self.title(), self.keywords()).to_lowercase();
-        words_in(query, &text)
+        let mut text = both(self.title_text());
+        if let Some(k) = self.keywords() {
+            text.push(' ');
+            text.push_str(&both(k));
+        }
+        words_in(query, &text.to_lowercase())
     }
 
     /// Whether the search leaves this section in the list: the section
@@ -300,8 +312,9 @@ pub struct Entry {
     pub section: Section,
     /// The caption of the card it is in.
     pub card: Text,
-    /// Words the search matches besides the label, hint and card.
-    pub keywords: &'static str,
+    /// Words the search matches besides the label, hint and card, in the
+    /// language in use and in English.
+    pub keywords: Text,
     /// Set for a plain switch, which the palette turns on and off in place.
     /// Other rows open Settings on them.
     pub switch: Option<Switch>,
@@ -310,23 +323,32 @@ pub struct Entry {
 impl Entry {
     /// "Settings › General › Dynamic Island": where the row is.
     pub fn path(&self) -> String {
-        format!("Settings › {} › {}", self.section.title(), self.card.get())
+        t!(
+            "settings-row-path",
+            section = self.section.title().to_string(),
+            card = self.card.get().to_string()
+        )
+        .to_string()
     }
 
     /// In the language in use or in English, so an English word still finds
     /// a translated row.
     pub fn matches(&self, query: &str) -> bool {
-        let words = |f: fn(Text) -> gpui::SharedString| {
-            format!("{} {} {}", f(self.label), f(self.hint), f(self.card))
-        };
-        let text = format!(
-            "{} {} {}",
-            words(Text::get),
-            words(Text::english),
-            self.keywords
-        )
-        .to_lowercase();
-        words_in(query, &text)
+        words_in(query, &self.words().to_lowercase())
+    }
+
+    /// What the palette finds the row by besides its label: its place and
+    /// its words, in the language in use and in English.
+    pub fn palette_words(&self) -> String {
+        format!("{} {}", self.path(), self.words())
+    }
+
+    /// The label, hint, card and keywords in the language in use and in
+    /// English.
+    fn words(&self) -> String {
+        [self.label, self.hint, self.card, self.keywords]
+            .map(both)
+            .join(" ")
     }
 
     /// Whether this build has the row at all.
@@ -350,6 +372,16 @@ impl Entry {
 
 fn words_in(query: &str, text: &str) -> bool {
     query.split_whitespace().all(|w| text.contains(w))
+}
+
+/// A text in the language in use, then in English when that differs.
+fn both(text: Text) -> String {
+    let (here, english) = (text.get(), text.english());
+    if here == english {
+        here.to_string()
+    } else {
+        format!("{here} {english}")
+    }
 }
 
 pub fn entry(id: Id) -> &'static Entry {
@@ -442,54 +474,47 @@ pub static ALL: &[Entry] = &[
         hint: Text::Key("settings-language-description"),
         section: S::General,
         card: Text::Key("settings-language-title"),
-        // English words, so the setting is found from the English search too.
-        keywords: "language locale translation translate english interface",
+        keywords: Text::Key("settings-row-language-keywords"),
         switch: None,
     },
     Entry {
         id: Id::Arcade,
         key: "set-arcade",
-        label: Plain("Raccoon animation"),
-        hint: Plain("Follows the cursor and acts out what agents do. Off, it holds still."),
+        label: Text::Key("settings-row-arcade-title"),
+        hint: Text::Key("settings-row-arcade-description"),
         section: S::General,
-        card: Plain("Raccoon"),
-        keywords: "mascot animated motion arcade",
+        card: Text::Key("settings-card-general-raccoon"),
+        keywords: Text::Key("settings-row-arcade-keywords"),
         switch: sw(crate::mascot::chosen, set_animated),
     },
     Entry {
         id: Id::Island,
         key: "set-island",
-        label: Plain("Dynamic Island"),
-        hint: Plain(
-            "What every agent is doing, at the top of the screen, and a card when one finishes, needs you or fails. On Linux it needs Wayland.",
-        ),
+        label: Text::Key("settings-row-island-title"),
+        hint: Text::Key("settings-row-island-description"),
         section: S::General,
-        card: Plain("Dynamic Island"),
-        keywords: "notch top bar overlay agents alerts notices wake word voice microphone",
+        card: Text::Key("settings-row-island-title"),
+        keywords: Text::Key("settings-row-island-keywords"),
         switch: sw(crate::island::enabled, set_island),
     },
     Entry {
         id: Id::Background,
         key: "set-background",
-        label: Plain("Keep running in the background"),
-        hint: Plain(
-            "Closing the window hides it; agents, terminals and the island go on. Run arakun to bring it back, arakun quit to quit.",
-        ),
+        label: Text::Key("settings-row-background-title"),
+        hint: Text::Key("settings-row-background-description"),
         section: S::General,
-        card: Plain("Window"),
-        keywords: "close hide tray quit",
+        card: Text::Key("settings-card-general-window"),
+        keywords: Text::Key("settings-row-background-keywords"),
         switch: sw(background_on, set_background),
     },
     Entry {
         id: Id::Notifications,
         key: "set-notifications",
-        label: Plain("Desktop notifications"),
-        hint: Plain(
-            "When an agent finishes, needs you or fails and the island can't show the notice, it shows as a desktop notification.",
-        ),
+        label: Text::Key("settings-row-notifications-title"),
+        hint: Text::Key("settings-row-notifications-description"),
         section: S::General,
-        card: Plain("Notices"),
-        keywords: "notify desktop notification alerts system",
+        card: Text::Key("settings-card-general-notices"),
+        keywords: Text::Key("settings-row-notifications-keywords"),
         switch: sw_env(
             crate::settings::notifications,
             crate::settings::set_notifications,
@@ -499,13 +524,11 @@ pub static ALL: &[Entry] = &[
     Entry {
         id: Id::Memory,
         key: "set-memory",
-        label: Plain("Memory"),
-        hint: Plain(
-            "Agents are told what they saved about this project and about you with arakun mem, and each session is recorded there. Off, they start without it and nothing new is recorded. The Memory view still shows what is kept.",
-        ),
+        label: Text::Key("settings-row-memory-title"),
+        hint: Text::Key("settings-row-memory-description"),
         section: S::General,
-        card: Plain("Agents"),
-        keywords: "remember mem recall sessions prompt",
+        card: Text::Key("settings-card-general-agents"),
+        keywords: Text::Key("settings-row-memory-keywords"),
         switch: sw_env(
             crate::settings::memory,
             crate::settings::set_memory,
@@ -515,13 +538,11 @@ pub static ALL: &[Entry] = &[
     Entry {
         id: Id::AgentNotes,
         key: "set-agent-notes",
-        label: Plain("Notes to agents"),
-        hint: Plain(
-            "Agents Arakun starts are told about the arakun command in their system prompt, so they can show their work in the window. Off, their prompts are their own, without memory either.",
-        ),
+        label: Text::Key("settings-row-agent-notes-title"),
+        hint: Text::Key("settings-row-agent-notes-description"),
         section: S::General,
-        card: Plain("Agents"),
-        keywords: "hint system prompt arakun command instructions",
+        card: Text::Key("settings-card-general-agents"),
+        keywords: Text::Key("settings-row-agent-notes-keywords"),
         switch: sw_env(
             crate::settings::agent_notes,
             crate::settings::set_agent_notes,
@@ -531,13 +552,11 @@ pub static ALL: &[Entry] = &[
     Entry {
         id: Id::AutoUpdate,
         key: "set-auto-update",
-        label: Plain("Update automatically"),
-        hint: Plain(
-            "Looks for a new release on GitHub every 6 hours and downloads it. It is installed when you quit Arakun.",
-        ),
+        label: Text::Key("settings-row-auto-update-title"),
+        hint: Text::Key("settings-row-auto-update-description"),
         section: S::General,
-        card: Plain("Updates"),
-        keywords: "updates automatic auto version release upgrade",
+        card: Text::Key("settings-card-general-updates"),
+        keywords: Text::Key("settings-row-auto-update-keywords"),
         switch: sw_env(
             crate::update::automatic,
             crate::update::set_automatic,
@@ -547,36 +566,32 @@ pub static ALL: &[Entry] = &[
     Entry {
         id: Id::Nightly,
         key: "set-nightly",
-        label: Plain("Nightly builds"),
-        hint: Plain(
-            "Builds of main from every night, before they are released. For maintainers and testers.",
-        ),
+        label: Text::Key("settings-row-nightly-title"),
+        hint: Text::Key("settings-row-nightly-description"),
         section: S::General,
-        card: Plain("Updates"),
-        keywords: "channel beta testers update",
+        card: Text::Key("settings-card-general-updates"),
+        keywords: Text::Key("settings-row-nightly-keywords"),
         // It asks first, so it is turned on in the dialog only.
         switch: None,
     },
     Entry {
         id: Id::Version,
         key: "set-update-check",
-        label: Plain("Check for updates"),
-        hint: Plain("The version of Arakun you run, and what the last check for a new one found."),
+        label: Text::Key("settings-row-version-title"),
+        hint: Text::Key("settings-row-version-description"),
         section: S::General,
-        card: Plain("Updates"),
-        keywords: "update version release restart now",
+        card: Text::Key("settings-card-general-updates"),
+        keywords: Text::Key("settings-row-version-keywords"),
         switch: None,
     },
     Entry {
         id: Id::LinksInArakun,
         key: "set-links-in-arakun",
-        label: Plain("Open links in Arakun"),
-        hint: Plain(
-            "Links from sessions, the GitHub view and pins open in a browser tab. Off, they open in your own browser.",
-        ),
+        label: Text::Key("settings-row-links-in-arakun-title"),
+        hint: Text::Key("settings-row-links-in-arakun-description"),
         section: S::General,
-        card: Plain("Links"),
-        keywords: "browser web system default external",
+        card: Text::Key("settings-card-general-links"),
+        keywords: Text::Key("settings-row-links-in-arakun-keywords"),
         switch: sw(
             crate::browser::links_in_arakun,
             crate::browser::set_links_in_arakun,
@@ -586,126 +601,122 @@ pub static ALL: &[Entry] = &[
     Entry {
         id: Id::TabsPreset,
         key: "tabs-presets",
-        label: Plain("Preset"),
-        hint: Plain(
-            "Start from a preset, then change what you like. Changes show in the window at once.",
-        ),
+        label: Text::Key("settings-row-tabs-preset-title"),
+        hint: Text::Key("settings-row-tabs-preset-description"),
         section: S::Appearance,
-        card: Plain("Tabs and sessions"),
-        keywords: "classic focused everything layout",
+        card: Text::Key("settings-card-appearance-tabs-and-sessions"),
+        keywords: Text::Key("settings-row-tabs-preset-keywords"),
         switch: None,
     },
     Entry {
         id: Id::SessionsIn,
         key: "tabs-sessions-in",
-        label: Plain("Sessions live in"),
-        hint: Plain("Where every session of every project is listed"),
+        label: Text::Key("settings-row-sessions-in-title"),
+        hint: Text::Key("settings-row-sessions-in-description"),
         section: S::Appearance,
-        card: Plain("Tabs and sessions"),
-        keywords: "sidebar title bar both tree",
+        card: Text::Key("settings-card-appearance-tabs-and-sessions"),
+        keywords: Text::Key("settings-row-sessions-in-keywords"),
         switch: None,
     },
     Entry {
         id: Id::BarShows,
         key: "tabs-bar-shows",
-        label: Plain("Title bar shows"),
-        hint: Plain("Pinned: only what you pull up from the sidebar"),
+        label: Text::Key("settings-row-bar-shows-title"),
+        hint: Text::Key("settings-row-bar-shows-description"),
         section: S::Appearance,
-        card: Plain("Tabs and sessions"),
-        keywords: "tabs pinned pin this project all open",
+        card: Text::Key("settings-card-appearance-tabs-and-sessions"),
+        keywords: Text::Key("settings-row-bar-shows-keywords"),
         switch: None,
     },
     Entry {
         id: Id::StateMark,
         key: "tabs-state",
-        label: Plain("State"),
-        hint: Plain("How a working, waiting or failed session shows"),
+        label: Text::Key("settings-row-state-mark-title"),
+        hint: Text::Key("settings-row-state-mark-description"),
         section: S::Appearance,
-        card: Plain("Tabs and sessions"),
-        keywords: "icon dot word",
+        card: Text::Key("settings-card-appearance-tabs-and-sessions"),
+        keywords: Text::Key("settings-row-state-mark-keywords"),
         switch: None,
     },
     Entry {
         id: Id::GroupByProject,
         key: "tabs-group",
-        label: Plain("Group by project"),
-        hint: Plain("Each project heads its own sessions"),
+        label: Text::Key("settings-row-group-by-project-title"),
+        hint: Text::Key("settings-row-group-by-project-description"),
         section: S::Appearance,
-        card: Plain("Tabs and sessions"),
-        keywords: "tree",
+        card: Text::Key("settings-card-appearance-tabs-and-sessions"),
+        keywords: Text::Key("settings-row-group-by-project-keywords"),
         // Some layouts have no groups; the dialog says when.
         switch: None,
     },
     Entry {
         id: Id::SortSessions,
         key: "tabs-sort",
-        label: Plain("Sort sessions"),
-        hint: Plain("In the sidebar tree; Recent puts the last one that moved on top"),
+        label: Text::Key("settings-row-sort-sessions-title"),
+        hint: Text::Key("settings-row-sort-sessions-description"),
         section: S::Appearance,
-        card: Plain("Tabs and sessions"),
-        keywords: "sorting order latest newest recent alphabetical a-z",
+        card: Text::Key("settings-card-appearance-tabs-and-sessions"),
+        keywords: Text::Key("settings-row-sort-sessions-keywords"),
         switch: None,
     },
     Entry {
         id: Id::QuietProjects,
         key: "tabs-quiet",
-        label: Plain("Projects with nothing running"),
-        hint: Plain("In the sidebar tree"),
+        label: Text::Key("settings-row-quiet-projects-title"),
+        hint: Text::Key("settings-row-quiet-projects-description"),
         section: S::Appearance,
-        card: Plain("Tabs and sessions"),
-        keywords: "quiet idle open fold folded hidden",
+        card: Text::Key("settings-card-appearance-tabs-and-sessions"),
+        keywords: Text::Key("settings-row-quiet-projects-keywords"),
         switch: None,
     },
     Entry {
         id: Id::LongTitles,
         key: "tabs-titles",
-        label: Plain("Long titles"),
-        hint: Plain("In the sidebar; tabs always cut"),
+        label: Text::Key("settings-row-long-titles-title"),
+        hint: Text::Key("settings-row-long-titles-description"),
         section: S::Appearance,
-        card: Plain("Tabs and sessions"),
-        keywords: "cut two lines",
+        card: Text::Key("settings-card-appearance-tabs-and-sessions"),
+        keywords: Text::Key("settings-row-long-titles-keywords"),
         switch: None,
     },
     Entry {
         id: Id::SidebarWidth,
         key: "tabs-sidebar-w",
-        label: Plain("Sidebar width"),
-        hint: Plain("The tree needs about 240 to show a title and its state"),
+        label: Text::Key("settings-row-sidebar-width-title"),
+        hint: Text::Key("settings-row-sidebar-width-description"),
         section: S::Appearance,
-        card: Plain("Tabs and sessions"),
-        keywords: "wide narrow",
+        card: Text::Key("settings-card-appearance-tabs-and-sessions"),
+        keywords: Text::Key("settings-row-sidebar-width-keywords"),
         switch: None,
     },
     Entry {
         id: Id::Colors,
         key: "set-customize-colors",
-        label: Plain("Colors"),
-        hint: Plain("The color scheme, its accent and grays, edited in the Customize panel."),
+        label: Text::Key("settings-row-colors-title"),
+        hint: Text::Key("settings-row-colors-description"),
         section: S::Appearance,
-        card: Plain("Customize"),
-        keywords: "theme palette color scheme accent tint night graphite midnight forest rose diff colorblind high contrast grays gray mode dark light design system",
+        card: Text::Key("settings-card-appearance-customize"),
+        keywords: Text::Key("settings-row-colors-keywords"),
         switch: None,
     },
     Entry {
         id: Id::Shape,
         key: "set-customize-shape",
-        label: Plain("Shape"),
-        hint: Plain("Corners, spacing, text size and glass, edited in the Customize panel."),
+        label: Text::Key("settings-row-shape-title"),
+        hint: Text::Key("settings-row-shape-description"),
         section: S::Appearance,
-        card: Plain("Customize"),
-        keywords: "corners radius rounded round sharp spacing gap padding compact roomy density window glass blur transparent translucent text size font scale",
+        card: Text::Key("settings-card-appearance-customize"),
+        keywords: Text::Key("settings-row-shape-keywords"),
         switch: None,
     },
     Entry {
         id: Id::SidebarLook,
         key: "set-customize-sidebar",
-        label: Plain("Sidebar"),
-        hint: Plain(
-            "Which views and blocks the sidebar shows, and in what order, edited in the Customize panel.",
-        ),
+        label: Text::Key("settings-row-sidebar-look-title"),
+        hint: Text::Key("settings-row-sidebar-look-description"),
         section: S::Appearance,
-        card: Plain("Customize"),
-        keywords: "rail blocks order collapse icons",
+        card: Text::Key("settings-card-appearance-customize"),
+        keywords: Text::Key("settings-row-sidebar-look-keywords"),
         switch: None,
     },
     Entry {
@@ -715,164 +726,140 @@ pub static ALL: &[Entry] = &[
         hint: Text::Key("settings-zoom-description"),
         section: S::Appearance,
         card: Text::Key("settings-appearance-window"),
-        keywords: "bigger smaller scale",
+        keywords: Text::Key("settings-row-zoom-keywords"),
         switch: None,
     },
     Entry {
         id: Id::ReduceMotion,
         key: "set-reduce-motion",
-        label: Plain("Reduce motion"),
-        hint: Plain(
-            "Holds the mascot, spinners and the island's working dots still, and shows menus and dialogs without sliding them in. System follows your computer's setting.",
-        ),
+        label: Text::Key("settings-row-reduce-motion-title"),
+        hint: Text::Key("settings-row-reduce-motion-description"),
         section: S::Appearance,
-        card: Plain("Window"),
-        keywords: "animation accessibility still",
+        card: Text::Key("settings-appearance-window"),
+        keywords: Text::Key("settings-row-reduce-motion-keywords"),
         switch: None,
     },
     // Project
     Entry {
         id: Id::SidebarViews,
         key: "set-sidebar-view",
-        label: Plain("Optional tabs"),
-        hint: Plain("Tabs the sidebar shows once they are on, in every project."),
+        label: Text::Key("settings-row-sidebar-views-title"),
+        hint: Text::Key("settings-row-sidebar-views-description"),
         section: S::Tabs,
         card: Plain("Arakun"),
-        keywords: "sidebar views rail github notes memory usage cloudflare posthog linear doop artifacts scenes phone servers automations",
+        keywords: Text::Key("settings-row-sidebar-views-keywords"),
         switch: None,
     },
     Entry {
         id: Id::SetupScript,
         key: "set-project-setup",
-        label: Plain("Setup script"),
-        hint: Plain(
-            "Runs in a terminal of every new environment of this project on this computer, right after it is created. Not on servers. Empty turns it off.",
-        ),
+        label: Text::Key("settings-row-setup-script-title"),
+        hint: Text::Key("settings-row-setup-script-description"),
         section: S::Project,
-        card: Plain("This project"),
-        keywords: "install new environment worktree",
+        card: Text::Key("settings-card-project-this-project"),
+        keywords: Text::Key("settings-row-setup-script-keywords"),
         switch: None,
     },
     Entry {
         id: Id::CheckCommand,
         key: "set-project-check",
-        label: Plain("Check command"),
-        hint: Plain(
-            "Runs in the environment after every agent turn that edits files. When it fails, Arakun sends the output back to the agent, up to 3 times in a row. Agents can run it themselves with arakun check. Empty turns it off.",
-        ),
+        label: Text::Key("settings-row-check-command-title"),
+        hint: Text::Key("settings-row-check-command-description"),
         section: S::Project,
-        card: Plain("This project"),
-        keywords: "test lint build verify",
+        card: Text::Key("settings-card-project-this-project"),
+        keywords: Text::Key("settings-row-check-command-keywords"),
         switch: None,
     },
     Entry {
         id: Id::BaseBranch,
         key: "set-project-base",
-        label: Plain("Base branch"),
-        hint: Plain(
-            "New environments of this project on this computer start from this branch as it is on origin, fetched first, or from the local branch when origin has none. Empty uses origin's default branch, usually main.",
-        ),
+        label: Text::Key("settings-row-base-branch-title"),
+        hint: Text::Key("settings-row-base-branch-description"),
         section: S::Project,
-        card: Plain("This project"),
-        keywords: "start from origin main default",
+        card: Text::Key("settings-card-project-this-project"),
+        keywords: Text::Key("settings-row-base-branch-keywords"),
         switch: None,
     },
     Entry {
         id: Id::PassEnv,
         key: "set-project-pass-env",
-        label: Plain("Pass to agents"),
-        hint: Plain(
-            "Agents don't get Arakun's own variables that look like secrets, such as GH_TOKEN or a cloud key, sandboxed or not. Their own provider keys stay. Name the variables this project's agents need, separated by spaces. Terminals keep them all. Applies to sessions started afterwards.",
-        ),
+        label: Text::Key("settings-row-pass-env-title"),
+        hint: Text::Key("settings-row-pass-env-description"),
         section: S::Project,
-        card: Plain("This project"),
-        keywords: "secrets variables env token gh_token keys",
+        card: Text::Key("settings-card-project-this-project"),
+        keywords: Text::Key("settings-row-pass-env-keywords"),
         switch: None,
     },
     Entry {
         id: Id::Sandbox,
         key: "set-project-sandbox",
-        label: Plain("Sandbox agents"),
-        hint: Plain(
-            "Agents of this project run in a sandbox. They can write only the environment, its Git folder, build caches and temporary folders, and can't read other tools' logins or files that look like secrets.",
-        ),
+        label: Text::Key("settings-row-sandbox-title"),
+        hint: Text::Key("settings-row-sandbox-description"),
         section: S::Project,
-        card: Plain("This project"),
-        keywords: "seatbelt bubblewrap isolate security",
+        card: Text::Key("settings-card-project-this-project"),
+        keywords: Text::Key("settings-row-sandbox-keywords"),
         // It belongs to the open project, which the dialog knows.
         switch: None,
     },
     Entry {
         id: Id::SavedSecrets,
         key: "set-project-secrets",
-        label: Plain("Saved secrets"),
-        hint: Plain(
-            "Secrets an agent asked for and you saved for this project, by name, with Rename, Replace and Remove, or read from a password manager such as 1Password.",
-        ),
+        label: Text::Key("settings-row-saved-secrets-title"),
+        hint: Text::Key("settings-row-saved-secrets-description"),
         section: S::Project,
-        card: Plain("Saved secrets"),
-        keywords: "api key password keyring rename replace remove variable 1password op password manager reference",
+        card: Text::Key("settings-row-saved-secrets-title"),
+        keywords: Text::Key("settings-row-saved-secrets-keywords"),
         switch: None,
     },
     // Branches
     Entry {
         id: Id::NameBranches,
         key: "set-namer",
-        label: Plain("Name new branches"),
-        hint: Plain(
-            "After the first prompt, an agent names the branch after the task and Arakun renames it. The folder keeps its name.",
-        ),
+        label: Text::Key("settings-row-name-branches-title"),
+        hint: Text::Key("settings-row-name-branches-description"),
         section: S::Branches,
-        card: Plain("Naming"),
-        keywords: "branch name naming environment worktree rename agent claude droid",
+        card: Text::Key("settings-card-branches-naming"),
+        keywords: Text::Key("settings-row-name-branches-keywords"),
         switch: None,
     },
     Entry {
         id: Id::NamingModel,
         key: "set-namer-model",
-        label: Plain("Naming model"),
-        hint: Plain(
-            "A small, fast model, as the CLI names it: haiku, or a full ID. Empty uses the CLI's default.",
-        ),
+        label: Text::Key("settings-row-naming-model-title"),
+        hint: Text::Key("settings-row-naming-model-description"),
         section: S::Branches,
-        card: Plain("Naming"),
-        keywords: "model haiku branch",
+        card: Text::Key("settings-card-branches-naming"),
+        keywords: Text::Key("settings-row-naming-model-keywords"),
         switch: None,
     },
     Entry {
         id: Id::ArchiveAfterMerge,
         key: "set-settle-after-merge",
-        label: Plain("Archive after merge"),
-        hint: Plain(
-            "Once an environment's pull request is merged: its open review threads are resolved on GitHub, its GitHub notifications are marked read, and the environment's sessions stop asking for you and are archived. The GitHub tab marks read the GitHub notifications of every merged pull request.",
-        ),
+        label: Text::Key("settings-row-archive-after-merge-title"),
+        hint: Text::Key("settings-row-archive-after-merge-description"),
         section: S::Branches,
-        card: Plain("After merge"),
-        keywords: "merge merged archive settle resolve threads review pull request",
+        card: Text::Key("settings-card-branches-after-merge"),
+        keywords: Text::Key("settings-row-archive-after-merge-keywords"),
         switch: sw(crate::settle::on, crate::settle::set),
     },
     Entry {
         id: Id::RemoveOldEnvironments,
         key: "set-env-cleanup",
-        label: Plain("Remove old environments"),
-        hint: Plain(
-            "Removes an environment's folder once its pull request is merged or closed and nobody opened it for this long. Environments with uncommitted files, commits that aren't in the pull request or a working agent stay.",
-        ),
+        label: Text::Key("settings-row-remove-old-environments-title"),
+        hint: Text::Key("settings-row-remove-old-environments-description"),
         section: S::Branches,
-        card: Plain("After merge"),
-        keywords: "cleanup clean up remove delete old stale environments",
+        card: Text::Key("settings-card-branches-after-merge"),
+        keywords: Text::Key("settings-row-remove-old-environments-keywords"),
         switch: None,
     },
     Entry {
         id: Id::DeleteMergedBranches,
         key: "set-delete-merged-branches",
-        label: Plain("Delete merged branches"),
-        hint: Plain(
-            "When an old environment goes and its pull request was merged, its local branch goes too. A branch with commits that aren't in the pull request, the default branch and a branch open in another environment stay. A closed pull request that wasn't merged keeps its branch.",
-        ),
+        label: Text::Key("settings-row-delete-merged-branches-title"),
+        hint: Text::Key("settings-row-delete-merged-branches-description"),
         section: S::Branches,
-        card: Plain("After merge"),
-        keywords: "cleanup clean up remove delete branch branches merged local git",
+        card: Text::Key("settings-card-branches-after-merge"),
+        keywords: Text::Key("settings-row-delete-merged-branches-keywords"),
         switch: sw(
             crate::cleanup::delete_branches,
             crate::cleanup::set_delete_branches,
@@ -881,26 +868,22 @@ pub static ALL: &[Entry] = &[
     Entry {
         id: Id::RemoveArchivedSessions,
         key: "set-session-cleanup",
-        label: Plain("Remove archived sessions after"),
-        hint: Plain(
-            "Removes an archived session, with its transcript and pasted images, once this long has passed since it was archived or last used. A session that is working, waiting for you, or open in a tab stays. Off keeps sessions until you remove them.",
-        ),
+        label: Text::Key("settings-row-remove-archived-sessions-title"),
+        hint: Text::Key("settings-row-remove-archived-sessions-description"),
         section: S::Branches,
-        card: Plain("After merge"),
-        keywords: "cleanup clean up remove delete old archived sessions transcripts disk days",
+        card: Text::Key("settings-card-branches-after-merge"),
+        keywords: Text::Key("settings-row-remove-archived-sessions-keywords"),
         switch: None,
     },
     // Privacy
     Entry {
         id: Id::HideSecrets,
         key: "set-hide-secrets",
-        label: Plain("Hide secrets in sessions"),
-        hint: Plain(
-            "Keys, tokens and passwords an agent prints show as stars until you click them, and copying one asks first. Redacted mode hides them too, and doesn't show them on a click.",
-        ),
+        label: Text::Key("settings-row-hide-secrets-title"),
+        hint: Text::Key("settings-row-hide-secrets-description"),
         section: S::Privacy,
-        card: Plain("On screen"),
-        keywords: "secret keys tokens mask reveal",
+        card: Text::Key("settings-card-privacy-on-screen"),
+        keywords: Text::Key("settings-row-hide-secrets-keywords"),
         switch: sw(
             crate::redact::hides_secrets,
             crate::redact::set_hides_secrets,
@@ -909,62 +892,52 @@ pub static ALL: &[Entry] = &[
     Entry {
         id: Id::Redacted,
         key: "set-redacted",
-        label: Plain("Redacted mode"),
-        hint: Plain(
-            "For streams, demos and screen sharing: hides account emails, keys and tokens, pairing codes, addresses and your user name, in the views, the terminals and the agents' replies. Ctrl+Shift+H turns it on and off.",
-        ),
+        label: Text::Key("settings-row-redacted-title"),
+        hint: Text::Key("settings-row-redacted-description"),
         section: S::Privacy,
-        card: Plain("On screen"),
-        keywords: "redact hide streamer stream demo screen share sharing incognito",
+        card: Text::Key("settings-card-privacy-on-screen"),
+        keywords: Text::Key("settings-row-redacted-keywords"),
         switch: sw(crate::redact::on, crate::redact::set),
     },
     Entry {
         id: Id::DrivePages,
         key: "set-drive-pages",
-        label: Plain("Agents drive any web page"),
-        hint: Plain(
-            "Click, type and run scripts in any tab, with your signed-in accounts. Off, they drive local pages and only read the rest.",
-        ),
+        label: Text::Key("settings-row-drive-pages-title"),
+        hint: Text::Key("settings-row-drive-pages-description"),
         section: S::Privacy,
-        card: Plain("Browser"),
-        keywords: "browser web page drive click type scripts security accounts",
+        card: Text::Key("settings-card-privacy-browser"),
+        keywords: Text::Key("settings-row-drive-pages-keywords"),
         switch: sw(crate::page_drive::any_page, crate::page_drive::set_any_page),
     },
     Entry {
         id: Id::CrashReports,
         key: "set-crash-reports",
-        label: Plain("Crash reports"),
-        hint: Plain(
-            "Crashes, with their stack trace, and the kind of error when an agent stops. Paths, links, emails and key-like values are removed from a crash's message; its other words are sent.",
-        ),
+        label: Text::Key("settings-row-crash-reports-title"),
+        hint: Text::Key("settings-row-crash-reports-description"),
         section: S::Privacy,
-        card: Plain("Sent to Arakun"),
-        keywords: "telemetry crash posthog data",
+        card: Text::Key("settings-card-privacy-sent-to-arakun"),
+        keywords: Text::Key("settings-row-crash-reports-keywords"),
         // An environment variable can decide it; the dialog says which.
         switch: None,
     },
     Entry {
         id: Id::UsageCounts,
         key: "set-usage-counts",
-        label: Plain("Usage counts"),
-        hint: Plain(
-            "Counts such as sessions started, with the agent's name. Never prompts, replies, files or URLs.",
-        ),
+        label: Text::Key("settings-row-usage-counts-title"),
+        hint: Text::Key("settings-row-usage-counts-description"),
         section: S::Privacy,
-        card: Plain("Sent to Arakun"),
-        keywords: "telemetry analytics posthog data",
+        card: Text::Key("settings-card-privacy-sent-to-arakun"),
+        keywords: Text::Key("settings-row-usage-counts-keywords"),
         switch: None,
     },
     Entry {
         id: Id::Feedback,
         key: "set-feedback",
-        label: Plain("Feedback"),
-        hint: Plain(
-            "A bug, an idea or anything else, sent to the Arakun team when you press Send.",
-        ),
+        label: Text::Key("settings-row-feedback-title"),
+        hint: Text::Key("settings-row-feedback-description"),
         section: S::Privacy,
-        card: Plain("Sent to Arakun"),
-        keywords: "bug report idea send",
+        card: Text::Key("settings-card-privacy-sent-to-arakun"),
+        keywords: Text::Key("settings-row-feedback-keywords"),
         switch: None,
     },
     // Account
@@ -972,12 +945,10 @@ pub static ALL: &[Entry] = &[
         id: Id::Pilot,
         key: "set-pilot",
         label: Plain("arakun-pilot"),
-        hint: Plain(
-            "Your pull request agent on Cloudflare. With its address and token, the GitHub tab shows its board.",
-        ),
+        hint: Text::Key("settings-row-pilot-description"),
         section: S::Account,
-        card: Plain("Pull request agent"),
-        keywords: "pilot worker cloudflare token address url connect",
+        card: Text::Key("settings-card-account-pull-request-agent"),
+        keywords: Text::Key("settings-row-pilot-keywords"),
         switch: None,
     },
     // Droid: its questions read aloud (the `voice` feature)
@@ -985,59 +956,55 @@ pub static ALL: &[Entry] = &[
     Entry {
         id: Id::ReadAloud,
         key: "set-voice",
-        label: Plain("Read questions aloud"),
-        hint: Plain(
-            "When Droid asks you something, Arakun says the question and its options, even with the session on screen. It stops once you answer.",
-        ),
+        label: Text::Key("settings-row-read-aloud-title"),
+        hint: Text::Key("settings-row-read-aloud-description"),
         section: S::Droid,
-        card: Plain("Read aloud"),
-        keywords: "voice speech speak tts audio sound elevenlabs",
+        card: Text::Key("settings-card-droid-read-aloud"),
+        keywords: Text::Key("settings-row-read-aloud-keywords"),
         switch: sw(read_aloud, set_read_aloud),
     },
     #[cfg(feature = "voice")]
     Entry {
         id: Id::VoiceTone,
         key: "set-voice-tone",
-        label: Plain("Tone"),
-        hint: Plain("How much the voice acts out what it reads. Calm sounds the steadiest."),
+        label: Text::Key("settings-row-voice-tone-title"),
+        hint: Text::Key("settings-row-voice-tone-description"),
         section: S::Droid,
-        card: Plain("Read aloud"),
-        keywords: "voice calm",
+        card: Text::Key("settings-card-droid-read-aloud"),
+        keywords: Text::Key("settings-row-voice-tone-keywords"),
         switch: None,
     },
     #[cfg(feature = "voice")]
     Entry {
         id: Id::VoiceKey,
         key: "set-voice-key",
-        label: Plain("ElevenLabs API key"),
-        hint: Plain(
-            "From elevenlabs.io › Developers › API Keys. Arakun keeps it in the system keyring.",
-        ),
+        label: Text::Key("settings-row-voice-key-title"),
+        hint: Text::Key("settings-row-voice-key-description"),
         section: S::Droid,
         card: Plain("ElevenLabs"),
-        keywords: "voice speech",
+        keywords: Text::Key("settings-row-voice-key-keywords"),
         switch: None,
     },
     #[cfg(feature = "voice")]
     Entry {
         id: Id::VoiceName,
         key: "set-voice-id",
-        label: Plain("Voice ID"),
-        hint: Plain("Add a voice from the Voice Library to My Voices, then copy its ID."),
+        label: Text::Key("settings-row-voice-name-title"),
+        hint: Text::Key("settings-row-voice-name-description"),
         section: S::Droid,
         card: Plain("ElevenLabs"),
-        keywords: "speech library",
+        keywords: Text::Key("settings-row-voice-name-keywords"),
         switch: None,
     },
     #[cfg(feature = "voice")]
     Entry {
         id: Id::VoiceTest,
         key: "set-voice-test",
-        label: Plain("Test voice"),
-        hint: Plain("Says a short sample with this key and voice."),
+        label: Text::Key("settings-row-voice-test-title"),
+        hint: Text::Key("settings-row-voice-test-description"),
         section: S::Droid,
         card: Plain("ElevenLabs"),
-        keywords: "speech sample",
+        keywords: Text::Key("settings-row-voice-test-keywords"),
         switch: None,
     },
 ];
@@ -1147,5 +1114,24 @@ mod tests {
         assert!(!rows.contains(&Id::AutoUpdate));
         assert!(!Section::General.matches_itself("island"));
         assert!(!Section::Appearance.matches_itself("zoom"));
+    }
+
+    /// Keywords come from `locales/`, and their English counts whatever the
+    /// language: an English word still finds a translated row or section.
+    #[test]
+    fn english_keywords_match() {
+        assert!(both(entry(Id::Arcade).keywords).contains("mascot"));
+        assert!(entry(Id::Arcade).matches("mascot"));
+        assert!(entry(Id::Language).matches("locale"));
+        assert!(Section::Claude.matches_itself("anthropic"));
+        assert!(Section::Shortcuts.matches_itself("hotkeys"));
+        assert!(Section::Shortcuts.matches_itself("keyboard shortcuts"));
+        assert!(Section::General.keywords().is_none());
+        // Every keyword key resolves, so none shows as its key.
+        for e in ALL {
+            if let Text::Key(k) = e.keywords {
+                assert_ne!(e.keywords.english(), k, "{k} is not in en.arb");
+            }
+        }
     }
 }

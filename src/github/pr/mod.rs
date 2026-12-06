@@ -47,10 +47,10 @@ mod fixtures {
       "mergeable": "MERGEABLE", "mergeStateStatus": "BLOCKED", "reviewDecision": "CHANGES_REQUESTED",
       "additions": 12, "deletions": 3, "changedFiles": 2,
       "createdAt": "2026-11-14T10:00:00Z", "updatedAt": "2026-11-14T12:30:00Z",
-      "url": "https://github.com/ArakunHQ/arakun/pull/41",
+      "url": "https://github.com/ArakunAI/arakun/pull/41",
       "labels": [{"id": "L1", "name": "bug", "description": null, "color": "d73a4a"}],
       "assignees": [], "milestone": null,
-      "reviewRequests": [{"__typename": "User", "login": "ana"}, {"__typename": "Team", "name": "Core", "slug": "ArakunHQ/core"}],
+      "reviewRequests": [{"__typename": "User", "login": "ana"}, {"__typename": "Team", "name": "Core", "slug": "ArakunAI/core"}],
       "latestReviews": [
         {"id": "", "author": {"login": "Karlo"}, "body": "One thing.", "submittedAt": "2026-11-14T11:00:00Z", "state": "CHANGES_REQUESTED", "commit": {"oid": ""}}
       ],
@@ -62,7 +62,7 @@ mod fixtures {
       ],
       "comments": [
         {"id": "IC_1", "author": {"login": "rik"}, "body": "Ready for a look.", "createdAt": "2026-11-14T10:05:00Z",
-         "isMinimized": false, "url": "https://github.com/ArakunHQ/arakun/pull/41#issuecomment-1"}
+         "isMinimized": false, "url": "https://github.com/ArakunAI/arakun/pull/41#issuecomment-1"}
       ],
       "commits": [
         {"oid": "aaaaaaa1111111", "messageHeadline": "fix(terminal): keep the tab name on resize", "messageBody": "The name was read before the resize.",
@@ -73,11 +73,11 @@ mod fixtures {
       ],
       "statusCheckRollup": [
         {"__typename": "CheckRun", "name": "Clippy", "status": "COMPLETED", "conclusion": "FAILURE", "workflowName": "CI",
-         "startedAt": "2026-11-14T12:01:00Z", "completedAt": "2026-11-14T12:03:00Z", "detailsUrl": "https://github.com/ArakunHQ/arakun/actions/runs/1/job/1"},
+         "startedAt": "2026-11-14T12:01:00Z", "completedAt": "2026-11-14T12:03:00Z", "detailsUrl": "https://github.com/ArakunAI/arakun/actions/runs/1/job/1"},
         {"__typename": "CheckRun", "name": "Clippy", "status": "COMPLETED", "conclusion": "SUCCESS", "workflowName": "CI",
-         "startedAt": "2026-11-14T12:10:00Z", "completedAt": "2026-11-14T12:12:00Z", "detailsUrl": "https://github.com/ArakunHQ/arakun/actions/runs/1/job/2"},
+         "startedAt": "2026-11-14T12:10:00Z", "completedAt": "2026-11-14T12:12:00Z", "detailsUrl": "https://github.com/ArakunAI/arakun/actions/runs/1/job/2"},
         {"__typename": "CheckRun", "name": "Tests", "status": "IN_PROGRESS", "conclusion": "", "workflowName": "CI",
-         "startedAt": "2026-11-14T12:10:00Z", "completedAt": "0001-01-01T00:00:00Z", "detailsUrl": "https://github.com/ArakunHQ/arakun/actions/runs/1/job/3"},
+         "startedAt": "2026-11-14T12:10:00Z", "completedAt": "0001-01-01T00:00:00Z", "detailsUrl": "https://github.com/ArakunAI/arakun/actions/runs/1/job/3"},
         {"__typename": "CheckRun", "name": "Windows", "status": "COMPLETED", "conclusion": "SKIPPED", "workflowName": "CI",
          "startedAt": "2026-11-14T12:10:00Z", "completedAt": "2026-11-14T12:10:00Z", "detailsUrl": "https://x/4"},
         {"__typename": "CheckRun", "name": "Tests", "status": "COMPLETED", "conclusion": "TIMED_OUT", "workflowName": "Nightly",
@@ -96,7 +96,7 @@ mod fixtures {
     const INLINE: &str = r#"[
       {"id": 101, "pull_request_review_id": 9001, "path": "src/terminal.rs", "line": 42, "original_line": 40,
        "body": "This reads the name too early.", "user": {"login": "Karlo", "id": 1}, "created_at": "2026-11-14T10:58:00Z",
-       "diff_hunk": "@@ -38,6 +38,8 @@ fn resize()\n+    let name = self.name();", "html_url": "https://github.com/ArakunHQ/arakun/pull/41#discussion_r101"},
+       "diff_hunk": "@@ -38,6 +38,8 @@ fn resize()\n+    let name = self.name();", "html_url": "https://github.com/ArakunAI/arakun/pull/41#discussion_r101"},
       {"id": 102, "pull_request_review_id": 9002, "path": "src/terminal.rs", "line": 42, "original_line": 40, "in_reply_to_id": 101,
        "body": "Moved it after the resize.", "user": {"login": "rik"}, "created_at": "2026-11-14T11:20:00Z", "diff_hunk": "@@ -38,6 +38,8 @@"}
     ][
@@ -136,7 +136,7 @@ mod fixtures {
 
     pub(super) fn item(kind: ItemKind) -> ItemRef {
         ItemRef {
-            repo: "ArakunHQ/arakun".into(),
+            repo: "ArakunAI/arakun".into(),
             number: 41,
             kind,
         }

@@ -1,6 +1,7 @@
 //! The git workflow of the Changes panel: commit, push, pull, pull requests, merging
 //! a worktree into the main checkout, and per-file stage / unstage / discard.
 
+use crate::ui::{Type, Typography as _};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -12,13 +13,14 @@ use gpui::{
     Window, div, px,
 };
 
-use super::{ChangeSide, ContextMenu, MenuTarget, Modal, PanelTab, Shell, panel_empty, plural};
+use super::{ChangeSide, ContextMenu, MenuTarget, Modal, PanelTab, Shell, panel_empty};
 use crate::agent::AgentKind;
 use crate::git::{self, ChangeKind};
 use crate::git_dialogs::{
     CommitDialog, ConfirmDialog, GitDialogEvent, PullRequestDialog, PullRequestEvent,
 };
 use crate::model::{GitOp, TabKind, pretty_path};
+use crate::t;
 use crate::theme;
 use crate::ui::{self, ButtonKind, icon};
 
@@ -90,9 +92,12 @@ impl GitReads {
 
 impl Shell {
     /// Looks up the pull request of the visible environment's branch while the
-    /// Changes tab is open.
+    /// Changes or Session tab is open.
     pub(super) fn maybe_lookup_pr(&mut self, path: &Path, cx: &mut Context<Self>) {
-        if !self.has_projects() || self.panel.tab != PanelTab::Changes || self.env().path != path {
+        if !self.has_projects()
+            || !matches!(self.panel.tab, PanelTab::Changes | PanelTab::Session)
+            || self.env().path != path
+        {
             return;
         }
         let env = self.env_mut();
@@ -206,7 +211,7 @@ impl Shell {
 
     /// Opens the branch's pull request, or the dialog that creates one. What
     /// the dialog starts with is read from the clone first.
-    fn git_pull_request(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn git_pull_request(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let env = self.env();
         if let Some(pr) = env.pr.as_ref() {
             let url = pr.url.clone();
@@ -297,13 +302,10 @@ impl Shell {
                 let PullRequestEvent::Created(url) = ev else {
                     return;
                 };
-                // The new pull request shows in the GitHub tab; one on a host
-                // that tab doesn't read opens its page.
+                // The new pull request shows in its sheet; one on a host
+                // `gh` doesn't read opens its page.
                 match crate::github::pr::ItemRef::from_url(url) {
-                    Some(item) => {
-                        this.open_github_tab(window, cx);
-                        this.views.github.update(cx, |v, cx| v.reveal(&item, cx));
-                    }
+                    Some(item) => this.float_github_item(&item, window, cx),
                     None if !url.is_empty() => cx.open_url(url),
                     None => {}
                 }
@@ -372,23 +374,17 @@ impl Shell {
     ) {
         let path = self.env().path.clone();
         let body = match change.kind {
-            ChangeKind::Untracked => {
-                "This deletes the file. It was never committed, so it can't be recovered."
-            }
-            ChangeKind::Added => {
-                "This removes the new file from the index and deletes it. It can't be undone."
-            }
-            _ => {
-                "This throws away every uncommitted change to the file, staged or not. It can't be undone."
-            }
+            ChangeKind::Untracked => t!("git-discard-untracked-body"),
+            ChangeKind::Added => t!("git-discard-added-body"),
+            _ => t!("git-discard-body"),
         };
         let at = self.git_at(&path);
         let file = change.path.clone();
         let dialog = cx.new(|cx| {
             ConfirmDialog::new(
-                "Discard changes?",
+                t!("git-discard-title"),
                 body,
-                "Discard",
+                t!("git-discard"),
                 true,
                 move || at.discard(&change),
                 window,
@@ -427,12 +423,12 @@ impl Shell {
             .count();
         let body = discard_all_body(changes.len(), new);
         let at = self.git_at(&path);
-        let files = plural(changes.len(), "file");
+        let files = t!("git-files", count = changes.len());
         let dialog = cx.new(|cx| {
             ConfirmDialog::new(
-                "Discard all changes?",
+                t!("git-discard-all-title"),
                 body,
-                "Discard all",
+                t!("git-discard-all"),
                 true,
                 move || changes.iter().try_for_each(|c| at.discard(c)),
                 window,
@@ -505,17 +501,20 @@ impl Shell {
             Ok(p) => (p.blocker(&branch), p.base.clone(), p.commits),
             Err(e) => (Some(e.to_string()), None, 0),
         };
-        let base = base.unwrap_or_else(|| "the main checkout".into());
+        let base = base.unwrap_or_else(|| t!("git-merge-base-default").into());
         let warn: Hsla = theme::warn().into();
         let muted = theme::mix(0.45);
-        let body =
-            format!("Merges {branch} into {base} in the main checkout, with a merge commit.");
+        let body = t!(
+            "git-merge-body",
+            branch = branch.as_str(),
+            base = base.as_str()
+        );
         let dialog = cx.new(|cx| {
             let (m, b) = (main.clone(), branch.clone());
             let mut d = ConfirmDialog::new(
-                format!("Merge into {base}?"),
+                t!("git-merge-title", base = base.as_str()),
                 body,
-                "Merge",
+                t!("git-merge"),
                 false,
                 move || git::merge_into_main(&m, &b),
                 window,
@@ -525,7 +524,7 @@ impl Shell {
                 d = d.detail(
                     "git-commit",
                     muted,
-                    format!("{} to merge", plural(commits as usize, "commit")),
+                    t!("git-merge-commits", count = commits),
                 );
             }
             d = d.detail("folder01", muted, pretty_path(&main));
@@ -533,12 +532,7 @@ impl Shell {
                 d = d.detail(
                     "file-diff",
                     warn,
-                    format!(
-                        "{} in this environment {} not included; commit {} first.",
-                        plural(dirty_here, "uncommitted change"),
-                        if dirty_here == 1 { "is" } else { "are" },
-                        if dirty_here == 1 { "it" } else { "them" },
-                    ),
+                    t!("git-merge-uncommitted", count = dirty_here),
                 );
             }
             d.blocked(blocked)
@@ -587,7 +581,7 @@ impl Shell {
         }
         if s.remote.is_some() && s.branch.is_some() {
             let label = if !s.published {
-                Some("Publish".to_string())
+                Some(t!("git-publish").to_string())
             } else {
                 (s.ahead > 0).then(|| format!("{}", s.ahead))
             };
@@ -619,7 +613,7 @@ impl Shell {
                 Some(_) => ("git-pull-request", Some(theme::pr_open())),
                 None => ("git-pull-request", None),
             };
-            let label = pr.map_or("PR".to_string(), |p| format!("#{}", p.number));
+            let label = pr.map_or_else(|| t!("git-pr").to_string(), |p| format!("#{}", p.number));
             let enabled = pr.is_some() || (idle && s.gh);
             chips = chips.child(
                 sync_chip(
@@ -647,14 +641,14 @@ impl Shell {
             .pl(crate::ui::sp(14.))
             .pr(crate::ui::sp(8.))
             .border_b_1()
-            .border_color(theme::stroke())
+            .border_color(theme::border_subtle())
             .child(icon("git-branch", 13.).text_color(theme::text_subtle()))
             .child(
                 div()
                     .flex_1()
                     .min_w_0()
                     .truncate()
-                    .text_size(px(ui::TEXT_SM))
+                    .ty(Type::Mono)
                     .font_family(theme::FONT_MONO)
                     .text_color(theme::text_muted())
                     .child(env.branch.clone()),
@@ -679,7 +673,7 @@ impl Shell {
                         .min_w_0()
                         .max_h(px(120.))
                         .overflow_y_scroll()
-                        .text_size(px(ui::TEXT_XS))
+                        .ty(Type::Caption)
                         .line_height(px(16.))
                         .font_family(theme::FONT_MONO)
                         .text_color(theme::error())
@@ -706,14 +700,14 @@ impl Shell {
             .gap(crate::ui::sp(6.))
             .p(crate::ui::sp(8.))
             .border_t_1()
-            .border_color(theme::stroke())
+            .border_color(theme::border_subtle())
             .child(
                 ui::button(
                     "git-commit",
                     if env.changes.is_empty() {
-                        "Commit".to_string()
+                        t!("git-commit")
                     } else {
-                        format!("Commit {}…", plural(env.changes.len(), "file"))
+                        t!("git-commit-files", count = env.changes.len())
                     },
                     ButtonKind::Primary,
                     !env.changes.is_empty(),
@@ -724,7 +718,7 @@ impl Shell {
             )
             .when(can_merge, |d| {
                 d.child(
-                    ui::button("git-merge", "Merge", ButtonKind::Ghost, true)
+                    ui::button("git-merge", t!("git-merge"), ButtonKind::Ghost, true)
                         .border_1()
                         .border_color(theme::border())
                         .on_click(cx.listener(|this, _, window, cx| this.open_merge(window, cx))),
@@ -735,21 +729,22 @@ impl Shell {
             Some(e) if env.changes.is_empty() => div()
                 .flex_1()
                 .min_h_0()
-                .child(panel_empty(&format!("Couldn't read the changes: {e}")))
+                .child(panel_empty(&t!(
+                    "git-changes-read-failed",
+                    error = e.to_string()
+                )))
                 .into_any_element(),
             _ if env.changes.is_empty() => div()
                 .flex_1()
                 .min_h_0()
-                .child(panel_empty("No uncommitted changes in this environment."))
+                .child(panel_empty(&t!("git-changes-empty")))
                 .into_any_element(),
             Some(e) => div()
                 .flex()
                 .flex_col()
                 .flex_1()
                 .min_h_0()
-                .child(panel_empty(&format!(
-                    "These may be out of date. Couldn't read the changes again: {e}"
-                )))
+                .child(panel_empty(&t!("git-changes-stale", error = e.to_string())))
                 .child(self.render_change_list(cx))
                 .into_any_element(),
             None => self.render_change_list(cx).into_any_element(),
@@ -777,9 +772,13 @@ impl Shell {
             .pl(crate::ui::sp(14.))
             .pr(crate::ui::sp(8.))
             .pt(crate::ui::sp(6.))
-            .text_size(px(ui::TEXT_XS))
+            .ty(Type::Caption)
             .text_color(theme::text_subtle())
-            .child(div().flex_1().child(plural(env.changes.len(), "file")))
+            .child(
+                div()
+                    .flex_1()
+                    .child(t!("git-files", count = env.changes.len())),
+            )
             .child(
                 div()
                     .text_color(theme::diff_add())
@@ -801,9 +800,9 @@ impl Shell {
                     },
                     13.,
                     if tree {
-                        "Show as a list"
+                        t!("git-show-list")
                     } else {
-                        "Show as a tree"
+                        t!("git-show-tree")
                     },
                 )
                 .on_click(cx.listener(|this, _, _, cx| {
@@ -990,8 +989,8 @@ impl Shell {
             .map(|&i| self.env().changes[i].path.clone())
             .collect();
         let title = match side {
-            ChangeSide::Staged => "Staged",
-            ChangeSide::Unstaged => "Changes",
+            ChangeSide::Staged => t!("git-section-staged"),
+            ChangeSide::Unstaged => t!("git-section-changes"),
         };
         let (fold_id, actions_id) = match side {
             ChangeSide::Staged => ("changes-fold-staged", "changes-actions-staged"),
@@ -1048,12 +1047,18 @@ impl Shell {
             .when(!idle, |d| d.opacity(0.4));
         match side {
             ChangeSide::Staged => {
-                actions = actions.child(
-                    ui::icon_button("changes-unstage-all", "minus-sign", 13., "Unstage all")
+                actions =
+                    actions.child(
+                        ui::icon_button(
+                            "changes-unstage-all",
+                            "minus-sign",
+                            13.,
+                            t!("git-unstage-all"),
+                        )
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.set_staged(files.clone(), false, cx)
                         })),
-                );
+                    );
             }
             ChangeSide::Unstaged => {
                 let changes: Vec<git::Change> = rows
@@ -1062,17 +1067,23 @@ impl Shell {
                     .collect();
                 actions = actions
                     .child(
-                        ui::icon_button("changes-discard-all", "undo", 13., "Discard all…")
-                            .on_click(cx.listener(move |this, _, window, cx| {
+                        ui::icon_button(
+                            "changes-discard-all",
+                            "undo",
+                            13.,
+                            t!("git-discard-all-menu"),
+                        )
+                        .on_click(cx.listener(
+                            move |this, _, window, cx| {
                                 this.confirm_discard_all(changes.clone(), window, cx)
-                            })),
+                            },
+                        )),
                     )
                     .child(
-                        ui::icon_button("changes-stage-all", "add01", 13., "Stage all").on_click(
-                            cx.listener(move |this, _, _, cx| {
+                        ui::icon_button("changes-stage-all", "add01", 13., t!("git-stage-all"))
+                            .on_click(cx.listener(move |this, _, _, cx| {
                                 this.set_staged(files.clone(), true, cx)
-                            }),
-                        ),
+                            })),
                     );
             }
         }
@@ -1084,7 +1095,7 @@ impl Shell {
             .mt(crate::ui::sp(4.))
             .pl(crate::ui::sp(14.))
             .pr(crate::ui::sp(8.))
-            .text_size(px(ui::TEXT_XS))
+            .ty(Type::Caption)
             .text_color(theme::text_subtle())
             .child(fold)
             .child(actions)
@@ -1141,7 +1152,7 @@ impl Shell {
                     action(
                         "unstage",
                         "minus-sign",
-                        format!("Unstage everything in {name}"),
+                        t!("git-unstage-folder", name = name).into(),
                     )
                     .on_click(cx.listener(move |this, _, _, cx| {
                         cx.stop_propagation();
@@ -1152,19 +1163,24 @@ impl Shell {
             ChangeSide::Unstaged => {
                 actions = actions
                     .child(
-                        action("discard", "undo", format!("Discard everything in {name}…"))
-                            .on_click(cx.listener(move |this, _, window, cx| {
+                        action(
+                            "discard",
+                            "undo",
+                            t!("git-discard-folder", name = name).into(),
+                        )
+                        .on_click(cx.listener(
+                            move |this, _, window, cx| {
                                 cx.stop_propagation();
                                 this.confirm_discard_all(changes.clone(), window, cx);
-                            })),
+                            },
+                        )),
                     )
                     .child(
-                        action("stage", "add01", format!("Stage everything in {name}")).on_click(
-                            cx.listener(move |this, _, _, cx| {
+                        action("stage", "add01", t!("git-stage-folder", name = name).into())
+                            .on_click(cx.listener(move |this, _, _, cx| {
                                 cx.stop_propagation();
                                 this.set_staged(files.clone(), true, cx);
-                            }),
-                        ),
+                            })),
                     );
             }
         }
@@ -1174,7 +1190,7 @@ impl Shell {
                 ui::labelled(
                     d,
                     gpui::Role::Button,
-                    format!("{path}, {}", plural(n, "file")),
+                    format!("{path}, {}", t!("git-files", count = n)),
                 )
             })
             .aria_expanded(open)
@@ -1188,10 +1204,10 @@ impl Shell {
             .pl(crate::ui::sp(indent(depth)))
             .pr(crate::ui::sp(8.))
             .rounded(crate::ui::rad(4.))
-            .text_size(px(ui::TEXT_MD))
+            .ty(Type::Body)
             .text_color(theme::text_muted())
             .cursor_pointer()
-            .hover(|s| s.bg(theme::hover()))
+            .hover(|s| s.bg(theme::fill_hover()))
             .child(
                 div()
                     .flex()
@@ -1229,7 +1245,7 @@ impl Shell {
                     .min_w(px(44.))
                     .child(
                         div()
-                            .text_size(px(ui::TEXT_XS))
+                            .ty(Type::Caption)
                             .text_color(theme::text_faint())
                             .group_hover(group, |s| s.invisible())
                             .child(n.to_string()),
@@ -1260,12 +1276,12 @@ impl Shell {
         let (dir, file) = c.path.rsplit_once('/').unwrap_or(("", &c.path));
         // In the tree its folder is the row above; the flat list names it.
         let dir = if depth.is_some() { "" } else { dir };
-        let (letter, color, kind): (&str, Hsla, &str) = match c.kind {
-            ChangeKind::Modified => ("M", theme::warn().into(), "modified"),
-            ChangeKind::Added => ("A", theme::diff_add().into(), "added"),
-            ChangeKind::Untracked => ("U", theme::diff_add().into(), "untracked"),
-            ChangeKind::Deleted => ("D", theme::diff_del().into(), "deleted"),
-            ChangeKind::Renamed => ("R", theme::accent(), "renamed"),
+        let (letter, color, kind): (&str, Hsla, SharedString) = match c.kind {
+            ChangeKind::Modified => ("M", theme::warn().into(), t!("git-change-modified")),
+            ChangeKind::Added => ("A", theme::diff_add().into(), t!("git-change-added")),
+            ChangeKind::Untracked => ("U", theme::diff_add().into(), t!("git-change-untracked")),
+            ChangeKind::Deleted => ("D", theme::diff_del().into(), t!("git-change-deleted")),
+            ChangeKind::Renamed => ("R", theme::accent(), t!("git-change-renamed")),
         };
         let (file_icon, file_color) = super::documents::file_icon(file);
         let ids = RowIds::of(side);
@@ -1297,12 +1313,15 @@ impl Shell {
             ChangeSide::Staged => {
                 let f = c.path.clone();
                 actions = actions.child(
-                    action((ids.stage, i), "minus-sign", format!("Unstage {file}")).on_click(
-                        cx.listener(move |this, _, _, cx| {
-                            cx.stop_propagation();
-                            this.set_staged(vec![f.clone()], false, cx);
-                        }),
-                    ),
+                    action(
+                        (ids.stage, i),
+                        "minus-sign",
+                        t!("git-unstage-file", file = file).into(),
+                    )
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        cx.stop_propagation();
+                        this.set_staged(vec![f.clone()], false, cx);
+                    })),
                 );
             }
             ChangeSide::Unstaged => {
@@ -1312,7 +1331,7 @@ impl Shell {
                         action(
                             ("change-discard", i),
                             "undo",
-                            format!("Discard changes to {file}…"),
+                            t!("git-discard-file", file = file).into(),
                         )
                         .on_click(cx.listener(
                             move |this, _, window, cx| {
@@ -1322,12 +1341,15 @@ impl Shell {
                         )),
                     )
                     .child(
-                        action((ids.stage, i), "add01", format!("Stage {file}")).on_click(
-                            cx.listener(move |this, _, _, cx| {
-                                cx.stop_propagation();
-                                this.set_staged(vec![f.clone()], true, cx);
-                            }),
-                        ),
+                        action(
+                            (ids.stage, i),
+                            "add01",
+                            t!("git-stage-file", file = file).into(),
+                        )
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            cx.stop_propagation();
+                            this.set_staged(vec![f.clone()], true, cx);
+                        })),
                     );
             }
         }
@@ -1350,10 +1372,10 @@ impl Shell {
             }))
             .pr(crate::ui::sp(8.))
             .rounded(crate::ui::rad(4.))
-            .text_size(px(ui::TEXT_MD))
+            .ty(Type::Body)
             .cursor_pointer()
             .when(current, |d| d.bg(theme::fill_selected()))
-            .hover(|s| s.bg(theme::hover()))
+            .hover(|s| s.bg(theme::fill_hover()))
             .child(
                 div()
                     .flex()
@@ -1377,7 +1399,7 @@ impl Shell {
                     .flex_1()
                     .min_w_0()
                     .truncate()
-                    .text_size(px(ui::TEXT_XS))
+                    .ty(Type::Caption)
                     .text_color(theme::text_faint())
                     .child(dir.to_string()),
             )
@@ -1396,7 +1418,7 @@ impl Shell {
                         div()
                             .flex()
                             .gap(crate::ui::sp(4.))
-                            .text_size(px(ui::TEXT_XS))
+                            .ty(Type::Caption)
                             .font_weight(FontWeight::SEMIBOLD)
                             .group_hover(group, |s| s.invisible())
                             .when(c.added > 0, |d| {
@@ -1419,7 +1441,7 @@ impl Shell {
             .child(
                 div()
                     .w(px(12.))
-                    .text_size(px(ui::TEXT_XS))
+                    .ty(Type::Caption)
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(color)
                     .child(letter),
@@ -1642,28 +1664,12 @@ fn section(changes: &[git::Change], side: ChangeSide) -> Vec<usize> {
 
 /// What "Discard all" says it does to `files` files, `new` of them never committed.
 fn discard_all_body(files: usize, new: usize) -> String {
-    let what = if files == 1 {
-        "This throws away every uncommitted change to the file, staged or not."
-    } else {
-        "This throws away every uncommitted change to these files, staged or not."
-    };
     match new {
-        0 => format!("{what} It can't be undone."),
-        n if n == files => format!(
-            "{what} {} never committed, so {} deleted for good.",
-            if n == 1 { "It was" } else { "They were" },
-            if n == 1 { "it is" } else { "they are" },
-        ),
-        n => format!(
-            "{what} {} never committed and {} deleted for good.",
-            if n == 1 {
-                "1 of them was".to_string()
-            } else {
-                format!("{n} of them were")
-            },
-            if n == 1 { "is" } else { "are" },
-        ),
+        0 => t!("git-discard-all-body", files = files),
+        n if n == files => t!("git-discard-all-body-new", files = files),
+        n => t!("git-discard-all-body-some-new", count = n),
     }
+    .into()
 }
 
 /// Pull / push / PR control of the branch row: an icon with an optional count or label.
@@ -1684,7 +1690,7 @@ fn sync_chip(
         .h(px(ui::ICON_BUTTON))
         .px(crate::ui::sp(6.))
         .rounded(crate::ui::rad(ui::RADIUS))
-        .text_size(px(ui::TEXT_SM))
+        .ty(Type::Label)
         .font_weight(FontWeight::MEDIUM)
         .text_color(theme::text_muted())
         .when(enabled && !busy, |d| {
@@ -1695,7 +1701,7 @@ fn sync_chip(
             ui::spinner(13., theme::mix(0.65)).into_any_element()
         } else {
             icon(icon_name, 13.)
-                .text_color(tint.map_or(theme::mix(0.6), Hsla::from))
+                .text_color(tint.map_or(theme::text_subtle(), Hsla::from))
                 .into_any_element()
         })
         .when_some(label, |d, l| d.child(l))

@@ -1,10 +1,12 @@
 #!/bin/sh
 # SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 (see cloud/LICENSE)
-# Runs an agent's ACP adapter, its CLI or a terminal as `agent`, called as
-# root by machine/run through sudo, or as `agent` from a terminal already its. The capabilities go before the user changes, bounding set
-# included, so nothing the agent starts can get them back; no_new_privs keeps
-# setuid programs (sudo among them) from raising it again. Group `work` and
-# umask 002 let the server and the agent share the files under /work.
+# Runs an agent's ACP adapter, its CLI, a terminal or bubblewrap around an
+# adapter as `agent`, called as root by machine/run through sudo, or as `agent`
+# from a terminal already its. The capabilities go before the user changes,
+# bounding set included, so nothing the agent starts can get them back;
+# no_new_privs keeps setuid programs (sudo among them) from raising it again.
+# Group `work` and umask 002 let the server and the agent share the files
+# under /work.
 #
 # The owner's model credentials (model-env) are root's file: they go into the
 # agent's environment here and nowhere else, so the server never has them. Not
@@ -25,11 +27,16 @@ if [ "${1:-}" != terminal ] && [ -r "$model" ]; then
     esac
   done <"$model"
 fi
+# gh needs a token to send a request at all. This one never reaches GitHub: the
+# Worker drops it and adds one for the repository (cloud/src/cloud_github.ts).
+export GH_TOKEN=arakun-cloud GH_NO_UPDATE_NOTIFIER=1
 # Node (the adapters, Codex) keeps a CA list of its own: it must also trust the
 # system's, which has the CA github.com's traffic is ended with (entrypoint.sh).
 export NODE_EXTRA_CA_CERTS=/etc/ssl/certs/ca-certificates.crt
 # The first argument names the program, one of these and nothing else. A
 # terminal's is the command after it: the server's shell, or a line it runs.
+# The adapters and CLIs are the versions machine/update put on the disk, in
+# folders only root may change.
 case ${1:-} in
   terminal)
     [ $# -ge 2 ] || {
@@ -39,10 +46,18 @@ case ${1:-} in
     program=$2
     shift
     ;;
-  claude-acp) program=/opt/arakun/agent/node_modules/.bin/claude-agent-acp ;;
-  claude) program=/opt/arakun/agent/claude ;;
-  codex-acp) program=/opt/arakun/codex/node_modules/.bin/codex-acp ;;
-  codex) program=/opt/arakun/codex/node_modules/.bin/codex ;;
+  # bubblewrap around an adapter, for a sandboxed session: the server gives
+  # the arguments (core/src/agent/sandbox.rs), and the adapter inside is one
+  # of the names above. bwrap starts here, after the user changes: around sudo
+  # it would stop it (no_new_privs), and it hides /run, where the key file is.
+  # The arguments may name any program, which then gets the key; the server
+  # could already read it from an adapter's environment through a terminal,
+  # which runs as `agent` too (cloud/README.md, Users).
+  sandbox) program=/usr/bin/bwrap ;;
+  claude-acp) program=/var/opt/arakun/claude/current/node_modules/.bin/claude-agent-acp ;;
+  claude) program=/var/opt/arakun/claude/current/claude ;;
+  codex-acp) program=/var/opt/arakun/codex/current/node_modules/.bin/codex-acp ;;
+  codex) program=/var/opt/arakun/codex/current/node_modules/.bin/codex ;;
   *)
     echo "as-agent: not a program of the agents: ${1:-}" >&2
     exit 64
@@ -58,7 +73,7 @@ fi
 shift
 # `codex login` waits for a browser on this machine. None can reach it here,
 # so the sign-in asks for a code instead, as `codex login --device-auth` does.
-if [ "$program" = /opt/arakun/codex/node_modules/.bin/codex ] && [ "$*" = login ]; then
+if [ "$program" = /var/opt/arakun/codex/current/node_modules/.bin/codex ] && [ "$*" = login ]; then
   set -- login --device-auth
 fi
 # The agent and the server share one small machine. A lower CPU priority keeps

@@ -47,11 +47,15 @@ fn forward(token: &str, args: &Value) -> Result<Value, String> {
         args: vec![token.to_string(), args.to_string()],
         cwd: std::env::current_dir().unwrap_or_default(),
         side: false,
+        action: None,
+        sandboxed: false,
     };
     let reply = control::send_within(&control::socket_path(), &req, wait)
+        // l10n: an error for the agent that called the MCP tool
         .map_err(|e| format!("could not reach Arakun: {e}"))?;
     if !reply.ok {
         return Err(reply.message);
     }
+    // l10n: an error for the agent that called the MCP tool
     serde_json::from_str(&reply.message).map_err(|e| format!("Arakun answered oddly: {e}"))
 }

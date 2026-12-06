@@ -17,7 +17,7 @@
 
 import { memo, type ReactNode, type Ref, useEffect, useImperativeHandle, useLayoutEffect, useReducer, useRef, useState } from "react";
 import { Icon } from "../../lib/icons";
-import type { Entry, Session } from "../../lib/model";
+import type { Entry, Session } from "../../../../mobile/src/lib/model";
 import { type Edits, EntryBody, entryClass, estimate, turnEdits } from "./Entry";
 import "./transcript.css";
 
@@ -108,6 +108,7 @@ function List({ session: s, loadingOlder, onLoadOlder, pending, onHoldBubble, re
     frame: 0,
     rest: undefined as ReturnType<typeof setTimeout> | undefined,
     hold: undefined as ReturnType<typeof setTimeout> | undefined,
+    pressing: false,
     firstShown: -1,
     prevFrom: s.from,
     prevEnd: s.from + s.entries.length,
@@ -379,17 +380,34 @@ function List({ session: s, loadingOlder, onLoadOlder, pending, onHoldBubble, re
     armRest();
   };
   // Holding a message of yours offers to keep it.
+  const ownText = (target: EventTarget) => (target as Element).closest(".entry.user .bubble")?.querySelector(".text")?.textContent?.trim() || "";
   const press = (ev: React.PointerEvent) => {
     clearTimeout(v.hold);
-    const bubble = (ev.target as Element).closest(".entry.user .bubble");
-    const text = bubble?.querySelector(".text")?.textContent?.trim() || "";
+    // A right click goes to the contextmenu below.
+    if (ev.button !== 0) return;
+    const text = ownText(ev.target);
     if (!text) return;
+    v.pressing = true;
     v.hold = setTimeout(() => {
+      v.pressing = false;
       navigator.vibrate?.(10);
       now.current.onHoldBubble(text);
     }, HOLD_MS);
   };
-  const drop = () => clearTimeout(v.hold);
+  const drop = () => {
+    v.pressing = false;
+    clearTimeout(v.hold);
+  };
+  // The keyboard's way in: the menu key, Shift+F10 or a right click. A
+  // finger's long press sends this too, and the hold answers that one.
+  const menu = (ev: React.MouseEvent) => {
+    // With text picked out, the browser's own menu, to copy it.
+    if (v.pressing || String(getSelection() ?? "")) return;
+    const text = ownText(ev.target);
+    if (!text) return;
+    ev.preventDefault();
+    now.current.onHoldBubble(text);
+  };
 
   return (
     <div className="logwrap">
@@ -407,6 +425,7 @@ function List({ session: s, loadingOlder, onLoadOlder, pending, onHoldBubble, re
         onPointerUp={drop}
         onPointerCancel={drop}
         onPointerLeave={drop}
+        onContextMenu={menu}
       >
         <div className="spacer" ref={spacer} style={{ height: `${spacerHeight}px` }}>
           {rows}

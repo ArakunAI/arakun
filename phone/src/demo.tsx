@@ -6,21 +6,21 @@
 // never ships.
 import "./styles/tokens.css";
 import "./styles/base.css";
+import "../../mobile/src/lib/protocol";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createHashHistory, createRootRoute, createRoute, createRouter, RouterProvider } from "@tanstack/react-router";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { Shell } from "./components/shell/Shell";
 import { validateSessionSearch } from "./components/session/sheetNav";
-import type { Link } from "./lib/link";
-import { LinkContext } from "./lib/link";
-import { emptyLink, type InboxSession, type LinkState, type Session, type Subagent } from "./lib/model";
-import { detectWay } from "./lib/start";
+import type { Link } from "../../mobile/src/lib/link";
+import { LinkContext } from "../../mobile/src/lib/link";
+import { emptyLink, type InboxSession, type LinkState, type Session, type Subagent } from "../../mobile/src/lib/model";
+import { detectWay } from "../../mobile/src/lib/start";
 import { Computers } from "./routes/computers";
 import { Toaster } from "./lib/toast";
-import { Inbox } from "./routes/inbox";
+import { SessionList } from "./routes/list";
 import { SessionScreen } from "./routes/session";
-import { Sessions } from "./routes/sessions";
 import { Settings } from "./routes/settings";
 import { SignIn } from "./routes/signin";
 import { Usage } from "./routes/usage";
@@ -35,6 +35,7 @@ const inbox: InboxSession[] = [
 ] as InboxSession[];
 
 const session: Session = {
+  loaded: true,
   id: "a",
   title: "Fix the relay reconnect",
   agent: "claude",
@@ -115,8 +116,7 @@ const router = createRouter({
   history: createHashHistory(),
   routeTree: root.addChildren([
     createRoute({ getParentRoute: () => root, path: "/signin", component: SignIn }),
-    createRoute({ getParentRoute: () => root, path: "/inbox", component: Inbox }),
-    createRoute({ getParentRoute: () => root, path: "/sessions", component: Sessions }),
+    createRoute({ getParentRoute: () => root, path: "/inbox", component: SessionList }),
     createRoute({ getParentRoute: () => root, path: "/s/$session", component: SessionScreen, validateSearch: validateSessionSearch }),
     createRoute({ getParentRoute: () => root, path: "/settings", component: Settings }),
     createRoute({ getParentRoute: () => root, path: "/usage", component: Usage }),
@@ -138,7 +138,7 @@ if (new URLSearchParams(location.search).has("account")) {
   const answers: Record<string, unknown> = {
     "/cloud/access": { status: "none", requested_at: null, decided_at: null, retry_at: null },
     "/cloud/machines": [{ label: "abcdefghijklmnop", name: "Cloud", running: false, snapshot: true, last_active: Date.now() - 1_800_000, task_ms: 2 * hour, stopped: "task_cap", run_limit_minutes: 120, run_limit_default: true }],
-    "/cloud/usage": { month: "2026-11", used_ms: 6.5 * hour, allowance_ms: 20 * hour, left_ms: 13.5 * hour, task_cap_ms: 2 * hour, stopped: null, message: null },
+    "/cloud/usage": { month: "2026-11", used_ms: 6.5 * hour, allowance_ms: 20 * hour, left_ms: 13.5 * hour, task_cap_ms: 2 * hour, max_machines: 3, stopped: null, message: null },
   };
   const real = fetch;
   globalThis.fetch = async (input, init) => {

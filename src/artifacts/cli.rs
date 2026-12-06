@@ -77,7 +77,15 @@ fn list_all(cwd: &Path) -> Result<String, String> {
     let lines: Vec<String> = found
         .iter()
         .map(|a| {
-            let file = a.path.strip_prefix(&root).unwrap_or(&a.path).display();
+            // With `/` on every system, as `arakun artifact check` and a shell take it.
+            let file = a
+                .path
+                .strip_prefix(&root)
+                .unwrap_or(&a.path)
+                .components()
+                .map(|c| c.as_os_str().to_string_lossy())
+                .collect::<Vec<_>>()
+                .join("/");
             if a.about.is_empty() {
                 format!("{file}\t{}", a.title)
             } else {
@@ -144,6 +152,8 @@ fn url(file: &str, cwd: &Path) -> Result<String, String> {
         args: vec!["url".into(), path.display().to_string()],
         cwd: cwd.to_path_buf(),
         side: false,
+        action: None,
+        sandboxed: false,
     };
     match crate::control::send(&req) {
         Ok(reply) if reply.ok => Ok(reply.message),
@@ -425,6 +435,7 @@ mod tests {
             "https://artifacts.arakun.dev/abcdefghijklmnopqrstuvwx",
             "https://artifacts.arakun.dev/abcdefghijklmnopqrstuvwx/",
             "https://artifacts.arakun.dev/abcdefghijklmnopqrstuvwx?x=1#top",
+            "https://artifacts.arakun.ai/abcdefghijklmnopqrstuvwx",
         ] {
             assert_eq!(share_id(given), id, "{given:?}");
         }

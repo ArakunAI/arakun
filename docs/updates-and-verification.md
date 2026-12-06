@@ -27,7 +27,10 @@ and the variant to use.
 
 From a terminal, `arakun update` downloads the latest release and installs it. If Arakun
 is running, it is installed when Arakun quits: on Linux and macOS `arakun restart` does
-that now; on Windows, quit Arakun and open it again. `arakun update --check` only says
+that now; on Windows, quit Arakun and open it again. `arakun restart` first waits for
+other sessions' running turns to finish, for 10 minutes at most, so one session's restart
+does not cut off the others' work; `arakun restart --now` restarts at once. A session it
+still cuts off goes on by itself afterwards, told which commands the restart stopped. `arakun update --check` only says
 whether there is a newer release.
 
 ## Nightly builds
@@ -57,7 +60,7 @@ Nightly `SHA256SUMS` are signed with their own key,
 [assets/nightly-key.pub](../assets/nightly-key.pub), which the updater accepts for nightly
 versions only: it can't sign a release. The install scripts and `releases/latest` never
 see nightlies. The newest 14 are kept on the
-[releases page](https://github.com/arakunhq/arakun/releases).
+[releases page](https://github.com/arakunai/arakun/releases).
 
 ## What the updater keeps and checks
 
@@ -104,7 +107,7 @@ with `--version` (`ARAKUN_VERSION` on Windows); an unsigned latest release is re
 ## Manual download
 
 Download the archive or disk image for your platform from
-[GitHub Releases](https://github.com/arakunhq/arakun/releases) and check it against
+[GitHub Releases](https://github.com/arakunai/arakun/releases) and check it against
 `SHA256SUMS`. Release builds include the browser: each carries CEF (Chromium), a few
 hundred MB unpacked. To check that `SHA256SUMS` is signed with Arakun's release key
 (releases after v0.3.0), download `SHA256SUMS.minisig` next to it and run
@@ -122,7 +125,7 @@ release workflow built it, and from which commit. Check it with the
 [GitHub CLI](https://cli.github.com):
 
 ```sh
-gh attestation verify arakun-<version>-linux-x86_64.tar.gz -R arakunhq/arakun
+gh attestation verify arakun-<version>-linux-x86_64.tar.gz -R arakunai/arakun
 ```
 
 **Linux:** extract `arakun-<version>-linux-x86_64.tar.gz` (on ARM,

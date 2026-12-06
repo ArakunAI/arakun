@@ -19,6 +19,7 @@ use serde_json::{Value, json};
 use sha2::Digest as _;
 
 use crate::secret::Secret;
+use crate::t;
 
 use super::{Credential, Error, Session, encode, host_label, mcp_url, run};
 
@@ -195,10 +196,9 @@ fn discover(host: &str) -> Result<Meta, Error> {
             return Ok(meta);
         }
     }
-    Err(Error::Failed(format!(
-        "{} doesn't offer a sign-in in the browser. Use an agent key instead.",
-        host_label(host)
-    )))
+    Err(Error::Failed(
+        t!("doop-oauth-no-browser-sign-in", host = host_label(host)).to_string(),
+    ))
 }
 
 fn post_json(url: &str, body: &Value) -> Result<(u16, Value), Error> {
@@ -237,13 +237,17 @@ fn said(v: &Value, status: u16) -> String {
         .as_str()
         .or(v["error"].as_str())
         .or(v["message"].as_str())
-        .map_or_else(|| format!("it answered {status}"), str::to_string)
+        .map_or_else(
+            || t!("doop-oauth-answered", status = status).to_string(),
+            str::to_string,
+        )
 }
 
 fn random(bytes: usize) -> Result<String, Error> {
     let mut buf = vec![0u8; bytes];
-    getrandom::fill(&mut buf)
-        .map_err(|e| Error::Failed(format!("No random bytes for the sign-in: {e}")))?;
+    getrandom::fill(&mut buf).map_err(|e| {
+        Error::Failed(t!("doop-oauth-no-random", error = e.to_string()).to_string())
+    })?;
     Ok(B64.encode(buf))
 }
 
@@ -348,13 +352,20 @@ fn callback(request_line: &str, state: &str) -> Callback {
 }
 
 fn respond(mut stream: &TcpStream, status: &str, line: &str) {
+    // A translation is text, not markup.
+    let line = line
+        .replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;");
     let page = format!(
+        // l10n: the page's markup; its words are `line`
         "<!doctype html><meta charset=\"utf-8\"><title>Arakun</title>\
          <body style=\"font:16px system-ui;background:#0b0b0b;color:#fff;display:grid;place-items:center;height:100vh;margin:0\">\
          <p>{line}</p></body>"
     );
     let _ = write!(
         stream,
+        // l10n: an HTTP response
         "HTTP/1.1 {status}\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{page}",
         page.len()
     );
@@ -372,7 +383,7 @@ fn wait_for_code(
     let until = Instant::now() + WAIT;
     while Instant::now() < until {
         if canceled() {
-            return Err(Error::Failed("The sign-in was canceled.".into()));
+            return Err(Error::Failed(t!("doop-sign-in-canceled").to_string()));
         }
         let Ok((stream, _)) = listener.accept() else {
             std::thread::sleep(Duration::from_millis(150));
@@ -385,29 +396,22 @@ fn wait_for_code(
         let _ = BufReader::new(&stream).take(16 * 1024).read_line(&mut line);
         match callback(&line, state) {
             Callback::Code(code) => {
-                respond(
-                    &stream,
-                    "200 OK",
-                    "Signed in to Doop. You can go back to Arakun.",
-                );
+                respond(&stream, "200 OK", &t!("doop-oauth-page-signed-in"));
                 return Ok(code);
             }
             Callback::Refused(why) => {
-                respond(
-                    &stream,
-                    "200 OK",
-                    "The sign-in was not approved. You can close this page.",
-                );
-                return Err(Error::Failed(format!(
-                    "The sign-in was not approved ({why})."
-                )));
+                respond(&stream, "200 OK", &t!("doop-oauth-page-not-approved"));
+                return Err(Error::Failed(
+                    t!("doop-oauth-not-approved", why = why).to_string(),
+                ));
             }
-            Callback::Other => respond(&stream, "404 Not Found", "Nothing here."),
+            Callback::Other => {
+                // l10n: an HTTP status
+                respond(&stream, "404 Not Found", &t!("doop-oauth-page-nothing"))
+            }
         }
     }
-    Err(Error::Failed(
-        "Nobody approved the sign-in in the browser. Try again when you are ready.".into(),
-    ))
+    Err(Error::Failed(t!("doop-oauth-timed-out").to_string()))
 }
 
 fn tokens_from(
@@ -434,7 +438,7 @@ fn tokens_from(
 
 /// Trades the refresh token for a new access token.
 pub(super) fn refresh(t: &Tokens) -> Result<Tokens, Error> {
-    let again = || Error::SignedOut("The Doop sign-in ran out. Sign in again.".to_string());
+    let again = || Error::SignedOut(t!("doop-oauth-expired").to_string());
     let refresh = t.refresh.as_ref().map(Secret::expose).ok_or_else(again)?;
     let mut fields = vec![
         ("grant_type", "refresh_token"),
@@ -456,10 +460,9 @@ pub(super) fn refresh(t: &Tokens) -> Result<Tokens, Error> {
         )
         .ok_or_else(again),
         400 | 401 | 403 => Err(again()),
-        _ => Err(Error::Failed(format!(
-            "Couldn't renew the Doop sign-in: {}.",
-            said(&v, status)
-        ))),
+        _ => Err(Error::Failed(
+            t!("doop-oauth-renew-failed", why = said(&v, status)).to_string(),
+        )),
     }
 }
 
@@ -484,13 +487,11 @@ pub fn sign_in(
 ) -> Result<Session, Error> {
     let meta = discover(host)?;
     let register = meta.register.as_deref().ok_or_else(|| {
-        Error::Failed(format!(
-            "{} doesn't let apps register for a sign-in. Use an agent key instead.",
-            host_label(host)
-        ))
+        Error::Failed(t!("doop-oauth-no-register", host = host_label(host)).to_string())
     })?;
-    let listener = TcpListener::bind(("127.0.0.1", 0))
-        .map_err(|e| Error::Failed(format!("Couldn't listen for the sign-in: {e}")))?;
+    let listener = TcpListener::bind(("127.0.0.1", 0)).map_err(|e| {
+        Error::Failed(t!("doop-oauth-listen-failed", error = e.to_string()).to_string())
+    })?;
     let port = listener
         .local_addr()
         .map_err(|e| Error::Failed(e.to_string()))?
@@ -507,16 +508,19 @@ pub fn sign_in(
         }),
     )?;
     let client_id = client["client_id"].as_str().ok_or_else(|| {
-        Error::Failed(format!(
-            "{} didn't register Arakun for a sign-in: {}.",
-            host_label(host),
-            said(&client, status)
-        ))
+        Error::Failed(
+            t!(
+                "doop-oauth-register-failed",
+                host = host_label(host),
+                why = said(&client, status)
+            )
+            .to_string(),
+        )
     })?;
     let client_secret = client["client_secret"].as_str().filter(|s| !s.is_empty());
     // Registering doesn't stop for Cancel; a tab opened after it would lead nowhere.
     if canceled() {
-        return Err(Error::Failed("The sign-in was canceled.".into()));
+        return Err(Error::Failed(t!("doop-sign-in-canceled").to_string()));
     }
     let verifier = random(32)?;
     let state = random(16)?;
@@ -541,11 +545,14 @@ pub fn sign_in(
     let now = crate::model::unix_now();
     let tokens =
         tokens_from(&v, client_id, client_secret, &meta.token, None, now).ok_or_else(|| {
-            Error::Failed(format!(
-                "{} didn't finish the sign-in: {}.",
-                host_label(host),
-                said(&v, status)
-            ))
+            Error::Failed(
+                t!(
+                    "doop-oauth-unfinished",
+                    host = host_label(host),
+                    why = said(&v, status)
+                )
+                .to_string(),
+            )
         })?;
     let (sub, email, name) = who(&meta, tokens.access.expose());
     let mark = [sub.as_str(), email.as_str(), client_id]

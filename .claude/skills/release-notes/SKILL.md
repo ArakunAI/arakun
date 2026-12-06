@@ -1,6 +1,6 @@
 ---
 name: release-notes
-description: Write the changelog entry for an Arakun release, release-notes/v<version>.md, that the version bump pull request must add - draft it with tools/release-notes.py, find out what each merged pull request changes for someone using the app, write it for that reader, and pass the check. Use when the user bumps the version, prepares a release, or asks for release notes, a changelog entry or "what's new".
+description: Draft and verify release-notes/v<version>.md with tools/release-notes.py when bumping a version or preparing a release changelog.
 ---
 
 # Release notes
@@ -55,13 +55,13 @@ release, and arakun.dev/changelog shows it.
    files, functions or settings keys, pull request numbers and marketing words.
 
 6. **Ship.** Commit the bump and the entry together
-   (`chore(release): bump to <version>`) and open the pull request with
-   `ship-pr`. The **Changelog entry** check runs on it. Releasing after the merge is a
+   (`chore(release): bump to <version>`) and open the pull request as AGENTS.md
+   says under "Every task". The **Changelog entry** check runs on it. Releasing after the merge is a
    person's job: `gh workflow run release.yml --ref main -f version=<version>` waits
    for approval.
 
 ## After a release is out
 
 To fix the wording of a published entry, edit the release notes on GitHub, or add an
-entry to `src/release-notes.ts` in ArakunHQ/arakun.dev, which wins over GitHub. The
+entry to `src/release-notes.ts` in ArakunAI/arakun.dev, which wins over GitHub. The
 file here is only read when the release is made.

@@ -2,6 +2,7 @@
 //! questions, secrets and rewinds.
 
 use super::*;
+use crate::ui::Type;
 
 impl ThreadView {
     /// Confirmation for going back to before a prompt: what happens to the files.
@@ -26,11 +27,11 @@ impl ThreadView {
         let hidden = rows.len().saturating_sub(SHOWN);
         rows.truncate(SHOWN);
         let summary = if plan.loading {
-            "Checking which files changed since…".to_string()
+            t!("agent-view-cards-rewind-checking").to_string()
         } else if plan.restore.is_empty() && plan.delete.is_empty() {
-            "No files changed since; only the messages go back.".to_string()
+            t!("agent-view-cards-rewind-no-files").to_string()
         } else {
-            "Files the agent changed since go back to how they were:".to_string()
+            t!("agent-view-cards-rewind-files").to_string()
         };
         let busy = plan.loading || plan.running;
         let button = |id: &'static str, label: &'static str, primary: bool| {
@@ -39,9 +40,9 @@ impl ThreadView {
                 .flex()
                 .items_center()
                 .h(px(24.))
-                .px(crate::ui::sp(10.))
+                .px(crate::ui::sp(8.))
                 .rounded(crate::ui::rad(8.))
-                .text_size(px(crate::ui::TEXT_SM))
+                .ty(Type::Label)
                 .map(|d| {
                     if primary {
                         d.bg(theme::content()).text_color(theme::background())
@@ -80,30 +81,28 @@ impl ThreadView {
                     .child(icon("undo", 14.).text_color(amber()))
                     .child(
                         div()
-                            .text_size(px(crate::ui::TEXT_MD))
+                            .ty(Type::Body)
                             .text_color(theme::text_muted())
-                            .child("Rewind to before this message?"),
+                            .child(t!("agent-view-cards-rewind-title")),
                     ),
             )
             .child(
                 div()
-                    .text_size(px(crate::ui::TEXT_SM))
+                    .ty(Type::Caption)
                     .text_color(theme::text_subtle())
-                    .child(format!(
-                        "{summary} The rewind opens as a new session with the message back in the composer; this one stays as it is."
-                    )),
+                    .child(t!("agent-view-cards-rewind-body", summary = summary)),
             )
             .when(!rows.is_empty(), |d| {
                 d.child(
                     div()
                         .flex()
                         .flex_col()
-                        .px(crate::ui::sp(10.))
+                        .px(crate::ui::sp(8.))
                         .py(crate::ui::sp(6.))
                         .rounded(crate::ui::rad(12.))
                         .bg(theme::fill_hover())
                         .font_family(theme::FONT_MONO)
-                        .text_size(px(crate::ui::TEXT_SM))
+                        .ty(Type::Mono)
                         .line_height(px(20.))
                         .children(rows.into_iter().map(|(action, path)| {
                             div()
@@ -114,27 +113,35 @@ impl ThreadView {
                                         .w(px(56.))
                                         .flex_none()
                                         .text_color(if action == "Delete" {
-                                            theme::mix(0.45)
+                                            theme::text_faint()
                                         } else {
-                                            theme::mix(0.6)
+                                            theme::text_subtle()
                                         })
                                         .child(action),
                                 )
-                                .child(div().min_w_0().truncate().text_color(theme::text_muted()).child(path))
+                                .child(
+                                    div()
+                                        .min_w_0()
+                                        .truncate()
+                                        .text_color(theme::text_muted())
+                                        .child(path),
+                                )
                         }))
                         .when(hidden > 0, |d| {
-                            d.child(div().text_color(theme::text_subtle()).child(format!("…and {hidden} more")))
+                            d.child(
+                                div()
+                                    .text_color(theme::text_subtle())
+                                    .child(t!("agent-view-cards-rewind-more", count = hidden)),
+                            )
                         }),
                 )
             })
             .when(!plan.evicted.is_empty(), |d| {
                 let names: Vec<String> = plan.evicted.iter().map(|(p, _)| rel(p)).collect();
-                d.child(
-                    div()
-                        .text_size(px(crate::ui::TEXT_SM))
-                        .text_color(amber())
-                        .child(format!("Can't be restored (no snapshot): {}", names.join(", "))),
-                )
+                d.child(div().ty(Type::Label).text_color(amber()).child(t!(
+                    "agent-view-cards-rewind-no-snapshot",
+                    files = names.join(", ")
+                )))
             })
             .child(
                 div()
@@ -142,17 +149,29 @@ impl ThreadView {
                     .items_center()
                     .gap(crate::ui::sp(6.))
                     .child(
-                        button("rewind-go", if plan.running { "Rewinding…" } else { "Rewind" }, true)
-                            .when(!busy, |d| {
-                                d.on_click(cx.listener(|this, _, _, cx| {
-                                    this.thread.update(cx, |t, cx| t.confirm_rewind(cx))
-                                }))
-                            }),
+                        button(
+                            "rewind-go",
+                            if plan.running {
+                                "Rewinding…"
+                            } else {
+                                "Rewind"
+                            },
+                            true,
+                        )
+                        .when(!busy, |d| {
+                            d.on_click(cx.listener(|this, _, _, cx| {
+                                this.thread.update(cx, |t, cx| t.confirm_rewind(cx))
+                            }))
+                        }),
                     )
                     .when(!plan.running, |d| {
-                        d.child(button("rewind-cancel", "Cancel", false).on_click(cx.listener(
-                            |this, _, _, cx| this.thread.update(cx, |t, cx| t.cancel_rewind(cx)),
-                        )))
+                        d.child(
+                            button("rewind-cancel", "Cancel", false).on_click(cx.listener(
+                                |this, _, _, cx| {
+                                    this.thread.update(cx, |t, cx| t.cancel_rewind(cx))
+                                },
+                            )),
+                        )
                     }),
             )
             .into_any_element()
@@ -208,12 +227,12 @@ impl ThreadView {
                                 .id("permission-command")
                                 .max_h(px(128.))
                                 .overflow_hidden()
-                                .px(crate::ui::sp(10.))
+                                .px(crate::ui::sp(8.))
                                 .py(crate::ui::sp(8.))
                                 .rounded(crate::ui::rad(12.))
                                 .bg(theme::fill_hover())
                                 .font_family(theme::FONT_MONO)
-                                .text_size(px(crate::ui::TEXT_SM))
+                                .ty(Type::Mono)
                                 .line_height(px(20.))
                                 .text_color(theme::text_muted()),
                             &cmd,
@@ -233,7 +252,7 @@ impl ThreadView {
             .mb(px(6.))
             .flex()
             .flex_col()
-            .gap(crate::ui::sp(10.))
+            .gap(crate::ui::sp(8.))
             .p(crate::ui::sp(12.))
             // Raised off the sheet; the amber hairline says it waits on you.
             .rounded(crate::ui::rad(crate::ui::RADIUS_LG))
@@ -253,7 +272,7 @@ impl ThreadView {
                                 .id("permission-question")
                                 .flex_1()
                                 .min_w_0()
-                                .text_size(px(crate::ui::TEXT_MD))
+                                .ty(Type::Body)
                                 .text_color(theme::text_muted()),
                             &question,
                         ),
@@ -266,7 +285,7 @@ impl ThreadView {
                         .flex()
                         .items_start()
                         .gap(crate::ui::sp(8.))
-                        .text_size(px(crate::ui::TEXT_SM))
+                        .ty(Type::Caption)
                         .text_color(theme::text_muted())
                         .child(icon("square-lock02", 14.).flex_none().text_color(amber()))
                         .child(
@@ -292,9 +311,9 @@ impl ThreadView {
                             .items_center()
                             .gap(crate::ui::sp(6.))
                             .h(px(24.))
-                            .px(crate::ui::sp(10.))
+                            .px(crate::ui::sp(8.))
                             .rounded(crate::ui::rad(8.))
-                            .text_size(px(crate::ui::TEXT_SM))
+                            .ty(Type::Label)
                             .cursor_pointer()
                             .map(|d| {
                                 if primary {
@@ -312,7 +331,7 @@ impl ThreadView {
                                 d.child(
                                     div()
                                         .font_family(theme::FONT_MONO)
-                                        .text_size(px(crate::ui::TEXT_XS))
+                                        .ty(Type::Caption)
                                         .opacity(0.5)
                                         .child(format!("{}", i + 1)),
                                 )
@@ -327,12 +346,12 @@ impl ThreadView {
                     .child(div().flex_1())
                     .child(
                         div()
-                            .text_size(px(crate::ui::TEXT_XS))
+                            .ty(Type::Caption)
                             .text_color(theme::text_faint())
                             .child(if focused {
-                                "Enter allow · Esc deny"
+                                t!("agent-view-cards-permission-keys")
                             } else {
-                                "Click here to use the keyboard"
+                                t!("agent-view-cards-click-for-keyboard")
                             }),
                     ),
             )
@@ -360,7 +379,7 @@ impl ThreadView {
             .map(|o| o.id.clone())
             .unwrap_or_default();
         let title = if plan.title.trim().is_empty() {
-            "Ready to implement this plan?".to_string()
+            t!("agent-view-cards-plan-ready").to_string()
         } else {
             plan.title.clone()
         };
@@ -390,14 +409,14 @@ impl ThreadView {
                             .flex_1()
                             .min_w_0()
                             .truncate()
-                            .text_size(px(crate::ui::TEXT_MD))
+                            .ty(Type::Body)
                             .font_weight(FontWeight::MEDIUM)
                             .text_color(theme::text_muted())
                             .child(title),
                     )
                     .child(
                         div()
-                            .text_size(px(crate::ui::TEXT_XS))
+                            .ty(Type::Caption)
                             .text_color(theme::text_subtle())
                             .child(
                                 if self.thread.read(cx).kind() == crate::agent::AgentKind::Droid {
@@ -424,7 +443,7 @@ impl ThreadView {
                     .items_center()
                     .gap(crate::ui::sp(6.))
                     .px(crate::ui::sp(12.))
-                    .py(crate::ui::sp(10.))
+                    .py(crate::ui::sp(8.))
                     .children(p.options.iter().enumerate().map(|(i, o)| {
                         // The one Enter picks (see `Thread::allow_permission`).
                         let primary = o.id == primary_id;
@@ -435,9 +454,9 @@ impl ThreadView {
                             .items_center()
                             .gap(crate::ui::sp(6.))
                             .h(px(24.))
-                            .px(crate::ui::sp(10.))
+                            .px(crate::ui::sp(8.))
                             .rounded(crate::ui::rad(8.))
-                            .text_size(px(crate::ui::TEXT_SM))
+                            .ty(Type::Label)
                             .cursor_pointer()
                             .map(|d| {
                                 if primary {
@@ -455,7 +474,7 @@ impl ThreadView {
                                 d.child(
                                     div()
                                         .font_family(theme::FONT_MONO)
-                                        .text_size(px(crate::ui::TEXT_XS))
+                                        .ty(Type::Caption)
                                         .opacity(0.5)
                                         .child(format!("{}", i + 1)),
                                 )
@@ -470,12 +489,12 @@ impl ThreadView {
                     .child(div().flex_1())
                     .child(
                         div()
-                            .text_size(px(crate::ui::TEXT_XS))
+                            .ty(Type::Caption)
                             .text_color(theme::text_faint())
                             .child(if focused {
-                                "Enter approve · Esc keep planning"
+                                t!("agent-view-cards-plan-keys")
                             } else {
-                                "Click here to use the keyboard"
+                                t!("agent-view-cards-click-for-keyboard")
                             }),
                     ),
             )
@@ -524,7 +543,7 @@ impl ThreadView {
                                         .px(crate::ui::sp(6.))
                                         .rounded(crate::ui::rad(4.))
                                         .bg(theme::fill_hover())
-                                        .text_size(px(crate::ui::TEXT_XS))
+                                        .ty(Type::Caption)
                                         .text_color(theme::text_subtle())
                                         .child(crate::redact::chat_text(&q.topic).0.into_owned()),
                                 )
@@ -535,7 +554,7 @@ impl ThreadView {
                                         .id(("ask-question", qi))
                                         .flex_1()
                                         .min_w_0()
-                                        .text_size(px(crate::ui::TEXT_MD))
+                                        .ty(Type::Body)
                                         .text_color(theme::text_muted()),
                                     &q.question,
                                 ),
@@ -544,9 +563,9 @@ impl ThreadView {
                                 d.child(
                                     div()
                                         .flex_none()
-                                        .text_size(px(crate::ui::TEXT_XS))
+                                        .ty(Type::Caption)
                                         .text_color(theme::text_faint())
-                                        .child("Pick any"),
+                                        .child(t!("agent-view-cards-question-pick-any")),
                                 )
                             }),
                     )
@@ -566,9 +585,9 @@ impl ThreadView {
                                         .items_center()
                                         .gap(crate::ui::sp(6.))
                                         .h(px(24.))
-                                        .px(crate::ui::sp(10.))
+                                        .px(crate::ui::sp(8.))
                                         .rounded(crate::ui::rad(8.))
-                                        .text_size(px(crate::ui::TEXT_SM))
+                                        .ty(Type::Label)
                                         .cursor_pointer()
                                         .map(|d| {
                                             if on {
@@ -619,7 +638,7 @@ impl ThreadView {
                                 .border_1()
                                 .border_color(theme::border_strong())
                                 .bg(theme::fill_raised())
-                                .text_size(px(crate::ui::TEXT_MD))
+                                .ty(Type::Body)
                                 .child(input),
                         )
                     })
@@ -636,9 +655,9 @@ impl ThreadView {
                             .flex()
                             .items_center()
                             .h(px(24.))
-                            .px(crate::ui::sp(10.))
+                            .px(crate::ui::sp(8.))
                             .rounded(crate::ui::rad(8.))
-                            .text_size(px(crate::ui::TEXT_SM))
+                            .ty(Type::Label)
                             .bg(theme::content())
                             .text_color(theme::background())
                             .when(ready, |d| {
@@ -656,9 +675,9 @@ impl ThreadView {
                             .flex()
                             .items_center()
                             .h(px(24.))
-                            .px(crate::ui::sp(10.))
+                            .px(crate::ui::sp(8.))
                             .rounded(crate::ui::rad(8.))
-                            .text_size(px(crate::ui::TEXT_SM))
+                            .ty(Type::Label)
                             .cursor_pointer()
                             .bg(theme::fill_selected())
                             .text_color(theme::text_muted())
@@ -678,9 +697,9 @@ impl ThreadView {
                     .child(div().flex_1())
                     .child(
                         div()
-                            .text_size(px(crate::ui::TEXT_XS))
+                            .ty(Type::Caption)
                             .text_color(theme::text_faint())
-                            .child("Enter in a field sends the answers"),
+                            .child(t!("agent-view-cards-question-enter-sends")),
                     ),
             )
             .into_any_element()
@@ -707,9 +726,9 @@ impl ThreadView {
                 .flex()
                 .items_center()
                 .h(px(24.))
-                .px(crate::ui::sp(10.))
+                .px(crate::ui::sp(8.))
                 .rounded(crate::ui::rad(8.))
-                .text_size(px(crate::ui::TEXT_SM))
+                .ty(Type::Label)
                 .map(|d| {
                     if primary {
                         d.bg(theme::content()).text_color(theme::background())
@@ -735,7 +754,7 @@ impl ThreadView {
             .mb(px(6.))
             .flex()
             .flex_col()
-            .gap(crate::ui::sp(10.))
+            .gap(crate::ui::sp(8.))
             .p(crate::ui::sp(12.))
             .rounded(crate::ui::rad(crate::ui::RADIUS_LG))
             .border_1()
@@ -752,7 +771,7 @@ impl ThreadView {
                         div()
                             .flex_1()
                             .min_w_0()
-                            .text_size(px(crate::ui::TEXT_MD))
+                            .ty(Type::Body)
                             .font_weight(FontWeight::MEDIUM)
                             .text_color(theme::text_muted())
                             .child(req.label.clone()),
@@ -760,15 +779,15 @@ impl ThreadView {
                     .child(
                         div()
                             .flex_none()
-                            .text_size(px(crate::ui::TEXT_XS))
+                            .ty(Type::Caption)
                             .text_color(theme::text_faint())
-                            .child("Stays out of the transcript"),
+                            .child(t!("agent-view-cards-secret-private")),
                     ),
             )
             .child(
                 div()
                     .pl(crate::ui::sp(22.))
-                    .text_size(px(crate::ui::TEXT_SM))
+                    .ty(Type::Caption)
                     .text_color(theme::text_subtle())
                     .child(req.reason.clone()),
             )
@@ -779,7 +798,7 @@ impl ThreadView {
                         .flex()
                         .items_center()
                         .gap(crate::ui::sp(4.))
-                        .text_size(px(crate::ui::TEXT_SM))
+                        .ty(Type::Label)
                         .text_color(theme::link())
                         .cursor_pointer()
                         .hover(|s| s.underline())
@@ -792,18 +811,18 @@ impl ThreadView {
                 d.child(
                     div()
                         .pl(crate::ui::sp(22.))
-                        .text_size(px(crate::ui::TEXT_SM))
+                        .ty(Type::Label)
                         .text_color(amber())
-                        .child(crate::agent::secret::FILE_NOTICE),
+                        .child(crate::t!("agent-secret-file-notice")),
                 )
             })
             .when(!private, |d| {
                 d.child(
                     div()
                         .pl(crate::ui::sp(22.))
-                        .text_size(px(crate::ui::TEXT_SM))
+                        .ty(Type::Label)
                         .text_color(theme::danger())
-                        .child(crate::agent::secret::NOT_PRIVATE),
+                        .child(crate::t!("agent-secret-not-private")),
                 )
             })
             .when(private && state.is_some(), |d| {
@@ -813,24 +832,35 @@ impl ThreadView {
                         .flex()
                         .items_center()
                         .gap(crate::ui::sp(8.))
-                        .child(crate::ui::toggle_group(
-                            "secret-source",
-                            &[(false, "Value"), (true, "Password manager")],
-                            manager,
-                            |seg, on| {
-                                seg.on_click(cx.listener(move |this, _, _, cx| {
-                                    this.set_secret_manager(on, cx)
-                                }))
-                            },
-                        ))
+                        .child(
+                            crate::ui::segmented().children(
+                                [
+                                    (false, t!("agent-view-cards-secret-value")),
+                                    (true, t!("agent-view-cards-secret-manager")),
+                                ]
+                                .into_iter()
+                                .enumerate()
+                                .map(|(i, (on, label))| {
+                                    crate::ui::segment(
+                                        ("secret-source", i),
+                                        None,
+                                        label,
+                                        on == manager,
+                                    )
+                                    .on_click(cx.listener(
+                                        move |this, _, _, cx| this.set_secret_manager(on, cx),
+                                    ))
+                                }),
+                            ),
+                        )
                         .when(manager, |d| {
                             d.child(
                                 div()
                                     .flex_1()
                                     .min_w_0()
-                                    .text_size(px(crate::ui::TEXT_XS))
+                                    .ty(Type::Caption)
                                     .text_color(theme::text_faint())
-                                    .child("A 1Password reference, such as op://vault/item/field"),
+                                    .child(t!("agent-view-cards-secret-manager-hint")),
                             )
                         }),
                 )
@@ -853,7 +883,7 @@ impl ThreadView {
                             .gap(crate::ui::sp(4.))
                             .child(
                                 div()
-                                    .text_size(px(crate::ui::TEXT_XS))
+                                    .ty(Type::Caption)
                                     .text_color(theme::text_subtle())
                                     .child(field.label.clone()),
                             )
@@ -870,7 +900,7 @@ impl ThreadView {
                                             .border_1()
                                             .border_color(theme::border_strong())
                                             .bg(theme::fill_raised())
-                                            .text_size(px(crate::ui::TEXT_MD))
+                                            .ty(Type::Body)
                                             .children(input),
                                     )
                                 } else {
@@ -888,17 +918,21 @@ impl ThreadView {
             )
             .when(can_keep, |d| {
                 d.child(
-                    crate::ui::as_switch(div().id("secret-keep"), "Save for this project", keep)
-                        .ml(crate::ui::sp(22.))
-                        .flex()
-                        .items_center()
-                        .gap(crate::ui::sp(8.))
-                        .cursor_pointer()
-                        .text_size(px(crate::ui::TEXT_SM))
-                        .text_color(theme::text_muted())
-                        .child(crate::ui::switch(keep))
-                        .child("Save for this project")
-                        .on_click(cx.listener(|this, _, _, cx| this.toggle_keep_secret(cx))),
+                    crate::ui::as_switch(
+                        div().id("secret-keep"),
+                        t!("agent-view-cards-secret-keep"),
+                        keep,
+                    )
+                    .ml(crate::ui::sp(22.))
+                    .flex()
+                    .items_center()
+                    .gap(crate::ui::sp(8.))
+                    .cursor_pointer()
+                    .ty(Type::Label)
+                    .text_color(theme::text_muted())
+                    .child(crate::ui::switch(keep))
+                    .child(t!("agent-view-cards-secret-keep"))
+                    .on_click(cx.listener(|this, _, _, cx| this.toggle_keep_secret(cx))),
                 )
             })
             .when_some(state.filter(|_| can_keep && keep), |d, s| {
@@ -910,9 +944,9 @@ impl ThreadView {
                         .gap(crate::ui::sp(4.))
                         .child(
                             div()
-                                .text_size(px(crate::ui::TEXT_XS))
+                                .ty(Type::Caption)
                                 .text_color(theme::text_subtle())
-                                .child("Name, for agents to ask for it again"),
+                                .child(t!("agent-view-cards-secret-name")),
                         )
                         .child(
                             div()
@@ -924,7 +958,7 @@ impl ThreadView {
                                 .border_1()
                                 .border_color(theme::border_strong())
                                 .bg(theme::fill_raised())
-                                .text_size(px(crate::ui::TEXT_MD))
+                                .ty(Type::Body)
                                 .child(s.name.clone()),
                         ),
                 )
@@ -963,20 +997,20 @@ impl ThreadView {
                         )
                     })
                     .child(div().flex_1())
-                    .child(div().min_w_0().text_size(px(crate::ui::TEXT_XS)).map(|d| {
+                    .child(div().min_w_0().ty(Type::Caption).map(|d| {
                         match (&error, &note) {
                             (Some(e), _) => d.text_color(theme::danger()).child(e.clone()),
                             _ if reading => d
                                 .text_color(theme::text_faint())
-                                .child("Reading from the password manager…"),
+                                .child(t!("agent-view-cards-secret-reading")),
                             (None, Some(n)) => d.text_color(theme::success()).child(n.clone()),
                             _ if !private => d,
                             _ if manager && keep => d
                                 .text_color(theme::text_faint())
-                                .child("The project keeps the reference, never the value"),
+                                .child(t!("agent-view-cards-secret-keeps-reference")),
                             _ => d
                                 .text_color(theme::text_faint())
-                                .child("The agent gets a handle, never the value"),
+                                .child(t!("agent-view-cards-secret-handle")),
                         }
                     })),
             )
@@ -1001,14 +1035,14 @@ pub(super) fn plan_card(entries: &[PlanEntry]) -> AnyElement {
                 .flex()
                 .items_center()
                 .gap(crate::ui::sp(8.))
-                .px(crate::ui::sp(10.))
+                .px(crate::ui::sp(8.))
                 .py(crate::ui::sp(8.))
                 .child(icon("list-end", 16.).text_color(theme::text_subtle()))
                 .child(
                     div()
                         .flex_1()
                         .font_family(theme::FONT_MONO)
-                        .text_size(px(crate::ui::TEXT_SM))
+                        .ty(Type::Mono)
                         .font_weight(FontWeight::MEDIUM)
                         .text_color(theme::text_muted())
                         .child("Tasks"),
@@ -1020,7 +1054,7 @@ pub(super) fn plan_card(entries: &[PlanEntry]) -> AnyElement {
                         .rounded_full()
                         .bg(theme::fill_hover())
                         .font_family(theme::FONT_MONO)
-                        .text_size(px(crate::ui::TEXT_XS))
+                        .ty(Type::Caption)
                         .text_color(theme::text_subtle())
                         .child(format!("{done}/{}", entries.len())),
                 ),
@@ -1059,15 +1093,15 @@ pub(super) fn plan_card(entries: &[PlanEntry]) -> AnyElement {
                     div()
                         .flex()
                         .items_start()
-                        .gap(crate::ui::sp(10.))
-                        .px(crate::ui::sp(10.))
+                        .gap(crate::ui::sp(8.))
+                        .px(crate::ui::sp(8.))
                         .py(crate::ui::sp(6.))
                         .child(div().flex_none().pt(crate::ui::sp(1.)).child(state))
                         .child(
                             div()
                                 .flex_1()
                                 .min_w_0()
-                                .text_size(px(crate::ui::TEXT_MD))
+                                .ty(Type::Body)
                                 .line_height(px(18.))
                                 .text_color(color)
                                 .when(strike, |d| d.line_through())
@@ -1096,7 +1130,7 @@ fn masked_field(
         .border_1()
         .border_color(theme::border_strong())
         .bg(theme::fill_raised())
-        .text_size(px(crate::ui::TEXT_MD))
+        .ty(Type::Body)
         .child(div().flex_1().min_w_0().children(input))
         .child(
             crate::ui::labelled(

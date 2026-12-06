@@ -12,6 +12,7 @@ use serde_json::{Value, json};
 
 use crate::agent::attach;
 use crate::phone::{MAX_FILE, MAX_PROMPT};
+use crate::t;
 
 /// The base64 one piece carries at most: under the relay's frame once sealed,
 /// as the phone page's pieces are.
@@ -119,22 +120,20 @@ pub fn too_large_notice(paths: &[PathBuf]) -> Option<String> {
                 .into_owned()
         })
         .collect();
-    let mb = |b: u64| b / (1024 * 1024);
-    let limits = format!(
-        "A server takes files up to {} MB each and {} MB for one prompt",
-        mb(MAX_FILE),
-        mb(MAX_PROMPT)
-    );
-    match names.as_slice() {
-        [] => None,
-        [one] => Some(format!(
-            "{one} is too large to send, so the agent cannot open it. {limits}."
-        )),
-        _ => Some(format!(
-            "{} are too large to send, so the agent cannot open them. {limits}.",
-            names.join(", ")
-        )),
+    if names.is_empty() {
+        return None;
     }
+    let mb = |b: u64| b / (1024 * 1024);
+    Some(
+        t!(
+            "servers-upload-too-large",
+            count = names.len(),
+            names = names.join(", "),
+            file = mb(MAX_FILE),
+            prompt = mb(MAX_PROMPT)
+        )
+        .to_string(),
+    )
 }
 
 /// The `upload` messages that carry `file` to the server as upload `id`.

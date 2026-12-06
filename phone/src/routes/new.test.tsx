@@ -1,13 +1,13 @@
-import { fireEvent, screen } from "@testing-library/react";
+import { act, fireEvent, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { TopBar } from "../components/shell/TopBar";
-import type { OptionsMessage, Place } from "../lib/model";
+import { NewSessionFab } from "../components/PlusMenu";
+import type { OptionsMessage, Place } from "../../../mobile/src/lib/model";
 import { fakeLink, renderScreen } from "../test/screen";
 import { NewSession } from "./new";
 
 // jsdom draws no pictures: a picked file reads as a small shot.
-vi.mock("../lib/shots", async (real) => ({
-  ...(await real<typeof import("../lib/shots")>()),
+vi.mock("../lib/readShot", async (real) => ({
+  ...(await real<typeof import("../lib/readShot")>()),
   readShot: async (f: File) => ({ name: f.name, b64: "AAEC", thumb: "data:," }),
 }));
 
@@ -75,6 +75,16 @@ describe("new session", () => {
     expect(screen.queryByRole("button", { name: "Remove photo" })).toBeNull();
   });
 
+  it("offers only the agents the computer lists for the folder, and the one picked", async () => {
+    const link = fakeLink({ places });
+    await renderScreen(<NewSession />, "/new", link);
+    fireEvent.change(screen.getByLabelText("Project"), { target: { value: "/w/api" } });
+    expect(screen.getByRole("button", { name: "Devin" })).toBeTruthy();
+    link.set({ options: { type: "options", env: "/w/api", agent: "codex", settings: [], agents: ["claude"] } });
+    const chips = ["Claude Code", "Droid", "OpenCode", "Codex", "Devin", "Cursor", "Antigravity"].filter((name) => screen.queryByRole("button", { name }));
+    expect(chips).toEqual(["Claude Code", "Codex"]);
+  });
+
   it("starts on the place used last, with its agent", async () => {
     localStorage.setItem("arakun.place", "/w/api");
     await renderScreen(<NewSession />, "/new", fakeLink({ places }));
@@ -92,10 +102,10 @@ describe("new session", () => {
   });
 });
 
-describe("the + in the top bar", () => {
+describe("the + over the list", () => {
   it("asks which project, then starts there from the quick sheet", async () => {
     const link = fakeLink({ places });
-    await renderScreen(<TopBar />, "/inbox", link);
+    await renderScreen(<NewSessionFab />, "/inbox", link);
     fireEvent.click(screen.getByRole("button", { name: "New session" }));
     expect(screen.getByText("Which project?")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /^api/ }));
@@ -106,8 +116,18 @@ describe("the + in the top bar", () => {
     expect(localStorage.getItem("arakun.place")).toBe("/w/api");
   });
 
+  it("lists the folder's agents in the quick sheet", async () => {
+    const link = fakeLink({ places: places.slice(0, 1) });
+    await renderScreen(<NewSessionFab />, "/inbox", link);
+    fireEvent.click(screen.getByRole("button", { name: "New session" }));
+    link.set({ options: { type: "options", env: "/w/web", agent: "claude", settings: [], agents: ["claude", "devin"] } });
+    fireEvent.click(screen.getByRole("button", { name: /^Claude Code/ }));
+    expect(screen.getByRole("button", { name: "Devin" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Codex" })).toBeNull();
+  });
+
   it("goes straight to the quick sheet with one project", async () => {
-    await renderScreen(<TopBar />, "/inbox", fakeLink({ places: places.slice(0, 1) }));
+    await renderScreen(<NewSessionFab />, "/inbox", fakeLink({ places: places.slice(0, 1) }));
     fireEvent.click(screen.getByRole("button", { name: "New session" }));
     expect(screen.queryByText("Which project?")).toBeNull();
     expect(screen.getByPlaceholderText("What should Claude Code do?")).toBeTruthy();
@@ -115,7 +135,7 @@ describe("the + in the top bar", () => {
 
   it("picks another branch of the project in the quick sheet", async () => {
     const link = fakeLink({ places });
-    await renderScreen(<TopBar />, "/inbox", link);
+    await renderScreen(<NewSessionFab />, "/inbox", link);
     fireEvent.click(screen.getByRole("button", { name: "New session" }));
     fireEvent.click(screen.getByRole("button", { name: /^api/ }));
     fireEvent.click(screen.getByRole("button", { name: "api" }));
@@ -124,7 +144,7 @@ describe("the + in the top bar", () => {
   });
 
   it("takes what is written to the full form with More options", async () => {
-    const { router } = await renderScreen(<TopBar />, "/inbox", fakeLink({ places: places.slice(0, 1) }));
+    const { router } = await renderScreen(<NewSessionFab />, "/inbox", fakeLink({ places: places.slice(0, 1) }));
     fireEvent.click(screen.getByRole("button", { name: "New session" }));
     fireEvent.change(screen.getByPlaceholderText("What should Claude Code do?"), { target: { value: "Half a thought" } });
     fireEvent.click(screen.getByRole("button", { name: "More options" }));
@@ -134,12 +154,44 @@ describe("the + in the top bar", () => {
   });
 
   it("closes the project tiles with the phone's back", async () => {
-    const { router } = await renderScreen(<TopBar />, "/inbox", fakeLink({ places }));
+    const { router } = await renderScreen(<NewSessionFab />, "/inbox", fakeLink({ places }));
     fireEvent.click(screen.getByRole("button", { name: "New session" }));
     expect(screen.getByText("Which project?")).toBeTruthy();
     router.history.back();
     await screen.findByRole("button", { name: "New session" });
     await new Promise((r) => setTimeout(r, 0));
     expect(screen.queryByText("Which project?")).toBeNull();
+  });
+
+  it("opens the + menu from the keyboard, focus on its first place, and closes it on Escape", async () => {
+    await renderScreen(<NewSessionFab />, "/inbox", fakeLink({ places }));
+    const plus = screen.getByRole("button", { name: "New session" });
+    plus.focus();
+    // The menu key and Shift+F10 both send contextmenu to what has focus.
+    fireEvent.contextMenu(plus);
+    const menu = screen.getByRole("menu", { name: "New session" });
+    const items = within(menu).getAllByRole("menuitem");
+    expect(items.map((i) => i.textContent)).toEqual([expect.stringContaining("New in web"), expect.stringContaining("New in api"), expect.stringContaining("More options")]);
+    expect(document.activeElement).toBe(items[0]);
+    fireEvent.keyDown(document.activeElement!, { key: "ArrowUp" });
+    expect(document.activeElement).toBe(items[2]);
+    fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+    expect(screen.queryByRole("menu")).toBeNull();
+    expect(document.activeElement).toBe(plus);
+  });
+
+  it("leaves a finger's long press on the + to the hold", async () => {
+    await renderScreen(<NewSessionFab />, "/inbox", fakeLink({ places }));
+    const plus = screen.getByRole("button", { name: "New session" });
+    vi.useFakeTimers();
+    try {
+      fireEvent.pointerDown(plus);
+      fireEvent.contextMenu(plus);
+      expect(screen.queryByRole("menu")).toBeNull();
+      act(() => void vi.advanceTimersByTime(420));
+      expect(screen.getByRole("menu")).toBeTruthy();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

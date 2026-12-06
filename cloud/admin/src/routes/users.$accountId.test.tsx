@@ -33,6 +33,7 @@ function makeDetail(): UserDetail {
     cloud_request: null,
     teams_request: null,
     artifacts_request: null,
+    cloud_hold: null,
     notices: [{ id: "n1", account_id: 1002, login: "octocat", text: "Hello there", url: "https://example.com/x", created_at: NOW - 30, expires_at: null, reads: 2 }],
   };
 }
@@ -46,7 +47,7 @@ const fetchMock = vi.fn<typeof fetch>(async (input, init) => {
   const method = init?.method ?? "GET";
   calls.push(`${method} ${url}`);
   if (init?.body) bodies[`${method} ${url}`] = JSON.parse(String(init.body));
-  if (url === "/api/me") return json({ github_id: 1001, login: "octo-operator" });
+  if (url === "/api/me") return json({ email: "ops@example.com" });
   if (failure && method !== "GET" && failure.match.test(url)) return json({ error: failure.error }, 409);
   if (url === "/api/plans") return json({ plans: ["free", "pro"] });
   if (url.startsWith("/api/log")) return json({ entries: log, next: null });
@@ -206,5 +207,39 @@ describe("one user", () => {
     renderRoute("/users/1002");
     expect(await screen.findByText("granted the flag cloud")).toBeTruthy();
     expect(calls).toContain("GET /api/log?account_id=1002");
+  });
+
+  it("names each access request's section", async () => {
+    detail!.cloud_request = { account_id: 1002, github_id: 583231, login: "octocat", status: "granted", reason: "For work", requested_at: NOW - 500, decided_at: NOW - 100, decided_by: "ops@example.com", retry_at: null, has_flag: true, has_access: true, blocked: false, github: { login: "octocat", created_at: null, age_days: null, public_repos: null, followers: null, following: null } };
+    renderRoute("/users/1002");
+    expect(await screen.findByRole("heading", { name: "Cloud access request" })).toBeTruthy();
+  });
+
+  it("stops an account's cloud environments with a reason, and lifts it", async () => {
+    detail!.user.flags = ["cloud"];
+    renderRoute("/users/1002");
+    await userEvent.type(await screen.findByRole("textbox", { name: "Reason for stopping" }), "abuse report 12");
+    await userEvent.click(screen.getByRole("button", { name: "Stop cloud environments" }));
+    await userEvent.click(within(screen.getByRole("dialog", { name: "Stop this account's cloud environments?" })).getByRole("button", { name: "Stop" }));
+    await waitFor(() => expect(calls).toContain("PUT /api/users/1002/cloud/stop"));
+    expect(bodies["PUT /api/users/1002/cloud/stop"]).toEqual({ reason: "abuse report 12" });
+
+    cleanup();
+    detail!.cloud_hold = { reason: "abuse report 12", held_at: NOW - 120 };
+    renderRoute("/users/1002");
+    expect(await screen.findByText(/: abuse report 12/)).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Let them run again" }));
+    await waitFor(() => expect(calls).toContain("DELETE /api/users/1002/cloud/stop"));
+  });
+
+  it("offers no stop to an account without cloud access, but shows a hold it still has", async () => {
+    detail!.user.flags = [];
+    renderRoute("/users/1002");
+    await screen.findByRole("heading", { name: "Flags" });
+    expect(screen.queryByRole("button", { name: "Stop cloud environments" })).toBeNull();
+    cleanup();
+    detail!.cloud_hold = { reason: null, held_at: NOW - 120 };
+    renderRoute("/users/1002");
+    expect(await screen.findByRole("button", { name: "Let them run again" })).toBeTruthy();
   });
 });

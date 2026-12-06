@@ -8,6 +8,7 @@ use arakun_core::github::prompts::Finish;
 use serde::{Deserialize, Serialize};
 
 use super::*;
+use crate::t;
 
 /// Rounds of failed checks in a row an agent gets before they are left to
 /// the person, as the project's check does.
@@ -92,14 +93,6 @@ fn new_threads(w: &Watch, pull: &Pull) -> Vec<Thread> {
         .collect()
 }
 
-fn count(n: usize, one: &str, many: &str) -> String {
-    if n == 1 {
-        format!("1 {one}")
-    } else {
-        format!("{n} {many}")
-    }
-}
-
 /// What to do after reading `pull`, and the watch as it is after it.
 /// `logs` are the ends of failed checks' logs, by [`check_name`], when read.
 /// Review threads go first: the push that answers them runs the checks again.
@@ -128,10 +121,12 @@ pub fn step(
         );
         return Step::Send {
             prompt: comments_prompt_for(item, &pull.title, pull, &threads, Finish::Push),
-            notice: format!(
-                "Watching {label} · {} to address",
-                count(threads.len(), "review comment", "review comments")
-            ),
+            notice: t!(
+                "pr-watch-comments",
+                pr = label.as_str(),
+                count = threads.len()
+            )
+            .to_string(),
         };
     }
     let failed = new_failures(w, pull);
@@ -147,9 +142,12 @@ pub fn step(
     if w.rounds == CHECK_ROUNDS {
         w.rounds += 1;
         return Step::GiveUp {
-            notice: format!(
-                "Watching {label} · checks still fail after {CHECK_ROUNDS} tries, left to you"
-            ),
+            notice: t!(
+                "pr-watch-gave-up",
+                pr = label.as_str(),
+                count = CHECK_ROUNDS
+            )
+            .to_string(),
         };
     }
     w.rounds += 1;
@@ -163,10 +161,7 @@ pub fn step(
         .collect();
     Step::Send {
         prompt: fix_checks_prompt_for(item, &pull.title, pull, &with_logs, Finish::Push),
-        notice: format!(
-            "Watching {label} · {} to fix",
-            count(failed.len(), "failed check", "failed checks")
-        ),
+        notice: t!("pr-watch-checks", pr = label.as_str(), count = failed.len()).to_string(),
     }
 }
 
@@ -175,7 +170,7 @@ mod tests {
     use super::fixtures::*;
     use super::*;
 
-    const URL: &str = "https://github.com/ArakunHQ/arakun/pull/41";
+    const URL: &str = "https://github.com/ArakunAI/arakun/pull/41";
 
     fn send(step: Step) -> (String, String) {
         match step {

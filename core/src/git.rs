@@ -155,6 +155,7 @@ fn run(cmd: &mut Command, limit: Duration) -> Result<Output> {
             .trim()
             .trim_start_matches("fatal: ")
             .trim_start_matches("error: ");
+        // l10n: git's words, like the error it would print.
         bail!("{}", if err.is_empty() { "git failed" } else { err });
     }
     Ok(out)
@@ -566,6 +567,7 @@ pub fn rename_branch(dir: &Path, old: &str, new: &str, next_free: bool) -> Resul
     }
     // A push without --set-upstream leaves no upstream, only the remote-tracking ref.
     // A check that failed or timed out says nothing, and must not let the rename go on.
+    // l10n: an error's context, in English like the git error under it.
     let unsure = || format!("could not check whether {old} was pushed");
     let upstream = output(
         git(dir).args(["config", "--get", &format!("branch.{old}.merge")]),
@@ -947,6 +949,7 @@ pub fn commit_diff(dir: &Path, all: bool, cap: usize) -> Result<(String, String,
     if all {
         let new = read(dir, &["ls-files", "--others", "--exclude-standard", "-z"])?;
         for path in new.split('\0').filter(|p| !p.is_empty()) {
+            // l10n: goes to the model that writes the commit message, beside git's own stat.
             stat.push_str(&format!(" {path} (new file)\n"));
             // The diffs stop once past the cap; the list goes on, cut below.
             if chars > cap {
@@ -986,6 +989,7 @@ fn cap_stat(stat: String, keep: usize) -> String {
         .filter(|l| l.contains(" | ") || l.ends_with(" (new file)"))
         .count();
     if more > 0 {
+        // l10n: goes to the model that writes the commit message.
         kept.push_str(&format!(" … and {more} more files\n"));
     }
     kept
@@ -1036,6 +1040,7 @@ fn run_loud(cmd: &mut Command, limit: Duration) -> Result<String> {
     bail!(
         "{}",
         if msg.is_empty() {
+            // l10n: git's words, like the error it would print.
             "git failed".to_string()
         } else {
             msg
@@ -1238,9 +1243,9 @@ pub fn commit(dir: &Path, message: &str, all: bool) -> Result<()> {
             bail!(
                 "{}",
                 if all {
-                    "Nothing to commit."
+                    crate::t!("git-nothing-to-commit")
                 } else {
-                    "Nothing is staged."
+                    crate::t!("git-nothing-staged")
                 }
             );
         }
@@ -1353,16 +1358,15 @@ pub struct MergePlan {
 impl MergePlan {
     pub fn blocker(&self, branch: &str) -> Option<String> {
         match &self.base {
-            None => Some("The main checkout is on a detached HEAD.".into()),
-            Some(b) if b == branch => Some(format!("The main checkout is already on {branch}.")),
-            Some(b) if self.base_dirty > 0 => Some(format!(
-                "The main checkout ({b}) has {} uncommitted change{}. Commit or stash {} first.",
-                self.base_dirty,
-                if self.base_dirty == 1 { "" } else { "s" },
-                if self.base_dirty == 1 { "it" } else { "them" },
-            )),
+            None => Some(crate::t!("git-merge-detached").to_string()),
+            Some(b) if b == branch => {
+                Some(crate::t!("git-merge-already-on", branch = branch).to_string())
+            }
+            Some(b) if self.base_dirty > 0 => Some(
+                crate::t!("git-merge-base-dirty", base = b, count = self.base_dirty).to_string(),
+            ),
             Some(b) if self.commits == 0 => {
-                Some(format!("{b} already has every commit of {branch}."))
+                Some(crate::t!("git-merge-nothing", base = b, branch = branch).to_string())
             }
             Some(_) => None,
         }
@@ -1623,6 +1627,7 @@ pub fn pr_create_web(dir: &Path, branch: &str, base: &str, title: &str) -> Resul
         bail!(
             "{}",
             if err.trim().is_empty() {
+                // l10n: gh's words, like the error it would print.
                 "gh pr create failed"
             } else {
                 err.trim()
@@ -1959,6 +1964,7 @@ pub fn pr_create(
         bail!(
             "{}",
             if err.trim().is_empty() {
+                // l10n: gh's words, like the error it would print.
                 "gh pr create failed"
             } else {
                 err.trim()
@@ -1981,6 +1987,7 @@ pub fn pr_create(
 /// prints "-" for a process under SCHED_IDLE.
 #[cfg(unix)]
 pub const NICE_OF_SHELL: &str =
+    // l10n: a shell script.
     "if [ -r /proc/$$/stat ]; then awk '{print $19}' /proc/$$/stat; else ps -o ni= -p $$; fi";
 
 #[cfg(test)]
@@ -2001,15 +2008,15 @@ mod tests {
         assert_eq!(remote_owner("/srv/git/arakun.git"), None);
         // Pushed to a fork of the repository the pull request opens in.
         assert_eq!(
-            qualified_head(Some("me"), Some("ArakunHQ"), "pr/x"),
+            qualified_head(Some("me"), Some("ArakunAI"), "pr/x"),
             "me:pr/x"
         );
         // The same repository, or one of them unknown: the bare name.
         assert_eq!(
-            qualified_head(Some("arakunhq"), Some("ArakunHQ"), "pr/x"),
+            qualified_head(Some("arakunai"), Some("ArakunAI"), "pr/x"),
             "pr/x"
         );
-        assert_eq!(qualified_head(None, Some("ArakunHQ"), "pr/x"), "pr/x");
+        assert_eq!(qualified_head(None, Some("ArakunAI"), "pr/x"), "pr/x");
         assert_eq!(qualified_head(Some("me"), None, "pr/x"), "pr/x");
     }
 
@@ -2288,11 +2295,11 @@ test: cover the resize\u{1f}\u{1e}\n";
             "remote",
             "add",
             "origin",
-            "https://github.com/ArakunHQ/arakun.git",
+            "https://github.com/ArakunAI/arakun.git",
         ]);
         assert_eq!(
             super::push_owner(&dir, "origin").as_deref(),
-            Some("ArakunHQ")
+            Some("ArakunAI")
         );
         // Fetches from upstream, pushes to a fork.
         git(&[
@@ -2312,7 +2319,7 @@ test: cover the resize\u{1f}\u{1e}\n";
             "set-url",
             "--push",
             "origin",
-            "https://github.com/ArakunHQ/arakun.git",
+            "https://github.com/ArakunAI/arakun.git",
         ]);
         assert!(!super::pushes_elsewhere(&dir, "origin"));
         let _ = std::fs::remove_dir_all(&dir);
@@ -2679,14 +2686,14 @@ test: cover the resize\u{1f}\u{1e}\n";
     #[test]
     fn a_remote_names_its_repository() {
         for url in [
-            "git@github.com:ArakunHQ/arakun.git",
-            "https://github.com/ArakunHQ/arakun",
-            "https://github.com/ArakunHQ/arakun.git/",
-            "ssh://git@github.com/ArakunHQ/arakun.git",
+            "git@github.com:ArakunAI/arakun.git",
+            "https://github.com/ArakunAI/arakun",
+            "https://github.com/ArakunAI/arakun.git/",
+            "ssh://git@github.com/ArakunAI/arakun.git",
         ] {
             assert_eq!(
                 super::remote_slug(url).as_deref(),
-                Some("ArakunHQ/arakun"),
+                Some("ArakunAI/arakun"),
                 "{url}"
             );
         }

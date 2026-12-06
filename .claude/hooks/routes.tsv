@@ -1,0 +1,32 @@
+# The router's rules: route-mode.sh reads them, and route-mode.test.sh checks them.
+# One route per line, tab-separated: name, what it is for (the session-start table),
+# then the phrases that pick it, separated by |. Each phrase is an extended regular
+# expression matched case-insensitively against the user's message, as a whole word.
+# The first route whose phrase matches wins, so the narrow ones come first. A name is
+# a skill in .claude/skills.
+lfg	Take a task from issue to a ready pull request without stopping	lfg|let'?s go|end[- ]to[- ]end|all the way|ship it|just do it|take it from here|autonomously|fully autonomous
+ci-red	A failed check on a pull request or on main	ci[a-z ]{0,20}(fail[a-z]*|red|broke[a-z]*)|(red|failed|failing|broken) (check|checks|ci|job|workflow|build)|checks? (is |are )?(red|failing|failed)|(fix|rerun|re-run) (the )?(ci|check|checks)
+pr-feedback	Answer review comments (Greptile or a person) and resolve the fixed threads	greptile|review comments?|review threads?|pr comments?|reviewer (said|asked|wants|left)|address (the )?(feedback|comments|review)|resolve (the )?threads?
+stack	Build on a pull request that is not merged yet	stack(ed)? (pr|prs|pull requests?)|gh stack|on top of (pr|#[0-9]+|the pull request|my pull request|that pull request)|(is ?n'?t|not) merged yet|depends on (pr|#[0-9]+)
+handoff	Stop before the work is done and leave it for the next person	stop for (today|now|the day)|hand ?off|hand (this|it) (off|over)|hand it over|pick (this|it) up (later|tomorrow)|(i|we) need to stop|half[- ]done|wrap up for (today|now)|park (this|it)
+release-notes	A version bump and its changelog entry	release notes|changelog|version bump|bump (the )?version|cut a release|prepare (the |a )?release
+tdd	Build or fix something test-first	tdd|test[- ]first|test[- ]driven|red[- ]green|write (the |a )?(failing )?tests? first|failing test first
+anti-slop	Cut filler from code, comments, docs and pull request text before it ships	slop|de-?slop|ai[- ]?(sounding|generated|slop)|sounds like (an? )?ai|too (verbose|wordy)|tighten (up )?(the )?(wording|prose|text|code|description|comments)|filler
+design-review	Look at a UI change like a person will: visual QA and polish	design review|visual (review|qa|check|polish)|ui review|polish (the )?(ui|screen|dialog|view|look|layout)|looks? (off|wrong|weird|ugly|bad|cramped|cluttered|unbalanced)|pixel[- ]perfect|qa the (ui|screen|dialog)
+design-system	Add or change a design token or a reusable ui component	design system|design tokens?|(colou?r|theme|size|spacing|motion) tokens?|ui kit|component library|reusable component|new (ui )?component|design_lint|gallery
+design-ui	Design a new screen, dialog or flow before building it	design (a |the |an )?(new )?(screen|view|dialog|flow|page|panel|tab|sidebar|onboarding|settings|interaction|ux|ui)|mock ?-?ups?|wireframes?|ux|user flow|redesign|lay ?out (a|the) (new )?(screen|page|dialog|view)
+debug	Something is broken: reproduce it, find the cause, then fix it	bug|buggy|broken|crash(es|ed|ing)?|panic(s|ked|king)?|does ?n'?t work|(does|do|is|are) not work(ing)?|not working|stopped working|regression|flaky|hangs?|freez(e|es|ing)|error|wrong
+refactor	Change the structure, keep the behavior	refactor(ing)?|restructure|tidy( up)?|deduplicate|de-?dupe|clean up (the |this )?code|extract (a |the )?(function|module|helper|component|crate)|split (up )?(the |this )?(module|file|function)|move [a-z_/.]+ (in)?to core
+review	Review a diff or someone's pull request	review (this|my|the|their|pr|#[0-9]+|pull request|diff|changes|branch|code)|code review|look over (my|the|this)|second opinion
+deps	Add, update or remove a crate or npm package	dependenc(y|ies)|crates?|cargo\.lock|cargo (add|update)|npm (install|update|i)|dependabot|deny\.toml|licen[cs]e|bump [a-z0-9_-]+ to|upgrade [a-z0-9_-]+
+platform	Work in ios/, android/, cloud/, phone/ or mobile/, each with its own rules	ios|iphone|ipad|android|swift(ui)?|kotlin|xcode|gradle|cloud/[a-z0-9./_-]*|phone/[a-z0-9./_-]*|mobile/[a-z0-9./_-]*|expo|react native|the worker|cloudflare worker|wrangler|phone page|artifacts-kit
+triage	Sort, label or groom issues	triage|groom|backlog|label (the |these )?issues|sort (the )?issues|issue queue|stale issues
+ui-copy	The words in the interface: labels, tooltips, errors, translations	wording|label(s)?|tooltip(s)?|error message|empty state|copy (on|in|for)|translat(e|ion|ions)|locales?|[a-z_-]*\.arb|strings? in the (ui|interface|app)
+ui-change	A visual change in the app: layout, colors, spacing, motion	ui|button(s)?|layout|sidebar|toolbar|tab bar|colou?rs?|icons?|spacing|padding|margins?|font(s)?|animation(s)?|motion|theme|dark mode|light mode|screenshot(s)?|pixel(s)?
+bench	Measure speed, memory or agent quality against main	bench(mark)?(s)?|profil(e|ing)|frame times?|fps|jank|slow(er)?|faster|cpu|ram|memory (use|usage)|perf(ormance)?|evals?
+arakun-artifacts	A diagram, chart, dashboard, report or slide deck	diagram|chart|dashboard|slides?|deck|visuali[sz]e|artifact(s)?|infographic
+arakun-brand	The brand: logo, mascot, marketing, site copy	brand|logo|mascot|marketing|tagline|landing page
+docs	Docs, the README, the agent rules or generated tables	docs?|readme|documentation|contributing(\.md)?|agents\.md|claude\.md|glossary|adr|guide
+spike	A throwaway experiment to learn something	spike|prototype|poc|proof of concept|try (out|something)|experiment|quick hack|throw ?away
+plan	Design and plan larger or unclear work before code	plan|design|spec|architecture|how should (we|i)|approach(es)?|proposal|rfc|think (it |this )?through|brainstorm|epic
+explore	Answer a question about the code without changing it	how does|how do(es)? [a-z]+ work|where (is|are|do|does)|what (is|are|does)|why (is|are|does|do)|explain|walk me through|which (file|module|crate)|find (where|the code)

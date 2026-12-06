@@ -16,6 +16,8 @@ pub use crate::artifact::{DIR, export, inside, kit};
 /// folder of the environment `env`.
 pub fn url(env: &Path, file: &Path) -> Result<String, String> {
     let dir = env.join(DIR);
+    // The tab only lists files that are inside, so only the command line sees this.
+    // l10n: a reply to `arakun artifact url`.
     let not_inside = || format!("{} is not in {}", file.display(), dir.display());
     let root = dir.canonicalize().map_err(|_| not_inside())?;
     let file = file

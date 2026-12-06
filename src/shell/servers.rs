@@ -38,6 +38,7 @@ use crate::servers::{self, Saved};
 use crate::servers_view::{
     PlaceRow, Reach, ServerRow, ServersEvent, ServersState, SessionRow, Via, YourServers,
 };
+use crate::t;
 
 mod account;
 mod artifacts;
@@ -124,6 +125,8 @@ struct Following {
     cwd: PathBuf,
     title: String,
     status: Status,
+    /// Why it failed, while it shows as failed.
+    error: Option<String>,
     /// A `transcript` was asked for and has not come back.
     asking: bool,
     /// The index the one that is out asked from.
@@ -272,6 +275,9 @@ pub(super) struct ServersLink {
     /// The model and reasoning each server offers a new session of an agent
     /// in one of its folders, by server, place and agent, as it last said.
     options: HashMap<OptionsKey, SettingList>,
+    /// The agents each server can start a session on, as it last said. None
+    /// listed for a server from before it said: every agent is offered.
+    agents: HashMap<String, Vec<AgentKind>>,
     /// The slash commands each server's agent offered last in one of its
     /// folders: a session opened there has them before its agent runs again.
     commands: HashMap<OptionsKey, Vec<crate::agent::Choice>>,
@@ -338,6 +344,7 @@ fn gone_places(sessions: &[SessionRow], places: &[PlaceRow]) -> Vec<PlaceRow> {
             agent: s.agent.clone(),
             repo: String::new(),
             origin: String::new(),
+            sandbox: None,
         });
     }
     gone
@@ -345,6 +352,7 @@ fn gone_places(sessions: &[SessionRow], places: &[PlaceRow]) -> Vec<PlaceRow> {
 
 /// Said to a phone whose prompt did not reach a server's session.
 const PHONE_PROMPT_LOST: &str =
+    // l10n: to the phone, which shows it as is
     "the server was not connected, so your message did not reach it. Send it again once it is back";
 
 /// What a phone hears when its prompt for session `pid` did not reach the
@@ -358,6 +366,7 @@ fn phone_prompt_lost(pid: &str, sent: Option<&str>) -> String {
 }
 
 /// Shown under a phone's message that did not reach the server.
+// l10n: to the phone, which shows it as is
 const PHONE_UNSENT: &str = "The server was not connected, so this did not reach it.";
 
 /// What the place of an older server's session starts with, whose folder is
@@ -367,7 +376,9 @@ const GONE: &str = "gone:";
 /// Whether `message` is a server refusing one of `kinds` because it is older
 /// than them: it cannot read the message (`bad message: unknown variant ...`).
 /// What the Computers tab says of a server too old for a Linear mapping.
-const LINEAR_TOO_OLD: &str = "This server is too old to take work from Linear. Update Arakun on it, then map the project again.";
+fn linear_too_old() -> String {
+    t!("servers-linear-too-old").to_string()
+}
 
 fn older_server_refused(message: &str, kinds: &[&str]) -> bool {
     // The variant refused comes first; the ones expected after it may name
@@ -388,7 +399,7 @@ fn folder_request_lost(adding: &mut HashSet<String>, server: &str, kind: &str) -
     if !matches!(kind, "add_place" | "clone") || !adding.remove(server) {
         return None;
     }
-    Some("The request did not reach the server. Try again once it is connected.".into())
+    Some(t!("servers-folder-request-lost").to_string())
 }
 
 impl ServersLink {
@@ -653,6 +664,7 @@ fn about_start(msg: &Value) -> bool {
     msg["about"] == "start"
         || (msg["about"].is_null()
             && msg["id"].is_null()
+            // l10n: what the server sends
             && msg["message"] == "that project is gone")
 }
 
@@ -880,7 +892,7 @@ fn project_for(
 /// Shows the followed session in `thread` as it is now, and why it stopped
 /// there if it did. The reason goes after what is shown, which would replace it.
 fn show_following(f: &Following, status: Status, thread: &Entity<Thread>, cx: &mut App) {
-    let (status, transcript) = (thread_status(status), transcript_of(f));
+    let (status, transcript) = (thread_status(status, f.error.as_deref()), transcript_of(f));
     let why = f.broken.clone();
     // Copies that came for a view of it closed since.
     let fetched: Vec<(String, PathBuf)> = f
@@ -915,12 +927,14 @@ fn transcript_of(f: &Following) -> Transcript {
             pr: None,
             seat: None,
             seat_key: None,
+            focus: crate::agent::Focus::Code,
         },
         entries: f.entries.clone(),
         usage: Usage::default(),
         fork_point: None,
         interrupted: false,
         resume: false,
+        restart_note: None,
         queue: f.queue.prompts.clone(),
         handoff: None,
         notes: Vec::new(),
@@ -928,14 +942,37 @@ fn transcript_of(f: &Following) -> Transcript {
     }
 }
 
-/// What the viewer shows as the session's state. A failed turn left its
-/// reason in the transcript, so the error needs no words of its own here.
-fn thread_status(status: Status) -> ThreadStatus {
+/// What the viewer shows as the session's state, with `error`, why it
+/// failed, when it did. The reason is none of the session's entries, so
+/// without it a failed session would look idle.
+fn thread_status(status: Status, error: Option<&str>) -> ThreadStatus {
     match status {
         Status::Working => ThreadStatus::Working,
         Status::NeedsInput => ThreadStatus::NeedsInput,
-        Status::Idle | Status::Error => ThreadStatus::Idle,
+        Status::Error => ThreadStatus::Error(
+            error.map_or_else(|| t!("servers-session-failed").to_string(), str::to_string),
+        ),
+        Status::Idle => ThreadStatus::Idle,
     }
+}
+
+/// Why a followed session failed, from its `session` or `state` message:
+/// the server's own words when it has them. A server too old to send any is
+/// named, so the person knows where to update. `None` while it has not failed.
+fn failure_of(msg: &Value, machine: &str) -> Option<String> {
+    if status_from(msg["status"].as_str().unwrap_or("")) != Status::Error {
+        return None;
+    }
+    if let Some(why) = msg["error"].as_str().filter(|why| !why.trim().is_empty()) {
+        return Some(why.to_string());
+    }
+    // A server that sends reasons, with none for this one, is not too old.
+    let too_old = msg.get("error").is_none();
+    Some(if too_old {
+        t!("servers-session-failed-unsaid", machine = machine).to_string()
+    } else {
+        t!("servers-session-failed").to_string()
+    })
 }
 
 /// The thread of a session that is on screen, if it is.
@@ -1069,8 +1106,9 @@ fn images_to_ask(
     last
 }
 
-/// Keeps the image an `image` answer carries in `dir`, named by its bytes so
-/// a changed image is never mistaken for the one shown before.
+/// Keeps the image an `image` or `image_file` answer carries in `dir`: in a
+/// folder named by its bytes, so a changed image is never mistaken for the one
+/// shown before, under the server's file name, which its tab shows.
 fn keep_image(msg: &Value, dir: &Path) -> Option<PathBuf> {
     use base64::Engine as _;
     use sha2::Digest as _;
@@ -1086,9 +1124,15 @@ fn keep_image(msg: &Value, dir: &Path) -> Option<PathBuf> {
         .ok()?;
     let digest = sha2::Sha256::digest(&bytes);
     let name: String = digest.iter().take(16).map(|b| format!("{b:02x}")).collect();
-    let file = dir.join(format!("{name}.{ext}"));
+    let named = Path::new(msg["path"].as_str().unwrap_or(""))
+        .file_name()
+        .and_then(|n| n.to_str())
+        .filter(|n| crate::agent::attach::mime_type(Path::new(n)).is_some())
+        .map_or_else(|| format!("image.{ext}"), str::to_string);
+    let folder = dir.join(name);
+    let file = folder.join(named);
     if !file.is_file() {
-        std::fs::create_dir_all(dir).ok()?;
+        std::fs::create_dir_all(&folder).ok()?;
         crate::durable::write_private(&file, &bytes).ok()?;
     }
     Some(file)
@@ -1224,6 +1268,7 @@ impl Shell {
             no_new_env: HashSet::new(),
             first_prompts: HashMap::new(),
             options: HashMap::new(),
+            agents: HashMap::new(),
             commands: HashMap::new(),
             phone_options: HashMap::new(),
             deleting: Vec::new(),
@@ -1266,7 +1311,7 @@ impl Shell {
             .extensions
             .update(cx, |v, cx| v.set_servers(targets, cx));
         let yours = self.servers_yours();
-        let cloud_label = self.servers_cloud_label();
+        let cloud_labels = self.servers_cloud_labels();
         let Some(link) = &self.servers else {
             return;
         };
@@ -1305,11 +1350,13 @@ impl Shell {
                     agents: conn.agents.clone(),
                     sign_ins: s.sign_ins,
                     holds_sign_ins: s.holds_sign_ins,
-                    cloud: s.label().is_some_and(|l| cloud_label.as_deref() == Some(l)),
+                    cloud: s
+                        .label()
+                        .is_some_and(|l| cloud_labels.iter().any(|c| c == l)),
                 })
             })
             .collect();
-        let state = ServersState {
+        let mut state = ServersState {
             servers,
             yours,
             cloud: self.servers_cloud_row(),
@@ -1318,6 +1365,7 @@ impl Shell {
             error: link.error.clone(),
             balance: link.balance.clone(),
         };
+        self.servers_cloud_track(&mut state);
         self.views
             .servers
             .update(cx, |v, cx| v.set_state(state, cx));
@@ -1453,11 +1501,11 @@ impl Shell {
         let problem = match link.conns.get(server) {
             Some(c) if c.reach == Reach::Connected => {
                 // One at a time per server: its answer says only which folder.
-                link.adding.contains(server).then(|| {
-                    format!("A folder is being made on {machine}; try again once it is there.")
-                })
+                link.adding
+                    .contains(server)
+                    .then(|| t!("servers-folder-busy", machine = &machine).to_string())
             }
-            _ => Some(format!("{machine} is not connected right now.")),
+            _ => Some(t!("servers-away", machine = &machine).to_string()),
         };
         if problem.is_none()
             && let Some(conn) = link.conns.get(server)
@@ -1471,7 +1519,7 @@ impl Shell {
         if let Some(why) = problem {
             self.notify(
                 crate::island::AlertKind::Warning,
-                &format!("Could not clone on {machine}"),
+                &t!("servers-clone-failed", machine = &machine),
                 &why,
                 None,
                 cx,
@@ -1494,7 +1542,7 @@ impl Shell {
                 .unwrap_or_default();
             self.notify(
                 crate::island::AlertKind::Warning,
-                &format!("Could not clone on {machine}"),
+                &t!("servers-clone-failed", machine = &machine),
                 &why,
                 None,
                 cx,
@@ -1537,7 +1585,10 @@ impl Shell {
             ServersEvent::CloudAsk(_)
             | ServersEvent::CloudMake
             | ServersEvent::Cloud { .. }
-            | ServersEvent::CloudRunLimit { .. } => {
+            | ServersEvent::CloudRunLimit { .. }
+            | ServersEvent::CloudReconnect
+            | ServersEvent::CloudSignIn { .. }
+            | ServersEvent::CloudSkipSignIn { .. } => {
                 self.servers_cloud_event(ev, window, cx);
                 return;
             }
@@ -1555,7 +1606,7 @@ impl Shell {
                 match leave {
                     // Off the account alone, the container would stay, and
                     // come back to the list at its next start.
-                    Some(label) if self.servers_cloud_label().as_deref() == Some(&label) => {
+                    Some(label) if self.servers_cloud_labels().contains(&label) => {
                         let ev = ServersEvent::Cloud {
                             label,
                             act: crate::cloud::CloudAct::Remove,
@@ -1627,6 +1678,9 @@ impl Shell {
             | ServersEvent::CloudMake
             | ServersEvent::Cloud { .. }
             | ServersEvent::CloudRunLimit { .. }
+            | ServersEvent::CloudReconnect
+            | ServersEvent::CloudSignIn { .. }
+            | ServersEvent::CloudSkipSignIn { .. }
             | ServersEvent::OpenHere { .. }
             | ServersEvent::SignIn
             | ServersEvent::LinkGitHub
@@ -1657,8 +1711,7 @@ impl Shell {
         if let Some(conn) = link.conns.remove(id) {
             conn.client.unpair();
         }
-        link.git_asks
-            .fail(id, "The server was removed before it answered.");
+        link.git_asks.fail(id, &t!("servers-removed-before-answer"));
         // Only one paired by link has a token: one of the account has none.
         if link
             .saved
@@ -1691,12 +1744,14 @@ impl Shell {
         settle_first_prompts(&mut link.first_prompts, &link.starts, id);
         self.sync_remote_projects(window, cx);
         if let Some(new) = new {
-            let why = "The server was removed before it made the environment.";
-            self.servers_new_env_failed(new, why.into(), cx);
+            let why = t!("servers-removed-before-env").to_string();
+            self.servers_new_env_failed(new, why, cx);
         }
         for client in waiting {
+            // l10n: to the phone, which shows it as is
             self.phone_send(client, wire::error("that server was removed"));
         }
+        // l10n: to the phone, which shows it as is
         self.server_artifact_pages_failed(id, "that server was removed");
     }
 
@@ -1710,7 +1765,7 @@ impl Shell {
         }
         link.pairing = None;
         link.conns.remove(id);
-        link.error = Some("Pairing took too long; ask the server for a new link.".into());
+        link.error = Some(t!("servers-pairing-expired").to_string());
         self.sync_servers_view(cx);
     }
 
@@ -1725,6 +1780,71 @@ impl Shell {
     /// Brings the servers' folders and sessions into the projects: new ones
     /// in, gone ones out, the rest brought up to date. A server that cannot be
     /// reached keeps what it last said, so its work stays in sight.
+    /// The servers `project` has folders on that let a device change their
+    /// sandbox, with whether it is on for all of its folders there.
+    pub(super) fn server_sandboxes(
+        &self,
+        project: &Project,
+    ) -> Vec<crate::settings_view::ServerSandbox> {
+        let Some(link) = &self.servers else {
+            return Vec::new();
+        };
+        project_sandboxes(project.environments.iter().filter_map(|e| {
+            let r = e.remote.as_ref()?;
+            let conn = link.conns.get(&r.server)?;
+            // None from an older server: it has no switch.
+            let on = conn.places.iter().find(|p| p.path == r.place)?.sandbox?;
+            Some((r, on, conn.since.is_some()))
+        }))
+    }
+
+    /// The open Settings dialog shows its project's servers as they now are.
+    fn refresh_settings_servers(&mut self, cx: &mut Context<Self>) {
+        if !self.has_projects() {
+            return;
+        }
+        let Some((Modal::Settings(dialog), _)) = &self.modal else {
+            return;
+        };
+        let dialog = dialog.clone();
+        // The project the dialog opened for, which may no longer be the
+        // active one; none once it is gone.
+        let Some(path) = dialog.read(cx).project_path().map(Path::to_path_buf) else {
+            return;
+        };
+        let servers = self
+            .projects
+            .iter()
+            .find(|p| p.path == path)
+            .map(|p| self.server_sandboxes(p))
+            .unwrap_or_default();
+        dialog.update(cx, |d, cx| d.set_servers(servers, cx));
+    }
+
+    /// Tells `server` whether the agents of the project's folders `places`
+    /// there run sandboxed. The switch shows it at once; the server's next
+    /// inbox says what holds, and an error from it goes to the Computers tab.
+    pub(super) fn servers_set_sandbox(
+        &mut self,
+        server: &str,
+        places: &[String],
+        on: bool,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(conn) = self.servers.as_mut().and_then(|l| l.conns.get_mut(server))
+            && conn.since.is_some()
+        {
+            for place in places {
+                conn.client
+                    .send(&json!({ "type": "place_sandbox", "place": place, "on": on }));
+                if let Some(p) = conn.places.iter_mut().find(|p| p.path == *place) {
+                    p.sandbox = Some(on);
+                }
+            }
+        }
+        self.refresh_settings_servers(cx);
+    }
+
     fn sync_remote_projects(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(link) = &mut self.servers else {
             return;
@@ -1881,6 +2001,7 @@ impl Shell {
         self.sync_poll(window, cx);
         // Phones list the servers' sessions too.
         self.phone_inbox_changed(cx);
+        self.refresh_settings_servers(cx);
         cx.notify();
     }
 
@@ -1897,7 +2018,11 @@ impl Shell {
             return;
         };
         let (agent, title, status) = (s.agent, s.title.to_string(), s.status);
-        let thread = Thread::viewer(empty_transcript(agent, &title), thread_status(status), cx);
+        let thread = Thread::viewer(
+            empty_transcript(agent, &title),
+            thread_status(status, None),
+            cx,
+        );
         thread.update(cx, |t, _| t.set_remote());
         let remote = self.find_env(env_path).and_then(|e| e.remote.as_ref());
         let link = self.servers.as_ref();
@@ -1984,6 +2109,7 @@ impl Shell {
             cwd: PathBuf::from(&remote.place),
             title,
             status,
+            error: None,
             asking: true,
             asked: 0,
             again: None,
@@ -2018,6 +2144,7 @@ impl Shell {
         cx: &mut Context<Self>,
     ) {
         let why = format!(
+            // l10n: to the phone, which shows it as is
             "{machine} sends one session at a time, and another was opened there. Update arakun-server on it to follow both."
         );
         for f in displaced {
@@ -2025,7 +2152,7 @@ impl Shell {
                 match who {
                     Watcher::Desktop => {
                         if let Some(thread) = thread_of(&self.projects, &f.env_path, &f.session) {
-                            let why = format!("{why} Open this session again to follow it.");
+                            let why = t!("servers-follow-displaced", machine = machine).to_string();
                             thread.update(cx, |t, cx| t.post_notice(why, true, cx));
                         }
                     }
@@ -2120,10 +2247,7 @@ impl Shell {
         // the server no longer offers. The old session stays as it is.
         if self.server_env_retired(env_path) {
             if let Some(thread) = thread_of(&self.projects, env_path, id) {
-                let notice = format!(
-                    "{} no longer offers this folder, so no new session starts in it.",
-                    remote.machine
-                );
+                let notice = t!("servers-folder-retired", machine = &*remote.machine).to_string();
                 thread.update(cx, |t, cx| t.post_notice(notice, true, cx));
             }
             return;
@@ -2274,11 +2398,7 @@ impl Shell {
         {
             thread.update(cx, |t, cx| {
                 t.remote_undelivered(cx);
-                t.post_notice(
-                    String::from("The server is not connected, so this did not reach it."),
-                    true,
-                    cx,
-                )
+                t.post_notice(t!("servers-not-connected-unsent").to_string(), true, cx)
             });
         }
     }
@@ -2307,21 +2427,15 @@ impl Shell {
             return None;
         };
         let Some(conn) = link.conns.get(&remote.server) else {
-            link.error = Some(format!(
-                "{} is not paired with this app any more.",
-                remote.machine
-            ));
+            link.error = Some(t!("servers-unpaired", machine = &*remote.machine).to_string());
             return None;
         };
         if conn.reach != Reach::Connected {
-            link.error = Some(format!("{} is not connected right now.", remote.machine));
+            link.error = Some(t!("servers-away", machine = &*remote.machine).to_string());
             return None;
         }
         if link.retired.contains(env_path) {
-            link.error = Some(format!(
-                "{} no longer offers this folder, so no new session starts in it.",
-                remote.machine
-            ));
+            link.error = Some(t!("servers-folder-retired", machine = &*remote.machine).to_string());
             return None;
         }
         // A pick the server does not offer (one from this machine's
@@ -2419,6 +2533,17 @@ impl Shell {
         draft_on_server(offered, agent, super::sessions::agent_draft(env, agent), s)
     }
 
+    /// The agents the server of `env` can start a session on, as it last
+    /// said. None for a folder here, and before the server said.
+    pub(super) fn server_agents(&self, env: &Environment) -> Option<&[AgentKind]> {
+        let remote = env.remote.as_ref()?;
+        self.servers
+            .as_ref()?
+            .agents
+            .get(&remote.server)
+            .map(Vec::as_slice)
+    }
+
     /// Where git runs for the environment at `env_path`: in its folder here,
     /// or on the server that has it.
     ///
@@ -2501,15 +2626,14 @@ impl Shell {
         if back && active {
             self.composer_changed(cx);
         }
-        let then = if back {
-            "It is back in the composer."
-        } else {
-            "The composer already had text, so it was not put back."
-        };
         self.notify(
             crate::island::AlertKind::Warning,
-            &format!("The prompt did not reach {machine}"),
-            &format!("{why} {then}"),
+            &t!("servers-prompt-lost", machine = machine),
+            &t!(
+                "servers-prompt-lost-body",
+                why = why,
+                back = if back { "yes" } else { "no" }
+            ),
             None,
             cx,
         );
@@ -2527,10 +2651,11 @@ impl Shell {
                     .as_mut()
                     .and_then(|link| reference.and_then(|r| link.starts.undelivered(r)));
                 let first = self.take_first_prompt(reference);
-                let why = "The connection dropped first.";
+                let why = t!("servers-dropped-first");
                 match asker {
                     // A phone's prompt: the phone hears it did not go.
                     Some(Asker::Phone(client)) => {
+                        // l10n: to the phone, which shows it as is
                         let why = wire::error("the server went away before the session started");
                         self.phone_send(client, why);
                         return;
@@ -2545,7 +2670,7 @@ impl Shell {
                                 first.text,
                                 first.note,
                                 first.mentions_from,
-                                why,
+                                &why,
                                 cx,
                             );
                         }
@@ -2558,7 +2683,7 @@ impl Shell {
                                 first.text,
                                 first.note,
                                 first.mentions_from,
-                                why,
+                                &why,
                                 cx,
                             );
                             return;
@@ -2594,13 +2719,10 @@ impl Shell {
             // The branch keeps the name it has; the naming says so, as when
             // the server is not connected at all.
             Some("rename_branch") => {
-                let why = format!(
-                    "The connection dropped before the server renamed it. It stays {}.",
-                    text(msg, "from")
-                );
+                let why = t!("servers-rename-dropped", branch = text(msg, "from"));
                 self.notify(
                     crate::island::AlertKind::Warning,
-                    "Could not name the branch",
+                    &t!("servers-rename-failed"),
                     &why,
                     None,
                     cx,
@@ -2612,8 +2734,8 @@ impl Shell {
             Some(kind @ ("settle_env" | "archive_sessions" | "restore_sessions")) => {
                 self.notify(
                     crate::island::AlertKind::Warning,
-                    archive_failed(kind),
-                    "The connection dropped first. Try again once the server is connected.",
+                    &archive_failed(kind),
+                    &t!("servers-archive-dropped"),
                     None,
                     cx,
                 );
@@ -2630,11 +2752,7 @@ impl Shell {
                 {
                     thread.update(cx, |t, cx| {
                         t.remote_undelivered(cx);
-                        t.post_notice(
-                            String::from("The connection dropped before this reached the server."),
-                            true,
-                            cx,
-                        );
+                        t.post_notice(t!("servers-dropped-before-reached").to_string(), true, cx);
                     });
                 }
                 return;
@@ -2643,13 +2761,13 @@ impl Shell {
                 self.server_term_lost(msg, cx);
                 return;
             }
-            Some("list_dir" | "read_file" | "list_files") => {
+            Some("list_dir" | "read_file" | "read_image" | "list_files" | "list_skills") => {
                 self.server_files_lost(server, msg, cx);
                 return;
             }
             _ => return,
         };
-        let why = "The connection dropped first.";
+        let why = t!("servers-dropped-first");
         // Back as it was written: with the images sent ahead of it.
         let ids: Vec<String> = msg["uploads"]
             .as_array()
@@ -2661,7 +2779,7 @@ impl Shell {
             Some(link) => link.sent_files.put_back(&text(msg, "text"), &ids),
             None => text(msg, "text"),
         };
-        self.servers_put_back(&env_path, written, None, None, why, cx);
+        self.servers_put_back(&env_path, written, None, None, &why, cx);
     }
 
     /// The environment `server`'s session `session` is in.
@@ -2896,14 +3014,14 @@ impl Shell {
             .map(Self::server_name)
             .unwrap_or_default();
         let problem = match link.conns.get(server) {
-            None => Some(format!("{machine} is not paired with this app any more.")),
+            None => Some(t!("servers-unpaired", machine = &machine).to_string()),
             Some(c) if c.reach != Reach::Connected => {
-                Some(format!("{machine} is not connected right now."))
+                Some(t!("servers-away", machine = &machine).to_string())
             }
             // One at a time per server: its answer says only which folder.
-            _ if link.adding.contains(server) => Some(format!(
-                "A folder is being made on {machine}; try again once it is there."
-            )),
+            _ if link.adding.contains(server) => {
+                Some(t!("servers-folder-busy", machine = &machine).to_string())
+            }
             _ => None,
         };
         let new = NewEnv {
@@ -2942,7 +3060,7 @@ impl Shell {
         }
         self.notify(
             crate::island::AlertKind::Warning,
-            "Could not make the environment",
+            &t!("servers-new-env-failed"),
             &why,
             None,
             cx,
@@ -3009,8 +3127,8 @@ impl Shell {
             Some(client) => client.send(&json!({ "type": "settle_env", "place": remote.place })),
             None => self.notify(
                 crate::island::AlertKind::Warning,
-                "Could not archive the environment",
-                &format!("{} is not connected right now.", remote.machine),
+                &t!("servers-archive-env-failed"),
+                &t!("servers-away", machine = &*remote.machine),
                 None,
                 cx,
             ),
@@ -3044,8 +3162,8 @@ impl Shell {
             }
             None => self.notify(
                 crate::island::AlertKind::Warning,
-                archive_failed(kind),
-                &format!("{} is not connected right now.", remote.machine),
+                &archive_failed(kind),
+                &t!("servers-away", machine = &*remote.machine),
                 None,
                 cx,
             ),
@@ -3126,10 +3244,10 @@ impl Shell {
         if let Some(link) = &self.servers
             && deleting_already(&link.deleting, &remote.server, &remote.place)
         {
-            return Err("It is being deleted already. Wait for that to finish.".into());
+            return Err(t!("servers-delete-busy").to_string());
         }
         let Some(client) = self.connected(&remote.server) else {
-            return Err(format!("{} is not connected right now.", remote.machine));
+            return Err(t!("servers-away", machine = &*remote.machine).to_string());
         };
         client.send(&json!({
             "type": "delete_env", "place": remote.place,
@@ -3161,7 +3279,7 @@ impl Shell {
             Some(dialog) => dialog.update(cx, |d, cx| d.failed(why, cx)),
             None => self.notify(
                 crate::island::AlertKind::Warning,
-                "Could not delete the environment",
+                &t!("servers-delete-failed"),
                 &why,
                 None,
                 cx,
@@ -3192,7 +3310,7 @@ impl Shell {
         let (_, _, asked) = link.deleting.remove(at);
         let error = msg["error"].as_str().map(str::to_string);
         if msg["deleted"] != true {
-            let why = error.unwrap_or_else(|| "The server did not delete it.".into());
+            let why = error.unwrap_or_else(|| t!("servers-delete-refused").to_string());
             self.servers_delete_failed(asked, why, cx);
             return;
         }
@@ -3202,7 +3320,7 @@ impl Shell {
         if let Some(why) = error {
             self.notify(
                 crate::island::AlertKind::Warning,
-                "The environment is deleted",
+                &t!("servers-deleted-with-error"),
                 &why,
                 None,
                 cx,
@@ -3296,11 +3414,9 @@ impl Shell {
                         // Mid-pairing this is why nothing happens: say it. The
                         // pairing goes on if the server is back before the link runs out.
                         if pairing {
-                            link.error = Some(
-                                "The server is not at the relay right now. Pairing goes on if it comes back while the link lasts.".into(),
-                            );
+                            link.error = Some(t!("servers-relay-away-pairing").to_string());
                         }
-                        Reach::Away("The server is not at the relay right now.".into())
+                        Reach::Away(t!("servers-relay-away").to_string())
                     }
                     LinkStatus::Waiting { why, .. } => Reach::Away(why),
                     // A link that did not work leaves nothing to keep.
@@ -3315,7 +3431,7 @@ impl Shell {
                     LinkStatus::Refused(why) => {
                         // Kept in the file: after a restart nothing else
                         // would remember that the server removed this app.
-                        if why == servers::client::UNPAIRED_BY_SERVER
+                        if why == servers::client::unpaired_by_server()
                             && servers::mark_removed(&mut link.saved, id)
                         {
                             servers::save(&link.saved);
@@ -3328,19 +3444,13 @@ impl Shell {
                 if back {
                     link.git_asks.back(id);
                 } else {
-                    link.git_asks.fail(
-                        id,
-                        "The connection to the server dropped before it answered.",
-                    );
+                    link.git_asks.fail(id, &t!("servers-dropped-before-answer"));
                 }
                 // The answer would have come on the connection that dropped,
                 // but the server may still finish: the form says to look first.
                 let lost_env = if back { None } else { link.new_env.remove(id) };
                 if !back && link.adding.remove(id) && lost_env.is_none() {
-                    link.folder_failed(
-                        id,
-                        "The connection dropped before the server said whether the folder was added. Check its folders before you try again.".into(),
-                    );
+                    link.folder_failed(id, t!("servers-folder-dropped").to_string());
                 }
                 let waiting = if back {
                     Vec::new()
@@ -3403,18 +3513,19 @@ impl Shell {
                 // phone that asks again could run the prompt twice.
                 for client in waiting {
                     let why = wire::error(
+                        // l10n: to the phone, which shows it as is
                         "the connection to the server dropped before it said whether the session started. Check its sessions before you try again",
                     );
                     self.phone_send(client, why);
                 }
                 if let Some(new) = lost_env {
-                    let why = "The connection dropped before the server said whether it made the environment. Check its environments before you try again.";
-                    self.servers_new_env_failed(new, why.into(), cx);
+                    let why = t!("servers-new-env-dropped").to_string();
+                    self.servers_new_env_failed(new, why, cx);
                 }
                 // Its answer would have come on the connection that dropped.
                 for asked in lost_delete {
-                    let why = "The server dropped before it answered. If the environment is still there, try again.";
-                    self.servers_delete_failed(asked, why.into(), cx);
+                    let why = t!("servers-delete-dropped").to_string();
+                    self.servers_delete_failed(asked, why, cx);
                 }
                 if back {
                     self.server_terms_back(id, cx);
@@ -3427,9 +3538,12 @@ impl Shell {
                     self.servers_drop_rewinds(id, cx);
                     self.server_artifact_pages_failed(
                         id,
+                        // l10n: to the phone, which shows it as is
                         "the connection to the server dropped before it sent the page",
                     );
                 }
+                // Its sandbox switches can be changed only while it is connected.
+                self.refresh_settings_servers(cx);
             }
             Event::Message(msg) => {
                 let kind = msg["type"].as_str().unwrap_or("");
@@ -3447,7 +3561,7 @@ impl Shell {
                 if kind == "error"
                     && older_server_refused(&text(&msg, "message"), &["linear_settings"])
                 {
-                    link.error = Some(LINEAR_TOO_OLD.into());
+                    link.error = Some(linear_too_old());
                     self.sync_servers_view(cx);
                     return;
                 }
@@ -3561,11 +3675,7 @@ impl Shell {
                     // A server from before folders could be added: it does not
                     // know the request, and says so in a plain error.
                     link.adding.remove(id);
-                    link.folder_failed(
-                        id,
-                        "This server cannot add folders yet. Update arakun-server on it and try again."
-                            .into(),
-                    );
+                    link.folder_failed(id, t!("servers-folder-too-old").to_string());
                 } else if msg["type"] == "started" {
                     let session = text(&msg, "id");
                     let answered = link.starts.answered_ref(id);
@@ -3653,7 +3763,7 @@ impl Shell {
                     // Also shown in the Computers tab, whose start it ends.
                     Some(Asker::Desktop) | None => {
                         if let Some(first) = first.filter(|f| f.desktop) {
-                            let why = format!("The server said: {message}.");
+                            let why = t!("servers-said", message = &message);
                             self.servers_put_back(
                                 &first.env,
                                 first.text,
@@ -3668,10 +3778,10 @@ impl Shell {
                 }
             }
             Some("rename_branch") => {
-                let why = format!("{message}. `arakun rename <name>` in its terminal renames it.");
+                let why = t!("servers-rename-refused", message = &message);
                 self.notify(
                     crate::island::AlertKind::Warning,
-                    "Could not name the branch",
+                    &t!("servers-rename-failed"),
                     &why,
                     None,
                     cx,
@@ -3696,8 +3806,8 @@ impl Shell {
                     .collect();
                 link.deleting.retain(|(s, _, _)| s != id);
                 for asked in asked {
-                    let why = "This server runs an older Arakun. Update it to delete environments from here.";
-                    self.servers_delete_failed(asked, why.into(), cx);
+                    let why = t!("servers-delete-too-old").to_string();
+                    self.servers_delete_failed(asked, why, cx);
                 }
                 true
             }
@@ -3717,8 +3827,8 @@ impl Shell {
                     .unwrap_or_default();
                 self.notify(
                     crate::island::AlertKind::Warning,
-                    archive_failed(kind),
-                    "This server runs an older Arakun. Update it to archive from here.",
+                    &archive_failed(kind),
+                    &t!("servers-archive-too-old"),
                     None,
                     cx,
                 );
@@ -3732,8 +3842,8 @@ impl Shell {
                 self.servers_drop_rewinds(id, cx);
                 self.notify(
                     crate::island::AlertKind::Warning,
-                    "The server cannot do that yet",
-                    "This server runs an older Arakun. Update it to fork, compact, rewind, stage or hand over its sessions from here.",
+                    &t!("servers-session-action-too-old"),
+                    &t!("servers-session-action-too-old-body"),
                     None,
                     cx,
                 );
@@ -3753,8 +3863,8 @@ impl Shell {
                         self.start_queued_on_server(&from, prompt, cx);
                     }
                     Some(new) => {
-                        let why = "This server runs an older Arakun. Update it to make environments there.";
-                        self.servers_new_env_failed(new, why.into(), cx);
+                        let why = t!("servers-new-env-too-old").to_string();
+                        self.servers_new_env_failed(new, why, cx);
                     }
                     None => {}
                 }
@@ -3794,6 +3904,7 @@ impl Shell {
                 agent: text(p, "agent"),
                 repo: text(p, "repo"),
                 origin: text(p, "origin"),
+                sandbox: p["sandbox"].as_bool(),
             })
             .collect();
     }
@@ -3830,6 +3941,9 @@ impl Shell {
                 let waiting = link.phone_options.remove(&key).unwrap_or_default();
                 link.options
                     .insert(key, wire::read_settings(&msg["settings"]));
+                if let Some(agents) = wire::read_agents(&msg["agents"]) {
+                    link.agents.insert(id.to_string(), agents);
+                }
                 for (client, env_path, agent) in waiting {
                     let reply = self.phone_options(&env_path, agent);
                     self.phone_send(client, reply);
@@ -3858,6 +3972,16 @@ impl Shell {
             "session" | "state" => {
                 let Some(f) = following else { return };
                 f.status = status_from(msg["status"].as_str().unwrap_or(""));
+                // The server's name is wanted only for a failure it gave no reason for.
+                f.error = (f.status == Status::Error)
+                    .then(|| {
+                        let machine = link.saved.iter().find(|s| s.id == id).map_or_else(
+                            || t!("servers-the-server").to_string(),
+                            Self::server_name,
+                        );
+                        failure_of(msg, &machine)
+                    })
+                    .flatten();
                 if let Some(title) = msg["title"].as_str().filter(|t| !t.is_empty()) {
                     f.title = title.to_string();
                 }
@@ -3865,7 +3989,10 @@ impl Shell {
                 let Some(thread) = thread_of(&self.projects, &f.env_path, &f.session) else {
                     return;
                 };
-                let (status, transcript) = (thread_status(f.status), transcript_of(f));
+                let (status, transcript) = (
+                    thread_status(f.status, f.error.as_deref()),
+                    transcript_of(f),
+                );
                 let (permission, question) = (msg["permission"].clone(), msg["question"].clone());
                 let secret = msg["secret"].clone();
                 let sign_in = msg["sign_in"].as_str().map(str::to_string);
@@ -3932,11 +4059,12 @@ impl Shell {
                         (f.asking, f.again, f.refill) = (false, None, None);
                         let why = match failed {
                             // The reason without serde's list of every kind it knows.
-                            Err(e) => format!(
-                                "A newer server? This session holds something this app cannot read ({}). Update this app to follow it.",
-                                e.split(", expected").next().unwrap_or(&e)
-                            ),
-                            _ => "The server stopped sending this session part way.".into(),
+                            Err(e) => t!(
+                                "servers-follow-unreadable",
+                                error = e.split(", expected").next().unwrap_or(&e)
+                            )
+                            .to_string(),
+                            _ => t!("servers-follow-stopped").to_string(),
                         };
                         f.broken = Some(why);
                         None
@@ -4021,7 +4149,7 @@ impl Shell {
                 let entry = msg["entry"].as_u64().map(|e| e as usize);
                 let error = msg["error"]
                     .as_str()
-                    .map(|e| format!("Rewind is not available: {e}."));
+                    .map(|e| t!("servers-rewind-unavailable", error = e).to_string());
                 thread.update(cx, |t, cx| {
                     t.set_remote_rewind_plan(entry, plan, cx);
                     if let Some(error) = error {
@@ -4077,6 +4205,30 @@ impl Shell {
             _ => {}
         }
     }
+}
+
+/// One switch per server from each folder's `(remote, on, connected)`: on
+/// only when it is on for all of the project's folders there.
+fn project_sandboxes<'a>(
+    folders: impl Iterator<Item = (&'a Remote, bool, bool)>,
+) -> Vec<crate::settings_view::ServerSandbox> {
+    let mut out: Vec<crate::settings_view::ServerSandbox> = Vec::new();
+    for (r, on, connected) in folders {
+        match out.iter_mut().find(|s| s.server == r.server) {
+            Some(s) => {
+                s.on &= on;
+                s.places.push(r.place.clone());
+            }
+            None => out.push(crate::settings_view::ServerSandbox {
+                server: r.server.clone(),
+                machine: r.machine.clone(),
+                places: vec![r.place.clone()],
+                on,
+                connected,
+            }),
+        }
+    }
+    out
 }
 
 impl Shell {
@@ -4149,11 +4301,11 @@ const ARCHIVE_KINDS: [&str; 3] = ["settle_env", "archive_sessions", "restore_ses
 
 /// The title of the notice when the server could not do `kind`, one of the
 /// archive messages.
-fn archive_failed(kind: &str) -> &'static str {
+fn archive_failed(kind: &str) -> SharedString {
     match kind {
-        "archive_sessions" => "Could not archive the sessions",
-        "restore_sessions" => "Could not restore the sessions",
-        _ => "Could not archive the environment",
+        "archive_sessions" => t!("servers-archive-sessions-failed"),
+        "restore_sessions" => t!("servers-restore-sessions-failed"),
+        _ => t!("servers-archive-env-failed"),
     }
 }
 
@@ -4226,12 +4378,14 @@ fn empty_transcript(agent: AgentKind, title: &str) -> Transcript {
             pr: None,
             seat: None,
             seat_key: None,
+            focus: crate::agent::Focus::Code,
         },
         entries: Vec::new(),
         usage: Usage::default(),
         fork_point: None,
         interrupted: false,
         resume: false,
+        restart_note: None,
         queue: Vec::new(),
         handoff: None,
         notes: Vec::new(),
@@ -4259,6 +4413,42 @@ mod tests {
 
     fn pair(k: Setting, v: &str) -> (String, String) {
         (k.key().to_string(), v.to_string())
+    }
+
+    #[test]
+    fn a_failed_server_session_shows_as_failed_with_its_reason() {
+        let failed = json!({ "type": "state", "status": "error", "error": "boom\nline 2" });
+        let why = failure_of(&failed, "cloud-1");
+        assert_eq!(why.as_deref(), Some("boom\nline 2"));
+        assert_eq!(
+            thread_status(Status::Error, why.as_deref()),
+            ThreadStatus::Error("boom\nline 2".into())
+        );
+        // A server too old to send its reason: the session still shows as
+        // failed, and says where.
+        let older = json!({ "type": "state", "status": "error" });
+        let why = failure_of(&older, "cloud-1").unwrap();
+        assert!(why.contains("cloud-1"), "{why}");
+        assert!(
+            matches!(thread_status(Status::Error, None), ThreadStatus::Error(m) if !m.is_empty())
+        );
+        // Back at work, a reason that came before means nothing.
+        let idle = json!({ "type": "state", "status": "idle", "error": "boom" });
+        assert_eq!(failure_of(&idle, "cloud-1"), None);
+        assert_eq!(
+            thread_status(Status::Idle, Some("boom")),
+            ThreadStatus::Idle
+        );
+        assert_eq!(thread_status(Status::Working, None), ThreadStatus::Working);
+    }
+
+    #[test]
+    fn a_server_that_sends_reasons_is_not_told_to_update() {
+        // The key is there, with no reason in it: this server is current.
+        let unsaid = json!({ "type": "session", "status": "error", "error": null });
+        let why = failure_of(&unsaid, "cloud-1").unwrap();
+        assert!(!why.contains("cloud-1"), "{why}");
+        assert!(!why.is_empty());
     }
 
     #[test]
@@ -4380,6 +4570,32 @@ mod tests {
         );
         let svg = json!({ "type": "image", "mime": "image/svg+xml", "data": b64(b"<svg/>") });
         assert_eq!(keep_image(&svg, &dir), None);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn an_image_copy_is_named_after_its_file() {
+        use base64::Engine as _;
+        let dir = std::env::temp_dir().join(format!("arakun-servers-named-{}", std::process::id()));
+        let answer = |path: &str, data: &[u8]| {
+            json!({
+                "type": "image", "path": path, "mime": "image/png",
+                "data": base64::engine::general_purpose::STANDARD.encode(data),
+            })
+        };
+        let shot = keep_image(&answer("/srv/shots/screenshot.png", b"one"), &dir).unwrap();
+        assert_eq!(shot.file_name().unwrap(), "screenshot.png");
+        assert_eq!(shot.parent().unwrap().parent().unwrap(), dir);
+        // The same bytes under another name are another copy, in the same folder.
+        let other = keep_image(&answer("logo.png", b"one"), &dir).unwrap();
+        assert_eq!(other.parent(), shot.parent());
+        assert_eq!(other.file_name().unwrap(), "logo.png");
+        // A name that is not an image's gets one from its type.
+        for odd in ["a/b", "..", "", "notes.txt"] {
+            let copy = keep_image(&answer(odd, b"two"), &dir).unwrap();
+            assert_eq!(copy.file_name().unwrap(), "image.png", "{odd}");
+            assert_eq!(copy.parent().unwrap().parent().unwrap(), dir, "{odd}");
+        }
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
@@ -4631,7 +4847,30 @@ mod tests {
             agent: "claude".into(),
             repo: repo.into(),
             origin: origin.into(),
+            sandbox: None,
         }
+    }
+
+    #[test]
+    fn a_servers_switch_is_on_only_when_all_its_folders_are() {
+        let remote = |server: &str, place: &str| Remote {
+            server: server.into(),
+            machine: server.to_uppercase().into(),
+            place: place.into(),
+        };
+        let (a, b, c) = (
+            remote("cloud", "/work/app"),
+            remote("cloud", "/work/app-fix"),
+            remote("box", "/srv/app"),
+        );
+        let got =
+            project_sandboxes([(&a, true, true), (&b, false, true), (&c, true, false)].into_iter());
+        assert_eq!(got.len(), 2);
+        assert_eq!(got[0].server, "cloud");
+        assert_eq!(got[0].places, ["/work/app", "/work/app-fix"]);
+        assert!(!got[0].on && got[0].connected);
+        assert_eq!(got[1].machine.as_ref(), "BOX");
+        assert!(got[1].on && !got[1].connected);
     }
 
     #[test]
@@ -4707,6 +4946,7 @@ mod tests {
             cwd: PathBuf::new(),
             title: String::new(),
             status: Status::Idle,
+            error: None,
             asking: false,
             asked: 0,
             again: None,

@@ -9,8 +9,8 @@
 Projects, git worktrees, agent sessions, terminals, a browser and GitHub, side by side.<br>
 Written in Rust with [GPUI](https://github.com/zed-industries/zed/tree/main/crates/gpui).
 
-[![CI](https://img.shields.io/github/actions/workflow/status/ArakunHQ/arakun/ci.yml?branch=main&style=flat-square&label=CI&labelColor=151515)](https://github.com/ArakunHQ/arakun/actions/workflows/ci.yml?query=branch%3Amain)
-[![Release](https://img.shields.io/github/v/release/ArakunHQ/arakun?style=flat-square&labelColor=151515&color=ffb647)](https://github.com/ArakunHQ/arakun/releases/latest)
+[![CI](https://img.shields.io/github/actions/workflow/status/ArakunAI/arakun/ci.yml?branch=main&style=flat-square&label=CI&labelColor=151515)](https://github.com/ArakunAI/arakun/actions/workflows/ci.yml?query=branch%3Amain)
+[![Release](https://img.shields.io/github/v/release/ArakunAI/arakun?style=flat-square&labelColor=151515&color=ffb647)](https://github.com/ArakunAI/arakun/releases/latest)
 [![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-ffb647?style=flat-square&labelColor=151515)](LICENSE)
 [![Rust 1.100](https://img.shields.io/badge/rust-1.100-ffb647?style=flat-square&labelColor=151515&logo=rust&logoColor=f1efe8)](rust-toolchain.toml)
 <br>
@@ -161,6 +161,8 @@ and `cf` (Cloudflare tab).
 See [Features](docs/features.md) for all of it.
 
 - **Sessions in the sidebar**, each in its own git worktree, with its state as a mark. The ones that need you go to the top, and finished ones fold away.
+- **Spaces** for work that is not code: add a plain folder, and its sessions run there without git. **New chat** (`Ctrl+Shift+J`) starts one in Chats, a space that needs no folder or project.
+- **Focus**: tell a session it is for code, talk, research, writing or planning, and the agent works that way.
 - **Eight agents**: Claude Code, Droid, OpenCode, Codex, Devin, Cursor, Antigravity and Workers AI.
 - **Project check**: your tests run after each turn that edits files, and failures go back to the agent.
 - **Saved prompts**: `Ctrl+S` in the composer saves the draft; type `!` to pick a saved one.
@@ -210,7 +212,8 @@ arakun server serve               # run sessions on this machine without the win
 | [Headless and sandboxed agents](docs/headless.md) | Agents without the window, and what the sandbox hides |
 | [arakun-pilot](docs/github-pilot.md) | The pull request agent in the GitHub tab |
 | [Browser tabs](docs/browser.md) | CEF, driving pages, AppArmor on Ubuntu |
-| [Privacy](docs/privacy.md) | Hidden secrets, redacted mode, crash reports and usage counts |
+| [Privacy](docs/privacy.md) | Hidden secrets, redacted mode, crash reports and usage counts, what the cloud keeps |
+| [Terms for cloud environments](docs/cloud-terms.md) | What a cloud environment may be used for, and what happens when the rules are broken |
 | [Updates and verification](docs/updates-and-verification.md) | The updater, nightly builds, signatures |
 | [Storage and environment variables](docs/storage-and-env.md) | Every file Arakun keeps, and every variable it reads |
 | [Build from source](docs/building.md) | Building the app, the server and the phone page |

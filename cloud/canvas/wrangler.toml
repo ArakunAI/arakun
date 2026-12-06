@@ -55,6 +55,7 @@ workers_dev = false
 routes = [
   { pattern = "canvas.arakun.dev", custom_domain = true },
   { pattern = "canvas.arakun.dev/*", zone_name = "arakun.dev" },
+  { pattern = "canvas.arakun.ai", custom_domain = true },
 ]
 
 [env.production.vars]
@@ -84,7 +85,7 @@ bucket_name = "arakun-canvas-assets"
 [[env.production.d1_databases]]
 binding = "DB"
 database_name = "arakun-canvas-db"
-database_id = "b4cf988d-f631-46a0-b40e-6f4a6d4d09a9"
+database_id = "3e93f7c0-219b-412b-85c5-e9c4f53f5bd5"
 migrations_dir = "migrations"
 
 [[env.production.durable_objects.bindings]]
@@ -94,3 +95,10 @@ class_name = "CanvasDO"
 [[env.production.migrations]]
 tag = "v1"
 new_sqlite_classes = ["CanvasDO"]
+
+# Logs also go to PostHog Logs through the account's `posthog-logs` destination
+# (see ../wrangler.toml). Workers Logs was on here before, so Cloudflare keeps
+# its copy too.
+[env.production.observability.logs]
+enabled = true
+destinations = ["posthog-logs"]

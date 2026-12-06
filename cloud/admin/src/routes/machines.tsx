@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 (see cloud/LICENSE)
+import { Badge, Copy, Empty, Failure, Loading, PageHead, Table } from "../components/ui";
 import { useQuery } from "@tanstack/react-query";
 import { Link, createFileRoute } from "@tanstack/react-router";
 import { useCallback } from "react";
@@ -36,7 +37,7 @@ function Machines() {
   const shown = machines.data?.filter((m) => needle === undefined || matches(m, needle));
   return (
     <>
-      <h1>Machines</h1>
+      <PageHead title="Machines" lead="Every computer registered with the relay." />
       <div className="toolbar">
         <input
           className="input"
@@ -48,28 +49,37 @@ function Machines() {
         />
       </div>
       {machines.isPending ? (
-        <p className="muted">Loading machines…</p>
+        <Loading>Loading machines…</Loading>
       ) : machines.isError ? (
-        <p className="message" data-tone="error" role="alert">
-          {machines.error.message}
-        </p>
+        <Failure error={machines.error} />
       ) : shown!.length === 0 ? (
-        <p className="muted">{q === undefined ? "No machine has registered yet." : "No machine matches."}</p>
+        <Empty>{q === undefined ? "No machine has registered yet." : "No machine matches."}</Empty>
       ) : (
-        <ul className="rows">
+        <Table label="Machines" columns={["Machine", "Kind", "Account", "Label", "Registered", "Last seen"]}>
           {shown!.map((m) => (
-            <li key={m.label} className="row" aria-label={m.label}>
-              <span className="reason">{m.name}</span>
-              <span className="chip">{m.kind}</span>
-              <Link className="request-login" to="/users/$accountId" params={{ accountId: String(m.account_id) }}>
-                {m.login || `Account ${m.account_id}`}
-              </Link>
-              <span className="muted row-meta">
-                {m.label} · registered <Time at={m.created_at} /> · seen <Time at={m.last_seen_at} />
-              </span>
-            </li>
+            <tr key={m.label} aria-label={m.label}>
+              <td className="reason">{m.name}</td>
+              <td>
+                <Badge>{m.kind}</Badge>
+              </td>
+              <td>
+                <Link className="request-login" to="/users/$accountId" params={{ accountId: String(m.account_id) }}>
+                  {m.login || `Account ${m.account_id}`}
+                </Link>
+              </td>
+              <td className="mono">
+                {m.label}
+                <Copy value={m.label} label={`Copy the label ${m.label}`} />
+              </td>
+              <td className="muted">
+                <Time at={m.created_at} />
+              </td>
+              <td className="muted">
+                <Time at={m.last_seen_at} />
+              </td>
+            </tr>
           ))}
-        </ul>
+        </Table>
       )}
     </>
   );

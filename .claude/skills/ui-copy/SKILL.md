@@ -1,6 +1,6 @@
 ---
 name: ui-copy
-description: Write and review the words in Arakun's interface - button and menu labels, tooltips, placeholders, empty states, errors, notices, confirm dialogs, settings, progress and status text - in the brand book's voice (plain words, short sentences, facts first, real names) with one word per thing from the glossary. Use when adding or changing any string a person reads in src/, core/src, phone/, ios/ or android/, when the user asks for copy, microcopy, wording, a label, an error message or an empty state, or asks to make text clearer or "on brand".
+description: Write or review user-facing strings (labels, tooltips, errors, notices, settings, empty states) in Arakun's plain voice using glossary terms and `t!`.
 ---
 
 # Write the words in the interface
@@ -45,6 +45,28 @@ something else, such as "git worktree".
 
 When you add a new kind of thing to the app, choose its name once, use it
 everywhere, and add it to the glossary in the same pull request.
+
+## Where the words go
+
+The desktop app's English lives in `locales/en.arb`, not in the Rust code.
+The steps are under "Words in other languages" in CONTRIBUTING.md; in short:
+
+- Write the string in `locales/en.arb` under a key that starts with its area
+  (`settings-language-title`), next to that area's other keys. Add an
+  `"@key"` whose `description` says where it shows and what a translator
+  needs: what a `{name}` holds, whether a word is a button or a title.
+- Show it with `t!("key")` or `t!("key", count = n, name = value)`. Counts
+  and names go in the message as ICU (`{name}`,
+  `{count, plural, one {# file} other {# files}}`), never through `format!`
+  or by gluing strings together: other languages change the word order.
+- When you reword a string, keep its key if the meaning is the same (a
+  typo, a better word); the translations still fit. Give it a new key when
+  the meaning changes, so no language keeps showing the old one.
+- Never edit `locales/<language>.arb`. POEditor exports those files; fix a
+  translation there.
+- Text that stays English (a git word, a command) carries an
+  `// l10n: …` comment saying why. `src/l10n_lint.rs` fails on other prose
+  written inline.
 
 ## Recipes
 
@@ -183,7 +205,10 @@ Before you hand over, read every string you added or changed aloud and check:
 4. Errors say what failed and what to do next, without blame or apology.
 5. The words match the glossary, and `cargo test --locked
    --no-default-features --features extras words_lint` passes (Rust strings only).
-6. Sentence case, `…` not `...`, no period on fragments.
+6. Every new string has a key and an `"@key"` description in `locales/en.arb`,
+   and `cargo test --locked --no-default-features --features extras l10n`
+   passes.
+7. Sentence case, `…` not `...`, no period on fragments.
 
 When you review someone else's copy, quote the string, say which rule it
 breaks, and give the rewrite.

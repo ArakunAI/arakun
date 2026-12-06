@@ -2,8 +2,9 @@
 // Sharing an artifact by link: asking for it, sharing, listing and removing,
 // and the operator's side. The request code is the one cloud access uses
 // (cloud_access.test.ts covers it in full).
-import { env } from "cloudflare:test";
+import { createExecutionContext, env } from "cloudflare:test";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import worker from "../src/index";
 import { MAX_PAGE, MAX_SHARES, SHARE_ID, cleanTitle, newShareId } from "../src/artifact_shares";
 import { ADMIN, as, call, github, nowSeconds, signIn } from "./helpers";
 
@@ -85,6 +86,18 @@ describe("sharing an artifact", () => {
     const res = await share(me.session);
     expect(res.status).toBe(403);
     expect(await res.json()).toEqual({ error: "blocked" });
+  });
+
+  it("names the host ARTIFACTS_ORIGIN gives, as artifacts.arakun.ai in production", async () => {
+    const me = await sharer(5014, "aimaker");
+    const res = await worker.fetch(
+      new Request(`https://teams.test/artifacts/shares?title=Hello`, { method: "POST", headers: { ...as(me.session), "Content-Type": "text/html" }, body: PAGE }),
+      { ...env, ARTIFACTS_ORIGIN: "https://artifacts.arakun.ai/" },
+      createExecutionContext(),
+    );
+    expect(res.status).toBe(201);
+    const made = await res.json<Share>();
+    expect(made.url).toBe(`https://artifacts.arakun.ai/${made.id}`);
   });
 
   it("stores the page under a random ID and answers with its link", async () => {

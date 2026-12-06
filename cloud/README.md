@@ -16,10 +16,11 @@ Arakun's Cloudflare Worker, one package for two jobs:
   envelopes, and channels with live messages. The server stores and forwards; it never
   holds a key that opens team content.
 
-One host serves both: the account host (`app.arakun.dev` in production). The old
+One host serves both: the account host (`app.arakun.dev` in production, and
+`app.arakun.ai`, its other name while the hosts move to arakun.ai). The old
 relay hosts, `<label>.<BASE_DOMAIN>` (a label is 16 base32 characters), only tell an
 old app or page to update: `/pc` and `/ws` close with the reason `update`, `/_relay`
-answers `410 { "update": true, "account_host": "<ACCOUNT_HOST>" }` (no `account_host`
+answers `410 { "update": true, "account_host": "<first of ACCOUNT_HOSTS>" }` (no `account_host`
 while that is unset), and the page itself still loads.
 On the account host, a `GET` or `HEAD` outside the API's paths serves the page, so
 `https://app.arakun.dev/` opens it; an unknown path under an API route stays a JSON 404.
@@ -78,10 +79,17 @@ cloud/
                         with AES-GCM under CLOUD_MODEL_KEY
   src/cloud_meter.ts    awake time of cloud machines: the monthly allowance, the
                         task cap and the operator's switches
-  machine/              the cloud machine's image: Dockerfile, entrypoint and the
-                        wrapper that runs agents as their own user
+  src/cloud_disk.ts     how long a sleeping cloud machine keeps its disk, and the
+                        daily check that tells its owner before it goes
+  machine/              the cloud machine's image: Dockerfile, entrypoint, the
+                        update at start and the wrapper that runs agents as their
+                        own user
+  scripts/deploy.mjs    deploys the Worker with the machine image of machine/'s
+                        content, and names the release machines update to
   src/feedback.ts       feedback from the app as Linear customer requests: POST /feedback
   src/widgets.ts        the community widget index, reports and install counts: GET /widgets, POST /widgets/report, POST /widgets/installed; the operator's /admin/widgets routes
+  src/cf_metrics.ts     every five minutes, the account's Workers metrics from
+                        Cloudflare's analytics, sent to PostHog as OTLP
   src/notices.ts        notices: POST /notices/<id>/read, and what /me carries
   src/linear.ts         Linear delegation: the /linear gate (secrets, session and flag), the
                         install, the links, the routes, the delivery accept and the
@@ -99,17 +107,23 @@ cloud/
   src/channel.ts        the Channel Durable Object: messages, seq, live sockets
   src/events.ts         the Events Durable Object: live events, each team's channel heads
   src/wire.ts           the shapes of PROTOCOL.md and their signature checks
+  src/transfer.ts       /_transfer: Durable Objects and R2 copied to another Cloudflare
+                        account (see "Moving to another Cloudflare account")
   migrations/           the D1 tables, applied in order by wrangler
   test/                 Vitest inside workerd, with real D1, KV, the real Durable
                         Objects, real P-256 keys and a fake GitHub
   test/relay/           the relay's tests
+  test/machine/         the cloud machine's shell scripts, run in Node on a disk of
+                        their own (workerd cannot run a shell)
   scripts/peers.mjs     one fake computer and two fake devices against a running Worker
+  scripts/migrate-account.mjs  moves the hosted Workers and their data to another
+                        Cloudflare account
   admin/                the admin Worker: the operator panel at admin.arakun.dev (see
                         "The admin panel"); its own package, wrangler.toml and tests
-  artifacts/            the artifacts Worker: shared artifacts at artifacts.arakun.dev
+  artifacts/            the artifacts Worker: shared artifacts at artifacts.arakun.ai
                         (see "Artifact sharing"); its own package, wrangler.toml and tests
   canvas/               the canvas backend: the design canvases of the Canvas tab at
-                        canvas.arakun.dev (see canvas/README.md); its own package,
+                        canvas.arakun.ai (see canvas/README.md); its own package,
                         wrangler.toml and tests
 ```
 
@@ -200,7 +214,7 @@ open links, a link would sign in whatever browser opened it, and the desktop app
 cannot receive one.
 
 1. `POST /auth/email` with `{"email": "..."}` mails a code from `EMAIL_FROM`
-   (`sign-in@arakun.dev`) through Email Sending, and answers
+   (`sign-in@arakun.ai`) through Email Sending, and answers
    `{"sent": true, "expires_in": 600}`. The answer is the same whether the address has
    an account or not. The database keeps the address in lower case and the SHA-256 of
    the code, never the code.
@@ -341,8 +355,8 @@ the account host. Do these once, in this order:
    with GitHub's `redirect_uri` error without it.
 6. Add a proxied DNS record for `app.arakun.dev` in the `arakun.dev` zone (an `AAAA`
    to `100::` is enough; the Worker route answers). The `*.arakun.dev/*` route already
-   covers the host, and `ACCOUNT_HOST` in `[env.production.vars]` makes it the only
-   account host.
+   covers the host, and `ACCOUNT_HOSTS` in `[env.production.vars]` makes it and
+   `app.arakun.ai` (its own route on the `arakun.ai` zone) the only account hosts.
 7. In the CONFIG KV, give each plan in `plans` its `machines`, how many machines an
    account on it may register (10 when it is missing). The namespace is the same as
    the old relay's, so the other limits carry over:
@@ -388,8 +402,12 @@ has no `cloud-deploy.yml`. Until then, deploy by hand with
 
 A published release deploys the production Worker by itself:
 `.github/workflows/cloud-deploy.yml` applies the D1 migrations and runs
-`npx wrangler deploy --env production` from the release's tag, so a change on `main`
-waits for the next version. A hotfix without a new version goes on a
+`node scripts/deploy.mjs --env production --release <tag>` from the release's tag, so
+a change on `main` waits for the next version. The script, not `wrangler deploy` on
+its own, deploys the Worker, by hand too: it keeps the cloud machines' image as it is
+unless `machine/` changed, and names the release the machines update to (see Cloud
+machines, "The image and what runs on the disk"). A plain `wrangler deploy` builds a
+new image and starts every cloud machine from an empty disk. A hotfix without a new version goes on a
 `cloud-hotfix/v<version>` branch made from the latest release's tag; the steps are at
 the top of that workflow. To ship what is on `main` without a new version, run the
 workflow by hand on `main`:
@@ -434,7 +452,7 @@ admin secret cannot grant flags or make sessions in production.
    npx wrangler secret put ADMIN_SECRET --env production
    ```
 
-   Then the OAuth App's client secret (GitHub → ArakunHQ → Settings → Developer
+   Then the OAuth App's client secret (GitHub → ArakunAI → Settings → Developer
    settings → OAuth Apps → Arakun → Generate a new client secret). Without it,
    sign-in answers 503:
 
@@ -442,12 +460,12 @@ admin secret cannot grant flags or make sessions in production.
    npx wrangler secret put GITHUB_CLIENT_SECRET --env production
    ```
 
-   Email sign-in sends from `sign-in@arakun.dev` through Email Sending. Onboard the
+   Email sign-in sends from `sign-in@arakun.ai` through Email Sending. Onboard the
    domain once per Cloudflare account; it adds the DNS records. Without it, asking for
    a code answers 502:
 
    ```sh
-   npx wrangler email sending enable arakun.dev
+   npx wrangler email sending enable arakun.ai
    ```
 
    Optionally, a Discord webhook URL that hears of each new request for cloud
@@ -462,6 +480,15 @@ admin secret cannot grant flags or make sessions in production.
 
    ```sh
    npx wrangler secret put STAFF_WEBHOOK --env production
+   ```
+
+   Optionally, for the alerts about cloud machines (see Alerts), the API token of a
+   Pushover application and the key of the Pushover user or group they go to.
+   Without both, no alerts are sent:
+
+   ```sh
+   npx wrangler secret put PUSHOVER_TOKEN --env production
+   npx wrangler secret put PUSHOVER_USER --env production
    ```
 
    Optionally, the keys that let the iOS and Android apps get notices (see Push to
@@ -486,10 +513,23 @@ admin secret cannot grant flags or make sessions in production.
    npx wrangler secret put LINEAR_API_KEY --env production
    ```
 
+   Logs and metrics go to PostHog (project token and host in `wrangler.toml`).
+   Logs: every production Worker exports them to the account's `posthog-logs`
+   destination, which must exist before the deploy (Observability → Destinations →
+   Add destination: type Logs, endpoint `https://us.i.posthog.com/i/v1/logs`, header
+   `Authorization: Bearer <project token>`). Metrics: Cloudflare cannot export
+   Workers metrics, so `src/cf_metrics.ts` reads them from the GraphQL Analytics
+   API every five minutes. It needs a token with Account Analytics: Read; without
+   it, no metrics are sent:
+
+   ```sh
+   npx wrangler secret put CF_ANALYTICS_TOKEN --env production
+   ```
+
 4. Deploy:
 
    ```sh
-   npx wrangler deploy --env production
+   node scripts/deploy.mjs --env production --release v1.2.3   # the latest release
    ```
 
    The first deploy creates the `Relay` and `Channel` Durable Object classes from the
@@ -497,16 +537,6 @@ admin secret cannot grant flags or make sessions in production.
    the tags after the one the deployed Worker is at, so never reorder or rename a tag.
    A later change to a class that renames or deletes it needs a new `[[migrations]]`
    tag, in both the top-level and the `[env.production]` lists.
-
-To host the test Worker too, give it its own database and put that `database_id` in
-the top-level `[[d1_databases]]`. Never put production's id there. Then follow the
-same steps with `arakun-cloud-dev` and without `--env production`, and give it a
-different `ADMIN_SECRET`:
-
-```sh
-npx wrangler d1 create arakun-cloud-dev
-npx wrangler d1 migrations apply arakun-cloud-dev --remote
-```
 
 These rate limits are set in `wrangler.toml` under `[[ratelimits]]`: sign-in, which is
 `POST /auth/github` and the page's `GET /auth/github/callback` together
@@ -525,6 +555,216 @@ delay, so both are approximate: a client can get a few more.
 
 The compatibility date is after 2026-04-07, so the runtime answers a WebSocket
 client's close by itself; `src/channel.ts` relies on that.
+
+### The test Worker
+
+`arakun-cloud-dev`, the top level of `wrangler.toml`, is a second Worker in the Arakun
+Cloudflare account with resources of its own: the D1 database `arakun-cloud-dev`, the
+KV namespace `arakun-cloud-dev-config`, the R2 bucket `arakun-artifacts-dev` and the
+container application `arakun-cloud-dev-machine`. It answers at
+`https://arakun-cloud-dev.arakun.workers.dev` and has no route on `arakun.dev`. Never
+put production's ids in the top-level config.
+
+It is deployed by hand, from a checkout of the branch to try, when a change to cloud
+machines (the image in `machine/`, `src/cloud_machine.ts`) needs a real container
+before it ships. No workflow deploys it and nothing waits for it. It costs nothing
+while nobody uses it: a container runs only after a wake and sleeps after 15 idle
+minutes, and the machine check removes what it makes.
+
+```sh
+cd cloud
+npx wrangler d1 migrations apply arakun-cloud-dev --remote --env=""
+node scripts/deploy.mjs --env ""                  # GitHub's latest release
+node scripts/deploy.mjs --env "" --release v1.2.3 # or another one
+```
+
+`--env=""` names the top level; without it wrangler warns and deploys the same Worker.
+A deploy that finds `machine/`'s image in the registry builds nothing. One that does
+not builds it with Docker for `linux/amd64`, so it needs `docker buildx`; with
+Homebrew's, set `DOCKER_CONFIG` to a folder whose `config.json` has
+`"cliPluginsExtraDirs": ["/opt/homebrew/lib/docker/cli-plugins"]`.
+The Worker it replaces is whatever was tried last: deploy `main` again when you are
+done, so the next person starts from it.
+
+Its secrets are its own, never production's: `ADMIN_SECRET` and `CLOUD_MODEL_KEY`,
+random values made for it (`openssl rand -base64 32`, and for the model key the
+base64url form in Cloud machines below), set with `npx wrangler secret put <NAME> --env=""`.
+It has no `GITHUB_CLIENT_SECRET`, so nobody signs in to it with GitHub, and no GitHub
+App: its machines reach `github.com` without credentials. `scripts/check-account.mjs`
+writes the machine check's account into its database instead (see Checking a cloud
+machine).
+
+### Read replicas
+
+`prod-arakun-cloud`, `arakun-canvas-db` and `arakun-cloud-dev` have D1 read
+replication on, so reads go to a copy of the database near the person, and only
+writes travel to the primary. Each request of the cloud and the canvas Workers runs
+in one D1 session ([src/d1_replicas.ts](src/d1_replicas.ts)), which keeps its own
+reads in order. Between requests:
+
+- Every API answer carries an `x-d1-bookmark` header. A client that sends it back
+  reads at least what that answer saw. The apps do not; they need not.
+- After a request that is not a GET, the Worker keeps its bookmark for that
+  session token for two minutes, in the Cache API of the location that served it,
+  and starts the token's next requests from it. That is how a client reads what it
+  just wrote.
+- A session check that finds no session asks the primary before it answers 401, so
+  the first request after a sign-in always finds the new session.
+
+Durable Objects and the cron jobs use the plain binding, which is the primary.
+
+The production Worker also keeps each session check for `SESSION_CACHE_SECONDS`
+(10) in the location that made it, so most requests skip D1. A sign-out shows at
+once on the device that signed out; a block, a flag change or a sign-out from
+another location takes up to those seconds.
+
+A new database has replication off. Turn it on with the Cloudflare API, with a
+token that has D1 edit permission:
+
+```sh
+curl -X PUT "https://api.cloudflare.com/client/v4/accounts/$ACCOUNT_ID/d1/database/$DATABASE_ID" \
+  -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H "Content-Type: application/json" \
+  --data '{"read_replication":{"mode":"auto"}}'
+```
+
+`{"mode":"disabled"}` turns it off again. With it off, a session is the primary and
+the code works the same.
+
+### Restoring the database
+
+D1 keeps every change for 30 days (Time Travel), so the database can go back to a
+time within them, in place. Use it when a bad migration or a mistaken write broke the
+data. Everything written after that minute is lost, sign-ins and new accounts
+included, so stop the writes first if you can (the stop switch in Cloud machines for
+the machines).
+
+1. Find a time before the damage, in UTC, and the bookmark Time Travel has for it.
+   It is not exact to the second: on the test database, times 20 seconds apart, one
+   before a write and one after it, gave the same bookmark, the one before the write.
+   Take a time a minute or more before the damage began.
+
+   ```sh
+   npx wrangler d1 time-travel info prod-arakun-cloud --env production --timestamp=2026-12-03T01:36:00Z
+   ```
+
+2. Restore it. In-flight queries are cancelled. The answer gives the bookmark to undo
+   the restore with; keep it.
+
+   ```sh
+   npx wrangler d1 time-travel restore prod-arakun-cloud --env production --bookmark=<bookmark>
+   ```
+
+3. Look at what you got back (`wrangler d1 execute … --command "SELECT …"`). If it is
+   wrong, restore to the undo bookmark from step 2 and try another minute.
+4. The schema goes back too: if the restore went to before a migration, the
+   `d1_migrations` table says so, and `wrangler d1 migrations apply` applies it again.
+
+The steps were tried on the test Worker's database (`arakun-cloud-dev`, `--env=""`):
+a row written, a minute later the time noted, a minute after that the row deleted and
+another written, then a restore to the noted time, which brought the first row back
+and took the second away. A restore to its undo bookmark was tried too.
+
+## Moving to another Cloudflare account
+
+`scripts/migrate-account.mjs` moves the four hosted Workers (cloud, canvas, admin,
+artifacts) and everything they keep to another Cloudflare account. The
+arakun.dev zone does not move. The new Workers run on the new account's workers.dev
+and stay idle until the hosts are switched over.
+
+What moves, and how:
+
+| What | How |
+| --- | --- |
+| D1: `prod-arakun-cloud`, `arakun-canvas-db` | `wrangler d1 export`, then loaded into a new, empty database |
+| KV: `CONFIG` | the REST API, with metadata and expirations |
+| R2: `arakun-artifacts`, `arakun-canvas-assets` | through the Workers' `/_transfer` routes, with HTTP and custom metadata (the REST API cannot set custom metadata, which shared artifacts need) |
+| Durable Objects: Relay, Channel, Events, CloudMachine, CanvasDO | through `/_transfer` ([src/transfer.ts](src/transfer.ts)): each object's tables, AUTOINCREMENT counters, keys and alarm, named from D1 |
+| Secret values | from a JSON file you write (Cloudflare never shows them); the script lists the names |
+| Rate limits, vars, containers, cron | in the config; a deploy makes them |
+
+It doesn't move these:
+
+- **Cloud machine disks.** A snapshot belongs to the old account's containers. A
+  machine keeps its label, owner and settings, and its next start is a clean one,
+  as after a snapshot expires.
+- **Email Sending.** It needs the zone in the same account, so sign-in codes keep
+  coming from the old account until arakun.dev moves.
+- **Hosts.** Routes and custom domains need the zone in the same account. Until it
+  moves, the new cloud Worker answers 404 to everything but `/_transfer`, because
+  `ACCOUNT_HOSTS` still lists the old account's hosts.
+
+### Before you start
+
+- Deploy the code with `/_transfer` to the old account: a release, or the Cloud deploy
+  workflow on main (cloud, admin and artifacts), and `npm run deploy` in `canvas/`.
+- The new account needs the Workers Paid plan (Durable Objects and containers) and a
+  workers.dev subdomain. Open Workers & Pages in its dashboard once to make one.
+- The deploy builds the cloud machine image, so the computer that runs it needs Docker.
+- Make an API token in each account with Workers Scripts, D1, Workers KV Storage and
+  Workers R2 Storage edit. Then set the four variables:
+
+  ```sh
+  export FROM_ACCOUNT_ID=0156eeaadfaba2bf822554cefa9ea5d8 FROM_API_TOKEN=...
+  export TO_ACCOUNT_ID=... TO_API_TOKEN=...
+  ```
+
+- Write the secret values as `{ "<worker>": { "<NAME>": "<value>" } }`, for example
+  `{ "arakun-cloud": { "ADMIN_SECRET": "..." }, "arakun-admin": { ... } }`, in a file
+  outside the repository. `check` lists the names each Worker has. Give the sealing
+  keys (`LINEAR_TOKEN_KEY` and `CLOUD_MODEL_KEY` in the cloud Worker,
+  `SESSION_SECRET` in the admin Worker) the same values as before. D1 and the
+  Durable Objects hold data sealed with them, and a new value can't open it.
+
+### The steps
+
+Run them in `cloud/`, in this order. Each one takes `--dry-run`.
+
+```sh
+node scripts/migrate-account.mjs check       # what each account has
+node scripts/migrate-account.mjs provision   # new D1 databases, KV namespace, R2 buckets
+node scripts/migrate-account.mjs config      # wrangler.migrate.toml in cloud/ and canvas/
+node scripts/migrate-account.mjs copy-d1     # needs the new databases empty
+node scripts/migrate-account.mjs deploy      # cloud first: the others bind to it
+node scripts/migrate-account.mjs secrets --values ~/arakun-secrets.json
+node scripts/migrate-account.mjs open        # TRANSFER_SECRET on the old and new Workers
+node scripts/migrate-account.mjs copy-kv
+node scripts/migrate-account.mjs copy-r2
+node scripts/migrate-account.mjs copy-do
+node scripts/migrate-account.mjs verify      # row, key and object counts, side by side
+node scripts/migrate-account.mjs close       # TRANSFER_SECRET deleted again
+```
+
+`copy-do` compares each object with the old one as it copies it, and reports any
+object that failed. Run it again with `--only <BINDING>`. It skips objects whose counts
+already match the old ones, and refuses any other object that already holds data.
+`--force` replaces those objects. `copy-r2` skips objects
+already copied, so running it again only copies what changed. `copy-kv` and `copy-r2`
+also delete keys and objects the old account no longer has, such as a share an
+operator removed. To copy a database again, delete it in the new account and run
+`provision`, `config`, `copy-d1 --only <name>` and `deploy`. The new database has a
+new ID, and the Workers keep the old one until they are deployed again.
+
+The copies are a snapshot. Whatever the old Workers write later isn't in the new
+account. For the final copy, pick a quiet time and stop the cloud machines first
+(`PUT /admin/cloud/stop`). Then run `copy-kv`, `copy-r2` and `copy-do --force` again,
+and copy D1 again as above, with its `deploy`.
+
+The script keeps the new IDs, the transfer secret and the D1 exports in
+`cloud/.migrate/`, which git ignores. The exports are user data: delete the folder
+once the move is done.
+
+### Switching over
+
+Switching needs the arakun.dev zone in the new account. Once it is there:
+
+1. Put the new IDs in the `[env.production]` blocks of `wrangler.toml` and
+   `canvas/wrangler.toml` (`cloud/.migrate/state.json` has them). Put the new account
+   ID in `.github/workflows/cloud-deploy.yml`, and the new token in the `production`
+   environment's `CLOUDFLARE_API_TOKEN`.
+2. Run `npx wrangler email sending enable arakun.ai` in the new account.
+3. Delete the old Workers' routes, or the old Workers, so the old cron stops too.
+   Then run the Cloud deploy workflow on main and `npm run deploy` in `canvas/`.
+   They put the routes and the cron on the new Workers.
 
 ## Relay: hosting your own
 
@@ -600,7 +840,7 @@ Everything is tuned in KV without redeploying:
 
 | Key | Value | Effect |
 |---|---|---|
-| `plans` | `{"free":{"machines","phones","burst","daily","frame","cloudMinutes","cloudTaskMinutes","teamDevices","teams","teamMembers","teamChannels"}, "<plan>":{…}}` | Machines an account may register, then per machine: devices at once, frames per second, frames per UTC day, bytes per frame; then the minutes its cloud machines may be awake in a UTC month and in one task (see Cloud machines); then for Teams: the devices an account may register, the teams it may be in to start one, and a team's members and channels (from the most generous plan among its owners; a team never takes more than 500 devices, one rotation's worth). Each object rereads it every minute. An account is on `free` until the operator sets another plan. `free` (10 machines, 5 devices, 100 frames per second, 100,000 per day, 256 KiB frames, 20 cloud hours a month and 2 a task; Teams: 20 devices, 50 teams, 25 members and 500 channels) and `internal` (for the team: 50 machines, 10 devices, 500 frames per second, 1,000,000 per day, 1 MiB frames, 200 cloud hours and 8 a task; Teams: 30 devices, 100 teams, 50 members and 1,000 channels) are built in, and KV overrides their fields; any other name KV does not have is the free plan |
+| `plans` | `{"free":{"machines","phones","burst","daily","frame","cloudMinutes","cloudTaskMinutes","cloudMachines","teamDevices","teams","teamMembers","teamChannels"}, "<plan>":{…}}` | Machines an account may register, then per machine: devices at once, frames per second, frames per UTC day, bytes per frame; then the minutes its cloud machines may be awake in a UTC month and in one task, and how many cloud machines it may have (see Cloud machines); then for Teams: the devices an account may register, the teams it may be in to start one, and a team's members and channels (from the most generous plan among its owners; a team never takes more than 500 devices, one rotation's worth). Each object rereads it every minute. An account is on `free` until the operator sets another plan. `free` (10 machines, 5 devices, 100 frames per second, 100,000 per day, 256 KiB frames, 20 cloud hours a month and 2 a task, 3 cloud machines; Teams: 20 devices, 50 teams, 25 members and 500 channels) and `internal` (for the team: 50 machines, 10 devices, 500 frames per second, 1,000,000 per day, 1 MiB frames, 200 cloud hours and 8 a task, 5 cloud machines; Teams: 30 devices, 100 teams, 50 members and 1,000 channels) are built in, and KV overrides their fields; any other name KV does not have is the free plan |
 | `disabled` | `true` or a message | Both sockets close with `bye` `disabled` and the message (`message`); a plain request to them answers 503 with it |
 | `cloud_stopped` | `true` or a message | Every cloud machine sleeps at its next check and no wake starts one; the message is what owners read. `PUT /admin/cloud/stop` sets it and stops them at once |
 
@@ -662,14 +902,15 @@ after the answer, so a slow or broken webhook never holds or fails the change. I
 no one, and it leaves out free text (the reason for a block, stop or pull, and a
 notice's text) and email addresses.
 
-The admin panel names the operator in the record with two optional headers,
-`X-Arakun-Operator-Id` (a GitHub ID) and `X-Arakun-Operator-Login`. The Worker reads
-them only after the bearer check. A call without them, such as the curl above, is
-recorded with no operator. Add them to a call to name yourself:
+The admin panel names the operator in the record with `X-Arakun-Operator-Email`, the
+email Cloudflare Access signed them in with. The Worker reads it only after the bearer
+check. A call without it, such as the curl above, is recorded with no operator. To name
+yourself in a call by hand, add that header, or `X-Arakun-Operator-Id` (a GitHub ID)
+with `X-Arakun-Operator-Login`:
 
 ```sh
 printf 'Authorization: Bearer %s\n' "$ADMIN_SECRET" | curl -fsS -X PUT -H @- \
-  -H "X-Arakun-Operator-Id: <your GitHub ID>" -H "X-Arakun-Operator-Login: <your login>" \
+  -H "X-Arakun-Operator-Email: <your email>" \
   "https://<host>/admin/users/<account_id>/flags/teams"
 ```
 
@@ -706,9 +947,9 @@ Worker route `app.<domain>/*`. For `arakun.dev` this is `[env.production]` in
 `wrangler.toml`, which the release deploys (see Deploying above); its route
 `*.arakun.dev/*` also keeps the old label hosts answering `update`. Add a zone
 rate-limiting rule (one rule is free) on `/machines/*` per IP, so nobody can open
-sockets without limit. With a wildcard route, set `ACCOUNT_HOST` under `[vars]` to
-that one host, so no other name under the domain serves the page or the session
-cookie.
+sockets without limit. With a wildcard route, set `ACCOUNT_HOSTS` under `[vars]` to
+that one host (or a comma-separated list, the canonical one first), so no other
+name under the domain serves the page or the session cookie.
 
 ## Granting flags
 
@@ -765,41 +1006,24 @@ printf 'Authorization: Bearer %s\n' "$ADMIN_SECRET" |
 ## The admin panel
 
 `admin/` is a second Worker, `arakun-admin`, with its own package. It serves a React page
-for operators (users, cloud access, phone betas, machines, notices, the activity log) and signs them
-in with GitHub, using its own OAuth App, not the desktop app's. The browser never holds
-`ADMIN_SECRET`: the admin Worker checks the sign-in, then forwards `/api/*` to this
-Worker's `/admin/*` routes over the `CLOUD` service binding and adds the secret. A
-session is a signed cookie, `__Host-arakun_admin`, that lasts 12 hours.
+for operators (users, cloud access, phone betas, machines, notices, the activity log).
+Cloudflare Access sits in front of `admin.arakun.dev` and signs operators in; the panel
+has no sign-in of its own. The browser never holds `ADMIN_SECRET`: the admin Worker
+checks the operator, then forwards `/api/*` to this Worker's `/admin/*` routes over the
+`CLOUD` service binding and adds the secret.
 
-Sign-in has two steps, so a taken-over GitHub account is not enough to get in:
+Access sends its token with every request it lets through, in `Cf-Access-Jwt-Assertion`.
+The admin Worker does not just trust that it is there (`admin/worker/access.ts`). It
+checks the token's RS256 signature against the team's keys
+(`https://<team>.cloudflareaccess.com/cdn-cgi/access/certs`, kept for an hour), that its
+`aud` is the panel's Access application, its `iss` the team, and that it has not
+expired. The operator is the token's email; a service token has none and gets nothing.
+Without `ACCESS_TEAM_DOMAIN` and `ACCESS_AUD`, nobody gets in.
 
-1. GitHub's web flow says who the operator is. The Worker then sets
-   `__Host-arakun_admin_code` (`SameSite=Strict`, ten minutes), which is not a session,
-   and sends the browser to `/sign-in?step=code`, or to `/sign-in?step=setup` for an
-   operator with no authenticator app yet.
-2. The operator types the six-digit code from an authenticator app (TOTP, RFC 6238:
-   SHA-1, 30-second steps; the codes of the step before and after count too). The page
-   posts it to `POST /auth/code`, which needs the panel's own `Origin`. A right code
-   trades the code step's cookie for the session. Each code works once, and none older
-   than the last one taken. Each operator gets five codes a minute, wherever they come
-   from.
-
-Operators set up their own authenticator app. At the first sign-in, the page shows a new
-key as a QR code and as text (`POST /auth/setup/start`), and stores it once a code from
-the app is right (`POST /auth/setup`). This step can set up a first key only, never
-replace one, so a taken-over GitHub account cannot swap in its own. Until then the
-first person through GitHub as that operator gets to set it up, so set it up soon after
-adding an operator. Settings replaces the app, for a new phone; that needs a code from
-the current app as well as the new one.
-
-The keys are in this Worker's D1, in `operator_totp`, sealed by the admin Worker with
-AES-GCM and a key derived from `SESSION_SECRET`: the database alone cannot make a code.
-The admin Worker reaches them at `/admin/operators/<github_id>/totp` and never forwards
-the page there.
-
-Every change made in the panel is recorded in `admin_log` with the operator's name, and
+Every change made in the panel is recorded in `admin_log` with the operator's email, and
 the panel shows it under Activity. With `STAFF_WEBHOOK` set, each change is also posted
-to that Discord webhook, so staff see it as it happens (see the admin log).
+to that Discord webhook, so staff see it as it happens (see the admin log). Sign out goes
+to `/cdn-cgi/access/logout`, which Access answers itself.
 
 ### Running both Workers locally
 
@@ -819,53 +1043,43 @@ admin/node_modules/.bin/wrangler dev
 npm run dev
 ```
 
-`cloud/.dev.vars` has `ADMIN_SECRET`. `cloud/admin/.dev.vars` (git-ignored) has the same
-`ADMIN_SECRET`, plus:
+No Access is in front of a local run. `cloud/.dev.vars` has `ADMIN_SECRET`.
+`cloud/admin/.dev.vars` (git-ignored) has the same `ADMIN_SECRET`, plus the email the
+panel signs you in as:
 
 ```sh
 ADMIN_SECRET=dev-secret
-SESSION_SECRET=<any long random string>
-ADMIN_GITHUB_IDS=<github_id>
-GITHUB_CLIENT_ID=<your OAuth App's client ID>
-GITHUB_CLIENT_SECRET=<your OAuth App's secret>
+DEV_OPERATOR_EMAIL=you@example.com
 ```
 
-For a real sign-in, create a personal OAuth App on GitHub (Settings, Developer
-settings) whose callback is `http://localhost:5173/auth/github/callback`; use the port
-vite prints. Without an OAuth App or an authenticator app, print a session cookie for the local
-`SESSION_SECRET` and send it from your browser's developer tools or with curl:
+The Worker takes `DEV_OPERATOR_EMAIL` only while `ACCESS_TEAM_DOMAIN` or `ACCESS_AUD`
+is unset, as in the top-level `wrangler.toml`, and only for `localhost` or `127.0.0.1`.
+The production Worker has both in `wrangler.toml`, so it never reads it.
 
-```sh
-node scripts/dev-cookie.mjs <github_id> <login>   # in cloud/admin
-```
-
-The Worker still checks the ID against `ADMIN_GITHUB_IDS`. The dev server logs one
-content-security-policy error per page load, from Vite's reload script. It is harmless
-and does not happen in a build.
+The dev server logs one content-security-policy error per page load, from Vite's reload
+script. It is harmless and does not happen in a build.
 
 `npm run check`, `npm test` and `npm run build` in `cloud/admin` are the checks CI runs.
 
-### First production deploy of the admin panel
+### Production setup of the admin panel
 
-For arakun.dev, the GitHub OAuth App "Arakun Admin" exists and its client ID is already
-in `cloud/admin/wrangler.toml`. Do not create another app: its secret would not match
-that ID, and sign-in would fail with no hint why. What is left is the four secrets, set
-once in `cloud/admin`. `ADMIN_SECRET` is the value the cloud Worker has;
-`GITHUB_CLIENT_SECRET` is the secret of the "Arakun Admin" app; `SESSION_SECRET` is 32
-random bytes (`openssl rand -base64 32`); `ADMIN_GITHUB_IDS` is the operators' numeric
-GitHub IDs, comma-separated (find one at `https://api.github.com/users/<login>`).
-Each command asks for the value, so it is never on the command line:
+1. In Cloudflare Zero Trust, the Access application for `admin.arakun.dev` (a
+   self-hosted application) decides who gets in: its policy lists the operators. Use an
+   identity provider that checks a second factor, as the panel asks for none.
+2. On the application's Overview, copy the Application Audience (AUD) tag. Put it and
+   the team domain (`<team>.cloudflareaccess.com`, under Settings, Custom Pages or
+   Authentication) under `[env.production.vars]` in `cloud/admin/wrangler.toml`, as
+   `ACCESS_AUD` and `ACCESS_TEAM_DOMAIN`. Neither is a secret.
+3. Set `ADMIN_SECRET`, the value the cloud Worker has, once in `cloud/admin`. The
+   command asks for the value, so it is never on the command line:
 
 ```sh
 cd cloud/admin
-npx wrangler secret put GITHUB_CLIENT_SECRET --env production
 npx wrangler secret put ADMIN_SECRET --env production
-npx wrangler secret put ADMIN_GITHUB_IDS --env production
-npx wrangler secret put SESSION_SECRET --env production
 ```
 
 If no deploy came first, the Worker does not exist yet, and wrangler asks whether to
-create it with the secrets. Answer yes. The Worker deploys with the next release, or
+create it with the secret. Answer yes. The Worker deploys with the next release, or
 at once with a manual run of the deploy workflow on `main`:
 
 ```sh
@@ -873,56 +1087,33 @@ gh workflow run cloud-deploy.yml --ref main
 ```
 
 By hand, `npm run deploy` in `cloud/admin` does the same; it builds with
-`CLOUDFLARE_ENV=production`, which a production build needs. Until the secrets are set,
-the Worker fails closed: nobody can sign in.
+`CLOUDFLARE_ENV=production`, which a production build needs.
 
-#### A copy of the repository with its own domain
+While `ACCESS_AUD` is `PLACEHOLDER`, the deploy workflow prints a notice and skips the
+admin Worker, so a release still ships the cloud Worker. A copy of the repository with
+its own domain sets up its own Access application, and sets the host under `routes`.
 
-A copy needs an OAuth App of its own, because the committed client ID belongs to
-arakun.dev.
-
-1. On GitHub, create an OAuth App named "Arakun Admin" with the callback
-   `https://<your admin host>/auth/github/callback`.
-2. In `cloud/admin/wrangler.toml`, put the app's client ID under
-   `[env.production.vars]`, and set the host under `routes`.
-3. Set the four secrets as above, with the new app's secret, then merge the change.
-
-While `GITHUB_CLIENT_ID` is `PLACEHOLDER`, the deploy workflow prints a notice and skips
-the admin Worker, so a release still ships the cloud Worker.
-
-### Operators
-
-Who may sign in is the secret `ADMIN_GITHUB_IDS`, so no ID is in the repository. To add
-or remove an operator, put the new list and the secret takes effect at once:
+The GitHub sign-in the panel had before Access has gone. Its Worker secrets do nothing
+now; delete them:
 
 ```sh
 cd cloud/admin
-npx wrangler secret put ADMIN_GITHUB_IDS --env production   # e.g. <github_id>,<github_id>
+for s in GITHUB_CLIENT_SECRET SESSION_SECRET ADMIN_GITHUB_IDS; do npx wrangler secret delete "$s" --env production; done
 ```
 
-The ID is checked on every request, so removing one ends that operator's access at
-once, even with a valid cookie. Unset or empty, nobody gets in. Changing
-`SESSION_SECRET` signs everyone out.
+The `operator_totp` table that held the operators' authenticator keys is unused too. It
+stays, as migrations are never edited.
 
-A new operator sets up an authenticator app at their first sign-in. For one who lost
-their phone, forget their key; they set up a new one at their next sign-in, which is
-recorded in Activity:
+### Operators
 
-```sh
-printf 'Authorization: Bearer %s\n' "$ADMIN_SECRET" | curl -fsS -X DELETE -H @- \
-  "https://app.arakun.dev/admin/operators/<github_id>/totp"
-```
+Who may use the panel is the Access application's policy, so no operator is in the
+repository. Change the policy to add or remove one. Access checks it at sign-in and
+when its session ends, so to end a removed operator's access at once, revoke their
+session too (Zero Trust, My Team, Users, or the application's Revoke existing tokens).
 
-Changing `SESSION_SECRET` also makes every stored key unreadable, and the page tells
-each operator to ask for a reset. Forget them all after such a change:
-
-```sh
-npx wrangler d1 execute prod-arakun-cloud --env production --remote --command "DELETE FROM operator_totp"   # in cloud/
-```
-
-If `ADMIN_SECRET` on the admin Worker is wrong or missing, operators stay signed in but
-the panel's calls fail with "unauthorized" errors (a missing one answers "the admin
-secret is not set"). Set it again to the cloud Worker's value.
+If `ADMIN_SECRET` on the admin Worker is wrong or missing, operators get in but the
+panel's calls fail with "unauthorized" errors (a missing one answers "the admin secret
+is not set"). Set it again to the cloud Worker's value.
 
 ## Cloud access
 
@@ -933,6 +1124,20 @@ account then (when it was made, public repositories, followers, following) for t
 review. One request per GitHub account. A declined account may ask again after
 30 days (`DECLINE_COOLDOWN_DAYS` in `src/access_requests.ts`). Revoking the `cloud`
 flag of a granted account lets it ask again; to keep someone out, block the account.
+
+Asking agrees to the [terms for cloud environments](../docs/cloud-terms.md) and the
+[cloud section of Privacy](../docs/privacy.md#cloud-environments), which the app and
+the phone page link to. `GET /cloud/access` says which version is in force
+(`"terms": "2026-12-03"`, `CLOUD_TERMS` in `src/access_requests.ts`, the date at the
+top of the terms page), and `POST /cloud/access` must send it back as `terms`. The
+request keeps it as `terms_version` (only cloud requests have the column), and the operator's list shows it as `terms`.
+Without `terms` (an app from before them) the answer is `400`; with another version
+(the terms changed after the app asked) it is `409` with the version in force. A
+request made before the terms, or a `cloud` flag granted by hand, has none: that
+account agreed to nothing. Change `CLOUD_TERMS` and the page's date together, also
+for a change to the cloud section of Privacy alone. The apps link to the texts on
+`main`, and the Worker deploys from release tags: deploy it right after such a change
+merges, or until then the link shows the new text and requests record the old version.
 
 Asking needs a GitHub account linked to the Arakun account, since the review reads
 its age and activity, and an account made with an address alone costs nothing to
@@ -976,7 +1181,7 @@ under Teams access; with curl, the routes are those of cloud access under
 
 An artifact is one HTML page an agent made in Arakun. An account can share one by
 link: the app exports it as a single file and posts it to `POST /artifacts/shares`,
-and the answer is a link with a random ID, `https://artifacts.arakun.dev/<id>`, that
+and the answer is a link with a random ID, `https://artifacts.arakun.ai/<id>`, that
 anyone can open without signing in. The ID is 24 characters of base32, 120 random
 bits, and nothing lists the links.
 
@@ -997,7 +1202,7 @@ Two Workers share the work, and one R2 bucket:
 
 - The cloud Worker knows the account. It writes the page into the bucket under the
   ID, with its title, and keeps a row in `artifact_shares` that says whose it is.
-- The artifacts Worker (`cloud/artifacts`), on `artifacts.arakun.dev`, only reads
+- The artifacts Worker (`cloud/artifacts`), on `artifacts.arakun.ai`, only reads
   the bucket. It has no database, no session and no secret.
 
 A shared page is script we did not write. The artifacts Worker serves it at
@@ -1055,19 +1260,26 @@ deploy fails without them, the cloud Worker's included:
    edit permission, since both Workers deploy with a bucket binding.
 
 The deploy workflow then deploys the artifacts Worker after the cloud Worker, on the
-route `artifacts.arakun.dev/*`. It needs no secret. A copy of the repository with its
-own domain sets that route in `cloud/artifacts/wrangler.toml` and `ARTIFACTS_ORIGIN`
-in `cloud/wrangler.toml`.
+routes `artifacts.arakun.ai/*` and `artifacts.arakun.dev/*`. It needs no secret. Links
+name `artifacts.arakun.ai`; `CANONICAL_HOST` sends a request on `artifacts.arakun.dev`
+there with a 301, path and query kept, so older links still open. A copy of the
+repository with its own domain sets that route and `CANONICAL_HOST` in
+`cloud/artifacts/wrangler.toml` and `ARTIFACTS_ORIGIN` in `cloud/wrangler.toml`.
 
 ## Cloud machines
 
 A cloud machine is `arakun-server` in a Cloudflare container that we run for an
 account with the `cloud` flag (`src/cloud_machine.ts`, the image in `machine/`).
 It registers on the relay like any computer of the account, so the app and the
-phone reach it at the usual `/machines/<label>` doors. One per account for now.
-The phone's Computers screen makes, wakes, stops and removes it, and shows the
-hours left this month and why it stopped; an account without the flag asks for
-access there.
+phone reach it at the usual `/machines/<label>` doors. An account may have as
+many as its plan's `cloudMachines` (3 on `free`), and they share its awake hours.
+A machine made without a name gets the first of `Cloud`, `Cloud 2`, `Cloud 3`, …
+the account does not use. The phone's Computers screen and the desktop app's
+Computers tab list them, make another, wake, stop and remove each, and show the
+hours left this month and why one stopped; an account without the flag asks for
+access there. Making and waking, a device's wake of a sleeping machine included, count
+on `CLOUD_MACHINE_LIMIT` (`namespace_id` 1009 at the top level and 1010 in
+`[env.production]`), 10 a minute per account; a stop is never refused.
 
 - **Identity.** The machine's object makes its relay key when the machine is
   made, so the label is known before the container first runs. The key goes in
@@ -1086,7 +1298,8 @@ access there.
     `codex login` (which asks for a device code here); open the link it prints and enter the code.
     The terminal runs as `agent` (`machine/run`), and so do `claude` and `codex`
     there, so the sign-in lands in that user's home folder, where the sessions
-    find it. "Sign in in a terminal" on a session opens one with that line.
+    find it. "Sign in in a terminal" on a session opens one with that line, and so
+    does the last step of making a machine in the desktop app's Computers tab.
     The token goes from the provider to the machine's disk: the Worker never sees
     it, and no route takes one. A snapshot holds it only sealed: before each
     one, `model-env forget` seals the two sign-in files under a new key and
@@ -1115,7 +1328,8 @@ access there.
   App, a GitHub App apart from the OAuth App used for sign-in, on chosen
   repositories or a whole account. No GitHub token goes into the container.
   Before each start the machine's object hands the container's HTTPS traffic to
-  `github.com` to the Worker (outbound interception, the `GitHubGit` entrypoint),
+  `github.com` and `api.github.com` to the Worker (outbound interception, the
+  `GitHubGit` entrypoint),
   and Cloudflare ends that TLS with a CA made for that start, which the
   entrypoint trusts. For git's smart HTTP (`info/refs`, `git-upload-pack`,
   `git-receive-pack`) the Worker adds an installation token for the one
@@ -1132,36 +1346,117 @@ access there.
   give goes on without one, so public repositories (dependencies, say) still
   clone; git gets the refusal only when GitHub answers `401`, for a private one.
   The Worker asks GitHub again for that repository after 2 minutes. An account that signs in by
-  email only has no GitHub account to act for and is refused. `api.github.com`
-  (the `gh` CLI) and Git LFS get no token yet, and Cloudflare refuses a request
-  body over 100 MiB, so a larger push fails with `413`.
-- **Lifecycle.** A device at the machine's door wakes it, from its snapshot when
-  there is one. Every 5 minutes an alarm asks the server (`arakun-server status`)
-  whether an agent turn runs or a device is connected; while one does, it renews
-  the container's inactivity timeout, since work inside the container is no
-  activity to Cloudflare. After 15 minutes of neither, it snapshots the disk and
-  stops the container. Taking the `cloud` flag or blocking the account stops the
-  machine at the next check and refuses the next wake.
+  email only has no GitHub account to act for and is refused. Git LFS and
+  `uploads.github.com` (release assets) get no token, and Cloudflare refuses a
+  request body over 100 MiB, so a larger push fails with `413`.
+  `gh` is in the image, with a dummy `GH_TOKEN` (`machine/as-agent`) so it sends
+  requests without asking to log in; the Worker drops every `Authorization` the
+  container sends to `api.github.com`. A REST request under
+  `/repos/<owner>/<repo>`, or a GraphQL document whose `repository(owner:, name:)`
+  fields name one repository (literals or `$variables`), gets a token for that
+  repository after the same checks as git's: a read token for `GET`, `HEAD` or a
+  query (metadata, contents, pull requests, issues, checks and Actions, all read),
+  a write token for anything else (pull requests and issues write, the rest read),
+  which needs the owner's write access. No token writes contents, Actions or
+  workflows, so the API cannot merge, push or rerun a workflow. Commit statuses
+  (read) are added where the installation has them. A GraphQL request that names
+  no repository (gh's `createPullRequest` and `addComment` take node IDs) is for
+  the repository the machine's last API request named, within 5 minutes; gh asks
+  for it by name just before. One that names two, or one it cannot read, is
+  refused. GitHub holds each token to its one repository and its permissions, so
+  a wrong guess fails at GitHub and never grants more. Anything else on
+  `api.github.com` passes on with no token. Refusals are a `403` with a JSON
+  `message`, which gh prints; an installation that has not accepted the
+  permissions below links to its settings page to accept them. Every call the
+  Worker makes to the GitHub App API gives up after 10 seconds.
+- **Lifecycle** (`docs/adr/0007-a-cloud-machine-wakes-for-a-task-not-a-connection.md`).
+  A device at the machine's door wakes it, from its snapshot when there is one,
+  and so does `POST /cloud/machines/<label>/wake`. A device that asks for a wake
+  itself, through that route when its person starts a task, opens the door with
+  `?wake=1`, or `?wake=0` when its connecting should wake nothing either (the
+  desktop app connects to every machine at launch). Every minute an alarm asks the
+  server (`arakun-server status --json`) whether an agent turn works, and the
+  label's relay (`/_state`: `{online, used_at, holding}`) when it last passed a
+  hello or data frame between a device and the server, and how many devices
+  connected without `wake` (app versions from before it). While a turn works, a
+  frame or a wake came in the last 2 minutes, or such a device is connected, it
+  renews the container's inactivity timeout, since work inside the container is
+  no activity to Cloudflare; otherwise it snapshots the disk and stops the
+  container. A turn waiting on the person keeps it 15 minutes, and one stuck for
+  20 sleeps it at once. When the relay does not answer, every connected device
+  keeps it up and it sleeps after 15 quiet minutes, as before. Taking the `cloud`
+  flag or blocking the account stops the machine at the next check and refuses
+  the next wake.
+- **A failed start.** A start from the image (a new machine, or a disk that is
+  gone) waits for the install before the server runs, so its alarm comes every 20
+  seconds until the server answers or 3 minutes have passed. A container that
+  stopped by then failed in the install; `update_error` is read once the server
+  answers, never from the status the update writes while it runs, and a start from
+  the image forgets the one before's. A start that never came up, one that stopped
+  in the install, and a start the owner asked for that was refused (the make
+  route does not wait for its start) are kept until the next start:
+  `start_failed` in `GET /cloud/machines` is `{step, reason, at}`, `step` being
+  `start` or `install`, `reason` `not_up`, `exited`, `error` or the refusal, such as
+  `allowance_used`; `null` otherwise. `installing` is true while a start from the
+  image runs and its install's result is not read yet.
+- **How long a start takes.** `last_start` in `GET /cloud/machines` and the
+  operator's `GET /admin/cloud/machines` is `{at, restored, up_ms, dialed_ms}`
+  for the last start: whether it restored a snapshot, the milliseconds until the
+  container ran a command, and until the server came to the relay's door (each
+  `null` while it has not). The Worker logs it once the server dials.
+- **Disk** (`src/cloud_disk.ts`). Cloudflare removes a snapshot 30 days after it
+  was made or last restored, and cannot be asked whether one still exists. The
+  object times each snapshot from just before it asked for it or for its
+  restore, so its clock is never later than Cloudflare's, and counts it gone an
+  hour before the 30 days end: then it no longer offers the snapshot, and the
+  next start is clean. It writes that time to the machine's row
+  (`cloud_machines.disk_at`, `migrations/0030_cloud_disk.sql`). The daily cron
+  reads the rows, wakes no container, and adds the owner a notice named for the
+  machine when its disk goes within a week, again when it goes before the next
+  run, and once it has gone if that second notice never went. Then it has the
+  object forget the snapshot, and `GET /cloud/machines` says `disk_gone` until
+  the next start. Any wake starts the 30 days and the notices over. Machines
+  made before the column are read from their object once.
 - **Users.** `arakun` runs the server; `agent` runs the agents and the
   terminals, without capabilities, through `machine/run`. The server starts a
   terminal through it (`ARAKUN_SERVER_TERMINAL`), so a repository cloned there is
-  the agents' to change. The server reads all a terminal prints, so its
+  the agents' to change. sudo opens no PTY of its own for it (`!use_pty` in
+  `machine/sudoers`): the shell runs on the server's, as on any other server. The
+  owner signs Claude Code and Codex in there, so the sign-ins are in `agent`'s
+  home: the server looks there (`ARAKUN_AGENT_HOME`), sees into it through the
+  group `work` (`/home/agent` is 0750), and reads the 0600 sign-in files, or
+  writes the agents' files, as `agent` through the same program. The server reads
+  all a terminal prints, so its
   environment gets no model credentials; `claude` and `codex` there use the plan
   sign-in. It runs as `agent`, though, so it can read the environment of an
   agent's processes, as any agent can: the key stays as safe as what the owner
-  lets an agent do. Tried on a Cloudflare container:
+  lets an agent do. The server and the adapters live under `/var/opt/arakun`, root's alone, and the
+  scripts that start them in the image's `/opt/arakun/bin`: neither user can replace
+  them, between starts either. Tried on a Cloudflare container as `agent`, from a
+  terminal: writing the server, its `current` link, Claude Code, the entrypoint, the
+  update script or its status is refused, and so is `sudo`. Also tried there:
   the server runs without capabilities, and a process started the way
   `machine/as-agent` starts the adapter has none, cannot get them back and cannot
   read the server's sign-in or key. Only what the object starts with `exec` has
   root's capabilities whatever its user, as Cloudflare says of the
-  `durable_object` policy; the object runs `arakun-server status`, `rm` and
-  `machine/model-env` that way, never an agent. The session's one door still limits a token that leaks.
+  `durable_object` policy; the object runs `arakun-server status`, `rm`, `cat` of
+  the update status and `machine/model-env` that way, never an agent. The session's one door still limits a token that leaks.
+  A sandboxed agent runs inside bubblewrap, which `machine/as-agent` starts after
+  the user changes, as `sandbox`, with the arguments the server gives it
+  (`ARAKUN_BWRAP=/opt/arakun/bin/sandbox`). Around `sudo`, bwrap would stop it
+  (`no_new_privs`) and hide `/run`, where the model key is. The container lets a
+  user without capabilities make user namespaces, so bwrap needs no setuid; Landlock
+  is not there (`ENOSYS`). Tried on a Cloudflare container as `agent`, 4 Dec 2026:
+  `unshare -Urm --pid` works under `no_new_privs`. Each sandbox keeps its folder and
+  its `/tmp` in `/var/lib/arakun-sandboxes` (`arakun:work`, 2770).
+  `ARAKUN_SERVER_SANDBOX=1` makes it the default; a server that does not read
+  these variables yet (#2392) starts every agent without a sandbox.
   Agents run at a lower CPU priority (`nice` 10) and with an OOM score of 500,
   so a build cannot stall the server and the kernel kills an agent, not the
   server, when memory runs out.
 - **Size.** 1 vCPU, 6 GiB and 20 GB of disk (`INSTANCE`), the most disk an
   account gets and a snapshot holds.
-- **Tools.** Besides git and ripgrep, the image has a C toolchain
+- **Tools.** Besides git, ripgrep and bubblewrap, the image has a C toolchain
   (`build-essential`, `pkg-config`), Python 3 with `pip` and `venv`, `jq`, `zip`,
   `unzip`, `xz`, `file` and `ssh-keygen`. `agent` cannot install packages, so a
   Python package goes into a venv and other tools into its home folder.
@@ -1171,8 +1466,8 @@ access there.
   stopped by itself counts to its last check. The machine sleeps at the first
   of these, and a wake past one answers `403 {error, limit}`:
   - `allowance_used`: the account's machines were awake for the plan's
-    `cloudMinutes` this month (20 hours on `free`). It wakes again next month,
-    or once the plan has more.
+    `cloudMinutes` this month (20 hours on `free`), all of them together. Each
+    one stops at it, and they wake again next month, or once the plan has more.
   - `task_cap`: one task, a stretch awake from a wake to the sleep, ran the
     machine's run limit. The owner chooses it with
     `PUT /cloud/machines/<label>/run-limit`: 60, 120, 240 or 480 minutes, or
@@ -1186,19 +1481,106 @@ access there.
     everyone (below).
 
   The alarm comes early when a limit is nearer than the next check, so a machine
-  stops on time. The owner gets a notice for the first two.
-  The allowance and the paid rate past it are not decided yet; the defaults are
-  the #561 rehearsal's.
+  stops on time; for the allowance it splits what is left among the account's
+  machines, as if all were awake. The owner gets a notice for the first two: the
+  task cap's names the machine, and the allowance's comes once, not once for
+  each machine. The allowance on `free` is decided: 20 awake hours a month and 2
+  hours a task until the owner chooses, with no paid rate past them.
 
 The test Worker (the top level of `wrangler.toml`) and production both have the
 container and the `CLOUD_MACHINE` binding. Production needs `CLOUD_MODEL_KEY` and
-`GITHUB_APP_PRIVATE_KEY` as Worker secrets, and its deploy pushes the container
-image, so the deploy token must be able to edit containers. `wrangler deploy`
-builds the image with Docker, from the repository (`/.dockerignore` lets in what
-it needs); the tests and `wrangler dev` run without it.
+`GITHUB_APP_PRIVATE_KEY` as Worker secrets, and its deploy may push the container
+image, so the deploy token must be able to edit containers. The tests and
+`wrangler dev` run without the image.
+
+### The image and what runs on the disk
+
+A snapshot restores only on the image it was taken from
+(`docs/adr/0005-a-cloud-machines-image-does-not-follow-releases.md`). So
+the image holds the system, the tools and the scripts that start a machine, and
+changes only when `machine/` does; `arakun-server` and the agents' ACP adapters (with
+Claude Code and Codex) live on each machine's own disk and update there.
+
+- **What the Worker names.** `scripts/deploy.mjs` sets three Worker variables: the
+  release (`CLOUD_SERVER_VERSION`, `v1.2.3`), and the adapters its
+  `core/src/agent/launch.rs` pins (`CLOUD_CLAUDE_ACP`, `CLOUD_CODEX_ACP`). Each start
+  hands them to the machine.
+- **The update at start.** `machine/update` (as root) brings each part that differs
+  from what the disk has to the version named: the server from the release on GitHub,
+  its `SHA256SUMS` checked against Arakun's release keys (`machine/release-keys`) and
+  the archive against its checksum, as `tools/install-release.sh` does; the adapters
+  with `npm install --ignore-scripts`, then `npm audit signatures`, so no package's
+  script runs as root and each package matches the registry's signature. A part
+  that is already right costs nothing. The three parts update at once, each next to
+  the one in use. Only the versions go to the update, never the session or a key.
+- **Who waits for it.** Nobody, when the disk has a server and the adapters named.
+  The server starts on them at once, and the update runs beside it, at a lower CPU
+  priority, within 10 minutes: what it brings is staged (`next`) and becomes the one
+  in use (`current`, one rename) at the next start, before the server. It does not
+  switch, nor restart the server, while the machine is awake: a restart would end the
+  agent turns that run, and an agent's Node.js still loads files from the adapter's
+  folder. So the first wake after a release runs the release before it, and the wake
+  after that runs the new one. Only a disk with nothing to run (a first start, a disk
+  that is gone) waits for the update, as long as `UPDATE_SECONDS`
+  (`src/cloud_machine.ts`, 2 minutes); a new release takes about 40 seconds there.
+- **When it fails.** Past the time limit or when a part fails (a download, the
+  signature, a checksum, a program that does not start), the machine keeps what its
+  disk has. A version that failed is tried again after an hour, not at every wake;
+  one cut short by the time limit or by a sleep is tried at the next wake. Without a
+  server on the disk, as on a first start with GitHub down, it does not start, and the
+  next wake tries again.
+- **What it runs.** `machine/update` writes `/var/opt/arakun/update.json`: the server
+  release and the adapters in use, those staged for the next start (`next`), and why
+  the update failed, or `null`. The machine's object reads it at each check and before
+  each snapshot, and keeps it: `server_version` and `update_error` in
+  `GET /cloud/machines` and in the operator's `GET /admin/cloud/machines`.
+- **The image.** `scripts/deploy.mjs` tags it with a hash of the files in `machine/`
+  and asks the registry for that tag. When it is there, the deploy pins its digest and
+  builds nothing, so the machines keep their disks; otherwise it builds the image,
+  pushes it under the tag and pins that. The base is pinned by digest in the
+  Dockerfile. What Cloudflare tells apart is the digest: `wrangler deploy` with a
+  Dockerfile tags each build anew and pushes whatever digest it built, and a build on
+  a fresh runner never has the same digest (layer times, `apt-get` and `npm` fetch
+  what is newest), so every release used to be a new image. Tried on the test Worker:
+  a deploy with no change in `machine/` and a new release kept the file a machine
+  wrote, and updated its server; a changed file copied into the image gave a new
+  digest, and the machine woke from an empty disk. (A comment changed in the
+  Dockerfile gave a new tag but, from a laptop's build cache, the same digest; do not
+  count on that: on the deploy's fresh runner it is a new image.)
+
+#### Changing the image
+
+Any change in `machine/`, a comment included, is a new image to the production deploy,
+and starts every cloud machine from an empty disk on its first wake after it: the
+clones, the commits not pushed and the plan sign-ins are gone. So:
+
+1. Gather image changes and ship them together, so disks reset once.
+2. Try it on the test Worker: `node scripts/machine-check.mjs --before-deploy` on the
+   old image, deploy the branch, then `--after-new-image` (the disk is new) and the
+   whole check (the new image works).
+3. At least 7 days before the production deploy, send every owner of a cloud machine
+   a notice with the day, and what to do: push their work and expect to sign in to
+   their plan again. The owners are the `account_id`s of the operator's list:
+
+   ```sh
+   auth | curl -fsS -H @- "https://<host>/admin/cloud/machines" | jq -r '[.[].account_id] | unique | .[]' |
+     while read -r id; do
+       auth | curl -fsS -X POST -H @- -H "Content-Type: application/json" \
+         -d "{\"account_id\": $id, \"text\": \"On 12 January your cloud environment gets a new system. Its files start empty: push your work before then. You will sign in to your plan again.\", \"expires_at\": <a week after the day, Unix seconds>}" \
+         "https://<host>/admin/notices"
+     done
+   ```
+
+4. Deploy it on the day. The release's deploy stops at a new image, so run the
+   workflow by hand on the release's tag with "new machine image" ticked, or
+   `node scripts/deploy.mjs --env production --release <tag> --new-image`.
 
 The GitHub App: on GitHub, make an app with the repository permissions Contents
-(read and write) and Metadata (read), no webhook, installable by any account. Put
+(read and write), Metadata (read), Pull requests (read and write), Issues (read and
+write), Checks (read), Actions (read) and Commit statuses (read), no webhook,
+installable by any account. Adding a permission to the app asks every installation to
+accept it; until one does, `gh` on its repositories is refused with the link to accept
+(git goes on as before). Put
 its ID and its name in the URL (`github.com/apps/<slug>`) in `wrangler.toml` as
 `GITHUB_APP_ID` and `GITHUB_APP_SLUG`, then generate a private key and
 `npx wrangler secret put GITHUB_APP_PRIVATE_KEY --env="" < key.pem` (the PEM as
@@ -1246,6 +1628,77 @@ auth | curl -fsS -X DELETE -H @- "https://<host>/admin/cloud/stop"
 The switch for everyone is the KV key `cloud_stopped`, so it also works from
 wrangler when the Worker does not answer; a machine that missed the stop sleeps
 at its next check, within 5 minutes.
+
+### Checking a cloud machine
+
+`scripts/machine-check.mjs` tries a real cloud machine end to end on a deployed
+Worker, as its owner would: it makes one, wakes it, opens a terminal on it through the
+relay (as a device of the account, with the end-to-end handshake) and runs a command
+that writes a file in `/work`, opens a plain terminal as the app does and types a line
+in it, puts it to sleep, wakes it from the snapshot, reads the
+file back, and removes the machine. It prints each step with its time and exits with 1
+at the first that fails, naming it. The machine goes however the check ends, Ctrl-C
+included. A run that was killed leaves one, named `Machine check`, that the next run
+removes first once it sleeps; while it is awake the next run fails at its first step,
+since it may be another check's still running. A run keeps a machine awake for about
+a minute; the first wake after a deploy waits longer for the image. It prints the
+server the machine runs and its update status: on the first wake after a release
+(`--after-deploy`) the server is the release before, and `next` names the new one
+once the update beside it is done.
+
+Across a deploy, in two runs, it shows that the deploy kept the disks:
+`--before-deploy` stops after the sleep and keeps the machine, and prints the nonce for
+`--after-deploy <nonce>`, which wakes it on the new deploy, finds the file and removes
+the machine. After an image change, `--after-new-image` expects the file gone.
+
+```sh
+cd cloud
+ARAKUN_CHECK_BASE=https://<host> ARAKUN_CHECK_SESSION=<session> node scripts/machine-check.mjs
+```
+
+The session is one of an account kept for the check: it has the `cloud` flag, a
+linked GitHub account (a machine needs one), no cloud machine of its own, and is on the
+`internal` plan so the checks do not use up an allowance. A session lives 90 days from
+its last use and at most 180 days from its sign-in ("How sign-in works"), so the
+check's session must be made again within 180 days.
+
+- **On the test Worker** nobody can sign in with GitHub, so
+  `scripts/check-account.mjs` writes the account, its flag and a new session straight
+  into the test database with wrangler's login, and saves the two variables in a file
+  of yours:
+
+  ```sh
+  node scripts/check-account.mjs --base https://arakun-cloud-dev.arakun.workers.dev \
+    --out ~/.config/arakun/cloud-dev/check.env
+  node --env-file ~/.config/arakun/cloud-dev/check.env scripts/machine-check.mjs
+  ```
+
+- **On production** the account signs in like any other, with GitHub, and an operator
+  grants it the `cloud` flag and the `internal` plan in the admin panel. The script
+  never writes to production's database.
+
+### Watching production
+
+Two workflows watch the hosted Worker from outside and tell the staff's phones
+through Arakun's ntfy server (`ntfy/`, topic `arakun-alerts`) when a check fails and
+when it works again: `cloud-health.yml` asks `GET /healthz` every 15 minutes, and
+`cloud-check.yml` runs the machine check above once a day and after each production
+deploy (`cloud-deploy.yml` starts it). A failed check rolls nothing back. A notice ntfy
+did not take is sent again by the next run.
+
+It needs the GitHub environment `cloud-watch`, made once by a person: deployment
+branches `main` only, no reviewer (the `production` one waits for a reviewer, and
+these runs must not), and two secrets:
+
+- `NTFY_TOKEN`: a token of an ntfy user that may write `arakun-alerts`, such as the
+  Worker's (see Alerts).
+- `ARAKUN_CHECK_SESSION`: the session of production's check account. Make it again
+  within 180 days.
+
+```sh
+gh workflow run cloud-health.yml
+gh workflow run cloud-check.yml
+```
 
 ## Phone app betas
 
@@ -1295,6 +1748,46 @@ To see who has which flag:
 npx wrangler d1 execute prod-arakun-cloud --env production --remote --command "
   SELECT u.id, u.login, f.flag FROM user_flags f JOIN accounts u ON u.id = f.account_id"
 ```
+
+## Alerts
+
+With `PUSHOVER_TOKEN` and `PUSHOVER_USER` set, the Worker's cron triggers send
+notices about cloud machines to the staff's phones through Pushover (`src/alerts.ts`,
+`src/pushover.ts`). `PUSHOVER_TOKEN` is the token of a Pushover application made for
+Arakun's alerts, and `PUSHOVER_USER` the key of a Pushover delivery group with every
+staff member in it, so a person is added or removed in Pushover and not here. Nothing
+is stopped by them: an operator reads the alert and decides.
+
+- **Every 15 minutes**, an alert (high priority, so it sounds even in quiet hours) when more cloud
+  machines are awake at once than the operator's number, and a notice when they are
+  back under it. Each machine's object
+  is asked whether it is awake; when one does not answer, that run leaves the alert
+  as it is.
+- **Every 15 minutes**, an alert the first time in a UTC month that the awake hours
+  of every account together pass the operator's number. Once per month.
+- **Once a day** (04:17 UTC), a quiet summary: the month's awake hours, how many
+  accounts used them, and how many machines exist and are awake.
+
+The numbers are the KV key `cloud_alerts`. Without it they are 100 hours a month and
+5 machines awake at once; 0 turns that alert off:
+
+```sh
+npx wrangler kv key put --binding CONFIG --env production --remote \
+  cloud_alerts '{"monthHours": 100, "awakeAtOnce": 5}'
+```
+
+An alert that is on is a KV key (`alert:awake_at_once`, `alert:month_hours:<month>`),
+so it is sent once and not every 15 minutes. The key is written only after Pushover
+took the notice, so one that failed is tried on the next run. A notice shows on a lock
+screen, so it carries totals only and never names an account; its link opens the
+admin panel's machines page, behind its sign-in.
+
+Cloudflare's own bill is watched apart from this: in the dashboard, **Notifications**
+→ **Add** → **Usage Based Billing**, for Containers and Workers, to the staff email.
+
+`GET /healthz` reads the database and the `cloud_stopped` switch: `200 {"ok": true,
+"cloud_stopped": false}`, or `503 {"ok": false, "failed": ["database"]}` naming what
+did not answer (`database`, `config`). It never says why machines are stopped.
 
 ## Push to the apps
 
@@ -1612,7 +2105,7 @@ after 3 seconds.
 
    ```sh
    npx wrangler d1 migrations apply prod-arakun-cloud --env production --remote
-   npx wrangler deploy --env production
+   node scripts/deploy.mjs --env production --release <the latest release>
    ```
 
 A workspace admin installs the app by opening `https://app.arakun.dev/linear/install`
@@ -1641,8 +2134,8 @@ the checks on them, are in [PROTOCOL.md](PROTOCOL.md).
 | `PUT /admin/users/<account_id>/flags/<flag>` with `ADMIN_SECRET` | Grants the flag: `200 {account_id, flags}`. `404` without such an account, as for block and plan. |
 | `DELETE /admin/users/<account_id>/flags/<flag>` with `ADMIN_SECRET` | Takes it away: `200 {account_id, flags}`. |
 | `DELETE /admin/users/<account_id>/sessions` with `ADMIN_SECRET` | Ends all the user's sessions: `200 {account_id, closed}`, with how many ended. |
-| `GET /cloud/access` with the session | `200 {status, requested_at, decided_at, retry_at}`. `status` is `none`, `pending`, `granted` or `declined`; a time is `null` where it does not apply, and `retry_at` is set only for `declined`: when the account may ask again. `401` without a session. |
-| `POST /cloud/access` with the session, `{"reason"?: "..."}` | Asks for cloud access: `201` with the same shape, `pending`. `400` for a reason over 500 characters, `401` without a session, `403 {error: "blocked"}` for a blocked account, `409 {error, status, requested_at, decided_at, retry_at}` when the account has asked already (`already pending`), has access (`already granted`) or was declined less than 30 days ago (`declined recently`), `429` after 5 a minute. |
+| `GET /cloud/access` with the session | `200 {status, requested_at, decided_at, retry_at, github, terms}`. `status` is `none`, `pending`, `granted` or `declined`; a time is `null` where it does not apply, and `retry_at` is set only for `declined`: when the account may ask again. `terms` is the version of the terms that asking agrees to. `401` without a session. |
+| `POST /cloud/access` with the session, `{"reason"?: "...", "terms": "<version>"}` | Asks for cloud access, agreeing to the terms of that version: `201` with the same shape, `pending`. `400` for a reason over 500 characters or without `terms`, `409 {error, terms, ...}` for a version that is not the one in force, `401` without a session, `403 {error: "blocked"}` for a blocked account, `409 {error, status, requested_at, decided_at, retry_at}` when the account has asked already (`already pending`), has access (`already granted`) or was declined less than 30 days ago (`declined recently`), `429` after 5 a minute. |
 | `GET /teams/access`, `POST /teams/access` with the session | The same, for Teams. `granted` also for an account a team took in. |
 | `GET /artifacts/access`, `POST /artifacts/access` with the session | The same, for sharing artifacts by link. |
 | `POST /artifacts/shares?title=<title>` with a session of an account with the `artifacts` flag, the page as the body | Shares it: `201 {id, url, title, size, created_at}`, `url` being the link. The title is cut to 200 characters, `Untitled` when empty. `400` for an empty body, `401` without a session, `403 {error: "blocked"}` for a blocked account, `403 {error: "access required"}` without the flag, `408` when the page takes over two minutes to arrive, `409` at 100 shared artifacts or when the share was removed while it uploaded, `413` for a page over 10 MB, `429` after 10 a minute, `503` where sharing is not set up. |
@@ -1650,10 +2143,10 @@ the checks on them, are in [PROTOCOL.md](PROTOCOL.md).
 | `DELETE /artifacts/shares/<id>` with the session | Removes it, and its link stops working: `204`. `404` for another account's or none. |
 | `GET /admin/artifacts/shares[?account_id=]` with `ADMIN_SECRET` | `200 [{id, url, title, size, created_at, account_id, login}]`, newest first, at most 500. |
 | `DELETE /admin/artifacts/shares/<id>` with `ADMIN_SECRET` | Removes it: `204`, and an `artifacts.share.remove` entry in the log. `404` for none. |
-| `GET /cloud/machines` with a session of an account with the `cloud` flag | `200 [{label, name, running, snapshot, last_active, task_ms, stopped, run_limit_minutes, run_limit_default}]`, `stopped` the limit that keeps it asleep or null. `run_limit_minutes` is how long one task may run, or null for no limit; `run_limit_default` is true while that is the plan's `cloudTaskMinutes` because the owner has not chosen. `401` without a session, `403` for a blocked account or one without the flag, `503` where cloud machines are not set up. |
-| `POST /cloud/machines`, `{"name"?: "..."}` | Makes a machine and starts it: `201` with its state, as in the list. `400` for a name not of 1 to 100 characters, `409` when the account has a cloud machine already or as many machines as its plan allows. |
-| `POST /cloud/machines/<label>/wake` | Starts it if it sleeps, as a new task after the task cap: `200` with its state. `403` when the account may not run one now, and `403 {error, limit}` past a limit; `404` for another account's, `503` without containers. |
-| `GET /cloud/usage` | `200 {month, used_ms, allowance_ms, left_ms, task_cap_ms, stopped, message}`: this UTC month's awake time, and `stopped` (`allowance_used`, `held` or `stopped_all`) with the sentence to show, or null. `task_cap_ms` is the plan's; a machine's own is its `run_limit_minutes`. |
+| `GET /cloud/machines` with a session of an account with the `cloud` flag | `200 [{label, name, running, snapshot, disk_gone, last_active, task_ms, stopped, run_limit_minutes, run_limit_default}]`, `stopped` the limit that keeps it asleep or null. `snapshot` is a disk to wake from; `disk_gone` is true for one asleep past the 30 days Cloudflare keeps a snapshot, until its next start, which is clean. `run_limit_minutes` is how long one task may run, or null for no limit; `run_limit_default` is true while that is the plan's `cloudTaskMinutes` because the owner has not chosen. `401` without a session, `403` for a blocked account or one without the flag, `503` where cloud machines are not set up. |
+| `POST /cloud/machines`, `{"name"?: "..."}` | Makes a machine and starts it: `201` with its state, as in the list. Without a name it is the first of `Cloud`, `Cloud 2`, … the account does not use. `400` for a name not of 1 to 100 characters, `403 {error, max_machines}` when the account has as many cloud machines as its plan's `cloudMachines`, `409` when it has as many machines as its plan allows, counting its cloud machines that have not registered yet, `429` after 10 makes and wakes a minute. |
+| `POST /cloud/machines/<label>/wake` | Starts it if it sleeps, as a new task after the task cap: `200` with its state. `403` when the account may not run one now, and `403 {error, limit}` past a limit; `404` for another account's, `429` after 10 makes and wakes a minute, `503` without containers. |
+| `GET /cloud/usage` | `200 {month, used_ms, allowance_ms, left_ms, task_cap_ms, max_machines, stopped, message}`: this UTC month's awake time of all the account's machines, and `stopped` (`allowance_used`, `held` or `stopped_all`) with the sentence to show, or null. `task_cap_ms` is the plan's; a machine's own is its `run_limit_minutes`. `max_machines` is how many cloud machines the plan gives. |
 | `POST /cloud/machines/<label>/sleep` | Snapshots it and stops it: `204`. |
 | `PUT /cloud/machines/<label>/run-limit`, `{"minutes": 60 \| 120 \| 240 \| 480 \| null}` | Keeps how long one task may run, `null` for no limit: `200` with its state. `400` for any other value, `404` for another account's. |
 | `DELETE /cloud/machines/<label>` | Stops it and forgets it, with its key, snapshot, registration and session: `204`. |
@@ -1664,7 +2157,8 @@ the checks on them, are in [PROTOCOL.md](PROTOCOL.md).
 | `POST /admin/cloud/machines/<label>/sleep` with `ADMIN_SECRET` | Snapshots it and stops it now: `204`, and a `cloud.machine.sleep` entry in the log. `404` for no such machine. |
 | `PUT /admin/cloud/stop`, `{"reason"?: "..."}`, with `ADMIN_SECRET` | Stops every cloud machine now and keeps them down: `200 {machines}`, how many stopped at once, and `cloud.stop_all` in the log. `DELETE` lifts it: `204`, `cloud.resume_all`. |
 | `PUT /admin/users/<account_id>/cloud/stop`, `{"reason"?: "..."}`, with `ADMIN_SECRET` | The same for one account: `200 {machines}`, `cloud.hold`. `DELETE` lifts it: `204`, `cloud.release`; `404` when it was not stopped. |
-| `GET /admin/cloud/requests[?status=]` with `ADMIN_SECRET` | `200 [{account_id, github_id, login, status, reason, requested_at, decided_at, decided_by, retry_at, has_flag, blocked, github: {login, created_at, age_days, public_repos, followers, following}}]`, pending first. `github` is what GitHub said when the account asked; its fields are `null` when GitHub did not answer. |
+| `GET /admin/cloud/stop`, with `ADMIN_SECRET` | Whether every cloud machine is stopped: `200 {stopped, reason}`, `reason` null when none was given. One account's stop is `cloud_hold: {reason, held_at}` or `null` in `GET /admin/users/<account_id>`. |
+| `GET /admin/cloud/requests[?status=]` with `ADMIN_SECRET` | `200 [{account_id, github_id, login, status, reason, requested_at, decided_at, decided_by, retry_at, has_flag, has_access, blocked, terms, github: {login, created_at, age_days, public_repos, followers, following}}]`, pending first. `terms` is the version of the terms the account agreed to, `null` for a request from before them. `github` is what GitHub said when the account asked; its fields are `null` when GitHub did not answer. |
 | `PUT /admin/cloud/requests/<account_id>/grant` with `ADMIN_SECRET`, `{"by"?: "..."}` | Grants the request and the `cloud` flag: `200` with the request. `404` without a request. |
 | `PUT /admin/cloud/requests/<account_id>/decline` with `ADMIN_SECRET`, `{"by"?: "..."}` | Declines a pending request: `200` with the request. `404` without a request, `409` if it is not pending. |
 | `GET /beta` with the session | `200 {email, ios, android}`: `email` is the account's verified GitHub email or `null`, and each platform is `{status, email, requested_at, decided_at, retry_at}`. `status` is `none`, `pending`, `admitted` or `declined`; `retry_at` is set only for `declined`. `401` without a session. |
@@ -1674,7 +2168,7 @@ the checks on them, are in [PROTOCOL.md](PROTOCOL.md).
 | `POST /push/v1/{apns,apns-sandbox,fcm}/<token>` with a Web Push request (`Content-Encoding: aes128gcm`, `Authorization: vapid t=..., k=...`, `TTL`, `Urgency`) | `201` once Apple or Google took it. `401` for a missing or bad VAPID token (wrong signature, audience or expiry), `404` for a token that is not one, `410` when Apple or Google say the token is gone, `413` for a body over 2800 bytes, `415` without `aes128gcm`, `429` after 30 a minute for one token or when the service is busy, `502` when it refuses or cannot be reached, `503` without its keys. |
 | `PUT /push/subscription` with a session of the iOS or Android app, `{endpoint, keys: {p256dh, auth}}` | Keeps the app's subscription for Teams notices: `204`. `endpoint` is this host's `/push/v1/<service>/<token>`; `p256dh` a P-256 key, uncompressed, and `auth` 16 bytes, both base64url. A second call from the session, or another session's call with the same token, replaces it. `400` for anything else, `401` without a session, `403` for a session that is not the app's. |
 | `DELETE /push/subscription` with the session | Forgets it: `204`, also when there was none. |
-| `GET /healthz` | `200 {"ok": true}` |
+| `GET /healthz` | `200 {"ok": true, "cloud_stopped": false}` while the database and KV answer (`cloud_stopped` is whether the operator stopped every cloud machine); `503 {"ok": false, "failed": [...]}` naming `database` or `config` otherwise. See Alerts. |
 
 The admin endpoints answer `401` without the exact secret and `400` for a bad ID or
 flag. A flag name is a lower-case letter, then up to 31 of `a-z`, `0-9` and `_`.

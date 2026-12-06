@@ -1,5 +1,6 @@
 //! "New environment" and "Delete environment" dialogs.
 
+use crate::ui::{Type, Typography as _};
 use std::path::PathBuf;
 
 use gpui::prelude::FluentBuilder as _;
@@ -14,6 +15,7 @@ use crate::env_name;
 use crate::git;
 use crate::input::{InputEvent, TextInput};
 use crate::model::{pretty_path, workspaces_root, worktree_path};
+use crate::t;
 use crate::theme;
 use crate::ui::{self, ButtonKind, icon};
 
@@ -175,7 +177,7 @@ impl CreateEnvDialog {
             error: None,
             machines: vec![Machine {
                 server: None,
-                label: "This computer".into(),
+                label: t!("dialog-env-this-computer"),
                 folder: None,
             }],
             machine: 0,
@@ -225,7 +227,7 @@ impl CreateEnvDialog {
         // computer's branches have nothing to say about it.
         if let Some((server, from)) = self.on_server().and_then(|m| m.server.clone()) {
             if name.contains(char::is_whitespace) {
-                self.error = Some(format!("\"{name}\" is not a valid branch name").into());
+                self.error = Some(t!("dialog-env-branch-invalid", name = &name));
                 cx.notify();
                 return;
             }
@@ -245,7 +247,7 @@ impl CreateEnvDialog {
             return;
         }
         if name.contains(char::is_whitespace) || !git::branch_name_ok(&self.repo, &name) {
-            self.error = Some(format!("\"{name}\" is not a valid branch name").into());
+            self.error = Some(t!("dialog-env-branch-invalid", name = &name));
             cx.notify();
             return;
         }
@@ -289,7 +291,7 @@ impl CreateEnvDialog {
                             i.set_text(next, cx);
                             i.select_all_text(cx);
                         });
-                        this.error = Some(format!("{e}. Here is another name.").into());
+                        this.error = Some(t!("dialog-env-name-taken", error = e.to_string()));
                         cx.notify();
                     }
                     Err(e) => {
@@ -317,10 +319,10 @@ impl CreateEnvDialog {
             Some(b) if !b.is_empty() => b.to_string(),
             _ => match &self.branches.origin_head {
                 Some(b) => b.clone(),
-                None => return "Latest origin default branch".into(),
+                None => return t!("dialog-env-base-default"),
             },
         };
-        format!("Latest origin/{branch}").into()
+        t!("dialog-env-base-latest", branch = branch)
     }
 }
 
@@ -339,11 +341,28 @@ pub(crate) fn folder_taken(project: &str, name: &str) -> bool {
         .exists()
 }
 
-fn field_label(text: &str) -> impl IntoElement {
+fn field_label(text: SharedString) -> impl IntoElement {
     div()
-        .text_size(px(ui::TEXT_SM))
+        .ty(Type::Caption)
         .text_color(theme::text_muted())
-        .child(text.to_string())
+        .child(text)
+}
+
+/// `text` with `part` in it set apart, for a name inside a translated sentence.
+/// One run of text, so a long translation wraps like a sentence instead of
+/// moving the words after the name onto a line of their own.
+fn with_strong(text: SharedString, part: &str) -> gpui::AnyElement {
+    let Some(at) = text.find(part).filter(|_| !part.is_empty()) else {
+        return div().child(text).into_any_element();
+    };
+    let strong = gpui::HighlightStyle {
+        font_weight: Some(FontWeight::MEDIUM),
+        color: Some(theme::content()),
+        ..Default::default()
+    };
+    div()
+        .child(gpui::StyledText::new(text).with_highlights([(at..at + part.len(), strong)]))
+        .into_any_element()
 }
 
 fn field_box() -> gpui::Div {
@@ -363,11 +382,15 @@ impl Render for CreateEnvDialog {
         let folder = self.on_server().and_then(|m| m.folder.clone());
         let target = (!name.is_empty()).then(|| match (&server, &folder) {
             // The server's home, not this one's, and its repository's name there.
-            (Some(m), Some(f)) => format!("~/arakun-workspaces/{f}/{name} on {m}"),
-            (Some(m), None) => format!("Created on {m}"),
-            (None, _) => format!(
-                "Created in {}",
-                pretty_path(&worktree_path(&self.project, &name))
+            (Some(m), Some(f)) => t!(
+                "dialog-env-target-server-path",
+                path = format!("~/arakun-workspaces/{f}/{name}"),
+                machine = &**m
+            ),
+            (Some(m), None) => t!("dialog-env-target-server", machine = &**m),
+            (None, _) => t!(
+                "dialog-env-target",
+                path = pretty_path(&worktree_path(&self.project, &name))
             ),
         });
         let ready = !name.is_empty() && !self.busy && (self.branches_loaded || server.is_some());
@@ -458,10 +481,10 @@ impl Render for CreateEnvDialog {
                                 .h(px(ui::MENU_ROW_H))
                                 .px(crate::ui::sp(8.))
                                 .rounded(crate::ui::rad(ui::RADIUS))
-                                .text_size(px(ui::TEXT_SM))
+                                .ty(Type::Mono)
                                 .font_family(theme::FONT_MONO)
                                 .cursor_pointer()
-                                .when(chosen, |d| d.bg(theme::selection()))
+                                .when(chosen, |d| d.bg(theme::fill_selected()))
                                 .hover(|s| s.bg(theme::selection_hover()))
                                 .child(div().flex_1().min_w_0().truncate().child(label))
                                 .when(chosen, |d| {
@@ -485,9 +508,9 @@ impl Render for CreateEnvDialog {
                 )
             });
 
-        ui::modal_panel("create-env", 420., "New environment")
+        ui::modal_panel("create-env", 420., t!("dialog-env-new-title"))
             .child(ui::modal_header(
-                "New environment",
+                t!("dialog-env-new-title"),
                 None,
                 ui::close_button("create-env-close").on_click(cx.listener(|this, _, _, cx| {
                     if this.dismissable() {
@@ -503,13 +526,10 @@ impl Render for CreateEnvDialog {
                     .p(crate::ui::sp(16.))
                     .child(
                         div()
-                            .text_size(px(ui::TEXT_SM))
+                            .ty(Type::Caption)
                             .line_height(px(18.))
                             .text_color(theme::text_subtle())
-                            .child(format!(
-                                "An environment of {}: a git worktree with its own sessions, terminals and browser tabs. Uncommitted changes stay where they are.",
-                                self.project
-                            )),
+                            .child(t!("dialog-env-new-about", project = &*self.project)),
                     )
                     .when_some(machines, |d, track| {
                         d.child(
@@ -517,7 +537,7 @@ impl Render for CreateEnvDialog {
                                 .flex()
                                 .flex_col()
                                 .gap(crate::ui::sp(6.))
-                                .child(field_label("Machine"))
+                                .child(field_label(t!("dialog-env-machine")))
                                 .child(div().flex().child(track)),
                         )
                     })
@@ -526,24 +546,24 @@ impl Render for CreateEnvDialog {
                             .flex()
                             .flex_col()
                             .gap(crate::ui::sp(6.))
-                            .child(field_label("Branch"))
+                            .child(field_label(t!("dialog-env-branch")))
                             .child(field_box().child(self.input.clone()))
                             .when(existing, |d| {
                                 d.child(
                                     div()
-                                        .text_size(px(ui::TEXT_XS))
+                                        .ty(Type::Caption)
                                         .text_color(theme::text_subtle())
-                                        .child("This branch already exists; it will be checked out."),
+                                        .child(t!("dialog-env-branch-exists")),
                                 )
                             })
                             .when_some(namer, |d, agent| {
                                 d.child(
                                     div()
-                                        .text_size(px(ui::TEXT_XS))
+                                        .ty(Type::Caption)
                                         .text_color(theme::text_subtle())
-                                        .child(format!(
-                                            "A placeholder: after your first prompt, {} names the branch after the task.",
-                                            agent.label()
+                                        .child(t!(
+                                            "dialog-env-branch-placeholder",
+                                            agent = agent.label()
                                         )),
                                 )
                             }),
@@ -556,14 +576,14 @@ impl Render for CreateEnvDialog {
                                 .flex()
                                 .flex_col()
                                 .gap(crate::ui::sp(6.))
-                                .child(field_label("Start from"))
+                                .child(field_label(t!("dialog-env-start-from")))
                                 .child(base_picker),
                         )
                     })
                     .when_some(target, |d, t| {
                         d.child(
                             div()
-                                .text_size(px(ui::TEXT_XS))
+                                .ty(Type::Caption)
                                 .text_color(theme::text_faint())
                                 .font_family(theme::FONT_MONO)
                                 .child(t),
@@ -572,9 +592,9 @@ impl Render for CreateEnvDialog {
                     .when(self.setup.is_some() && server.is_some(), |d| {
                         d.child(
                             div()
-                                .text_size(px(ui::TEXT_XS))
+                                .ty(Type::Caption)
                                 .text_color(theme::text_subtle())
-                                .child("The setup script runs only for environments on this computer."),
+                                .child(t!("dialog-env-setup-here-only")),
                         )
                     })
                     .when_some(self.setup.clone().filter(|_| server.is_none()), |d, s| {
@@ -583,26 +603,24 @@ impl Render for CreateEnvDialog {
                                 .flex()
                                 .items_center()
                                 .gap(crate::ui::sp(6.))
-                                .text_size(px(ui::TEXT_XS))
+                                .ty(Type::Caption)
                                 .text_color(theme::text_subtle())
-                                .child(icon("computer-terminal01", 12.).text_color(theme::text_faint()))
+                                .child(
+                                    icon("computer-terminal01", 12.)
+                                        .text_color(theme::text_faint()),
+                                )
                                 .child(
                                     div()
                                         .flex_1()
                                         .min_w_0()
                                         .truncate()
                                         .font_family(theme::FONT_MONO)
-                                        .child(format!("Setup script will run: {s}")),
+                                        .child(t!("dialog-env-setup-will-run", script = s)),
                                 ),
                         )
                     })
                     .when_some(self.error.clone(), |d, e| {
-                        d.child(
-                            div()
-                                .text_size(px(ui::TEXT_SM))
-                                .text_color(theme::error())
-                                .child(e),
-                        )
+                        d.child(div().ty(Type::Label).text_color(theme::error()).child(e))
                     })
                     .child(
                         div()
@@ -610,17 +628,28 @@ impl Render for CreateEnvDialog {
                             .justify_end()
                             .gap(crate::ui::sp(8.))
                             .child(
-                                ui::button("create-env-cancel", "Cancel", ButtonKind::Ghost, self.dismissable())
-                                    .on_click(cx.listener(|this, _, _, cx| {
+                                ui::button(
+                                    "create-env-cancel",
+                                    t!("dialog-cancel"),
+                                    ButtonKind::Ghost,
+                                    self.dismissable(),
+                                )
+                                .on_click(cx.listener(
+                                    |this, _, _, cx| {
                                         if this.dismissable() {
                                             cx.emit(DialogEvent::Dismissed)
                                         }
-                                    })),
+                                    },
+                                )),
                             )
                             .child(
                                 ui::button(
                                     "create-env-submit",
-                                    if self.busy { "Creating…" } else { "Create environment" },
+                                    if self.busy {
+                                        t!("dialog-env-creating")
+                                    } else {
+                                        t!("dialog-env-create")
+                                    },
                                     ButtonKind::Primary,
                                     ready,
                                 )
@@ -637,8 +666,8 @@ impl Render for CreateEnvDialog {
 impl CreateEnvDialog {
     fn base_label_for_head(&self) -> SharedString {
         match &self.branches.current {
-            Some(c) => format!("Current commit ({c})").into(),
-            None => "Current commit".into(),
+            Some(c) => t!("dialog-env-base-head-of", commit = c),
+            None => t!("dialog-env-base-head"),
         }
     }
 }
@@ -649,8 +678,8 @@ impl CreateEnvDialog {
 
 /// One shell command of a project, such as its setup script or its check.
 pub struct CommandDialog {
-    title: &'static str,
-    about: &'static str,
+    title: SharedString,
+    about: SharedString,
     input: Entity<TextInput>,
     _sub: Subscription,
 }
@@ -661,8 +690,9 @@ impl CommandDialog {
     /// The project's setup script, run in a terminal when an environment is created.
     pub fn setup(current: Option<&str>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         Self::new(
-            "Setup script",
-            "Runs in a terminal of every new environment of this project on this computer, right after it is created. Not on servers. Empty disables it.",
+            t!("dialog-setup-title"),
+            t!("dialog-setup-about"),
+            // l10n: a shell command, the same in every language.
             "npm install && cp .env.example .env",
             current,
             window,
@@ -673,8 +703,9 @@ impl CommandDialog {
     /// The project's check, run after agent turns that edit files.
     pub fn check(current: Option<&str>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         Self::new(
-            "Check command",
-            "Runs in the environment after every agent turn that edits files. When it fails, Arakun sends the output back to the agent, up to 3 times in a row. Agents can run it themselves with `arakun check`. Empty disables it.",
+            t!("dialog-check-title"),
+            t!("dialog-check-about"),
+            // l10n: a shell command, the same in every language.
             "cargo test",
             current,
             window,
@@ -683,8 +714,8 @@ impl CommandDialog {
     }
 
     fn new(
-        title: &'static str,
-        about: &'static str,
+        title: SharedString,
+        about: SharedString,
         placeholder: &'static str,
         current: Option<&str>,
         window: &mut Window,
@@ -722,9 +753,9 @@ impl Focusable for CommandDialog {
 
 impl Render for CommandDialog {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        ui::modal_panel("setup-script", 420., self.title)
+        ui::modal_panel("setup-script", 420., self.title.clone())
             .child(ui::modal_header(
-                self.title,
+                self.title.clone(),
                 None,
                 ui::close_button("setup-close")
                     .on_click(cx.listener(|_, _, _, cx| cx.emit(DialogEvent::Dismissed))),
@@ -737,17 +768,17 @@ impl Render for CommandDialog {
                     .p(crate::ui::sp(16.))
                     .child(
                         div()
-                            .text_size(px(ui::TEXT_SM))
+                            .ty(Type::Caption)
                             .line_height(px(18.))
                             .text_color(theme::text_subtle())
-                            .child(self.about),
+                            .child(self.about.clone()),
                     )
                     .child(
                         div()
                             .flex()
                             .flex_col()
                             .gap(crate::ui::sp(6.))
-                            .child(field_label("Command"))
+                            .child(field_label(t!("dialog-command")))
                             .child(field_box().child(self.input.clone())),
                     )
                     .child(
@@ -756,19 +787,31 @@ impl Render for CommandDialog {
                             .justify_end()
                             .gap(crate::ui::sp(8.))
                             .child(
-                                ui::button("setup-cancel", "Cancel", ButtonKind::Ghost, true)
-                                    .on_click(
-                                        cx.listener(|_, _, _, cx| cx.emit(DialogEvent::Dismissed)),
-                                    ),
+                                ui::button(
+                                    "setup-cancel",
+                                    t!("dialog-cancel"),
+                                    ButtonKind::Ghost,
+                                    true,
+                                )
+                                .on_click(
+                                    cx.listener(|_, _, _, cx| cx.emit(DialogEvent::Dismissed)),
+                                ),
                             )
                             .child(
-                                ui::button("setup-save", "Save", ButtonKind::Primary, true)
-                                    .on_click(cx.listener(|this, _, _, cx| {
+                                ui::button(
+                                    "setup-save",
+                                    t!("dialog-save"),
+                                    ButtonKind::Primary,
+                                    true,
+                                )
+                                .on_click(cx.listener(
+                                    |this, _, _, cx| {
                                         let text = this.input.read(cx).text().trim().to_string();
                                         cx.emit(DialogEvent::Command(
                                             (!text.is_empty()).then_some(text),
                                         ));
-                                    })),
+                                    },
+                                )),
                             ),
                     ),
             )
@@ -943,18 +986,13 @@ impl Render for DeleteEnvDialog {
             .pt(crate::ui::sp(10.))
             .border_t_1()
             .border_color(theme::border())
-            .text_size(px(ui::TEXT_SM))
+            .ty(Type::Caption)
             .text_color(theme::text_muted());
         if self.dirty > 0 {
             list = list.child(consequence(
                 "file-diff",
                 warn,
-                format!(
-                    "{} uncommitted change{} here {} discarded.",
-                    self.dirty,
-                    if self.dirty == 1 { "" } else { "s" },
-                    if self.dirty == 1 { "is" } else { "are" }
-                ),
+                t!("dialog-env-delete-uncommitted", count = self.dirty),
             ));
         }
         list = list.child(consequence(
@@ -965,32 +1003,12 @@ impl Render for DeleteEnvDialog {
                 muted
             },
             match (&branch, self.delete_branch) {
-                (Some(b), false) => div()
-                    .flex()
-                    .flex_wrap()
-                    .child("The ")
-                    .child(
-                        div()
-                            .font_weight(FontWeight::MEDIUM)
-                            .text_color(theme::content())
-                            .child(b.clone()),
-                    )
-                    .child(" branch and its commits are kept.")
-                    .into_any_element(),
-                (Some(b), true) => div()
-                    .flex()
-                    .flex_wrap()
-                    .child("The ")
-                    .child(
-                        div()
-                            .font_weight(FontWeight::MEDIUM)
-                            .text_color(theme::content())
-                            .child(b.clone()),
-                    )
-                    .child(" branch is deleted too.")
-                    .into_any_element(),
+                (Some(b), false) => with_strong(t!("dialog-env-delete-branch-kept", branch = b), b),
+                (Some(b), true) => {
+                    with_strong(t!("dialog-env-delete-branch-deleted", branch = b), b)
+                }
                 (None, _) => div()
-                    .child("The detached HEAD is kept in the repository.")
+                    .child(t!("dialog-env-delete-detached-kept"))
                     .into_any_element(),
             },
         ));
@@ -998,15 +1016,11 @@ impl Render for DeleteEnvDialog {
             list = list.child(consequence(
                 "cloud-upload",
                 if self.delete_branch { warn } else { muted },
-                format!(
-                    "{n} commit{} not pushed{}.",
-                    if n == 1 { " is" } else { "s are" },
-                    if self.delete_branch {
-                        " and will be lost"
-                    } else {
-                        "; they stay on the branch"
-                    }
-                ),
+                if self.delete_branch {
+                    t!("dialog-env-delete-unpushed-lost", count = n)
+                } else {
+                    t!("dialog-env-delete-unpushed-kept", count = n)
+                },
             ));
         }
         // A branch that never reached a remote has no upstream, so `unpushed`
@@ -1017,15 +1031,12 @@ impl Render for DeleteEnvDialog {
             list = list.child(consequence(
                 "git-commit",
                 warn,
-                format!(
-                    "{n} commit{} only on this branch and will be lost.",
-                    if n == 1 { " exists" } else { "s exist" }
-                ),
+                t!("dialog-env-delete-local-only", count = n),
             ));
         }
 
         let switch_on = self.delete_branch;
-        ui::modal_panel("delete-env", 420., "Delete environment?")
+        ui::modal_panel("delete-env", 420., t!("dialog-env-delete-title"))
             .track_focus(&self.focus)
             .on_key_down(cx.listener(|this, ev: &gpui::KeyDownEvent, _, cx| {
                 match ev.keystroke.key.as_str() {
@@ -1035,7 +1046,7 @@ impl Render for DeleteEnvDialog {
                 }
             }))
             .child(ui::modal_header(
-                "Delete environment?",
+                t!("dialog-env-delete-title"),
                 None,
                 ui::close_button("delete-env-close").on_click(cx.listener(|this, _, _, cx| {
                     if !this.busy {
@@ -1049,16 +1060,16 @@ impl Render for DeleteEnvDialog {
                     .flex_col()
                     .gap(crate::ui::sp(16.))
                     .p(crate::ui::sp(16.))
-                    .text_size(px(ui::TEXT_MD))
+                    .ty(Type::Body)
                     .line_height(px(19.))
-                    .child(div().text_color(theme::text_muted()).child(
-                        match &self.machine {
-                            Some(m) => format!(
-                                "This permanently deletes the environment's folder on {m}, everything inside it, and its sessions there."
-                            ),
-                            None => "This permanently deletes the environment's folder and everything inside it.".into(),
-                        },
-                    ))
+                    .child(
+                        div()
+                            .text_color(theme::text_muted())
+                            .child(match &self.machine {
+                                Some(m) => t!("dialog-env-delete-body-server", machine = &**m),
+                                None => t!("dialog-env-delete-body"),
+                            }),
+                    )
                     .child(
                         div()
                             .p(crate::ui::sp(12.))
@@ -1071,7 +1082,7 @@ impl Render for DeleteEnvDialog {
                                     .flex()
                                     .items_start()
                                     .gap(crate::ui::sp(10.))
-                                    .text_size(px(ui::TEXT_SM))
+                                    .ty(Type::Caption)
                                     .text_color(theme::text_subtle())
                                     .child(
                                         div()
@@ -1107,9 +1118,9 @@ impl Render for DeleteEnvDialog {
                                 .cursor_pointer()
                                 .child(
                                     div()
-                                        .text_size(px(ui::TEXT_MD))
+                                        .ty(Type::Body)
                                         .text_color(theme::text_muted())
-                                        .child("Also delete the branch"),
+                                        .child(t!("dialog-env-delete-branch-too")),
                                 )
                                 .child(
                                     div()
@@ -1141,12 +1152,7 @@ impl Render for DeleteEnvDialog {
                         )
                     })
                     .when_some(self.error.clone(), |d, e| {
-                        d.child(
-                            div()
-                                .text_size(px(ui::TEXT_SM))
-                                .text_color(theme::error())
-                                .child(e),
-                        )
+                        d.child(div().ty(Type::Label).text_color(theme::error()).child(e))
                     })
                     .child(
                         div()
@@ -1156,7 +1162,7 @@ impl Render for DeleteEnvDialog {
                             .child(
                                 ui::button(
                                     "delete-env-cancel",
-                                    "Cancel",
+                                    t!("dialog-cancel"),
                                     ButtonKind::Ghost,
                                     !self.busy,
                                 )
@@ -1172,17 +1178,15 @@ impl Render for DeleteEnvDialog {
                                 ui::button(
                                     "delete-env-submit",
                                     if self.busy {
-                                        "Deleting…"
+                                        t!("dialog-env-deleting")
                                     } else {
-                                        "Delete environment"
+                                        t!("dialog-env-delete")
                                     },
                                     ButtonKind::Danger,
                                     !self.busy,
                                 )
                                 .when(self.busy, |d| {
-                                    d.child(ui::spinner(12.,
-                                        theme::error().into(),
-                                    ))
+                                    d.child(ui::spinner(12., theme::error().into()))
                                 })
                                 .on_click(cx.listener(|this, _, _, cx| this.submit(cx))),
                             ),

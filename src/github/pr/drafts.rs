@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 
 use super::*;
 use crate::github::Problem;
+use crate::t;
 
 /// A review an agent wrote and nobody sent: the user reads it in the pull
 /// request view and posts, edits or discards it.
@@ -62,6 +63,7 @@ fn draft_file(dir: &Path, repo: &str, number: u64) -> PathBuf {
 fn save_draft_in(dir: &Path, draft: &Draft) -> std::io::Result<()> {
     if !valid_repo(&draft.repo) || draft.number == 0 {
         return Err(std::io::Error::other(format!(
+            // l10n: a guard only `arakun github draft` reaches; the command line stays English.
             "not a pull request: {}#{}",
             draft.repo, draft.number
         )));
@@ -300,9 +302,9 @@ pub fn post_draft(item: &ItemRef, draft: &Draft, verdict: Verdict) -> Result<(),
     if verdict == Verdict::Approve {
         let now = head_sha(item)?;
         if now != draft.head_sha {
-            return Err(invalid(&format!(
-                "New commits were pushed after {}: nothing was approved. Read the draft against them, or post it as a comment.",
-                short_sha(&draft.head_sha)
+            return Err(invalid(&t!(
+                "pr-draft-approve-moved",
+                commit = short_sha(&draft.head_sha)
             )));
         }
     }
@@ -323,6 +325,7 @@ impl DraftArgs {
         match (&self.head, self.verdict) {
             (Some(head), _) => Ok(head.clone()),
             (None, Verdict::Approve) => Err(format!(
+                // l10n: the command line stays English; agents call it.
                 "an approval needs --head <sha>, the commit you read; read it before the diff with `gh pr view {} --json headRefOid --jq .headRefOid`",
                 self.item.url()
             )),
@@ -358,6 +361,7 @@ pub struct DraftArgs {
     pub head: Option<String>,
 }
 
+// l10n: the command line stays English; agents call it.
 pub const DRAFT_USAGE: &str = "usage: arakun github draft <owner/repo>#<n> --verdict <approve|request-changes|comment> --body-file <file|-> [--head <sha>] [--agent <name>]";
 
 /// The arguments after `arakun github draft`. The pull request may also be
@@ -379,19 +383,23 @@ fn parse_draft_args_on(args: &[String], gh: &str) -> Result<DraftArgs, String> {
         };
         if !flag.starts_with("--") {
             if item.is_some() {
+                // l10n: the command line stays English; agents call it.
                 return Err(format!("unexpected argument `{arg}`\n{DRAFT_USAGE}"));
             }
             let host = gh.to_string();
             let found = ItemRef::parse(arg).or_else(|| ItemRef::from_url_on(arg, &host));
             let found = found.ok_or_else(|| {
                 if ItemRef::from_url(arg).is_some() {
+                    // l10n: the command line stays English; agents call it.
                     format!("`{arg}` is not on {host}, the host gh works with; name it as owner/repo#number there")
                 } else {
+                    // l10n: the command line stays English; agents call it.
                     format!("`{arg}` is not a pull request (owner/repo#number)\n{DRAFT_USAGE}")
                 }
             })?;
             if found.kind != ItemKind::Pull {
                 return Err(format!(
+                    // l10n: the command line stays English; agents call it.
                     "`{arg}` is an issue; only a pull request takes a review"
                 ));
             }
@@ -399,16 +407,19 @@ fn parse_draft_args_on(args: &[String], gh: &str) -> Result<DraftArgs, String> {
             continue;
         }
         if !matches!(flag, "--verdict" | "--body-file" | "--agent" | "--head") {
+            // l10n: the command line stays English; agents call it.
             return Err(format!("unknown option `{flag}`\n{DRAFT_USAGE}"));
         }
         let value = inline
             .or_else(|| args.next().cloned())
             .filter(|v| !v.is_empty());
+        // l10n: the command line stays English; agents call it.
         let value = value.ok_or_else(|| format!("`{flag}` needs a value\n{DRAFT_USAGE}"))?;
         match flag {
             "--verdict" => {
                 let found = Verdict::from_name(&value);
                 verdict = Some(found.ok_or_else(|| {
+                    // l10n: the command line stays English; agents call it.
                     format!("`{value}` is not a verdict: approve, request-changes or comment")
                 })?);
             }
@@ -416,6 +427,7 @@ fn parse_draft_args_on(args: &[String], gh: &str) -> Result<DraftArgs, String> {
             "--head" if is_sha(&value) => head = Some(value.to_ascii_lowercase()),
             "--head" => {
                 return Err(format!(
+                    // l10n: the command line stays English; agents call it.
                     "`{value}` is not a full commit SHA (`gh pr view <url> --json headRefOid`)"
                 ));
             }
@@ -424,6 +436,7 @@ fn parse_draft_args_on(args: &[String], gh: &str) -> Result<DraftArgs, String> {
     }
     let missing = |what: &str| format!("missing {what}\n{DRAFT_USAGE}");
     Ok(DraftArgs {
+        // l10n: the command line stays English; agents call it.
         item: item.ok_or_else(|| missing("the pull request"))?,
         verdict: verdict.ok_or_else(|| missing("--verdict"))?,
         body_file: body_file.ok_or_else(|| missing("--body-file"))?,
@@ -443,7 +456,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         let pr = item(ItemKind::Pull);
         let draft = Draft {
-            repo: "ArakunHQ/arakun".into(),
+            repo: "ArakunAI/arakun".into(),
             number: 41,
             verdict: Verdict::RequestChanges,
             body: "The name is read too early.\n\n- `src/terminal.rs:42`".into(),
@@ -460,7 +473,7 @@ mod tests {
             load_draft_in(
                 &dir,
                 &ItemRef {
-                    repo: "arakunhq/ARAKUN".into(),
+                    repo: "arakunai/ARAKUN".into(),
                     ..pr.clone()
                 }
             ),
@@ -488,9 +501,9 @@ mod tests {
         assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1);
 
         // The stored form names the verdict the way the command line does.
-        let text = std::fs::read_to_string(draft_file(&dir, "ArakunHQ/arakun", 41)).unwrap();
+        let text = std::fs::read_to_string(draft_file(&dir, "ArakunAI/arakun", 41)).unwrap();
         assert!(text.contains("\"verdict\": \"approve\""), "{text}");
-        assert!(draft_file(&dir, "ArakunHQ/arakun", 41).ends_with("arakunhq_arakun#41.json"));
+        assert!(draft_file(&dir, "ArakunAI/arakun", 41).ends_with("arakunai_arakun#41.json"));
 
         // Once posted, only the draft that was posted goes.
         delete_draft_if_in(&dir, &draft).unwrap();
@@ -551,7 +564,7 @@ mod tests {
     /// A draft saved in a fresh folder, last changed `days` ago.
     fn aged_draft(dir: &Path, number: u64, days: u64) -> PathBuf {
         let draft = Draft {
-            repo: "ArakunHQ/arakun".into(),
+            repo: "ArakunAI/arakun".into(),
             number,
             verdict: Verdict::Comment,
             body: "Read the name later.".into(),
@@ -576,7 +589,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("arakun-drafts-closed-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         let at = |number| ItemRef {
-            repo: "ArakunHQ/arakun".into(),
+            repo: "ArakunAI/arakun".into(),
             number,
             kind: ItemKind::Pull,
         };
@@ -664,19 +677,19 @@ mod tests {
     #[test]
     fn only_names_a_removal_gave_count_as_taken() {
         assert_eq!(
-            parse_taken(".arakunhq_arakun#3.json.7.stale"),
-            Some(("arakunhq_arakun#3.json", 7))
+            parse_taken(".arakunai_arakun#3.json.7.stale"),
+            Some(("arakunai_arakun#3.json", 7))
         );
         assert_eq!(
-            parse_taken(".arakunhq_arakun#3.json.7.posted"),
-            Some(("arakunhq_arakun#3.json", 7))
+            parse_taken(".arakunai_arakun#3.json.7.posted"),
+            Some(("arakunai_arakun#3.json", 7))
         );
         for name in [
-            "arakunhq_arakun#3.json.7.stale",
-            ".arakunhq_arakun#3.json.x.stale",
-            ".arakunhq_arakun#3.json.7.tmp",
+            "arakunai_arakun#3.json.7.stale",
+            ".arakunai_arakun#3.json.x.stale",
+            ".arakunai_arakun#3.json.7.tmp",
             ".notes.txt.7.stale",
-            "..arakunhq_arakun#3.json.7.stale",
+            "..arakunai_arakun#3.json.7.stale",
         ] {
             assert_eq!(parse_taken(name), None, "{name}");
         }
@@ -686,7 +699,7 @@ mod tests {
     fn a_draft_approves_only_the_commit_it_was_written_for() {
         let p = pull();
         let draft = Draft {
-            repo: "ArakunHQ/arakun".into(),
+            repo: "ArakunAI/arakun".into(),
             number: 41,
             verdict: Verdict::Approve,
             body: "LGTM".into(),
@@ -783,13 +796,13 @@ mod tests {
     fn draft_arguments_are_parsed() {
         let parse = |args: &[&str]| parse_draft_args_on(&strings(args), "github.com");
         let pr = ItemRef {
-            repo: "ArakunHQ/arakun".into(),
+            repo: "ArakunAI/arakun".into(),
             number: 41,
             kind: ItemKind::Pull,
         };
         assert_eq!(
             parse(&[
-                "ArakunHQ/arakun#41",
+                "ArakunAI/arakun#41",
                 "--verdict",
                 "request-changes",
                 "--body-file",
@@ -811,7 +824,7 @@ mod tests {
                 "codex",
                 "--verdict=approve",
                 &format!("--head={}", SHA.to_uppercase()),
-                "https://github.com/ArakunHQ/arakun/pull/41"
+                "https://github.com/ArakunAI/arakun/pull/41"
             ]),
             Ok(DraftArgs {
                 item: pr,

@@ -46,6 +46,9 @@ arakun agent start --agent claude fix the build   # a session in the window; pri
 arakun github draft o/r#12 --verdict approve --head <sha> --body-file - < review.md
 ```
 
+[actions.md](actions.md) lists every action in the window, what it takes and whether a
+command needs a person's approval to run it.
+
 `arakun agent start` is the one way to start an agent: in the window by default,
 `--headless` in a process of its own (the same as `arakun agent run`), or `--server` on
 the Arakun server running on this machine (the same as `arakun server new`). `--agent`
@@ -115,12 +118,28 @@ Usage:
                                feature in Arakun itself (up to 4000 characters;
                                - reads stdin; needs usage telemetry on)
   arakun notices [--unseen]    the notices Arakun has shown, newest first
-  arakun ls                    list projects, environments and their sessions
+  arakun ls [--json]           list projects, environments and their sessions;
+                               --json prints them as JSON, adding the ids of
+                               each environment's tabs and panes
+  arakun action ls [--json] [words…]
+                               list what the window can do, as shortcuts, the
+                               palette and buttons do it: each action's name,
+                               what it does, its arguments and whether it needs
+                               a person's approval; words pick the actions that
+                               have them. Needs no running Arakun
+  arakun action run <name> [--env <env>] [--<arg> <value>]… [--json]
+                               run an action by its name with its arguments, in
+                               the environment --env names (its folder or
+                               project/env) or this one; exits 2 for an unknown
+                               action or argument and 3 when it needs a person's
+                               approval, which only the window gives for now
   arakun show                  bring the window up, also when it was closed with
                                Keep running in the background on
   arakun quit                  quit Arakun
-  arakun restart               quit and start again, on the installed build;
-                               agent turns running go on by themselves after it
+  arakun restart [--now]       quit and start again, on the installed build,
+                               once other sessions' running turns finish (10
+                               minutes at most); agent turns it cuts off go on
+                               by themselves after it; --now restarts at once
   arakun update [--check] [--channel [nightly|stable]]
                                download the latest release and install it (a
                                running Arakun installs it when it quits);
@@ -145,35 +164,53 @@ Usage:
                                a site's pages as Markdown, through Browser Run;
                                honors robots.txt and Content Signals
   arakun agent start [--agent <agent>] [--headless | --server] [--model <id>]
-                     [--effort <level>] [--dir <dir>] [--title <text>]
-                     [<flags of new or run>] <prompt…>
+                     [--effort <level>] [--dir <dir>] [--worktree]
+                     [--after <id>] [--title <text>] [<flags of new or run>]
+                     <prompt…>
                                start an agent and print its id. Without
                                --headless or --server it starts in the window,
                                listed in the sidebar, and takes the flags of
                                agent new; --agent is claude, opencode or
-                               workers-ai there. --headless starts it in a
-                               process of its own that goes on with arakun
-                               closed (workers-ai only) and takes the flags of
-                               agent run. --server starts it on the arakun
-                               server running on this machine, with any agent
-                               the server runs (arakun server new)
+                               workers-ai there, --worktree creates a fresh git
+                               worktree for it, and --after <id> waits at zero
+                               token cost until <id> finishes and then starts
+                               with its final summary (cancelled if <id> fails;
+                               a Claude one is held while its 5-hour limit is at
+                               90%+). --headless starts it in a process of its
+                               own that goes on with arakun closed (workers-ai
+                               only) and takes the flags of agent run. --server
+                               starts it on the arakun server running on this
+                               machine, with any agent the server runs (arakun
+                               server new)
   arakun agent new [--model <provider/model>] [--effort <level>] [--mode <id>]
-                   [--dir <dir>] [--title <text>] [--ask] <prompt…>
+                   [--dir <dir>] [--worktree] [--after <id>] [--title <text>]
+                   [--ask] <prompt…>
                                agent start in the window, the agent picked by
                                the model: OpenCode, arakun's own Workers AI
                                agent for a workers-ai/@cf/… model, or Claude
                                Code for a claude/<model> one; --effort sets the
-                               reasoning (none, low, high, max: per model); it
-                               allows its own tool calls unless --ask (Claude
-                               Code always asks in the window)
-  arakun agent ls [--all]      list the OpenCode, Workers AI and headless
+                               reasoning (none, low, high, max: per model);
+                               --worktree creates a fresh git worktree for the
+                               session; --after <id> queues it to start after
+                               <id> finishes (paused automatically if Claude's
+                               5-hour limit is at 90%+); it allows its own tool
+                               calls unless --ask (Claude Code always asks in
+                               the window)
+  arakun agent ls [--all] [--working] [-n N]
+                               list the OpenCode, Workers AI and headless
                                sessions and their status; --all adds the Claude
-                               Code and Droid ones
+                               Code and Droid ones, --working shows only working
+                               sessions, and -n N keeps the N newest
+  arakun agent status <id>     print a session's status (working, waiting, idle,
+                               error) and live turn/context summary or last
+                               message
   arakun agent log [-n N] <id>
                                print a session's status and last N entries (30)
-  arakun agent wait [--timeout <secs>] <id>
-                               wait until it stops working (at most 3600 s) and
-                               print its status and last message; fail on error
+  arakun agent wait [--any] [--timeout <secs>] <id>…
+                               wait until one or more sessions stop working (at
+                               most 3600 s) and print their status and last
+                               message; --any returns as soon as the first
+                               stops; fail on error
   arakun agent send <id> <text…>
                                send it a follow-up
   arakun agent stop <id>       stop its running turn
@@ -197,11 +234,14 @@ Usage:
                                prints its summary as JSON (what would ask is
                                declined)
   arakun agent pending [--json]
-                               the tool calls headless agents wait on you for
-  arakun agent approve <id> <req_id>
-                               allow one (it times out denied after 24 h)
-  arakun agent deny <id> <req_id> [reason…]
-                               decline one; the agent reads the reason
+                               the tool calls headless and window agents wait on
+                               you for
+  arakun agent approve <id> [req_id]
+                               allow a pending permission request (req_id is
+                               optional for a window session)
+  arakun agent deny <id> [req_id] [-m <reason>]
+                               decline a pending permission request; the agent
+                               reads the reason
   arakun agent rm <id>         delete a finished headless session
   arakun island alert <title> [subtitle]
                                show a card on the Dynamic Island
@@ -233,9 +273,9 @@ Usage:
                                environment and print the team's recommendation
   arakun github draft <owner/repo>#<n> --verdict <v> --body-file <file|->
                       [--head <sha>] [--agent <name>]
-                               save a review as a draft for the GitHub tab (v:
-                               approve, request-changes or comment; - reads
-                               stdin; --head is the commit read, which an
+                               save a review as a draft for the pull request's
+                               sheet (v: approve, request-changes or comment; -
+                               reads stdin; --head is the commit read, which an
                                approval needs); nothing is sent to GitHub until
                                you post it there
   arakun github pilot connect <url> --token -

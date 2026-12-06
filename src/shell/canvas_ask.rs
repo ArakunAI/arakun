@@ -5,6 +5,7 @@ use gpui::{Context, Window};
 use super::*;
 use crate::canvas_view::CanvasEvent;
 use crate::island::AlertKind;
+use crate::t;
 
 impl Shell {
     pub(super) fn on_canvas_event(
@@ -18,8 +19,8 @@ impl Shell {
                 if !self.has_projects() {
                     self.notify(
                         AlertKind::Info,
-                        "Add a project first",
-                        "An agent works in a project. Add one, then ask again from the canvas.",
+                        &t!("canvas-ask-no-project-title"),
+                        &t!("canvas-ask-no-project-body"),
                         None,
                         cx,
                     );
@@ -41,8 +42,8 @@ impl Shell {
                     if self.send_to_session(&path, &id, prompt.clone(), window, cx) {
                         self.notify(
                             AlertKind::Info,
-                            "Sent to the agent",
-                            &format!("“{session_title}” is on it."),
+                            &t!("canvas-ask-sent-title"),
+                            &t!("canvas-ask-sent-body", session = &*session_title),
                             None,
                             cx,
                         );

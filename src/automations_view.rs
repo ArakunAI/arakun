@@ -1,6 +1,7 @@
 //! The Automations dialog: a project's saved shell commands and agent prompts,
 //! run by hand or on a schedule.
 
+use crate::ui::{Type, Typography as _};
 use std::path::PathBuf;
 
 use gpui::prelude::FluentBuilder as _;
@@ -12,8 +13,10 @@ use gpui::{
 
 use crate::agent::AgentKind;
 use crate::input::{InputEvent, TextInput};
+use crate::l10n::Text;
 use crate::model::{Automation, unix_now};
 use crate::schedule::{self, Schedule};
+use crate::t;
 use crate::theme;
 use crate::ui::{self, ButtonKind, icon, icon_button};
 
@@ -42,24 +45,27 @@ enum Every {
 }
 
 struct Template {
-    name: &'static str,
+    name: Text,
     agent: Option<AgentKind>,
+    /// The prompt or command it runs.
     body: &'static str,
     schedule: Schedule,
 }
 
 const TEMPLATES: &[Template] = &[
     Template {
-        name: "Find critical bugs",
+        name: Text::Key("automations-template-bugs"),
         agent: Some(AgentKind::Droid),
+        // l10n: a prompt to an agent.
         body: "Review the git history of the last day in this repo for high-severity correctness bugs \
                (crashes, data loss, security holes, broken error handling). Report each finding with the \
                file, the commit and a suggested fix. Do not change any code.",
         schedule: Schedule::Weekdays { hour: 9, minute: 0 },
     },
     Template {
-        name: "Weekly changelog",
+        name: Text::Key("automations-template-changelog"),
         agent: Some(AgentKind::Droid),
+        // l10n: a prompt to an agent.
         body: "Write a concise changelog of this repo covering the commits of the last 7 days, grouped into \
                features, fixes and internal changes. Show it here; do not commit anything.",
         schedule: Schedule::Weekly {
@@ -69,8 +75,9 @@ const TEMPLATES: &[Template] = &[
         },
     },
     Template {
-        name: "Audit dependencies",
+        name: Text::Key("automations-template-audit"),
         agent: Some(AgentKind::Claude),
+        // l10n: a prompt to an agent.
         body: "Audit this repo's dependencies: list outdated or vulnerable packages, what upgrading each one \
                would involve, and which upgrades are safe to do now. Do not change any files.",
         schedule: Schedule::Weekly {
@@ -80,9 +87,9 @@ const TEMPLATES: &[Template] = &[
         },
     },
     Template {
-        name: "Run the tests",
+        name: Text::Key("automations-template-tests"),
         agent: None,
-        body: "cargo test",
+        body: "cargo test", // l10n: a shell command.
         schedule: Schedule::Manual,
     },
 ];
@@ -119,8 +126,8 @@ impl AutomationsDialog {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let name = cx.new(|cx| TextInput::new("Morning bug hunt", cx));
-        let body = cx.new(|cx| TextInput::new("What the agent should do", cx));
+        let name = cx.new(|cx| TextInput::new(t!("automations-name-placeholder"), cx));
+        let body = cx.new(|cx| TextInput::new(t!("automations-prompt-placeholder"), cx));
         let time = cx.new(|cx| TextInput::new("09:00", cx).mono());
         let mut subs = Vec::new();
         for input in [&name, &body, &time] {
@@ -184,34 +191,52 @@ impl AutomationsDialog {
         use crate::palette::rules::State;
         let id = r.id;
         let waiting = r.state == State::Waiting;
-        let steps: Vec<String> = r.steps.iter().map(|s| s.describe()).collect();
-        let mut facts = vec![format!(
-            "When {} · {}",
-            r.trigger.describe(),
-            steps.join(", then ")
-        )];
+        let steps = r
+            .steps
+            .iter()
+            .map(|s| s.describe())
+            .reduce(|first, next| {
+                t!("automations-rule-then", first = first, next = next).to_string()
+            })
+            .unwrap_or_default();
+        let mut facts = vec![
+            t!(
+                "automations-rule-when",
+                trigger = r.trigger.describe(),
+                steps = steps
+            )
+            .to_string(),
+        ];
         match &r.state {
             State::Waiting => {
                 if !r.note.is_empty() {
                     facts.push(r.note.clone());
                 }
-                facts.push(format!("expires {}", schedule::when(r.expires, now)));
+                facts.push(
+                    t!(
+                        "automations-rule-expires",
+                        when = schedule::when(r.expires, now)
+                    )
+                    .to_string(),
+                );
             }
-            State::Running => facts.push("running".into()),
-            State::Done => facts.push("done".into()),
-            State::Expired => facts.push("expired".into()),
-            State::Cancelled => facts.push("cancelled".into()),
-            State::Failed(why) => facts.push(format!("failed: {why}")),
+            State::Running => facts.push(t!("automations-rule-running").to_string()),
+            State::Done => facts.push(t!("automations-rule-done").to_string()),
+            State::Expired => facts.push(t!("automations-rule-expired").to_string()),
+            State::Cancelled => facts.push(t!("automations-rule-cancelled").to_string()),
+            State::Failed(why) => {
+                facts.push(t!("automations-rule-failed", why = why.as_str()).to_string())
+            }
         }
         div()
             .id(("auto-rule", id as usize))
             .flex()
             .items_center()
-            .gap(crate::ui::sp(10.))
-            .px(crate::ui::sp(10.))
+            .gap(crate::ui::sp(8.))
+            .px(crate::ui::sp(8.))
             .py(crate::ui::sp(8.))
             .rounded(crate::ui::rad(ui::RADIUS))
-            .hover(|s| s.bg(theme::hover()))
+            .hover(|s| s.bg(theme::fill_hover()))
             .when(!waiting, |d| d.opacity(0.55))
             .child(
                 div()
@@ -228,15 +253,10 @@ impl AutomationsDialog {
                     .flex_1()
                     .min_w_0()
                     .gap(crate::ui::sp(2.))
+                    .child(div().ty(Type::Body).truncate().child(r.title.clone()))
                     .child(
                         div()
-                            .text_size(px(ui::TEXT_MD))
-                            .truncate()
-                            .child(r.title.clone()),
-                    )
-                    .child(
-                        div()
-                            .text_size(px(ui::TEXT_XS))
+                            .ty(Type::Caption)
                             .text_color(theme::text_subtle())
                             .truncate()
                             .child(facts.join(" · ")),
@@ -246,7 +266,7 @@ impl AutomationsDialog {
                 d.child(
                     ui::button(
                         ("auto-cancel", id as usize),
-                        "Cancel",
+                        t!("automations-rule-cancel"),
                         ButtonKind::Ghost,
                         true,
                     )
@@ -324,7 +344,7 @@ impl AutomationsDialog {
     }
 
     /// The schedule as typed, or why it is not valid.
-    fn schedule(&self, cx: &App) -> Result<Schedule, &'static str> {
+    fn schedule(&self, cx: &App) -> Result<Schedule, SharedString> {
         let text = self
             .time
             .read(cx)
@@ -332,12 +352,12 @@ impl AutomationsDialog {
             .trim()
             .trim_start_matches(':')
             .to_string();
-        let time = || schedule::parse_time(&text).ok_or("Type the time as HH:MM, like 09:30");
+        let time = || schedule::parse_time(&text).ok_or_else(|| t!("automations-time-invalid"));
         Ok(match self.every {
             Every::Manual => Schedule::Manual,
             Every::Hourly => match text.parse::<u8>() {
                 Ok(minute) if minute < 60 => Schedule::Hourly { minute },
-                _ => return Err("Type the minute of the hour, 0 to 59"),
+                _ => return Err(t!("automations-minute-invalid")),
             },
             Every::Daily => {
                 let (hour, minute) = time()?;
@@ -365,14 +385,14 @@ impl AutomationsDialog {
         let name = self.name.read(cx).text().trim().to_string();
         let body = self.body.read(cx).text().trim().to_string();
         if name.is_empty() || body.is_empty() {
-            self.error = Some("Both a name and the content are needed".into());
+            self.error = Some(t!("automations-name-body-needed"));
             cx.notify();
             return;
         }
         let schedule = match self.schedule(cx) {
             Ok(s) => s,
             Err(e) => {
-                self.error = Some(e.into());
+                self.error = Some(e);
                 cx.notify();
                 return;
             }
@@ -417,15 +437,19 @@ impl AutomationsDialog {
     fn render_row(&self, i: usize, a: &Automation, now: u64, cx: &mut Context<Self>) -> AnyElement {
         let mut facts = vec![a.schedule.describe()];
         if let Some(env) = self.env_name(&a.env) {
-            facts.push(format!("in {env}"));
+            facts.push(t!("automations-in-env", env = env.as_ref()).to_string());
         }
         match a.next_run(now) {
-            Some(next) => facts.push(format!("next {}", schedule::when(next, now))),
-            None if a.schedule != Schedule::Manual => facts.push("paused".into()),
+            Some(next) => {
+                facts.push(t!("automations-next", when = schedule::when(next, now)).to_string())
+            }
+            None if a.schedule != Schedule::Manual => {
+                facts.push(t!("automations-paused").to_string())
+            }
             None => {}
         }
         if let Some(last) = a.last_run {
-            facts.push(format!("last {}", schedule::when(last, now)));
+            facts.push(t!("automations-last", when = schedule::when(last, now)).to_string());
         }
         let lead: AnyElement = match a.agent() {
             Some(agent) => agent.icon(16.),
@@ -439,11 +463,11 @@ impl AutomationsDialog {
             .id(("auto-row", i))
             .flex()
             .items_center()
-            .gap(crate::ui::sp(10.))
-            .px(crate::ui::sp(10.))
+            .gap(crate::ui::sp(8.))
+            .px(crate::ui::sp(8.))
             .py(crate::ui::sp(8.))
             .rounded(crate::ui::rad(ui::RADIUS))
-            .hover(|s| s.bg(theme::hover()))
+            .hover(|s| s.bg(theme::fill_hover()))
             .child(
                 div()
                     .flex_none()
@@ -459,15 +483,10 @@ impl AutomationsDialog {
                     .flex_1()
                     .min_w_0()
                     .gap(crate::ui::sp(2.))
+                    .child(div().ty(Type::Body).truncate().child(a.name.clone()))
                     .child(
                         div()
-                            .text_size(px(ui::TEXT_MD))
-                            .truncate()
-                            .child(a.name.clone()),
-                    )
-                    .child(
-                        div()
-                            .text_size(px(ui::TEXT_XS))
+                            .ty(Type::Caption)
                             .text_color(theme::text_subtle())
                             .truncate()
                             .child(facts.join(" · ")),
@@ -475,34 +494,54 @@ impl AutomationsDialog {
             )
             .when(has_session, |d| {
                 d.child(
-                    ui::button(("auto-last", i), "Last run", ButtonKind::Ghost, true).on_click(
+                    ui::button(
+                        ("auto-last", i),
+                        t!("automations-last-run"),
+                        ButtonKind::Ghost,
+                        true,
+                    )
+                    .on_click(
                         cx.listener(move |_, _, _, cx| cx.emit(AutomationsEvent::OpenSession(i))),
                     ),
                 )
             })
             .child(
-                icon_button(("auto-run", i), "play", 14., "Run now")
-                    .aria_label(format!("Run {} now", a.name))
+                icon_button(("auto-run", i), "play", 14., t!("automations-run-now"))
+                    .aria_label(t!("automations-run-name-now", name = a.name.as_str()))
                     .on_click(cx.listener(move |_, _, _, cx| cx.emit(AutomationsEvent::Run(i)))),
             )
             .child(
-                icon_button(("auto-edit", i), "pencil-edit02", 14., "Edit")
-                    .aria_label(format!("Edit {}", a.name))
-                    .on_click(
-                        cx.listener(move |this, _, window, cx| this.edit(Some(i), window, cx)),
-                    ),
+                icon_button(
+                    ("auto-edit", i),
+                    "pencil-edit02",
+                    14.,
+                    t!("automations-edit"),
+                )
+                .aria_label(t!("automations-edit-name", name = a.name.as_str()))
+                .on_click(cx.listener(move |this, _, window, cx| this.edit(Some(i), window, cx))),
             )
             .child(
-                icon_button(("auto-delete", i), "delete02", 14., "Delete")
-                    .aria_label(format!("Delete {}", a.name))
-                    .on_click(cx.listener(move |_, _, _, cx| cx.emit(AutomationsEvent::Delete(i)))),
+                icon_button(
+                    ("auto-delete", i),
+                    "delete02",
+                    14.,
+                    t!("automations-delete"),
+                )
+                .aria_label(t!("automations-delete-name", name = a.name.as_str()))
+                .on_click(cx.listener(move |_, _, _, cx| cx.emit(AutomationsEvent::Delete(i)))),
             )
             .when(scheduled, |d| {
                 let on = a.enabled;
                 d.child(
                     div()
                         .id(("auto-enabled", i))
-                        .map(|d| ui::as_switch(d, format!("Run {} on its schedule", a.name), on))
+                        .map(|d| {
+                            ui::as_switch(
+                                d,
+                                t!("automations-scheduled-switch", name = a.name.as_str()),
+                                on,
+                            )
+                        })
                         .cursor_pointer()
                         .child(crate::settings_view::switch(on))
                         .on_click(cx.listener(move |_, _, _, cx| {
@@ -526,12 +565,12 @@ impl AutomationsDialog {
         if !self.rules.is_empty() {
             list = list.child(
                 div()
-                    .px(crate::ui::sp(10.))
+                    .px(crate::ui::sp(8.))
                     .pt(crate::ui::sp(4.))
                     .pb(crate::ui::sp(2.))
-                    .text_size(px(ui::TEXT_XS))
+                    .ty(Type::Caption)
                     .text_color(theme::text_faint())
-                    .child("Waiting for something · made in the palette"),
+                    .child(t!("automations-rules-heading")),
             );
             for r in &self.rules {
                 list = list.child(self.render_rule(r, now, cx));
@@ -539,24 +578,22 @@ impl AutomationsDialog {
             if !self.items.is_empty() {
                 list = list.child(
                     div()
-                        .px(crate::ui::sp(10.))
-                        .pt(crate::ui::sp(10.))
+                        .px(crate::ui::sp(8.))
+                        .pt(crate::ui::sp(8.))
                         .pb(crate::ui::sp(2.))
-                        .text_size(px(ui::TEXT_XS))
+                        .ty(Type::Caption)
                         .text_color(theme::text_faint())
-                        .child("Saved"),
+                        .child(t!("automations-saved-heading")),
                 );
             }
         }
         if self.items.is_empty() && self.rules.is_empty() {
-            list = list.child(
-                ui::empty_state(
-                    "flash",
-                    "No automations yet",
-                    "Save a shell command or an agent prompt, run it with one click, or let Arakun run it on a schedule while it is open.",
-                    None,
-                ),
-            );
+            list = list.child(ui::empty_state(
+                "flash",
+                &t!("automations-empty-title"),
+                &t!("automations-empty-body"),
+                None,
+            ));
         }
         for (i, a) in self.items.iter().enumerate() {
             list = list.child(self.render_row(i, a, now, cx));
@@ -585,38 +622,44 @@ impl AutomationsDialog {
                         .items_center()
                         .gap(crate::ui::sp(6.))
                         .h(px(ui::CONTROL_H))
-                        .px(crate::ui::sp(10.))
+                        .px(crate::ui::sp(8.))
                         .rounded(crate::ui::rad(ui::RADIUS))
                         .border_1()
                         .border_color(theme::border())
-                        .text_size(px(ui::TEXT_SM))
+                        .ty(Type::Label)
                         .text_color(theme::text_muted())
                         .cursor_pointer()
-                        .hover(|s| s.bg(theme::hover()))
+                        .hover(|s| s.bg(theme::fill_hover()))
                         .child(match t.agent {
                             Some(agent) => agent.icon(12.),
                             None => icon("flash", 12.)
                                 .text_color(theme::text_subtle())
                                 .into_any_element(),
                         })
-                        .child(t.name)
+                        .child(t.name.get())
                         .on_click(cx.listener(move |this, _, _, cx| {
                             let t = &TEMPLATES[ti];
-                            this.load(t.name, t.agent, t.body, t.schedule, cx);
+                            this.load(&t.name.get(), t.agent, t.body, t.schedule, cx);
                             this.error = None;
                             cx.notify();
                         })),
                 );
             }
-            body = body.child(field("Start from a template", chips));
+            body = body.child(field(&t!("automations-field-template"), chips));
         }
         body = body
-            .child(field("Name", field_box().child(self.name.clone())))
             .child(field(
-                "Runs",
+                &t!("automations-field-name"),
+                field_box().child(self.name.clone()),
+            ))
+            .child(field(
+                &t!("automations-field-runs"),
                 segmented(
                     "auto-kind",
-                    &[(true, "Agent prompt"), (false, "Shell command")],
+                    &[
+                        (true, t!("automations-kind-prompt")),
+                        (false, t!("automations-kind-command")),
+                    ],
                     self.agent.is_some(),
                     cx,
                     |this, agent, cx| {
@@ -627,17 +670,20 @@ impl AutomationsDialog {
             ));
         if let Some(agent) = self.agent {
             body = body.child(field(
-                "Agent",
+                &t!("automations-field-agent"),
                 segmented(
                     "auto-agent",
                     &[
-                        (AgentKind::Droid, AgentKind::Droid.label()),
-                        (AgentKind::Claude, AgentKind::Claude.label()),
-                        (AgentKind::OpenCode, AgentKind::OpenCode.label()),
-                        (AgentKind::Codex, AgentKind::Codex.label()),
-                        (AgentKind::Devin, AgentKind::Devin.label()),
-                        (AgentKind::Cursor, AgentKind::Cursor.label()),
-                        (AgentKind::Antigravity, AgentKind::Antigravity.label()),
+                        (AgentKind::Droid, AgentKind::Droid.label().into()),
+                        (AgentKind::Claude, AgentKind::Claude.label().into()),
+                        (AgentKind::OpenCode, AgentKind::OpenCode.label().into()),
+                        (AgentKind::Codex, AgentKind::Codex.label().into()),
+                        (AgentKind::Devin, AgentKind::Devin.label().into()),
+                        (AgentKind::Cursor, AgentKind::Cursor.label().into()),
+                        (
+                            AgentKind::Antigravity,
+                            AgentKind::Antigravity.label().into(),
+                        ),
                     ],
                     agent,
                     cx,
@@ -649,10 +695,10 @@ impl AutomationsDialog {
             ));
         }
         body = body.child(field(
-            if self.agent.is_some() {
-                "Prompt"
+            &if self.agent.is_some() {
+                t!("automations-field-prompt")
             } else {
-                "Command"
+                t!("automations-field-command")
             },
             field_box().child(self.body.clone()),
         ));
@@ -675,18 +721,18 @@ impl AutomationsDialog {
                     )),
                 );
             }
-            body = body.child(field("Environment", row));
+            body = body.child(field(&t!("automations-field-env"), row));
         }
         body = body.child(field(
-            "Schedule",
+            &t!("automations-field-schedule"),
             segmented(
                 "auto-every",
                 &[
-                    (Every::Manual, "Manual"),
-                    (Every::Hourly, "Hourly"),
-                    (Every::Daily, "Daily"),
-                    (Every::Weekdays, "Weekdays"),
-                    (Every::Weekly, "Weekly"),
+                    (Every::Manual, t!("automations-every-manual")),
+                    (Every::Hourly, t!("automations-every-hourly")),
+                    (Every::Daily, t!("automations-every-daily")),
+                    (Every::Weekdays, t!("automations-every-weekdays")),
+                    (Every::Weekly, t!("automations-every-weekly")),
                 ],
                 self.every,
                 cx,
@@ -708,21 +754,23 @@ impl AutomationsDialog {
                     })),
                 );
             }
-            body = body.child(field("Day", days));
+            body = body.child(field(&t!("automations-field-day"), days));
         }
         if self.every != Every::Manual {
             let preview = match self.schedule(cx) {
                 Ok(s) => s
                     .next_after(unix_now())
-                    .map(|n| format!("Next run {}", schedule::when(n, unix_now())))
+                    .map(|n| {
+                        t!("automations-next-run", when = schedule::when(n, unix_now())).to_string()
+                    })
                     .unwrap_or_default(),
                 Err(e) => e.to_string(),
             };
             body = body.child(field(
-                if self.every == Every::Hourly {
-                    "Minute past the hour"
+                &if self.every == Every::Hourly {
+                    t!("automations-field-minute")
                 } else {
-                    "Time"
+                    t!("automations-field-time")
                 },
                 div()
                     .flex()
@@ -731,29 +779,21 @@ impl AutomationsDialog {
                     .child(field_box().w(px(96.)).child(self.time.clone()))
                     .child(
                         div()
-                            .text_size(px(ui::TEXT_SM))
+                            .ty(Type::Caption)
                             .text_color(theme::text_subtle())
                             .child(preview),
                     ),
             ));
             body = body.child(
                 div()
-                    .text_size(px(ui::TEXT_XS))
+                    .ty(Type::Caption)
                     .line_height(px(16.))
                     .text_color(theme::text_faint())
-                    .child(
-                        "Scheduled runs happen while Arakun is open; one missed by less than an hour runs \
-                         when Arakun notices. Agent runs show up in Sessions and the Inbox.",
-                    ),
+                    .child(t!("automations-schedule-note")),
             );
         }
         body.when_some(self.error.clone(), |d, e| {
-            d.child(
-                div()
-                    .text_size(px(ui::TEXT_SM))
-                    .text_color(theme::error())
-                    .child(e),
-            )
+            d.child(div().ty(Type::Label).text_color(theme::error()).child(e))
         })
     }
 }
@@ -765,7 +805,7 @@ fn field(label: &str, content: impl IntoElement) -> gpui::Div {
         .gap(crate::ui::sp(6.))
         .child(
             div()
-                .text_size(px(ui::TEXT_SM))
+                .ty(Type::Caption)
                 .text_color(theme::text_muted())
                 .child(label.to_string()),
         )
@@ -778,13 +818,13 @@ fn field_box() -> gpui::Div {
 
 fn segmented<T: Copy + PartialEq + 'static>(
     id: &'static str,
-    options: &[(T, &'static str)],
+    options: &[(T, SharedString)],
     selected: T,
     cx: &mut Context<AutomationsDialog>,
     on: impl Fn(&mut AutomationsDialog, T, &mut Context<AutomationsDialog>) + Clone + 'static,
 ) -> gpui::Div {
     let mut row = ui::segmented().self_start();
-    for (i, (value, label)) in options.iter().copied().enumerate() {
+    for (i, (value, label)) in options.iter().cloned().enumerate() {
         let on = on.clone();
         row = row.child(
             ui::segment((id, i), None, label, value == selected)
@@ -802,14 +842,21 @@ impl Focusable for AutomationsDialog {
 
 impl Render for AutomationsDialog {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // Set when it draws, so a new Language setting reaches an open field.
+        self.name.update(cx, |i, cx| {
+            i.set_placeholder(t!("automations-name-placeholder"), cx)
+        });
+        self.body.update(cx, |i, cx| {
+            i.set_placeholder(t!("automations-prompt-placeholder"), cx)
+        });
         let editing = self.editing.is_some();
         let (title, description): (SharedString, SharedString) = match self.editing {
             None => (
-                "Automations".into(),
-                format!("{} · run by hand or on a schedule", self.project).into(),
+                t!("automations-title"),
+                t!("automations-subtitle", project = self.project.as_ref()),
             ),
-            Some(None) => ("New automation".into(), self.project.clone()),
-            Some(Some(_)) => ("Edit automation".into(), self.project.clone()),
+            Some(None) => (t!("automations-new-title"), self.project.clone()),
+            Some(Some(_)) => (t!("automations-edit-title"), self.project.clone()),
         };
         let body = if editing {
             self.render_editor(cx)
@@ -827,17 +874,27 @@ impl Render for AutomationsDialog {
             .border_color(theme::border_subtle())
             .when(editing, |d| {
                 d.child(
-                    ui::button("auto-cancel", "Back", ButtonKind::Ghost, true)
-                        .on_click(cx.listener(|this, _, window, cx| this.back(window, cx))),
+                    ui::button(
+                        "auto-cancel",
+                        t!("automations-back"),
+                        ButtonKind::Ghost,
+                        true,
+                    )
+                    .on_click(cx.listener(|this, _, window, cx| this.back(window, cx))),
                 )
                 .child(
-                    ui::button("auto-save", "Save", ButtonKind::Primary, true)
-                        .on_click(cx.listener(|this, _, window, cx| this.submit(window, cx))),
+                    ui::button(
+                        "auto-save",
+                        t!("automations-save"),
+                        ButtonKind::Primary,
+                        true,
+                    )
+                    .on_click(cx.listener(|this, _, window, cx| this.submit(window, cx))),
                 )
             })
             .when(!editing, |d| {
                 d.child(
-                    ui::button("auto-new", "New automation", ButtonKind::Primary, true)
+                    ui::button("auto-new", t!("automations-new"), ButtonKind::Primary, true)
                         .on_click(cx.listener(|this, _, window, cx| this.edit(None, window, cx))),
                 )
             });

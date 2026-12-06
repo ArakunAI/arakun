@@ -9,11 +9,11 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.arakun.kit.Account
-import com.arakun.kit.ArtifactPage
 import com.arakun.kit.AccountClient
 import com.arakun.kit.AccountError
 import com.arakun.kit.AccountKeeper
 import com.arakun.kit.AccountSession
+import com.arakun.kit.ArtifactPage
 import com.arakun.kit.ChangedTurn
 import com.arakun.kit.DeviceCode
 import com.arakun.kit.DiffRef
@@ -28,9 +28,9 @@ import com.arakun.kit.Machine
 import com.arakun.kit.Me
 import com.arakun.kit.Notice
 import com.arakun.kit.PermissionAsk
-import com.arakun.kit.PlanLimits
 import com.arakun.kit.Photos
 import com.arakun.kit.Place
+import com.arakun.kit.PlanLimits
 import com.arakun.kit.Poll
 import com.arakun.kit.RelayLink
 import com.arakun.kit.SessionCheck
@@ -223,6 +223,10 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     var demo: Demo? = null
         private set
 
+    /** The demo's offer to turn notifications on, until a button takes it away. Never stored. */
+    var demoOffer by mutableStateOf(false)
+        private set
+
     /** The demo asked for the New session sheet, not yet shown. */
     var demoNew = false
 
@@ -303,6 +307,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
             if (!demo.signIn) fillDemo(openFirst = !demo.machines)
             demo.open?.let(::open)
             demoNew = demo.new
+            demoOffer = demo.offer
             return
         }
         keeper.forgetOldPairing()
@@ -994,7 +999,10 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                     notice = "The new session started. It is in the inbox."
                 }
             }
-            "error" -> {
+            // Refused before it came: the session screen says so, no notice on top.
+            "error" -> if (session?.refuses(msg) == true) {
+                session = session?.copy(gone = true)
+            } else {
                 starting = false
                 val said = msg["message"].string
                 val open = artifact
@@ -1358,6 +1366,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                 muted = WebPush.mutedOf(me)
                 knowsMuting = WebPush.knowsMuting(me)
             } catch (_: RelayLink.ClosedException) {
+                // The link closed; the next one loads the list again.
             }
         }
     }
@@ -1401,7 +1410,11 @@ class AppModel(app: Application) : AndroidViewModel(app) {
 
     /** Notifications on or off, from the account sheet; Android's permission is already asked for. */
     fun notifications(on: Boolean) {
-        if (demo != null || !Push.available) return
+        if (demo != null) {
+            if (on) demoOffer = false
+            return
+        }
+        if (!Push.available) return
         val l = link
         if (!on) {
             Push.turnOff()
@@ -1419,6 +1432,11 @@ class AppModel(app: Application) : AndroidViewModel(app) {
             }
             link?.let { tellPush(it, token) }
         }
+    }
+
+    /** "Not now" on the inbox's offer. The demo's goes without touching the stored choice. */
+    fun hideNotificationOffer() {
+        if (demo != null) demoOffer = false else Push.hideOffer()
     }
 
     /** Which notices to be told about; the computer open hears now, the others when they link. */

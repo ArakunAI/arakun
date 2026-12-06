@@ -1,6 +1,7 @@
 //! What sits on the composer: the session's footer, the queue and the banners above it.
 
 use super::*;
+use crate::ui::Type;
 
 /// Queued messages shown before the queue scrolls: five rows.
 const QUEUE_LIST_H: f32 = 5. * 28.;
@@ -14,8 +15,8 @@ impl ThreadView {
                 .items_center()
                 .gap(crate::ui::sp(8.))
                 .px(crate::ui::sp(16.))
-                .py(crate::ui::sp(10.))
-                .text_size(px(crate::ui::TEXT_MD))
+                .py(crate::ui::sp(8.))
+                .ty(Type::Body)
                 .text_color(theme::text_subtle())
                 .child(spinner(self.active, 14., theme::mix(0.45)))
                 .child(
@@ -28,8 +29,11 @@ impl ThreadView {
                 let mut lines = message.lines();
                 let headline = lines.next().unwrap_or("").to_string();
                 let rest: Vec<&str> = lines.collect();
-                let log = launch::log_path(t.kind());
-                let needs_login = t.needs_login();
+                // A server's session runs there: retrying it, or its log, would
+                // be this computer's. The server says when to sign in there.
+                let here = !t.is_remote();
+                let log = here.then(|| launch::log_path(t.kind()));
+                let needs_login = t.needs_login() || t.remote_sign_in().is_some();
                 div()
                     .px(crate::ui::sp(16.))
                     .pt(crate::ui::sp(8.))
@@ -51,14 +55,14 @@ impl ThreadView {
                                     .gap(crate::ui::sp(8.))
                                     .child(
                                         div()
-                                            .pt(crate::ui::sp(3.))
+                                            .pt(crate::ui::sp(4.))
                                             .child(icon("alert-circle", 14.).text_color(red())),
                                     )
                                     .child(
                                         div()
                                             .flex_1()
                                             .min_w_0()
-                                            .text_size(px(crate::ui::TEXT_MD))
+                                            .ty(Type::Body)
                                             .line_height(px(20.))
                                             .text_color(theme::text_muted())
                                             .child(headline),
@@ -69,7 +73,7 @@ impl ThreadView {
                                     div()
                                         .pl(crate::ui::sp(22.))
                                         .font_family(theme::FONT_MONO)
-                                        .text_size(px(crate::ui::TEXT_XS))
+                                        .ty(Type::Caption)
                                         .line_height(px(17.))
                                         .text_color(theme::text_subtle())
                                         .child(rest.join("\n")),
@@ -81,29 +85,31 @@ impl ThreadView {
                                     .items_center()
                                     .gap(crate::ui::sp(8.))
                                     .pl(crate::ui::sp(22.))
-                                    .child(
-                                        div()
-                                            .id("retry")
-                                            .flex()
-                                            .items_center()
-                                            .gap(crate::ui::sp(6.))
-                                            .h(px(24.))
-                                            .px(crate::ui::sp(10.))
-                                            .rounded(crate::ui::rad(8.))
-                                            .bg(theme::content())
-                                            .text_color(theme::background())
-                                            .text_size(px(crate::ui::TEXT_SM))
-                                            .cursor_pointer()
-                                            .hover(|s| s.bg(theme::mix(0.8)))
-                                            .child(
-                                                icon("refresh01", 12.)
-                                                    .text_color(theme::background()),
-                                            )
-                                            .child("Retry")
-                                            .on_click(cx.listener(|this, _, _, cx| {
-                                                this.thread.update(cx, |t, cx| t.retry(cx))
-                                            })),
-                                    )
+                                    .when(here, |row| {
+                                        row.child(
+                                            div()
+                                                .id("retry")
+                                                .flex()
+                                                .items_center()
+                                                .gap(crate::ui::sp(6.))
+                                                .h(px(24.))
+                                                .px(crate::ui::sp(8.))
+                                                .rounded(crate::ui::rad(8.))
+                                                .bg(theme::content())
+                                                .text_color(theme::background())
+                                                .ty(Type::Label)
+                                                .cursor_pointer()
+                                                .hover(|s| s.bg(theme::mix(0.8)))
+                                                .child(
+                                                    icon("refresh01", 12.)
+                                                        .text_color(theme::background()),
+                                                )
+                                                .child("Retry")
+                                                .on_click(cx.listener(|this, _, _, cx| {
+                                                    this.thread.update(cx, |t, cx| t.retry(cx))
+                                                })),
+                                        )
+                                    })
                                     .when(needs_login, |d| {
                                         d.child(
                                             div()
@@ -112,18 +118,18 @@ impl ThreadView {
                                                 .items_center()
                                                 .gap(crate::ui::sp(6.))
                                                 .h(px(24.))
-                                                .px(crate::ui::sp(10.))
+                                                .px(crate::ui::sp(8.))
                                                 .rounded(crate::ui::rad(8.))
                                                 .bg(theme::fill_selected())
                                                 .text_color(theme::text_muted())
-                                                .text_size(px(crate::ui::TEXT_SM))
+                                                .ty(Type::Label)
                                                 .cursor_pointer()
                                                 .hover(|s| s.bg(theme::mix(0.18)))
                                                 .child(
                                                     icon("square-lock02", 12.)
                                                         .text_color(theme::text_muted()),
                                                 )
-                                                .child("Sign in in a terminal")
+                                                .child(t!("agent-view-footer-sign-in-terminal"))
                                                 .on_click(cx.listener(|this, _, _, cx| {
                                                     this.thread
                                                         .update(cx, |t, cx| t.request_login(cx))
@@ -138,14 +144,14 @@ impl ThreadView {
                                                 .flex()
                                                 .items_center()
                                                 .h(px(24.))
-                                                .px(crate::ui::sp(10.))
+                                                .px(crate::ui::sp(8.))
                                                 .rounded(crate::ui::rad(8.))
                                                 .bg(theme::fill_selected())
                                                 .text_color(theme::text_muted())
-                                                .text_size(px(crate::ui::TEXT_SM))
+                                                .ty(Type::Label)
                                                 .cursor_pointer()
                                                 .hover(|s| s.bg(theme::mix(0.18)))
-                                                .child("Tell us what happened")
+                                                .child(t!("agent-view-footer-tell-us"))
                                                 .on_click(cx.listener(|this, _, _, cx| {
                                                     let t = this.thread.read(cx);
                                                     let ev = ThreadViewEvent::TellUs {
@@ -158,14 +164,16 @@ impl ThreadView {
                                                 })),
                                         )
                                     })
-                                    .child(
-                                        div()
-                                            .min_w_0()
-                                            .truncate()
-                                            .text_size(px(crate::ui::TEXT_XS))
-                                            .text_color(theme::text_faint())
-                                            .child(format!("Log: {}", log.display())),
-                                    ),
+                                    .when_some(log, |row, log| {
+                                        row.child(
+                                            div()
+                                                .min_w_0()
+                                                .truncate()
+                                                .ty(Type::Caption)
+                                                .text_color(theme::text_faint())
+                                                .child(format!("Log: {}", log.display())),
+                                        )
+                                    }),
                             ),
                     )
                     .into_any_element()
@@ -193,26 +201,28 @@ impl ThreadView {
                     .p(crate::ui::sp(12.))
                     .rounded(crate::ui::rad(crate::ui::RADIUS_LG))
                     .border_1()
-                    .border_color(theme::stroke())
+                    .border_color(theme::border_subtle())
                     .bg(theme::raised())
                     .child(
                         div()
                             .flex()
                             .items_start()
                             .gap(crate::ui::sp(8.))
-                            .child(div().pt(crate::ui::sp(3.)).child(
-                                icon("square-lock02", 14.).text_color(theme::text_subtle()),
-                            ))
+                            .child(
+                                div().pt(crate::ui::sp(4.)).child(
+                                    icon("square-lock02", 14.).text_color(theme::text_subtle()),
+                                ),
+                            )
                             .child(
                                 div()
                                     .flex_1()
                                     .min_w_0()
-                                    .text_size(px(crate::ui::TEXT_MD))
+                                    .ty(Type::Body)
                                     .line_height(px(20.))
                                     .text_color(theme::text_muted())
-                                    .child(format!(
-                                        "{} is not signed in on the computer this session runs on. Sign in there, then send your message again.",
-                                        t.kind().label()
+                                    .child(t!(
+                                        "agent-view-footer-server-not-signed-in",
+                                        agent = t.kind().label()
                                     )),
                             ),
                     )
@@ -221,7 +231,7 @@ impl ThreadView {
                             crate::ui::button_with(
                                 "sign-in-on-server",
                                 Some("square-lock02"),
-                                "Sign in in a terminal",
+                                t!("agent-view-footer-sign-in-terminal"),
                                 crate::ui::ButtonKind::Primary,
                                 true,
                             )
@@ -244,12 +254,18 @@ impl ThreadView {
         let command = plan.command();
         let copied = markdown::was_copied(&command);
         let rows = [
-            ("Package", plan.package.to_string()),
-            ("Folder", plan.dir.display().to_string()),
-            ("Command", command.clone()),
+            (
+                t!("agent-view-footer-install-package"),
+                plan.package.to_string(),
+            ),
+            (
+                t!("agent-view-footer-install-folder"),
+                plan.dir.display().to_string(),
+            ),
+            (t!("agent-view-footer-install-command"), command.clone()),
         ];
         // The design system's buttons: one primary action, the rest outlined.
-        let button = |id: &'static str, glyph: &'static str, label: &'static str, primary: bool| {
+        let button = |id: &'static str, glyph: &'static str, label: SharedString, primary: bool| {
             let kind = if primary {
                 crate::ui::ButtonKind::Primary
             } else {
@@ -269,7 +285,7 @@ impl ThreadView {
                     .p(crate::ui::sp(12.))
                     .rounded(crate::ui::rad(crate::ui::RADIUS_LG))
                     .border_1()
-                    .border_color(theme::stroke())
+                    .border_color(theme::border_subtle())
                     .bg(theme::raised())
                     .child(
                         div()
@@ -277,20 +293,20 @@ impl ThreadView {
                             .items_start()
                             .gap(crate::ui::sp(8.))
                             .child(
-                                div()
-                                    .pt(crate::ui::sp(3.))
-                                    .child(icon("download04", 14.).text_color(theme::text_subtle())),
+                                div().pt(crate::ui::sp(4.)).child(
+                                    icon("download04", 14.).text_color(theme::text_subtle()),
+                                ),
                             )
                             .child(
                                 div()
                                     .flex_1()
                                     .min_w_0()
-                                    .text_size(px(crate::ui::TEXT_MD))
+                                    .ty(Type::Body)
                                     .line_height(px(20.))
                                     .text_color(theme::text_muted())
-                                    .child(format!(
-                                        "{} needs its ACP adapter. Arakun can install it with npm:",
-                                        t.kind().label()
+                                    .child(t!(
+                                        "agent-view-footer-adapter-needed",
+                                        agent = t.kind().label()
                                     )),
                             ),
                     )
@@ -301,7 +317,7 @@ impl ThreadView {
                             .flex_col()
                             .gap(crate::ui::sp(2.))
                             .pl(crate::ui::sp(22.))
-                            .text_size(px(crate::ui::TEXT_XS))
+                            .ty(Type::Caption)
                             .line_height(px(17.))
                             .children(rows.into_iter().map(|(label, value)| {
                                 div()
@@ -327,12 +343,12 @@ impl ThreadView {
                     .child(
                         div()
                             .pl(crate::ui::sp(22.))
-                            .text_size(px(crate::ui::TEXT_XS))
+                            .ty(Type::Caption)
                             .line_height(px(17.))
                             .text_color(theme::text_faint())
-                            .child(format!(
-                                "To install it yourself, run the command, then Retry. {} starts another adapter instead.",
-                                plan.override_var()
+                            .child(t!(
+                                "agent-view-footer-adapter-yourself",
+                                variable = plan.override_var()
                             )),
                     )
                     .child(
@@ -341,28 +357,42 @@ impl ThreadView {
                             .items_center()
                             .gap(crate::ui::sp(8.))
                             .pl(crate::ui::sp(22.))
-                            .child(button("install-adapter", "download04", "Install", true).on_click(
-                                cx.listener(|this, _, _, cx| {
-                                    this.thread.update(cx, |t, cx| t.install_adapter(cx))
-                                }),
-                            ))
+                            .child(
+                                button(
+                                    "install-adapter",
+                                    "download04",
+                                    t!("agent-view-footer-install"),
+                                    true,
+                                )
+                                .on_click(cx.listener(
+                                    |this, _, _, cx| {
+                                        this.thread.update(cx, |t, cx| t.install_adapter(cx))
+                                    },
+                                )),
+                            )
                             .child(
                                 button(
                                     "install-copy",
                                     if copied { "tick02" } else { "copy01" },
                                     // One label, so the buttons beside it stay put.
-                                    "Copy command",
+                                    t!("agent-view-footer-copy-command"),
                                     false,
                                 )
                                 .on_click(move |_, window, cx| {
                                     markdown::copy_with_feedback(&command, window, cx)
                                 }),
                             )
-                            .child(button("install-retry", "refresh01", "Retry", false).on_click(
-                                cx.listener(|this, _, _, cx| {
-                                    this.thread.update(cx, |t, cx| t.retry(cx))
-                                }),
-                            )),
+                            .child(
+                                button(
+                                    "install-retry",
+                                    "refresh01",
+                                    t!("agent-view-footer-retry"),
+                                    false,
+                                )
+                                .on_click(cx.listener(
+                                    |this, _, _, cx| this.thread.update(cx, |t, cx| t.retry(cx)),
+                                )),
+                            ),
                     ),
             )
             .into_any_element()
@@ -409,8 +439,8 @@ impl ThreadView {
         let busy = t.is_busy();
         // Prompts sent now go next; they need no button for it.
         let now = t.sending_now();
-        let button = |id: &'static str, glyph: Option<&'static str>, label: &'static str| {
-            crate::ui::labelled(div().id(id), gpui::Role::Button, label)
+        let button = |id: &'static str, glyph: Option<&'static str>, label: SharedString| {
+            crate::ui::labelled(div().id(id), gpui::Role::Button, label.clone())
                 .flex()
                 .flex_none()
                 .items_center()
@@ -434,7 +464,7 @@ impl ThreadView {
                     div()
                         .w_full()
                         .max_w(px(COLUMN_W))
-                        .px(crate::ui::sp(14.))
+                        .px(crate::ui::sp(12.))
                         .child(
                             div()
                                 .flex()
@@ -443,7 +473,7 @@ impl ThreadView {
                                 .py(crate::ui::sp(4.))
                                 .rounded_t(crate::ui::rad(10.))
                                 .bg(theme::raised())
-                                .text_size(px(crate::ui::TEXT_SM))
+                                .ty(Type::Caption)
                                 .text_color(theme::text_subtle())
                                 .when_some(background, |d, n| {
                                     d.child(
@@ -452,9 +482,17 @@ impl ThreadView {
                                             .items_center()
                                             .gap(crate::ui::sp(8.))
                                             .min_h(px(28.))
-                                            .when(stuck.is_some() || offer.is_some() || watch.is_some() || paused || !queue.is_empty(), |d| {
-                                                d.border_b_1().border_color(theme::stroke())
-                                            })
+                                            .when(
+                                                stuck.is_some()
+                                                    || offer.is_some()
+                                                    || watch.is_some()
+                                                    || paused
+                                                    || !queue.is_empty(),
+                                                |d| {
+                                                    d.border_b_1()
+                                                        .border_color(theme::border_subtle())
+                                                },
+                                            )
                                             .child(spinner(self.active, 14., theme::text_subtle()))
                                             .child(
                                                 div()
@@ -462,20 +500,31 @@ impl ThreadView {
                                                     .min_w_0()
                                                     .truncate()
                                                     .text_color(theme::text_muted())
-                                                    .child(if n == 1 {
-                                                        "1 subagent running in the background".to_string()
-                                                    } else {
-                                                        format!("{n} subagents running in the background")
-                                                    }),
+                                                    .child(t!(
+                                                        "agent-view-footer-background-subagents",
+                                                        count = n
+                                                    )),
                                             )
                                             .child(
-                                                button("background-view", Some("sidebar-right01"), "View").on_click(cx.listener(
-                                                    |_, _, _, cx| cx.emit(ThreadViewEvent::OpenSubagent(None)),
-                                                )),
+                                                button(
+                                                    "background-view",
+                                                    Some("sidebar-right01"),
+                                                    t!("agent-view-footer-view"),
+                                                )
+                                                .on_click(cx.listener(|_, _, _, cx| {
+                                                    cx.emit(ThreadViewEvent::OpenSubagent(None))
+                                                })),
                                             )
-                                            .child(button("background-stop", Some("square"), "Stop").on_click(cx.listener(
-                                                |this, _, _, cx| this.thread.update(cx, |t, cx| t.cancel(cx)),
-                                            )))
+                                            .child(
+                                                button(
+                                                    "background-stop",
+                                                    Some("square"),
+                                                    t!("agent-view-footer-stop"),
+                                                )
+                                                .on_click(cx.listener(|this, _, _, cx| {
+                                                    this.thread.update(cx, |t, cx| t.cancel(cx))
+                                                })),
+                                            )
                                             // The buttons stay by the words, clear of the raccoon on the right.
                                             .child(div().flex_1()),
                                     )
@@ -488,9 +537,11 @@ impl ThreadView {
                                             .gap(crate::ui::sp(8.))
                                             .min_h(px(28.))
                                             .when(!queue.is_empty(), |d| {
-                                                d.border_b_1().border_color(theme::stroke())
+                                                d.border_b_1().border_color(theme::border_subtle())
                                             })
-                                            .child(icon("alert-circle", 14.).text_color(theme::warn()))
+                                            .child(
+                                                icon("alert-circle", 14.).text_color(theme::warn()),
+                                            )
                                             .child(
                                                 div()
                                                     .id("stuck-message")
@@ -501,22 +552,33 @@ impl ThreadView {
                                                     .child(message),
                                             )
                                             .child(
-                                                button("stuck-rethink", Some("rotate-ccw"), "Stop and rethink")
-                                                    .on_click(cx.listener(|this, _, _, cx| {
-                                                        this.thread.update(cx, |t, cx| t.rethink(cx))
-                                                    })),
+                                                button(
+                                                    "stuck-rethink",
+                                                    Some("rotate-ccw"),
+                                                    t!("agent-view-footer-rethink"),
+                                                )
+                                                .on_click(cx.listener(|this, _, _, cx| {
+                                                    this.thread.update(cx, |t, cx| t.rethink(cx))
+                                                })),
                                             )
-                                            .child(button("stuck-keep", None, "Keep going").on_click(
-                                                cx.listener(|this, _, _, cx| {
+                                            .child(
+                                                button(
+                                                    "stuck-keep",
+                                                    None,
+                                                    t!("agent-view-footer-keep-going"),
+                                                )
+                                                .on_click(cx.listener(|this, _, _, cx| {
                                                     this.thread.update(cx, |t, cx| t.keep_going(cx))
-                                                }),
-                                            )),
+                                                })),
+                                            ),
                                     )
                                 })
                                 .when_some(offer, |d, command| {
                                     let answer = |answer: CheckAnswer| {
                                         cx.listener(move |this, _, _, cx| {
-                                            this.thread.update(cx, |t, cx| t.answer_check_offer(answer, cx))
+                                            this.thread.update(cx, |t, cx| {
+                                                t.answer_check_offer(answer, cx)
+                                            })
                                         })
                                     };
                                     d.child(
@@ -525,10 +587,17 @@ impl ThreadView {
                                             .items_center()
                                             .gap(crate::ui::sp(8.))
                                             .min_h(px(28.))
-                                            .when(watch.is_some() || !queue.is_empty() || paused, |d| {
-                                                d.border_b_1().border_color(theme::stroke())
-                                            })
-                                            .child(icon("checkmark-circle02", 14.).text_color(theme::text_subtle()))
+                                            .when(
+                                                watch.is_some() || !queue.is_empty() || paused,
+                                                |d| {
+                                                    d.border_b_1()
+                                                        .border_color(theme::border_subtle())
+                                                },
+                                            )
+                                            .child(
+                                                icon("checkmark-circle02", 14.)
+                                                    .text_color(theme::text_subtle()),
+                                            )
                                             .child(
                                                 div()
                                                     .id("check-offer-message")
@@ -536,17 +605,42 @@ impl ThreadView {
                                                     .min_w_0()
                                                     .truncate()
                                                     .text_color(theme::text_muted())
-                                                    .child(format!("No check here yet. Run “{command}” after turns that edit files?")),
+                                                    .child(t!(
+                                                        "agent-view-footer-check-offer",
+                                                        command = command.as_str()
+                                                    )),
                                             )
-                                            .child(button("check-offer-use", None, "Use it").on_click(answer(CheckAnswer::Use)))
-                                            .child(button("check-offer-edit", None, "Edit…").on_click(answer(CheckAnswer::Edit)))
-                                            .child(button("check-offer-never", None, "Don't ask").on_click(answer(CheckAnswer::Never))),
+                                            .child(
+                                                button(
+                                                    "check-offer-use",
+                                                    None,
+                                                    t!("agent-view-footer-check-use"),
+                                                )
+                                                .on_click(answer(CheckAnswer::Use)),
+                                            )
+                                            .child(
+                                                button(
+                                                    "check-offer-edit",
+                                                    None,
+                                                    t!("agent-view-footer-check-edit"),
+                                                )
+                                                .on_click(answer(CheckAnswer::Edit)),
+                                            )
+                                            .child(
+                                                button(
+                                                    "check-offer-never",
+                                                    None,
+                                                    t!("agent-view-footer-check-never"),
+                                                )
+                                                .on_click(answer(CheckAnswer::Never)),
+                                            ),
                                     )
                                 })
                                 .when_some(watch, |d, label| {
                                     let answer = |watch: bool| {
                                         cx.listener(move |this, _, _, cx| {
-                                            this.thread.update(cx, |t, cx| t.answer_watch_offer(watch, cx))
+                                            this.thread
+                                                .update(cx, |t, cx| t.answer_watch_offer(watch, cx))
                                         })
                                     };
                                     d.child(
@@ -556,9 +650,12 @@ impl ThreadView {
                                             .gap(crate::ui::sp(8.))
                                             .min_h(px(28.))
                                             .when(!queue.is_empty() || paused, |d| {
-                                                d.border_b_1().border_color(theme::stroke())
+                                                d.border_b_1().border_color(theme::border_subtle())
                                             })
-                                            .child(icon("git-pull-request", 14.).text_color(theme::text_subtle()))
+                                            .child(
+                                                icon("git-pull-request", 14.)
+                                                    .text_color(theme::text_subtle()),
+                                            )
                                             .child(
                                                 div()
                                                     .id("watch-offer-message")
@@ -566,10 +663,27 @@ impl ThreadView {
                                                     .min_w_0()
                                                     .truncate()
                                                     .text_color(theme::text_muted())
-                                                    .child(format!("Watch {label}? New review comments and failed checks come back here to fix.")),
+                                                    .child(t!(
+                                                        "agent-view-footer-watch-offer",
+                                                        target = label.as_str()
+                                                    )),
                                             )
-                                            .child(button("watch-offer-yes", None, "Watch").on_click(answer(true)))
-                                            .child(button("watch-offer-no", None, "Not now").on_click(answer(false))),
+                                            .child(
+                                                button(
+                                                    "watch-offer-yes",
+                                                    None,
+                                                    t!("agent-view-footer-watch"),
+                                                )
+                                                .on_click(answer(true)),
+                                            )
+                                            .child(
+                                                button(
+                                                    "watch-offer-no",
+                                                    None,
+                                                    t!("agent-view-footer-watch-not-now"),
+                                                )
+                                                .on_click(answer(false)),
+                                            ),
                                     )
                                 })
                                 .when(paused, |d| {
@@ -580,14 +694,16 @@ impl ThreadView {
                                             .gap(crate::ui::sp(8.))
                                             .h(px(28.))
                                             .border_b_1()
-                                            .border_color(theme::stroke())
-                                            .child(icon("pause", 14.).text_color(theme::text_subtle()))
+                                            .border_color(theme::border_subtle())
+                                            .child(
+                                                icon("pause", 14.).text_color(theme::text_subtle()),
+                                            )
                                             .child(
                                                 div()
                                                     .flex_1()
                                                     .min_w_0()
                                                     .truncate()
-                                                    .child("Queue paused because you interrupted"),
+                                                    .child(t!("agent-view-footer-queue-paused")),
                                             )
                                             .child(
                                                 div()
@@ -599,89 +715,124 @@ impl ThreadView {
                                                     .px(crate::ui::sp(6.))
                                                     .rounded(crate::ui::rad(8.))
                                                     .cursor_pointer()
-                                                    .hover(|s| s.bg(theme::fill_selected()).text_color(theme::content()))
-                                                    .child(icon("play", 14.).text_color(theme::text_subtle()))
+                                                    .hover(|s| {
+                                                        s.bg(theme::fill_selected())
+                                                            .text_color(theme::content())
+                                                    })
+                                                    .child(
+                                                        icon("play", 14.)
+                                                            .text_color(theme::text_subtle()),
+                                                    )
                                                     .child("Resume")
                                                     .on_click(cx.listener(|this, _, _, cx| {
-                                                        this.thread.update(cx, |t, cx| t.resume_queue(cx))
+                                                        this.thread
+                                                            .update(cx, |t, cx| t.resume_queue(cx))
                                                     })),
                                             ),
                                     )
                                 })
                                 // A long queue scrolls in place: the transcript above keeps its room.
-                                .child(div().id("queue-list").flex().flex_col().max_h(px(QUEUE_LIST_H)).overflow_y_scroll().children(queue.iter().enumerate().map(|(i, text)| {
-                                    // By its text too: a server's queue may move before the click gets there.
-                                    let (sent, dropped) = (text.clone(), text.clone());
+                                .child(
                                     div()
+                                        .id("queue-list")
                                         .flex()
-                                        .items_center()
-                                        .gap(crate::ui::sp(8.))
-                                        .min_h(px(28.))
-                                        .when(i > 0, |d| d.border_t_1().border_color(theme::stroke()))
-                                        .child(
-                                            icon(if i < now { "arrow-up01" } else { "list-end" }, 14.)
-                                                .text_color(theme::text_subtle()),
-                                        )
-                                        .child(
+                                        .flex_col()
+                                        .max_h(px(QUEUE_LIST_H))
+                                        .overflow_y_scroll()
+                                        .children(queue.iter().enumerate().map(|(i, text)| {
+                                            // By its text too: a server's queue may move before the click gets there.
+                                            let (sent, dropped) = (text.clone(), text.clone());
                                             div()
-                                                .flex_1()
-                                                .min_w_0()
-                                                .truncate()
-                                                .text_color(theme::text_muted())
-                                                .child(text.replace('\n', " ")),
-                                        )
-                                        .when(i >= now, |d| {
-                                            d.child(
-                                            div()
-                                                .id(("queue-now", i))
-                                                .group("queue-now")
-                                                .size(px(24.))
                                                 .flex()
                                                 .items_center()
-                                                .justify_center()
-                                                .rounded(crate::ui::rad(8.))
-                                                .cursor_pointer()
-                                                .hover(|s| s.bg(theme::fill_selected()))
-                                                .tooltip(crate::ui::tip(if busy {
-                                                    "Interrupt and send now"
-                                                } else {
-                                                    "Send now"
-                                                }))
-                                                .child(hover_icon(
-                                                    "arrow-up01",
-                                                    14.,
-                                                    theme::text_subtle(),
-                                                    theme::content(),
-                                                    "queue-now",
-                                                ))
-                                                .on_click(cx.listener(move |this, _, _, cx| {
-                                                    this.thread.update(cx, |t, cx| t.unqueue(i, &sent, true, cx))
-                                                })),
-                                        )
-                                        })
-                                        .child(
-                                            div()
-                                                .id(("queue-del", i))
-                                                .group("queue-del")
-                                                .size(px(24.))
-                                                .flex()
-                                                .items_center()
-                                                .justify_center()
-                                                .rounded(crate::ui::rad(8.))
-                                                .cursor_pointer()
-                                                .hover(|s| s.bg(theme::fill_selected()))
-                                                .child(hover_icon(
-                                                    "delete02",
-                                                    14.,
-                                                    theme::text_subtle(),
-                                                    theme::content(),
-                                                    "queue-del",
-                                                ))
-                                                .on_click(cx.listener(move |this, _, _, cx| {
-                                                    this.thread.update(cx, |t, cx| t.unqueue(i, &dropped, false, cx))
-                                                })),
-                                        )
-                                }))),
+                                                .gap(crate::ui::sp(8.))
+                                                .min_h(px(28.))
+                                                .when(i > 0, |d| {
+                                                    d.border_t_1()
+                                                        .border_color(theme::border_subtle())
+                                                })
+                                                .child(
+                                                    icon(
+                                                        if i < now {
+                                                            "arrow-up01"
+                                                        } else {
+                                                            "list-end"
+                                                        },
+                                                        14.,
+                                                    )
+                                                    .text_color(theme::text_subtle()),
+                                                )
+                                                .child(
+                                                    div()
+                                                        .flex_1()
+                                                        .min_w_0()
+                                                        .truncate()
+                                                        .text_color(theme::text_muted())
+                                                        .child(text.replace('\n', " ")),
+                                                )
+                                                .when(i >= now, |d| {
+                                                    d.child(
+                                                    div()
+                                                        .id(("queue-now", i))
+                                                        .group("queue-now")
+                                                        .size(px(24.))
+                                                        .flex()
+                                                        .items_center()
+                                                        .justify_center()
+                                                        .rounded(crate::ui::rad(8.))
+                                                        .cursor_pointer()
+                                                        .hover(|s| s.bg(theme::fill_selected()))
+                                                        .tooltip(crate::ui::tip_text(if busy {
+                                                            t!("agent-view-footer-interrupt-send")
+                                                        } else {
+                                                            t!("agent-view-footer-send-now")
+                                                        }))
+                                                        .child(hover_icon(
+                                                            "arrow-up01",
+                                                            14.,
+                                                            theme::text_subtle(),
+                                                            theme::content(),
+                                                            "queue-now",
+                                                        ))
+                                                        .on_click(cx.listener(
+                                                            move |this, _, _, cx| {
+                                                                this.thread.update(cx, |t, cx| {
+                                                                    t.unqueue(i, &sent, true, cx)
+                                                                })
+                                                            },
+                                                        )),
+                                                )
+                                                })
+                                                .child(
+                                                    div()
+                                                        .id(("queue-del", i))
+                                                        .group("queue-del")
+                                                        .size(px(24.))
+                                                        .flex()
+                                                        .items_center()
+                                                        .justify_center()
+                                                        .rounded(crate::ui::rad(8.))
+                                                        .cursor_pointer()
+                                                        .hover(|s| s.bg(theme::fill_selected()))
+                                                        .child(hover_icon(
+                                                            "delete02",
+                                                            14.,
+                                                            theme::text_subtle(),
+                                                            theme::content(),
+                                                            "queue-del",
+                                                        ))
+                                                        .on_click(cx.listener(
+                                                            move |this, _, _, cx| {
+                                                                this.thread.update(cx, |t, cx| {
+                                                                    t.unqueue(
+                                                                        i, &dropped, false, cx,
+                                                                    )
+                                                                })
+                                                            },
+                                                        )),
+                                                )
+                                        })),
+                                ),
                         ),
                 )
                 .into_any_element(),

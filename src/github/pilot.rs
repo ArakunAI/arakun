@@ -16,11 +16,12 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-use gpui::{AppContext as _, Context, EventEmitter, Task};
+use gpui::{AppContext as _, Context, EventEmitter, SharedString, Task};
 use serde::{Deserialize, Deserializer, Serialize};
 
 use super::pr::{ItemKind, ItemRef};
 use crate::secret::Secret;
+use crate::t;
 
 const POLL: Duration = Duration::from_secs(60);
 /// The read's gap while the window is in the background, as the GitHub
@@ -28,7 +29,7 @@ const POLL: Duration = Duration::from_secs(60);
 const POLL_IDLE: Duration = Duration::from_secs(300);
 /// The only repository the Worker works on (SPEC.md): a task's `pr` is a
 /// number in it.
-pub const REPO: &str = "ArakunHQ/arakun";
+pub const REPO: &str = "ArakunAI/arakun";
 /// The most ready answers a card or the board shows; the Worker sends 2 to 4.
 pub(super) const OPCIONES_MAX: usize = 4;
 /// Ids kept in the book: far more than the Worker ever has open.
@@ -107,8 +108,6 @@ pub fn read_config() -> Result<Option<Config>, String> {
     read_config_at(&config_file(), &Keyring, &Accounts::here())
 }
 
-const FIX: &str = "connect again with \u{201c}arakun-pilot settings\u{2026}\u{201d}";
-
 /// What `client.json` holds. The tokens are there only in a file from
 /// before the keyring, or one written by hand, until they are moved.
 #[derive(Deserialize)]
@@ -129,7 +128,14 @@ fn read_config_at(
     let bytes = match std::fs::read(path) {
         Ok(bytes) => bytes,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-        Err(e) => return Err(format!("couldn't read {}: {e}", path.display())),
+        Err(e) => {
+            return Err(t!(
+                "github-pilot-read-file-failed",
+                path = path.display().to_string(),
+                error = e.to_string()
+            )
+            .to_string());
+        }
     };
     let Ok(stored) = serde_json::from_slice::<Stored>(&bytes) else {
         return Err(config_problem(&bytes));
@@ -143,22 +149,23 @@ fn read_config_at(
     if file_token.is_some() || file_admin.is_some() {
         move_to_keyring(path, vault, accounts, &file_token, &file_admin);
     }
-    let from_ring = |account: &str, what: &str| {
+    // `what` is "token" or "admin": which one the keyring failed on.
+    let from_ring = |account: &str, what: &'static str| {
         vault
             .get(account)
             .map(|t| t.map(|t| t.trim().to_string()).filter(|t| !t.is_empty()))
-            .map_err(|e| format!("the keyring could not give its {what} ({e})"))
+            .map_err(|e| t!("github-pilot-keyring-give", what = what, error = e).to_string())
     };
     let token = match file_token {
         Some(t) => t,
         None => from_ring(&accounts.token, "token")?
-            .ok_or_else(|| format!("its settings have no token; {FIX}"))?,
+            .ok_or_else(|| t!("github-pilot-settings-no-token").to_string())?,
     };
     // A keyring that fails on the admin token fails the read, so a form
     // saved after it doesn't drop a token it could not see.
     let admin_token = match file_admin {
         Some(t) => Some(t),
-        None => from_ring(&accounts.admin, "admin token")?,
+        None => from_ring(&accounts.admin, "admin")?,
     };
     Ok(Some(Config {
         url,
@@ -222,7 +229,9 @@ pub(super) fn write_settings(path: &Path, json: &serde_json::Value) -> std::io::
 /// One reader or writer of the settings file and its tokens at a time.
 pub(super) static CONFIG_LOCK: Mutex<()> = Mutex::new(());
 
+// l10n: the keyring entry's name, written once and found again by it.
 pub(super) const TOKEN_LABEL: &str = "arakun: arakun-pilot token";
+// l10n: the keyring entry's name, written once and found again by it.
 pub(super) const ADMIN_LABEL: &str = "arakun: arakun-pilot admin token";
 
 /// The keyring entries of the two tokens.
@@ -283,9 +292,8 @@ impl Vault for Keyring {
 /// names the part that is wrong, never its value: that may be a token. A
 /// missing token is not one: it is in the keyring.
 fn config_problem(bytes: &[u8]) -> String {
-    let fix = FIX;
     let Ok(v) = serde_json::from_slice::<serde_json::Value>(bytes) else {
-        return format!("its settings file isn't valid JSON; {fix}");
+        return t!("github-pilot-settings-not-json").to_string();
     };
     let text = |key: &str| v.get(key).and_then(|t| t.as_str()).map(str::trim);
     let url = text("url").unwrap_or_default();
@@ -295,13 +303,13 @@ fn config_problem(bytes: &[u8]) -> String {
     );
     let url = url.trim_end_matches('/');
     if url.is_empty() {
-        format!("its settings have no address; {fix}")
+        t!("github-pilot-settings-no-address").to_string()
     } else if !admin_ok {
-        format!("its admin token isn't text; {fix}")
+        t!("github-pilot-settings-admin-not-text").to_string()
     } else if !(url.starts_with("https://") || local_http(url)) {
-        format!("its address must start with https:// (http:// only for localhost); {fix}")
+        t!("github-pilot-settings-not-https").to_string()
     } else {
-        format!("its settings can't be read; {fix}")
+        t!("github-pilot-settings-unreadable").to_string()
     }
 }
 
@@ -326,13 +334,13 @@ pub enum Kind {
 }
 
 impl Kind {
-    pub fn label(self) -> &'static str {
+    pub fn label(self) -> SharedString {
         match self {
-            Kind::Brief => "To review",
-            Kind::Fixed => "Fixed",
-            Kind::NeedsYou => "Needs you",
-            Kind::Failed => "Failed",
-            Kind::Other => "Notice",
+            Kind::Brief => t!("github-pilot-kind-brief"),
+            Kind::Fixed => t!("github-pilot-kind-fixed"),
+            Kind::NeedsYou => t!("github-pilot-kind-needs-you"),
+            Kind::Failed => t!("github-pilot-kind-failed"),
+            Kind::Other => t!("github-pilot-kind-other"),
         }
     }
 }
@@ -348,12 +356,12 @@ pub enum Riesgo {
 }
 
 impl Riesgo {
-    pub fn label(self) -> &'static str {
+    pub fn label(self) -> SharedString {
         match self {
-            Riesgo::Bajo => "Low risk",
-            Riesgo::Medio => "Medium risk",
-            Riesgo::Alto => "High risk",
-            Riesgo::Otro => "Risk ?",
+            Riesgo::Bajo => t!("github-pilot-risk-low"),
+            Riesgo::Medio => t!("github-pilot-risk-medium"),
+            Riesgo::Alto => t!("github-pilot-risk-high"),
+            Riesgo::Otro => t!("github-pilot-risk-unknown"),
         }
     }
 }
@@ -499,9 +507,9 @@ impl Item {
     /// sentence of the summary.
     pub fn notice(&self) -> (String, String) {
         let title = if self.number > 0 {
-            format!("Your agent · #{}", self.number)
+            t!("github-pilot-notice-number", number = self.number).to_string()
         } else {
-            "Your agent".to_string()
+            t!("github-your-agent").to_string()
         };
         let text = if self.kind == Kind::NeedsYou && !self.pregunta.trim().is_empty() {
             self.pregunta.trim().to_string()
@@ -548,15 +556,15 @@ pub fn same_commit(a: &str, b: &str) -> bool {
 /// dropped, not the whole answer. Items without an id are dropped too:
 /// nothing could mark them done.
 pub fn parse_items(bytes: &[u8]) -> Result<Vec<Item>, String> {
-    let value: serde_json::Value =
-        serde_json::from_slice(bytes).map_err(|e| format!("unexpected answer: {e}"))?;
+    let value: serde_json::Value = serde_json::from_slice(bytes)
+        .map_err(|e| t!("github-pilot-unexpected-answer", error = e.to_string()).to_string())?;
     let list = match value {
         serde_json::Value::Array(list) => list,
         serde_json::Value::Object(mut o) => match o.remove("items") {
             Some(serde_json::Value::Array(list)) => list,
-            _ => return Err("unexpected answer: no \"items\" list".into()),
+            _ => return Err(t!("github-pilot-answer-no-items").to_string()),
         },
-        _ => return Err("unexpected answer: not a list of items".into()),
+        _ => return Err(t!("github-pilot-answer-not-items").to_string()),
     };
     Ok(list
         .into_iter()
@@ -690,11 +698,8 @@ fn encode(s: &str) -> String {
 /// What a status means. Never the token: errors only name the address.
 pub(super) fn status_problem(status: u16) -> String {
     match status {
-        401 | 403 => {
-            "the Worker refused the token (change it in \u{201c}arakun-pilot settings\u{2026}\u{201d})"
-                .into()
-        }
-        _ => format!("the Worker answered {status}"),
+        401 | 403 => t!("github-pilot-status-refused").to_string(),
+        _ => t!("github-pilot-status-answered", status = status).to_string(),
     }
 }
 
@@ -702,8 +707,7 @@ pub(super) fn status_problem(status: u16) -> String {
 /// it gave one: "la rama ya existe" helps more than a bare 409.
 fn write_problem(status: u16, body: &[u8], admin: bool) -> String {
     if admin && matches!(status, 401 | 403) {
-        return "the Worker refused the admin token (change it in \u{201c}arakun-pilot settings\u{2026}\u{201d})"
-            .into();
+        return t!("github-pilot-status-admin-refused").to_string();
     }
     let reason = serde_json::from_slice::<serde_json::Value>(body)
         .ok()
@@ -732,6 +736,7 @@ fn post_json(
         Some(body.to_string()),
         64 * 1024,
     )
+    // l10n: `status_line` matches the start and words it; the error is the system's.
     .map_err(|e| format!("could not reach {base}: {e}"))?;
     if reply.ok() {
         Ok(reply.bytes)
@@ -752,6 +757,7 @@ pub(super) fn get(cfg: &Config, path: &str, limit: u64) -> Result<(u16, Vec<u8>)
         None,
         limit,
     )
+    // l10n: `status_line` matches the start and words it; the error is the system's.
     .map_err(|e| format!("could not reach {}: {e}", cfg.url))?;
     Ok((reply.status, reply.bytes))
 }
@@ -776,6 +782,7 @@ pub fn tell_done(cfg: &Config, id: &str) -> Result<(), String> {
         None,
         64 * 1024,
     )
+    // l10n: `status_line` matches the start and words it; the error is the system's.
     .map_err(|e| format!("could not reach {}: {e}", cfg.url))?;
     match reply.status {
         200..=299 | 404 => Ok(()),
@@ -870,7 +877,9 @@ pub fn parse_task_id(bytes: &[u8]) -> Option<String> {
 }
 
 /// Why a task can't go with these settings: tasks take the admin token.
+/// `send_task` says it through `t!` as github-pilot-no-admin.
 pub const NO_ADMIN: &str =
+    // l10n: src/github_view/sheet.rs still needs a `&'static str`; it moves with that file.
     "Sending tasks needs the admin token: add it in \u{201c}arakun-pilot settings\u{2026}\u{201d}.";
 
 /// Hands the agent new work. Ok with the task's id ("" when the Worker
@@ -880,7 +889,7 @@ pub fn send_task(cfg: &Config, t: &TaskRequest) -> Result<String, String> {
         .admin_token
         .as_ref()
         .map(Secret::expose)
-        .ok_or(NO_ADMIN)?;
+        .ok_or_else(|| t!("github-pilot-no-admin").to_string())?;
     let bytes = post_json(&cfg.url, "/tasks", admin, &task_body(t), true)?;
     Ok(parse_task_id(&bytes).unwrap_or_default())
 }
@@ -895,7 +904,7 @@ fn status_line(
     now: u64,
 ) -> Option<(String, bool)> {
     if let Some(e) = config_problem {
-        return Some((format!("pilot is off: {e}"), true));
+        return Some((t!("github-pilot-off", error = e).to_string(), true));
     }
     let cfg = config?;
     let host = cfg
@@ -906,7 +915,7 @@ fn status_line(
     // Worker with no board at all is fine and isn't passed here.
     if let (None, Some(e)) = (problem, board_failed) {
         return Some((
-            format!("Connected to {host}, but its board failed: {e}"),
+            t!("github-pilot-board-failed", host = host, error = e).to_string(),
             true,
         ));
     }
@@ -916,18 +925,31 @@ fn status_line(
         (Some(e), _) => match e.strip_prefix("could not reach ") {
             Some(rest) => {
                 let why = rest.split_once(": ").map_or(rest, |(_, why)| why);
-                (format!("Can't reach {host}: {why}"), true)
+                (
+                    t!("github-pilot-cant-reach", host = host, error = why).to_string(),
+                    true,
+                )
             }
-            None => (format!("Can't read {host}: {e}"), true),
+            None => (
+                t!("github-pilot-cant-read", host = host, error = e).to_string(),
+                true,
+            ),
         },
         (None, Some(t)) => {
-            let ago = match now.saturating_sub(t) {
-                0..60 => "just now".to_string(),
-                s => format!("{} ago", super::board::span(s)),
+            let line = match now.saturating_sub(t) {
+                0..60 => t!("github-pilot-connected-now", host = host),
+                s => t!(
+                    "github-pilot-connected-ago",
+                    host = host,
+                    span = super::board::span(s)
+                ),
             };
-            (format!("Connected to {host} · read {ago}"), false)
+            (line.to_string(), false)
         }
-        (None, None) => (format!("Connecting to {host}…"), false),
+        (None, None) => (
+            t!("github-pilot-connecting", host = host).to_string(),
+            false,
+        ),
     })
 }
 
@@ -1119,7 +1141,7 @@ impl Pilot {
                         };
                         let board = board.join().unwrap_or_else(|_| {
                             Err(super::board::BoardProblem::Failed(
-                                "reading the board failed".into(),
+                                t!("github-pilot-board-read-failed").to_string(),
                             ))
                         });
                         (told, read, board)
@@ -1342,6 +1364,10 @@ pub(super) mod tests {
                 let _ = stream.write_all(
                     b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
                 );
+                // Read what is left before closing: closed with a request part
+                // unread, Windows resets the connection and the tell fails.
+                let _ = stream.shutdown(std::net::Shutdown::Write);
+                while matches!(stream.read(&mut buf), Ok(n) if n > 0) {}
             }
         });
         let cfg = Config {
@@ -1361,12 +1387,12 @@ pub(super) mod tests {
         "id": "brief-95-40a1b2c",
         "at": "2026-11-15T17:02:11Z",
         "kind": "brief",
-        "repo": "ArakunHQ/arakun",
+        "repo": "ArakunAI/arakun",
         "number": 95,
         "title": "feat: name new environments after the branch",
         "author": "rikvisser-dev",
         "head": "40a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3",
-        "url": "https://github.com/ArakunHQ/arakun/pull/95",
+        "url": "https://github.com/ArakunAI/arakun/pull/95",
         "resumen": "Los entornos nuevos toman el nombre de su rama. Antes salían como env-3.",
         "toca": ["entornos", "src/env.rs"],
         "riesgo": "medio",
@@ -1396,7 +1422,7 @@ pub(super) mod tests {
         let r = i.item_ref().unwrap();
         assert_eq!(
             (r.repo.as_str(), r.number, r.kind),
-            ("ArakunHQ/arakun", 95, ItemKind::Pull)
+            ("ArakunAI/arakun", 95, ItemKind::Pull)
         );
         // The wrapped answer reads the same.
         let wrapped = parse_items(format!("{{\"items\": [{FULL}], \"next\": null}}").as_bytes());
@@ -1422,7 +1448,7 @@ pub(super) mod tests {
         assert_eq!(items[1].puntos[0].place(), "");
         // The number can come from the address alone.
         let by_url = Item {
-            url: "https://github.com/ArakunHQ/arakun/pull/88".into(),
+            url: "https://github.com/ArakunAI/arakun/pull/88".into(),
             ..Item::default()
         };
         assert_eq!(by_url.item_ref().map(|r| r.number), Some(88));
@@ -1444,10 +1470,10 @@ pub(super) mod tests {
             ..Item::default()
         };
         let focus = vec!["other-org".to_string()];
-        assert!(!card("ArakunHQ/arakun").in_focus(&focus));
+        assert!(!card("ArakunAI/arakun").in_focus(&focus));
         assert!(card("other-org/x").in_focus(&focus));
         // No focus keeps everything; a card about no repository always shows.
-        assert!(card("ArakunHQ/arakun").in_focus(&[]));
+        assert!(card("ArakunAI/arakun").in_focus(&[]));
         assert!(card("").in_focus(&focus));
     }
 
@@ -1466,12 +1492,12 @@ pub(super) mod tests {
         assert!(elsewhere.item_ref().is_none());
         // An address on another host names nothing, even with the right path.
         let host = Item {
-            url: "https://evil.example/ArakunHQ/arakun/pull/95".into(),
+            url: "https://evil.example/ArakunAI/arakun/pull/95".into(),
             ..Item::default()
         };
         assert!(host.item_ref().is_none());
         let ours = Item {
-            repo: "arakunhq/arakun".into(),
+            repo: "arakunai/arakun".into(),
             number: 95,
             ..Item::default()
         };
@@ -1596,24 +1622,29 @@ pub(super) mod tests {
 
     #[test]
     fn the_config_follows_the_state_or_xdg() {
-        let home = PathBuf::from("/home/k");
+        // Absolute on every system: "/x" has no drive on Windows.
+        let root = PathBuf::from(if cfg!(windows) { r"C:\" } else { "/" });
+        let file = |dir: PathBuf| dir.join("arakun-pilot").join("client.json");
+        let home = root.join("home").join("k");
         assert_eq!(
             config_file_from(None, None, home.clone()),
-            PathBuf::from("/home/k/.config/arakun-pilot/client.json")
+            file(home.join(".config"))
         );
+        let xdg = root.join("x").join("cfg");
         assert_eq!(
-            config_file_from(None, Some("/x/cfg".into()), home.clone()),
-            PathBuf::from("/x/cfg/arakun-pilot/client.json")
+            config_file_from(None, Some(xdg.clone()), home.clone()),
+            file(xdg)
         );
         // A relative XDG_CONFIG_HOME is ignored, as the spec says.
         assert_eq!(
             config_file_from(None, Some("cfg".into()), home.clone()),
-            PathBuf::from("/home/k/.config/arakun-pilot/client.json")
+            file(home.join(".config"))
         );
         // A test Arakun keeps its own.
+        let nest = root.join("nest");
         assert_eq!(
-            config_file_from(Some("/nest/state.json".into()), Some("/x".into()), home),
-            PathBuf::from("/nest/arakun-pilot/client.json")
+            config_file_from(Some(nest.join("state.json")), Some(root.join("x")), home),
+            file(nest)
         );
     }
 

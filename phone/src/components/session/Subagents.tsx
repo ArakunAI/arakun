@@ -3,9 +3,9 @@
 // no subagents leaves its tool rows as they were.
 
 import { createContext, useContext, useEffect, useReducer } from "react";
-import { fmtElapsed, type SessionStatus } from "../../lib/format";
+import { fmtElapsed, type SessionStatus } from "../../../../mobile/src/lib/format";
 import { Icon } from "../../lib/icons";
-import type { Entry, Subagent, SubagentTranscript } from "../../lib/model";
+import type { Entry, Subagent, SubagentTranscript } from "../../../../mobile/src/lib/model";
 import "./Subagents.css";
 
 /** What a subagent card needs from the screen. */

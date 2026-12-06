@@ -32,7 +32,7 @@ def download(name: str, to: Path) -> None:
     url = f"{CDN}/{urllib.parse.quote(name)}"
     for attempt in range(3):
         try:
-            with urllib.request.urlopen(url, timeout=60) as r, open(to, "wb") as f:
+            with urllib.request.urlopen(url, timeout=60) as r, open(to, "wb") as f:  # nosec B310 - CDN is https
                 shutil.copyfileobj(r, f, 1024 * 1024)
             return
         except OSError as e:
@@ -42,7 +42,8 @@ def download(name: str, to: Path) -> None:
 
 
 def sha1(path: Path) -> str:
-    h = hashlib.sha1()
+    # The CEF build index publishes only SHA-1; it guards against a broken download.
+    h = hashlib.sha1()  # nosec B324
     with open(path, "rb") as f:
         for block in iter(lambda: f.read(1024 * 1024), b""):
             h.update(block)

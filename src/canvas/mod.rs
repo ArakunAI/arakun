@@ -4,6 +4,7 @@
 
 pub mod cli;
 pub mod client;
+pub mod cover;
 pub mod element;
 pub mod exact;
 pub mod lazy;
@@ -15,6 +16,7 @@ pub mod query;
 pub mod raster;
 pub mod scene;
 pub mod scene_engine;
+pub mod session;
 pub mod sharp;
 
 use std::sync::Arc;

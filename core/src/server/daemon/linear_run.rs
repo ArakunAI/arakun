@@ -1643,7 +1643,7 @@ fn make_worktree(project: &Path, wanted: &str, identifier: &str, open: Option<&O
                 }
             }
             Ok((path, _)) => {
-                let path = path.canonicalize().unwrap_or(path);
+                let path = crate::platform::canonicalize(&path).unwrap_or(path);
                 return Ok((path.clone(), PlaceMeta::read(&path), branch.clone()));
             }
             Err(e) => {

@@ -12,9 +12,22 @@ A checkout to work in: the main one or a git worktree, on its own branch, with i
 **sessions**. All environments of a project share one `.git` folder and one machine.
 _Avoid_: worktree (say "git worktree" only for what an environment is on disk)
 
+**Space**:
+A plain folder Arakun keeps like a project, for work that is not code: research,
+writing, planning. Git is never asked about it. It has one **environment**, the folder,
+and all its **sessions** run there. **Chats** is the space Arakun keeps in its own data
+folder, for sessions that need no project; "Chats" is its name, not a word for sessions.
+_Avoid_: workspace, folder project, non-git project
+
 **Session**:
 One talk with an agent, and what is in it. A session belongs to one **environment**.
 _Avoid_: chat, conversation, thread
+
+**Focus**:
+What a **session** is for: Code, Talk, Research, Write or Plan. It is picked before
+the first prompt and tells the agent what kind of help is wanted. A **space**'s
+sessions start as Talk, a repository's as Code.
+_Avoid_: mode (the agent's permission level), persona, preset
 
 **Turn**:
 One run of the agent in a **Session**, from a prompt until the agent stops.
@@ -35,10 +48,28 @@ An open **Turn** with no **Agent event** and almost no CPU use for 20 minutes,
 and not **Waiting on you**.
 _Avoid_: hung, frozen, dead
 
+**Cloud environment**:
+A computer Arakun hosts for one account, which keeps that account's **sessions**
+working while their own computer is off. It is a place agents run, not an
+**Environment**: it holds projects, and each project has environments of its own.
+_Avoid_: cloud session, cloud workspace, hosted environment
+
+**Cloud machine**:
+The hosted computer behind a **cloud environment**, with its disk. This is the word
+of the people who run the service; a person using Arakun reads "cloud environment".
+_Avoid_: container, instance, VM
+
 **Sleep**:
-A cloud machine stopping with its disk saved, to wake later where it left off.
+A **cloud machine** stopping with its disk saved, to wake later where it left off.
 An open **Turn** does not survive it and shows as interrupted.
 _Avoid_: suspend, pause, shut down
+
+**Action**:
+One thing a person can do in the window, such as splitting the tab area or closing a
+tab, declared once with a stable name. A shortcut, the palette, a button or
+`arakun action` runs it. The command line's own verbs, such as `arakun run`, stay
+"commands".
+_Avoid_: command (for an action), operation, intent
 
 ## Localization
 

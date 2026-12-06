@@ -644,10 +644,10 @@ fn sessions_dir() -> PathBuf {
 }
 
 impl Session {
-    fn new(cwd: PathBuf) -> Self {
+    fn new(cwd: PathBuf, focus: super::Focus) -> Self {
         Session {
             id: uuid_v4(),
-            messages: vec![json!({"role": "system", "content": system_prompt(&cwd)})],
+            messages: vec![json!({"role": "system", "content": system_prompt(&cwd, focus)})],
             cwd,
             model: MODELS[0].id.into(),
             effort: MODELS[0].default_effort.into(),
@@ -789,25 +789,48 @@ fn repair(messages: &mut Vec<Value>) {
     }
 }
 
-fn system_prompt(cwd: &Path) -> String {
+/// The focus Arakun put in `session/new`'s `_meta`; Code without one.
+fn focus_in(params: &Value) -> super::Focus {
+    params["_meta"]["arakun"]["focus"]
+        .as_str()
+        .map(super::Focus::from_id)
+        .unwrap_or_default()
+}
+
+fn system_prompt(cwd: &Path, focus: super::Focus) -> String {
     let date = crate::platform::local_time(unix_now())
         .map(|t| format!("{}-{:02}-{:02}", t.year, t.month + 1, t.day))
         .unwrap_or_default();
-    let mut s = format!(
-        "You are a coding agent working on the user's machine in {cwd}. Today is {date}.\n\
-         - Do the task with your tools: read the code, change it, run commands. Relative paths are \
-         relative to {cwd}; each bash call starts there in a fresh shell.\n\
-         - Read a file before you edit it. Use read_file, grep and list to read and search files instead of \
-         sed, cat, head, tail or nl in bash; read_file reads up to 2000 lines in one call. edit_file needs \
-         old_string exactly as the file has it.\n\
-         - Batch independent tool calls (reads, searches, or focused edits) in a single reply.\n\
-         - Existing tests and public signatures are behavior to keep: do not alter an existing test's inputs \
-         or expected values unless the request asks for that behavior to change.\n\
-         - Verify before you claim: build, run the tests or the program, and look at the result. If you \
-         could not verify something, say so.\n\
-         - Keep replies short and plain; the user sees your tool calls and their output.",
-        cwd = cwd.display()
-    );
+    let mut s = if focus == super::Focus::Code {
+        format!(
+            "You are a coding agent working on the user's machine in {cwd}. Today is {date}.\n\
+             - Do the task with your tools: read the code, change it, run commands. Relative paths are \
+             relative to {cwd}; each bash call starts there in a fresh shell.\n\
+             - Read a file before you edit it. Use read_file, grep and list to read and search files instead of \
+             sed, cat, head, tail or nl in bash; read_file reads up to 2000 lines in one call. edit_file needs \
+             old_string exactly as the file has it.\n\
+             - Batch independent tool calls (reads, searches, or focused edits) in a single reply.\n\
+             - Existing tests and public signatures are behavior to keep: do not alter an existing test's inputs \
+             or expected values unless the request asks for that behavior to change.\n\
+             - Verify before you claim: build, run the tests or the program, and look at the result. If you \
+             could not verify something, say so.\n\
+             - Keep replies short and plain; the user sees your tool calls and their output.",
+            cwd = cwd.display()
+        )
+    } else {
+        // The session says what it is for in its first prompt; the coding rules would fight it.
+        format!(
+            "You are {role} working on the user's machine in {cwd}. Today is {date}.\n\
+             - Relative paths are relative to {cwd}; each bash call starts there in a fresh shell.\n\
+             - Read a file before you edit it. Use read_file, grep and list to read and search files instead of \
+             sed, cat, head, tail or nl in bash; read_file reads up to 2000 lines in one call. edit_file needs \
+             old_string exactly as the file has it.\n\
+             - Batch independent tool calls in a single reply.\n\
+             - Keep replies short and plain; the user sees your tool calls and their output.",
+            role = focus.role(),
+            cwd = cwd.display()
+        )
+    };
     if let Some(hint) = launch::agent_hint(super::AgentKind::WorkersAi, Some(cwd)) {
         s.push_str("\n\n");
         s.push_str(&hint);
@@ -2168,7 +2191,7 @@ impl Agent {
                     .as_str()
                     .map(PathBuf::from)
                     .unwrap_or_else(launch::home);
-                let s = Session::new(cwd);
+                let s = Session::new(cwd, focus_in(params));
                 s.save();
                 let (sid, cwd) = (s.id.clone(), s.cwd.clone());
                 let result = json!({"sessionId": s.id, "configOptions": s.config()});
@@ -3642,7 +3665,7 @@ mod tests {
             "[a photo was attached here; this model cannot see it]\n\nwhat is this?"
         );
         // the estimate counts the photo as a photo, not as its text
-        let mut s = Session::new(PathBuf::from("/tmp"));
+        let mut s = Session::new(PathBuf::from("/tmp"), crate::agent::Focus::Code);
         let before = s.estimate();
         s.messages.push(json!({"role": "user", "content": [{"type": "image_url", "image_url": {"url": "x".repeat(3_000_000)}}]}));
         assert_eq!(s.estimate() - before, 1_600);
@@ -3772,7 +3795,7 @@ mod tests {
 
     #[test]
     fn sessions_round_trip_through_their_file() {
-        let mut s = Session::new(PathBuf::from("/tmp"));
+        let mut s = Session::new(PathBuf::from("/tmp"), crate::agent::Focus::Code);
         s.messages.push(json!({"role": "user", "content": "hi"}));
         s.effort = "max".into();
         let back: Session = serde_json::from_slice(&serde_json::to_vec(&s).unwrap()).unwrap();
@@ -3896,7 +3919,10 @@ mod tests {
         let (name, text) = project_instructions(&dir).unwrap();
         assert_eq!(name, "AGENTS.md");
         assert!(text.len() < INSTRUCTIONS_BYTES + 100 && text.ends_with("cut off here]"));
-        assert!(system_prompt(&dir).contains("# Project instructions (AGENTS.md)"));
+        assert!(
+            system_prompt(&dir, crate::agent::Focus::Code)
+                .contains("# Project instructions (AGENTS.md)")
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -3922,7 +3948,7 @@ mod tests {
             "\n- {name}: {}…",
             "d".repeat(SKILL_DESCRIPTION_BYTES)
         )));
-        assert!(system_prompt(&dir).contains(&format!("- {name}: ")));
+        assert!(system_prompt(&dir, crate::agent::Focus::Code).contains(&format!("- {name}: ")));
 
         let loaded = load_skill_in(&found, &dir, &json!({"name": format!("/{name}")})).unwrap();
         assert!(loaded.starts_with(&format!("Skill {name}, from {}.", folder.display())));
@@ -4147,7 +4173,7 @@ mod tests {
         ]);
         let b2 = json!([{"type": "thinking", "thinking": "done", "signature": "sig2"}, {"type": "text", "text": "All good."}]);
         let messages = vec![
-            json!({"role": "system", "content": system_prompt(Path::new("/app"))}),
+            json!({"role": "system", "content": system_prompt(Path::new("/app"), crate::agent::Focus::Code)}),
             json!({"role": "user", "content": "Fix the bug.\n\nDetails: ñandú"}),
             json!({"role": "assistant", "content": "Let me look.", "reasoning_content": "look first", "tool_calls": [call("toolu_a", "ls"), call("toolu_b", "git status")], anthropic::NATIVE: b1}),
             json!({"role": "tool", "tool_call_id": "toolu_a", "content": "a.py\nb.py"}),
@@ -4312,7 +4338,7 @@ mod tests {
         let mode = |p: &Path| std::fs::metadata(p).unwrap().permissions().mode() & 0o777;
         let dir = std::env::temp_dir().join(format!("arakun-wai-private-{}", uuid_v4()));
         let path = dir.join("workers-ai").join("s.json");
-        let session = Session::new(dir.clone());
+        let session = Session::new(dir.clone(), crate::agent::Focus::Code);
         session.save_to(&path).unwrap();
         assert_eq!(mode(&path), 0o600);
         assert_eq!(mode(&dir.join("workers-ai")), 0o700);
@@ -4321,5 +4347,28 @@ mod tests {
         session.save_to(&path).unwrap();
         assert_eq!(mode(&path), 0o600);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_session_for_something_else_than_code_is_not_told_it_codes() {
+        use crate::agent::Focus;
+        let dir = Path::new("/notes");
+        let code = system_prompt(dir, Focus::Code);
+        assert!(code.starts_with("You are a coding agent"));
+        assert!(code.contains("Existing tests"));
+        let talk = system_prompt(dir, Focus::Talk);
+        assert!(talk.starts_with("You are an assistant the user talks things through with"));
+        assert!(!talk.contains("Existing tests") && !talk.contains("read the code"));
+        assert!(talk.contains("read_file"));
+    }
+
+    #[test]
+    fn the_focus_comes_from_the_new_sessions_meta() {
+        use crate::agent::Focus;
+        assert_eq!(focus_in(&json!({"cwd": "/p"})), Focus::Code);
+        let p = json!({"cwd": "/p", "_meta": {"arakun": {"focus": "research"}}});
+        assert_eq!(focus_in(&p), Focus::Research);
+        let odd = json!({"_meta": {"arakun": {"focus": 3}}});
+        assert_eq!(focus_in(&odd), Focus::Code);
     }
 }

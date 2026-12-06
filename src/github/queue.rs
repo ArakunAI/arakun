@@ -8,10 +8,12 @@
 
 use std::collections::HashMap;
 
+use gpui::SharedString;
 use serde::Deserialize;
 
 use super::pr::{self, ItemKind, ItemRef, WaitingOn};
 use super::{Kind, Notification, Problem};
+use crate::t;
 
 // ---------------------------------------------------------------------------
 // Searches
@@ -163,10 +165,9 @@ pub fn search_args(why: Why, today: &str, since: &str) -> Vec<String> {
 }
 
 pub fn parse_found(bytes: &[u8]) -> Result<Vec<Found>, Problem> {
-    let value: serde_json::Value = serde_json::from_slice(bytes)
-        .map_err(|e| Problem::Other(format!("unexpected answer from gh: {e}")))?;
-    serde_json::from_value(strip_nulls(value))
-        .map_err(|e| Problem::Other(format!("unexpected answer from gh: {e}")))
+    let value: serde_json::Value =
+        serde_json::from_slice(bytes).map_err(|e| super::unexpected(&e))?;
+    serde_json::from_value(strip_nulls(value)).map_err(|e| super::unexpected(&e))
 }
 
 fn strip_nulls(value: serde_json::Value) -> serde_json::Value {
@@ -213,8 +214,9 @@ pub fn search_all(today: &str, since: &str) -> Searches {
             .map(|(why, h)| {
                 (
                     why,
-                    h.join()
-                        .unwrap_or_else(|_| Err(Problem::Other("a search failed".into()))),
+                    h.join().unwrap_or_else(|_| {
+                        Err(Problem::Other(t!("github-queue-search-failed").to_string()))
+                    }),
                 )
             })
             .collect()
@@ -428,15 +430,15 @@ impl Group {
         Group::Done,
     ];
 
-    pub fn label(self) -> &'static str {
+    pub fn label(self) -> SharedString {
         match self {
-            Group::NeedsReview => "Needs your review",
-            Group::Mentions => "Mentions",
-            Group::Yours => "Your pull requests",
-            Group::Issues => "Assigned issues",
-            Group::Ready => "Ready to merge",
-            Group::Other => "Other",
-            Group::Done => "Done today",
+            Group::NeedsReview => t!("github-queue-group-needs-review"),
+            Group::Mentions => t!("github-queue-group-mentions"),
+            Group::Yours => t!("github-queue-group-yours"),
+            Group::Issues => t!("github-queue-group-issues"),
+            Group::Ready => t!("github-queue-group-ready"),
+            Group::Other => t!("github-queue-group-other"),
+            Group::Done => t!("github-queue-group-done"),
         }
     }
 }
@@ -541,13 +543,17 @@ fn place_only(e: &Entry, details: Option<&Details>, me: &str, day_start: u64) ->
                 if !closed_since(at, day_start) {
                     return None;
                 }
-                let what = if p.merged() { "merged" } else { "closed" };
+                let what = if p.merged() {
+                    t!("github-queue-merged")
+                } else {
+                    t!("github-queue-closed")
+                };
                 let mark = if p.merged() { Mark::Done } else { Mark::Closed };
                 return Some(Placed {
                     group: Group::Done,
                     lane: Lane::Done,
                     mark,
-                    sub: join(&[what, author]),
+                    sub: join(&[&what, author]),
                     ..Default::default()
                 });
             }
@@ -585,21 +591,20 @@ fn place_only(e: &Entry, details: Option<&Details>, me: &str, day_start: u64) ->
                     group: Group::NeedsReview,
                     lane: Lane::OnYou,
                     mark: Mark::Pull,
-                    sub: join(&[author, "your team's review is requested"]),
+                    sub: join(&[author, &t!("github-queue-team-review")]),
                     ..Default::default()
                 });
             }
             if blockers.is_empty() && (mine(author) || approved_by_me) {
                 let checks = pr::checks_summary(p);
                 let by = if approved_by_me {
-                    "approved by you".to_string()
+                    t!("github-queue-approved-by-you").to_string()
                 } else {
                     approval_text(p)
                 };
                 let passed = match checks.passed {
                     0 => String::new(),
-                    1 => "1 check passed".into(),
-                    n => format!("{n} checks passed"),
+                    n => t!("github-queue-checks-passed", count = n).to_string(),
                 };
                 return Some(Placed {
                     group: Group::Ready,
@@ -630,9 +635,9 @@ fn place_only(e: &Entry, details: Option<&Details>, me: &str, day_start: u64) ->
             }
             if let Some(v) = verdict {
                 let gave = if v.state == "APPROVED" {
-                    "you approved"
+                    t!("github-queue-you-approved")
                 } else {
-                    "you asked for changes"
+                    t!("github-queue-you-asked-for-changes")
                 };
                 let at = crate::ci::parse_time(&v.submitted_at).unwrap_or(0);
                 let group = if at >= day_start {
@@ -649,7 +654,7 @@ fn place_only(e: &Entry, details: Option<&Details>, me: &str, day_start: u64) ->
                     group,
                     lane: Lane::OnOthers,
                     mark,
-                    sub: join(&[gave, &waiting_text(&waiting)]),
+                    sub: join(&[&gave, &waiting_text(&waiting)]),
                     ..Default::default()
                 });
             }
@@ -671,7 +676,7 @@ fn place_only(e: &Entry, details: Option<&Details>, me: &str, day_start: u64) ->
                     group: Group::Done,
                     lane: Lane::Done,
                     mark: Mark::Closed,
-                    sub: join(&["issue", "closed"]),
+                    sub: join(&[&t!("github-queue-issue"), &t!("github-queue-closed")]),
                     ..Default::default()
                 });
             }
@@ -683,7 +688,7 @@ fn place_only(e: &Entry, details: Option<&Details>, me: &str, day_start: u64) ->
                     group: Group::Issues,
                     lane: Lane::OnYou,
                     mark: Mark::Issue,
-                    sub: join(&["assigned to you", &labels.join(", ")]),
+                    sub: join(&[&t!("github-queue-assigned-to-you"), &labels.join(", ")]),
                     ..Default::default()
                 });
             }
@@ -692,7 +697,7 @@ fn place_only(e: &Entry, details: Option<&Details>, me: &str, day_start: u64) ->
                     group: Group::Mentions,
                     lane: Lane::OnYou,
                     mark: Mark::Mention,
-                    sub: join(&["issue", &asked_text(false, author, me)]),
+                    sub: join(&[&t!("github-queue-issue"), &asked_text(false, author, me)]),
                     ..Default::default()
                 });
             }
@@ -700,7 +705,7 @@ fn place_only(e: &Entry, details: Option<&Details>, me: &str, day_start: u64) ->
                 group: Group::Other,
                 lane: Lane::None,
                 mark: Mark::Issue,
-                sub: join(&["issue", author]),
+                sub: join(&[&t!("github-queue-issue"), author]),
                 ..Default::default()
             })
         }
@@ -712,11 +717,11 @@ fn place_only(e: &Entry, details: Option<&Details>, me: &str, day_start: u64) ->
 /// whoever wrote the mention, so on the user's own item it would name them.
 fn asked_text(assigned: bool, author: &str, me: &str) -> String {
     if assigned {
-        "assigned to you".into()
+        t!("github-queue-assigned-to-you").to_string()
     } else if author.is_empty() || author.eq_ignore_ascii_case(me) {
-        "mentioned you".into()
+        t!("github-queue-mentioned-you").to_string()
     } else {
-        format!("{author} mentioned you")
+        t!("github-queue-mentioned-you-by", author = author).to_string()
     }
 }
 
@@ -733,7 +738,11 @@ fn place_unread(
 ) -> Option<Placed> {
     let author = e.author.as_str();
     let issue = e.item.as_ref().is_some_and(|i| i.kind == ItemKind::Issue);
-    let what = if issue { "issue" } else { "" };
+    let what = if issue {
+        t!("github-queue-issue")
+    } else {
+        SharedString::default()
+    };
     if e.why.contains(&Why::ClosedToday) || matches!(e.state.as_str(), "closed" | "merged") {
         if !closed_since(&e.closed_at, day_start) {
             return None;
@@ -744,7 +753,14 @@ fn place_unread(
             group: Group::Done,
             lane: Lane::Done,
             mark,
-            sub: join(&[if merged { "merged" } else { "closed" }, author]),
+            sub: join(&[
+                &if merged {
+                    t!("github-queue-merged")
+                } else {
+                    t!("github-queue-closed")
+                },
+                author,
+            ]),
             ..Default::default()
         });
     }
@@ -762,7 +778,7 @@ fn place_unread(
             group: Group::Issues,
             lane: Lane::OnYou,
             mark: Mark::Issue,
-            sub: join(&["assigned to you"]),
+            sub: join(&[&t!("github-queue-assigned-to-you")]),
             ..Default::default()
         });
     }
@@ -772,7 +788,7 @@ fn place_unread(
             group: Group::Mentions,
             lane: Lane::OnYou,
             mark: Mark::Mention,
-            sub: join(&[what, &asked]),
+            sub: join(&[&what, &asked]),
             ..Default::default()
         });
     }
@@ -781,7 +797,7 @@ fn place_unread(
             group: Group::Yours,
             lane: Lane::OnOthers,
             mark: Mark::Pull,
-            sub: join(&["your pull request"]),
+            sub: join(&[&t!("github-queue-your-pull-request")]),
             ..Default::default()
         });
     }
@@ -790,7 +806,7 @@ fn place_unread(
             group: Group::Done,
             lane: Lane::OnOthers,
             mark: Mark::Done,
-            sub: join(&["you reviewed it today"]),
+            sub: join(&[&t!("github-queue-you-reviewed-today")]),
             ..Default::default()
         });
     }
@@ -812,12 +828,12 @@ fn place_unread(
         .notification
         .as_ref()
         .map(|n| n.kind().noun())
-        .unwrap_or("");
+        .unwrap_or_default();
     Some(Placed {
         group: Group::Other,
         lane: Lane::None,
         mark,
-        sub: join(&[if num.is_empty() { noun } else { what }, &label]),
+        sub: join(&[if num.is_empty() { &noun } else { &what }, &label]),
         ..Default::default()
     })
 }
@@ -831,21 +847,30 @@ fn approval_text(p: &pr::Pull) -> String {
         .map(|r| r.author.login.as_str())
         .collect();
     match who.as_slice() {
-        [] => "no review needed".into(),
-        [one] => format!("approved by {one}"),
-        [one, rest @ ..] => format!("approved by {one} +{}", rest.len()),
+        [] => t!("github-queue-no-review-needed").to_string(),
+        [one] => t!("github-queue-approved-by", name = *one).to_string(),
+        [one, rest @ ..] => t!(
+            "github-queue-approved-by-more",
+            name = *one,
+            more = rest.len()
+        )
+        .to_string(),
     }
 }
 
 /// "waiting on ana, Core" in a row's line.
 pub fn waiting_text(w: &WaitingOn) -> String {
     match w {
-        WaitingOn::You(why) => format!("on you: {why}"),
-        WaitingOn::Author => "waiting on the author".into(),
-        WaitingOn::Reviewers(who) if who.is_empty() => "needs a reviewer".into(),
-        WaitingOn::Reviewers(who) => format!("waiting on {}", who.join(", ")),
-        WaitingOn::Checks => "waiting on checks".into(),
-        WaitingOn::Nobody => "nothing pending".into(),
+        WaitingOn::You(why) => t!("github-queue-on-you", why = why).to_string(),
+        WaitingOn::Author => t!("github-queue-waiting-on-author").to_string(),
+        WaitingOn::Reviewers(who) if who.is_empty() => {
+            t!("github-queue-needs-reviewer").to_string()
+        }
+        WaitingOn::Reviewers(who) => {
+            t!("github-queue-waiting-on", who = who.join(", ")).to_string()
+        }
+        WaitingOn::Checks => t!("github-queue-waiting-on-checks").to_string(),
+        WaitingOn::Nobody => t!("github-queue-nothing-pending").to_string(),
     }
 }
 
@@ -970,8 +995,8 @@ mod tests {
     const DAY: u64 = 1_763_078_400; // 2025-11-14T00:00:00Z
 
     const SEARCH: &str = r#"[{"author":{"id":"U_1","is_bot":false,"login":"rikvisser-dev","type":"User","url":"https://github.com/rikvisser-dev"},
-      "createdAt":"2026-11-14T22:21:33Z","isDraft":false,"number":55,"repository":{"name":"arakun","nameWithOwner":"ArakunHQ/arakun"},
-      "state":"open","title":"ci: run clippy and tests on macos","updatedAt":"2026-11-14T22:22:11Z","url":"https://github.com/ArakunHQ/arakun/pull/55"},
+      "createdAt":"2026-11-14T22:21:33Z","isDraft":false,"number":55,"repository":{"name":"arakun","nameWithOwner":"ArakunAI/arakun"},
+      "state":"open","title":"ci: run clippy and tests on macos","updatedAt":"2026-11-14T22:22:11Z","url":"https://github.com/ArakunAI/arakun/pull/55"},
       {"author":null,"number":16,"repository":{"name":"Habitae","nameWithOwner":"KarloAldrete/Habitae"},"isPullRequest":false,
       "state":"open","title":"landing review","updatedAt":"2026-06-14T05:01:21Z","url":"https://github.com/KarloAldrete/Habitae/issues/16","closedAt":null}]"#;
 
@@ -1022,10 +1047,10 @@ mod tests {
                 kind: kind.into(),
             },
             repository: Repository {
-                full_name: "ArakunHQ/arakun".into(),
-                html_url: "https://github.com/ArakunHQ/arakun".into(),
+                full_name: "ArakunAI/arakun".into(),
+                html_url: "https://github.com/ArakunAI/arakun".into(),
                 owner: Owner {
-                    login: "ArakunHQ".into(),
+                    login: "ArakunAI".into(),
                 },
             },
         }
@@ -1035,7 +1060,7 @@ mod tests {
     fn search_results_are_read() {
         let list = parse_found(SEARCH.as_bytes()).unwrap();
         assert_eq!(list.len(), 2);
-        assert_eq!(list[0].repository.name_with_owner, "ArakunHQ/arakun");
+        assert_eq!(list[0].repository.name_with_owner, "ArakunAI/arakun");
         assert_eq!(list[0].author.login, "rikvisser-dev");
         assert_eq!(
             list[0].item(Why::ReviewRequested).unwrap().kind,
@@ -1078,16 +1103,16 @@ mod tests {
     #[test]
     fn sources_join_into_one_entry_per_item() {
         let list = [
-            found(Why::ReviewRequested, "ArakunHQ/arakun", 34, "open", None),
-            found(Why::Mentioned, "arakunhq/arakun", 34, "open", Some(true)),
-            found(Why::Assigned, "ArakunHQ/arakun", 33, "open", Some(false)),
+            found(Why::ReviewRequested, "ArakunAI/arakun", 34, "open", None),
+            found(Why::Mentioned, "arakunai/arakun", 34, "open", Some(true)),
+            found(Why::Assigned, "ArakunAI/arakun", 33, "open", Some(false)),
         ];
         let notes = [
             note(
                 "1",
                 "review_requested",
                 "PullRequest",
-                Some("https://api.github.com/repos/ArakunHQ/arakun/pulls/34"),
+                Some("https://api.github.com/repos/ArakunAI/arakun/pulls/34"),
             ),
             note("2", "ci_activity", "CheckSuite", None),
         ];

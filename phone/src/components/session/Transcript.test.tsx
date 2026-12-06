@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { Entry, Session } from "../../lib/model";
+import type { Entry, Session } from "../../../../mobile/src/lib/model";
 import { Transcript } from "./Transcript";
 
 const session = (entries: Entry[], from = 0): Session => ({
@@ -163,5 +163,28 @@ describe("Transcript", () => {
     const props = { loadingOlder: false, onLoadOlder: vi.fn(), pending: null, onHoldBubble: vi.fn() };
     render(<Transcript session={session([notice("a")], 50)} {...props} />);
     expect(props.onLoadOlder).toHaveBeenCalled();
+  });
+
+  it("offers to keep a message of yours from the keyboard", () => {
+    const props = { loadingOlder: false, onLoadOlder: vi.fn(), pending: null, onHoldBubble: vi.fn() };
+    const { container } = render(<Transcript session={session([{ type: "user", text: "run the tests" }])} {...props} />);
+    const bubble = container.querySelector(".entry.user .bubble") as HTMLElement;
+    expect(bubble.tabIndex).toBe(0);
+    // The menu key and Shift+F10 both send contextmenu to what has focus.
+    fireEvent.contextMenu(bubble);
+    expect(props.onHoldBubble).toHaveBeenCalledWith("run the tests");
+  });
+
+  it("leaves a finger's long press to the hold", () => {
+    vi.useFakeTimers();
+    const props = { loadingOlder: false, onLoadOlder: vi.fn(), pending: null, onHoldBubble: vi.fn() };
+    const { container } = render(<Transcript session={session([{ type: "user", text: "run the tests" }])} {...props} />);
+    const bubble = container.querySelector(".entry.user .bubble") as HTMLElement;
+    fireEvent.pointerDown(bubble);
+    fireEvent.contextMenu(bubble);
+    expect(props.onHoldBubble).not.toHaveBeenCalled();
+    act(() => void vi.advanceTimersByTime(600));
+    expect(props.onHoldBubble).toHaveBeenCalledTimes(1);
+    vi.useRealTimers();
   });
 });

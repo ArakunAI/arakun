@@ -6,6 +6,7 @@
 //! backdrop that takes the pointer, and this one follows the pointer, from
 //! tile to tile and onto itself, and closes once the pointer leaves both.
 
+use crate::ui::Type;
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -14,6 +15,7 @@ use std::time::Duration;
 use gpui::Bounds;
 
 use super::*;
+use crate::t;
 
 /// How wide the flyout is.
 const FLYOUT_W: f32 = 280.;
@@ -138,8 +140,8 @@ impl Shell {
                     .rounded(crate::ui::rad(8.))
                     .cursor_pointer()
                     .when(selected, |d| d.bg(theme::selection_strong()))
-                    .when(!selected && flyout, |d| d.bg(theme::hover()))
-                    .when(!selected, |d| d.hover(|s| s.bg(theme::hover())))
+                    .when(!selected && flyout, |d| d.bg(theme::fill_hover()))
+                    .when(!selected, |d| d.hover(|s| s.bg(theme::fill_hover())))
                     // The open project's marker, on the strip's edge.
                     .when(selected, |d| {
                         d.child(
@@ -157,7 +159,8 @@ impl Shell {
                         div()
                             .flex()
                             .when(!selected && !flyout, |d| d.opacity(0.65))
-                            .child(ui::project_icon(
+                            .child(ui::project_badge(
+                                project.icon_file(),
                                 project.icon,
                                 1.5,
                                 gpui::rgb(project.logo).into(),
@@ -204,7 +207,7 @@ impl Shell {
         list.child(
             div()
                 .id("rail-project-add")
-                .map(|d| ui::labelled(d, gpui::Role::Button, "Add project"))
+                .map(|d| ui::labelled(d, gpui::Role::Button, t!("session-add-project")))
                 .group("rail-project-add")
                 .flex()
                 .items_center()
@@ -212,8 +215,8 @@ impl Shell {
                 .h(px(TILE_H))
                 .rounded(crate::ui::rad(8.))
                 .cursor_pointer()
-                .tooltip(ui::tip_text("Add project"))
-                .hover(|s| s.bg(theme::hover()))
+                .tooltip(ui::tip_text(t!("session-add-project")))
+                .hover(|s| s.bg(theme::fill_hover()))
                 .child(hover_icon(
                     "add01",
                     15.,
@@ -275,13 +278,18 @@ impl Shell {
                     .items_center()
                     .justify_center()
                     .size(px(16.))
-                    .child(ui::project_icon(project.icon, 1.5, logo)),
+                    .child(ui::project_badge(
+                        project.icon_file(),
+                        project.icon,
+                        1.5,
+                        logo,
+                    )),
             )
             .child(
                 div()
                     .min_w_0()
                     .truncate()
-                    .text_size(px(ui::TEXT_MD))
+                    .ty(Type::Body)
                     .font_weight(FontWeight::MEDIUM)
                     .text_color(theme::text())
                     .child(name.clone()),
@@ -291,7 +299,7 @@ impl Shell {
                     .min_w_0()
                     .truncate()
                     .font_family(theme::FONT_MONO)
-                    .text_size(px(ui::TEXT_XS))
+                    .ty(Type::Caption)
                     .text_color(theme::text_faint())
                     .child(b)
             }))
@@ -299,7 +307,7 @@ impl Shell {
             .child(
                 div()
                     .flex_none()
-                    .text_size(px(ui::TEXT_XS))
+                    .ty(Type::Caption)
                     .text_color(theme::text_faint())
                     .child(count.to_string()),
             );
@@ -307,7 +315,7 @@ impl Shell {
         let mut list = div()
             .id("project-flyout-sessions")
             .role(gpui::Role::Tree)
-            .aria_label(format!("Sessions in {name}"))
+            .aria_label(t!("session-flyout-label", project = &*name))
             .flex()
             .flex_col()
             .gap(crate::ui::sp(1.))
@@ -318,9 +326,9 @@ impl Shell {
                 div()
                     .px(crate::ui::sp(8.))
                     .py(crate::ui::sp(6.))
-                    .text_size(px(ui::TEXT_SM))
+                    .ty(Type::Caption)
                     .text_color(theme::text_faint())
-                    .child("No sessions yet"),
+                    .child(t!("session-flyout-empty")),
             );
         }
         for row in rows {
@@ -332,7 +340,7 @@ impl Shell {
         let shortcut = (pi == self.active_project).then(|| {
             div()
                 .flex_none()
-                .text_size(px(ui::TEXT_XS))
+                .ty(Type::Caption)
                 .text_color(theme::text_faint())
                 .child(crate::platform::shortcut_label("Ctrl+T"))
         });
@@ -340,11 +348,11 @@ impl Shell {
         let new = ui::menu_item(
             ("project-flyout-new", pi),
             "add01",
-            "New session",
+            t!("session-flyout-new"),
             false,
             true,
         )
-        .aria_label(format!("New session in {name}"))
+        .aria_label(t!("session-new-in", project = &*name))
         .aria_selected(new_keyed)
         .relative()
         .children(shortcut)
@@ -385,7 +393,7 @@ impl Shell {
                     .my(crate::ui::sp(3.))
                     .mx(crate::ui::sp(4.))
                     .h(px(1.))
-                    .bg(theme::stroke()),
+                    .bg(theme::border_subtle()),
             )
             .child(new)
             // A session opened from here closes it; the row opens it.

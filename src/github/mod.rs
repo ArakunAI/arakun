@@ -17,12 +17,14 @@ use gpui::{AppContext as _, Context, EventEmitter, Task};
 use serde::{Deserialize, Serialize};
 
 use crate::git;
+use crate::t;
 
 pub mod avatars;
 pub mod board;
 pub mod pilot;
 pub mod pilot_setup;
 pub mod pr;
+mod prompts;
 pub mod pulse;
 pub mod queue;
 
@@ -109,15 +111,15 @@ impl Kind {
     }
 
     /// The thing in a sentence: "the pull request …".
-    pub fn noun(self) -> &'static str {
+    pub fn noun(self) -> gpui::SharedString {
         match self {
-            Kind::PullRequest => "pull request",
-            Kind::Issue => "issue",
-            Kind::Ci => "CI run",
-            Kind::Release => "release",
-            Kind::Commit => "commit",
-            Kind::Discussion => "discussion",
-            Kind::Other => "notification",
+            Kind::PullRequest => t!("github-kind-pull-request"),
+            Kind::Issue => t!("github-kind-issue"),
+            Kind::Ci => t!("github-kind-ci"),
+            Kind::Release => t!("github-kind-release"),
+            Kind::Commit => t!("github-kind-commit"),
+            Kind::Discussion => t!("github-kind-discussion"),
+            Kind::Other => t!("github-kind-other"),
         }
     }
 }
@@ -200,30 +202,25 @@ pub fn direct(reason: &str) -> bool {
 /// `arakun #61 · rik asked for your review`. `who` is the item's author when
 /// known, empty otherwise.
 pub fn notice_line(n: &Notification, number: Option<u64>, who: &str) -> String {
-    let what = match n.kind() {
-        Kind::PullRequest => "pull request",
+    let kind = match n.kind() {
+        Kind::PullRequest => "pull",
         Kind::Issue => "issue",
-        Kind::Ci => "workflow run",
+        Kind::Ci => "ci",
         Kind::Release => "release",
         Kind::Commit => "commit",
         Kind::Discussion => "discussion",
-        Kind::Other => "thread",
-    };
-    let by = |verb: &str, alone: &str| {
-        if who.is_empty() {
-            alone.to_string()
-        } else {
-            format!("{who} {verb}")
-        }
+        Kind::Other => "other",
     };
     let why = match n.reason.as_str() {
-        "review_requested" => by("asked for your review", "Your review was requested"),
-        "mention" | "team_mention" => by("mentioned you", "You were mentioned"),
-        "assign" => "Assigned to you".to_string(),
-        "author" => format!("New activity on your {what}"),
-        "comment" => "New reply in a thread you're in".to_string(),
-        "ci_activity" => "A workflow run you started finished".to_string(),
-        "approval_requested" => "A deployment waits for your approval".to_string(),
+        "review_requested" if who.is_empty() => t!("github-notice-review-requested").to_string(),
+        "review_requested" => t!("github-notice-review-requested-by", who = who).to_string(),
+        "mention" | "team_mention" if who.is_empty() => t!("github-notice-mentioned").to_string(),
+        "mention" | "team_mention" => t!("github-notice-mentioned-by", who = who).to_string(),
+        "assign" => t!("github-notice-assigned").to_string(),
+        "author" => t!("github-notice-author", kind = kind).to_string(),
+        "comment" => t!("github-notice-comment").to_string(),
+        "ci_activity" => t!("github-notice-ci").to_string(),
+        "approval_requested" => t!("github-notice-approval").to_string(),
         other => {
             let label = reason_label(other);
             let mut c = label.chars();
@@ -247,41 +244,22 @@ pub fn notice_line(n: &Notification, number: Option<u64>, who: &str) -> String {
 /// The reason as a badge: "review requested", "mentioned", "assigned".
 pub fn reason_label(reason: &str) -> String {
     match reason {
-        "review_requested" => "review requested",
-        "mention" => "mentioned",
-        "team_mention" => "team mentioned",
-        "assign" => "assigned",
-        "security_alert" => "security alert",
-        "author" => "your thread",
-        "comment" => "you commented",
-        "state_change" => "state changed",
-        "subscribed" => "watching",
-        "manual" => "subscribed",
-        "ci_activity" => "CI activity",
-        "approval_requested" => "approval requested",
-        "invitation" => "invited",
-        "member_feature_requested" => "feature requested",
+        "review_requested" => t!("github-reason-review-requested"),
+        "mention" => t!("github-reason-mention"),
+        "team_mention" => t!("github-reason-team-mention"),
+        "assign" => t!("github-reason-assign"),
+        "security_alert" => t!("github-reason-security-alert"),
+        "author" => t!("github-reason-author"),
+        "comment" => t!("github-reason-comment"),
+        "state_change" => t!("github-reason-state-change"),
+        "subscribed" => t!("github-reason-subscribed"),
+        "manual" => t!("github-reason-manual"),
+        "ci_activity" => t!("github-reason-ci-activity"),
+        "approval_requested" => t!("github-reason-approval-requested"),
+        "invitation" => t!("github-reason-invitation"),
+        "member_feature_requested" => t!("github-reason-feature-requested"),
+        // A reason GitHub added since: its own word.
         other => return other.replace('_', " "),
-    }
-    .to_string()
-}
-
-/// The reason as the end of "It is in my inbox because …".
-fn reason_sentence(reason: &str) -> String {
-    match reason {
-        "review_requested" => "my review was requested",
-        "mention" => "I was mentioned",
-        "team_mention" => "a team I am on was mentioned",
-        "assign" => "it was assigned to me",
-        "security_alert" => "GitHub found a security problem in the repository",
-        "author" => "I opened it",
-        "comment" => "I commented on it",
-        "state_change" => "I changed its state",
-        "subscribed" => "I watch the repository",
-        "manual" => "I subscribed to it",
-        "ci_activity" => "a workflow run I started finished",
-        "approval_requested" => "a deployment waits for my approval",
-        other => return format!("of the reason GitHub calls `{other}`"),
     }
     .to_string()
 }
@@ -391,41 +369,14 @@ pub fn ask_title(n: &Notification) -> String {
     format!("{what}: {}", n.subject.title)
 }
 
-/// The prompt that hands a notification to an agent: read it, say what it
-/// needs, and touch nothing on GitHub without asking.
-pub fn ask_prompt(n: &Notification) -> String {
-    let kind = n.kind();
-    let url = n.web_url();
-    let mut p = format!(
-        "A GitHub notification needs a look: the {} \"{}\" in {}.\nIt is in my inbox because {}.\nURL: {url}\n\n",
-        kind.noun(),
-        n.subject.title,
-        n.repository.full_name,
-        reason_sentence(&n.reason),
-    );
-    p.push_str("Read it with `gh` first: the description, the diff, the comments and the checks");
-    match kind {
-        Kind::PullRequest => p.push_str(&format!(
-            " (`gh pr view {url} --comments`, `gh pr diff {url}`, `gh pr checks {url}`)"
-        )),
-        Kind::Issue => p.push_str(&format!(" (`gh issue view {url} --comments`)")),
-        _ => p.push_str(&format!(
-            " (`gh api` or `gh browse` with `-R {}`)",
-            n.repository.full_name
-        )),
-    }
-    p.push_str(
-        ". Use the URL: this checkout may be another repository.\n\nThen tell me what it is about and what it needs from me.\n\nDon't post comments, approve, request changes, merge or close anything without asking me first.",
-    );
-    p
-}
+pub use prompts::ask_prompt;
 
 // ---------------------------------------------------------------------------
 // Settings
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Settings {
-    /// Owners (`arakunhq`) and repositories (`owner/repo`) whose every new
+    /// Owners (`arakunai`) and repositories (`owner/repo`) whose every new
     /// notification gets a notice.
     #[serde(default)]
     pub watch: Vec<String>,
@@ -433,9 +384,6 @@ pub struct Settings {
     /// everything. What is left out doesn't show, count or alert.
     #[serde(default)]
     pub focus: Vec<String>,
-    /// The GitHub tab was opened at least once: until then nothing polls gh.
-    #[serde(default)]
-    pub opened: bool,
     /// Conversations and their threads show the newest comment first.
     #[serde(default)]
     pub newest_first: bool,
@@ -481,8 +429,8 @@ impl From<crate::guard::Panicked> for Problem {
 impl Problem {
     pub fn text(&self) -> String {
         match self {
-            Problem::NoGh => NO_GH.into(),
-            Problem::SignedOut => SIGNED_OUT.into(),
+            Problem::NoGh => no_gh(),
+            Problem::SignedOut => signed_out(),
             Problem::Other(e) => e.clone(),
         }
     }
@@ -490,27 +438,62 @@ impl Problem {
 
 /// What every view that reads through `gh` says when it is missing or signed
 /// out, so the fix reads the same wherever it shows.
-pub const NO_GH: &str = "The GitHub CLI (gh) is not installed. Install it from https://cli.github.com, then run `gh auth login` in a terminal.";
-pub const SIGNED_OUT: &str =
-    "Not signed in to GitHub. Run `gh auth login` in a terminal, then refresh.";
+pub fn no_gh() -> String {
+    said(
+        Problem::NoGh,
+        t!("github-no-gh", url = crate::onboarding::GH_URL).to_string(),
+    )
+}
+
+pub fn signed_out() -> String {
+    said(Problem::SignedOut, t!("github-signed-out").to_string())
+}
+
+/// Every text `no_gh` and `signed_out` gave, in each language used this run.
+/// Views keep the error as text, so a language change while one shows must
+/// still find its fix.
+static SAID: std::sync::Mutex<Vec<(bool, String)>> = std::sync::Mutex::new(Vec::new());
+
+fn said(p: Problem, text: String) -> String {
+    let no_gh = matches!(p, Problem::NoGh);
+    let mut said = SAID.lock().unwrap_or_else(|e| e.into_inner());
+    if !said.iter().any(|(g, t)| *g == no_gh && *t == text) {
+        said.push((no_gh, text.clone()));
+    }
+    text
+}
+
+/// Which of `no_gh` and `signed_out` gave `text`, in any language.
+pub fn problem_of(text: &str) -> Option<Problem> {
+    // The texts in the language in use, so they are known before either gave one.
+    let _ = (no_gh(), signed_out());
+    let said = SAID.lock().unwrap_or_else(|e| e.into_inner());
+    said.iter().find(|(_, t)| t == text).map(|(no_gh, _)| {
+        if *no_gh {
+            Problem::NoGh
+        } else {
+            Problem::SignedOut
+        }
+    })
+}
 
 /// What `gh` wrote on a failed call. When it wrote nothing, how it exited:
 /// a bare "gh failed" leaves nothing to go on.
 pub fn gh_error(stderr: &[u8], status: impl std::fmt::Display) -> String {
     let err = git::strip_ansi(&String::from_utf8_lossy(stderr));
     match err.trim() {
-        "" => format!("gh failed without saying why ({status})"),
+        "" => t!("github-gh-failed-silently", status = status.to_string()).to_string(),
         err => err.to_string(),
     }
 }
 
-/// Whether to read GitHub in the background. Most people never open the
-/// GitHub tab, and starting gh every minute for them costs processes, battery
-/// and API quota for nothing; so the reads start once the tab was opened.
-/// Without gh, or signed out, the reads would only fail again: they wait
-/// until the tab is opened again, which reads once and resumes them on success.
-fn polls(opened: bool, problem: Option<&Problem>) -> bool {
-    opened && !matches!(problem, Some(Problem::NoGh | Problem::SignedOut))
+/// Whether to read GitHub in the background: review requests and assigned
+/// issues show in Needs you and on the start screen, not only in the GitHub
+/// tab. Without gh, or signed out, the reads would only fail again: they
+/// wait until something reads once more (the tab, a sign-in) and resume on
+/// success.
+fn polls(problem: Option<&Problem>) -> bool {
+    !matches!(problem, Some(Problem::NoGh | Problem::SignedOut))
 }
 
 /// What `gh` wrote on a failed call, as a problem.
@@ -550,7 +533,7 @@ pub struct RepoPullAuthor {
 
 /// The JSON `gh pr list --json …` prints.
 pub fn parse_repo_pulls(json: &[u8]) -> Result<Vec<RepoPull>, Problem> {
-    serde_json::from_slice(json).map_err(|e| Problem::Other(format!("unexpected gh output: {e}")))
+    serde_json::from_slice(json).map_err(|e| unexpected(&e))
 }
 
 /// How long a repository's open pull requests are reused before reading them again.
@@ -584,12 +567,17 @@ pub(crate) fn gh_run(
         crate::platform::output_within(&mut cmd, stdin, timeout).map_err(|e| match e.kind() {
             std::io::ErrorKind::NotFound => Problem::NoGh,
             std::io::ErrorKind::TimedOut => Problem::Other(e.to_string()),
-            _ => Problem::Other(format!("could not run gh: {e}")),
+            _ => Problem::Other(t!("github-gh-could-not-run", error = e.to_string()).to_string()),
         })?;
     if !out.status.success() {
         return Err(problem(&out.stderr, out.status));
     }
     Ok(out.stdout)
+}
+
+/// `gh` printed something that isn't the JSON asked for.
+pub(crate) fn unexpected(e: &serde_json::Error) -> Problem {
+    Problem::Other(t!("github-gh-unexpected", error = e.to_string()).to_string())
 }
 
 /// [`gh_run`] for a JSON answer.
@@ -598,8 +586,7 @@ pub(crate) fn gh_json<T: serde::de::DeserializeOwned>(
     args: &[&str],
     timeout: Duration,
 ) -> Result<T, Problem> {
-    serde_json::from_slice(&gh_run(dir, args, None, timeout)?)
-        .map_err(|e| Problem::Other(format!("unexpected answer from gh: {e}")))
+    serde_json::from_slice(&gh_run(dir, args, None, timeout)?).map_err(|e| unexpected(&e))
 }
 
 /// The newest notifications: the unread ones, or with `all` the read ones too.
@@ -611,8 +598,7 @@ pub fn list(all: bool) -> Result<(Vec<Notification>, Option<Duration>), Problem>
     }
     let out = gh_out(&["api", "--include", &path])?;
     let (interval, body) = split_response(&out);
-    let list = serde_json::from_slice(body)
-        .map_err(|e| Problem::Other(format!("unexpected answer from gh: {e}")))?;
+    let list = serde_json::from_slice(body).map_err(|e| unexpected(&e))?;
     Ok((list, interval))
 }
 
@@ -732,8 +718,9 @@ pub use arakun_core::host::github_read_only as read_only;
 // ---------------------------------------------------------------------------
 // The command line
 
+// l10n: the command line stays English.
 pub const USAGE: &str = "arakun github draft <owner/repo>#<n> --verdict <approve|request-changes|comment> --body-file <file|-> [--head <sha>] [--agent <name>]
-    save a review as a draft for the GitHub tab; nothing is sent to GitHub.
+    save a review as a draft for the pull request's sheet; nothing is sent to GitHub.
     `--body-file -` reads the review from stdin.
     `--head` is the commit you read (`gh pr view <url> --json headRefOid`); an approval needs it.";
 
@@ -777,25 +764,28 @@ fn save_draft_cli(args: &[String]) -> Result<String, String> {
     let body = if parsed.body_file.as_os_str() == "-" {
         let mut text = String::new();
         std::io::Read::read_to_string(&mut std::io::stdin(), &mut text)
-            .map_err(|e| format!("could not read stdin: {e}"))?;
+            .map_err(|e| format!("could not read stdin: {e}"))?; // l10n: CLI output
         text
     } else {
         std::fs::read_to_string(&parsed.body_file)
             .map_err(|e| format!("{}: {e}", parsed.body_file.display()))?
     };
     if body.trim().is_empty() && parsed.verdict != pr::Verdict::Approve {
+        // l10n: CLI output
         return Err("the review is empty; only an approval may say nothing".into());
     }
     // The draft says which commit it was written for, so the tab can warn
     // when the pull request moved on, and approves only that commit.
     let head = parsed.reviewed_head(|| {
         pr::head_sha(&parsed.item)
+            // l10n: CLI output
             .map_err(|p| format!("could not read {}: {}", parsed.item.label(), p.text()))
     })?;
     let draft = parsed.draft(body, head, crate::model::unix_now());
-    pr::save_draft(&draft).map_err(|e| format!("could not save the draft: {e}"))?;
+    pr::save_draft(&draft).map_err(|e| format!("could not save the draft: {e}"))?; // l10n: CLI output
     Ok(format!(
-        "Saved a draft {} for {} (written for {}). Nothing was sent to GitHub: the user posts it from the GitHub tab.",
+        // l10n: CLI output, read by the agent that ran it.
+        "Saved a draft {} for {} (written for {}). Nothing was sent to GitHub: the user posts it from the pull request's sheet in Arakun.",
         parsed.verdict.name(),
         parsed.item.label(),
         pr::short_sha(&draft.head_sha),
@@ -1038,15 +1028,11 @@ impl GitHub {
 
     /// Whether the background reads run: the timer and the window coming back.
     fn polls(&self) -> bool {
-        polls(self.settings.opened, self.problem.as_ref())
+        polls(self.problem.as_ref())
     }
 
     /// The GitHub tab is in front: from now on the inbox is kept fresh.
     pub fn opened(&mut self, cx: &mut Context<Self>) {
-        if !self.settings.opened {
-            self.settings.opened = true;
-            store(&self.settings);
-        }
         self.refresh_if_stale(cx);
     }
 
@@ -1193,7 +1179,7 @@ impl GitHub {
                                 (
                                     Vec::new(),
                                     queue::Why::ALL.to_vec(),
-                                    Some(Problem::Other("the searches failed".into())),
+                                    Some(Problem::Other(t!("github-searches-failed").to_string())),
                                 )
                             });
                             (unread, all, found, me.join().ok().flatten())
@@ -1902,6 +1888,16 @@ mod tests {
     }
 
     #[test]
+    fn a_kept_gh_error_still_finds_its_fix() {
+        // A text given earlier, as if in another language.
+        said(Problem::SignedOut, "Melde dich an".into());
+        assert_eq!(problem_of("Melde dich an"), Some(Problem::SignedOut));
+        assert_eq!(problem_of(&no_gh()), Some(Problem::NoGh));
+        assert_eq!(problem_of(&signed_out()), Some(Problem::SignedOut));
+        assert_eq!(problem_of("gh exited 1"), None);
+    }
+
+    #[test]
     fn a_failed_mark_shows_the_thread_unread_again() {
         let a = note(
             "1",
@@ -1967,16 +1963,11 @@ mod tests {
     }
 
     #[test]
-    fn polls_only_after_the_tab_was_opened_and_gh_works() {
-        assert!(!polls(false, None));
-        assert!(polls(true, None));
-        assert!(!polls(true, Some(&Problem::NoGh)));
-        assert!(!polls(true, Some(&Problem::SignedOut)));
-        // A passing failure (the network) doesn't stop the reads.
-        assert!(polls(true, Some(&Problem::Other("timeout".into()))));
-        // Settings written before the flag existed read as never opened.
-        let old: Settings = serde_json::from_str(r#"{"watch": ["arakunhq"]}"#).unwrap();
-        assert!(!old.opened);
+    fn polls_while_gh_works() {
+        assert!(polls(None));
+        assert!(!polls(Some(&Problem::NoGh)));
+        assert!(!polls(Some(&Problem::SignedOut)));
+        assert!(polls(Some(&Problem::Other("timeout".into()))));
     }
 
     #[test]
@@ -1995,11 +1986,11 @@ mod tests {
     #[test]
     fn focus_keeps_owners_and_repositories() {
         assert!(in_focus("rikvisser-dev/x", &[]));
-        let focus = vec!["ArakunHQ".to_string(), "KarloAldrete/hpo".to_string()];
-        assert!(in_focus("arakunhq/arakun", &focus));
+        let focus = vec!["ArakunAI".to_string(), "KarloAldrete/hpo".to_string()];
+        assert!(in_focus("arakunai/arakun", &focus));
         assert!(in_focus("karloaldrete/HPO", &focus));
         assert!(!in_focus("KarloAldrete/other", &focus));
-        assert!(!in_focus("arakunhq-fork/arakun", &focus));
+        assert!(!in_focus("arakunai-fork/arakun", &focus));
         let (owners, repos) = scopes(["b/x", "a/y", "b/x", "b/z", ""]);
         assert_eq!(owners, vec![("a".to_string(), 1), ("b".to_string(), 3)]);
         assert_eq!(
@@ -2044,11 +2035,11 @@ mod tests {
     #[test]
     fn mark_all_read_keeps_to_the_focus() {
         let list = [
-            note("1", "PullRequest", "mention", None, "ArakunHQ/arakun", AT),
+            note("1", "PullRequest", "mention", None, "ArakunAI/arakun", AT),
             note("2", "PullRequest", "mention", None, "other/repo", AT),
         ];
         assert_eq!(unread_ids_in_focus(&list, &[]), ["1", "2"]);
-        assert_eq!(unread_ids_in_focus(&list, &["arakunhq".to_string()]), ["1"]);
+        assert_eq!(unread_ids_in_focus(&list, &["arakunai".to_string()]), ["1"]);
     }
 
     #[test]
@@ -2058,7 +2049,7 @@ mod tests {
             "PullRequest",
             "review_requested",
             None,
-            "ArakunHQ/arakun",
+            "ArakunAI/arakun",
             AT,
         );
         assert_eq!(
@@ -2069,7 +2060,7 @@ mod tests {
             notice_line(&n, Some(61), ""),
             "arakun #61 · Your review was requested"
         );
-        let n = note("2", "Issue", "author", None, "ArakunHQ/arakun", AT);
+        let n = note("2", "Issue", "author", None, "ArakunAI/arakun", AT);
         assert_eq!(
             notice_line(&n, None, "rik"),
             "arakun · New activity on your issue"
@@ -2084,20 +2075,20 @@ mod tests {
     fn parses_what_gh_returns() {
         let json = r#"[{"id":"27219075342","unread":true,"reason":"review_requested","updated_at":"2026-11-14T21:20:45Z",
             "last_read_at":null,"subject":{"title":"ci: run only the jobs a change can affect",
-            "url":"https://api.github.com/repos/ArakunHQ/arakun/pulls/39",
-            "latest_comment_url":"https://api.github.com/repos/ArakunHQ/arakun/pulls/39","type":"PullRequest"},
-            "repository":{"id":1458074519,"name":"arakun","full_name":"ArakunHQ/arakun","private":false,
-            "owner":{"login":"ArakunHQ","id":356445173},"html_url":"https://github.com/ArakunHQ/arakun"}},
+            "url":"https://api.github.com/repos/ArakunAI/arakun/pulls/39",
+            "latest_comment_url":"https://api.github.com/repos/ArakunAI/arakun/pulls/39","type":"PullRequest"},
+            "repository":{"id":1458074519,"name":"arakun","full_name":"ArakunAI/arakun","private":false,
+            "owner":{"login":"ArakunAI","id":356445173},"html_url":"https://github.com/ArakunAI/arakun"}},
             {"id":"2","unread":false,"reason":"ci_activity","updated_at":"2026-11-14T20:00:00Z",
             "subject":{"title":"CI failed","url":null,"latest_comment_url":null,"type":"CheckSuite"},
             "repository":{"full_name":"k/app","html_url":"https://github.com/k/app","owner":{"login":"k"}}}]"#;
         let list: Vec<Notification> = serde_json::from_str(json).unwrap();
         assert_eq!(list.len(), 2);
         assert_eq!(list[0].kind(), Kind::PullRequest);
-        assert_eq!(list[0].repository.owner.login, "ArakunHQ");
+        assert_eq!(list[0].repository.owner.login, "ArakunAI");
         assert_eq!(
             list[0].web_url(),
-            "https://github.com/ArakunHQ/arakun/pull/39"
+            "https://github.com/ArakunAI/arakun/pull/39"
         );
         assert_eq!(
             list[0].updated(),
@@ -2199,31 +2190,31 @@ mod tests {
         ] {
             assert!(!alerts(&n(reason, "stranger/repo"), &[]), "{reason}");
         }
-        let watch = ["arakunhq".to_string(), "Karlo/Dotfiles".to_string()];
-        assert!(alerts(&n("subscribed", "ArakunHQ/arakun"), &watch));
+        let watch = ["arakunai".to_string(), "Karlo/Dotfiles".to_string()];
+        assert!(alerts(&n("subscribed", "ArakunAI/arakun"), &watch));
         assert!(alerts(&n("comment", "karlo/dotfiles"), &watch));
         // An owner entry is the whole owner, never a prefix; a repository entry is that one only.
-        assert!(!alerts(&n("subscribed", "arakunhq-labs/arakun"), &watch));
+        assert!(!alerts(&n("subscribed", "arakunai-labs/arakun"), &watch));
         assert!(!alerts(&n("subscribed", "karlo/other"), &watch));
-        assert!(!alerts(&n("subscribed", "other/arakunhq"), &watch));
+        assert!(!alerts(&n("subscribed", "other/arakunai"), &watch));
         assert!(alerts(&n("mention", "karlo/other"), &watch));
     }
 
     #[test]
     fn watch_entries_are_owners_or_repositories() {
-        assert_eq!(watch_entry(" arakunhq ").as_deref(), Some("arakunhq"));
-        assert_eq!(watch_entry("@ArakunHQ").as_deref(), Some("ArakunHQ"));
+        assert_eq!(watch_entry(" arakunai ").as_deref(), Some("arakunai"));
+        assert_eq!(watch_entry("@ArakunAI").as_deref(), Some("ArakunAI"));
         assert_eq!(
             watch_entry("zed-industries/zed").as_deref(),
             Some("zed-industries/zed")
         );
         assert_eq!(
-            watch_entry("https://github.com/arakunhq/arakun/").as_deref(),
-            Some("arakunhq/arakun")
+            watch_entry("https://github.com/arakunai/arakun/").as_deref(),
+            Some("arakunai/arakun")
         );
         assert_eq!(
-            watch_entry("github.com/arakunhq").as_deref(),
-            Some("arakunhq")
+            watch_entry("github.com/arakunai").as_deref(),
+            Some("arakunai")
         );
         for bad in ["", "  ", "a/b/c", "a//b", "two words", "a/b?tab=x", "/"] {
             assert_eq!(watch_entry(bad), None, "{bad:?}");
@@ -2547,7 +2538,7 @@ mod tests {
         for text in [Problem::NoGh.text(), Problem::SignedOut.text()] {
             assert!(text.contains("`gh auth login`"), "{text}");
         }
-        assert!(NO_GH.contains(crate::onboarding::GH_URL));
+        assert!(no_gh().contains(crate::onboarding::GH_URL));
     }
 
     #[test]
@@ -2556,24 +2547,24 @@ mod tests {
             "1",
             "PullRequest",
             "review_requested",
-            Some("https://api.github.com/repos/ArakunHQ/arakun/pulls/39"),
-            "ArakunHQ/arakun",
+            Some("https://api.github.com/repos/ArakunAI/arakun/pulls/39"),
+            "ArakunAI/arakun",
             AT,
         );
         let p = ask_prompt(&n);
         assert!(
             p.contains(
-                "the pull request \"ci: run only the jobs a change can affect\" in ArakunHQ/arakun"
+                "the pull request \"ci: run only the jobs a change can affect\" in ArakunAI/arakun"
             ),
             "{p}"
         );
         assert!(p.contains("because my review was requested."), "{p}");
         assert!(
-            p.contains("URL: https://github.com/ArakunHQ/arakun/pull/39"),
+            p.contains("URL: https://github.com/ArakunAI/arakun/pull/39"),
             "{p}"
         );
         assert!(
-            p.contains("`gh pr diff https://github.com/ArakunHQ/arakun/pull/39`"),
+            p.contains("`gh pr diff https://github.com/ArakunAI/arakun/pull/39`"),
             "{p}"
         );
         assert!(

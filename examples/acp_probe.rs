@@ -265,6 +265,7 @@ fn main() {
                     pr: None,
                     seat: None,
                     seat_key: None,
+                    focus: Default::default(),
                 });
                 Thread::start(args.kind, args.cwd.clone(), resume, cx)
             }
@@ -470,7 +471,8 @@ fn main() {
                     | ThreadEvent::CheckOffer { .. }
                     | ThreadEvent::WatchOffer { .. }
                     | ThreadEvent::SecretsSaved(_)
-                    | ThreadEvent::Remote(_) => {}
+                    | ThreadEvent::Remote(_)
+                    | ThreadEvent::Settled => {}
                 }
             }
         })

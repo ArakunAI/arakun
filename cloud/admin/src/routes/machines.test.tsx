@@ -27,7 +27,7 @@ beforeEach(() => {
     "fetch",
     vi.fn<typeof fetch>(async (input) => {
       const url = String(input);
-      if (url === "/api/me") return json({ github_id: 1001, login: "octo-operator" });
+      if (url === "/api/me") return json({ email: "ops@example.com" });
       if (url === "/api/machines") return json(rows);
       return json({ error: "not found" }, 404);
     }),
@@ -38,20 +38,25 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const names = () => screen.queryAllByRole("listitem").map((li) => li.getAttribute("aria-label"));
+// The header row has no name.
+const names = () =>
+  screen
+    .queryAllByRole("row")
+    .map((row) => row.getAttribute("aria-label"))
+    .filter((name) => name !== null);
 
 describe("Machines", () => {
   it("lists machines with a link to the user", async () => {
     renderRoute("/machines");
-    const first = within(await screen.findByRole("listitem", { name: "lbl-aaa" }));
+    const first = within(await screen.findByRole("row", { name: "lbl-aaa" }));
     expect(first.getByRole("link", { name: "octocat" }).getAttribute("href")).toBe("/users/1002");
-    const unnamed = within(screen.getByRole("listitem", { name: "lbl-bbb" }));
+    const unnamed = within(screen.getByRole("row", { name: "lbl-bbb" }));
     expect(unnamed.getByRole("link", { name: "Account 1003" }).getAttribute("href")).toBe("/users/1003");
   });
 
   it("filters machines by login, name and label", async () => {
     const { router } = renderRoute("/machines");
-    await screen.findByRole("listitem", { name: "lbl-aaa" });
+    await screen.findByRole("row", { name: "lbl-aaa" });
     const box = screen.getByRole("searchbox", { name: "Filter machines" });
     await userEvent.type(box, "HUB");
     await waitFor(() => expect(router.state.location.search).toEqual({ q: "HUB" }));

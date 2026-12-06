@@ -1,14 +1,16 @@
 import ArakunKit
 import SwiftUI
 
-/// Every session on the computer, the ones waiting for you first.
+/// Every session on the computer, the ones waiting for you first. The
+/// computer's name is the title, the account sheet is at the top right and
+/// New session is the + at the bottom right (docs/design.md, "Navigation on
+/// mobile").
 struct InboxView: View {
     @Environment(AppModel.self) private var model
     @State private var path: [String] = []
     @State private var starting = false
     @State private var query = ""
-    @State private var settings = false
-    @State private var limits = false
+    @State private var account = false
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -17,6 +19,7 @@ struct InboxView: View {
                     header
                     ConnectionBanner()
                     NoticeBanners()
+                    NotificationOffer()
                     let waiting = shown.filter { $0.status == .needsInput }
                     if !waiting.isEmpty {
                         group("Needs you", color: .amberInk, waiting, highlight: true)
@@ -25,9 +28,10 @@ struct InboxView: View {
                         group(project.isEmpty ? "Sessions" : project, color: .textFaint, sessions, highlight: false)
                     }
                     if model.isLinked && model.inbox.isEmpty {
-                        Empty(mood: mood)
+                        EmptyState(mood: mood, title: "No sessions yet", line: "Start one and it shows up here.",
+                                   button: "New session", enabled: canStart) { starting = true }
                     } else if !model.inbox.isEmpty && shown.isEmpty {
-                        Text("No sessions match “\(query.trimmingCharacters(in: .whitespaces))”.")
+                        Text("No sessions match “\(query.trimmingCharacters(in: .whitespaces))”")
                             .font(.callout)
                             .foregroundStyle(Color.textMuted)
                             .multilineTextAlignment(.center)
@@ -36,9 +40,11 @@ struct InboxView: View {
                     }
                 }
                 .padding(.horizontal, 16)
-                .padding(.bottom, 32)
+                // Room for the + button over the last row.
+                .padding(.bottom, 96)
             }
             .background(Color.ground.ignoresSafeArea())
+            .overlay(alignment: .bottomTrailing) { newSession }
             .searchable(text: $query, prompt: "Search sessions")
             .refreshable { model.refresh() }
             .navigationTitle("")
@@ -47,27 +53,8 @@ struct InboxView: View {
                 SessionView(id: id)
             }
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Menu {
-                        if let me = model.me { Text("Signed in as \(me.login)") }
-                        Button("Reconnect", systemImage: "arrow.clockwise") { model.reconnectNow() }
-                        if model.machines.count > 1 {
-                            Button("All computers", systemImage: "desktopcomputer") { model.leaveMachine() }
-                        }
-                        Button("Plan limits", systemImage: "gauge.with.dots.needle.50percent") { limits = true }
-                        Button("Settings", systemImage: "gearshape") { settings = true }
-                    } label: {
-                        Icon("more-horizontal", size: 22).foregroundStyle(Color.textMuted)
-                    }
-                    .accessibilityLabel("More")
-                }
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button { starting = true } label: {
-                        Icon("pencil-edit02", size: 22)
-                    }
-                    .foregroundStyle(Color.text)
-                    .disabled(!model.isLinked || model.places.isEmpty)
-                    .accessibilityLabel("New session")
+                    AccountButton(login: model.me?.login) { account = true }
                 }
             }
             .sheet(isPresented: $starting) {
@@ -76,11 +63,13 @@ struct InboxView: View {
                     path = [id]
                 }
             }
+            .sheet(isPresented: $account) { AccountSheet() }
             #if DEBUG
             .onAppear {
                 if AppModel.isDemo, let id = UserDefaults.standard.string(forKey: "demoOpen") { path = [id] }
                 if AppModel.isDemo, UserDefaults.standard.bool(forKey: "demoNew") { starting = true }
-                if AppModel.isDemo, UserDefaults.standard.bool(forKey: "demoLimits") { limits = true }
+                let sheet = ["demoAccount", "demoLimits"].contains { UserDefaults.standard.bool(forKey: $0) }
+                if AppModel.isDemo, sheet { account = true }
             }
             #endif
             .onAppear {
@@ -93,14 +82,31 @@ struct InboxView: View {
                 // Another computer now: the session on screen was the old one's.
                 if id == nil, !path.isEmpty { path = [] }
             }
-            .sheet(isPresented: $settings) { AccountView() }
-            .sheet(isPresented: $limits) { PlanLimitsView() }
             .alert("Arakun", isPresented: Binding(get: { model.notice != nil }, set: { if !$0 { model.notice = nil } })) {
                 Button("OK", role: .cancel) {}
             } message: {
                 Text(model.notice ?? "")
             }
         }
+    }
+
+    /// Off while no computer is connected, or it lists nowhere to start one.
+    private var canStart: Bool { model.isLinked && !model.places.isEmpty }
+
+    /// New session, within reach of the thumb.
+    private var newSession: some View {
+        Button { starting = true } label: {
+            Image(systemName: "plus")
+                .font(.system(size: 22, weight: .medium))
+                .foregroundStyle(canStart ? Color.onAmber : Color.textFaint)
+                .frame(width: 56, height: 56)
+                .background(RoundedRectangle(cornerRadius: Radius.dialog).fill(canStart ? Color.amber : Color.raised))
+                .overlay(RoundedRectangle(cornerRadius: Radius.dialog).strokeBorder(canStart ? Color.clear : Color.lineStrong))
+        }
+        .disabled(!canStart)
+        .padding(.trailing, 20)
+        .padding(.bottom, 12)
+        .accessibilityLabel("New session")
     }
 
     /// The raccoon's mood for the whole computer: what most needs you wins.
@@ -113,28 +119,54 @@ struct InboxView: View {
     }
 
     private var header: some View {
-        HStack(alignment: .bottom) {
-            headerText
-            Spacer()
-            // The empty inbox shows a big one instead: one raccoon per screen.
-            if !model.inbox.isEmpty { Mascot(mood: mood, width: 64) }
-        }
-    }
-
-    private var headerText: some View {
         VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 8) {
-                LinkDot(connection: model.connection)
-                Eyebrow(model.host.isEmpty ? "Arakun" : model.host)
-            }
-            Text("Sessions")
-                .font(.geist(34, .semibold, relativeTo: .largeTitle))
-                .tracking(-1.0)
+            title
             if !summary.isEmpty {
                 Text(summary).font(.small).foregroundStyle(Color.textMuted)
             }
         }
         .padding(.top, 4)
+    }
+
+    private var name: String {
+        if let m = model.machine, !m.name.isEmpty { return m.name }
+        return model.host.isEmpty ? "Sessions" : model.host
+    }
+
+    /// The computer's name; with more than one, a tap switches computers.
+    @ViewBuilder private var title: some View {
+        let text = Text(name)
+            .font(.pageTitle)
+            .tracking(-1.0)
+            .foregroundStyle(Color.text)
+            .lineLimit(1)
+            .truncationMode(.middle)
+        if model.machines.count > 1 {
+            Menu {
+                ForEach(model.machines) { m in
+                    Button {
+                        if m.id != model.machine?.id { model.pick(m) }
+                    } label: {
+                        if m.id == model.machine?.id {
+                            Label(m.name, systemImage: "checkmark")
+                        } else {
+                            Text(m.name)
+                        }
+                    }
+                }
+            } label: {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    text
+                    Image(systemName: "chevron.down")
+                        .font(.geist(Tokens.Text.mBody, .semibold, relativeTo: .title3))
+                        .foregroundStyle(Color.textMuted)
+                }
+            }
+            .accessibilityLabel(name)
+            .accessibilityHint("Switches to another computer")
+        } else {
+            text.accessibilityAddTraits(.isHeader)
+        }
     }
 
     private var summary: String {
@@ -182,8 +214,35 @@ struct InboxView: View {
                 }
             }
             .clipShape(RoundedRectangle(cornerRadius: Radius.card))
-            .card(fill: highlight ? .amberSoft : .raised, stroke: highlight ? Color.amber.opacity(0.35) : .line)
+            .card(stroke: highlight ? Color.amber.opacity(0.35) : .line)
         }
+    }
+}
+
+/// The signed-in account's initial in a ring, at the top right: it opens the
+/// account sheet.
+struct AccountButton: View {
+    let login: String?
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Group {
+                if let first = login?.first {
+                    Text(String(first).uppercased()).font(.geist(Tokens.Text.md, .semibold, relativeTo: .footnote))
+                } else {
+                    Image(systemName: "person").font(.system(size: 13, weight: .medium))
+                }
+            }
+            .foregroundStyle(Color.text)
+            .frame(width: 30, height: 30)
+            .background(Circle().fill(Color.raised))
+            .overlay(Circle().strokeBorder(Color.lineStrong))
+            .frame(minWidth: Tokens.Size.touch, minHeight: Tokens.Size.touch)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Account")
     }
 }
 
@@ -192,7 +251,7 @@ private struct RowStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .contentShape(Rectangle())
-            .background(configuration.isPressed ? Color.lineStrong.opacity(0.6) : .clear)
+            .background(configuration.isPressed ? Color.fillSelected : .clear)
     }
 }
 
@@ -264,84 +323,51 @@ struct Changes: View {
     }
 }
 
-/// A session's state: a dot and a word, never the color alone.
+/// A session's state: its mark and its word, never the color alone.
 struct StatusChip: View {
     let status: SessionStatus
 
     var body: some View {
         HStack(spacing: 6) {
-            StatusDot(status: status)
-            Text(status.word).font(.mono(11, .medium)).foregroundStyle(tone)
-        }
-        .padding(.horizontal, 7)
-        .padding(.vertical, 3)
-        .background(RoundedRectangle(cornerRadius: Radius.chip).fill(tone.opacity(0.12)))
-    }
-
-    private var tone: Color {
-        switch status {
-        case .idle: .textMuted
-        case .working: .attention
-        case .needsInput: .amberInk
-        case .error: .failure
+            StatusMark(status: status)
+            Text(status.word)
+                .font(.mono(11, .medium))
+                .foregroundStyle(status == .error ? Color.failure : Color.textSubtle)
         }
     }
 }
 
-struct StatusDot: View {
+/// The mark of a state, as on every surface: a slowly pulsing link-blue ring
+/// while working, an amber dot when it needs you, a red dot when it failed,
+/// and none when done. With Reduce Motion the ring stays still.
+struct StatusMark: View {
     let status: SessionStatus
-    @State private var pulse = false
     @Environment(\.accessibilityReduceMotion) private var still
 
     var body: some View {
-        Circle()
-            .fill(color)
-            .frame(width: 7, height: 7)
-            .opacity(status == .working && pulse ? 0.35 : 1)
-            .animation(status == .working ? .easeInOut(duration: 0.9).repeatForever() : .default, value: pulse)
-            // Reduce Motion: a steady dot; the color alone says it is working.
-            .onAppear { pulse = status == .working && !still }
-            .onChange(of: status) { _, s in pulse = s == .working && !still }
-            .onChange(of: still) { _, now in pulse = status == .working && !now }
-            .accessibilityHidden(true)
-    }
-
-    private var color: Color {
-        switch status {
-        case .idle: .textFaint
-        case .working: .attention
-        case .needsInput: .amber
-        case .error: .failure
+        Group {
+            switch status {
+            case .working:
+                let ring = Circle().strokeBorder(Color.link, lineWidth: 1.5).frame(width: 8, height: 8)
+                if still {
+                    ring
+                } else {
+                    // Half of `motion.pulse` each way: one full pulse per period.
+                    ring.phaseAnimator([1.0, 0.35]) { content, opacity in
+                        content.opacity(opacity)
+                    } animation: { _ in
+                        .easeInOut(duration: Tokens.Motion.pulse / 2)
+                    }
+                }
+            case .needsInput:
+                Circle().fill(Color.amber).frame(width: 7, height: 7)
+            case .error:
+                Circle().fill(Color.failure).frame(width: 7, height: 7)
+            case .idle:
+                EmptyView()
+            }
         }
-    }
-}
-
-/// The link's state as the live dot: amber while up.
-private struct LinkDot: View {
-    let connection: AppModel.Connection
-
-    var body: some View {
-        Circle()
-            .fill(connection == .connected ? Color.amber : Color.textFaint)
-            .frame(width: 7, height: 7)
-            .accessibilityLabel(connection == .connected ? "Connected" : "Not connected")
-    }
-}
-
-private struct Empty: View {
-    let mood: Mood
-
-    var body: some View {
-        VStack(spacing: 14) {
-            Mascot(mood: mood, width: 110)
-            Text("No sessions yet").font(.geist(18, .semibold))
-            Text("Start one here with the pencil, or in Arakun on your computer.")
-                .font(.callout)
-                .foregroundStyle(Color.textMuted)
-                .multilineTextAlignment(.center)
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 48)
+        .accessibilityHidden(true)
     }
 }
 
@@ -354,16 +380,25 @@ struct ConnectionBanner: View {
         case .connected, .idle:
             EmptyView()
         case .connecting:
-            line(icon: "loading03", "Reaching \(model.host.isEmpty ? "your computer" : model.host) through the relay…",
-                 detail: "Arakun must be running on the computer, signed in to the same account.", tone: .textMuted)
+            LoadingRow(text: "Reaching \(model.host.isEmpty ? "your computer" : model.host)",
+                       detail: "Arakun must be running on the computer, signed in to the same account.")
         case .computerAway(let since):
-            line(icon: "computer", "Your computer is offline.",
-                 detail: since.map { "Last seen \($0.shortAgo) ago. The app reconnects when it is back." }, tone: .textMuted)
+            line(icon: "computer", Self.offline(since),
+                 detail: "What is shown is from then. The app reconnects when the computer is back.", tone: .textMuted)
         case .limited(let which, _):
             // Said here once, for as long as it holds: an alert at every try
             // would come back for hours.
             line(icon: "alert-circle", Self.limit(which), detail: Self.limitDetail(which), tone: .textMuted, retry: true)
         }
+    }
+
+    /// "Offline since 9:41", with the day when it was not today.
+    private static func offline(_ since: Date?) -> String {
+        guard let since else { return "Offline" }
+        let at = Calendar.current.isDateInToday(since)
+            ? since.formatted(date: .omitted, time: .shortened)
+            : since.formatted(date: .abbreviated, time: .shortened)
+        return "Offline since \(at)"
     }
 
     private static func limit(_ which: String) -> String {
@@ -387,7 +422,7 @@ struct ConnectionBanner: View {
             Icon(icon, size: 16).padding(.top, 2)
             VStack(alignment: .leading, spacing: 2) {
                 Text(text).font(.callout)
-                if let detail { Text(detail).font(.small).foregroundStyle(Color.textFaint) }
+                if let detail { Text(detail).font(.small).foregroundStyle(Color.textSubtle) }
                 if retry {
                     Button("Try again") { model.reconnectNow() }
                         .buttonStyle(.outline)
@@ -403,13 +438,13 @@ struct ConnectionBanner: View {
 }
 
 extension SessionStatus {
-    /// The word beside the status dot.
+    /// The word beside the status mark.
     var word: String {
         switch self {
-        case .idle: "Idle"
+        case .idle: "Done"
         case .working: "Working"
         case .needsInput: "Needs you"
-        case .error: "Error"
+        case .error: "Failed"
         }
     }
 }

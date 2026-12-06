@@ -5,6 +5,7 @@
 //! The list is virtualized per turn. Streaming only remeasures the live turn;
 //! a settled transcript does no work until something changes.
 
+use crate::ui::{Type, Typography as _};
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
 use std::ops::Range;
@@ -38,6 +39,7 @@ use super::{AgentKind, launch};
 use crate::highlight::LineSpans;
 use crate::input::{InputEvent, TextInput};
 use crate::mascot::{Mascot, Mood};
+use crate::t;
 use crate::theme::{self, FontSans as _};
 use crate::ui::{hover_icon, icon};
 
@@ -50,8 +52,6 @@ mod find_bar;
 mod footer;
 mod note_box;
 mod outline;
-#[cfg(any(target_os = "linux", target_os = "macos"))]
-mod ssh;
 mod tool_rows;
 
 // Free helpers the split-out parts of the transcript share.
@@ -110,10 +110,7 @@ fn waiting_on(content: &[Arc<Entry>], cwd: &Path) -> Option<(String, Option<Stri
     let agents = running.iter().filter(|t| t.is_subagent()).count();
     if agents > 0 {
         return Some((
-            match agents {
-                1 => "waiting on an agent".to_string(),
-                n => format!("waiting on {n} agents"),
-            },
+            t!("agent-view-waiting-agents", count = agents).to_string(),
             None,
         ));
     }
@@ -121,7 +118,7 @@ fn waiting_on(content: &[Arc<Entry>], cwd: &Path) -> Option<(String, Option<Stri
     match cmds.as_slice() {
         [] => None,
         [t] => Some(match tool_rows::wait_limit(t) {
-            Some(tool_rows::Wait::Sleep(_)) => ("waiting on a timer".to_string(), None),
+            Some(tool_rows::Wait::Sleep(_)) => (t!("agent-view-waiting-timer").to_string(), None),
             _ => {
                 let label = tool_rows::tool_label(t, cwd, true, false);
                 // `arakun check` and the like say it all in their action.
@@ -132,12 +129,15 @@ fn waiting_on(content: &[Arc<Entry>], cwd: &Path) -> Option<(String, Option<Stri
                 };
                 let cmd = cmd.as_str();
                 (
-                    "waiting on".to_string(),
+                    t!("agent-view-waiting-command").to_string(),
                     Some(crate::redact::chat_text(cmd).0.into_owned()),
                 )
             }
         }),
-        many => Some((format!("waiting on {} commands", many.len()), None)),
+        many => Some((
+            t!("agent-view-waiting-commands", count = many.len()).to_string(),
+            None,
+        )),
     }
 }
 
@@ -396,8 +396,6 @@ impl EventEmitter<ThreadViewEvent> for ThreadView {}
 
 pub struct ThreadView {
     thread: Entity<Thread>,
-    #[cfg(any(target_os = "linux", target_os = "macos"))]
-    ssh: ssh::State,
     can_tell_us: bool,
     ask: Option<AskState>,
     secret: Option<SecretState>,
@@ -490,9 +488,9 @@ impl Reveal {
             return d;
         }
         let view = self.0.clone();
-        crate::ui::labelled(d, gpui::Role::Button, "Show the secret")
+        crate::ui::labelled(d, gpui::Role::Button, t!("agent-view-show-secret"))
             .cursor_pointer()
-            .tooltip(crate::ui::tip("Show the secret"))
+            .tooltip(crate::ui::tip_text(t!("agent-view-show-secret")))
             .on_click(move |_, _, cx| {
                 cx.stop_propagation();
                 let _ = view.update(cx, |this, cx| this.reveal(hidden.clone(), cx));
@@ -535,9 +533,6 @@ impl ThreadView {
         });
         let subs = vec![
             cx.subscribe_in(&thread, window, |this, source, ev, window, cx| {
-                #[cfg(any(target_os = "linux", target_os = "macos"))]
-                this.ssh
-                    .sync(source.read(cx), matches!(ev, ThreadEvent::Reset));
                 this.thread_event(source, ev, window, cx);
             }),
             cx.observe_window_activation(window, |this, window, cx| {
@@ -548,8 +543,6 @@ impl ThreadView {
         ];
         let mut this = ThreadView {
             thread,
-            #[cfg(any(target_os = "linux", target_os = "macos"))]
-            ssh: ssh::State::default(),
             can_tell_us: true,
             ask: None,
             secret: None,
@@ -1202,9 +1195,9 @@ impl ThreadView {
         let mut col = div()
             .flex()
             .flex_col()
-            .pl(crate::ui::sp(14.))
+            .pl(crate::ui::sp(12.))
             .pt(crate::ui::sp(2.))
-            .text_size(px(crate::ui::TEXT_SM));
+            .ty(Type::Label);
         for (k, place) in places.iter().take(NOTICE_PLACES).enumerate() {
             let target = self.resolve_file(&place.path, cx);
             let row = div()
@@ -1222,7 +1215,7 @@ impl ThreadView {
                         .text_color(if target.is_some() {
                             markdown::link_color()
                         } else {
-                            theme::mix(0.5)
+                            theme::text_subtle()
                         })
                         .child(format!("{}:{}", place.path, place.line)),
                 )
@@ -1252,7 +1245,7 @@ impl ThreadView {
                 div()
                     .px(crate::ui::sp(6.))
                     .text_color(theme::text_faint())
-                    .child(format!("and {more} more")),
+                    .child(t!("agent-view-notice-more-places", count = more)),
             );
         }
         Some(col.into_any_element())
@@ -1376,7 +1369,7 @@ impl ThreadView {
                     .iter()
                     .map(|&secret| {
                         cx.new(|cx| {
-                            let input = TextInput::new("Or type an answer…", cx);
+                            let input = TextInput::new(t!("agent-view-type-answer"), cx);
                             if secret {
                                 input.secret()
                             } else {
@@ -1540,7 +1533,7 @@ impl ThreadView {
                 match got {
                     Ok(_) => {
                         state.error = None;
-                        state.note = Some("It worked: Arakun can read it.".into());
+                        state.note = Some(t!("agent-view-secret-reference-works"));
                     }
                     Err(e) => state.error = Some(e.into()),
                 }
@@ -1883,7 +1876,7 @@ impl ThreadView {
                     .w_full()
                     .max_w(px(COLUMN_W))
                     .px(crate::ui::sp(6.))
-                    .when(ix == 0, |d| d.pt(crate::ui::sp(20.)))
+                    .when(ix == 0, |d| d.pt(crate::ui::sp(16.)))
                     .child(body),
             )
             .into_any_element()
@@ -2061,8 +2054,8 @@ impl ThreadView {
             let show_work = live || self.folds.contains(&range.start);
             if !live && !work.is_empty() {
                 let label = match elapsed_ms {
-                    Some(ms) => format!("Worked for {}", fmt_elapsed(ms)),
-                    None => "Worked".to_string(),
+                    Some(ms) => t!("agent-view-worked-for", time = fmt_elapsed(ms)).to_string(),
+                    None => t!("agent-view-worked").to_string(),
                 };
                 let turn_start = range.start;
                 let group: SharedString = format!("fold-{turn_start}").into();
@@ -2090,7 +2083,7 @@ impl ThreadView {
                         .child(icon("file-diff", 13.).text_color(theme::text_subtle()))
                         .child(
                             div()
-                                .text_size(px(crate::ui::TEXT_SM))
+                                .ty(Type::Caption)
                                 .text_color(theme::text_subtle())
                                 .child(if n == 1 {
                                     "1 file".to_string()
@@ -2149,7 +2142,7 @@ impl ThreadView {
                                 .flex_1()
                                 .min_w_0()
                                 .truncate()
-                                .text_size(px(crate::ui::TEXT_LG))
+                                .ty(Type::Body)
                                 .text_color(theme::text_subtle())
                                 .group_hover(group, |s| s.text_color(theme::text_muted()))
                                 .child(label),
@@ -2172,7 +2165,7 @@ impl ThreadView {
                     div()
                         .px(crate::ui::sp(16.))
                         .py(crate::ui::sp(4.))
-                        .text_size(px(crate::ui::TEXT_LG))
+                        .ty(Type::Body)
                         .child(shimmer(
                             self.active,
                             &working_label,
@@ -2190,11 +2183,11 @@ impl ThreadView {
                         .gap(crate::ui::sp(8.))
                         .mx(px(16.))
                         .my(px(4.))
-                        .px(crate::ui::sp(10.))
+                        .px(crate::ui::sp(8.))
                         .py(crate::ui::sp(6.))
                         .rounded(crate::ui::rad(12.))
                         .bg(theme::fill_raised())
-                        .text_size(px(crate::ui::TEXT_MD))
+                        .ty(Type::Body)
                         .text_color(theme::text_muted())
                         .child(spinner(self.active, 12., theme::text_subtle()))
                         .child(div().min_w_0().truncate().child(retry.to_string())),
@@ -2400,7 +2393,7 @@ impl ThreadView {
             .pl(crate::ui::sp(56.))
             .pr(crate::ui::sp(16.))
             .pt(crate::ui::sp(6.))
-            .pb(crate::ui::sp(20.))
+            .pb(crate::ui::sp(16.))
             .child(
                 div()
                     .relative()
@@ -2415,7 +2408,8 @@ impl ThreadView {
                             .py(crate::ui::sp(8.))
                             .rounded(crate::ui::rad(if single { 18. } else { 12. }))
                             .bg(theme::raised())
-                            .text_size(px(crate::ui::TEXT_LG))
+                            // What the person wrote reads at the reply's size.
+                            .text_size(px(MdStyle::reply().size))
                             .line_height(px(20.))
                             .text_color(theme::content())
                             .when(!text.is_empty(), |d| d.child(self.user_text(ix, shown, cx)))
@@ -2460,9 +2454,9 @@ impl ThreadView {
                                                             .with_fallback(|| {
                                                                 div()
                                                                 .p(crate::ui::sp(8.))
-                                                                .text_size(px(crate::ui::TEXT_SM))
+                                                                .ty(Type::Caption)
                                                                 .text_color(theme::text_subtle())
-                                                                .child("Image not found")
+                                                                .child(t!("agent-view-image-not-found"))
                                                                 .into_any_element()
                                                             }),
                                                     )
@@ -2511,7 +2505,7 @@ impl ThreadView {
                                                 .px(crate::ui::sp(8.))
                                                 .rounded(crate::ui::rad(8.))
                                                 .bg(theme::fill_selected())
-                                                .text_size(px(crate::ui::TEXT_SM))
+                                                .ty(Type::Label)
                                                 .cursor_pointer()
                                                 .hover(|s| s.bg(theme::mix(0.14)))
                                                 .child(
@@ -2524,14 +2518,14 @@ impl ThreadView {
                                                 .child(
                                                     div()
                                                         .text_color(theme::text_muted())
-                                                        .child("Pasted text"),
+                                                        .child(t!("agent-view-pasted-text")),
                                                 )
                                                 .child(
                                                     div().text_color(theme::text_subtle()).child(
                                                         if copied {
-                                                            "copied".to_string()
+                                                            t!("agent-view-pasted-copied").to_string()
                                                         } else {
-                                                            format!("{lines} lines")
+                                                            t!("agent-view-pasted-lines", count = lines).to_string()
                                                         },
                                                     ),
                                                 )
@@ -2549,14 +2543,14 @@ impl ThreadView {
                                         .px(crate::ui::sp(4.))
                                         .py(crate::ui::sp(2.))
                                         .rounded(crate::ui::rad(4.))
-                                        .text_size(px(crate::ui::TEXT_SM))
+                                        .ty(Type::Label)
                                         .text_color(theme::text_subtle())
                                         .cursor_pointer()
                                         .hover(|s| {
                                             s.bg(theme::fill_selected())
                                                 .text_color(theme::content())
                                         })
-                                        .child(if expanded { "Show less" } else { "Show more" })
+                                        .child(if expanded { t!("agent-view-show-less") } else { t!("agent-view-show-more") })
                                         .on_click(cx.listener(move |this, _, _, cx| {
                                             this.toggle_open(ix, cx)
                                         })),
@@ -2600,7 +2594,7 @@ impl ThreadView {
                             })
                             .child(
                                 div()
-                                    .text_size(px(crate::ui::TEXT_SM))
+                                    .ty(Type::Caption)
                                     .text_color(theme::text_faint())
                                     .child(fmt_clock(at)),
                             ),
@@ -2620,17 +2614,19 @@ impl ThreadView {
         window: &Window,
     ) -> AnyElement {
         let label = if cancelling {
-            "Stopping…".to_string()
+            t!("agent-view-stopping").to_string()
         } else if *status == ThreadStatus::NeedsInput && question {
-            "Waiting for your answer".to_string()
+            t!("agent-view-waiting-answer").to_string()
         } else if *status == ThreadStatus::NeedsInput {
-            "Waiting for your approval".to_string()
+            t!("agent-view-waiting-approval").to_string()
         } else {
             match elapsed {
-                Some(d) if d.as_millis() >= 1000 => {
-                    format!("Working for {}", fmt_elapsed(d.as_millis() as u64))
-                }
-                _ => "Working…".to_string(),
+                Some(d) if d.as_millis() >= 1000 => t!(
+                    "agent-view-working-for",
+                    time = fmt_elapsed(d.as_millis() as u64)
+                )
+                .to_string(),
+                _ => t!("agent-view-working").to_string(),
             }
         };
         let waiting = *status == ThreadStatus::NeedsInput;
@@ -2655,7 +2651,7 @@ impl ThreadView {
             .gap(crate::ui::sp(8.))
             .px(crate::ui::sp(16.))
             .py(crate::ui::sp(4.))
-            .text_size(px(crate::ui::TEXT_LG))
+            .ty(Type::Body)
             .text_color(theme::text_subtle())
             .child(beacon(state, color))
             .child(div().flex_none().child(kind.label()))
@@ -2683,7 +2679,7 @@ impl ThreadView {
                                     .min_w_0()
                                     .truncate()
                                     .font_family(theme::FONT_MONO)
-                                    .text_size(px(crate::ui::TEXT_MD))
+                                    .ty(Type::Mono)
                                     .text_color(theme::text_subtle())
                                     .child(cmd),
                             )
@@ -2773,7 +2769,7 @@ impl ThreadView {
                     div()
                         .min_w_0()
                         .truncate()
-                        .text_size(px(crate::ui::TEXT_LG))
+                        .ty(Type::Body)
                         .text_color(theme::text_subtle())
                         .group_hover(group.clone(), |s| s.text_color(theme::text_muted()))
                         .child(summary),
@@ -3060,40 +3056,29 @@ fn phase_summary(steps: &[&Entry]) -> (&'static str, String) {
             _ => {}
         }
     }
-    let plural = |n: usize, one: &str, many: &str| {
-        if n == 1 {
-            one.to_string()
-        } else {
-            many.replace('#', &n.to_string())
-        }
-    };
     let mut parts = Vec::new();
     if edits > 0 {
-        parts.push(plural(
-            files.len().max(1),
-            "Edited a file",
-            "Edited # files",
-        ));
+        parts.push(t!("agent-view-work-edited", count = files.len().max(1)).to_string());
     }
     if reads > 0 && searches == 0 {
-        parts.push(plural(reads, "Read a file", "Read # files"));
+        parts.push(t!("agent-view-work-read", count = reads).to_string());
     } else if reads + searches > 0 {
-        parts.push("Explored the project".to_string());
+        parts.push(t!("agent-view-work-explored").to_string());
     }
     if runs > 0 {
-        parts.push(plural(runs, "Ran a command", "Ran # commands"));
+        parts.push(t!("agent-view-work-ran-commands", count = runs).to_string());
     }
     if agents > 0 {
-        parts.push(plural(agents, "Ran an agent", "Ran # agents"));
+        parts.push(t!("agent-view-work-ran-agents", count = agents).to_string());
     }
     if other > 0 {
-        parts.push(plural(other, "Used a tool", "Used # tools"));
+        parts.push(t!("agent-view-work-used-tools", count = other).to_string());
     }
     if plans > 0 {
-        parts.push("Updated the plan".to_string());
+        parts.push(t!("agent-view-work-plan").to_string());
     }
     if parts.is_empty() {
-        parts.push("Thought".to_string());
+        parts.push(t!("agent-view-work-thought").to_string());
     }
     // Ties go to the kind listed first.
     let kinds = [
@@ -3141,7 +3126,7 @@ fn turn_footer(
         .items_center()
         .gap(crate::ui::sp(6.))
         .h(px(28.))
-        .px(crate::ui::sp(10.))
+        .px(crate::ui::sp(8.))
         .when(!latest, |d| {
             d.opacity(0.)
                 .group_hover(SharedString::from(format!("turn-{ix}")), |s| s.opacity(1.))
@@ -3149,7 +3134,7 @@ fn turn_footer(
         .child(markdown::copy_button(("reply-copy", ix), reply))
         .child(
             div()
-                .text_size(px(crate::ui::TEXT_SM))
+                .ty(Type::Caption)
                 .text_color(theme::text_faint())
                 .child(meta.join(" · ")),
         )
@@ -3166,21 +3151,26 @@ fn legacy_compaction(text: &str) -> Option<u64> {
 /// A rule across the transcript where the conversation was summarized: what
 /// is above it is no longer in the agent's context word for word.
 fn compaction_divider(removed: u64, before: Option<u64>, after: Option<u64>) -> AnyElement {
-    let mut label = "Session compacted".to_string();
+    let mut parts = vec![t!("agent-view-compacted")];
     if removed > 0 {
-        label.push_str(&format!(" · {removed} messages summarized"));
+        parts.push(t!("agent-view-compacted-messages", count = removed));
     }
     match (before, after) {
-        (Some(b), Some(a)) => label.push_str(&format!(" · context {b}% → {a}%")),
-        (Some(b), None) => label.push_str(&format!(" · context was {b}%")),
-        (None, Some(a)) => label.push_str(&format!(" · context now {a}%")),
+        (Some(b), Some(a)) => parts.push(t!(
+            "agent-view-compacted-context-change",
+            before = b,
+            after = a
+        )),
+        (Some(b), None) => parts.push(t!("agent-view-compacted-context-was", before = b)),
+        (None, Some(a)) => parts.push(t!("agent-view-compacted-context-now", after = a)),
         (None, None) => {}
     }
+    let label = parts.join(" · ");
     let rule = || div().flex_1().h(px(1.)).bg(theme::fill_selected());
     div()
         .flex()
         .items_center()
-        .gap(crate::ui::sp(10.))
+        .gap(crate::ui::sp(8.))
         .px(crate::ui::sp(16.))
         .py(crate::ui::sp(12.))
         .child(rule())
@@ -3190,7 +3180,7 @@ fn compaction_divider(removed: u64, before: Option<u64>, after: Option<u64>) -> 
                 .flex_none()
                 .items_center()
                 .gap(crate::ui::sp(6.))
-                .text_size(px(crate::ui::TEXT_SM))
+                .ty(Type::Caption)
                 .text_color(theme::text_subtle())
                 .child(icon("archive02", 13.).text_color(theme::text_subtle()))
                 .child(label),
@@ -3220,11 +3210,11 @@ fn notice_row(text: &str, error: bool, mark: Option<NoticeMark>) -> AnyElement {
         .gap(crate::ui::sp(6.))
         .px(crate::ui::sp(16.))
         .py(crate::ui::sp(6.))
-        .text_size(px(crate::ui::TEXT_MD))
+        .ty(Type::Body)
         .text_color(if error {
             red().opacity(0.85)
         } else {
-            theme::mix(0.45)
+            theme::text_subtle()
         })
         .child(glyph)
         .child(
@@ -3260,22 +3250,11 @@ impl Render for ThreadView {
         let note = self.render_note_box(cx);
         let outline_room = self.outline_room(window, cx);
         let outline = self.render_outline(cx);
-        #[cfg(any(target_os = "linux", target_os = "macos"))]
-        let (ssh_bar, ssh_body) = self.render_ssh(cx);
-        #[cfg(not(any(target_os = "linux", target_os = "macos")))]
-        let (ssh_bar, ssh_body): (Option<AnyElement>, Option<AnyElement>) = (None, None);
         div()
             .id("thread-view")
             .key_context("ThreadView")
             .track_focus(&self.focus)
-            .on_key_down(cx.listener(|this, ev, window, cx| {
-                // Keys in SSH fields must never answer a transcript permission.
-                #[cfg(any(target_os = "linux", target_os = "macos"))]
-                if this.ssh.shown() {
-                    return;
-                }
-                this.on_key(ev, window, cx);
-            }))
+            .on_key_down(cx.listener(|this, ev, window, cx| this.on_key(ev, window, cx)))
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(|this, _, window, cx| {
@@ -3299,8 +3278,7 @@ impl Render for ThreadView {
             .min_h_0()
             .font_sans()
             .text_color(theme::content())
-            .children(ssh_bar)
-            .child(ssh_body.unwrap_or_else(|| {
+            .child(
                 div()
                     .relative()
                     .flex_1()
@@ -3352,9 +3330,8 @@ impl Render for ThreadView {
                                         ),
                                 ),
                         )
-                    })
-                    .into_any_element()
-            }))
+                    }),
+            )
             .when_some(queue, |d, q| d.child(q))
             .when_some(menu, |d, m| d.child(m))
             .when_some(note, |d, n| d.child(n))
@@ -3379,7 +3356,7 @@ fn document_chip(id: usize, path: PathBuf, cx: &Context<ThreadView>) -> AnyEleme
         .px(crate::ui::sp(8.))
         .rounded(crate::ui::rad(8.))
         .bg(theme::fill_selected())
-        .text_size(px(crate::ui::TEXT_SM))
+        .ty(Type::Label)
         .cursor_pointer()
         .hover(|s| s.bg(theme::mix(0.14)))
         .child(icon("pdf01", 12.).text_color(theme::text_subtle()))

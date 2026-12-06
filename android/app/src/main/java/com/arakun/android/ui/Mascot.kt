@@ -242,7 +242,7 @@ fun Mascot(mood: Mood, width: Dp, modifier: Modifier = Modifier, props: Boolean 
     val c = Palette.current
     // The symbols over the head: in the text color, so they read on white too.
     val propColor = if (c.dark) Brand.fur else Brand.furInk
-    val askColor = c.amberInk
+    val askColor = c.accentInk
     var frame by remember { mutableLongStateOf(0L) }
     LaunchedEffect(still) {
         if (still) return@LaunchedEffect

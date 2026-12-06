@@ -29,23 +29,23 @@ directory = "../phone/dist"
 binding = "ASSETS"
 run_worker_first = true
 
-# Global switches and per-plan limits of the relay; `wrangler kv namespace
-# create CONFIG` gives the id to put here.
+# Global switches and per-plan limits of the relay. The test Worker's own
+# namespace, `arakun-cloud-dev-config` in the Arakun account.
 [[kv_namespaces]]
 binding = "CONFIG"
-id = "00000000000000000000000000000000"
+id = "e3c1c4cea734499e955dc91f5d40b5de"
 
 # Users, sessions, flags, devices, teams, invites, envelopes and channels.
 # This Worker has a database of its own, so a test deploy and its admin secret
-# never reach production's data. `wrangler d1 create arakun-cloud-dev` gives the
-# id to put here; `wrangler d1 migrations apply` reads the tables from migrations/.
+# never reach production's data: `arakun-cloud-dev` in the Arakun account.
+# `wrangler d1 migrations apply` reads the tables from migrations/.
 [[d1_databases]]
 binding = "DB"
 database_name = "arakun-cloud-dev"
-database_id = "00000000-0000-0000-0000-000000000000"
+database_id = "92565c5a-7896-4228-8c59-b6e4e402903a"
 migrations_dir = "migrations"
 
-# The GitHub OAuth App "Arakun" (ArakunHQ). The desktop app runs the device
+# The GitHub OAuth App "Arakun" (ArakunAI). The desktop app runs the device
 # flow with this public ID and no secret; the Worker asks GitHub whether that
 # app issued a token with `wrangler secret put GITHUB_CLIENT_SECRET`.
 [vars]
@@ -57,7 +57,7 @@ BASE_DOMAIN = "arakun.dev"
 APNS_TEAM_ID = "V9JGU28UV7"
 APNS_TOPIC = "com.arakun.ios"
 # Where sign-in codes come from (src/email_auth.ts).
-EMAIL_FROM = "sign-in@arakun.dev"
+EMAIL_FROM = "sign-in@arakun.ai"
 # Where the artifacts Worker serves shared artifacts: a link is
 # `<ARTIFACTS_ORIGIN>/<id>`. `npm run dev` in cloud/artifacts listens here.
 ARTIFACTS_ORIGIN = "http://localhost:8789"
@@ -69,17 +69,20 @@ ARTIFACTS_ORIGIN = "http://localhost:8789"
 # GITHUB_APP_SLUG = ""
 
 # Once a day, the Worker refreshes the Linear tokens of quiet workspaces
-# (src/linear_keep.ts). Set again under [env.production]: an environment
-# inherits no triggers.
+# (src/linear_keep.ts), sends the cloud summary and tells owners of sleeping
+# cloud machines before their disks go (src/cloud_disk.ts, which counts on one
+# run a day); every 15 minutes it checks the cloud alerts (src/alerts.ts).
+# src/index.ts tells them apart by their text. Set again under
+# [env.production]: an environment inherits no triggers.
 [triggers]
-crons = ["17 4 * * *"]
+crons = ["17 4 * * *", "*/15 * * * *"]
 
 # Sign-in calls GitHub and writes to D1, so each client IP gets a few a minute.
 # Rate limits with the same namespace_id in one account share their counters,
 # so every id here is used once: this Worker has 1003, 1004, 1005, 1007,
-# 1011, 1013, 1015, 1017, 1021, 1023 and 1025, production 1001, 1002, 1006,
-# 1008, 1012, 1014, 1016, 1018, 1022, 1024 and 1026. cloud/admin has 1009,
-# 1010, 1019 and 1020.
+# 1009, 1011, 1013, 1015, 1017, 1021, 1023 and 1025, production 1001, 1002,
+# 1006, 1008, 1010, 1012, 1014, 1016, 1018, 1022, 1024 and 1026. 1019 and 1020
+# were the admin panel's, which now has none: they are free.
 [[ratelimits]]
 name = "SIGN_IN_LIMIT"
 namespace_id = "1003"
@@ -99,11 +102,11 @@ namespace_id = "1021"
   period = 60
 
 # Email Sending, for the sign-in codes. The domain is onboarded once per
-# Cloudflare account: `npx wrangler email sending enable arakun.dev`. The
+# Cloudflare account: `npx wrangler email sending enable arakun.ai`. The
 # binding may only send from EMAIL_FROM.
 [[send_email]]
 name = "EMAIL"
-allowed_sender_addresses = ["sign-in@arakun.dev"]
+allowed_sender_addresses = ["sign-in@arakun.ai"]
 
 # Messages each device may send on channel sockets: 60 every 10 seconds.
 [[ratelimits]]
@@ -196,6 +199,17 @@ namespace_id = "1025"
   limit = 10
   period = 60
 
+# Cloud machines each account makes or wakes from its apps
+# (src/cloud_machines.ts). Each is a container's start: 10 a minute is more
+# than a person with three of them asks for, and none for a script.
+[[ratelimits]]
+name = "CLOUD_MACHINE_LIMIT"
+namespace_id = "1009"
+
+  [ratelimits.simple]
+  limit = 10
+  period = 60
+
 # The pages of shared artifacts. This Worker writes them; the artifacts Worker
 # (cloud/artifacts) reads the same bucket and serves them.
 # `wrangler r2 bucket create arakun-artifacts-dev` makes it.
@@ -229,8 +243,12 @@ class_name = "CloudMachine"
 
 # The container behind CloudMachine. Under the `durable_object` policy the
 # object picks the image and the size at each start, and can snapshot the disk.
-# The build context is the repository, so the image can take the release
-# installer from tools/; machine/Dockerfile.dockerignore keeps the rest out.
+# A snapshot restores only on the image it was taken from, so never deploy
+# this file with `wrangler deploy`: it would build and push a new image and
+# every machine would start from an empty disk. scripts/deploy.mjs deploys it
+# with the image of machine/'s content, pinned by digest, pushed only when
+# that content is new ("Cloud machines" in README.md). The Dockerfile here is
+# for `wrangler dev --enable-containers`.
 [[containers]]
 name = "arakun-cloud-dev-machine"
 class_name = "CloudMachine"
@@ -238,7 +256,7 @@ scheduling_policy = "durable_object"
 
   [containers.images.server]
   dockerfile = "./machine/Dockerfile"
-  build_context = ".."
+  build_context = "./machine"
 
 # The relay's history comes first: a Worker deployed from the old relay/ is at
 # `v1` with `Relay`, so deploying this one over it only adds `Channel`. Never
@@ -262,19 +280,24 @@ new_sqlite_classes = ["Events"]
 # The hosted Worker (`npx wrangler deploy --env production`), which
 # .github/workflows/cloud-deploy.yml deploys with each release. ADMIN_SECRET,
 # GITHUB_CLIENT_SECRET, CLOUD_REQUESTS_WEBHOOK, BETA_REQUESTS_WEBHOOK,
-# STAFF_WEBHOOK, APNS_KEY, APNS_KEY_ID, FCM_SERVICE_ACCOUNT and LINEAR_API_KEY stay Worker
+# STAFF_WEBHOOK, PUSHOVER_TOKEN, PUSHOVER_USER, APNS_KEY, APNS_KEY_ID, FCM_SERVICE_ACCOUNT and LINEAR_API_KEY stay Worker
 # secrets. An
-# environment inherits no bindings, so they are all here again. The one route covers the account host
-# app.arakun.dev and the old label hosts, which tell old apps to update.
+# environment inherits no bindings, so they are all here again. The wildcard
+# route covers the account host app.arakun.dev and the old label hosts, which
+# tell old apps to update. On arakun.ai the route is one host: the zone's
+# apex, www and workspace hosts belong to other Workers.
 [env.production]
 name = "arakun-cloud"
 workers_dev = false
-routes = [{ pattern = "*.arakun.dev/*", zone_name = "arakun.dev" }]
+routes = [
+  { pattern = "*.arakun.dev/*", zone_name = "arakun.dev" },
+  { pattern = "app.arakun.ai/*", zone_name = "arakun.ai" },
+]
 
 [[env.production.d1_databases]]
 binding = "DB"
 database_name = "prod-arakun-cloud"
-database_id = "c80d2c02-b6e0-4b08-a431-906f654075eb"
+database_id = "19563a7c-3f3c-4798-b358-7bb2efa77c2a"
 migrations_dir = "migrations"
 
 [[env.production.ratelimits]]
@@ -295,7 +318,7 @@ namespace_id = "1022"
 
 [[env.production.send_email]]
 name = "EMAIL"
-allowed_sender_addresses = ["sign-in@arakun.dev"]
+allowed_sender_addresses = ["sign-in@arakun.ai"]
 
 [[env.production.ratelimits]]
 name = "SEND_LIMIT"
@@ -370,6 +393,14 @@ namespace_id = "1026"
   limit = 10
   period = 60
 
+[[env.production.ratelimits]]
+name = "CLOUD_MACHINE_LIMIT"
+namespace_id = "1010"
+
+  [env.production.ratelimits.simple]
+  limit = 10
+  period = 60
+
 # `wrangler r2 bucket create arakun-artifacts` makes it, once, before the
 # first deploy that has this binding.
 [[env.production.r2_buckets]]
@@ -402,7 +433,7 @@ scheduling_policy = "durable_object"
 
   [env.production.containers.images.server]
   dockerfile = "./machine/Dockerfile"
-  build_context = ".."
+  build_context = "./machine"
 
 # The same tags in the same order as the top-level list.
 [[env.production.migrations]]
@@ -423,25 +454,47 @@ new_sqlite_classes = ["Events"]
 
 [[env.production.kv_namespaces]]
 binding = "CONFIG"
-id = "c6b6881faa8941e7aac00b98dbe0b45d"
+id = "6ccbf77e5299432d9248785d0767660d"
 
 [env.production.assets]
 directory = "../phone/dist"
 binding = "ASSETS"
 run_worker_first = true
 
+# Also every five minutes: the account's Workers metrics go to PostHog
+# (src/cf_metrics.ts). Only here, so the test Worker does not send them twice.
+# Every 15 minutes: the cloud alerts, as on the test Worker.
 [env.production.triggers]
-crons = ["17 4 * * *"]
+crons = ["17 4 * * *", "*/5 * * * *", "*/15 * * * *"]
+
+# Logs go to PostHog Logs through the account's `posthog-logs` destination
+# (Observability > Destinations in the dashboard, OTLP to
+# https://us.i.posthog.com/i/v1/logs). Not kept in Cloudflare as well, which
+# would be billed.
+[env.production.observability.logs]
+enabled = true
+destinations = ["posthog-logs"]
+persist = false
 
 [env.production.vars]
+# Workers metrics in PostHog (src/cf_metrics.ts); the Cloudflare token is
+# `wrangler secret put CF_ANALYTICS_TOKEN`. The PostHog project token is public.
+CF_ACCOUNT_ID = "ccb9d669cdd3197f708762cd21c4acfa"
+POSTHOG_TOKEN = "phc_kXKrLfaWumKa3mfXcFVBCRpyKa6DZiUv7hCkQW2epLQZ"
+POSTHOG_HOST = "https://us.i.posthog.com"
 GITHUB_CLIENT_ID = "Ov23lipgmMeATCa5aTr3"
 BASE_DOMAIN = "arakun.dev"
-# The route takes every host under arakun.dev; only this one is the account's.
-ACCOUNT_HOST = "app.arakun.dev"
+# The routes take every host under arakun.dev and app.arakun.ai; only these
+# are the account's. The first is canonical (docs/adr/0008).
+ACCOUNT_HOSTS = "app.arakun.dev,app.arakun.ai"
+# Each location keeps a session check for 10 seconds (src/auth.ts), so most
+# requests skip D1. A sign-out shows at once where it was made; a block, a
+# flag change or a sign-out from another location shows within these seconds.
+SESSION_CACHE_SECONDS = "10"
 APNS_TEAM_ID = "V9JGU28UV7"
 APNS_TOPIC = "com.arakun.ios"
-EMAIL_FROM = "sign-in@arakun.dev"
-ARTIFACTS_ORIGIN = "https://artifacts.arakun.dev"
+EMAIL_FROM = "sign-in@arakun.ai"
+ARTIFACTS_ORIGIN = "https://artifacts.arakun.ai"
 # The Arakun team in Linear, where feedback becomes customer requests
 # (src/feedback.ts). The key is `wrangler secret put LINEAR_API_KEY`.
 LINEAR_TEAM_ID = "8b4b9034-fa97-447d-b9db-04ee52b0f360"
@@ -449,3 +502,8 @@ LINEAR_TEAM_ID = "8b4b9034-fa97-447d-b9db-04ee52b0f360"
 # `wrangler secret put GITHUB_APP_PRIVATE_KEY --env production`.
 GITHUB_APP_ID = "5915702"
 GITHUB_APP_SLUG = "arakun-cloud"
+# The cloud alerts go through Pushover (src/alerts.ts): `wrangler secret put
+# PUSHOVER_TOKEN` and `PUSHOVER_USER --env production`; without them, no alerts
+# are sent. The link in an alert opens the admin panel, behind Cloudflare Access: the
+# alerts carry totals only, and the detail needs a sign-in.
+ADMIN_URL = "https://admin.arakun.dev"

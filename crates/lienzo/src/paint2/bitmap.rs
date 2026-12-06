@@ -55,6 +55,10 @@ pub fn from_rgba(w: u32, h: u32, rgba: &[u8], opaque: bool) -> Decoded {
     }
 }
 
+// The system libjpeg-turbo, for pixels that match Chrome's. Without the `turbojpeg`
+// feature there is nothing to link, so a build needs no library at hand and runs
+// without one; JPEGs then go through the `image` crate.
+#[cfg(feature = "turbojpeg")]
 #[link(name = "turbojpeg")]
 unsafe extern "C" {
     fn tjInitDecompress() -> *mut std::ffi::c_void;
@@ -94,6 +98,34 @@ pub fn decode_jpeg_scaled(bytes: &[u8], w: i32, h: i32) -> Option<Decoded> {
     decode_jpeg_to(bytes, Some((w, h)))
 }
 
+/// Without libjpeg-turbo: the `image` crate's decoder, which differs from Chrome's by a
+/// few levels, and no DCT scaling (the caller then scales the full decode).
+#[cfg(not(feature = "turbojpeg"))]
+fn decode_jpeg_to(bytes: &[u8], size: Option<(i32, i32)>) -> Option<Decoded> {
+    if size.is_some() {
+        return None;
+    }
+    let dec = image::codecs::jpeg::JpegDecoder::new(std::io::Cursor::new(bytes)).ok()?;
+    let rgb = image::DynamicImage::from_decoder(dec).ok()?.to_rgb8();
+    let px = rgb
+        .as_raw()
+        .as_chunks::<3>()
+        .0
+        .iter()
+        .map(|p| 0xFF00_0000 | (p[0] as u32) << 16 | (p[1] as u32) << 8 | p[2] as u32)
+        .collect();
+    Some(Decoded {
+        bitmap: Arc::new(Bitmap {
+            width: rgb.width() as i32,
+            height: rgb.height() as i32,
+            px,
+        }),
+        opaque: true,
+        jpeg: None,
+    })
+}
+
+#[cfg(feature = "turbojpeg")]
 fn decode_jpeg_to(bytes: &[u8], size: Option<(i32, i32)>) -> Option<Decoded> {
     // SAFETY: the TurboJPEG API reads `bytes` and writes w·h·3 bytes into `rgb`, sized from
     // the header it returned; the handle is destroyed on every path.
@@ -771,6 +803,7 @@ mod tests {
             image: from_rgba(w, h, &vec![255; (w * h * 4) as usize], true),
             fit: Fit::ScaleDown,
             position: (super::super::Len::Pct(0.), super::super::Len::Pct(0.)),
+            inset: [0.; 4],
         };
         let content = Rect {
             left: 0.,
@@ -807,6 +840,8 @@ pub struct Replaced {
     pub image: Decoded,
     pub fit: Fit,
     pub position: (super::Len, super::Len),
+    /// The padding (top, right, bottom, left): the image fits the content box, inside it.
+    pub inset: [f32; 4],
 }
 
 /// LayoutUnit raw values (1/64 px).

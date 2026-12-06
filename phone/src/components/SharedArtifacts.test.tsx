@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { type Share, shareLine, sizeText } from "../lib/artifacts";
+import { type Share, shareLine, sizeText } from "../../../mobile/src/lib/artifacts";
 import { Toaster } from "../lib/toast";
 import { SharedArtifacts } from "./SharedArtifacts";
 

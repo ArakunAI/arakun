@@ -2,6 +2,7 @@
 //! page the agent wrote shows in the chat and not only in the Artifacts tab.
 
 use super::*;
+use crate::ui::Type;
 use std::time::SystemTime;
 
 /// A page of `artifacts/` that a turn wrote.
@@ -69,8 +70,33 @@ pub(super) fn turn_artifacts(
             }
         }
     }
+    // Shell changes cover the whole checkout over the turn, so they also hold
+    // what another chat or the person changed meanwhile. A page counts as
+    // the turn's only when one of its commands names the file.
+    let commands: Vec<String> = content
+        .iter()
+        .filter_map(|e| match &**e {
+            Entry::Tool(t) if t.kind == "execute" => Some(format!(
+                "{} {}",
+                t.title,
+                t.raw_input
+                    .as_ref()
+                    .map(serde_json::Value::to_string)
+                    .unwrap_or_default()
+            )),
+            _ => None,
+        })
+        .collect();
     for c in shell {
-        note(c.path.clone(), c.old.is_none(), c.new.is_empty());
+        let gone = c.new.is_empty();
+        let named = c
+            .path
+            .file_name()
+            .map(|n| n.to_string_lossy())
+            .is_some_and(|n| commands.iter().any(|cmd| cmd.contains(&*n)));
+        if named || gone {
+            note(c.path.clone(), c.old.is_none(), gone);
+        }
     }
     out
 }
@@ -128,14 +154,14 @@ impl ThreadView {
             .map(|n| n.to_string_lossy().into_owned())
             .unwrap_or_default();
         let kind = if page.new {
-            "New artifact"
+            t!("agent-view-artifact-cards-new")
         } else {
-            "Changed artifact"
+            t!("agent-view-artifact-cards-changed")
         };
         let name = title.clone().unwrap_or_else(|| file.clone());
         let id = SharedString::from(format!("artifact-{turn}-{k}"));
         let path = page.path;
-        crate::ui::article(div().id(id), kind, name.clone())
+        crate::ui::article(div().id(id), kind.clone(), name.clone())
             .flex()
             .items_center()
             .gap(crate::ui::sp(10.))
@@ -164,7 +190,7 @@ impl ThreadView {
                         div()
                             .min_w_0()
                             .truncate()
-                            .text_size(px(crate::ui::TEXT_LG))
+                            .ty(Type::Body)
                             .font_weight(FontWeight::MEDIUM)
                             .text_color(theme::content())
                             .child(name),
@@ -175,7 +201,7 @@ impl ThreadView {
                                 .min_w_0()
                                 .line_clamp(2)
                                 .text_ellipsis()
-                                .text_size(px(crate::ui::TEXT_MD))
+                                .ty(Type::Body)
                                 .text_color(theme::text_muted())
                                 .child(about),
                         )
@@ -186,7 +212,7 @@ impl ThreadView {
                             .items_center()
                             .gap(crate::ui::sp(6.))
                             .min_w_0()
-                            .text_size(px(crate::ui::TEXT_SM))
+                            .ty(Type::Caption)
                             .text_color(theme::text_subtle())
                             .child(div().flex_none().child(kind))
                             .when(title.is_some(), |d| {
@@ -204,7 +230,7 @@ impl ThreadView {
                 crate::ui::labelled(
                     div().id(SharedString::from(format!("artifact-open-{turn}-{k}"))),
                     gpui::Role::Button,
-                    "Open artifact",
+                    t!("agent-view-artifact-cards-open"),
                 )
                 .flex()
                 .flex_none()
@@ -212,7 +238,7 @@ impl ThreadView {
                 .h(px(24.))
                 .px(crate::ui::sp(10.))
                 .rounded(crate::ui::rad(8.))
-                .text_size(px(crate::ui::TEXT_SM))
+                .ty(Type::Label)
                 .bg(theme::fill_selected())
                 .text_color(theme::content())
                 .cursor_pointer()
@@ -315,10 +341,23 @@ mod tests {
         );
     }
 
+    fn run(command: &str) -> Arc<Entry> {
+        Arc::new(
+            serde_json::from_value(serde_json::json!({
+                "type": "tool", "id": command, "title": "Bash", "kind": "execute",
+                "status": "completed", "raw_input": {"command": command},
+            }))
+            .unwrap(),
+        )
+    }
+
     #[test]
     fn pages_written_by_commands_count_until_deleted() {
         let cwd = Path::new("/w");
-        let content = [write("/w/artifacts/a.html", None, "completed")];
+        let content = [
+            write("/w/artifacts/a.html", None, "completed"),
+            run("cat > artifacts/b.html <<EOF"),
+        ];
         let changes = [
             shell("/w/artifacts/b.html", None, "<p>"),
             shell("/w/artifacts/a.html", Some("<p>"), ""),
@@ -332,5 +371,15 @@ mod tests {
                 new: true
             }]
         );
+    }
+
+    #[test]
+    fn a_page_no_command_names_is_not_the_turns() {
+        // The checkout is diffed as a whole, so a page another chat wrote
+        // during this turn shows up among its shell changes too.
+        let cwd = Path::new("/w");
+        let content = [run("cargo test"), run("ls artifacts/")];
+        let changes = [shell("/w/artifacts/other.html", Some("<p>"), "<h1>")];
+        assert_eq!(turn_artifacts(&changes, &content, cwd), []);
     }
 }

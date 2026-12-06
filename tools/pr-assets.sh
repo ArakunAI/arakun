@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Uploads screenshots for a pull request to the public ArakunHQ/pr-assets
+# Uploads screenshots for a pull request to the public ArakunAI/pr-assets
 # repository and prints the Markdown that embeds them. GitHub has no API to
 # attach an image to a pull request, so this is how agents add them.
 #
@@ -13,7 +13,7 @@
 set -euo pipefail
 export LC_ALL=C
 
-REPO=ArakunHQ/pr-assets
+REPO=ArakunAI/pr-assets
 URL=${PR_ASSETS_URL:-https://github.com/$REPO.git}
 
 die() {

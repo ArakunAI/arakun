@@ -86,11 +86,14 @@ files! {
     own folder SESSIONS = "sessions", "Sessions and their transcripts";
     own folder LINKED = "linked", "Sessions written out as Markdown for another agent to read";
     own folder PASTES = "pastes", "Images pasted into the composer, sent from the phone, or returned by a tool";
+    own folder PROJECT_ICONS = "project-icons", "Images picked as project icons";
     own folder HEADLESS = "headless", "Sessions that run without a window";
+    own folder CHATS = "chats", "The Chats space: the folder its sessions work in, and what they write there";
     own folder MEMORY = "memory", "Memory (or the folder `ARAKUN_MEMORY_DIR` names)";
     own file SETTINGS = "settings.json", "Your settings from Settings › General, Privacy and Branches";
     own file SIDEBAR = "sidebar.json", "The sidebar's layout";
     own file EXTENSIONS = "extensions.json", "The optional tabs turned on in Settings › Tabs";
+    own file RETIRED_TABS = "retired-tabs.json", "Which of the GitHub, Linear and Artifacts tabs you had on, until the notice that says where they went is closed";
     own file HISTORY = "history.json", "Prompts sent from the composer, for ↑ and ↓";
     own file PROMPTS = "prompts.json", "Saved prompts";
     own file NOTICES = "notices.json", "Notice history";
@@ -281,7 +284,10 @@ mod tests {
     /// with `ARAKUN_BLESS=1`.
     fn check_tables(doc: &str, want: String) {
         let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join(doc);
-        let text = std::fs::read_to_string(&path).unwrap();
+        // A Windows checkout has CRLF (Git's core.autocrlf); the tables are LF.
+        let text = std::fs::read_to_string(&path)
+            .unwrap()
+            .replace("\r\n", "\n");
         let start = text
             .find(BEGIN)
             .unwrap_or_else(|| panic!("{doc} has no paths: begin marker"));

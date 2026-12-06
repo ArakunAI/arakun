@@ -155,7 +155,7 @@ private fun PasteView(text: String) {
             Text(
                 if (open) "Show less" else "Show all",
                 style = mono(11.5f),
-                color = c.amberInk,
+                color = c.accentInk,
                 modifier = Modifier.tap { open = !open },
             )
         }
@@ -315,7 +315,7 @@ private fun PlanView(plan: Entry.Plan) {
                     },
                     16.dp,
                     when {
-                        now -> c.amberInk
+                        now -> c.accentInk
                         done -> c.textMuted
                         else -> c.textFaint
                     },
@@ -330,4 +330,3 @@ private fun PlanView(plan: Entry.Plan) {
         }
     }
 }
-

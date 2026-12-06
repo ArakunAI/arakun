@@ -1,6 +1,6 @@
 ---
 name: arakun-artifacts
-description: Create, change and export artifacts in Arakun - one self-contained HTML page per artifact in the project's artifacts/ folder, shown live in the Artifacts tab - including scenes, animated isometric illustrations in Arakun's line-iso style drawn in real 3D with the artifact kit. Use without being asked whenever an answer is clearer as a picture or a page than as text - any illustration, diagram, chart, dashboard, comparison, report or slide deck - and when the user asks for an artifact, a page to look at or share (an interactive explainer, a small tool, a prototype, a report), an isometric illustration, an animated product diagram, a hero or feature illustration "like illos", or to fix or polish a page in artifacts/*.html.
+description: Create or edit self-contained HTML artifacts in artifacts/ (charts, diagrams, dashboards, reports, slide decks, interactive explainers, 3D line-iso scenes). Use when a visual or page explains better than prose.
 ---
 
 # Artifacts in Arakun
@@ -129,6 +129,10 @@ reader needs:
   clean PDF.
 - **`arakun.slides("#id")`** when it will be presented: the same Markdown,
   a line of `---` between slides, arrow keys, one slide per printed page.
+  A slide of only a `##` heading (and maybe one line) is a section slide;
+  a line of `|||` puts what is around it in columns side by side; a line
+  that starts with `Note:` starts the speaker notes (`n` shows them, `o`
+  shows every slide).
 
 Write the Markdown of a document or a deck in a script the browser does not
 run, and name it:

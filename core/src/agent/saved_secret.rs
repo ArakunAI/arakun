@@ -16,6 +16,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::secret::Secret;
+use crate::t;
 
 /// The longest name a saved secret takes.
 pub const MAX_NAME: usize = 60;
@@ -45,21 +46,19 @@ fn account(id: &str) -> String {
 pub fn check_name(name: &str, taken: &[Saved], except: Option<&str>) -> Result<String, String> {
     let name = name.trim();
     if name.is_empty() {
-        return Err("Give it a name.".into());
+        return Err(t!("agent-saved-secret-name-empty").to_string());
     }
     if name.chars().count() > MAX_NAME {
-        return Err(format!("A name has at most {MAX_NAME} characters."));
+        return Err(t!("agent-saved-secret-name-too-long", max = MAX_NAME).to_string());
     }
     if name.chars().any(char::is_control) {
-        return Err("A name is one line of text.".into());
+        return Err(t!("agent-saved-secret-name-one-line").to_string());
     }
     if taken
         .iter()
         .any(|s| Some(s.id.as_str()) != except && s.name.eq_ignore_ascii_case(name))
     {
-        return Err(format!(
-            "This project has a secret named \"{name}\" already."
-        ));
+        return Err(t!("agent-saved-secret-name-taken", name = name).to_string());
     }
     Ok(name.to_string())
 }
@@ -99,7 +98,7 @@ pub fn store_reference(name: &str, reference: &str) -> Result<Saved, String> {
 
 fn fresh(name: &str, reference: Option<String>) -> Result<Saved, String> {
     let mut id = [0u8; 16];
-    getrandom::fill(&mut id).map_err(|_| "the system gave no random bytes")?;
+    getrandom::fill(&mut id).map_err(|_| t!("agent-saved-secret-no-random").to_string())?;
     Ok(Saved {
         id: id.iter().map(|b| format!("{b:02x}")).collect(),
         name: name.to_string(),
@@ -112,10 +111,11 @@ fn fresh(name: &str, reference: Option<String>) -> Result<Saved, String> {
 /// [`Saved::reference`] to `None` with it: a reference comes first.
 pub fn replace(saved: &Saved, value: &str) -> Result<(), String> {
     if value.is_empty() {
-        return Err("The value is empty.".into());
+        return Err(t!("agent-saved-secret-value-empty").to_string());
     }
     vault().set(
         &account(&saved.id),
+        // l10n: the keyring's label for the entry, read in other apps
         &format!("arakun: {} for a project", saved.name),
         value,
     )
@@ -134,6 +134,7 @@ pub fn value(saved: &Saved) -> Result<Secret, String> {
     if let Some(reference) = &saved.reference {
         return crate::password_manager::read_text(reference).map_err(|e| {
             format!(
+                // l10n: goes to the agent that asked for the saved secret
                 "could not read \"{}\" from the password manager: {e}",
                 saved.name
             )
@@ -142,6 +143,7 @@ pub fn value(saved: &Saved) -> Result<Secret, String> {
     match vault().get(&account(&saved.id))? {
         Some(v) => Ok(Secret::new(v)),
         None => Err(format!(
+            // l10n: goes to the agent that asked for the saved secret
             "the value of \"{}\" is gone from the keyring; ask the user to save it again",
             saved.name
         )),
@@ -159,7 +161,7 @@ pub fn check_env(name: &str) -> Result<Option<String>, String> {
         && !name.starts_with(|c: char| c.is_ascii_digit())
         && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_');
     if !ok {
-        return Err("A variable name is letters, digits and _, and starts with a letter.".into());
+        return Err(t!("agent-saved-secret-env-invalid").to_string());
     }
     Ok(Some(name.to_ascii_uppercase()))
 }

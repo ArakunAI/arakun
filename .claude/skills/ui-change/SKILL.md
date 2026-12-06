@@ -1,6 +1,6 @@
 ---
 name: ui-change
-description: Make a visual change to Arakun's GPUI interface the way the project expects - use the theme and ui design tokens so design_lint passes, see the result in a headless test Arakun with `arakun dev`, take before and after screenshots, and update the docs for changed shortcuts or settings. Use when editing a view, panel, dialog, tab or component in src/, or when the user asks to restyle, lay out or fix how something looks.
+description: Make GPUI visual changes in src/ using theme/ui design tokens (design_lint), verify with headless `arakun dev` screenshots, and update docs.
 ---
 
 # Change the UI
@@ -16,10 +16,17 @@ Colors, grays, text sizes, radii and fonts come from `core/src/theme.rs` and
 | Border | `theme::border_subtle()`, `border()`, `border_strong()` |
 | Background | `theme::fill_raised()`, `fill_hover()`, `fill_selected()`, `surface(..)` |
 | Status | `theme::success()`, `error()`, `attention()`, `link()`, `accent()`, `danger()` |
-| Text size | `ui::TEXT_XS` .. `TEXT_LG`, `TEXT_TITLE`, or `.ty(Type::…)` |
+| Text | `.ty(Type::…)` or `ui::text(Type::…, color, text)`: `Body`, `Label`, `Caption`, `Heading`, `Title`, `Mono` (the roles in `core/src/ui/kit.rs`) |
 | Radius, heights | `ui::RADIUS_*`, `BUTTON_H`, `INPUT_H`, `CONTROL_H`, `TOOLBAR_H`, `PAGE_PAD` |
+| Padding, gaps | `ui::sp(n)` with `n` a step of `ui::space`: 2, 4, 6, 8, 12, 16, 24, 32 |
 | Font | `theme::FONT_SANS`, `theme::FONT_MONO` |
-| Building blocks | `ui::button`, `icon_button`, `card`, `field`, `segmented`, `modal_panel`, `page_title`, and `core/src/ui/kit.rs` |
+| Building blocks | `ui::button`, `icon_button`, `card`, `field`, `tabs` and `tab`, `segmented` and `segment`, `modal_panel`, `page_title`, and `core/src/ui/kit.rs` |
+| Labels and keys | `ui::tag` (a `Tone` or any color), `state_pill`, `keycap`, `shortcut`, `key_hint` |
+
+A page header, an empty, loading, error or offline state, a status mark, a
+permission card or the composer follows its rule in
+[docs/design.md](../../../docs/design.md), the same on desktop, the phone page, iOS
+and Android.
 
 Read the code around you and reuse its components before writing new ones. The
 Design system tab (Settings → Design system → Open) shows every token and
@@ -41,10 +48,12 @@ backdrop that closes a dialog) says why in an `// a11y: …` comment instead.
 cargo test --locked --no-default-features --features extras --bin arakun a11y_lint
 ```
 
-`src/design_lint.rs` fails `cargo test` on hand-written text colors, faint
-borders and fills from `theme::mix(..)`, literal `.text_size(px(N))`, font
-names, animations with a literal duration and `.repeat()` loops. Run it alone
-while you work:
+`src/design_lint.rs` fails `cargo test` on hand-written text colors, a text
+color from `theme::mix(..)`, faint borders and fills from it, literal
+`.text_size(px(N))`, the retired `ui::TEXT_*` sizes, `ui::badge` and `theme::stroke()` /
+`hover()` / `selection()`, font names, animations with a literal duration and `.repeat()` loops, and on `ui::sp(n)` with `n` off the spacing scale. Files that
+had such values when that check came in are counted in `src/spacing_baseline.txt`,
+which may only go down. Run it alone while you work:
 
 ```sh
 cargo test --locked --no-default-features --features extras design_lint
@@ -69,12 +78,13 @@ the pull request.
 ## See it
 
 `arakun dev` runs a second, fresh Arakun from your build. On Linux it runs on a
-virtual display and needs `Xvfb`. On macOS it opens a window of its own that
-never takes the focus, and `dev shot` has it render its own window, so it needs
-no Screen Recording permission and works while the window is covered. Input goes into the test Arakun directly, so
+virtual display and needs `Xvfb`. On macOS and Windows it opens a window of its
+own that never takes the focus (on Windows behind your windows), and `dev shot`
+has it render its own window, so it needs no Screen Recording permission and
+works while the window is covered. Input goes into the test Arakun directly, so
 it never touches the user's pointer, keyboard or own Arakun. `dev text` and
 clicking by text need `tesseract` (`tools/setup-dev.sh --yes --display`
-installs what is missing).
+installs what is missing; on Windows `winget install UB-Mannheim.TesseractOCR`).
 
 ```sh
 cargo build --no-default-features --features extras
@@ -103,7 +113,7 @@ first edit, and save it as `before.png` the same way.
   `docs/screenshots/`, which holds the README's images.
 - The pull request needs before and after screenshots (a short GIF for an
   interaction). GitHub has no API to upload images, so `tools/pr-assets.sh`
-  pushes them to the public [ArakunHQ/pr-assets](https://github.com/ArakunHQ/pr-assets)
+  pushes them to the public [ArakunAI/pr-assets](https://github.com/ArakunAI/pr-assets)
   repository and prints the Markdown to paste under Changes. Name each file; never pass a glob,
   which could publish an old capture:
 
@@ -122,4 +132,4 @@ first edit, and save it as `before.png` the same way.
 - Changed a shortcut, a setting or a command? Update its page in `docs/`
   (`docs/features.md` for settings), and `docs/windows.md` if Windows differs.
 - Code for one platform goes behind `cfg(...)`. Say in the pull request which
-  platforms you saw it on: `arakun dev` runs on Linux and macOS.
+  platforms you saw it on: `arakun dev` runs on Linux, macOS and Windows.

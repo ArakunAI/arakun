@@ -14,7 +14,10 @@ use gpui::{
     StatefulInteractiveElement as _, Styled as _, Window, div, point, px,
 };
 
+use std::time::Instant;
+
 use super::{Camera, CanvasView, ZOOM_MAX, ZOOM_MIN};
+use crate::t;
 use crate::theme;
 use crate::ui::{self, ButtonKind, Type, motion};
 
@@ -29,6 +32,9 @@ pub(super) struct Present {
     pub restore: Camera,
     /// Whether presenting made the window full screen, so ending gives it back.
     pub fullscreen: bool,
+    /// When the frame's page time 0 was, so its animations play from the start each
+    /// time it is shown. None while its first moment is still rendering.
+    pub started: Option<Instant>,
 }
 
 impl Present {
@@ -40,6 +46,7 @@ impl Present {
             actual: false,
             restore,
             fullscreen: !window_fullscreen,
+            started: None,
         }
     }
 
@@ -115,6 +122,51 @@ pub(super) fn camera(bw: f32, bh: f32, frame: (f32, f32, f32, f32), actual: bool
 }
 
 impl CanvasView {
+    /// Page time 0 of frame `i`: the canvas's clock, or presenting, when the frame
+    /// shown was shown (None for the others, and for it until its first moment is
+    /// drawn: they hold still at 0).
+    pub(super) fn page_origin(&self, i: usize) -> Option<Instant> {
+        match self.present.as_ref() {
+            None => Some(self.clock),
+            Some(p) if self.present_index() == Some(i) => p.started,
+            Some(_) => None,
+        }
+    }
+
+    /// Frame `i`'s page time at `now`, in ms.
+    pub(super) fn page_ms(&self, i: usize, now: Instant) -> f64 {
+        self.page_origin(i).map_or(0., |o| {
+            now.saturating_duration_since(o).as_secs_f64() * 1000.
+        })
+    }
+
+    /// Starts the frame presented from its first moment when its raster shows it;
+    /// otherwise it renders that moment first and starts once it lands.
+    pub(super) fn show_presented(&mut self) {
+        let Some(i) = self.present_index() else {
+            return;
+        };
+        let ready = self.at_zero.get(i).copied().unwrap_or(false)
+            && !self.stale.get(i).copied().unwrap_or(true)
+            && self.rendering.get(i).is_some_and(Option::is_none);
+        if !ready && let Some(s) = self.stale.get_mut(i) {
+            *s = true;
+        }
+        if let Some(p) = self.present.as_mut() {
+            p.started = ready.then(Instant::now);
+        }
+    }
+
+    /// The frame presented has drawn its first moment: its page time starts now.
+    pub(super) fn start_presented(&mut self) {
+        if let Some(p) = self.present.as_mut()
+            && p.started.is_none()
+        {
+            p.started = Some(Instant::now());
+            let _ = self.wake.unbounded_send(());
+        }
+    }
+
     /// The frame being presented, by its place on the page.
     pub(super) fn present_index(&self) -> Option<usize> {
         let p = self.present.as_ref()?;
@@ -182,6 +234,7 @@ impl CanvasView {
         if !fullscreen {
             window.toggle_fullscreen();
         }
+        self.show_presented();
         self.focus(window, cx);
         let _ = self.wake.unbounded_send(());
         cx.notify();
@@ -220,6 +273,9 @@ impl CanvasView {
             && let Some(f) = c.frames.get(next)
         {
             p.frame = f.id.clone();
+        }
+        if next != current {
+            self.show_presented();
         }
         self.pump();
         let _ = self.wake.unbounded_send(());
@@ -298,7 +354,7 @@ impl CanvasView {
                     "canvas-present-prev",
                     "arrow-left01",
                     14.,
-                    "Previous frame (Left)",
+                    t!("canvas-view-present-previous"),
                 )
                 .when(at == 0, |b| b.opacity(0.4))
                 .on_click(cx.listener(|this, _, window, cx| {
@@ -310,7 +366,12 @@ impl CanvasView {
                 ui::text(
                     Type::Caption,
                     theme::text_subtle(),
-                    format!("{name} · {} of {}", at + 1, order.len()),
+                    t!(
+                        "canvas-view-present-position",
+                        name = name.clone(),
+                        at = at + 1,
+                        total = order.len()
+                    ),
                 )
                 .max_w(px(360.))
                 .truncate(),
@@ -320,7 +381,7 @@ impl CanvasView {
                     "canvas-present-next",
                     "arrow-right01",
                     14.,
-                    "Next frame (Right)",
+                    t!("canvas-view-present-next"),
                 )
                 .when(at >= last, |b| b.opacity(0.4))
                 .on_click(cx.listener(|this, _, window, cx| {
@@ -331,7 +392,11 @@ impl CanvasView {
             .child(
                 ui::button(
                     "canvas-present-zoom",
-                    if actual { "Fit" } else { "100%" },
+                    if actual {
+                        t!("canvas-view-present-fit")
+                    } else {
+                        "100%".into()
+                    },
                     ButtonKind::Ghost,
                     true,
                 )
@@ -345,7 +410,7 @@ impl CanvasView {
                     "canvas-present-exit",
                     "cancel01",
                     14.,
-                    "Exit presentation (Esc)",
+                    t!("canvas-view-present-exit"),
                 )
                 .on_click(cx.listener(|this, _, window, cx| this.stop_present(window, cx))),
             );
@@ -410,11 +475,14 @@ impl CanvasView {
                 .left(px(x1 - ui::ICON_BUTTON))
                 .top(px(y0 - ui::ICON_BUTTON - 2.))
                 .child(
-                    ui::icon_button("canvas-frame-present", "play", 12., "Present (Shift+Space)")
-                        .occlude()
-                        .on_click(
-                            cx.listener(|this, _, window, cx| this.start_present(window, cx)),
-                        ),
+                    ui::icon_button(
+                        "canvas-frame-present",
+                        "play",
+                        12.,
+                        t!("canvas-view-present"),
+                    )
+                    .occlude()
+                    .on_click(cx.listener(|this, _, window, cx| this.start_present(window, cx))),
                 )
                 .into_any_element(),
         )

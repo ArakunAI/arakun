@@ -43,6 +43,7 @@ use gpui::{
 use crate::input::{InputEvent, TextInput};
 use crate::loadable::Loadable;
 use crate::posthog::{self, ApiError, Directory, Overview, Project, Region, Resolved, Session};
+use crate::t;
 use crate::theme::{self, FontSans as _};
 use crate::ui::{self, AreaChart, ButtonKind, Format, Series, Tone, Type, Typography as _, icon};
 use detail::Detail;
@@ -92,15 +93,28 @@ impl Tab {
         Tab::Ask,
     ];
 
-    fn label(self) -> &'static str {
+    fn label(self) -> SharedString {
         match self {
-            Tab::Overview => "Overview",
-            Tab::Events => "Events",
-            Tab::People => "People",
-            Tab::Flags => "Flags",
-            Tab::Experiments => "Experiments",
-            Tab::Errors => "Errors",
-            Tab::Ask => "Ask",
+            Tab::Overview => t!("posthog-tab-overview"),
+            Tab::Events => t!("posthog-tab-events"),
+            Tab::People => t!("posthog-tab-people"),
+            Tab::Flags => t!("posthog-tab-flags"),
+            Tab::Experiments => t!("posthog-tab-experiments"),
+            Tab::Errors => t!("posthog-tab-errors"),
+            Tab::Ask => t!("posthog-tab-ask"),
+        }
+    }
+
+    /// The tab's name for a `select` in a message.
+    fn select(self) -> &'static str {
+        match self {
+            Tab::Overview => "overview",
+            Tab::Events => "events",
+            Tab::People => "people",
+            Tab::Flags => "flags",
+            Tab::Experiments => "experiments",
+            Tab::Errors => "errors",
+            Tab::Ask => "ask",
         }
     }
 }
@@ -180,7 +194,7 @@ impl PostHogView {
                 _ => {}
             },
         );
-        let confirm = cx.new(|cx| TextInput::new("Type the exact flag key", cx).mono());
+        let confirm = cx.new(|cx| TextInput::new(t!("posthog-confirm-placeholder"), cx).mono());
         let confirm_sub = cx.subscribe(&confirm, |this: &mut Self, _, ev: &InputEvent, cx| {
             // Only one dialog is open at a time; each call checks its own.
             let flag = this.edit.as_ref().is_some_and(|e| e.reviewing());
@@ -517,14 +531,18 @@ impl PostHogView {
         let n = o.hourly.len();
         let labels: Vec<SharedString> = (0..n)
             .map(|i| match n - 1 - i {
-                0 => "This hour".into(),
-                1 => "An hour ago".into(),
-                h => format!("{h} hours ago").into(),
+                0 => t!("posthog-chart-this-hour"),
+                1 => t!("posthog-chart-hour-ago"),
+                h => t!("posthog-chart-hours-ago", count = h),
             })
             .collect();
-        let ticks = vec!["24 h ago".into(), "12 h ago".into(), "Now".into()];
+        let ticks = vec![
+            t!("posthog-chart-tick-ago", hours = 24),
+            t!("posthog-chart-tick-ago", hours = 12),
+            t!("posthog-now"),
+        ];
         let series = vec![Series {
-            name: "Visitors".into(),
+            name: t!("posthog-visitors"),
             color: gpui::rgb(theme::CATEGORY[5]).into(),
             values: o.hourly.iter().map(|h| h.1 as f64).collect(),
         }];
@@ -551,7 +569,7 @@ fn count(n: u64) -> String {
 }
 
 /// A tinted line above the content: a calm note or a warning.
-fn notice(icon_name: &str, tone: Tone, text: String) -> AnyElement {
+fn notice(icon_name: &str, tone: Tone, text: impl Into<SharedString>) -> AnyElement {
     div()
         .flex()
         .items_center()
@@ -574,14 +592,17 @@ fn quiet(text: impl Into<SharedString>) -> gpui::Div {
     ui::text(Type::Body, theme::text_subtle(), text).py(crate::ui::sp(8.))
 }
 
+/// The months as the `select` of `posthog-date` names them.
 const MONTHS: [&str; 12] = [
-    "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+    "jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec",
 ];
 
 /// "Nov 18" in local time.
 fn day(t: u64) -> String {
+    let date =
+        |month: usize, day: i64| t!("posthog-date", month = MONTHS[month], day = day).to_string();
     match crate::platform::local_time(t) {
-        Some(l) => format!("{} {}", MONTHS[l.month.clamp(0, 11) as usize], l.day),
+        Some(l) => date(l.month.clamp(0, 11) as usize, l.day as i64),
         None => {
             let days = (t / 86_400) as i64;
             // Civil from days (Hinnant), for the UTC fallback.
@@ -593,7 +614,7 @@ fn day(t: u64) -> String {
             let mp = (5 * doy + 2) / 153;
             let d = doy - (153 * mp + 2) / 5 + 1;
             let m = if mp < 10 { mp + 3 } else { mp - 9 };
-            format!("{} {d}", MONTHS[(m - 1) as usize])
+            date((m - 1) as usize, d)
         }
     }
 }
@@ -601,7 +622,7 @@ fn day(t: u64) -> String {
 /// "Today" or "Nov 18".
 fn day_or_today(t: u64, now: u64) -> String {
     if day(t) == day(now) {
-        "Today".into()
+        t!("posthog-today").to_string()
     } else {
         day(t)
     }
@@ -619,12 +640,13 @@ fn time_of_day(t: u64, now: u64) -> String {
 /// "now", "4 min ago", "3 h ago", "2 d ago".
 fn short_ago(t: u64, now: u64) -> String {
     match now.saturating_sub(t) {
-        0..60 => "now".into(),
-        s @ 60..3600 => format!("{} min ago", s / 60),
-        s @ 3600..86_400 => format!("{} h ago", s / 3600),
-        86_400..172_800 => "yesterday".into(),
-        s => format!("{} d ago", s / 86_400),
+        0..60 => t!("posthog-ago-now"),
+        s @ 60..3600 => t!("posthog-ago-minutes", count = s / 60),
+        s @ 3600..86_400 => t!("posthog-ago-hours", count = s / 3600),
+        86_400..172_800 => t!("posthog-ago-yesterday"),
+        s => t!("posthog-ago-days", count = s / 86_400),
     }
+    .to_string()
 }
 
 impl PostHogView {
@@ -653,7 +675,7 @@ impl PostHogView {
                 ))
                 .child(ui::text(Type::Body, theme::text(), p.name.clone()))
                 .when(self.auto, |d| {
-                    d.child(ui::badge("key found", Tone::Neutral))
+                    d.child(ui::tag(t!("posthog-key-found"), Tone::Neutral))
                 })
                 .child(icon("unfold-more", 14.).text_color(theme::text_subtle()))
                 .on_click(cx.listener(|this, ev: &gpui::ClickEvent, _, cx| {
@@ -665,12 +687,8 @@ impl PostHogView {
                     cx.notify();
                 }))
                 .into_any_element(),
-            None => ui::text(
-                Type::Body,
-                theme::text_subtle(),
-                "Product analytics, errors and flags of this project",
-            )
-            .into_any_element(),
+            None => ui::text(Type::Body, theme::text_subtle(), t!("posthog-subtitle"))
+                .into_any_element(),
         };
         let updated = self
             .overview
@@ -700,9 +718,9 @@ impl PostHogView {
             "ph-accounts",
             Some("user"),
             if self.page == Page::Accounts {
-                "Back to the project"
+                t!("posthog-back-to-project")
             } else {
-                "Accounts"
+                t!("posthog-accounts")
             },
             ButtonKind::Outline,
             true,
@@ -720,7 +738,7 @@ impl PostHogView {
             ui::button_with(
                 "ph-open",
                 Some("link-square02"),
-                "Open in PostHog",
+                t!("posthog-open-in-posthog"),
                 ButtonKind::Outline,
                 true,
             )
@@ -834,7 +852,7 @@ impl PostHogView {
                 ui::choice_row((id, i), p.name.clone(), on)
                     .child(div().flex_1().min_w_0().truncate().child(p.name.clone()))
                     .when(matched, |d| {
-                        d.child(ui::badge("key in project", Tone::Accent))
+                        d.child(ui::tag(t!("posthog-key-in-project"), Tone::Accent))
                     })
                     .when(!menu, |d| {
                         d.child(ui::text(
@@ -863,7 +881,7 @@ impl PostHogView {
                         ui::menu_item(
                             "ph-menu-reload",
                             "refresh01",
-                            "Read the project list again",
+                            t!("posthog-menu-reload"),
                             false,
                             !self.directory.loading(),
                         )
@@ -873,12 +891,18 @@ impl PostHogView {
                         })),
                     )
                     .child(
-                        ui::menu_item("ph-menu-accounts", "user", "Accounts…", false, true)
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.menu = None;
-                                this.page = Page::Accounts;
-                                cx.notify();
-                            })),
+                        ui::menu_item(
+                            "ph-menu-accounts",
+                            "user",
+                            t!("posthog-menu-accounts"),
+                            false,
+                            true,
+                        )
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.menu = None;
+                            this.page = Page::Accounts;
+                            cx.notify();
+                        })),
                     ),
             )
             .into_any_element()
@@ -889,26 +913,17 @@ impl PostHogView {
         let waiting =
             self.keys.is_none() || (self.directory.data.is_none() && self.directory.loading());
         if waiting {
-            return ui::loading("Looking for this project's PostHog key…").into_any_element();
+            return ui::loading(t!("posthog-picker-looking")).into_any_element();
         }
-        let name = self
-            .root
-            .as_ref()
-            .and_then(|r| r.file_name())
-            .map_or("this project".into(), |n| n.to_string_lossy().into_owned());
+        let name = self.root.as_ref().and_then(|r| r.file_name()).map_or_else(
+            || t!("posthog-picker-this-project").to_string(),
+            |n| n.to_string_lossy().into_owned(),
+        );
         let keys = self.keys.as_ref().map_or(0, Vec::len);
         let why = match (keys, self.candidates.len()) {
-            (0, _) => format!(
-                "No PostHog project key (phc_…) turned up in {name}'s files. Pick its project once; Arakun remembers it."
-            ),
-            (_, 0) => format!(
-                "{name} has {} PostHog key{} that none of your accounts can see. Add the account that owns it, or pick a project.",
-                keys,
-                if keys == 1 { "" } else { "s" }
-            ),
-            (_, n) => format!(
-                "{name} has the keys of {n} projects. Pick the one this tab shows; Arakun remembers it."
-            ),
+            (0, _) => t!("posthog-picker-no-key", name = &name),
+            (_, 0) => t!("posthog-picker-unseen-keys", name = &name, count = keys),
+            (_, n) => t!("posthog-picker-several", name = &name, count = n),
         };
         let rows = self.project_rows("ph-pick-row", false, cx);
         let empty = rows.is_empty();
@@ -917,14 +932,14 @@ impl PostHogView {
             .flex_col()
             .gap(crate::ui::sp(12.))
             .max_w(px(640.))
-            .child(ui::heading(format!("Which PostHog project is {name}?")))
+            .child(ui::heading(t!("posthog-picker-title", name = &name)))
             .child(ui::text(Type::Body, theme::text_muted(), why))
             .when(keys == 0, |d| d.child(self.setup_draft(cx)))
             .when(empty, |d| {
                 d.child(quiet(if self.directory.loading() {
-                    "Reading your projects…"
+                    t!("posthog-picker-reading")
                 } else {
-                    "Your accounts don't see any project yet."
+                    t!("posthog-picker-none")
                 }))
             })
             .child(
@@ -944,18 +959,23 @@ impl PostHogView {
 
     fn render_state(&self, cx: &mut Context<Self>) -> AnyElement {
         let state = match &self.overview.error {
-            None => return ui::loading("Reading PostHog…").into_any_element(),
+            None => return ui::loading(t!("posthog-reading")).into_any_element(),
             Some(ApiError::SignedOut(why)) => ui::empty_state(
                 "square-lock02",
-                "PostHog refused this sign-in",
-                &format!("{why} Add the account again with a key that has the read scopes."),
+                &t!("posthog-signed-out-title"),
+                &t!("posthog-signed-out-body", reason = why),
                 Some(
-                    ui::button("ph-reauth", "Accounts", ButtonKind::Primary, true)
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            this.page = Page::Accounts;
-                            cx.notify();
-                        }))
-                        .into_any_element(),
+                    ui::button(
+                        "ph-reauth",
+                        t!("posthog-accounts"),
+                        ButtonKind::Primary,
+                        true,
+                    )
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.page = Page::Accounts;
+                        cx.notify();
+                    }))
+                    .into_any_element(),
                 ),
             ),
             Some(ApiError::MissingScope(scope)) => {
@@ -966,12 +986,11 @@ impl PostHogView {
                     .unwrap_or_default();
                 let url = posthog::scope::keys_url(&host);
                 return scope::missing_scope(
-                    "Overview",
+                    Tab::Overview,
                     scope,
                     &email,
                     &host,
                     &[],
-                    "Events and People",
                     cx.listener(move |_, _, _, cx| cx.emit(PostHogEvent::Open(url.clone()))),
                     cx.listener(|this, _, _, cx| {
                         this.asked_at = 0;
@@ -981,24 +1000,26 @@ impl PostHogView {
             }
             Some(ApiError::RateLimited(until)) => ui::empty_state(
                 "clock01",
-                "Waiting on PostHog's query budget",
-                &format!(
-                    "This account used its queries for the hour. The tab reads again after {}.",
-                    posthog::clock(*until)
-                ),
+                &t!("posthog-rate-limited-title"),
+                &t!("posthog-rate-limited-body", time = posthog::clock(*until)),
                 None,
             ),
             Some(ApiError::Failed(e)) => ui::empty_state(
                 "alert-circle",
-                "Couldn't read PostHog",
+                &t!("posthog-failed-title"),
                 e,
                 Some(
-                    ui::button("ph-retry", "Try again", ButtonKind::Outline, true)
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            this.asked_at = 0;
-                            this.refresh(true, cx);
-                        }))
-                        .into_any_element(),
+                    ui::button(
+                        "ph-retry",
+                        t!("posthog-try-again"),
+                        ButtonKind::Outline,
+                        true,
+                    )
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.asked_at = 0;
+                        this.refresh(true, cx);
+                    }))
+                    .into_any_element(),
                 ),
             ),
         };

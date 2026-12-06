@@ -251,6 +251,7 @@ impl Tab {
 
     /// The blank tab an environment starts a session from.
     pub fn new_session(env: &Path) -> Self {
+        // l10n: the default title as the tab stores it; code matches on it
         Self::of(env, "New session", TabKind::NewSession)
     }
 
@@ -293,13 +294,16 @@ pub struct Session {
     /// The pull request it opened, while arakun watches it for review
     /// comments and failed checks to send back (`shell/pr_watch.rs`).
     pub watch: Option<crate::github::pr::Watch>,
-    /// The identifier of the Linear issue it was started for (`ENG-412`).
-    /// Kept apart from the title, which the agent may replace.
-    pub linear: Option<SharedString>,
+    /// The issue it works on, and whether it was started from it or picked
+    /// by hand (`crate::issue_link`). Kept apart from the title, which the
+    /// agent may replace.
+    pub issue: Option<crate::issue_link::IssueLink>,
     /// Started by `arakun agent new`: the model it asked for.
     pub cli_model: Option<String>,
     /// Its agent's permission requests are allowed without asking.
     pub auto_allow: bool,
+    /// What it is for, picked before its first prompt.
+    pub focus: crate::agent::Focus,
     /// The sessions it took over from other agents ("Continue with"), oldest
     /// first; their history is already in this one's transcript.
     pub continues: Vec<Earlier>,
@@ -346,15 +350,21 @@ impl Session {
             task: None,
             ci_run: None,
             watch: None,
-            linear: None,
+            issue: None,
             cli_model: None,
             auto_allow: false,
+            focus: crate::agent::Focus::Code,
             continues: Vec::new(),
             settled: false,
             settled_at: 0,
             unread: false,
             live: None,
         }
+    }
+
+    /// The saved issue's short name for its row (`ENG-412`, `#12`).
+    pub fn issue_key(&self) -> Option<SharedString> {
+        self.issue.as_ref()?.issue().map(|i| i.key())
     }
 
     /// Its state as the sidebar and the Inbox show it: a finished turn not
@@ -671,6 +681,9 @@ pub struct Environment {
     pub agent: AgentKind,
     /// Native Droid settings picked on the New session tab, for the next session.
     pub draft_settings: Vec<(crate::agent::Setting, String)>,
+    /// The focus picked on the New session tab; None takes the project's
+    /// (`Project::next_focus`).
+    pub focus: Option<crate::agent::Focus>,
     /// Claude Code settings for the next session: picked on the New session tab,
     /// or last changed in one of this environment's sessions.
     pub claude_settings: Vec<(crate::agent::Setting, String)>,
@@ -1348,6 +1361,7 @@ impl Environment {
             changes: Vec::new(),
             agent: default_agent(),
             draft_settings: Vec::new(),
+            focus: None,
             claude_settings: Vec::new(),
             opencode_settings: Vec::new(),
             codex_settings: Vec::new(),
@@ -1380,6 +1394,7 @@ impl Environment {
     }
 
     pub fn set_branch(&mut self, branch: Option<String>) {
+        // l10n: what Git calls no branch; code matches on it
         let branch: SharedString = branch.unwrap_or_else(|| "detached HEAD".into()).into();
         self.name = if self.is_checkout || self.follow_branch {
             branch.clone()
@@ -1399,6 +1414,7 @@ impl Environment {
     /// The branch checked out here: None on a detached HEAD and outside a
     /// repository.
     pub fn checked_out(&self) -> Option<&str> {
+        // l10n: what Git calls no branch; code matches on it
         Some(self.branch.as_ref()).filter(|b| !b.is_empty() && *b != "detached HEAD")
     }
 
@@ -1445,9 +1461,17 @@ impl Environment {
 pub struct Project {
     pub path: PathBuf,
     pub name: SharedString,
+    pub kind: ProjectKind,
     pub logo: u32,
     /// The project's 8×8 pixel-art icon (`ui::project_icon`), drawn in `logo`.
+    /// Shown when it has no image (`Project::icon_file`), or the image fails.
     pub icon: u64,
+    /// An image picked as its icon, copied into `paths::PROJECT_ICONS`.
+    pub icon_image: Option<PathBuf>,
+    /// The pixel art was chosen over the favicon its folder has.
+    pub icon_pixel: bool,
+    /// A favicon in its folder (`find_favicon`), looked up when it loads.
+    pub favicon: Option<PathBuf>,
     pub environments: Vec<Environment>,
     pub active_env: usize,
     /// Shell command run in a terminal when a new environment is created.
@@ -1483,8 +1507,49 @@ pub struct Project {
     pub coderspace: Option<String>,
 }
 
+/// What a project's folder is to Arakun.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ProjectKind {
+    /// A git repository: environments are its worktrees.
+    #[default]
+    Repo,
+    /// A plain folder for work that is not code. Git is never asked about it,
+    /// even when it sits inside a repository, and all its sessions run in it.
+    Space,
+}
+
 impl Project {
+    /// The image its icon shows, if any: the one picked, else its favicon
+    /// unless the pixel art was chosen over it.
+    pub fn icon_file(&self) -> Option<&Path> {
+        self.icon_image
+            .as_deref()
+            .or(self.favicon.as_deref().filter(|_| !self.icon_pixel))
+    }
+
     /// Only on servers: nothing of it is on this machine.
+    pub fn is_space(&self) -> bool {
+        self.kind == ProjectKind::Space
+    }
+
+    /// Whether a new session in `env` waits for a worktree of its own: one
+    /// session per worktree in a repository, never a worktree in a space.
+    /// The focus of the next session started in `env`: the one picked there,
+    /// else Talk in a space and Code in a repository.
+    pub fn next_focus(&self, env: &Environment) -> crate::agent::Focus {
+        use crate::agent::Focus;
+        env.focus.unwrap_or(if self.is_space() {
+            Focus::Talk
+        } else {
+            Focus::Code
+        })
+    }
+
+    pub fn new_session_needs_worktree(&self, env: &Environment) -> bool {
+        !self.is_space() && (env.is_checkout || !env.sessions.is_empty())
+    }
+
     pub fn is_remote(&self) -> bool {
         Remote::is_path(&self.path)
     }
@@ -1520,6 +1585,20 @@ impl Project {
             .and_then(|p| self.env_index(&p))
             .unwrap_or(0)
             .min(self.environments.len().saturating_sub(1));
+    }
+}
+
+/// The folder of the built-in Chats space (`Shell::new_chat`).
+pub fn chats_root() -> PathBuf {
+    crate::paths::store(crate::paths::CHATS)
+}
+
+/// A project's name in the sidebar: its folder's, except for the built-in Chats space.
+pub fn project_name(path: &Path) -> SharedString {
+    if path == chats_root() {
+        crate::t!("space-chats")
+    } else {
+        dir_name(path).into()
     }
 }
 
@@ -1576,6 +1655,68 @@ fn path_hash(path: &Path) -> u64 {
 pub fn logo_for(path: &Path) -> (u32, u64) {
     let h = path_hash(path);
     (LOGO_COLORS[(h % 8) as usize], icon_from_seed(h))
+}
+
+/// Folders a web project keeps its favicon in, most likely first.
+const FAVICON_DIRS: &[&str] = &[
+    "",
+    "public",
+    "static",
+    "app",
+    "src/app",
+    "assets",
+    "src/assets",
+    "web",
+    "web/public",
+    "site",
+    "docs",
+    "www",
+    "frontend/public",
+    "client/public",
+];
+
+/// Names a favicon goes by, best first: a vector draws sharp at any size.
+const FAVICON_NAMES: &[&str] = &[
+    "favicon.svg",
+    "icon.svg",
+    "favicon.png",
+    "icon.png",
+    "apple-touch-icon.png",
+    "favicon.ico",
+];
+
+/// The favicon in a project's folder, if a well-known path has one. It only
+/// asks whether files exist, so it is cheap enough to run on load.
+pub fn find_favicon(dir: &Path) -> Option<PathBuf> {
+    let dirs: Vec<PathBuf> = FAVICON_DIRS
+        .iter()
+        .map(|d| dir.join(d))
+        .filter(|d| d.is_dir())
+        .collect();
+    FAVICON_NAMES
+        .iter()
+        .find_map(|name| dirs.iter().map(|d| d.join(name)).find(|p| p.is_file()))
+}
+
+/// Images that can be picked as a project's icon.
+pub const ICON_IMAGE_EXTENSIONS: &[&str] = &["png", "svg", "ico", "jpg", "jpeg", "gif", "webp"];
+
+/// Copies a picked image into `dir` under a name from its bytes, so the icon
+/// survives the original moving, and the same image is stored once.
+pub fn store_icon_image(from: &Path, dir: &Path) -> std::io::Result<PathBuf> {
+    let ext = from
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(str::to_ascii_lowercase)
+        .filter(|e| ICON_IMAGE_EXTENSIONS.contains(&e.as_str()))
+        .ok_or(std::io::ErrorKind::InvalidInput)?;
+    let bytes = std::fs::read(from)?;
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    std::hash::Hash::hash(&bytes, &mut h);
+    let to = dir.join(format!("{:016x}.{ext}", std::hash::Hasher::finish(&h)));
+    std::fs::create_dir_all(dir)?;
+    std::fs::write(&to, bytes)?;
+    Ok(to)
 }
 
 fn splitmix(state: &mut u64) -> u64 {
@@ -1669,6 +1810,40 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_repository_gives_each_new_session_a_worktree() {
+        let p = crate::state::new_project(Path::new("/tmp/arakun-repo"));
+        let mut worktree = Environment::new("/tmp/arakun-repo-2".into(), None, false);
+        assert!(p.new_session_needs_worktree(&p.environments[0]));
+        assert!(!p.new_session_needs_worktree(&worktree));
+        worktree
+            .sessions
+            .push(Session::new("a".into(), "A".into(), AgentKind::Claude));
+        assert!(p.new_session_needs_worktree(&worktree));
+    }
+
+    #[test]
+    fn a_spaces_sessions_are_talks_unless_another_focus_is_picked() {
+        use crate::agent::Focus;
+        let repo = crate::state::new_project(Path::new("/tmp/arakun-repo"));
+        let mut space = crate::state::new_space(Path::new("/tmp/arakun-space"));
+        assert_eq!(repo.next_focus(&repo.environments[0]), Focus::Code);
+        assert_eq!(space.next_focus(&space.environments[0]), Focus::Talk);
+        space.environments[0].focus = Some(Focus::Research);
+        assert_eq!(space.next_focus(&space.environments[0]), Focus::Research);
+    }
+
+    #[test]
+    fn a_space_starts_every_session_in_its_folder() {
+        let mut space = crate::state::new_space(Path::new("/tmp/arakun-space"));
+        space.environments[0].sessions.push(Session::new(
+            "a".into(),
+            "A".into(),
+            AgentKind::Claude,
+        ));
+        assert!(!space.new_session_needs_worktree(&space.environments[0]));
+    }
+
+    #[test]
     fn a_linear_mark_is_one_short_line() {
         assert_eq!(linear_mark("ENG-412").as_deref(), Some("ENG-412"));
         assert_eq!(linear_mark("  ENG-412\nsecond").as_deref(), Some("ENG-412"));
@@ -1677,7 +1852,7 @@ mod tests {
         assert_eq!(linear_mark(""), None);
         assert_eq!(linear_mark(" \n"), None);
         assert_eq!(
-            Session::new("s".into(), "t".into(), AgentKind::Claude).linear,
+            Session::new("s".into(), "t".into(), AgentKind::Claude).issue,
             None
         );
     }
@@ -1696,6 +1871,61 @@ mod tests {
         }
         assert!(seen.len() > 495, "only {} different icons", seen.len());
         assert_eq!(logo_for(Path::new("/a")), logo_for(Path::new("/a")));
+    }
+
+    /// An empty folder for one test, removed when it ends.
+    struct Scratch(PathBuf);
+
+    impl Scratch {
+        fn path(&self) -> &Path {
+            &self.0
+        }
+    }
+
+    impl Drop for Scratch {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    fn scratch(name: &str) -> Scratch {
+        let dir = std::env::temp_dir().join(format!("arakun-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        Scratch(dir)
+    }
+
+    #[test]
+    fn the_favicon_is_found_best_name_first() {
+        let dir = scratch("favicon");
+        assert_eq!(find_favicon(dir.path()), None);
+        std::fs::create_dir_all(dir.path().join("public")).unwrap();
+        std::fs::write(dir.path().join("favicon.ico"), b"x").unwrap();
+        assert_eq!(
+            find_favicon(dir.path()),
+            Some(dir.path().join("favicon.ico"))
+        );
+        std::fs::write(dir.path().join("public/favicon.svg"), b"x").unwrap();
+        assert_eq!(
+            find_favicon(dir.path()),
+            Some(dir.path().join("public").join("favicon.svg"))
+        );
+    }
+
+    #[test]
+    fn a_picked_icon_image_is_copied_once() {
+        let dir = scratch("icon-image");
+        let from = dir.path().join("Logo.PNG");
+        std::fs::write(&from, b"png").unwrap();
+        let store = dir.path().join("icons");
+        let a = store_icon_image(&from, &store).unwrap();
+        let b = store_icon_image(&from, &store).unwrap();
+        assert_eq!(a, b);
+        assert_eq!(a.extension().unwrap(), "png");
+        assert_eq!(std::fs::read(&a).unwrap(), b"png");
+        let text = dir.path().join("notes.txt");
+        std::fs::write(&text, b"x").unwrap();
+        assert!(store_icon_image(&text, &store).is_err());
     }
 
     #[test]

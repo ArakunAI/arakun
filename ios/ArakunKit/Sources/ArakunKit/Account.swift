@@ -24,6 +24,50 @@ public enum AccountHost {
         default: return false
         }
     }
+
+    /// The names under arakun.dev that moved to arakun.ai, "" for the apex.
+    /// A relay label host (`<label>.arakun.dev`) is not one: those stay there.
+    static let movedNames: Set<String> = ["", "www", "app", "artifacts", "canvas", "teams", "doop"]
+
+    /// `origin`, a URL or a bare host, in the form to compare, store and look
+    /// up by. `x.arakun.dev` and `x.arakun.ai` are one server
+    /// (docs/adr/0008), so a moved name is given on arakun.ai; scheme and host
+    /// are lower case, and a trailing slash and port 443 go. Anything else,
+    /// a lookalike such as `app.arakun.dev.evil.com` too, keeps its host.
+    public static func canonical(_ origin: String) -> String {
+        var rest = Substring(origin.trimmingCharacters(in: .whitespacesAndNewlines))
+        var scheme = ""
+        if let sep = rest.range(of: "://") {
+            scheme = rest[..<sep.lowerBound].lowercased()
+            rest = rest[sep.upperBound...]
+        }
+        let end = rest.firstIndex { "/?#".contains($0) } ?? rest.endIndex
+        var authority = rest[..<end].lowercased()
+        var tail = String(rest[end...])
+        if tail.hasSuffix("/") { tail.removeLast() }
+        if authority.hasSuffix(":443"), ["", "https", "wss"].contains(scheme) { authority.removeLast(4) }
+
+        // A name before `@` is a user, not the host.
+        let at = authority.lastIndex(of: "@").map { authority.index(after: $0) } ?? authority.startIndex
+        let user = String(authority[..<at])
+        var name = String(authority[at...])
+        var port = ""
+        if let colon = name.lastIndex(of: ":"), !name.hasSuffix("]") {
+            port = String(name[colon...])
+            name = String(name[..<colon])
+        }
+        let dotted = "." + name
+        if dotted.hasSuffix(".arakun.dev") {
+            let sub = String(dotted.dropLast(".arakun.dev".count).dropFirst())
+            if movedNames.contains(sub) { name = sub.isEmpty ? "arakun.ai" : sub + ".arakun.ai" }
+        }
+        return (scheme.isEmpty ? "" : scheme + "://") + user + name + port + tail
+    }
+
+    /// Whether `a` and `b` name the same server, either name of a moved host.
+    public static func same(_ a: URL, _ b: URL) -> Bool {
+        canonical(a.absoluteString) == canonical(b.absoluteString)
+    }
 }
 
 /// The one `URLSession` for everything that carries the session or GitHub's
@@ -396,7 +440,7 @@ public struct AccountClient: Sendable {
     /// The OAuth App to ask GitHub with: the desktop's for the default host,
     /// else what the host names at `GET /auth/config`.
     public func clientID() async throws -> String {
-        if base == AccountHost.base { return AccountHost.clientID }
+        if AccountHost.same(base, AccountHost.base) { return AccountHost.clientID }
         struct Config: Decodable {
             let github_client_id: String?
         }

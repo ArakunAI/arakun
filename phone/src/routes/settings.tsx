@@ -4,19 +4,18 @@ import { type ReactNode, useReducer, useState } from "react";
 import { turnOnNotifications, appleTab } from "../components/SetupCards";
 import { BetaGroup } from "../components/BetaSignup";
 import { StatusBar } from "../components/StatusBar";
-import { TopBar } from "../components/shell/TopBar";
-import { meQuery, signedOut, useMachines, useSignedInSessions, useSignOut } from "../lib/account";
-import { activeLink, api, setActiveLink } from "../lib/api";
-import { ago, clock } from "../lib/format";
-import { type Machine, RELAY } from "../lib/globals";
+import { PageHeader } from "../components/PageHeader";
+import { meQuery, signedOut, useMachines, useSignedInSessions, useSignOut } from "../../../mobile/src/lib/account";
+import { activeLink, api, setActiveLink } from "../../../mobile/src/lib/api";
+import { ago, clock } from "../../../mobile/src/lib/format";
+import { type Machine, RELAY } from "../../../mobile/src/lib/globals";
 import { Icon, type IconName } from "../lib/icons";
-import { useLink } from "../lib/link";
-import { deviceName } from "../lib/pair";
-import { useWidth } from "../lib/useWidth";
-import { notifyState } from "../lib/push";
-import { mode, setPairMessage } from "../lib/start";
-import { toast } from "../lib/toast";
-import { forgetToken } from "../lib/token";
+import { useLink } from "../../../mobile/src/lib/link";
+import { deviceName } from "../../../mobile/src/lib/pair";
+import { notifyState } from "../../../mobile/src/lib/push";
+import { mode, setPairMessage } from "../../../mobile/src/lib/start";
+import { toast } from "../../../mobile/src/lib/toast";
+import { forgetToken } from "../../../mobile/src/lib/token";
 
 type Notices = { done: boolean; input: boolean; error: boolean; away_after_secs: number; min_turn_secs: number };
 // What the computer does for a field it did not send: older ones know no numbers.
@@ -163,7 +162,6 @@ function SignedInDevices() {
 
 export function Settings() {
   const navigate = useNavigate();
-  const width = useWidth();
   const me = useLink((s) => s.me);
   const host = useLink((s) => s.host);
   const connected = useLink((s) => s.connected);
@@ -287,22 +285,11 @@ export function Settings() {
   return (
     <div className="screen">
       <StatusBar />
-      <TopBar />
-      <div className="hdr">
-        <div className="grow">
-          <h1>Settings</h1>
-        </div>
-      </div>
+      <PageHeader title="Settings" />
       <div className="settings">
         <Group label="Desktop">
           <Row icon="monitor" title={host || location.hostname} sub={connected ? wayIn() : pcOffline ? `Away since ${clock(pcOffline)}` : "Reconnecting…"} />
         </Group>
-        {/* A phone has no Usage tab: it is here. */}
-        {width === "phone" ? (
-          <Group label="Agents">
-            <Row icon="gauge" title="Usage" sub="How much of each agent's plan limits is used." right={<span className="rgo"><Icon name="chevron" size={16} /></span>} onClick={() => void navigate({ to: "/usage" })} />
-          </Group>
-        ) : null}
         <Group label="Notifications">{notify}</Group>
         {account ? <SignedInDevices /> : null}
         {account ? <BetaGroup /> : null}

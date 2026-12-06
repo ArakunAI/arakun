@@ -6,7 +6,9 @@ use std::path::{Path, PathBuf};
 
 use crate::git;
 
+// l10n: why making the environment failed, posted on the Linear issue.
 pub const NOT_HERE: &str = "the project is not on this computer";
+// l10n: posted on the Linear issue, and matched in `name_refused`.
 pub const BAD_NAME: &str = "the branch name is not one git accepts";
 
 /// Whether making the environment failed over the branch's name: git does
@@ -69,6 +71,7 @@ pub fn worktree_on(
     branch: &str,
     start: Option<&str>,
 ) -> Result<(PathBuf, bool), String> {
+    // l10n: posted on the Linear issue.
     let said = |e: anyhow::Error| format!("git said \"{}\"", why(&e.to_string()));
     if !git::branch_arg_ok(repo, branch) {
         return Err(BAD_NAME.into());
@@ -82,6 +85,7 @@ pub fn worktree_on(
         return Ok((tree.path, false));
     }
     if !git::has_commits(repo).map_err(said)? {
+        // l10n: posted on the Linear issue.
         return Err("the project has no commits yet".into());
     }
     let mut branches = git::branches(repo).map_err(said)?;

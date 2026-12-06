@@ -12,6 +12,7 @@ use crate::ci::{self, CiEvent, State};
 use crate::island::AlertKind;
 use crate::runs_view::LinkedSession;
 use crate::runs_view::RunsEvent;
+use crate::t;
 
 impl Shell {
     /// Opens (or focuses) the Runs tab of the visible environment, at a run's page
@@ -25,7 +26,7 @@ impl Shell {
         self.menu = None;
         if !self.has_projects() {
             self.pick_project_for(
-                "The Runs tab",
+                &t!("runs-pick-project"),
                 |this, window, cx| this.open_runs_tab(None, window, cx),
                 window,
                 cx,
@@ -53,8 +54,8 @@ impl Shell {
         let projects = self
             .projects
             .iter()
-            // CI is read from git here; a server's folders are not.
-            .filter(|p| !p.is_remote())
+            // CI is read from git here; a server's folders and spaces are not.
+            .filter(|p| !p.is_remote() && !p.is_space())
             .map(|p| {
                 (
                     p.path.clone(),
@@ -287,7 +288,7 @@ impl Shell {
                     };
                     this.notify(
                         AlertKind::Failure,
-                        &format!("Couldn't check out {branch}"),
+                        &t!("runs-checkout-failed", branch = &branch),
                         &format!("{e}"),
                         Some(open),
                         cx,
@@ -314,7 +315,7 @@ impl Shell {
             .unwrap_or_else(|| "origin".to_string());
         let (dir, root, branch) = (env.path.clone(), p.path.clone(), branch.to_string());
         self.views.runs.update(cx, |v, cx| {
-            v.set_notice(format!("Pushing {branch}…"), false, cx)
+            v.set_notice(t!("runs-pushing", branch = &branch), false, cx)
         });
         cx.spawn(async move |this, cx| {
             let (d, r, b) = (dir.clone(), remote.clone(), branch.clone());
@@ -325,9 +326,12 @@ impl Shell {
                 let (text, error) = match result {
                     Ok(()) => {
                         this.ci.update(cx, |ci, cx| ci.pushed(&root, &branch, cx));
-                        (format!("Pushed {branch}. Waiting for CI…"), false)
+                        (t!("runs-pushed", branch = &branch), false)
                     }
-                    Err(e) => (format!("Couldn't push {branch}: {}", first_line(&e)), true),
+                    Err(e) => (
+                        t!("runs-push-failed", branch = &branch, error = first_line(&e)),
+                        true,
+                    ),
                 };
                 this.views
                     .runs
@@ -363,10 +367,7 @@ impl Shell {
                 .await;
             if let Err(e) = result {
                 let _ = this.update(cx, |this, cx| {
-                    let text = format!(
-                        "Couldn't open a pull request for {branch}: {}",
-                        first_line(&e)
-                    );
+                    let text = t!("runs-pr-failed", branch = &branch, error = first_line(&e));
                     this.views
                         .runs
                         .update(cx, |v, cx| v.set_notice(text, true, cx));
@@ -423,13 +424,7 @@ impl Shell {
                     },
                 );
                 this.views.runs.update(cx, |v, cx| {
-                    v.set_notice(
-                        format!(
-                            "Droid is committing and pushing {branch}; Arakun will follow its CI."
-                        ),
-                        false,
-                        cx,
-                    )
+                    v.set_notice(t!("runs-shipping", branch = &branch), false, cx)
                 });
             },
         );
@@ -464,6 +459,7 @@ impl Shell {
             _ => None,
         };
         let text = format!(
+            // l10n: a prompt to the agent.
             "CI failed again.\n\n{}",
             ci::fix_prompt(&run, detail.as_deref(), &run.head_branch)
         );
@@ -501,13 +497,13 @@ impl Shell {
                 self.fix_loops.remove(&key);
                 self.notify(
                     AlertKind::Success,
-                    &format!("CI passes on {branch} · #{}", run.number),
-                    "Droid's fix is green.",
+                    &t!("runs-fix-passed", branch = branch, number = run.number),
+                    &t!("runs-fix-passed-body"),
                     open(),
                     cx,
                 );
                 self.views.runs.update(cx, |v, cx| {
-                    v.set_notice(format!("CI passes on {branch}. Fixed."), false, cx)
+                    v.set_notice(t!("runs-fix-passed-notice", branch = branch), false, cx)
                 });
             }
             State::Failed if lp.rounds < FIX_ROUNDS => {
@@ -529,8 +525,12 @@ impl Shell {
                 }
                 self.notify(
                     AlertKind::Warning,
-                    &format!("CI still fails on {branch} · #{}", run.number),
-                    &format!("Sent back to Droid (try {round} of {FIX_ROUNDS})."),
+                    &t!(
+                        "runs-fix-still-failing",
+                        branch = branch,
+                        number = run.number
+                    ),
+                    &t!("runs-fix-sent-back", round = round, rounds = FIX_ROUNDS),
                     open(),
                     cx,
                 );
@@ -539,8 +539,12 @@ impl Shell {
                 self.fix_loops.remove(&key);
                 self.notify(
                     AlertKind::Failure,
-                    &format!("CI still fails on {branch} · #{}", run.number),
-                    &format!("Droid tried {FIX_ROUNDS} times; it needs you now."),
+                    &t!(
+                        "runs-fix-still-failing",
+                        branch = branch,
+                        number = run.number
+                    ),
+                    &t!("runs-fix-gave-up", rounds = FIX_ROUNDS),
                     open(),
                     cx,
                 );
@@ -574,11 +578,11 @@ impl Shell {
             let _ = this.update(cx, |this, cx| {
                 let short = sha.get(..7).unwrap_or(&sha);
                 let (text, error) = match result {
-                    Ok(()) => (
-                        format!("Reverted {short} in {branch}. Push to run CI."),
-                        false,
+                    Ok(()) => (t!("runs-reverted", short = short, branch = &branch), false),
+                    Err(e) => (
+                        t!("runs-revert-failed", short = short, error = first_line(&e)),
+                        true,
                     ),
-                    Err(e) => (format!("Couldn't revert {short}: {}", first_line(&e)), true),
                 };
                 this.views
                     .runs
@@ -600,7 +604,7 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let title: SharedString = format!("Fix CI #{}", run.number).into();
+        let title = t!("runs-fix-session-title", number = run.number);
         // The tab stays on the run; the fix shows in its timeline and opens from there.
         let Some(id) =
             self.start_session_in(env_path, AgentKind::Droid, title, prompt, false, window, cx)
@@ -649,19 +653,31 @@ impl Shell {
         let state = run.state();
         let (title, kind) = match (state, prev) {
             (State::Failed, _) if run.is_deploy() => (
-                format!("Deploy failed · {}", run.head_branch),
+                t!("runs-notice-deploy-failed", branch = &run.head_branch),
                 AlertKind::Failure,
             ),
             (State::Failed, _) if open_branch => (
-                format!("CI failed on {} · #{}", run.head_branch, run.number),
+                t!(
+                    "runs-notice-failed",
+                    branch = &run.head_branch,
+                    number = run.number
+                ),
                 AlertKind::Failure,
             ),
             (State::Passed, _) if *watched => (
-                format!("CI passed on {} · #{}", run.head_branch, run.number),
+                t!(
+                    "runs-notice-passed",
+                    branch = &run.head_branch,
+                    number = run.number
+                ),
                 AlertKind::Success,
             ),
             (State::Passed, Some(State::Failed)) if open_branch || run.is_deploy() => (
-                format!("CI passes again on {} · #{}", run.head_branch, run.number),
+                t!(
+                    "runs-notice-passed-again",
+                    branch = &run.head_branch,
+                    number = run.number
+                ),
                 AlertKind::Success,
             ),
             _ => return,
@@ -700,11 +716,12 @@ fn first_line(e: &anyhow::Error) -> String {
 /// The status-bar chip of the visible environment's CI.
 pub(super) fn ci_chip_label(state: State, run: &ci::Run) -> String {
     match state {
-        State::Failed => format!("CI failed · #{}", run.number),
-        State::Running => format!("CI running · #{}", run.number),
-        State::Queued => format!("CI queued · #{}", run.number),
-        State::Passed => "CI passed".to_string(),
-        State::Cancelled => "CI cancelled".to_string(),
-        State::Skipped => "CI skipped".to_string(),
+        State::Failed => t!("runs-chip-failed", number = run.number),
+        State::Running => t!("runs-chip-running", number = run.number),
+        State::Queued => t!("runs-chip-queued", number = run.number),
+        State::Passed => t!("runs-chip-passed"),
+        State::Cancelled => t!("runs-chip-cancelled"),
+        State::Skipped => t!("runs-chip-skipped"),
     }
+    .to_string()
 }

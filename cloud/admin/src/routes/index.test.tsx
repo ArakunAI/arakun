@@ -1,223 +1,105 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 (see cloud/LICENSE)
 import { cleanup, screen, waitFor, within } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderRoute, stubDialog } from "../test-utils";
-import type { AccessRequest } from "../types";
-
-const NOW = Math.floor(Date.now() / 1000);
-const DAY = 86400;
-
-function request(over: Partial<AccessRequest> & { account_id: number; login: string }): AccessRequest {
-  return {
-    github_id: 583231,
-    status: "pending",
-    reason: "I want to build on a cloud machine",
-    requested_at: NOW - 2 * DAY,
-    decided_at: null,
-    decided_by: null,
-    retry_at: null,
-    has_flag: false,
-    has_access: false,
-    blocked: false,
-    github: {
-      login: over.login,
-      created_at: NOW - 400 * DAY,
-      age_days: 400,
-      public_repos: 12,
-      followers: 34,
-      following: 5,
-    },
-    ...over,
-  };
-}
-
-let requests: AccessRequest[];
-const calls: string[] = [];
-let hold: Promise<void> | null;
-let failGrant: string | null;
-let failDecline: string | null;
 
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status });
 }
 
-const fetchMock = vi.fn<typeof fetch>(async (input, init) => {
-  const url = String(input);
-  const method = init?.method ?? "GET";
-  calls.push(`${method} ${url}`);
-  if (url === "/api/me") return json({ github_id: 1001, login: "octo-operator" });
-  const list = /^\/api\/cloud\/requests\?status=(\w+)$/.exec(url);
-  if (list) return json(requests.filter((r) => r.status === list[1]));
-  const act = /^\/api\/cloud\/requests\/(\d+)\/(grant|decline)$/.exec(url);
-  if (act && method === "PUT") {
-    if (hold) await hold;
-    const failure = act[2] === "grant" ? failGrant : failDecline;
-    if (failure) return json({ error: failure }, 409);
-    const r = requests.find((q) => q.account_id === Number(act[1]))!;
-    r.status = act[2] === "grant" ? "granted" : "declined";
-    return json(r);
-  }
-  return json({ error: "not found" }, 404);
-});
+/// How many pending rows each list answers with; null makes the list fail.
+let pending: Record<string, number | null>;
 
 beforeAll(stubDialog);
-
 beforeEach(() => {
-  calls.length = 0;
-  hold = null;
-  failGrant = null;
-  failDecline = null;
-  fetchMock.mockClear();
-  vi.stubGlobal("fetch", fetchMock);
-  requests = [
-    request({ account_id: 1002, login: "octocat" }),
-    request({
-      account_id: 1003,
-      login: "newcomer",
-      reason: null,
-      github: { login: "newcomer", created_at: null, age_days: null, public_repos: null, followers: null, following: null },
+  pending = { cloud: 2, teams: 0, artifacts: 1, beta: 1, widgets: 1 };
+  vi.stubGlobal(
+    "fetch",
+    vi.fn<typeof fetch>(async (input) => {
+      const url = String(input);
+      if (url === "/api/me") return json({ email: "ops@example.com" });
+      const list = /^\/api\/(cloud|teams|artifacts)\/requests\?status=pending$/.exec(url);
+      const key = list ? list[1]! : url === "/api/beta/signups?status=pending" ? "beta" : null;
+      if (key) {
+        const n = pending[key];
+        return n === null || n === undefined ? json({ error: "the database is busy" }, 500) : json(Array.from({ length: n }, () => ({})));
+      }
+      if (url === "/api/widgets/reports") {
+        // One decided report besides the open ones: it does not count.
+        const open = Array.from({ length: pending.widgets ?? 0 }, (_, i) => ({ id: i + 1, closed_at: null }));
+        return json({ reports: [...open, { id: 99, closed_at: 5 }], open: open.length });
+      }
+      if (url.startsWith("/api/log")) return json({ entries: [], next: null });
+      return json({ error: "not found" }, 404);
     }),
-    request({
-      account_id: 1004,
-      login: "declined-one",
-      status: "declined",
-      decided_at: NOW - DAY,
-      decided_by: "octo-operator",
-      retry_at: NOW + 29 * DAY,
-    }),
-  ];
+  );
 });
-
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
 });
 
-function row(login: string): HTMLElement {
-  return screen.getByRole("listitem", { name: login });
-}
-
-describe("Cloud access", () => {
-  it("shows pending requests with the GitHub signals and the reason", async () => {
+describe("Overview", () => {
+  it("counts what waits in each queue and links to its screen", async () => {
     renderRoute("/");
-    const octocat = within(await screen.findByRole("listitem", { name: "octocat" }));
-    const link = octocat.getByRole("link", { name: "octocat" });
-    expect(link.getAttribute("href")).toBe("https://github.com/octocat");
-    expect(link.getAttribute("rel")).toContain("noreferrer");
-    expect(octocat.getByText("13 months")).toBeTruthy();
-    expect(octocat.getByText("12")).toBeTruthy();
-    expect(octocat.getByText("34")).toBeTruthy();
-    expect(octocat.getByText("5")).toBeTruthy();
-    expect(octocat.getByText("I want to build on a cloud machine")).toBeTruthy();
-    expect(octocat.getByRole("link", { name: "Account" }).getAttribute("href")).toBe("/users/1002");
-    expect(octocat.getByRole("button", { name: "Grant" })).toBeTruthy();
-    expect(screen.queryByText("declined-one")).toBeNull();
+    const queues = within(await screen.findByRole("list", { name: "Queues" }));
+    const cloud = queues.getByRole("link", { name: "Cloud access" });
+    await waitFor(() => expect(within(cloud).getByText("2")).toBeTruthy());
+    expect(within(cloud).getByText("pending requests")).toBeTruthy();
+    expect(cloud.getAttribute("href")).toBe("/cloud");
+    expect(cloud.hasAttribute("data-waiting")).toBe(true);
+    const teams = queues.getByRole("link", { name: "Teams access" });
+    expect(within(teams).getByText("0")).toBeTruthy();
+    expect(teams.hasAttribute("data-waiting")).toBe(false);
+    expect(within(queues.getByRole("link", { name: "Phone betas" })).getByText("pending sign-up")).toBeTruthy();
+    expect(within(queues.getByRole("link", { name: "Widget reports" })).getByText("open report")).toBeTruthy();
+    expect(screen.getByText("5 waiting for a decision.")).toBeTruthy();
   });
 
-  it('shows "not known" for a signal GitHub did not give', async () => {
+  it("says so when nothing waits", async () => {
+    pending = { cloud: 0, teams: 0, artifacts: 0, beta: 0, widgets: 0 };
     renderRoute("/");
-    const newcomer = within(await screen.findByRole("listitem", { name: "newcomer" }));
-    expect(newcomer.getAllByText("not known")).toHaveLength(4);
-    expect(newcomer.getByText("No reason given")).toBeTruthy();
+    expect(await screen.findByText("Nothing waits for a decision.")).toBeTruthy();
   });
 
-  it("grant calls PUT /api/cloud/requests/<id>/grant and the row leaves the list", async () => {
+  it("a list that failed shows no number and no total", async () => {
+    pending.artifacts = null;
     renderRoute("/");
-    await userEvent.click(within(await screen.findByRole("listitem", { name: "octocat" })).getByRole("button", { name: "Grant" }));
-    await waitFor(() => expect(screen.queryByRole("listitem", { name: "octocat" })).toBeNull());
-    expect(calls).toContain("PUT /api/cloud/requests/1002/grant");
-    expect(screen.getByRole("listitem", { name: "newcomer" })).toBeTruthy();
+    const queues = within(await screen.findByRole("list", { name: "Queues" }));
+    await waitFor(() => expect(within(queues.getByRole("link", { name: "Cloud access" })).getByText("2")).toBeTruthy());
+    expect(within(queues.getByRole("link", { name: "Artifact sharing" })).getByText("not loaded")).toBeTruthy();
+    expect(screen.queryByText(/waiting for a decision/)).toBeNull();
   });
 
-  it("the button is disabled while the call runs", async () => {
-    let release!: () => void;
-    hold = new Promise((resolve) => (release = resolve));
+  it("the sidebar shows the same counts, and none for an empty queue", async () => {
     renderRoute("/");
-    const octocat = within(await screen.findByRole("listitem", { name: "octocat" }));
-    await userEvent.click(octocat.getByRole("button", { name: "Grant" }));
-    await waitFor(() => expect((octocat.getByRole("button", { name: "Grant" }) as HTMLButtonElement).disabled).toBe(true));
-    expect((octocat.getByRole("button", { name: "Decline" }) as HTMLButtonElement).disabled).toBe(true);
-    release();
-    await waitFor(() => expect(screen.queryByRole("listitem", { name: "octocat" })).toBeNull());
+    const requests = within(await screen.findByRole("group", { name: "Requests" }));
+    await waitFor(() => expect(within(requests.getByRole("link", { name: /Cloud access/ })).getByLabelText("2 pending")).toBeTruthy());
+    expect(within(requests.getByRole("link", { name: /Teams access/ })).queryByLabelText(/pending/)).toBeNull();
   });
 
-  it("decline asks to confirm first, and Cancel calls nothing", async () => {
+  it("shows the latest changes", async () => {
     renderRoute("/");
-    const octocat = within(await screen.findByRole("listitem", { name: "octocat" }));
-    await userEvent.click(octocat.getByRole("button", { name: "Decline" }));
-    const dialog = within(screen.getByRole("dialog", { name: "Decline octocat?" }));
-    await userEvent.click(dialog.getByRole("button", { name: "Cancel" }));
-    expect(calls.some((c) => c.startsWith("PUT"))).toBe(false);
-
-    await userEvent.click(octocat.getByRole("button", { name: "Decline" }));
-    await userEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Decline" }));
-    await waitFor(() => expect(screen.queryByRole("listitem", { name: "octocat" })).toBeNull());
-    expect(calls).toContain("PUT /api/cloud/requests/1002/decline");
+    expect(await screen.findByText("Nothing has been changed yet.")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "All activity" }).getAttribute("href")).toBe("/activity");
   });
 
-  it("the Declined tab offers Grant and shows who declined and when", async () => {
-    renderRoute("/?status=declined");
-    const declined = within(await screen.findByRole("listitem", { name: "declined-one" }));
-    expect(declined.getByText(/declined by octo-operator/)).toBeTruthy();
-    expect(declined.getByText("1 day ago")).toBeTruthy();
-    expect(declined.getByRole("button", { name: "Grant" })).toBeTruthy();
-    expect(declined.queryByRole("button", { name: "Decline" })).toBeNull();
-    expect(calls).toContain("GET /api/cloud/requests?status=declined");
-  });
-
-  it("Grant on a declined row calls PUT /api/cloud/requests/<id>/grant", async () => {
-    renderRoute("/?status=declined");
-    await userEvent.click(within(await screen.findByRole("listitem", { name: "declined-one" })).getByRole("button", { name: "Grant" }));
-    await waitFor(() => expect(screen.queryByRole("listitem", { name: "declined-one" })).toBeNull());
-    expect(calls).toContain("PUT /api/cloud/requests/1004/grant");
-  });
-
-  it("shows no GitHub link for a login that is empty or not valid", async () => {
-    requests = [request({ account_id: 1007, login: "" }), request({ account_id: 1008, login: "a/b" })];
+  it("a list that was cut off counts as at least that many", async () => {
+    pending = { cloud: 500, teams: 0, artifacts: 0, beta: 1 };
     renderRoute("/");
-    const first = within(await screen.findByRole("listitem", { name: "" }));
-    expect(first.getByText("Account 1007")).toBeTruthy();
-    expect(first.queryByRole("link", { name: /GitHub ID/ })).toBeNull();
-    const second = within(screen.getByRole("listitem", { name: "a/b" }));
-    expect(second.getByText("Account 1008")).toBeTruthy();
-    expect(document.querySelector('a[href^="https://github.com"]')).toBeNull();
+    const queues = within(await screen.findByRole("list", { name: "Queues" }));
+    await waitFor(() => expect(within(queues.getByRole("link", { name: "Cloud access" })).getByText("500+")).toBeTruthy());
+    expect(screen.getByText("At least 501 waiting for a decision.")).toBeTruthy();
+    expect(within(screen.getByRole("group", { name: "Requests" })).getByLabelText("500+ pending")).toBeTruthy();
   });
 
-  it("a failed grant shows the server's text", async () => {
-    failGrant = "the request is already granted";
-    renderRoute("/");
-    await userEvent.click(within(await screen.findByRole("listitem", { name: "octocat" })).getByRole("button", { name: "Grant" }));
-    const alert = await within(row("octocat")).findByRole("alert");
-    expect(alert.textContent).toBe("the request is already granted");
-    expect(within(row("newcomer")).queryByRole("alert")).toBeNull();
-  });
-
-  it("shows the error of the call that failed last", async () => {
-    failGrant = "the grant failed";
-    failDecline = "the decline failed";
-    renderRoute("/");
-    const octocat = within(await screen.findByRole("listitem", { name: "octocat" }));
-    await userEvent.click(octocat.getByRole("button", { name: "Grant" }));
-    expect((await octocat.findByRole("alert")).textContent).toBe("the grant failed");
-    await userEvent.click(octocat.getByRole("button", { name: "Decline" }));
-    await userEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Decline" }));
-    await waitFor(() => expect(octocat.getByRole("alert").textContent).toBe("the decline failed"));
-    await userEvent.click(octocat.getByRole("button", { name: "Grant" }));
-    await waitFor(() => expect(octocat.getByRole("alert").textContent).toBe("the grant failed"));
-  });
-
-  it("says so when nothing is pending", async () => {
-    requests = [];
-    renderRoute("/");
-    expect(await screen.findByText("No requests are pending.")).toBeTruthy();
-  });
-
-  it("switches tabs through the URL", async () => {
-    const { router } = renderRoute("/");
-    await screen.findByRole("listitem", { name: "octocat" });
-    await userEvent.click(screen.getByRole("link", { name: "Declined" }));
-    await screen.findByRole("listitem", { name: "declined-one" });
-    expect(router.state.location.search).toEqual({ status: "declined" });
+  it("a count is dropped when its list can no longer be read", async () => {
+    const { queryClient } = renderRoute("/");
+    const queues = within(await screen.findByRole("list", { name: "Queues" }));
+    await waitFor(() => expect(within(queues.getByRole("link", { name: "Cloud access" })).getByText("2")).toBeTruthy());
+    pending.cloud = null;
+    await queryClient.invalidateQueries({ queryKey: ["requests", "cloud"] });
+    await waitFor(() => expect(within(queues.getByRole("link", { name: "Cloud access" })).getByText("not loaded")).toBeTruthy());
+    expect(screen.queryByText(/waiting for a decision/)).toBeNull();
   });
 });

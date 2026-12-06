@@ -3,6 +3,7 @@
 //! team or project to a project here. The page only saves the choice; the
 //! shell tells Arakun.
 
+use crate::ui::{Type, Typography as _};
 use std::path::PathBuf;
 
 use super::*;
@@ -72,26 +73,16 @@ pub(super) fn notes(
 
 /// Under the switch while it is off. It names the workspace whose key goes.
 fn help_text(workspace: &str) -> String {
-    format!(
-        "When you assign an issue to Arakun in Linear, a session starts in the project you map. Turning this on sends your Linear key for {workspace} to Arakun, to prove the Linear user is you. It is not stored there. A project on one of your servers runs there, and that server keeps the key to read its issues."
-    )
+    t!("linear-delegation-help", workspace = workspace).to_string()
 }
 
-/// Under the switch while it is on: how to reach a session from Linear.
-const SLOTS_TEXT: &str = "How many sessions from Linear work at once on each machine. More wait their turn. A session waiting on your answer, or on work it left running, does not count.";
-const ATTRIBUTE_LABEL: &str = "Mark pull requests as written by the agent";
-const ATTRIBUTE_TEXT: &str = "A session's pull request is opened with your GitHub account. This adds a hidden note to its description, so Linear Reviews shows which agent and model wrote it. GitHub does not show the note.";
-const TALK_TEXT: &str = "Reply in the issue to send its session a message. It waits for the current turn, unless it starts with ! (or /interrupt): then the turn stops and the session works on your message at once. Stop in Linear ends the session's work.";
-
 fn connect_text(workspace: &str) -> String {
-    format!(
-        "{workspace} is not connected to Arakun yet. Connecting sends your Linear key for {workspace} to Arakun, to prove the Linear user is you. It is not stored there."
-    )
+    t!("linear-delegation-connect-text", workspace = workspace).to_string()
 }
 
 /// The kind, the Linear name, and the project's name, or None when the
 /// project is no longer in Arakun.
-pub(super) fn row_text(m: &Mapping, projects: &[Target]) -> (&'static str, String, Option<String>) {
+pub(super) fn row_text(m: &Mapping, projects: &[Target]) -> (String, String, Option<String>) {
     (
         kind_name(m.kind),
         m.name.clone(),
@@ -99,11 +90,12 @@ pub(super) fn row_text(m: &Mapping, projects: &[Target]) -> (&'static str, Strin
     )
 }
 
-fn kind_name(k: Kind) -> &'static str {
+fn kind_name(k: Kind) -> String {
     match k {
-        Kind::Team => "Team",
-        Kind::Project => "Project",
+        Kind::Team => t!("linear-delegation-kind-team"),
+        Kind::Project => t!("linear-delegation-kind-project"),
     }
+    .to_string()
 }
 
 fn project_name<'a>(projects: &'a [Target], m: &Mapping) -> Option<&'a str> {
@@ -114,12 +106,13 @@ fn project_name<'a>(projects: &'a [Target], m: &Mapping) -> Option<&'a str> {
 }
 
 /// Under a row whose project is not in the list.
-fn gone_text(m: &Mapping) -> &'static str {
+fn gone_text(m: &Mapping) -> String {
     if m.server.is_some() {
-        "This project is not in Arakun now. Its server may not be connected."
+        t!("linear-delegation-project-offline")
     } else {
-        "This project is no longer in Arakun."
+        t!("linear-delegation-project-gone")
     }
+    .to_string()
 }
 
 /// What the add menu offers in `workspace`: teams, then projects, leaving
@@ -142,22 +135,17 @@ pub(super) fn choices<'a>(
         .collect()
 }
 
-pub(super) fn sync_line(sync: Sync) -> &'static str {
+pub(super) fn sync_line(sync: Sync) -> String {
     match sync {
         // `notes` draws no line for it.
-        Sync::Unknown => "",
-        Sync::Idle => "Up to date.",
-        Sync::Sending => "Sending…",
-        Sync::Failed => {
-            "Couldn't update Arakun. It is tried again when this computer reconnects or you change something here."
-        }
-        Sync::Limited => {
-            "Too many requests. It is tried again when this computer reconnects or you change something here."
-        }
-        Sync::NeedsGitHub => {
-            "Linear delegation needs a GitHub account linked to your Arakun account. Link one, then change something here to try again."
-        }
+        Sync::Unknown => return String::new(),
+        Sync::Idle => t!("linear-delegation-sync-idle"),
+        Sync::Sending => t!("linear-delegation-sync-sending"),
+        Sync::Failed => t!("linear-delegation-sync-failed"),
+        Sync::Limited => t!("linear-delegation-sync-limited"),
+        Sync::NeedsGitHub => t!("linear-delegation-sync-needs-github"),
     }
+    .to_string()
 }
 
 /// The add menu's two steps: the Linear team or project, then the project here.
@@ -337,7 +325,7 @@ impl LinearView {
         let switch = ui::labelled(
             div().id("lin-deleg-switch"),
             Role::Switch,
-            "Let Linear start sessions on this computer",
+            t!("linear-delegation-switch"),
         )
         .aria_toggled(ui::toggled(on))
         .child(ui::switch(on))
@@ -373,13 +361,9 @@ impl LinearView {
                     .items_center()
                     .gap(crate::ui::sp(12.))
                     .child(
-                        ui::text(
-                            Type::Body,
-                            theme::text(),
-                            "Let Linear start sessions on this computer",
-                        )
-                        .flex_1()
-                        .min_w_0(),
+                        ui::text(Type::Body, theme::text(), t!("linear-delegation-switch"))
+                            .flex_1()
+                            .min_w_0(),
                     )
                     .child(switch),
             )
@@ -387,7 +371,11 @@ impl LinearView {
                 d.child(ui::text(Type::Body, theme::text_muted(), help_text(&name)))
             })
             .when(on, |d| {
-                d.child(ui::text(Type::Body, theme::text_muted(), TALK_TEXT))
+                d.child(ui::text(
+                    Type::Body,
+                    theme::text_muted(),
+                    t!("linear-delegation-talk"),
+                ))
             })
             .children(blocker)
             .children(connect)
@@ -403,7 +391,7 @@ impl LinearView {
                                 ui::button_with(
                                     "lin-deleg-link-github",
                                     Some("github"),
-                                    "Link GitHub",
+                                    t!("linear-delegation-link-github"),
                                     ButtonKind::Outline,
                                     true,
                                 )
@@ -429,12 +417,12 @@ impl LinearView {
             .flex_col()
             .gap(crate::ui::sp(8.))
             .max_w(px(720.))
-            .child(ui::heading("Mappings"));
+            .child(ui::heading(t!("linear-delegation-mappings")));
         if rows.is_empty() {
             list = list.child(ui::text(
                 Type::Body,
                 theme::text_muted(),
-                "No mappings yet. Map a Linear team or project to a project on this computer.",
+                t!("linear-delegation-mappings-empty"),
             ));
         }
         for (i, m) in rows.into_iter().enumerate() {
@@ -445,7 +433,7 @@ impl LinearView {
                 ui::button_with(
                     "lin-deleg-add",
                     Some("add01"),
-                    "Add a mapping",
+                    t!("linear-delegation-add-mapping"),
                     ButtonKind::Outline,
                     true,
                 )
@@ -474,7 +462,7 @@ impl LinearView {
                     .flex()
                     .flex_col()
                     .gap(crate::ui::sp(6.))
-                    .child(ui::heading("Start sessions from Linear")),
+                    .child(ui::heading(t!("linear-delegation-title"))),
             )
             .child(card)
             .child(list)
@@ -490,7 +478,7 @@ impl LinearView {
         let switch = ui::labelled(
             div().id("lin-attribute-switch"),
             Role::Switch,
-            ATTRIBUTE_LABEL,
+            t!("linear-delegation-attribute"),
         )
         .aria_toggled(ui::toggled(on))
         .child(ui::switch(on))
@@ -504,39 +492,48 @@ impl LinearView {
             .flex_col()
             .gap(crate::ui::sp(8.))
             .max_w(px(720.))
-            .child(ui::heading("Pull requests"))
+            .child(ui::heading(t!("linear-delegation-pull-requests")))
             .child(
                 div()
                     .flex()
                     .items_center()
                     .gap(crate::ui::sp(12.))
                     .child(
-                        ui::text(Type::Body, theme::text(), ATTRIBUTE_LABEL)
+                        ui::text(Type::Body, theme::text(), t!("linear-delegation-attribute"))
                             .flex_1()
                             .min_w_0(),
                     )
                     .child(switch),
             )
-            .child(ui::text(Type::Body, theme::text_muted(), ATTRIBUTE_TEXT))
+            .child(ui::text(
+                Type::Body,
+                theme::text_muted(),
+                t!("linear-delegation-attribute-text"),
+            ))
             .into_any_element()
     }
 
     /// How many delegated sessions work at once on each machine: this
     /// computer, then each paired server.
     fn render_slots(&self, cx: &mut Context<Self>) -> AnyElement {
-        let machines = std::iter::once((None, "This computer".to_string())).chain(
-            self.host
-                .servers
-                .iter()
-                .map(|(id, name)| (Some(id.clone()), name.clone())),
-        );
+        let machines = std::iter::once((None, t!("linear-delegation-this-computer").to_string()))
+            .chain(
+                self.host
+                    .servers
+                    .iter()
+                    .map(|(id, name)| (Some(id.clone()), name.clone())),
+            );
         let mut list = div()
             .flex()
             .flex_col()
             .gap(crate::ui::sp(8.))
             .max_w(px(720.))
-            .child(ui::heading("Sessions at once"))
-            .child(ui::text(Type::Body, theme::text_muted(), SLOTS_TEXT));
+            .child(ui::heading(t!("linear-delegation-slots")))
+            .child(ui::text(
+                Type::Body,
+                theme::text_muted(),
+                t!("linear-delegation-slots-text"),
+            ));
         for (i, (server, name)) in machines.enumerate() {
             list = list.child(self.render_slot(i, server, name, cx));
         }
@@ -551,10 +548,10 @@ impl LinearView {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let n = self.delegation.slots_on(server.as_deref());
-        let step = |id: &'static str, icon: &'static str, verb: &str, to: usize| {
+        let step = |id: &'static str, icon: &'static str, label: gpui::SharedString, to: usize| {
             let able = to != n && (1..=runs::MOST_SLOTS).contains(&to);
             let server = server.clone();
-            ui::icon_button((id, i), icon, 13., format!("{verb} on {name}"))
+            ui::icon_button((id, i), icon, 13., label)
                 .when(able, |b| {
                     b.on_click(cx.listener(move |this, _, _, cx| {
                         let server = server.clone();
@@ -566,10 +563,15 @@ impl LinearView {
         let fewer = step(
             "lin-slots-fewer",
             "minus-sign",
-            "Fewer sessions",
+            t!("linear-delegation-slots-fewer", machine = name.as_str()),
             n.wrapping_sub(1),
         );
-        let more = step("lin-slots-more", "add01", "More sessions", n + 1);
+        let more = step(
+            "lin-slots-more",
+            "add01",
+            t!("linear-delegation-slots-more", machine = name.as_str()),
+            n + 1,
+        );
         div()
             .flex()
             .items_center()
@@ -590,7 +592,7 @@ impl LinearView {
                         div()
                             .w(px(32.))
                             .text_center()
-                            .text_size(px(ui::TEXT_SM))
+                            .ty(Type::Label)
                             .child(n.to_string()),
                     )
                     .child(more),
@@ -616,7 +618,7 @@ impl LinearView {
             .child(
                 ui::button(
                     "lin-deleg-connect",
-                    format!("Connect {name}"),
+                    t!("linear-delegation-connect", workspace = name),
                     ButtonKind::Primary,
                     true,
                 )
@@ -628,15 +630,24 @@ impl LinearView {
     fn render_blocker(&self, b: Blocker, cx: &mut Context<Self>) -> AnyElement {
         let (line, button) = match b {
             Blocker::SignIn => (
-                "Sign in to Arakun first.".to_string(),
-                ui::button("lin-deleg-sign-in", "Sign in", ButtonKind::Outline, true).on_click(
-                    cx.listener(|_, _, _, cx| cx.emit(LinearEvent::SignInToArakun)),
-                ),
+                t!("linear-delegation-sign-in-first").to_string(),
+                ui::button(
+                    "lin-deleg-sign-in",
+                    t!("linear-delegation-sign-in"),
+                    ButtonKind::Outline,
+                    true,
+                )
+                .on_click(cx.listener(|_, _, _, cx| cx.emit(LinearEvent::SignInToArakun))),
             ),
             Blocker::Relay => (
-                "Turn on \"Reach this computer from anywhere\" in the Phone tab. Linear reaches this computer through it.".to_string(),
-                ui::button("lin-deleg-phone", "Open the Phone tab", ButtonKind::Outline, true)
-                    .on_click(cx.listener(|_, _, _, cx| cx.emit(LinearEvent::OpenPhoneTab))),
+                t!("linear-delegation-relay-off").to_string(),
+                ui::button(
+                    "lin-deleg-phone",
+                    t!("linear-delegation-open-phone"),
+                    ButtonKind::Outline,
+                    true,
+                )
+                .on_click(cx.listener(|_, _, _, cx| cx.emit(LinearEvent::OpenPhoneTab))),
             ),
             Blocker::NotInstalled => {
                 let name = self
@@ -645,16 +656,16 @@ impl LinearView {
                     .unwrap_or_default();
                 let url = self.host.install_url.clone();
                 (
-                    format!("Arakun is not installed in {name} yet. A Linear admin can install it."),
+                    t!("linear-delegation-not-installed", workspace = name.as_str()).to_string(),
                     ui::button(
                         "lin-deleg-install",
-                        "Open the install page",
+                        t!("linear-delegation-install"),
                         ButtonKind::Outline,
                         true,
                     )
-                    .on_click(cx.listener(move |_, _, _, cx| {
-                        cx.emit(LinearEvent::Open(url.clone()))
-                    })),
+                    .on_click(
+                        cx.listener(move |_, _, _, cx| cx.emit(LinearEvent::Open(url.clone()))),
+                    ),
                 )
             }
         };
@@ -715,14 +726,24 @@ impl LinearView {
                     }),
             )
             .child(
-                ui::button(("lin-deleg-remove", i), "Remove", ButtonKind::Ghost, true)
-                    // Every row has one, so the name says which.
-                    .aria_label(gpui::SharedString::from(format!(
-                        "Remove {kind} {name_label}"
-                    )))
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        this.remove_mapping(k, target.clone(), cx)
-                    })),
+                ui::button(
+                    ("lin-deleg-remove", i),
+                    t!("linear-delegation-remove"),
+                    ButtonKind::Ghost,
+                    true,
+                )
+                // Every row has one, so the name says which.
+                .aria_label(t!(
+                    "linear-delegation-remove-name",
+                    kind = match k {
+                        Kind::Team => "team",
+                        Kind::Project => "project",
+                    },
+                    name = name_label.as_str()
+                ))
+                .on_click(
+                    cx.listener(move |this, _, _, cx| this.remove_mapping(k, target.clone(), cx)),
+                ),
             )
             .into_any_element()
     }
@@ -737,12 +758,17 @@ impl LinearView {
         };
         match step {
             Adding::Target => {
-                let panel = panel.child(ui::menu_heading("Linear team or project"));
+                let panel = panel.child(ui::menu_heading(&t!("linear-delegation-add-target")));
                 let Some(places) = self.places.data.as_ref() else {
                     if let Some(e) = self.places.error.as_ref() {
                         let retry = matches!(e, ApiError::Failed(_)).then(|| {
-                            ui::button("lin-add-retry", "Try again", ButtonKind::Outline, true)
-                                .on_click(cx.listener(|this, _, _, cx| this.read_places(cx)))
+                            ui::button(
+                                "lin-add-retry",
+                                t!("linear-delegation-retry"),
+                                ButtonKind::Outline,
+                                true,
+                            )
+                            .on_click(cx.listener(|this, _, _, cx| this.read_places(cx)))
                         });
                         return panel
                             .child(
@@ -761,14 +787,14 @@ impl LinearView {
                             .into_any_element();
                     }
                     return panel
-                        .child(note("Reading teams and projects…"))
+                        .child(note(&t!("linear-delegation-reading-places")))
                         .into_any_element();
                 };
                 let workspace = self.workspace_id().unwrap_or_default();
                 let found = choices(places, &self.delegation.mappings, &workspace);
                 if found.is_empty() {
                     return panel
-                        .child(note("Every team and project is mapped already."))
+                        .child(note(&t!("linear-delegation-all-mapped")))
                         .into_any_element();
                 }
                 let rows = found.into_iter().enumerate().map(|(i, (kind, p))| {
@@ -808,10 +834,12 @@ impl LinearView {
                     .into_any_element()
             }
             Adding::Project { kind, target, name } => {
-                let panel = panel.child(ui::menu_heading("Project"));
+                let panel = panel.child(ui::menu_heading(&t!(
+                    "linear-delegation-add-project-heading"
+                )));
                 if self.host.projects.is_empty() {
                     return panel
-                        .child(note("Add a project to Arakun first."))
+                        .child(note(&t!("linear-delegation-no-projects")))
                         .into_any_element();
                 }
                 let rows = self.host.projects.iter().enumerate().map(|(i, t)| {
@@ -1034,14 +1062,18 @@ mod tests {
         );
         assert_eq!(
             row_text(&mapping(Kind::Team, "t1", "Eng", "/p/arakun"), &projects),
-            ("Team", "Eng".to_string(), Some("arakun".to_string()))
+            (
+                "Team".to_string(),
+                "Eng".to_string(),
+                Some("arakun".to_string())
+            )
         );
         assert_eq!(
             row_text(
                 &mapping(Kind::Project, "x1", "Launch", "/p/gone"),
                 &projects
             ),
-            ("Project", "Launch".to_string(), None)
+            ("Project".to_string(), "Launch".to_string(), None)
         );
     }
 

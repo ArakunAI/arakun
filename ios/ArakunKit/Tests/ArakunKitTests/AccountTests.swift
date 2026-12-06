@@ -580,3 +580,64 @@ struct WaitForTokenTests {
         #expect(github.asked == 0)
     }
 }
+
+struct CanonicalOriginTests {
+    @Test func anArakunDevHostIsTheArakunAiOne() {
+        #expect(AccountHost.canonical("https://app.arakun.dev") == "https://app.arakun.ai")
+        #expect(AccountHost.canonical("HTTPS://App.Arakun.DEV:443/") == "https://app.arakun.ai")
+        #expect(AccountHost.canonical("wss://app.arakun.dev:443") == "wss://app.arakun.ai")
+        #expect(AccountHost.canonical("app.arakun.dev") == "app.arakun.ai")
+        for name in ["www", "artifacts", "canvas", "teams", "doop"] {
+            #expect(AccountHost.canonical("https://\(name).arakun.dev") == "https://\(name).arakun.ai")
+        }
+        #expect(AccountHost.canonical("https://arakun.dev/") == "https://arakun.ai")
+    }
+
+    @Test func anArakunAiHostStaysAsItIs() {
+        #expect(AccountHost.canonical("https://app.arakun.ai") == "https://app.arakun.ai")
+        #expect(AccountHost.canonical("https://app.arakun.ai:443/") == "https://app.arakun.ai")
+        #expect(AccountHost.canonical("https://arakun.ai") == "https://arakun.ai")
+    }
+
+    @Test func aPathKeepsItsCase() {
+        #expect(AccountHost.canonical("https://artifacts.arakun.dev/AbC") == "https://artifacts.arakun.ai/AbC")
+    }
+
+    @Test func aRelayLabelHostStaysOnArakunDev() {
+        let link = "https://lmx5lt63vsxoyes4.arakun.dev"
+        #expect(AccountHost.canonical(link) == link)
+        #expect(AccountHost.canonical(link + "/") == link)
+    }
+
+    @Test func aLookalikeHostIsNotMapped() {
+        for host in ["https://app.arakun.dev.evil.com", "https://evilarakun.dev", "https://x.app.arakun.dev",
+                     "https://app-arakun.dev", "https://app.arakun.devx"] {
+            #expect(AccountHost.canonical(host) == host)
+        }
+        // A name before `@` is a user, not the host.
+        #expect(AccountHost.canonical("https://app.arakun.dev@evil.com") == "https://app.arakun.dev@evil.com")
+    }
+
+    @Test func anotherPortOrSchemeStays() {
+        #expect(AccountHost.canonical("http://localhost:443") == "http://localhost:443")
+        #expect(AccountHost.canonical("http://localhost:8787/") == "http://localhost:8787")
+    }
+
+    @Test func bothNamesAreTheSameServer() {
+        let dev = URL(string: "https://app.arakun.dev")!
+        let ai = URL(string: "https://app.arakun.ai/")!
+        #expect(AccountHost.same(dev, ai))
+        #expect(AccountHost.same(ai, dev))
+        #expect(!AccountHost.same(dev, URL(string: "https://app.arakun.dev.evil.com")!))
+        #expect(!AccountHost.same(URL(string: "https://lmx5lt63vsxoyes4.arakun.dev")!,
+                                  URL(string: "https://lmx5lt63vsxoyes4.arakun.ai")!))
+    }
+
+    @Test func theDefaultHostsClientIDServesBothNames() async throws {
+        for base in ["https://app.arakun.dev", "https://app.arakun.ai", "https://APP.arakun.ai/"] {
+            let host = FakeHost()
+            #expect(try await host.at(URL(string: base)!).clientID() == AccountHost.clientID)
+            #expect(host.requests.isEmpty)
+        }
+    }
+}

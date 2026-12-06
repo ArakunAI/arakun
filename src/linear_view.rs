@@ -30,6 +30,7 @@ use crate::linear::issues::{Assigned, Detail};
 use crate::linear::places::Places;
 use crate::linear::{self, ApiError, Session};
 use crate::loadable::Loadable;
+use crate::t;
 use crate::theme::{self, FontSans as _};
 use crate::ui::{self, ButtonKind, Type, icon};
 
@@ -133,6 +134,15 @@ fn page_for(sessions: &[Session], page: Page) -> Page {
     }
 }
 
+/// Settings has no list of issues: its view stays on the sign-ins.
+fn settings_page(page: Page, settings: bool) -> Page {
+    if settings && page == Page::Main {
+        Page::Accounts
+    } else {
+        page
+    }
+}
+
 /// The page once the shell says what it knows: without the flag the opt-in
 /// page goes, even while it is open.
 fn page_after_host(page: Page, host: &Host) -> Page {
@@ -167,18 +177,14 @@ fn may_read(now: u64, read_at: Option<u64>, asked_at: u64, manual: bool, until: 
 /// A failed read, as the tab says it at unix second `now`.
 fn error_line(e: &ApiError, now: u64) -> String {
     match e {
-        ApiError::SignedOut => {
-            "This Linear sign-in no longer works. Sign in again under Accounts.".into()
-        }
+        ApiError::SignedOut => t!("linear-view-signed-out").to_string(),
         ApiError::Limited { until } => {
             // Nothing reads until `until`, so the line must say how long
             // that is: Linear's wait can last an hour.
-            let wait = match until.saturating_sub(now) {
-                0..60 => "a moment".to_string(),
-                60 => "1 minute".to_string(),
-                s => format!("{} minutes", s.div_ceil(60)),
-            };
-            format!("Linear's request limit is reached. Try again in {wait}.")
+            match until.saturating_sub(now) {
+                0..60 => t!("linear-view-limit-moment").to_string(),
+                s => t!("linear-view-limit-minutes", count = s.div_ceil(60)).to_string(),
+            }
         }
         ApiError::Failed(m) => m.clone(),
     }
@@ -197,6 +203,9 @@ pub struct LinearView {
     /// The id of the session in view.
     current: Option<String>,
     page: Page,
+    /// Shown in Settings: only the sign-ins and Start from Linear, never
+    /// the list of issues.
+    settings: bool,
     key_input: Entity<TextInput>,
     signing_in: Loadable<Session, ApiError>,
     menu: Option<Point<Pixels>>,
@@ -248,7 +257,7 @@ impl LinearView {
                 _ => {}
             },
         );
-        let search = cx.new(|cx| TextInput::new("Search by id, title or team", cx));
+        let search = cx.new(|cx| TextInput::new(t!("linear-view-search"), cx));
         let search_sub = cx.subscribe_in(
             &search,
             window,
@@ -280,6 +289,7 @@ impl LinearView {
             sessions: linear::sessions(),
             current: None,
             page: Page::Main,
+            settings: false,
             key_input,
             signing_in: Loadable::default(),
             menu: None,
@@ -307,6 +317,15 @@ impl LinearView {
             adding: None,
             _subs: vec![sub, search_sub],
         }
+    }
+
+    /// The view Settings › Linear shows: the sign-ins, and Start from
+    /// Linear when the account may use it.
+    pub fn for_settings(window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let mut view = Self::new(window, cx);
+        view.settings = true;
+        view.page = Page::Accounts;
+        view
     }
 
     pub fn focus(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -438,7 +457,7 @@ impl LinearView {
     }
 
     fn page(&self) -> Page {
-        page_for(&self.sessions, self.page)
+        settings_page(page_for(&self.sessions, self.page), self.settings)
     }
 
     fn session(&self) -> Option<&Session> {
@@ -517,48 +536,51 @@ impl LinearView {
     fn render_header(&self, cx: &mut Context<Self>) -> AnyElement {
         let now = crate::model::unix_now();
         let subtitle: AnyElement = match self.session() {
-            Some(s) => ui::labelled(div().id("lin-switch"), Role::Button, "Switch workspace")
-                .flex()
-                .items_center()
-                .gap(crate::ui::sp(6.))
-                .px(crate::ui::sp(6.))
-                .ml(px(-6.))
-                .h(px(ui::BUTTON_H))
-                .rounded(crate::ui::rad(ui::RADIUS))
-                .cursor_pointer()
-                .hover(|d| d.bg(theme::fill_hover()))
-                .child(ui::text(
-                    Type::Body,
-                    theme::text_muted(),
-                    format!("{} · ", crate::redact::value(&s.email)),
-                ))
-                .child(ui::text(
-                    Type::Body,
-                    theme::text(),
-                    crate::redact::value(&s.workspace),
-                ))
-                .child(icon("unfold-more", 14.).text_color(theme::text_subtle()))
-                .on_click(cx.listener(|this, ev: &gpui::ClickEvent, _, cx| {
-                    this.adding = None;
-                    this.menu = if this.menu.is_some() {
-                        None
-                    } else {
-                        Some(ev.position() + gpui::point(px(-8.), px(14.)))
-                    };
-                    cx.notify();
-                }))
+            Some(s) => ui::labelled(
+                div().id("lin-switch"),
+                Role::Button,
+                t!("linear-view-switch-workspace"),
+            )
+            .flex()
+            .items_center()
+            .gap(crate::ui::sp(6.))
+            .px(crate::ui::sp(6.))
+            .ml(px(-6.))
+            .h(px(ui::BUTTON_H))
+            .rounded(crate::ui::rad(ui::RADIUS))
+            .cursor_pointer()
+            .hover(|d| d.bg(theme::fill_hover()))
+            .child(ui::text(
+                Type::Body,
+                theme::text_muted(),
+                format!("{} · ", crate::redact::value(&s.email)),
+            ))
+            .child(ui::text(
+                Type::Body,
+                theme::text(),
+                crate::redact::value(&s.workspace),
+            ))
+            .child(icon("unfold-more", 14.).text_color(theme::text_subtle()))
+            .on_click(cx.listener(|this, ev: &gpui::ClickEvent, _, cx| {
+                this.adding = None;
+                this.menu = if this.menu.is_some() {
+                    None
+                } else {
+                    Some(ev.position() + gpui::point(px(-8.), px(14.)))
+                };
+                cx.notify();
+            }))
+            .into_any_element(),
+            None => ui::text(Type::Body, theme::text_subtle(), t!("linear-view-subtitle"))
                 .into_any_element(),
-            None => {
-                ui::text(Type::Body, theme::text_subtle(), "Your Linear issues").into_any_element()
-            }
         };
         let accounts = ui::button_with(
             "lin-accounts",
             Some("user"),
             if self.page() == Page::Accounts {
-                "Back to the issues"
+                t!("linear-view-back")
             } else {
-                "Accounts"
+                t!("linear-view-accounts")
             },
             ButtonKind::Outline,
             true,
@@ -577,9 +599,9 @@ impl LinearView {
             "lin-delegation",
             Some("flash"),
             if self.page() == Page::Delegation {
-                "Back to the issues"
+                t!("linear-view-back")
             } else {
-                "Start from Linear"
+                t!("linear-view-delegation")
             },
             ButtonKind::Outline,
             true,
@@ -598,7 +620,7 @@ impl LinearView {
         let updated = self
             .read_at
             .filter(|_| self.session().is_some())
-            .map(|t| crate::memory::ago(t, now));
+            .map(|t| crate::memory_view::ago(t, now));
         let refresh = ui::refresh_control(
             "lin-refresh",
             self.assigned.loading(),
@@ -651,18 +673,72 @@ impl LinearView {
             .on_click(cx.listener(move |this, _, _, cx| this.switch(id.clone(), cx)))
         });
         ui::menu_panel("lin-menu", 320.)
-            .child(ui::menu_heading("Workspace"))
+            .child(ui::menu_heading(&t!("linear-view-menu-workspace")))
             .children(rows)
             .child(ui::menu_divider())
             .child(
-                ui::menu_item("lin-menu-accounts", "user", "Accounts…", false, true).on_click(
-                    cx.listener(|this, _, _, cx| {
-                        this.menu = None;
-                        this.page = Page::Accounts;
-                        cx.notify();
-                    }),
-                ),
+                ui::menu_item(
+                    "lin-menu-accounts",
+                    "user",
+                    t!("linear-view-menu-accounts"),
+                    false,
+                    true,
+                )
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.menu = None;
+                    this.page = Page::Accounts;
+                    cx.notify();
+                })),
             )
+            .into_any_element()
+    }
+
+    /// In Settings: a switch between the sign-ins and Start from Linear, the
+    /// second only when the account may use it.
+    fn render_settings_header(&self, cx: &mut Context<Self>) -> AnyElement {
+        let page = self.page();
+        div()
+            .flex()
+            .px(crate::ui::sp(ui::PAGE_PAD))
+            .py(crate::ui::sp(12.))
+            .when(self.host.flagged && !self.sessions.is_empty(), |d| {
+                d.child(
+                    ui::segmented()
+                        .id("lin-set-pages")
+                        .role(Role::TabList)
+                        .child(
+                            ui::segment(
+                                "lin-set-accounts",
+                                None,
+                                t!("linear-view-accounts"),
+                                page == Page::Accounts,
+                            )
+                            .role(Role::Tab)
+                            .aria_selected(page == Page::Accounts)
+                            // action: none, switches this view's page.
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.page = Page::Accounts;
+                                cx.notify();
+                            })),
+                        )
+                        .child(
+                            ui::segment(
+                                "lin-set-delegation",
+                                None,
+                                t!("linear-delegation-title"),
+                                page == Page::Delegation,
+                            )
+                            .role(Role::Tab)
+                            .aria_selected(page == Page::Delegation)
+                            // action: none, switches this view's page.
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.page = Page::Delegation;
+                                this.read_places(cx);
+                                cx.notify();
+                            })),
+                        ),
+                )
+            })
             .into_any_element()
     }
 
@@ -683,7 +759,14 @@ impl gpui::Focusable for LinearView {
 
 impl Render for LinearView {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let header = self.render_header(cx);
+        // Set when it draws, so a new Language setting reaches an open field.
+        self.search
+            .update(cx, |i, cx| i.set_placeholder(t!("linear-view-search"), cx));
+        let header = if self.settings {
+            self.render_settings_header(cx)
+        } else {
+            self.render_header(cx)
+        };
         let body = self.render_body(cx);
         // One floating menu at a time: the workspace switch or the add menu.
         let menu = match (self.menu.filter(|_| self.session().is_some()), &self.adding) {
@@ -750,6 +833,13 @@ impl Render for LinearView {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn settings_never_shows_the_list_of_issues() {
+        assert_eq!(settings_page(Page::Main, true), Page::Accounts);
+        assert_eq!(settings_page(Page::Delegation, true), Page::Delegation);
+        assert_eq!(settings_page(Page::Main, false), Page::Main);
+    }
     use crate::linear::Credential;
 
     fn map(entries: &[(&str, bool)]) -> HashMap<String, bool> {

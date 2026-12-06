@@ -6,7 +6,8 @@ use super::*;
 
 use crate::island::AlertKind;
 use crate::notices::Notice;
-use crate::ui::{Type, Typography as _};
+use crate::t;
+use crate::ui::Type;
 
 const WIDTH: f32 = 380.;
 const MAX_H: f32 = 560.;
@@ -27,7 +28,7 @@ impl Shell {
                             id: sess.id.clone(),
                             status,
                             title: sess.title.clone(),
-                            linear: sess.linear.clone(),
+                            linear: sess.issue_key(),
                             place: format!("{}/{}", p.name, e.name).into(),
                             updated: sess.updated,
                         });
@@ -90,7 +91,7 @@ impl Shell {
         let waiting = !items.is_empty();
         let any_notice = !history.notices.is_empty();
         if waiting {
-            list = list.child(section("Waiting on you", items.len()));
+            list = list.child(section(&t!("inbox-waiting"), items.len()));
             for (i, item) in items.into_iter().enumerate() {
                 list = list.child(self.session_row(i, item, cx));
             }
@@ -99,12 +100,12 @@ impl Shell {
             list = list.child(ui::menu_divider().my(px(6.)));
         }
         if any_notice {
-            list = list.child(section("Notices", history.notices.len()));
+            list = list.child(section(&t!("inbox-notices"), history.notices.len()));
         } else if !waiting {
             // A popover this small needs one quiet line, not a page's empty state.
             list = list.child(
-                ui::text(Type::Body, theme::text_muted(), "No notices yet.")
-                    .px(crate::ui::sp(10.))
+                ui::text(Type::Body, theme::text_muted(), t!("inbox-empty"))
+                    .px(crate::ui::sp(8.))
                     .pt(crate::ui::sp(12.))
                     .pb(crate::ui::sp(8.)),
             );
@@ -113,7 +114,7 @@ impl Shell {
         for (day, indices) in history.by_day(now) {
             list = list.child(
                 ui::text(Type::Caption, theme::text_faint(), day)
-                    .px(crate::ui::sp(10.))
+                    .px(crate::ui::sp(8.))
                     .pt(crate::ui::sp(8.))
                     .pb(crate::ui::sp(2.)),
             );
@@ -137,38 +138,41 @@ impl Shell {
             .flex_none()
             .items_center()
             .gap(crate::ui::sp(8.))
-            .pl(crate::ui::sp(14.))
+            .pl(crate::ui::sp(12.))
             .pr(crate::ui::sp(8.))
             .h(px(44.))
             .border_b_1()
             .border_color(theme::border_subtle())
-            .child(ui::text(Type::Heading, theme::text(), "Inbox"))
+            .child(ui::text(Type::Heading, theme::text(), t!("inbox-title")))
             .when(unseen > 0, |d| {
-                d.child(ui::pill(format!("{unseen} new"), theme::text_muted()))
+                d.child(ui::tag(
+                    t!("inbox-unseen", count = unseen),
+                    theme::text_muted(),
+                ))
             })
             .child(div().flex_1())
             .when(unseen > 0, |d| {
                 d.child(
-                    header_action("inbox-read", "Mark all read", false).on_click(cx.listener(
-                        |this, _, _, cx| {
+                    header_action("inbox-read", &t!("inbox-mark-read"), false).on_click(
+                        cx.listener(|this, _, _, cx| {
                             let mut history = this.notices.borrow_mut();
                             if history.mark_all_seen() {
                                 crate::notices::store(&mut history);
                             }
                             drop(history);
                             cx.notify();
-                        },
-                    )),
+                        }),
+                    ),
                 )
             })
             .when(any, |d| {
                 let label = if armed {
-                    "Click again to clear"
+                    t!("inbox-clear-confirm")
                 } else {
-                    "Clear"
+                    t!("inbox-clear")
                 };
                 d.child(
-                    header_action("inbox-clear", label, armed).on_click(cx.listener(
+                    header_action("inbox-clear", &label, armed).on_click(cx.listener(
                         |this, _, _, cx| {
                             if this.clear_armed {
                                 this.clear_armed = false;
@@ -200,9 +204,9 @@ impl Shell {
 
     fn session_row(&self, i: usize, item: InboxItem, cx: &mut Context<Self>) -> impl IntoElement {
         let label = match item.status {
-            Status::NeedsInput => "Needs you",
-            Status::Error => "Failed",
-            _ => "Running",
+            Status::NeedsInput => t!("inbox-status-needs-you"),
+            Status::Error => t!("inbox-status-failed"),
+            _ => t!("inbox-status-running"),
         };
         let (pi, ei, id) = (item.project, item.env, item.id.clone());
         let (issue, title) = super::session_tree::row_title(&item.title, item.linear.as_deref());
@@ -211,7 +215,7 @@ impl Shell {
             .flex()
             .flex_col()
             .gap(crate::ui::sp(2.))
-            .px(crate::ui::sp(10.))
+            .px(crate::ui::sp(8.))
             .py(crate::ui::sp(6.))
             .rounded(crate::ui::rad(8.))
             .cursor_pointer()
@@ -242,7 +246,7 @@ impl Shell {
                     theme::text_faint(),
                     format!("{} · {}", item.place, model::age(item.updated)),
                 )
-                .pl(crate::ui::sp(14.)),
+                .pl(crate::ui::sp(12.)),
             )
             .on_click(cx.listener(move |this, _, window, cx| {
                 this.menu = None;
@@ -257,8 +261,8 @@ fn section(title: &str, count: usize) -> impl IntoElement {
         .flex()
         .items_center()
         .gap(crate::ui::sp(6.))
-        .px(crate::ui::sp(10.))
-        .pt(crate::ui::sp(10.))
+        .px(crate::ui::sp(8.))
+        .pt(crate::ui::sp(8.))
         .pb(crate::ui::sp(2.))
         .child(ui::overline(title))
         .when(count > 0, |d| {
@@ -276,7 +280,7 @@ fn header_action(id: &'static str, label: &str, danger: bool) -> gpui::Stateful<
         .id(id)
         .flex_none()
         .px(crate::ui::sp(8.))
-        .py(crate::ui::sp(3.))
+        .py(crate::ui::sp(4.))
         .rounded(crate::ui::rad(ui::RADIUS))
         .cursor_pointer()
         .text_color(color)
@@ -308,9 +312,9 @@ fn notice_row(n: &Notice, now: u64, cx: &mut Context<Shell>) -> impl IntoElement
         .id(("inbox-notice", n.id as usize))
         .flex()
         .items_center()
-        .gap(crate::ui::sp(10.))
-        .px(crate::ui::sp(10.))
-        .py(crate::ui::sp(7.))
+        .gap(crate::ui::sp(8.))
+        .px(crate::ui::sp(8.))
+        .py(crate::ui::sp(8.))
         .rounded(crate::ui::rad(8.))
         .when(opens, |d| d.cursor_pointer())
         .child(ui::hover_fill(

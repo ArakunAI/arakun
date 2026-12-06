@@ -32,7 +32,7 @@ pre-commit:
     # ci.yml; cargo-test reuses it. The app embeds phone/dist, so phone/ counts too, and
     # artifacts-kit/dist with the artifacts that ship.
     - name: clippy
-      glob: &rust ["*.rs", "src/*", "core/*", "crates/*", "examples/*", "assets/*", "phone/**/*", "artifacts/*", "artifacts-kit/dist/*", "artifacts-kit/README.md", ".claude/skills/arakun-artifacts/*", "Cargo.toml", "Cargo.lock", "clippy.toml", ".cargo/*", "rust-toolchain.toml"]
+      glob: &rust ["*.rs", "design/*", "tools/design-tokens.py", "src/*", "core/*", "crates/*", "examples/*", "assets/*", "phone/**/*", "artifacts/*", "artifacts-kit/dist/*", "artifacts-kit/README.md", ".claude/skills/arakun-artifacts/*", "Cargo.toml", "Cargo.lock", "clippy.toml", ".cargo/*", "rust-toolchain.toml"]
       run: env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE cargo clippy --locked --all-targets --no-default-features --features extras -- -D warnings
 
     # The Canvas tab and lienzo (crates/lienzo), which only the `canvas` feature builds.
@@ -44,14 +44,31 @@ pre-commit:
     # npm ci again when the lockfile is newer than the install, as after
     # switching to a branch with other dependencies.
     - name: cloud-types
-      glob: &cloud ["cloud/*", "cloud/**/*", ".github/workflows/ci.yml", ".github/actions/*", ".github/actions/**/*"]
+      glob: &cloud ["design/*", "tools/design-tokens.py", "cloud/*", "cloud/**/*", ".github/workflows/ci.yml", ".github/actions/*", ".github/actions/**/*"]
       run: cd cloud && (test node_modules/.package-lock.json -nt package-lock.json || npm ci) && npm run check
+
+    # The phone page's, the Expo app's, iOS's and Android's tokens against design/tokens.json,
+    # as the cloud job in ci.yml checks them.
+    - name: design-tokens
+      glob: ["design/*", "tools/design-tokens.py", "phone/src/styles/tokens.css", "mobile/src/theme/tokens.ts", "ios/Arakun/Tokens.swift", "android/app/src/main/java/com/arakun/android/ui/Tokens.kt"]
+      run: python3 tools/design-tokens.py --check
+
+    # The Expo app's icon table against assets/icons, as the cloud job in ci.yml checks it.
+    - name: mobile-icons
+      glob: ["assets/icons/*", "tools/mobile-icons.py", "mobile/src/ui/icon-data.ts"]
+      run: python3 tools/mobile-icons.py --check
 
     # The phone's encryption against the vectors the Rust side writes, so a
     # change on either side runs it. No `root:`, which would drop src/phone.
     - name: phone
-      glob: ["phone/*", "phone/**/*", "core/src/phone/*"]
+      glob: ["phone/*", "phone/**/*", "core/src/phone/*", "mobile/src/lib/*"]
       run: cd phone && (test node_modules/.package-lock.json -nt package-lock.json || npm ci) && npm test
+
+    # The Expo app's types, lint and tests, among them the check that colors and
+    # sizes come from the theme. The same paths as the cloud job in ci.yml, which runs them.
+    - name: mobile
+      glob: ["mobile/*", "mobile/**/*", "design/*", "tools/design-tokens.py", "tools/mobile-icons.py", "phone/test/vectors/*", "assets/brand/mascot.json", "assets/fonts/*", "assets/icons/*"]
+      run: cd mobile && (test node_modules/.package-lock.json -nt package-lock.json || npm ci) && npm run check && npm test
 
 # The slower tests, once per push, for the commits you push.
 pre-push:
@@ -74,14 +91,14 @@ pre-push:
     # the "What changed" job in ci.yml, phone/ and CI itself count too. Swift
     # with CryptoKit is macOS only, so it skips elsewhere.
     - name: ios-tests
-      glob: ["ios/*", "ios/**/*", "phone/*", "phone/**/*", ".github/workflows/ci.yml", ".github/actions/*", ".github/actions/**/*"]
+      glob: ["ios/*", "ios/**/*", "design/*", "tools/design-tokens.py", "phone/*", "phone/**/*", ".github/workflows/ci.yml", ".github/actions/*", ".github/actions/**/*"]
       run: if [ "$(uname)" = Darwin ]; then cd ios/ArakunKit && swift test; else echo "ios-tests skipped, macOS only"; fi
 
     # The Android app's tests (its protocol against the phone's vectors too), lint and build.
     # Needs JDK 17 and the Android SDK, as android/README.md says.
     - name: android
       # The paths ci.yml's changes job sends to the Android job.
-      glob: ["android/*", "android/**/*", "phone/*", "phone/**/*", "assets/brand/mascot.json", "assets/fonts/*", ".github/workflows/ci.yml", ".github/actions/*", ".github/actions/**/*"]
+      glob: ["android/*", "android/**/*", "design/*", "tools/design-tokens.py", "phone/*", "phone/**/*", "assets/brand/mascot.json", "assets/fonts/*", ".github/workflows/ci.yml", ".github/actions/*", ".github/actions/**/*"]
       run: cd android && ./gradlew --quiet :kit:test :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
 
 commit-msg:

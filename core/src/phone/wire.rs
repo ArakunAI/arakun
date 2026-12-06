@@ -43,7 +43,7 @@ use serde_json::{Value, json};
 use crate::account::{self, Limits, UsageMode};
 use crate::agent::plan::PlanUsage;
 use crate::agent::{
-    AskUserRequest, Choice, Entry, PermissionRequest, Setting, SettingOption, Subagent,
+    AgentKind, AskUserRequest, Choice, Entry, PermissionRequest, Setting, SettingOption, Subagent,
     SubagentRecord, SubagentState, Thread, ToolCall, ToolContent, ToolStatus, Usage, attach, diff,
     fmt_cost,
 };
@@ -1174,6 +1174,7 @@ pub fn state_message(id: &str, t: &Thread, status: Status, private: bool) -> Str
         "queue_paused": t.queue_paused(),
         "sending_now": t.sending_now(),
         "sign_in": sign_in(t),
+        "error": failure(t),
     })
     .to_string()
 }
@@ -1188,13 +1189,28 @@ fn sign_in(t: &Thread) -> Option<String> {
         .flatten()
 }
 
+/// `error`: why the session failed, while it shows as failed. An app that
+/// shows the session has no other way to learn it: the reason is not one of
+/// its entries. Null otherwise.
+fn failure(t: &Thread) -> Option<String> {
+    match t.status() {
+        crate::agent::ThreadStatus::Error(why) => Some(why),
+        _ => None,
+    }
+}
+
 /// The longest description a slash command carries: the popup shows one line.
 const CLIP_COMMAND_DETAIL: usize = 160;
 
 /// `commands`: the slash commands a watched session's agent offers, for the
 /// composer of an app or a phone that shows the session.
 pub fn commands_message(id: &str, commands: &[Choice]) -> String {
-    let list: Vec<Value> = commands
+    json!({ "type": "commands", "id": id, "commands": command_list(commands) }).to_string()
+}
+
+/// `commands` as a message carries them; [`read_commands`] reads them back.
+pub fn command_list(commands: &[Choice]) -> Vec<Value> {
+    commands
         .iter()
         .map(|c| {
             json!({
@@ -1202,11 +1218,10 @@ pub fn commands_message(id: &str, commands: &[Choice]) -> String {
                 "description": c.description.as_deref().map(|d| head(d, CLIP_COMMAND_DETAIL)),
             })
         })
-        .collect();
-    json!({ "type": "commands", "id": id, "commands": list }).to_string()
+        .collect()
 }
 
-/// The commands of a [`commands_message`].
+/// The commands of a [`commands_message`] or a [`command_list`].
 pub fn read_commands(v: &Value) -> Vec<Choice> {
     v.as_array()
         .into_iter()
@@ -1287,6 +1302,7 @@ pub fn session_live(
     msg["queue_paused"] = json!(t.queue_paused());
     msg["sending_now"] = json!(t.sending_now());
     msg["sign_in"] = json!(sign_in(t));
+    msg["error"] = json!(failure(t));
     if !t.title().is_empty() {
         msg["title"] = json!(t.title());
     }
@@ -1306,7 +1322,23 @@ pub fn session_saved(
     msg["queue"] = json!(queue);
     msg["queue_paused"] = json!(!queue.is_empty());
     msg["sending_now"] = json!(0);
+    // Its agent is gone, but its transcript kept why it failed.
+    msg["error"] = json!(
+        (head.status == Status::Error)
+            .then(|| last_error(all))
+            .flatten()
+    );
     msg.to_string()
+}
+
+/// The last error notice among `all`, which says why a session failed.
+fn last_error(all: &[Arc<Entry>]) -> Option<String> {
+    all.iter().rev().find_map(|e| match &**e {
+        Entry::Notice {
+            text, error: true, ..
+        } => Some(text.trim().to_string()),
+        _ => None,
+    })
 }
 
 /// What a waiting session asks, for its line in the inbox.
@@ -1392,6 +1424,9 @@ pub struct InboxPlace<'a> {
     pub repo: Option<&'a Path>,
     /// Its `origin`, by which the app finds the same project on its side.
     pub origin: Option<&'a str>,
+    /// Whether its agents run sandboxed, from a server that lets a device
+    /// change it (`place_sandbox`). None leaves the field out.
+    pub sandbox: Option<bool>,
 }
 
 /// Hashes what the place shows, as for [`InboxSession`].
@@ -1405,16 +1440,21 @@ impl std::hash::Hash for InboxPlace<'_> {
             agent,
             repo,
             origin,
+            sandbox,
         } = self;
-        (path, project, env, branch, agent, repo, origin).hash(h);
+        (path, project, env, branch, agent, repo, origin, sandbox).hash(h);
     }
 }
 
 pub fn inbox_place(p: InboxPlace) -> Value {
-    json!({
+    let mut v = json!({
         "path": p.path, "project": p.project, "env": p.env, "branch": p.branch,
         "agent": p.agent, "repo": p.repo, "origin": p.origin,
-    })
+    });
+    if let Some(on) = p.sandbox {
+        v["sandbox"] = on.into();
+    }
+    v
 }
 
 /// `inbox`: every session, newest first, and the places.
@@ -1475,6 +1515,23 @@ pub fn read_settings(v: &Value) -> Vec<(Setting, (String, Vec<SettingOption>))> 
             Some((s, (str_of(&set["current"]).unwrap_or_default(), options)))
         })
         .collect()
+}
+
+/// The agents an `options` answer lists: those a session can start on there.
+pub fn agents(list: &[AgentKind]) -> Value {
+    list.iter().map(|k| k.id()).collect()
+}
+
+/// The agents of an `options` answer. None from a server that sends no
+/// list, one from before it did: every agent stays offered. An agent this
+/// app does not know of is left out.
+pub fn read_agents(v: &Value) -> Option<Vec<AgentKind>> {
+    let list = v.as_array()?;
+    Some(
+        list.iter()
+            .filter_map(|id| AgentKind::parse(id.as_str()?))
+            .collect(),
+    )
 }
 
 /// The most text one message carries. The relay passes frames of 256 KiB at
@@ -1700,6 +1757,25 @@ mod tests {
     use crate::agent::{ToolCall, ToolStatus};
 
     #[test]
+    fn a_place_says_sandbox_only_when_the_server_lets_it_change() {
+        let place = |sandbox| {
+            inbox_place(InboxPlace {
+                path: Path::new("/work/app"),
+                project: "app",
+                env: "app",
+                branch: Some("main"),
+                agent: "claude",
+                repo: None,
+                origin: None,
+                sandbox,
+            })
+        };
+        assert_eq!(place(Some(true))["sandbox"], true);
+        assert_eq!(place(Some(false))["sandbox"], false);
+        assert!(place(None).get("sandbox").is_none());
+    }
+
+    #[test]
     fn commands_read_back_with_long_descriptions_clipped() {
         let long = "x".repeat(CLIP_COMMAND_DETAIL + 50);
         let sent = [
@@ -1784,11 +1860,47 @@ mod tests {
         assert!(read_settings(&json!("nonsense")).is_empty());
     }
 
+    #[test]
+    fn agents_read_back_and_a_missing_list_offers_every_agent() {
+        let list = [AgentKind::Claude, AgentKind::WorkersAi];
+        assert_eq!(read_agents(&agents(&list)).as_deref(), Some(&list[..]));
+        assert_eq!(
+            read_agents(&json!(["codex", "someday"])),
+            Some(vec![AgentKind::Codex])
+        );
+        assert_eq!(read_agents(&Value::Null), None);
+    }
+
     fn scope(cwd: &std::path::Path) -> Scope {
         Scope {
             cwd: cwd.to_path_buf(),
             key: Some("k".into()),
         }
+    }
+
+    #[test]
+    fn a_saved_failed_session_sends_why_it_failed() {
+        let failed = Arc::new(Entry::Notice {
+            text: "No token.".into(),
+            error: true,
+            mark: None,
+            places: Vec::new(),
+        });
+        let head = |status| SessionHead {
+            id: "s1",
+            title: "",
+            agent: "Claude",
+            status,
+            place: "/p",
+        };
+        let all = [failed];
+        let msg = session_saved(&head(Status::Error), &all, &[], &scope("/p".as_ref()));
+        let msg: Value = serde_json::from_str(&msg).unwrap();
+        assert_eq!(msg["error"], "No token.");
+        // One that did not fail sends no reason.
+        let msg = session_saved(&head(Status::Idle), &all, &[], &scope("/p".as_ref()));
+        let msg: Value = serde_json::from_str(&msg).unwrap();
+        assert_eq!(msg["error"], Value::Null);
     }
 
     #[test]

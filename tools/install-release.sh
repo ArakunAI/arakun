@@ -27,7 +27,7 @@
 # Everything runs from main at the end, so a download cut short runs nothing.
 set -eu
 
-repo=arakunhq/arakun
+repo=arakunai/arakun
 # The minisign keys SHA256SUMS may be signed with: the one release.yml uses
 # (assets/release-key.pub), and an offline backup (assets/release-key-backup.pub).
 release_keys="RWRHh4aSkL+9oL41eNxaL791lQYzu/un+QvVqfckIj7839aB8lQBoxyn RWSxlRjKJX7FQmC0+on+hpDPmZ/ShKCW4KzyJhbnm0bAc6JGTI7KV+xg"

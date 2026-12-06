@@ -445,12 +445,18 @@ whole log, and checks it against the head it kept.
 
 Devices stay outside the log. A member's later devices chain to the first device
 the log pinned, as before; revoking a device
-([#374](https://github.com/ArakunHQ/arakun/issues/374)) will add its own entries.
+([#374](https://github.com/ArakunAI/arakun/issues/374)) will add its own entries.
 
 A team made before the log has none. An owner moves it onto the log by signing the
 roster as it is: a `create` for themselves, an `add` for each other member with
 the first device they review, and a `role` for each member who is not a `member`.
-Until then, its members are what the server says, as in v1.
+Until then, its members are what the server says, as in v1. Arakun tells every
+member of such a team that its membership is not signed, and offers its owners a
+page that lists each member, their role and their first device with its code.
+The owner checks the devices there, since this is where the log starts trusting
+them, and signs. A member whose first device does not check out can't be signed, so the
+owner removes them first. A `409` means the members changed meanwhile, and the
+owner reviews them again.
 
 ### On the server
 
@@ -775,7 +781,7 @@ Not in v1 either, and tracked as follow-ups:
 - removing a device: a revocation signed by another of the user's devices, which
   bumps the epoch in each of their teams; a cap that counts only active devices;
   and a way to leave a device or user out of a rotation on purpose
-  ([#374](https://github.com/ArakunHQ/arakun/issues/374)). Until then a lost or
+  ([#374](https://github.com/ArakunAI/arakun/issues/374)). Until then a lost or
   stolen device gets every new key, and a user who loses every device cannot
   register a new one.
 

@@ -19,6 +19,7 @@ use crate::agent::{
 use crate::model::{self, LiveSession, Session, Status, Tab, TabKind};
 use crate::phone::notify::{self, Kind};
 use crate::state;
+use crate::t;
 
 /// Sends an agent's error to crash reports with where it failed. The folder
 /// check tells a deleted project apart from a broken agent.
@@ -125,6 +126,7 @@ pub(super) struct QueuedPrompt {
     /// takes its place once the worktree is made.
     tab: Option<u64>,
     agent: AgentKind,
+    focus: Option<crate::agent::Focus>,
     draft_settings: Vec<(Setting, String)>,
     claude_settings: Vec<(Setting, String)>,
     opencode_settings: Vec<(Setting, String)>,
@@ -145,6 +147,7 @@ impl QueuedPrompt {
     /// back the text and where it was written.
     pub(super) fn settle_in(self, env: &mut model::Environment) -> (String, PathBuf) {
         env.agent = self.agent;
+        env.focus = self.focus;
         env.draft_settings = self.draft_settings;
         env.claude_settings = self.claude_settings;
         env.opencode_settings = self.opencode_settings;
@@ -189,11 +192,15 @@ impl Shell {
         identifier: &str,
         cx: &mut Context<Self>,
     ) {
-        let mark = model::linear_mark(identifier);
+        let link = model::linear_mark(identifier).map(|id| {
+            crate::issue_link::IssueLink::start(crate::issue_link::IssueRef::Linear {
+                id: id.to_string(),
+            })
+        });
         if let Some(s) = self.session_mut(env_path, session_id)
-            && s.linear != mark
+            && s.issue != link
         {
-            s.linear = mark;
+            s.issue = link;
             self.save(cx);
             cx.notify();
         }
@@ -405,7 +412,15 @@ impl Shell {
         let Some(session) = self.session_mut(env_path, id) else {
             return;
         };
-        let (kind, meta, title) = (session.agent, session.meta.clone(), session.title.clone());
+        let (kind, title) = (session.agent, session.title.clone());
+        // A session that ended before its agent named it has no meta, but has a focus.
+        let meta = Some(match session.meta.clone() {
+            Some(meta) => crate::agent::SessionMeta {
+                focus: session.focus,
+                ..meta
+            },
+            None => crate::agent::SessionMeta::new(kind, env_path.to_path_buf(), session.focus),
+        });
         let thread = match restored {
             Ok(Some(r)) => Thread::restored(r, cx),
             Ok(None) => Thread::start(kind, env_path.to_path_buf(), meta, cx),
@@ -710,6 +725,11 @@ impl Shell {
                 if status == Status::Error {
                     report_failure(thread, false, cx);
                 }
+                // A failure with no finished turn (it never connected, or its
+                // process ended) still cancels the sessions queued after it.
+                if status == Status::Error {
+                    self.run_chains_after(id, status, "", window, cx);
+                }
                 if let Some(s) = self.session_mut(env_path, id)
                     && s.status != status
                 {
@@ -731,6 +751,17 @@ impl Shell {
                     &[("agent", t.kind().id()), ("stop_reason", stop_reason)],
                     seconds.as_slice(),
                 );
+                let last_reply = t
+                    .entries()
+                    .iter()
+                    .rev()
+                    .find_map(|e| match &**e {
+                        crate::agent::Entry::Agent { text } if !text.trim().is_empty() => {
+                            Some(text.trim().to_string())
+                        }
+                        _ => None,
+                    })
+                    .unwrap_or_default();
                 let (status, (added, removed), meta) = (listed_status(t), t.diff_stats(), t.meta());
                 let transcript = t.transcript(cx);
                 let mut turns: Vec<crate::memory::Turn> = Vec::new();
@@ -801,6 +832,7 @@ impl Shell {
                 .detach();
                 self.save(cx);
                 self.check_after_turn(env_path, id, thread, stop_reason, window, cx);
+                self.run_chains_after(id, status, &last_reply, window, cx);
                 // The island keeps how the turn ended, for after the thread is retired.
                 self.feed_island(window, cx);
                 self.retire_if_hidden(env_path, id, cx);
@@ -826,11 +858,18 @@ impl Shell {
         let Some(i) = env.session_index(id) else {
             return;
         };
+        // A command left in the background keeps the agent, whose turn its end
+        // may start, unless the session was archived: then it goes with it.
+        let archived = env.sessions[i].settled;
         let busy = matches!(env.sessions[i].status, Status::Working | Status::NeedsInput)
-            || env.sessions[i]
-                .live
-                .as_ref()
-                .is_some_and(|l| l.thread.read(cx).in_background());
+            || env.sessions[i].live.as_ref().is_some_and(|l| {
+                let t = l.thread.read(cx);
+                if archived {
+                    t.in_background()
+                } else {
+                    t.keeps_agent()
+                }
+            });
         if open || busy || self.check_running(id) || self.phone_watching(env_path, id) {
             return;
         }
@@ -1007,11 +1046,7 @@ impl Shell {
                             } else if reachable {
                                 t.send(prompt, cx);
                             } else {
-                                t.post_notice(
-                                    "The server is not connected, so this did not reach it.",
-                                    true,
-                                    cx,
-                                );
+                                t.post_notice(t!("session-server-not-connected"), true, cx);
                             }
                         });
                     }
@@ -1116,7 +1151,7 @@ impl Shell {
         // session in a worktree of its own. Not on a server, which makes the
         // worktree without a prompt to start there: the text would be lost.
         let env = self.env();
-        if (env.is_checkout || !env.sessions.is_empty()) && env.remote.is_none() {
+        if self.project().new_session_needs_worktree(env) && env.remote.is_none() {
             let prompt = self.queue_prompt(text);
             self.quick_create_env_then(self.active_project, Some(prompt), window, cx);
             return;
@@ -1152,7 +1187,7 @@ impl Shell {
         if let Some(notice) = self.servers_too_large() {
             self.notify(
                 crate::island::AlertKind::Warning,
-                "A file did not go with the prompt",
+                &t!("session-server-file-left-out"),
                 &notice,
                 None,
                 cx,
@@ -1166,10 +1201,10 @@ impl Shell {
         }
         let why = self
             .servers_refusal()
-            .unwrap_or_else(|| "The server cannot be reached.".into());
+            .unwrap_or_else(|| t!("session-server-unreachable").into());
         self.notify(
             crate::island::AlertKind::Warning,
-            "The prompt did not go",
+            &t!("session-server-prompt-failed"),
             &why,
             None,
             cx,
@@ -1418,9 +1453,14 @@ impl Shell {
         }
         let visible = self.has_projects() && self.env().path == env_path;
         let id = new_session_id();
+        let focus = {
+            let project = self.project_of_env(env_path)?;
+            project.next_focus(&project.environments[project.env_index(env_path)?])
+        };
         let env = self.find_env_mut(env_path)?;
         let mut session = Session::new(id.clone(), title.clone(), agent);
         session.status = Status::Working;
+        session.focus = focus;
         env.sessions.insert(0, session);
         if show {
             let tab = Tab::of(
@@ -1440,7 +1480,7 @@ impl Shell {
         let env_path = env_path.to_path_buf();
         // Every way a session starts (the composer, automations, `arakun agent new`) passes here.
         self.name_after_first_prompt(&env_path, &text, agent, cx);
-        let thread = Thread::start(agent, env_path.clone(), None, cx);
+        let thread = Thread::start_new(agent, env_path.clone(), focus, cx);
         self.apply_env_settings(&env_path, agent, extra, &thread, cx);
         thread.update(cx, |t, cx| t.send(text, cx));
         self.attach(&env_path, &id, thread, window, cx);
@@ -1560,12 +1600,13 @@ impl Shell {
         (session.added, session.removed) = (old.added, old.removed);
         session.ci_run = old.ci_run;
         session.watch = old.watch.clone();
-        session.linear = old.linear.clone();
+        session.issue = old.issue.clone();
         #[cfg(feature = "coderlabs")]
         {
             session.task = old.task.clone();
         }
         session.continues = old.continues.clone();
+        session.focus = old.focus;
         let talked = entries
             .iter()
             .any(|e| matches!(&**e, crate::agent::Entry::User { .. }));
@@ -1593,6 +1634,7 @@ impl Shell {
                 old.title.to_string(),
                 entries,
                 handoff,
+                session.focus,
                 cx,
             )
         } else {
@@ -1602,7 +1644,7 @@ impl Shell {
                 let _ = std::fs::remove_file(path);
             }))
             .detach();
-            Thread::start(agent, env_path.clone(), None, cx)
+            Thread::start_new(agent, env_path.clone(), session.focus, cx)
         };
         drop(old);
         let env = self.env_mut();
@@ -1926,7 +1968,7 @@ impl Shell {
             AgentKind::Droid => {
                 let settings = self.draft_settings()?;
                 if settings.get(s).is_empty() {
-                    "Default".to_string()
+                    t!("session-setting-default").to_string()
                 } else {
                     crate::agent::setting_label(&settings, &catalog::current().models, s)
                 }
@@ -2056,14 +2098,14 @@ impl Shell {
             && let Some(settings) = self.draft_settings()
         {
             return Some(if settings.get(s).is_empty() {
-                "Default".into()
+                t!("session-setting-default").into()
             } else {
                 crate::agent::setting_label(&settings, &catalog::current().models, s)
             });
         }
         let label = crate::agent::acp_label(s, &current, &options);
         Some(if label.is_empty() {
-            "Default".into()
+            t!("session-setting-default").into()
         } else {
             label
         })
@@ -2303,8 +2345,11 @@ impl Shell {
             ThreadEvent::Finished { stop_reason } => match stop_reason.as_str() {
                 "cancelled" => return,
                 "error" => (Kind::Error, error_text(t)),
-                _ => (Kind::Done, "Finished its turn.".into()),
+                // Work left running past the turn: done once it settles.
+                _ if !ev.is_done(t.in_background()) => return,
+                _ => (Kind::Done, t!("session-notify-finished").into()),
             },
+            ThreadEvent::Settled => (Kind::Done, t!("session-notify-finished").into()),
             ThreadEvent::NeedsPermission => (Kind::Input, desktop_input_text(t)),
             ThreadEvent::StatusChanged if t.needs_install().is_some() => {
                 (Kind::Input, error_text(t))
@@ -2601,6 +2646,7 @@ impl Shell {
                 pr: None,
                 seat: None,
                 seat_key: None,
+                focus: crate::agent::Focus::Code,
             });
             env.sessions.insert(0, session);
         }
@@ -2610,7 +2656,8 @@ impl Shell {
 
     /// Writes every live transcript; called before the window goes away. When
     /// arakun is restarting, turns cut off are marked to go on in the next one,
-    /// and their sessions are listed so it reopens them at once.
+    /// told what the restart stopped, and their sessions are listed so it
+    /// reopens them at once.
     pub(super) fn save_transcripts(&self, cx: &gpui::App) {
         let mut resume = Vec::new();
         for env in self.projects.iter().flat_map(|p| &p.environments) {
@@ -2624,9 +2671,16 @@ impl Shell {
                 .filter(|s| !crate::headless::shown(&s.id))
             {
                 if let Some(live) = &s.live {
-                    let mut t = live.thread.read(cx).transcript(cx);
-                    if self.restarting && t.interrupted {
-                        t.resume = true;
+                    let thread = live.thread.read(cx);
+                    let mut t = thread.transcript(cx);
+                    if self.restarting
+                        && resume_after_restart(
+                            &mut t,
+                            thread.keeps_agent(),
+                            &thread.cut_off(),
+                            self.restart_cut.map(|c| c.line()).as_deref(),
+                        )
+                    {
                         resume.push(s.id.to_string());
                     }
                     let _ = write_transcript(&state::transcript_path(&s.id), &t);
@@ -2664,6 +2718,25 @@ impl Shell {
     }
 }
 
+/// Marks a transcript `arakun restart` saves to go on by itself in the next
+/// arakun, told `why` it was cut off and what it stopped; false when the
+/// session had nothing running. Commands left in the background stop too, and
+/// their end would have woken the agent, so `keeps_agent` resumes it as well.
+fn resume_after_restart(
+    t: &mut crate::agent::Transcript,
+    keeps_agent: bool,
+    cut_off: &[String],
+    why: Option<&str>,
+) -> bool {
+    if !t.interrupted && !keeps_agent {
+        return false;
+    }
+    t.interrupted = true;
+    t.resume = true;
+    t.restart_note = Thread::restart_note(cut_off, why);
+    true
+}
+
 thread_local! {
     /// The last desktop notice per session, so one event is announced once.
     static NOTIFIED: RefCell<HashMap<String, Kind>> = RefCell::new(HashMap::new());
@@ -2693,16 +2766,16 @@ fn phone_text(
 fn desktop_input_text(t: &Thread) -> String {
     if let Some(p) = t.pending_permission() {
         if p.plan.is_some() {
-            "Has a plan ready for your approval.".to_string()
+            t!("session-notify-plan").to_string()
         } else {
-            format!("Needs permission: {}", p.title)
+            t!("session-notify-permission", tool = &p.title).to_string()
         }
     } else if t.pending_question().is_some() {
-        "Has a question for you.".into()
+        t!("session-notify-question").to_string()
     } else if let Some(r) = t.pending_secret() {
-        format!("Asks for a secret: {}", r.label)
+        t!("session-notify-secret", secret = &r.label).to_string()
     } else {
-        "Needs your input.".into()
+        t!("session-notify-input").to_string()
     }
 }
 
@@ -2712,11 +2785,11 @@ fn error_text(t: &Thread) -> String {
             let line = msg.lines().next().unwrap_or("").trim();
             match line.char_indices().nth(160) {
                 Some((i, _)) => format!("{}…", &line[..i]),
-                None if line.is_empty() => "Stopped with an error.".into(),
+                None if line.is_empty() => t!("session-notify-error").into(),
                 None => line.to_string(),
             }
         }
-        _ => "Stopped with an error.".into(),
+        _ => t!("session-notify-error").into(),
     }
 }
 
@@ -3012,6 +3085,7 @@ pub(super) fn queued_from(env: &model::Environment, text: String) -> QueuedPromp
         from: env.path.clone(),
         tab: None,
         agent: env.agent,
+        focus: env.focus,
         draft_settings: env.draft_settings.clone(),
         claude_settings: env.claude_settings.clone(),
         // What it uses now: one it inherits could change while it waits.
@@ -3122,6 +3196,16 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_queued_prompt_takes_its_focus_to_the_new_worktree() {
+        let mut main = model::Environment::new("/tmp/arakun-q".into(), None, true);
+        main.focus = Some(crate::agent::Focus::Plan);
+        let prompt = queued_from(&main, "plan the launch".into());
+        let mut worktree = model::Environment::new("/tmp/arakun-q-2".into(), None, false);
+        prompt.settle_in(&mut worktree);
+        assert_eq!(worktree.focus, Some(crate::agent::Focus::Plan));
+    }
+
+    #[test]
     fn a_session_keeps_one_notification_and_other_notices_each_get_their_own() {
         assert_eq!(notification_tag("abc123"), "abc123");
         let (a, b) = (notification_tag(""), notification_tag(""));
@@ -3206,6 +3290,33 @@ mod tests {
         assert!(!rename_due("", "New session"));
     }
 
+    #[test]
+    fn a_restart_resumes_what_it_cuts_off_and_says_what_it_stopped() {
+        let stopped = vec!["Run the checks: cargo test".to_string()];
+        let why = "It was asked to restart at once.";
+        // Between turns with nothing running: left as it was.
+        let mut idle = transcript("idle");
+        assert!(!resume_after_restart(&mut idle, false, &[], Some(why)));
+        assert!(!idle.interrupted && !idle.resume && idle.restart_note.is_none());
+        // In a turn: goes on, told why and what stopped.
+        let mut busy = transcript("busy");
+        busy.interrupted = true;
+        assert!(resume_after_restart(&mut busy, false, &stopped, Some(why)));
+        assert!(busy.resume);
+        let note = busy.restart_note.unwrap();
+        assert!(note.starts_with(why) && note.ends_with("- Run the checks: cargo test"));
+        // Between turns, with a command in the background: goes on too.
+        let mut waiting = transcript("background");
+        assert!(resume_after_restart(&mut waiting, true, &stopped, None));
+        assert!(waiting.interrupted && waiting.resume);
+        assert!(waiting.restart_note.unwrap().ends_with("cargo test"));
+        // Cut off with nothing to name and no reason: the short prompt.
+        let mut plain = transcript("plain");
+        plain.interrupted = true;
+        assert!(resume_after_restart(&mut plain, false, &[], None));
+        assert!(plain.restart_note.is_none());
+    }
+
     fn transcript(title: &str) -> crate::agent::Transcript {
         crate::agent::Transcript {
             version: 1,
@@ -3219,12 +3330,14 @@ mod tests {
                 pr: None,
                 seat: None,
                 seat_key: None,
+                focus: crate::agent::Focus::Code,
             },
             entries: Vec::new(),
             usage: Default::default(),
             fork_point: None,
             interrupted: false,
             resume: false,
+            restart_note: None,
             queue: Vec::new(),
             handoff: None,
             notes: Vec::new(),

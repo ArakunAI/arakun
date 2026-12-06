@@ -1,11 +1,12 @@
 import { act, fireEvent, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { Session } from "../../lib/model";
+import type { Session } from "../../../../mobile/src/lib/model";
 import { SessionScreen } from "../../routes/session";
 import { fakeLink, renderScreen } from "../../test/screen";
 import { STOP_WINDOW } from "./StopRow";
 
 const session = (over: Partial<Session> = {}): Session => ({
+  loaded: true,
   id: "a",
   title: "Fix the build",
   agent: "claude",
@@ -28,9 +29,18 @@ afterEach(() => {
   delete (globalThis as any).RELAY;
 });
 
-const draft = () => screen.getByPlaceholderText("Message claude…") as HTMLTextAreaElement;
+const draft = () => document.querySelector(".composer textarea") as HTMLTextAreaElement;
 
 describe("Composer", () => {
+  it("names the agent, and says a message waits while the agent works", async () => {
+    const link = fakeLink({ session: session() });
+    await renderScreen(<SessionScreen />, "/s/a", link);
+    expect(screen.getByRole("textbox", { name: "Message Claude Code" })).toBe(draft());
+    link.set({ session: session({ status: "working" }) });
+    expect(draft().placeholder).toBe("Queue a follow-up");
+    expect(draft().getAttribute("aria-label")).toBe("Queue a follow-up");
+  });
+
   it("keeps the draft per session, across a remount", async () => {
     const link = fakeLink({ session: session() });
     const first = await renderScreen(<SessionScreen />, "/s/a", link);

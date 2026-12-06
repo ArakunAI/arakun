@@ -22,6 +22,7 @@
 //! It costs little by design: a row's model is rebuilt only when its entries
 //! change, the layout is kept until a height changes, and one canvas paints it.
 
+use crate::ui::Type;
 use gpui::{BorderStyle, Bounds, DispatchPhase, ListOffset, canvas, fill, quad, size};
 
 use super::*;
@@ -978,7 +979,7 @@ impl ThreadView {
         let lane = crate::ui::labelled(
             div().id("session-outline"),
             gpui::Role::Button,
-            "Session outline",
+            t!("agent-view-outline-name"),
         )
         .absolute()
         .top(px(LANE_INSET))
@@ -1107,7 +1108,7 @@ impl ThreadView {
                 .flex()
                 .flex_col()
                 .gap(crate::ui::sp(4.))
-                .text_size(px(crate::ui::TEXT_SM))
+                .ty(Type::Caption)
                 .text_color(theme::text_muted())
                 .child(div().line_clamp(3).text_ellipsis().child(line))
                 .child(
@@ -1115,7 +1116,7 @@ impl ThreadView {
                         .flex()
                         .gap(crate::ui::sp(8.))
                         .font_family(theme::FONT_MONO)
-                        .text_size(px(crate::ui::TEXT_XS))
+                        .ty(Type::Caption)
                         .text_color(theme::text_faint())
                         .child(format!("{number:02}"))
                         .child(crate::when::clock(*at))

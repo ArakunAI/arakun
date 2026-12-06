@@ -120,7 +120,19 @@ fn extra_dirs() -> Vec<PathBuf> {
     if let Some(local) = std::env::var_os("LOCALAPPDATA") {
         dirs.push(PathBuf::from(local).join("agy").join("bin"));
     }
+    // rustup puts it on the user PATH in the registry, which an Arakun started
+    // earlier never reads: without it an agent's shell has no cargo.
+    dirs.push(cargo_bin(&home(), std::env::var_os("CARGO_HOME")));
     dirs
+}
+
+/// Where rustup puts cargo: `CARGO_HOME`'s bin, by default `~/.cargo/bin`.
+#[cfg_attr(not(any(windows, test)), allow(dead_code))]
+fn cargo_bin(home: &Path, cargo_home: Option<OsString>) -> PathBuf {
+    cargo_home
+        .filter(|h| !h.is_empty())
+        .map_or_else(|| home.join(".cargo"), PathBuf::from)
+        .join("bin")
 }
 
 pub fn child_path_env() -> OsString {
@@ -144,6 +156,29 @@ pub fn cli_bin(kind: AgentKind) -> Option<PathBuf> {
         AgentKind::Cursor => cursor_bin().ok(),
         AgentKind::Antigravity => agy_bin().ok(),
     }
+}
+
+/// The agents a session can start on here: what a server tells the app and
+/// phones to offer in its folders.
+pub fn runnable() -> Vec<AgentKind> {
+    let npm = which("npm").is_some();
+    AgentKind::ALL
+        .into_iter()
+        .filter(|&kind| {
+            let overridden = kind
+                .spec()
+                .override_var
+                .is_some_and(|v| names_program(std::env::var(v).ok().as_deref()));
+            could_run(kind, cli_bin(kind).is_some(), npm, overridden)
+        })
+        .collect()
+}
+
+/// Whether `kind` starts here: its CLI is installed or replaced by an
+/// override, or Arakun installs its adapter with npm. Workers AI is run by
+/// Arakun itself and needs neither.
+fn could_run(kind: AgentKind, cli: bool, npm: bool, overridden: bool) -> bool {
+    kind == AgentKind::WorkersAi || cli || overridden || (npm && kind.spec().adapter.is_some())
 }
 
 /// The interactive sign-in for `kind`, to run in a terminal: [`cli_bin`]
@@ -219,8 +254,8 @@ pub fn codex_sign_in() -> Option<&'static str> {
     let dir = std::env::var_os("CODEX_HOME")
         .map(PathBuf::from)
         .filter(|p| p.is_absolute())
-        .unwrap_or_else(|| home().join(".codex"));
-    let v: serde_json::Value = crate::durable::load_json(dir.join("auth.json"))?;
+        .unwrap_or_else(|| super::agent_files::home().join(".codex"));
+    let v: serde_json::Value = super::agent_files::load_json(&dir.join("auth.json"))?;
     codex_auth_label(&v)
 }
 
@@ -1222,6 +1257,41 @@ fn npm_install(npm: &Path, dir: &Path, package: &str, kind: AgentKind) -> Result
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_agent_runs_with_its_cli_an_override_or_an_adapter_npm_installs() {
+        use AgentKind::*;
+        // Nothing installed: only Workers AI, which Arakun runs itself.
+        let none: Vec<_> = AgentKind::ALL
+            .into_iter()
+            .filter(|&k| could_run(k, false, false, false))
+            .collect();
+        assert_eq!(none, [WorkersAi]);
+        // npm alone brings the agents whose adapter Arakun installs.
+        let npm: Vec<_> = AgentKind::ALL
+            .into_iter()
+            .filter(|&k| could_run(k, false, true, false))
+            .collect();
+        assert_eq!(npm, [Claude, Codex, WorkersAi]);
+        assert!(could_run(Droid, true, false, false));
+        assert!(could_run(Cursor, false, false, true));
+    }
+
+    #[test]
+    fn cargo_is_found_where_rustup_puts_it() {
+        let user = Path::new("user");
+        assert_eq!(cargo_bin(user, None), user.join(".cargo").join("bin"));
+        assert_eq!(
+            cargo_bin(user, Some(OsString::new())),
+            user.join(".cargo").join("bin")
+        );
+        assert_eq!(
+            cargo_bin(user, Some(OsString::from("rust"))),
+            Path::new("rust").join("bin")
+        );
+        #[cfg(windows)]
+        assert!(extra_dirs().contains(&cargo_bin(&home(), std::env::var_os("CARGO_HOME"))));
+    }
 
     #[test]
     fn claude_todo_tools_are_on_unless_the_user_set_them() {

@@ -15,6 +15,10 @@
 #   ARAKUN_CLOUD_VERTEX          empty when the owner gave none
 #   ARAKUN_CLOUD_SIGNIN_KEY      opens the plan sign-ins sealed before the
 #                                snapshot, on a start from one
+#   ARAKUN_CLOUD_SERVER_VERSION  what machine/update brings the disk to,
+#   ARAKUN_CLOUD_CLAUDE_ACP      when the Worker names them; the server
+#   ARAKUN_CLOUD_CODEX_ACP       waits for it, ARAKUN_CLOUD_UPDATE_SECONDS
+#   ARAKUN_CLOUD_UPDATE_SECONDS  at most, only on a disk with nothing to run
 #
 # It writes the sign-in where the server reads it (account.json), the relay key
 # into phone.json on the first start, and starts `arakun-server serve` as
@@ -87,20 +91,63 @@ else
 fi
 update-ca-certificates --fresh >/dev/null 2>&1
 
+# The server and the adapters, on this disk, at the versions the Worker
+# names. Only those go to the update: no session, key or credential, so none
+# can land in a file it writes. A disk that has a server and the adapters
+# starts on them at once, after switching to what the last start's update
+# staged, and this start's update runs beside the server: its versions wait
+# for the next start, so nothing a running session uses changes under it.
+# Only a disk with nothing to run waits, within the time limit; past it, or
+# when a part fails, the server starts with what the disk has, and the status
+# says so.
+seconds=${ARAKUN_CLOUD_UPDATE_SECONDS:-}
+matches "$seconds" '[1-9][0-9]{0,3}' || seconds=120
+update() {
+  env -i PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin HOME=/root \
+    ARAKUN_CLOUD_SERVER_VERSION="${ARAKUN_CLOUD_SERVER_VERSION:-}" \
+    ARAKUN_CLOUD_CLAUDE_ACP="${ARAKUN_CLOUD_CLAUDE_ACP:-}" \
+    ARAKUN_CLOUD_CODEX_ACP="${ARAKUN_CLOUD_CODEX_ACP:-}" \
+    "$@"
+}
+later=
+if update timeout -k 5 "$seconds" /opt/arakun/bin/update promote; then
+  later=1
+elif ! update timeout -k 5 "$seconds" /opt/arakun/bin/update; then
+  echo "cloud machine: the update stopped after ${seconds}s; starting what the disk has" >&2
+fi
+[ -x /usr/local/bin/arakun-server ] || fail "no arakun-server on the disk, and the update could not install one"
+# Beside the server nobody waits for it, so it may take longer, at a lower
+# CPU priority than the server's. One cut short starts over at the next start.
+if [ -n "$later" ]; then
+  update nice -n 10 timeout -k 5 600 /opt/arakun/bin/update later &
+fi
+
 base=$ARAKUN_CLOUD_BASE
 name=$ARAKUN_CLOUD_NAME
+unset ARAKUN_CLOUD_SERVER_VERSION ARAKUN_CLOUD_CLAUDE_ACP ARAKUN_CLOUD_CODEX_ACP ARAKUN_CLOUD_UPDATE_SECONDS
 unset ARAKUN_CLOUD_MODEL ARAKUN_CLOUD_VERTEX ARAKUN_CLOUD_SIGNIN_KEY
 unset ARAKUN_CLOUD_SESSION ARAKUN_CLOUD_SESSION_ID ARAKUN_CLOUD_IDENTITY ARAKUN_CLOUD_IDENTITY_PUBLIC
 
 # As `arakun`, with an environment of its own: nothing of this one, the
 # session above least of all. HOSTNAME is the name the relay shows. Terminals
 # start through machine/run as `agent` (ARAKUN_SERVER_TERMINAL), in bash.
+# The owner signs Claude Code and Codex in as `agent`, so the server looks for
+# the sign-ins in that home (ARAKUN_AGENT_HOME), and reads the files only
+# `agent` may open through the terminal program. New environments' worktrees
+# go under /work (ARAKUN_WORKSPACES): `agent` cannot enter the server's home.
+# Agents run sandboxed unless the owner turns it off for a project
+# (ARAKUN_SERVER_SANDBOX): bubblewrap starts as `agent` through machine/run
+# (ARAKUN_BWRAP), and each sandbox keeps its folder and its /tmp where both
+# users may write (ARAKUN_SANDBOXES). A server that has no sandbox of its own
+# yet ignores all three.
 as_arakun() {
   setpriv --reuid=arakun --regid=arakun --init-groups -- env -i \
     PATH=/usr/local/bin:/usr/bin:/bin HOME="$home" USER=arakun LOGNAME=arakun LANG=C.UTF-8 SHELL=/bin/bash \
     HOSTNAME="$name" ARAKUN_TEAMS_URL="$base" ARAKUN_SERVER_DIR="$dir" \
     ARAKUN_CLAUDE_ACP=/opt/arakun/bin/claude-acp ARAKUN_CODEX_ACP=/opt/arakun/bin/codex-acp \
-    ARAKUN_SERVER_TERMINAL=/opt/arakun/bin/terminal \
+    ARAKUN_SERVER_TERMINAL=/opt/arakun/bin/terminal ARAKUN_AGENT_HOME=/home/agent \
+    ARAKUN_WORKSPACES=/work/arakun-workspaces \
+    ARAKUN_SERVER_SANDBOX=1 ARAKUN_BWRAP=/opt/arakun/bin/sandbox ARAKUN_SANDBOXES=/var/lib/arakun-sandboxes \
     sh -c 'umask 002 && exec "$@"' sh "$@"
 }
 

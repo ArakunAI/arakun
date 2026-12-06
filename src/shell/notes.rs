@@ -1,6 +1,7 @@
 //! Annotations and review comments waiting above the composer. They go out
 //! with the next message; "Submit review" sends them right away.
 
+use crate::ui::{Type, Typography as _};
 use std::path::Path;
 
 use gpui::prelude::FluentBuilder as _;
@@ -13,6 +14,7 @@ use gpui::{
 use super::Shell;
 use crate::agent::notes::{ChatNote, NoteKind};
 use crate::input::{InputEvent, TextInput};
+use crate::t;
 use crate::theme::{self, FontSans as _};
 use crate::ui::icon;
 
@@ -122,7 +124,7 @@ impl Shell {
         let quote = rows[a..=b.min(rows.len() - 1)].join("\n");
         let input = match self.review_draft.take() {
             Some(d) if d.path == path => d.input,
-            _ => cx.new(|cx| TextInput::new("Comment, Enter adds it to the review", cx)),
+            _ => cx.new(|cx| TextInput::new(t!("notes-review-placeholder"), cx)),
         };
         let sub = cx.subscribe_in(
             &input,
@@ -175,9 +177,9 @@ impl Shell {
     ) -> Option<AnyElement> {
         let d = self.review_draft.as_ref().filter(|d| d.path == path)?;
         let what = if d.lines.0 == d.lines.1 {
-            format!("Comment on line {}", d.lines.0)
+            t!("notes-review-line", line = d.lines.0)
         } else {
-            format!("Comment on lines {}-{}", d.lines.0, d.lines.1)
+            t!("notes-review-lines", first = d.lines.0, last = d.lines.1)
         };
         Some(
             div()
@@ -202,13 +204,13 @@ impl Shell {
                         .flex()
                         .items_center()
                         .gap(crate::ui::sp(6.))
-                        .text_size(px(crate::ui::TEXT_SM))
+                        .ty(Type::Caption)
                         .child(icon("comment-add01", 13.).text_color(crate::agent::mark_color()))
                         .child(div().text_color(theme::text_muted()).child(what))
                         .child(
                             div()
                                 .text_color(theme::text_faint())
-                                .child("· Shift+click another line to widen"),
+                                .child(t!("notes-review-widen")),
                         ),
                 )
                 .child(
@@ -219,7 +221,7 @@ impl Shell {
                         .border_l_2()
                         .border_color(crate::agent::mark_color().opacity(0.6))
                         .font_family(theme::FONT_MONO)
-                        .text_size(px(crate::ui::TEXT_XS))
+                        .ty(Type::Caption)
                         .text_color(theme::text_subtle())
                         .child(d.quote.lines().take(3).collect::<Vec<_>>().join("\n")),
                 )
@@ -233,7 +235,7 @@ impl Shell {
                         .border_1()
                         .border_color(theme::border_strong())
                         .bg(theme::fill_raised())
-                        .text_size(px(crate::ui::TEXT_MD))
+                        .ty(Type::Body)
                         .child(d.input.clone()),
                 )
                 .child(
@@ -244,9 +246,9 @@ impl Shell {
                         .child(
                             div()
                                 .flex_1()
-                                .text_size(px(crate::ui::TEXT_XS))
+                                .ty(Type::Caption)
                                 .text_color(theme::text_faint())
-                                .child("Comments wait above the composer until you submit the review · Esc cancels"),
+                                .child(t!("notes-review-hint")),
                         )
                         .child(
                             div()
@@ -257,10 +259,12 @@ impl Shell {
                                 .cursor_pointer()
                                 .bg(theme::content())
                                 .text_color(theme::background())
-                                .text_size(px(crate::ui::TEXT_SM))
+                                .ty(Type::Label)
                                 .font_weight(FontWeight::MEDIUM)
-                                .child("Add comment")
-                                .on_click(cx.listener(|this, _, window, cx| this.finish_review(true, window, cx))),
+                                .child(t!("notes-review-add"))
+                                .on_click(cx.listener(|this, _, window, cx| {
+                                    this.finish_review(true, window, cx)
+                                })),
                         ),
                 )
                 .map(|d| crate::ui::motion::rise(d, "review-box-in", 6., crate::ui::motion::FAST))

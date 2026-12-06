@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 use crate::Resources;
 use crate::render2::{self, DiskCache, Timings};
 
-mod dirty;
+pub(crate) mod dirty;
 mod inspect;
 pub mod source;
 
@@ -795,6 +795,33 @@ mod tests {
         assert_eq!(f1.pixels[10 * 400 + 80], 0xFF00_88FF);
     }
 
+    #[test]
+    fn an_animated_blurred_box_updates_its_halo() {
+        // the box sits in the second 512 px tile; its blur reaches into the first
+        let html = "<style>@keyframes f{to{opacity:.2}}div{position:absolute;left:520px;top:30px;width:40px;height:40px;background:#08f;filter:blur(5px);animation:f 1s linear infinite}</style><body style='margin:0'><div></div>";
+        let mut page = Page::new(html, &Options::default());
+        let (f0, a0) = page.render(700, 100, 0.);
+        let dirty: Vec<[i32; 4]> = a0.regions.iter().map(|r| r.rect).collect();
+        let (f1, _) = page.update(f0, 500., &dirty);
+        let (full, _) = Page::new(html, &Options::default()).render(700, 100, 500.);
+        assert_eq!(f1.pixels, full.pixels);
+    }
+
+    #[test]
+    fn filter_blur_takes_a_calc_length() {
+        let page = |filter: &str| {
+            let html = format!(
+                "<body style='margin:0'><div style='position:absolute;left:30px;top:30px;width:40px;height:40px;background:#000;filter:{filter}'></div>"
+            );
+            render_html(&html, 100, 100, &Options::default())
+        };
+        assert_eq!(
+            page("blur(calc(2px + 3px))").pixels,
+            page("blur(5px)").pixels
+        );
+        assert_ne!(page("blur(calc(2px + 3px))").pixels, page("none").pixels);
+    }
+
     /// The count of channels that differ between `region` and the same crop of `full`, and
     /// the largest difference.
     fn crop_diff(full: &Rendered, region: &Rendered) -> (usize, u32) {
@@ -922,6 +949,108 @@ mod tests {
         assert!(two.pixels.contains(&0xFF00_0000));
     }
 
+    /// `Hamburg` in Geist 16px inside a box with `transform`, black on white.
+    fn transformed_text(transform: &str) -> Rendered {
+        let html = format!(
+            "<style>@font-face{{font-family:G;src:url(file://FONTS/Geist[wght].ttf)}}</style><body style='margin:0;font:16px/20px G'><div style='position:absolute;left:40px;top:40px;transform-origin:0 0;transform:{transform}'>Hamburg</div>"
+        );
+        let html = html.replace("FONTS", &Options::default().fonts_dir.display().to_string());
+        render_html(&html, 260, 160, &Options::default())
+    }
+
+    #[test]
+    fn text_scales_with_its_transform() {
+        let one = ink(&transformed_text("none")).unwrap();
+        let two = ink(&transformed_text("scale(2)")).unwrap();
+        // twice the ink, from the same origin (within a pixel or two of rounding)
+        for (a, b) in [
+            (one.2 - one.0, two.2 - two.0),
+            (one.3 - one.1, two.3 - two.1),
+        ] {
+            assert!((a as i32 * 2 - b as i32).abs() <= 3, "{one:?} {two:?}");
+        }
+        assert!((two.0 as i32 - 40).abs() <= 2 && (two.1 as i32 - 40).abs() <= 8);
+    }
+
+    #[test]
+    fn text_turns_with_its_transform() {
+        let flat = ink(&transformed_text("none")).unwrap();
+        let (w, h) = (flat.2 - flat.0, flat.3 - flat.1);
+        assert!(w > 2 * h, "{flat:?}");
+        // a quarter turn about the top left: the word runs down, to the left of x = 40
+        let turned = ink(&transformed_text("rotate(90deg)")).expect("the text is painted");
+        let (tw, th) = (turned.2 - turned.0, turned.3 - turned.1);
+        assert!(turned.2 <= 41, "{turned:?}");
+        assert!((th as i32 - w as i32).abs() <= 2 && (tw as i32 - h as i32).abs() <= 2);
+    }
+
+    fn base64(bytes: &[u8]) -> String {
+        const T: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+        bytes
+            .chunks(3)
+            .flat_map(|c| {
+                let n = (c[0] as u32) << 16
+                    | (*c.get(1).unwrap_or(&0) as u32) << 8
+                    | *c.get(2).unwrap_or(&0) as u32;
+                (0..4).map(move |i| {
+                    if i <= c.len() {
+                        T[(n >> (18 - 6 * i) & 63) as usize] as char
+                    } else {
+                        '='
+                    }
+                })
+            })
+            .collect::<String>()
+    }
+
+    #[test]
+    fn an_image_sits_in_the_content_box_inside_its_padding() {
+        // a solid red 4×2 PNG in a 60×40 box with 10px padding over green, object-fit: cover
+        let png = crate::png::encode(&crate::paint2::Pixmap {
+            width: 4,
+            height: 2,
+            data: vec![0xFFFF_0000; 8],
+        });
+        let html = format!(
+            "<body style='margin:0'><img style='position:absolute;left:20px;top:20px;box-sizing:border-box;width:60px;height:40px;padding:10px;background:#0f0;object-fit:cover' src='data:image/png;base64,{}'>",
+            base64(&png)
+        );
+        let r = render_html(&html, 100, 80, &Options::default());
+        let at = |x: u32, y: u32| r.pixels[(y * 100 + x) as usize];
+        // the padding shows the background, the content box (30..70 × 30..50) the image
+        assert_eq!(at(25, 40), 0xFF00_FF00);
+        assert_eq!(at(40, 25), 0xFF00_FF00);
+        assert_eq!(at(31, 31), 0xFFFF_0000);
+        assert_eq!(at(68, 48), 0xFFFF_0000);
+        assert_eq!(at(75, 40), 0xFF00_FF00);
+    }
+
+    #[test]
+    fn filter_blur_softens_the_edges_and_spills_past_the_box() {
+        let page = |filter: &str| {
+            let html = format!(
+                "<body style='margin:0'><div style='position:absolute;left:30px;top:30px;width:40px;height:40px;background:#000;filter:{filter}'></div>"
+            );
+            render_html(&html, 100, 100, &Options::default())
+        };
+        let at = |r: &Rendered, x: u32, y: u32| r.pixels[(y * 100 + x) as usize] & 0xFF;
+        let sharp = page("none");
+        assert_eq!(ink(&sharp), Some((30, 30, 70, 70)));
+        let blurred = page("blur(5px)");
+        let (l, t, r, b) = ink(&blurred).unwrap();
+        // the blur spills past the box, by at most 3 sigma, on every side
+        for (v, w) in [(l, 30), (t, 30), (100 - r, 30), (100 - b, 30)] {
+            assert!((w - 15..w - 5).contains(&v), "{:?}", (l, t, r, b));
+        }
+        // the box's own edge is about half covered, its middle still black, the outside lighter
+        let edge = at(&blurred, 30, 50);
+        assert!((100..160).contains(&edge), "{edge}");
+        assert_eq!(at(&blurred, 50, 50), 0);
+        assert!(at(&blurred, 24, 50) > edge);
+        // a zero radius changes nothing
+        assert_eq!(page("blur(0px)").pixels, sharp.pixels);
+    }
+
     #[test]
     fn images_draw_at_the_device_size() {
         // a 2×2 PNG (red, green / blue, white) shown at 20×20 CSS px
@@ -933,23 +1062,7 @@ mod tests {
             };
             crate::png::encode(&pix)
         };
-        let b64 = {
-            const T: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-            png.chunks(3)
-                .flat_map(|c| {
-                    let n = (c[0] as u32) << 16
-                        | (*c.get(1).unwrap_or(&0) as u32) << 8
-                        | *c.get(2).unwrap_or(&0) as u32;
-                    (0..4).map(move |i| {
-                        if i <= c.len() {
-                            T[(n >> (18 - 6 * i) & 63) as usize] as char
-                        } else {
-                            '='
-                        }
-                    })
-                })
-                .collect::<String>()
-        };
+        let b64 = base64(&png);
         let html = format!(
             "<body style='margin:0'><img style='display:block;width:20px;height:20px;image-rendering:auto' src='data:image/png;base64,{b64}'>"
         );

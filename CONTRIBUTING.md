@@ -4,7 +4,7 @@ Thanks for helping out. Issues, ideas and pull requests are all welcome.
 
 ## Ways to help
 
-- **Report a bug** with the [bug report form](https://github.com/arakunhq/arakun/issues/new/choose).
+- **Report a bug** with the [bug report form](https://github.com/arakunai/arakun/issues/new/choose).
   Steps to reproduce, the version or commit, and the platform help most. Run `arakun`
   from a terminal with `RUST_BACKTRACE=1` for the output, or on Windows read
   `%LOCALAPPDATA%\arakun\arakun.log`. Remove tokens and private paths first.
@@ -14,14 +14,16 @@ Thanks for helping out. Issues, ideas and pull requests are all welcome.
   CI only compiles the Windows build, without running its tests (see
   [docs/windows.md](docs/windows.md)). Reports of what works there are useful too, not
   only of what breaks.
+- **Translate the desktop app** on POEditor: see
+  [Words in other languages](#words-in-other-languages) for how to join.
 - **Send a pull request.** Every change starts from an issue, small fixes included.
   Before you start, find the issue or open one that says what is wrong or missing, and
   assign it to yourself (or comment that you are on it) so no one else does the same
   work. For anything bigger than a small fix, wait until we agree on the approach in
   the issue before you spend time on it. Link the issue from the pull request.
-- **Where issues live.** Members of the ArakunHQ organization open and track issues in
+- **Where issues live.** Members of the ArakunAI organization open and track issues in
   [Linear](https://linear.app/arakun). Everyone else uses
-  [GitHub issues](https://github.com/arakunhq/arakun/issues). The two sync both ways:
+  [GitHub issues](https://github.com/arakunai/arakun/issues). The two sync both ways:
   an issue opened in Linear also appears on GitHub, and the other way round, with
   comments, status and assignees kept in step, so search either one before you open a
   new issue.
@@ -110,6 +112,7 @@ leave it out. `shipped` turns on the ones a release has besides the browser, and
 | Feature | What it adds | In a release |
 | --- | --- | --- |
 | `browser` | Browser tabs and `arakun page`; needs CEF | yes |
+| `canvas` | The Canvas tab and `arakun canvas`: design frames drawn natively by `crates/lienzo` | yes |
 | `cloudflare` | The Cloudflare tab: the account's Workers, tunnels and DNS | yes |
 | `gallery` | The Design system tab, for work on Arakun's own interface | no |
 | `posthog` | The PostHog tab: the PostHog project of the open project | yes |
@@ -128,7 +131,9 @@ The Cloudflare Worker in [`cloud/`](cloud), with the phone relay and the teams A
 separate TypeScript project. It needs Node 24 or newer; see
 [cloud/README.md](cloud/README.md). The Android app in
 [`android/`](android) is a Gradle project that needs JDK 17 and the Android SDK; see
-[android/README.md](android/README.md).
+[android/README.md](android/README.md). The Expo app in [`mobile/`](mobile), which
+will replace the phone page and both apps, needs Node 22.13 or newer; see
+[mobile/README.md](mobile/README.md).
 
 ### Features you can ignore
 
@@ -139,7 +144,7 @@ off, and do not add code behind them.
 
 CI runs the checks below that a pull request can affect. A change to docs or
 `tools/` (apart from `tools/rustfmt.sh` and the layout audit) alone skips the Rust
-jobs, the cloud job runs only when `cloud/`, `phone/`, `artifacts-kit/` or CI itself changes, the iOS job only when `ios/`, `phone/`,
+jobs, the cloud job runs only when `cloud/`, `phone/`, `mobile/`, `artifacts-kit/` or CI itself changes, the iOS job only when `ios/`, `phone/`,
 the mascot's drawing or the fonts in `assets/`, or CI itself changes (a change to `ios/`
 alone skips the Rust jobs), the Android job likewise for `android/`, cargo-deny runs only
 when `Cargo.toml`, `Cargo.lock` or `deny.toml` changes, and zizmor runs only when
@@ -152,6 +157,16 @@ such as a test fixture, ends its line with a `trufflehog:ignore` comment. A pull
 lockfile or workflow
 gets a dependency review that fails on a new high or critical advisory. CodeQL and
 OpenSSF Scorecard run on `main` and weekly, with results in the Security tab.
+
+When CI finishes, a **PR report** comment on the pull request (one, updated on each
+push) compares it with `main`: the size of the desktop app's Linux release binary
+(a release build on every pull request that changes Rust), of `phone/dist`,
+`artifacts-kit/dist`, the cloud Workers and the Android release bundle; the crates and
+npm packages its lockfiles add, remove or update; the number of Rust tests; and each CI
+job's time against `main`'s median. Growth of 1% or more is in bold. It is information,
+not a check: nothing fails on it. The jobs measure with
+`.github/scripts/pr-report/measure.mjs`, and `.github/workflows/pr-report.yml` posts
+the comment; see the comment at its top for why a fork's pull request is safe there.
 
 CI is the gate, not your machine. Before you push, run the quick checks for what you
 changed: `tools/rustfmt.sh --check` and clippy for Rust, and the tests of the modules
@@ -188,8 +203,16 @@ cargo deny check
 (cd cloud/artifacts && npm ci && npm run check && npm test && npm run build)
 (cd cloud/canvas && npm ci && npm run check && npm test)
 (cd phone && npm ci && npm test && tools/check-dist.sh)
+# mobile/ changed
+(cd mobile && npm ci && npm run check && npm test)
+# assets/icons changed: regenerate the Expo app's icon table (CI runs --check)
+tools/mobile-icons.py
 # artifacts-kit/ changed
 (cd artifacts-kit && npm ci && npm test && npm run check)
+# design/tokens.json changed: regenerate the phone, Expo, iOS and Android tokens, then
+# rebuild phone/dist and run the theme test
+tools/design-tokens.py
+cargo test --locked --no-default-features -p arakun-core theme
 
 # ios/ changed (macOS with Xcode; brew install xcodegen)
 (cd ios/ArakunKit && swift test)
@@ -242,14 +265,25 @@ Some notes:
   the job pushes, and a job only the `permissions:` it uses. If a finding is safe
   where it is, add `# zizmor: ignore[<rule>]` to the line it points at and say why.
   Set `GH_TOKEN` to also run the audits that look up the actions online.
+- [Qlty](https://qlty.sh) lints the scripts, workflows, Dockerfiles, Kotlin and Python
+  with one command, set up in [`.qlty/qlty.toml`](.qlty/qlty.toml). `qlty check` looks
+  at the files you changed, and `qlty check --all` at everything, which is clean. Fix
+  what it finds; a rule that does not fit this code goes off in `.qlty/qlty.toml` with
+  the reason (the linters' own settings are in `.github/actionlint.yaml`,
+  `android/.editorconfig` and `tools/ruff.toml`). It is a local aid, not a CI check,
+  and it leaves out clippy, zizmor and Biome, which the commands above run the way CI
+  does.
+  Install it with `curl https://qlty.sh | bash`.
 - Warnings fail clippy. Fix what causes them. Use `#[allow(...)]` only with a comment
   that says why the lint is wrong in that place.
 - Tests marked `#[ignore]` read this machine's own state (Claude Code, the Cloudflare
   sign-in and so on), so CI skips them. Run one with `cargo test <name> -- --ignored` if
   you work on that part.
-- The phone tests check the phone's encryption against vectors the Rust side writes, and
-  so do the Android app's (`android/kit`). If you change the format in
-  `core/src/phone`, update every side.
+- The phone's encryption, relay link and model live in `mobile/src/lib` (`e2e.js`,
+  `relay.js`, `link.ts`, `model.ts` and the rest), which the phone page and the Expo app
+  share; its tests (`npm test` in `mobile/`) check it against
+  vectors the Rust side writes, and so do the Android app's (`android/kit`) and the iOS
+  app's. If you change the format in `core/src/phone`, update every side.
 - The phone page in `phone/` is built: the app embeds `phone/dist` and the Worker in
   `cloud/` serves it, so `phone/dist` is committed. `npm run build` in `phone/` writes
   it, and `tools/check-dist.sh` fails when it is not what the build writes now.
@@ -267,8 +301,11 @@ lefthook install
 
 - **On commit:** a secret scan of the staged changes with gitleaks, every time
   (`tools/setup-dev.sh --hooks` installs it; a fake secret in a test ends its line with
-  `gitleaks:allow`), clippy (also with the `canvas` feature) if Rust files changed, the cloud Worker's types if `cloud/` changed, and the phone tests if `phone/` or
-  `core/src/phone/` changed. Apart from the secret scan, they check the files on disk, not only what you staged.
+  `gitleaks:allow`), clippy (also with the `canvas` feature) if Rust files changed, the cloud Worker's types if `cloud/` changed, the phone tests if `phone/` or
+  `core/src/phone/` changed, the Expo app's checks and tests if `mobile/`, the tokens, the
+  vectors or the fonts, icons and mascot it reads from `assets/` changed, `tools/design-tokens.py --check` if the tokens or their
+  generated copies changed, and `tools/mobile-icons.py --check` if the icons or the
+  Expo app's icon table changed. Apart from the secret scan, they check the files on disk, not only what you staged.
 - **On push:** `cargo test` and the Canvas tab's and lienzo's tests, the cloud tests, on macOS the iOS
   protocol tests (`swift test` in `ios/ArakunKit`), and the Android app's tests, lint
   and build, if the commits you push change those parts.
@@ -369,23 +406,47 @@ tools/bench/releases.sh v0.10.0 v0.11.1       # the same on your own Linux machi
 
 ### UI changes
 
-- **Use the design system.** Colors, grays, text sizes and fonts come from `theme` and
-  `ui` (`theme::text_muted()`, `theme::border()`, `ui::TEXT_SM`, `theme::FONT_MONO`...).
-  A test in `src/design_lint.rs` fails on hand-written values where the system has a
-  name for them. The **Design system** tab (Settings → Design system → Open) shows every
+- **Use the design system.** Colors, grays, text styles and fonts come from `theme` and
+  `ui` (`theme::text_muted()`, `theme::border()`, `.ty(Type::Body)`, `theme::FONT_MONO`...).
+  Text takes a `Type` role by what it is: `Body` for running text, `Label` for
+  controls, `Caption` for hints and meta, `Heading` and `Title` for headings, `Mono`
+  for code. A test in `src/design_lint.rs` fails on hand-written values where the
+  system has a name for them, on a text color made with `theme::mix(…)`, and on the
+  retired `ui::TEXT_*` sizes, `ui::badge` and `theme::stroke()`, `hover()` and `selection()`. The **Design system** tab (Settings → Design system → Open) shows every
   token and component live.
+- **One of each control.** The kit has one tab (`ui::tabs`, `ui::tab`), one
+  segmented control (`ui::segmented`, `ui::segment`), one text field (`ui::field`),
+  one tinted label (`ui::tag`, with `ui::state_pill` for a state with its icon) and
+  one key cap (`ui::keycap`, `ui::shortcut`, `ui::key_hint`). Use them instead of
+  drawing your own; if one doesn't fit, change it in `core/src/ui`.
+- **Space on the scale.** Padding and gaps go through `ui::sp(n)` with `n` a step of
+  `ui::space` (2, 4, 6, 8, 12, 16, 24, 32), so the Spacing setting reaches them and
+  screens keep one rhythm. `design_lint` fails on a value off the scale. The files
+  counted in `src/spacing_baseline.txt` may only get fewer; lower a count with
+  `ARAKUN_BLESS=1 cargo test --no-default-features --features extras --bin arakun design_lint`.
+- **One set of tokens for every surface.** `design/tokens.json` holds the default
+  theme's colors, corners, spacing, type and motion. `tools/design-tokens.py` writes
+  it into the phone page (`phone/src/styles/tokens.css`), the Expo app
+  (`mobile/src/theme/tokens.ts`), iOS (`ios/Arakun/Tokens.swift`)
+  and Android (`android/.../ui/Tokens.kt`); never edit those by hand, CI runs
+  `tools/design-tokens.py --check`. The desktop derives its colors in `theme.rs`, and
+  a test there fails when they no longer match the file: change both together.
+- **Follow the shared patterns.** [docs/design.md](docs/design.md) has one rule each for
+  the page header, the empty, loading, error and offline states, status, the
+  permission card, the composer and mobile navigation, with a picture per surface. A
+  screen on any surface follows them; a change to a rule changes that page first.
 - **Give controls a role and a name.** Screen readers only see an element with a role.
   The kit's controls set both; a clickable `div` of your own needs
   `.role(Role::…)` and `.aria_label(…)`, or `ui::labelled`. A test in
   `src/a11y_lint.rs` fails on an `on_click` element without a role. The files
   counted in `src/a11y_baseline.txt` may only get fewer; lower a count with
   `ARAKUN_BLESS=1 cargo test --no-default-features --features extras --bin arakun a11y_lint`.
-- **Show new text with `t!`.** Interface text is in `locales/en/*.ftl`, so it can be
-  translated (`docs/adr/0003-localization.md`). A test in `src/l10n_lint.rs` fails on
-  prose written inline; text that stays English, such as a git word, says why in an
-  `// l10n: …` comment. The files counted in `src/l10n_baseline.txt` may only get
-  fewer; lower a count with
-  `ARAKUN_BLESS=1 cargo test --no-default-features --features extras --bin arakun l10n_lint`.
+- **Show new text with `t!`.** Interface text is in `locales/en.arb`, so it can be
+  translated: a key next to its area's other keys, and an `"@key"` whose description
+  says where the text shows. A count goes in as `{count, plural, one {…} other {…}}`.
+  A test in `src/l10n_lint.rs` fails on prose written inline; text that stays English,
+  such as a git word, says why in an `// l10n: …` comment. The steps are under
+  [Words in other languages](#words-in-other-languages).
 - **See your change.** `arakun dev start` runs a second, fresh Arakun from your build,
   with data of its own. On Linux it runs on a virtual display (it needs `Xvfb`). On
   macOS it opens a window that never takes the focus, and `dev shot` has it render
@@ -419,7 +480,7 @@ tools/bench/releases.sh v0.10.0 v0.11.1       # the same on your own Linux machi
   ```
 - **Add a screenshot** to the pull request, before and after if something changed.
   Drag it into the description. With write access to
-  [ArakunHQ/pr-assets](https://github.com/ArakunHQ/pr-assets), `tools/pr-assets.sh
+  [ArakunAI/pr-assets](https://github.com/ArakunAI/pr-assets), `tools/pr-assets.sh
   <file>...` uploads it there instead and prints the Markdown to paste; agents do
   this, since GitHub has no API to upload images. That repository is public: no
   real accounts, tokens, email addresses or home-directory paths in the picture.
@@ -478,6 +539,8 @@ the README. Use these:
 | Say | For | Not |
 |---|---|---|
 | **environment** | a checkout to work in: the main one or a git worktree, on a branch, with its own sessions, terminals and browser tabs | worktree. Say "git worktree" only to explain what an environment is on disk. |
+| **space** | a plain folder kept like a project, without git, for work that is not code. **Chats** is the name of the built-in one, the only place "chat" is said | workspace, folder project |
+| **focus** | what a session is for: Code, Talk, Research, Write or Plan | mode, which is the agent's permission level |
 | **session** | one talk with an agent, and what is in it | chat, conversation (GitHub's own Conversation tab keeps its name) |
 | **palette** | what `Ctrl+K` opens | Go to, Find anything. The sidebar's Search button opens it. |
 | **color scheme** | a set of colors in Customize | palette, which is the above |
@@ -497,6 +560,49 @@ Stored names stay as they are (`palettes.json`, `extensions.json`, `arakun notic
 `~/arakun-workspaces`).
 A test in `src/words_lint.rs` fails on a retired word in a string of prose; a phrase
 that keeps one on purpose goes on its allow-list.
+
+### Words in other languages
+
+The desktop app's interface text is in `locales/en.arb`, so it can be translated
+([docs/adr/0004-arb-and-poeditor.md](docs/adr/0004-arb-and-poeditor.md)). English is
+the source. To add or change text:
+
+1. **Add a key to `locales/en.arb`**, next to the other keys of its area, which comes
+   first in the key: `settings-language-title`. Beside it, an `"@key"` with a
+   `description` that says where the text shows and what a translator needs to know.
+   POEditor shows the description to translators. Every key has one.
+
+   ```json
+   "sessions-open-count": "{count, plural, one {# session open} other {# sessions open}}",
+   "@sessions-open-count": {
+     "description": "Sidebar, under a project's name: how many of its sessions are open."
+   },
+   ```
+
+2. **Show it with `t!`**: `t!("settings-language-title")`, or with arguments,
+   `t!("sessions-open-count", count = n)`. A test in `src/l10n_lint.rs` fails on prose
+   written inline. Text that stays English, such as a git word or a command, says why
+   in an `// l10n: …` comment on its line.
+3. **Put numbers and names in the message, not in `format!`.** Other languages change
+   the word order and have more plural forms than English. Use `{name}` for an
+   argument, `{count, plural, one {…} other {…}}` with `#` for the number (and `=0`
+   for none), and `{kind, select, a {…} other {…}}` to choose between words. Nothing
+   else of ICU works: `{n, number}` fails a test. An apostrophe is text; it quotes
+   only before a brace, `'{'`.
+4. **Keep the key when the wording changes a little**, such as a fixed typo or a
+   better word for the same thing; the translations still fit. Use a new key when the
+   meaning changes, so no language shows the old meaning. Remove a key when its text
+   goes: a test in `core/src/l10n.rs` fails on a key nobody uses, and on one with no
+   description.
+5. **Never edit `locales/<language>.arb` by hand.** POEditor exports those files to
+   the `l10n` branch, and its next export overwrites a hand edit. Fix a translation in
+   POEditor instead. Only `en.arb` changes in a pull request of your own.
+
+**Translating.** Translators work on POEditor, not in pull requests. To join, sign up
+for [the POEditor project](https://poeditor.com/join/project/8rgde3jrKS); a maintainer
+approves you. You agree to [CLA.md](CLA.md) there,
+as the project's description says. Only proofread text ships, and a language ships once
+90% of it is translated.
 
 ## Pull requests
 
@@ -519,7 +625,7 @@ that keeps one on purpose goes on its allow-list.
     in behavior), `perf`, `test`, `build` (Cargo, dependencies, tools), `ci`, `chore`
     or `revert` (`revert: <the title of the change you undo>`).
   - **scope** (optional): the part of Arakun it touches, usually the module or folder:
-    `terminal`, `agent`, `browser`, `phone`, `cloud`, `server`, `teams`, `ios`,
+    `terminal`, `agent`, `browser`, `phone`, `mobile`, `cloud`, `server`, `teams`, `ios`,
     `android`, `iso`, `windows`... `cloud` is the Worker in `cloud/` and replaces
     `relay`.
   - **description:** imperative and lower case, with no period at the end, for example
@@ -580,7 +686,8 @@ that keeps one on purpose goes on its allow-list.
   are still responsible for the change: read the diff, run the checks, and make sure you
   can explain it. [AGENTS.md](AGENTS.md) gives agents the rules from this guide
   (`CLAUDE.md` loads it for Claude Code, and a hook in `.claude/hooks/` stops Claude Code
-  from running the commands it bans). If you change a rule here, change it there too.
+  from running the commands it bans). Its [Work modes](AGENTS.md#work-modes) give agents
+  a skill for each kind of task, and another hook picks the skill from the message. If you change a rule here, change it there too.
 
 You don't need to set labels. A workflow gives pull requests area labels
 (`area: cloud`, `area: ci`, ...) from the paths they change, and issues from

@@ -173,11 +173,26 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    /// A folder, opened so its time can be set: on Windows that takes
+    /// FILE_FLAG_BACKUP_SEMANTICS and write access, or the open is refused.
+    fn open_dir(path: &Path) -> std::fs::File {
+        #[cfg(windows)]
+        {
+            use std::os::windows::fs::OpenOptionsExt as _;
+            std::fs::OpenOptions::new()
+                .write(true)
+                .custom_flags(0x0200_0000)
+                .open(path)
+                .unwrap()
+        }
+        #[cfg(not(windows))]
+        std::fs::File::open(path).unwrap()
+    }
+
     fn dir_aged(dir: &Path, name: &str, age: Duration) -> PathBuf {
         let path = dir.join(name);
         std::fs::create_dir(&path).unwrap();
-        std::fs::File::open(&path)
-            .unwrap()
+        open_dir(&path)
             .set_modified(SystemTime::now() - age)
             .unwrap();
         path
@@ -189,8 +204,7 @@ mod tests {
         let old = dir_aged(&dir, "box-1", 3 * DAY);
         file_aged(&old, "left", 3 * DAY);
         // Touching a file inside sets the folder's time again.
-        std::fs::File::open(&old)
-            .unwrap()
+        open_dir(&old)
             .set_modified(SystemTime::now() - 3 * DAY)
             .unwrap();
         let busy = dir_aged(&dir, "box-2", Duration::ZERO);
@@ -209,8 +223,7 @@ mod tests {
         let dir = temp("dirs-fresh");
         let tmp = dir_aged(&dir, "box-1", 3 * DAY);
         file_aged(&tmp, "written", Duration::ZERO);
-        std::fs::File::open(&tmp)
-            .unwrap()
+        open_dir(&tmp)
             .set_modified(SystemTime::now() - 3 * DAY)
             .unwrap();
         assert_eq!(remove_old_dirs(&dir, DAY, |_| true), 0);

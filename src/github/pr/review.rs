@@ -1,6 +1,7 @@
 //! What blocks the merge, whose move it is, and where each reviewer and the user stand.
 
 use super::*;
+use crate::t;
 
 /// One reason a pull request can't be merged now. An open pull request with no
 /// blockers is ready to merge.
@@ -34,26 +35,27 @@ impl Blocker {
     pub fn text(&self) -> String {
         let list = |names: &[String]| names.join(", ");
         match self {
-            Blocker::Merged => "Already merged".into(),
-            Blocker::Closed => "Closed without merging".into(),
-            Blocker::Draft => "Still a draft".into(),
-            Blocker::Conflicts => "Conflicts with the base branch".into(),
-            Blocker::ChangesRequested(who) if who.is_empty() => "Changes requested".into(),
-            Blocker::ChangesRequested(who) => format!("Changes requested by {}", list(who)),
-            Blocker::ReviewRequired => "Needs an approving review".into(),
-            Blocker::ChecksFailing(names) => format!("Checks failing: {}", list(names)),
-            Blocker::ChecksRunning(names) => format!("Checks still running: {}", list(names)),
-            Blocker::BehindBase => "Behind the base branch".into(),
-            Blocker::Rule => "Blocked by a branch rule".into(),
-            Blocker::Computing => "GitHub is still checking whether it can merge".into(),
+            Blocker::Merged => t!("pr-blocker-merged"),
+            Blocker::Closed => t!("pr-blocker-closed"),
+            Blocker::Draft => t!("pr-blocker-draft"),
+            Blocker::Conflicts => t!("pr-blocker-conflicts"),
+            Blocker::ChangesRequested(who) if who.is_empty() => t!("pr-blocker-changes"),
+            Blocker::ChangesRequested(who) => t!("pr-blocker-changes-by", who = list(who)),
+            Blocker::ReviewRequired => t!("pr-blocker-review-required"),
+            Blocker::ChecksFailing(names) => t!("pr-blocker-checks-failing", checks = list(names)),
+            Blocker::ChecksRunning(names) => t!("pr-blocker-checks-running", checks = list(names)),
+            Blocker::BehindBase => t!("pr-blocker-behind"),
+            Blocker::Rule => t!("pr-blocker-rule"),
+            Blocker::Computing => t!("pr-blocker-computing"),
         }
+        .to_string()
     }
 }
 
 /// The blockers as one line: "Ready to merge" when there are none.
 pub fn blockers_text(blockers: &[Blocker]) -> String {
     if blockers.is_empty() {
-        return "Ready to merge".into();
+        return t!("pr-ready-to-merge").to_string();
     }
     blockers
         .iter()
@@ -147,29 +149,29 @@ pub fn unanswered_threads(pull: &Pull, author: &str) -> usize {
 fn author_work(pull: &Pull) -> Option<String> {
     let list = |names: &[String]| names.join(", ");
     if pull.is_draft {
-        return Some("it is still a draft".into());
+        return Some(t!("pr-waiting-draft").to_string());
     }
     if pull.review_decision == "CHANGES_REQUESTED" {
         let who = requested_changes(pull);
         return Some(if who.is_empty() {
-            "changes were requested".into()
+            t!("pr-waiting-changes").to_string()
         } else {
-            format!("{} requested changes", list(&who))
+            t!("pr-waiting-changes-by", who = list(&who)).to_string()
         });
     }
     if conflicting(pull) {
-        return Some(format!("it conflicts with {}", pull.base_ref_name));
+        return Some(t!("pr-waiting-conflicts", base = pull.base_ref_name.as_str()).to_string());
     }
     let failed = checks_summary(pull).names(CheckState::Failed);
     if !failed.is_empty() {
-        return Some(format!("checks are failing: {}", list(&failed)));
+        return Some(t!("pr-waiting-checks", checks = list(&failed)).to_string());
     }
     match unanswered_threads(pull, &pull.author.login) {
         0 => {}
-        1 => return Some("1 review comment is unanswered".into()),
-        n => return Some(format!("{n} review comments are unanswered")),
+        n => return Some(t!("pr-waiting-unanswered", count = n).to_string()),
     }
-    (pull.merge_state_status == "BEHIND").then(|| format!("it is behind {}", pull.base_ref_name))
+    (pull.merge_state_status == "BEHIND")
+        .then(|| t!("pr-waiting-behind", base = pull.base_ref_name.as_str()).to_string())
 }
 
 /// Whose move it is, seen by `me` (a login). A requested review comes first;
@@ -184,7 +186,7 @@ pub fn waiting_on(pull: &Pull, me: &str) -> WaitingOn {
         .iter()
         .any(|r| same_login(&r.login, me))
     {
-        return WaitingOn::You("your review is requested".into());
+        return WaitingOn::You(t!("pr-waiting-your-review").to_string());
     }
     if let Some(reason) = author_work(pull) {
         return if same_login(&pull.author.login, me) {
@@ -466,11 +468,11 @@ mod tests {
         let reviewers = |p: &mut Pull| p.review_requests = pull().review_requests;
         assert_eq!(
             with(ME, reviewers),
-            WaitingOn::Reviewers(vec!["ana".into(), "ArakunHQ/core".into()])
+            WaitingOn::Reviewers(vec!["ana".into(), "ArakunAI/core".into()])
         );
         assert_eq!(
             with("rik", reviewers),
-            WaitingOn::Reviewers(vec!["ana".into(), "ArakunHQ/core".into()])
+            WaitingOn::Reviewers(vec!["ana".into(), "ArakunAI/core".into()])
         );
         assert_eq!(
             with(ME, |p| p.review_decision = "REVIEW_REQUIRED".into()),

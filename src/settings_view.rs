@@ -2,6 +2,7 @@
 //! Arakun's own and the agents', and the chosen section on the right as
 //! captioned cards of rows.
 
+use crate::ui::Type;
 use crate::ui::Typography as _;
 use std::sync::atomic::{AtomicU8, Ordering};
 
@@ -18,6 +19,7 @@ use crate::agent::plan::{self, PlanUsage};
 use crate::env_name;
 use crate::input::{InputEvent, TextInput};
 use crate::settings_registry::{self as reg, Group, Id, Section};
+use crate::t;
 use crate::theme;
 use crate::ui::{self, ButtonKind, icon};
 #[cfg(feature = "voice")]
@@ -63,6 +65,12 @@ pub enum SettingsEvent {
     /// A project's agents run sandboxed, or not.
     ProjectSandbox {
         project: std::path::PathBuf,
+        on: bool,
+    },
+    /// A project's agents on `server`, in its folders `places`, run sandboxed or not.
+    ServerSandbox {
+        server: String,
+        places: Vec<String>,
         on: bool,
     },
     /// The variables a project's agents get even though they look like secrets.
@@ -128,6 +136,24 @@ pub struct ProjectSettings {
     pub secrets: Vec<crate::agent::saved_secret::Saved>,
     /// The project lives on a server: its commands are not saved here.
     pub remote: bool,
+    /// A space: no git, so no setup script, check or base branch.
+    pub space: bool,
+    /// The servers it has folders on whose sandbox a device may change.
+    pub servers: Vec<ServerSandbox>,
+}
+
+/// Whether a project's agents on one server run sandboxed.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ServerSandbox {
+    pub server: String,
+    /// What the server calls itself.
+    pub machine: SharedString,
+    /// The project's folders there; the switch sets them all.
+    pub places: Vec<String>,
+    /// On only when it is on for all of them.
+    pub on: bool,
+    /// Only a connected server can be told.
+    pub connected: bool,
 }
 
 /// What a row of Saved secrets is being changed to, by the saved secret's id.
@@ -207,6 +233,11 @@ pub fn start_on_account() {
     start_on(Section::Account);
 }
 
+/// Makes the next dialog open on Linear, where the sign-ins are.
+pub fn start_on_linear() {
+    start_on(Section::Linear);
+}
+
 fn start_on(section: Section) {
     let ix = Section::ALL.iter().position(|s| *s == section).unwrap_or(0);
     LAST_SECTION.store(ix as u8, Ordering::Relaxed);
@@ -227,12 +258,7 @@ pub fn start_on_setting(id: Id) {
 const TEST_KEY: &str = "settings-test";
 const DIALOG_W: f32 = 880.;
 /// The section list's column, search included.
-const LIST_W: f32 = 224.;
-/// Under a switch whose change could not be written to settings.json.
-const SAVE_FAILED: &str =
-    "Not saved: Arakun could not write its settings file, so this lasts until it quits.";
-/// Under Claude Code's API key or endpoint, which needs no claude.ai sign-in.
-const ACCESS_HINT: &str = "Claude Code runs on this, from ~/.claude/settings.json or the environment. Sign in only to see claude.ai plan limits.";
+const LIST_W: f32 = 248.;
 /// The list and the pane under the header. A short window shrinks it.
 const BODY_H: f32 = 560.;
 /// A row of the section list, as tall as one of the rail's.
@@ -320,6 +346,12 @@ pub struct SettingsDialog {
     secret_note: Option<(SharedString, bool)>,
     /// The sidebar's width, which the Tabs and sessions part sets too.
     pub rail_w: f32,
+    /// The Linear sign-ins and Start from Linear, for Settings › Linear.
+    pub linear: Option<Entity<crate::linear_view::LinearView>>,
+    /// What GitHub reads, for Settings › GitHub's filter and Mark all read.
+    pub github: Option<Entity<crate::github::GitHub>>,
+    /// Mark all read was clicked once and asks to be sure.
+    confirm_mark_all: bool,
     _subs: Vec<Subscription>,
 }
 
@@ -339,7 +371,7 @@ impl SettingsDialog {
         cx: &mut Context<Self>,
     ) -> Self {
         // Shortcuts match too; the list's column is too narrow to say so.
-        let input = cx.new(|cx| TextInput::new("Search settings", cx));
+        let input = cx.new(|cx| TextInput::new(t!("settings-search"), cx));
         let sub = cx.subscribe_in(&input, window, Self::on_input);
         window.focus(&input.focus_handle(cx), cx);
         let section =
@@ -354,7 +386,7 @@ impl SettingsDialog {
         let key_input = cx.new(|cx| TextInput::new("sk_…", cx).mono().secret());
         #[cfg(feature = "voice")]
         let voice_input = cx.new(|cx| {
-            let mut i = TextInput::new("Paste the voice ID", cx).mono();
+            let mut i = TextInput::new(t!("settings-voice-id-placeholder"), cx).mono();
             i.set_text(voice.voice_id.clone(), cx);
             i
         });
@@ -381,7 +413,7 @@ impl SettingsDialog {
             );
         let namer = env_name::namer();
         let namer_input = cx.new(|cx| {
-            let mut i = TextInput::new("CLI default", cx).mono();
+            let mut i = TextInput::new(t!("settings-naming-placeholder"), cx).mono();
             i.set_text(namer.model.clone(), cx);
             i
         });
@@ -402,6 +434,7 @@ impl SettingsDialog {
                 },
             );
         let setup_input = cx.new(|cx| {
+            // l10n: an example shell command
             let mut i = TextInput::new("npm install && cp .env.example .env", cx)
                 .mono()
                 .redacted();
@@ -411,6 +444,7 @@ impl SettingsDialog {
             i
         });
         let check_input = cx.new(|cx| {
+            // l10n: an example shell command
             let mut i = TextInput::new("cargo test", cx).mono().redacted();
             if let Some(c) = project.as_ref().and_then(|p| p.check.as_ref()) {
                 i.set_text(c.clone(), cx);
@@ -418,13 +452,14 @@ impl SettingsDialog {
             i
         });
         let base_input = cx.new(|cx| {
-            let mut i = TextInput::new("origin's default branch", cx).mono();
+            let mut i = TextInput::new(t!("settings-project-base-placeholder"), cx).mono();
             if let Some(b) = project.as_ref().and_then(|p| p.base.as_ref()) {
                 i.set_text(b.clone(), cx);
             }
             i
         });
         let pass_input = cx.new(|cx| {
+            // l10n: example variable names
             let mut i = TextInput::new("GH_TOKEN NPM_TOKEN", cx).mono();
             if let Some(p) = project.as_ref().filter(|p| !p.pass_env.is_empty()) {
                 i.set_text(p.pass_env.clone(), cx);
@@ -434,8 +469,9 @@ impl SettingsDialog {
         let pass_sub = cx.subscribe_in(&pass_input, window, |this: &mut Self, _, ev, _, cx| {
             this.on_pass_input(ev, cx)
         });
-        let secret_name_input = cx.new(|cx| TextInput::new("Name", cx));
-        let secret_value_input = cx.new(|cx| TextInput::new("Paste the new value", cx).secret());
+        let secret_name_input = cx.new(|cx| TextInput::new(t!("settings-secrets-name"), cx));
+        let secret_value_input =
+            cx.new(|cx| TextInput::new(t!("settings-secrets-value-placeholder"), cx).secret());
         let secret_env_input = cx.new(|cx| TextInput::new("STRIPE_KEY", cx).mono());
         let secret_ref_input = cx.new(|cx| TextInput::new("op://vault/item/field", cx).mono());
         let secret_subs = [
@@ -553,6 +589,9 @@ impl SettingsDialog {
             secret_note: None,
             look,
             rail_w: crate::state::RAIL_W,
+            linear: None,
+            github: None,
+            confirm_mark_all: false,
             confirm_nightly: false,
             pane_scroll: gpui::ScrollHandle::new(),
             _subs: vec![
@@ -720,7 +759,7 @@ impl SettingsDialog {
                         .iter()
                         .any(|s| s.id != id && env.is_some() && s.env == env);
                     if taken {
-                        return Err("Another saved secret is set as this variable.".into());
+                        return Err(t!("settings-secrets-env-taken").to_string());
                     }
                     Ok(env)
                 });
@@ -762,11 +801,7 @@ impl SettingsDialog {
                 });
                 self.secret_edit = None;
                 self.secret_note = Some((
-                    format!(
-                        "{} is read from the password manager now. Check reads it once to see that it works.",
-                        saved.name
-                    )
-                    .into(),
+                    t!("settings-secrets-reference-saved", name = &saved.name),
                     false,
                 ));
                 // The value it had in the keyring is not needed any more.
@@ -811,8 +846,11 @@ impl SettingsDialog {
                             });
                         }
                         this.secret_note = Some(match done {
-                            Ok(()) => (format!("Replaced the value of {name}.").into(), false),
-                            Err(e) => (format!("Could not replace it: {e}").into(), true),
+                            Ok(()) => (t!("settings-secrets-replaced", name = &name), false),
+                            Err(e) => (
+                                t!("settings-secrets-replace-failed", error = e.to_string()),
+                                true,
+                            ),
                         });
                         cx.notify();
                     });
@@ -837,10 +875,7 @@ impl SettingsDialog {
         let Some(reference) = saved.reference.clone() else {
             return;
         };
-        self.secret_note = Some((
-            format!("Reading {} from the password manager…", saved.name).into(),
-            false,
-        ));
+        self.secret_note = Some((t!("settings-secrets-reading", name = &saved.name), false));
         cx.spawn(async move |this, cx| {
             let done = cx
                 .background_spawn(crate::guard::task(async move {
@@ -849,10 +884,7 @@ impl SettingsDialog {
                 .await;
             let _ = this.update(cx, |this, cx| {
                 this.secret_note = Some(match done {
-                    Ok(()) => (
-                        format!("It worked: Arakun can read {}.", saved.name).into(),
-                        false,
-                    ),
+                    Ok(()) => (t!("settings-secrets-check-ok", name = &saved.name), false),
                     Err(e) => (e.into(), true),
                 });
                 cx.notify();
@@ -865,10 +897,7 @@ impl SettingsDialog {
     /// Refresh: forgets what was read from password managers in this run.
     fn refresh_secrets(&mut self, cx: &mut Context<Self>) {
         crate::password_manager::refresh();
-        self.secret_note = Some((
-            "Arakun asks the password manager again the next time it needs a value.".into(),
-            false,
-        ));
+        self.secret_note = Some((t!("settings-secrets-refreshed"), false));
         cx.notify();
     }
 
@@ -893,7 +922,7 @@ impl SettingsDialog {
         {
             self.cancel_secret_edit(cx);
         }
-        self.secret_note = Some((format!("Removed {}.", saved.name).into(), false));
+        self.secret_note = Some((t!("settings-secrets-removed", name = &saved.name), false));
         cx.background_spawn(crate::guard::task(async move {
             crate::agent::saved_secret::remove(&saved);
         }))
@@ -912,8 +941,8 @@ impl SettingsDialog {
         if project.secrets.is_empty() {
             rows.push(
                 row(
-                    "None yet",
-                    "When an agent asks for a secret, turn on Save for this project on its card. Agents of this project can then ask for it again by name, and get a one-use handle, never the value. Variable sets one as an environment variable for them.",
+                    t!("settings-secrets-none"),
+                    t!("settings-secrets-none-hint"),
                     div().into_any_element(),
                 )
                 .into_any_element(),
@@ -936,16 +965,22 @@ impl SettingsDialog {
                         .gap(crate::ui::sp(6.))
                         .child(field(input, 220.))
                         .child(
-                            ui::button(("set-secret-done", i), "Save", ButtonKind::Outline, true)
-                                .on_click(
-                                    cx.listener(|this, _, _, cx| this.finish_secret_edit(cx)),
-                                ),
+                            ui::button(
+                                ("set-secret-done", i),
+                                t!("settings-secrets-save"),
+                                ButtonKind::Outline,
+                                true,
+                            )
+                            .on_click(cx.listener(|this, _, _, cx| this.finish_secret_edit(cx))),
                         )
                         .child(
-                            ui::button(("set-secret-cancel", i), "Cancel", ButtonKind::Ghost, true)
-                                .on_click(
-                                    cx.listener(|this, _, _, cx| this.cancel_secret_edit(cx)),
-                                ),
+                            ui::button(
+                                ("set-secret-cancel", i),
+                                t!("settings-secrets-cancel"),
+                                ButtonKind::Ghost,
+                                true,
+                            )
+                            .on_click(cx.listener(|this, _, _, cx| this.cancel_secret_edit(cx))),
                         )
                 }
                 None => {
@@ -958,22 +993,36 @@ impl SettingsDialog {
                         .items_center()
                         .gap(crate::ui::sp(6.))
                         .child(
-                            ui::button(("set-secret-rename", i), "Rename", ButtonKind::Ghost, true)
-                                .on_click(cx.listener(move |this, _, window, cx| {
+                            ui::button(
+                                ("set-secret-rename", i),
+                                t!("settings-secrets-rename"),
+                                ButtonKind::Ghost,
+                                true,
+                            )
+                            .on_click(cx.listener(
+                                move |this, _, window, cx| {
                                     this.edit_secret(SecretEdit::Rename(rename.clone()), window, cx)
-                                })),
+                                },
+                            )),
                         )
                         .child(
-                            ui::button(("set-secret-env", i), "Variable", ButtonKind::Ghost, true)
-                                .on_click(cx.listener(move |this, _, window, cx| {
+                            ui::button(
+                                ("set-secret-env", i),
+                                t!("settings-secrets-variable"),
+                                ButtonKind::Ghost,
+                                true,
+                            )
+                            .on_click(cx.listener(
+                                move |this, _, window, cx| {
                                     this.edit_secret(SecretEdit::Env(env.clone()), window, cx)
-                                })),
+                                },
+                            )),
                         )
                         .when(s.reference.is_some(), |d| {
                             d.child(
                                 ui::button(
                                     ("set-secret-check", i),
-                                    "Check",
+                                    t!("settings-secrets-check"),
                                     ButtonKind::Ghost,
                                     true,
                                 )
@@ -987,7 +1036,7 @@ impl SettingsDialog {
                         .child(
                             ui::button(
                                 ("set-secret-ref", i),
-                                "Password manager",
+                                t!("settings-secrets-use-manager"),
                                 ButtonKind::Ghost,
                                 true,
                             )
@@ -1005,9 +1054,9 @@ impl SettingsDialog {
                             ui::button(
                                 ("set-secret-replace", i),
                                 if s.reference.is_some() {
-                                    "Value"
+                                    t!("settings-secrets-value")
                                 } else {
-                                    "Replace"
+                                    t!("settings-secrets-replace")
                                 },
                                 ButtonKind::Outline,
                                 true,
@@ -1025,7 +1074,7 @@ impl SettingsDialog {
                         .child(
                             ui::button(
                                 ("set-secret-remove", i),
-                                "Remove",
+                                t!("settings-secrets-remove"),
                                 ButtonKind::Danger,
                                 true,
                             )
@@ -1035,15 +1084,17 @@ impl SettingsDialog {
                         )
                 }
             };
-            let kept = match &s.reference {
-                Some(r) => format!("From the password manager: {r}"),
-                None => MASKED.to_string(),
+            let kept: SharedString = match &s.reference {
+                Some(r) => t!("settings-secrets-from-manager", reference = r),
+                None => MASKED.into(),
             };
             let hint = match (&s.env, editing) {
-                (_, Some(SecretEdit::Env(_))) => "The variable this project's agents start with it in, such as STRIPE_KEY. Empty sets none. Applies to sessions started afterwards.".to_string(),
-                (_, Some(SecretEdit::Reference(_))) => "A 1Password reference, such as op://vault/item/field (Copy Secret Reference in 1Password). Arakun keeps the reference, not the value, and reads it when an agent needs it.".to_string(),
-                (_, Some(SecretEdit::Replace(_))) if s.reference.is_some() => "A value to keep in the keyring in place of the password manager reference.".to_string(),
-                (Some(var), _) => format!("{kept}  ·  ${var} for this project's agents"),
+                (_, Some(SecretEdit::Env(_))) => t!("settings-secrets-env-hint"),
+                (_, Some(SecretEdit::Reference(_))) => t!("settings-secrets-reference-hint"),
+                (_, Some(SecretEdit::Replace(_))) if s.reference.is_some() => {
+                    t!("settings-secrets-replace-hint")
+                }
+                (Some(var), _) => t!("settings-secrets-env-note", kept = &*kept, var = var),
                 (None, _) => kept,
             };
             rows.push(row(s.name.clone(), hint, control.into_any_element()).into_any_element());
@@ -1051,21 +1102,26 @@ impl SettingsDialog {
         if project.secrets.iter().any(|s| s.reference.is_some()) {
             rows.push(
                 row(
-                    "Password manager",
-                    "Arakun remembers what it read from the password manager until it quits, so you unlock it once. Refresh forgets it, after you unlocked it or changed an entry.",
-                    ui::button("set-secret-refresh", "Refresh", ButtonKind::Outline, true)
-                        .on_click(cx.listener(|this, _, _, cx| this.refresh_secrets(cx)))
-                        .into_any_element(),
+                    t!("settings-secrets-manager"),
+                    t!("settings-secrets-manager-hint"),
+                    ui::button(
+                        "set-secret-refresh",
+                        t!("settings-secrets-refresh"),
+                        ButtonKind::Outline,
+                        true,
+                    )
+                    .on_click(cx.listener(|this, _, _, cx| this.refresh_secrets(cx)))
+                    .into_any_element(),
                 )
                 .into_any_element(),
             );
         }
-        let mut parts = vec![titled("Saved secrets", rows)];
+        let mut parts = vec![titled(&t!("settings-secrets-title"), rows)];
         if let Some((text, failed)) = &self.secret_note {
             parts.push(
                 div()
                     .px(crate::ui::sp(4.))
-                    .text_size(px(ui::TEXT_SM))
+                    .ty(Type::Label)
                     .text_color(if *failed {
                         theme::danger().into()
                     } else {
@@ -1104,12 +1160,13 @@ impl SettingsDialog {
                     Ok(()) => {
                         this.voice_key = Some(true);
                         this.key_input.update(cx, |i, cx| i.set_text("", cx));
-                        this.voice_note =
-                            Some(("Key saved. Try it with Test voice.".into(), false));
+                        this.voice_note = Some((t!("settings-voice-key-saved"), false));
                     }
                     Err(e) => {
-                        this.voice_note =
-                            Some((format!("Could not save the key: {e}").into(), true))
+                        this.voice_note = Some((
+                            t!("settings-voice-key-save-failed", error = e.to_string()),
+                            true,
+                        ))
                     }
                 }
                 cx.notify();
@@ -1130,7 +1187,7 @@ impl SettingsDialog {
             let _ = this.update(cx, |this, cx| {
                 this.voice_busy = false;
                 this.voice_key = Some(false);
-                this.voice_note = Some(("Key removed from the system keyring.".into(), false));
+                this.voice_note = Some((t!("settings-voice-key-removed"), false));
                 cx.notify();
             });
         })
@@ -1183,8 +1240,8 @@ impl SettingsDialog {
         cx.spawn(async move |this, cx| {
             let wav = cx
                 .background_spawn(crate::guard::task(async move {
-                    let key = voice::api_key()
-                        .ok_or_else(|| "Save your ElevenLabs API key first.".to_string())?;
+                    let key =
+                        voice::api_key().ok_or_else(|| t!("settings-voice-no-key").to_string())?;
                     voice::fetch(&key, &id, tone, voice::SAMPLE)
                 }))
                 .await;
@@ -1237,12 +1294,14 @@ impl SettingsDialog {
     fn shortcut_matches(query: &str, line: &crate::keymap::Line) -> bool {
         let keys = Self::shortcut_keys(line);
         query.is_empty()
-            || line.label.to_lowercase().contains(query)
+            || line.label.get().to_lowercase().contains(query)
+            || line.label.english().to_lowercase().contains(query)
             || keys.to_lowercase().contains(query)
             || crate::platform::shortcut_label(&keys)
                 .to_lowercase()
                 .contains(query)
-            || line.group.to_lowercase().contains(query)
+            || line.group.get().to_lowercase().contains(query)
+            || line.group.english().to_lowercase().contains(query)
     }
 
     /// A line's keys as `keycaps` reads them: "Ctrl+K / Ctrl+P".
@@ -1302,41 +1361,41 @@ impl SettingsDialog {
 
     /// A sign-in in `~/.codex` comes first, as it does for the adapter; a key
     /// only in the environment is named by its variable, never shown.
-    fn codex_status(&self) -> String {
+    fn codex_status(&self) -> SharedString {
         match (self.codex, self.codex_env) {
-            (Some(how), _) => format!("Signed in · {how}"),
-            (None, Some(var)) => format!("API key · {var}"),
-            (None, None) => "Not signed in".into(),
+            (Some(how), _) => t!("settings-agent-signed-in-detail", detail = how),
+            (None, Some(var)) => t!("settings-agent-api-key", var = var),
+            (None, None) => t!("settings-agent-not-signed-in"),
         }
     }
 
     /// Devin's own sign-in comes first; a key only in the environment is named
     /// by its variable, never shown.
-    fn devin_status(&self) -> String {
+    fn devin_status(&self) -> SharedString {
         match (self.devin, self.devin_env) {
-            (true, _) => "Signed in".into(),
-            (false, Some(var)) => format!("API key · {var}"),
-            (false, None) => "Not signed in".into(),
+            (true, _) => t!("settings-agent-signed-in"),
+            (false, Some(var)) => t!("settings-agent-api-key", var = var),
+            (false, None) => t!("settings-agent-not-signed-in"),
         }
     }
 
     /// Cursor's own sign-in comes first; a key only in the environment is named
     /// by its variable, never shown.
-    fn cursor_status(&self) -> String {
+    fn cursor_status(&self) -> SharedString {
         match (self.cursor, self.cursor_env) {
-            (true, _) => "Signed in".into(),
-            (false, Some(var)) => format!("API key · {var}"),
-            (false, None) => "Not signed in".into(),
+            (true, _) => t!("settings-agent-signed-in"),
+            (false, Some(var)) => t!("settings-agent-api-key", var = var),
+            (false, None) => t!("settings-agent-not-signed-in"),
         }
     }
 
     /// agy's own sign-in comes first; the key is named by its variable. With no
     /// file, agy may still be signed in through the system keyring.
-    fn antigravity_status(&self) -> String {
+    fn antigravity_status(&self) -> SharedString {
         match (self.antigravity, self.antigravity_env) {
-            (true, _) => "Signed in".into(),
-            (false, Some(var)) => format!("API key · {var}"),
-            (false, None) => "No sign-in found".into(),
+            (true, _) => t!("settings-agent-signed-in"),
+            (false, Some(var)) => t!("settings-agent-api-key", var = var),
+            (false, None) => t!("settings-agent-no-sign-in-found"),
         }
     }
 
@@ -1409,9 +1468,10 @@ impl SettingsDialog {
     ) -> AnyElement {
         let e = reg::entry(id);
         let forced = e.forced();
-        let hint: SharedString = match forced {
-            Some(f) => format!("{} Set by {} in the environment.", hint.into(), f.var).into(),
-            None => hint.into(),
+        let hint: SharedString = hint.into();
+        let hint = match forced {
+            Some(f) => t!("settings-set-by-env", hint = &*hint, var = f.var),
+            None => hint,
         };
         let row = toggle_row(e.key, e.label, hint, e.on().unwrap_or(false))
             .when(forced.is_some(), |d| d.cursor_default())
@@ -1441,7 +1501,7 @@ impl SettingsDialog {
                 return;
             }
             this.update(cx, |this, cx| {
-                this.save_error = Some((id, SAVE_FAILED.into()));
+                this.save_error = Some((id, t!("settings-save-failed")));
                 cx.notify();
             })
             .ok();
@@ -1506,10 +1566,10 @@ impl SettingsDialog {
             .h(px(NAV_ROW_H))
             .px(crate::ui::sp(8.))
             .rounded(crate::ui::rad(ui::RADIUS))
-            .text_size(px(ui::TEXT_MD))
+            .ty(Type::Body)
             .cursor_pointer()
             .when(selected, |d| {
-                d.bg(theme::selection()).text_color(theme::text())
+                d.bg(theme::fill_selected()).text_color(theme::text())
             })
             .when(!selected, |d| {
                 d.text_color(theme::text_muted())
@@ -1570,7 +1630,7 @@ impl SettingsDialog {
             .child(div().ty(ui::Type::Heading).child(s.title()))
             .child(
                 div()
-                    .text_size(px(ui::TEXT_SM))
+                    .ty(Type::Caption)
                     .line_height(px(16.))
                     .text_color(theme::text_subtle())
                     .child(s.description()),
@@ -1595,7 +1655,7 @@ impl SettingsDialog {
                     if crate::browser::ENABLED {
                         reg::entry(Id::LinksInArakun).hint.get()
                     } else {
-                        "This build has no browser tabs, so leave it off: links then open in your own browser.".into()
+                        t!("settings-links-no-browser")
                     },
                     cx,
                 );
@@ -1603,7 +1663,10 @@ impl SettingsDialog {
                     Self::card(&q, vec![(Id::Language, self.language_row(cx))]),
                     Self::card(&q, vec![(Id::Arcade, self.switch_row(Id::Arcade, cx))]),
                     Self::card(&q, island),
-                    Self::card(&q, vec![(Id::Background, self.switch_row(Id::Background, cx))]),
+                    Self::card(
+                        &q,
+                        vec![(Id::Background, self.switch_row(Id::Background, cx))],
+                    ),
                     Self::card(
                         &q,
                         vec![(Id::Notifications, self.switch_row(Id::Notifications, cx))],
@@ -1627,8 +1690,15 @@ impl SettingsDialog {
                 let mut choices = ui::segmented();
                 for (i, choice) in env_name::Choice::ALL.into_iter().enumerate() {
                     choices = choices.child(
-                        ui::segment((reg::entry(Id::NameBranches).key, i), None, choice.label(), choice == current)
-                            .on_click(cx.listener(move |this, _, _, cx| this.set_namer_choice(choice, cx))),
+                        ui::segment(
+                            (reg::entry(Id::NameBranches).key, i),
+                            None,
+                            choice.label(),
+                            choice == current,
+                        )
+                        .on_click(
+                            cx.listener(move |this, _, _, cx| this.set_namer_choice(choice, cx)),
+                        ),
                     );
                 }
                 let current_days = crate::cleanup::days().unwrap_or(0);
@@ -1666,10 +1736,10 @@ impl SettingsDialog {
                 let naming_model = row(
                     reg::entry(Id::NamingModel).label,
                     match self.namer.choice {
-                        env_name::Choice::Claude => "A small, fast model, as the CLI names it: haiku, or a full ID. Empty uses the CLI's default. Claude Code names with no tools.",
-                        env_name::Choice::Droid => "A small, fast model, as the CLI names it. Empty uses the CLI's default. Droid names read-only: it can read files, not change them.",
-                        env_name::Choice::Session => "The agent the prompt went to names it, if it is Claude Code or Droid, so the prompt goes nowhere else: haiku for Claude Code, the CLI's default for Droid.",
-                        env_name::Choice::Off => "Naming is off: new branches keep their random name.",
+                        env_name::Choice::Claude => t!("settings-naming-hint-claude"),
+                        env_name::Choice::Droid => t!("settings-naming-hint-droid"),
+                        env_name::Choice::Session => t!("settings-naming-hint-session"),
+                        env_name::Choice::Off => t!("settings-naming-hint-off"),
                     },
                     // Only an agent picked here takes a model of its own.
                     if self.namer.choice.agent().is_some() {
@@ -1680,14 +1750,26 @@ impl SettingsDialog {
                 )
                 .into_any_element();
                 let mut after_merge = vec![
-                    (Id::ArchiveAfterMerge, self.switch_row(Id::ArchiveAfterMerge, cx)),
-                    (Id::RemoveOldEnvironments, reg_stacked(Id::RemoveOldEnvironments, days)),
+                    (
+                        Id::ArchiveAfterMerge,
+                        self.switch_row(Id::ArchiveAfterMerge, cx),
+                    ),
+                    (
+                        Id::RemoveOldEnvironments,
+                        reg_stacked(Id::RemoveOldEnvironments, days),
+                    ),
                 ];
                 // Only the environment cleanup deletes branches.
                 if current_days > 0 {
-                    after_merge.push((Id::DeleteMergedBranches, self.switch_row(Id::DeleteMergedBranches, cx)));
+                    after_merge.push((
+                        Id::DeleteMergedBranches,
+                        self.switch_row(Id::DeleteMergedBranches, cx),
+                    ));
                 }
-                after_merge.push((Id::RemoveArchivedSessions, reg_stacked(Id::RemoveArchivedSessions, session_days)));
+                after_merge.push((
+                    Id::RemoveArchivedSessions,
+                    reg_stacked(Id::RemoveArchivedSessions, session_days),
+                ));
                 stack_cards(vec![
                     Self::card(
                         &q,
@@ -1711,8 +1793,13 @@ impl SettingsDialog {
                     Id::Feedback,
                     reg_row(
                         Id::Feedback,
-                        ui::button(reg::entry(Id::Feedback).key, "Send Feedback…", ButtonKind::Outline, true)
-                            .on_click(cx.listener(|_, _, _, cx| cx.emit(SettingsEvent::SendFeedback))),
+                        ui::button(
+                            reg::entry(Id::Feedback).key,
+                            t!("settings-feedback-send"),
+                            ButtonKind::Outline,
+                            true,
+                        )
+                        .on_click(cx.listener(|_, _, _, cx| cx.emit(SettingsEvent::SendFeedback))),
                     ),
                 ));
                 stack_cards(vec![
@@ -1723,43 +1810,66 @@ impl SettingsDialog {
                             (Id::Redacted, self.switch_row(Id::Redacted, cx)),
                         ],
                     ),
-                    Self::card(&q, vec![(Id::DrivePages, self.switch_row(Id::DrivePages, cx))]),
+                    Self::card(
+                        &q,
+                        vec![(Id::DrivePages, self.switch_row(Id::DrivePages, cx))],
+                    ),
                     Self::card(&q, sent),
                 ])
             }
             Section::Claude => {
                 let signed_in = self.claude.is_some();
                 let access = self.claude_access.as_ref();
-                let mut rows = vec![row(
-                    match (&self.claude, access) {
-                        (Some(p), _) => {
-                            let label = p.plan_label();
-                            if label.is_empty() { "Signed in".to_string() } else { format!("Signed in · {label}") }
-                        }
-                        (None, Some(a)) => a.label(),
-                        (None, None) => "Not signed in".to_string(),
-                    },
-                    match (signed_in, access) {
-                        (true, _) => "The same sign-in Claude Code uses; Arakun reads it from ~/.claude.",
-                        (false, Some(_)) => ACCESS_HINT,
-                        (false, None) => "Runs claude /login in a terminal; approve the sign-in in the browser.",
-                    },
-                    if signed_in {
-                        ui::button("set-claude-out", "Sign out", ButtonKind::Danger, true)
-                            .on_click(cx.listener(|_, _, _, cx| cx.emit(SettingsEvent::ClaudeSignOut)))
+                let mut rows = vec![
+                    row(
+                        match (&self.claude, access) {
+                            (Some(p), _) => {
+                                let label = p.plan_label();
+                                if label.is_empty() {
+                                    t!("settings-agent-signed-in")
+                                } else {
+                                    t!("settings-agent-signed-in-detail", detail = label)
+                                }
+                            }
+                            (None, Some(a)) => a.label().into(),
+                            (None, None) => t!("settings-agent-not-signed-in"),
+                        },
+                        match (signed_in, access) {
+                            (true, _) => t!("settings-claude-signed-in-hint"),
+                            (false, Some(_)) => t!("settings-claude-access-hint"),
+                            (false, None) => t!("settings-claude-sign-in-hint"),
+                        },
+                        if signed_in {
+                            ui::button(
+                                "set-claude-out",
+                                t!("settings-agent-sign-out"),
+                                ButtonKind::Danger,
+                                true,
+                            )
+                            .on_click(
+                                cx.listener(|_, _, _, cx| cx.emit(SettingsEvent::ClaudeSignOut)),
+                            )
                             .into_any_element()
-                    } else {
-                        ui::button("set-claude-in", "Sign in", ButtonKind::Outline, true)
-                            .on_click(cx.listener(|_, _, _, cx| cx.emit(SettingsEvent::ClaudeSignIn)))
+                        } else {
+                            ui::button(
+                                "set-claude-in",
+                                t!("settings-agent-sign-in"),
+                                ButtonKind::Outline,
+                                true,
+                            )
+                            .on_click(
+                                cx.listener(|_, _, _, cx| cx.emit(SettingsEvent::ClaudeSignIn)),
+                            )
                             .into_any_element()
-                    },
-                )
-                .into_any_element()];
+                        },
+                    )
+                    .into_any_element(),
+                ];
                 if let (true, Some(a)) = (signed_in, access) {
                     rows.push(
                         row(
                             a.label(),
-                            "Claude Code runs on this instead of the plan, from ~/.claude/settings.json or the environment.",
+                            t!("settings-claude-access-instead"),
                             div().into_any_element(),
                         )
                         .into_any_element(),
@@ -1768,40 +1878,59 @@ impl SettingsDialog {
                 if self.claude.is_some() {
                     rows.push(
                         row(
-                            "Plan limits",
-                            "The Usage tab shows the 5-hour and weekly limits, with reset times.",
-                            ui::button("set-claude-usage", "Open Usage", ButtonKind::Outline, true)
-                                .on_click(cx.listener(|_, _, _, cx| cx.emit(SettingsEvent::OpenUsage)))
-                                .into_any_element(),
+                            t!("settings-claude-plan-limits"),
+                            t!("settings-claude-plan-limits-hint"),
+                            ui::button(
+                                "set-claude-usage",
+                                t!("settings-agent-open-usage"),
+                                ButtonKind::Outline,
+                                true,
+                            )
+                            .on_click(cx.listener(|_, _, _, cx| cx.emit(SettingsEvent::OpenUsage)))
+                            .into_any_element(),
                         )
                         .into_any_element(),
                     );
                 }
                 rows.push(no_sign_in_row(AgentKind::Claude));
-                stack(vec![titled("Account", rows)])
+                stack(vec![titled(&t!("settings-agent-account"), rows)])
             }
             Section::Codex => {
                 let signed_in = self.codex.is_some();
                 stack(vec![titled(
-                    "Account",
+                    &t!("settings-agent-account"),
                     vec![
                         row(
                             self.codex_status(),
                             if signed_in {
-                                "The same sign-in the codex CLI uses; Arakun reads it from ~/.codex."
+                                t!("settings-codex-signed-in-hint")
                             } else if self.codex_env.is_some() {
-                                "Sessions use the API key in the environment. Sign in to use your ChatGPT plan instead."
+                                t!("settings-codex-env-hint")
                             } else {
-                                "Runs codex login in a terminal; approve the sign-in with ChatGPT in the browser. CODEX_API_KEY or OPENAI_API_KEY works too."
+                                t!("settings-codex-sign-in-hint")
                             },
                             if signed_in {
-                                ui::button("set-codex-out", "Sign out", ButtonKind::Danger, true)
-                                    .on_click(cx.listener(|_, _, _, cx| cx.emit(SettingsEvent::CodexSignOut)))
-                                    .into_any_element()
+                                ui::button(
+                                    "set-codex-out",
+                                    t!("settings-agent-sign-out"),
+                                    ButtonKind::Danger,
+                                    true,
+                                )
+                                .on_click(
+                                    cx.listener(|_, _, _, cx| cx.emit(SettingsEvent::CodexSignOut)),
+                                )
+                                .into_any_element()
                             } else {
-                                ui::button("set-codex-in", "Sign in", ButtonKind::Outline, true)
-                                    .on_click(cx.listener(|_, _, _, cx| cx.emit(SettingsEvent::CodexSignIn)))
-                                    .into_any_element()
+                                ui::button(
+                                    "set-codex-in",
+                                    t!("settings-agent-sign-in"),
+                                    ButtonKind::Outline,
+                                    true,
+                                )
+                                .on_click(
+                                    cx.listener(|_, _, _, cx| cx.emit(SettingsEvent::CodexSignIn)),
+                                )
+                                .into_any_element()
                             },
                         )
                         .into_any_element(),
@@ -1812,25 +1941,39 @@ impl SettingsDialog {
             Section::Devin => {
                 let signed_in = self.devin;
                 stack(vec![titled(
-                    "Account",
+                    &t!("settings-agent-account"),
                     vec![
                         row(
                             self.devin_status(),
                             if signed_in {
-                                "The same sign-in the devin CLI uses. Arakun only checks that it is there."
+                                t!("settings-devin-signed-in-hint")
                             } else if self.devin_env.is_some() {
-                                "Sessions use the API key in the environment. Sign in to use your Devin account instead."
+                                t!("settings-devin-env-hint")
                             } else {
-                                "Runs devin auth login in a terminal; approve the sign-in in the browser. WINDSURF_API_KEY works too."
+                                t!("settings-devin-sign-in-hint")
                             },
                             if signed_in {
-                                ui::button("set-devin-out", "Sign out", ButtonKind::Danger, true)
-                                    .on_click(cx.listener(|_, _, _, cx| cx.emit(SettingsEvent::DevinSignOut)))
-                                    .into_any_element()
+                                ui::button(
+                                    "set-devin-out",
+                                    t!("settings-agent-sign-out"),
+                                    ButtonKind::Danger,
+                                    true,
+                                )
+                                .on_click(
+                                    cx.listener(|_, _, _, cx| cx.emit(SettingsEvent::DevinSignOut)),
+                                )
+                                .into_any_element()
                             } else {
-                                ui::button("set-devin-in", "Sign in", ButtonKind::Outline, true)
-                                    .on_click(cx.listener(|_, _, _, cx| cx.emit(SettingsEvent::DevinSignIn)))
-                                    .into_any_element()
+                                ui::button(
+                                    "set-devin-in",
+                                    t!("settings-agent-sign-in"),
+                                    ButtonKind::Outline,
+                                    true,
+                                )
+                                .on_click(
+                                    cx.listener(|_, _, _, cx| cx.emit(SettingsEvent::DevinSignIn)),
+                                )
+                                .into_any_element()
                             },
                         )
                         .into_any_element(),
@@ -1841,25 +1984,41 @@ impl SettingsDialog {
             Section::Cursor => {
                 let signed_in = self.cursor;
                 stack(vec![titled(
-                    "Account",
+                    &t!("settings-agent-account"),
                     vec![
                         row(
                             self.cursor_status(),
                             if signed_in {
-                                "The same sign-in the cursor-agent CLI uses. Arakun only checks that it is there."
+                                t!("settings-cursor-signed-in-hint")
                             } else if self.cursor_env.is_some() {
-                                "Sessions use the API key in the environment. Sign in to use your Cursor account instead."
+                                t!("settings-cursor-env-hint")
                             } else {
-                                "Runs cursor-agent login in a terminal; approve the sign-in in the browser. CURSOR_API_KEY works too."
+                                t!("settings-cursor-sign-in-hint")
                             },
                             if signed_in {
-                                ui::button("set-cursor-out", "Sign out", ButtonKind::Danger, true)
-                                    .on_click(cx.listener(|_, _, _, cx| cx.emit(SettingsEvent::CursorSignOut)))
-                                    .into_any_element()
+                                ui::button(
+                                    "set-cursor-out",
+                                    t!("settings-agent-sign-out"),
+                                    ButtonKind::Danger,
+                                    true,
+                                )
+                                .on_click(
+                                    cx.listener(|_, _, _, cx| {
+                                        cx.emit(SettingsEvent::CursorSignOut)
+                                    }),
+                                )
+                                .into_any_element()
                             } else {
-                                ui::button("set-cursor-in", "Sign in", ButtonKind::Outline, true)
-                                    .on_click(cx.listener(|_, _, _, cx| cx.emit(SettingsEvent::CursorSignIn)))
-                                    .into_any_element()
+                                ui::button(
+                                    "set-cursor-in",
+                                    t!("settings-agent-sign-in"),
+                                    ButtonKind::Outline,
+                                    true,
+                                )
+                                .on_click(
+                                    cx.listener(|_, _, _, cx| cx.emit(SettingsEvent::CursorSignIn)),
+                                )
+                                .into_any_element()
                             },
                         )
                         .into_any_element(),
@@ -1870,20 +2029,27 @@ impl SettingsDialog {
             // agy signs out from its own session (`/logout`), so there is only
             // a Sign in button.
             Section::Antigravity => stack(vec![titled(
-                "Account",
+                &t!("settings-agent-account"),
                 vec![
                     row(
                         self.antigravity_status(),
                         if self.antigravity {
-                            "The same sign-in the agy CLI uses. Arakun only checks that it is there."
+                            t!("settings-antigravity-signed-in-hint")
                         } else if self.antigravity_env.is_some() {
-                            "Sessions can use the API key in the environment. Sign in to use your Google account instead."
+                            t!("settings-antigravity-env-hint")
                         } else {
-                            "Runs agy acp --login in a terminal; paste the code from the browser. agy may already be signed in through the system keyring, which Arakun doesn't read."
+                            t!("settings-antigravity-sign-in-hint")
                         },
-                        ui::button("set-antigravity-in", "Sign in", ButtonKind::Outline, true)
-                            .on_click(cx.listener(|_, _, _, cx| cx.emit(SettingsEvent::AntigravitySignIn)))
-                            .into_any_element(),
+                        ui::button(
+                            "set-antigravity-in",
+                            t!("settings-agent-sign-in"),
+                            ButtonKind::Outline,
+                            true,
+                        )
+                        .on_click(
+                            cx.listener(|_, _, _, cx| cx.emit(SettingsEvent::AntigravitySignIn)),
+                        )
+                        .into_any_element(),
                     )
                     .into_any_element(),
                     no_sign_in_row(AgentKind::Antigravity),
@@ -1891,71 +2057,124 @@ impl SettingsDialog {
             )]),
             Section::Droid => {
                 let whole = Self::whole(Section::Droid, &q);
-                let parts = vec![
-                whole.then(|| titled(
-                    "Factory",
-                    vec![
-                        row(
-                            "Plan usage",
-                            if self.droid {
-                                "The Usage tab shows what the plan has left, and the API key Arakun reads it with."
-                            } else {
-                                "Connect a Factory API key in the Usage tab to see what your plan has left."
-                            },
-                            ui::button("set-droid-usage", "Open Usage", ButtonKind::Outline, true)
-                                .on_click(cx.listener(|_, _, _, cx| cx.emit(SettingsEvent::OpenUsage)))
+                let parts = vec![whole.then(|| {
+                    titled(
+                        "Factory",
+                        vec![
+                            row(
+                                t!("settings-droid-plan-usage"),
+                                if self.droid {
+                                    t!("settings-droid-plan-usage-hint")
+                                } else {
+                                    t!("settings-droid-connect-hint")
+                                },
+                                ui::button(
+                                    "set-droid-usage",
+                                    t!("settings-agent-open-usage"),
+                                    ButtonKind::Outline,
+                                    true,
+                                )
+                                .on_click(
+                                    cx.listener(|_, _, _, cx| cx.emit(SettingsEvent::OpenUsage)),
+                                )
                                 .into_any_element(),
-                        )
-                        .into_any_element(),
-                        no_sign_in_row(AgentKind::Droid),
-                    ],
-                )),
-                ];
+                            )
+                            .into_any_element(),
+                            no_sign_in_row(AgentKind::Droid),
+                        ],
+                    )
+                })];
                 #[cfg(feature = "voice")]
-                let parts: Vec<_> = parts
-                    .into_iter()
-                    .chain(self.render_voice(&q, cx))
-                    .collect();
+                let parts: Vec<_> = parts.into_iter().chain(self.render_voice(&q, cx)).collect();
                 stack_cards(parts)
             }
             Section::OpenCode => {
                 let signed_in = !self.opencode.is_empty();
                 let go = self.opencode.iter().any(|p| p == "opencode-go");
                 stack(vec![titled(
-                    "Providers",
+                    &t!("settings-opencode-providers"),
                     vec![
                         row(
-                            if go { "OpenCode Go connected".to_string() } else { "OpenCode Go".to_string() },
-                            "Copy your API key from the OpenCode console, then Connect: a terminal asks only for the key. Go models show as opencode-go/… in the composer.",
+                            if go {
+                                t!("settings-opencode-go-connected")
+                            } else {
+                                // l10n: a plan's name
+                                SharedString::new_static("OpenCode Go")
+                            },
+                            t!("settings-opencode-go-hint"),
                             div()
                                 .flex()
                                 .gap(crate::ui::sp(6.))
                                 .child(
-                                    ui::button_with("set-opencode-go-key", Some("link-square02"), "Get API key", ButtonKind::Ghost, true)
-                                        .on_click(|_, _, cx| cx.open_url("https://opencode.ai/auth")),
+                                    ui::button_with(
+                                        "set-opencode-go-key",
+                                        Some("link-square02"),
+                                        t!("settings-opencode-get-key"),
+                                        ButtonKind::Ghost,
+                                        true,
+                                    )
+                                    .on_click(|_, _, cx| cx.open_url("https://opencode.ai/auth")),
                                 )
                                 .child(
-                                    ui::button("set-opencode-go", if go { "Replace key" } else { "Connect" }, ButtonKind::Outline, true)
-                                        .on_click(cx.listener(|_, _, _, cx| cx.emit(SettingsEvent::OpenCodeGoSignIn))),
+                                    ui::button(
+                                        "set-opencode-go",
+                                        if go {
+                                            t!("settings-opencode-replace-key")
+                                        } else {
+                                            t!("settings-opencode-connect")
+                                        },
+                                        ButtonKind::Outline,
+                                        true,
+                                    )
+                                    .on_click(cx.listener(
+                                        |_, _, _, cx| cx.emit(SettingsEvent::OpenCodeGoSignIn),
+                                    )),
                                 )
                                 .into_any_element(),
                         )
                         .into_any_element(),
                         row(
-                            if signed_in { format!("Signed in to {}", self.opencode.join(", ")) } else { "Not signed in".to_string() },
-                            "Runs opencode auth login in a terminal: pick a provider and paste its API key. Its models show in the composer's model menu.",
+                            if signed_in {
+                                t!(
+                                    "settings-opencode-signed-in",
+                                    providers = self.opencode.join(", ")
+                                )
+                            } else {
+                                t!("settings-agent-not-signed-in")
+                            },
+                            t!("settings-opencode-sign-in-hint"),
                             div()
                                 .flex()
                                 .gap(crate::ui::sp(6.))
                                 .when(signed_in, |d| {
                                     d.child(
-                                        ui::button("set-opencode-out", "Sign out", ButtonKind::Danger, true)
-                                            .on_click(cx.listener(|_, _, _, cx| cx.emit(SettingsEvent::OpenCodeSignOut))),
+                                        ui::button(
+                                            "set-opencode-out",
+                                            t!("settings-agent-sign-out"),
+                                            ButtonKind::Danger,
+                                            true,
+                                        )
+                                        .on_click(
+                                            cx.listener(|_, _, _, cx| {
+                                                cx.emit(SettingsEvent::OpenCodeSignOut)
+                                            }),
+                                        ),
                                     )
                                 })
                                 .child(
-                                    ui::button("set-opencode-in", if signed_in { "Add provider" } else { "Sign in" }, ButtonKind::Outline, true)
-                                        .on_click(cx.listener(|_, _, _, cx| cx.emit(SettingsEvent::OpenCodeSignIn))),
+                                    ui::button(
+                                        "set-opencode-in",
+                                        if signed_in {
+                                            t!("settings-opencode-add-provider")
+                                        } else {
+                                            t!("settings-agent-sign-in")
+                                        },
+                                        ButtonKind::Outline,
+                                        true,
+                                    )
+                                    .on_click(cx.listener(
+                                        |_, _, _, cx| cx.emit(SettingsEvent::OpenCodeSignIn),
+                                    )),
                                 )
                                 .into_any_element(),
                         )
@@ -1965,6 +2184,15 @@ impl SettingsDialog {
                 )])
             }
             Section::Account => self.render_account(&q, cx),
+            Section::GitHub => self.render_github(cx),
+            Section::Linear => match &self.linear {
+                // The view scrolls on its own; the pane gives it room.
+                Some(view) => div()
+                    .h(px(640.))
+                    .child(gpui::AnyView::from(view.clone()))
+                    .into_any_element(),
+                None => div().into_any_element(),
+            },
             #[cfg(feature = "coderlabs")]
             Section::CoderSpace => {
                 let signed_in = self.coderspace.is_some();
@@ -2038,25 +2266,28 @@ impl SettingsDialog {
     fn render_account(&self, q: &str, cx: &mut Context<Self>) -> AnyElement {
         let teams = self.teams.read(cx);
         let hint = match teams.me() {
-            Some(m) if teams.signed_in() => {
-                format!(
-                    "Signed in as {}.",
-                    crate::arakun_teams::account_name(&m.login)
-                )
-            }
-            _ if teams.signed_in() => "Signed in.".to_string(),
-            _ => "Not signed in. Sign in from your profile.".to_string(),
+            Some(m) if teams.signed_in() => t!(
+                "settings-account-signed-in-as",
+                name = crate::arakun_teams::account_name(&m.login).to_string()
+            ),
+            _ if teams.signed_in() => t!("settings-account-signed-in"),
+            _ => t!("settings-account-not-signed-in"),
         };
         let signed_in = teams.signed_in();
         let mut parts = vec![titled(
-            "Arakun account",
+            &t!("settings-account-arakun"),
             vec![
                 row(
-                    "Profile",
+                    t!("settings-account-profile"),
                     hint,
-                    ui::button("set-profile", "Open Profile", ButtonKind::Outline, true)
-                        .on_click(cx.listener(|_, _, _, cx| cx.emit(SettingsEvent::OpenProfile)))
-                        .into_any_element(),
+                    ui::button(
+                        "set-profile",
+                        t!("settings-account-open-profile"),
+                        ButtonKind::Outline,
+                        true,
+                    )
+                    .on_click(cx.listener(|_, _, _, cx| cx.emit(SettingsEvent::OpenProfile)))
+                    .into_any_element(),
                 )
                 .into_any_element(),
             ],
@@ -2066,13 +2297,13 @@ impl SettingsDialog {
         }
         let (button, hint) = if self.pilot {
             (
-                "Change…",
-                "Your pull request agent on Cloudflare is connected. Change its address or tokens, or disconnect it.",
+                t!("settings-account-pilot-change"),
+                t!("settings-account-pilot-connected-hint"),
             )
         } else {
             (
-                "Connect…",
-                "Your pull request agent on Cloudflare. Type its address and token, and the GitHub tab shows its board.",
+                t!("settings-account-pilot-connect"),
+                t!("settings-account-pilot-hint"),
             )
         };
         let e = reg::entry(Id::Pilot);
@@ -2098,7 +2329,7 @@ impl SettingsDialog {
                 Id::Version,
                 row(
                     version,
-                    "Built from source, so it does not update itself. Pull and build it again, or install a release.",
+                    t!("settings-update-from-source"),
                     div().into_any_element(),
                 )
                 .into_any_element(),
@@ -2112,14 +2343,14 @@ impl SettingsDialog {
             // Only Linux and macOS can start Arakun again by themselves.
             Status::Ready(tag) if cfg!(unix) && update::will_install(tag) => ui::button(
                 "set-update-restart",
-                "Restart now",
+                t!("settings-update-restart"),
                 ButtonKind::Outline,
                 true,
             )
             .on_click(cx.listener(|_, _, _, cx| cx.emit(SettingsEvent::RestartToUpdate))),
             _ => ui::button(
                 reg::entry(Id::Version).key,
-                "Check now",
+                t!("settings-update-check"),
                 ButtonKind::Outline,
                 !busy,
             )
@@ -2152,9 +2383,9 @@ impl SettingsDialog {
         use crate::update::{self, Channel};
         let on = update::channel() == Channel::Nightly;
         let hint = if on {
-            "Gets a build of main every night. Turn it off to go back to releases: this build stays until a release newer than it comes out."
+            t!("settings-update-nightly-on-hint")
         } else {
-            "Builds of main from every night, before they are released. For maintainers and testers."
+            t!("settings-update-nightly-off-hint")
         };
         // Off the UI thread: the write waits while another Arakun installs
         // an update (update::channel_lock).
@@ -2168,8 +2399,8 @@ impl SettingsDialog {
                 }
                 this.update(cx, |this, cx| {
                     this.save_error = saved.err().map(|e| {
-                        let why = format!("Not saved, so it lasts until Arakun quits: {e}.");
-                        (Id::Nightly, why.into())
+                        let why = t!("settings-update-nightly-not-saved", error = e.to_string());
+                        (Id::Nightly, why)
                     });
                     cx.notify();
                 })
@@ -2202,21 +2433,16 @@ impl SettingsDialog {
             .border_color(theme::warn())
             .child(
                 div()
-                    .text_size(px(ui::TEXT_SM))
+                    .ty(Type::Label)
                     .text_color(theme::warn())
                     .font_weight(FontWeight::MEDIUM)
-                    .child("Nightly builds can break."),
+                    .child(t!("settings-update-nightly-warning-title")),
             )
             .child(
                 div()
-                    .text_size(px(ui::TEXT_SM))
+                    .ty(Type::Caption)
                     .text_color(theme::text_muted())
-                    .child(
-                        "They are made from main every night and nobody tests them by hand. \
-                         One can crash, lose a session or change how your data is stored, and \
-                         a release may not read what a nightly wrote. Use them to try what is \
-                         next and report what breaks, not for work you can't redo.",
-                    ),
+                    .child(t!("settings-update-nightly-warning")),
             )
             .child(
                 div()
@@ -2225,7 +2451,7 @@ impl SettingsDialog {
                     .child(
                         ui::button(
                             "set-nightly-yes",
-                            "Get nightly builds",
+                            t!("settings-update-nightly-confirm"),
                             ButtonKind::Danger,
                             true,
                         )
@@ -2235,12 +2461,16 @@ impl SettingsDialog {
                         })),
                     )
                     .child(
-                        ui::button("set-nightly-no", "Cancel", ButtonKind::Ghost, true).on_click(
-                            cx.listener(|this, _, _, cx| {
-                                this.confirm_nightly = false;
-                                cx.notify();
-                            }),
-                        ),
+                        ui::button(
+                            "set-nightly-no",
+                            t!("settings-update-nightly-cancel"),
+                            ButtonKind::Ghost,
+                            true,
+                        )
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.confirm_nightly = false;
+                            cx.notify();
+                        })),
                     ),
             );
         let shown = div()
@@ -2272,7 +2502,7 @@ impl SettingsDialog {
         };
         let (title, hint) = (e.label, e.hint);
         let hint: SharedString = match locked {
-            Some(var) => format!("{hint} Set by {var} in the environment.").into(),
+            Some(var) => t!("settings-set-by-env", hint = hint.to_string(), var = var),
             None => hint.into(),
         };
         row(title, hint.clone(), switch(on).into_any_element())
@@ -2303,13 +2533,108 @@ impl SettingsDialog {
 
     /// What Colors and Shape are set to, and the way to the Customize panel
     /// where they are changed: there the app stays in view, not under a dialog.
+    /// Settings › GitHub: which organizations and repositories show, and
+    /// Mark all read.
+    fn render_github(&self, cx: &mut Context<Self>) -> AnyElement {
+        let Some(github) = self.github.clone() else {
+            return div().into_any_element();
+        };
+        let (owners, repos, focus, unread) = {
+            let g = github.read(cx);
+            let (owners, repos) = g.scopes();
+            (owners, repos, g.focus().to_vec(), g.unread_in_focus())
+        };
+        let shown =
+            |name: &str| focus.is_empty() || focus.iter().any(|f| f.eq_ignore_ascii_case(name));
+        let mut rows: Vec<AnyElement> = Vec::new();
+        let gh = github.clone();
+        rows.push(
+            toggle_row(
+                "gh-focus-all",
+                t!("settings-github-focus-all"),
+                "",
+                focus.is_empty(),
+            )
+            // action: none, a setting of this dialog.
+            .on_click(cx.listener(move |_, _, _, cx| {
+                gh.update(cx, |g, cx| g.toggle_focus(None, cx));
+                cx.notify();
+            }))
+            .into_any_element(),
+        );
+        for (i, (name, n)) in owners.iter().chain(repos.iter()).enumerate() {
+            let (gh, entry) = (github.clone(), name.clone());
+            rows.push(
+                toggle_row(
+                    ("gh-focus", i),
+                    name.clone(),
+                    n.to_string(),
+                    shown(name) && !focus.is_empty(),
+                )
+                // action: none, a setting of this dialog.
+                .on_click(cx.listener(move |_, _, _, cx| {
+                    gh.update(cx, |g, cx| g.toggle_focus(Some(&entry), cx));
+                    cx.notify();
+                }))
+                .into_any_element(),
+            );
+        }
+        if owners.is_empty() && repos.is_empty() {
+            rows.push(
+                row(
+                    t!("settings-github-focus-empty"),
+                    "",
+                    div().into_any_element(),
+                )
+                .into_any_element(),
+            );
+        }
+        let n = unread.len();
+        let confirm = self.confirm_mark_all;
+        let mark = ui::button(
+            "gh-mark-all",
+            if confirm {
+                t!("settings-github-mark-all-confirm", count = n)
+            } else {
+                t!("settings-github-mark-all")
+            },
+            if confirm {
+                ui::ButtonKind::Danger
+            } else {
+                ui::ButtonKind::Outline
+            },
+            n > 0,
+        )
+        // action: none, a setting of this dialog.
+        .on_click(cx.listener(move |this, _, _, cx| {
+            if !this.confirm_mark_all {
+                this.confirm_mark_all = true;
+            } else {
+                this.confirm_mark_all = false;
+                let ids = unread.clone();
+                github.update(cx, |g, cx| g.mark_all_read(ids, cx));
+            }
+            cx.notify();
+        }));
+        stack(vec![
+            titled(&t!("settings-github-focus-title"), rows),
+            titled(
+                "",
+                vec![
+                    row(t!("settings-github-mark-all"), "", mark.into_any_element())
+                        .into_any_element(),
+                ],
+            ),
+        ])
+    }
+
     fn render_appearance(&self, q: &str, cx: &mut Context<Self>) -> AnyElement {
         let value = |text: String| {
             div()
                 .flex_none()
                 .max_w(px(360.))
                 .truncate()
-                .text_size(px(ui::TEXT_SM))
+                .ty(Type::Label)
                 .text_color(theme::text())
                 .child(text)
                 .into_any_element()
@@ -2322,7 +2647,7 @@ impl SettingsDialog {
                 ui::button_with(
                     "set-customize",
                     Some("paint-board"),
-                    "Open Customize",
+                    t!("settings-appearance-open-customize"),
                     ButtonKind::Primary,
                     true,
                 )
@@ -2330,9 +2655,9 @@ impl SettingsDialog {
             )
             .child(
                 div()
-                    .text_size(px(ui::TEXT_SM))
+                    .ty(Type::Caption)
                     .text_color(theme::text_subtle())
-                    .child("Closes Settings and opens the panel at the right."),
+                    .child(t!("settings-appearance-customize-hint")),
             )
             .into_any_element();
         let zoom = {
@@ -2365,7 +2690,7 @@ impl SettingsDialog {
                         div()
                             .w(px(44.))
                             .text_center()
-                            .text_size(px(ui::TEXT_SM))
+                            .ty(Type::Label)
                             .child(format!("{pct}%")),
                     )
                     .child(step(
@@ -2444,7 +2769,7 @@ impl SettingsDialog {
         let tiles = div()
             .id(reg::entry(Id::TabsPreset).key)
             .role(gpui::Role::RadioGroup)
-            .aria_label("Tabs and sessions preset")
+            .aria_label(t!("settings-tabs-preset-label"))
             .flex()
             .gap(crate::ui::sp(12.))
             .children(
@@ -2454,14 +2779,14 @@ impl SettingsDialog {
                     .map(|(i, p)| preset_tile(i, p, chosen == Some(p), cx)),
             );
         let note = match chosen {
-            Some(p) => format!("Set by {}", p.label()),
-            None => "Arranged by you".to_string(),
+            Some(p) => t!("settings-tabs-set-by", preset = p.label().to_string()),
+            None => t!("settings-tabs-arranged"),
         };
         // A segmented control for one option; off when the other options
         // make it mean nothing.
         let seg = |id: &'static str,
                    on: bool,
-                   choices: Vec<(&'static str, bool, bool, TabLayout)>,
+                   choices: Vec<(SharedString, bool, bool, TabLayout)>,
                    cx: &mut Context<Self>| {
             let mut s = ui::segmented();
             for (i, (label, picked, allowed, next)) in choices.into_iter().enumerate() {
@@ -2488,9 +2813,9 @@ impl SettingsDialog {
             "tabs-sessions-in",
             true,
             [
-                ("Sidebar", SessionsIn::Sidebar),
-                ("Title bar", SessionsIn::TitleBar),
-                ("Both", SessionsIn::Both),
+                (t!("settings-tabs-sessions-sidebar"), SessionsIn::Sidebar),
+                (t!("settings-tabs-sessions-title-bar"), SessionsIn::TitleBar),
+                (t!("settings-tabs-sessions-both"), SessionsIn::Both),
             ]
             .into_iter()
             .map(|(l, v)| {
@@ -2508,9 +2833,9 @@ impl SettingsDialog {
             "tabs-bar-shows",
             true,
             [
-                ("Pinned", BarShows::Pinned),
-                ("This project", BarShows::Project),
-                ("All open", BarShows::AllOpen),
+                (t!("settings-tabs-bar-pinned"), BarShows::Pinned),
+                (t!("settings-tabs-bar-project"), BarShows::Project),
+                (t!("settings-tabs-bar-all-open"), BarShows::AllOpen),
             ]
             .into_iter()
             .map(|(l, v)| {
@@ -2528,9 +2853,9 @@ impl SettingsDialog {
             "tabs-state",
             true,
             [
-                ("Icon", StateMark::Icon),
-                ("Dot", StateMark::Dot),
-                ("Word", StateMark::Word),
+                (t!("settings-tabs-state-icon"), StateMark::Icon),
+                (t!("settings-tabs-state-dot"), StateMark::Dot),
+                (t!("settings-tabs-state-word"), StateMark::Word),
             ]
             .into_iter()
             .map(|(l, v)| (l, layout.state == v, true, with(&|t| t.state = v)))
@@ -2541,9 +2866,9 @@ impl SettingsDialog {
             "tabs-quiet",
             layout.applies(Opt::Quiet),
             [
-                ("Open", Quiet::Open),
-                ("Folded", Quiet::Folded),
-                ("Hidden", Quiet::Hidden),
+                (t!("settings-tabs-quiet-open"), Quiet::Open),
+                (t!("settings-tabs-quiet-folded"), Quiet::Folded),
+                (t!("settings-tabs-quiet-hidden"), Quiet::Hidden),
             ]
             .into_iter()
             .map(|(l, v)| (l, layout.quiet == v, true, with(&|t| t.quiet = v)))
@@ -2554,8 +2879,8 @@ impl SettingsDialog {
             "tabs-titles",
             layout.applies(Opt::Titles),
             [
-                ("Cut", LongTitles::Cut),
-                ("Two lines", LongTitles::TwoLines),
+                (t!("settings-tabs-titles-cut"), LongTitles::Cut),
+                (t!("settings-tabs-titles-two-lines"), LongTitles::TwoLines),
             ]
             .into_iter()
             .map(|(l, v)| (l, layout.titles == v, true, with(&|t| t.titles = v)))
@@ -2577,7 +2902,7 @@ impl SettingsDialog {
             .id("tabs-group")
             .map(crate::ui::focusable)
             .role(gpui::Role::Switch)
-            .aria_label("Group by project")
+            .aria_label(reg::entry(Id::GroupByProject).label)
             .aria_toggled(crate::ui::toggled(layout.group))
             .child(ui::switch(layout.group))
             .when(!group_on, |d| d.opacity(0.4))
@@ -2617,7 +2942,7 @@ impl SettingsDialog {
                 .child(
                     div()
                         .w(px(32.))
-                        .text_size(px(ui::TEXT_SM))
+                        .ty(Type::Label)
                         .text_color(theme::text())
                         .child(format!("{w:.0}")),
                 )
@@ -2677,7 +3002,7 @@ impl SettingsDialog {
                     d.child(
                         div()
                             .px(crate::ui::sp(4.))
-                            .text_size(px(ui::TEXT_SM))
+                            .ty(Type::Caption)
                             .text_color(theme::text_subtle())
                             .child(reg::entry(Id::TabsPreset).hint.get()),
                     )
@@ -2690,10 +3015,14 @@ impl SettingsDialog {
                             .items_center()
                             .px(crate::ui::sp(4.))
                             .pt(crate::ui::sp(8.))
-                            .child(div().flex_1().child(ui::overline("Options")))
                             .child(
                                 div()
-                                    .text_size(px(ui::TEXT_XS))
+                                    .flex_1()
+                                    .child(ui::overline(&t!("settings-tabs-options"))),
+                            )
+                            .child(
+                                div()
+                                    .ty(Type::Caption)
                                     .text_color(theme::text_faint())
                                     .child(note),
                             ),
@@ -2704,46 +3033,123 @@ impl SettingsDialog {
         )
     }
 
+    /// A Sandbox agents switch for each server the project has folders on.
+    /// One that isn't connected can't be told, so its switch only shows.
+    fn server_sandboxes(
+        &self,
+        project: &ProjectSettings,
+        cx: &mut Context<Self>,
+    ) -> Vec<AnyElement> {
+        project
+            .servers
+            .iter()
+            .map(|s| {
+                let title = t!(
+                    "settings-project-server-sandbox",
+                    server = s.machine.as_ref()
+                );
+                if !s.connected {
+                    let hint = t!(
+                        "settings-project-server-sandbox-offline",
+                        server = s.machine.as_ref()
+                    );
+                    return row(title, hint, switch(s.on).into_any_element())
+                        .opacity(0.4)
+                        .into_any_element();
+                }
+                let hint = t!(
+                    "settings-project-server-sandbox-hint",
+                    server = s.machine.as_ref()
+                );
+                let server = s.server.clone();
+                toggle_row(
+                    SharedString::from(format!("server-sandbox-{}", s.server)),
+                    title,
+                    hint,
+                    s.on,
+                )
+                // action: none, a setting of this dialog.
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    let Some(s) = this
+                        .project
+                        .as_mut()
+                        .and_then(|p| p.servers.iter_mut().find(|s| s.server == server))
+                    else {
+                        return;
+                    };
+                    s.on = !s.on;
+                    cx.emit(SettingsEvent::ServerSandbox {
+                        server: s.server.clone(),
+                        places: s.places.clone(),
+                        on: s.on,
+                    });
+                    cx.notify();
+                }))
+                .into_any_element()
+            })
+            .collect()
+    }
+
+    /// The folder of the project this dialog shows, if any.
+    pub fn project_path(&self) -> Option<&std::path::Path> {
+        self.project.as_ref().map(|p| p.path.as_path())
+    }
+
+    /// The open project's servers as they now are: a server's answer, or one
+    /// that connected or went.
+    pub fn set_servers(&mut self, servers: Vec<ServerSandbox>, cx: &mut Context<Self>) {
+        if let Some(p) = &mut self.project
+            && p.servers != servers
+        {
+            p.servers = servers;
+            cx.notify();
+        }
+    }
+
     /// The open project's setup script, check and base branch, saved as they are typed.
     fn render_project(&self, q: &str, cx: &mut Context<Self>) -> AnyElement {
         let Some(project) = &self.project else {
             return group(vec![
                 row(
-                    "No project open",
-                    "Add or open a project, then come back to set its setup script, check command and base branch.",
+                    t!("settings-project-none"),
+                    t!("settings-project-none-hint"),
                     div().into_any_element(),
                 )
                 .into_any_element(),
             ]);
         };
         if project.remote {
-            return stack(vec![titled(
-                &project.name,
-                vec![
-                    row(
-                        "On a server",
-                        "This project comes from a server, which keeps its own settings. A setup script, a check command and a base branch are set on a project on this computer.",
-                        div().into_any_element(),
-                    )
-                    .into_any_element(),
-                ],
-            )]);
+            let mut rows = vec![
+                row(
+                    t!("settings-project-remote"),
+                    t!("settings-project-remote-hint"),
+                    div().into_any_element(),
+                )
+                .into_any_element(),
+            ];
+            rows.extend(self.server_sandboxes(project, cx));
+            return stack(vec![titled(&project.name, rows)]);
         }
         let sandbox = if cfg!(windows) {
             // Windows has no sandbox to put them in.
             row(
                 reg::entry(Id::Sandbox).label,
-                "Windows has no agent sandbox yet. On macOS and Linux this runs the agents of a project in a sandbox.",
+                t!("settings-project-sandbox-windows"),
                 div().into_any_element(),
             )
             .into_any_element()
         } else {
             let e = reg::entry(Id::Sandbox);
-            toggle_row(e.key, e.label, if cfg!(target_os = "macos") {
-                    "Agents of this project run in a Seatbelt sandbox. They can write only the environment, its Git folder (not its config or hooks), build caches and temporary folders, and can't read other tools' logins or files that look like secrets. They keep the network and the keychain. Applies to sessions started afterwards."
+            toggle_row(
+                e.key,
+                e.label,
+                if cfg!(target_os = "macos") {
+                    t!("settings-project-sandbox-macos")
                 } else {
-                    "Agents of this project run in a bubblewrap sandbox. They can write only the environment, its Git folder (not its config or hooks), build caches and temporary folders, and can't read other tools' logins or files that look like secrets. They keep the network. Applies to sessions started afterwards."
-                }, project.sandbox)
+                    t!("settings-project-sandbox-linux")
+                },
+                project.sandbox,
+            )
             .on_click(cx.listener(|this, _, _, cx| {
                 let Some(p) = this.project.as_mut().filter(|p| !p.remote) else {
                     return;
@@ -2759,18 +3165,22 @@ impl SettingsDialog {
         };
         let text =
             |id: Id, input: &Entity<TextInput>| (id, reg_stacked(id, field(input.clone(), 420.)));
+        let mut rows = Vec::new();
+        if !project.space {
+            rows.extend([
+                text(Id::SetupScript, &self.setup_input),
+                text(Id::CheckCommand, &self.check_input),
+                text(Id::BaseBranch, &self.base_input),
+            ]);
+        }
+        rows.extend([text(Id::PassEnv, &self.pass_input), (Id::Sandbox, sandbox)]);
+        rows.extend(
+            self.server_sandboxes(project, cx)
+                .into_iter()
+                .map(|r| (Id::Sandbox, r)),
+        );
         stack_cards(vec![
-            Self::card_titled(
-                &project.name,
-                q,
-                vec![
-                    text(Id::SetupScript, &self.setup_input),
-                    text(Id::CheckCommand, &self.check_input),
-                    text(Id::BaseBranch, &self.base_input),
-                    text(Id::PassEnv, &self.pass_input),
-                    (Id::Sandbox, sandbox),
-                ],
-            ),
+            Self::card_titled(&project.name, q, rows),
             Self::shows(Id::SavedSecrets, q).then(|| self.render_saved_secrets(project, cx)),
         ])
     }
@@ -2791,26 +3201,34 @@ impl SettingsDialog {
             .gap(crate::ui::sp(6.))
             .child(field(self.key_input.clone(), 260.))
             .child(
-                ui::button("set-voice-key-save", "Save", ButtonKind::Outline, !busy)
-                    .on_click(cx.listener(|this, _, _, cx| this.save_key(cx))),
+                ui::button(
+                    "set-voice-key-save",
+                    t!("settings-voice-key-save"),
+                    ButtonKind::Outline,
+                    !busy,
+                )
+                .on_click(cx.listener(|this, _, _, cx| this.save_key(cx))),
             )
             .when(key_set, |d| {
                 d.child(
-                    ui::button("set-voice-key-remove", "Remove", ButtonKind::Danger, !busy)
-                        .on_click(cx.listener(|this, _, _, cx| this.remove_key(cx))),
+                    ui::button(
+                        "set-voice-key-remove",
+                        t!("settings-voice-key-remove"),
+                        ButtonKind::Danger,
+                        !busy,
+                    )
+                    .on_click(cx.listener(|this, _, _, cx| this.remove_key(cx))),
                 )
             });
         let key_hint: SharedString = match self.voice_key {
-            None => "Checking the system keyring…".into(),
-            Some(true) => {
-                "Saved in the system keyring. Paste a new one and Save to replace it.".into()
-            }
+            None => t!("settings-voice-key-checking"),
+            Some(true) => t!("settings-voice-key-set"),
             Some(false) => reg::entry(Id::VoiceKey).hint.get(),
         };
         let id_hint: SharedString = if typed_id.is_empty() || id_ok {
             reg::entry(Id::VoiceName).hint.get()
         } else {
-            "A voice ID is only letters and digits.".into()
+            t!("settings-voice-id-invalid")
         };
 
         let tone = self.voice.tone;
@@ -2828,7 +3246,7 @@ impl SettingsDialog {
             .child(
                 ui::button(
                     reg::entry(Id::VoiceTest).key,
-                    "Test voice",
+                    t!("settings-voice-test"),
                     ButtonKind::Outline,
                     can_test,
                 )
@@ -2838,12 +3256,8 @@ impl SettingsDialog {
             );
 
         let note = self.voice_note.clone().or_else(|| {
-            voice::last_error().map(|e| {
-                (
-                    format!("The last question could not be read. {e}").into(),
-                    true,
-                )
-            })
+            voice::last_error()
+                .map(|e| (t!("settings-voice-last-error", error = e.to_string()), true))
         });
 
         let key = reg::entry(Id::VoiceKey);
@@ -2882,7 +3296,7 @@ impl SettingsDialog {
             blocks.push(Some(
                 div()
                     .px(crate::ui::sp(4.))
-                    .text_size(px(ui::TEXT_SM))
+                    .ty(Type::Label)
                     .line_height(px(17.))
                     .text_color(if failed {
                         theme::danger().into()
@@ -2898,7 +3312,7 @@ impl SettingsDialog {
 
     fn render_shortcuts(&self, cx: &App) -> AnyElement {
         let q = self.query(cx);
-        let mut groups: Vec<(&str, Vec<crate::keymap::Line>)> = Vec::new();
+        let mut groups: Vec<(crate::l10n::Text, Vec<crate::keymap::Line>)> = Vec::new();
         for line in crate::keymap::sheet()
             .into_iter()
             .filter(|line| Self::shortcut_matches(&q, line))
@@ -2912,9 +3326,9 @@ impl SettingsDialog {
             return div()
                 .py(crate::ui::sp(24.))
                 .text_center()
-                .text_size(px(ui::TEXT_SM))
+                .ty(Type::Caption)
                 .text_color(theme::text_subtle())
-                .child("No shortcut matches")
+                .child(t!("settings-shortcuts-none"))
                 .into_any_element();
         }
         stack(
@@ -2922,7 +3336,7 @@ impl SettingsDialog {
                 .into_iter()
                 .map(|(name, items)| {
                     titled(
-                        name,
+                        &name.get(),
                         items
                             .into_iter()
                             .map(|line| {
@@ -2937,9 +3351,9 @@ impl SettingsDialog {
                                         div()
                                             .flex_1()
                                             .min_w_0()
-                                            .text_size(px(ui::TEXT_MD))
+                                            .ty(Type::Body)
                                             .text_color(theme::text_muted())
-                                            .child(line.label),
+                                            .child(line.label.get()),
                                     )
                                     .child(keycaps(&Self::shortcut_keys(&line)))
                                     .into_any_element()
@@ -2960,20 +3374,7 @@ impl Focusable for SettingsDialog {
 
 /// A text field sized for a settings row.
 fn field(input: Entity<TextInput>, width: f32) -> gpui::Div {
-    div()
-        .flex()
-        .flex_none()
-        .items_center()
-        .w(px(width))
-        .h(px(ui::BUTTON_H))
-        .px(crate::ui::sp(8.))
-        .rounded(crate::ui::rad(ui::RADIUS))
-        .border_1()
-        .border_color(theme::border())
-        .bg(theme::background())
-        .text_size(px(ui::TEXT_SM))
-        .overflow_hidden()
-        .child(input)
+    ui::field().flex_none().w(px(width)).child(input)
 }
 
 /// Rows in one card, divided by hairlines.
@@ -2982,7 +3383,7 @@ fn error_line(text: SharedString) -> AnyElement {
     div()
         .px(crate::ui::sp(14.))
         .pb(crate::ui::sp(10.))
-        .text_size(px(ui::TEXT_SM))
+        .ty(Type::Label)
         .text_color(theme::error())
         .child(text)
         .into_any_element()
@@ -3105,7 +3506,7 @@ fn preset_tile(
                 .child(
                     div()
                         .flex_1()
-                        .text_size(px(ui::TEXT_MD))
+                        .ty(Type::Body)
                         .font_weight(FontWeight::MEDIUM)
                         .text_color(theme::text())
                         .child(p.label()),
@@ -3116,7 +3517,7 @@ fn preset_tile(
         )
         .child(
             div()
-                .text_size(px(ui::TEXT_SM))
+                .ty(Type::Caption)
                 .text_color(theme::text_subtle())
                 .child(p.blurb()),
         )
@@ -3169,7 +3570,7 @@ fn label_block(title: impl Into<SharedString>, hint: impl Into<SharedString>) ->
         .gap(crate::ui::sp(2.))
         .child(
             div()
-                .text_size(px(ui::TEXT_MD))
+                .ty(Type::Body)
                 .line_height(px(18.))
                 .font_weight(FontWeight::MEDIUM)
                 .text_color(theme::text())
@@ -3178,7 +3579,7 @@ fn label_block(title: impl Into<SharedString>, hint: impl Into<SharedString>) ->
         .when(!hint.is_empty(), |d| {
             d.child(
                 div()
-                    .text_size(px(ui::TEXT_SM))
+                    .ty(Type::Caption)
                     .line_height(px(16.))
                     .text_color(theme::text_subtle())
                     .child(hint),
@@ -3191,7 +3592,7 @@ fn label_block(title: impl Into<SharedString>, hint: impl Into<SharedString>) ->
 /// asked should know where they come from.
 fn no_sign_in_row(agent: AgentKind) -> AnyElement {
     row(
-        "No Arakun account",
+        t!("settings-agent-no-arakun-account"),
         crate::agent::cli_login::notice(agent),
         div().into_any_element(),
     )
@@ -3255,27 +3656,10 @@ pub(crate) fn stacked_row(
 /// "Ctrl+K / Ctrl+P" as key caps: Ctrl K / Ctrl P, and ⌘ K / ⌘ P on macOS.
 fn keycaps(keys: &str) -> AnyElement {
     let keys = crate::platform::shortcut_label(keys);
-    let cap = |k: &str| {
-        div()
-            .min_w(px(20.))
-            .h(px(20.))
-            .px(crate::ui::sp(4.))
-            .flex()
-            .items_center()
-            .justify_center()
-            .rounded(crate::ui::rad(ui::RADIUS_SM))
-            .border_1()
-            .border_color(theme::border())
-            .bg(theme::fill_hover())
-            .font_family(theme::FONT_MONO)
-            .text_size(px(ui::TEXT_XS))
-            .text_color(theme::text_muted())
-            .child(k.to_string())
-    };
     let sep = |s: &str| {
         div()
             .px(crate::ui::sp(2.))
-            .text_size(px(ui::TEXT_XS))
+            .ty(Type::Caption)
             .text_color(theme::text_faint())
             .child(s.to_string())
     };
@@ -3306,7 +3690,7 @@ fn keycaps(keys: &str) -> AnyElement {
                 part.split('+').collect()
             };
             for k in combo {
-                out = out.child(cap(k));
+                out = out.child(ui::keycap(k.to_string()));
             }
         }
     }
@@ -3331,7 +3715,7 @@ impl Render for SettingsDialog {
             .px(crate::ui::sp(10.))
             .rounded(crate::ui::rad(ui::RADIUS))
             .bg(theme::fill_hover())
-            .text_size(px(ui::TEXT_MD))
+            .ty(Type::Body)
             .line_height(px(20.))
             .child(icon("search01", 14.).text_color(theme::text_subtle()))
             .child(self.input.clone());
@@ -3351,7 +3735,7 @@ impl Render for SettingsDialog {
                 continue;
             }
             list = list.child(
-                ui::overline(group.title())
+                ui::overline(&group.title())
                     .px(crate::ui::sp(8.))
                     .pb(crate::ui::sp(6.))
                     .when(i > 0, |d| d.pt(crate::ui::sp(16.))),
@@ -3365,11 +3749,7 @@ impl Render for SettingsDialog {
         let foot: SharedString = if q.is_empty() {
             format!("Arakun {}", env!("ARAKUN_VERSION")).into()
         } else {
-            match shown.len() {
-                0 => "No matches".into(),
-                1 => "1 section".into(),
-                n => format!("{n} sections").into(),
-            }
+            t!("settings-search-count", count = shown.len())
         };
 
         let nav = div()
@@ -3389,7 +3769,7 @@ impl Render for SettingsDialog {
                     .flex_none()
                     .px(crate::ui::sp(8.))
                     .pt(crate::ui::sp(8.))
-                    .text_size(px(ui::TEXT_XS))
+                    .ty(Type::Caption)
                     .text_color(theme::text_faint())
                     .child(foot),
             );
@@ -3404,21 +3784,21 @@ impl Render for SettingsDialog {
                 .gap(crate::ui::sp(10.))
                 .h_full()
                 .px(crate::ui::sp(24.))
-                .text_size(px(ui::TEXT_SM))
+                .ty(Type::Caption)
                 .text_color(theme::text_subtle())
                 .child(icon("search01", 20.).text_color(theme::text_faint()))
-                .child(crate::platform::shortcut_label(
-                    "Nothing matches. Try “diff”, “glass” or a key like “Ctrl+T”.",
-                ))
+                .child(crate::platform::shortcut_label(&t!(
+                    "settings-nothing-matches"
+                )))
                 .into_any_element()
         } else {
             self.render_pane(cx)
         };
 
-        ui::modal_panel("settings", DIALOG_W, "Settings")
+        ui::modal_panel("settings", DIALOG_W, t!("settings-title"))
             .child(ui::modal_header(
-                "Settings",
-                Some("Changes save as you make them.".into()),
+                t!("settings-title"),
+                Some(t!("settings-subtitle")),
                 ui::close_button("settings-close")
                     .on_click(cx.listener(|_, _, _, cx| cx.emit(SettingsEvent::Dismissed))),
             ))
@@ -3453,8 +3833,8 @@ mod tests {
     #[test]
     fn shortcut_search_reads_keys_and_words() {
         let sc = &crate::keymap::Line {
-            group: "Tabs and panes",
-            label: "Close the tab",
+            group: crate::l10n::Text::Key("keymap-group-tabs"),
+            label: crate::l10n::Text::Key("keymap-close-tab"),
             keys: vec!["ctrl-w"],
         };
         assert!(SettingsDialog::shortcut_matches("ctrl+w", sc));

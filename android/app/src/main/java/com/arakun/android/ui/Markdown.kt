@@ -14,8 +14,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.LocalContentColor
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -49,11 +49,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.arakun.android.R
 import com.arakun.kit.Align
-import com.arakun.kit.Block as MdBlock
 import com.arakun.kit.Item
 import com.arakun.kit.isFigure
 import com.arakun.kit.parseMarkdown
 import kotlinx.coroutines.delay
+import com.arakun.kit.Block as MdBlock
 
 /**
  * An agent's reply as blocks: paragraphs, headings, lists, quotes, rules,
@@ -115,7 +115,7 @@ private fun ItemsView(items: List<Item>) {
                     item.checked != null -> BrandIcon(
                         if (item.checked == true) R.drawable.ic_checkmark_circle02 else R.drawable.ic_circle,
                         16.dp,
-                        if (item.checked == true) c.amberInk else c.textFaint,
+                        if (item.checked == true) c.accentInk else c.textFaint,
                         Modifier.padding(top = 4.dp).semantics { contentDescription = if (item.checked == true) "Done" else "To do" },
                     )
                     item.number != null -> Text("${item.number}.", style = Prose, color = c.textMuted, modifier = marker)
@@ -258,7 +258,7 @@ private fun TableView(t: MdBlock.Table) {
  */
 fun markdown(s: String, c: Palette): AnnotatedString = buildAnnotatedString {
     val code = SpanStyle(fontFamily = GeistMono, fontSize = 14.5.sp, background = c.lineStrong.copy(alpha = 0.6f))
-    val link = TextLinkStyles(SpanStyle(color = c.amberInk))
+    val link = TextLinkStyles(SpanStyle(color = c.accentInk))
     var i = 0
     val plain = StringBuilder()
     fun flush() {

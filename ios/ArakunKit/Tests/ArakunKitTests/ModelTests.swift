@@ -10,7 +10,7 @@ struct ModelTests {
         {"type":"inbox","host":"mac","sessions":[{"id":"s1","title":"Fix it","agent":"Claude","status":"needs_input",
          "updated":1700000000,"added":3,"removed":1,"project":"app","env":"main","place":"/w/app","pr":null,
          "asks":{"kind":"permission","text":"Run cargo test"},"new_field":[1,2]}],
-         "places":[{"path":"/w/app","project":"app","env":"main","branch":"main","agent":"claude"}]}
+         "places":[{"path":"/w/app","project":"app","env":"main","branch":"main","agent":"claude","sandbox":true}]}
         """#))
         #expect(inbox.host == "mac")
         #expect(inbox.sessions.first?.status == .needsInput)
@@ -51,6 +51,28 @@ struct ModelTests {
         s.apply(session: json(#"{"from":3,"count":5,"entries":[{"type":"agent","text":"D"},{"type":"agent","text":"E"}],"status":"idle"}"#))
         #expect(s.from == 0 && s.entries.count == 5 && s.entries.last == .agent("E"))
         #expect(s.status == .idle)
+    }
+
+    @Test func isLoadedOnceTheComputerSendsIt() {
+        var s = LiveSession(id: "s1", title: "", agent: "")
+        #expect(!s.loaded)
+        s.apply(session: json(#"{"from":0,"count":0,"entries":[]}"#))
+        #expect(s.loaded)
+        var t = LiveSession(id: "s1", title: "", agent: "")
+        t.apply(entries: json(#"{"from":0,"count":0,"entries":[]}"#))
+        #expect(t.loaded)
+    }
+
+    @Test func tellsARefusedOpenFromOtherErrors() {
+        var s = LiveSession(id: "s1", title: "", agent: "")
+        // The app says it with no id, a server with the session's.
+        #expect(s.refuses(json(#"{"type":"error","message":"that session is gone"}"#)))
+        #expect(s.refuses(json(#"{"type":"error","id":"s1","message":"that session is gone"}"#)))
+        #expect(!s.refuses(json(#"{"type":"error","id":"s2","message":"that session is gone"}"#)))
+        #expect(!s.refuses(json(#"{"type":"error","message":"something else"}"#)))
+        // Once it came, a later refusal is about something else.
+        s.apply(session: json(#"{"from":0,"count":0,"entries":[]}"#))
+        #expect(!s.refuses(json(#"{"type":"error","message":"that session is gone"}"#)))
     }
 
     @Test func readsAPermissionAndAQuestion() {

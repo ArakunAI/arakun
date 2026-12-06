@@ -1,5 +1,5 @@
 // One connection to one of the account's computers through the relay, as
-// phone/relay.js makes it: a WebSocket to `/machines/<label>/ws` that the
+// mobile/src/lib/relay.js makes it: a WebSocket to `/machines/<label>/ws` that the
 // session in its Authorization header lets in, a handshake sealed end to end
 // so the relay only passes bytes along and checked against the key the
 // account lists, then the same JSON the phone page speaks. The relay admits
@@ -286,7 +286,7 @@ public final class RelayLink {
         }
     }
 
-    /// The `{req}` message, as phone/relay.js writes it: a body is text, or null.
+    /// The `{req}` message, as mobile/src/lib/relay.js writes it: a body is text, or null.
     public nonisolated static func request(id: Int, method: String, path: String, body: String?) -> [String: Any] {
         let req: [String: Any] = ["id": id, "method": method, "path": path, "body": body ?? NSNull()]
         return ["req": req]

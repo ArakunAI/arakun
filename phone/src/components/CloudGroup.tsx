@@ -1,18 +1,25 @@
-// The cloud environment on the Computers screen. An account with the `cloud`
-// flag sees its environment, the hours left this month and why it stopped, and
-// makes, wakes, stops or removes it here, and chooses how long one task may run. Any other account sees the request
-// for access instead, and where its request stands; without a linked GitHub
-// account, why it can't ask.
+// The cloud environments on the Computers screen. An account with the `cloud`
+// flag sees each of its environments by name and why it stopped, and the hours
+// left this month, which they share. It makes another while its plan has room,
+// wakes, stops or removes each, and chooses how long one task may run on each.
+// A sleeping one says how long its disk is kept: 30 days from the last sleep or wake.
+// Any other account sees the request for access instead, and where its request
+// stands; without a linked GitHub account, why it can't ask.
 
 import { useState } from "react";
 import {
   accessLine,
   canAsk,
+  canMake,
+  CLOUD_PRIVACY_URL,
+  CLOUD_TERMS_URL,
   type CloudMachine,
   cloudRemoveQuestion,
+  diskLine,
   GITHUB_TEXT,
   limitLabel,
   machineLine,
+  makeLine,
   MAX_REASON,
   NO_LIMIT_TEXT,
   RUN_LIMITS,
@@ -25,13 +32,13 @@ import {
   useMachineAction,
   useMakeMachine,
   useSetRunLimit,
-} from "../lib/cloud";
+} from "../../../mobile/src/lib/cloud";
 import { Icon } from "../lib/icons";
-import { toast } from "../lib/toast";
+import { toast } from "../../../mobile/src/lib/toast";
 import "./CloudGroup.css";
 
-/** The request for access, with an optional reason for the reviewer. */
-function AskForm() {
+/** The request for access, with an optional reason for the reviewer. Asking agrees to `terms`, the version the service named. */
+function AskForm({ terms }: { terms?: string }) {
   const [reason, setReason] = useState("");
   const ask = useAskAccess();
   return (
@@ -39,7 +46,7 @@ function AskForm() {
       className="cloud-form"
       onSubmit={(e) => {
         e.preventDefault();
-        ask.mutate(reason.trim(), { onSuccess: () => toast("Asked for access") });
+        ask.mutate({ reason: reason.trim(), terms }, { onSuccess: () => toast("Asked for access") });
       }}
     >
       <textarea
@@ -51,6 +58,15 @@ function AskForm() {
         disabled={ask.isPending}
         onChange={(e) => setReason(e.target.value)}
       />
+      <span className="rs">Asking means you agree to the terms for cloud environments and to what is kept about them.</span>
+      <div className="cloud-links">
+        <a href={CLOUD_TERMS_URL} target="_blank" rel="noopener noreferrer">
+          Read the terms
+        </a>
+        <a href={CLOUD_PRIVACY_URL} target="_blank" rel="noopener noreferrer">
+          Read what is kept
+        </a>
+      </div>
       <div className="cloud-buttons">
         <button type="submit" className="btn outline small" disabled={ask.isPending}>
           {ask.isPending ? "Asking…" : "Ask for access"}
@@ -105,6 +121,7 @@ function MachineRow({ m, usage }: { m: CloudMachine; usage: Usage | null }) {
   };
   // A stop the operator or the allowance made is lifted only there: waking would be refused.
   const canWake = !m.running && (m.stopped === null || m.stopped === "task_cap");
+  const disk = diskLine(m);
   return (
     <div className="prow cloud-row">
       <span className="ricon">
@@ -113,6 +130,7 @@ function MachineRow({ m, usage }: { m: CloudMachine; usage: Usage | null }) {
       <span className="rbody">
         <span className="rt">{m.name}</span>
         <span className="rs">{machineLine(m, usage)}</span>
+        {disk ? <span className="rs">{disk}</span> : null}
         {act.isError ? <span className="cloud-err">{act.error.message}</span> : null}
         <span className="cloud-buttons">
           {m.running ? (
@@ -151,20 +169,30 @@ export function CloudGroup({ flagged }: { flagged: boolean }) {
         {machines.data.map((m) => (
           <MachineRow key={m.label} m={m} usage={u} />
         ))}
-        {machines.data.length === 0 ? (
+        {canMake(machines.data, u) ? (
           <div className="prow cloud-row">
             <span className="ricon">
               <Icon name="cloud" size={20} />
             </span>
             <span className="rbody">
               <span className="rt">New cloud environment</span>
-              <span className="rs">Runs Arakun in the cloud, so sessions keep working with your computer off.</span>
+              <span className="rs">{makeLine(machines.data, u)}</span>
               {make.isError ? <span className="cloud-err">{make.error.message}</span> : null}
               <span className="cloud-buttons">
                 <button className="btn outline small" disabled={make.isPending} onClick={() => make.mutate()}>
-                  {make.isPending ? "Making…" : "Make one"}
+                  {make.isPending ? "Making…" : machines.data.length === 0 ? "Make one" : "Make another"}
                 </button>
               </span>
+            </span>
+          </div>
+        ) : make.isError ? (
+          // Refused because the list filled up meanwhile: the row above is gone, the reason stays.
+          <div className="prow cloud-row">
+            <span className="ricon">
+              <Icon name="cloud" size={20} />
+            </span>
+            <span className="rbody">
+              <span className="cloud-err">{make.error.message}</span>
             </span>
           </div>
         ) : null}
@@ -192,7 +220,7 @@ export function CloudGroup({ flagged }: { flagged: boolean }) {
         <span className="rbody">
           <span className="rt">Cloud environments</span>
           <span className="rs">{accessLine(a)}</span>
-          {a.github === false ? <span className="rs">{GITHUB_TEXT}</span> : canAsk(a) ? <AskForm /> : null}
+          {a.github === false ? <span className="rs">{GITHUB_TEXT}</span> : canAsk(a) ? <AskForm terms={a.terms} /> : null}
         </span>
       </div>
     );

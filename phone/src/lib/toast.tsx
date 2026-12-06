@@ -1,31 +1,14 @@
-// A short line at the bottom of the screen that goes by itself, as `toast()`
-// in the old app.js. Anything can call `toast`; the root shows it.
+// The line `toast()` says (mobile/src/lib/toast.ts), at the bottom of the
+// screen until it goes by itself. The root shows it.
 
 import { useEffect, useState, useSyncExternalStore } from "react";
+import { currentToast, subscribeToast } from "../../../mobile/src/lib/toast";
 import "./toast.css";
 
 const SHOW_MS = 2200;
 
-let current = { text: "", at: 0 };
-const listeners = new Set<() => void>();
-
-export function toast(text: string): void {
-  current = { text, at: Date.now() };
-  for (const fn of listeners) fn();
-}
-
-/** The last line said, for tests. */
-export function lastToast(): string {
-  return current.text;
-}
-
-function subscribe(fn: () => void) {
-  listeners.add(fn);
-  return () => listeners.delete(fn);
-}
-
 export function Toaster() {
-  const said = useSyncExternalStore(subscribe, () => current);
+  const said = useSyncExternalStore(subscribeToast, currentToast);
   const [shown, setShown] = useState(false);
   useEffect(() => {
     if (!said.text) return;

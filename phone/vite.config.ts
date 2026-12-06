@@ -8,6 +8,13 @@ export default defineConfig({
   base: "./",
   publicDir: "public",
   plugins: [react()],
+  // The protocol lives in mobile/src/lib, shared with the Expo app. Its imports
+  // resolve from here, so the page builds without mobile/node_modules and has
+  // one React.
+  // This folder's tsconfig for every file, not mobile/'s, which extends Expo's.
+  tsconfig: "tsconfig.json",
+  resolve: { dedupe: ["@noble/ciphers", "@noble/curves", "@noble/hashes", "@tanstack/react-query", "react", "react-dom"] },
+  server: { fs: { allow: [".", "../mobile/src/lib"] } },
   build: {
     outDir: "dist",
     emptyOutDir: true,

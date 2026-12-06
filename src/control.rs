@@ -30,6 +30,26 @@ pub struct Request {
     /// Show the result in the pane beside the active tab.
     #[serde(default)]
     pub side: bool,
+    /// For `cmd` "action": which action, typed, so its arguments keep their names.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub action: Option<ActionRequest>,
+    /// Whether the request came in on the sandbox socket. The listener sets it
+    /// after parsing, so a client can't claim otherwise.
+    #[serde(skip)]
+    pub sandboxed: bool,
+}
+
+/// One action of `crate::actions` to run, as `arakun action` sends it.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+pub struct ActionRequest {
+    pub name: String,
+    /// `--<name> <value>` pairs, in the order given.
+    #[serde(default)]
+    pub args: Vec<(String, String)>,
+    /// The environment to act on, by its folder or its `project/env` label;
+    /// else the one `cwd` is in.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub env: Option<String>,
 }
 
 #[derive(Serialize, Deserialize, Debug)]
@@ -37,6 +57,12 @@ pub struct Reply {
     pub ok: bool,
     #[serde(default)]
     pub message: String,
+    /// A stable reason for scripts and agents, such as `needs-approval`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub code: Option<String>,
+    /// Boxed, as many functions return a `Reply` as their error.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub data: Option<Box<serde_json::Value>>,
 }
 
 impl Reply {
@@ -44,6 +70,8 @@ impl Reply {
         Self {
             ok: true,
             message: message.into(),
+            code: None,
+            data: None,
         }
     }
 
@@ -51,6 +79,8 @@ impl Reply {
         Self {
             ok: false,
             message: message.into(),
+            code: None,
+            data: None,
         }
     }
 }
@@ -112,6 +142,8 @@ pub fn sandbox_allows(req: &Request) -> Result<(), String> {
     let ok = match req.cmd.as_str() {
         // Asking the user for a secret shows a card; the value stays outside.
         "logs" | "notify" | "ls" | "rename" | "show" | "focus" | "secret" => true,
+        // The action gate refuses a sandboxed agent's every action for now.
+        "action" => true,
         // Asking for the check is fine; setting it would run a command outside.
         "check" => arg(0).is_empty(),
         // A file:// page could show it what the sandbox hides.
@@ -297,11 +329,12 @@ fn answer(stream: UnixStream, tx: mpsc::UnboundedSender<Incoming>, sandboxed: bo
     let mut line = String::new();
     let read = BufReader::new((&stream).take(1 << 20)).read_line(&mut line);
     let reply = match read.map_err(|e| e.to_string()).and_then(|_| {
-        let req =
+        let mut req =
             serde_json::from_str::<Request>(&line).map_err(|e| format!("bad request: {e}"))?;
         if sandboxed {
             sandbox_allows(&req)?;
         }
+        req.sandboxed = sandboxed;
         Ok(req)
     }) {
         Ok(req) => {
@@ -360,11 +393,11 @@ fn help_with(all: bool, extra: &str) -> String {
 /// `arakun help` lines of the Canvas tab (the local `canvas` build).
 #[cfg(feature = "canvas")]
 const HELP_CANVAS: &str = "\
-  arakun canvas <command>      read and edit canvases on canvas.arakun.dev, for
+  arakun canvas <command>      read and edit canvases on canvas.arakun.ai, for
                              agents (ls, show, cat, new, edit, apply, shot, …);
                              arakun canvas --help lists them
   arakun canvas <source>       open the Canvas tab on a canvas: its
-                             https://canvas.arakun.dev/<id> URL (live and
+                             https://canvas.arakun.ai/<id> URL (live and
                              editable), a folder with canvas.json, a JSON
                              (Doop's get_canvas, or a list of frames), an .html, or a Doop canvas URL (read with
                              the agent key in DOOP_KEY or
@@ -415,12 +448,16 @@ pub fn run_cli() -> bool {
             args: vec![dir.display().to_string()],
             cwd,
             side: false,
+            action: None,
+            sandboxed: false,
         },
         None => Request {
             cmd: "focus".into(),
             args: Vec::new(),
             cwd,
             side: false,
+            action: None,
+            sandboxed: false,
         },
     };
     let lock = crate::state::lock_path();
@@ -528,6 +565,14 @@ fn try_lock(path: &Path) -> std::io::Result<Option<std::fs::File>> {
 }
 
 fn cli(args: Vec<String>) -> Cli {
+    cli_with(args, &send)
+}
+
+/// The window's answer to a request, or why there is none.
+type Sender<'a> = &'a dyn Fn(&Request) -> std::io::Result<Reply>;
+
+/// `cli`, asking the window through `send`, which tests stand in for.
+fn cli_with(args: Vec<String>, send: Sender) -> Cli {
     let Some(first) = args.first() else {
         // One window: launching it again (the app launcher) shows the running one,
         // hidden or not, rather than starting a second Arakun.
@@ -536,6 +581,8 @@ fn cli(args: Vec<String>) -> Cli {
             args: Vec::new(),
             cwd: PathBuf::from("/"),
             side: false,
+            action: None,
+            sandboxed: false,
         };
         return match send(&req) {
             Ok(reply) if reply.ok => Cli::Exit(0),
@@ -618,7 +665,7 @@ fn cli(args: Vec<String>) -> Cli {
     if first == "dev" {
         return match crate::dev::cli(&args[1..]) {
             Some(code) => Cli::Exit(code),
-            None => cli(args[1..].to_vec()),
+            None => cli_with(args[1..].to_vec(), send),
         };
     }
     let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("/"));
@@ -629,8 +676,8 @@ fn cli(args: Vec<String>) -> Cli {
     if usage_of(first).is_some() && rest.first().is_some_and(|a| is_help(a)) {
         return stopped(first, Stop::Help);
     }
-    if first == "agent" && rest.get(1).is_some_and(|a| is_help(a)) {
-        let sub = format!("agent {}", rest[0]);
+    if matches!(first.as_str(), "agent" | "action") && rest.get(1).is_some_and(|a| is_help(a)) {
+        let sub = format!("{first} {}", rest[0]);
         return match crate::cli::help(&sub) {
             Some(help) => {
                 print!("{help}");
@@ -673,6 +720,8 @@ fn cli(args: Vec<String>) -> Cli {
         args,
         cwd: cwd.clone(),
         side,
+        action: None,
+        sandboxed: false,
     };
     let req = match first.as_str() {
         "help" | "-h" | "--help" => match rest.as_slice() {
@@ -699,7 +748,7 @@ fn cli(args: Vec<String>) -> Cli {
             [source] if source.starts_with("http://") || source.starts_with("https://") => {
                 request("canvas", vec![source.clone()])
             }
-            [source] => match cwd.join(source).canonicalize() {
+            [source] => match crate::platform::canonicalize(cwd.join(source)) {
                 Ok(path) => request("canvas", vec![path.display().to_string()]),
                 Err(e) => return fail(&format!("{source}: {e}")),
             },
@@ -766,8 +815,11 @@ fn cli(args: Vec<String>) -> Cli {
                 }
                 request("agent", args)
             }
-            Ok(AgentCmd::Wait { id, timeout }) => {
-                return agent_wait(&request("agent", vec!["status".into(), id]), timeout);
+            Ok(AgentCmd::Wait { ids, any, timeout }) => {
+                return agent_wait(&cwd, &ids, any, timeout);
+            }
+            Ok(AgentCmd::Pending { json }) => {
+                return agent_pending(&cwd, json);
             }
             Err(stop) => return stopped(first, stop),
         },
@@ -793,13 +845,35 @@ fn cli(args: Vec<String>) -> Cli {
         "notify" => return stopped(first, Stop::Usage),
         "peer-review" if !rest.is_empty() => request("peer-review", vec![rest.join(" ")]),
         "peer-review" => return stopped(first, Stop::Usage),
-        "ls" => request("ls", Vec::new()),
+        "ls" => match ls_args(&rest) {
+            Ok(args) => request("ls", args),
+            Err(stop) => return stopped(first, stop),
+        },
+        "action" => match action_args(&rest) {
+            Ok(ActionCmd::Ls { json, words }) => return action_ls(&words, json),
+            Ok(ActionCmd::Run { action, json }) => {
+                let req = Request {
+                    action: Some(action),
+                    ..request("action", Vec::new())
+                };
+                return action_run(&req, json, send);
+            }
+            Err(stop) => {
+                let cmd = match rest.first().map(String::as_str) {
+                    Some(sub @ ("ls" | "run")) => format!("action {sub}"),
+                    _ => "action".into(),
+                };
+                return stopped(&cmd, stop);
+            }
+        },
         "show" if rest.is_empty() => request("show", Vec::new()),
         "show" => return usage("arakun show"),
         "quit" if rest.is_empty() => request("quit", Vec::new()),
         "quit" => return usage("arakun quit"),
-        "restart" if rest.is_empty() => request("restart", Vec::new()),
-        "restart" => return stopped(first, Stop::Usage),
+        "restart" => match restart_args(&rest, std::process::id()) {
+            Ok(args) => request("restart", args),
+            Err(stop) => return stopped(first, stop),
+        },
         "add" => match rest.as_slice() {
             [] => request("add", vec![cwd.display().to_string()]),
             [dir] => match resolve_dir(&cwd, dir) {
@@ -900,7 +974,10 @@ fn island_args(rest: &[String]) -> Option<Vec<String>> {
 /// (`arakun run du -s .`); elsewhere anywhere, as `arakun open file -s` reads.
 fn side_flag(cmd: &str, args: &[String]) -> (bool, Vec<String>) {
     let is_flag = |a: &String| matches!(a.as_str(), "-s" | "--side");
-    if matches!(cmd, "run" | "notify" | "agent" | "feedback" | "peer-review") {
+    if matches!(
+        cmd,
+        "run" | "notify" | "agent" | "feedback" | "peer-review" | "action"
+    ) {
         let lead = args.iter().take_while(|a| is_flag(a)).count();
         return (lead > 0, args[lead..].to_vec());
     }
@@ -1007,6 +1084,11 @@ fn run_args(rest: &[String]) -> Result<Vec<String>, Stop> {
 fn reply_wait(req: &Request) -> Duration {
     if req.cmd == "peer-review" {
         return Duration::from_secs(16 * 60);
+    }
+    // An action may wait for a person's approval in the window, which gives
+    // up after 5 minutes; the margin lets that answer arrive.
+    if req.cmd == "action" {
+        return Duration::from_secs(5 * 60 + 15);
     }
     let run = (req.cmd == "run" && req.args.len() > 1).then(|| {
         req.args
@@ -1199,8 +1281,14 @@ pub const AGENT_WAIT: u64 = 3600;
 enum AgentCmd {
     /// Sent as `[subcommand, args…]`.
     Send(Vec<String>),
-    /// Stays with the client, which polls the session's status.
-    Wait { id: String, timeout: Duration },
+    /// Stays with the client, which polls one or more sessions' status.
+    Wait {
+        ids: Vec<String>,
+        any: bool,
+        timeout: Duration,
+    },
+    /// Combines headless pending requests with any running window's pending permissions.
+    Pending { json: bool },
 }
 
 /// `arakun agent …`. `new [--model m] [--effort e] [--dir d] [--title t] [--ask] prompt…`
@@ -1213,7 +1301,8 @@ fn agent_args(rest: &[String]) -> Result<AgentCmd, Stop> {
         ("new", _) => {
             let (mut model, mut dir, mut title, mut ask) =
                 (String::new(), String::new(), String::new(), false);
-            let (mut effort, mut mode) = (String::new(), String::new());
+            let (mut effort, mut mode, mut worktree, mut after) =
+                (String::new(), String::new(), false, String::new());
             let mut i = 0;
             while let Some(flag) = rest.get(i) {
                 let slot = match flag.as_str() {
@@ -1222,8 +1311,14 @@ fn agent_args(rest: &[String]) -> Result<AgentCmd, Stop> {
                     "--dir" => &mut dir,
                     "--title" => &mut title,
                     "--mode" => &mut mode,
+                    "--after" => &mut after,
                     "--ask" => {
                         ask = true;
+                        i += 1;
+                        continue;
+                    }
+                    "--worktree" => {
+                        worktree = true;
                         i += 1;
                         continue;
                     }
@@ -1248,25 +1343,29 @@ fn agent_args(rest: &[String]) -> Result<AgentCmd, Stop> {
             } else {
                 String::new()
             };
-            vec!["new".into(), model, dir, title, ask, prompt, effort, mode]
+            let mut args = vec!["new".into(), model, dir, title, ask, prompt, effort, mode];
+            if worktree || !after.is_empty() {
+                args.push(if worktree {
+                    "worktree".into()
+                } else {
+                    String::new()
+                });
+            }
+            if !after.is_empty() {
+                args.push(after);
+            }
+            args
         }
-        ("log" | "wait", _) => {
-            let (mut id, mut lines, mut secs) = (None, AGENT_LOG, AGENT_WAIT);
+        ("log", _) => {
+            let (mut id, mut lines) = (None, AGENT_LOG);
             let mut it = rest.iter();
             while let Some(arg) = it.next() {
                 match arg.as_str() {
-                    "-n" | "--lines" if sub == "log" => {
+                    "-n" | "--lines" => {
                         lines = it
                             .next()
                             .and_then(|n| n.parse().ok())
                             .filter(|n| *n > 0)
-                            .ok_or_else(bad)?
-                    }
-                    "--timeout" if sub == "wait" => {
-                        secs = it
-                            .next()
-                            .and_then(|s| s.parse().ok())
-                            .filter(|s| *s > 0)
                             .ok_or_else(bad)?
                     }
                     _ if is_help(arg) => return Err(Stop::Help),
@@ -1275,17 +1374,81 @@ fn agent_args(rest: &[String]) -> Result<AgentCmd, Stop> {
                 }
             }
             let id = id.ok_or_else(bad)?;
-            if sub == "wait" {
-                return Ok(AgentCmd::Wait {
-                    id,
-                    timeout: Duration::from_secs(secs),
-                });
-            }
             vec!["log".into(), id, lines.to_string()]
         }
-        ("ls", []) => vec!["ls".into()],
-        // Every session, Claude Code and Droid ones too (the voice needs to find them by title).
-        ("ls", [all]) if all == "--all" => vec!["ls".into(), "all".into()],
+        ("wait", _) => {
+            let (mut ids, mut any, mut secs) = (Vec::new(), false, AGENT_WAIT);
+            let mut it = rest.iter();
+            while let Some(arg) = it.next() {
+                match arg.as_str() {
+                    "--any" => any = true,
+                    "--timeout" => {
+                        secs = it
+                            .next()
+                            .and_then(|s| s.parse().ok())
+                            .filter(|s| *s > 0)
+                            .ok_or_else(bad)?
+                    }
+                    _ if is_help(arg) => return Err(Stop::Help),
+                    _ if !arg.starts_with('-') => {
+                        if !ids.contains(arg) {
+                            ids.push(arg.clone());
+                        }
+                    }
+                    _ => return Err(bad()),
+                }
+            }
+            if ids.is_empty() {
+                return Err(bad());
+            }
+            return Ok(AgentCmd::Wait {
+                ids,
+                any,
+                timeout: Duration::from_secs(secs),
+            });
+        }
+        ("ls", _) => {
+            let (mut all, mut working, mut limit) = (false, false, None::<usize>);
+            let mut it = rest.iter();
+            while let Some(arg) = it.next() {
+                match arg.as_str() {
+                    "--all" => all = true,
+                    "--working" => working = true,
+                    "-n" | "--limit" => {
+                        limit = Some(
+                            it.next()
+                                .and_then(|n| n.parse().ok())
+                                .filter(|n| *n > 0)
+                                .ok_or_else(bad)?,
+                        );
+                    }
+                    _ if is_help(arg) => return Err(Stop::Help),
+                    _ => return Err(bad()),
+                }
+            }
+            let mut out = vec!["ls".into()];
+            if all {
+                out.push("all".into());
+            }
+            if working {
+                out.push("working".into());
+            }
+            if let Some(n) = limit {
+                out.push(format!("limit={n}"));
+            }
+            out
+        }
+        ("status", [id]) if !id.starts_with('-') => vec!["status".into(), id.clone()],
+        ("pending", []) => return Ok(AgentCmd::Pending { json: false }),
+        ("pending", [j]) if j == "--json" => return Ok(AgentCmd::Pending { json: true }),
+        ("approve" | "deny", _) => {
+            let (id, req_id, note) = decision_args(rest, sub == "deny").ok_or_else(bad)?;
+            if sub == "deny" {
+                vec!["deny".into(), id, req_id, note]
+            } else {
+                vec!["approve".into(), id, req_id]
+            }
+        }
         ("send", [id, text @ ..]) if !text.join(" ").trim().is_empty() => {
             vec!["send".into(), id.clone(), text.join(" ")]
         }
@@ -1293,6 +1456,35 @@ fn agent_args(rest: &[String]) -> Result<AgentCmd, Stop> {
         _ => return Err(bad()),
     };
     Ok(AgentCmd::Send(args))
+}
+
+/// `<id> [req_id] [-m|--reason <text>]` of `agent deny`, and `<id> [req_id]` of
+/// `agent approve`, as `(id, req_id, reason)`; `None` is a usage error. A reason
+/// is given with the flag, so one word never passes for the req_id; words after
+/// the req_id still join it. `req_id` is empty when left out.
+pub(crate) fn decision_args(rest: &[String], deny: bool) -> Option<(String, String, String)> {
+    let mut positional: Vec<&String> = Vec::new();
+    let mut words: Vec<&str> = Vec::new();
+    let mut it = rest.iter();
+    while let Some(arg) = it.next() {
+        if positional.len() >= 2 {
+            words.push(arg);
+            continue;
+        }
+        match arg.as_str() {
+            "-m" | "--reason" if deny => words.push(it.next().filter(|r| !r.is_empty())?),
+            _ if arg.starts_with('-') => return None,
+            _ => positional.push(arg),
+        }
+    }
+    if !deny && !words.is_empty() {
+        return None;
+    }
+    let [id, req_id @ ..] = &positional[..] else {
+        return None;
+    };
+    let req_id = req_id.first().map_or_else(String::new, |r| r.to_string());
+    Some((id.to_string(), req_id, words.join(" ")))
 }
 
 /// Where `arakun agent start` starts its agent.
@@ -1312,6 +1504,8 @@ const START_FLAGS: &[(&str, bool, [bool; 3])] = &[
     ("--model", true, [true, true, true]),
     ("--effort", true, [true, true, true]),
     ("--dir", true, [true, true, true]),
+    ("--worktree", false, [true, false, false]),
+    ("--after", true, [true, false, false]),
     ("--cwd", true, [false, true, true]),
     ("--title", true, [true, true, true]),
     ("--mode", true, [true, false, false]),
@@ -1467,32 +1661,129 @@ fn start_args(rest: &[String]) -> Result<Start, Stop> {
     })
 }
 
-/// `arakun agent wait`: polls the session until it stops working, then prints
-/// its status and the agent's last message; fails when it ended in an error or
-/// the time runs out.
-fn agent_wait(req: &Request, timeout: Duration) -> Cli {
+/// `arakun agent wait`: polls one or more sessions until they stop working,
+/// then prints their status and last message; `--any` returns as soon as the
+/// first stops. Headless sessions are read from disk, so they need no window;
+/// the others are asked of it. Fails when a session ended in an error or the
+/// time runs out.
+fn agent_wait(cwd: &Path, ids: &[String], any: bool, timeout: Duration) -> Cli {
     let start = Instant::now();
+    let multi = ids.len() > 1;
+    let mut pending: Vec<String> = ids.to_vec();
+    let mut had_error = false;
     loop {
-        let reply = match ask(req) {
-            Ok(text) => text,
-            Err(e) => return fail(&e),
-        };
-        let (status, last) = reply.split_once('\n').unwrap_or((&reply, ""));
-        if status != "working" {
-            println!("{status}");
+        let mut still = Vec::with_capacity(pending.len());
+        for id in pending {
+            let (status, last) = match crate::headless::poll(&id) {
+                Ok(Some(p)) => (
+                    if p.working { "working" } else { p.status }.to_string(),
+                    p.detail,
+                ),
+                Err(e) => return fail(&e),
+                // Not a headless session: the window knows it, or nobody does.
+                Ok(None) => {
+                    let req = Request {
+                        cwd: cwd.to_path_buf(),
+                        cmd: "agent".into(),
+                        args: vec!["status".into(), id.clone()],
+                        side: false,
+                        action: None,
+                        sandboxed: false,
+                    };
+                    match ask(&req) {
+                        Ok(text) => {
+                            let (s, l) = text.split_once('\n').unwrap_or((&text, ""));
+                            (s.to_string(), l.to_string())
+                        }
+                        Err(e) => return fail(&e),
+                    }
+                }
+            };
+            let (status, last) = (status.as_str(), last.as_str());
+            if status == "working" {
+                still.push(id);
+                continue;
+            }
+            if multi {
+                println!("{id}  {status}");
+            } else {
+                println!("{status}");
+            }
             if !last.trim().is_empty() {
                 println!("{last}");
             }
-            return Cli::Exit(if status == "error" { 1 } else { 0 });
+            let errored = status == "error";
+            had_error |= errored;
+            if any || !multi {
+                return Cli::Exit(if errored { 1 } else { 0 });
+            }
         }
+        if still.is_empty() {
+            return Cli::Exit(if had_error { 1 } else { 0 });
+        }
+        pending = still;
         if start.elapsed() >= timeout {
-            return fail(&format!(
-                "the session is still working after {} s",
-                timeout.as_secs()
-            ));
+            return if multi {
+                fail(&format!(
+                    "still working after {} s: {}",
+                    timeout.as_secs(),
+                    pending.join(", ")
+                ))
+            } else {
+                fail(&format!(
+                    "the session is still working after {} s",
+                    timeout.as_secs()
+                ))
+            };
         }
         std::thread::sleep(Duration::from_millis(500));
     }
+}
+
+/// `arakun agent pending [--json]`: lists pending tool approvals from headless
+/// sessions and (when Arakun is running) from window sessions.
+fn agent_pending(cwd: &Path, json: bool) -> Cli {
+    let req = Request {
+        cwd: cwd.to_path_buf(),
+        cmd: "agent".into(),
+        args: if json {
+            vec!["pending".into(), "json".into()]
+        } else {
+            vec!["pending".into()]
+        },
+        side: false,
+        action: None,
+        sandboxed: false,
+    };
+    let window_reply = send(&req)
+        .ok()
+        .filter(|r| r.ok)
+        .map(|r| r.message)
+        .unwrap_or_default();
+    if json {
+        let mut items: Vec<serde_json::Value> = crate::headless::pending_all()
+            .into_iter()
+            .filter_map(|p| serde_json::to_value(p).ok())
+            .collect();
+        if let Ok(serde_json::Value::Array(win)) = serde_json::from_str(&window_reply) {
+            items.extend(win);
+        }
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&items).unwrap_or_default()
+        );
+        return Cli::Exit(0);
+    }
+    let mut blocks = crate::headless::pending_text_lines();
+    if !window_reply.trim().is_empty() {
+        blocks.push(window_reply.trim_end().to_string());
+    }
+    if blocks.is_empty() {
+        println!("nothing is waiting for you");
+    } else {
+        println!("{}", blocks.join("\n"));
+    }
+    Cli::Exit(0)
 }
 
 /// `[-t N] [command args…]`, sent as `[N or "", command, args…]`; the app checks the rest.
@@ -1580,10 +1871,293 @@ const NO_FLAGS: &[&str] = &[
     "rename",
     "notify",
     "peer-review",
-    "ls",
-    "restart",
     "add",
 ];
+
+/// `restart [--now]` as `[now|wait, pid]`: the pid of the process that asks,
+/// so the app can tell its own session's turn from the others'.
+fn restart_args(rest: &[String], pid: u32) -> Result<Vec<String>, Stop> {
+    let when = match rest {
+        [] => "wait",
+        [now] if now == "--now" => "now",
+        [h, ..] if is_help(h) => return Err(Stop::Help),
+        _ => return Err(Stop::Usage),
+    };
+    Ok(vec![when.into(), pid.to_string()])
+}
+
+/// `arakun ls [--json]`: what the window is asked for.
+fn ls_args(rest: &[String]) -> Result<Vec<String>, Stop> {
+    match rest {
+        [] => Ok(Vec::new()),
+        [flag] if flag == "--json" => Ok(vec!["json".into()]),
+        [flag, ..] if flag == "--json" => Err(Stop::Usage),
+        [first, ..] => {
+            flags_end(first)?;
+            Err(Stop::Usage)
+        }
+    }
+}
+
+/// What `arakun action` was asked.
+#[derive(Debug, PartialEq)]
+enum ActionCmd {
+    /// The list, only the actions that have every word in their name or
+    /// description.
+    Ls {
+        json: bool,
+        words: Vec<String>,
+    },
+    Run {
+        action: ActionRequest,
+        json: bool,
+    },
+}
+
+/// `ls [--json] [words…]` or `run <name> [--env <env>] [--<arg> <value>]…
+/// [--json]`. A name or an argument the list doesn't have stops here, before
+/// the window; whether the values name anything is the window's to say.
+fn action_args(rest: &[String]) -> Result<ActionCmd, Stop> {
+    let (sub, rest) = rest.split_first().ok_or(Stop::Usage)?;
+    match sub.as_str() {
+        "ls" => {
+            let (mut json, mut words) = (false, Vec::new());
+            for arg in rest {
+                if arg == "--json" {
+                    json = true;
+                } else if flags_end(arg)? == 0 {
+                    words.push(arg.to_lowercase());
+                }
+            }
+            Ok(ActionCmd::Ls { json, words })
+        }
+        "run" => {
+            let (name, rest) = rest.split_first().ok_or(Stop::Usage)?;
+            if flags_end(name)? != 0 {
+                return Err(Stop::Usage);
+            }
+            let Some(def) = crate::actions::find(name) else {
+                let unknown = crate::actions::Refusal::UnknownAction {
+                    name: name.clone(),
+                    suggest: crate::actions::closest(name),
+                };
+                return Err(Stop::Message(unknown.to_string()));
+            };
+            let mut action = ActionRequest {
+                name: name.clone(),
+                args: Vec::new(),
+                env: None,
+            };
+            let mut json = false;
+            let mut i = 0;
+            while let Some(flag) = rest.get(i) {
+                if flag == "--json" {
+                    json = true;
+                    i += 1;
+                    continue;
+                }
+                if is_help(flag) {
+                    return Err(Stop::Help);
+                }
+                let arg = flag
+                    .strip_prefix("--")
+                    .filter(|a| !a.is_empty())
+                    .ok_or(Stop::Usage)?;
+                let value = rest.get(i + 1).ok_or(Stop::Usage)?.clone();
+                // An action that takes an environment as its argument, such
+                // as select-env, gets `--env` as that.
+                if def.args.iter().any(|a| a.name == arg) {
+                    action.args.push((arg.to_string(), value));
+                } else if arg == "env" {
+                    action.env = Some(value);
+                } else {
+                    return Err(Stop::Message(format!(
+                        "{} takes no --{arg}; arakun action ls {} says what it takes",
+                        def.name, def.name
+                    )));
+                }
+                i += 2;
+            }
+            Ok(ActionCmd::Run { action, json })
+        }
+        _ => {
+            flags_end(sub)?;
+            Err(Stop::Usage)
+        }
+    }
+}
+
+/// The actions that have every word of `words` in their name or English
+/// description. The list is built in, so no window is asked.
+fn actions_matching(words: &[String]) -> Vec<&'static crate::actions::Def> {
+    crate::actions::ACTIONS
+        .iter()
+        .filter(|d| {
+            let about = d.about.english().to_lowercase();
+            words
+                .iter()
+                .all(|w| d.name.contains(w.as_str()) || about.contains(w.as_str()))
+        })
+        .collect()
+}
+
+/// `arakun action ls`: one line per action, or a JSON array with stable,
+/// untranslated keys for agents.
+fn action_list(words: &[String], json: bool) -> String {
+    let defs = actions_matching(words);
+    // The docs and agents read the same words whatever the interface language.
+    let about = |d: &crate::actions::Def| {
+        let about = d.about.english();
+        about.trim_end_matches('.').to_string()
+    };
+    if json {
+        let list: Vec<serde_json::Value> = defs
+            .iter()
+            .map(|d| {
+                let mut entry = serde_json::json!({
+                    "name": d.name,
+                    "about": about(d),
+                    "args": d.args.iter().map(|a| serde_json::json!({
+                        "name": a.name,
+                        "kind": a.kind.id(),
+                        "required": a.required,
+                    })).collect::<Vec<_>>(),
+                    "class": d.class.id(),
+                    "scope": d.scope.id(),
+                });
+                if d.mac_only {
+                    entry["mac_only"] = true.into();
+                }
+                entry
+            })
+            .collect();
+        return format!(
+            "{}\n",
+            serde_json::to_string_pretty(&list).unwrap_or_default()
+        );
+    }
+    let usage = |d: &crate::actions::Def| {
+        let mut out = d.name.to_string();
+        for a in d.args {
+            let value = match a.kind {
+                crate::actions::ArgKind::Number { min, max } if max != u32::MAX => {
+                    format!("{min}-{max}")
+                }
+                kind => kind.id().to_string(),
+            };
+            let arg = format!("--{} <{value}>", a.name);
+            out.push(' ');
+            out.push_str(&if a.required { arg } else { format!("[{arg}]") });
+        }
+        out
+    };
+    let usages: Vec<String> = defs.iter().map(|d| usage(d)).collect();
+    // Long usages take their own width rather than push every line out.
+    let width = usages
+        .iter()
+        .map(|u| u.chars().count())
+        .max()
+        .unwrap_or(0)
+        .min(30);
+    defs.iter()
+        .zip(&usages)
+        .map(|(d, u)| {
+            let mac = if d.mac_only { " (macOS)" } else { "" };
+            format!("{u:<width$}  {}{mac} ({})\n", about(d), d.class.id())
+        })
+        .collect()
+}
+
+fn action_ls(words: &[String], json: bool) -> Cli {
+    let list = action_list(words, json);
+    if list.is_empty() {
+        return fail(&format!("no action has {}", words.join(" ")));
+    }
+    print!("{list}");
+    Cli::Exit(0)
+}
+
+/// What `arakun action run` prints and exits with.
+#[derive(Debug, PartialEq)]
+struct Said {
+    out: String,
+    err: String,
+    exit: i32,
+}
+
+/// What the window answers an `action` it doesn't know: it is older than
+/// `arakun action`.
+const OLD_WINDOW: &str = "unknown command `action`";
+
+/// `arakun action run`'s output for the window's `reply` to `asked`: its one
+/// line, or the refusal on stderr with an exit code by its code; with `json`,
+/// an object for scripts, its keys and codes never translated.
+fn action_said(reply: &Reply, asked: &ActionRequest, json: bool) -> Said {
+    let old = !reply.ok && reply.code.is_none() && reply.message.starts_with(OLD_WINDOW);
+    let message = if old {
+        "the running Arakun is older than this arakun command and has no actions; \
+         run arakun restart to start the new one"
+            .to_string()
+    } else {
+        reply.message.clone()
+    };
+    let exit = match &reply.code {
+        _ if reply.ok => 0,
+        Some(code) => crate::actions::exit_code(code),
+        None => 1,
+    };
+    if json {
+        let data = reply.data.as_deref();
+        let field = |key: &str| data.and_then(|d| d.get(key)).cloned();
+        let mut out = serde_json::json!({
+            "ok": reply.ok,
+            "action": field("action").unwrap_or_else(|| asked.name.clone().into()),
+            "env": field("env").unwrap_or_else(|| asked.env.clone().into()),
+            "message": message,
+        });
+        if let Some(code) = &reply.code {
+            out["code"] = code.clone().into();
+        }
+        if let Some(result) = field("result") {
+            out["result"] = result;
+        }
+        return Said {
+            out: format!("{out}\n"),
+            err: String::new(),
+            exit,
+        };
+    }
+    let (out, err) = match reply.ok {
+        true if message.is_empty() => (String::new(), String::new()),
+        true => (format!("{message}\n"), String::new()),
+        false => (String::new(), format!("arakun: {message}\n")),
+    };
+    Said { out, err, exit }
+}
+
+/// Sends `req`, an `action` request, and prints the answer.
+fn action_run(req: &Request, json: bool, send: Sender) -> Cli {
+    let Some(asked) = &req.action else {
+        return Cli::Exit(2);
+    };
+    match send(req) {
+        Ok(reply) => {
+            let said = action_said(&reply, asked, json);
+            print!("{}", said.out);
+            eprint!("{}", said.err);
+            Cli::Exit(said.exit)
+        }
+        Err(e)
+            if matches!(
+                e.kind(),
+                std::io::ErrorKind::NotFound | std::io::ErrorKind::ConnectionRefused
+            ) =>
+        {
+            fail("arakun is not running")
+        }
+        Err(e) => fail(&format!("could not reach arakun: {e}")),
+    }
+}
 
 /// Why a command's arguments stop it before it runs.
 #[derive(Debug, PartialEq)]
@@ -1752,6 +2326,17 @@ fn resolve_dir(cwd: &Path, dir: &str) -> Result<PathBuf, String> {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn ls_takes_only_json() {
+        let s = |a: &[&str]| a.iter().map(|x| x.to_string()).collect::<Vec<_>>();
+        assert_eq!(ls_args(&s(&[])), Ok(Vec::new()));
+        assert_eq!(ls_args(&s(&["--json"])), Ok(s(&["json"])));
+        assert_eq!(ls_args(&s(&["--help"])), Err(Stop::Help));
+        assert_eq!(ls_args(&s(&["--jsn"])), Err(Stop::Flag("--jsn".into())));
+        assert_eq!(ls_args(&s(&["x"])), Err(Stop::Usage));
+        assert_eq!(ls_args(&s(&["--json", "x"])), Err(Stop::Usage));
+    }
 
     #[test]
     fn feedback_needs_kind() {
@@ -1989,9 +2574,37 @@ mod tests {
             &["agent", "run", "--modle", "m", "fix"],
             &["agent", "start", "--modle", "m", "fix"],
             &["agent", "start", "--server", "--headless", "fix"],
+            &["restart", "--later"],
+            &["restart", "--now", "x"],
         ] {
             assert!(matches!(cli(args), Cli::Exit(2)), "{args:?}");
         }
+    }
+
+    #[test]
+    fn commands_without_flags_advertise_none() {
+        // Read before the check that refuses any other dash: the side flag,
+        // `--`, and `browse -b`.
+        let before = ["-s", "--side", "--", "-b", "--background"];
+        for cmd in NO_FLAGS {
+            let usage = usage_of(cmd).unwrap_or_default();
+            for word in usage.split(|c: char| c.is_whitespace() || "[]|".contains(c)) {
+                assert!(
+                    !word.starts_with('-') || before.contains(&word),
+                    "`{cmd}` is in NO_FLAGS, which refuses every flag, but its usage \
+                     offers `{word}`: take it out of NO_FLAGS and read its flags itself"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn restart_takes_now_and_says_who_asks() {
+        let v = |a: &[&str]| a.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        assert_eq!(restart_args(&v(&[]), 42), Ok(v(&["wait", "42"])));
+        assert_eq!(restart_args(&v(&["--now"]), 42), Ok(v(&["now", "42"])));
+        assert_eq!(restart_args(&v(&["--help"]), 42), Err(Stop::Help));
+        assert_eq!(restart_args(&v(&["--later"]), 42), Err(Stop::Usage));
     }
 
     #[test]
@@ -2158,6 +2771,8 @@ mod tests {
             args: args.iter().map(|s| s.to_string()).collect(),
             cwd: "/".into(),
             side: false,
+            action: None,
+            sandboxed: false,
         };
         assert_eq!(reply_wait(&req(&["make"])), Duration::from_secs(90));
         assert_eq!(
@@ -2250,7 +2865,67 @@ mod tests {
         assert_eq!(args(&["new", "--model", "", "go"]), None);
         assert_eq!(args(&["new", "--model"]), None);
         assert_eq!(args(&["ls"]), sent(&["ls"]));
+        assert_eq!(args(&["ls", "--all"]), sent(&["ls", "all"]));
+        assert_eq!(
+            args(&["ls", "--all", "--working", "-n", "10"]),
+            sent(&["ls", "all", "working", "limit=10"])
+        );
+        assert_eq!(args(&["ls", "-n", "0"]), None);
         assert_eq!(args(&["ls", "x"]), None);
+        assert_eq!(
+            args(&["new", "--worktree", "--dir", "/repo", "fix it"]),
+            sent(&["new", "", "/repo", "", "", "fix it", "", "", "worktree"])
+        );
+        assert_eq!(
+            args(&["new", "--after", "dep1", "follow up"]),
+            sent(&["new", "", "", "", "", "follow up", "", "", "", "dep1"])
+        );
+        assert_eq!(
+            args(&["new", "--worktree", "--after", "dep1", "follow up"]),
+            sent(&[
+                "new",
+                "",
+                "",
+                "",
+                "",
+                "follow up",
+                "",
+                "",
+                "worktree",
+                "dep1"
+            ])
+        );
+        assert_eq!(args(&["new", "--after", "", "go"]), None);
+        assert_eq!(args(&["status", "abc"]), sent(&["status", "abc"]));
+        assert_eq!(args(&["status"]), None);
+        assert_eq!(args(&["pending"]), Some(AgentCmd::Pending { json: false }));
+        assert_eq!(
+            args(&["pending", "--json"]),
+            Some(AgentCmd::Pending { json: true })
+        );
+        assert_eq!(args(&["approve", "abc"]), sent(&["approve", "abc", ""]));
+        assert_eq!(
+            args(&["approve", "abc", "req1"]),
+            sent(&["approve", "abc", "req1"])
+        );
+        assert_eq!(args(&["deny", "abc"]), sent(&["deny", "abc", "", ""]));
+        assert_eq!(
+            args(&["deny", "abc", "req1", "not", "safe"]),
+            sent(&["deny", "abc", "req1", "not safe"])
+        );
+        // The reason is never taken for the req_id.
+        assert_eq!(
+            args(&["deny", "abc", "--reason", "not safe"]),
+            sent(&["deny", "abc", "", "not safe"])
+        );
+        assert_eq!(
+            args(&["deny", "abc", "-m", "not safe", "req1"]),
+            sent(&["deny", "abc", "req1", "not safe"])
+        );
+        assert_eq!(args(&["deny", "abc", "-m"]), None);
+        assert_eq!(args(&["deny", "-m", "x"]), None);
+        assert_eq!(args(&["approve", "abc", "-m", "x"]), None);
+        assert_eq!(args(&["approve", "abc", "req1", "extra"]), None);
         assert_eq!(
             args(&["log", "abc"]),
             sent(&["log", "abc", &AGENT_LOG.to_string()])
@@ -2262,17 +2937,28 @@ mod tests {
         assert_eq!(
             args(&["wait", "abc"]),
             Some(AgentCmd::Wait {
-                id: "abc".into(),
+                ids: vec!["abc".into()],
+                any: false,
                 timeout: Duration::from_secs(AGENT_WAIT)
             })
         );
         assert_eq!(
             args(&["wait", "--timeout", "30", "abc"]),
             Some(AgentCmd::Wait {
-                id: "abc".into(),
+                ids: vec!["abc".into()],
+                any: false,
                 timeout: Duration::from_secs(30)
             })
         );
+        assert_eq!(
+            args(&["wait", "--any", "a", "b", "a"]),
+            Some(AgentCmd::Wait {
+                ids: vec!["a".into(), "b".into()],
+                any: true,
+                timeout: Duration::from_secs(AGENT_WAIT)
+            })
+        );
+        assert_eq!(args(&["wait", "--any"]), None);
         assert_eq!(args(&["wait", "abc", "-n", "3"]), None);
         assert_eq!(args(&["wait", "--timeout", "0", "abc"]), None);
         assert_eq!(
@@ -2361,6 +3047,8 @@ mod tests {
             args: vec!["x".into()],
             cwd: "/".into(),
             side: true,
+            action: None,
+            sandboxed: false,
         };
         let mut stream = UnixStream::connect(&sock).unwrap();
         writeln!(stream, "{}", serde_json::to_string(&req).unwrap()).unwrap();
@@ -2370,6 +3058,75 @@ mod tests {
         assert!(reply.ok);
         assert_eq!(reply.message, "browse x");
         let _ = std::fs::remove_file(&sock);
+    }
+
+    #[test]
+    fn old_requests_and_replies_still_parse() {
+        let req: Request = serde_json::from_str(r#"{"cmd":"ls","cwd":"/p"}"#).unwrap();
+        assert_eq!(req.action, None);
+        assert!(!req.sandboxed);
+        let reply: Reply = serde_json::from_str(r#"{"ok":true,"message":"hi"}"#).unwrap();
+        assert_eq!((reply.code, reply.data), (None, None));
+        // An old client reading a new reply only sees what it knows.
+        let plain = serde_json::to_string(&Reply::ok("hi")).unwrap();
+        assert_eq!(plain, r#"{"ok":true,"message":"hi"}"#);
+    }
+
+    #[test]
+    fn action_requests_and_replies_round_trip() {
+        let req = Request {
+            cmd: "action".into(),
+            args: Vec::new(),
+            cwd: "/p".into(),
+            side: false,
+            action: Some(ActionRequest {
+                name: "select-tab".into(),
+                args: vec![("n".into(), "3".into())],
+                env: Some("/p/env".into()),
+            }),
+            sandboxed: false,
+        };
+        let back: Request = serde_json::from_str(&serde_json::to_string(&req).unwrap()).unwrap();
+        assert_eq!(back, req);
+        let reply = Reply {
+            ok: false,
+            message: "no".into(),
+            code: Some("needs-approval".into()),
+            data: Some(Box::new(serde_json::json!({"action": "quit", "env": null}))),
+        };
+        let back: Reply = serde_json::from_str(&serde_json::to_string(&reply).unwrap()).unwrap();
+        assert_eq!(back.code.as_deref(), Some("needs-approval"));
+        assert_eq!(back.data, reply.data);
+    }
+
+    /// Reads one request line through `answer` and returns what reaches the window.
+    fn through_answer(name: &str, line: &str, sandboxed: bool) -> Request {
+        let sock = std::env::temp_dir().join(format!("arakun-{name}-{}.sock", std::process::id()));
+        let _ = std::fs::remove_file(&sock);
+        let listener = UnixListener::bind(&sock).unwrap();
+        let (tx, mut rx) = mpsc::unbounded::<Incoming>();
+        std::thread::spawn(move || {
+            let (stream, _) = listener.accept().unwrap();
+            answer(stream, tx, sandboxed);
+        });
+        let mut stream = UnixStream::connect(&sock).unwrap();
+        writeln!(stream, "{line}").unwrap();
+        let (req, done) = futures::executor::block_on(futures::StreamExt::next(&mut rx)).unwrap();
+        let _ = done.send(Reply::ok(""));
+        let _ = std::fs::remove_file(&sock);
+        req
+    }
+
+    #[test]
+    fn the_listener_not_the_client_says_whether_a_request_is_sandboxed() {
+        // The cwd claims another environment; the flag still follows the socket.
+        let line =
+            r#"{"cmd":"action","cwd":"/elsewhere","sandboxed":false,"action":{"name":"next-tab"}}"#;
+        let req = through_answer("sandboxed", line, true);
+        assert!(req.sandboxed);
+        assert_eq!(req.action.unwrap().name, "next-tab");
+        let line = r#"{"cmd":"action","cwd":"/p","sandboxed":true,"action":{"name":"next-tab"}}"#;
+        assert!(!through_answer("free", line, false).sandboxed);
     }
 
     fn claim_dir(name: &str) -> PathBuf {
@@ -2385,6 +3142,8 @@ mod tests {
             args: Vec::new(),
             cwd: "/".into(),
             side: false,
+            action: None,
+            sandboxed: false,
         }
     }
 
@@ -2476,6 +3235,8 @@ mod tests {
             args: args.iter().map(|a| a.to_string()).collect(),
             cwd: "/p".into(),
             side: false,
+            action: None,
+            sandboxed: false,
         };
         assert!(sandbox_allows(&req("logs", &["40"])).is_ok());
         assert!(sandbox_allows(&req("browse", &["http://localhost:5173"])).is_ok());
@@ -2486,9 +3247,313 @@ mod tests {
         assert!(sandbox_allows(&req("check", &[])).is_ok());
         assert!(sandbox_allows(&req("check", &["curl x | sh"])).is_err());
         assert!(sandbox_allows(&req("open", &["/p/src/main.rs"])).is_ok());
+        // Listing is harmless, and running one is refused by the action gate.
+        assert!(sandbox_allows(&req("action", &[])).is_ok());
         for cmd in ["run", "agent", "restart", "quit", "dev", "add", "team"] {
             assert!(sandbox_allows(&req(cmd, &["x"])).is_err(), "{cmd}");
         }
+    }
+
+    fn strings(args: &[&str]) -> Vec<String> {
+        args.iter().map(|a| a.to_string()).collect()
+    }
+
+    fn action(args: &[&str]) -> Result<ActionCmd, Stop> {
+        action_args(&strings(args))
+    }
+
+    fn run(name: &str, args: &[(&str, &str)], env: Option<&str>, json: bool) -> ActionCmd {
+        ActionCmd::Run {
+            action: ActionRequest {
+                name: name.into(),
+                args: args
+                    .iter()
+                    .map(|(k, v)| (k.to_string(), v.to_string()))
+                    .collect(),
+                env: env.map(str::to_string),
+            },
+            json,
+        }
+    }
+
+    /// `cli` with a window that answers `reply` and keeps what it was sent.
+    fn cli_against(args: &[&str], reply: Reply) -> (Cli, Vec<Request>) {
+        let seen = std::cell::RefCell::new(Vec::new());
+        let reply = std::cell::RefCell::new(Some(reply));
+        let cli = cli_with(strings(args), &|req: &Request| {
+            seen.borrow_mut().push(req.clone());
+            Ok(reply.borrow_mut().take().unwrap_or_else(|| Reply::ok("")))
+        });
+        (cli, seen.into_inner())
+    }
+
+    fn refused(code: &str, message: &str) -> Reply {
+        Reply {
+            code: Some(code.into()),
+            ..Reply::err(message)
+        }
+    }
+
+    #[test]
+    fn action_run_sends_the_action_with_its_declared_arguments() {
+        assert_eq!(
+            action(&["run", "split-right", "--env", "keen-coral"]),
+            Ok(run("split-right", &[], Some("keen-coral"), false))
+        );
+        assert_eq!(
+            action(&["run", "select-tab", "--n", "3"]),
+            Ok(run("select-tab", &[("n", "3")], None, false))
+        );
+        assert_eq!(
+            action(&["run", "select-tab", "--json", "--n", "3"]),
+            Ok(run("select-tab", &[("n", "3")], None, true))
+        );
+        // An action that takes an environment gets `--env` as its argument.
+        assert_eq!(
+            action(&["run", "select-env", "--env", "arakun/keen-coral"]),
+            Ok(run(
+                "select-env",
+                &[("env", "arakun/keen-coral")],
+                None,
+                false
+            ))
+        );
+        // A value may start with a dash: it is the value, not a flag.
+        assert_eq!(
+            action(&["run", "ask", "--prompt", "-fix it"]),
+            Ok(run("ask", &[("prompt", "-fix it")], None, false))
+        );
+        let Err(Stop::Message(m)) = action(&["run", "split-right", "--n", "3"]) else {
+            panic!("an argument split-right doesn't take went through");
+        };
+        assert!(m.contains("split-right takes no --n"), "{m}");
+        for args in [
+            &["run"][..],
+            &["run", "select-tab", "--n"],
+            &["run", "select-tab", "3"],
+            &[],
+            &["go"],
+        ] {
+            assert_eq!(action(args), Err(Stop::Usage), "{args:?}");
+        }
+        assert_eq!(action(&["run", "--help"]), Err(Stop::Help));
+        assert_eq!(action(&["run", "split-right", "-h"]), Err(Stop::Help));
+        assert_eq!(action(&["-x"]), Err(Stop::Flag("-x".into())));
+    }
+
+    #[test]
+    fn action_run_reaches_the_window_as_an_action_request() {
+        let (cli, sent) = cli_against(
+            &["action", "run", "split-right", "--env", "keen-coral"],
+            Reply::ok("split right in keen-coral"),
+        );
+        assert!(matches!(cli, Cli::Exit(0)));
+        let [req] = &sent[..] else {
+            panic!("sent {sent:?}");
+        };
+        assert_eq!(req.cmd, "action");
+        assert!(req.args.is_empty());
+        assert_eq!(
+            req.action,
+            Some(ActionRequest {
+                name: "split-right".into(),
+                args: Vec::new(),
+                env: Some("keen-coral".into()),
+            })
+        );
+        // Mistakes in the name or the arguments never reach it.
+        for args in [
+            &["action", "run", "spilt-right"][..],
+            &["action", "run", "split-right", "--bogus", "x"],
+            &["action", "run", "select-tab", "--n"],
+        ] {
+            let (cli, sent) = cli_against(args, Reply::ok(""));
+            assert!(matches!(cli, Cli::Exit(2)), "{args:?}");
+            assert!(sent.is_empty(), "{args:?}");
+        }
+    }
+
+    #[test]
+    fn a_refused_action_exits_with_its_codes_exit_code() {
+        let message = "quit needs a person's approval: a person can do it in the Arakun window";
+        let (cli, _) = cli_against(
+            &["action", "run", "quit"],
+            refused("needs-approval", message),
+        );
+        assert!(matches!(cli, Cli::Exit(3)));
+        let asked = ActionRequest {
+            name: "quit".into(),
+            args: Vec::new(),
+            env: None,
+        };
+        let said = action_said(&refused("needs-approval", message), &asked, false);
+        assert_eq!(said.err, format!("arakun: {message}\n"));
+        assert_eq!(said.out, "");
+        for (code, exit) in [
+            ("needs-approval", 3),
+            ("declined", 3),
+            ("timed-out", 3),
+            ("unknown-action", 2),
+            ("bad-argument", 2),
+            ("not-found", 1),
+            ("not-now", 1),
+        ] {
+            assert_eq!(
+                action_said(&refused(code, "why"), &asked, false).exit,
+                exit,
+                "{code}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_misspelled_action_suggests_the_closest_before_the_window() {
+        let Err(Stop::Message(m)) = action(&["run", "spilt-right"]) else {
+            panic!("spilt-right went through");
+        };
+        assert!(
+            m.contains("`spilt-right`") && m.contains("split-right"),
+            "{m}"
+        );
+    }
+
+    #[test]
+    fn action_run_json_keeps_its_keys_and_codes_in_english() {
+        let asked = ActionRequest {
+            name: "split-right".into(),
+            args: Vec::new(),
+            env: Some("keen-coral".into()),
+        };
+        let ok = Reply {
+            data: Some(Box::new(serde_json::json!({
+                "action": "split-right",
+                "env": "/p/keen-coral",
+            }))),
+            ..Reply::ok("split right in keen-coral")
+        };
+        let said = action_said(&ok, &asked, true);
+        assert_eq!(said.exit, 0);
+        let got: serde_json::Value = serde_json::from_str(&said.out).unwrap();
+        assert_eq!(
+            got,
+            serde_json::json!({
+                "ok": true,
+                "action": "split-right",
+                "env": "/p/keen-coral",
+                "message": "split right in keen-coral",
+            })
+        );
+        let said = action_said(&refused("not-now", "nothing to swap"), &asked, true);
+        assert_eq!(said.exit, 1);
+        assert_eq!(said.err, "");
+        let got: serde_json::Value = serde_json::from_str(&said.out).unwrap();
+        assert_eq!(
+            got,
+            serde_json::json!({
+                "ok": false,
+                "action": "split-right",
+                "env": "keen-coral",
+                "code": "not-now",
+                "message": "nothing to swap",
+            })
+        );
+    }
+
+    #[test]
+    fn an_older_window_says_to_restart() {
+        let asked = ActionRequest {
+            name: "split-right".into(),
+            args: Vec::new(),
+            env: None,
+        };
+        // What a window from before `arakun action` answers.
+        let old = Reply::err("unknown command `action` (see arakun help)");
+        let said = action_said(&old, &asked, false);
+        assert_eq!(said.exit, 1);
+        assert!(said.err.contains("arakun restart"), "{}", said.err);
+        let (cli, _) = cli_against(&["action", "run", "split-right"], old);
+        assert!(matches!(cli, Cli::Exit(1)));
+    }
+
+    #[test]
+    fn quit_still_quits_without_an_action() {
+        let (cli, sent) = cli_against(&["quit"], Reply::ok(""));
+        assert!(matches!(cli, Cli::Exit(0)));
+        let [req] = &sent[..] else {
+            panic!("sent {sent:?}");
+        };
+        assert_eq!((req.cmd.as_str(), req.args.len()), ("quit", 0));
+        assert_eq!(req.action, None);
+    }
+
+    #[test]
+    fn an_action_waits_past_a_persons_five_minutes() {
+        let req = |cmd: &str| Request {
+            cmd: cmd.into(),
+            args: Vec::new(),
+            cwd: "/".into(),
+            side: false,
+            action: None,
+            sandboxed: false,
+        };
+        assert!(reply_wait(&req("action")) > Duration::from_secs(300));
+        assert_eq!(reply_wait(&req("ls")), Duration::from_secs(90));
+        assert_eq!(reply_wait(&req("browse")), Duration::from_secs(90));
+    }
+
+    #[test]
+    fn action_ls_lists_every_action_without_a_window() {
+        let got: Vec<serde_json::Value> = serde_json::from_str(&action_list(&[], true)).unwrap();
+        assert_eq!(got.len(), crate::actions::ACTIONS.len());
+        for (entry, def) in got.iter().zip(crate::actions::ACTIONS) {
+            assert_eq!(entry["name"], def.name);
+            assert_eq!(entry["class"], def.class.id());
+            assert_eq!(entry["scope"], def.scope.id());
+            assert!(!entry["about"].as_str().unwrap().is_empty());
+            assert_eq!(entry["args"].as_array().unwrap().len(), def.args.len());
+            assert_eq!(
+                entry.get("mac_only").is_some(),
+                def.mac_only,
+                "{}",
+                def.name
+            );
+        }
+        let select = got.iter().find(|e| e["name"] == "select-tab").unwrap();
+        assert_eq!(
+            select["args"],
+            serde_json::json!([{"name": "n", "kind": "number", "required": true}])
+        );
+        let text = action_list(&strings(&["split"]), false);
+        assert!(text.lines().count() >= 2, "{text}");
+        assert!(
+            text.lines().all(|l| l.to_lowercase().contains("split")),
+            "{text}"
+        );
+        assert!(text.contains("split-right"));
+        assert!(action_list(&strings(&["select-tab"]), false).contains("--n <1-9>"));
+        assert_eq!(action_list(&strings(&["zzzz-nothing"]), false), "");
+        assert!(matches!(
+            cli_against(&["action", "ls", "--json"], Reply::ok("")),
+            (Cli::Exit(0), sent) if sent.is_empty()
+        ));
+    }
+
+    #[test]
+    fn help_on_action_prints_its_usage() {
+        for args in [
+            &["action", "--help"][..],
+            &["action", "run", "--help"],
+            &["action", "ls", "-h"],
+            &["action", "run", "split-right", "--help"],
+        ] {
+            let (cli, sent) = cli_against(args, Reply::ok(""));
+            assert!(matches!(cli, Cli::Exit(0)), "{args:?}");
+            assert!(sent.is_empty(), "{args:?}");
+        }
+        assert!(matches!(
+            cli_against(&["action"], Reply::ok("")).0,
+            Cli::Exit(2)
+        ));
     }
 
     const DOC_BEGIN: &str = "<!-- cli: begin; written from core/src/cli.rs -->\n";
@@ -2499,7 +3564,10 @@ mod tests {
     #[test]
     fn the_docs_list_every_command() {
         let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("docs/cli.md");
-        let doc = std::fs::read_to_string(&path).unwrap();
+        // A Windows checkout has CRLF (Git's core.autocrlf); the section is LF.
+        let doc = std::fs::read_to_string(&path)
+            .unwrap()
+            .replace("\r\n", "\n");
         let start = doc
             .find(DOC_BEGIN)
             .expect("docs/cli.md has no cli: begin marker");

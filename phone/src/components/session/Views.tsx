@@ -3,9 +3,9 @@
 // apart and shown from blobs.
 
 import { type ReactNode, type SyntheticEvent, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { api } from "../../lib/api";
-import type { ArtifactPage } from "../../lib/model";
-import { DIAGRAMS } from "../../lib/globals";
+import { api } from "../../../../mobile/src/lib/api";
+import type { ArtifactPage } from "../../../../mobile/src/lib/model";
+import { DIAGRAMS } from "../../lib/diagrams";
 import { Icon } from "../../lib/icons";
 import "./Views.css";
 

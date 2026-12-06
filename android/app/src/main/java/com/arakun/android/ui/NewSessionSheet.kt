@@ -6,6 +6,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -19,16 +20,14 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Text
 import androidx.compose.material3.SheetValue
+import androidx.compose.material3.Text
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -101,11 +100,9 @@ fun NewSessionSheet(model: AppModel, onDismiss: () -> Unit) {
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheet,
-        containerColor = c.ground,
-        shape = RoundedCornerShape(topStart = Radius.dialog, topEnd = Radius.dialog),
-        dragHandle = {
-            Box(Modifier.padding(top = 10.dp, bottom = 4.dp).size(36.dp, 4.dp).background(c.lineStrong, CircleShape))
-        },
+        containerColor = c.sheet,
+        shape = SheetShape,
+        dragHandle = { SheetHandle() },
     ) {
         Column(Modifier.navigationBarsPadding().imePadding()) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -202,7 +199,7 @@ fun NewSessionSheet(model: AppModel, onDismiss: () -> Unit) {
                 enabled = ready,
                 modifier = Modifier.fillMaxWidth().padding(16.dp),
             ) {
-                if (pending) CircularProgressIndicator(Modifier.size(16.dp), color = Brand.onAmber, strokeWidth = 2.dp)
+                if (pending) CircularProgressIndicator(Modifier.size(16.dp), color = c.onAccent, strokeWidth = 2.dp)
                 Text(
                     when {
                         unsure -> "Start it again anyway"
@@ -223,7 +220,7 @@ private fun AgentChip(name: String, on: Boolean, pick: () -> Unit) {
         style = geist(14f, FontWeight.Medium),
         color = if (on) c.text else c.textMuted,
         modifier = Modifier
-            .card(if (on) c.raised else c.ground, if (on) c.amberInk else c.line, Radius.control)
+            .card(if (on) c.raised else c.ground, if (on) c.accentInk else c.line, Radius.control)
             .selectable(selected = on, role = Role.RadioButton, onClick = pick)
             .heightIn(min = 40.dp)
             .padding(horizontal = 14.dp, vertical = 10.dp),
@@ -242,7 +239,7 @@ private fun PlaceRow(p: Place, on: Boolean, pick: () -> Unit) {
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        BrandIcon(R.drawable.ic_folder01, 18.dp, if (on) c.amberInk else c.textFaint)
+        BrandIcon(R.drawable.ic_folder01, 18.dp, if (on) c.accentInk else c.textFaint)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(p.project.ifEmpty { p.path }, style = geist(15f, FontWeight.Medium))
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -254,10 +251,10 @@ private fun PlaceRow(p: Place, on: Boolean, pick: () -> Unit) {
             }
         }
         Box(
-            Modifier.size(18.dp).border(1.5.dp, if (on) c.amberInk else c.lineStrong, CircleShape),
+            Modifier.size(18.dp).border(1.5.dp, if (on) c.accentInk else c.lineStrong, CircleShape),
             contentAlignment = Alignment.Center,
         ) {
-            if (on) Box(Modifier.size(10.dp).background(c.amberInk, CircleShape))
+            if (on) Box(Modifier.size(10.dp).background(c.accentInk, CircleShape))
         }
     }
 }

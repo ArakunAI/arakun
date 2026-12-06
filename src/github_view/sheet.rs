@@ -8,8 +8,8 @@ use std::collections::HashMap;
 use gpui::prelude::FluentBuilder as _;
 use gpui::{
     AnyElement, App, AppContext as _, ClipboardItem, Context, FontWeight, Hsla,
-    InteractiveElement as _, IntoElement, ParentElement as _, StatefulInteractiveElement as _,
-    Styled as _, div, px, relative,
+    InteractiveElement as _, IntoElement, ParentElement as _, SharedString,
+    StatefulInteractiveElement as _, Styled as _, div, px, relative,
 };
 
 use super::bandeja::{Who, estado_color};
@@ -19,6 +19,7 @@ use crate::github::board::{self, BoardPr, Estado, PasoTipo, Tipo};
 use crate::github::pilot::{self, Answer, Opcion, TaskRequest, TaskTarget};
 use crate::github::pr::{self, ItemKind, ItemRef};
 use crate::github::queue::Details;
+use crate::t;
 use crate::theme;
 use crate::ui::{self, PillKind, Type, Typography as _, icon};
 
@@ -48,25 +49,25 @@ pub(super) fn task_for(
     mine: bool,
     in_repo: bool,
     admin: bool,
-) -> Result<TaskRequest, &'static str> {
+) -> Result<TaskRequest, SharedString> {
     let text = text.trim();
     let Some(n) = number else {
-        return Err("Open a pull request to ask pilot for something.");
+        return Err(t!("github-sheet-task-no-pull"));
     };
     if !open {
-        return Err("pilot works only on open pull requests.");
+        return Err(t!("github-sheet-task-not-open"));
     }
     if !in_repo {
-        return Err("pilot works only in ArakunHQ/arakun.");
+        return Err(t!("github-sheet-task-other-repo", repo = pilot::REPO));
     }
     if !mine {
-        return Err("pilot takes tasks only on your pull requests; on others, comment.");
+        return Err(t!("github-sheet-task-not-yours"));
     }
     if !admin {
-        return Err(pilot::NO_ADMIN);
+        return Err(pilot::NO_ADMIN.into());
     }
     if text.is_empty() {
-        return Err("Write in the box what you want pilot to do.");
+        return Err(t!("github-sheet-task-empty"));
     }
     Ok(TaskRequest {
         // The palette's cut: the same task gets the same title from either.
@@ -163,6 +164,15 @@ impl GitHubView {
         true
     }
 
+    /// A pull request or issue's sheet over the window, without the tab: for
+    /// links from the Session tab, chats, the palette and notices.
+    pub fn float_item(&mut self, item: &ItemRef, cx: &mut Context<Self>) {
+        self.floating = true;
+        // "Mark ready", "Ask pilot" and the like need to know whose it is.
+        self.github.update(cx, |g, cx| g.want_me(cx));
+        self.reveal(item, cx);
+    }
+
     /// The corners of the main card the view fills: all of them in a
     /// project's tab, two in a split, none on the window with no project.
     pub fn set_card_corners(&mut self, corners: gpui::Corners<bool>, cx: &mut Context<Self>) {
@@ -209,10 +219,10 @@ impl GitHubView {
         let mut top = div()
             .flex()
             .flex_col()
-            .gap(crate::ui::sp(20.))
+            .gap(crate::ui::sp(16.))
             .px(crate::ui::sp(28.))
             .pt(crate::ui::sp(6.))
-            .pb(crate::ui::sp(18.));
+            .pb(crate::ui::sp(16.));
         let title = match (&board, &details) {
             (Some(b), _) if !b.title.is_empty() => b.title.clone(),
             (_, Some(Details::Pull(p))) => p.title.clone(),
@@ -238,6 +248,7 @@ impl GitHubView {
                         q.trim(),
                         crate::agent::markdown::MdStyle {
                             color: theme::text(),
+                            quiet: theme::text_muted(),
                             ..super::body_style()
                         },
                     );
@@ -267,7 +278,7 @@ impl GitHubView {
             (None, None) => {
                 top = top.child(match &problem {
                     Some(p) => self.detail_problem(item.as_ref(), p, cx),
-                    None => ui::loading("Reading the pull request…").into_any_element(),
+                    None => ui::loading(t!("github-item-loading")).into_any_element(),
                 });
             }
         }
@@ -284,7 +295,7 @@ impl GitHubView {
                 .flex_none()
                 .px(crate::ui::sp(28.))
                 // Open details scroll and end mid-row: keep the toggle off them.
-                .when(!folded, |d| d.pt(crate::ui::sp(10.)))
+                .when(!folded, |d| d.pt(crate::ui::sp(8.)))
                 .pb(crate::ui::sp(12.))
                 .child(self.details_toggle(folded, cx))
         });
@@ -319,9 +330,9 @@ impl GitHubView {
     /// ones; the choice holds for the next pull request too.
     fn details_toggle(&self, folded: bool, cx: &mut Context<Self>) -> AnyElement {
         let (label, glyph) = if folded {
-            ("All details", "arrow-down01")
+            (t!("github-sheet-details-all"), "arrow-down01")
         } else {
-            ("Fewer details", "arrow-up01")
+            (t!("github-sheet-details-fewer"), "arrow-up01")
         };
         div()
             .id("gh-details-toggle")
@@ -334,10 +345,10 @@ impl GitHubView {
             .hover(|s| s.text_color(theme::text()))
             .child(label)
             .child(icon(glyph, 12.).text_color(theme::text_faint()))
-            .tooltip(ui::tip(if folded {
-                "All details (D)"
+            .tooltip(ui::tip_text(if folded {
+                t!("github-sheet-details-all-tip")
             } else {
-                "Fewer details (D)"
+                t!("github-sheet-details-fewer-tip")
             }))
             .on_click(cx.listener(|this, _, _, cx| this.toggle_details(cx)))
             .into_any_element()
@@ -368,24 +379,28 @@ impl GitHubView {
         div()
             .flex()
             .flex_col()
-            .gap(crate::ui::sp(10.))
+            .gap(crate::ui::sp(8.))
             .child(ui::text(
                 Type::Body,
                 theme::text_muted(),
-                format!(
-                    "Couldn't read {}: {}",
-                    item.map(ItemRef::label).unwrap_or_default(),
-                    p.text()
+                t!(
+                    "github-sheet-read-failed",
+                    item = item.map(ItemRef::label).unwrap_or_default(),
+                    error = p.text()
                 ),
             ))
             .child(
-                ui::button("gh-retry", "Try again", ui::ButtonKind::Outline, true).on_click(
-                    cx.listener(|this, _, _, cx| {
-                        if let Some(item) = this.item() {
-                            this.github.update(cx, |g, cx| g.fetch_item(item, cx));
-                        }
-                    }),
-                ),
+                ui::button(
+                    "gh-retry",
+                    t!("github-diff-retry"),
+                    ui::ButtonKind::Outline,
+                    true,
+                )
+                .on_click(cx.listener(|this, _, _, cx| {
+                    if let Some(item) = this.item() {
+                        this.github.update(cx, |g, cx| g.fetch_item(item, cx));
+                    }
+                })),
             )
             .into_any_element()
     }
@@ -426,7 +441,12 @@ impl GitHubView {
         ) {
             (Some(b), _) => b.estado.label().to_string(),
             (None, Some(Details::Pull(p))) => super::item::pull_look(&p).2.to_string(),
-            (None, Some(Details::Issue(i))) => if i.open() { "Open" } else { "Closed" }.into(),
+            (None, Some(Details::Issue(i))) => if i.open() {
+                t!("github-item-state-open")
+            } else {
+                t!("github-item-state-closed")
+            }
+            .to_string(),
             _ => String::new(),
         };
         let crumb = match &item {
@@ -453,7 +473,7 @@ impl GitHubView {
             .items_center()
             .gap(crate::ui::sp(8.))
             .px(crate::ui::sp(28.))
-            .pt(crate::ui::sp(18.))
+            .pt(crate::ui::sp(16.))
             .pb(crate::ui::sp(12.))
             .child(
                 div()
@@ -485,7 +505,7 @@ impl GitHubView {
                     ui::key_pill(
                         "gh-changes",
                         None,
-                        "Request changes",
+                        t!("github-item-request-changes"),
                         None,
                         PillKind::Quiet,
                         !busy,
@@ -498,7 +518,7 @@ impl GitHubView {
                     ui::key_pill(
                         "gh-approve",
                         Some(("tick02", None)),
-                        "Approve",
+                        t!("github-item-approve"),
                         Some("A"),
                         PillKind::Normal,
                         !busy,
@@ -512,7 +532,7 @@ impl GitHubView {
                     ui::key_pill(
                         "gh-merge",
                         Some(("git-merge", None)),
-                        "Merge",
+                        t!("github-item-merge"),
                         None,
                         PillKind::Primary,
                         can,
@@ -523,22 +543,26 @@ impl GitHubView {
                 )
             })
             .child(
-                ui::icon_button("gh-open-web", "link-square02", 14., "Open on GitHub (O)")
-                    .on_click(cx.listener(|this, _, _, cx| this.open_on_github(cx))),
+                ui::icon_button(
+                    "gh-open-web",
+                    "link-square02",
+                    14.,
+                    t!("github-sheet-open-github"),
+                )
+                .on_click(cx.listener(|this, _, _, cx| this.open_on_github(cx))),
             )
             .when_some(url, |d, url| {
                 d.child(
-                    ui::icon_button("gh-copy-link", "link01", 14., "Copy link").on_click(
-                        cx.listener(move |this, _, _, cx| {
+                    ui::icon_button("gh-copy-link", "link01", 14., t!("github-sheet-copy-link"))
+                        .on_click(cx.listener(move |this, _, _, cx| {
                             cx.write_to_clipboard(ClipboardItem::new_string(url.clone()));
-                            this.note = Some(Note::ok("Link copied."));
+                            this.note = Some(Note::ok(t!("github-sheet-link-copied").to_string()));
                             cx.notify();
-                        }),
-                    ),
+                        })),
                 )
             })
             .child(
-                ui::icon_button("gh-sheet-close", "cancel01", 14., "Close (Esc)")
+                ui::icon_button("gh-sheet-close", "cancel01", 14., t!("github-sheet-close"))
                     .on_click(cx.listener(|this, _, _, cx| this.close_sheet(cx))),
             )
             .into_any_element()
@@ -553,7 +577,14 @@ impl GitHubView {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let me = self.github.read(cx).me().unwrap_or_default().to_string();
-        let mut props = vec![Prop::new("cs-progress", "Status", estado_chip(b.estado)).key()];
+        let mut props = vec![
+            Prop::new(
+                "cs-progress",
+                t!("github-item-status"),
+                estado_chip(b.estado),
+            )
+            .key(),
+        ];
         let lt = &b.lo_tiene;
         if !lt.login.is_empty() || lt.tipo != Tipo::Otro {
             let who = Who {
@@ -563,7 +594,7 @@ impl GitHubView {
             props.push(
                 Prop::new(
                     "user",
-                    "Who has it",
+                    t!("github-sheet-who-has-it"),
                     div()
                         .flex()
                         .items_center()
@@ -577,7 +608,7 @@ impl GitHubView {
         if !b.siguiente.trim().is_empty() {
             props.push(Prop::new(
                 "arrow-right01",
-                "Next step",
+                t!("github-sheet-next-step"),
                 div()
                     .text_color(theme::text())
                     .child(b.siguiente.trim().to_string()),
@@ -591,7 +622,7 @@ impl GitHubView {
             let when = board::hace(&u.at);
             props.push(Prop::new(
                 "clock01",
-                "pilot's latest",
+                t!("github-sheet-pilot-latest"),
                 div()
                     .flex()
                     .flex_wrap()
@@ -608,30 +639,38 @@ impl GitHubView {
         if c.total > 0 {
             let (color, rest): (Hsla, String) = if !c.fallando.is_empty() {
                 let names = c.fallando.join(", ");
-                (theme::error().into(), format!("· failing {names}"))
+                (
+                    theme::error().into(),
+                    t!("github-sheet-checks-failing", names = names).to_string(),
+                )
             } else if c.corriendo > 0 {
-                (theme::working(), "· running".into())
+                (
+                    theme::working(),
+                    t!("github-sheet-checks-running").to_string(),
+                )
             } else if c.pasaron >= c.total {
-                (theme::success().into(), "· all passed".into())
+                (
+                    theme::success().into(),
+                    t!("github-sheet-checks-passed").to_string(),
+                )
             } else {
                 (theme::text_subtle(), String::new())
             };
             props.push(
                 Prop::new(
                     "check-list",
-                    "Checks",
+                    t!("github-item-checks"),
                     div()
                         .flex()
                         .items_center()
                         .gap(crate::ui::sp(6.))
                         .min_w_0()
                         .child(div().size(px(6.)).flex_none().rounded_full().bg(color))
-                        .child(
-                            div()
-                                .flex_none()
-                                .text_color(theme::text())
-                                .child(format!("{} of {}", c.pasaron, c.total)),
-                        )
+                        .child(div().flex_none().text_color(theme::text()).child(t!(
+                            "github-sheet-checks-count",
+                            passed = c.pasaron,
+                            total = c.total
+                        )))
                         .when(!rest.is_empty(), |d| d.child(after(rest).truncate())),
                 )
                 .key(),
@@ -657,7 +696,7 @@ impl GitHubView {
             let t2 = base_title.clone();
             props.push(Prop::new(
                 "git-branch",
-                "Stacked on",
+                t!("github-sheet-stacked-on"),
                 div()
                     .id("gh-stack-base")
                     .flex()
@@ -685,7 +724,7 @@ impl GitHubView {
         if let Some(al) = b.al_fusionar.as_ref().filter(|a| !a.trim().is_empty()) {
             props.push(Prop::new(
                 "git-merge",
-                "On merge",
+                t!("github-sheet-on-merge"),
                 div().text_color(theme::text()).child(al.trim().to_string()),
             ));
         }
@@ -701,14 +740,14 @@ impl GitHubView {
         if !author.is_empty() && !author.eq_ignore_ascii_case(&me) {
             props.push(Prop::new(
                 "git-pull-request",
-                "Author",
+                t!("github-item-author"),
                 div()
                     .flex()
                     .items_center()
                     .gap(crate::ui::sp(8.))
                     .child(self.face(&author, 20., cx))
                     .child(div().text_color(theme::text()).child(author.clone()))
-                    .when(b.draft, |d| d.child(after("· draft"))),
+                    .when(b.draft, |d| d.child(after(t!("github-sheet-draft")))),
             ));
         }
         prop_list(props, folded).into_any_element()
@@ -732,7 +771,7 @@ impl GitHubView {
             .flex_wrap()
             .items_center()
             .gap(crate::ui::sp(8.))
-            .pl(crate::ui::sp(18.));
+            .pl(crate::ui::sp(16.));
         if sent.is_none() {
             let mut first = true;
             for (ix, o) in d.opciones.iter().enumerate() {
@@ -761,7 +800,7 @@ impl GitHubView {
                     ui::key_pill(
                         "gh-decision-other",
                         None,
-                        "Other answer…",
+                        t!("github-sheet-other-answer"),
                         None,
                         PillKind::Quiet,
                         !sending,
@@ -787,7 +826,7 @@ impl GitHubView {
                 div()
                     .flex()
                     .items_center()
-                    .gap(crate::ui::sp(10.))
+                    .gap(crate::ui::sp(8.))
                     .child(
                         div()
                             .size(px(8.))
@@ -814,12 +853,12 @@ impl GitHubView {
                         .flex()
                         .items_center()
                         .gap(crate::ui::sp(8.))
-                        .pl(crate::ui::sp(18.))
+                        .pl(crate::ui::sp(16.))
                         .child(ui::spinner(12., theme::text_faint()))
                         .child(ui::text(
                             Type::Label,
                             theme::text_muted(),
-                            "Sending it to pilot…",
+                            t!("github-sheet-answer-sending"),
                         )),
                 )
             })
@@ -829,12 +868,12 @@ impl GitHubView {
                         .flex()
                         .items_center()
                         .gap(crate::ui::sp(8.))
-                        .pl(crate::ui::sp(18.))
+                        .pl(crate::ui::sp(16.))
                         .child(icon("tick02", 13.).text_color(theme::success()))
                         .child(ui::text(
                             Type::Label,
                             theme::text_muted(),
-                            format!("You told pilot “{texto}”. It's on it."),
+                            t!("github-sheet-answer-sent", answer = texto),
                         )),
                 )
             })
@@ -844,7 +883,7 @@ impl GitHubView {
                         .flex()
                         .items_center()
                         .gap(crate::ui::sp(8.))
-                        .pl(crate::ui::sp(18.))
+                        .pl(crate::ui::sp(16.))
                         .child(
                             div()
                                 .size(px(6.))
@@ -866,7 +905,7 @@ impl GitHubView {
             .flex()
             .items_center()
             .gap(crate::ui::sp(8.))
-            .pl(crate::ui::sp(18.));
+            .pl(crate::ui::sp(16.));
         if self.pilot_other.as_deref() != Some(id) {
             let oid = id.to_string();
             return row
@@ -875,13 +914,13 @@ impl GitHubView {
                         .ty(Type::Label)
                         .font_weight(FontWeight::NORMAL)
                         .text_color(theme::text_muted())
-                        .child("pilot left no ready answers."),
+                        .child(t!("github-sheet-no-ready-answers")),
                 )
                 .child(
                     ui::key_pill(
                         "gh-decision-answer",
                         None,
-                        "Answer…",
+                        t!("github-sheet-answer"),
                         None,
                         PillKind::Normal,
                         !sending,
@@ -905,7 +944,7 @@ impl GitHubView {
                 ui::key_pill(
                     "gh-decision-send",
                     None,
-                    "Send",
+                    t!("github-sheet-send"),
                     Some("↵"),
                     PillKind::Normal,
                     !sending,
@@ -934,7 +973,7 @@ impl GitHubView {
                 .child(ui::text(
                     Type::Label,
                     theme::text_muted(),
-                    format!("You told pilot “{texto}”. It's on it."),
+                    t!("github-sheet-answer-sent", answer = texto),
                 ))
                 .into_any_element(),
         )
@@ -969,12 +1008,12 @@ impl GitHubView {
         if board.is_none() && pull.is_none() {
             return None;
         }
-        let mut list: Vec<(Tab, &str, Option<String>)> = Vec::new();
+        let mut list: Vec<(Tab, SharedString, Option<String>)> = Vec::new();
         if board.is_some() {
-            list.push((Tab::Pilot, "Pilot activity", None));
+            list.push((Tab::Pilot, t!("github-sheet-tab-pilot"), None));
         }
         let talk = pull.map(|p| (p.comments.len() + p.reviews.len()).to_string());
-        list.push((Tab::Timeline, "Conversation", talk));
+        list.push((Tab::Timeline, t!("github-sheet-tab-conversation"), talk));
         let checks = match (board, pull) {
             (Some(b), _) if b.checks.total > 0 => {
                 Some(format!("{}/{}", b.checks.pasaron, b.checks.total))
@@ -985,15 +1024,15 @@ impl GitHubView {
             }
             _ => None,
         };
-        list.push((Tab::Checks, "Checks", checks));
+        list.push((Tab::Checks, t!("github-item-checks"), checks));
         list.push((
             Tab::Commits,
-            "Commits",
+            t!("github-sheet-tab-commits"),
             pull.map(|p| p.commits.len().to_string()),
         ));
         list.push((
             Tab::Files,
-            "Files",
+            t!("github-sheet-tab-files"),
             pull.map(|p| p.changed_files.to_string()),
         ));
         // What was pushed after the user's last review, so they read that first.
@@ -1009,7 +1048,7 @@ impl GitHubView {
             .items_center()
             .gap(crate::ui::sp(4.))
             .px(crate::ui::sp(24.))
-            .pb(crate::ui::sp(10.));
+            .pb(crate::ui::sp(8.));
         for (t, label, count) in list {
             let on = t == tab;
             row = row.child(
@@ -1019,7 +1058,7 @@ impl GitHubView {
                     .items_center()
                     .gap(crate::ui::sp(6.))
                     .h(px(ui::BUTTON_H))
-                    .px(crate::ui::sp(10.))
+                    .px(crate::ui::sp(8.))
                     .rounded(crate::ui::rad(ui::RADIUS))
                     .cursor_pointer()
                     .ty(Type::Label)
@@ -1052,13 +1091,13 @@ impl GitHubView {
             .flex_col()
             .px(crate::ui::sp(28.))
             .py(crate::ui::sp(12.))
-            .gap(crate::ui::sp(14.));
+            .gap(crate::ui::sp(12.));
         if b.timeline.is_empty() && b.siguiente.trim().is_empty() {
             return col
                 .child(ui::text(
                     Type::Body,
                     theme::text_subtle(),
-                    "pilot hasn't done anything on this pull request yet.",
+                    t!("github-sheet-pilot-nothing-yet"),
                 ))
                 .into_any_element();
         }
@@ -1116,18 +1155,18 @@ impl GitHubView {
             .flex_col()
             .flex_none()
             .gap(crate::ui::sp(8.))
-            .px(crate::ui::sp(20.))
+            .px(crate::ui::sp(16.))
             .pt(crate::ui::sp(8.))
-            .pb(crate::ui::sp(20.))
+            .pb(crate::ui::sp(16.))
             .children(self.render_note_line(cx))
             .child(
                 div()
                     .flex()
                     .flex_col()
-                    .gap(crate::ui::sp(10.))
-                    .px(crate::ui::sp(14.))
+                    .gap(crate::ui::sp(8.))
+                    .px(crate::ui::sp(12.))
                     .pt(crate::ui::sp(12.))
-                    .pb(crate::ui::sp(10.))
+                    .pb(crate::ui::sp(8.))
                     .rounded(crate::ui::rad(ui::RADIUS_LG))
                     .bg(theme::raised())
                     .child(div().ty(Type::Body).child(self.comment.clone()))
@@ -1135,7 +1174,7 @@ impl GitHubView {
                         div()
                             .flex()
                             .items_center()
-                            .gap(crate::ui::sp(10.))
+                            .gap(crate::ui::sp(8.))
                             .child(
                                 div()
                                     .id("gh-ask-pilot")
@@ -1144,7 +1183,7 @@ impl GitHubView {
                                     .items_center()
                                     .gap(crate::ui::sp(6.))
                                     .h(px(ui::CONTROL_H))
-                                    .px(crate::ui::sp(10.))
+                                    .px(crate::ui::sp(8.))
                                     .rounded(crate::ui::rad(ui::RADIUS))
                                     .ty(Type::Label)
                                     .bg(theme::working().opacity(if can_task {
@@ -1169,7 +1208,7 @@ impl GitHubView {
                                             })
                                             .into_any_element()
                                     })
-                                    .child("Ask pilot")
+                                    .child(t!("github-sheet-ask-pilot"))
                                     .when_some(why_not, |d, why| d.tooltip(ui::tip_text(why)))
                                     // Even when it can't go, a click says why in the note.
                                     .on_click(cx.listener(|this, _, _, cx| this.ask_pilot(cx))),
@@ -1181,13 +1220,17 @@ impl GitHubView {
                                     .truncate()
                                     .ty(Type::Caption)
                                     .text_color(theme::text_faint())
-                                    .child("Enter posts · / for actions"),
+                                    .child(t!("github-sheet-composer-hint")),
                             )
                             .child(
                                 ui::key_pill(
                                     "gh-comment-send",
                                     None,
-                                    if sending { "Sending…" } else { "Comment" },
+                                    if sending {
+                                        t!("github-item-sending")
+                                    } else {
+                                        t!("github-sheet-comment")
+                                    },
                                     Some("⏎"),
                                     PillKind::Primary,
                                     !sending,
@@ -1200,7 +1243,7 @@ impl GitHubView {
     }
 
     /// Whether "Ask pilot" can go with what is typed, and the task.
-    fn task_check(&self, board: &Option<BoardPr>, cx: &App) -> Result<TaskRequest, &'static str> {
+    fn task_check(&self, board: &Option<BoardPr>, cx: &App) -> Result<TaskRequest, SharedString> {
         let item = self.item().filter(|i| i.kind == ItemKind::Pull);
         let me = self.github.read(cx).me().unwrap_or_default();
         let mine = self.is_mine(cx)
@@ -1237,7 +1280,7 @@ impl GitHubView {
     /// this pull request (`POST /tasks`), or the note says why it can't.
     fn ask_pilot(&mut self, cx: &mut Context<Self>) {
         if self.task_sending {
-            self.note = Some(Note::quiet("Already sending pilot a task."));
+            self.note = Some(Note::quiet(t!("github-sheet-task-busy").to_string()));
             cx.notify();
             return;
         }
@@ -1249,7 +1292,7 @@ impl GitHubView {
         }) {
             Ok(t) => t,
             Err(why) => {
-                self.note = Some(Note::quiet(why));
+                self.note = Some(Note::quiet(why.to_string()));
                 cx.notify();
                 return;
             }
@@ -1273,15 +1316,16 @@ impl GitHubView {
                 this.task_sending = false;
                 match sent {
                     Ok(id) => {
-                        let id = if id.is_empty() {
-                            String::new()
+                        let got = if id.is_empty() {
+                            t!("github-sheet-task-sent", title = task.title.as_str())
                         } else {
-                            format!(" (task {id})")
+                            t!(
+                                "github-sheet-task-sent-id",
+                                id = id.as_str(),
+                                title = task.title.as_str()
+                            )
                         };
-                        this.note = Some(Note::ok(format!(
-                            "pilot got the task{id}: “{}”. You'll see it in Pilot activity.",
-                            task.title
-                        )));
+                        this.note = Some(Note::ok(got.to_string()));
                         // Text typed since, or for another item, stays.
                         if super::same_item(this.item().as_ref(), on.as_ref())
                             && this.comment.read(cx).text() == sent_text
@@ -1296,7 +1340,9 @@ impl GitHubView {
                         this.pilot.update(cx, |p, cx| p.refresh(cx));
                     }
                     Err(e) => {
-                        this.note = Some(Note::failed(format!("pilot didn't get the task: {e}")));
+                        this.note = Some(Note::failed(
+                            t!("github-sheet-task-failed", error = e.to_string()).to_string(),
+                        ));
                     }
                 }
                 cx.notify();
@@ -1420,22 +1466,18 @@ fn que_pasa(body: AnyElement) -> AnyElement {
                 .font_weight(FontWeight::NORMAL)
                 .text_color(theme::text_subtle())
                 .child(icon("left-to-right-list-bullet", 13.).text_color(theme::text_faint()))
-                .child("What's going on")
+                .child(t!("github-sheet-whats-going-on"))
                 .child(div().flex_1())
                 .child(icon("sparkles", 11.).text_color(theme::working()))
-                .child("written by pilot"),
+                .child(t!("github-sheet-written-by-pilot")),
         )
         .child(body)
         .into_any_element()
 }
 
 /// "1 new since your review", "3 new since your review".
-fn new_since_text(n: usize) -> String {
-    if n == 1 {
-        "1 new since your review".to_string()
-    } else {
-        format!("{n} new since your review")
-    }
+fn new_since_text(n: usize) -> SharedString {
+    t!("github-sheet-new-since-review", count = n)
 }
 
 /// Whether the bar offers "Approve" and "Request changes": on someone else's
@@ -1696,7 +1738,7 @@ mod tests {
         assert!(
             task_for("x", Some(1), true, true, false, true)
                 .unwrap_err()
-                .contains("ArakunHQ/arakun")
+                .contains("ArakunAI/arakun")
         );
         assert!(
             task_for("  ", Some(1), true, true, true, true)

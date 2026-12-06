@@ -19,7 +19,7 @@ installs them. See [docs/windows.md](windows.md).
 The quickest path:
 
 ```sh
-git clone https://github.com/arakunhq/arakun
+git clone https://github.com/arakunai/arakun
 cd arakun
 cargo build --release --no-default-features --features shipped
 ./target/release/arakun
@@ -43,9 +43,13 @@ If you change `phone/`, test and build it with Node 24 or newer, and commit
 ```sh
 cd phone
 npm ci
-npm test        # the encryption against the Rust side's vectors, and the screens
+npm test        # the screens
 npm run build   # writes phone/dist
 ```
+
+The encryption, the relay link and the model are in `mobile/src/lib`, shared with the
+Expo app; `npm test` in `mobile/` runs their tests and checks the encryption against
+the Rust side's vectors. A change there changes `phone/dist` too.
 
 CI fails a pull request whose `phone/dist` is not what `npm run build` writes
 (`phone/tools/check-dist.sh`).

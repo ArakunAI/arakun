@@ -4,6 +4,7 @@
 //! it is the one measure both agents share. Next to it, the plans' limits
 //! (OpenCode's too, for its Go plan).
 
+use crate::ui::Type;
 use crate::ui::Typography as _;
 use std::collections::HashMap;
 use std::convert::Infallible;
@@ -17,8 +18,8 @@ use gpui::prelude::FluentBuilder as _;
 use gpui::{
     AnyElement, AppContext as _, Context, Entity, EventEmitter, FocusHandle, Focusable as _,
     FontWeight, Hsla, InteractiveElement as _, IntoElement, ParentElement as _, Render,
-    ScrollHandle, StatefulInteractiveElement as _, Styled as _, Subscription, Task, Window, div,
-    px, relative,
+    ScrollHandle, SharedString, StatefulInteractiveElement as _, Styled as _, Subscription, Task,
+    Window, div, px, relative,
 };
 
 use crate::account::{self, Account, AccountEvent, KeySource, UsageMode};
@@ -31,6 +32,7 @@ use crate::agent::{AgentKind, fmt_cost};
 use crate::agent::{devin_plan, opencode_plan};
 use crate::input::{InputEvent, TextInput};
 use crate::loadable::Loadable;
+use crate::t;
 use crate::theme::{self, FontSans as _};
 use crate::ui::{self, ButtonKind};
 use crate::usage_card;
@@ -63,12 +65,8 @@ impl Range {
         }
     }
 
-    fn label(self) -> &'static str {
-        match self {
-            Range::Week => "7 days",
-            Range::Month => "30 days",
-            Range::Quarter => "90 days",
-        }
+    fn label(self) -> SharedString {
+        t!("usage-range-days", count = self.days())
     }
 }
 
@@ -601,7 +599,11 @@ impl UsageView {
                 cx.background_executor().timer(PLAN_POLL).await;
             }
         });
-        let proxy_key = cx.new(|cx| TextInput::new("Management key", cx).mono().secret());
+        let proxy_key = cx.new(|cx| {
+            TextInput::new(t!("usage-proxy-key-placeholder"), cx)
+                .mono()
+                .secret()
+        });
         let proxy_key_sub = cx.subscribe(&proxy_key, |this: &mut Self, _, ev: &InputEvent, cx| {
             if matches!(ev, InputEvent::Submit) {
                 if this.proxy_address_open {
@@ -611,7 +613,8 @@ impl UsageView {
                 }
             }
         });
-        let proxy_address = cx.new(|cx| TextInput::new("Address, e.g. 127.0.0.1:8317", cx).mono());
+        let proxy_address =
+            cx.new(|cx| TextInput::new(t!("usage-proxy-address-placeholder"), cx).mono());
         let proxy_address_sub =
             cx.subscribe(&proxy_address, |this: &mut Self, _, ev: &InputEvent, cx| {
                 if matches!(ev, InputEvent::Submit) {
@@ -805,12 +808,7 @@ impl UsageView {
                         }
                     }
                     None => {
-                        v.fix_error = Some((
-                            job,
-                            "It stopped before it finished. Applied fixes below shows what \
-                             changed."
-                                .into(),
-                        ));
+                        v.fix_error = Some((job, t!("usage-fix-stopped").to_string()));
                         v.load_fixes(cx);
                     }
                 }
@@ -1004,9 +1002,12 @@ impl UsageView {
     /// a single line, or the sign-in prompt.
     fn claude_limits(&self, cx: &mut Context<Self>) -> AnyElement {
         let label = match (&self.plan, &self.access) {
-            (Some(p), Some(a)) if !p.plan_label().is_empty() => {
-                format!("{} · runs on {}", p.plan_label(), a.label())
-            }
+            (Some(p), Some(a)) if !p.plan_label().is_empty() => t!(
+                "usage-claude-plan-runs-on",
+                plan = p.plan_label(),
+                access = a.label()
+            )
+            .to_string(),
             (Some(p), None) => p.plan_label(),
             (_, Some(a)) => a.label(),
             (None, None) => String::new(),
@@ -1019,26 +1020,31 @@ impl UsageView {
                 for w in &plan.windows {
                     if w.active || w.percent > 0 {
                         rows = rows.child(ui::limit_line(
-                            &w.label,
+                            &window_label(&w.label),
                             w.percent as f32,
                             w.reset_text(at),
                         ));
                     } else {
-                        idle.push(w.label.clone());
+                        idle.push(window_label(&w.label).to_string());
                     }
                 }
                 if let Some(spend) = &plan.spend
                     && (spend.used > 0. || spend.limit.is_some())
                 {
                     let detail = match spend.limit {
-                        Some(limit) => format!("of {}", fmt_cost(limit, &spend.currency, false)),
-                        None => format!(
-                            "{} this month",
-                            fmt_cost(spend.used, &spend.currency, false)
-                        ),
+                        Some(limit) => t!(
+                            "usage-extra-of",
+                            limit = fmt_cost(limit, &spend.currency, false)
+                        )
+                        .to_string(),
+                        None => t!(
+                            "usage-extra-this-month",
+                            spent = fmt_cost(spend.used, &spend.currency, false)
+                        )
+                        .to_string(),
                     };
                     rows = rows.child(ui::limit_line(
-                        "Extra usage",
+                        &t!("usage-extra-usage"),
                         spend.percent as f32,
                         Some(detail),
                     ));
@@ -1047,21 +1053,22 @@ impl UsageView {
             }
             None if self.access.is_some() => connect_hint(
                 "usage-claude-sign-in",
-                "Claude Code runs on an API key or another endpoint, which has no claude.ai plan limits. Sign in to see a plan's 5-hour and weekly limits.",
-                "Sign in",
+                &t!("usage-claude-no-plan"),
+                &t!("usage-sign-in"),
                 UsageEvent::ClaudeSignIn,
                 cx,
             ),
             None => connect_hint(
                 "usage-claude-sign-in",
-                "Sign in with your claude.ai account to see your 5-hour and weekly limits.",
-                "Sign in",
+                &t!("usage-claude-sign-in-hint"),
+                &t!("usage-sign-in"),
                 UsageEvent::ClaudeSignIn,
                 cx,
             ),
         };
         limits_block(
             AgentKind::Claude,
+            // l10n: a product name.
             "Claude Code",
             (!label.is_empty()).then(|| label.into_any_element()),
             body,
@@ -1171,7 +1178,7 @@ impl UsageView {
                         .child(
                             ui::button(
                                 "usage-cliproxy-add",
-                                "Add CLIProxyAPI",
+                                t!("usage-proxy-add"),
                                 ButtonKind::Ghost,
                                 true,
                             )
@@ -1187,7 +1194,7 @@ impl UsageView {
                 .flex_col()
                 .gap(crate::ui::sp(10.))
                 .child(proxy_note(
-                    "Add the address and management key of a CLIProxyAPI to see the 5-hour and weekly limits of the Claude and Codex accounts behind it.".into(),
+                    t!("usage-proxy-add-hint").to_string(),
                     theme::text_subtle(),
                 ))
                 .when_some(self.proxy_note.as_ref(), |d, note| {
@@ -1220,7 +1227,7 @@ impl UsageView {
                         .child(kind.icon(12.))
                         .child(
                             div()
-                                .text_size(px(ui::TEXT_SM))
+                                .ty(Type::Label)
                                 .font_weight(FontWeight::MEDIUM)
                                 .text_color(theme::content())
                                 .child(provider.name()),
@@ -1243,7 +1250,7 @@ impl UsageView {
             ));
         } else if proxy.has_key && proxy.accounts.is_empty() && proxy.at > 0 {
             rows = rows.child(proxy_note(
-                "CLIProxyAPI has no Claude or Codex accounts signed in.".into(),
+                t!("usage-proxy-no-accounts").to_string(),
                 theme::text_subtle(),
             ));
         }
@@ -1262,15 +1269,12 @@ impl UsageView {
             || (proxy.accounts.is_empty() && proxy.error.is_some())
         {
             if !proxy.has_key {
-                let source = if proxy.typed {
-                    format!("CLIProxyAPI at {host}. Add")
+                let text = if proxy.typed {
+                    t!("usage-proxy-typed-needs-key", host = host.as_str())
                 } else {
-                    format!("Claude Code runs on {host}. If that is CLIProxyAPI, add")
+                    t!("usage-proxy-found-needs-key", host = host.as_str())
                 };
-                rows = rows.child(proxy_note(
-                    format!("{source} its management key to see each account's 5-hour and weekly limits."),
-                    theme::text_subtle(),
-                ));
+                rows = rows.child(proxy_note(text.to_string(), theme::text_subtle()));
             }
             rows = rows.child(
                 div()
@@ -1351,7 +1355,7 @@ impl UsageView {
     ) -> gpui::Div {
         let idle = self.proxy_busy.is_none();
         let ghost =
-            |id: &'static str, label: &'static str| ui::button(id, label, ButtonKind::Ghost, idle);
+            |id: &'static str, label: SharedString| ui::button(id, label, ButtonKind::Ghost, idle);
         div()
             .flex()
             .flex_wrap()
@@ -1361,7 +1365,7 @@ impl UsageView {
                 d.child(
                     div()
                         .mr(crate::ui::sp(4.))
-                        .text_size(px(ui::TEXT_XS))
+                        .ty(Type::Caption)
                         .text_color(theme::text_faint())
                         .child(match self.proxy_busy {
                             Some("Reading…") => "Reading…".to_string(),
@@ -1370,17 +1374,19 @@ impl UsageView {
                 )
             })
             .when(proxy.has_key && !proxy.key_refused(), |d| {
-                d.child(ghost("usage-cliproxy-refresh", "Refresh").when(idle, |b| {
-                    b.on_click(cx.listener(|this, _, _, cx| {
-                        this.proxy_job("Reading…", || Ok(cliproxy::refresh(true)), cx);
-                    }))
-                }))
+                d.child(
+                    ghost("usage-cliproxy-refresh", t!("usage-proxy-refresh")).when(idle, |b| {
+                        b.on_click(cx.listener(|this, _, _, cx| {
+                            this.proxy_job("Reading…", || Ok(cliproxy::refresh(true)), cx);
+                        }))
+                    }),
+                )
             })
             .when(
                 proxy.has_key && !proxy.key_refused() && !self.proxy_key_open,
                 |d| {
                     d.child(
-                        ghost("usage-cliproxy-change-key", "Change key").on_click(
+                        ghost("usage-cliproxy-change-key", t!("usage-proxy-change-key")).on_click(
                             cx.listener(|this, _, _, cx| this.open_proxy_form(false, cx)),
                         ),
                     )
@@ -1388,40 +1394,50 @@ impl UsageView {
             )
             .when(self.proxy_key_open, |d| {
                 d.child(
-                    ghost("usage-cliproxy-cancel-key", "Cancel").on_click(cx.listener(
-                        |this, _, _, cx| {
+                    ghost("usage-cliproxy-cancel-key", t!("usage-proxy-cancel")).on_click(
+                        cx.listener(|this, _, _, cx| {
                             this.proxy_key_open = false;
                             this.proxy_key.update(cx, |i, cx| i.set_text("", cx));
                             cx.notify();
-                        },
-                    )),
+                        }),
+                    ),
                 )
             })
             .when(proxy.has_key, |d| {
                 d.child(
-                    ghost("usage-cliproxy-forget-key", "Forget key").when(idle, |b| {
-                        b.on_click(cx.listener(|this, _, _, cx| {
-                            this.proxy_job(
-                                "Forgetting…",
-                                || {
-                                    cliproxy::forget_key()?;
-                                    Ok(cliproxy::refresh(false))
-                                },
-                                cx,
-                            );
-                        }))
-                    }),
+                    ghost("usage-cliproxy-forget-key", t!("usage-proxy-forget-key")).when(
+                        idle,
+                        |b| {
+                            b.on_click(cx.listener(|this, _, _, cx| {
+                                this.proxy_job(
+                                    "Forgetting…",
+                                    || {
+                                        cliproxy::forget_key()?;
+                                        Ok(cliproxy::refresh(false))
+                                    },
+                                    cx,
+                                );
+                            }))
+                        },
+                    ),
                 )
             })
             .when(!self.proxy_address_open, |d| {
                 d.child(
-                    ghost("usage-cliproxy-change-address", "Change address")
-                        .on_click(cx.listener(|this, _, _, cx| this.open_proxy_form(true, cx))),
+                    ghost(
+                        "usage-cliproxy-change-address",
+                        t!("usage-proxy-change-address"),
+                    )
+                    .on_click(cx.listener(|this, _, _, cx| this.open_proxy_form(true, cx))),
                 )
             })
             .when(proxy.typed, |d| {
                 d.child(
-                    ghost("usage-cliproxy-forget-address", "Forget address").when(idle, |b| {
+                    ghost(
+                        "usage-cliproxy-forget-address",
+                        t!("usage-proxy-forget-address"),
+                    )
+                    .when(idle, |b| {
                         b.on_click(cx.listener(|this, _, _, cx| {
                             this.proxy_job(
                                 "Forgetting…",
@@ -1474,7 +1490,7 @@ impl UsageView {
         if let Some(blocked) = &info.blocked {
             rows = rows.child(
                 div()
-                    .text_size(px(ui::TEXT_SM))
+                    .ty(Type::Label)
                     .line_height(px(17.))
                     .text_color(theme::warn())
                     .child(blocked.notice()),
@@ -1511,7 +1527,7 @@ impl UsageView {
                                 .flex_1()
                                 .min_w_0()
                                 .truncate()
-                                .text_size(px(ui::TEXT_SM))
+                                .ty(Type::Label)
                                 .font_weight(FontWeight::MEDIUM)
                                 .text_color(theme::text_muted())
                                 .child(name),
@@ -1519,17 +1535,13 @@ impl UsageView {
                         .child(
                             div()
                                 .flex_none()
-                                .text_size(px(ui::TEXT_XS))
+                                .ty(Type::Caption)
                                 .text_color(if live > 0 {
                                     theme::text_muted()
                                 } else {
                                     theme::text_faint()
                                 })
-                                .child(match live {
-                                    0 => "No live sessions".to_string(),
-                                    1 => "1 live session".to_string(),
-                                    n => format!("{n} live sessions"),
-                                }),
+                                .child(t!("usage-seat-live-sessions", count = live)),
                         ),
                 );
             let windows: Vec<_> = usage
@@ -1541,37 +1553,39 @@ impl UsageView {
                 })
                 .unwrap_or_default();
             for w in &windows {
-                seat = seat.child(ui::limit_line(&w.label, w.percent as f32, w.reset_text(at)));
+                seat = seat.child(ui::limit_line(
+                    &window_label(&w.label),
+                    w.percent as f32,
+                    w.reset_text(at),
+                ));
             }
             let quiet = match (windows.is_empty(), error) {
                 (true, Some(e)) => Some((
-                    format!("Couldn't read it: {}", crate::redact::text(e)),
+                    t!("usage-seat-read-failed", error = crate::redact::text(e)).to_string(),
                     theme::error(),
                 )),
-                (true, None) => Some(("Not read yet.".to_string(), theme::text_subtle().into())),
+                (true, None) => Some((
+                    t!("usage-seat-not-read").to_string(),
+                    theme::text_subtle().into(),
+                )),
                 // The windows above are the last good read; say why this one
                 // failed, or a refused seat would look like any other.
                 (false, Some(e)) => Some((
-                    format!("Couldn't refresh it: {}", crate::redact::text(e)),
+                    t!("usage-seat-refresh-failed", error = crate::redact::text(e)).to_string(),
                     theme::error(),
                 )),
                 (false, None) => None,
             };
             if let Some((text, color)) = quiet {
-                seat = seat.child(
-                    div()
-                        .text_size(px(ui::TEXT_SM))
-                        .text_color(color)
-                        .child(text),
-                );
+                seat = seat.child(div().ty(Type::Label).text_color(color).child(text));
             }
             rows = rows.child(seat);
         }
         let total: usize = info.live.values().sum();
         Some(limits_block(
             AgentKind::Claude,
-            "Claude seats",
-            (total > 0).then(|| format!("{total} live").into_any_element()),
+            &t!("usage-seats-title"),
+            (total > 0).then(|| t!("usage-seats-live", count = total).into_any_element()),
             rows,
         ))
     }
@@ -1591,7 +1605,7 @@ impl UsageView {
             .flatten()
             .collect::<Vec<_>>();
             rows = rows.child(ui::limit_line(
-                &w.label,
+                &window_label(&w.label),
                 w.percent as f32,
                 (!detail.is_empty()).then(|| detail.join(" · ")),
             ));
@@ -1599,11 +1613,12 @@ impl UsageView {
         if go.windows.is_empty() {
             rows = rows.child(
                 div()
-                    .text_size(px(ui::TEXT_SM))
+                    .ty(Type::Caption)
                     .text_color(theme::text_subtle())
-                    .child("No usage windows reported yet."),
+                    .child(t!("usage-go-no-windows")),
             );
         }
+        // l10n: a product name.
         Some(limits_block(AgentKind::OpenCode, "OpenCode Go", None, rows))
     }
 
@@ -1614,7 +1629,11 @@ impl UsageView {
         let at = now();
         let mut rows = div().flex().flex_col().gap(crate::ui::sp(8.));
         for w in &devin.windows {
-            rows = rows.child(ui::limit_line(&w.label, w.percent as f32, w.reset_text(at)));
+            rows = rows.child(ui::limit_line(
+                &window_label(&w.label),
+                w.percent as f32,
+                w.reset_text(at),
+            ));
         }
         let name = match devin.subscription.as_str() {
             "" => "Devin".to_string(),
@@ -1684,34 +1703,34 @@ impl UsageView {
                     col = col.child(
                         div()
                             .flex()
-                            .text_size(px(ui::TEXT_SM))
+                            .ty(Type::Label)
                             .child(
                                 div()
                                     .flex_1()
                                     .text_color(theme::text_subtle())
-                                    .child("Extra usage balance"),
+                                    .child(t!("usage-droid-extra-balance")),
                             )
                             .child(format!("${:.2}", limits.extra_usage_cents as f64 / 100.)),
                     );
                 }
                 col.children(idle_line(&idle)).child(
                     div()
-                        .text_size(px(ui::TEXT_XS))
+                        .ty(Type::Caption)
                         .line_height(px(16.))
                         .text_color(match mode {
                             UsageMode::Blocked => theme::danger().into(),
-                            UsageMode::Standard => theme::mix(0.45),
+                            UsageMode::Standard => theme::text_subtle(),
                             _ => theme::warn().into(),
                         })
                         .child(limits.summary(at)),
                 )
             }
             None => div()
-                .text_size(px(ui::TEXT_SM))
+                .ty(Type::Caption)
                 .text_color(theme::text_subtle())
                 .child(match account.error() {
                     Some(e) => e.to_string(),
-                    None => "Reading usage…".to_string(),
+                    None => t!("usage-reading").to_string(),
                 }),
         };
         let body = div()
@@ -1728,9 +1747,9 @@ impl UsageView {
         let account = self.account.as_ref().map(|a| a.read(cx));
         let busy = account.is_some_and(Account::busy);
         let error = account.and_then(|a| a.error().cloned());
-        let hint = |text: &'static str| {
+        let hint = |text: SharedString| {
             div()
-                .text_size(px(ui::TEXT_SM))
+                .ty(Type::Caption)
                 .line_height(px(17.))
                 .text_color(theme::text_subtle())
                 .child(text)
@@ -1739,8 +1758,8 @@ impl UsageView {
             .flex()
             .flex_col()
             .gap(crate::ui::sp(10.))
-            .child(hint("Sign in to droid, or connect a Factory API key, to see Droid's plan limits."))
-            .child(hint("Create a key in Factory under Settings → API Keys, then paste it here. Arakun keeps it in the system keyring and only reads usage with it; droid keeps its own login."))
+            .child(hint(t!("usage-droid-connect-hint")))
+            .child(hint(t!("usage-droid-key-hint")))
             .child(
                 div()
                     .flex()
@@ -1764,7 +1783,7 @@ impl UsageView {
                     ui::button_with(
                         "usage-droid-keys",
                         Some("link-square02"),
-                        "Open API Keys page",
+                        t!("usage-droid-open-keys"),
                         ButtonKind::Ghost,
                         true,
                     )
@@ -1782,14 +1801,13 @@ impl UsageView {
         let source = account.key_source();
         let read = match (source, account.fetched_at()) {
             (_, None) => None,
-            (Some(KeySource::Env), Some(t)) => Some(format!(
-                "Key from FACTORY_API_KEY · read {}",
-                account::ago(t, at)
-            )),
-            (Some(KeySource::Droid), Some(t)) => {
-                Some(format!("From droid's login · read {}", account::ago(t, at)))
+            (Some(KeySource::Env), Some(t)) => {
+                Some(t!("usage-droid-read-env", ago = account::ago(t, at)).to_string())
             }
-            (_, Some(t)) => Some(format!("Read {}", account::ago(t, at))),
+            (Some(KeySource::Droid), Some(t)) => {
+                Some(t!("usage-droid-read-login", ago = account::ago(t, at)).to_string())
+            }
+            (_, Some(t)) => Some(t!("usage-droid-read", ago = account::ago(t, at)).to_string()),
         };
         div()
             .flex()
@@ -1799,7 +1817,7 @@ impl UsageView {
             .children(read.map(|r| {
                 div()
                     .mr(crate::ui::sp(4.))
-                    .text_size(px(ui::TEXT_XS))
+                    .ty(Type::Caption)
                     .text_color(theme::text_faint())
                     .child(r)
             }))
@@ -1836,7 +1854,7 @@ impl UsageView {
                 ui::button_with(
                     "usage-droid-page",
                     Some("link-square02"),
-                    "Usage page",
+                    t!("usage-droid-page"),
                     ButtonKind::Ghost,
                     true,
                 )
@@ -1928,12 +1946,14 @@ impl UsageView {
                     merge(&mut t, a);
                 }
                 Some(match measure {
-                    _ if t.tokens == 0 => "No usage".into(),
-                    Measure::Cost if t.credits > 0 => {
-                        format!("{} tokens · {} credits", count(t.tokens), count(t.credits)).into()
-                    }
-                    Measure::Cost => format!("{} tokens", count(t.tokens)).into(),
-                    Measure::Tokens => format!("{} at API prices", usd(t.cost)).into(),
+                    _ if t.tokens == 0 => t!("usage-chart-no-usage"),
+                    Measure::Cost if t.credits > 0 => t!(
+                        "usage-chart-tokens-credits",
+                        tokens = count(t.tokens),
+                        credits = count(t.credits)
+                    ),
+                    Measure::Cost => t!("usage-chart-tokens", tokens = count(t.tokens)),
+                    Measure::Tokens => t!("usage-chart-api-prices", cost = usd(t.cost)),
                 })
             })
             .collect();
@@ -2047,10 +2067,6 @@ fn count(n: u64) -> String {
         1_000_000..1_000_000_000 => format!("{}M", trim(n as f64 / 1e6)),
         _ => format!("{}B", trim(n as f64 / 1e9)),
     }
-}
-
-fn plural(n: usize, word: &str) -> String {
-    format!("{n} {word}{}", if n == 1 { "" } else { "s" })
 }
 
 fn pct(part: f64, whole: f64) -> String {
@@ -2167,7 +2183,7 @@ fn agent_share(agent: AgentKind, t: &Tally, total: &Tally) -> AnyElement {
                 .flex()
                 .items_center()
                 .gap(crate::ui::sp(8.))
-                .text_size(px(ui::TEXT_LG))
+                .ty(Type::Body)
                 .child(agent.icon(15.))
                 .child(
                     div()
@@ -2197,7 +2213,7 @@ fn agent_share(agent: AgentKind, t: &Tally, total: &Tally) -> AnyElement {
         )
         .child(
             div()
-                .text_size(px(ui::TEXT_SM))
+                .ty(Type::Caption)
                 .text_color(theme::text_subtle())
                 .child(detail.join(" · ")),
         )
@@ -2250,14 +2266,14 @@ fn limits_block(
                 .child(
                     div()
                         .flex_1()
-                        .text_size(px(ui::TEXT_MD))
+                        .ty(Type::Body)
                         .font_weight(FontWeight::MEDIUM)
                         .text_color(theme::content())
                         .child(title.to_string()),
                 )
                 .children(right.map(|r| {
                     div()
-                        .text_size(px(ui::TEXT_SM))
+                        .ty(Type::Caption)
                         .text_color(theme::text_subtle())
                         .child(r)
                 })),
@@ -2281,7 +2297,7 @@ fn connect_hint(
         .gap(crate::ui::sp(10.))
         .child(
             div()
-                .text_size(px(ui::TEXT_SM))
+                .ty(Type::Caption)
                 .line_height(px(17.))
                 .text_color(theme::text_subtle())
                 .child(hint.to_string()),
@@ -2292,13 +2308,35 @@ fn connect_hint(
         )
 }
 
+/// A plan window's name in the reader's language. Core keeps the English
+/// names ("Weekly limit") because other code matches on them, so the known
+/// ones are translated here, as they are drawn; any other name shows as given.
+pub(crate) fn window_label(label: &str) -> SharedString {
+    match label {
+        "5-hour limit" => t!("usage-window-five-hour"), // l10n: core's name, matched
+        "Weekly limit" => t!("usage-window-weekly"),    // l10n: core's name, matched
+        "Daily limit" => t!("usage-window-daily"),      // l10n: core's name, matched
+        "Monthly limit" => t!("usage-window-monthly"),  // l10n: core's name, matched
+        _ => {
+            // A model's own window: "Weekly · Opus", "5-hour · GPT-5.3-Codex-Spark".
+            if let Some(model) = label.strip_prefix("Weekly · ") {
+                t!("usage-window-weekly-model", model = model)
+            } else if let Some(model) = label.strip_prefix("5-hour · ") {
+                t!("usage-window-five-hour-model", model = model)
+            } else {
+                SharedString::from(label.to_string())
+            }
+        }
+    }
+}
+
 /// The windows that are not running, folded into one quiet line.
 fn idle_line(labels: &[String]) -> Option<AnyElement> {
     (!labels.is_empty()).then(|| {
         div()
-            .text_size(px(ui::TEXT_XS))
+            .ty(Type::Caption)
             .text_color(theme::text_faint())
-            .child(format!("Not active: {}", labels.join(", ")))
+            .child(t!("usage-not-active", windows = labels.join(", ")))
             .into_any_element()
     })
 }
@@ -2306,7 +2344,7 @@ fn idle_line(labels: &[String]) -> Option<AnyElement> {
 /// A line of small text in the proxy's block.
 fn proxy_note(text: String, color: Hsla) -> gpui::Div {
     div()
-        .text_size(px(ui::TEXT_SM))
+        .ty(Type::Label)
         .line_height(px(17.))
         .text_color(color)
         .child(text)
@@ -2330,7 +2368,7 @@ fn proxy_account(a: &cliproxy::Account, at: u64) -> AnyElement {
                         .flex_1()
                         .min_w_0()
                         .truncate()
-                        .text_size(px(ui::TEXT_SM))
+                        .ty(Type::Label)
                         .font_weight(FontWeight::MEDIUM)
                         .text_color(theme::text_muted())
                         .child(crate::redact::value(&a.name).to_string()),
@@ -2339,7 +2377,7 @@ fn proxy_account(a: &cliproxy::Account, at: u64) -> AnyElement {
                     d.child(
                         div()
                             .flex_none()
-                            .text_size(px(ui::TEXT_XS))
+                            .ty(Type::Caption)
                             .text_color(theme::text_faint())
                             .child(cliproxy::plan_name(&a.plan)),
                     )
@@ -2349,8 +2387,8 @@ fn proxy_account(a: &cliproxy::Account, at: u64) -> AnyElement {
         cliproxy::State::Ready => None,
         cliproxy::State::Cooling { until, why } => {
             let mut text = match until.and_then(|t| plan::when_text(t, at)) {
-                Some(when) => format!("Cooling down, back {when}"),
-                None => "Cooling down".to_string(),
+                Some(when) => t!("usage-proxy-cooling-until", when = when).to_string(),
+                None => t!("usage-proxy-cooling").to_string(),
             };
             if !why.is_empty() {
                 text.push_str(&format!(" · {why}"));
@@ -2358,7 +2396,7 @@ fn proxy_account(a: &cliproxy::Account, at: u64) -> AnyElement {
             Some((text, theme::warn().into()))
         }
         cliproxy::State::SignIn => Some((
-            "Signed out on the proxy. Sign in to this account there again.".to_string(),
+            t!("usage-proxy-signed-out").to_string(),
             theme::error().into(),
         )),
         cliproxy::State::Failing { why } => Some((why.clone(), theme::warn().into())),
@@ -2371,10 +2409,13 @@ fn proxy_account(a: &cliproxy::Account, at: u64) -> AnyElement {
             let mut idle = Vec::new();
             for w in &u.windows {
                 if w.active || w.percent > 0 {
-                    account =
-                        account.child(ui::limit_line(&w.label, w.percent as f32, w.reset_text(at)));
+                    account = account.child(ui::limit_line(
+                        &window_label(&w.label),
+                        w.percent as f32,
+                        w.reset_text(at),
+                    ));
                 } else {
-                    idle.push(w.label.clone());
+                    idle.push(window_label(&w.label).to_string());
                 }
             }
             account = account.children(idle_line(&idle));
@@ -2389,7 +2430,7 @@ fn proxy_account(a: &cliproxy::Account, at: u64) -> AnyElement {
         (None, None) if a.state == cliproxy::State::SignIn => {}
         (None, None) => {
             account = account.child(proxy_note(
-                "No windows reported.".into(),
+                t!("usage-proxy-no-windows").to_string(),
                 theme::text_subtle(),
             ));
         }
@@ -2412,7 +2453,7 @@ fn breakdown_table(
             .h(px(32.))
             .border_b_1()
             .border_color(theme::border())
-            .text_size(px(ui::TEXT_SM))
+            .ty(Type::Caption)
             .text_color(theme::text_subtle())
             .child(div().flex_1().child(header.to_string()))
             .child(cell(96.).child("Cost"))
@@ -2433,7 +2474,7 @@ fn breakdown_table(
                 .border_b_1()
                 .border_color(theme::border_subtle())
                 .hover(|d| d.bg(theme::fill_raised()))
-                .text_size(px(ui::TEXT_MD))
+                .ty(Type::Body)
                 .children(agent.map(|a| a.icon(13.)))
                 .child(
                     div()
@@ -2448,7 +2489,7 @@ fn breakdown_table(
                         .text_color(if priced {
                             theme::content()
                         } else {
-                            theme::mix(0.35)
+                            theme::text_faint()
                         })
                         .child(if priced {
                             usd(t.cost)
@@ -2486,7 +2527,11 @@ impl Render for UsageView {
         // picked while its summary is still being added up.
         let today = day_start(now());
         let since = today.saturating_sub((self.range.days() - 1) * DAY);
-        let dates = format!("{} to {}", short_date(since), short_date(today));
+        let dates = t!(
+            "usage-date-range",
+            from = short_date(since),
+            to = short_date(today)
+        );
 
         let mut ranges = ui::segmented();
         for r in [Range::Week, Range::Month, Range::Quarter] {
@@ -2519,7 +2564,10 @@ impl Render for UsageView {
             .px(crate::ui::sp(ui::PAGE_PAD))
             .pt(crate::ui::sp(ui::PAGE_PAD))
             .pb(crate::ui::sp(18.))
-            .child(ui::page_title("Usage", Some(dates.into_any_element())))
+            .child(ui::page_title(
+                t!("sidebar-view-usage"),
+                Some(dates.into_any_element()),
+            ))
             .child(
                 div()
                     .flex()
@@ -2530,7 +2578,7 @@ impl Render for UsageView {
             );
 
         let body: AnyElement = match &summary {
-            None => ui::loading("Reading agent usage history…").into_any_element(),
+            None => ui::loading(t!("usage-loading-history")).into_any_element(),
             Some(s) => self.render_body(s, cx),
         };
         div()
@@ -2568,7 +2616,7 @@ impl UsageView {
             .flex()
             .items_center()
             .gap(crate::ui::sp(8.))
-            .text_size(px(ui::TEXT_SM));
+            .ty(Type::Label);
         if let Some(d) = delta {
             let up = d >= 0.;
             trend = trend.child(
@@ -2581,7 +2629,7 @@ impl UsageView {
                     .rounded(crate::ui::rad(ui::RADIUS_SM))
                     .bg(theme::fill_hover())
                     .text_color(if up {
-                        theme::mix(0.85)
+                        theme::text_muted()
                     } else {
                         theme::diff_add().into()
                     })
@@ -2594,16 +2642,15 @@ impl UsageView {
             trend = trend.child(
                 div()
                     .text_color(theme::text_subtle())
-                    .child(format!("vs previous {} days", self.range.days())),
+                    .child(t!("usage-trend-vs-previous", count = self.range.days())),
             );
         }
         if total.cost > 0. {
             let sep = if delta.is_some() { "· " } else { "" };
-            trend = trend.child(
-                div()
-                    .text_color(theme::text_subtle())
-                    .child(format!("{sep}{}/active day", usd(per_day))),
-            );
+            trend = trend.child(div().text_color(theme::text_subtle()).child(format!(
+                "{sep}{}",
+                t!("usage-per-active-day", value = usd(per_day))
+            )));
         }
         let mut hero = div()
             .flex()
@@ -2616,7 +2663,7 @@ impl UsageView {
                     .flex()
                     .flex_col()
                     .gap(crate::ui::sp(6.))
-                    .child(ui::overline("Raw token cost"))
+                    .child(ui::overline(&t!("usage-raw-cost")))
                     .child(
                         div()
                             .ty(ui::Type::Display)
@@ -2626,13 +2673,13 @@ impl UsageView {
                     .child(trend)
                     .child(
                         div()
-                            .text_size(px(ui::TEXT_XS))
+                            .ty(Type::Caption)
                             .text_color(theme::text_faint())
                             .child(if self.access.is_some() {
                                 // A key, a gateway or a cloud provider may bill these tokens.
-                                "* at full API rate; a key or endpoint may bill it"
+                                t!("usage-raw-cost-note-billed")
                             } else {
-                                "* if billed at full API rate; your plans don't charge it"
+                                t!("usage-raw-cost-note-plan")
                             }),
                     ),
             );
@@ -2642,9 +2689,9 @@ impl UsageView {
         if s.agents.is_empty() {
             hero = hero.child(
                 div()
-                    .text_size(px(ui::TEXT_MD))
+                    .ty(Type::Body)
                     .text_color(theme::text_subtle())
-                    .child("Nothing in this range yet."),
+                    .child(t!("usage-empty-range")),
             );
         }
 
@@ -2672,11 +2719,11 @@ impl UsageView {
                     .when(self.agent_filter == Some(agent), |d| {
                         d.bg(theme::fill_hover())
                     })
-                    .text_size(px(ui::TEXT_SM))
+                    .ty(Type::Label)
                     .text_color(if on {
-                        theme::mix(0.7)
+                        theme::text_muted()
                     } else {
-                        theme::mix(0.35)
+                        theme::text_faint()
                     })
                     .child(div().size(px(8.)).rounded_full().bg(if on {
                         agent_color(agent)
@@ -2684,7 +2731,7 @@ impl UsageView {
                         theme::mix(0.2)
                     }))
                     .child(agent.label())
-                    .tooltip(ui::tip("Show only this agent; click again for all"))
+                    .tooltip(ui::tip_text(t!("usage-legend-filter")))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.agent_filter = if this.agent_filter == Some(agent) {
                             None
@@ -2709,24 +2756,34 @@ impl UsageView {
                     .gap(crate::ui::sp(10.))
                     .child(
                         ui::heading(if self.measure == Measure::Cost {
-                            "Daily cost"
+                            t!("usage-daily-cost")
                         } else {
-                            "Daily tokens"
+                            t!("usage-daily-tokens")
                         })
                         .flex_1(),
                     )
                     .child(legend)
-                    .child(ui::toggle_group(
-                        "usage-measure",
-                        &[(Measure::Cost, "Cost"), (Measure::Tokens, "Tokens")],
-                        self.measure,
-                        |seg, m| {
-                            seg.on_click(cx.listener(move |this, _, _, cx| {
-                                this.measure = m;
-                                cx.notify();
-                            }))
-                        },
-                    )),
+                    .child(
+                        ui::segmented().children(
+                            [(Measure::Cost, "Cost"), (Measure::Tokens, "Tokens")]
+                                .into_iter()
+                                .enumerate()
+                                .map(|(i, (m, label))| {
+                                    ui::segment(
+                                        ("usage-measure", i),
+                                        None,
+                                        label,
+                                        m == self.measure,
+                                    )
+                                    .on_click(cx.listener(
+                                        move |this, _, _, cx| {
+                                            this.measure = m;
+                                            cx.notify();
+                                        },
+                                    ))
+                                }),
+                        ),
+                    ),
             )
             .child(self.chart.clone());
 
@@ -2748,42 +2805,51 @@ impl UsageView {
             .border_b_1()
             .border_color(theme::border_subtle())
             .child(stat(
-                "Processed tokens",
+                &t!("usage-stat-processed"),
                 count(total.tokens),
-                format!("{}/active day", count(tokens_per_day)),
+                t!("usage-per-active-day", value = count(tokens_per_day)).to_string(),
                 trend(|t| t.tokens as f64),
                 false,
             ))
             .child(stat(
-                "Cached input",
+                &t!("usage-stat-cached"),
                 count(total.cache_read),
-                format!("{} of input", pct(total.cache_read as f64, observed as f64)),
+                t!(
+                    "usage-stat-cached-share",
+                    share = pct(total.cache_read as f64, observed as f64)
+                )
+                .to_string(),
                 trend(|t| t.cache_read as f64),
                 false,
             ))
             .child(stat(
-                "Uncached input",
+                &t!("usage-stat-uncached"),
                 count(total.input + total.cache_write),
-                format!("{} cache writes", count(total.cache_write)),
+                t!("usage-stat-cache-writes", writes = count(total.cache_write)).to_string(),
                 trend(|t| (t.input + t.cache_write) as f64),
                 false,
             ))
             .child(stat(
                 "Output",
                 count(total.output),
-                format!(
-                    "{} · {}",
-                    plural(s.sessions, "session"),
-                    plural(s.active_days, "day")
-                ),
+                t!(
+                    "usage-stat-sessions-days",
+                    sessions = s.sessions,
+                    days = s.active_days
+                )
+                .to_string(),
                 trend(|t| t.output as f64),
                 false,
             ))
             .child(stat(
-                "Cache savings",
+                &t!("usage-stat-savings"),
                 usd(total.savings),
                 if total.cost > 0. {
-                    format!("{:.1}× the raw cost", total.savings / total.cost)
+                    t!(
+                        "usage-stat-savings-times",
+                        times = format!("{:.1}", total.savings / total.cost)
+                    )
+                    .to_string()
                 } else {
                     "—".into()
                 },
@@ -2814,35 +2880,38 @@ impl UsageView {
                     .flex()
                     .items_center()
                     .child(ui::heading("Breakdown").flex_1())
-                    .child(ui::toggle_group(
-                        "usage-group",
-                        &[
-                            (Group::Model, "Model"),
-                            (Group::Project, "Project"),
-                            (Group::Session, "Session"),
-                            (Group::Day, "Day"),
-                        ],
-                        self.group,
-                        |seg, g| {
-                            seg.on_click(cx.listener(move |this, _, _, cx| {
-                                this.group = g;
-                                this.show_all = false;
-                                cx.notify();
-                            }))
-                        },
-                    )),
+                    .child(
+                        ui::segmented().children(
+                            [
+                                (Group::Model, "Model"),
+                                (Group::Project, "Project"),
+                                (Group::Session, "Session"),
+                                (Group::Day, "Day"),
+                            ]
+                            .into_iter()
+                            .enumerate()
+                            .map(|(i, (g, label))| {
+                                ui::segment(("usage-group", i), None, label, g == self.group)
+                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                        this.group = g;
+                                        this.show_all = false;
+                                        cx.notify();
+                                    }))
+                            }),
+                        ),
+                    ),
             )
             .child(breakdown_table(&shown_rows, total, header))
             .when(hidden > 0, |d| {
                 let label = if self.show_all {
-                    "Show less".to_string()
+                    t!("usage-show-less")
                 } else {
-                    format!("Show {hidden} more")
+                    t!("usage-show-more", count = hidden)
                 };
                 d.child(
                     div()
                         .id("usage-show-all")
-                        .text_size(px(ui::TEXT_SM))
+                        .ty(Type::Label)
                         .text_color(theme::text_subtle())
                         .cursor_pointer()
                         .hover(|s| s.text_color(theme::content()))
@@ -2869,7 +2938,7 @@ impl UsageView {
                     .flex()
                     .flex_col()
                     .gap(crate::ui::sp(16.))
-                    .child(ui::heading("Plan limits"))
+                    .child(ui::heading(t!("usage-plan-limits")))
                     .when(claude_shown, |d| d.child(self.claude_limits(cx)))
                     .when_some(self.proxy_limits(cx), |d, p| {
                         d.when(claude_shown, |d| {
@@ -2896,10 +2965,10 @@ impl UsageView {
                     // alarming; say where they come from.
                     .child(
                         div()
-                            .text_size(px(ui::TEXT_XS))
+                            .ty(Type::Caption)
                             .line_height(px(15.))
                             .text_color(theme::text_subtle())
-                            .child(crate::agent::cli_login::USAGE_NOTE),
+                            .child(crate::agent::cli_login::usage_note()),
                     ),
             )
             .child(
@@ -2907,9 +2976,9 @@ impl UsageView {
                     .flex()
                     .flex_col()
                     .gap(crate::ui::sp(4.))
-                    .child(ui::heading("Cost quality"))
+                    .child(ui::heading(t!("usage-cost-quality")))
                     .child(ui::kv(
-                        "Model priced",
+                        &t!("usage-model-priced"),
                         pct(priced as f64, total.tokens as f64),
                     ))
                     .child(ui::kv(
@@ -2917,9 +2986,9 @@ impl UsageView {
                         pct(total.unpriced as f64, total.tokens as f64),
                     ))
                     .when(total.credits > 0, |d| {
-                        d.child(ui::kv("Droid credits", count(total.credits)))
+                        d.child(ui::kv(&t!("usage-droid-credits"), count(total.credits)))
                     })
-                    .child(ui::kv("Cache savings", usd(total.savings))),
+                    .child(ui::kv(&t!("usage-stat-savings"), usd(total.savings))),
             );
 
         div()
@@ -2971,12 +3040,12 @@ impl UsageView {
             .flex()
             .items_baseline()
             .gap(crate::ui::sp(10.))
-            .child(ui::heading("Where tokens go"))
+            .child(ui::heading(t!("usage-where-title")))
             .child(
                 div()
-                    .text_size(px(ui::TEXT_XS))
+                    .ty(Type::Caption)
                     .text_color(theme::text_faint())
-                    .child("Claude Code · estimates from the transcripts on this computer"),
+                    .child(t!("usage-where-subtitle")),
             );
         let out = div().flex().flex_col().gap(crate::ui::sp(12.)).child(head);
         Some(
@@ -2990,43 +3059,62 @@ impl UsageView {
     fn where_findings(&self, mut out: gpui::Div, cx: &mut Context<Self>) -> gpui::Div {
         let note = |text: String| {
             div()
-                .text_size(px(ui::TEXT_SM))
+                .ty(Type::Caption)
                 .text_color(theme::text_subtle())
                 .child(text)
         };
         let Some((_, r)) = &self.where_report.data else {
-            return out.child(note("Reading Claude Code transcripts…".into()));
+            return out.child(note(t!("usage-where-reading").to_string()));
         };
         if r.sessions == 0 {
-            return out.child(note("No Claude Code sessions in this range.".into()));
+            return out.child(note(t!("usage-where-no-sessions").to_string()));
         }
 
         // What the findings rest on, in one line.
         let busiest = r.projects.iter().max_by_key(|p| p.sessions);
         let mut facts = Vec::new();
         if let Some(p) = busiest {
-            facts.push(format!(
-                "First message ~{} in {}",
-                usage_where::count(p.first),
-                self.project_of(&p.cwd)
-            ));
+            facts.push(
+                t!(
+                    "usage-where-first-message",
+                    tokens = usage_where::count(p.first),
+                    project = self.project_of(&p.cwd)
+                )
+                .to_string(),
+            );
         }
-        facts.push(format!(
-            "{} of {} past half their context",
-            r.past_half,
-            plural(r.sessions as usize, "session")
-        ));
+        facts.push(
+            t!(
+                "usage-where-past-half",
+                past = r.past_half,
+                count = r.sessions
+            )
+            .to_string(),
+        );
         if let Some(t) = r.tools.first() {
-            facts.push(format!(
-                "Noisiest tool results: {} ~{}",
-                t.tool,
-                usage_where::count(t.tokens)
-            ));
+            facts.push(
+                t!(
+                    "usage-where-noisiest",
+                    tool = t.tool.as_str(),
+                    tokens = usage_where::count(t.tokens)
+                )
+                .to_string(),
+            );
+        }
+        if r.subagents.count > 0 {
+            facts.push(
+                crate::t!(
+                    "usage-where-subagents-fact",
+                    count = r.subagents.count,
+                    tokens = usage_where::count(r.subagents.context)
+                )
+                .to_string(),
+            );
         }
         out = out.child(note(facts.join(" · ")));
 
         if r.findings.is_empty() {
-            return out.child(note("Nothing stands out to fix.".into()));
+            return out.child(note(t!("usage-where-nothing").to_string()));
         }
         // A finding about sessions rather than setup names no project: its
         // fix (none today) would apply in the busiest one.
@@ -3047,14 +3135,14 @@ impl UsageView {
         }
         out.child(list).when(hidden > 0, |d| {
             let label = if self.where_all {
-                "Show less".to_string()
+                t!("usage-show-less")
             } else {
-                format!("Show {hidden} more")
+                t!("usage-show-more", count = hidden)
             };
             d.child(
                 div()
                     .id("usage-where-all")
-                    .text_size(px(ui::TEXT_SM))
+                    .ty(Type::Label)
                     .text_color(theme::text_subtle())
                     .cursor_pointer()
                     .hover(|s| s.text_color(theme::content()))
@@ -3111,7 +3199,7 @@ impl UsageView {
         let idle = self.fix_job.is_none();
 
         let subtitle = if applied.is_some() {
-            AFTER_FIX.to_string()
+            t!("usage-fix-after").to_string()
         } else {
             f.suggestion.clone()
         };
@@ -3120,13 +3208,13 @@ impl UsageView {
                 .flex()
                 .items_center()
                 .gap(crate::ui::sp(6.))
-                .text_size(px(ui::TEXT_SM))
+                .ty(Type::Caption)
                 .text_color(theme::text_subtle())
                 .child(ui::spinner(12., theme::text_subtle()))
                 .child(if applied.is_some() {
-                    "Turning on…"
+                    t!("usage-fix-turning-on")
                 } else {
-                    "Turning off…"
+                    t!("usage-fix-turning-off")
                 })
                 .into_any_element()
         } else if let Some(r) = applied {
@@ -3137,19 +3225,24 @@ impl UsageView {
                 .gap(crate::ui::sp(8.))
                 .child(
                     div()
-                        .text_size(px(ui::TEXT_SM))
+                        .ty(Type::Label)
                         .text_color(theme::success())
-                        .child("Turned off"),
+                        .child(t!("usage-fix-turned-off")),
                 )
                 .child(
                     div()
-                        .text_size(px(ui::TEXT_SM))
+                        .ty(Type::Caption)
                         .text_color(theme::text_faint())
                         .child("·"),
                 )
                 .child(
-                    ui::button(("usage-fix-undo", i), "Undo", ButtonKind::Ghost, idle)
-                        .on_click(cx.listener(move |this, _, _, cx| this.undo_fix(id.clone(), cx))),
+                    ui::button(
+                        ("usage-fix-undo", i),
+                        t!("usage-fix-undo"),
+                        ButtonKind::Ghost,
+                        idle,
+                    )
+                    .on_click(cx.listener(move |this, _, _, cx| this.undo_fix(id.clone(), cx))),
                 )
                 .into_any_element()
         } else if let Some(label) = label {
@@ -3176,10 +3269,10 @@ impl UsageView {
             .into_any_element()
         } else {
             let open = match &f.place {
-                usage_where::Place::File(_) => Some("Open file"),
-                usage_where::Place::Plugins => Some("Plugins"),
-                usage_where::Place::Servers => Some("MCP servers"),
-                usage_where::Place::Skills => Some("Skills"),
+                usage_where::Place::File(_) => Some(t!("usage-where-open-file")),
+                usage_where::Place::Plugins => Some(t!("usage-where-open-plugins")),
+                usage_where::Place::Servers => Some(t!("usage-where-open-servers")),
+                usage_where::Place::Skills => Some(t!("usage-where-open-skills")),
                 usage_where::Place::Nothing => None,
             };
             let place = f.place.clone();
@@ -3208,13 +3301,13 @@ impl UsageView {
                     .gap(crate::ui::sp(2.))
                     .child(
                         div()
-                            .text_size(px(ui::TEXT_SM))
+                            .ty(Type::Label)
                             .text_color(theme::text())
                             .child(f.title.clone()),
                     )
                     .child(
                         div()
-                            .text_size(px(ui::TEXT_XS))
+                            .ty(Type::Caption)
                             .text_color(theme::text_subtle())
                             .child(subtitle),
                     ),
@@ -3222,7 +3315,7 @@ impl UsageView {
             .child(
                 div()
                     .flex_none()
-                    .text_size(px(ui::TEXT_SM))
+                    .ty(Type::Caption)
                     .text_color(theme::text_muted())
                     .child(format!("~{} tokens", usage_where::count(f.tokens))),
             )
@@ -3247,12 +3340,7 @@ impl UsageView {
                 d.child(self.fix_confirm(i, ask, &projects, cx))
             })
             .when_some(error, |d, e| {
-                d.child(
-                    div()
-                        .text_size(px(ui::TEXT_XS))
-                        .text_color(theme::error())
-                        .child(e),
-                )
+                d.child(div().ty(Type::Caption).text_color(theme::error()).child(e))
             })
             .into_any_element()
     }
@@ -3271,8 +3359,8 @@ impl UsageView {
         let reaches = server.then(|| {
             let mut seg = ui::segmented();
             for (n, (r, label)) in [
-                (Reach::Folder, "In this project"),
-                (Reach::Everywhere, "Everywhere"),
+                (Reach::Folder, t!("usage-fix-reach-project")),
+                (Reach::Everywhere, t!("usage-fix-reach-everywhere")),
             ]
             .into_iter()
             .enumerate()
@@ -3333,7 +3421,7 @@ impl UsageView {
             })
             .child(
                 div()
-                    .text_size(px(ui::TEXT_SM))
+                    .ty(Type::Label)
                     .text_color(theme::text())
                     .child(confirm_text(
                         &ask.fix,
@@ -3345,9 +3433,9 @@ impl UsageView {
             .when(!ready, |d| {
                 d.child(
                     div()
-                        .text_size(px(ui::TEXT_SM))
+                        .ty(Type::Caption)
                         .text_color(theme::text_subtle())
-                        .child("Checking where each skill lives…"),
+                        .child(t!("usage-fix-checking-skills")),
                 )
             })
             .child(
@@ -3364,11 +3452,16 @@ impl UsageView {
                         .on_click(cx.listener(|this, _, _, cx| this.apply_fix(cx))),
                     )
                     .child(
-                        ui::button(("usage-fix-cancel", i), "Cancel", ButtonKind::Ghost, true)
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.fix_ask = None;
-                                cx.notify();
-                            })),
+                        ui::button(
+                            ("usage-fix-cancel", i),
+                            t!("usage-fix-cancel"),
+                            ButtonKind::Ghost,
+                            true,
+                        )
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.fix_ask = None;
+                            cx.notify();
+                        })),
                     ),
             )
             .into_any_element()
@@ -3393,9 +3486,14 @@ impl UsageView {
                 .as_ref()
                 .filter(|(j, _)| *j == job)
                 .map(|(_, e)| e.clone());
-            let mut detail = format!("Turned off {}", short_date(r.at));
+            let mut detail = t!("usage-fix-turned-off-on", date = short_date(r.at)).to_string();
             for (name, why) in &r.skipped {
-                detail.push_str(&format!(" · {name} left on: {why}"));
+                detail.push_str(" · ");
+                detail.push_str(&t!(
+                    "usage-fix-left-on",
+                    name = name.as_str(),
+                    why = why.as_str()
+                ));
             }
             let id = r.id.clone();
             let action: AnyElement = if busy {
@@ -3403,10 +3501,10 @@ impl UsageView {
                     .flex()
                     .items_center()
                     .gap(crate::ui::sp(6.))
-                    .text_size(px(ui::TEXT_SM))
+                    .ty(Type::Caption)
                     .text_color(theme::text_subtle())
                     .child(ui::spinner(12., theme::text_subtle()))
-                    .child("Turning on…")
+                    .child(t!("usage-fix-turning-on"))
                     .into_any_element()
             } else {
                 ui::button(
@@ -3440,13 +3538,13 @@ impl UsageView {
                                     .gap(crate::ui::sp(2.))
                                     .child(
                                         div()
-                                            .text_size(px(ui::TEXT_SM))
+                                            .ty(Type::Label)
                                             .text_color(theme::text())
                                             .child(self.record_text(r)),
                                     )
                                     .child(
                                         div()
-                                            .text_size(px(ui::TEXT_XS))
+                                            .ty(Type::Caption)
                                             .text_color(theme::text_subtle())
                                             .child(detail),
                                     ),
@@ -3461,12 +3559,7 @@ impl UsageView {
                             ),
                     )
                     .when_some(error, |d, e| {
-                        d.child(
-                            div()
-                                .text_size(px(ui::TEXT_XS))
-                                .text_color(theme::error())
-                                .child(e),
-                        )
+                        d.child(div().ty(Type::Caption).text_color(theme::error()).child(e))
                     }),
             );
         }
@@ -3483,16 +3576,16 @@ impl UsageView {
                         .gap(crate::ui::sp(10.))
                         .child(
                             div()
-                                .text_size(px(ui::TEXT_SM))
+                                .ty(Type::Label)
                                 .font_weight(FontWeight::MEDIUM)
                                 .text_color(theme::text())
-                                .child("Applied fixes"),
+                                .child(t!("usage-fixes-applied")),
                         )
                         .child(
                             div()
-                                .text_size(px(ui::TEXT_XS))
+                                .ty(Type::Caption)
                                 .text_color(theme::text_faint())
-                                .child(AFTER_FIX),
+                                .child(t!("usage-fix-after")),
                         ),
                 )
                 .child(list)
@@ -3503,17 +3596,25 @@ impl UsageView {
     /// What an applied fix turned off, and where.
     fn record_text(&self, r: &FixRecord) -> String {
         match &r.fix {
-            Fix::PluginOff { id } => format!("The {} plugin, everywhere", plugin_name(id)),
+            Fix::PluginOff { id } => {
+                t!("usage-fix-record-plugin", plugin = plugin_name(id)).to_string()
+            }
             Fix::ServerOff { name, plugin } => match (r.reach, plugin) {
-                (Reach::Folder, _) => format!(
-                    "The {name} server, in {}",
-                    in_project(&self.project_of(&r.cwd))
-                ),
-                (Reach::Everywhere, Some(p)) => format!(
-                    "The {} plugin, everywhere, for its {name} server",
-                    plugin_name(p)
-                ),
-                (Reach::Everywhere, None) => format!("The {name} server, everywhere"),
+                (Reach::Folder, _) => t!(
+                    "usage-fix-record-server-in",
+                    name = name.as_str(),
+                    place = in_project(&self.project_of(&r.cwd))
+                )
+                .to_string(),
+                (Reach::Everywhere, Some(p)) => t!(
+                    "usage-fix-record-plugin-server",
+                    plugin = plugin_name(p),
+                    name = name.as_str()
+                )
+                .to_string(),
+                (Reach::Everywhere, None) => {
+                    t!("usage-fix-record-server", name = name.as_str()).to_string()
+                }
             },
             Fix::SkillsOff { names } => {
                 let moved: Vec<&str> = names
@@ -3521,13 +3622,17 @@ impl UsageView {
                     .filter(|n| !r.skipped.iter().any(|(s, _)| s == *n))
                     .map(String::as_str)
                     .collect();
-                format!(
-                    "{}: {}",
-                    if moved.len() == 1 { "Skill" } else { "Skills" },
-                    moved.join(", ")
+                t!(
+                    "usage-fix-record-skills",
+                    count = moved.len(),
+                    names = moved.join(", ")
                 )
+                .to_string()
             }
-            Fix::None => "Nothing".into(),
+            Fix::SubagentModel { model } => {
+                t!("usage-fix-subagent-model-record", model = model.as_str()).to_string()
+            }
+            Fix::None => t!("usage-fix-record-nothing").to_string(),
         }
     }
 }
@@ -3546,37 +3651,29 @@ struct FixAsk {
 /// Where a server fix "In this project" goes: Claude Code keeps it under
 /// the main checkout, which every environment of the project shares.
 fn in_project(project: &str) -> String {
-    format!("{project} (and all its environments)")
+    t!("usage-fix-in-project", project = project).to_string()
 }
 
 /// What turning off skills reaches, by where they live: "53 are yours and
-/// turn off in every project; 3 are only in arakunhq".
+/// turn off in every project; 3 are only in arakunai".
 fn scopes_text(scopes: &[(String, SkillScope)], project: &str) -> String {
     let n = |scope: SkillScope| scopes.iter().filter(|(_, s)| *s == scope).count();
     let mut parts = Vec::new();
     match n(SkillScope::User) {
         0 => {}
-        1 => parts.push("1 is yours and turns off in every project".to_string()),
-        k => parts.push(format!("{k} are yours and turn off in every project")),
+        k => parts.push(t!("usage-fix-scope-user", count = k).to_string()),
     }
     match n(SkillScope::Project) {
         0 => {}
-        1 => parts.push(format!("1 is only in {project}")),
-        k => parts.push(format!("{k} are only in {project}")),
+        k => parts.push(t!("usage-fix-scope-project", count = k, project = project).to_string()),
     }
     match n(SkillScope::Plugin) {
         0 => {}
-        1 => parts.push("1 comes from a plugin (turn the plugin off instead)".to_string()),
-        k => parts.push(format!(
-            "{k} come from plugins (turn the plugin off instead)"
-        )),
+        k => parts.push(t!("usage-fix-scope-plugin", count = k).to_string()),
     }
     match n(SkillScope::Unknown) {
         0 => {}
-        1 => parts.push("1 is built into Claude Code or not found, and stays on".to_string()),
-        k => parts.push(format!(
-            "{k} are built into Claude Code or not found, and stay on"
-        )),
+        k => parts.push(t!("usage-fix-scope-unknown", count = k).to_string()),
     }
     parts.join("; ")
 }
@@ -3589,17 +3686,17 @@ enum FixJob {
     Undo(String),
 }
 
-/// Said once a fix is applied: Claude Code reads its setup when a session
-/// starts.
-const AFTER_FIX: &str = "Running sessions keep what they loaded; new ones start lighter.";
-
 /// The button that applies `fix`, or `None` when Arakun can't change it.
 fn fix_label(fix: &Fix) -> Option<String> {
     match fix {
-        Fix::PluginOff { .. } => Some("Turn off plugin".into()),
-        Fix::ServerOff { .. } => Some("Turn off server".into()),
-        Fix::SkillsOff { names } if names.len() == 1 => Some("Turn off 1 skill".into()),
-        Fix::SkillsOff { names } => Some(format!("Turn off {} skills", names.len())),
+        Fix::PluginOff { .. } => Some(t!("usage-fix-plugin-off").to_string()),
+        Fix::ServerOff { .. } => Some(t!("usage-fix-server-off").to_string()),
+        Fix::SkillsOff { names } => {
+            Some(t!("usage-fix-skills-off", count = names.len()).to_string())
+        }
+        Fix::SubagentModel { model } => {
+            Some(t!("usage-fix-subagent-model-button", model = model.as_str()).to_string())
+        }
         Fix::None => None,
     }
 }
@@ -3617,49 +3714,54 @@ fn confirm_text(
     project: &str,
     scopes: Option<&[(String, SkillScope)]>,
 ) -> String {
-    const BACK: &str = "New sessions start without it; Undo brings it back.";
+    let back = t!("usage-fix-back");
     match fix {
         Fix::PluginOff { id } => format!(
-            "Claude Code stops loading the {} plugin, with its skills and servers, in every \
-             project. {BACK}",
-            plugin_name(id)
+            "{} {back}",
+            t!("usage-fix-confirm-plugin", plugin = plugin_name(id))
         ),
         Fix::ServerOff { name, plugin } => match (reach, plugin) {
             (Reach::Folder, _) => format!(
-                "Claude Code stops loading the {name} server in {}. {BACK}",
-                in_project(project)
+                "{} {back}",
+                t!(
+                    "usage-fix-confirm-server-in",
+                    name = name.as_str(),
+                    place = in_project(project)
+                )
             ),
             (Reach::Everywhere, Some(p)) => format!(
-                "The {name} server comes with the {} plugin, and Claude Code can't turn off one \
-                 server of a plugin everywhere: the whole plugin goes off, in every project. \
-                 {BACK}",
-                plugin_name(p)
+                "{} {back}",
+                t!(
+                    "usage-fix-confirm-plugin-server",
+                    name = name.as_str(),
+                    plugin = plugin_name(p)
+                )
             ),
             (Reach::Everywhere, None) => format!(
-                "Claude Code stops loading the {name} server in every project, and Arakun keeps \
-                 its settings. {BACK}",
+                "{} {back}",
+                t!("usage-fix-confirm-server", name = name.as_str())
             ),
         },
         Fix::SkillsOff { names } => {
-            let (it, folders) = if names.len() == 1 {
-                ("it", "Its folder moves")
-            } else {
-                ("them", "Their folders move")
-            };
             let shown: Vec<&str> = names.iter().take(5).map(String::as_str).collect();
-            let more = match names.len().saturating_sub(shown.len()) {
-                0 => String::new(),
-                k => format!(" and {k} more"),
+            let list = match names.len().saturating_sub(shown.len()) {
+                0 => shown.join(", "),
+                k => t!("usage-fix-and-more", names = shown.join(", "), count = k).to_string(),
             };
-            let scope = scopes
+            let mut text = t!("usage-fix-confirm-skills", names = list).to_string();
+            if let Some(t) = scopes
                 .map(|s| scopes_text(s, project))
                 .filter(|t| !t.is_empty())
-                .map_or_else(String::new, |t| format!(" Of these, {t}."));
-            format!(
-                "Claude Code stops loading {}{more}.{scope} {folders} to skills-off, next to \
-                 skills. New sessions start without {it}; Undo brings {it} back.",
-                shown.join(", ")
-            )
+            {
+                text.push(' ');
+                text.push_str(&t!("usage-fix-of-these", scopes = t));
+            }
+            text.push(' ');
+            text.push_str(&t!("usage-fix-skills-move", count = names.len()));
+            text
+        }
+        Fix::SubagentModel { model } => {
+            crate::t!("usage-fix-subagent-model-confirm", model = model.as_str()).to_string()
         }
         Fix::None => String::new(),
     }
@@ -3688,19 +3790,19 @@ mod tests {
         // "In this project" covers every environment: Claude Code keeps it
         // under the main checkout.
         assert_eq!(
-            confirm_text(&server, Reach::Folder, "arakunhq", None),
-            "Claude Code stops loading the runpod server in arakunhq (and all its \
+            confirm_text(&server, Reach::Folder, "arakunai", None),
+            "Claude Code stops loading the runpod server in arakunai (and all its \
              environments). New sessions start without it; Undo brings it back."
         );
         assert!(
-            confirm_text(&server, Reach::Everywhere, "arakunhq", None).contains("every project")
+            confirm_text(&server, Reach::Everywhere, "arakunai", None).contains("every project")
         );
         // A plugin's server everywhere turns its plugin off: the confirm says so.
         let of_plugin = Fix::ServerOff {
             name: "plugin:linear:linear".into(),
             plugin: Some("linear@claude-plugins-official".into()),
         };
-        let text = confirm_text(&of_plugin, Reach::Everywhere, "arakunhq", None);
+        let text = confirm_text(&of_plugin, Reach::Everywhere, "arakunai", None);
         assert!(text.contains("the linear plugin"), "{text}");
         assert!(text.contains("whole plugin"), "{text}");
 
@@ -3735,12 +3837,12 @@ mod tests {
         let text = confirm_text(
             &skills(&["loop", "triage-ci", "ship-pr", "superpowers:tdd"]),
             Reach::Folder,
-            "arakunhq",
+            "arakunai",
             Some(&scopes),
         );
         assert!(
             text.contains(
-                "Of these, 2 are yours and turn off in every project; 1 is only in arakunhq; \
+                "Of these, 2 are yours and turn off in every project; 1 is only in arakunai; \
                  1 comes from a plugin (turn the plugin off instead)."
             ),
             "{text}"
@@ -4111,7 +4213,7 @@ mod tests {
             );
         };
         for range in [Range::Week, Range::Month, Range::Quarter] {
-            time(range.label(), &|| {
+            time(&range.label(), &|| {
                 Summary::of(&records, range, now, None, name)
             });
         }

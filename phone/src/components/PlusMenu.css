@@ -1,7 +1,12 @@
-/* The + in the phone's top bar: the tab screens' one primary action, in amber. */
-.tplus { width: 52px; height: 52px; border-radius: 50%; background: var(--color-accent); color: var(--color-on-accent); display: grid; place-items: center; flex: none; }
-.tplus svg { width: 20px; height: 20px; }
-.tplus:disabled { opacity: 0.35; }
+/* The + over a phone's list: its one primary action, in amber, within the
+   thumb's reach at the bottom right. */
+.fab {
+  position: absolute; right: var(--gr); bottom: calc(var(--float) + var(--space-md)); z-index: 5;
+  width: 56px; height: 56px; border-radius: var(--radius-xl); display: grid; place-items: center;
+  background: var(--color-accent); color: var(--color-on-accent); box-shadow: 0 8px 24px var(--color-scrim);
+}
+.fab svg { width: 24px; height: 24px; }
+.fab:disabled { opacity: 0.35; box-shadow: none; }
 /* New session: the quick sheet over the screen, and the + menu. */
 #quick { position: fixed; inset: 0; z-index: 40; display: flex; flex-direction: column; justify-content: flex-end; height: var(--vh, 100%); }
 #quick .qscrim, #plusmenu .pmscrim { position: absolute; inset: 0; background: var(--color-scrim); }
@@ -82,7 +87,7 @@
 }
 .pptile:active { background: var(--color-fill-hover); }
 .pptile .ppmark { width: 36px; height: 36px; }
-.pptile b { margin-top: auto; font-size: 16px; font-weight: 600; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pptile b { margin-top: auto; font-size: var(--text-page-body); font-weight: 600; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pptile small { display: flex; align-items: center; gap: 5px; font-size: var(--text-sm); color: var(--color-text-subtle); margin-top: 2px; }
 .pptile small .dot { width: 6px; height: 6px; background: transparent; box-shadow: inset 0 0 0 1.5px var(--color-link); }
 .pmic.ppmark { border-radius: var(--radius-lg); }

@@ -19,20 +19,21 @@ import { SubagentView } from "../components/session/SubagentView";
 import { usageSummary } from "../components/session/StopRow";
 import { Transcript, type TranscriptHandle } from "../components/session/Transcript";
 import { ArtifactView, drawDiagram, NodeView, Pic, PicView, usePics } from "../components/session/Views";
+import { useBack } from "../components/PageHeader";
+import { Empty, Loading } from "../components/states";
 import { StatusBar } from "../components/StatusBar";
-import { readCommands } from "../lib/complete";
-import { keepDraft, loadDraft } from "../lib/drafts";
-import { statusLabel } from "../lib/format";
+import { readCommands } from "../../../mobile/src/lib/complete";
+import { keepDraft, loadDraft } from "../../../mobile/src/lib/drafts";
+import { statusLabel } from "../../../mobile/src/lib/format";
 import { Icon } from "../lib/icons";
-import { type Link, LinkContext, useLink } from "../lib/link";
-import type { ClientMessage, Session } from "../lib/model";
-import { setMuted, useCanMute, useMuted } from "../lib/mute";
-import { sendShot, type Shot } from "../lib/shots";
-import { mode, openSession } from "../lib/start";
-import { toast } from "../lib/toast";
+import { type Link, LinkContext, useLink } from "../../../mobile/src/lib/link";
+import type { ClientMessage, Session } from "../../../mobile/src/lib/model";
+import { setMuted, useCanMute, useMuted } from "../../../mobile/src/lib/mute";
+import { sendShot, type Shot } from "../../../mobile/src/lib/shots";
+import { mode, openSession } from "../../../mobile/src/lib/start";
+import { toast } from "../../../mobile/src/lib/toast";
 import { useWidth } from "../lib/useWidth";
 import { refit } from "../lib/viewport";
-import { OfflineCard } from "./offline";
 import "./session.css";
 
 // The session this screen shows, while it is mounted. Leaving closes the
@@ -86,22 +87,70 @@ function useCompletions(link: Link, place: string | undefined, connected: boolea
 
 type View = { kind: "pic"; src: string; alt: string } | { kind: "node"; title: string; node: Node } | { kind: "artifact"; name: string } | null;
 
+// How long a connected computer may take to send a session before the
+// screen takes it as gone. One that does not know it says so at once; this
+// is for one too old to answer at all.
+export const GONE_AFTER_MS = 15_000;
+
 function Opened({ link, id }: { link: Link; id: string }) {
   useOpen(link, id);
   const s = useLink((st) => (st.session?.id === id ? st.session : null));
-  if (!s) {
-    return (
-      <div className="screen">
-        <StatusBar />
-      </div>
-    );
-  }
-  return <SessionView link={link} s={s} />;
+  const connected = useLink((st) => st.connected);
+  const late = useLate(connected && !s?.loaded && !s?.gone);
+  // One view per session: its draft and waiting messages are read once, on mount.
+  if (s?.loaded) return <SessionView key={s.id} link={link} s={s} />;
+  return <Waiting gone={!!s?.gone || late} />;
+}
+
+/** True once `waiting` has held for GONE_AFTER_MS; false again when it stops, so a reconnect waits anew. */
+function useLate(waiting: boolean) {
+  const [late, setLate] = useState(false);
+  useEffect(() => {
+    if (!waiting) {
+      setLate(false);
+      return;
+    }
+    const timer = setTimeout(() => setLate(true), GONE_AFTER_MS);
+    return () => clearTimeout(timer);
+  }, [waiting]);
+  return late;
+}
+
+// What the banner adds in a session: nothing written here is lost.
+const WAITS = "What you write waits here and goes out when it is back.";
+
+/** Before the session came: a loader, or why it will not come and the way back. */
+function Waiting({ gone }: { gone: boolean }) {
+  const back = useBack();
+  const alone = useWidth() === "phone";
+  return (
+    <div className="screen">
+      <StatusBar note={WAITS} />
+      {alone ? (
+        <div className="hdr">
+          <button type="button" className="iconbtn" aria-label="Back" onClick={back}>
+            <Icon name="back" />
+          </button>
+        </div>
+      ) : null}
+      {gone ? (
+        <Empty
+          title="This session is gone"
+          hint="It was deleted, or it is on another computer."
+          action={
+            <button type="button" className="btn" onClick={back}>
+              Back to sessions
+            </button>
+          }
+        />
+      ) : (
+        <Loading what="Reading the session" />
+      )}
+    </div>
+  );
 }
 
 function SessionView({ link, s }: { link: Link; s: Session }) {
-  const router = useRouter();
-  const navigate = useNavigate();
   // Next to the sidebar or the rail, they are the way out: no Back.
   const alone = useWidth() === "phone";
   const row = useLink((st) => st.inbox.find((r) => r.id === s.id));
@@ -219,10 +268,7 @@ function SessionView({ link, s }: { link: Link; s: Session }) {
     send({ type: "resume_queue", session: s.id });
   };
 
-  const back = () => {
-    if (router.history.canGoBack()) router.history.back();
-    else void navigate({ to: "/inbox" });
-  };
+  const back = useBack();
 
   const loadOlder = useCallback(() => {
     if (s.from === 0) return;
@@ -298,7 +344,7 @@ function SessionView({ link, s }: { link: Link; s: Session }) {
 
   return (
     <div className="screen" data-session={s.id}>
-      <StatusBar />
+      <StatusBar note={WAITS} />
       <div className="hdr">
         {alone ? (
           <button type="button" className="iconbtn" aria-label="Back" onClick={back}>
@@ -310,9 +356,9 @@ function SessionView({ link, s }: { link: Link; s: Session }) {
           <div className="title">{title || "New session"}</div>
           <div className="sub">{sub}</div>
         </div>
-        <span className={`badge ${status}`}>
-          <span className="dot" />
-          <span>{statusLabel(status)}</span>
+        {/* The pill over the composer shows the state; this says it when it changes. */}
+        <span className="sr-only" role="status">
+          {statusLabel(status)}
         </span>
         {canMute ? (
           <button type="button" className="iconbtn" aria-label={muted ? "Unmute" : "Mute"} aria-pressed={muted} onClick={() => void setMuted(link, s.id, !muted)}>
@@ -325,7 +371,6 @@ function SessionView({ link, s }: { link: Link; s: Session }) {
       </div>
       {/* What is read and written: a column in the middle of a desktop. */}
       <div className="scol">
-        <OfflineCard link={link} />
         {changes?.files ? (
           <button type="button" className="chg" onClick={() => openSheet({ kind: "changes" })}>
             <Icon name="diff" />

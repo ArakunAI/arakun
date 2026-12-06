@@ -4,6 +4,8 @@
 .cloud-err { font-size: var(--text-md); color: var(--color-error); }
 .cloud-form { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; width: 100%; }
 .cloud-form .cloud-buttons { margin-top: 0; }
+.cloud-links { display: flex; gap: 16px; flex-wrap: wrap; font-size: var(--text-md); }
+.cloud-links a { color: var(--color-link); }
 .cloud-form textarea {
   padding: 10px 12px; border-radius: var(--radius-md); resize: vertical;
   /* 16px or more, or iOS zooms in on focus. */

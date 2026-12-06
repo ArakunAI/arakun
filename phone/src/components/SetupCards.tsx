@@ -3,9 +3,9 @@
 import { useReducer, useSyncExternalStore } from "react";
 import { Icon } from "../lib/icons";
 import { BetaCard } from "./BetaSignup";
-import { useLink } from "../lib/link";
-import { notifyState, subscribePush } from "../lib/push";
-import { toast } from "../lib/toast";
+import { useLink } from "../../../mobile/src/lib/link";
+import { notifyState, subscribePush } from "../../../mobile/src/lib/push";
+import { toast } from "../../../mobile/src/lib/toast";
 import "./SetupCards.css";
 
 export const HIDE_INSTALL = "arakun.hideInstall";

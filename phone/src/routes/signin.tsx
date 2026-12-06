@@ -1,7 +1,7 @@
 import { type FormEvent, useState } from "react";
-import { useSaid } from "../lib/account";
+import { useSaid } from "../../../mobile/src/lib/account";
 import { Icon } from "../lib/icons";
-import { toast } from "../lib/toast";
+import { toast } from "../../../mobile/src/lib/toast";
 import "./signin.css";
 
 const INSTALL = "curl -fsSL https://arakun.dev/install | sh";

@@ -15,25 +15,28 @@ import {
   useRouterState,
 } from "@tanstack/react-router";
 import { useEffect } from "react";
-import { dropMachine, leaveMachine, pickedMachine, signedOut, useMe } from "./lib/account";
-import { activeLink, subscribeActiveLink } from "./lib/api";
-import type { LinkEvent } from "./lib/link";
-import { answerForWorker } from "./lib/reply";
-import { mode, setPairMessage, tappedNotice, whereTo } from "./lib/start";
-import { Toaster, toast } from "./lib/toast";
+import { dropMachine, leaveMachine, pickedMachine, signedOut, useMe } from "../../mobile/src/lib/account";
+import { activeLink, subscribeActiveLink } from "../../mobile/src/lib/api";
+import { sendAllWaiting } from "../../mobile/src/lib/drafts";
+import type { LinkEvent } from "../../mobile/src/lib/link";
+import type { ClientMessage } from "../../mobile/src/lib/model";
+import { answerForWorker } from "../../mobile/src/lib/reply";
+import { mode, setPairMessage, tappedNotice, whereTo } from "../../mobile/src/lib/start";
+import { toast } from "../../mobile/src/lib/toast";
+import { Toaster } from "./lib/toast";
 import { useViewportFit } from "./lib/viewport";
 import { Resubscribe } from "./components/Resubscribe";
 import { Shell } from "./components/shell/Shell";
 import { validateSessionSearch } from "./components/session/sheetNav";
 import { Computers } from "./routes/computers";
+import { Crashed } from "./routes/crashed";
 import { Fatal } from "./routes/fatal";
-import { Inbox } from "./routes/inbox";
+import { SessionList } from "./routes/list";
 import { Moved } from "./routes/moved";
 import { NewSession } from "./routes/new";
 import { Offline } from "./routes/offline";
 import { Pair } from "./routes/pair";
 import { SessionScreen } from "./routes/session";
-import { Sessions } from "./routes/sessions";
 import { Settings } from "./routes/settings";
 import { SignIn } from "./routes/signin";
 import { Usage } from "./routes/usage";
@@ -59,8 +62,17 @@ const rootRoute = createRootRouteWithContext<RouterContext>()({
 const routeTree = rootRoute.addChildren([
   createRoute({ getParentRoute: () => rootRoute, path: "/signin", component: SignIn }),
   createRoute({ getParentRoute: () => rootRoute, path: "/computers", component: Computers }),
-  createRoute({ getParentRoute: () => rootRoute, path: "/inbox", component: Inbox }),
-  createRoute({ getParentRoute: () => rootRoute, path: "/sessions", component: Sessions }),
+  // The one list of sessions. It kept the inbox's address, which
+  // notifications and bookmarks open; Sessions, once a tab of its own, is the
+  // same list now.
+  createRoute({ getParentRoute: () => rootRoute, path: "/inbox", component: SessionList }),
+  createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/sessions",
+    beforeLoad: () => {
+      throw redirect({ to: "/inbox", replace: true });
+    },
+  }),
   createRoute({ getParentRoute: () => rootRoute, path: "/s/$session", component: SessionScreen, validateSearch: validateSessionSearch }),
   createRoute({ getParentRoute: () => rootRoute, path: "/new", component: NewSession }),
   createRoute({ getParentRoute: () => rootRoute, path: "/usage", component: Usage }),
@@ -72,7 +84,8 @@ const routeTree = rootRoute.addChildren([
 ]);
 
 export function createAppRouter(queryClient: QueryClient) {
-  return createRouter({ routeTree, history: createHashHistory(), context: { queryClient } });
+  // A screen that throws shows Crashed in its place, not a white page.
+  return createRouter({ routeTree, history: createHashHistory(), context: { queryClient }, defaultErrorComponent: Crashed });
 }
 
 declare module "@tanstack/react-router" {
@@ -119,7 +132,17 @@ export function followLink(qc: QueryClient, go: Go): () => void {
   const attach = () => {
     off();
     const link = activeLink();
-    off = link ? link.subscribeEvents((e) => onLinkEvent(e, qc, go)) : () => {};
+    if (!link) {
+      off = () => {};
+      return;
+    }
+    const send = (m: ClientMessage) => link.send(m);
+    // What was written while the computer was away goes out once it is back.
+    if (link.getState().connected) sendAllWaiting(send);
+    off = link.subscribeEvents((e) => {
+      if (e.type === "linked") sendAllWaiting(send);
+      onLinkEvent(e, qc, go);
+    });
   };
   const unsubscribe = subscribeActiveLink(attach);
   attach();

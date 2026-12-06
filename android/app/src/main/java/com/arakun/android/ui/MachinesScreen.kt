@@ -22,7 +22,6 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -37,10 +36,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.lifecycle.Lifecycle
@@ -57,6 +56,7 @@ import kotlinx.coroutines.delay
 fun MachinesScreen(model: AppModel) {
     val c = Palette.current
     var account by rememberSaveable { mutableStateOf(false) }
+    var settings by rememberSaveable { mutableStateOf(false) }
     val insets = WindowInsets.safeDrawing.asPaddingValues()
     val now = rememberNow(30_000)
 
@@ -80,12 +80,12 @@ fun MachinesScreen(model: AppModel) {
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             item(key = "header") {
-                Row(verticalAlignment = Alignment.Bottom, modifier = Modifier.fillMaxWidth()) {
+                Row(verticalAlignment = Alignment.Top, modifier = Modifier.fillMaxWidth()) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("Computers", style = geist(34f, FontWeight.SemiBold).copy(letterSpacing = (-0.03).em))
+                        Text("Computers", style = geist(Tokens.Text.mLarge, FontWeight.SemiBold).copy(letterSpacing = (-0.03).em))
                         model.me?.let { Text("Signed in as ${it.login}", style = Type.small, color = c.textMuted) }
                     }
-                    OutlineButton("Account", { account = true })
+                    AccountButton(model) { account = true }
                 }
             }
             items(model.me?.notices.orEmpty(), key = { "n:" + it.id }) { n ->
@@ -104,28 +104,16 @@ fun MachinesScreen(model: AppModel) {
                 }
             }
             if (blocked == null && said == null && !model.machinesLoaded) {
-                item(key = "loading") {
-                    Box(Modifier.fillMaxWidth().padding(vertical = 48.dp), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator(Modifier.size(18.dp), color = c.textMuted, strokeWidth = 2.dp)
-                    }
-                }
+                item(key = "loading") { LoadingRow("Reading computers") }
             }
             if (blocked == null && model.machinesLoaded) {
                 if (model.machines.isEmpty()) {
                     item(key = "empty") {
-                        Column(
-                            Modifier.fillMaxWidth().padding(vertical = 48.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(14.dp),
-                        ) {
-                            Mascot(Mood.IDLE, 110.dp)
-                            Text(
-                                "No computers yet. Sign in on a computer running Arakun.",
-                                style = Type.callout,
-                                color = c.textMuted,
-                                textAlign = TextAlign.Center,
-                            )
-                        }
+                        EmptyState(
+                            Mood.IDLE,
+                            "No computers yet",
+                            "Sign in to Arakun on your computer. Signed in already? Turn on its Phone tab.",
+                        )
                     }
                 } else {
                     item(key = "label") { Eyebrow("Computers") }
@@ -145,11 +133,13 @@ fun MachinesScreen(model: AppModel) {
         }
     }
 
-    if (account) AccountSheet(model, onDismiss = { account = false })
+    if (account) AccountSheet(model, onDismiss = { account = false }, onLimits = {}, onSettings = { settings = true })
+    if (settings) AppSettingsSheet(model, onDismiss = { settings = false })
 }
 
+/** One of the account's computers; `current` marks the one open. */
 @Composable
-private fun MachineRow(m: Machine, now: Long, onClick: () -> Unit) {
+internal fun MachineRow(m: Machine, now: Long, current: Boolean = false, onClick: () -> Unit) {
     val c = Palette.current
     val seen = when {
         m.online -> "online"
@@ -160,12 +150,17 @@ private fun MachineRow(m: Machine, now: Long, onClick: () -> Unit) {
         Modifier
             .fillMaxWidth()
             .tap(onClick = onClick)
+            .semantics { selected = current }
             .heightIn(min = 56.dp)
             .padding(horizontal = 14.dp, vertical = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        BrandIcon(R.drawable.ic_computer, 20.dp, c.textMuted)
+        BrandIcon(
+            if (current) R.drawable.ic_checkmark_circle02 else R.drawable.ic_computer,
+            20.dp,
+            if (current) c.accentInk else c.textMuted,
+        )
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(m.name.ifEmpty { m.label }, style = geist(16f, FontWeight.Medium), maxLines = 1)
             Text(if (m.kind == "server") "Server" else "Arakun app", style = Type.small, color = c.textFaint)

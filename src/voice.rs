@@ -16,6 +16,7 @@ use serde_json::{Value, json};
 
 use crate::agent::Question;
 use crate::platform::keyring;
+use crate::t;
 
 const KEYRING_ACCOUNT: &str = "elevenlabs-api-key";
 /// ElevenLabs' lowest-latency multilingual model.
@@ -99,6 +100,7 @@ pub fn api_key() -> Option<String> {
 }
 
 pub fn store_api_key(key: &str) -> Result<(), String> {
+    // l10n: the item's name in the system keyring, which stays the same in every language
     keyring::store(KEYRING_ACCOUNT, "arakun: ElevenLabs API key", key.trim()).map_err(String::from)
 }
 
@@ -180,10 +182,16 @@ fn sentence(s: &str) -> String {
 pub fn question_text(session: &str, questions: &[Question]) -> String {
     let session = speakable(session);
     let n = questions.len();
+    // l10n: spoken around the agent's own words, with numbers `number` spells in
+    // English; it moves to `t!` with a way to say numbers in each language
     let mut out = match (n, session.is_empty()) {
+        // l10n: spoken, see above
         (1, true) => "I have a question.".to_string(),
+        // l10n: spoken, see above
         (1, false) => format!("I have a question in {session}."),
+        // l10n: spoken, see above
         (_, true) => format!("I have {} questions.", number(n)),
+        // l10n: spoken, see above
         (_, false) => format!("I have {} questions in {session}.", number(n)),
     };
     for (i, q) in questions.iter().enumerate() {
@@ -194,6 +202,7 @@ pub fn question_text(session: &str, questions: &[Question]) -> String {
         out.push_str(&sentence(&speakable(&q.question)));
         if q.multi {
             out.push(' ');
+            // l10n: spoken, see `question_text`'s first lines
             out.push_str("You can pick more than one.");
         }
         for (j, o) in q.options.iter().enumerate() {
@@ -219,6 +228,7 @@ fn truncate(s: &str, max: usize) -> String {
 
 /// What the "Test voice" button says.
 pub const SAMPLE: &str =
+    // l10n: spoken like `question_text`, which stays English for now
     "Hi. This is how Arakun reads questions to you. Option one: yes. Option two: no.";
 
 // ---- ElevenLabs -----------------------------------------------------------------
@@ -238,7 +248,7 @@ fn temp_path(ext: &str) -> PathBuf {
 pub fn fetch(api_key: &str, voice_id: &str, tone: Tone, text: &str) -> Result<PathBuf, String> {
     let voice_id = voice_id.trim();
     if !valid_voice_id(voice_id) {
-        return Err("Set the voice ID in Settings › Droid (the letters and digits ElevenLabs shows for a voice).".into());
+        return Err(t!("voice-error-voice-id").to_string());
     }
     let raw = temp_path("pcm");
     let url = format!(
@@ -260,6 +270,7 @@ pub fn fetch(api_key: &str, voice_id: &str, tone: Tone, text: &str) -> Result<Pa
     .to_string();
     // The key travels in curl's config on stdin, never on a command line.
     let config = format!(
+        // l10n: curl's config
         "url = {}\nrequest = \"POST\"\nheader = {}\nheader = \"Content-Type: application/json\"\ndata-binary = {}\noutput = {}\n",
         quote(&url),
         quote(&format!("xi-api-key: {}", api_key.trim())),
@@ -276,6 +287,7 @@ pub fn fetch(api_key: &str, voice_id: &str, tone: Tone, text: &str) -> Result<Pa
     child
         .stdin
         .take()
+        // l10n: an error from inside curl's run that a person should not see
         .ok_or("curl: no stdin")?
         .write_all(config.as_bytes())
         .map_err(|e| e.to_string())?;
@@ -284,7 +296,7 @@ pub fn fetch(api_key: &str, voice_id: &str, tone: Tone, text: &str) -> Result<Pa
     let _ = std::fs::remove_file(&raw);
     if !out.status.success() {
         let err = String::from_utf8_lossy(&out.stderr);
-        return Err(format!("Could not reach ElevenLabs ({}).", err.trim()));
+        return Err(t!("voice-error-unreachable", error = err.trim()).to_string());
     }
     let code: u16 = String::from_utf8_lossy(&out.stdout)
         .trim()
@@ -294,7 +306,7 @@ pub fn fetch(api_key: &str, voice_id: &str, tone: Tone, text: &str) -> Result<Pa
         return Err(api_error(code, &bytes));
     }
     if bytes.is_empty() {
-        return Err("ElevenLabs sent no audio.".into());
+        return Err(t!("voice-error-no-audio").to_string());
     }
     let wav_path = temp_path("wav");
     std::fs::write(&wav_path, wav(&bytes, SAMPLE_RATE)).map_err(|e| e.to_string())?;
@@ -319,11 +331,16 @@ fn api_error(code: u16, body: &[u8]) -> String {
         .map(|m| m.trim().trim_end_matches('.').to_string())
         .filter(|m| !m.is_empty());
     match (code, msg) {
-        (401, None) => "ElevenLabs did not accept the API key.".into(),
-        (401, Some(m)) => format!("ElevenLabs did not accept the API key ({m})."),
-        (_, Some(m)) => format!("ElevenLabs answered {code}: {m}."),
-        (_, None) => format!("ElevenLabs answered {code}."),
+        (401, None) => t!("voice-error-key-refused"),
+        (401, Some(m)) => t!("voice-error-key-refused-why", reason = m),
+        (_, Some(m)) => t!(
+            "voice-error-status-why",
+            code = code.to_string(),
+            reason = m
+        ),
+        (_, None) => t!("voice-error-status", code = code.to_string()),
     }
+    .to_string()
 }
 
 /// 16-bit mono PCM wrapped as a WAV file, which every player on both systems reads.
@@ -464,7 +481,7 @@ fn run() {
 }
 
 fn synthesize(text: &str) -> Result<PathBuf, String> {
-    let key = api_key().ok_or("Add your ElevenLabs API key in Settings › Droid.")?;
+    let key = api_key().ok_or_else(|| t!("voice-error-no-key").to_string())?;
     let settings = settings();
     let path = fetch(&key, &settings.voice_id, settings.tone, text)?;
     *lock(last_error_slot()) = None;
@@ -481,7 +498,8 @@ fn play_file(m: &Mutex<Queue>, path: &Path) {
             Ok(child) => q.player = Some(child),
             Err(e) => {
                 eprintln!("arakun: voice: {e}");
-                *lock(last_error_slot()) = Some(format!("Could not play the audio: {e}"));
+                *lock(last_error_slot()) =
+                    Some(t!("voice-error-play", error = e.to_string()).to_string());
                 return;
             }
         }

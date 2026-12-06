@@ -163,7 +163,28 @@ pub const COMMANDS: &[Command] = &[
         "notices [--unseen]",
         "the notices Arakun has shown, newest first",
     ),
-    user("ls", "ls", "list projects, environments and their sessions"),
+    user(
+        "ls",
+        "ls [--json]",
+        "list projects, environments and their sessions; --json prints them as JSON, \
+         adding the ids of each environment's tabs and panes",
+    ),
+    agent(
+        "action ls",
+        "action ls [--json] [words…]",
+        "list what the window can do, as shortcuts, the palette and buttons do it: each \
+         action's name, what it does, its arguments and whether it needs a person's approval; \
+         words pick the actions that have them. Needs no running Arakun",
+        "`arakun action ls --json` lists what the window can do (panes, tabs, environments, \
+         views, …); `arakun action run <name> [--<arg> <value>]` does one.",
+    ),
+    user(
+        "action run",
+        "action run <name> [--env <env>] [--<arg> <value>]… [--json]",
+        "run an action by its name with its arguments, in the environment --env names (its \
+         folder or project/env) or this one; exits 2 for an unknown action or argument and 3 \
+         when it needs a person's approval, which only the window gives for now",
+    ),
     user(
         "show",
         "show",
@@ -172,9 +193,10 @@ pub const COMMANDS: &[Command] = &[
     user("quit", "quit", "quit Arakun"),
     user(
         "restart",
-        "restart",
-        "quit and start again, on the installed build; agent turns running go on by \
-         themselves after it",
+        "restart [--now]",
+        "quit and start again, on the installed build, once other sessions' running turns \
+         finish (10 minutes at most); agent turns it cuts off go on by themselves after it; \
+         --now restarts at once",
     ),
     user(
         "update",
@@ -208,29 +230,40 @@ pub const COMMANDS: &[Command] = &[
     agent(
         "agent start",
         "agent start [--agent <agent>] [--headless | --server] [--model <id>] \
-         [--effort <level>] [--dir <dir>] [--title <text>] [<flags of new or run>] <prompt…>",
+         [--effort <level>] [--dir <dir>] [--worktree] [--after <id>] [--title <text>] \
+         [<flags of new or run>] <prompt…>",
         "start an agent and print its id. Without --headless or --server it starts in the \
          window, listed in the sidebar, and takes the flags of agent new; --agent is claude, \
-         opencode or workers-ai there. --headless starts it in a process of its own that goes \
-         on with arakun closed (workers-ai only) and takes the flags of agent run. --server \
-         starts it on the arakun server running on this machine, with any agent the server \
-         runs (arakun server new)",
-        "`arakun agent <start|wait|log|send|stop|ls>` runs background agents.",
+         opencode or workers-ai there, --worktree creates a fresh git worktree for it, and \
+         --after <id> waits at zero token cost until <id> finishes and then starts with its \
+         final summary (cancelled if <id> fails; a Claude one is held while its 5-hour limit \
+         is at 90%+). --headless starts it in a process of its own that goes on with arakun \
+         closed (workers-ai only) and takes the flags of agent run. --server starts it on the \
+         arakun server running on this machine, with any agent the server runs (arakun server new)",
+        "`arakun agent <start|status|wait|log|send|stop|ls|pending|approve|deny>` runs and inspects background agents.",
     ),
     user(
         "agent new",
         "agent new [--model <provider/model>] [--effort <level>] [--mode <id>] [--dir <dir>] \
-         [--title <text>] [--ask] <prompt…>",
+         [--worktree] [--after <id>] [--title <text>] [--ask] <prompt…>",
         "agent start in the window, the agent picked by the model: OpenCode, arakun's own \
          Workers AI agent for a workers-ai/@cf/… model, or Claude Code for a claude/<model> \
-         one; --effort sets the reasoning (none, low, high, max: per model); it allows its \
-         own tool calls unless --ask (Claude Code always asks in the window)",
+         one; --effort sets the reasoning (none, low, high, max: per model); --worktree \
+         creates a fresh git worktree for the session; --after <id> queues it to start after \
+         <id> finishes (paused automatically if Claude's 5-hour limit is at 90%+); it allows \
+         its own tool calls unless --ask (Claude Code always asks in the window)",
     ),
     user(
         "agent ls",
-        "agent ls [--all]",
+        "agent ls [--all] [--working] [-n N]",
         "list the OpenCode, Workers AI and headless sessions and their status; --all adds \
-         the Claude Code and Droid ones",
+         the Claude Code and Droid ones, --working shows only working sessions, and -n N \
+         keeps the N newest",
+    ),
+    user(
+        "agent status",
+        "agent status <id>",
+        "print a session's status (working, waiting, idle, error) and live turn/context summary or last message",
     ),
     user(
         "agent log",
@@ -239,9 +272,9 @@ pub const COMMANDS: &[Command] = &[
     ),
     user(
         "agent wait",
-        "agent wait [--timeout <secs>] <id>",
-        "wait until it stops working (at most 3600 s) and print its status and last message; \
-         fail on error",
+        "agent wait [--any] [--timeout <secs>] <id>…",
+        "wait until one or more sessions stop working (at most 3600 s) and print their \
+         status and last message; --any returns as soon as the first stops; fail on error",
     ),
     user(
         "agent send",
@@ -267,17 +300,17 @@ pub const COMMANDS: &[Command] = &[
     user(
         "agent pending",
         "agent pending [--json]",
-        "the tool calls headless agents wait on you for",
+        "the tool calls headless and window agents wait on you for",
     ),
     user(
         "agent approve",
-        "agent approve <id> <req_id>",
-        "allow one (it times out denied after 24 h)",
+        "agent approve <id> [req_id]",
+        "allow a pending permission request (req_id is optional for a window session)",
     ),
     user(
         "agent deny",
-        "agent deny <id> <req_id> [reason…]",
-        "decline one; the agent reads the reason",
+        "agent deny <id> [req_id] [-m <reason>]",
+        "decline a pending permission request; the agent reads the reason",
     ),
     user(
         "agent rm",
@@ -342,7 +375,7 @@ pub const COMMANDS: &[Command] = &[
         "github draft",
         "github draft <owner/repo>#<n> --verdict <v> --body-file <file|-> [--head <sha>] \
          [--agent <name>]",
-        "save a review as a draft for the GitHub tab (v: approve, request-changes or comment; \
+        "save a review as a draft for the pull request's sheet (v: approve, request-changes or comment; \
          - reads stdin; --head is the commit read, which an approval needs); nothing is sent \
          to GitHub until you post it there",
     ),
@@ -612,7 +645,7 @@ mod tests {
         let agent = usage("agent").unwrap();
         assert!(agent.starts_with("arakun agent start "));
         assert!(agent.contains("\n       arakun agent new "));
-        assert!(agent.contains("\n       arakun agent deny <id> <req_id> [reason…]"));
+        assert!(agent.contains("\n       arakun agent deny <id> [req_id] [-m <reason>]"));
         assert_eq!(usage("agent rm").unwrap(), "arakun agent rm <id>");
         // `agent` does not start `agent-host`.
         assert!(!agent.contains("agent-host"));
@@ -651,6 +684,25 @@ mod tests {
             lines
                 .iter()
                 .any(|l| l.starts_with(&format!("{:COLUMN$}agent start --headless", "")))
+        );
+    }
+
+    #[test]
+    fn the_hint_points_at_the_action_list_in_one_line() {
+        let hint = hint();
+        let lines: Vec<&str> = hint
+            .lines()
+            .filter(|l| l.contains("arakun action"))
+            .collect();
+        assert_eq!(lines.len(), 1, "{hint}");
+        assert!(lines[0].contains("`arakun action ls --json`"));
+        assert!(lines[0].contains("`arakun action run <name>"));
+        // The list itself stays out of the prompt.
+        assert!(!hint.contains("split-right"));
+        assert!(
+            usage("action")
+                .unwrap()
+                .contains("\n       arakun action run <name>")
         );
     }
 

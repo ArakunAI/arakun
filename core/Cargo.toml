@@ -6,7 +6,7 @@
 [package]
 name = "arakun-core"
 # The app's version: `ARAKUN_VERSION` falls back to it (build.rs).
-version = "0.36.0"
+version = "0.41.0"
 edition = "2024"
 publish = false
 license = "AGPL-3.0-only"
@@ -62,7 +62,7 @@ toml = "1.1"
 # Web Push to the phones (src/phone/push.rs): VAPID signing, ECDH and
 # aes128gcm with the ring rustls already pulls in
 ring.workspace = true
-fluent-bundle = "0.16"
+intl_pluralrules = "7"
 unic-langid = "0.9"
 sys-locale = "0.3"
 

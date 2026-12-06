@@ -1,6 +1,17 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 (see cloud/LICENSE)
 import { describe, expect, it } from "vitest";
-import { BodyTimeout, b64url, bodyBytes, bodyText, fromB64url } from "../src/util";
+import { BodyTimeout, accountHosts, b64url, bodyBytes, bodyText, fromB64url } from "../src/util";
+
+describe("accountHosts", () => {
+  it("lists the hosts in lower case, the canonical one first", () => {
+    expect(accountHosts({ ACCOUNT_HOSTS: " App.Arakun.dev , app.arakun.ai,," })).toEqual(["app.arakun.dev", "app.arakun.ai"]);
+  });
+
+  it("is empty when unset or blank", () => {
+    expect(accountHosts({})).toEqual([]);
+    expect(accountHosts({ ACCOUNT_HOSTS: " , " })).toEqual([]);
+  });
+});
 
 describe("fromB64url", () => {
   it("reads strict base64url without padding", () => {

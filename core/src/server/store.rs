@@ -19,6 +19,84 @@ pub struct Place {
     /// The settings the next session of each agent starts with here.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub picks: Vec<Pick>,
+    /// Whether its agents run sandboxed. None until someone chooses: then
+    /// the server's default ([`sandbox_by_default`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sandbox: Option<bool>,
+}
+
+/// `ARAKUN_SERVER_SANDBOX=1`: a place nobody chose for runs its agents
+/// sandboxed. A cloud machine sets it (cloud/machine/entrypoint.sh); any other
+/// server runs them as before unless a place asks.
+pub const SANDBOX_VAR: &str = "ARAKUN_SERVER_SANDBOX";
+
+pub fn sandbox_by_default() -> bool {
+    crate::env_flag::on(SANDBOX_VAR)
+}
+
+/// Each folder agents may run in, with whether they run sandboxed there. A
+/// place's own choice comes first; then that of the other places of its
+/// repository (`repo_of`), on if any of them is, so a new environment follows
+/// its project; then `default`. A place that would be off only by `default` is
+/// left out: the sandbox then matches it to a sandboxed place of the same
+/// repository itself (`sandbox::wanted`), also before `repo_of` knows it. A
+/// removed place's sessions can still go on in its folder, which stays
+/// sandboxed if one of them started so, or by `default`.
+pub fn sandbox_folders(
+    store: &Store,
+    repo_of: impl Fn(&Path) -> Option<PathBuf>,
+    default: bool,
+) -> Vec<(PathBuf, bool)> {
+    let repos: Vec<Option<PathBuf>> = store.places.iter().map(|p| repo_of(&p.path)).collect();
+    let mut out: Vec<(PathBuf, bool)> = store
+        .places
+        .iter()
+        .zip(&repos)
+        .filter_map(|(p, repo)| {
+            let siblings = || {
+                store
+                    .places
+                    .iter()
+                    .zip(&repos)
+                    .filter(|(_, r)| repo.is_some() && *r == repo)
+                    .filter_map(|(q, _)| q.sandbox)
+            };
+            let on = p.sandbox.or_else(|| {
+                if siblings().any(|on| on) {
+                    Some(true)
+                } else if siblings().any(|on| !on) {
+                    Some(false)
+                } else {
+                    default.then_some(true)
+                }
+            })?;
+            Some((p.path.clone(), on))
+        })
+        .collect();
+    let placed = |f: &Path| store.places.iter().any(|p| f.starts_with(&p.path));
+    for s in &store.sessions {
+        if s.sandbox.unwrap_or(default)
+            && !placed(&s.place)
+            && !out.iter().any(|(f, _)| f == &s.place)
+        {
+            out.push((s.place.clone(), true));
+        }
+    }
+    out
+}
+
+/// Tells the agent sandbox which folders run their agents in it
+/// ([`sandbox_folders`]). Their worktrees follow through their repository
+/// (`sandbox::wanted`).
+pub fn sandbox_places(folders: Vec<(PathBuf, bool)>) {
+    crate::agent::sandbox::set_projects(folders.into_iter().map(|(path, sandbox)| {
+        crate::agent::sandbox::ProjectFolder {
+            path,
+            sandbox,
+            pass: Vec::new(),
+            secrets: Vec::new(),
+        }
+    }));
 }
 
 /// A setting picked for an agent: `key` is [`Setting::key`].
@@ -95,6 +173,11 @@ pub struct Record {
     /// prompt brings it back.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub settled: bool,
+    /// Whether its agent ran sandboxed when it started. Its folder may stop
+    /// being a place (`arakun server remove`) while it can still go on there,
+    /// and it keeps this then.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sandbox: Option<bool>,
     /// Never read from the file: nothing runs when the server starts, so a
     /// session is idle then, or failed.
     #[serde(skip, default = "idle")]
@@ -173,7 +256,11 @@ impl Store {
     /// Where the whole conversation of session `id` is kept as markdown once
     /// another agent continued it: the new agent is pointed there.
     pub fn linked_path(&self, id: &str) -> PathBuf {
-        self.dir.join("linked").join(format!("{id}.md"))
+        self.linked_dir().join(format!("{id}.md"))
+    }
+
+    pub fn linked_dir(&self) -> PathBuf {
+        self.dir.join("linked")
     }
 
     /// Where the photos that come with prompts are saved.
@@ -198,6 +285,7 @@ impl Store {
             path: path.to_path_buf(),
             agent,
             picks: Vec::new(),
+            sandbox: None,
         });
         true
     }
@@ -375,7 +463,7 @@ pub fn repo(dir: &Path) -> Option<(PathBuf, Option<String>)> {
         Ok(rel) => git.join(rel.trim()),
         Err(_) => git,
     };
-    let common = common.canonicalize().unwrap_or(common);
+    let common = crate::platform::canonicalize(&common).unwrap_or(common);
     // Only `<root>/.git` sits in its checkout. A bare repository's own folder,
     // or a submodule's under `.git/modules`, is the repository itself: its
     // parent holds other repositories too.
@@ -447,6 +535,7 @@ mod tests {
             meta: None,
             failed: false,
             settled: false,
+            sandbox: None,
             status,
         };
         let store = Store {
@@ -506,7 +595,7 @@ mod tests {
         std::fs::write(tree_git.join("HEAD"), "ref: refs/heads/fix\n").unwrap();
         std::fs::write(tree_git.join("commondir"), "../..\n").unwrap();
 
-        let root = main.canonicalize().unwrap();
+        let root = crate::platform::canonicalize(&main).unwrap();
         let origin = Some("git@github.com:o/app.git".to_string());
         assert_eq!(repo(&main), Some((root.clone(), origin.clone())));
         assert_eq!(repo(&tree), Some((root, origin)));
@@ -535,7 +624,10 @@ mod tests {
         .unwrap();
 
         // Not the folder the bare repository is in, which other ones share.
-        assert_eq!(repo(&tree), Some((bare.canonicalize().unwrap(), None)));
+        assert_eq!(
+            repo(&tree),
+            Some((crate::platform::canonicalize(&bare).unwrap(), None))
+        );
         for dir in ["repo-bare", "repo-bare-tree"] {
             let _ = std::fs::remove_dir_all(temp(dir));
         }
@@ -561,6 +653,7 @@ mod tests {
             meta: None,
             failed: false,
             settled: false,
+            sandbox: None,
             status,
         }
     }
@@ -666,11 +759,103 @@ mod tests {
     }
 
     #[test]
+    fn a_place_without_a_sandbox_choice_loads_and_saves_without_one() {
+        let place: Place = serde_json::from_str(r#"{"path":"/w/app","agent":"claude"}"#).unwrap();
+        assert_eq!(place.sandbox, None);
+        assert!(!serde_json::to_string(&place).unwrap().contains("sandbox"));
+        let off: Place =
+            serde_json::from_str(r#"{"path":"/w/app","agent":"claude","sandbox":false}"#).unwrap();
+        assert_eq!(off.sandbox, Some(false));
+    }
+
+    #[test]
+    fn a_places_choice_wins_over_the_servers_default() {
+        let _lock = crate::agent::sandbox::projects_lock();
+        let dir = crate::stored::tests::scratch("server-sandbox-places");
+        let (chosen, open) = (dir.join("chosen"), dir.join("open"));
+        // All three there: a path is matched once its links are followed
+        // (/var is /private/var on macOS), which needs the folder.
+        for d in [&chosen, &open, &open.join("sub")] {
+            std::fs::create_dir_all(d).unwrap();
+        }
+        let place = |path: &Path, sandbox| Place {
+            path: path.to_path_buf(),
+            agent: AgentKind::Claude,
+            picks: Vec::new(),
+            sandbox,
+        };
+        let mut store = Store::load(&dir.join("state")).unwrap();
+        store.places = vec![place(&chosen, Some(false)), place(&open, None)];
+        let wanted = |p: &Path| crate::agent::sandbox::wanted(p).unwrap();
+        sandbox_places(sandbox_folders(&store, |_| None, true));
+        assert!(!wanted(&chosen) && wanted(&open));
+        assert!(wanted(&open.join("sub")));
+        sandbox_places(sandbox_folders(&store, |_| None, false));
+        assert!(!wanted(&chosen) && !wanted(&open));
+        crate::agent::sandbox::set_projects([]);
+    }
+
+    #[test]
+    fn an_environment_follows_its_repository_and_a_removed_place_the_default() {
+        let dir = crate::stored::tests::scratch("server-sandbox-folders");
+        let mut store = Store::load(&dir).unwrap();
+        let place = |path: &str, sandbox| Place {
+            path: path.into(),
+            agent: AgentKind::Claude,
+            picks: Vec::new(),
+            sandbox,
+        };
+        store.places = vec![
+            place("/w/app", Some(true)),
+            place("/w/ws/app/fix", None),
+            place("/w/other", None),
+        ];
+        // Sessions of places that were removed since: one started sandboxed.
+        let mut kept = record("s1-0", Status::Idle);
+        kept.place = "/w/removed".into();
+        kept.sandbox = Some(true);
+        let mut plain = record("s2-0", Status::Idle);
+        plain.place = "/w/gone".into();
+        store.sessions.extend([kept, plain]);
+        let repo_of = |p: &Path| {
+            (p.starts_with("/w/app") || p.starts_with("/w/ws/app")).then(|| PathBuf::from("/w/app"))
+        };
+        let got = sandbox_folders(&store, repo_of, false);
+        let on = |p: &str| {
+            got.iter()
+                .find(|(f, _)| f == Path::new(p))
+                .map(|(_, on)| *on)
+        };
+        // The environment takes its project's choice over the server's default.
+        assert_eq!(on("/w/ws/app/fix"), Some(true));
+        // Off only by the default: left to the sandbox's own repository match.
+        assert_eq!(on("/w/other"), None);
+        assert_eq!(on("/w/removed"), Some(true));
+        assert_eq!(on("/w/gone"), None);
+        // Before the repositories are read, the environment is left out too.
+        assert_eq!(
+            sandbox_folders(&store, |_| None, false)
+                .iter()
+                .find(|(f, _)| f == Path::new("/w/ws/app/fix")),
+            None
+        );
+        let got = sandbox_folders(&store, repo_of, true);
+        let on = |p: &str| {
+            got.iter()
+                .find(|(f, _)| f == Path::new(p))
+                .map(|(_, on)| *on)
+        };
+        assert_eq!(on("/w/gone"), Some(true));
+        assert_eq!(on("/w/other"), Some(true));
+    }
+
+    #[test]
     fn picks_are_kept_per_agent_with_the_model_first() {
         let mut place = Place {
             path: "/w/app".into(),
             agent: AgentKind::Claude,
             picks: Vec::new(),
+            sandbox: None,
         };
         place.pick(AgentKind::Claude, Setting::Effort, "high");
         place.pick(AgentKind::Claude, Setting::Model, "opus");

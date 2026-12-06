@@ -57,6 +57,7 @@ fn watch(apps: &[String], notice: &dyn Fn(Alert)) -> Result<(), String> {
         }
     }
     let mut child = cmd.spawn().map_err(|e| format!("busctl: {e}"))?;
+    // l10n: busctl's errors go to the log.
     let out = child.stdout.take().ok_or("no output")?;
     for line in BufReader::new(out).lines().map_while(Result::ok) {
         if let Some(alert) = serde_json::from_str::<Value>(&line)
@@ -67,6 +68,7 @@ fn watch(apps: &[String], notice: &dyn Fn(Alert)) -> Result<(), String> {
         }
     }
     let status = child.wait().map_err(|e| e.to_string())?;
+    // l10n: busctl's errors go to the log.
     Err(format!("busctl exited with {status}"))
 }
 

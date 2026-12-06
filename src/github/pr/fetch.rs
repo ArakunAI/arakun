@@ -9,7 +9,9 @@ use serde_json::Value;
 
 use super::*;
 use crate::github::Problem;
+use crate::t;
 
+// l10n: the fields `gh pr view --json` takes.
 const PULL_FIELDS: &str = "number,title,body,state,isDraft,author,baseRefName,headRefName,headRefOid,isCrossRepository,\
 mergeable,mergeStateStatus,reviewDecision,additions,deletions,changedFiles,createdAt,updatedAt,closedAt,mergedAt,url,labels,assignees,\
 reviewRequests,latestReviews,reviews,comments,commits,statusCheckRollup,files";
@@ -45,7 +47,7 @@ fn without_nulls(value: Value) -> Value {
 }
 
 pub(super) fn unexpected(e: impl std::fmt::Display) -> Problem {
-    Problem::Other(format!("unexpected answer from gh: {e}"))
+    Problem::Other(t!("pr-unexpected-answer", error = e.to_string()).to_string())
 }
 
 pub(super) fn read<T: DeserializeOwned>(bytes: &[u8]) -> Result<T, Problem> {
@@ -268,12 +270,14 @@ fn resolve_open_threads_with(
             None => return Ok(resolved),
         }
     }
-    Err(Problem::Other(format!(
-        "{}#{} has more than {} review threads",
-        item.repo,
-        item.number,
-        THREAD_PAGES_MAX * 100
-    )))
+    Err(Problem::Other(
+        t!(
+            "pr-too-many-threads",
+            pr = format!("{}#{}", item.repo, item.number),
+            count = THREAD_PAGES_MAX * 100
+        )
+        .to_string(),
+    ))
 }
 
 /// The pull request with its inline comments. Three reads run at once: the
@@ -298,7 +302,7 @@ pub fn fetch_pull(item: &ItemRef) -> Result<Pull, Problem> {
     });
     let mut pull: Pull = read(&pull?)?;
     pull.inline =
-        inline.map_err(|_| Problem::Other("reading the review comments failed".into()))??;
+        inline.map_err(|_| Problem::Other(t!("pr-read-comments-failed").to_string()))??;
     if let Ok(Ok(states)) = states {
         for comment in &mut pull.inline {
             if let Some(state) = states.get(&comment.id) {
@@ -328,9 +332,7 @@ pub fn head_sha(item: &ItemRef) -> Result<String, Problem> {
     ])?;
     let sha = String::from_utf8_lossy(&out).trim().to_string();
     if sha.is_empty() {
-        Err(Problem::Other(
-            "gh did not say the pull request's head commit".into(),
-        ))
+        Err(Problem::Other(t!("pr-no-head").to_string()))
     } else {
         Ok(sha)
     }
@@ -356,16 +358,15 @@ pub fn tip(item: &ItemRef) -> Result<Tip, Problem> {
         "--json",
         "headRefOid,baseRefName",
     ])?;
-    let v: serde_json::Value = serde_json::from_slice(&out)
-        .map_err(|e| Problem::Other(format!("gh answered something unreadable: {e}")))?;
+    let v: serde_json::Value = serde_json::from_slice(&out).map_err(|e| {
+        Problem::Other(t!("pr-unreadable-answer", error = e.to_string()).to_string())
+    })?;
     let tip = Tip {
         head: v["headRefOid"].as_str().unwrap_or("").to_string(),
         base: v["baseRefName"].as_str().unwrap_or("").to_string(),
     };
     if tip.head.is_empty() || tip.base.is_empty() {
-        return Err(Problem::Other(
-            "gh did not say the pull request's head commit and base".into(),
-        ));
+        return Err(Problem::Other(t!("pr-no-head-base").to_string()));
     }
     Ok(tip)
 }
@@ -379,9 +380,7 @@ pub fn fetch_diff_at(item: &ItemRef) -> Result<(Diff, Tip), Problem> {
     let diff = fetch_diff(item)?;
     let after = tip(item)?;
     if before != after {
-        return Err(Problem::Other(
-            "the pull request changed while its diff was read; try again".into(),
-        ));
+        return Err(Problem::Other(t!("pr-changed-while-read").to_string()));
     }
     Ok((diff, after))
 }
@@ -479,10 +478,14 @@ fn diff_of_patches(files: &[FilePatch]) -> String {
         } else {
             &f.previous_filename
         };
+        // l10n: git's diff format, which the diff reader parses.
         out.push_str(&format!("diff --git a/{old} b/{}\n", f.filename));
         match f.status.as_str() {
+            // l10n: git's diff format.
             "added" => out.push_str("new file mode 100644\n"),
+            // l10n: git's diff format.
             "removed" => out.push_str("deleted file mode 100644\n"),
+            // l10n: git's diff format.
             "renamed" => out.push_str(&format!("rename from {old}\nrename to {}\n", f.filename)),
             _ => {}
         }
@@ -511,7 +514,7 @@ pub fn me() -> Result<String, Problem> {
     let out = crate::github::gh_out(&["api", "user", "--jq", ".login"])?;
     let login = String::from_utf8_lossy(&out).trim().to_string();
     if login.is_empty() {
-        return Err(Problem::Other("gh did not say who is signed in".into()));
+        return Err(Problem::Other(t!("pr-no-login").to_string()));
     }
     Ok(ME.get_or_init(|| login).clone())
 }
@@ -546,7 +549,7 @@ mod tests {
                 .iter()
                 .map(ReviewRequest::who)
                 .collect::<Vec<_>>(),
-            ["ana", "ArakunHQ/core"]
+            ["ana", "ArakunAI/core"]
         );
         // A deleted account and a review with no commit are nulls, not failures.
         assert_eq!(
@@ -569,7 +572,7 @@ mod tests {
         assert_eq!(p.status_check_rollup[6].target_url, "");
         assert_eq!(
             p.comments[0].url,
-            "https://github.com/ArakunHQ/arakun/pull/41#issuecomment-1"
+            "https://github.com/ArakunAI/arakun/pull/41#issuecomment-1"
         );
 
         // Both pages of inline comments, with their nulls.
@@ -611,7 +614,7 @@ mod tests {
         let issue: Issue = read(
             br#"{"number": 33, "title": "Depot Windows runners never start", "body": "The job stays queued.", "state": "OPEN",
             "author": {"login": "rik"}, "labels": [], "assignees": [{"login": "karlo", "name": "Karlo"}], "milestone": null,
-            "createdAt": "2026-11-14T20:00:00Z", "updatedAt": "2026-11-14T21:30:00Z", "url": "https://github.com/ArakunHQ/arakun/issues/33",
+            "createdAt": "2026-11-14T20:00:00Z", "updatedAt": "2026-11-14T21:30:00Z", "url": "https://github.com/ArakunAI/arakun/issues/33",
             "comments": [
               {"id": "IC_2", "author": {"login": "karlo"}, "body": "Yes, back to windows-latest.", "createdAt": "2026-11-14T21:30:00Z", "url": "u2"},
               {"id": "IC_1", "author": {"login": "rik"}, "body": "Revert for now?", "createdAt": "2026-11-14T21:05:57Z", "url": "u1"}
@@ -812,7 +815,7 @@ mod tests {
         assert_eq!(Ok(&me), super::me().as_ref());
         println!("signed in as {me}");
 
-        let pr = ItemRef::from_url("https://github.com/ArakunHQ/arakun/pull/34").unwrap();
+        let pr = ItemRef::from_url("https://github.com/ArakunAI/arakun/pull/34").unwrap();
         let pull = fetch_pull(&pr).unwrap_or_else(|p| fail(p));
         assert_eq!(pull.number, 34);
         assert!(
@@ -946,7 +949,7 @@ mod tests {
         // A pull request with a comment on its diff: the comment knows its
         // thread's state and sits under the review it came with.
         let with_inline =
-            fetch_pull(&ItemRef::parse("ArakunHQ/arakun#29").unwrap()).unwrap_or_else(|p| fail(p));
+            fetch_pull(&ItemRef::parse("ArakunAI/arakun#29").unwrap()).unwrap_or_else(|p| fail(p));
         assert!(!with_inline.inline.is_empty());
         for c in &with_inline.inline {
             assert!(
@@ -988,7 +991,7 @@ mod tests {
             waiting_on(&with_inline, &me)
         );
 
-        let issue_ref = ItemRef::from_url("https://github.com/ArakunHQ/arakun/issues/33").unwrap();
+        let issue_ref = ItemRef::from_url("https://github.com/ArakunAI/arakun/issues/33").unwrap();
         let issue = fetch_issue(&issue_ref).unwrap_or_else(|p| fail(p));
         assert_eq!(issue.number, 33);
         assert!(

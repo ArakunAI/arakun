@@ -15,9 +15,11 @@
 // next task at once; the owner wakes it with POST /cloud/machines/<label>/wake.
 //
 // The allowance comes from the account's plan (relay/limits.ts), so KV moves
-// it without a deploy. The run limit is the owner's choice for each machine
-// (RUN_LIMITS, or none), kept on the machine's object; until they choose, it is
-// the plan's `cloudTaskMinutes`. With none, only the allowance ends a task.
+// it without a deploy. It is the account's, not each machine's: machines awake
+// at once draw on the same hours, and each stops when the month is used. The
+// run limit is the owner's choice for each machine (RUN_LIMITS, or none), kept
+// on the machine's object; until they choose, it is the plan's
+// `cloudTaskMinutes`. With none, only the allowance ends a task.
 
 import { planFor } from "./relay/limits";
 import { hex, now as nowSeconds, type Env } from "./util";
@@ -35,6 +37,22 @@ export type RunLimit = number | null | undefined;
 /// Whether `v` is a run limit an owner may choose.
 export function isRunLimit(v: unknown): v is number | null {
   return v === null || (typeof v === "number" && RUN_LIMITS.includes(v));
+}
+
+/// What the owner reads when the account starts cloud machines too often.
+export const TOO_OFTEN_TEXT = "Too many starts of cloud environments this minute. Try again in a minute.";
+
+/// Counts one start of a cloud machine of the account on CLOUD_MACHINE_LIMIT:
+/// true while under it, false past it, and "error" when it cannot be asked.
+/// Each start costs a container's boot and a snapshot's restore, so a script
+/// that loops on them is stopped here rather than by the allowance.
+export async function countStart(env: Env, accountId: number): Promise<boolean | "error"> {
+  try {
+    return (await env.CLOUD_MACHINE_LIMIT.limit({ key: String(accountId) })).success;
+  } catch (e) {
+    console.error("cloud machine limit failed:", e);
+    return "error";
+  }
 }
 
 /// The KV key of the switch for everyone: any text stops every cloud machine
@@ -59,6 +77,9 @@ export interface Budget {
   taskCapMs: number | null;
   /// Whether the owner chose the run limit, rather than the plan setting it.
   taskCapChosen: boolean;
+  /// The account's cloud machines, which may all be awake and draw on the
+  /// allowance at once.
+  machines: number;
 }
 
 /// The UTC month of a time in Unix milliseconds, such as `2026-11`.
@@ -101,7 +122,12 @@ export async function addAwake(env: Env, accountId: number, from: number, to: nu
 
 /// Why the operator stopped every cloud machine, or null while they may run.
 export async function stoppedAll(kv: KVNamespace): Promise<string | null> {
-  const text = await kv.get(STOP_ALL_KEY).catch(() => null);
+  return stopReason(await kv.get(STOP_ALL_KEY).catch(() => null));
+}
+
+/// The stop reason in the switch's KV text, "" for none given, or null while
+/// machines may run.
+export function stopReason(text: string | null): string | null {
   if (text === null || text === "" || text === "false") return null;
   return text === "true" ? "" : text;
 }
@@ -116,10 +142,12 @@ export async function budgetOf(env: Env, accountId: number, plan: string, now: n
     env.DB.batch([
       env.DB.prepare("SELECT awake_ms FROM cloud_usage WHERE account_id = ? AND month = ?").bind(accountId, month),
       env.DB.prepare("SELECT reason FROM cloud_holds WHERE account_id = ?").bind(accountId),
+      env.DB.prepare("SELECT COUNT(*) AS n FROM cloud_machines WHERE account_id = ?").bind(accountId),
     ]),
   ]);
   const used = (rows[0]!.results[0] as { awake_ms: number } | undefined)?.awake_ms ?? 0;
   const hold = rows[1]!.results[0] as { reason: string | null } | undefined;
+  const machines = (rows[2]!.results[0] as { n: number } | undefined)?.n ?? 0;
   return {
     stoppedAll: all,
     held: hold ? { reason: hold.reason } : null,
@@ -128,6 +156,7 @@ export async function budgetOf(env: Env, accountId: number, plan: string, now: n
     usedMs: used,
     taskCapMs: runLimit === undefined ? limits.cloudTaskMinutes * MINUTE_MS : runLimit === null ? null : runLimit * MINUTE_MS,
     taskCapChosen: runLimit !== undefined,
+    machines,
   };
 }
 
@@ -140,14 +169,17 @@ export function limitOf(b: Budget, taskMs: number): Limit | null {
   return null;
 }
 
-/// How long the machine may still run before it meets a limit.
+/// How long the machine may still run before it meets a limit. What is left
+/// of the allowance is split among the account's machines, as if all were
+/// awake: each checks soon enough that together they stop on time.
 export function msLeft(b: Budget, taskMs: number): number {
-  const allowance = b.allowanceMs - b.usedMs;
+  const allowance = (b.allowanceMs - b.usedMs) / Math.max(1, b.machines);
   return Math.max(0, b.taskCapMs === null ? allowance : Math.min(allowance, b.taskCapMs - taskMs));
 }
 
-/// What the owner reads about a stop: on a refused wake, and in a notice.
-export function limitText(limit: Limit, b: Budget): string {
+/// What the owner reads about a stop: on a refused wake, and in a notice. A
+/// task cap is one machine's, so its sentence starts with the machine's name.
+export function limitText(limit: Limit, b: Budget, name = "The cloud environment"): string {
   switch (limit) {
     case "stopped_all":
       return `Cloud environments are stopped for now${b.stoppedAll ? `: ${b.stoppedAll}` : "."}`;
@@ -157,9 +189,9 @@ export function limitText(limit: Limit, b: Budget): string {
       return `This account used its ${hours(b.allowanceMs)} of cloud time for this month. Cloud environments can run again on ${new Date(nextMonthStart(Date.parse(`${b.month}-01T00:00:00Z`))).toISOString().slice(0, 10)}.`;
     case "task_cap":
       // No limit now, but it stopped at one chosen before.
-      if (b.taskCapMs === null) return "The cloud environment stopped at its run limit. Wake it to go on.";
-      if (b.taskCapChosen) return `The cloud environment stopped after ${hours(b.taskCapMs)}, the run limit chosen for it. Wake it to go on.`;
-      return `The cloud environment stopped after ${hours(b.taskCapMs)}, the most one task may run. Wake it to go on.`;
+      if (b.taskCapMs === null) return `${name} stopped at its run limit. Wake it to go on.`;
+      if (b.taskCapChosen) return `${name} stopped after ${hours(b.taskCapMs)}, the run limit chosen for it. Wake it to go on.`;
+      return `${name} stopped after ${hours(b.taskCapMs)}, the most one task may run. Wake it to go on.`;
   }
 }
 
@@ -174,17 +206,33 @@ function hours(ms: number): string {
 }
 
 /// Tells the owner why their machine stopped, for the stops they did not ask
-/// for and may not be watching: the task cap and the allowance. The operator
+/// for and may not be watching: the task cap, named for the machine `name`,
+/// and the allowance. The allowance stops every machine of the account, so
+/// its notice goes once while an unexpired one says the same. The operator
 /// writes their own notice when they stop someone.
-export async function noticeStop(env: Env, accountId: number, limit: Limit, b: Budget): Promise<void> {
-  if (limit !== "task_cap" && limit !== "allowance_used") return;
-  await addNotice(env, accountId, limitText(limit, b));
+export async function noticeStop(env: Env, accountId: number, limit: Limit, b: Budget, name: string): Promise<void> {
+  if (limit === "task_cap") await addNotice(env, accountId, limitText(limit, b, name));
+  else if (limit === "allowance_used") await addNotice(env, accountId, limitText(limit, b), { once: true });
 }
 
-/// A notice for one account that goes after a week.
-export async function addNotice(env: Env, accountId: number, text: string): Promise<void> {
+/// A notice for one account that goes after a week. With `once`, none is
+/// added while an unexpired notice of the account has the same text: one
+/// statement, so machines that stop together add one.
+export async function addNotice(env: Env, accountId: number, text: string, opts: { once?: boolean } = {}): Promise<void> {
   const t = nowSeconds();
-  await env.DB.prepare("INSERT INTO notices (id, account_id, text, url, created_at, expires_at) VALUES (?, ?, ?, NULL, ?, ?)")
-    .bind(hex(crypto.getRandomValues(new Uint8Array(16))), accountId, text, t, t + NOTICE_DAYS * 86_400)
-    .run();
+  const id = hex(crypto.getRandomValues(new Uint8Array(16)));
+  const insert = opts.once
+    ? env.DB.prepare(
+        `INSERT INTO notices (id, account_id, text, url, created_at, expires_at)
+         SELECT ?1, ?2, ?3, NULL, ?4, ?5
+         WHERE NOT EXISTS (SELECT 1 FROM notices WHERE account_id = ?2 AND text = ?3 AND expires_at > ?4)`,
+      )
+    : env.DB.prepare("INSERT INTO notices (id, account_id, text, url, created_at, expires_at) VALUES (?1, ?2, ?3, NULL, ?4, ?5)");
+  await insert.bind(id, accountId, text, t, t + NOTICE_DAYS * 86_400).run();
+}
+
+/// Like `stoppedAll`, but a failed KV read throws rather than counting as no
+/// stop: the admin panel must not show an unknown state as off.
+export async function readStoppedAll(kv: KVNamespace): Promise<string | null> {
+  return stopReason(await kv.get(STOP_ALL_KEY));
 }

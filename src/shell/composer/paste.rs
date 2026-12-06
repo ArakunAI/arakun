@@ -3,6 +3,7 @@
 //! nothing is selected. Pasted images are saved under arakun's data dir and
 //! attached, the same way the attach picker attaches files.
 
+use crate::ui::{Type, Typography as _};
 use std::path::{Path, PathBuf};
 
 use gpui::prelude::FluentBuilder as _;
@@ -15,6 +16,7 @@ use gpui::{
 use super::{Composer, ComposerEvent};
 use crate::agent::attach;
 use crate::state;
+use crate::t;
 use crate::theme;
 use crate::ui::{self, icon};
 
@@ -130,82 +132,86 @@ impl Composer {
             return None;
         }
         Some(
-            ui::labelled(div().id("composer-files"), Role::List, "Attached files")
-                .flex()
-                .flex_wrap()
-                .gap(crate::ui::sp(8.))
-                .px(crate::ui::sp(12.))
-                .pt(crate::ui::sp(10.))
-                .children(files.iter().enumerate().map(|(i, path)| {
-                    let image = attach::mime_type(path).is_some();
-                    let name = file_name(path);
-                    let group: SharedString = format!("composer-image-{i}").into();
-                    let open = path.clone();
-                    ui::labelled(
-                        div().id(("composer-image", i)),
-                        Role::Button,
-                        format!("Open {name}"),
-                    )
-                    .group(group.clone())
-                    .relative()
-                    .h(px(64.))
-                    .flex_none()
-                    .rounded(crate::ui::rad(12.))
-                    .overflow_hidden()
-                    .border_1()
-                    .border_color(theme::border_strong())
-                    .bg(theme::fill_hover())
-                    .cursor_pointer()
-                    .map(|d| {
-                        if !image {
-                            d.max_w(px(200.)).child(file_chip(path, name.clone()))
-                        } else {
-                            d.w(px(64.)).child(
-                                img(path.clone())
-                                    .size_full()
-                                    .object_fit(ObjectFit::Cover)
-                                    .with_fallback(|| {
-                                        icon("image01", 16.)
-                                            .text_color(theme::text_subtle())
-                                            .into_any_element()
-                                    }),
-                            )
-                        }
-                    })
-                    .on_click(cx.listener(move |_, _, _, cx| {
-                        cx.emit(ComposerEvent::OpenAttachment(open.clone()))
-                    }))
-                    .child(
-                        ui::labelled(
-                            div().id(("composer-image-remove", i)),
-                            Role::Button,
-                            format!("Remove {name}"),
+            ui::labelled(
+                div().id("composer-files"),
+                Role::List,
+                t!("composer-attached-files"),
+            )
+            .flex()
+            .flex_wrap()
+            .gap(crate::ui::sp(8.))
+            .px(crate::ui::sp(12.))
+            .pt(crate::ui::sp(10.))
+            .children(files.iter().enumerate().map(|(i, path)| {
+                let image = attach::mime_type(path).is_some();
+                let name = file_name(path);
+                let group: SharedString = format!("composer-image-{i}").into();
+                let open = path.clone();
+                ui::labelled(
+                    div().id(("composer-image", i)),
+                    Role::Button,
+                    t!("composer-attachment-open", name = &name),
+                )
+                .group(group.clone())
+                .relative()
+                .h(px(64.))
+                .flex_none()
+                .rounded(crate::ui::rad(12.))
+                .overflow_hidden()
+                .border_1()
+                .border_color(theme::border_strong())
+                .bg(theme::fill_hover())
+                .cursor_pointer()
+                .map(|d| {
+                    if !image {
+                        d.max_w(px(200.)).child(file_chip(path, name.clone()))
+                    } else {
+                        d.w(px(64.)).child(
+                            img(path.clone())
+                                .size_full()
+                                .object_fit(ObjectFit::Cover)
+                                .with_fallback(|| {
+                                    icon("image01", 16.)
+                                        .text_color(theme::text_subtle())
+                                        .into_any_element()
+                                }),
                         )
-                        .absolute()
-                        .top(px(3.))
-                        .right(px(3.))
-                        .size(px(18.))
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .rounded(crate::ui::rad(8.))
-                        .bg(gpui::black().opacity(0.65))
-                        .opacity(0.)
-                        .group_hover(group, |s| s.opacity(1.))
-                        .hover(|s| s.bg(gpui::black().opacity(0.85)))
-                        .child(icon("cancel01", 10.).text_color(gpui::white()))
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            cx.stop_propagation();
-                            let files = &mut this.here_mut().files;
-                            if i < files.len() {
-                                files.remove(i);
-                            }
-                            this.changed(cx);
-                            cx.notify();
-                        })),
-                    )
+                    }
+                })
+                .on_click(cx.listener(move |_, _, _, cx| {
+                    cx.emit(ComposerEvent::OpenAttachment(open.clone()))
                 }))
-                .into_any_element(),
+                .child(
+                    ui::labelled(
+                        div().id(("composer-image-remove", i)),
+                        Role::Button,
+                        t!("composer-attachment-remove", name = &name),
+                    )
+                    .absolute()
+                    .top(px(3.))
+                    .right(px(3.))
+                    .size(px(18.))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .rounded(crate::ui::rad(8.))
+                    .bg(gpui::black().opacity(0.65))
+                    .opacity(0.)
+                    .group_hover(group, |s| s.opacity(1.))
+                    .hover(|s| s.bg(gpui::black().opacity(0.85)))
+                    .child(icon("cancel01", 10.).text_color(gpui::white()))
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        cx.stop_propagation();
+                        let files = &mut this.here_mut().files;
+                        if i < files.len() {
+                            files.remove(i);
+                        }
+                        this.changed(cx);
+                        cx.notify();
+                    })),
+                )
+            }))
+            .into_any_element(),
         )
     }
 }
@@ -231,7 +237,7 @@ fn file_chip(path: &Path, name: String) -> gpui::Div {
         .child(
             div()
                 .truncate()
-                .text_size(px(crate::ui::TEXT_SM))
+                .ty(Type::Caption)
                 .text_color(theme::text_muted())
                 .child(name),
         )

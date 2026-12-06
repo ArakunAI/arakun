@@ -242,6 +242,14 @@ public struct LiveSession: Sendable {
     public var queuePaused = false
     public var turnStarted: Date?
     public var changes: (files: Int, added: Int, removed: Int)
+    /// The computer has sent the session since it was opened here.
+    public var loaded = false
+    /// The computer does not know the session, such as one deleted since a notice came.
+    public var gone = false
+
+    /// What a computer says to an open of a session it does not have. The
+    /// app says it with no id, so the words are all there is to go by.
+    public static let goneMessage = "that session is gone"
 
     public init(id: String, title: String, agent: String) {
         self.id = id
@@ -271,12 +279,22 @@ public struct LiveSession: Sendable {
         if let a = j["agent"].string { agent = a }
         if let p = j["place"].string, !p.isEmpty { place = p }
         apply(state: j)
+        loaded = true
     }
 
     /// An `entries` message: from `from` on changed, or older ones (`older`).
     public mutating func apply(entries j: JSON) {
         count = j["count"].int ?? count
         (from, entries) = page(from: from, entries: entries, j)
+        loaded = true
+    }
+
+    /// Whether `error` refuses this session before it came. Once it has come,
+    /// a refusal is about something else, such as a prompt.
+    public func refuses(_ error: JSON) -> Bool {
+        guard !loaded, error["type"].str == "error" else { return false }
+        if let about = error["id"].string { return about == id }
+        return error["message"].str == Self.goneMessage
     }
 
     /// A `state` message (and the same fields of a `session` one).

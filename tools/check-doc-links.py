@@ -155,15 +155,21 @@ def checked_files(root: Path) -> List[Path]:
     return sorted(path for path in files if "node_modules" not in path.parts)
 
 
+def expect(ok: bool, message: str) -> None:
+    # Not `assert`: the self-test must still check under `python -O`.
+    if not ok:
+        raise SystemExit(f"self-test failed: {message}")
+
+
 def self_test() -> None:
     import tempfile
 
-    assert slug("Stacked pull requests") == "stacked-pull-requests"
-    assert slug("The `ios/` app") == "the-ios-app"
-    assert slug("Words in the interface") == "words-in-the-interface"
-    assert slug("What's new? (v1.2)") == "whats-new-v12"
-    assert slug("[Checks](#checks) & more") == "checks--more"
-    assert slug("snake_case and _emphasis_") == "snake_case-and-emphasis"
+    expect(slug("Stacked pull requests") == "stacked-pull-requests", "Stacked pull requests")
+    expect(slug("The `ios/` app") == "the-ios-app", "The `ios/` app")
+    expect(slug("Words in the interface") == "words-in-the-interface", "Words in the interface")
+    expect(slug("What's new? (v1.2)") == "whats-new-v12", "What's new? (v1.2)")
+    expect(slug("[Checks](#checks) & more") == "checks--more", "[Checks](#checks) & more")
+    expect(slug("snake_case and _emphasis_") == "snake_case-and-emphasis", "snake_case and _emphasis_")
 
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp).resolve()
@@ -198,7 +204,7 @@ def self_test() -> None:
             "AGENTS.md:12: docs/missing.md: no such file",
             "CLAUDE.md:2: MISSING.md: no such file",
         ]
-        assert problems == expected, "\n".join(problems)
+        expect(problems == expected, "\n".join(problems))
     print("self-test passed")
 
 

@@ -27,6 +27,7 @@ const FORMER_DEFAULT_URL: &str = "https://teams.arakun.dev";
 
 pub use crate::secret_store::account;
 use crate::secret_store::{account_for, profile};
+use crate::t;
 
 /// A compact, filesystem- and keyring-safe name. Neither a change of GitHub
 /// login nor a new session changes it. Two states in one folder stay separate.
@@ -34,22 +35,35 @@ struct Scope {
     entry: String,
     file: PathBuf,
     legacy: Option<String>,
-    /// The entry and file this account had at [`FORMER_DEFAULT_URL`], for the
-    /// default server only.
-    former: Option<(String, PathBuf)>,
+    /// The entries and files this account had under earlier names of its
+    /// server, newest first: its `arakun.dev` name, then
+    /// [`FORMER_DEFAULT_URL`] for the default server.
+    former: Vec<(String, PathBuf)>,
 }
 
 impl Scope {
     fn new(base: &str, github_id: u64, state: Option<&str>, dir: &Path) -> Self {
-        let (entry, file) = scope_names(base, github_id, state, dir);
-        let default = base == DEFAULT_URL;
+        use crate::cloud::{canonical_origin, former_origin};
+        // An Arakun server is kept under its `arakun.ai` name (ADR 0008);
+        // any other address as given, as it always was.
+        let (name, dev_name) = match former_origin(base) {
+            Some(dev) => (canonical_origin(base), Some(dev)),
+            None => (base.to_string(), None),
+        };
+        let (entry, file) = scope_names(&name, github_id, state, dir);
+        let default = canonical_origin(base) == canonical_origin(DEFAULT_URL);
+        let former = dev_name
+            .into_iter()
+            .chain(default.then(|| FORMER_DEFAULT_URL.to_string()))
+            .map(|old| scope_names(&old, github_id, state, dir))
+            .collect();
         Self {
             entry,
             file,
             // An override could echo a production device's public keys. The
             // old entry did not record an origin; don't entrust it to one.
             legacy: default.then(|| account_for(DEVICE_ACCOUNT, state)),
-            former: default.then(|| scope_names(FORMER_DEFAULT_URL, github_id, state, dir)),
+            former,
         }
     }
 }
@@ -92,7 +106,10 @@ pub fn load_device(
     let state = std::env::var_os("ARAKUN_STATE");
     let state = state
         .as_deref()
-        .map(|s| s.to_str().ok_or("The Teams state path is not UTF-8."))
+        .map(|s| {
+            s.to_str()
+                .ok_or_else(|| t!("teams-store-path-not-utf8").to_string())
+        })
         .transpose()?
         .filter(|s| !s.is_empty())
         .map(profile);
@@ -104,7 +121,9 @@ pub fn load_device(
     // Two tabs starting together must not create different identities for
     // one account. The application already holds the state lock across processes.
     static INIT: std::sync::Mutex<()> = std::sync::Mutex::new(());
-    let _guard = INIT.lock().map_err(|_| "Teams device setup failed.")?;
+    let _guard = INIT
+        .lock()
+        .map_err(|_| t!("teams-store-setup-failed").to_string())?;
     if fresh {
         return fresh_device(&scope, read_entry, write_entry);
     }
@@ -161,14 +180,12 @@ fn fresh_device(
     write: impl FnOnce(&str, &str) -> Result<(), DeviceError>,
 ) -> Result<Local, DeviceError> {
     if read(&scope.entry)?.is_some() {
-        return Err(DeviceError::Local(
-            "This device's Teams keys are in the keyring again. Try again to use them.".into(),
-        ));
+        return Err(DeviceError::Local(t!("teams-store-keys-back").to_string()));
     }
     if scope.file.try_exists().map_err(|e| e.to_string())? {
         let aside = lost_name(&scope.file);
         std::fs::rename(&scope.file, &aside)
-            .map_err(|e| format!("Could not move the old Teams cache aside: {e}"))?;
+            .map_err(|e| t!("teams-store-move-aside-failed", error = e.to_string()).to_string())?;
     }
     new_device(scope, false, write)
 }
@@ -195,11 +212,13 @@ fn load_in(
         return Ok(Local::from_entry(&text, &scope.file)?);
     }
     let cached = scope.file.try_exists().map_err(|e| e.to_string())?;
-    // The same account at the former default address: its own entry, so no
-    // proof of ownership is needed. Copied like the legacy entry below.
-    if let Some((entry, file)) = &scope.former
-        && let Some(text) = read(entry)?
-    {
+    // The same account under an earlier name of its server: its own entry,
+    // so no proof of ownership is needed. Copied like the legacy entry
+    // below, and the old one stays for an older build on this computer.
+    for (entry, file) in &scope.former {
+        let Some(text) = read(entry)? else {
+            continue;
+        };
         let local = Local::from_entry(&text, &scope.file)?;
         if cached {
             local.read()?;
@@ -219,8 +238,7 @@ fn load_in(
                 // up beside the file and leaves it alone.
                 if !trusted_devices()?.is_empty() {
                     return Err(DeviceError::KeysLost(
-                        "The old Teams cache exists, but its device keys could not be found."
-                            .into(),
+                        t!("teams-store-old-keys-lost").to_string(),
                     ));
                 }
                 return new_device(scope, cached, write);
@@ -237,7 +255,7 @@ fn load_in(
             .find(|d| d.device_id == device.id())
         {
             if row.sig_pub != device.sig_pub() || row.enc_pub != device.enc_pub() {
-                return Err("This account lists the old Teams device with different keys. Its local keys have not been changed.".into());
+                return Err(t!("teams-store-old-device-differs").to_string().into());
             }
             // Copy, never move. Write the credential last: an interrupted
             // migration can validate the copy and retry without losing either original.
@@ -263,7 +281,7 @@ fn new_device(
 ) -> Result<Local, DeviceError> {
     if cached {
         return Err(DeviceError::KeysLost(
-            "The Teams cache exists, but its device keys are missing.".into(),
+            t!("teams-store-keys-missing").to_string(),
         ));
     }
     let device = Device::generate();
@@ -281,31 +299,34 @@ fn new_device(
     })
 }
 
-const BAD_ENTRY: &str = "The keyring's Teams device entry could not be read.";
+fn bad_entry() -> String {
+    t!("teams-store-bad-entry").to_string()
+}
 
 // A locked keyring, a missing one and malformed bytes are errors, not an absent
 // entry: only an absent entry permits creation of a new device.
 fn read_entry(account: &str) -> Result<Option<String>, DeviceError> {
     use crate::platform::keyring::Error;
     match crate::platform::keyring::read(account) {
-        Ok(Some(text)) if text.is_empty() => Err(BAD_ENTRY.into()),
+        Ok(Some(text)) if text.is_empty() => Err(bad_entry().into()),
         Ok(entry) => Ok(entry),
         Err(Error::Unavailable(e)) => Err(no_keyring(&e)),
-        Err(Error::Failed(e)) => Err(DeviceError::Keyring(format!(
-            "The keyring could not read this device's Teams keys: {e}. Unlock the keyring and try again."
-        ))),
+        Err(Error::Failed(e)) => Err(DeviceError::Keyring(
+            t!("teams-store-keyring-read-failed", error = e.to_string()).to_string(),
+        )),
     }
 }
 
 // Only called after the entry read as absent, so replacing never loses a device.
 fn write_entry(account: &str, text: &str) -> Result<(), DeviceError> {
     use crate::platform::keyring::Error;
+    // l10n: the entry's name in the system keyring, which other tools show.
     crate::platform::keyring::store(account, "arakun: Teams device keys", text).map_err(|e| match e
     {
         Error::Unavailable(e) => no_keyring(&e),
-        Error::Failed(e) => DeviceError::Keyring(format!(
-            "The keyring could not keep this device's Teams keys: {e}"
-        )),
+        Error::Failed(e) => DeviceError::Keyring(
+            t!("teams-store-keyring-write-failed", error = e.to_string()).to_string(),
+        ),
     })
 }
 
@@ -313,18 +334,18 @@ fn write_entry(account: &str, text: &str) -> Result<(), DeviceError> {
 /// the person has to be told what is missing.
 fn no_keyring(e: &str) -> DeviceError {
     let what = if cfg!(any(windows, target_os = "macos")) {
-        "Teams keeps this device's keys in the system keyring, and it could not be reached"
+        t!("teams-store-no-keyring", error = e)
     } else {
-        "Teams keeps this device's keys in the system keyring, and there is none. Install a Secret Service, such as gnome-keyring, KWallet or KeePassXC, make sure it runs, and try again"
+        t!("teams-store-no-secret-service", error = e)
     };
-    DeviceError::NoKeyring(format!("{what} ({e})."))
+    DeviceError::NoKeyring(what.to_string())
 }
 
 fn read_file(path: &Path) -> Result<Option<Vec<u8>>, String> {
     match std::fs::read(path) {
         Ok(bytes) => Ok(Some(bytes)),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
-        Err(e) => Err(format!("Could not read the Teams cache: {e}")),
+        Err(e) => Err(t!("teams-store-read-failed", error = e.to_string()).to_string()),
     }
 }
 
@@ -668,11 +689,11 @@ impl Kept {
 
 impl Local {
     fn from_entry(text: &str, path: &Path) -> Result<Self, String> {
-        let entry: Entry = serde_json::from_str(text).map_err(|_| BAD_ENTRY)?;
-        let device = Device::from_secret(&entry.device).ok_or(BAD_ENTRY)?;
+        let entry: Entry = serde_json::from_str(text).map_err(|_| bad_entry())?;
+        let device = Device::from_secret(&entry.device).ok_or_else(bad_entry)?;
         let file_key = unb64(&entry.file)
             .and_then(|k| TeamKey::try_from(k.as_slice()).ok())
-            .ok_or(BAD_ENTRY)?;
+            .ok_or_else(bad_entry)?;
         Ok(Self {
             device,
             file_key,
@@ -695,10 +716,7 @@ impl Local {
             .ok()
             .and_then(|plain| serde_json::from_slice::<Kept>(&plain).ok())
             .filter(|k| k.device == self.device.id())
-            .ok_or_else(|| {
-                "Could not open this account's Teams cache. Its contents have not been replaced."
-                    .into()
-            })
+            .ok_or_else(|| t!("teams-store-open-failed").to_string())
     }
 
     pub fn read(&self) -> Result<Kept, String> {
@@ -739,7 +757,7 @@ impl Sealer {
     /// Writes the whole cache, so a later write also retries a failed one.
     pub fn write(&self, kept: &Kept) -> Result<(), String> {
         if kept.device != self.device {
-            return Err("it belongs to another device".into());
+            return Err(t!("teams-store-other-device").to_string());
         }
         serde_json::to_vec(kept)
             .map_err(std::io::Error::other)
@@ -1058,7 +1076,12 @@ mod tests {
 
     /// A device kept under the scope of the old default address.
     fn former(f: &Fixture, id: u64) -> Local {
-        let (entry, file) = scope_names(FORMER_DEFAULT_URL, id, None, &f.dir);
+        kept_at(f, FORMER_DEFAULT_URL, id)
+    }
+
+    /// A device kept under the scope of `base` as an older build named it.
+    fn kept_at(f: &Fixture, base: &str, id: u64) -> Local {
+        let (entry, file) = scope_names(base, id, None, &f.dir);
         let device = Device::generate();
         let file_key = crypto::new_team_key();
         f.ring.borrow_mut().insert(
@@ -1092,10 +1115,10 @@ mod tests {
         assert!(scope.file.exists());
         assert_eq!(
             f.ring.borrow()[&scope.entry],
-            f.ring.borrow()[&scope.former.as_ref().unwrap().0]
+            f.ring.borrow()[&scope.former.last().unwrap().0]
         );
         // Found under the new scope from now on: the old one is not read again.
-        let former_entry = scope.former.clone().unwrap().0;
+        let former_entry = scope.former.last().unwrap().0.clone();
         let again = load_in(
             &scope,
             |name| {
@@ -1107,6 +1130,34 @@ mod tests {
         )
         .unwrap();
         assert_eq!(again.device.id(), old.device.id());
+    }
+
+    #[test]
+    fn a_device_kept_under_arakun_dev_is_found_under_arakun_ai_too() {
+        let f = Fixture::new();
+        let old = kept_at(&f, "https://app.arakun.dev", 7);
+        let (old_entry, _) = scope_names("https://app.arakun.dev", 7, None, &f.dir);
+        let scope = Scope::new("https://app.arakun.ai", 7, None, &f.dir);
+        assert_eq!(scope.entry, f.scope(7).entry);
+        let moved = f.load(&scope, no_lookup).unwrap();
+        assert_eq!(moved.device.id(), old.device.id());
+        assert_eq!(moved.read().unwrap(), old.read().unwrap());
+        // Written under the new name; the old entry stays for an older build.
+        assert_eq!(f.ring.borrow()[&scope.entry], f.ring.borrow()[&old_entry]);
+    }
+
+    #[test]
+    fn only_an_arakun_server_changes_its_scope_name() {
+        let f = Fixture::new();
+        for base in [
+            "https://staging.example",
+            "https://abcdefghij234567.arakun.dev",
+            "https://app.arakun.dev.evil.com",
+        ] {
+            let scope = Scope::new(base, 7, None, &f.dir);
+            assert_eq!(scope.entry, scope_names(base, 7, None, &f.dir).0, "{base}");
+            assert!(scope.former.is_empty(), "{base}");
+        }
     }
 
     #[test]
@@ -1125,12 +1176,12 @@ mod tests {
         let f = Fixture::new();
         let old = former(&f, 7);
         let staging = Scope::new("https://staging.example", 7, None, &f.dir);
-        assert!(staging.former.is_none());
+        assert!(staging.former.is_empty());
         let other = f.load(&staging, no_lookup).unwrap();
         assert_ne!(other.device.id(), old.device.id());
         // A test Arakun's own state is its own scope at the new address only.
         let state = Scope::new(DEFAULT_URL, 7, Some("/tmp/dev/state-2.json"), &f.dir);
-        let (entry, _) = state.former.unwrap();
+        let (entry, _) = state.former.last().cloned().unwrap();
         assert!(!f.ring.borrow().contains_key(&entry));
     }
 

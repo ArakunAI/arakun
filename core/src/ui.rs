@@ -139,7 +139,7 @@ impl Render for Tip {
             .border_1()
             .border_color(theme::border())
             .shadow_lg()
-            .text_size(px(TEXT_XS))
+            .ty(Type::Caption)
             .text_color(theme::content())
             .child(self.0.clone())
             .when_some(self.1.clone(), |d, line| {
@@ -149,11 +149,22 @@ impl Render for Tip {
     }
 }
 
-/// A tab of a tab strip: as wide as its title between 112 and 224, `TAB_H`
-/// tall, filled when active. `label` is what screen readers call it; callers
-/// still draw the icon, the title and a close
-/// button (`right(px(4.))`, `TAB_CLOSE_TOP`). The dock's shorter tabs set
-/// their own width and height on top.
+/// A row of `tab`s that belong together. `label` is what screen readers call
+/// the row.
+pub fn tabs(id: impl Into<ElementId>, label: impl Into<SharedString>) -> gpui::Stateful<gpui::Div> {
+    div()
+        .id(id)
+        .role(Role::TabList)
+        .aria_label(label)
+        .flex()
+        .items_center()
+        .gap(sp(2.))
+}
+
+/// A tab: `TAB_H` tall, filled when active. `label` is what screen readers
+/// call it; callers draw its icon, title and count, or a close button
+/// (`right(px(4.))`, `TAB_CLOSE_TOP`). The title bar sets its tabs' widths
+/// on top, the dock its shorter tabs' width and height.
 pub fn tab(
     id: impl Into<ElementId>,
     label: impl Into<SharedString>,
@@ -167,28 +178,29 @@ pub fn tab(
         .relative()
         .flex()
         .items_center()
-        .flex_shrink(1.)
-        .min_w(px(112.))
-        .max_w(px(224.))
         .h(px(TAB_H))
         .px(sp(8.))
         .gap(sp(6.))
         // Strips sit in a window card's top bar: parallel to its corner.
         .rounded(nested(RADIUS_XL, (BAR_H - TAB_H) / 2.))
-        .text_size(px(TEXT_MD))
+        .ty(Type::Body)
         .cursor_pointer()
         .when(active, |d| {
-            d.bg(theme::selection()).text_color(theme::content())
+            d.bg(theme::fill_selected()).text_color(theme::content())
         })
         .when(!active, |d| {
             d.text_color(theme::text_subtle())
                 .hover(|s| s.text_color(theme::content()))
                 .child(hover_fill(
-                    motion::Fills::hover(theme::hover()),
+                    motion::Fills::hover(theme::fill_hover()),
                     nested(RADIUS_XL, (BAR_H - TAB_H) / 2.),
                 ))
         })
 }
+
+/// How narrow and how wide a title bar tab gets: as wide as its title in between.
+pub const TAB_MIN_W: f32 = 112.;
+pub const TAB_MAX_W: f32 = 224.;
 
 /// How far a tab (or a chip as tall as one) sits from the edges of a bar:
 /// the same on the sides as above and below, so it is framed evenly.
@@ -474,6 +486,29 @@ pub fn project_icon(bits: u64, unit: f32, color: Hsla) -> impl IntoElement {
     .flex_none()
 }
 
+/// A project's icon: its image when it has one (`Project::icon_file`), the
+/// pixel art otherwise or when the image does not load. Both take the same
+/// `8 * unit` square, so swapping one for the other moves nothing.
+pub fn project_badge(
+    image: Option<&std::path::Path>,
+    bits: u64,
+    unit: f32,
+    color: Hsla,
+) -> gpui::AnyElement {
+    let Some(image) = image else {
+        return project_icon(bits, unit, color).into_any_element();
+    };
+    use gpui::StyledImage as _;
+    let side = px(8. * unit);
+    gpui::img(image.to_path_buf())
+        .size(side)
+        .flex_none()
+        .rounded(rad(RADIUS_SM * unit / 2.))
+        .object_fit(gpui::ObjectFit::Contain)
+        .with_fallback(move || project_icon(bits, unit, color).into_any_element())
+        .into_any_element()
+}
+
 pub fn paint_bits(
     bits: u64,
     origin: gpui::Point<Pixels>,
@@ -580,9 +615,37 @@ pub fn nested(outer: f32, inset: f32) -> Pixels {
     px((outer * scale - inset).max(RADIUS_SM * scale).max(0.))
 }
 
-/// Padding or a gap, given at the default spacing: every one goes through
-/// here so one setting makes the whole app tighter or roomier. Rounded to
-/// whole pixels so text and borders stay crisp.
+pub mod space {
+    //! The spacing scale, the same steps as `space` in design/tokens.json, so
+    //! the desktop, the phone page and the mobile apps keep the same rhythm.
+    //! `sp` takes one of these; `design_lint` fails on a literal off the scale.
+
+    pub const XXS: f32 = 2.;
+    pub const XS: f32 = 4.;
+    pub const SM: f32 = 6.;
+    pub const MD: f32 = 8.;
+    pub const LG: f32 = 12.;
+    pub const XL: f32 = 16.;
+    pub const XXL: f32 = 24.;
+    pub const XXXL: f32 = 32.;
+
+    /// Each step under its name in design/tokens.json.
+    pub const STEPS: [(&str, f32); 8] = [
+        ("xxs", XXS),
+        ("xs", XS),
+        ("sm", SM),
+        ("md", MD),
+        ("lg", LG),
+        ("xl", XL),
+        ("xxl", XXL),
+        ("xxxl", XXXL),
+    ];
+}
+
+/// Padding or a gap, given at the default spacing as a step of
+/// [`space`]: every one goes through here so one setting makes the whole
+/// app tighter or roomier. Rounded to whole pixels so text and borders stay
+/// crisp.
 pub fn sp(n: f32) -> Pixels {
     let s = space_scale();
     // At the default, exactly what the view asked for.
@@ -594,6 +657,9 @@ pub const RADIUS: f32 = 8.;
 pub const RADIUS_LG: f32 = 12.;
 pub const RADIUS_XL: f32 = 16.;
 
+// The old text sizes, before `Type`. Code behind the private `team` feature and
+// src/arakun_teams still uses them, and the theme test checks them against
+// design/tokens.json; `design_lint` fails on them anywhere else.
 pub const TEXT_XS: f32 = 11.;
 pub const TEXT_SM: f32 = 12.;
 pub const TEXT_MD: f32 = 13.;
@@ -687,7 +753,7 @@ pub fn field() -> gpui::Div {
         .border_1()
         .border_color(theme::border_strong())
         .bg(theme::background())
-        .text_size(px(TEXT_MD))
+        .ty(Type::Body)
         .line_height(px(20.))
         .overflow_hidden()
 }
@@ -701,7 +767,7 @@ pub fn page_title(title: impl Into<SharedString>, subtitle: Option<gpui::AnyElem
         .gap(sp(4.))
         .child(
             div()
-                .text_size(px(TEXT_TITLE))
+                .ty(Type::Title)
                 .line_height(px(26.))
                 .font_weight(gpui::FontWeight::SEMIBOLD)
                 .text_color(theme::content())
@@ -711,7 +777,7 @@ pub fn page_title(title: impl Into<SharedString>, subtitle: Option<gpui::AnyElem
         .when_some(subtitle, |d, s| {
             d.child(
                 div()
-                    .text_size(px(TEXT_MD))
+                    .ty(Type::Body)
                     .line_height(px(18.))
                     .text_color(theme::text_subtle())
                     .child(s),
@@ -739,7 +805,7 @@ pub fn segment(
         .h(px(BUTTON_H - 2. * (SEGMENT_PAD + 1.)))
         .px(sp(8.))
         .rounded(rad(RADIUS_SM))
-        .text_size(px(TEXT_SM))
+        .ty(Type::Label)
         .font_weight(gpui::FontWeight::MEDIUM)
         .cursor_pointer()
         .map(focusable)
@@ -838,7 +904,7 @@ pub fn modal_header(
                     d.child(
                         div()
                             .mt(px(2.))
-                            .text_size(px(TEXT_SM))
+                            .ty(Type::Caption)
                             .line_height(px(17.))
                             .text_color(theme::text_subtle())
                             .child(desc),
@@ -935,7 +1001,7 @@ pub fn button_lead(
         .h(px(BUTTON_H))
         .px(sp(if leading.is_some() { 10. } else { 12. }))
         .rounded(rad(RADIUS))
-        .text_size(px(TEXT_SM))
+        .ty(Type::Label)
         .font_weight(gpui::FontWeight::MEDIUM)
         .when(enabled, |d| d.cursor_pointer().map(focusable))
         .when(!enabled, |d| d.opacity(0.4));
@@ -1023,7 +1089,7 @@ pub fn menu_item(
         .h(px(MENU_ROW_H))
         .px(sp(8.))
         .rounded(menu_row_radius())
-        .text_size(px(TEXT_MD))
+        .ty(Type::Body)
         .text_color(color)
         .when(enabled, |d| {
             d.cursor_pointer().map(focusable).child(hover_fill(

@@ -1,6 +1,7 @@
 //! Notes on selected transcript text: the menu over a selection and the box to write the note.
 
 use super::*;
+use crate::ui::Type;
 
 impl ThreadView {
     /// Opens the note box for the current selection.
@@ -13,7 +14,7 @@ impl ThreadView {
             return;
         };
         let (surface, range) = (sel.surface, sel.range());
-        let input = cx.new(|cx| TextInput::new("Add a note (optional), Enter adds it", cx));
+        let input = cx.new(|cx| TextInput::new(t!("agent-view-note-box-placeholder"), cx));
         let sub = cx.subscribe_in(
             &input,
             window,
@@ -60,7 +61,7 @@ impl ThreadView {
         self.selection
             .as_ref()
             .filter(|s| !s.dragging && !s.range().is_empty())?;
-        let button = |id: &'static str, icon_name: &'static str, label: &'static str| {
+        let button = |id: &'static str, icon_name: &'static str, label: SharedString| {
             div()
                 .id(id)
                 .flex()
@@ -70,7 +71,7 @@ impl ThreadView {
                 .px(crate::ui::sp(8.))
                 .rounded(crate::ui::rad(8.))
                 .cursor_pointer()
-                .text_size(px(crate::ui::TEXT_SM))
+                .ty(Type::Label)
                 .text_color(theme::text_muted())
                 .hover(|s| s.bg(theme::fill_selected()))
                 .child(icon(icon_name, 13.).text_color(theme::text_subtle()))
@@ -99,20 +100,33 @@ impl ThreadView {
                             .map(|d| {
                                 if !self.copy_asks {
                                     return d
-                                        .child(button("sel-copy", "copy01", "Copy").on_click(
-                                            cx.listener(|this, _, _, cx| {
-                                                this.copy_selection(cx);
-                                                if !this.copy_asks {
-                                                    this.clear_selection();
-                                                }
-                                                cx.notify();
-                                            }),
-                                        ))
                                         .child(
-                                            button("sel-note", "comment-add01", "Add to message")
-                                                .on_click(cx.listener(|this, _, window, cx| {
+                                            button(
+                                                "sel-copy",
+                                                "copy01",
+                                                t!("agent-view-note-box-copy"),
+                                            )
+                                            .on_click(
+                                                cx.listener(|this, _, _, cx| {
+                                                    this.copy_selection(cx);
+                                                    if !this.copy_asks {
+                                                        this.clear_selection();
+                                                    }
+                                                    cx.notify();
+                                                }),
+                                            ),
+                                        )
+                                        .child(
+                                            button(
+                                                "sel-note",
+                                                "comment-add01",
+                                                t!("agent-view-note-box-add"),
+                                            )
+                                            .on_click(
+                                                cx.listener(|this, _, window, cx| {
                                                     this.start_note(window, cx)
-                                                })),
+                                                }),
+                                            ),
                                         );
                                 }
                                 let copy = |plain: bool| {
@@ -130,18 +144,26 @@ impl ThreadView {
                                         .items_center()
                                         .gap(crate::ui::sp(6.))
                                         .px(crate::ui::sp(8.))
-                                        .text_size(px(crate::ui::TEXT_SM))
+                                        .ty(Type::Caption)
                                         .text_color(theme::text_muted())
                                         .child(icon("shield-alert", 13.).text_color(amber()))
-                                        .child("Copy the secret too?"),
+                                        .child(t!("agent-view-note-box-copy-secret-question")),
                                 )
                                 .child(
-                                    button("sel-copy-shown", "copy01", "Copy as shown")
-                                        .on_click(copy(false)),
+                                    button(
+                                        "sel-copy-shown",
+                                        "copy01",
+                                        t!("agent-view-note-box-copy-shown"),
+                                    )
+                                    .on_click(copy(false)),
                                 )
                                 .child(
-                                    button("sel-copy-secret", "view", "Copy with secret")
-                                        .on_click(copy(true)),
+                                    button(
+                                        "sel-copy-secret",
+                                        "view",
+                                        t!("agent-view-note-box-copy-secret"),
+                                    )
+                                    .on_click(copy(true)),
                                 )
                             })
                             .map(|d| {
@@ -200,7 +222,7 @@ impl ThreadView {
                                             .min_w_0()
                                             .max_h(px(60.))
                                             .overflow_hidden()
-                                            .text_size(px(crate::ui::TEXT_SM))
+                                            .ty(Type::Caption)
                                             .text_color(theme::text_subtle())
                                             .child(preview),
                                     ),
@@ -215,7 +237,7 @@ impl ThreadView {
                                     .border_1()
                                     .border_color(theme::border_strong())
                                     .bg(theme::fill_raised())
-                                    .text_size(px(crate::ui::TEXT_MD))
+                                    .ty(Type::Body)
                                     .child(n.input.clone()),
                             )
                             .child(
@@ -226,9 +248,9 @@ impl ThreadView {
                                     .child(
                                         div()
                                             .flex_1()
-                                            .text_size(px(crate::ui::TEXT_XS))
+                                            .ty(Type::Caption)
                                             .text_color(theme::text_faint())
-                                            .child("Sent with your next message · Esc cancels"),
+                                            .child(t!("agent-view-note-box-hint")),
                                     )
                                     .child(
                                         div()
@@ -239,7 +261,7 @@ impl ThreadView {
                                             .cursor_pointer()
                                             .bg(theme::content())
                                             .text_color(theme::background())
-                                            .text_size(px(crate::ui::TEXT_SM))
+                                            .ty(Type::Label)
                                             .font_weight(FontWeight::MEDIUM)
                                             .child("Add")
                                             .on_click(cx.listener(|this, _, window, cx| {

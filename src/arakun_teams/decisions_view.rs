@@ -15,6 +15,7 @@ use super::super::hub;
 use super::super::socket;
 use super::bot_view::names;
 use super::{Faces, Pane, TeamsView, clock, day_label};
+use crate::t;
 use crate::theme;
 use crate::ui::{self, ButtonKind, Type, Typography as _, icon};
 use gpui::Focusable as _;
@@ -47,20 +48,20 @@ const DECISION_W: f32 = 340.;
 
 /// "today, 10:58" for today, "Nov 14" before.
 fn short_when(at: u64) -> String {
-    let day = day_label(at);
-    if day == "Today" {
-        format!("today, {}", clock(at))
+    let date = |at| crate::platform::local_time(at).map(|t| (t.year, t.month, t.day));
+    let day = date(at);
+    if day.is_some() && day == date(super::now()) {
+        t!("teams-decisions-today", time = clock(at)).to_string()
     } else {
-        day
+        day_label(at)
     }
 }
 
 /// "23 messages in protocol".
 fn source_of(d: &Decision, channel: &str) -> String {
     match d.read {
-        Some(1) => format!("1 message in {channel}"),
-        Some(n) => format!("{n} messages in {channel}"),
-        None => format!("messages in {channel}"),
+        Some(n) => t!("teams-decisions-source", count = n, channel = channel).to_string(),
+        None => t!("teams-decisions-source-unknown", channel = channel).to_string(),
     }
 }
 
@@ -125,14 +126,8 @@ fn read_of(state: Option<(bool, &socket::Status)>) -> Read {
 /// The line over the log while it does not hold every channel: the list
 /// must not read as complete, nor as "No decisions yet".
 fn read_note(reading: usize, unread: usize) -> Option<String> {
-    let channels = |n: usize| if n == 1 { "channel" } else { "channels" };
-    let reading = (reading > 0).then(|| format!("Still reading {reading} {}…", channels(reading)));
-    let unread = (unread > 0).then(|| {
-        format!(
-            "{unread} {} could not be read, so decisions may be missing.",
-            channels(unread)
-        )
-    });
+    let reading = (reading > 0).then(|| t!("teams-decisions-reading", count = reading).to_string());
+    let unread = (unread > 0).then(|| t!("teams-decisions-unread", count = unread).to_string());
     match (reading, unread) {
         (Some(r), Some(u)) => Some(format!("{r} {u}")),
         (r, u) => r.or(u),
@@ -276,7 +271,9 @@ impl TeamsView {
                     .map(|c| {
                         (
                             c.id.clone(),
-                            c.name.clone().unwrap_or_else(|| "a locked channel".into()),
+                            c.name.clone().unwrap_or_else(|| {
+                                t!("teams-decisions-locked-channel").to_string()
+                            }),
                         )
                     })
                     .collect()
@@ -312,9 +309,21 @@ impl TeamsView {
 
         let mut filters = ui::segmented();
         for (id, label, f) in [
-            ("teams-decisions-all", "All", Filter::All),
-            ("teams-decisions-mine", "Mine", Filter::Mine),
-            ("teams-decisions-reversed", "Reversed", Filter::Reversed),
+            (
+                "teams-decisions-all",
+                t!("teams-decisions-all"),
+                Filter::All,
+            ),
+            (
+                "teams-decisions-mine",
+                t!("teams-decisions-mine"),
+                Filter::Mine,
+            ),
+            (
+                "teams-decisions-reversed",
+                t!("teams-decisions-reversed"),
+                Filter::Reversed,
+            ),
         ] {
             filters = filters.child(ui::segment(id, None, label, filter == f).on_click(
                 cx.listener(move |this, _, _, cx| {
@@ -337,27 +346,31 @@ impl TeamsView {
 
         let list: AnyElement = if shown.is_empty() {
             if reading > 0 && log.is_empty() {
-                ui::loading("Reading the team's channels…").into_any_element()
+                ui::loading(t!("teams-decisions-loading")).into_any_element()
             } else if log.is_empty() {
                 ui::empty_state(
                     "tick-double02",
-                    "No decisions yet",
-                    "Reply to a message with @bot. When someone accepts the decision it proposes, it shows up here.",
+                    &t!("teams-decisions-empty"),
+                    &t!("teams-decisions-empty-body"),
                     None,
                 )
                 .into_any_element()
             } else if reading > 0 {
                 // What is missing may be in a channel not read yet.
-                ui::loading("Reading the team's channels…").into_any_element()
+                ui::loading(t!("teams-decisions-loading")).into_any_element()
             } else if filter == Filter::Reversed && query.is_empty() {
-                ui::text(Type::Body, theme::text_subtle(), "Nothing was reversed.")
-                    .px(ui::sp(4.))
-                    .into_any_element()
+                ui::text(
+                    Type::Body,
+                    theme::text_subtle(),
+                    t!("teams-decisions-none-reversed"),
+                )
+                .px(ui::sp(4.))
+                .into_any_element()
             } else {
                 ui::text(
                     Type::Body,
                     theme::text_subtle(),
-                    "No decision matches. Try a file, a word or a login.",
+                    t!("teams-decisions-no-match"),
                 )
                 .px(ui::sp(4.))
                 .into_any_element()
@@ -368,17 +381,17 @@ impl TeamsView {
                 let on = picked.as_ref().is_some_and(|p| p.bot_id == d.bot_id);
                 let who: Vec<String> = d.accepted.iter().map(|a| a.login.clone()).collect();
                 let note = match &d.reversed {
-                    Some(r) => format!(
-                        "Reversed by {} · {} · {}",
-                        r.login,
-                        short_when(r.at),
-                        source_of(d, &channel(&d.channel_id))
+                    Some(r) => t!(
+                        "teams-decisions-row-reversed",
+                        login = &r.login,
+                        when = short_when(r.at),
+                        source = source_of(d, &channel(&d.channel_id))
                     ),
-                    None => format!(
-                        "Accepted by {} · {} · {}",
-                        names(&who),
-                        short_when(d.decided_at()),
-                        source_of(d, &channel(&d.channel_id))
+                    None => t!(
+                        "teams-decisions-row-accepted",
+                        names = names(&who),
+                        when = short_when(d.decided_at()),
+                        source = source_of(d, &channel(&d.channel_id))
                     ),
                 };
                 let lead = if d.reversed.is_some() {
@@ -393,7 +406,9 @@ impl TeamsView {
                         .map(ui::focusable)
                         .cursor_pointer()
                         .hover(|s| s.bg(theme::fill_hover()))
-                        .when(on, |r| r.child(Self::outline_pill("Open")))
+                        .when(on, |r| {
+                            r.child(Self::outline_pill(t!("teams-decisions-open")))
+                        })
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.decision = if this.decision.as_deref() == Some(id.as_str()) {
                                 None
@@ -418,11 +433,8 @@ impl TeamsView {
             .p(ui::sp(24.))
             .overflow_y_scroll()
             .child(ui::page_title(
-                "Decisions",
-                Some(
-                    "What the team accepted, who accepted it, and where it was argued. Read this before you change something."
-                        .into_any_element(),
-                ),
+                t!("teams-decisions-title"),
+                Some(t!("teams-decisions-subtitle").into_any_element()),
             ))
             .child(search)
             // Not over the spinner, which says the same.
@@ -493,7 +505,7 @@ impl TeamsView {
                     Some(
                         ui::button(
                             "teams-reverse-resend",
-                            "Send again",
+                            t!("teams-decisions-resend"),
                             ButtonKind::Ghost,
                             true,
                         )
@@ -507,48 +519,66 @@ impl TeamsView {
                         ui::text(
                             Type::Caption,
                             theme::error().into(),
-                            format!("The reversal was not sent: {why}"),
+                            t!("teams-decisions-reverse-refused", why = &why),
                         )
                         .into_any_element(),
                     ),
                 )
             } else if asking {
-                (None, Some(div()
-                .flex()
-                .flex_col()
-                .gap(ui::sp(8.))
-                .child(ui::overline("Reverse this decision"))
-                .child(
-                    ui::field()
-                        .child(div().flex_1().min_w_0().child(self.reverse_reason.clone())),
+                (
+                    None,
+                    Some(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .gap(ui::sp(8.))
+                            .child(ui::overline(&t!("teams-decisions-reverse-title")))
+                            .child(
+                                ui::field().child(
+                                    div().flex_1().min_w_0().child(self.reverse_reason.clone()),
+                                ),
+                            )
+                            .child(
+                                div()
+                                    .flex()
+                                    .gap(ui::sp(8.))
+                                    .child(
+                                        ui::button(
+                                            "teams-reverse-send",
+                                            t!("teams-decisions-reverse"),
+                                            ButtonKind::Primary,
+                                            true,
+                                        )
+                                        .on_click(
+                                            cx.listener(|this, _, _, cx| this.reverse_picked(cx)),
+                                        ),
+                                    )
+                                    .child(
+                                        ui::button(
+                                            "teams-reverse-cancel",
+                                            t!("teams-decisions-reverse-cancel"),
+                                            ButtonKind::Ghost,
+                                            true,
+                                        )
+                                        .on_click(
+                                            cx.listener(|this, _, _, cx| {
+                                                this.reversing = None;
+                                                cx.notify();
+                                            }),
+                                        ),
+                                    ),
+                            )
+                            .child(Self::footnote(t!("teams-decisions-reverse-note")))
+                            .into_any_element(),
+                    ),
                 )
-                .child(
-                    div()
-                        .flex()
-                        .gap(ui::sp(8.))
-                        .child(
-                            ui::button("teams-reverse-send", "Reverse", ButtonKind::Primary, true)
-                                .on_click(cx.listener(|this, _, _, cx| this.reverse_picked(cx))),
-                        )
-                        .child(
-                            ui::button("teams-reverse-cancel", "Cancel", ButtonKind::Ghost, true)
-                                .on_click(cx.listener(|this, _, _, cx| {
-                                    this.reversing = None;
-                                    cx.notify();
-                                })),
-                        ),
-                )
-                .child(Self::footnote(
-                    "Everyone in the team sees it as reversed, here and in the channel.",
-                ))
-                .into_any_element()))
             } else {
                 let id = d.bot_id.clone();
                 (
                     Some(
                         ui::button(
                             "teams-decision-reverse",
-                            "Reverse it",
+                            t!("teams-decisions-reverse-it"),
                             ButtonKind::Ghost,
                             true,
                         )
@@ -571,7 +601,7 @@ impl TeamsView {
             ui::text(
                 Type::Label,
                 theme::text_subtle(),
-                "@bot checked nothing in code or on the web for this one.",
+                t!("teams-decisions-checked-nothing"),
             )
             .font_weight(FontWeight::NORMAL)
             .into_any_element()
@@ -580,7 +610,7 @@ impl TeamsView {
                 .flex()
                 .flex_col()
                 .gap(ui::sp(6.))
-                .child(ui::overline("What @bot checked"))
+                .child(ui::overline(&t!("teams-decisions-checked")))
                 .children(sources.into_iter().map(Self::bullet))
                 .into_any_element()
         };
@@ -607,15 +637,19 @@ impl TeamsView {
                             .ty(Type::Body)
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(theme::text())
-                            .child("Decision"),
+                            .child(t!("teams-decisions-panel-title")),
                     )
                     .child(
-                        ui::icon_button("teams-decision-close", "cancel01", 14., "Close").on_click(
-                            cx.listener(|this, _, _, cx| {
-                                this.decision = None;
-                                cx.notify();
-                            }),
-                        ),
+                        ui::icon_button(
+                            "teams-decision-close",
+                            "cancel01",
+                            14.,
+                            t!("teams-decisions-close"),
+                        )
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.decision = None;
+                            cx.notify();
+                        })),
                     ),
             )
             .child(
@@ -639,7 +673,7 @@ impl TeamsView {
                             .flex()
                             .flex_col()
                             .child(Self::fact(
-                                "Accepted by",
+                                t!("teams-decisions-accepted-by"),
                                 div()
                                     .id("teams-decision-who")
                                     .flex()
@@ -648,9 +682,9 @@ impl TeamsView {
                                     .tooltip(ui::tip_text(names(&who)))
                                     .children(who.iter().map(|l| faces.avatar(l, 20.))),
                             ))
-                            .child(Self::fact("When", when))
+                            .child(Self::fact(t!("teams-decisions-when"), when))
                             .child(Self::fact(
-                                "From",
+                                t!("teams-decisions-from"),
                                 div()
                                     .id("teams-decision-from")
                                     .cursor_pointer()
@@ -662,7 +696,7 @@ impl TeamsView {
                                     })),
                             ))
                             .child(Self::fact(
-                                "Proposed by",
+                                t!("teams-decisions-proposed-by"),
                                 SharedString::from(format!(
                                     "{} (@bot)",
                                     super::super::bot::author(&d.via_login)
@@ -670,7 +704,7 @@ impl TeamsView {
                             ))
                             .children(reversed.as_ref().map(|r| {
                                 Self::fact(
-                                    "Reversed by",
+                                    t!("teams-decisions-reversed-by"),
                                     SharedString::from(format!(
                                         "{}, {}",
                                         r.login,
@@ -678,11 +712,14 @@ impl TeamsView {
                                     )),
                                 )
                             }))
-                            .children(
-                                reversed.as_ref().filter(|r| !r.reason.is_empty()).map(|r| {
-                                    Self::fact("Why", SharedString::from(r.reason.clone()))
-                                }),
-                            ),
+                            .children(reversed.as_ref().filter(|r| !r.reason.is_empty()).map(
+                                |r| {
+                                    Self::fact(
+                                        t!("teams-decisions-why"),
+                                        SharedString::from(r.reason.clone()),
+                                    )
+                                },
+                            )),
                     )
                     .child(checked)
                     .child(
@@ -692,7 +729,7 @@ impl TeamsView {
                             .child(
                                 ui::button(
                                     "teams-decision-open",
-                                    "Open the messages",
+                                    t!("teams-decisions-open-messages"),
                                     ButtonKind::Outline,
                                     true,
                                 )

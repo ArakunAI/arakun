@@ -30,8 +30,10 @@ pub const KINDS: &[&str] = &[
 /// what the agent does without it having to look them up first.
 const INLINE: &[&str] = &["preference", "convention", "gotcha"];
 const INLINE_MAX: usize = 280;
-/// Roughly 2k tokens: room for the work itself.
-const INDEX_BUDGET: usize = 8000;
+/// Roughly 800 tokens: keeps the index lean while full notes stay in `arakun mem get/search`.
+const INDEX_BUDGET: usize = 3200;
+/// Cap the last session's inline handoff body so startup prompts stay compact.
+const LAST_SESSION_MAX: usize = 600;
 const SESSIONS_KEPT: usize = 30;
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -159,80 +161,31 @@ pub fn store_file(root: &Path, scope: Scope, project: &Path) -> PathBuf {
     }
 }
 
-/// A store that can't be read (one entry edited by hand without its `id`) is
-/// set aside, so `update` doesn't replace every memory with the new one.
+/// The store in `file`, kept when it can't be read (one entry edited by hand
+/// without its `id`), so `update` doesn't replace every memory with the new one.
+fn handle(file: &Path) -> crate::stored::File<Store> {
+    crate::stored::File::at(file, crate::stored::Keep::Yes, true)
+}
+
+/// The store in `file`. Never waits for its lock: the memory view reads on
+/// the UI thread.
 pub fn load(file: &Path) -> Store {
-    if !file.exists() {
-        return Store::default();
-    }
-    // Only under the store's lock may a read set an unreadable file aside:
-    // it must not move the fresh store an `update` in another process
-    // (`arakun mem`) just wrote in its place. The memory view reads on the UI
-    // thread, so a busy lock is not waited for; the read just leaves the file
-    // alone, and the one holding the lock deals with it.
-    match try_lock_store(file) {
-        Ok(Some(_lock)) => load_locked(file),
-        Ok(None) => crate::durable::load_json(file).unwrap_or_default(),
-        // Without the lock (say, no write access to it), only read.
-        Err(e) => {
-            eprintln!("arakun: reading {} without its lock: {e}", file.display());
-            crate::durable::load_json(file).unwrap_or_default()
-        }
-    }
+    handle(file).load()
 }
 
-/// The store's lock when it is free; `None` while another holds it.
-fn try_lock_store(file: &Path) -> std::io::Result<Option<std::fs::File>> {
-    let lock = open_lock(file)?;
-    match lock.try_lock() {
-        Ok(()) => Ok(Some(lock)),
-        Err(std::fs::TryLockError::WouldBlock) => Ok(None),
-        Err(std::fs::TryLockError::Error(e)) => Err(e),
-    }
-}
-
-fn open_lock(file: &Path) -> std::io::Result<std::fs::File> {
-    let mut opts = std::fs::OpenOptions::new();
-    opts.create(true).truncate(false).write(true);
-    // Empty, but it sits with the memory: private like the rest.
-    #[cfg(unix)]
-    std::os::unix::fs::OpenOptionsExt::mode(&mut opts, 0o600);
-    opts.open(file.with_extension("lock"))
-}
-
-/// `load` for a caller that already holds the store's lock.
-fn load_locked(file: &Path) -> Store {
-    crate::stored::load(file).unwrap_or_default()
-}
-
-/// The store's lock file, locked; released when it closes.
-fn lock_store(file: &Path) -> std::io::Result<std::fs::File> {
-    let lock = open_lock(file)?;
-    lock.lock()?;
-    Ok(lock)
-}
-
-/// Runs `f` on the store in `file` under an exclusive lock and writes it back
-/// when `f` says it changed.
+/// Runs `f` on the store in `file` under its lock and writes it back when `f`
+/// says it changed.
 pub fn update<T>(
     file: &Path,
     project: &str,
     f: impl FnOnce(&mut Store) -> (bool, T),
 ) -> std::io::Result<T> {
-    if let Some(dir) = file.parent() {
-        crate::durable::create_private_dir(dir)?;
-    }
-    let _lock = lock_store(file)?;
-    let mut store = load_locked(file);
-    if store.path.is_empty() {
-        store.path = project.to_string();
-    }
-    let (changed, out) = f(&mut store);
-    if changed {
-        let bytes = serde_json::to_vec_pretty(&store).map_err(std::io::Error::other)?;
-        crate::stored::write(file, &bytes)?;
-    }
-    Ok(out)
+    handle(file).edit(|store| {
+        if store.path.is_empty() {
+            store.path = project.to_string();
+        }
+        f(store)
+    })
 }
 
 /// What a save did.
@@ -453,6 +406,7 @@ pub fn search_in<'a>(
 pub fn ago(then: u64, now: u64) -> String {
     let s = now.saturating_sub(then);
     match s {
+        // l10n: also writes the agents' memory brief and `arakun mem`; views that want it translated format their own
         0..60 => "just now".into(),
         60..3600 => format!("{}m ago", s / 60),
         3600..86400 => format!("{}h ago", s / 3600),
@@ -573,6 +527,7 @@ pub fn context(project: &Store, global: &Store, name: &str, now: u64) -> String 
     sessions.sort_by_key(|m| std::cmp::Reverse(m.updated));
     if let Some(s) = sessions.first() {
         out.push_str(&format!(
+            // l10n: the memory brief a new agent session starts with
             "Last session here ({}): {}\n",
             ago(s.updated, now),
             s.title
@@ -581,7 +536,7 @@ pub fn context(project: &Store, global: &Store, name: &str, now: u64) -> String 
             // Scrubbed before it is cut, so no part of a secret is left.
             let body: String = crate::secrets::scrub(s.body.trim())
                 .chars()
-                .take(2400)
+                .take(LAST_SESSION_MAX)
                 .collect();
             for l in body.lines() {
                 out.push_str(&format!("  {l}\n"));
@@ -592,6 +547,7 @@ pub fn context(project: &Store, global: &Store, name: &str, now: u64) -> String 
         }
     }
     if sessions.len() > 1 {
+        // l10n: the memory brief a new agent session starts with
         out.push_str("Earlier sessions here (`arakun mem get <id>` for what each was asked):\n");
         for s in sessions.iter().skip(1).take(EARLIER_SHOWN) {
             out.push_str(&format!(
@@ -621,6 +577,7 @@ pub fn context(project: &Store, global: &Store, name: &str, now: u64) -> String 
         }
         if shown < total {
             text.push_str(&format!(
+                // l10n: the memory brief a new agent session starts with
                 "  …and {} more: `arakun mem search <words>` finds them\n",
                 total - shown
             ));
@@ -628,16 +585,19 @@ pub fn context(project: &Store, global: &Store, name: &str, now: u64) -> String 
         out.push_str(&text);
     };
     section(
+        // l10n: the memory brief a new agent session starts with
         &format!("Known about {name} (`arakun mem get <id>` for the full text):"),
         index_lines(Scope::Project, &project.items, now),
         &mut out,
     );
     section(
+        // l10n: the memory brief a new agent session starts with
         "About the user, in every project:",
         index_lines(Scope::Global, &global.items, now),
         &mut out,
     );
     if out.is_empty() {
+        // l10n: the memory brief a new agent session starts with
         out.push_str(&format!("Nothing saved yet for {name}.\n"));
     }
     // Entries saved before `mem save` refused secrets, or edited by hand.
@@ -645,21 +605,12 @@ pub fn context(project: &Store, global: &Store, name: &str, now: u64) -> String 
 }
 
 /// How agents are told to use memory; the index follows it.
+// l10n: the memory brief a new agent session starts with
 pub const PROTOCOL: &str = "\
-Memory (`arakun mem --help`): cross-session notes for you and later agents (sessions, commits and changed files are recorded automatically, so never write session summaries).
-- Read `arakun mem get <id>` before working in an area the index mentions; run `arakun mem search <words>` when the user mentions earlier work, a task resembles something solved before, or you hit an error that may be known.
-- Save sparingly, right when you learn it: only what a later session would otherwise get wrong or spend time rediscovering, with a short searchable title and What/Why/Where text: `arakun mem save \"<title>\" --kind <kind> [--files a,b] [--topic area/name] --body \"<text>\"`.
-- Kinds:
-  - `gotcha`: non-obvious trap (env vars, ordering, commands that must run a certain way)
-  - `bugfix`: root cause and fix
-  - `decision`: what was chosen and why
-  - `convention`: how this project wants things done
-  - `config`: project or environment configuration
-  - `pattern`: recurring architecture or code pattern
-  - `discovery`: non-obvious finding about the codebase
-- When the user corrects you or states how they want things, save it with `--kind preference`, and add `--global` when it is about them rather than this project.
-- Do not save what the code, the git log or the session record already says, raw output, or temporary state.
-- If an entry is wrong or outdated, update it with the same `--topic` or remove it with `arakun mem forget <id>`.";
+Memory (`arakun mem --help`): cross-session notes (sessions, commits and changed files are recorded automatically; never save session summaries).
+- Look up details with `arakun mem get <id>` or `arakun mem search <words>`.
+- Save sparingly when you learn a non-obvious trap or decision: `arakun mem save \"<title>\" --kind <gotcha|bugfix|decision|convention|config|pattern|discovery> [--files a,b] [--topic area/name] --body \"<text>\"`.
+- Save user preferences with `--kind preference` (add `--global` if cross-project). Update via `--topic` or remove with `arakun mem forget <id>`. Do not save what code, git log, or raw output already shows.";
 
 /// The memory part of a session's system prompt for work in `dir`.
 pub fn prompt_for(dir: &Path) -> String {
@@ -687,7 +638,7 @@ const ASKED_MAX: usize = 220;
 const REPLY_MAX: usize = 200;
 const COMMITS_KEPT: usize = 8;
 const FILES_KEPT: usize = 12;
-const EARLIER_SHOWN: usize = 4;
+const EARLIER_SHOWN: usize = 3;
 
 /// One request of a session and the last thing the agent said in that turn.
 #[derive(Clone, Debug, Default)]
@@ -722,6 +673,7 @@ pub fn session_draft(
         .collect();
     let first = turns.first()?;
     let title = match title.trim() {
+        // l10n: the default session title, as the tab stores it
         "" | "New session" => first_line(&first.asked, 80),
         t => t.to_string(),
     };
@@ -918,6 +870,7 @@ pub fn record_session(
 
 /// Why `mem save` turned an entry down. Memory goes into the system prompt of
 /// every new session, so a secret saved there would spread to all of them.
+// l10n: `arakun mem` output, for agents and the CLI
 const SECRET_REFUSED: &str = "not saved: it holds what looks like a secret (a key, token or password). \
 Memory goes into every new session's prompt, so it never keeps one. Save where the secret lives \
 instead, such as the name of its environment variable or file, and leave the value out.";
@@ -933,6 +886,7 @@ fn holds_secret(d: &Draft) -> bool {
     .any(crate::secrets::holds)
 }
 
+// l10n: `arakun mem` output, for agents and the CLI
 pub const USAGE: &str = "\
 arakun mem save <title> [--kind K] [--body text | --body -] [--files a,b] [--topic key] [--global]
                                   remember something (--body - reads stdin; words after
@@ -1000,6 +954,7 @@ pub fn run(args: &[String], cwd: &Path, root: &Path, at: u64) -> Result<String, 
                 let mut val = || {
                     it.next()
                         .cloned()
+                        // l10n: `arakun mem` output, for agents and the CLI
                         .ok_or_else(|| format!("usage: {a} needs a value"))
                 };
                 match a.as_str() {
@@ -1021,8 +976,10 @@ pub fn run(args: &[String], cwd: &Path, root: &Path, at: u64) -> Result<String, 
             let title = title
                 .map(|t| t.trim().to_string())
                 .filter(|t| !t.is_empty())
+                // l10n: `arakun mem` output, for agents and the CLI
                 .ok_or("usage: save <title> …")?;
             if !KINDS.contains(&kind.as_str()) {
+                // l10n: `arakun mem` output, for agents and the CLI
                 return Err(format!("unknown kind {kind}; one of: {}", KINDS.join(" ")));
             }
             let body = match body.as_deref() {
@@ -1050,6 +1007,7 @@ pub fn run(args: &[String], cwd: &Path, root: &Path, at: u64) -> Result<String, 
             )
             .map_err(|e| e.to_string())?;
             let whose = if scope == Scope::Global {
+                // l10n: `arakun mem` output, for agents and the CLI
                 "about the user".to_string()
             } else {
                 format!("in {name}")
@@ -1057,6 +1015,7 @@ pub fn run(args: &[String], cwd: &Path, root: &Path, at: u64) -> Result<String, 
             Ok(match saved {
                 Saved::New(id) => format!("saved #{}{id} {whose}", scope.prefix()),
                 Saved::Updated(id) => format!("updated #{}{id} {whose}", scope.prefix()),
+                // l10n: `arakun mem` output, for agents and the CLI
                 Saved::Same(id) => format!("already saved as #{}{id}", scope.prefix()),
             })
         }
@@ -1069,12 +1028,14 @@ pub fn run(args: &[String], cwd: &Path, root: &Path, at: u64) -> Result<String, 
                         .next()
                         .and_then(|n| n.parse().ok())
                         .filter(|n| *n > 0)
+                        // l10n: `arakun mem` output, for agents and the CLI
                         .ok_or("usage: -n N")?;
                 } else {
                     words.push(a.as_str());
                 }
             }
             if words.is_empty() {
+                // l10n: `arakun mem` output, for agents and the CLI
                 return Err("usage: search <words…>".into());
             }
             let query = words.join(" ");
@@ -1091,6 +1052,7 @@ pub fn run(args: &[String], cwd: &Path, root: &Path, at: u64) -> Result<String, 
             hits.sort_by(|a, b| b.0.total_cmp(&a.0));
             if hits.is_empty() {
                 return Ok(format!(
+                    // l10n: `arakun mem` output, for agents and the CLI
                     "nothing about \"{query}\" in {name} or about the user"
                 ));
             }
@@ -1103,6 +1065,7 @@ pub fn run(args: &[String], cwd: &Path, root: &Path, at: u64) -> Result<String, 
             if total > limit {
                 out.push(format!("…{} more (-n {total})", total - limit));
             }
+            // l10n: `arakun mem` output, for agents and the CLI
             out.push("`arakun mem get <id>` shows one in full".into());
             Ok(out.join("\n"))
         }
@@ -1110,6 +1073,7 @@ pub fn run(args: &[String], cwd: &Path, root: &Path, at: u64) -> Result<String, 
             let mut out = Vec::new();
             for raw in rest {
                 let (scope, id) =
+                    // l10n: `arakun mem` output, for agents and the CLI
                     parse_id(raw).ok_or_else(|| format!("usage: {raw} is not an id (12 or g3)"))?;
                 let found = update(
                     &file(scope),
@@ -1124,6 +1088,7 @@ pub fn run(args: &[String], cwd: &Path, root: &Path, at: u64) -> Result<String, 
                 )
                 .map_err(|e| e.to_string())?;
                 out.push(
+                    // l10n: `arakun mem` output, for agents and the CLI
                     found.unwrap_or_else(|| format!("#{}{id}: no such memory", scope.prefix())),
                 );
             }
@@ -1133,6 +1098,7 @@ pub fn run(args: &[String], cwd: &Path, root: &Path, at: u64) -> Result<String, 
             let mut out = Vec::new();
             for raw in rest {
                 let (scope, id) =
+                    // l10n: `arakun mem` output, for agents and the CLI
                     parse_id(raw).ok_or_else(|| format!("usage: {raw} is not an id (12 or g3)"))?;
                 let gone = update(
                     &file(scope),
@@ -1147,6 +1113,7 @@ pub fn run(args: &[String], cwd: &Path, root: &Path, at: u64) -> Result<String, 
                 out.push(if gone {
                     format!("forgot #{}{id}", scope.prefix())
                 } else {
+                    // l10n: `arakun mem` output, for agents and the CLI
                     format!("#{}{id}: no such memory", scope.prefix())
                 });
             }
@@ -1161,6 +1128,7 @@ pub fn run(args: &[String], cwd: &Path, root: &Path, at: u64) -> Result<String, 
             let mut s = load(&file(scope));
             s.items.sort_by_key(|m| std::cmp::Reverse(m.updated));
             if s.items.is_empty() {
+                // l10n: `arakun mem` output, for agents and the CLI
                 return Ok("nothing saved yet".into());
             }
             Ok(s.items
@@ -1187,6 +1155,7 @@ pub fn run(args: &[String], cwd: &Path, root: &Path, at: u64) -> Result<String, 
             &name,
             at,
         )),
+        // l10n: `arakun mem` output, for agents and the CLI
         Some(other) => Err(format!("usage: unknown `{other}`\n{USAGE}")),
     }
 }
@@ -1589,21 +1558,6 @@ mod tests {
         .unwrap();
         assert_eq!(load(&file).items.len(), 1);
         assert_eq!(crate::stored::tests::kept(&file).as_deref(), Some(edited));
-        let _ = std::fs::remove_dir_all(dir);
-    }
-
-    #[test]
-    fn a_read_while_the_store_is_locked_neither_waits_nor_moves_it() {
-        let dir = tmp("locked-read");
-        let file = dir.join("p.json");
-        std::fs::write(&file, "{torn").unwrap();
-        let held = lock_store(&file).unwrap();
-        assert!(load(&file).items.is_empty());
-        assert_eq!(std::fs::read_to_string(&file).unwrap(), "{torn");
-        // A read under a free lock sets it aside: see the hand-edited test.
-        // Not checked here, since a child another test forks can hold the
-        // lock's file a moment after `held` is dropped.
-        drop(held);
         let _ = std::fs::remove_dir_all(dir);
     }
 

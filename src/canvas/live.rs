@@ -14,6 +14,8 @@ use futures::channel::mpsc;
 use tungstenite::client::IntoClientRequest as _;
 use tungstenite::{Message, WebSocket, stream::MaybeTlsStream};
 
+use crate::t;
+
 const RETRY_MIN: Duration = Duration::from_secs(1);
 const RETRY_MAX: Duration = Duration::from_secs(30);
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
@@ -53,7 +55,7 @@ pub struct Link {
 }
 
 pub struct Dial {
-    /// The server's origin (`https://canvas.arakun.dev`).
+    /// The server's origin (`https://canvas.arakun.ai`).
     pub base: String,
     pub canvas: String,
     pub client: String,
@@ -226,28 +228,36 @@ impl Runner {
                         let _ = ws.flush();
                         return match frame {
                             Some(f) if u16::from(f.code) == CLOSE_DELETED => {
-                                Ended::Refused("The canvas was deleted.".into())
+                                Ended::Refused(t!("canvas-live-deleted").to_string())
                             }
-                            _ => Ended::Retry("The server closed the connection.".into()),
+                            _ => Ended::Retry(t!("canvas-live-closed").to_string()),
                         };
                     }
                     Ok(_) => last_heard = Instant::now(),
                     Err(e) if would_block(&e) => break,
-                    Err(e) => return Ended::Retry(format!("The connection dropped: {e}")),
+                    Err(e) => {
+                        return Ended::Retry(
+                            t!("canvas-live-dropped", error = e.to_string()).to_string(),
+                        );
+                    }
                 }
             }
             for text in self.queued.try_iter() {
                 if let Err(e) = ws.send(Message::text(text)) {
-                    return Ended::Retry(format!("Could not write to the server: {e}"));
+                    return Ended::Retry(
+                        t!("canvas-live-write-failed", error = e.to_string()).to_string(),
+                    );
                 }
             }
             if last_heard.elapsed() >= SILENCE {
-                return Ended::Retry("The server went quiet.".into());
+                return Ended::Retry(t!("canvas-live-quiet").to_string());
             }
             if last_ping.elapsed() >= PING {
                 last_ping = Instant::now();
                 if let Err(e) = ws.send(Message::text("ping")) {
-                    return Ended::Retry(format!("Could not write to the server: {e}"));
+                    return Ended::Retry(
+                        t!("canvas-live-write-failed", error = e.to_string()).to_string(),
+                    );
                 }
             }
         }
@@ -262,12 +272,12 @@ fn would_block(e: &tungstenite::Error) -> bool {
 }
 
 fn connect(url: &str, session: &str) -> Result<Socket, Ended> {
-    let mut request = url
-        .into_client_request()
-        .map_err(|e| Ended::Refused(format!("Bad address: {e}")))?;
+    let mut request = url.into_client_request().map_err(|e| {
+        Ended::Refused(t!("canvas-live-bad-address", error = e.to_string()).to_string())
+    })?;
     let value = format!("Bearer {session}")
         .parse()
-        .map_err(|_| Ended::Refused("The session can't go in a header.".into()))?;
+        .map_err(|_| Ended::Refused(t!("canvas-live-bad-session").to_string()))?;
     request.headers_mut().insert("Authorization", value);
     let host = request.uri().host().unwrap_or_default().to_string();
     let port = request
@@ -278,18 +288,17 @@ fn connect(url: &str, session: &str) -> Result<Socket, Ended> {
     let (ws, _) = tungstenite::client_tls(request, stream).map_err(|e| match e {
         tungstenite::HandshakeError::Failure(tungstenite::Error::Http(res)) => {
             match res.status().as_u16() {
-                401 => Ended::Refused(
-                    "The server refused the Arakun session. Sign in again in Settings → Account."
-                        .into(),
-                ),
-                403 => Ended::Refused("This account can't open this canvas.".into()),
-                404 => Ended::Refused("The canvas doesn't exist.".into()),
-                status => Ended::Retry(format!("The server answered {status}.")),
+                401 => Ended::Refused(t!("canvas-live-session-refused").to_string()),
+                403 => Ended::Refused(t!("canvas-live-forbidden").to_string()),
+                404 => Ended::Refused(t!("canvas-live-missing").to_string()),
+                status => Ended::Retry(t!("canvas-live-status", status = status).to_string()),
             }
         }
-        tungstenite::HandshakeError::Failure(e) => Ended::Retry(format!("Could not connect: {e}")),
+        tungstenite::HandshakeError::Failure(e) => {
+            Ended::Retry(t!("canvas-live-connect-failed", error = e.to_string()).to_string())
+        }
         tungstenite::HandshakeError::Interrupted(_) => {
-            Ended::Retry("The handshake was cut short.".into())
+            Ended::Retry(t!("canvas-live-handshake").to_string())
         }
     })?;
     match ws.get_ref() {
@@ -307,14 +316,25 @@ fn connect(url: &str, session: &str) -> Result<Socket, Ended> {
 fn dial_tcp(host: &str, port: u16) -> Result<TcpStream, Ended> {
     let mut addrs: Vec<_> = (host, port)
         .to_socket_addrs()
-        .map_err(|e| Ended::Retry(format!("Could not resolve {host}: {e}")))?
+        .map_err(|e| {
+            Ended::Retry(
+                t!(
+                    "canvas-live-resolve-failed",
+                    host = host,
+                    error = e.to_string()
+                )
+                .to_string(),
+            )
+        })?
         .collect();
     // IPv4 first: a broken IPv6 route would otherwise hang each attempt.
     addrs.sort_by_key(|a| !a.is_ipv4());
     let stream = addrs
         .into_iter()
         .find_map(|addr| TcpStream::connect_timeout(&addr, Duration::from_secs(5)).ok())
-        .ok_or_else(|| Ended::Retry(format!("Could not reach {host}:{port}.")))?;
+        .ok_or_else(|| {
+            Ended::Retry(t!("canvas-live-unreachable", host = format!("{host}:{port}")).to_string())
+        })?;
     let _ = stream.set_nodelay(true);
     let _ = stream.set_read_timeout(Some(CONNECT_TIMEOUT));
     let _ = stream.set_write_timeout(Some(CONNECT_TIMEOUT));

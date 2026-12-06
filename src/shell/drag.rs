@@ -2,6 +2,7 @@
 //! the pointer, the rows slide out of its way, Esc puts it back), or drop a
 //! session on the composer to hand its conversation to the session there.
 
+use crate::ui::{Type, Typography as _};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
@@ -17,6 +18,7 @@ use super::Shell;
 use crate::agent::AgentKind;
 use crate::agent::Entry;
 use crate::state;
+use crate::t;
 use crate::theme::{self, FontSans as _};
 use crate::ui::icon;
 
@@ -72,7 +74,7 @@ impl DraggedSession {
 impl Render for DraggedSession {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
         let title = if self.title.is_empty() {
-            SharedString::from("Untitled session")
+            t!("drag-untitled")
         } else {
             self.title.clone()
         };
@@ -92,7 +94,7 @@ impl Render for DraggedSession {
                 .bg(theme::dialog())
                 .shadow_md()
                 .font_sans()
-                .text_size(px(crate::ui::TEXT_MD))
+                .ty(Type::Body)
                 .text_color(theme::content())
                 .child(div().min_w_0().truncate().child(title))
                 .with_animation(
@@ -128,14 +130,14 @@ impl Render for DraggedSession {
                     .child(self.agent.icon(14.))
                     .child(
                         div()
-                            .text_size(px(crate::ui::TEXT_XS))
+                            .ty(Type::Caption)
                             .text_color(theme::text_subtle())
                             .child(self.agent.label()),
                     ),
             )
             .child(
                 div()
-                    .text_size(px(crate::ui::TEXT_MD))
+                    .ty(Type::Body)
                     .font_weight(FontWeight::SEMIBOLD)
                     .truncate()
                     .child(title),
@@ -179,7 +181,7 @@ impl Render for DraggedTab {
                 .bg(theme::dialog())
                 .shadow_lg()
                 .font_sans()
-                .text_size(px(crate::ui::TEXT_MD))
+                .ty(Type::Body)
                 .text_color(theme::content())
                 .child(div().min_w_0().truncate().child(self.title.clone())),
         )
@@ -407,10 +409,7 @@ impl Shell {
     ) {
         self.lifted = None;
         if self.active_session_id().as_ref() == Some(&d.id) {
-            self.flash(
-                "That is this session. Drop it on another session's composer.",
-                cx,
-            );
+            self.flash(t!("drag-same-session"), cx);
             return;
         }
         self.drop_menu = Some(DropMenu {
@@ -480,7 +479,7 @@ impl Shell {
         };
         self.with_dragged_entries(d, env, cx, work, move |this, env, block, cx| {
             let Some(block) = block else {
-                this.flash("That session has no messages yet.", cx);
+                this.flash(t!("drag-no-messages"), cx);
                 return;
             };
             this.composer.update(cx, |c, _| {
@@ -506,15 +505,17 @@ impl Shell {
         };
         self.with_dragged_entries(d, env, cx, work, move |this, env, written, cx| {
             if let Err(e) = written {
-                this.flash(format!("Could not link the session: {e}"), cx);
+                this.flash(t!("drag-link-failed", error = e.to_string()), cx);
                 return;
             }
             let title = if title.is_empty() {
+                // l10n: goes in the draft, to the agent.
                 "Untitled session"
             } else {
                 title.as_ref()
             };
             let line = format!(
+                // l10n: goes in the draft, to the agent.
                 "Linked session \"{title}\" ({agent}), its full transcript: {} ",
                 crate::agent::attach::mention(&path.to_string_lossy())
             );
@@ -531,12 +532,12 @@ impl Shell {
     pub(super) fn render_session_drop_menu(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let menu = self.drop_menu.as_ref()?;
         let title = if menu.dragged.title.is_empty() {
-            "this session".to_string()
+            t!("drag-use-this-session")
         } else {
-            format!("\"{}\"", menu.dragged.title)
+            t!("drag-use-title", title = menu.dragged.title.to_string())
         };
         let item =
-            |id: &'static str, icon_name: &'static str, label: &'static str, hint: &'static str| {
+            |id: &'static str, icon_name: &'static str, label: SharedString, hint: SharedString| {
                 div()
                     .id(id)
                     .flex()
@@ -557,10 +558,10 @@ impl Shell {
                             .flex()
                             .flex_col()
                             .gap(crate::ui::sp(1.))
-                            .child(div().text_size(px(crate::ui::TEXT_MD)).child(label))
+                            .child(div().ty(Type::Body).child(label))
                             .child(
                                 div()
-                                    .text_size(px(crate::ui::TEXT_XS))
+                                    .ty(Type::Caption)
                                     .text_color(theme::text_subtle())
                                     .child(hint),
                             ),
@@ -595,17 +596,17 @@ impl Shell {
                                     .px(crate::ui::sp(8.))
                                     .pt(crate::ui::sp(4.))
                                     .pb(crate::ui::sp(6.))
-                                    .text_size(px(crate::ui::TEXT_XS))
+                                    .ty(Type::Caption)
                                     .text_color(theme::text_subtle())
                                     .truncate()
-                                    .child(format!("Use {title} here")),
+                                    .child(title),
                             )
                             .child(
                                 item(
                                     "drop-context",
                                     "attachment01",
-                                    "Add to context",
-                                    "Its recent turns go along with your next message.",
+                                    t!("drag-add-context"),
+                                    t!("drag-add-context-hint"),
                                 )
                                 .on_click(cx.listener(
                                     |this, _, window, cx| {
@@ -618,21 +619,14 @@ impl Shell {
                                 )),
                             )
                             .child(
-                                item(
-                                    "drop-link",
-                                    "link01",
-                                    "Link sessions",
-                                    "Mentions its full transcript so the agent can read it.",
-                                )
-                                .on_click(cx.listener(
-                                    |this, _, window, cx| {
+                                item("drop-link", "link01", t!("drag-link"), t!("drag-link-hint"))
+                                    .on_click(cx.listener(|this, _, window, cx| {
                                         if let Some(m) = this.drop_menu.take() {
                                             this.link_session(&m.dragged, cx);
                                         }
                                         this.focus_composer(window, cx);
                                         cx.notify();
-                                    },
-                                )),
+                                    })),
                             ),
                         "session-drop-menu-in",
                         crate::ui::motion::From::Below,

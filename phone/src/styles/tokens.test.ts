@@ -34,7 +34,20 @@ export function lint(text: string): string[] {
   return out;
 }
 
+// The gray roles: text, borders and fills drawn over the page.
+const GRAYS = /--color-(?:text-[a-z]+|border(?:-[a-z]+)?|fill-[a-z]+):/g;
+
 describe("design tokens", () => {
+  it("gives every gray a high contrast value", async () => {
+    const tokens = (await import("./tokens.css?raw")).default as string;
+    const roles = (css: string) => [...new Set(css.match(GRAYS))].sort();
+    const base = tokens.slice(0, tokens.indexOf("prefers-color-scheme: light"));
+    const [dark, light] = tokens.split("prefers-contrast: more").slice(1);
+    expect(roles(base).length).toBeGreaterThan(5);
+    expect(roles(dark)).toEqual(roles(base));
+    expect(roles(light)).toEqual(roles(base));
+  });
+
   it("catches a hand-written color or corner", () => {
     expect(lint(".a { color: #fff; background: rgba(0, 0, 0, 0.5); border-radius: 6px; }")).toEqual([
       "1: #fff",

@@ -5,6 +5,7 @@
 mod detail;
 mod graph;
 
+use crate::ui::{Type, Typography as _};
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 
@@ -19,6 +20,7 @@ use gpui::{
 use crate::agent::AgentKind;
 use crate::ci::{self, Ci, Load, Run, State};
 use crate::model::{self, Status};
+use crate::t;
 use crate::theme::{self, FontSans as _};
 use crate::ui::{self, icon};
 
@@ -88,12 +90,12 @@ enum Filter {
 impl Filter {
     const ALL: [Filter; 4] = [Filter::All, Filter::Mine, Filter::Failed, Filter::Deploys];
 
-    fn label(self) -> &'static str {
+    fn label(self) -> SharedString {
         match self {
-            Self::All => "All",
-            Self::Mine => "My branches",
-            Self::Failed => "Failed",
-            Self::Deploys => "Deploys",
+            Self::All => t!("runs-filter-all"),
+            Self::Mine => t!("runs-filter-mine"),
+            Self::Failed => t!("runs-filter-failed"),
+            Self::Deploys => t!("runs-filter-deploys"),
         }
     }
 }
@@ -186,7 +188,7 @@ pub fn mono_chip(text: impl Into<SharedString>) -> gpui::Div {
         .rounded(crate::ui::rad(ui::RADIUS_SM))
         .bg(theme::fill_hover())
         .font_family(theme::FONT_MONO)
-        .text_size(px(ui::TEXT_XS))
+        .ty(Type::Caption)
         .text_color(theme::text_muted())
         .child(text.into())
 }
@@ -199,22 +201,7 @@ pub fn header_button(
     key: Option<&str>,
 ) -> gpui::Stateful<gpui::Div> {
     ui::button_with(id, Some(icon_name), label, ui::ButtonKind::Outline, true)
-        .when_some(key, |d, k| d.child(keycap(k)))
-}
-
-pub fn keycap(k: &str) -> gpui::Div {
-    div()
-        .flex()
-        .items_center()
-        .justify_center()
-        .min_w(px(16.))
-        .h(px(16.))
-        .px(crate::ui::sp(4.))
-        .rounded(crate::ui::rad(ui::RADIUS_SM))
-        .bg(theme::fill_selected())
-        .text_size(px(ui::TEXT_XS))
-        .text_color(theme::text_subtle())
-        .child(k.to_string())
+        .when_some(key, |d, k| d.child(ui::keycap(k.to_string())))
 }
 
 impl RunsView {
@@ -375,7 +362,7 @@ impl RunsView {
                 if let Some(d) = r.latest_deploy() {
                     overview.push((
                         "cloud-upload",
-                        "Production",
+                        t!("runs-overview-production"),
                         d.head_branch.clone(),
                         d.clone(),
                     ));
@@ -385,7 +372,12 @@ impl RunsView {
                     if seen.insert(b.clone())
                         && let Some((_, run)) = r.branch_state(b)
                     {
-                        overview.push(("git-branch", "Branch", b.to_string(), run.clone()));
+                        overview.push((
+                            "git-branch",
+                            t!("runs-overview-branch"),
+                            b.to_string(),
+                            run.clone(),
+                        ));
                     }
                 }
                 List::Ready {
@@ -405,13 +397,18 @@ impl RunsView {
         }));
         let modes = ui::segmented().children(
             [
-                (Mode::Graph, "git-branch", "Graph"),
-                (Mode::List, "left-to-right-list-bullet", "List"),
+                (Mode::Graph, "git-branch", "Graph", t!("runs-mode-graph")),
+                (
+                    Mode::List,
+                    "left-to-right-list-bullet",
+                    "List",
+                    t!("runs-mode-list"),
+                ),
             ]
             .into_iter()
-            .map(|(m, icon_name, label)| {
+            .map(|(m, icon_name, id, label)| {
                 ui::segment(
-                    SharedString::from(format!("runs-mode-{label}")),
+                    SharedString::from(format!("runs-mode-{id}")),
                     Some(icon_name),
                     label,
                     m == self.mode,
@@ -432,13 +429,13 @@ impl RunsView {
             .pb(crate::ui::sp(16.))
             .child(
                 ui::page_title(
-                    "Runs",
+                    t!("runs-title"),
                     // One line: a long project name would otherwise break mid-word
                     // beside the view switch.
                     Some(
                         div()
                             .truncate()
-                            .child(format!("{} · GitHub Actions", self.project_name))
+                            .child(t!("runs-subtitle", project = &*self.project_name))
                             .into_any_element(),
                     ),
                 )
@@ -462,21 +459,21 @@ impl RunsView {
             );
 
         let body: AnyElement = match list {
-            List::Off => empty("activity01", "Runs are turned off", "ARAKUN_CI=off is set."),
+            List::Off => empty("activity01", &t!("runs-off"), &t!("runs-off-body")),
             List::NoProject => empty(
                 "activity01",
-                "No project",
-                "Add a project to see its GitHub Actions runs.",
+                &t!("runs-no-project"),
+                &t!("runs-no-project-body"),
             ),
             List::NotGitHub => empty(
                 "git-branch",
-                "Not on GitHub",
-                "Runs show for repositories with a GitHub remote.",
+                &t!("runs-not-github"),
+                &t!("runs-not-github-body"),
             ),
             List::Loading(error) => match error {
                 Some(e) => ui::empty_state(
                     "alert-circle",
-                    "Couldn't read the runs",
+                    &t!("runs-read-failed"),
                     e.as_ref(),
                     crate::github_view::gh_fix("runs-gh-fix", e.as_ref()),
                 )
@@ -513,7 +510,7 @@ impl RunsView {
                         div()
                             .mx(px(8.))
                             .mb(px(8.))
-                            .text_size(px(ui::TEXT_SM))
+                            .ty(Type::Label)
                             .flex()
                             .items_center()
                             .gap(crate::ui::sp(8.))
@@ -527,13 +524,13 @@ impl RunsView {
                         div()
                             .px(crate::ui::sp(8.))
                             .py(crate::ui::sp(24.))
-                            .text_size(px(ui::TEXT_MD))
+                            .ty(Type::Body)
                             .text_color(theme::text_subtle())
                             .child(match self.filter {
-                                Filter::Failed => "Nothing failed recently.",
-                                Filter::Deploys => "No deploys in the recent runs.",
-                                Filter::Mine => "No runs on the branches of your environments.",
-                                Filter::All => "No runs yet.",
+                                Filter::Failed => t!("runs-empty-failed"),
+                                Filter::Deploys => t!("runs-empty-deploys"),
+                                Filter::Mine => t!("runs-empty-mine"),
+                                Filter::All => t!("runs-empty"),
                             }),
                     );
                 }
@@ -555,14 +552,14 @@ impl RunsView {
     /// Production and the branch of each environment, at a glance.
     fn render_overview(
         &self,
-        overview: Vec<(&'static str, &'static str, String, Run)>,
+        overview: Vec<(&'static str, SharedString, String, Run)>,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let cards: Vec<AnyElement> = overview
             .into_iter()
             .enumerate()
             .map(|(i, (icon_name, kind, name, run))| {
-                self.overview_card(("ov-card", i), icon_name, kind, name, &run, cx)
+                self.overview_card(("ov-card", i), icon_name, &kind, name, &run, cx)
             })
             .collect();
         if cards.is_empty() {
@@ -612,7 +609,7 @@ impl RunsView {
                     .flex()
                     .items_center()
                     .gap(crate::ui::sp(6.))
-                    .text_size(px(ui::TEXT_XS))
+                    .ty(Type::Caption)
                     .text_color(theme::text_subtle())
                     .child(icon(icon_name, 12.).text_color(theme::text_subtle()))
                     .child(div().min_w_0().truncate().child(kind.to_string()))
@@ -635,14 +632,14 @@ impl RunsView {
                             .flex_1()
                             .min_w_0()
                             .truncate()
-                            .text_size(px(ui::TEXT_MD))
+                            .ty(Type::Body)
                             .font_weight(FontWeight::MEDIUM)
                             .child(name),
                     ),
             )
             .child(
                 div()
-                    .text_size(px(ui::TEXT_XS))
+                    .ty(Type::Caption)
                     .text_color(theme::text_subtle())
                     .truncate()
                     .child(format!(
@@ -670,7 +667,7 @@ impl RunsView {
             .px(crate::ui::sp(8.))
             .rounded(crate::ui::rad(12.))
             .cursor_pointer()
-            .hover(|s| s.bg(theme::hover()))
+            .hover(|s| s.bg(theme::fill_hover()))
             .child(
                 div()
                     .flex()
@@ -695,7 +692,7 @@ impl RunsView {
                                 div()
                                     .min_w_0()
                                     .truncate()
-                                    .text_size(px(ui::TEXT_MD))
+                                    .ty(Type::Body)
                                     .font_weight(FontWeight::MEDIUM)
                                     .child(run.display_title.clone()),
                             )
@@ -710,10 +707,10 @@ impl RunsView {
                                         .h(px(18.))
                                         .rounded(crate::ui::rad(4.))
                                         .bg(soft(AMBER, 0.12))
-                                        .text_size(px(ui::TEXT_XS))
+                                        .ty(Type::Caption)
                                         .text_color(hex(AMBER))
                                         .child(icon("sparkles", 11.).text_color(hex(AMBER)))
-                                        .child("Fixing"),
+                                        .child(t!("runs-row-fixing")),
                                 )
                             })
                             .when(run.passed_on_retry(), |d| {
@@ -726,9 +723,9 @@ impl RunsView {
                                         .items_center()
                                         .rounded(crate::ui::rad(4.))
                                         .bg(soft(AMBER, 0.12))
-                                        .text_size(px(ui::TEXT_XS))
+                                        .ty(Type::Caption)
                                         .text_color(hex(AMBER))
-                                        .child("Flaky · passed on retry"),
+                                        .child(t!("runs-row-flaky")),
                                 )
                             }),
                     )
@@ -738,7 +735,7 @@ impl RunsView {
                             .items_center()
                             .gap(crate::ui::sp(6.))
                             .min_w_0()
-                            .text_size(px(ui::TEXT_XS))
+                            .ty(Type::Caption)
                             .text_color(theme::text_subtle())
                             .child(div().flex_none().child(format!(
                                 "#{} · {} · {}",
@@ -760,9 +757,9 @@ impl RunsView {
                                         theme::mix(0.04)
                                     })
                                     .text_color(if mine {
-                                        theme::mix(0.75)
+                                        theme::text_muted()
                                     } else {
-                                        theme::mix(0.5)
+                                        theme::text_subtle()
                                     })
                                     .child(
                                         icon(
@@ -786,7 +783,7 @@ impl RunsView {
                     .items_end()
                     .flex_none()
                     .gap(crate::ui::sp(2.))
-                    .text_size(px(ui::TEXT_XS))
+                    .ty(Type::Caption)
                     .text_color(theme::text_subtle())
                     .child(model::age(run.created()))
                     .when_some(run.duration(), |d, s| d.child(ci::duration_label(s))),
@@ -847,7 +844,7 @@ impl Render for RunsView {
             .overflow_hidden()
             .bg(theme::background())
             .font_sans()
-            .text_size(px(ui::TEXT_MD))
+            .ty(Type::Body)
             .text_color(theme::content())
             .child(content)
     }
@@ -873,7 +870,7 @@ enum List {
     Ready {
         runs: Vec<Run>,
         error: Option<SharedString>,
-        overview: Vec<(&'static str, &'static str, String, Run)>,
+        overview: Vec<(&'static str, SharedString, String, Run)>,
     },
 }
 

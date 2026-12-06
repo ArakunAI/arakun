@@ -48,11 +48,14 @@ With `ARAKUN_STATE` set, these are in the folder of that file instead.
 | Sessions and their transcripts | `~/.local/share/arakun/sessions/` |
 | Sessions written out as Markdown for another agent to read | `~/.local/share/arakun/linked/` |
 | Images pasted into the composer, sent from the phone, or returned by a tool | `~/.local/share/arakun/pastes/` |
+| Images picked as project icons | `~/.local/share/arakun/project-icons/` |
 | Sessions that run without a window | `~/.local/share/arakun/headless/` |
+| The Chats space: the folder its sessions work in, and what they write there | `~/.local/share/arakun/chats/` |
 | Memory (or the folder `ARAKUN_MEMORY_DIR` names) | `~/.local/share/arakun/memory/` |
 | Your settings from Settings › General, Privacy and Branches | `~/.local/share/arakun/settings.json` |
 | The sidebar's layout | `~/.local/share/arakun/sidebar.json` |
 | The optional tabs turned on in Settings › Tabs | `~/.local/share/arakun/extensions.json` |
+| Which of the GitHub, Linear and Artifacts tabs you had on, until the notice that says where they went is closed | `~/.local/share/arakun/retired-tabs.json` |
 | Prompts sent from the composer, for ↑ and ↓ | `~/.local/share/arakun/history.json` |
 | Saved prompts | `~/.local/share/arakun/prompts.json` |
 | Notice history | `~/.local/share/arakun/notices.json` |
@@ -172,8 +175,12 @@ A test fails when the code reads an `ARAKUN_` variable these tables leave out.
 | `ARAKUN_USAGE_LOG` | Another file for the usage log. Default: `usage.jsonl` in the data folder. |
 | `ARAKUN_SERVER_DIR` | Another folder for `arakun server` (an absolute path), to run a second server. Default: `server` in the data folder. |
 | `ARAKUN_SERVER_TERMINAL` | A program `arakun server` starts its terminals through, with the terminal's command as its arguments. A cloud machine sets it to run them as its agents' user. |
+| `ARAKUN_AGENT_HOME` | The home folder of the agents' user (an absolute path), when Claude Code and Codex run as another user than `arakun server`. The server looks there for their sign-ins, plugins and skills, and reads or writes the files it may not open itself through `ARAKUN_SERVER_TERMINAL`. A sandboxed agent gets that home's folders, and the files the sandbox keeps read-only there are made as that user. A cloud machine sets it to `/home/agent`. |
+| `ARAKUN_SERVER_SANDBOX` | On (`1`, `true`, `on` or `yes`) makes `arakun server` run each folder's agents sandboxed unless the folder's choice says otherwise. A cloud machine sets it. |
+| `ARAKUN_SANDBOXES` | The folder each sandboxed agent's folder and `/tmp` go in (an absolute path), when the agents' user can't enter Arakun's own data folder. Default: `sandboxes` in Arakun's data folder. A cloud machine sets it to `/var/lib/arakun-sandboxes`. |
+| `ARAKUN_WORKSPACES` | Another folder for the worktrees Arakun and `arakun server` make (an absolute path). Default: `~/arakun-workspaces`. A cloud machine sets it to `/work/arakun-workspaces`, a folder its agents' user can enter. |
 | `ARAKUN_TEAMS_URL` | Another Arakun cloud server for the relay and sign-in. Default: `https://app.arakun.dev`. It must be `https://`, except for localhost. |
-| `ARAKUN_CANVAS_URL` | Another canvas server for the Canvas tab and `arakun canvas`. Default: `https://canvas.arakun.dev`. |
+| `ARAKUN_CANVAS_URL` | Another canvas server for the Canvas tab and `arakun canvas`. Default: `https://canvas.arakun.ai`. |
 | `ARAKUN_CANVAS_SESSION_FILE` | A file that holds the Arakun session for the Canvas tab and `arakun canvas`, read instead of the keyring. |
 | `ARAKUN_TELEMETRY` | `0` turns crash reports, usage counts and feedback off and skips the question. `1` turns crash reports and usage counts on. `DO_NOT_TRACK=1` wins over it. |
 | `ARAKUN_UPDATES` | `0` turns update checks off for one run. Settings › General › Updates says so and doesn't change. |

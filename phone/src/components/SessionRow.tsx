@@ -1,12 +1,13 @@
 import { useNavigate } from "@tanstack/react-router";
 import { useContext } from "react";
-import { ago, statusLabel } from "../lib/format";
+import { agoText, type SessionStatus } from "../../../mobile/src/lib/format";
 import { Icon } from "../lib/icons";
-import { LinkContext } from "../lib/link";
-import type { InboxSession } from "../lib/model";
-import { useMuted } from "../lib/mute";
-import { asksKind, asksLine } from "../lib/sessions";
-import { openSession } from "../lib/start";
+import { LinkContext } from "../../../mobile/src/lib/link";
+import type { InboxSession } from "../../../mobile/src/lib/model";
+import { useMuted } from "../../../mobile/src/lib/mute";
+import { agentName } from "../../../mobile/src/lib/places";
+import { asksLine } from "../../../mobile/src/lib/sessions";
+import { openSession } from "../../../mobile/src/lib/start";
 import "./SessionRow.css";
 
 /** Who runs a session, as a tile: Claude's mark, the cloud for Workers AI, else the agent's first letter. */
@@ -37,57 +38,46 @@ export function useOpenSession(): (id: string) => void {
   };
 }
 
-/** A row of the inbox (`inbox`: what it asks, the changes) or of Sessions (`list`: its status). */
-export function SessionRow({ s, variant }: { s: InboxSession; variant: "inbox" | "list" }) {
+/** A session's mark as docs/design.md "Status" draws it; done has none. The word goes next to it. */
+export function StatusMark({ status }: { status: SessionStatus }) {
+  const kind = { working: "working", needs_input: "needs", error: "failed", idle: "" }[status];
+  return kind ? <span className={`mark ${kind}`} aria-hidden="true" /> : null;
+}
+
+/** The line under a row's title: the state's word first, then what it asks, who runs it or when. */
+export function rowLine(s: InboxSession): string {
+  const agent = s.agent ? agentName(s.agent) : "";
+  const when = agoText(s.updated ?? 0);
+  switch (s.status ?? "idle") {
+    case "needs_input":
+      return ["Needs you", asksLine(s)].filter(Boolean).join(" · ");
+    case "working":
+      return ["Working", agent].filter(Boolean).join(" · ");
+    case "error":
+      return [agent, when].filter(Boolean).join(" · ");
+    default:
+      return ["Done", when].filter(Boolean).join(" · ");
+  }
+}
+
+/** A session in the list: its mark and title, "Failed" when it failed, and its line. */
+export function SessionRow({ s }: { s: InboxSession }) {
   const openRow = useOpenSession();
-  const open = () => openRow(s.id);
   const muted = useMuted().includes(s.id);
-  const asks = variant === "inbox" ? asksLine(s) : "";
   const status = s.status ?? "idle";
-  const sub =
-    variant === "inbox"
-      ? [s.project, s.env && s.env !== s.project ? s.env : ""]
-      : [s.env && s.env !== s.project ? s.env : ""];
-  const parts = [sub.filter(Boolean).join(" · "), s.agent].filter(Boolean) as string[];
   return (
-    <button className={`srow ${status}${variant === "inbox" && s.asks ? ` asks-${s.asks.kind}` : ""}`} onClick={open}>
-      <AgentAvatar agent={s.agent} />
-      <span className="body">
-        <div className="t">{s.title || (variant === "inbox" ? "Untitled session" : "New session")}</div>
-        {asks ? (
-          <div className={`ask-line ${asksKind(s)}`}>{asks}</div>
-        ) : (
-          <div className="s">
-            {parts.map((x, i) => (
-              <span key={i} className={i === parts.length - 1 && s.agent ? "agent" : undefined}>
-                {x}
-              </span>
-            ))}
-          </div>
-        )}
-      </span>
-      <span className="right">
-        <span className="time">
-          {muted ? (
-            <span className="muted" role="img" aria-label="Muted">
-              <Icon name="bell-off" size={12} />
-            </span>
-          ) : null}
-          {ago(s.updated ?? 0)}
-        </span>
-        {variant === "inbox" ? (
-          s.added || s.removed ? (
-            <span className="stats">
-              <span className="add">+{s.added}</span> <span className="del">−{s.removed}</span>
-            </span>
-          ) : null
-        ) : (
-          <span className={`badge ${status}`}>
-            <span className="dot" />
-            {statusLabel(status)}
+    <button type="button" className={`srow ${status}`} onClick={() => openRow(s.id)}>
+      <span className="sline">
+        <StatusMark status={status} />
+        <span className="t">{s.title || "Untitled session"}</span>
+        {muted ? (
+          <span className="muted" role="img" aria-label="Muted">
+            <Icon name="bell-off" size={12} />
           </span>
-        )}
+        ) : null}
+        {status === "error" ? <span className="fword">Failed</span> : null}
       </span>
+      <span className="s">{rowLine(s)}</span>
     </button>
   );
 }

@@ -11,10 +11,11 @@
 use super::*;
 use crate::cloud;
 use crate::servers::client::{
-    ACCOUNT_UNREACHABLE, Account, NOT_LISTED, SIGN_IN_TO_RECONNECT, UNPAIRED_BY_SERVER,
+    Account, account_unreachable, not_listed, sign_in_to_reconnect, unpaired_by_server,
 };
 use crate::servers::{Way, account_label, adopt};
 use crate::servers_view::{MachineRow, YourServers};
+use crate::t;
 use std::time::Duration;
 
 /// The account's machines, as last asked.
@@ -92,20 +93,20 @@ impl Start {
 /// signed-in account lists it, and otherwise held with the sentence that
 /// says what it waits for. `session` is the sign-in servers are dialed with.
 fn start_for(s: &Saved, session: Option<&(String, String)>, machines: &Machines) -> Start {
-    let refused = |why: &str| Start::Held(LinkStatus::Refused(why.to_string()));
+    let refused = |why: String| Start::Held(LinkStatus::Refused(why));
     // Its user removed this app there: dialing would have it take the app back.
     if s.removed {
-        return refused(UNPAIRED_BY_SERVER);
+        return refused(unpaired_by_server());
     }
     let Some((base, token)) = session else {
-        return refused(SIGN_IN_TO_RECONNECT);
+        return refused(sign_in_to_reconnect());
     };
     // The list of this sign-in is still on its way, or could not be had.
     let list = match &machines.list {
         Some(list) if machines.asked.as_ref() == session => list,
         _ if machines.asked.as_ref() == session && machines.error.is_some() => {
             return Start::Held(LinkStatus::Waiting {
-                why: ACCOUNT_UNREACHABLE.into(),
+                why: account_unreachable(),
                 retry_in: Duration::ZERO,
             });
         }
@@ -113,7 +114,7 @@ fn start_for(s: &Saved, session: Option<&(String, String)>, machines: &Machines)
     };
     let label = match account_label(s, base) {
         Ok(label) => label,
-        Err(why) => return refused(&why),
+        Err(why) => return refused(why),
     };
     match list.iter().find(|m| m.label == label) {
         Some(machine) => Start::Dialed(Account {
@@ -121,7 +122,7 @@ fn start_for(s: &Saved, session: Option<&(String, String)>, machines: &Machines)
             session: token.clone(),
             public: machine.public.clone(),
         }),
-        None => refused(NOT_LISTED),
+        None => refused(not_listed()),
     }
 }
 
@@ -234,6 +235,7 @@ pub(in crate::shell) fn fixture_machines() -> Vec<cloud::Machine> {
     }
     list.push(machine(
         "abcdefghijklmnop".into(),
+        // l10n: a made-up computer name for screenshots
         "Studio Mac",
         "app",
         false,
@@ -244,8 +246,23 @@ pub(in crate::shell) fn fixture_machines() -> Vec<cloud::Machine> {
         "server",
         true,
     ));
-    // The fixture's cloud environment (`servers::cloud`), on the list as a server.
+    // The fixture's cloud environments (`servers::cloud`), on the list as servers.
     list.push(machine("cloudcloudcloud2".into(), "Cloud", "server", false));
+    list.push(machine(
+        "cloudcloudcloud3".into(),
+        "Cloud 2",
+        "server",
+        true,
+    ));
+    // One made with the fixture's account, once its server would be online.
+    if super::cloud::fixture_made_for().is_some_and(|t| t >= super::cloud::FIXTURE_ONLINE) {
+        list.push(machine(
+            super::cloud::FIXTURE_LABEL.into(),
+            "Cloud 3",
+            "server",
+            true,
+        ));
+    }
     list
 }
 
@@ -490,7 +507,9 @@ impl Shell {
                     }
                     Err(e) => {
                         if let Some(link) = &mut this.servers {
-                            link.error = Some(format!("Could not remove the server: {e}"));
+                            link.error = Some(
+                                t!("servers-remove-failed", error = e.to_string()).to_string(),
+                            );
                         }
                     }
                 }
@@ -576,11 +595,11 @@ mod tests {
             assert!(!starts_again(&now, Some(&now), Some(&reach)));
         }
         // One the list is still awaited for, or that is held: nothing to redo.
-        let held = Start::Held(LinkStatus::Refused(NOT_LISTED.into()));
+        let held = Start::Held(LinkStatus::Refused(not_listed()));
         assert!(!starts_again(
             &held,
             Some(&held),
-            Some(&Reach::Refused(NOT_LISTED.into()))
+            Some(&Reach::Refused(not_listed()))
         ));
     }
 
@@ -632,7 +651,7 @@ mod tests {
         // Signed out: whether the list was dropped yet or not.
         for machines in [listed("tok"), Machines::default()] {
             let now = start_for(&s, None, &machines);
-            assert_eq!(held_with(&now), SIGN_IN_TO_RECONNECT);
+            assert_eq!(held_with(&now), sign_in_to_reconnect());
             assert!(starts_again(&now, Some(&was), Some(&Reach::Connected)));
         }
         // Another account: held until its own list is here, never dialed
@@ -656,13 +675,13 @@ mod tests {
         // The account could not be reached: never the signed-out sentence.
         machines.error = Some("offline".into());
         let now = start_for(&s, session.as_ref(), &machines);
-        assert_eq!(held_with(&now), ACCOUNT_UNREACHABLE);
+        assert_eq!(held_with(&now), account_unreachable());
         assert!(matches!(now.reach(), Reach::Away(_)));
         // It answered without this server.
         machines.error = None;
         machines.list = Some(vec![machine("aaaaaaaaaaaaaaaa", "server")]);
         let now = start_for(&s, session.as_ref(), &machines);
-        assert_eq!(held_with(&now), NOT_LISTED);
+        assert_eq!(held_with(&now), not_listed());
         // Asking again failed: the list from before still stands.
         let mut machines = listed("tok");
         machines.error = Some("offline".into());
@@ -676,6 +695,21 @@ mod tests {
     }
 
     #[test]
+    fn a_server_kept_under_arakun_dev_is_dialed_after_a_sign_in_at_arakun_ai() {
+        let s = account_server();
+        let session = Some(("https://app.arakun.ai".to_string(), "tok".to_string()));
+        let machines = Machines {
+            asked: session.clone(),
+            list: Some(vec![machine(LABEL, "server")]),
+            ..Machines::default()
+        };
+        assert!(matches!(
+            start_for(&s, session.as_ref(), &machines),
+            Start::Dialed(_)
+        ));
+    }
+
+    #[test]
     fn a_server_that_removed_this_app_is_not_dialed_again() {
         let mut s = account_server();
         let was = start_for(&s, signed("tok").as_ref(), &listed("tok"));
@@ -683,20 +717,20 @@ mod tests {
         // Whatever the account lists, and after a restart too: the mark is
         // the file's.
         let now = start_for(&s, signed("tok").as_ref(), &listed("tok"));
-        assert_eq!(held_with(&now), UNPAIRED_BY_SERVER);
+        assert_eq!(held_with(&now), unpaired_by_server());
         assert!(starts_again(
             &now,
             Some(&was),
-            Some(&Reach::Refused(UNPAIRED_BY_SERVER.into()))
+            Some(&Reach::Refused(unpaired_by_server()))
         ));
         assert!(!starts_again(
             &now,
             Some(&now),
-            Some(&Reach::Refused(UNPAIRED_BY_SERVER.into()))
+            Some(&Reach::Refused(unpaired_by_server()))
         ));
         assert_eq!(
             held_with(&start_for(&s, None, &Machines::default())),
-            UNPAIRED_BY_SERVER
+            unpaired_by_server()
         );
     }
 

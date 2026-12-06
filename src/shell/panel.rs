@@ -2,6 +2,8 @@
 //! Customize panel in their place while it is open.
 
 use super::*;
+use crate::t;
+use crate::ui::Type;
 
 /// The Workspace panel's own state: whether it is open, its width and tab,
 /// and the Customize panel while it stands in the panel's place.
@@ -23,6 +25,8 @@ pub(super) struct Panel {
     pub changes_tree: bool,
     /// Folders of the Changes tree folded shut, by section and path.
     pub changes_folded_dirs: std::collections::HashSet<(ChangeSide, String)>,
+    /// The Session tab's sections folded shut; saved with the layout.
+    pub session_folded: std::collections::HashSet<SessionSection>,
     /// The Customize panel, while it is open in the Workspace panel's place.
     pub customize: Option<(Entity<CustomizeView>, Subscription)>,
     /// The tab Customize shows: on Sidebar, the rail is being arranged.
@@ -35,6 +39,17 @@ pub(super) struct Panel {
 }
 
 impl Panel {
+    /// The folded Session sections as the layout saves them, in a steady order.
+    pub fn session_folded_names(&self) -> Vec<String> {
+        let mut names: Vec<String> = self
+            .session_folded
+            .iter()
+            .map(|s| s.name().to_string())
+            .collect();
+        names.sort();
+        names
+    }
+
     pub fn new(layout: &state::Layout, changes_focus: FocusHandle) -> Self {
         Self {
             open: layout.panel_open,
@@ -47,12 +62,23 @@ impl Panel {
             changes_cursor: None,
             changes_tree: layout.changes_tree,
             changes_folded_dirs: Default::default(),
+            session_folded: layout
+                .session_folded
+                .iter()
+                .filter_map(|n| SessionSection::from_name(n))
+                .collect(),
             customize: None,
             customize_tab: CustomizeTab::Colors,
             slide: Default::default(),
             leaving_customize: None,
         }
     }
+}
+
+/// Whether the panel lists its Session tab: whenever a session is on screen,
+/// and while it is the tab open.
+fn session_tab_shown(session_on_screen: bool, tab: PanelTab) -> bool {
+    session_on_screen || tab == PanelTab::Session
 }
 
 impl Shell {
@@ -73,20 +99,23 @@ impl Shell {
                     .flat_map(|s| &s.items)
                     .filter(|i| !i.piece.is_decoration())
                     .count();
+                // l10n: select values, not shown.
                 let style = match self.sidebar.style.variant {
-                    crate::sidebar::Variant::Card => "Card",
-                    crate::sidebar::Variant::Flush => "Flush",
-                    crate::sidebar::Variant::Floating => "Floating",
+                    crate::sidebar::Variant::Card => "card",
+                    crate::sidebar::Variant::Flush => "flush",
+                    crate::sidebar::Variant::Floating => "floating",
                 };
                 let side = match self.sidebar.style.side {
                     crate::sidebar::Side::Left => "left",
                     crate::sidebar::Side::Right => "right",
                 };
-                format!(
-                    "{pieces} pieces in {} segments, {style}, on the {side}",
-                    self.sidebar.sections.len()
+                t!(
+                    "panel-rail-summary",
+                    pieces = pieces,
+                    segments = self.sidebar.sections.len(),
+                    style = style,
+                    side = side
                 )
-                .into()
             },
         }
     }
@@ -112,7 +141,7 @@ impl Shell {
         }
         let env = self.env();
         let title: SharedString = if env.is_checkout {
-            "Workspace".into()
+            t!("panel-workspace")
         } else if env.branch.is_empty() {
             env.name.clone()
         } else {
@@ -139,7 +168,7 @@ impl Shell {
                     .px(crate::ui::sp(6.))
                     .rounded(ui::nested(ui::RADIUS_XL, ui::ICON_INSET))
                     .min_w_0()
-                    .text_size(px(ui::TEXT_LG))
+                    .ty(Type::Body)
                     .font_weight(FontWeight::MEDIUM)
                     .cursor_pointer()
                     .hover(|s| s.bg(theme::fill_selected()))
@@ -164,7 +193,7 @@ impl Shell {
                     }),
             )
             .child(
-                icon_button("panel-search", "search01", 14., "Search sessions (Ctrl+K)").on_click(
+                icon_button("panel-search", "search01", 14., t!("panel-search")).on_click(
                     cx.listener(|this, _, window, cx| {
                         this.set_panel_tab(PanelTab::Sessions, cx);
                         this.env_menu_open = false;
@@ -176,7 +205,7 @@ impl Shell {
                 ),
             )
             .child(
-                icon_button("panel-new", "add01", 14., "New session (Ctrl+T)")
+                icon_button("panel-new", "add01", 14., t!("panel-new-session"))
                     .on_click(cx.listener(|this, _, window, cx| this.new_session(window, cx))),
             );
 
@@ -184,10 +213,10 @@ impl Shell {
         let subagents = self
             .active_thread(cx)
             .map_or(0, |t| t.read(cx).subagents().len());
-        // The tab shows once the session on screen has subagents or a pull
-        // request, and stays while it is the one open.
+        // The tab holds the task of the session on screen (its issue, pull
+        // request and artifacts), so it shows whenever a session does.
         let mut shown_tabs = vec![PanelTab::Sessions, PanelTab::Explorer, PanelTab::Changes];
-        if subagents > 0 || self.panel.tab == PanelTab::Session || self.session_has_pr(cx) {
+        if session_tab_shown(self.active_session_id().is_some(), self.panel.tab) {
             shown_tabs.push(PanelTab::Session);
         }
         // Four tabs at the panel's usual width: a little less air in each.
@@ -214,11 +243,11 @@ impl Shell {
                     .bg(theme::fill_hover())
                     .children(shown_tabs.into_iter().map(|tab| {
                         let active = tab == self.panel.tab;
-                        let label = match tab {
-                            PanelTab::Sessions => "Sessions",
-                            PanelTab::Explorer => "Explorer",
-                            PanelTab::Changes => "Changes",
-                            PanelTab::Session => "Session",
+                        let (id, label) = match tab {
+                            PanelTab::Sessions => ("Sessions", t!("panel-tab-sessions")),
+                            PanelTab::Explorer => ("Explorer", t!("panel-tab-explorer")),
+                            PanelTab::Changes => ("Changes", t!("panel-tab-changes")),
+                            PanelTab::Session => ("Session", t!("panel-tab-session")),
                         };
                         let count = match tab {
                             PanelTab::Changes => changed_files,
@@ -226,10 +255,10 @@ impl Shell {
                             PanelTab::Sessions | PanelTab::Explorer => 0,
                         };
                         div()
-                            .id(label)
+                            .id(id)
                             // Session shows only an icon: its name comes from here.
                             .role(gpui::Role::Tab)
-                            .aria_label(label)
+                            .aria_label(label.clone())
                             .aria_selected(active)
                             .flex()
                             // Sized from their labels, so a tab with a
@@ -245,22 +274,25 @@ impl Shell {
                             .px(crate::ui::sp(tab_pad))
                             // 2 px inside an 8 px track: parallel to it.
                             .rounded(ui::nested(ui::RADIUS, 2.))
-                            .text_size(px(ui::TEXT_SM))
+                            .ty(Type::Label)
                             .line_height(px(12.))
                             .cursor_pointer()
                             .when(active, |d| {
-                                d.bg(theme::selection()).text_color(theme::content())
+                                d.bg(theme::fill_selected()).text_color(theme::content())
                             })
                             .when(!active, |d| {
-                                d.text_color(theme::text_subtle())
-                                    .hover(|s| s.bg(theme::hover()).text_color(theme::content()))
+                                d.text_color(theme::text_subtle()).hover(|s| {
+                                    s.bg(theme::fill_hover()).text_color(theme::content())
+                                })
                             })
                             // Four labels don't fit the panel's usual width:
                             // Session, the tab that comes and goes, is an icon.
                             .map(|d| {
                                 if tab == PanelTab::Session {
                                     d.flex_none()
-                                        .tooltip(ui::tip("Pull request and subagents (Ctrl+Alt+S)"))
+                                        .tooltip(ui::tip_text(crate::platform::shortcut_label(
+                                            &t!("panel-tab-session-tip"),
+                                        )))
                                         .child(icon("bot", 14.).text_color(if active {
                                             theme::content()
                                         } else {
@@ -281,7 +313,7 @@ impl Shell {
                                         .px(crate::ui::sp(4.))
                                         .rounded(crate::ui::rad(crate::ui::RADIUS_SM))
                                         .bg(theme::fill_selected())
-                                        .text_size(px(crate::ui::TEXT_XS))
+                                        .ty(Type::Caption)
                                         .line_height(px(16.))
                                         .font_weight(FontWeight::MEDIUM)
                                         .text_color(theme::text_muted())
@@ -350,26 +382,26 @@ impl Shell {
                         div()
                             .flex_1()
                             .min_w_0()
-                            .text_size(px(ui::TEXT_SM))
+                            .ty(Type::Label)
                             .child(self.session_query.clone()),
                     ),
             )
             .when_some(self.session_filter, |d, agent| {
                 d.child(
                     div()
-                        .text_size(px(ui::TEXT_XS))
+                        .ty(Type::Caption)
                         .font_weight(FontWeight::MEDIUM)
                         .text_color(theme::text())
                         .child(agent.label()),
                 )
             })
             .child(
-                icon_button("session-import", "download04", 12., "Import sessions").on_click(
+                icon_button("session-import", "download04", 12., t!("panel-import")).on_click(
                     cx.listener(|this, _, window, cx| this.open_import_dialog(window, cx)),
                 ),
             )
             .child(
-                icon_button("session-filter", "filter", 12., "Filter by agent")
+                icon_button("session-filter", "filter", 12., t!("panel-filter"))
                     .when(self.session_filter.is_some(), |d| {
                         d.bg(theme::fill_selected())
                     })
@@ -431,16 +463,16 @@ impl Shell {
                 .gap(crate::ui::sp(12.))
                 .child(
                     div()
-                        .text_size(px(ui::TEXT_MD))
+                        .ty(Type::Body)
                         .text_center()
                         .text_color(theme::text_subtle())
-                        .child("No sessions yet"),
+                        .child(t!("panel-no-sessions")),
                 )
                 .child(
                     ui::button_with(
                         "sessions-import",
                         Some("circle-arrow-down01"),
-                        "Import sessions",
+                        t!("panel-import"),
                         ui::ButtonKind::Outline,
                         true,
                     )
@@ -464,12 +496,12 @@ impl Shell {
                         div()
                             .py(crate::ui::sp(24.))
                             .text_center()
-                            .text_size(px(ui::TEXT_SM))
+                            .ty(Type::Caption)
                             .text_color(theme::text_faint())
                             .child(if settled > 0 && !show_settled && filter.is_none() {
-                                "Every session here is archived"
+                                t!("panel-all-archived")
                             } else {
-                                "No sessions match"
+                                t!("panel-no-match")
                             }),
                     )
                 })
@@ -496,15 +528,22 @@ impl Shell {
                             let archive = (can_archive && !active).then(|| {
                                 let env_path = env.path.clone();
                                 let id = s.id.to_string();
-                                icon_button(("session-archive", i), "archive02", 14., "Archive")
-                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                icon_button(
+                                    ("session-archive", i),
+                                    "archive02",
+                                    14.,
+                                    t!("panel-archive"),
+                                )
+                                .on_click(cx.listener(
+                                    move |this, _, _, cx| {
                                         cx.stop_propagation();
                                         this.archive_sessions(
                                             &env_path,
                                             std::slice::from_ref(&id),
                                             cx,
                                         );
-                                    }))
+                                    },
+                                ))
                             });
                             let card = session_card(
                                 i,
@@ -559,7 +598,7 @@ impl Shell {
 }
 
 /// The row under a list that shows or hides its `n` archived `noun`s
-/// ("session"; empty for just "N archived").
+/// ("session"; empty for just "N archived"). No other noun has words in `locales/`.
 pub(super) fn archived_toggle(
     id: impl Into<gpui::ElementId>,
     n: usize,
@@ -567,9 +606,9 @@ pub(super) fn archived_toggle(
     open: bool,
 ) -> gpui::Stateful<gpui::Div> {
     let label = match (open, noun) {
-        (true, _) => "Hide archived".to_string(),
-        (false, "") => format!("{n} archived"),
-        (false, noun) => format!("{n} archived {noun}{}", if n == 1 { "" } else { "s" }),
+        (true, _) => t!("panel-hide-archived"),
+        (false, "") => t!("panel-archived", count = n),
+        (false, _) => t!("panel-archived-sessions", count = n),
     };
     div()
         .id(id)
@@ -582,9 +621,9 @@ pub(super) fn archived_toggle(
         .py(crate::ui::sp(6.))
         .rounded(crate::ui::rad(8.))
         .cursor_pointer()
-        .text_size(px(ui::TEXT_XS))
+        .ty(Type::Caption)
         .text_color(theme::text_subtle())
-        .hover(|s| s.bg(theme::hover()))
+        .hover(|s| s.bg(theme::fill_hover()))
         .child(
             icon(if open { "arrow-up01" } else { "arrow-down01" }, 12.)
                 .text_color(theme::text_subtle()),
@@ -604,11 +643,11 @@ pub(super) fn session_card(
 ) -> gpui::Stateful<gpui::Div> {
     let can_archive = archive.is_some();
     let (status, color): (SharedString, Hsla) = match s.status {
-        Status::Idle if s.unread => ("Finished".into(), theme::needs_you()),
+        Status::Idle if s.unread => (t!("panel-status-finished"), theme::needs_you()),
         Status::Idle => (model::age(s.updated), theme::mix(0.45)),
-        Status::Error => ("Error".into(), theme::diff_del().into()),
-        Status::Working => ("Working...".into(), theme::working()),
-        Status::NeedsInput => ("Need approval".into(), theme::needs_you()),
+        Status::Error => (t!("panel-status-error"), theme::diff_del().into()),
+        Status::Working => (t!("panel-status-working"), theme::working()),
+        Status::NeedsInput => (t!("panel-status-needs-approval"), theme::needs_you()),
     };
     div()
         .id(("session", i))
@@ -627,8 +666,8 @@ pub(super) fn session_card(
                 .border_color(theme::mix(0.30)),
             _ => d.border_color(gpui::transparent_black()),
         })
-        .when(active, |d| d.bg(theme::selection()))
-        .when(!active, |d| d.hover(|s| s.bg(theme::hover())))
+        .when(active, |d| d.bg(theme::fill_selected()))
+        .when(!active, |d| d.hover(|s| s.bg(theme::fill_hover())))
         .child(
             div()
                 .flex()
@@ -638,13 +677,13 @@ pub(super) fn session_card(
                 .child(
                     div()
                         .flex_1()
-                        .text_size(px(ui::TEXT_XS))
+                        .ty(Type::Caption)
                         .text_color(theme::text_subtle())
                         .child(s.agent.label()),
                 )
                 .child(
                     div()
-                        .text_size(px(ui::TEXT_XS))
+                        .ty(Type::Caption)
                         .text_color(color)
                         .when(can_archive, |d| {
                             d.group_hover("session-card", |s| s.invisible())
@@ -665,7 +704,7 @@ pub(super) fn session_card(
         .child(
             div()
                 .mt(px(4.))
-                .text_size(px(ui::TEXT_MD))
+                .ty(Type::Body)
                 .font_weight(FontWeight::SEMIBOLD)
                 .truncate()
                 .child(s.title.clone()),
@@ -676,7 +715,7 @@ pub(super) fn session_card(
                 .flex()
                 .items_center()
                 .gap(crate::ui::sp(4.))
-                .text_size(px(ui::TEXT_XS))
+                .ty(Type::Caption)
                 .text_color(theme::text_subtle())
                 .child(icon("git-branch", 12.).text_color(theme::text_subtle()))
                 .child(div().flex_1().truncate().child(if branch.is_empty() {
@@ -723,8 +762,31 @@ pub(super) fn panel_empty(text: &str) -> gpui::Div {
     div()
         .px(crate::ui::sp(16.))
         .py(crate::ui::sp(12.))
-        .text_size(px(ui::TEXT_SM))
+        .ty(Type::Caption)
         .line_height(px(18.))
         .text_color(theme::text_subtle())
         .child(text.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_session_tab_shows_for_any_session_on_screen() {
+        assert!(session_tab_shown(true, PanelTab::Sessions));
+        assert!(session_tab_shown(false, PanelTab::Session));
+        assert!(!session_tab_shown(false, PanelTab::Changes));
+    }
+
+    #[test]
+    fn folded_session_sections_keep_their_names() {
+        // The saved layout holds these names: renaming one unfolds sections.
+        let names: Vec<&str> = SessionSection::ALL.iter().map(|s| s.name()).collect();
+        assert_eq!(names, ["issue", "pull_request", "artifacts", "subagents"]);
+        for s in SessionSection::ALL {
+            assert_eq!(SessionSection::from_name(s.name()), Some(s));
+        }
+        assert_eq!(SessionSection::from_name("isometric"), None);
+    }
 }

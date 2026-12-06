@@ -4,9 +4,9 @@
 // each one sits.
 
 import { useState } from "react";
-import { BLANK, CUT_SHORT, type Cut, cutName, cutSends, loadCuts, storeCuts } from "../../lib/drafts";
+import { BLANK, CUT_SHORT, type Cut, cutName, cutSends, loadCuts, storeCuts } from "../../../../mobile/src/lib/drafts";
 import { Icon } from "../../lib/icons";
-import { toast } from "../../lib/toast";
+import { toast } from "../../../../mobile/src/lib/toast";
 import { SheetHeader } from "./Views";
 import "./Shortcuts.css";
 

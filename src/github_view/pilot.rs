@@ -16,6 +16,7 @@ use crate::github::Problem;
 use crate::github::board::{self, CardPlace};
 use crate::github::pilot::{self, Answer, Item, Kind, Opcion, Riesgo};
 use crate::github::pr::{self, ItemRef, Verdict};
+use crate::t;
 use crate::theme;
 use crate::ui::{self, PillKind, Tone, Type, Typography as _, icon};
 
@@ -79,11 +80,13 @@ fn card_row(github_problem: bool, sent: bool, pilot_problem: bool, card: usize) 
 /// Why an approval from a card is refused: the pull request moved on.
 fn moved_text(number: u64, read: &str, now: &str) -> String {
     let short = |s: &str| s.chars().take(7).collect::<String>();
-    format!(
-        "#{number} has new commits since the summary ({} → {}). I didn't approve it: review it again.",
-        short(read),
-        short(now)
+    t!(
+        "github-pilot-moved",
+        number = number,
+        read = short(read),
+        now = short(now)
     )
+    .to_string()
 }
 
 /// The review a card sends: only for the commit the agent read, and only
@@ -219,21 +222,21 @@ impl GitHubView {
         // Broken settings show here too: pilot would just look off.
         let problem = p
             .config_problem()
-            .map(|e| format!("pilot is off: {e}"))
+            .map(|e| t!("github-pilot-off", error = e.to_string()).to_string())
             .or_else(|| {
                 p.problem()
-                    .map(|e| format!("Couldn't read your agent: {e}"))
+                    .map(|e| t!("github-pilot-read-failed", error = e.to_string()).to_string())
             });
         let sent = self.pilot_sent.as_ref().map(|(t, _)| t.clone());
         if items.is_empty() && problem.is_none() && sent.is_none() {
             return Vec::new();
         }
         let label = if board.is_some() {
-            "From pilot"
+            t!("github-pilot-from")
         } else {
-            "Your agent"
+            t!("github-your-agent")
         };
-        let mut out = vec![super::queue::group_header(label, items.len()).into_any_element()];
+        let mut out = vec![super::queue::group_header(&label, items.len()).into_any_element()];
         // The answered card is gone; this says where the answer went.
         if let Some(text) = sent {
             out.push(
@@ -306,10 +309,10 @@ impl GitHubView {
         if cards.is_empty() {
             return None;
         }
-        let mut col = div()
-            .flex()
-            .flex_col()
-            .child(super::queue::group_header("From pilot", cards.len()));
+        let mut col = div().flex().flex_col().child(super::queue::group_header(
+            &t!("github-pilot-from"),
+            cards.len(),
+        ));
         for (ix, card) in cards.iter().enumerate() {
             col = col.child(self.render_pilot_card(ix, card, cx));
         }
@@ -346,7 +349,7 @@ impl GitHubView {
             .items_center()
             .gap(crate::ui::sp(6.))
             .min_w_0()
-            .child(ui::badge(item.kind.label(), kind_tone(item.kind)))
+            .child(ui::tag(item.kind.label(), kind_tone(item.kind)))
             .when(item.importante, |d| {
                 d.child(ui::state_pill(
                     "alert-circle",
@@ -437,13 +440,9 @@ impl GitHubView {
                     .items_center()
                     .gap(crate::ui::sp(4.))
                     .when_some(item.riesgo, |d, r| {
-                        d.child(ui::badge(r.label(), riesgo_tone(r)))
+                        d.child(ui::tag(r.label(), riesgo_tone(r)))
                     })
-                    .children(
-                        item.toca
-                            .iter()
-                            .map(|t| ui::badge(t.clone(), Tone::Neutral)),
-                    ),
+                    .children(item.toca.iter().map(|t| ui::tag(t.clone(), Tone::Neutral))),
             );
         }
         if item.kind == Kind::Fixed && !item.commits.is_empty() {
@@ -493,11 +492,7 @@ impl GitHubView {
                         icon(if open { "arrow-up01" } else { "arrow-down01" }, 11.)
                             .text_color(theme::text_subtle()),
                     )
-                    .child(if n == 1 {
-                        "1 point".to_string()
-                    } else {
-                        format!("{n} points")
-                    })
+                    .child(t!("github-pilot-points", count = n))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         cx.stop_propagation();
                         if !this.pilot_open.remove(&toggle_id) {
@@ -531,7 +526,7 @@ impl GitHubView {
                                         .child(
                                             div().min_w_0().truncate().ty(Type::Mono).child(place),
                                         )
-                                        .tooltip(ui::tip("See the pull request's files"))
+                                        .tooltip(ui::tip_text(t!("github-pilot-see-files")))
                                         .on_click(cx.listener(move |this, _, _, cx| {
                                             cx.stop_propagation();
                                             if let Some(r) = &target {
@@ -598,7 +593,7 @@ impl GitHubView {
                         ui::key_pill(
                             ("gh-pilot-approve", ix),
                             Some(("tick02", None)),
-                            "Looks good",
+                            t!("github-pilot-looks-good"),
                             None,
                             PillKind::Primary,
                             !busy && pr_ref.is_some(),
@@ -612,7 +607,7 @@ impl GitHubView {
                         ui::key_pill(
                             ("gh-pilot-changes", ix),
                             None,
-                            "Request changes",
+                            t!("github-pilot-request-changes"),
                             None,
                             PillKind::Normal,
                             !busy && pr_ref.is_some(),
@@ -666,9 +661,9 @@ impl GitHubView {
                         .text_color(theme::text_subtle())
                         .hover(|s| s.text_color(theme::text()))
                         .child(if focused {
-                            "Other answer… (E)"
+                            t!("github-pilot-other-answer-key")
                         } else {
-                            "Other answer…"
+                            t!("github-pilot-other-answer")
                         })
                         .on_click(cx.listener(move |this, _, window, cx| {
                             cx.stop_propagation();
@@ -723,7 +718,7 @@ impl GitHubView {
             foot = foot.child(ui::text(
                 Type::Caption,
                 theme::text_subtle(),
-                "Sending your answer…",
+                t!("github-pilot-sending"),
             ));
         }
         if let Some(note) = self.pilot_notes.get(&id) {
@@ -890,7 +885,7 @@ impl GitHubView {
         let text = self.pilot_input.read(cx).text().trim().to_string();
         if text.is_empty() {
             self.pilot_notes
-                .insert(id, "Write your answer first.".into());
+                .insert(id, t!("github-pilot-write-first").to_string());
             cx.notify();
             return;
         }
@@ -912,10 +907,8 @@ impl GitHubView {
         cx: &mut Context<Self>,
     ) -> bool {
         let Some(cfg) = self.pilot.read(cx).config().cloned() else {
-            self.pilot_notes.insert(
-                id.to_string(),
-                "Not sent: arakun-pilot isn't connected (\u{201c}Connect arakun-pilot\u{2026}\u{201d} in the GitHub tab's menu).".into(),
-            );
+            self.pilot_notes
+                .insert(id.to_string(), t!("github-pilot-not-connected").to_string());
             cx.notify();
             return false;
         };
@@ -952,7 +945,7 @@ impl GitHubView {
                                 cx.notify();
                             });
                         });
-                        this.pilot_sent = Some(("Sent: the agent is on it.".into(), clear));
+                        this.pilot_sent = Some((t!("github-pilot-sent").to_string(), clear));
                         this.pilot.update(cx, |p, cx| {
                             p.answered(&id, cx);
                             // The board moves on with the answer: read it again.
@@ -962,8 +955,10 @@ impl GitHubView {
                     Err(e) => {
                         // Nothing was said: no "You told pilot…" for it.
                         this.answers.forget(&id);
-                        this.pilot_notes
-                            .insert(id.clone(), format!("Your answer wasn't sent: {e}"));
+                        this.pilot_notes.insert(
+                            id.clone(),
+                            t!("github-pilot-send-failed", error = e.to_string()).to_string(),
+                        );
                     }
                 }
                 cx.notify();
@@ -991,8 +986,7 @@ impl GitHubView {
         if !pilot::full_sha(&item.head) {
             self.pilot_notes.insert(
                 item.id.clone(),
-                "The summary doesn't name the full commit it's for; review it from the pull request."
-                    .into(),
+                t!("github-pilot-no-full-commit").to_string(),
             );
             cx.notify();
             return false;
@@ -1088,20 +1082,20 @@ impl GitHubView {
         match c {
             Confirm::Approve => self.write(
                 "approve",
-                "Approved.".into(),
+                t!("github-approved").to_string(),
                 move |i| pinned_job(i, Verdict::Approve, &body, &head),
                 after,
                 cx,
             ),
             Confirm::RequestChanges => {
                 if body.trim().is_empty() {
-                    self.note = Some(Note::failed("Say what should change."));
+                    self.note = Some(Note::failed(t!("github-pilot-say-what")));
                     cx.notify();
                     return;
                 }
                 self.write(
                     "request-changes",
-                    "Changes requested.".into(),
+                    t!("github-changes-requested").to_string(),
                     move |i| pinned_job(i, Verdict::RequestChanges, &body, &head),
                     after,
                     cx,
@@ -1142,8 +1136,14 @@ impl GitHubView {
         // The repository too: the review lands there.
         let n = act.item.label();
         Some(match c {
-            Confirm::Approve => (format!("Approve {n} as you?"), "Approve".into()),
-            _ => (format!("Request changes on {n}?"), "Request changes".into()),
+            Confirm::Approve => (
+                t!("github-pilot-approve-confirm", item = n.to_string()).to_string(),
+                t!("github-pilot-approve").to_string(),
+            ),
+            _ => (
+                t!("github-pilot-changes-confirm", item = n.to_string()).to_string(),
+                t!("github-pilot-request-changes").to_string(),
+            ),
         })
     }
 }

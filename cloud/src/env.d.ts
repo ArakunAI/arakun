@@ -14,9 +14,14 @@ declare namespace Cloudflare {
     /// The old relay hosts are `<label>.<BASE_DOMAIN>`; they only tell old
     /// apps and pages to update.
     BASE_DOMAIN: string;
-    /// The one host that serves the account, its API and the page, such as
-    /// `app.arakun.dev`; unset, any host that is not an old relay host does.
-    ACCOUNT_HOST?: string;
+    /// The hosts that serve the account, its API and the page, comma-separated,
+    /// such as `app.arakun.dev,app.arakun.ai`. The first is canonical: cloud
+    /// machines and old apps are sent there. Unset, any host that is not an
+    /// old relay host serves them.
+    ACCOUNT_HOSTS?: string;
+    /// Seconds a session check is kept in the Cache API of the location that
+    /// served it (auth.ts). Unset or 0: every check reads D1.
+    SESSION_CACHE_SECONDS?: string;
     /// Counts sign-ins per client IP.
     SIGN_IN_LIMIT: RateLimit;
     /// Counts the sign-in codes each client IP asks to have mailed.
@@ -42,7 +47,7 @@ declare namespace Cloudflare {
     /// Worker (cloud/artifacts) reads the same bucket. Unset = no sharing.
     ARTIFACTS?: R2Bucket;
     /// Where the artifacts Worker serves them, such as
-    /// `https://artifacts.arakun.dev`: a link is `<origin>/<id>`. Unset = no sharing.
+    /// `https://artifacts.arakun.ai`: a link is `<origin>/<id>`. Unset = no sharing.
     ARTIFACTS_ORIGIN?: string;
     /// Counts the artifacts each account shares.
     ARTIFACT_SHARE_LIMIT: RateLimit;
@@ -50,9 +55,11 @@ declare namespace Cloudflare {
     /// and may post to the webhook.
     BETA_LIMIT: RateLimit;
     /// One object per cloud machine, named by its label: the container that
-    /// runs `arakun-server` (cloud_machine.ts). Unset where cloud machines are
-    /// not set up, as in production for now.
+    /// runs `arakun-server` (cloud_machine.ts). Both Workers in wrangler.toml
+    /// have it; unset, every cloud machine route answers 503.
     CLOUD_MACHINE?: DurableObjectNamespace<import("./cloud_machine").CloudMachine>;
+    /// Counts the cloud machines each account makes or wakes.
+    CLOUD_MACHINE_LIMIT: RateLimit;
     /// 32 bytes in base64url: the key the owners' model credentials are sealed
     /// with (cloud_model.ts). Unset = cloud machines take no API key.
     CLOUD_MODEL_KEY?: string;
@@ -63,8 +70,23 @@ declare namespace Cloudflare {
     /// GITHUB_APP_PRIVATE_KEY`. Without all three, machines reach github.com
     /// with no credentials.
     GITHUB_APP_ID?: string;
+    /// Workers metrics in PostHog (cf_metrics.ts): a Cloudflare API token with
+    /// Account Analytics: Read (`wrangler secret put CF_ANALYTICS_TOKEN`), the
+    /// account it reads, and the PostHog project token and host it posts to.
+    /// Without the first three, the metrics cron does nothing.
+    CF_ANALYTICS_TOKEN?: string;
+    CF_ACCOUNT_ID?: string;
+    POSTHOG_TOKEN?: string;
+    POSTHOG_HOST?: string;
     GITHUB_APP_SLUG?: string;
     GITHUB_APP_PRIVATE_KEY?: string;
+    /// What a cloud machine updates its own disk to at each start: the
+    /// release of `arakun-server` (`v1.2.3`) and the npm packages of the
+    /// agents' ACP adapters that release pins. The deploy sets them
+    /// (scripts/deploy.mjs); unset = the machine keeps what its disk has.
+    CLOUD_SERVER_VERSION?: string;
+    CLOUD_CLAUDE_ACP?: string;
+    CLOUD_CODEX_ACP?: string;
     /// One object per channel: its messages and live sockets.
     CHANNEL: DurableObjectNamespace<import("./channel").Channel>;
     /// One object per team (`team:<id>`) and per user (`user:<id>`): live
@@ -72,6 +94,9 @@ declare namespace Cloudflare {
     EVENTS: DurableObjectNamespace<import("./events").Events>;
     /// Bearer for /admin, from `wrangler secret put ADMIN_SECRET`; unset = no admin.
     ADMIN_SECRET?: string;
+    /// Bearer for /_transfer (transfer.ts), set only while the Worker moves
+    /// to another Cloudflare account; unset = no such routes.
+    TRANSFER_SECRET?: string;
     /// The GitHub OAuth App's client ID (public, in wrangler.toml).
     GITHUB_CLIENT_ID?: string;
     /// Its client secret, from `wrangler secret put GITHUB_CLIENT_SECRET`; it
@@ -87,6 +112,15 @@ declare namespace Cloudflare {
     /// change an operator makes (each row of the admin log) is posted there.
     /// Unset = no post.
     STAFF_WEBHOOK?: string;
+    /// The admin panel, such as `https://admin.arakun.dev`: an alert's link
+    /// opens it, behind its sign-in. Unset = alerts have no link.
+    ADMIN_URL?: string;
+    /// The token of the Pushover application that sends the cloud alerts
+    /// (alerts.ts), from `wrangler secret put PUSHOVER_TOKEN`.
+    PUSHOVER_TOKEN?: string;
+    /// The Pushover user or group key the alerts go to, from `wrangler secret
+    /// put PUSHOVER_USER`. Without it or PUSHOVER_TOKEN, no alerts are sent.
+    PUSHOVER_USER?: string;
     /// Counts the feedback each client IP sends (src/feedback.ts).
     FEEDBACK_LIMIT: RateLimit;
     /// A Linear API key that may create issues and customer requests, from

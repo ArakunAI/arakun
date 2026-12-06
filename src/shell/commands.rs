@@ -6,11 +6,19 @@ use std::time::{Duration, Instant};
 use futures::StreamExt as _;
 use futures::channel::oneshot;
 use gpui::{App, Context, Window};
+use serde::Serialize;
 
 use super::Shell;
-use crate::control::{self, Reply, Request};
+use crate::actions::{self, Act, Caller, Refusal};
+use crate::agent::AgentKind;
+use crate::control::{self, ActionRequest, Reply, Request};
+use crate::github::pr::ItemRef;
 use crate::island::AlertKind;
 use crate::model::{Status, TabKind};
+use crate::palette::item::Setting;
+use crate::settings_registry;
+use crate::sidebar::View;
+use crate::t;
 
 impl Shell {
     /// Answers commands from the control socket for as long as the window lives.
@@ -26,6 +34,7 @@ impl Shell {
                         Ok(steps) => cx
                             .update(|window, cx| crate::dev::play(steps, window, cx))
                             .map_or_else(
+                                // l10n: CLI reply to `arakun <command>`, printed in a terminal.
                                 |_| Reply::err("the window is gone"),
                                 |r| r.map_or_else(Reply::err, |()| Reply::ok("")),
                             ),
@@ -55,9 +64,25 @@ impl Shell {
                     });
                     continue;
                 }
+                if req.cmd == "action" {
+                    let _ = this.update_in(cx, |this, window, cx| {
+                        this.action_command(req, done, window, cx)
+                    });
+                    continue;
+                }
                 if req.cmd == "page" {
                     let _ = this.update_in(cx, |this, window, cx| {
                         this.page_command(req, done, window, cx)
+                    });
+                    continue;
+                }
+                // A new worktree is made off the window thread, so it answers later.
+                if req.cmd == "agent"
+                    && req.args.first().is_some_and(|a| a == "new")
+                    && req.args.get(8).is_some_and(|w| w == "worktree")
+                {
+                    let _ = this.update_in(cx, |this, window, cx| {
+                        this.agent_new_worktree(req, done, window, cx)
                     });
                     continue;
                 }
@@ -71,6 +96,7 @@ impl Shell {
                 }
                 let reply = this
                     .update_in(cx, |this, window, cx| this.run_command(req, window, cx))
+                    // l10n: CLI reply to `arakun <command>`, printed in a terminal.
                     .unwrap_or_else(|_| Reply::err("the window is gone"));
                 let _ = done.send(reply);
             }
@@ -78,6 +104,17 @@ impl Shell {
         if let Some(dir) = control::open_at_start() {
             self.add_or_show(&dir, window, cx);
         }
+    }
+
+    /// Quits a moment later, once the answer to the command is on its way.
+    pub(super) fn quit_soon(cx: &mut Context<Self>) {
+        cx.spawn(async move |_, cx| {
+            cx.background_executor()
+                .timer(Duration::from_millis(300))
+                .await;
+            cx.update(|cx| cx.quit());
+        })
+        .detach();
     }
 
     fn run_command(&mut self, req: Request, window: &mut Window, cx: &mut Context<Self>) -> Reply {
@@ -96,17 +133,14 @@ impl Shell {
             return Reply::ok("");
         }
         if req.cmd == "quit" {
-            // A moment later, once this answer is on its way.
-            cx.spawn(async move |_, cx| {
-                cx.background_executor()
-                    .timer(Duration::from_millis(300))
-                    .await;
-                cx.update(|cx| cx.quit());
-            })
-            .detach();
+            Self::quit_soon(cx);
             return Reply::ok("");
         }
         if req.cmd == "ls" {
+            if req.args.first().is_some_and(|a| a == "json") {
+                let listing = self.window_listing(cx);
+                return Reply::ok(serde_json::to_string_pretty(&listing).unwrap_or_default());
+            }
             return Reply::ok(self.listing());
         }
         if req.cmd == "artifact" {
@@ -116,6 +150,7 @@ impl Shell {
         // this window comes up instead.
         if req.cmd == "focus" {
             window.activate_window();
+            // l10n: CLI reply to `arakun <command>`, printed in a terminal.
             return Reply::ok("arakun is already running; brought its window up");
         }
         if req.cmd == "palette" {
@@ -123,6 +158,7 @@ impl Shell {
             if !matches!(self.modal, Some((super::Modal::Palette(_), _))) {
                 self.open_palette(window, cx);
             }
+            // l10n: CLI reply to `arakun <command>`, printed in a terminal.
             return Reply::ok("palette open");
         }
         if req.cmd == "agent" {
@@ -134,20 +170,13 @@ impl Shell {
         }
         if req.cmd == "restart" {
             if !cfg!(unix) {
+                // l10n: CLI reply to `arakun <command>`, printed in a terminal.
                 return Reply::err("arakun restart works on Linux only for now");
             }
-            self.restarting = true;
-            // Quits a moment later, once this answer is on its way.
-            cx.spawn(async move |_, cx| {
-                cx.background_executor()
-                    .timer(Duration::from_millis(300))
-                    .await;
-                cx.update(|cx| cx.quit());
-            })
-            .detach();
-            return Reply::ok("restarting arakun; turns running now go on after it is back");
+            return self.restart_command(&req.args, cx);
         }
         let Some(env_path) = self.command_env(&req) else {
+            // l10n: CLI reply to `arakun <command>`, printed in a terminal.
             return Reply::err("no project is open in arakun");
         };
         let visible = self.has_projects() && self.env().path == env_path;
@@ -155,6 +184,7 @@ impl Shell {
         let where_ = if visible {
             String::new()
         } else {
+            // l10n: CLI reply to `arakun <command>`, printed in a terminal.
             format!(" in {place} (not on screen)")
         };
         match req.cmd.as_str() {
@@ -181,6 +211,7 @@ impl Shell {
             #[cfg(feature = "canvas")]
             "canvas" => {
                 self.open_canvas_tab(Some(arg.clone()), window, cx);
+                // l10n: CLI reply to `arakun <command>`, printed in a terminal.
                 Reply::ok(format!("opening {arg} in the Canvas tab{where_}"))
             }
             "browse" => {
@@ -199,6 +230,7 @@ impl Shell {
                 let path = PathBuf::from(&arg);
                 if crate::explorer::file_kind(&path) == crate::explorer::FileKind::External {
                     cx.open_with_system(&path);
+                    // l10n: CLI reply to `arakun <command>`, printed in a terminal.
                     return Reply::ok(format!("opened {arg} with the default app"));
                 }
                 let line = req.args.get(1).and_then(|n| n.parse::<usize>().ok());
@@ -209,19 +241,23 @@ impl Shell {
                 match id {
                     Some(id) if req.side => self.show_beside(&env_path, id, window, cx),
                     Some(_) => self.save(cx),
+                    // l10n: CLI reply to `arakun <command>`, printed in a terminal.
                     None => return Reply::err("could not open the file"),
                 }
+                // l10n: CLI reply to `arakun <command>`, printed in a terminal.
                 let at = line.map(|n| format!(" at line {n}")).unwrap_or_default();
                 Reply::ok(format!("opened {arg}{at}{where_}"))
             }
             "run" => match self.run_in_terminal(&env_path, &arg, false, window, cx) {
                 Some(i) => Reply::ok(format!(
+                    // l10n: CLI reply to `arakun <command>`, printed in a terminal.
                     "running in terminal {n}{where_}; `arakun logs {n}` shows its output",
                     n = self
                         .find_env(&env_path)
                         .and_then(|e| e.terminals.get(i))
                         .map_or(i + 1, |t| t.number)
                 )),
+                // l10n: CLI reply to `arakun <command>`, printed in a terminal.
                 None => Reply::err("could not start a terminal"),
             },
             "logs" => {
@@ -237,17 +273,20 @@ impl Shell {
                     .iter()
                     .position(|p| p.env_index(&env_path).is_some())
                 else {
+                    // l10n: CLI reply to `arakun <command>`, printed in a terminal.
                     return Reply::err("no project here");
                 };
                 self.projects[pi].check = Some(arg.clone());
                 self.projects[pi].check_declined = false;
                 self.save(cx);
+                // l10n: CLI reply to `arakun <command>`, printed in a terminal.
                 Reply::ok(format!("check for {}: {arg}", self.projects[pi].name))
             }
             // `arakun check` runs the command itself; it only needs to know which.
             "check" => match self.project_of_env(&env_path).and_then(|p| p.check.clone()) {
                 Some(command) => Reply::ok(format!("{}\n{command}", env_path.display())),
                 None => Reply::err(format!(
+                    // l10n: CLI reply to `arakun <command>`, printed in a terminal.
                     "{place} has no check command; set one with \"Check command…\" in the project's menu"
                 )),
             },
@@ -262,6 +301,7 @@ impl Shell {
                 Reply::ok("")
             }
             "feedback" => self.agent_feedback(&req, &env_path, cx),
+            // l10n: CLI reply to `arakun <command>`, printed in a terminal.
             other => Reply::err(format!("unknown command `{other}` (see arakun help)")),
         }
     }
@@ -271,6 +311,7 @@ impl Shell {
     fn agent_feedback(&mut self, req: &Request, env_path: &Path, cx: &mut Context<Self>) -> Reply {
         use crate::surveys::{agent, ids, send, store};
         let [kind, text, name] = req.args.as_slice() else {
+            // l10n: CLI reply to `arakun <command>`, printed in a terminal.
             return Reply::err("usage: arakun feedback --kind <bug|feature|ux|other> <text…|->");
         };
         let survey = store::builtin(&ids::AGENT);
@@ -299,7 +340,10 @@ impl Shell {
         self.feedback_limits.record(env_path, Instant::now());
         self.notify_full(
             AlertKind::Info,
-            &format!("{} sent feedback", agent_label(&prepared.agent)),
+            &t!(
+                "control-feedback-sent",
+                agent = agent_label(&prepared.agent)
+            ),
             &prepared.first_line,
             &prepared.text,
             None,
@@ -307,6 +351,7 @@ impl Shell {
             "",
             cx,
         );
+        // l10n: CLI reply to `arakun <command>`, printed in a terminal.
         Reply::ok("sent to the Arakun team")
     }
 
@@ -322,6 +367,7 @@ impl Shell {
         cx: &mut Context<Self>,
     ) {
         let Some(env_path) = self.command_env(&req) else {
+            // l10n: CLI reply to `arakun <command>`, printed in a terminal.
             let _ = done.send(Reply::err("no project is open in arakun"));
             return;
         };
@@ -335,6 +381,7 @@ impl Shell {
             && port_open(port)
         {
             let _ = done.send(Reply::err(format!(
+                // l10n: CLI reply to `arakun <command>`, printed in a terminal.
                 "port {port} already answers, before `{command}` started; is a server already running? \
                  `arakun logs` lists the terminals"
             )));
@@ -344,6 +391,7 @@ impl Shell {
         let where_ = if visible {
             String::new()
         } else {
+            // l10n: CLI reply to `arakun <command>`, printed in a terminal.
             format!(" in {} (not on screen)", self.env_label(&env_path))
         };
         let terminal = self
@@ -353,6 +401,7 @@ impl Shell {
                 Some((tab.number, tab.terminal.downgrade()))
             });
         let Some((n, terminal)) = terminal else {
+            // l10n: CLI reply to `arakun <command>`, printed in a terminal.
             let _ = done.send(Reply::err("could not start a terminal"));
             return;
         };
@@ -361,6 +410,7 @@ impl Shell {
             let mut port_up = wait.port.is_none();
             let reply = loop {
                 let Ok(out) = terminal.read_with(cx, |t, _| t.recent_text(usize::MAX)) else {
+                    // l10n: CLI reply to `arakun <command>`, printed in a terminal.
                     break Reply::err(format!("terminal {n} was closed before `{command}` was ready"));
                 };
                 if !port_up && let Some(port) = wait.port {
@@ -371,6 +421,7 @@ impl Shell {
                     Progress::Ready => {
                         break Reply::ok(with_tail(
                             format!(
+                                // l10n: CLI reply to `arakun <command>`, printed in a terminal.
                                 "ready after {:.1} s ({}), running in terminal {n}{where_}; `arakun logs {n}` shows more",
                                 elapsed.as_secs_f32(),
                                 wait.describe(),
@@ -382,6 +433,7 @@ impl Shell {
                     Progress::Exited(code) => {
                         break Reply::err(with_tail(
                             format!(
+                                // l10n: CLI reply to `arakun <command>`, printed in a terminal.
                                 "`{command}` exited with code {code} before it was ready ({})",
                                 wait.missing(&out, port_up),
                             ),
@@ -392,6 +444,7 @@ impl Shell {
                     Progress::Waiting if elapsed >= wait.timeout => {
                         break Reply::err(with_tail(
                             format!(
+                                // l10n: CLI reply to `arakun <command>`, printed in a terminal.
                                 "not ready after {} s ({}); `{command}` is still running in terminal {n}{where_}",
                                 wait.timeout.as_secs(),
                                 wait.missing(&out, port_up),
@@ -424,6 +477,7 @@ impl Shell {
             .map_or(&[][..], |e| &e.terminals[..]);
         let opened = self.find_env(env_path).map_or(0, |e| e.terminals_opened);
         if terminals.is_empty() {
+            // l10n: CLI reply to `arakun <command>`, printed in a terminal.
             return Reply::err(format!("no terminals are open in {place}"));
         }
         let names: Vec<String> = terminals
@@ -442,10 +496,12 @@ impl Shell {
             })
             .collect();
         let listing = || {
+            // l10n: CLI reply to `arakun <command>`, printed in a terminal.
             let mut out = format!("{} terminals in {place}:\n", names.len());
             for (t, name) in terminals.iter().zip(&names) {
                 out.push_str(&format!("  {}  {name}\n", t.number));
             }
+            // l10n: CLI reply to `arakun <command>`, printed in a terminal.
             out.push_str("`arakun logs <number>` shows one.");
             out
         };
@@ -455,8 +511,10 @@ impl Shell {
             match terminals.iter().position(|t| t.number == n) {
                 Some(i) => Some(i),
                 None if (1..=opened).contains(&n) => {
+                    // l10n: CLI reply to `arakun <command>`, printed in a terminal.
                     return Reply::err(format!("terminal {n} was closed\n{}", listing()));
                 }
+                // l10n: CLI reply to `arakun <command>`, printed in a terminal.
                 None => return Reply::err(format!("there is no terminal {n}\n{}", listing())),
             }
         } else {
@@ -466,9 +524,11 @@ impl Shell {
                 .collect();
             match hits[..] {
                 [i] => Some(i),
+                // l10n: CLI reply to `arakun <command>`, printed in a terminal.
                 [] => return Reply::err(format!("no terminal matches `{which}`\n{}", listing())),
                 _ => {
                     return Reply::err(format!(
+                        // l10n: CLI reply to `arakun <command>`, printed in a terminal.
                         "more than one terminal matches `{which}`\n{}",
                         listing()
                     ));
@@ -478,9 +538,134 @@ impl Shell {
         match pick {
             Some(i) => Reply::ok(terminals[i].terminal.read(cx).recent_text(lines)),
             // `--until` needs one terminal to watch, not the list.
+            // l10n: CLI reply to `arakun <command>`, printed in a terminal.
             None if one => Reply::err(format!("say which terminal to watch\n{}", listing())),
             None => Reply::ok(listing()),
         }
+    }
+
+    /// `arakun action`: runs one action of `crate::actions` for a command.
+    /// It holds the reply itself, so asking a person first can answer later.
+    fn action_command(
+        &mut self,
+        req: Request,
+        done: oneshot::Sender<Reply>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let reply = match &req.action {
+            Some(action) => {
+                let listing = self.window_listing(cx);
+                let env = match &action.env {
+                    Some(named) => listing.env(named, &req.cwd).map(Some),
+                    None => Ok(self.command_env(&req)),
+                };
+                let result = env.clone().and_then(|env| {
+                    let act = act_from(action, &req.cwd, &listing, env.as_deref())?;
+                    let caller = Caller::Command {
+                        sandboxed: req.sandboxed,
+                    };
+                    self.run_action(act, caller, env, window, cx)
+                });
+                action_reply(&action.name, env.ok().flatten().as_deref(), result)
+            }
+            None => action_reply(
+                "",
+                None,
+                // l10n: CLI reply to `arakun action`, printed in a terminal.
+                Err(Refusal::BadArgument("say which action to run".into())),
+            ),
+        };
+        let _ = done.send(reply);
+    }
+
+    /// The window as `arakun ls --json` prints it and an action's arguments
+    /// are looked up in. Tabs live in one strip for every environment, so
+    /// each one lists its own; only the one on screen has a live split, and
+    /// the others list the split they put aside, or the tab they show next.
+    fn window_listing(&self, cx: &App) -> Listing {
+        let shown = self.has_projects().then(|| self.env().path.clone());
+        let strip = &self.strip;
+        let active = strip.active().map(|t| t.id);
+        let ci = self.ci.read(cx);
+        let projects = self
+            .projects
+            .iter()
+            .map(|p| ListedProject {
+                name: p.name.to_string(),
+                path: p.path.clone(),
+                environments: p
+                    .environments
+                    .iter()
+                    .map(|e| {
+                        let on_screen = shown.as_deref() == Some(e.path.as_path());
+                        let parked = strip.parked.get(&e.path);
+                        let front = strip.front_of(&e.path).map(|i| strip.tabs[i].id);
+                        let focus = if on_screen {
+                            active
+                        } else {
+                            parked.map(|(_, focus)| *focus).or(front)
+                        };
+                        let panes: Vec<u64> = if on_screen {
+                            strip
+                                .panes()
+                                .iter()
+                                .map(|(i, _)| strip.tabs[*i].id)
+                                .collect()
+                        } else if let Some((split, focus)) = parked {
+                            split
+                                .slots()
+                                .into_iter()
+                                .map(|slot| slot.unwrap_or(*focus))
+                                .collect()
+                        } else {
+                            front.into_iter().collect()
+                        };
+                        ListedEnv {
+                            path: e.path.clone(),
+                            label: self.env_label(&e.path),
+                            branch: e.branch.to_string(),
+                            shown: on_screen,
+                            // A view works in no environment and follows the
+                            // one on screen, so it is listed there.
+                            tabs: strip
+                                .tabs
+                                .iter()
+                                .filter(|t| t.is_in(&e.path) || (on_screen && t.env.is_none()))
+                                .map(|t| ListedTab {
+                                    id: t.id,
+                                    kind: tab_kind(&t.kind),
+                                    title: t.title.to_string(),
+                                    focused: Some(t.id) == focus,
+                                })
+                                .collect(),
+                            panes: panes
+                                .into_iter()
+                                .map(|tab| ListedPane {
+                                    tab,
+                                    focused: Some(tab) == focus,
+                                })
+                                .collect(),
+                            sessions: e
+                                .sessions
+                                .iter()
+                                .map(|s| ListedSession {
+                                    id: s.id.to_string(),
+                                    status: crate::phone::wire::status(s.status),
+                                    title: s.title.to_string(),
+                                })
+                                .collect(),
+                            real: crate::platform::canonicalize(&e.path).ok(),
+                        }
+                    })
+                    .collect(),
+                runs: ci
+                    .repo(&p.path)
+                    .map(|r| r.runs.iter().map(|run| run.id).collect())
+                    .unwrap_or_default(),
+            })
+            .collect();
+        Listing { projects }
     }
 
     /// The environment a command acts on: the one its file (for `open`) or its
@@ -551,6 +736,7 @@ impl Shell {
     /// `arakun <dir>`: switches to the environment holding `dir`, or adds it as a project.
     fn add_or_show(&mut self, dir: &Path, window: &mut Window, cx: &mut Context<Self>) -> Reply {
         if !dir.is_dir() {
+            // l10n: CLI reply to `arakun <command>`, printed in a terminal.
             return Reply::err(format!("not a directory: {}", dir.display()));
         }
         let found = self.env_for(dir).and_then(|env_path| {
@@ -583,10 +769,12 @@ impl Shell {
             req.args.first().map(String::as_str),
             req.args.get(1).map(PathBuf::from),
         ) else {
+            // l10n: CLI reply to `arakun <command>`, printed in a terminal.
             return Reply::err("usage: arakun artifact url <file.html>");
         };
         let Some(env) = self.env_for(&file) else {
             return Reply::err(format!(
+                // l10n: CLI reply to `arakun <command>`, printed in a terminal.
                 "{} is not in a project that is open in Arakun",
                 file.display()
             ));
@@ -606,6 +794,7 @@ impl Shell {
                 let mut state = Vec::new();
                 for (n, label) in [
                     (count(Status::Working), "working"),
+                    // l10n: CLI reply to `arakun <command>`, printed in a terminal.
                     (count(Status::NeedsInput), "needs input"),
                 ] {
                     if n > 0 {
@@ -613,6 +802,7 @@ impl Shell {
                     }
                 }
                 let sessions = match e.sessions.len() {
+                    // l10n: CLI reply to `arakun <command>`, printed in a terminal.
                     0 => "no sessions".to_string(),
                     1 => "1 session".to_string(),
                     n => format!("{n} sessions"),
@@ -632,6 +822,7 @@ impl Shell {
             }
         }
         if out.is_empty() {
+            // l10n: CLI reply to `arakun <command>`, printed in a terminal.
             out.push_str("no projects\n");
         }
         out.trim_end().to_string()
@@ -699,9 +890,11 @@ impl ReadyWait {
     fn describe(&self) -> String {
         let mut what = Vec::new();
         if let Some(t) = &self.text {
+            // l10n: CLI reply to `arakun <command>`, printed in a terminal.
             what.push(format!("output showed \"{t}\""));
         }
         if let Some(p) = self.port {
+            // l10n: CLI reply to `arakun <command>`, printed in a terminal.
             what.push(format!("port {p} answers"));
         }
         what.join(", ")
@@ -710,9 +903,11 @@ impl ReadyWait {
     fn missing(&self, out: &str, port_up: bool) -> String {
         let mut what = Vec::new();
         if let Some(t) = self.text.as_ref().filter(|_| !self.saw_text(out)) {
+            // l10n: CLI reply to `arakun <command>`, printed in a terminal.
             what.push(format!("output never showed \"{t}\""));
         }
         if let Some(p) = self.port.filter(|_| !port_up) {
+            // l10n: CLI reply to `arakun <command>`, printed in a terminal.
             what.push(format!("port {p} never answered"));
         }
         what.join(", ")
@@ -764,7 +959,6 @@ pub(super) fn run_waiting(output: &str) -> bool {
 
 /// The name of an agent as the interface writes it: `Claude Code` for `claude`.
 fn agent_label(id: &str) -> String {
-    use crate::agent::AgentKind;
     [
         AgentKind::Claude,
         AgentKind::Droid,
@@ -775,7 +969,10 @@ fn agent_label(id: &str) -> String {
     ]
     .into_iter()
     .find(|k| k.id() == id)
-    .map_or_else(|| "An agent".into(), |k| k.label().to_string())
+    .map_or_else(
+        || t!("control-feedback-an-agent").into(),
+        |k| k.label().to_string(),
+    )
 }
 
 /// `request_secret` from Arakun's MCP server: `[token, arguments]`. The chat
@@ -783,6 +980,7 @@ fn agent_label(id: &str) -> String {
 fn secret_command(req: &Request, done: oneshot::Sender<Reply>, cx: &mut gpui::AsyncWindowContext) {
     use crate::agent::secret;
     let [token, args] = req.args.as_slice() else {
+        // l10n: CLI reply to `arakun <command>`, printed in a terminal.
         let _ = done.send(Reply::err("usage: secret <token> <arguments>"));
         return;
     };
@@ -791,6 +989,7 @@ fn secret_command(req: &Request, done: oneshot::Sender<Reply>, cx: &mut gpui::As
     // here, and unlocking it can take a while.
     let asked = cx.background_executor().spawn(async move {
         serde_json::from_str(&args)
+            // l10n: CLI reply to `arakun <command>`, printed in a terminal.
             .map_err(|e| format!("bad arguments: {e}"))
             .and_then(|args| secret::call(&token, &args))
     });
@@ -810,8 +1009,913 @@ fn secret_command(req: &Request, done: oneshot::Sender<Reply>, cx: &mut gpui::As
     .detach();
 }
 
+/// The act an action request names, from its `--<name> <value>` arguments.
+/// A path is taken from `cwd`, where the command ran; the objects of the
+/// window are looked up in `window`, and a CI run in the project of `env`,
+/// the environment the action is for.
+fn act_from(
+    action: &ActionRequest,
+    cwd: &Path,
+    window: &Listing,
+    env: Option<&Path>,
+) -> Result<Act, Refusal> {
+    let Some(def) = actions::find(&action.name) else {
+        return Err(Refusal::UnknownAction {
+            name: action.name.clone(),
+            suggest: actions::closest(&action.name),
+        });
+    };
+    let given = |name: &str| {
+        action
+            .args
+            .iter()
+            .find(|(k, _)| k == name)
+            .map(|(_, v)| v.as_str())
+    };
+    if let Some((name, _)) = action
+        .args
+        .iter()
+        .find(|(k, _)| !def.args.iter().any(|a| a.name == k))
+    {
+        return Err(Refusal::BadArgument(format!(
+            // l10n: CLI reply to `arakun action`, printed in a terminal.
+            "{} takes no --{name}",
+            def.name
+        )));
+    }
+    for arg in def.args {
+        if arg.required && given(arg.name).is_none() {
+            return Err(Refusal::BadArgument(format!(
+                // l10n: CLI reply to `arakun action`, printed in a terminal.
+                "{} needs --{}",
+                def.name, arg.name
+            )));
+        }
+    }
+    let text = |name: &str| given(name).unwrap_or_default().to_string();
+    let optional = |name: &str| given(name).map(str::to_string);
+    // The numbered families run from 1 to 9.
+    let small =
+        |name: &str| actions::number(def, name, given(name).unwrap_or_default()).map(|n| n as u8);
+    let named = |name: &str| given(name).unwrap_or_default();
+    let pull = |name: &str| pull_named(def.name, name, named(name));
+    let run = |name: &str, env: Option<&Path>| window.run(def.name, name, named(name), env);
+    let line = match given("line") {
+        None => None,
+        Some(value) => match value.trim().parse::<u32>() {
+            Ok(n) if n > 0 => Some(n),
+            _ => {
+                return Err(Refusal::BadArgument(format!(
+                    // l10n: CLI reply to `arakun action`, printed in a terminal.
+                    "--line of {} is a line number, not `{value}`",
+                    def.name
+                )));
+            }
+        },
+    };
+    Ok(match def.name {
+        "open-palette" => Act::OpenPalette,
+        "next-env" => Act::NextEnv,
+        "prev-env" => Act::PrevEnv,
+        "tab-back" => Act::TabBack,
+        "tab-forward" => Act::TabForward,
+        "toggle-sidebar" => Act::ToggleSidebar,
+        "toggle-panel" => Act::TogglePanel,
+        "toggle-subagents" => Act::ToggleSubagents,
+        "search-session" => Act::SearchSession,
+        "pinned" => Act::Pinned(small("n")?),
+        "settings" => Act::Settings,
+        "open-setting" => Act::OpenSetting(setting_named(named("setting"))?.id),
+        "select-project" => Act::SelectProject {
+            path: window.project(named("project"), cwd)?,
+        },
+        "select-env" => Act::SelectEnv {
+            env: window.env(named("env"), cwd)?,
+        },
+        "open-session" => {
+            let env = window.env(named("env"), cwd)?;
+            Act::OpenSession {
+                id: window.session(&env, named("session"))?.into(),
+                env,
+            }
+        }
+        "project-sessions" => Act::ProjectSessions(small("n")?),
+        "new-session" => Act::NewSession,
+        "new-chat" => Act::NewChat,
+        "new-env" => Act::NewEnv,
+        "new-env-options" => Act::NewEnvOptions,
+        "add-project" => Act::AddProject,
+        "onboarding" => Act::Onboarding,
+        "ask" => Act::Ask {
+            prompt: text("prompt"),
+            model: optional("model"),
+            branch: optional("branch"),
+        },
+        "send" => Act::Send,
+        "send-now" => Act::SendNow,
+        "stop" => Act::Stop,
+        "sign-in" => Act::SignIn(agent_named(named("agent"))?),
+        "close-tab" => Act::CloseTab,
+        "reopen-tab" => Act::ReopenTab,
+        "next-tab" => Act::NextTab,
+        "prev-tab" => Act::PrevTab,
+        "select-tab" => Act::SelectTab(small("n")?),
+        "move-tab-left" => Act::MoveTabLeft,
+        "move-tab-right" => Act::MoveTabRight,
+        "pin-tab" => Act::PinTab,
+        "split-right" => Act::SplitRight,
+        "split-down" => Act::SplitDown,
+        "focus-prev-pane" => Act::FocusPrevPane,
+        "focus-next-pane" => Act::FocusNextPane,
+        "swap-panes" => Act::SwapPanes,
+        "keep-diff" => Act::KeepDiff,
+        "toggle-dock" => Act::ToggleDock,
+        "new-terminal" => Act::NewTerminal,
+        "new-browser" => Act::NewBrowser,
+        "run-in-terminal" => Act::RunInTerminal(text("command")),
+        "open-file" => Act::OpenFile {
+            path: cwd.join(text("path")),
+            line,
+        },
+        "open-url" => Act::OpenUrl(text("url")),
+        "open-view" => Act::OpenView(view_named(named("view"))?),
+        // The Runs tab shows the project on screen, whatever `env` is.
+        "open-runs" => Act::OpenRuns {
+            id: match given("run") {
+                Some(_) => Some(run("run", window.shown())?.1),
+                None => None,
+            },
+        },
+        "open-branches" => Act::OpenBranches,
+        "reveal-branch" => Act::RevealBranch(text("branch")),
+        "open-github" => Act::OpenGitHub,
+        "open-memory" => Act::OpenMemory,
+        #[cfg(feature = "canvas")]
+        "open-canvas" => Act::OpenCanvas,
+        #[cfg(feature = "canvas")]
+        "canvas-open" => Act::CanvasOpen,
+        "toggle-todo" => Act::ToggleTodo(u64::from(actions::number(def, "todo", &text("todo"))?)),
+        "rerun-ci" => {
+            let (root, id) = run("run", env)?;
+            Act::RerunCi { root, id }
+        }
+        "fix-run" => {
+            let (root, id) = run("run", env)?;
+            Act::FixRun { root, id }
+        }
+        "open-pull" => Act::OpenPull(pull("pull")?),
+        "merge-pull" => Act::MergePull {
+            pull: pull("pull")?,
+            head: text("head"),
+        },
+        "approve-pull" => Act::ApprovePull(pull("pull")?),
+        "comment-pull" => Act::CommentPull(pull("pull")?),
+        "review-pull" => Act::ReviewPull(pull("pull")?),
+        "catch-up" => Act::CatchUp(pull("pull")?),
+        "summarize" => Act::Summarize(pull("pull")?),
+        "cloud-task" => Act::CloudTask,
+        "pilot-connect" => Act::PilotConnect,
+        "toggle-setting" => Act::ToggleSetting(switch_named(named("setting"))?),
+        "toggle-redacted" => Act::ToggleRedacted,
+        "customize" => Act::Customize,
+        "customize-sidebar" => Act::CustomizeSidebar,
+        "zoom-in" => Act::ZoomIn,
+        "zoom-out" => Act::ZoomOut,
+        "zoom-reset" => Act::ZoomReset,
+        "send-feedback" => Act::SendFeedback,
+        "minimize-window" => Act::MinimizeWindow,
+        "maximize-window" => Act::MaximizeWindow,
+        "full-screen" => Act::FullScreen,
+        "hide" => Act::Hide,
+        "hide-others" => Act::HideOthers,
+        "quit" => Act::Quit,
+        // A test builds every action, so this is only a new one left out.
+        other => {
+            return Err(Refusal::NotNow(format!(
+                // l10n: CLI reply to `arakun action`, printed in a terminal.
+                "{other} can't run from the command line"
+            )));
+        }
+    })
+}
+
+/// The window as a command sees it: what `arakun ls --json` prints, and
+/// where an action's arguments find what they name.
+#[derive(Debug, Default, Serialize)]
+pub(super) struct Listing {
+    pub projects: Vec<ListedProject>,
+}
+
+#[derive(Debug, Serialize)]
+pub(super) struct ListedProject {
+    pub name: String,
+    #[serde(serialize_with = "path_text")]
+    pub path: PathBuf,
+    pub environments: Vec<ListedEnv>,
+    /// The ids of the CI runs the window has read for the project.
+    #[serde(skip)]
+    pub runs: Vec<u64>,
+}
+
+#[derive(Debug, Serialize)]
+pub(super) struct ListedEnv {
+    #[serde(serialize_with = "path_text")]
+    pub path: PathBuf,
+    /// As `Shell::env_label` writes it, which an argument can name it by.
+    pub label: String,
+    pub branch: String,
+    /// On screen.
+    pub shown: bool,
+    pub tabs: Vec<ListedTab>,
+    /// In screen order.
+    pub panes: Vec<ListedPane>,
+    pub sessions: Vec<ListedSession>,
+    /// The folder with links resolved, which a resolved path is under.
+    #[serde(skip)]
+    pub real: Option<PathBuf>,
+}
+
+#[derive(Debug, Serialize)]
+pub(super) struct ListedTab {
+    /// Lasts while Arakun runs; a tab gets a new one the next time.
+    pub id: u64,
+    pub kind: &'static str,
+    pub title: String,
+    /// The tab in the environment's focused pane.
+    pub focused: bool,
+}
+
+#[derive(Debug, Serialize)]
+pub(super) struct ListedPane {
+    pub tab: u64,
+    pub focused: bool,
+}
+
+#[derive(Debug, Serialize)]
+pub(super) struct ListedSession {
+    pub id: String,
+    pub status: &'static str,
+    pub title: String,
+}
+
+/// Paths as text, so one that isn't UTF-8 still lists.
+fn path_text<S: serde::Serializer>(path: &Path, s: S) -> Result<S::Ok, S::Error> {
+    s.collect_str(&path.display())
+}
+
+/// What a tab shows, for `ls --json`. The views each have a title of their own.
+fn tab_kind(kind: &TabKind) -> &'static str {
+    match kind {
+        TabKind::NewSession => "new-session",
+        TabKind::Session { .. } => "session",
+        TabKind::Browser { .. } => "browser",
+        TabKind::File { .. } => "file",
+        TabKind::Diff { .. } => "diff",
+        _ => "view",
+    }
+}
+
+/// `path` with its `.` and `..` taken out, without asking the disk: an
+/// environment's folder may be gone, or the path not made yet.
+fn tidy(path: &Path) -> PathBuf {
+    use std::path::Component;
+    let mut out = PathBuf::new();
+    for part in path.components() {
+        match part {
+            Component::CurDir => {}
+            Component::ParentDir => {
+                out.pop();
+            }
+            other => out.push(other),
+        }
+    }
+    out
+}
+
+/// A folder an argument names. A relative one must exist: from inside an
+/// environment, any made-up name would otherwise land in that environment,
+/// so a mistyped label would act on the caller's own.
+fn existing(cwd: &Path, value: &str) -> Option<PathBuf> {
+    let path = Path::new(value.trim());
+    if path.is_absolute() {
+        return Some(path.to_path_buf());
+    }
+    let joined = cwd.join(path);
+    joined.exists().then_some(joined)
+}
+
+/// "arakun / keen-coral", "arakun/keen-coral" and "Arakun/Keen-coral" are
+/// one label.
+fn same_label(label: &str, value: &str) -> bool {
+    let squeeze = |s: &str| {
+        s.split('/')
+            .map(str::trim)
+            .collect::<Vec<_>>()
+            .join("/")
+            .to_lowercase()
+    };
+    squeeze(label) == squeeze(value)
+}
+
+impl Listing {
+    fn envs(&self) -> impl Iterator<Item = (&ListedProject, &ListedEnv)> {
+        self.projects
+            .iter()
+            .flat_map(|p| p.environments.iter().map(move |e| (p, e)))
+    }
+
+    /// The environment on screen.
+    fn shown(&self) -> Option<&Path> {
+        self.envs()
+            .find(|(_, e)| e.shown)
+            .map(|(_, e)| e.path.as_path())
+    }
+
+    /// The deepest environment holding `path`.
+    fn env_at(&self, path: &Path) -> Option<(&ListedProject, &ListedEnv)> {
+        let real = crate::platform::canonicalize(path).ok();
+        let path = tidy(path);
+        self.envs()
+            .filter(|(_, e)| {
+                let holds = |p: &Path| {
+                    p.starts_with(&e.path) || e.real.as_ref().is_some_and(|r| p.starts_with(r))
+                };
+                holds(&path) || real.as_deref().is_some_and(holds)
+            })
+            .max_by_key(|(_, e)| e.path.as_os_str().len())
+    }
+
+    /// An environment by its label, else by a folder in it (from `cwd`).
+    /// The label goes first: it is what `arakun ls` prints, and a word like
+    /// `arakun` is more often a label than a folder below `cwd`.
+    fn env(&self, value: &str, cwd: &Path) -> Result<PathBuf, Refusal> {
+        if self.projects.is_empty() {
+            return Err(super::actions_run::no_project());
+        }
+        self.envs()
+            .find(|(_, e)| same_label(&e.label, value))
+            .or_else(|| self.env_at(&existing(cwd, value)?))
+            .map(|(_, e)| e.path.clone())
+            .ok_or_else(|| {
+                Refusal::NotFound(format!(
+                    // l10n: CLI reply to `arakun action`, printed in a terminal.
+                    "no environment {value} in the window; `arakun ls` lists them"
+                ))
+            })
+    }
+
+    /// A project by its name, else by a folder in one of its environments.
+    fn project(&self, value: &str, cwd: &Path) -> Result<PathBuf, Refusal> {
+        if self.projects.is_empty() {
+            return Err(super::actions_run::no_project());
+        }
+        self.projects
+            .iter()
+            .find(|p| p.name.eq_ignore_ascii_case(value.trim()))
+            .or_else(|| self.env_at(&existing(cwd, value)?).map(|(p, _)| p))
+            .map(|p| p.path.clone())
+            .ok_or_else(|| {
+                Refusal::NotFound(format!(
+                    // l10n: CLI reply to `arakun action`, printed in a terminal.
+                    "no project {value} in the window; `arakun ls` lists them"
+                ))
+            })
+    }
+
+    fn label(&self, env: &Path) -> String {
+        self.envs()
+            .find(|(_, e)| e.path == env)
+            .map_or_else(|| env.display().to_string(), |(_, e)| e.label.clone())
+    }
+
+    /// Session `id` of environment `env`. One held by another environment
+    /// says which, as session ids are unique across the window.
+    fn session(&self, env: &Path, id: &str) -> Result<String, Refusal> {
+        let id = id.trim();
+        let holder = self
+            .envs()
+            .find(|(_, e)| e.sessions.iter().any(|s| s.id == id))
+            .map(|(_, e)| e);
+        match holder {
+            Some(e) if e.path == env => Ok(id.to_string()),
+            Some(e) => Err(Refusal::NotFound(format!(
+                // l10n: CLI reply to `arakun action`, printed in a terminal.
+                "session {id} in {}; it is in {}",
+                self.label(env),
+                e.label
+            ))),
+            None => Err(Refusal::NotFound(format!(
+                // l10n: CLI reply to `arakun action`, printed in a terminal.
+                "session {id} in {}",
+                self.label(env)
+            ))),
+        }
+    }
+
+    /// CI run `value` (argument `arg` of `action`) of the project holding
+    /// `env`, with that project's folder.
+    fn run(
+        &self,
+        action: &str,
+        arg: &str,
+        value: &str,
+        env: Option<&Path>,
+    ) -> Result<(PathBuf, u64), Refusal> {
+        let Ok(id) = value.trim().parse::<u64>() else {
+            return Err(Refusal::BadArgument(format!(
+                // l10n: CLI reply to `arakun action`, printed in a terminal.
+                "--{arg} of {action} is a CI run's id, a number as `gh run list` shows, not `{value}`"
+            )));
+        };
+        let Some((project, _)) = env.and_then(|env| self.envs().find(|(_, e)| e.path == env))
+        else {
+            return Err(super::actions_run::no_project());
+        };
+        if !project.runs.contains(&id) {
+            return Err(Refusal::NotFound(format!(
+                // l10n: CLI reply to `arakun action`, printed in a terminal.
+                "run {id} in {}; its Runs tab lists the runs Arakun has read",
+                project.name
+            )));
+        }
+        Ok((project.path.clone(), id))
+    }
+}
+
+/// A pull request as `owner/name#number`.
+fn pull_named(action: &str, arg: &str, value: &str) -> Result<ItemRef, Refusal> {
+    ItemRef::parse(value).ok_or_else(|| {
+        Refusal::BadArgument(format!(
+            // l10n: CLI reply to `arakun action`, printed in a terminal.
+            "--{arg} of {action} is a pull request as owner/name#number, not `{value}`"
+        ))
+    })
+}
+
+/// A sidebar view by the name it shows, its English name or the one
+/// `sidebar.json` keeps (`extensions` for the Marketplace), in any case.
+fn view_named(value: &str) -> Result<View, Refusal> {
+    let value = value.trim();
+    View::ALL
+        .iter()
+        .copied()
+        .find(|v| v.id().eq_ignore_ascii_case(value) || v.label().eq_ignore_ascii_case(value))
+        .or_else(|| {
+            serde_json::from_value(serde_json::Value::String(value.to_ascii_lowercase())).ok()
+        })
+        .ok_or_else(|| {
+            Refusal::NotFound(format!(
+                // l10n: CLI reply to `arakun action`, printed in a terminal.
+                "no view {value} in the window; the sidebar shows their names"
+            ))
+        })
+}
+
+/// A row of Settings by its id (`set-language`), or the id without `set-`.
+fn setting_named(value: &str) -> Result<&'static settings_registry::Entry, Refusal> {
+    let value = value.trim().to_ascii_lowercase();
+    settings_registry::ALL
+        .iter()
+        .filter(|e| e.available())
+        .find(|e| e.key == value || e.key.strip_prefix("set-") == Some(value.as_str()))
+        .ok_or_else(|| {
+            Refusal::NotFound(format!(
+                // l10n: CLI reply to `arakun action`, printed in a terminal.
+                "no setting {value} in the window; docs/actions.md says where the ids are"
+            ))
+        })
+}
+
+/// A setting that turns on and off: a switch of Settings, or `glass`.
+fn switch_named(value: &str) -> Result<Setting, Refusal> {
+    if value.trim().eq_ignore_ascii_case("glass") {
+        return Ok(Setting::Glass);
+    }
+    let entry = setting_named(value)?;
+    if entry.switch.is_none() {
+        return Err(Refusal::BadArgument(format!(
+            // l10n: CLI reply to `arakun action`, printed in a terminal.
+            "{} is not a switch; open-setting opens it",
+            entry.key
+        )));
+    }
+    Ok(Setting::Row(entry.id))
+}
+
+fn agent_named(value: &str) -> Result<AgentKind, Refusal> {
+    AgentKind::parse(value.trim()).ok_or_else(|| {
+        let known: Vec<&str> = AgentKind::ALL.iter().map(|k| k.id()).collect();
+        Refusal::NotFound(format!(
+            // l10n: CLI reply to `arakun action`, printed in a terminal.
+            "no agent {value}; Arakun knows {}",
+            known.join(", ")
+        ))
+    })
+}
+
+/// What an action request answers: one line on what changed and the action
+/// with its environment, or the refusal with its stable code.
+fn action_reply(name: &str, env: Option<&Path>, result: Result<String, Refusal>) -> Reply {
+    match result {
+        Ok(message) => Reply {
+            data: Some(Box::new(serde_json::json!({
+                "action": name,
+                "env": env.map(|p| p.display().to_string()),
+            }))),
+            ..Reply::ok(message)
+        },
+        Err(refusal) => Reply {
+            code: Some(refusal.code().into()),
+            ..Reply::err(refusal.to_string())
+        },
+    }
+}
+
 #[cfg(test)]
 mod tests {
+    use std::path::{Path, PathBuf};
+
+    use super::{
+        ListedEnv, ListedPane, ListedProject, ListedSession, ListedTab, Listing, existing,
+    };
+    use crate::actions::{ACTIONS, Act, ArgKind, Refusal};
+    use crate::control::ActionRequest;
+    use crate::github::pr::{ItemKind, ItemRef};
+    use crate::sidebar::View;
+
+    fn action(name: &str, args: &[(&str, &str)]) -> ActionRequest {
+        ActionRequest {
+            name: name.into(),
+            args: args
+                .iter()
+                .map(|(k, v)| (k.to_string(), v.to_string()))
+                .collect(),
+            env: None,
+        }
+    }
+
+    fn env(path: &str, label: &str, shown: bool, sessions: &[&str]) -> ListedEnv {
+        ListedEnv {
+            path: path.into(),
+            label: label.into(),
+            branch: "main".into(),
+            shown,
+            tabs: Vec::new(),
+            panes: Vec::new(),
+            sessions: sessions
+                .iter()
+                .map(|id| ListedSession {
+                    id: id.to_string(),
+                    status: "idle",
+                    title: format!("session {id}"),
+                })
+                .collect(),
+            real: None,
+        }
+    }
+
+    /// One project with its checkout on screen and one worktree.
+    fn window() -> Listing {
+        Listing {
+            projects: vec![ListedProject {
+                name: "arakun".into(),
+                path: "/w/arakun".into(),
+                environments: vec![
+                    env("/w/arakun", "arakun", true, &["s1"]),
+                    env("/w/envs/keen-coral", "arakun / keen-coral", false, &["s2"]),
+                ],
+                runs: vec![77],
+            }],
+        }
+    }
+
+    const CHECKOUT: &str = "/w/arakun";
+    const WORKTREE: &str = "/w/envs/keen-coral";
+
+    fn build_in(window: &Listing, name: &str, args: &[(&str, &str)]) -> Result<Act, Refusal> {
+        super::act_from(
+            &action(name, args),
+            Path::new("/p"),
+            window,
+            Some(Path::new(CHECKOUT)),
+        )
+    }
+
+    fn build(name: &str, args: &[(&str, &str)]) -> Result<Act, Refusal> {
+        build_in(&window(), name, args)
+    }
+
+    #[test]
+    fn an_action_request_builds_its_act() {
+        assert_eq!(build("select-tab", &[("n", "3")]), Ok(Act::SelectTab(3)));
+        assert_eq!(build("split-right", &[]), Ok(Act::SplitRight));
+        assert_eq!(
+            build("open-file", &[("path", "src/main.rs"), ("line", "7")]),
+            Ok(Act::OpenFile {
+                path: "/p/src/main.rs".into(),
+                line: Some(7),
+            })
+        );
+        assert_eq!(
+            build("select-tab", &[("n", "10")]).unwrap_err().code(),
+            "bad-argument"
+        );
+        assert_eq!(build("select-tab", &[]).unwrap_err().code(), "bad-argument");
+        assert_eq!(
+            build("split-right", &[("n", "1")]).unwrap_err().code(),
+            "bad-argument"
+        );
+        match build("spilt-right", &[]) {
+            Err(Refusal::UnknownAction { name, suggest }) => {
+                assert_eq!(name, "spilt-right");
+                assert_eq!(suggest.first(), Some(&"split-right"));
+            }
+            other => panic!("{other:?}"),
+        }
+    }
+
+    #[test]
+    fn an_environment_is_named_by_its_folder_or_its_label() {
+        let w = window();
+        let at = |value: &str, cwd: &str| w.env(value, Path::new(cwd));
+        assert_eq!(at(WORKTREE, "/"), Ok(PathBuf::from(WORKTREE)));
+        assert_eq!(
+            at(&format!("{WORKTREE}/src/main.rs"), "/"),
+            Ok(PathBuf::from(WORKTREE))
+        );
+        // A relative name that is no folder is a mistyped label, not the
+        // caller's own environment.
+        let typo = at("arakun/keen-corla", WORKTREE).unwrap_err();
+        assert_eq!(typo.code(), "not-found");
+        let here = std::env::current_dir().unwrap();
+        assert_eq!(existing(&here, "src"), Some(here.join("src")));
+        assert_eq!(existing(&here, "no-such-folder"), None);
+        assert_eq!(at("arakun / keen-coral", "/"), Ok(PathBuf::from(WORKTREE)));
+        assert_eq!(at("arakun/keen-coral", "/"), Ok(PathBuf::from(WORKTREE)));
+        assert_eq!(at("arakun", "/"), Ok(PathBuf::from(CHECKOUT)));
+        let gone = at("arakun/nope", "/").unwrap_err();
+        assert_eq!(gone.code(), "not-found");
+        assert!(gone.to_string().contains("arakun/nope"), "{gone}");
+        assert_eq!(
+            build("select-env", &[("env", "arakun/keen-coral")]),
+            Ok(Act::SelectEnv {
+                env: WORKTREE.into()
+            })
+        );
+    }
+
+    #[test]
+    fn with_no_project_open_an_environment_is_not_now() {
+        let none = Listing::default();
+        let refused = none.env("arakun", Path::new("/")).unwrap_err();
+        assert_eq!(refused.code(), "not-now");
+        assert!(refused.to_string().contains("no project"), "{refused}");
+        let refused = build_in(&none, "select-env", &[("env", "arakun")]).unwrap_err();
+        assert_eq!(refused.code(), "not-now");
+    }
+
+    #[test]
+    fn projects_sessions_and_runs_are_looked_up_in_the_window() {
+        assert_eq!(
+            build("select-project", &[("project", "Arakun")]),
+            Ok(Act::SelectProject {
+                path: CHECKOUT.into()
+            })
+        );
+        assert_eq!(
+            build("select-project", &[("project", WORKTREE)]),
+            Ok(Act::SelectProject {
+                path: CHECKOUT.into()
+            })
+        );
+        assert_eq!(
+            build("select-project", &[("project", "other")])
+                .unwrap_err()
+                .code(),
+            "not-found"
+        );
+        assert_eq!(
+            build(
+                "open-session",
+                &[("env", "arakun/keen-coral"), ("session", "s2")]
+            ),
+            Ok(Act::OpenSession {
+                env: WORKTREE.into(),
+                id: "s2".into(),
+            })
+        );
+        let elsewhere = build("open-session", &[("env", "arakun"), ("session", "s2")]).unwrap_err();
+        assert_eq!(elsewhere.code(), "not-found");
+        assert!(
+            elsewhere.to_string().contains("arakun / keen-coral"),
+            "{elsewhere}"
+        );
+        assert_eq!(
+            build("rerun-ci", &[("run", "77")]),
+            Ok(Act::RerunCi {
+                root: CHECKOUT.into(),
+                id: 77,
+            })
+        );
+        assert_eq!(
+            build("open-runs", &[("run", "77")]),
+            Ok(Act::OpenRuns { id: Some(77) })
+        );
+        assert_eq!(build("open-runs", &[]), Ok(Act::OpenRuns { id: None }));
+        let unknown = build("fix-run", &[("run", "78")]).unwrap_err();
+        assert_eq!(unknown.code(), "not-found");
+        assert!(unknown.to_string().contains("78"), "{unknown}");
+        assert_eq!(
+            build("fix-run", &[("run", "latest")]).unwrap_err().code(),
+            "bad-argument"
+        );
+    }
+
+    #[test]
+    fn a_pull_is_owner_name_and_number() {
+        assert_eq!(
+            build("open-pull", &[("pull", "ArakunAI/arakun#12")]),
+            Ok(Act::OpenPull(ItemRef {
+                repo: "ArakunAI/arakun".into(),
+                number: 12,
+                kind: ItemKind::Pull,
+            }))
+        );
+        for bad in ["ArakunAI/arakun", "#12", "arakun#12"] {
+            let refused = build("open-pull", &[("pull", bad)]).unwrap_err();
+            assert_eq!(refused.code(), "bad-argument", "{bad}");
+            assert!(
+                refused.to_string().contains("owner/name#number"),
+                "{refused}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_view_goes_by_its_shown_or_its_stored_name() {
+        let view = |v: &str| build("open-view", &[("view", v)]);
+        assert_eq!(view("Marketplace"), Ok(Act::OpenView(View::Marketplace)));
+        assert_eq!(view("extensions"), Ok(Act::OpenView(View::Marketplace)));
+        assert_eq!(view("github"), Ok(Act::OpenView(View::GitHub)));
+        assert_eq!(view("RUNS"), Ok(Act::OpenView(View::Runs)));
+        assert_eq!(view("isometric"), Ok(Act::OpenView(View::Artifacts)));
+        assert_eq!(view("nope").unwrap_err().code(), "not-found");
+    }
+
+    #[test]
+    fn settings_and_agents_go_by_their_ids() {
+        use crate::palette::item::Setting;
+        use crate::settings_registry::Id;
+        assert_eq!(
+            build("open-setting", &[("setting", "set-language")]),
+            Ok(Act::OpenSetting(Id::Language))
+        );
+        assert_eq!(
+            build("open-setting", &[("setting", "language")]),
+            Ok(Act::OpenSetting(Id::Language))
+        );
+        assert_eq!(
+            build("toggle-setting", &[("setting", "glass")]),
+            Ok(Act::ToggleSetting(Setting::Glass))
+        );
+        assert_eq!(
+            build("toggle-setting", &[("setting", "set-language")])
+                .unwrap_err()
+                .code(),
+            "bad-argument"
+        );
+        assert_eq!(
+            build("open-setting", &[("setting", "nope")])
+                .unwrap_err()
+                .code(),
+            "not-found"
+        );
+        assert_eq!(
+            build("sign-in", &[("agent", "claude")]),
+            Ok(Act::SignIn(crate::agent::AgentKind::Claude))
+        );
+        assert_eq!(
+            build("sign-in", &[("agent", "nope")]).unwrap_err().code(),
+            "not-found"
+        );
+    }
+
+    /// A new action without a way in from the command line fails here.
+    #[test]
+    fn every_action_builds_from_the_command_line() {
+        let switch = crate::settings_registry::ALL
+            .iter()
+            .find(|e| e.switch.is_some())
+            .unwrap()
+            .key;
+        for def in ACTIONS {
+            let args: Vec<(&str, &str)> = def
+                .args
+                .iter()
+                .map(|a| {
+                    let value = match a.kind {
+                        ArgKind::Number { .. } | ArgKind::Line => "1",
+                        ArgKind::Env => "arakun",
+                        ArgKind::Project => "arakun",
+                        ArgKind::Session => "s1",
+                        ArgKind::Pull => "o/r#1",
+                        ArgKind::Run => "77",
+                        ArgKind::View => "runs",
+                        ArgKind::Setting => switch,
+                        ArgKind::Agent => "claude",
+                        ArgKind::Text | ArgKind::Path | ArgKind::Url => "x",
+                    };
+                    (a.name, value)
+                })
+                .collect();
+            match build(def.name, &args) {
+                Ok(act) => assert_eq!(act.name(), def.name),
+                Err(r) => panic!("{}: {r}", def.name),
+            }
+        }
+    }
+
+    #[test]
+    fn ls_json_lists_tabs_panes_and_sessions_with_their_ids() {
+        let mut w = window();
+        let shown = &mut w.projects[0].environments[0];
+        shown.tabs = vec![
+            ListedTab {
+                id: 3,
+                kind: "session",
+                title: "Fix the build".into(),
+                focused: true,
+            },
+            ListedTab {
+                id: 5,
+                kind: "file",
+                title: "main.rs".into(),
+                focused: false,
+            },
+        ];
+        shown.panes = vec![
+            ListedPane {
+                tab: 3,
+                focused: true,
+            },
+            ListedPane {
+                tab: 5,
+                focused: false,
+            },
+        ];
+        shown.real = Some("/real/arakun".into());
+        assert_eq!(
+            serde_json::to_value(&w).unwrap(),
+            serde_json::json!({"projects": [{
+                "name": "arakun",
+                "path": "/w/arakun",
+                "environments": [
+                    {
+                        "path": "/w/arakun",
+                        "label": "arakun",
+                        "branch": "main",
+                        "shown": true,
+                        "tabs": [
+                            {"id": 3, "kind": "session", "title": "Fix the build", "focused": true},
+                            {"id": 5, "kind": "file", "title": "main.rs", "focused": false},
+                        ],
+                        "panes": [{"tab": 3, "focused": true}, {"tab": 5, "focused": false}],
+                        "sessions": [{"id": "s1", "status": "idle", "title": "session s1"}],
+                    },
+                    {
+                        "path": "/w/envs/keen-coral",
+                        "label": "arakun / keen-coral",
+                        "branch": "main",
+                        "shown": false,
+                        "tabs": [],
+                        "panes": [],
+                        "sessions": [{"id": "s2", "status": "idle", "title": "session s2"}],
+                    },
+                ],
+            }]})
+        );
+        assert_eq!(
+            serde_json::to_value(Listing::default()).unwrap(),
+            serde_json::json!({"projects": []})
+        );
+    }
+
+    #[test]
+    fn an_action_reply_carries_its_code_and_data() {
+        let env = std::path::Path::new("/p/env");
+        let ok = super::action_reply("split-right", Some(env), Ok("split right".into()));
+        assert!(ok.ok);
+        assert_eq!(ok.code, None);
+        assert_eq!(
+            ok.data.as_deref(),
+            Some(&serde_json::json!({"action": "split-right", "env": "/p/env"}))
+        );
+        let refused = super::action_reply("quit", None, Err(Refusal::NeedsApproval("ask".into())));
+        assert!(!refused.ok);
+        assert_eq!(refused.message, "ask");
+        assert_eq!(refused.code.as_deref(), Some("needs-approval"));
+    }
+
     #[test]
     fn agent_label_names_known_agents() {
         assert_eq!(super::agent_label("claude"), "Claude Code");

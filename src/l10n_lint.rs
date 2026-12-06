@@ -1,6 +1,6 @@
 //! Keeps new interface text translatable: a test that reads the sources and
 //! fails on English prose written inline instead of through `t!`
-//! (core/src/l10n.rs, docs/adr/0003-localization.md).
+//! (core/src/l10n.rs, docs/adr/0004-arb-and-poeditor.md).
 //!
 //! A string literal counts when it is prose: a space between words, once its
 //! `{placeholders}` are left out. So a key, a path, a flag or a format such as
@@ -11,27 +11,23 @@
 //! matching on what other tools print). A literal that stays English for
 //! another reason says why in an `// l10n: …` comment on its line or the line
 //! above.
-//!
-//! The app had thousands of such literals when this lint came in.
-//! `l10n_baseline.txt` counts them per file. A file may not get more, and when
-//! one gets fewer, the test asks for the lower count: `ARAKUN_BLESS=1 cargo test
-//! --no-default-features --features extras --bin arakun l10n_lint` writes it.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use crate::a11y_lint::{blank, sources};
 
-const BASELINE: &str = "src/l10n_baseline.txt";
-
 /// Files and folders (ending in `/`) whose strings are not the interface:
 /// prompts and requests to an agent or a service, the CLI, and the lints.
 const EXEMPT: &[&str] = &[
     "src/a11y_lint.rs",
+    "src/action_lint.rs",
     "src/design_lint.rs",
     "src/l10n_lint.rs",
     "src/secrets_lint.rs",
     "src/words_lint.rs",
+    // What a session's focus tells the agent; the interface's names are in en.arb.
+    "core/src/agent/focus.rs",
     // The command line, which stays English.
     "core/src/cli.rs",
     "src/control.rs",
@@ -39,27 +35,81 @@ const EXEMPT: &[&str] = &[
     "src/canvas/cli.rs",
     "src/canvas/cli/",
     "src/dev.rs",
+    // `arakun agent`: its commands and host, and the policy's verdicts, which
+    // the agent is told and the user approves with an English phrase.
+    "src/headless.rs",
+    "src/headless/policy.rs",
+    // What `arakun canvas` and its agent read: the canvas server's errors and
+    // the model that mirrors its checks, selectors, loaders, and the scene
+    // script's errors beside Rhai's own.
+    "src/canvas/client.rs",
+    "src/canvas/load.rs",
+    "src/canvas/model.rs",
+    "src/canvas/query.rs",
+    "src/canvas/scene_engine/script.rs",
     "src/doctor.rs",
+    // `arakun shrink` and `arakun mem scripts`, which agents run.
+    "src/shrink.rs",
+    "src/repeats.rs",
+    // `arakun fetch` and `arakun crawl`, for agents.
+    "core/src/fetch.rs",
+    // `arakun page`: replies to the agent driving a tab, and the scripts it runs.
+    "src/shell/pages.rs",
     // Prompts to agents, and what every agent is told about the app.
     "core/src/agent/knobs.rs",
     "core/src/agent/launch.rs",
+    // Notes and transcripts written into the next prompt.
+    "core/src/agent/notes.rs",
+    // The Workers AI loop's web_fetch and web_search: what the agent reads.
+    "core/src/agent/web.rs",
     "core/src/github/prompts.rs",
     "core/src/linear/prompt.rs",
+    "src/cloudflare/prompts.rs",
+    "src/github/prompts.rs",
     "src/github/pr/prompts.rs",
+    "src/artifacts/ask.rs",
     // Other agents' protocols and other apps' hooks, in their words.
     "core/src/agent/native.rs",
     "core/src/agent/rpc.rs",
     "core/src/agent/workers_ai.rs",
     "src/island_host/external.rs",
+    // HTTP replies of the loopback server that serves artifacts to a browser.
+    "src/artifacts/server.rs",
+    // What is wrong with a message in `locales/`, for the log and the tests.
+    "core/src/l10n/message.rs",
     // Patterns that find secrets.
     "core/src/secrets.rs",
-    // The windowless server: its text goes to the terminal and to phones.
-    "core/src/server/daemon.rs",
-    "core/src/server/daemon/",
+    // What each data file holds, rendered into the docs, which stay English.
+    "core/src/paths.rs",
+    // Scripts for the shell, PowerShell and AppleScript, and the errors of
+    // system calls and the system keyrings, in English like the system's own.
+    "core/src/platform.rs",
+    // The windowless server and its commands: its text goes to the terminal
+    // and to devices.
+    "core/src/server.rs",
+    "core/src/server/",
+    // The headless agent's sandbox and broker: tool specs, errors and
+    // requests for the model and `arakun agent`, and the sandbox's profiles.
+    "core/src/headless/",
+    // What Arakun posts on a delegated Linear issue, in Linear.
+    "core/src/linear/events.rs",
+    "core/src/linear/follow.rs",
+    "core/src/linear/ready.rs",
+    "core/src/linear/review.rs",
+    "core/src/linear/start.rs",
+    "core/src/linear/task.rs",
+    "core/src/linear/watch.rs",
+    // The phone web app's protocol, replies and notices, which stay English.
+    "core/src/phone/e2e.rs",
+    "core/src/phone/host.rs",
+    "core/src/phone/lan.rs",
+    "core/src/phone/notify.rs",
+    "core/src/phone/push.rs",
+    "core/src/phone/wire.rs",
 ];
 
 /// Macros whose text stays English: `t!` itself, logs, CLI output, panics,
-/// errors, and JSON for a service.
+/// errors, JSON for a service, and assembly.
 const ENGLISH_MACROS: &[&str] = &[
     "t",
     "eprintln",
@@ -88,6 +138,8 @@ const ENGLISH_MACROS: &[&str] = &[
     "json",
     "include_str",
     "compile_error",
+    "asm",
+    "global_asm",
 ];
 
 /// Methods and functions whose string arguments stay English: panic and
@@ -401,69 +453,24 @@ fn interface_text_goes_through_t() {
         }
     }
 
-    let path = root.join(BASELINE);
-    if crate::env_flag::on("ARAKUN_BLESS") {
-        let mut out = String::from(
-            "# Interface text still written inline instead of through t!, per file\n\
-             # (see src/l10n_lint.rs). Only ever lower these: move the text to\n\
-             # locales/en/*.ftl instead.\n",
-        );
-        for (rel, literals) in &found {
-            out.push_str(&format!("{rel} {}\n", literals.len()));
-        }
-        std::fs::write(&path, out).expect("write the baseline");
-        return;
-    }
-    let baseline: BTreeMap<String, usize> = std::fs::read_to_string(&path)
-        .unwrap_or_default()
-        .lines()
-        .filter(|l| !l.starts_with('#'))
-        .filter_map(|l| {
-            let (file, n) = l.rsplit_once(' ')?;
-            Some((file.to_string(), n.parse().ok()?))
+    let at: Vec<String> = found
+        .iter()
+        .flat_map(|(rel, literals)| {
+            literals.iter().map(move |(n, s)| {
+                // The first line is enough to find it.
+                let s: String = s.trim_start_matches('\\').trim().chars().take(70).collect();
+                let s = s.lines().next().unwrap_or_default();
+                format!("{rel}:{n}: \"{s}\"")
+            })
         })
         .collect();
-    let mut more = Vec::new();
-    let mut fewer = Vec::new();
-    for (rel, literals) in &found {
-        let allowed = baseline.get(rel).copied().unwrap_or(0);
-        if literals.len() > allowed {
-            let at: Vec<String> = literals
-                .iter()
-                .map(|(n, s)| {
-                    // The first line is enough to find it.
-                    let s: String = s.trim_start_matches('\\').trim().chars().take(70).collect();
-                    let s = s.lines().next().unwrap_or_default();
-                    format!("{rel}:{n}: \"{s}\"")
-                })
-                .collect();
-            more.push(format!(
-                "{rel}: {} inline, {allowed} allowed. One of these is new:\n  {}",
-                literals.len(),
-                at.join("\n  ")
-            ));
-        }
-    }
-    for (rel, &allowed) in &baseline {
-        let now = found.get(rel).map_or(0, Vec::len);
-        if now < allowed {
-            fewer.push(format!("{rel}: {now}, was {allowed}"));
-        }
-    }
     assert!(
-        more.is_empty(),
-        "Interface text written inline. Add a key with a comment to \
-         locales/en/<area>.ftl and show it with `t!(\"<key>\")`. If the text \
+        at.is_empty(),
+        "Interface text written inline. Add a key with a description to \
+         locales/en.arb and show it with `t!(\"<key>\")`. If the text \
          stays English (a prompt, a log, a git word), say why in an \
-         `// l10n: …` comment on its line.\n{}",
-        more.join("\n")
-    );
-    assert!(
-        fewer.is_empty(),
-        "Less inline interface text than {BASELINE} allows. Lower it with \
-         `ARAKUN_BLESS=1 cargo test --no-default-features --features extras --bin \
-         arakun l10n_lint`:\n{}",
-        fewer.join("\n")
+         `// l10n: …` comment on its line.\n  {}",
+        at.join("\n  ")
     );
 }
 

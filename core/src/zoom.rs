@@ -6,6 +6,7 @@
 //! scrolls the chat, and dragging a local image while it is not zoomed lifts it
 //! out as a [`DraggedImage`] to drop beside the chat.
 
+use crate::ui::{Type, Typography as _};
 use std::cell::RefCell;
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -33,7 +34,7 @@ pub struct Zoom {
     dragged: f32,
     focus: Option<FocusHandle>,
     /// A short notice over the image, such as after copying it.
-    note: Option<&'static str>,
+    note: Option<gpui::SharedString>,
     /// The image's size in pixels, when it is a file we could read.
     natural: Option<(f32, f32)>,
     /// Set once the first layout has placed the image (see `place`).
@@ -233,7 +234,7 @@ fn build(
     });
     let z = state.read(cx);
     let focus = z.focus.clone();
-    let note = z.note;
+    let note = z.note.clone();
     let zoomed = z.zoomed();
     let dragging = z.drag.is_some() && z.dragged > 3.;
     let percent = z
@@ -251,9 +252,9 @@ fn build(
                 .flex()
                 .items_center()
                 .justify_center()
-                .text_size(px(ui::TEXT_MD))
+                .ty(Type::Body)
                 .text_color(theme::text_subtle())
-                .child("Could not load the image")
+                .child(crate::t!("zoom-image-not-loaded"))
                 .into_any_element()
         });
     let image = if zoomed {
@@ -470,7 +471,7 @@ fn build(
                     .px(crate::ui::sp(8.))
                     .rounded(crate::ui::rad(ui::RADIUS))
                     .bg(gpui::black().opacity(0.65))
-                    .text_size(px(ui::TEXT_SM))
+                    .ty(Type::Label)
                     .text_color(gpui::white().opacity(0.9))
                     .child(note),
             )
@@ -489,7 +490,7 @@ fn build(
                     .px(crate::ui::sp(8.))
                     .rounded(crate::ui::rad(ui::RADIUS))
                     .bg(gpui::black().opacity(0.65))
-                    .text_size(px(ui::TEXT_SM))
+                    .ty(Type::Label)
                     .text_color(gpui::white().opacity(0.9))
                     .cursor_pointer()
                     .hover(|s| s.bg(gpui::black().opacity(0.8)))
@@ -515,9 +516,9 @@ fn copy(state: gpui::Entity<Zoom>, path: PathBuf, cx: &mut App) {
     state.update(cx, |_, cx| {
         cx.spawn(async move |this, cx| {
             let note = if task.await.is_ok() {
-                "Copied"
+                crate::t!("zoom-image-copied")
             } else {
-                "Could not copy the image"
+                crate::t!("zoom-image-not-copied")
             };
             let _ = this.update(cx, |z, cx| {
                 z.note = Some(note);

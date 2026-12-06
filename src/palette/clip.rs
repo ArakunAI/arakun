@@ -224,9 +224,9 @@ mod tests {
     #[test]
     fn github_links_are_read() {
         assert_eq!(
-            github_link("https://github.com/ArakunHQ/arakun/pull/64"),
+            github_link("https://github.com/ArakunAI/arakun/pull/64"),
             Some(GitHubLink::Pull {
-                repo: "ArakunHQ/arakun".into(),
+                repo: "ArakunAI/arakun".into(),
                 number: 64
             })
         );

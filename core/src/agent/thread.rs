@@ -25,6 +25,7 @@ use super::loops::{self, Stuck};
 use super::rpc::{Connection, Dialect, Incoming, RpcError, unix_now, uuid_v4};
 use super::seats;
 use super::shell_diff::{self, ShellChange, Snapshot};
+use crate::t;
 
 // Children of this module so they can reach the private state of `Thread`.
 #[path = "acp.rs"]
@@ -104,6 +105,7 @@ fn exit_code(status: &str) -> Option<i64> {
         None => word.parse().ok()?,
     };
     match head.trim() {
+        // l10n: what Rust prints for an exit status, matched as is.
         "exit status" | "exit code" => Some(n),
         "signal" => Some(-n),
         _ => None,
@@ -133,6 +135,32 @@ pub struct SessionMeta {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     // Not a secret: a fingerprint of the token.
     pub seat_key: Option<String>,
+    /// What the session is for; files from before it read as Code.
+    #[serde(default, skip_serializing_if = "is_code")]
+    pub focus: super::Focus,
+}
+
+fn is_code(focus: &super::Focus) -> bool {
+    *focus == super::Focus::Code
+}
+
+impl SessionMeta {
+    /// A session not started yet: no agent session, no title.
+    pub fn new(agent: AgentKind, cwd: PathBuf, focus: super::Focus) -> Self {
+        let now = unix_now();
+        SessionMeta {
+            agent,
+            session_id: None,
+            title: String::new(),
+            cwd,
+            created: now,
+            updated: now,
+            pr: None,
+            seat: None,
+            seat_key: None,
+            focus,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -526,14 +554,16 @@ impl PlanLimit {
         })
     }
 
-    fn window_label(&self) -> &str {
+    fn window_label(&self) -> SharedString {
         match self.window {
-            LimitWindow::FiveHour => "5h limit",
-            LimitWindow::SevenDay => "weekly limit",
-            LimitWindow::SevenDayOpus => "Opus weekly limit",
-            LimitWindow::SevenDaySonnet => "Sonnet weekly limit",
-            LimitWindow::Overage | LimitWindow::SevenDayOverageIncluded => "extra usage",
-            LimitWindow::Unknown => "plan limit",
+            LimitWindow::FiveHour => t!("agent-thread-limit-five-hour"),
+            LimitWindow::SevenDay => t!("agent-thread-limit-weekly"),
+            LimitWindow::SevenDayOpus => t!("agent-thread-limit-opus-weekly"),
+            LimitWindow::SevenDaySonnet => t!("agent-thread-limit-sonnet-weekly"),
+            LimitWindow::Overage | LimitWindow::SevenDayOverageIncluded => {
+                t!("agent-thread-limit-extra-usage")
+            }
+            LimitWindow::Unknown => t!("agent-thread-limit-plan"),
         }
     }
 
@@ -541,16 +571,28 @@ impl PlanLimit {
     pub fn label(&self) -> Option<String> {
         let name = self.window_label();
         if self.status == LimitStatus::Rejected {
-            let reset = self
-                .resets_at
-                .and_then(crate::platform::local_time)
-                .map(|t| format!(" · resets {:02}:{:02}", t.hour, t.minute))
-                .unwrap_or_default();
-            return Some(format!("{name} reached{reset}"));
+            let label = match self.resets_at.and_then(crate::platform::local_time) {
+                Some(at) => t!(
+                    "agent-thread-limit-reached-resets",
+                    name = name.as_ref(),
+                    time = format!("{:02}:{:02}", at.hour, at.minute)
+                ),
+                None => t!("agent-thread-limit-reached", name = name.as_ref()),
+            };
+            return Some(label.to_string());
         }
         match self.used_percent {
-            Some(p) => Some(format!("{name} {p}%")),
-            None if self.status == LimitStatus::AllowedWarning => Some(format!("{name} near")),
+            Some(p) => Some(
+                t!(
+                    "agent-thread-limit-percent",
+                    name = name.as_ref(),
+                    percent = p
+                )
+                .to_string(),
+            ),
+            None if self.status == LimitStatus::AllowedWarning => {
+                Some(t!("agent-thread-limit-near", name = name.as_ref()).to_string())
+            }
             None => None,
         }
     }
@@ -630,9 +672,14 @@ pub enum ThreadEvent {
     TitleChanged,
     NeedsPermission,
     /// A prompt turn ended; `stop_reason` is ACP's (end_turn, cancelled, ...) or "error".
+    /// The work is done only if the thread is not [`Thread::in_background`] now;
+    /// otherwise [`ThreadEvent::Settled`] follows once it is.
     Finished {
         stop_reason: String,
     },
+    /// The work held past a turn's end (a held prompt, subagents) is done, and
+    /// no turn followed it.
+    Settled,
     /// `Thread::fork` made a copy of the session under a new id.
     Forked(SessionMeta),
     /// `Thread::confirm_rewind` forked the session before `prompt`, which goes
@@ -669,6 +716,21 @@ pub enum ThreadEvent {
     /// What the user did in a session that runs on a server (see
     /// [`Thread::set_remote`]): it is for the server to carry out.
     Remote(RemoteAction),
+}
+
+impl ThreadEvent {
+    /// Whether the session's work is done with this event, so a Done notice
+    /// goes out: a turn that ended well and left nothing running, or the work
+    /// held past a turn settling. `in_background` is the thread's now.
+    pub fn is_done(&self, in_background: bool) -> bool {
+        match self {
+            ThreadEvent::Finished { stop_reason } => {
+                !in_background && !matches!(stop_reason.as_str(), "cancelled" | "error")
+            }
+            ThreadEvent::Settled => true,
+            _ => false,
+        }
+    }
 }
 
 /// Something the user did in a server's session, which goes to the server.
@@ -747,6 +809,10 @@ pub struct Transcript {
     /// Saved by `arakun restart`: the interrupted turn goes on by itself on reopen.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub resume: bool,
+    /// Saved by `arakun restart`: what it cut off, and why, told to the agent
+    /// with the prompt that resumes it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub restart_note: Option<String>,
     /// Prompts still waiting their turn.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub queue: Vec<String>,
@@ -781,7 +847,49 @@ pub struct Restored(Transcript);
 
 /// What a session interrupted by `arakun restart` is told when it comes back.
 const RESTARTED: &str =
+    // l10n: a prompt to the agent.
     "Arakun restarted while you were working (a new build). Continue where you left off.";
+
+/// Heads the list of what a restart stopped, in the prompt that resumes a session.
+const STOPPED: &str =
+    // l10n: a prompt to the agent.
+    "These were still running and the restart stopped them, unless you started them \
+     detached (with setsid or nohup, say): check what they left, or run them again.";
+
+/// The longest a command stays in that list.
+const STOPPED_LINE: usize = 200;
+
+/// The prompt a session cut off by `arakun restart` resumes with.
+fn resume_prompt(note: Option<&str>) -> String {
+    match note {
+        Some(note) => format!("{RESTARTED}\n\n{note}"),
+        None => RESTARTED.to_string(),
+    }
+}
+
+/// Whether the call runs `arakun restart`, the command that cut it off.
+fn runs_restart(tool: &ToolCall) -> bool {
+    let command = tool.raw_input.as_ref().and_then(|v| v["command"].as_str());
+    let words: Vec<&str> = command.unwrap_or(&tool.title).split_whitespace().collect();
+    words.windows(2).any(|w| {
+        w[0].trim_start_matches(['`', '(']).ends_with("arakun") && w[1].starts_with("restart")
+    })
+}
+
+/// A tool call in [`Thread::cut_off`]: its title, and the command it ran
+/// when the title does not already show it, on one line.
+fn cut_off_line(tool: &ToolCall) -> String {
+    let command = tool.raw_input.as_ref().and_then(|v| v["command"].as_str());
+    let line = match command.map(str::trim) {
+        Some(c) if !tool.title.contains(c) => format!("{}: {c}", tool.title),
+        _ => tool.title.clone(),
+    };
+    let line = line.split_whitespace().collect::<Vec<_>>().join(" ");
+    match line.char_indices().nth(STOPPED_LINE) {
+        Some((at, _)) => format!("{}…", &line[..at]),
+        None => line,
+    }
+}
 
 #[derive(Default)]
 struct Caps {
@@ -947,9 +1055,14 @@ pub struct Thread {
     held: bool,
     /// The agent took a turn nobody prompted (a background subagent finished).
     auto_turn: bool,
-    /// The agent says which turns a person started (Claude's `_claude/origin`),
-    /// so a turn it takes on its own has a known end.
-    origins: bool,
+    /// The work Claude's adapter keeps running past the turn, and the turns it
+    /// takes by itself (AIR `asyncTasks`).
+    tasks: super::tasks::Tasks,
+    /// Ends a turn the agent took by itself once it has been quiet for a while.
+    _quiet: Option<Task<()>>,
+    /// Asks again whether the agent may go, once the time it got for its turn
+    /// about the last background task is over.
+    _linger: Option<Task<()>>,
     _connect: Option<Task<()>>,
     _pump: Option<Task<()>>,
     _setup: Option<Task<()>>,
@@ -964,10 +1077,28 @@ fn summarize(text: &str) -> String {
 
 /// What Claude's adapter appends to its system prompt: the window's commands
 /// when there is a window, and always how to draw a picture in the chat.
-fn claude_system_hint(cwd: &Path) -> String {
-    match launch::agent_hint(AgentKind::Claude, Some(cwd)) {
+fn claude_system_hint(cwd: &Path, focus: super::Focus) -> String {
+    let mut s = match launch::agent_hint(AgentKind::Claude, Some(cwd)) {
         Some(hint) => format!("{hint}\n\n{}", super::chart::DRAW_NOTE),
         None => super::chart::DRAW_NOTE.to_string(),
+    };
+    if let Some(note) = focus.note() {
+        s.push_str("\n\n");
+        s.push_str(note);
+    }
+    s
+}
+
+/// What goes, hidden, after the first prompt: how to draw, and what the session
+/// is for. Claude has both in its system prompt, so its prompts go out as typed.
+fn first_prompt_hint(kind: AgentKind, focus: super::Focus) -> String {
+    if kind == AgentKind::Claude {
+        return String::new();
+    }
+    let draw = super::chart::hint(super::chart::DRAW_NOTE);
+    match focus.note() {
+        Some(note) => format!("{draw}{}", super::chart::hint(note)),
+        None => draw,
     }
 }
 
@@ -1202,7 +1333,7 @@ fn continued_entries(mut entries: Vec<Arc<Entry>>, kind: AgentKind) -> Vec<Arc<E
         }
     }
     entries.push(Arc::new(Entry::Notice {
-        text: format!("Continued with {}", kind.label()),
+        text: t!("agent-thread-continued-with", agent = kind.label()).to_string(),
         error: false,
         mark: None,
         places: Vec::new(),
@@ -1224,6 +1355,21 @@ impl Thread {
             this.connect(cx);
             this
         })
+    }
+
+    /// Starts a new session of `kind` in `cwd`, told what it is for.
+    pub fn start_new(
+        kind: AgentKind,
+        cwd: PathBuf,
+        focus: super::Focus,
+        cx: &mut App,
+    ) -> Entity<Thread> {
+        Self::start(
+            kind,
+            cwd.clone(),
+            Some(SessionMeta::new(kind, cwd, focus)),
+            cx,
+        )
     }
 
     /// Reopens a saved transcript: its history shows at once, and the agent's
@@ -1250,9 +1396,7 @@ impl Thread {
             }
             if !t.resume {
                 entries.push(Arc::new(Entry::Notice {
-                    text:
-                        "Arakun closed while this turn was running. Send a message to pick it up."
-                            .into(),
+                    text: t!("agent-thread-closed-mid-turn").to_string(),
                     error: false,
                     mark: None,
                     places: Vec::new(),
@@ -1274,7 +1418,8 @@ impl Thread {
             this.handoff = t.handoff;
             this.notes = t.notes;
             if t.interrupted && t.resume {
-                this.queue.insert(0, RESTARTED.into());
+                this.queue
+                    .insert(0, resume_prompt(t.restart_note.as_deref()));
             } else {
                 // After an unplanned close, waiting prompts wait for the user.
                 this.queue_paused = !this.queue.is_empty();
@@ -1292,10 +1437,15 @@ impl Thread {
         title: String,
         earlier: Vec<Arc<Entry>>,
         handoff: String,
+        focus: super::Focus,
         cx: &mut App,
     ) -> Entity<Thread> {
         cx.new(|cx| {
-            let mut this = Thread::new(kind, cwd.clone(), None);
+            let mut this = Thread::new(
+                kind,
+                cwd.clone(),
+                Some(SessionMeta::new(kind, cwd.clone(), focus)),
+            );
             if !title.is_empty() {
                 this.meta.title = title;
                 this.title_locked = true;
@@ -1354,18 +1504,8 @@ impl Thread {
     }
 
     fn new(kind: AgentKind, cwd: PathBuf, resume: Option<SessionMeta>) -> Self {
-        let now = unix_now();
-        let meta = resume.unwrap_or_else(|| SessionMeta {
-            agent: kind,
-            session_id: None,
-            title: String::new(),
-            cwd: cwd.clone(),
-            created: now,
-            updated: now,
-            pr: None,
-            seat: None,
-            seat_key: None,
-        });
+        let meta =
+            resume.unwrap_or_else(|| SessionMeta::new(kind, cwd.clone(), super::Focus::Code));
         let backend = if kind == AgentKind::Droid && launch::droid_native() {
             Backend::Native
         } else {
@@ -1457,7 +1597,9 @@ impl Thread {
             prompting: false,
             held: false,
             auto_turn: false,
-            origins: false,
+            tasks: super::tasks::Tasks::default(),
+            _quiet: None,
+            _linger: None,
             _connect: None,
             _pump: None,
             _setup: None,
@@ -1512,7 +1654,7 @@ impl Thread {
 
     pub fn title(&self) -> SharedString {
         if self.meta.title.is_empty() {
-            "New session".into()
+            t!("agent-thread-new-session")
         } else {
             self.meta.title.clone().into()
         }
@@ -1554,6 +1696,11 @@ impl Thread {
 
     pub fn is_cancelling(&self) -> bool {
         self.cancelling
+    }
+
+    /// A prompt of ours runs and the agent works on it, not held for subagents.
+    fn prompt_running(&self) -> bool {
+        self.prompting && !self.held
     }
 
     pub fn is_busy(&self) -> bool {
@@ -1611,6 +1758,43 @@ impl Thread {
     /// read; see [`Connection::cpu_seconds`].
     pub fn agent_cpu_seconds(&self) -> Option<f64> {
         self.conn.as_ref()?.cpu_seconds()
+    }
+
+    /// The tool calls a restart would cut off now, one line each: those still
+    /// running and those whose background task runs on. A subagent's own
+    /// calls go with the subagent's, and the `arakun restart` that asked for
+    /// it is left out: told to run it again, the agent would restart again.
+    pub fn cut_off(&self) -> Vec<String> {
+        self.entries
+            .iter()
+            .filter_map(|e| match e.as_ref() {
+                Entry::Tool(tool) if tool.parent.is_none() => Some(tool),
+                _ => None,
+            })
+            .filter(|tool| {
+                matches!(tool.status, ToolStatus::Pending | ToolStatus::InProgress)
+                    || self.tasks.is_background_call(&tool.id)
+            })
+            .filter(|tool| !runs_restart(tool))
+            .map(cut_off_line)
+            .collect()
+    }
+
+    /// What the prompt that resumes a session after a restart says beyond
+    /// [`RESTARTED`]: `why` the restart cut it off, then what it stopped.
+    pub fn restart_note(cut_off: &[String], why: Option<&str>) -> Option<String> {
+        let mut parts: Vec<String> = why.map(str::to_string).into_iter().collect();
+        if !cut_off.is_empty() {
+            let list: Vec<String> = cut_off.iter().map(|l| format!("- {l}")).collect();
+            parts.push(format!("{STOPPED}\n{}", list.join("\n")));
+        }
+        (!parts.is_empty()).then(|| parts.join("\n\n"))
+    }
+
+    /// Whether process `pid` runs under this session's agent, such as an
+    /// `arakun` command the agent ran.
+    pub fn runs_process(&self, pid: u32) -> bool {
+        self.conn.as_ref().is_some_and(|c| c.holds(pid))
     }
 
     /// How long the running turn has been going.
@@ -1846,6 +2030,9 @@ impl Thread {
         self._connect = None;
         self.conn = None;
         self.lease = None;
+        self.tasks.clear();
+        self._quiet = None;
+        self._linger = None;
     }
 
     // ---- persistence -----------------------------------------------------
@@ -1866,6 +2053,7 @@ impl Thread {
             fork_point: self.fork_point.clone(),
             interrupted: self.is_busy(),
             resume: false,
+            restart_note: None,
             queue: self.queue.clone(),
             handoff: self.handoff.clone(),
             notes: self.notes.clone(),
@@ -2015,12 +2203,19 @@ impl Thread {
     // ---- connection ------------------------------------------------------
 
     fn connect(&mut self, cx: &mut Context<Self>) {
+        // A server's session: its agent runs there, never here.
+        if self.remote {
+            return;
+        }
         self.conn = None;
         self.lease = None;
         self._pump = None;
         self._setup = None;
         self._prompt = None;
         (self.prompting, self.held, self.auto_turn) = (false, false, false);
+        self.tasks.clear();
+        self._quiet = None;
+        self._linger = None;
         self.permissions.clear();
         self.native.questions.clear();
         self.needs_login = false;
@@ -2052,15 +2247,14 @@ impl Thread {
                     spec.unset
                         .extend(super::sandbox::scrubbed(kind, &cwd, false, &set));
                 };
-                if native {
-                    return launch::resolve_droid_native(Some(&cwd)).map(|mut s| {
-                        scrub(&mut s);
-                        (s, None, None, server(false))
-                    });
-                }
-                let mut spec = launch::resolve(kind, Some(&cwd), install, &|line| {
-                    let _ = progress_tx.unbounded_send(line);
-                })?;
+                // Droid's own protocol goes through the same sandbox as ACP.
+                let mut spec = if native {
+                    launch::resolve_droid_native(Some(&cwd))?
+                } else {
+                    launch::resolve(kind, Some(&cwd), install, &|line| {
+                        let _ = progress_tx.unbounded_send(line);
+                    })?
+                };
                 let sandboxed = super::sandbox::wanted(&cwd).map_err(|e| {
                     anyhow!("{e}. The sandbox won't start an agent in a Git folder it can't trust.")
                 })?;
@@ -2170,7 +2364,7 @@ impl Thread {
         };
         let conn = Rc::new(conn);
         self.conn = Some(conn.clone());
-        self.status_detail = Some(format!("Connecting to {}…", self.kind.label()).into());
+        self.status_detail = Some(t!("agent-thread-connecting", agent = self.kind.label()));
         cx.notify();
         self._pump = Some(cx.spawn(async move |this, cx| {
             while let Some(msg) = rx.next().await {
@@ -2190,11 +2384,13 @@ impl Thread {
         let servers = self.acp_mcp_servers();
         let meta = match self.kind {
             AgentKind::Claude => json!({
-                "systemPrompt": {"append": claude_system_hint(&self.cwd)},
+                "systemPrompt": {"append": claude_system_hint(&self.cwd, self.meta.focus)},
                 // Claude's Read tool reads from disk, never through
                 // `fs/read_text_file`: only its own rules make it ask first.
                 "claudeCode": {"options": {"settings": super::secret_reads::claude_settings()}},
             }),
+            // Arakun's own agent words its system prompt for the focus (`workers_ai::focus_in`).
+            AgentKind::WorkersAi => json!({"arakun": {"focus": self.meta.focus}}),
             _ => json!({}),
         };
         self._setup = Some(cx.spawn(async move |this, cx| {
@@ -2220,8 +2416,10 @@ impl Thread {
                             "_meta": {
                                 "terminal_output": true,
                                 // Claude's adapter reports API retries and failures
-                                // only to clients that take this extension.
-                                "jetbrains": {"air": {"version": 1, "capabilities": ["sessionFailure", "sessionIndex"]}}
+                                // only to clients that take this extension, and
+                                // with `asyncTasks` the background work and the
+                                // turns it takes by itself, each with its end.
+                                "jetbrains": {"air": {"version": 1, "capabilities": ["sessionFailure", "sessionIndex", "asyncTasks"]}}
                             }
                         },
                         "clientInfo": {"name": "arakun", "title": "arakun", "version": env!("ARAKUN_VERSION")}
@@ -2232,7 +2430,7 @@ impl Thread {
                 Ok(v) => v,
                 Err(e) => {
                     let _ = this.update(cx, |t, cx| {
-                        let msg = format!("initialize failed: {e}");
+                        let msg = t.initialize_message(&e);
                         t.fail(FailedAt::Initialize(e.code), msg, cx)
                     });
                     return;
@@ -2278,26 +2476,28 @@ impl Thread {
                 if have_history && resume_cap {
                     match conn.request("session/resume", params.clone()).await {
                         Ok(v) => session = Some((id.clone(), v)),
+                        // l10n: a trace line for the log.
                         Err(e) => log_note(&format!("session/resume failed: {e}")),
                     }
                 }
                 if session.is_none() && load {
                     let _ = this.update(cx, |t, cx| {
                         t.replaying = true;
-                        t.status_detail = Some("Loading the session…".into());
+                        t.status_detail = Some(t!("agent-thread-loading-session"));
                         cx.notify();
                     });
                     let r = conn.request("session/load", params).await;
                     let _ = this.update(cx, |t, _| t.replaying = false);
                     match r {
                         Ok(v) => session = Some((id.clone(), v)),
+                        // l10n: a trace line for the log.
                         Err(e) => log_note(&format!("session/load failed: {e}")),
                     }
                 }
                 if session.is_none() {
                     let _ = this.update(cx, |t, cx| {
                         t.notice(
-                            "The agent could not reopen this session, so it starts fresh with no memory of the messages above.",
+                            t!("agent-thread-reopen-failed").to_string(),
                             false,
                             cx,
                         )
@@ -2317,7 +2517,7 @@ impl Thread {
                         Some(id) => session = Some((id, v)),
                         None => {
                             let _ = this.update(cx, |t, cx| {
-                                let msg = "session/new returned no sessionId".into();
+                                let msg = crate::t!("agent-thread-no-session-id").to_string();
                                 t.fail(FailedAt::Session(None), msg, cx)
                             });
                             return;
@@ -2325,7 +2525,8 @@ impl Thread {
                     },
                     Err(e) => {
                         let _ = this.update(cx, |t, cx| {
-                            let msg = t.describe_error(&e, "Starting the session failed");
+                            let msg =
+                                t.describe_error(&e, &t!("agent-thread-start-failed"));
                             t.fail(FailedAt::Session(Some(e.code)), msg, cx)
                         });
                         return;
@@ -2398,21 +2599,61 @@ impl Thread {
         }
     }
 
-    fn describe_error(&mut self, e: &RpcError, what: &str) -> String {
-        if e.code == RpcError::AUTH_REQUIRED || e.message.to_lowercase().contains("auth") {
-            self.needs_login = true;
-            let mut msg = format!("{} is not signed in.", self.kind.label());
-            if let Some(hint) = &self.auth_hint {
-                msg.push_str(&format!(" ({hint})"));
-            }
-            msg.push(' ');
-            msg.push_str(self.kind.login_hint());
-            msg
-        } else if let Some(failure) = self.failure.take() {
-            format!("{what}: {failure}")
-        } else {
-            format!("{what}: {e}")
+    fn initialize_message(&mut self, e: &RpcError) -> String {
+        let msg = crate::t!("agent-thread-initialize-failed", error = e.to_string()).to_string();
+        if e.code == RpcError::AUTH_REQUIRED || super::cli_login::says_not_signed_in(&e.message) {
+            return self.not_signed_in(&msg);
         }
+        msg
+    }
+
+    fn exit_message(&mut self, status: &dyn std::fmt::Display, stderr_tail: &str) -> String {
+        let tail: Vec<&str> = stderr_tail.lines().rev().take(6).collect();
+        let tail: Vec<&str> = tail.into_iter().rev().collect();
+        let mut msg = format!("{} exited ({status}).", self.kind.label());
+        if !tail.is_empty() {
+            msg.push('\n');
+            msg.push_str(&tail.join("\n"));
+        }
+        if super::cli_login::says_not_signed_in(&tail.join("\n")) {
+            return self.not_signed_in(&msg);
+        }
+        msg
+    }
+
+    /// Says the agent is not signed in and how to sign in, with what failed
+    /// under it: a wording matched by mistake still shows the real cause.
+    fn not_signed_in(&mut self, failed: &str) -> String {
+        self.needs_login = true;
+        let mut msg = match &self.auth_hint {
+            Some(hint) => t!(
+                "agent-thread-not-signed-in-hint",
+                agent = self.kind.label(),
+                hint = hint.as_str()
+            ),
+            None => t!("agent-thread-not-signed-in", agent = self.kind.label()),
+        }
+        .to_string();
+        msg.push(' ');
+        msg.push_str(&self.kind.login_hint());
+        msg.push('\n');
+        msg.push_str(failed);
+        msg
+    }
+
+    fn describe_error(&mut self, e: &RpcError, what: &str) -> String {
+        let failed = match self.failure.take() {
+            Some(failure) => format!("{what}: {failure}"),
+            None => format!("{what}: {e}"),
+        };
+        let said = &e.message;
+        if e.code == RpcError::AUTH_REQUIRED
+            || said.to_lowercase().contains("auth")
+            || super::cli_login::says_not_signed_in(said)
+        {
+            return self.not_signed_in(&failed);
+        }
+        failed
     }
 
     /// Where the session failed, while it shows the error.
@@ -2484,8 +2725,17 @@ impl Thread {
         cx.emit(ThreadEvent::LoginRequested);
     }
 
+    /// Whether [`Self::retry`] can do anything here. A server's session runs
+    /// its agent there: started here, it would run on this computer instead.
+    pub fn can_retry(&self) -> bool {
+        !self.remote
+    }
+
     /// Reconnects after an error, or re-sends the prompt that failed.
     pub fn retry(&mut self, cx: &mut Context<Self>) {
+        if !self.can_retry() {
+            return;
+        }
         match (
             &self.status,
             self.conn.is_some() && self.session_id.is_some(),
@@ -2552,12 +2802,6 @@ impl Thread {
 
     pub fn is_remote(&self) -> bool {
         self.remote
-    }
-
-    /// Host-side SSH must not lend local credentials to a confined session.
-    #[cfg(any(target_os = "linux", target_os = "macos"))]
-    pub(super) fn is_confined(&self) -> bool {
-        self.sandbox.is_some() || std::env::var_os("ARAKUN_SANDBOX").is_some()
     }
 
     /// What signs the agent in on the session's server, as its `state` says
@@ -2794,9 +3038,8 @@ impl Thread {
                 .filter(|e| matches!(&***e, Entry::User { .. }))
                 .count()
                 <= 1;
-        // Claude has it in its system prompt, so its prompts go out as typed.
-        let hint = if first && self.kind != AgentKind::Claude {
-            super::chart::hint(super::chart::DRAW_NOTE)
+        let hint = if first {
+            first_prompt_hint(self.kind, self.meta.focus)
         } else {
             String::new()
         };
@@ -2805,10 +3048,7 @@ impl Thread {
         }
         if !images.is_empty() && !self.caps.image {
             self.notice(
-                format!(
-                    "{} does not accept images, so only the text is sent.",
-                    self.kind.label()
-                ),
+                t!("agent-thread-no-images", agent = self.kind.label()).to_string(),
                 false,
                 cx,
             );
@@ -2847,7 +3087,12 @@ impl Thread {
                     Ok(b) => prompt.push(b),
                     Err(e) => {
                         let _ = this.update(cx, |t, cx| {
-                            t.notice(format!("Not attached: {e}"), false, cx)
+                            let why = e.to_string();
+                            t.notice(
+                                t!("agent-thread-not-attached", error = why).to_string(),
+                                false,
+                                cx,
+                            )
                         });
                     }
                 }
@@ -2898,6 +3143,10 @@ impl Thread {
         // The background work the response waited for is done; the turn was
         // the user's again since the agent's own part ended.
         let cancelled = std::mem::take(&mut self.cancelling);
+        let ok = !cancelled
+            && result
+                .as_ref()
+                .is_ok_and(|v| v["stopReason"].as_str() != Some("cancelled"));
         match &result {
             Ok(v) => {
                 self.add_turn_tokens(v);
@@ -2906,7 +3155,7 @@ impl Thread {
                 }
             }
             Err(e) if e.code != RpcError::DISCONNECTED => {
-                let msg = self.describe_error(e, "The turn failed");
+                let msg = self.describe_error(e, &t!("agent-thread-turn-failed"));
                 self.notice(msg, true, cx);
             }
             Err(_) => {}
@@ -2923,6 +3172,10 @@ impl Thread {
             cx.emit(ThreadEvent::SubagentsChanged { spawned: None });
             // A prompt sent now while the subagents stopped waits for this.
             self.drain_queue(cx);
+            // A stop or a failure has its own notice.
+            if ok {
+                self.settle_if_done(cx);
+            }
         }
     }
 
@@ -2940,6 +3193,22 @@ impl Thread {
         self.drain_queue(cx);
     }
 
+    /// The agent works with no prompt of ours running: it took a turn by itself.
+    fn wake(&mut self, cx: &mut Context<Self>) {
+        let rest = super::tasks::Rest {
+            prompted: self.prompt_running(),
+            auto_turn: self.auto_turn,
+            cancelling: self.cancelling,
+            resting: matches!(
+                self.status,
+                ThreadStatus::Idle | ThreadStatus::Error(_) | ThreadStatus::NeedsInput
+            ),
+        };
+        if super::tasks::wakes(rest) && self.parent.is_none() && self.conn.is_some() {
+            self.begin_auto_turn(cx);
+        }
+    }
+
     /// Output came with no turn running: the agent took one by itself.
     fn begin_auto_turn(&mut self, cx: &mut Context<Self>) {
         self.auto_turn = true;
@@ -2947,11 +3216,85 @@ impl Thread {
         self.turn_usage = self.usage.clone();
         self.turn_tools.clear();
         self.turn_from = self.entries.len();
-        self.set_status(ThreadStatus::Working, cx);
+        // A question still open keeps the session waiting on the person.
+        let status = self.resting_status();
+        self.set_status(status, cx);
+        // Droid says when every turn ends, its own too.
+        if self.backend != Backend::Native {
+            self.watch_quiet(cx);
+        }
+    }
+
+    /// Ends the turn the agent took by itself once it has been quiet for a while,
+    /// for agents that don't say when such a turn ends. A call still running
+    /// holds it, unless it only stands for a command left in the background.
+    fn watch_quiet(&mut self, cx: &mut Context<Self>) {
+        self._quiet = Some(cx.spawn(async move |this, cx| {
+            loop {
+                cx.background_executor()
+                    .timer(super::tasks::QUIET / 3)
+                    .await;
+                let done = this.update(cx, |t, cx| {
+                    if !t.auto_turn || t.prompt_running() {
+                        return true;
+                    }
+                    let calls_running = t
+                        .tool_started
+                        .keys()
+                        .any(|id| !t.tasks.is_background_call(id));
+                    let quiet_for = t.last_event.map(|at| at.elapsed());
+                    if super::tasks::quiet_over(quiet_for, calls_running, t.tasks.owns_turn()) {
+                        t.end_auto_turn(cx);
+                        return true;
+                    }
+                    false
+                });
+                if done.unwrap_or(true) {
+                    break;
+                }
+            }
+        }));
+    }
+
+    /// Claude's adapter reports a background task or a turn of its own.
+    fn task_update(&mut self, u: &Value, cx: &mut Context<Self>) {
+        use super::tasks::Change;
+        match self.tasks.update(u) {
+            Change::TurnStarted => self.wake(cx),
+            Change::TurnEnded if self.auto_turn && !self.prompt_running() => self.end_auto_turn(cx),
+            Change::Work => {
+                self.meta_changed(cx);
+                cx.emit(ThreadEvent::SubagentsChanged { spawned: None });
+                if self.tasks.running() == 0 {
+                    self._linger = Some(cx.spawn(async move |this, cx| {
+                        cx.background_executor().timer(super::tasks::QUIET).await;
+                        let _ = this.update(cx, |_, cx| {
+                            cx.emit(ThreadEvent::SubagentsChanged { spawned: None })
+                        });
+                    }));
+                }
+            }
+            Change::TurnEnded | Change::Nothing => {}
+        }
+    }
+
+    /// The work held past the turn is done with no turn after it: say so once.
+    pub(super) fn settle_if_done(&mut self, cx: &mut Context<Self>) {
+        // An agent that exited, or a replay, ends nothing.
+        if self.parent.is_none()
+            && self.conn.is_some()
+            && !self.replaying
+            && !self.prompting
+            && !self.is_busy()
+            && !self.in_background()
+        {
+            cx.emit(ThreadEvent::Settled);
+        }
     }
 
     fn end_auto_turn(&mut self, cx: &mut Context<Self>) {
         self.auto_turn = false;
+        self._quiet = None;
         self.cancel_secrets(super::secret::Why::TurnEnded, cx);
         self.set_retry(None, cx);
         let elapsed = self
@@ -2974,7 +3317,7 @@ impl Thread {
             || !self.native.questions.is_empty()
             || self.pending_secret().is_some();
         let working = self.backend == Backend::Native
-            || (self.prompting && !self.held)
+            || self.prompt_running()
             || self.auto_turn
             || self.cancelling
             || self.native.compacting;
@@ -3256,12 +3599,12 @@ impl Thread {
                 let stop = str_of(&v, "stopReason").unwrap_or_else(|| "end_turn".into());
                 match stop.as_str() {
                     "cancelled" => self.notice("Stopped", false, cx),
-                    "refusal" => self.notice("The agent declined to continue.", true, cx),
+                    "refusal" => self.notice(t!("agent-thread-refused").to_string(), true, cx),
                     "max_tokens" => {
-                        self.notice("Stopped: the reply hit the token limit.", true, cx)
+                        self.notice(t!("agent-thread-token-limit").to_string(), true, cx)
                     }
                     "max_turn_requests" => {
-                        self.notice("Stopped: too many model requests in one turn.", true, cx)
+                        self.notice(t!("agent-thread-too-many-requests").to_string(), true, cx)
                     }
                     _ => {}
                 }
@@ -3275,12 +3618,13 @@ impl Thread {
             }
             Err(e) => {
                 let (at, msg) = if e.code == RpcError::DISCONNECTED {
-                    let msg = format!("{} stopped responding.", self.kind.label());
+                    let msg = t!("agent-thread-stopped-responding", agent = self.kind.label())
+                        .to_string();
                     (FailedAt::Disconnected, msg)
                 } else {
                     (
                         FailedAt::Turn(e.code),
-                        self.describe_error(&e, "The turn failed"),
+                        self.describe_error(&e, &t!("agent-thread-turn-failed")),
                     )
                 };
                 self.fail(at, msg, cx);
@@ -3919,14 +4263,11 @@ impl Thread {
                 self.turn_started = None;
                 self.tool_started.clear();
                 (self.prompting, self.held, self.auto_turn) = (false, false, false);
+                self.tasks.clear();
+                self._quiet = None;
+                self._linger = None;
                 self.stop_subagents(cx);
-                let tail: Vec<&str> = stderr_tail.lines().rev().take(6).collect();
-                let tail: Vec<&str> = tail.into_iter().rev().collect();
-                let mut msg = format!("{} exited ({status}).", self.kind.label());
-                if !tail.is_empty() {
-                    msg.push('\n');
-                    msg.push_str(&tail.join("\n"));
-                }
+                let msg = self.exit_message(&status, &stderr_tail);
                 self.fail(FailedAt::Exited(exit_code(&status)), msg, cx);
             }
         }
@@ -3967,7 +4308,7 @@ impl Thread {
                 };
                 let title = str_of(tool, "title")
                     .or(known_title)
-                    .unwrap_or_else(|| "Run a tool".into());
+                    .unwrap_or_else(|| t!("agent-thread-run-a-tool").to_string());
                 let options: Vec<PermissionOption> = params["options"]
                     .as_array()
                     .into_iter()
@@ -4106,6 +4447,7 @@ impl Thread {
                 })
                 .detach();
             }
+            // l10n: a JSON-RPC error to the agent.
             _ => conn.respond_error(id, -32601, &format!("method not found: {method}")),
         }
     }
@@ -4205,10 +4547,12 @@ impl Thread {
         if allowed {
             self.serve_fs_read(req.rpc_id.clone(), params, cx);
         } else if let Some(conn) = &self.conn {
+            // l10n: a JSON-RPC error to the agent.
             let file = req.secret.as_deref().unwrap_or("the file");
             conn.respond_error(
                 req.rpc_id.clone(),
                 -32002,
+                // l10n: a JSON-RPC error to the agent.
                 &format!("the user did not let the agent read {file}, which holds secrets"),
             );
         }
@@ -4273,16 +4617,11 @@ impl Thread {
             "agent_message_chunk" | "agent_thought_chunk" | "tool_call"
         ) {
             self.set_retry(None, cx);
-            // Nobody prompted this: the agent goes on by itself, as Claude does
-            // once a background subagent finishes.
-            if self.status == ThreadStatus::Idle
-                && self.origins
-                && self.parent.is_none()
-                && !self.replaying
-                && self.conn.is_some()
-            {
-                self.begin_auto_turn(cx);
-            }
+        }
+        // Nobody prompted this: the agent goes on by itself, as Claude does once
+        // a background subagent or command finishes.
+        if super::tasks::starts_turn(kind) && !self.replaying {
+            self.wake(cx);
         }
         match kind {
             "user_message_chunk" => self.append_text(0, u, cx),
@@ -4343,6 +4682,9 @@ impl Thread {
             "subagent_spawned" | "subagent_state_update" | "subagent_update" => {
                 self.subagent_update(u, None, cx)
             }
+            "async_task_spawned" | "async_task_state_update" if !self.replaying => {
+                self.task_update(u, cx)
+            }
             "session_message" => self.session_message(u, cx),
             "usage_update" => {
                 self.usage.context_used = u["used"].as_u64();
@@ -4367,23 +4709,18 @@ impl Thread {
                 self.fill_compacted_after(cx);
                 self.meta_changed(cx);
                 // Claude's adapter reports a cost once a turn's work ends, with
-                // who started it: a person, or a task notification.
+                // who started it.
                 let origin = u["_meta"]["_claude/origin"]["kind"].as_str();
-                self.origins |= origin.is_some();
-                if u.get("cost").is_some_and(Value::is_object) && self.parent.is_none() {
-                    match origin {
-                        Some("human")
-                            if self.prompting
-                                && !self.held
-                                && !self.auto_turn
-                                && !self.cancelling
-                                && self.running_subagents() > 0 =>
-                        {
-                            self.release_turn(cx)
-                        }
-                        Some(o) if o != "human" && self.auto_turn => self.end_auto_turn(cx),
-                        _ => {}
-                    }
+                if u.get("cost").is_some_and(Value::is_object)
+                    && self.parent.is_none()
+                    && origin == Some("human")
+                    && self.prompting
+                    && !self.held
+                    && !self.auto_turn
+                    && !self.cancelling
+                    && self.running_subagents() > 0
+                {
+                    self.release_turn(cx)
                 }
             }
             _ => {}
@@ -4967,13 +5304,24 @@ pub(super) fn retry_label(title: &str) -> String {
         ))
     });
     let what = if reconnect {
-        "Connection lost"
+        t!("agent-thread-connection-lost")
     } else {
-        "API error"
+        t!("agent-thread-api-error")
     };
+    let what = what.as_ref();
     match counts {
-        Some((n, m, tail)) if tail.is_empty() => format!("{what} · retrying ({n}/{m})…"),
-        Some((n, m, tail)) => format!("{what} · retrying ({n}/{m})… {tail}"),
+        Some((n, m, tail)) if tail.is_empty() => {
+            t!("agent-thread-retrying", what = what, attempt = n, of = m).to_string()
+        }
+        // The tail is Claude Code's own words, so it stays as it came.
+        Some((n, m, tail)) => t!(
+            "agent-thread-retrying-detail",
+            what = what,
+            attempt = n,
+            of = m,
+            detail = tail
+        )
+        .to_string(),
         None => title.to_string(),
     }
 }
@@ -5102,20 +5450,17 @@ pub fn edited_files(entries: &[Arc<Entry>], cwd: &Path) -> Vec<PathBuf> {
 /// What `/stage` says once it ran: the text, and whether it is an error.
 pub fn staged_notice(staged: Result<Vec<String>, String>) -> (String, bool) {
     match staged {
-        Ok(files) if files.is_empty() => (
-            "Nothing this session changed is left to stage.".to_string(),
-            false,
-        ),
+        Ok(files) if files.is_empty() => (t!("agent-thread-stage-nothing").to_string(), false),
         Ok(files) => (
-            format!(
-                "Staged {} {} this session changed: {}",
-                files.len(),
-                if files.len() == 1 { "file" } else { "files" },
-                files.join(", ")
-            ),
+            t!(
+                "agent-thread-staged",
+                count = files.len(),
+                files = files.join(", ")
+            )
+            .to_string(),
             false,
         ),
-        Err(e) => (format!("Staging failed: {e}"), true),
+        Err(e) => (t!("agent-thread-stage-failed", error = e).to_string(), true),
     }
 }
 
@@ -5187,6 +5532,24 @@ mod tests {
                 text("[image]")
             ]
         );
+    }
+
+    #[test]
+    fn done_comes_once_the_work_held_past_the_turn_settles() {
+        use super::ThreadEvent;
+        let finished = |r: &str| ThreadEvent::Finished {
+            stop_reason: r.into(),
+        };
+        assert!(finished("end_turn").is_done(false));
+        // Subagents or a held prompt still run: Settled says done later.
+        assert!(!finished("end_turn").is_done(true));
+        assert!(ThreadEvent::Settled.is_done(false));
+        assert!(!finished("cancelled").is_done(false));
+        assert!(
+            !finished("error").is_done(false),
+            "a failure has its own notice"
+        );
+        assert!(!ThreadEvent::StatusChanged.is_done(false));
     }
 
     #[test]
@@ -5343,6 +5706,93 @@ mod tests {
     }
 
     #[test]
+    fn a_failed_session_sends_its_reason_to_the_app_that_shows_it() {
+        use crate::model::Status;
+        use crate::phone::wire::{Scope, SessionHead, session_live, state_message};
+        let mut t = Thread::new(AgentKind::Claude, "/p".into(), None);
+        t.status = ThreadStatus::Error("boom\nat line 2".into());
+        let state: Value =
+            serde_json::from_str(&state_message("s1", &t, Status::Error, true)).unwrap();
+        assert_eq!(state["status"], "error");
+        assert_eq!(state["error"], "boom\nat line 2");
+        let head = SessionHead {
+            id: "s1",
+            title: "",
+            agent: "Claude",
+            status: Status::Error,
+            place: "/p",
+        };
+        let scope = Scope {
+            cwd: "/p".into(),
+            key: None,
+        };
+        let session: Value =
+            serde_json::from_str(&session_live(&head, &t, Status::Error, &scope, true)).unwrap();
+        assert_eq!(session["error"], "boom\nat line 2");
+
+        // A session that has not failed has no reason to send.
+        t.status = ThreadStatus::Idle;
+        let state: Value =
+            serde_json::from_str(&state_message("s1", &t, Status::Idle, true)).unwrap();
+        assert_eq!(state["error"], Value::Null);
+    }
+
+    #[test]
+    fn a_not_signed_in_error_offers_the_sign_in_and_keeps_the_agents_words() {
+        let rpc = |code: i64, message: &str| RpcError {
+            code,
+            message: message.into(),
+            data: None,
+        };
+        // A wording the old check missed: no "auth" in it, and an ordinary code.
+        let mut t = Thread::new(AgentKind::Claude, "/p".into(), None);
+        let msg = t.describe_error(&rpc(-32603, "403 forbidden: org policy"), "The turn failed");
+        assert!(t.needs_login);
+        let mut lines = msg.lines();
+        assert!(lines.next().unwrap().contains("not signed in"), "{msg}");
+        assert!(msg.contains("org policy"), "the real cause stays: {msg}");
+
+        let mut t = Thread::new(AgentKind::Claude, "/p".into(), None);
+        let msg = t.describe_error(&rpc(-32603, "model gpt-9 not found"), "The turn failed");
+        assert!(!t.needs_login);
+        assert_eq!(msg, "The turn failed: model gpt-9 not found");
+
+        // Failing to start the adapter, and the adapter exiting, are checked too.
+        let mut t = Thread::new(AgentKind::Claude, "/p".into(), None);
+        let msg = t.initialize_message(&rpc(-32603, "401 Unauthorized"));
+        assert!(t.needs_login);
+        assert!(msg.contains("401 Unauthorized"), "{msg}");
+
+        let mut t = Thread::new(AgentKind::Claude, "/p".into(), None);
+        let msg = t.exit_message(
+            &"exit status: 1",
+            "starting\nInvalid API key · Please run /login",
+        );
+        assert!(t.needs_login);
+        assert!(msg.contains("exited (exit status: 1)"), "{msg}");
+        assert!(msg.contains("Please run /login"), "{msg}");
+
+        let mut t = Thread::new(AgentKind::Claude, "/p".into(), None);
+        let msg = t.exit_message(&"exit status: 127", "env: node: No such file or directory");
+        assert!(!t.needs_login);
+        assert_eq!(
+            msg,
+            "Claude Code exited (exit status: 127).\nenv: node: No such file or directory"
+        );
+    }
+
+    #[test]
+    fn only_a_session_on_this_computer_can_be_retried_here() {
+        let local = Thread::new(AgentKind::Claude, "/p".into(), None);
+        assert!(local.can_retry());
+        // Retrying a server's session here would start its agent on this
+        // computer instead.
+        let mut viewer = Thread::new(AgentKind::Claude, PathBuf::new(), None);
+        viewer.set_remote();
+        assert!(!viewer.can_retry());
+    }
+
+    #[test]
     fn a_notice_still_holds_while_the_session_waits_or_rests() {
         use crate::phone::notify::Kind;
         let fresh = || {
@@ -5463,9 +5913,46 @@ mod tests {
 
     #[test]
     fn claude_learns_to_draw_from_its_system_prompt() {
-        let hint = claude_system_hint(Path::new("/p"));
+        let hint = claude_system_hint(Path::new("/p"), crate::agent::Focus::Code);
         assert!(hint.ends_with(crate::agent::chart::DRAW_NOTE));
         assert!(!hint.contains("<arakun-hint>"));
+    }
+
+    #[test]
+    fn claude_hears_the_sessions_focus_in_its_system_prompt() {
+        use crate::agent::Focus;
+        let code = claude_system_hint(Path::new("/p"), Focus::Code);
+        let talk = claude_system_hint(Path::new("/p"), Focus::Talk);
+        assert!(talk.starts_with(&code));
+        assert!(talk.ends_with(Focus::Talk.note().unwrap()));
+    }
+
+    #[test]
+    fn other_agents_hear_the_focus_with_their_first_prompt() {
+        use crate::agent::{Focus, chart};
+        assert_eq!(
+            first_prompt_hint(AgentKind::Codex, Focus::Code),
+            chart::hint(chart::DRAW_NOTE)
+        );
+        let research = first_prompt_hint(AgentKind::Codex, Focus::Research);
+        assert!(research.contains(chart::DRAW_NOTE));
+        assert!(research.contains(Focus::Research.note().unwrap()));
+        assert_eq!(first_prompt_hint(AgentKind::Claude, Focus::Research), "");
+    }
+
+    #[test]
+    fn a_session_saved_before_focus_resumes_as_code() {
+        use crate::agent::Focus;
+        let json =
+            r#"{"agent":"claude","session_id":"s","title":"t","cwd":"/p","created":1,"updated":2}"#;
+        let meta: SessionMeta = serde_json::from_str(json).unwrap();
+        assert_eq!(meta.focus, Focus::Code);
+        assert!(!serde_json::to_string(&meta).unwrap().contains("focus"));
+        let talk = SessionMeta::new(AgentKind::Codex, "/p".into(), Focus::Talk);
+        assert!(talk.session_id.is_none() && talk.title.is_empty());
+        let back: SessionMeta =
+            serde_json::from_str(&serde_json::to_string(&talk).unwrap()).unwrap();
+        assert_eq!(back.focus, Focus::Talk);
     }
 
     #[test]
@@ -6021,8 +6508,126 @@ mod tests {
         // `arakun restart` picks the turn up by itself, so there is nothing to say.
         let t = saved(true);
         assert_eq!(t.entries.len(), 1);
+        // Saved before a restart said what it stopped.
+        assert!(t.restart_note.is_none());
         assert!(Thread::read_restored(&dir.join("missing.json")).is_err());
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_restart_that_asked_is_not_named_as_stopped() {
+        let call = |title: &str, command: Option<&str>| {
+            let mut tool = match write("1", Path::new("/p/a"), None, "") {
+                Entry::Tool(t) => t,
+                _ => unreachable!(),
+            };
+            tool.title = title.into();
+            tool.raw_input = command.map(|c| json!({ "command": c }));
+            tool
+        };
+        assert!(runs_restart(&call("Restart", Some("arakun restart"))));
+        assert!(runs_restart(&call(
+            "x",
+            Some("./target/debug/arakun restart --now")
+        )));
+        assert!(runs_restart(&call(
+            "x",
+            Some("cargo build && ~/bin/arakun restart")
+        )));
+        assert!(runs_restart(&call("`arakun restart`", None)));
+        assert!(!runs_restart(&call("x", Some("arakun ls"))));
+        assert!(!runs_restart(&call("x", Some("systemctl restart nginx"))));
+        let mut t = Thread::new(AgentKind::Claude, "/p".into(), None);
+        let mut asked = call("Restart Arakun", Some("arakun restart"));
+        asked.status = ToolStatus::InProgress;
+        let mut build = call("Build", Some("cargo build"));
+        build.status = ToolStatus::InProgress;
+        t.entries = vec![Arc::new(Entry::Tool(asked)), Arc::new(Entry::Tool(build))];
+        assert_eq!(t.cut_off(), q(&["Build: cargo build"]));
+    }
+
+    #[test]
+    fn a_restart_names_the_calls_it_cuts_off() {
+        let mut t = Thread::new(AgentKind::Claude, "/p".into(), None);
+        let call = |id: &str, title: &str, status: ToolStatus, command: Option<&str>| {
+            let mut tool = match write(id, Path::new("/p/a"), None, "") {
+                Entry::Tool(t) => t,
+                _ => unreachable!(),
+            };
+            tool.title = title.into();
+            tool.kind = "execute".into();
+            tool.status = status;
+            tool.raw_input = command.map(|c| json!({ "command": c }));
+            tool
+        };
+        let mut child = call("sub", "Read a.rs", ToolStatus::InProgress, None);
+        child.parent = Some("agent".into());
+        t.entries = vec![
+            Arc::new(Entry::Tool(call(
+                "done",
+                "ls",
+                ToolStatus::Completed,
+                Some("ls"),
+            ))),
+            Arc::new(Entry::Tool(call(
+                "bg",
+                "Run the checks",
+                ToolStatus::Completed,
+                Some("cargo test   --locked"),
+            ))),
+            Arc::new(Entry::Tool(call(
+                "now",
+                "`cargo build`",
+                ToolStatus::InProgress,
+                Some("cargo build"),
+            ))),
+            Arc::new(Entry::Tool(child)),
+        ];
+        t.tasks.update(&json!({
+            "sessionUpdate": "async_task_spawned",
+            "asyncTaskId": "task-1",
+            "toolCallId": "bg",
+        }));
+        assert_eq!(
+            t.cut_off(),
+            q(&["Run the checks: cargo test --locked", "`cargo build`"])
+        );
+        // Once the background task ended, only the running call is left.
+        t.tasks.update(&json!({
+            "sessionUpdate": "async_task_state_update",
+            "asyncTaskId": "task-1",
+            "state": "completed",
+        }));
+        assert_eq!(t.cut_off(), q(&["`cargo build`"]));
+    }
+
+    #[test]
+    fn a_long_command_is_cut_to_one_line() {
+        let mut tool = match write("1", Path::new("/p/a"), None, "") {
+            Entry::Tool(t) => t,
+            _ => unreachable!(),
+        };
+        tool.title = "Run".into();
+        tool.raw_input = Some(json!({ "command": format!("echo\n{}", "x".repeat(400)) }));
+        let line = cut_off_line(&tool);
+        assert!(!line.contains('\n'));
+        assert_eq!(line.chars().count(), STOPPED_LINE + 1);
+        assert!(line.ends_with('…'));
+    }
+
+    #[test]
+    fn the_resume_prompt_says_what_the_restart_stopped() {
+        assert_eq!(Thread::restart_note(&[], None), None);
+        assert_eq!(resume_prompt(None), RESTARTED);
+        let why = "It waited 10 minutes for running turns to finish, then restarted anyway.";
+        assert_eq!(Thread::restart_note(&[], Some(why)).as_deref(), Some(why));
+        let note = Thread::restart_note(&q(&["Run the checks: cargo test"]), None).unwrap();
+        let prompt = resume_prompt(Some(&note));
+        assert!(prompt.starts_with(RESTARTED));
+        assert!(prompt.contains("restart stopped them, unless you started them detached"));
+        assert!(prompt.ends_with("\n- Run the checks: cargo test"));
+        let both = Thread::restart_note(&q(&["a"]), Some(why)).unwrap();
+        assert!(both.starts_with(why) && both.ends_with("- a"));
     }
 
     fn q(items: &[&str]) -> Vec<String> {

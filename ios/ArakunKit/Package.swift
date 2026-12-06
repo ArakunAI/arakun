@@ -1,6 +1,6 @@
 // swift-tools-version: 6.0
 // The account client and the protocol the iOS app speaks with Arakun through
-// the relay: the same as core/src/cloud.rs, phone/relay.js and phone/e2e.js.
+// the relay: the same as core/src/cloud.rs, mobile/src/lib/relay.js and mobile/src/lib/e2e.js.
 // Kept apart from the app so `swift test` checks it on a Mac.
 import PackageDescription
 

@@ -1,0 +1,46 @@
+# The kit
+
+The parts every screen is made of. Import them from `src/ui`
+(`import { Button, Text } from "../ui"`); open `/gallery` to see each one in its
+states, in dark and light. They take every color, size and font from `src/theme`,
+follow the system's text size, dark and light, and Reduce Motion, and give every
+control a role and a name.
+
+| Part | Props | Use |
+| --- | --- | --- |
+| `Text` | `variant` (`largeTitle`, `title`, `headline`, `body`, `bodyStrong`, `button`, `buttonSmall`, `callout`, `caption`, `eyebrow`, `code`), `tone` (a theme color's name), and React Native's `Text` props | `<Text variant="headline">No sessions yet</Text>` |
+| `Button` | `label`, `onPress`, `kind` (`primary`, `outline`, `ghost`, `danger`), `small`, `icon`, `disabled`, `busy` | `<Button label="Try again" kind="outline" onPress={retry} />` |
+| `IconButton` | `icon`, `label`, `onPress`, `disabled` | `<IconButton icon="arrow-left01" label="Back" onPress={back} />` |
+| `HoldButton` | `onDone`, `verb` ("allow"), `holdMs` (`motion.hold`), `disabled` | `<HoldButton onDone={() => answer(allow.id)} />` |
+| `Spinner` | none | `<Spinner />`, only inside a control or a loading row |
+| `Sheet` | `open`, `title`, `onClose`, `children` | `<Sheet open={open} title="Account" onClose={close}>…</Sheet>` |
+| `Group` | `label`, `children` (rows) | `<Group label="Computers">…</Group>` |
+| `Row` | `title`, `detail`, `icon`, `onPress`, `chevron`, `danger`, `trailing` | `<Row title="Studio" detail="Connected" icon="computer" chevron onPress={open} />` |
+| `Card` | `children`, `tone` (`plain`, `needsYou`), `onPress`, `label` | `<Card tone="needsYou" onPress={open}>…</Card>` |
+| `Status` | `state` (`working`, `needsYou`, `done`, `failed`), `detail` | `<Status state="working" detail="2 min" />` |
+| `StatusMark` | `state` | `<StatusMark state="failed" />`, with the word next to it |
+| `Empty` | `title`, `hint`, `action` (`{ label, onPress }`), `icon` | `<Empty title="No sessions yet" hint="Start one with the + button." />` |
+| `Loading` | `what`, `hint` | `<Loading what="Reading sessions" />` |
+| `Failed` | `title`, `why`, `onRetry`, `retryLabel`, `details` | `<Failed title="Couldn't read the sessions" onRetry={retry} details={log} />` |
+| `OfflineBanner` | `line`, `note` | `<OfflineBanner line={offline ? "Offline since 14:02" : ""} />` |
+| `Icon` | `name`, `size` (16), `tone`, `label` | `<Icon name="search01" />` |
+| `Markdown` | `src`, `onPic`, `renderPic`, `onTable`, `onDiagram`, `onLink` | `<Markdown src={message.text} onTable={openTable} />` |
+| `Mascot` | `mood` (`idle`, `thinking`, `working`, `waiting`, `done`, `error`, `sleeping`), `size` (96), `symbols`, `decorative` | `<Mascot mood="working" size={64} />` |
+| `toast`, `Toaster` | `toast(text)`; `Toaster` once, in the root layout | `toast("Copied")` |
+| `useReduceMotion` | none | `const still = useReduceMotion();` |
+
+Words on them follow `GLOSSARY.md` and "Words in the interface" in `CONTRIBUTING.md`.
+
+## Where things come from
+
+- **Colors, corners, sizes, durations**: `src/theme`, from the generated `tokens.ts`.
+  `textStyles` in `src/theme/index.ts` are the mobile text sizes with the Geist file
+  for each weight.
+- **Fonts**: `assets/fonts`, loaded by `fonts.ts` in the root layout.
+- **Icons**: `icon-data.ts`, written from `assets/icons` by `tools/mobile-icons.py`;
+  never edit it. A new icon in `assets/icons` needs the script run again, and
+  `icons.test.tsx` fails until it is.
+- **The raccoon**: `mascot/`, a port of `core/src/mascot.rs` (by way of
+  `ios/Arakun/Mascot.swift`) that reads `assets/brand/mascot.json` from there.
+- **Markdown**: `markdown/parse.ts` builds a tree, the port of the phone page's
+  reader; `markdown/Markdown.tsx` draws it.

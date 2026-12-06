@@ -1,15 +1,19 @@
 import { QueryClient } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createAppRouter, onLinkEvent } from "./router";
-import { useSaid } from "./lib/account";
-import { noteNoticeOpen, openSession, pairMessage, resetStart, whereTo } from "./lib/start";
-import { renderHook } from "@testing-library/react";
-import type { Link } from "./lib/link";
-import { PIN_KEY, TOKEN_KEY } from "./lib/token";
+import { createAppRouter, followLink, onLinkEvent } from "./router";
+import { setActiveLink } from "../../mobile/src/lib/api";
+import { keepWaiting, loadWaiting } from "../../mobile/src/lib/drafts";
+import { fakeLink } from "./test/screen";
+import { useSaid } from "../../mobile/src/lib/account";
+import { noteNoticeOpen, openSession, pairMessage, resetStart, whereTo } from "../../mobile/src/lib/start";
+import { render, renderHook, screen } from "@testing-library/react";
+import { Crashed } from "./routes/crashed";
+import type { Link } from "../../mobile/src/lib/link";
+import { PIN_KEY, TOKEN_KEY } from "../../mobile/src/lib/token";
 
 // The computer's sealed socket, faked: it never answers unless a test says so.
 const sealed = vi.hoisted(() => ({ links: [] as { opts: any; h: any }[] }));
-vi.mock("./lib/sealed", () => ({
+vi.mock("../../mobile/src/lib/sealed", () => ({
   openSealed: (opts: any, h: any) => {
     sealed.links.push({ opts, h });
     return { send() {}, close() {}, fetch: () => new Promise(() => {}), ready: false };
@@ -91,6 +95,12 @@ describe("where the page lands", () => {
     fakeRelay();
     localStorage.setItem(TOKEN_KEY, "tok");
     expect(await land("")).toBe("/inbox");
+  });
+
+  it("takes the old Sessions tab to the one list", async () => {
+    fakeRelay();
+    localStorage.setItem(TOKEN_KEY, "tok");
+    expect(await land("#/sessions")).toBe("/inbox");
   });
 
   it("asks to sign in on the account host when signed out", async () => {
@@ -190,5 +200,60 @@ describe("a session opened from a notification", () => {
     noteNoticeOpen("abc", 1);
     openSession(link, "abc");
     expect(calls).toEqual(["open"]);
+  });
+});
+
+describe("a screen that throws", () => {
+  it("shows what happened and a Reload button, not a white page", async () => {
+    const router = createAppRouter(new QueryClient());
+    const Shown = router.options.defaultErrorComponent;
+    expect(Shown).toBe(Crashed);
+    const boom = new Error("boom");
+    boom.stack = "Error: boom\n    at Screen (screen.tsx:1:1)";
+    render(<Crashed error={boom} reset={() => {}} />);
+    expect(screen.getByRole("alert").textContent).toContain("This screen stopped working");
+    expect(screen.getByRole("button", { name: "Reload" })).toBeTruthy();
+    // What it threw is folded under Details, with the stack, to copy.
+    const details = screen.getByText("Details").closest("details")!;
+    expect(details.open).toBe(false);
+    expect(details.querySelector("pre")?.textContent).toContain("at Screen (screen.tsx:1:1)");
+    expect(screen.getByRole("button", { name: "Copy" })).toBeTruthy();
+  });
+});
+
+describe("messages written while the computer was away", () => {
+  beforeEach(() => {
+    localStorage.clear();
+    (globalThis as any).RELAY = { scoped: (key: string) => key };
+  });
+  afterEach(() => setActiveLink(null));
+  const sends = (link: ReturnType<typeof fakeLink>) => link.sent.filter((m) => (m as { type: string }).type === "send");
+
+  it("go out for every session once the computer is back, from any screen, once", () => {
+    keepWaiting("a", { text: "one", sent: "s1" });
+    keepWaiting("b", { text: "two", sent: "s2" });
+    const link = fakeLink({ connected: false });
+    setActiveLink(link);
+    const stop = followLink(new QueryClient(), vi.fn());
+    expect(sends(link)).toEqual([]);
+    link.set({ connected: true });
+    link.emit({ type: "linked" });
+    expect(sends(link)).toEqual([
+      { type: "send", session: "a", text: "one", sent: "s1" },
+      { type: "send", session: "b", text: "two", sent: "s2" },
+    ]);
+    expect(loadWaiting("a")).toEqual([]);
+    link.emit({ type: "linked" });
+    expect(sends(link)).toHaveLength(2);
+    stop();
+  });
+
+  it("go out at once when the computer is already back", () => {
+    keepWaiting("a", { text: "one", sent: "s1" });
+    const link = fakeLink();
+    setActiveLink(link);
+    const stop = followLink(new QueryClient(), vi.fn());
+    expect(sends(link)).toEqual([{ type: "send", session: "a", text: "one", sent: "s1" }]);
+    stop();
   });
 });

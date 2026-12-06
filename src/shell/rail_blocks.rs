@@ -1,6 +1,7 @@
 //! The rail's segments and pieces (`crate::sidebar`): drawing each one as the
 //! user arranged it, in full or narrowed to icons.
 
+use crate::ui::Type;
 use std::sync::OnceLock;
 
 use gpui::Point;
@@ -58,7 +59,7 @@ fn badge_pill(b: Badge) -> gpui::Div {
         .gap(crate::ui::sp(5.))
         .when(b.color.is_some(), |d| d.child(dot()))
         .font_family(theme::FONT_MONO)
-        .text_size(px(ui::TEXT_XS))
+        .ty(Type::Caption)
         .text_color(b.color())
         .child(b.count.to_string())
 }
@@ -83,7 +84,7 @@ fn running_mark(count: usize) -> gpui::Div {
         .rounded_full()
         .bg(theme::accent())
         .font_family(theme::FONT_MONO)
-        .text_size(px(ui::TEXT_XS))
+        .ty(Type::Caption)
         .font_weight(FontWeight::SEMIBOLD)
         .text_color(theme::on_accent())
         .child(inbox_count_label(count))
@@ -565,17 +566,20 @@ impl Shell {
                 .iter()
                 .any(|i| matches!(i.piece, Piece::Projects { .. }));
         let new_button = section.has_new_button();
+        // In the Chats tab the projects' segment holds the chats instead.
+        let chats_here = new_button && self.chats_tab_shown();
+        let holds_tree = holds_tree && !chats_here;
+        let shown_title = if chats_here {
+            t!("sidebar-tab-chats")
+        } else {
+            crate::sidebar::shown_title(&section.title)
+        };
         let title = (section.show_title && !narrow).then(|| {
             let collapsible = section.collapsible;
             div()
                 .id(("rail-section", si))
                 .when(collapsible, |d| {
-                    ui::labelled(
-                        d,
-                        gpui::Role::Button,
-                        crate::sidebar::shown_title(&section.title),
-                    )
-                    .aria_expanded(!folded)
+                    ui::labelled(d, gpui::Role::Button, shown_title.clone()).aria_expanded(!folded)
                 })
                 .group("rail-section")
                 .flex()
@@ -586,13 +590,13 @@ impl Shell {
                 .pl(crate::ui::sp(8.))
                 .pr(crate::ui::sp(if new_button { 3. } else { 8. }))
                 .rounded(crate::ui::rad(8.))
-                .text_size(px(ui::TEXT_SM))
+                .ty(Type::Caption)
                 .text_color(theme::text_subtle())
                 .when(collapsible, |d| {
                     d.cursor_pointer()
                         .hover(|s| s.text_color(theme::content()))
                         .child(ui::hover_fill(
-                            ui::motion::Fills::hover(theme::hover()),
+                            ui::motion::Fills::hover(theme::fill_hover()),
                             crate::ui::rad(8.),
                         ))
                         // Saved, so it opens folded next time, but not a step
@@ -610,7 +614,7 @@ impl Shell {
                         .flex_1()
                         .min_w_0()
                         .truncate()
-                        .child(crate::sidebar::shown_title(&section.title)),
+                        .child(shown_title.clone()),
                 )
                 .when_some(peek, |d, (pieces, dot)| {
                     d.when(pieces > 0, |d| {
@@ -618,7 +622,7 @@ impl Shell {
                             div()
                                 .flex_none()
                                 .font_family(theme::FONT_MONO)
-                                .text_size(px(ui::TEXT_XS))
+                                .ty(Type::Caption)
                                 .text_color(theme::text_faint())
                                 .child(pieces.to_string()),
                         )
@@ -645,7 +649,7 @@ impl Shell {
                 .when(holds_tree, |d| {
                     d.child(self.tree_sort_button("rail-section-sort", cx))
                 })
-                .when(new_button, |d| {
+                .when(new_button && !chats_here, |d| {
                     d.child(
                         super::rail::heading_button(
                             ("rail-section-action", si),
@@ -657,6 +661,18 @@ impl Shell {
                                 this.open_new_dialog(window, cx)
                             },
                         )),
+                    )
+                })
+                .when(chats_here, |d| {
+                    d.child(
+                        super::rail::heading_button(
+                            ("rail-section-new-chat", si),
+                            t!("sidebar-new-chat"),
+                        )
+                        .on_click(cx.listener(|this, _, window, cx| {
+                            cx.stop_propagation();
+                            let _ = this.run_action(Act::NewChat, Caller::Person, None, window, cx);
+                        })),
                     )
                 })
                 .on_mouse_down(
@@ -790,7 +806,7 @@ impl Shell {
                 .rounded(crate::ui::rad(8.))
                 .w_full()
                 .when(in_row, |d| d.w(px(style.density.row_h())).flex_none())
-                .text_size(px(ui::TEXT_MD))
+                .ty(Type::Body)
                 .text_color(theme::text_subtle())
                 .cursor_pointer()
                 .hover(|s| s.text_color(theme::content()))
@@ -833,7 +849,7 @@ impl Shell {
                 .filter(|_| style.shortcuts && roomy)
                 .map(|s| {
                     div()
-                        .text_size(px(ui::TEXT_XS))
+                        .ty(Type::Caption)
                         .font_weight(FontWeight::NORMAL)
                         .text_color(theme::text_faint())
                         .child(crate::platform::shortcut_label(s))
@@ -929,13 +945,14 @@ impl Shell {
                     .on_click(cx.listener(|this, _, _, cx| this.toggle_rail(cx)))
                     .into_any_element()
             }
-            Piece::NewSession => {
-                row(None)
-                    .on_click(cx.listener(|_, _, window, cx| {
-                        window.dispatch_action(Box::new(NewSession), cx)
-                    }))
-                    .into_any_element()
-            }
+            Piece::NewSession => row(None)
+                .on_click(cx.listener(|this, _, window, cx| {
+                    let _ = this.run_action(Act::NewSession, Caller::Person, None, window, cx);
+                }))
+                .into_any_element(),
+            // Narrowed, Chats stays among the project tiles.
+            Piece::WorkChats if narrow => return None,
+            Piece::WorkChats => self.render_work_chats_tabs(cx),
             Piece::Search => {
                 if narrow {
                     row(None)
@@ -964,7 +981,7 @@ impl Shell {
                 .px(crate::ui::sp(8.))
                 .rounded(crate::ui::rad(8.))
                 .w_full()
-                .text_size(px(ui::TEXT_MD))
+                .ty(Type::Body)
                 .text_color(theme::text())
                 .cursor_pointer()
                 .hover(|s| s.text_color(theme::content()))
@@ -1054,14 +1071,14 @@ impl Shell {
                                 .child(
                                     div()
                                         .truncate()
-                                        .text_size(px(ui::TEXT_MD))
+                                        .ty(Type::Body)
                                         .font_weight(FontWeight::MEDIUM)
                                         .child(shown.clone()),
                                 )
                                 .child(
                                     div()
                                         .truncate()
-                                        .text_size(px(ui::TEXT_XS))
+                                        .ty(Type::Caption)
                                         .text_color(theme::text_faint())
                                         .child(via),
                                 ),
@@ -1118,7 +1135,7 @@ impl Shell {
                                 .child(
                                     div()
                                         .truncate()
-                                        .text_size(px(ui::TEXT_MD))
+                                        .ty(Type::Body)
                                         .font_weight(FontWeight::MEDIUM)
                                         .child(shown.clone()),
                                 )
@@ -1126,7 +1143,7 @@ impl Shell {
                                     d.child(
                                         div()
                                             .truncate()
-                                            .text_size(px(ui::TEXT_XS))
+                                            .ty(Type::Caption)
                                             .text_color(theme::text_faint())
                                             .child(email.clone()),
                                     )
@@ -1203,6 +1220,28 @@ impl Shell {
             } => {
                 if narrow {
                     self.render_project_tiles(cx)
+                } else if self.work_chats_tabs_drawn() {
+                    let titled = self
+                        .sidebar
+                        .sections
+                        .get(path.0)
+                        .is_some_and(|s| s.show_title || self.arranging());
+                    // The list of the tab picked comes in from its side.
+                    let (list, key, index) = if self.rail.chats_tab {
+                        (self.render_chats(!titled, cx), "chats", 1)
+                    } else if crate::tab_layout::current().tree() {
+                        (self.render_session_tree(false, !titled, cx), "work", 0)
+                    } else {
+                        let list = self.render_projects_block(*envs, *changes, *only_open, cx);
+                        (list.into_any_element(), "work", 0)
+                    };
+                    crate::subnav::page(
+                        div().min_w_0().child(list),
+                        "rail-work-chats",
+                        key,
+                        index,
+                        crate::subnav::Run::Across,
+                    )
                 } else if crate::tab_layout::current().tree() {
                     // A segment that shows its title heads the tree already.
                     let titled = self
@@ -1350,7 +1389,7 @@ impl Shell {
             .min_w(px(17.))
             .px(crate::ui::sp(3.))
             .font_family(theme::FONT_MONO)
-            .text_size(px(ui::TEXT_XS))
+            .ty(Type::Caption)
             .font_weight(FontWeight::SEMIBOLD)
             .text_color(if b.color == Some(theme::needs_you()) {
                 theme::on_accent()

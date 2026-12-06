@@ -6,7 +6,7 @@
   "type": "module",
   "scripts": {
     "dev": "wrangler dev",
-    "deploy": "wrangler deploy",
+    "deploy": "node scripts/deploy.mjs --env=",
     "test": "vitest run",
     "check": "tsc --noEmit"
   },
@@ -16,5 +16,8 @@
     "typescript": "^7.0.2",
     "vitest": "^5.1.1",
     "wrangler": "^4.166.0"
+  },
+  "overrides": {
+    "ws": "^8.23.0"
   }
 }
