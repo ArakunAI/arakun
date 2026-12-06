@@ -60,7 +60,7 @@ routes = [
 
 [env.production.vars]
 DEPLOY_ENV = "production"
-ACCOUNT_ORIGIN = "https://app.arakun.dev"
+ACCOUNT_ORIGIN = "https://app.arakun.ai"
 
 # On the same zone a Worker cannot fetch another Worker's route over the internet,
 # so the session check reaches the cloud Worker through a service binding.

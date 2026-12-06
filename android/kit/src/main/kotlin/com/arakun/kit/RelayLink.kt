@@ -36,7 +36,7 @@ import kotlin.coroutines.resumeWithException
  * main thread in the app): the socket's callbacks hop onto it in order.
  */
 class RelayLink(
-    /** The account host, as `https://app.arakun.dev`. */
+    /** The account host, as `https://app.arakun.ai`. */
     private val base: String,
     /** The account's session: it lets the socket in. */
     private val session: String,

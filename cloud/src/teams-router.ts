@@ -112,7 +112,7 @@ export function withPagePolicy(res: Response, host: string): Response {
   return copy;
 }
 
-function isPage(request: Request): boolean {
+export function isPage(request: Request): boolean {
   if (request.method !== "GET" && request.method !== "HEAD") return false;
   const first = new URL(request.url).pathname.split("/")[1] ?? "";
   return !API.has(first);

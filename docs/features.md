@@ -560,7 +560,7 @@ Arakun starts, any draft that has not changed for 90 days goes.
   copy of the same algorithms. The page keeps its token in `localStorage`, and over
   HTTPS in a cookie too, for the iOS home-screen app; the page must read it to send it
   inside the channel. The relay defaults
-  to the hosted one at `app.arakun.dev`, and lets a device in only when it is signed in
+  to the hosted one at `app.arakun.ai`, and lets a device in only when it is signed in
   to the same account as the computer. With Relay chosen, the Phone tab says "Sign in
   to reach this computer from anywhere" until you press **Sign in** (the
   same sign-in as the User row; no Teams needed). Signed in, it shows your login, the
@@ -579,7 +579,7 @@ Arakun starts, any draft that has not changed for 90 days goes.
   and the account that let those devices in (`relay_account`, its GitHub id): signed
   out, or under another account, they are dropped. **Paired phones** lists only the
   phones paired here with a code.
-  On the phone, open `https://app.arakun.dev`,
+  On the phone, open `https://app.arakun.ai`,
   sign in with GitHub or with a code emailed to you, and pick the computer (with one,
   the page opens it straight away).
   Each computer in the list has **Remove**, and the page's Settings (from the account
@@ -632,7 +632,8 @@ Arakun starts, any draft that has not changed for 90 days goes.
   so when the two differ the relay stays signed out and the Phone tab names both
   addresses. A server in the Computers tab added under another account server is kept
   but not connected, for the same reason. A
-  `relay_base` of `https://arakun.dev`, the old default, reads as the new one.
+  `relay_base` of `https://arakun.dev` or `https://app.arakun.dev`, the old defaults, reads
+  as the new one.
   The page keeps shortcuts, phrases you send often, as a row of buttons over the box.
   One that sends right away shows while the agent waits for you; the others show while
   you write and fill the box. `{number}` in a shortcut is a blank you type each time,
@@ -1169,10 +1170,10 @@ Arakun starts, any draft that has not changed for 90 days goes.
   reached, the session there stays valid until it expires (90 days without renewal,
   180 days after sign-in at most). `ARAKUN_TEAMS_URL` points Arakun at another Teams
   server, such as one run with `wrangler dev` (see
-  [cloud/README.md](../cloud/README.md)); the default is `https://app.arakun.dev`, and
+  [cloud/README.md](../cloud/README.md)); the default is `https://app.arakun.ai`, and
   plain `http://` works only for `localhost`, `127.0.0.1` and `[::1]`. Each server
   keeps its own session in the keyring, so signing in to a local server leaves the one
-  for `app.arakun.dev` alone.
+  for `app.arakun.ai` alone.
 
   Settings › Account lists how the account signs in: GitHub, an email address, or both.
   **Add GitHub** runs the same device flow; **Add address** mails a code to the
