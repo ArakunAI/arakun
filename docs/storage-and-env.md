@@ -170,6 +170,7 @@ A test fails when the code reads an `ARAKUN_` variable these tables leave out.
 | Variable | What it does |
 |---|---|
 | `ARAKUN_STATE` | Another state file. That Arakun keeps its own files, socket and sign-ins next to it. `arakun dev` sets it. |
+| `ARAKUN_LANGUAGE` | The interface language when Settings › General › Language is Same as the system: a tag this build ships, such as `en` or `es`. `.cargo/config.toml` sets it to `en` for tests and `cargo run`. |
 | `ARAKUN_MEMORY` | `off` keeps memory out of prompts and stops recording sessions in it, whatever Settings › General › Agents › Memory says. `on` keeps it in prompts even with Notes to agents off. |
 | `ARAKUN_MEMORY_DIR` | Another folder for memory. Default: `memory` in the data folder. |
 | `ARAKUN_USAGE_LOG` | Another file for the usage log. Default: `usage.jsonl` in the data folder. |
