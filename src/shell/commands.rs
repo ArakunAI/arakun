@@ -1579,18 +1579,26 @@ mod tests {
         Listing {
             projects: vec![ListedProject {
                 name: "arakun".into(),
-                path: "/w/arakun".into(),
+                path: CHECKOUT.into(),
                 environments: vec![
-                    env("/w/arakun", "arakun", true, &["s1"]),
-                    env("/w/envs/keen-coral", "arakun / keen-coral", false, &["s2"]),
+                    env(CHECKOUT, "arakun", true, &["s1"]),
+                    env(WORKTREE, "arakun / keen-coral", false, &["s2"]),
                 ],
                 runs: vec![77],
             }],
         }
     }
 
+    // Absolute on each system: a folder name is looked up as a path only
+    // when it is absolute, and `/w` is not on Windows.
+    #[cfg(unix)]
     const CHECKOUT: &str = "/w/arakun";
+    #[cfg(unix)]
     const WORKTREE: &str = "/w/envs/keen-coral";
+    #[cfg(windows)]
+    const CHECKOUT: &str = "C:/w/arakun";
+    #[cfg(windows)]
+    const WORKTREE: &str = "C:/w/envs/keen-coral";
 
     fn build_in(window: &Listing, name: &str, args: &[(&str, &str)]) -> Result<Act, Refusal> {
         super::act_from(
@@ -1868,10 +1876,10 @@ mod tests {
             serde_json::to_value(&w).unwrap(),
             serde_json::json!({"projects": [{
                 "name": "arakun",
-                "path": "/w/arakun",
+                "path": CHECKOUT,
                 "environments": [
                     {
-                        "path": "/w/arakun",
+                        "path": CHECKOUT,
                         "label": "arakun",
                         "branch": "main",
                         "shown": true,
@@ -1883,7 +1891,7 @@ mod tests {
                         "sessions": [{"id": "s1", "status": "idle", "title": "session s1"}],
                     },
                     {
-                        "path": "/w/envs/keen-coral",
+                        "path": WORKTREE,
                         "label": "arakun / keen-coral",
                         "branch": "main",
                         "shown": false,

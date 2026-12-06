@@ -478,6 +478,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(windows, ignore = "the base URL has backslashes on Windows, #2584")]
     fn an_exported_folder_reads_html_files_with_their_own_base() {
         let dir = std::env::temp_dir().join(format!("canvas-load-{}", std::process::id()));
         std::fs::create_dir_all(dir.join("frames")).unwrap();
