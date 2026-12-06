@@ -11,7 +11,7 @@ Thanks for helping out. Issues, ideas and pull requests are all welcome.
 - **Suggest a feature** with the feature request form. Say what gets in the way today,
   not only the fix you have in mind.
 - **Try Arakun on Windows or macOS.** Linux is the only platform used every day, and
-  CI only compiles the Windows build, without running its tests (see
+  CI tests the Windows build without the browser (see
   [docs/windows.md](docs/windows.md)). Reports of what works there are useful too, not
   only of what breaks.
 - **Translate the desktop app** on POEditor: see
