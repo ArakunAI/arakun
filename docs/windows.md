@@ -31,7 +31,7 @@ To install the latest release, run this in PowerShell; it puts them in
 `%LOCALAPPDATA%\Programs\Arakun` and adds that folder to your user `PATH`:
 
 ```powershell
-irm https://arakun.dev/install.ps1 | iex
+irm https://arakun.ai/install.ps1 | iex
 ```
 
 Windows has no built-in way to check the signature of the release's `SHA256SUMS`, so

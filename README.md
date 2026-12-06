@@ -46,7 +46,7 @@ Written in Rust with [GPUI](https://github.com/zed-industries/zed/tree/main/crat
   palette for everything.
 
 ```sh
-curl -fsSL https://arakun.dev/install | sh      # macOS (Apple silicon) and Linux
+curl -fsSL https://arakun.ai/install | sh      # macOS (Apple silicon) and Linux
 ```
 
 Windows and other options: see [Install](#install).
@@ -56,13 +56,13 @@ Windows and other options: see [Install](#install).
 **macOS (Apple silicon) and Linux (x86_64 and arm64):**
 
 ```sh
-curl -fsSL https://arakun.dev/install | sh
+curl -fsSL https://arakun.ai/install | sh
 ```
 
 **Windows (PowerShell):**
 
 ```powershell
-irm https://arakun.dev/install.ps1 | iex
+irm https://arakun.ai/install.ps1 | iex
 ```
 
 The scripts ([tools/install-release.sh](tools/install-release.sh) and
@@ -76,7 +76,7 @@ check it against `SHA256SUMS` (and its signature, when a verifier is installed; 
 | Linux | `~/.local/bin/arakun`, the browser's runtime in `~/.local/share/arakun/cef`, and the app launcher's entry and icon in `~/.local/share/applications/arakun.desktop` and `~/.local/share/icons/hicolor/*/apps/arakun.*` (under `$XDG_DATA_HOME` if set) | `rm -rf ~/.local/bin/arakun ~/.local/share/arakun/cef ~/.local/share/applications/arakun.desktop ~/.local/share/icons/hicolor/*/apps/arakun.*` |
 | Windows | `%LOCALAPPDATA%\Programs\Arakun`, added to your user `PATH`, and a Start menu shortcut | delete that folder and the shortcut, and remove it from `PATH` |
 
-To install a given version, run `curl -fsSL https://arakun.dev/install | sh -s -- --version v0.2.1`,
+To install a given version, run `curl -fsSL https://arakun.ai/install | sh -s -- --version v0.2.1`,
 or set `ARAKUN_VERSION=v0.2.1` (on Windows, `$env:ARAKUN_VERSION = "v0.2.1"`). There is
 no build for Intel Macs yet; [build from source](docs/building.md) there. `v0.1.0` has no macOS build; on
 macOS, install a later version. Linux on arm64 has release builds from the release after
@@ -85,7 +85,7 @@ installs the newest [nightly build](docs/updates-and-verification.md#nightly-bui
 nightly's tag, such as `0.5.1-nightly.202611180300`.
 
 **The server alone (Linux):** on a machine with no display, such as a VPS,
-`curl -fsSL https://arakun.dev/install-server | sh` installs only the server. See
+`curl -fsSL https://arakun.ai/install-server | sh` installs only the server. See
 [Server](docs/server.md#install-on-a-machine-without-a-display).
 
 A release build updates itself, and installs the update when you quit Arakun. Settings ›
@@ -260,5 +260,5 @@ Contributors sign the [CLA](CLA.md) on their first pull request; see
 <br>
 <img src="assets/brand/raccoon.svg" alt="" width="48">
 <br>
-<sub>Made with Rust and a raccoon. <a href="https://arakun.dev">arakun.dev</a></sub>
+<sub>Made with Rust and a raccoon. <a href="https://arakun.ai">arakun.ai</a></sub>
 </div>

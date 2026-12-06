@@ -302,9 +302,9 @@ fn browser(health: crate::browser::Health) -> Check {
         Health::NoRuntime(path) => {
             let fix = if crate::update::release_build() {
                 if cfg!(windows) {
-                    "install Arakun again: irm https://arakun.dev/install.ps1 | iex"
+                    "install Arakun again: irm https://arakun.ai/install.ps1 | iex"
                 } else {
-                    "install Arakun again: curl -fsSL https://arakun.dev/install | sh"
+                    "install Arakun again: curl -fsSL https://arakun.ai/install | sh"
                 }
             } else {
                 "tools/install-cef.sh"
