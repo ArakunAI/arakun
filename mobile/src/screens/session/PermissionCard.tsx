@@ -1,0 +1,123 @@
+// What the agent wants to do, with what it would touch, and the answers: allow
+// once and deny side by side, and "always" apart, since it lasts the session.
+// The card folds, to read the log under it first. A port of the phone page's
+// components/session/PermissionCard.tsx.
+
+import { useState } from "react";
+import { Pressable, StyleSheet, View } from "react-native";
+
+import type { Entry } from "../../lib/model";
+import { useTheme } from "../../theme";
+import { Button, Card, HoldButton, Text } from "../../ui";
+import { AskHead } from "./AskHead";
+import { useArmed } from "./armed";
+
+export interface PermissionOption {
+  id: string;
+  name: string;
+  /** allow_once, allow_always, reject_once… */
+  kind: string;
+}
+
+export interface Permission {
+  tool_call_id: string;
+  title: string;
+  options: PermissionOption[];
+}
+
+function AlwaysButton({ option, onAnswer }: { option: PermissionOption; onAnswer: (id: string) => void }) {
+  const theme = useTheme();
+  const [armed, tap] = useArmed(3000);
+  const title = armed ? "Tap again to always allow" : option.name;
+  const sub = "For the rest of this session · tap twice";
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={title}
+      accessibilityHint={sub}
+      onPress={() => tap() && onAnswer(option.id)}
+      style={({ pressed }) => [
+        styles.line,
+        {
+          gap: theme.space.lg,
+          minHeight: theme.size.touch,
+          paddingHorizontal: theme.space.lg,
+          paddingVertical: theme.space.md,
+          borderRadius: theme.radius.md,
+          borderWidth: StyleSheet.hairlineWidth,
+          borderColor: armed ? theme.color.attention : theme.color.border,
+          backgroundColor: pressed ? theme.color.fillHover : theme.color.raised,
+        },
+      ]}
+    >
+      <Text variant="bodyStrong" tone="attention">
+        !
+      </Text>
+      <View style={[styles.grow, { gap: theme.space.xxs }]}>
+        <Text variant="bodyStrong" tone={armed ? "attention" : "text"}>
+          {title}
+        </Text>
+        <Text variant="caption" tone="textSubtle">
+          {sub}
+        </Text>
+      </View>
+    </Pressable>
+  );
+}
+
+export interface PermissionCardProps {
+  permission: Permission;
+  onAnswer: (optionId: string) => void;
+  /** Where the session runs, said under the command. */
+  place?: string;
+  /** The tool call that asks, for its kind and the files it would touch. */
+  tool?: Entry;
+}
+
+export function PermissionCard({ permission: p, onAnswer, place, tool }: PermissionCardProps) {
+  const theme = useTheme();
+  const [folded, setFolded] = useState(false);
+  const kind = tool?.kind ? String(tool.kind) : "";
+  const diffs = (tool?.diffs as { path: string }[] | undefined) ?? [];
+  const files = diffs.map((d) => String(d.path).split(/[\\/]/).pop());
+  const where = [place, ...files.slice(0, 3)].filter(Boolean).join(" · ");
+  const always = p.options.filter((o) => o.kind === "allow_always");
+  // Deny first, then Allow: the thumb rests on the right.
+  const main = p.options.filter((o) => o.kind !== "allow_always").reverse();
+  return (
+    <Card tone="needsYou">
+      <AskHead label="Asks permission" tag={kind} peek={p.title} folded={folded} onFold={() => setFolded(!folded)} />
+      {folded ? null : (
+        <View style={{ gap: theme.space.md, paddingTop: theme.space.xs }}>
+          <View style={{ backgroundColor: theme.color.sunk, borderRadius: theme.radius.md, padding: theme.space.md }}>
+            <Text variant="code" selectable numberOfLines={6}>
+              {p.title}
+            </Text>
+          </View>
+          {where ? (
+            <Text variant="caption" tone="textSubtle" numberOfLines={1}>
+              {where}
+            </Text>
+          ) : null}
+          <View style={[styles.line, { gap: theme.space.md }]}>
+            {main.map((o) =>
+              o.kind.startsWith("allow") ? (
+                <HoldButton key={o.id} verb={o.name.toLowerCase()} onDone={() => onAnswer(o.id)} />
+              ) : (
+                <Button key={o.id} kind="outline" label={o.name} onPress={() => onAnswer(o.id)} />
+              ),
+            )}
+          </View>
+          {always.map((o) => (
+            <AlwaysButton key={o.id} option={o} onAnswer={onAnswer} />
+          ))}
+        </View>
+      )}
+    </Card>
+  );
+}
+
+const styles = StyleSheet.create({
+  line: { flexDirection: "row", alignItems: "center" },
+  grow: { flex: 1, minWidth: 0 },
+});
