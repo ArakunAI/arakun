@@ -1559,10 +1559,13 @@ mod tests {
         let default = crate::paths::shared(crate::paths::SANDBOXES);
         assert_eq!(sandboxes_from(None), default);
         assert_eq!(sandboxes_from(Some("relative".into())), default);
-        assert_eq!(
-            sandboxes_from(Some("/var/lib/arakun-sandboxes".into())),
-            PathBuf::from("/var/lib/arakun-sandboxes")
-        );
+        // A full path on each system: `/var/lib` is not one on Windows.
+        let full = if cfg!(windows) {
+            "C:/arakun-sandboxes"
+        } else {
+            "/var/lib/arakun-sandboxes"
+        };
+        assert_eq!(sandboxes_from(Some(full.into())), PathBuf::from(full));
     }
 
     // An agent of another user gets no control socket: no bind for its folder,

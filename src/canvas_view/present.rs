@@ -718,6 +718,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(windows, ignore = "no fc-match for system fonts on Windows, #2583")]
     fn a_frame_presented_between_the_powers_of_two_draws_pixel_for_pixel() {
         // a 1280×1100 frame fitted to a 1920×1080 screen at 1x: zoom 0.98
         let f = crate::canvas::Frame {
