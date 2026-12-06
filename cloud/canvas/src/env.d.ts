@@ -19,6 +19,10 @@ declare namespace Cloudflare {
     DEV_TOKENS?: string;
     /** Bearer for /_transfer (../../src/transfer.ts), set only during a move to another account. */
     TRANSFER_SECRET?: string;
+    /// The PostHog project errors are reported to (../../src/telemetry.ts).
+    /// Unset outside production: errors are only logged.
+    POSTHOG_TOKEN?: string;
+    POSTHOG_HOST?: string;
   }
   // The main module's exports, for `exports.default` in the tests.
   interface GlobalProps {

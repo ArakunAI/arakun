@@ -73,7 +73,9 @@ declare namespace Cloudflare {
     /// Workers metrics in PostHog (cf_metrics.ts): a Cloudflare API token with
     /// Account Analytics: Read (`wrangler secret put CF_ANALYTICS_TOKEN`), the
     /// account it reads, and the PostHog project token and host it posts to.
-    /// Without the first three, the metrics cron does nothing.
+    /// Without the first three, the metrics cron does nothing. Errors are
+    /// reported to the same project (telemetry.ts); without the token they
+    /// are only logged.
     CF_ANALYTICS_TOKEN?: string;
     CF_ACCOUNT_ID?: string;
     POSTHOG_TOKEN?: string;

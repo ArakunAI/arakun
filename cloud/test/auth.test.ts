@@ -146,8 +146,8 @@ describe("sign-in with GitHub", () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     expect((await signInRequest("gho_unknown_value")).status).toBe(401);
     expect(warn).toHaveBeenCalledTimes(1);
-    expect(String(warn.mock.calls[0])).toMatch(/404/);
-    expect(String(warn.mock.calls[0])).not.toContain("gho_unknown_value");
+    expect(JSON.stringify(warn.mock.calls[0])).toMatch(/404/);
+    expect(JSON.stringify(warn.mock.calls[0])).not.toContain("gho_unknown_value");
   });
 
   it("logs a wrong client secret, and answers 502", async () => {
@@ -161,7 +161,7 @@ describe("sign-in with GitHub", () => {
       body: JSON.stringify({ access_token: "gho_ok" }),
     });
     expect((await signInHandler(req, wrong)).status).toBe(502);
-    expect(error).toHaveBeenCalledWith("GitHub refused the app's client credentials");
+    expect(error).toHaveBeenCalledWith({ message: "GitHub refused the app's client credentials" });
   });
 
   it("answers 401 for a token another app issued, even one GitHub would accept elsewhere", async () => {

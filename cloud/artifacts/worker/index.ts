@@ -21,14 +21,15 @@
 // storage, or call another Arakun host as a page of ours. That holds when the
 // page is opened by itself at /raw/<id> too, not only inside the frame.
 
+import { guarded, nameService, requestFields } from "../../src/telemetry";
+import { SANDBOX } from "./sandbox";
+
+nameService("arakun-artifacts");
+
 /// The ID in a link, as the cloud Worker makes it (`newShareId`).
 const SHARE_ID = /^[a-z2-7]{24}$/;
 
-/// What a shared page may do. Scripts, since an artifact is interactive;
-/// popups, so its links can open; downloads, for the kit's export. Forms may
-/// run their script but post nowhere (`form-action`), and nothing but this
-/// host may frame the page.
-export const SANDBOX = "allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox allow-modals allow-downloads allow-pointer-lock";
+export { SANDBOX };
 
 export function rawPolicy(): string {
   return [`sandbox ${SANDBOX}`, "form-action 'none'", "base-uri 'none'", "frame-ancestors 'self'"].join("; ");
@@ -65,20 +66,24 @@ function error(status: number, message: string): Response {
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
-    const url = new URL(request.url);
-    const { pathname } = url;
-    if (request.method !== "GET" && request.method !== "HEAD") return error(405, "method not allowed");
-    const canonical = env.CANONICAL_HOST?.toLowerCase();
-    if (canonical && url.hostname !== canonical) return moved(url, canonical);
-    const about = /^\/api\/shares\/([^/]+)$/.exec(pathname);
-    if (about) return describe(env, about[1]!);
-    if (pathname.startsWith("/api/")) return error(404, "not found");
-    const raw = /^\/raw\/([^/]+)$/.exec(pathname);
-    if (raw) return page(request, env, raw[1]!);
-    if (pathname.startsWith("/raw/")) return error(404, "not found");
-    return app(request, env);
+    return guarded("request failed", () => answer(request, env), requestFields(request));
   },
 } satisfies ExportedHandler<Env>;
+
+async function answer(request: Request, env: Env): Promise<Response> {
+  const url = new URL(request.url);
+  const { pathname } = url;
+  if (request.method !== "GET" && request.method !== "HEAD") return error(405, "method not allowed");
+  const canonical = env.CANONICAL_HOST?.toLowerCase();
+  if (canonical && url.hostname !== canonical) return moved(url, canonical);
+  const about = /^\/api\/shares\/([^/]+)$/.exec(pathname);
+  if (about) return describe(env, about[1]!);
+  if (pathname.startsWith("/api/")) return error(404, "not found");
+  const raw = /^\/raw\/([^/]+)$/.exec(pathname);
+  if (raw) return page(request, env, raw[1]!);
+  if (pathname.startsWith("/raw/")) return error(404, "not found");
+  return app(request, env);
+}
 
 /// The same path and query on the canonical host. Kept by caches and
 /// browsers: the old host will not serve a page again.

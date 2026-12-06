@@ -18,6 +18,7 @@ import { DurableObject } from "cloudflare:workers";
 import { teamPhones, tellPhones } from "./phone_push";
 import { error, now, type Env } from "./util";
 import { transferOp, type TransferOp } from "./transfer";
+import { guardClass, report } from "./telemetry";
 
 /// Headers only the Worker sets, on a request it builds from scratch.
 export const EVENTS_TRUSTED = {
@@ -170,7 +171,7 @@ export class Events extends DurableObject<Env> {
       }
     } catch (e) {
       // A lost notice: the phone still reads the channel when it opens.
-      console.error("phone push failed:", e);
+      report("phone push failed", e);
     }
   }
 
@@ -249,7 +250,7 @@ export class Events extends DurableObject<Env> {
       try {
         allowed = await this.allowed(first?.teamId, [...new Set(due.map((ws) => this.who(ws)?.session ?? ""))]);
       } catch (e) {
-        console.error("events check failed:", e);
+        report("events check failed", e);
       }
       const t2 = now();
       for (const ws of due) {
@@ -297,3 +298,5 @@ export class Events extends DurableObject<Env> {
     }
   }
 }
+
+guardClass(Events, "events");
