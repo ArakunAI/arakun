@@ -1351,7 +1351,6 @@ mod tests {
     }
 
     #[test]
-    #[cfg_attr(windows, ignore = "no fc-match for system fonts on Windows, #2583")]
     fn hits_follow_paint_order() {
         let html = "<body style='margin:0'>\
             <div id=a style='width:100px;height:100px;background:red'></div>\
@@ -1380,7 +1379,6 @@ mod tests {
     }
 
     #[test]
-    #[cfg_attr(windows, ignore = "no fc-match for system fonts on Windows, #2583")]
     fn hits_go_through_transforms_clips_and_pointer_events() {
         // the body is as tall as the viewport: its children are all out of flow
         let html = "<body style='margin:0;height:400px'>\
@@ -1556,7 +1554,6 @@ mod tests {
     }
 
     #[test]
-    #[cfg_attr(windows, ignore = "no fc-match for system fonts on Windows, #2583")]
     fn an_inline_style_edit_renders_as_written_by_hand() {
         let html = "<body style='margin:0'><div class=k style=\"color:#123;font:16px sans-serif\">Hamburg</div><p id=q>text</p>";
         let p = page(html, 200, 80);
