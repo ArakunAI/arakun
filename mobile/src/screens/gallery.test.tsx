@@ -57,11 +57,20 @@ describe("the gallery", () => {
 
 describe("src/app", () => {
   it("holds only routes", () => {
-    const dir = join(__dirname, "..", "app");
-    for (const name of readdirSync(dir)) {
-      expect(name).toMatch(/^[\w[\]+-]+\.tsx$/);
-      expect(name).not.toMatch(/\.test\./);
-      expect(readFileSync(join(dir, name), "utf8")).toMatch(/export (default|\{ default \})/);
-    }
+    // A folder is part of an address (`s/[session].tsx` is /s/abc), so it holds routes too.
+    const check = (dir: string) => {
+      for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        const path = join(dir, entry.name);
+        if (entry.isDirectory()) {
+          expect(entry.name).toMatch(/^[\w[\]()+-]+$/);
+          check(path);
+          continue;
+        }
+        expect(entry.name).toMatch(/^[\w[\]+-]+\.tsx$/);
+        expect(entry.name).not.toMatch(/\.test\./);
+        expect(readFileSync(path, "utf8")).toMatch(/export (default|\{ default \})/);
+      }
+    };
+    check(join(__dirname, "..", "app"));
   });
 });

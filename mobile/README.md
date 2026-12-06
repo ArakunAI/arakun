@@ -5,8 +5,9 @@ written once in React Native with [Expo](https://expo.dev) and drawn natively on
 iOS and Android and through react-native-web in the browser. It replaces `phone/`,
 `ios/` and `android/` step by step; see
 [the decision](../docs/adr/0007-one-expo-app-for-web-ios-and-android.md). For now it
-has the theme, the kit of parts every screen is made of, the protocol and model
-the screens will use, and a gallery of the kit at `/gallery`.
+has the theme, the kit of parts every screen is made of, the protocol and model,
+the session list at `/`, and a gallery of the kit at `/gallery`. Until sign-in and
+pairing give it a computer, the list shows made-up sessions (`src/screens/demo.ts`).
 
 ```
 mobile/

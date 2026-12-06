@@ -1,26 +1,7 @@
 import { useContext } from "react";
-import { clock } from "../../../mobile/src/lib/format";
-import { type Link, LinkContext, useLink } from "../../../mobile/src/lib/link";
+import { LinkContext, useLink } from "../../../mobile/src/lib/link";
+import { offlineLine, offlineSince } from "../../../mobile/src/lib/offline";
 import "./StatusBar.css";
-
-// When each link last went down after it had been up, in unix seconds. A link
-// that never came up has nothing to have lost: the screen says it is
-// connecting instead.
-const lost = new WeakMap<Link, { up: boolean; at: number | null }>();
-
-function offlineSince(link: Link | null, connected: boolean): number | null {
-  if (!link) return null;
-  const seen = lost.get(link) ?? { up: false, at: null };
-  if (connected) lost.set(link, { up: true, at: null });
-  else if (seen.up && seen.at === null) lost.set(link, { up: true, at: Math.floor(Date.now() / 1000) });
-  return connected ? null : (lost.get(link)?.at ?? null);
-}
-
-/** What the banner says, or "" while connected or before the first connection. */
-export function offlineLine(s: { pcOffline: number | null; host: string }, since: number | null): string {
-  if (s.pcOffline) return `Arakun on ${s.host || "the computer"} is away since ${clock(s.pcOffline)}`;
-  return since ? `Offline since ${clock(since)}` : "";
-}
 
 /**
  * The room under the phone's own status bar, and the offline banner under
