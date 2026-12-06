@@ -289,13 +289,18 @@ pub fn redact(text: &str) -> String {
 /// Redacts every text in the answer, and takes the copy's folder out of
 /// paths so sources read as paths in the project.
 pub fn clean_answer(a: &mut Answer, copy: Option<&Path>) {
-    let prefix = copy.map(|p| {
-        let mut s = p.to_string_lossy().into_owned();
-        s.push(std::path::MAIN_SEPARATOR);
-        s
-    });
+    let mut prefixes = Vec::new();
+    if let Some(p) = copy {
+        let mut native = p.to_string_lossy().into_owned();
+        native.push(std::path::MAIN_SEPARATOR);
+        // On Windows the model often writes the same path with `/`.
+        if cfg!(windows) {
+            prefixes.push(native.replace('\\', "/"));
+        }
+        prefixes.push(native);
+    }
     let clean = |s: &mut String| {
-        if let Some(prefix) = &prefix {
+        for prefix in &prefixes {
             *s = s.replace(prefix.as_str(), "");
         }
         *s = redact(s);
@@ -489,10 +494,23 @@ mod tests {
             1,
         )
         .unwrap();
-        clean_answer(&mut a, Some(Path::new("/tmp/arakun-bot-x")));
+        // The copy's folder as this system writes it, and on Windows also
+        // with `/`, as a model often writes it there.
+        let copy = if cfg!(windows) {
+            r"C:\Temp\arakun-bot-x"
+        } else {
+            "/tmp/arakun-bot-x"
+        };
+        let slashed = copy.replace('\\', "/");
+        a.verified[0].source = format!("{slashed}/config/app.toml");
+        let native = Path::new(copy).join("src").join("main.rs");
+        a.assumed = vec![format!("{} builds", native.display())];
+        clean_answer(&mut a, Some(Path::new(copy)));
         assert_eq!(a.ideas[0].reason, "the key is [redacted]");
         assert_eq!(a.verified[0].text, "password=[redacted] is set");
         assert_eq!(a.verified[0].source, "config/app.toml");
+        let main = Path::new("src").join("main.rs");
+        assert_eq!(a.assumed, [format!("{} builds", main.display())]);
         assert_eq!(a.decision, "Rotate [redacted].");
     }
 }

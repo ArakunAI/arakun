@@ -1158,6 +1158,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(windows, ignore = "no fc-match for system fonts on Windows, #2583")]
     fn inline_table_shares_the_line() {
         let geo = geometry_of(
             r#"<body style="margin:0"><div>a<table style="display:inline-table"><tr><td>x</td></tr></table>b</div>"#,
