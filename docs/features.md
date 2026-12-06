@@ -1358,8 +1358,8 @@ system. The choice is kept in `state.json` as `reduce_motion`.
 
 Settings › General › Language picks the language of the interface: Same as the system
 (the default) or one of the languages this build ships, each listed in its own name.
-Same as the system uses the computer's language when Arakun ships it, and English
-otherwise. A change applies at once, without a restart. Agents, logs, the command line
+Same as the system uses `ARAKUN_LANGUAGE` when it names a shipped language, else the
+computer's language when Arakun ships it, and English otherwise. A change applies at once, without a restart. Agents, logs, the command line
 and git stay in English. Only part of the interface is translated so far; the rest shows
 in English. A development build also lists Pseudo (en-XA), English with accented letters
 and about a third more text in brackets, to find text that is cut off or not yet
