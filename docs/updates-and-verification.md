@@ -50,10 +50,10 @@ releases: the nightly stays until a release newer than it comes out, or install 
 release again to go back now. `arakun update --channel` says which channel you follow.
 
 To install a nightly from scratch, pass `--nightly` to the install script:
-`curl -fsSL https://arakun.dev/install | sh -s -- --nightly`, or on Windows
-`$env:ARAKUN_VERSION = "nightly"` before `irm https://arakun.dev/install.ps1 | iex`. A
+`curl -fsSL https://arakun.ai/install | sh -s -- --nightly`, or on Windows
+`$env:ARAKUN_VERSION = "nightly"` before `irm https://arakun.ai/install.ps1 | iex`. A
 nightly installed this way follows nightlies. For a server alone,
-`curl -fsSL https://arakun.dev/install-server | sh -s -- --nightly` installs the newest
+`curl -fsSL https://arakun.ai/install-server | sh -s -- --nightly` installs the newest
 nightly `arakun-server`. It does not update itself, so run the line again for a newer one.
 
 Nightly `SHA256SUMS` are signed with their own key,

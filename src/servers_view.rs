@@ -1113,7 +1113,7 @@ const DETAIL_MIN_W: f32 = 320.;
 const SIDE_W: f32 = 320.;
 
 /// What a server is installed with.
-const INSTALL: &str = "curl -fsSL https://arakun.dev/install-server | sh"; // l10n: a shell command
+const INSTALL: &str = "curl -fsSL https://arakun.ai/install-server | sh"; // l10n: a shell command
 
 pub struct ServersView {
     state: ServersState,

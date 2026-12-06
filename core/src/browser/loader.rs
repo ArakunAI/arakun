@@ -76,10 +76,10 @@ fn missing(path: &std::path::Path, dev_hint: &str) -> String {
     }
     let install = if cfg!(windows) {
         // l10n: a command to run
-        "irm https://arakun.dev/install.ps1 | iex"
+        "irm https://arakun.ai/install.ps1 | iex"
     } else {
         // l10n: a command to run
-        "curl -fsSL https://arakun.dev/install | sh"
+        "curl -fsSL https://arakun.ai/install | sh"
     };
     crate::t!(
         "browser-no-runtime",

@@ -386,8 +386,8 @@ Tried on Linux and macOS.
 only `arakun-server`, the same server without the window:
 
 ```sh
-curl -fsSL https://arakun.dev/install-server | sh
-curl -fsSL https://arakun.dev/install | sh -s -- --server    # the same
+curl -fsSL https://arakun.ai/install-server | sh
+curl -fsSL https://arakun.ai/install | sh -s -- --server    # the same
 ```
 
 It is the install script with `--server`: it checks the release the same way and installs
@@ -418,5 +418,5 @@ cargo build --release --locked -p arakun-server
 Build it on its own, as above. Built in the same command as the app, Cargo gives both
 the same GPUI, with the display code in it. `arakun server login` needs no browser on
 that machine either: you enter its code on another device. On Linux x86_64 and arm64 you can also install
-the release build instead: `curl -fsSL https://arakun.dev/install-server | sh` (see
+the release build instead: `curl -fsSL https://arakun.ai/install-server | sh` (see
 [above](#install-on-a-machine-without-a-display)).

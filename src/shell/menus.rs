@@ -1883,7 +1883,7 @@ fn closes_on_pick(s: crate::agent::Setting, agent: AgentKind, composer_agent: Ag
 }
 
 /// Where the Help menu's Documentation row goes.
-const DOCS_URL: &str = "https://arakun.dev/docs";
+const DOCS_URL: &str = "https://arakun.ai/docs";
 
 impl Shell {
     /// The rail's Help: the feedback form, by kind, and the docs.
