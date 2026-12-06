@@ -25795,5 +25795,77 @@
   "project-icon-fallback": "El arte de píxeles se muestra cuando la imagen no se puede cargar.",
   "@project-icon-fallback": {
     "description": "Project icon editor: hint under the choices while a favicon or image is chosen."
+  },
+  "usage-where-subagents-opus-title": "{count, plural, one {1 mensaje de subagente ejecutado en Opus (~{tokens} tokens)} other {{count} mensajes de subagentes ejecutados en Opus (~{tokens} tokens)}}",
+  "@usage-where-subagents-opus-title": {
+    "description": "Usage › Where tokens go: finding title when subagents ran on Opus. $count is how many subagent messages, $tokens the approximate tokens they used."
+  },
+  "usage-where-subagents-opus-set": "Establece CLAUDE_CODE_SUBAGENT_MODEL=sonnet para que los subagentes no hereden Opus por defecto.",
+  "@usage-where-subagents-opus-set": {
+    "description": "Usage › Where tokens go: suggestion when CLAUDE_CODE_SUBAGENT_MODEL is not yet set to a lighter model. Keep CLAUDE_CODE_SUBAGENT_MODEL=sonnet as-is."
+  },
+  "usage-where-subagents-opus-already": "CLAUDE_CODE_SUBAGENT_MODEL ya está establecido en {model}; estas llamadas a Opus provienen de sesiones anteriores o de anulaciones explícitas.",
+  "@usage-where-subagents-opus-already": {
+    "description": "Usage › Where tokens go: suggestion when CLAUDE_CODE_SUBAGENT_MODEL is already set to a lighter model. Keep CLAUDE_CODE_SUBAGENT_MODEL as-is. $model is the model it is set to."
+  },
+  "usage-fix-subagent-model-record": "Los subagentes usan {model} por defecto",
+  "@usage-fix-subagent-model-record": {
+    "description": "Usage › Where tokens go: applied fix summary for setting the default subagent model. $model is the model name."
+  },
+  "usage-fix-subagent-model-button": "Usar {model} para los subagentes",
+  "@usage-fix-subagent-model-button": {
+    "description": "Usage › Where tokens go and Context Coach: button label to set the default subagent model. $model is the model name."
+  },
+  "usage-fix-subagent-model-short": "Usar {model}",
+  "@usage-fix-subagent-model-short": {
+    "description": "Context Coach: short card button label to set the default subagent model. $model is the model name."
+  },
+  "usage-fix-subagent-model-confirm": "Establece CLAUDE_CODE_SUBAGENT_MODEL={model} en ~/.claude/settings.json para que los nuevos subagentes se ejecuten en {model} en lugar de heredar Opus. Las sesiones en ejecución mantienen lo que ya cargaron; Deshacer restaura la configuración anterior.",
+  "@usage-fix-subagent-model-confirm": {
+    "description": "Usage › Where tokens go: confirmation text before setting CLAUDE_CODE_SUBAGENT_MODEL in ~/.claude/settings.json. $model is the model name."
+  },
+  "usage-fix-subagent-model-coach-confirm": "Establece CLAUDE_CODE_SUBAGENT_MODEL={model} en ~/.claude/settings.json para todos los proyectos. Los nuevos subagentes se ejecutarán en {model} salvo que se solicite Opus.",
+  "@usage-fix-subagent-model-coach-confirm": {
+    "description": "Context Coach: confirmation text before setting CLAUDE_CODE_SUBAGENT_MODEL in ~/.claude/settings.json. $model is the model name."
+  },
+  "usage-fix-subagent-model-coach-note": "Subagentes · no se envía con cada mensaje",
+  "@usage-fix-subagent-model-coach-note": {
+    "description": "Context Coach: caption under the subagent model card. It is not part of the setup sent with every message."
+  },
+  "usage-fix-subagent-model-applied": "Aplicado",
+  "@usage-fix-subagent-model-applied": {
+    "description": "Context Coach: shown beside Undo once the subagent model is set."
+  },
+  "usage-fix-subagent-model-working": "Aplicando…",
+  "@usage-fix-subagent-model-working": {
+    "description": "Context Coach: the subagent model button while it saves."
+  },
+  "usage-where-subagents-fact": "Subagentes: {count} ({tokens} tokens)",
+  "@usage-where-subagents-fact": {
+    "description": "Usage › Where tokens go: summary fact for total subagent usage across the scanned sessions. $count is how many subagent messages, $tokens their tokens."
+  },
+  "coach-subagents-title": "Subagentes",
+  "@coach-subagents-title": {
+    "description": "Context Coach › Overview: label of the stat card showing tokens spent by this session's subagents."
+  },
+  "coach-subagents-detail": "{count, plural, one {1 subagente · {messages} turnos} other {{count} subagentes · {messages} turnos}}",
+  "@coach-subagents-detail": {
+    "description": "Context Coach › Overview: subtitle under the Subagents stat card when none ran on Opus. $count is how many subagents, $messages how many turns they took."
+  },
+  "coach-subagents-detail-opus": "{count, plural, one {1 subagente · {opus} turnos en Opus} other {{count} subagentes · {opus} turnos en Opus}}",
+  "@coach-subagents-detail-opus": {
+    "description": "Context Coach › Overview: subtitle under the Subagents stat card when some turns ran on Opus. $count is how many subagents, $opus how many turns ran on Opus."
+  },
+  "composer-coach-past-200k": "Más de 200k: cada mensaje reenvía todo lo usado ({used}).",
+  "@composer-coach-past-200k": {
+    "description": "Context dialog › footer: when the context holds 200k tokens or more but is less than half the window. {used} is a token count, such as 230k."
+  },
+  "composer-coach-past-200k-new": "Más de 200k: cada mensaje reenvía todo lo usado ({used}). Una nueva sesión comienza en {now}.",
+  "@composer-coach-past-200k-new": {
+    "description": "Context dialog › footer: when the context holds 200k tokens or more but is less than half the window. {used} and {now} are token counts, such as 230k."
+  },
+  "composer-coach-past-200k-fixes": "Más de 200k: cada mensaje reenvía todo lo usado ({used}). Una nueva sesión comienza en {now}, o en {best} después de estas correcciones.",
+  "@composer-coach-past-200k-fixes": {
+    "description": "Context dialog › footer: when the context holds 200k tokens or more but is less than half the window and fixes would help. {used}, {now} and {best} are token counts, such as 230k."
   }
 }
