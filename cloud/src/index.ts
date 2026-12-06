@@ -4,8 +4,11 @@
 // has the rest: sign-in, the account's machines and their sockets, the
 // operator's /admin, the teams API and the phone page. With ACCOUNT_HOSTS set
 // (production), only the hosts it lists are; any other answers 404, so the
-// session cookie and the page live on those names only. It lists both
-// app.arakun.dev and app.arakun.ai while the hosts move (docs/adr/0008).
+// session cookie and the page live on those names only. The first is
+// canonical: on the others, the page and the start of a web sign-in answer
+// 301 to it, while the API, the sockets and every POST keep answering there
+// for the apps that still use that name. Production lists app.arakun.ai, then
+// app.arakun.dev (docs/adr/0008).
 // Unset (a Worker of one's own on workers.dev, the tests), every other host
 // is the account host.
 //
@@ -21,7 +24,7 @@ import { sendWorkerMetrics } from "./cf_metrics";
 import { checkDisks } from "./cloud_disk";
 import { keepWorkspaces } from "./linear_keep";
 import { labelFrom, oldHost } from "./relay/router";
-import { teamsFetch } from "./teams-router";
+import { isPage, teamsFetch } from "./teams-router";
 import { transferFetch, type TransferConfig } from "./transfer";
 import { accountHosts, error, type Env } from "./util";
 
@@ -44,6 +47,9 @@ export default {
     if (labelFrom(url.hostname, env)) return oldHost(request, env, url.pathname);
     const hosts = accountHosts(env);
     if (hosts.length > 0 && !hosts.includes(url.hostname)) return error(404, "not found");
+    if (hosts.length > 0 && url.hostname !== hosts[0] && movesToCanonical(request, url)) {
+      return Response.redirect(`${url.protocol}//${hosts[0]}${url.pathname}${url.search}`, 301);
+    }
     return teamsFetch(request, env, ctx);
   },
   async scheduled(controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
@@ -58,6 +64,13 @@ export default {
     }
   },
 } satisfies ExportedHandler<Env>;
+
+/// What a former account host sends on to the canonical one. The page, so a
+/// bookmark lands on the new name. The start of a web sign-in, because the
+/// OAuth App has one callback URL and it names the canonical host.
+function movesToCanonical(request: Request, url: URL): boolean {
+  return isPage(request) || (request.method === "GET" && url.pathname === "/auth/github/start");
+}
 
 /// The cron in wrangler.toml that sends metrics (cf_metrics.ts).
 export const METRICS_CRON = "*/5 * * * *";

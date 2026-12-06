@@ -1,6 +1,6 @@
 # Arakun in Expo
 
-One app for the phone page at `app.arakun.dev`, the iOS app and the Android app,
+One app for the phone page at `app.arakun.ai`, the iOS app and the Android app,
 written once in React Native with [Expo](https://expo.dev) and drawn natively on
 iOS and Android and through react-native-web in the browser. It replaces `phone/`,
 `ios/` and `android/` step by step; see

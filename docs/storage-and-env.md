@@ -179,7 +179,7 @@ A test fails when the code reads an `ARAKUN_` variable these tables leave out.
 | `ARAKUN_SERVER_SANDBOX` | On (`1`, `true`, `on` or `yes`) makes `arakun server` run each folder's agents sandboxed unless the folder's choice says otherwise. A cloud machine sets it. |
 | `ARAKUN_SANDBOXES` | The folder each sandboxed agent's folder and `/tmp` go in (an absolute path), when the agents' user can't enter Arakun's own data folder. Default: `sandboxes` in Arakun's data folder. A cloud machine sets it to `/var/lib/arakun-sandboxes`. |
 | `ARAKUN_WORKSPACES` | Another folder for the worktrees Arakun and `arakun server` make (an absolute path). Default: `~/arakun-workspaces`. A cloud machine sets it to `/work/arakun-workspaces`, a folder its agents' user can enter. |
-| `ARAKUN_TEAMS_URL` | Another Arakun cloud server for the relay and sign-in. Default: `https://app.arakun.dev`. It must be `https://`, except for localhost. |
+| `ARAKUN_TEAMS_URL` | Another Arakun cloud server for the relay and sign-in. Default: `https://app.arakun.ai`. It must be `https://`, except for localhost. |
 | `ARAKUN_CANVAS_URL` | Another canvas server for the Canvas tab and `arakun canvas`. Default: `https://canvas.arakun.ai`. |
 | `ARAKUN_CANVAS_SESSION_FILE` | A file that holds the Arakun session for the Canvas tab and `arakun canvas`, read instead of the keyring. |
 | `ARAKUN_TELEMETRY` | `0` turns crash reports, usage counts and feedback off and skips the question. `1` turns crash reports and usage counts on. `DO_NOT_TRACK=1` wins over it. |

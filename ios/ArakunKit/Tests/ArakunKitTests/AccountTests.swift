@@ -65,7 +65,7 @@ struct AccountTests {
 
         let r = try #require(host.requests.first)
         #expect(r.httpMethod == "GET")
-        #expect(r.url?.absoluteString == "https://app.arakun.dev/me")
+        #expect(r.url?.absoluteString == "https://app.arakun.ai/me")
         #expect(r.value(forHTTPHeaderField: "Authorization") == "Bearer \(token.value)")
     }
 
@@ -177,7 +177,7 @@ struct AccountTests {
         #expect(signed.login == "octocat")
         let r = try #require(host.requests.first)
         #expect(r.httpMethod == "POST")
-        #expect(r.url?.absoluteString == "https://app.arakun.dev/auth/github")
+        #expect(r.url?.absoluteString == "https://app.arakun.ai/auth/github")
         #expect(r.value(forHTTPHeaderField: "Authorization") == nil)
         let sent = try JSONSerialization.jsonObject(with: try #require(r.httpBody)) as? [String: String]
         #expect(sent == ["access_token": "gho_abc", "name": "Rik's iPhone", "kind": "ios"])
@@ -194,7 +194,7 @@ struct AccountTests {
         try await host.client.sendEmailCode(email: "  rik@example.com ")
         let r = try #require(host.requests.first)
         #expect(r.httpMethod == "POST")
-        #expect(r.url?.absoluteString == "https://app.arakun.dev/auth/email")
+        #expect(r.url?.absoluteString == "https://app.arakun.ai/auth/email")
         #expect(r.value(forHTTPHeaderField: "Authorization") == nil)
         let sent = try JSONSerialization.jsonObject(with: try #require(r.httpBody)) as? [String: String]
         #expect(sent == ["email": "rik@example.com"])
@@ -210,7 +210,7 @@ struct AccountTests {
         #expect(Login.isEmail(signed.login))
         #expect(!Login.isEmail("octocat"))
         let r = try #require(host.requests.first)
-        #expect(r.url?.absoluteString == "https://app.arakun.dev/auth/email/verify")
+        #expect(r.url?.absoluteString == "https://app.arakun.ai/auth/email/verify")
         let sent = try JSONSerialization.jsonObject(with: try #require(r.httpBody)) as? [String: String]
         #expect(sent == ["email": "rik@example.com", "code": "123456", "name": "Rik's iPhone", "kind": "ios"])
     }
@@ -347,7 +347,7 @@ struct AccountTests {
 
     @Test func theSocketCarriesTheSessionInItsHeaderOnly() throws {
         let r = try #require(RelayLink.socketRequest(base: AccountHost.base, label: vectorLabel, page: "0a1b2c3d4e5f60718293a4b5", session: token))
-        #expect(r.url?.absoluteString == "wss://app.arakun.dev/machines/\(vectorLabel)/ws?page=0a1b2c3d4e5f60718293a4b5")
+        #expect(r.url?.absoluteString == "wss://app.arakun.ai/machines/\(vectorLabel)/ws?page=0a1b2c3d4e5f60718293a4b5")
         #expect(r.value(forHTTPHeaderField: "Authorization") == "Bearer \(token.value)")
         #expect(r.url?.absoluteString.contains(token.value) == false)
 

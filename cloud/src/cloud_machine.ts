@@ -148,7 +148,7 @@ export interface MachineRecord {
   githubId: number;
   name: string;
   /// The account host the server signs in to and dials, such as
-  /// `https://app.arakun.dev`.
+  /// `https://app.arakun.ai`.
   base: string;
   /// The relay key, PKCS#8 in the form `arakun-server` reads (base64url).
   identity: string;

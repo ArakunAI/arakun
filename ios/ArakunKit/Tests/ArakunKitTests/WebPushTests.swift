@@ -119,8 +119,8 @@ struct WebPushTests {
     @Test func theEndpointNamesTheTokenInHex() {
         let token = Data([0x00, 0xAB, 0x10, 0xFF])
         let base = AccountHost.base
-        #expect(PushEndpoint.url(base: base, token: token, sandbox: false)?.absoluteString == "https://app.arakun.dev/push/v1/apns/00ab10ff")
-        #expect(PushEndpoint.url(base: base, token: token, sandbox: true)?.absoluteString == "https://app.arakun.dev/push/v1/apns-sandbox/00ab10ff")
+        #expect(PushEndpoint.url(base: base, token: token, sandbox: false)?.absoluteString == "https://app.arakun.ai/push/v1/apns/00ab10ff")
+        #expect(PushEndpoint.url(base: base, token: token, sandbox: true)?.absoluteString == "https://app.arakun.ai/push/v1/apns-sandbox/00ab10ff")
         #expect(PushEndpoint.url(base: URL(string: "http://localhost:8787")!, token: token, sandbox: true) == nil)
         #expect(PushEndpoint.url(base: base, token: Data(), sandbox: false) == nil)
     }
