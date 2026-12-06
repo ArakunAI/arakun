@@ -1,0 +1,341 @@
+// One session: what it said, what it asks, and the box to answer in. The
+// parts live next to this file; this screen holds what they share (the
+// draft, what is on its way, the sheet on top) and talks to the link. A port
+// of the phone page's routes/session.tsx.
+
+import { useLocalSearchParams, useRouter } from "expo-router";
+import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { KeyboardAvoidingView, Platform, StyleSheet, View } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
+
+import { readCommands } from "../../lib/complete";
+import { keepDraft, loadDraft } from "../../lib/drafts";
+import type { SessionStatus } from "../../lib/format";
+import { LinkContext, useLink, type Link } from "../../lib/link";
+import type { ClientMessage, Session } from "../../lib/model";
+import { setMuted, useCanMute, useMuted } from "../../lib/mute";
+import { offlineLine, offlineSince } from "../../lib/offline";
+import { agentName } from "../../lib/places";
+import { openSession } from "../../lib/start";
+import { useTheme } from "../../theme";
+import { Empty, IconButton, Loading, OfflineBanner, Status, Text, toast, type SessionState } from "../../ui";
+import { Asks } from "./Asks";
+import { Composer } from "./Composer";
+import { ChangesChip, EntryContext, type EntryHandlers } from "./Entry";
+import { Pending, sentId, usePending, type PendingMessage } from "./Pending";
+import { CutsSheets, type CutsOpen } from "./Shortcuts";
+import { usageSummary } from "./StopRow";
+import { Transcript, type TranscriptHandle } from "./Transcript";
+
+// The session this screen shows, while it is mounted. Leaving closes the
+// session on the computer, but only once it is sure the screen is not back
+// for the same one: StrictMode unmounts and mounts again at once, and a
+// notification can move the screen straight to another session.
+let shown: string | null = null;
+
+function useOpen(link: Link, id: string) {
+  useEffect(() => {
+    shown = id;
+    // A row tap has opened it already; a notification has not.
+    if (link.getState().session?.id !== id) openSession(link, id);
+    return () => {
+      shown = null;
+      setTimeout(() => {
+        if (shown !== id && link.getState().session?.id === id) link.send({ type: "close" });
+      }, 0);
+    };
+  }, [link, id]);
+}
+
+/** Back to the list, or to it anew when the session was the first screen. */
+function useBack() {
+  const router = useRouter();
+  return useCallback(() => (router.canGoBack() ? router.back() : router.replace("/")), [router]);
+}
+
+const STATE: Record<SessionStatus, SessionState> = {
+  working: "working",
+  needs_input: "needsYou",
+  error: "failed",
+  idle: "done",
+};
+
+// What the banner adds in a session: nothing written here is lost.
+const WAITS = "What you write waits here and goes out when it is back.";
+
+// How long a connected computer may take to send a session before the
+// screen takes it as gone. One that does not know it says so at once; this
+// is for one too old to answer at all.
+export const GONE_AFTER_MS = 15_000;
+
+export function SessionScreen() {
+  const { session: id } = useLocalSearchParams<{ session: string }>();
+  const link = useContext(LinkContext);
+  if (!link || !id) return null;
+  return <Opened key={id} link={link} id={id} />;
+}
+
+/** True once `waiting` has held for GONE_AFTER_MS; false again when it stops, so a reconnect waits anew. */
+function useLate(waiting: boolean) {
+  const [late, setLate] = useState(false);
+  const [was, setWas] = useState(waiting);
+  if (was !== waiting) {
+    setWas(waiting);
+    if (!waiting) setLate(false);
+  }
+  useEffect(() => {
+    if (!waiting) return;
+    const timer = setTimeout(() => setLate(true), GONE_AFTER_MS);
+    return () => clearTimeout(timer);
+  }, [waiting]);
+  return late;
+}
+
+/** The banner while the computer is away, on every state of the screen. */
+function Banner({ link }: { link: Link }) {
+  const connected = useLink((st) => st.connected);
+  const host = useLink((st) => st.host);
+  const pcOffline = useLink((st) => st.pcOffline);
+  const since = offlineSince(link, connected);
+  return <OfflineBanner line={connected ? "" : offlineLine({ pcOffline, host }, since)} note={WAITS} />;
+}
+
+function Opened({ link, id }: { link: Link; id: string }) {
+  useOpen(link, id);
+  const s = useLink((st) => (st.session?.id === id ? st.session : null));
+  const connected = useLink((st) => st.connected);
+  const late = useLate(connected && !s?.loaded && !s?.gone);
+  // One view per session: its draft and waiting messages are read once, on mount.
+  if (s?.loaded) return <SessionView key={s.id} link={link} s={s} />;
+  return <Waiting link={link} gone={!!s?.gone || late} />;
+}
+
+/** Before the session came: a loader, or why it will not come and the way back. */
+function Waiting({ link, gone }: { link: Link; gone: boolean }) {
+  const theme = useTheme();
+  const back = useBack();
+  return (
+    <SafeAreaView edges={["top", "bottom"]} style={styles.page}>
+      <Banner link={link} />
+      <View style={[styles.line, { padding: theme.space.lg }]}>
+        <IconButton icon="arrow-left01" label="Back" onPress={back} />
+      </View>
+      {gone ? (
+        <Empty title="This session is gone" hint="It was deleted, or it is on another computer." action={{ label: "Back to sessions", onPress: back }} />
+      ) : (
+        <Loading what="Reading the session" />
+      )}
+    </SafeAreaView>
+  );
+}
+
+/**
+ * What the composer completes: the session's commands, and the files of its
+ * folder `place`, asked for on the first `@` (again after a reconnect, if
+ * they had not come).
+ */
+function useCompletions(link: Link, place: string | undefined, connected: boolean) {
+  const raw = useLink((st) => st.commands);
+  const commands = useMemo(() => readCommands(raw), [raw]);
+  const got = useLink((st) => st.files);
+  const mine = place && got?.place === place ? got : null;
+  const asked = useRef<string | null>(null);
+  useEffect(() => {
+    if (!connected) asked.current = null;
+  }, [connected]);
+  const onNeedFiles = useCallback(() => {
+    if (!place || !connected || asked.current === place) return;
+    asked.current = place;
+    link.send({ type: "list_files", place });
+  }, [link, place, connected]);
+  return { commands, files: mine?.files ?? null, filesCut: mine?.more ?? false, onNeedFiles };
+}
+
+/** What entries open over the session (pictures, tables, artifacts, subagents, the changes): nothing, so they draw plain rows. */
+const NO_HANDLERS: EntryHandlers = {};
+
+function SessionView({ link, s }: { link: Link; s: Session }) {
+  const handlers = NO_HANDLERS;
+  const theme = useTheme();
+  const back = useBack();
+  const row = useLink((st) => st.inbox.find((r) => r.id === s.id));
+  const connected = useLink((st) => st.connected);
+  const muted = useMuted().includes(s.id);
+  const canMute = useCanMute();
+  const [draft, setDraftState] = useState(() => loadDraft(s.id));
+  const [cuts, setCuts] = useState<CutsOpen>(null);
+  // Answered here; the card goes before the computer says so.
+  const [answered, setAnswered] = useState<string[]>([]);
+  const [askedOlder, setAskedOlder] = useState<number | null>(null);
+  const { pending, add, drop, take } = usePending(link, s);
+  const transcript = useRef<TranscriptHandle>(null);
+  const send = useCallback((m: ClientMessage) => link.send(m), [link]);
+  const completions = useCompletions(link, row?.place, connected);
+
+  const setDraft = (text: string) => {
+    setDraftState(text);
+    keepDraft(s.id, text);
+  };
+
+  // The list's row knows the title and the status first.
+  const title = row?.title || s.title;
+  const status = row?.status ?? s.status;
+  const place = row ? (row.project ?? "") + (row.env && row.env !== row.project ? ` · ${row.env}` : "") : s.place;
+  const live = useMemo(() => ({ ...s, title, status, place }), [s, title, status, place]);
+  // While the agent works, the stop row carries the cost.
+  const sub = [place, s.agent ? agentName(s.agent) : "", status !== "working" ? usageSummary(s) : ""].filter(Boolean).join(" · ");
+  const changes = s.changes as { files?: number; added?: number; removed?: number } | undefined;
+
+  // An answer only counts once the computer has it: offline it stays, and says why.
+  const stillLinked = () => {
+    if (connected) return true;
+    toast("Not connected. Try again once it reconnects.");
+    return false;
+  };
+
+  // Out to the computer, or held here until it is back, under a new id the
+  // computer names if it does not get there.
+  const deliver = (typed: string, now?: boolean) => {
+    const queued = !connected;
+    const sent = sentId();
+    const msg: ClientMessage = { type: "send", session: s.id, text: typed, sent };
+    if (now) msg.now = true;
+    if (!queued) send(msg);
+    add({ text: typed, after: s.from + s.entries.length, queued, sent });
+    transcript.current?.scrollToEnd();
+  };
+
+  const submit = ({ now, text }: { now?: boolean; text?: string }) => {
+    const body = (text ?? draft).trim();
+    if (!body) return;
+    if (now && !stillLinked()) return;
+    deliver(body, now);
+    setDraft("");
+  };
+
+  // A message that did not reach a server's session goes again, as new.
+  const retry = (p: PendingMessage) => {
+    if (p.sent && take(p.sent)) deliver(p.text);
+  };
+
+  // Or back into the box, after anything written there.
+  const takeBackUnsent = (p: PendingMessage) => {
+    if (!p.sent || !take(p.sent)) return;
+    setDraft(draft.trim() ? `${draft.trimEnd()}\n\n${p.text}` : p.text);
+  };
+
+  const cancel = () => {
+    if (!stillLinked()) return;
+    // The queue waits, paused, as Esc leaves it in the app.
+    send({ type: "cancel", session: s.id, keep_queue: true });
+    toast("Stopping…");
+  };
+
+  // Out of the queue and into the box, after anything written there.
+  const takeBack = (index: number, text: string) => {
+    if (!stillLinked()) return;
+    send({ type: "unqueue", session: s.id, index, text });
+    drop(text);
+    setDraft(draft.trim() ? `${draft.trimEnd()}\n\n${text}` : text);
+  };
+
+  const resumeQueue = () => {
+    if (!stillLinked()) return;
+    send({ type: "resume_queue", session: s.id });
+  };
+
+  const loadOlder = useCallback(() => {
+    if (s.from === 0) return;
+    setAskedOlder(s.from);
+    send({ type: "entries", session: s.id, from: Math.max(0, s.from - 100), to: s.from });
+  }, [send, s.id, s.from]);
+  // Asked for what comes before `from`; the answer moves `from`.
+  const loadingOlder = askedOlder === s.from;
+
+  // Retry and Take back read the state of the moment they are tapped.
+  const unsent = useRef({ retry, takeBack: takeBackUnsent });
+  useLayoutEffect(() => {
+    unsent.current = { retry, takeBack: takeBackUnsent };
+  });
+  // Stable, so typing in the box does not draw the transcript again.
+  const pendingNode = useMemo(
+    () => <Pending pending={pending} queued={s.queue} onRetry={(p) => unsent.current.retry(p)} onTakeBack={(p) => unsent.current.takeBack(p)} />,
+    [pending, s.queue],
+  );
+  const keepAsCut = useCallback((text: string) => setCuts({ kind: "cut", seed: { text }, fromList: false }), []);
+
+  const answer = (m: ClientMessage, key: string) => {
+    if (!stillLinked()) return false;
+    send(m);
+    setAnswered((a) => [...a, key]);
+    return true;
+  };
+
+  return (
+    <SafeAreaView edges={["top", "bottom"]} style={styles.page}>
+      <KeyboardAvoidingView style={styles.page} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+        <Banner link={link} />
+        <View
+          style={[
+            styles.line,
+            {
+              gap: theme.space.md,
+              paddingHorizontal: theme.space.lg,
+              paddingVertical: theme.space.md,
+              borderBottomWidth: StyleSheet.hairlineWidth,
+              borderBottomColor: theme.color.borderSubtle,
+            },
+          ]}
+        >
+          <IconButton icon="arrow-left01" label="Back" onPress={back} />
+          <View style={[styles.grow, { gap: theme.space.xxs }]}>
+            <Text variant="headline" accessibilityRole="header" numberOfLines={1}>
+              {title || "New session"}
+            </Text>
+            <View style={[styles.line, { gap: theme.space.md }]}>
+              {/* Said when it changes, as the phone page's live status. */}
+              <View accessibilityLiveRegion="polite">
+                <Status state={STATE[status] ?? "done"} />
+              </View>
+              {sub ? (
+                <Text variant="callout" tone="textFaint" numberOfLines={1} style={styles.grow}>
+                  {sub}
+                </Text>
+              ) : null}
+            </View>
+          </View>
+          {canMute ? (
+            <IconButton icon={muted ? "notification-off01" : "notification01"} label={muted ? "Unmute" : "Mute"} onPress={() => void setMuted(link, s.id, !muted)} />
+          ) : null}
+        </View>
+        <EntryContext.Provider value={handlers}>
+          {changes?.files ? (
+            <View style={{ paddingHorizontal: theme.space.xl, paddingVertical: theme.space.sm }}>
+              <ChangesChip edits={{ files: changes.files, added: changes.added ?? 0, removed: changes.removed ?? 0 }} label={`${changes.files} file${changes.files === 1 ? "" : "s"} changed`} />
+            </View>
+          ) : null}
+          <Transcript ref={transcript} session={s} loadingOlder={loadingOlder} onLoadOlder={loadOlder} pending={pendingNode} onHoldBubble={keepAsCut} />
+        </EntryContext.Provider>
+        <Asks session={live} place={place} onAnswer={answer} answered={answered} />
+        <Composer
+          session={live}
+          draft={draft}
+          setDraft={setDraft}
+          onSubmit={submit}
+          onCancel={cancel}
+          onTakeBack={takeBack}
+          onResumeQueue={resumeQueue}
+          onOpenCuts={() => setCuts({ kind: "cuts" })}
+          {...completions}
+        />
+      </KeyboardAvoidingView>
+      <CutsSheets open={cuts} setOpen={setCuts} />
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  page: { flex: 1 },
+  line: { flexDirection: "row", alignItems: "center" },
+  grow: { flex: 1, minWidth: 0 },
+});

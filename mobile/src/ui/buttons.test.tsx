@@ -47,6 +47,12 @@ describe("Button", () => {
     expect(onPress).toHaveBeenCalledTimes(1);
   });
 
+  it("can name itself apart from buttons with the same words", async () => {
+    await render(<Button label="Retry" accessibilityLabel="Retry: run the tests" onPress={() => {}} small kind="outline" />);
+    expect(screen.getByRole("button", { name: "Retry: run the tests" })).toBeTruthy();
+    expect(screen.getByText("Retry")).toBeTruthy();
+  });
+
   it("says when it is turned off or busy, and does not press then", async () => {
     const onPress = jest.fn();
     await render(

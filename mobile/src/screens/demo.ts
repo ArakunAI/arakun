@@ -3,7 +3,7 @@
 // real one, and the link the screen tests set.
 
 import type { Link } from "../lib/link";
-import { closeSession, emptyLink, openSession, watchSubagent, type InboxSession, type LinkEvent, type LinkState, type Place } from "../lib/model";
+import { closeSession, emptyLink, openSession, watchSubagent, type Entry, type InboxSession, type LinkEvent, type LinkState, type Place } from "../lib/model";
 
 export type HeldLink = Link & {
   /** What the screens sent, in order. */
@@ -75,5 +75,22 @@ export function demoLink(): HeldLink {
     { path: "/w/relay", project: "relay", env: "relay", agent: "droid" },
     { path: "/w/iso", project: "iso", env: "iso", agent: "codex" },
   ];
-  return heldLink({ host: "studio", inbox, places });
+  const link = heldLink({ host: "studio", inbox, places });
+  // An opened session comes at once, with a short made-up turn.
+  const send = link.send;
+  link.send = (m) => {
+    send(m);
+    const s = link.getState().session;
+    if (m.type === "open" && s) link.set({ session: { ...s, loaded: true, count: DEMO_TURN.length, entries: DEMO_TURN } });
+  };
+  return link;
 }
+
+const DEMO_TURN: Entry[] = [
+  { type: "user", text: "The relay drops the phone after a laptop sleeps. Find out why.", elapsed_ms: 94_000 },
+  { type: "thought", text: "The socket may stay half open after a sleep, so no close event fires." },
+  { type: "tool", title: "Read relay/src/socket.rs", status: "completed", locations: ["relay/src/socket.rs"] },
+  { type: "tool", title: "cargo test", command: "cargo test --locked relay", status: "completed", output: "test result: ok. 42 passed" },
+  { type: "plan", entries: [{ status: "completed", content: "Find where the ping stops" }, { status: "in_progress", content: "Reconnect when a pong is late" }] },
+  { type: "agent", text: "The socket stays **half open** after the laptop sleeps: no close event comes, so the phone waits on a dead link. A ping every 15 s with a 40 s limit fixes it." },
+];
