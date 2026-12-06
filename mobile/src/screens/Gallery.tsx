@@ -11,6 +11,7 @@ import {
   Button,
   Card,
   Empty,
+  Fab,
   Failed,
   Group,
   HoldButton,
@@ -105,6 +106,8 @@ export default function Gallery() {
           <Button label="Sending" busy onPress={() => {}} />
           <IconButton icon="arrow-left01" label="Back" onPress={() => toast("Back")} />
           <IconButton icon="settings01" label="Settings" onPress={() => toast("Settings")} />
+          <Fab icon="add01" label="New session" onPress={() => toast("New session")} onLongPress={() => toast("Held")} />
+          <Fab icon="add01" label="New session, off" disabled onPress={() => {}} />
         </View>
       </Section>
 
@@ -120,6 +123,11 @@ export default function Gallery() {
           <Row title="Studio" detail="Connected" icon="computer" chevron onPress={() => toast("Studio")} />
           <Row title="Laptop" detail="Away since 14:02" icon="computer" trailing={<Status state="needsYou" />} />
           <Row title="Remove" icon="delete02" danger onPress={() => toast("Remove")} />
+        </Group>
+        <Group label="Agent">
+          <Row title="Claude Code" selected onPress={() => toast("Claude Code")} />
+          <Row title="Codex" selected={false} onPress={() => toast("Codex")} />
+          <Row title="Devin" detail="Not on this computer" selected={false} disabled onPress={() => {}} />
         </Group>
         <Button label="Open a sheet" kind="outline" onPress={() => setSheet(true)} />
         <Sheet open={sheet} title="Account" onClose={() => setSheet(false)}>

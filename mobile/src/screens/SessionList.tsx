@@ -5,7 +5,7 @@
 import { useRouter } from "expo-router";
 import { useContext, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { agoText, clock } from "../lib/format";
 import { LinkContext, useLink } from "../lib/link";
@@ -17,6 +17,7 @@ import { asksLine, connecting, connectingHint, listGroups } from "../lib/session
 import { openSession } from "../lib/start";
 import { textStyles, tokens, useTheme } from "../theme";
 import { Empty, Failed, Icon, Loading, OfflineBanner, StatusMark, Text, type SessionState } from "../ui";
+import { PlusButton } from "./PlusButton";
 
 const STATE: Record<NonNullable<InboxSession["status"]>, SessionState> = {
   working: "working",
@@ -144,6 +145,7 @@ function Body({ query, onOpen }: { query: string; onOpen: (id: string) => void }
 export function SessionList() {
   const theme = useTheme();
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const link = useContext(LinkContext);
   const connected = useLink((s) => s.connected);
   const host = useLink((s) => s.host);
@@ -201,10 +203,14 @@ export function SessionList() {
       <ScrollView
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
-        contentContainerStyle={[styles.grow, { paddingHorizontal: side, paddingBottom: theme.space.xxxl }]}
+        // The last row clears the +, which floats over the end of the list.
+        contentContainerStyle={[styles.grow, { paddingHorizontal: side, paddingBottom: theme.space.xxxl * 3 }]}
       >
         <Body query={query} onOpen={open} />
       </ScrollView>
+      <View style={[styles.fab, { right: side, bottom: Math.max(insets.bottom, theme.space.xl) + theme.space.md }]}>
+        <PlusButton />
+      </View>
     </SafeAreaView>
   );
 }
@@ -216,5 +222,6 @@ const styles = StyleSheet.create({
   // Level with the first line of the title.
   mark: { height: textStyles.bodyStrong.lineHeight, justifyContent: "center" },
   grow: { flexGrow: 1, flexShrink: 1, minWidth: 0 },
+  fab: { position: "absolute" },
   search: { flexDirection: "row", alignItems: "center", borderWidth: StyleSheet.hairlineWidth },
 });
