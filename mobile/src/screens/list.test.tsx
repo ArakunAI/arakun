@@ -82,8 +82,8 @@ describe("the list", () => {
     await fireEvent.changeText(box, "billing");
     expect(groups()).toEqual([]);
     expect(screen.getByRole("header", { name: "No sessions match “billing”" })).toBeTruthy();
-    // Not the empty list: no button, only what found nothing.
-    expect(screen.queryAllByRole("button")).toEqual([]);
+    // Not the empty list: no button but the +, only what found nothing.
+    expect(screen.getAllByRole("button").map((b) => b.props.accessibilityLabel)).toEqual(["New session"]);
   });
 
   it("says there are no sessions yet, and how to start one", async () => {

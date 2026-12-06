@@ -6,8 +6,9 @@ iOS and Android and through react-native-web in the browser. It replaces `phone/
 `ios/` and `android/` step by step; see
 [the decision](../docs/adr/0007-one-expo-app-for-web-ios-and-android.md). For now it
 has the theme, the kit of parts every screen is made of, the protocol and model,
-the session list at `/`, and a gallery of the kit at `/gallery`. Until sign-in and
-pairing give it a computer, the list shows made-up sessions (`src/screens/demo.ts`).
+the session list at `/` with its + for a new session, the full New session form at
+`/new`, and a gallery of the kit at `/gallery`. Until sign-in and pairing give it a
+computer, the screens show made-up sessions and projects (`src/screens/demo.ts`).
 
 ```
 mobile/
