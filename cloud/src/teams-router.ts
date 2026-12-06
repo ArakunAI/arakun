@@ -21,6 +21,7 @@ import { notices } from "./notices";
 import { phonePush } from "./phone_push";
 import { push } from "./push";
 import { teams } from "./teams";
+import { log, report, requestFields } from "./telemetry";
 import { webAuthCallback, webAuthStart } from "./web_auth";
 import { widgets } from "./widgets";
 import { STOP_ALL_KEY, stopReason } from "./cloud_meter";
@@ -177,7 +178,7 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
     }
   } catch (e) {
     if (e instanceof ForeignOrigin) return error(403, "the request comes from another origin");
-    console.error(`${request.method} ${pathname}:`, e);
+    report("request failed", e, requestFields(request), false);
     return error(500, "internal error");
   }
 }
@@ -190,7 +191,7 @@ async function health(env: Env): Promise<Response> {
   const [database, config] = await Promise.allSettled([(async () => env.DB.prepare("SELECT 1").first())(), (async () => env.CONFIG.get(STOP_ALL_KEY))()]);
   const failed = [...(database.status === "rejected" ? ["database"] : []), ...(config.status === "rejected" ? ["config"] : [])];
   if (failed.length > 0) {
-    console.error(`health: ${failed.join(", ")} failed`);
+    log.error("health check failed", { failed: failed.join(", ") });
     return Response.json({ ok: false, failed }, { status: 503 });
   }
   return Response.json({ ok: true, cloud_stopped: stopReason(config.status === "fulfilled" ? config.value : null) !== null });

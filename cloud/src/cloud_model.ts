@@ -20,6 +20,7 @@
 // Format: v1.<base64url iv>.<base64url ciphertext>, of the JSON of a `Model`.
 
 import { b64url, fromB64url, isObject, utf8, type Env } from "./util";
+import { log } from "./telemetry";
 
 /// Whose key it is. The first three are ways to run Claude Code, and a
 /// machine keeps one of them.
@@ -189,7 +190,7 @@ export async function modelVars(env: Env, label: string, stored: Stored): Promis
     if (!entry) continue;
     const model = await open(env, label, provider, entry.sealed);
     if (!model) {
-      console.error(`cloud machine ${label}: the ${provider} credentials do not open`);
+      log.error("cloud machine: the model credentials do not open", { label, provider });
       continue;
     }
     for (const [name, value] of Object.entries(model.env)) lines.push(`${name}=${value}`);

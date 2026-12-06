@@ -15,6 +15,7 @@ import { offeredFor, routeFor, FLAG, UUID } from "./linear";
 import { issuePlace, issueStateType, LinearRefused, postActivity, rankRepositories, TokenUnopened } from "./linear_api";
 import { deliver, QueueFull, type Delivery, type GuidanceRule, type StopReason } from "./machines";
 import { bodyText, error, GITHUB_ID_OF, hex, isObject, now, sha256, type Env } from "./util";
+import { log } from "./telemetry";
 
 const MAX_BODY = 1024 * 1024;
 /// How far Linear's clock may be from ours, so a captured webhook cannot be
@@ -96,7 +97,7 @@ export async function webhook(request: Request, env: Env, ctx: ExecutionContext)
   } catch (e) {
     // The status or the error's name only: a message could quote Linear.
     const why = e instanceof TokenUnopened ? e.name : e instanceof LinearRefused ? e.status : e instanceof Error ? e.name : "unknown";
-    console.error(`POST /linear/webhook: ${why}`);
+    log.error("the Linear webhook failed", { reason: String(why) });
     // Linear sends a webhook again after a 500, in 1 minute, 1 hour and 6
     // hours, and may turn off one that keeps failing. So a 500 is only for
     // what a retry can mend: a timeout, Linear's 5xx or 429, a D1 error. The
@@ -321,7 +322,7 @@ function belongs(row: Row, hook: Hook, kind: Row["kind"]): boolean {
 
 /// A retry finds the same row, so a 500 would not help.
 function mismatch(): Response {
-  console.error("POST /linear/webhook: delivery mismatch");
+  log.error("the Linear webhook failed", { reason: "delivery mismatch" });
   return ok();
 }
 
@@ -460,7 +461,7 @@ function wake(env: Env, ctx: ExecutionContext, hook: Hook, label: string, machin
       if (why) await postActivity(env, hook.organizationId, hook.agentSessionId, "thought", wakeRefused(why, machine));
     })().catch((e) => {
       // The error's name only: a message could quote Linear.
-      console.error(`linear wake: ${e instanceof LinearRefused ? e.status : e instanceof Error ? e.name : "unknown"}`);
+      log.error("linear wake failed", { reason: e instanceof LinearRefused ? String(e.status) : e instanceof Error ? e.name : "unknown" });
     }),
   );
 }
@@ -705,7 +706,7 @@ async function stopOne(env: Env, organizationId: string, s: Started, reason: Sto
     if (!(e instanceof QueueFull)) throw e;
     // Nobody to tell: the computer has more waiting than it keeps.
     await env.DB.prepare("DELETE FROM linear_deliveries WHERE id = ?").bind(row.id).run();
-    console.error(`POST /linear/webhook: stop for ${row.label} dropped, queue full`);
+    log.error("the Linear webhook dropped a stop: the queue is full", { label: row.label });
     return;
   }
   await env.DB.prepare("UPDATE linear_deliveries SET announced_at = ? WHERE id = ?").bind(now(), row.id).run();

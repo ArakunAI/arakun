@@ -5,6 +5,8 @@
 // without a deploy, as a JSON list of domains in the CONFIG key
 // `blocked_email_domains`.
 
+import { log } from "./telemetry";
+
 /// The built-in list: the services seen most, not every one there is.
 const BUILT_IN = new Set([
   "10minutemail.com",
@@ -98,7 +100,7 @@ async function operatorList(config: KVNamespace): Promise<Set<string>> {
   try {
     value = await config.get("blocked_email_domains", "json");
   } catch {
-    console.error("the CONFIG key blocked_email_domains is not JSON");
+    log.error("the CONFIG key blocked_email_domains is not JSON");
     return new Set();
   }
   if (!Array.isArray(value)) return new Set();

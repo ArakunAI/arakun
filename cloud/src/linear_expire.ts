@@ -5,6 +5,7 @@
 
 import { LinearRefused, postActivity } from "./linear_api";
 import { now, type Env } from "./util";
+import { log } from "./telemetry";
 
 const dropped = (machine: string) => `${machine} stayed offline for 7 days, so this was dropped. Delegate it again when the computer is on.`;
 
@@ -35,6 +36,6 @@ export async function expired(env: Env, id: string): Promise<void> {
   } catch (e) {
     // The status or the error's name only: a message could quote Linear.
     const why = e instanceof LinearRefused ? e.status : e instanceof Error ? e.name : "unknown";
-    console.error(`linear expiry of ${id}: ${why}`);
+    log.error("linear expiry failed", { delivery: id, reason: String(why) });
   }
 }

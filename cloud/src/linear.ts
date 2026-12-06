@@ -45,6 +45,7 @@ import { keyUsable } from "./linear_seal";
 import { webhook } from "./linear_webhook";
 import { dropDelivery } from "./machines";
 import { b64url, error, isObject, jsonBody, now, sha256, type Env } from "./util";
+import { log, report } from "./telemetry";
 
 export const FLAG = "linear";
 export { UUID };
@@ -358,7 +359,7 @@ async function overLimit(env: Env, who: Session): Promise<Response | null> {
   try {
     limited = !(await env.LINEAR_LIMIT.limit({ key: String(who.accountId) })).success;
   } catch (e) {
-    console.error("linear limit failed:", e);
+    report("linear limit failed", e);
     return error(503, "the server could not check the request: try again");
   }
   return limited ? error(429, "too many requests") : null;
@@ -510,7 +511,7 @@ async function markStarted(env: Env, organizationId: string, issueId: string): P
   } catch (e) {
     // The status or the error's name only: a message could quote Linear.
     const why = e instanceof LinearRefused ? e.status : e instanceof Error ? e.name : "unknown";
-    console.error(`linear start issue: ${why}`);
+    log.error("linear start issue failed", { reason: String(why) });
   }
 }
 

@@ -17,6 +17,7 @@
 
 import { record, type Operator } from "./admin_log";
 import { error, isObject, jsonBody, now, type Env } from "./util";
+import { report as reportError } from "./telemetry";
 
 /// `<author>/<name>`, as `manifest::check_id` in the app takes it.
 export const WIDGET_ID = /^[a-z0-9][a-z0-9-]{0,38}\/[a-z0-9][a-z0-9-]{0,63}$/;
@@ -117,7 +118,7 @@ async function limited(request: Request, env: Env, what: string): Promise<Respon
   try {
     if ((await env.FEEDBACK_LIMIT.limit({ key: `${what}:${ip}` })).success) return null;
   } catch (e) {
-    console.error(`${what} limit failed:`, e);
+    reportError("widget limit failed", e, { limit: what });
     return error(503, "the server could not check the request: try again");
   }
   return error(429, "too many requests, try again in a minute");

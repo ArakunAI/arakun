@@ -5,6 +5,7 @@
 // Without either, nothing is sent.
 
 import { discard, type Env } from "./util";
+import { log } from "./telemetry";
 
 const API = "https://api.pushover.net/1/messages.json";
 const TIMEOUT_MS = 10_000;
@@ -37,10 +38,10 @@ export async function publish(env: Env, notice: Notice): Promise<boolean> {
   try {
     const res = await fetch(API, { method: "POST", redirect: "manual", body: form, signal: AbortSignal.timeout(TIMEOUT_MS) });
     await discard(res);
-    if (!res.ok) console.warn(`Pushover answered ${res.status}`);
+    if (!res.ok) log.warn("Pushover answered an error", { status: res.status });
     return res.ok;
   } catch {
-    console.warn("Pushover could not be reached");
+    log.warn("Pushover could not be reached");
     return false;
   }
 }

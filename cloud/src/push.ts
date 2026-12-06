@@ -14,6 +14,7 @@
 // subscription as it does a browser's. 503 while the credentials are unset.
 
 import { b64url, discard, error, fromB64url, utf8, type Env } from "./util";
+import { log, report } from "./telemetry";
 
 /// The largest sealed message we take. APNs and FCM carry 4 KB each; the body
 /// grows by a third in base64 and the wrapper needs room. The computer keeps
@@ -205,7 +206,7 @@ async function toApns(env: Env, sandbox: boolean, device: string, sealed: string
       body: JSON.stringify(payload),
     });
   } catch (e) {
-    console.error("push: APNs could not be reached:", e);
+    report("push: APNs could not be reached", e);
     return "failed";
   }
   if (res.ok) {
@@ -222,7 +223,7 @@ async function toApns(env: Env, sandbox: boolean, device: string, sealed: string
   if (res.status === 429) return "busy";
   // Our own key was refused: the next call makes a new token.
   if (res.status === 403) apnsToken = null;
-  console.error(`push: APNs answered ${res.status} ${reason}`);
+  log.error("push: APNs answered an error", { status: res.status, reason });
   return "failed";
 }
 
@@ -270,7 +271,7 @@ async function toFcm(env: Env, device: string, sealed: string, { ttl, urgent, co
       body: JSON.stringify(message),
     });
   } catch (e) {
-    console.error("push: FCM could not be reached:", e);
+    report("push: FCM could not be reached", e);
     return "failed";
   }
   if (res.ok) {
@@ -284,7 +285,7 @@ async function toFcm(env: Env, device: string, sealed: string, { ttl, urgent, co
   if (res.status === 404 || code === "UNREGISTERED" || code === "SENDER_ID_MISMATCH") return "gone";
   if (res.status === 429 || code === "QUOTA_EXCEEDED") return "busy";
   if (res.status === 401) fcmToken = null;
-  console.error(`push: FCM answered ${res.status} ${code}`);
+  log.error("push: FCM answered an error", { status: res.status, code });
   return "failed";
 }
 
@@ -319,7 +320,7 @@ async function fcmAccess(account: ServiceAccount): Promise<string | null> {
       body: new URLSearchParams({ grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer", assertion }).toString(),
     });
     if (!res.ok) {
-      console.error(`push: Google refused the service account: ${res.status}`);
+      log.error("push: Google refused the service account", { status: res.status });
       await discard(res);
       return null;
     }
@@ -328,7 +329,7 @@ async function fcmAccess(account: ServiceAccount): Promise<string | null> {
     fcmToken = { token: j.access_token, until: now + (j.expires_in ?? 3600), account: account.client_email };
     return j.access_token;
   } catch (e) {
-    console.error("push: Google could not be reached:", e);
+    report("push: Google could not be reached", e);
     return null;
   }
 }
@@ -345,7 +346,7 @@ async function importPkcs8(pem: string, algorithm: SubtleCryptoImportKeyAlgorith
     const der = Uint8Array.from(atob(body), (c) => c.charCodeAt(0));
     return await crypto.subtle.importKey("pkcs8", der, algorithm, false, ["sign"]);
   } catch (e) {
-    console.error("push: the private key does not import:", e);
+    report("push: the private key does not import", e);
     return null;
   }
 }

@@ -168,6 +168,7 @@ describe("forwarding", () => {
     const res = await api("/api/users");
     expect(res.status).toBe(502);
     expect(await res.json()).toEqual({ error: "the cloud did not answer" });
+    expect(quiet.mock.calls).toEqual([[expect.objectContaining({ message: "the cloud did not answer", method: "GET", route: "/api/users", "exception.type": "TypeError" })]]);
     quiet.mockRestore();
   });
 

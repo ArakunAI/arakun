@@ -86,6 +86,7 @@ import { labelOf } from "./relay/label";
 import { planFor } from "./relay/limits";
 import { b64url, fromB64url, now, type Env } from "./util";
 import { transferOp, type TransferOp } from "./transfer";
+import { guardClass, log, report } from "./telemetry";
 
 /// Asleep after this long with no agent turn and nothing passing between a
 /// device and the server (the relay's `used_at`), or since the last wake.
@@ -492,7 +493,7 @@ export async function relayUse(env: Env, label: string): Promise<RelayUse | null
     const at = used_at === null || (typeof used_at === "number" && Number.isFinite(used_at));
     return at && Number.isSafeInteger(holding) ? { used_at: used_at as number | null, holding: holding as number } : null;
   } catch (e) {
-    console.error(`cloud machine ${label}: could not ask its relay what passed:`, e);
+    report("cloud machine: could not ask its relay what passed", e, { label });
     return null;
   }
 }
@@ -756,7 +757,7 @@ export class MachineLife {
       } catch (e) {
         // Expired (30 days without a restore) or broken: start clean, with
         // the key, so the machine keeps its label.
-        console.error(`cloud machine ${m.label}: snapshot ${snap.id} did not restore:`, e);
+        report("cloud machine: snapshot did not restore", e, { label: m.label, snapshot: snap.id });
         await this.storage.delete("snap");
         await this.disk(m, null);
         if (box.running) await box.destroy("snapshot restore failed");
@@ -842,7 +843,7 @@ export class MachineLife {
   /// The clock runs from `t0`, when it was started; a start that failed is
   /// not counted.
   private async started(box: Box, image: string, t0: number, leftMs: number): Promise<void> {
-    box.monitor().catch((e) => console.error("cloud machine container exited:", e));
+    box.monitor().catch((e) => report("cloud machine container exited", e));
     await (await box.exec(["true"], { stdout: "ignore", stderr: "ignore" })).exitCode;
     const up = Date.now() - t0;
     // Read again: the server may have dialed while the command waited.
@@ -871,7 +872,7 @@ export class MachineLife {
     const done: LastStart = { ...start, dialed_ms: Date.now() - start.at };
     await this.storage.put("last_start", done);
     const m = await this.record();
-    console.log(`cloud machine ${m?.label}: started ${JSON.stringify(done)}`);
+    log.info("cloud machine: started", { label: m?.label, ...done });
   }
 
   /// Adds the time since the last count to the account's month and to the
@@ -944,7 +945,7 @@ export class MachineLife {
         try {
           await addNotice(this.env, m.githubId, asleepText(step.sleep, saved, m.name));
         } catch (e) {
-          console.error(`cloud machine ${m.label}: could not tell the owner it slept (${step.sleep}):`, e);
+          report("cloud machine: could not tell the owner it slept", e, { label: m.label, reason: step.sleep });
         }
       }
       return;
@@ -971,7 +972,7 @@ export class MachineLife {
       const b = budget ?? (owner ? await this.budget(m, owner.plan, Date.now()) : null);
       if (b) await noticeStop(this.env, m.githubId, limit, b, m.name);
     } catch (e) {
-      console.error(`cloud machine ${m.label}: could not tell the owner it stopped (${limit}):`, e);
+      report("cloud machine: could not tell the owner it stopped", e, { label: m.label, limit });
     }
   }
 
@@ -1009,7 +1010,7 @@ export class MachineLife {
       const update = parseUpdate(new TextDecoder().decode(out.stdout));
       if (update) await this.storage.put("server", { ...update, at: Date.now() } satisfies ServerRecord);
     } catch (e) {
-      console.error("cloud machine: could not read the update status:", e);
+      report("cloud machine: could not read the update status", e);
     }
   }
 
@@ -1056,9 +1057,9 @@ export class MachineLife {
       const vars = await modelVars(this.env, m.label, stored);
       const code = await (await box.exec([MODEL_ENV], { env: vars, stdout: "ignore", stderr: "ignore" })).exitCode;
       if (code === 0) return true;
-      console.error(`cloud machine ${m.label}: model-env exited ${code}`);
+      log.error("cloud machine: model-env exited", { label: m.label, code });
     } catch (e) {
-      console.error(`cloud machine ${m.label}: could not write the model credentials:`, e);
+      report("cloud machine: could not write the model credentials", e, { label: m.label });
     }
     return false;
   }
@@ -1091,7 +1092,7 @@ export class MachineLife {
       // The session is over, but its file has no business in a snapshot.
       await (await box.exec(["rm", "-f", `${SERVER_DIR}/account.json`], { stdout: "ignore", stderr: "ignore" })).exitCode;
     } catch (e) {
-      console.error(`cloud machine ${m.label}: could not remove the sign-in before the snapshot:`, e);
+      report("cloud machine: could not remove the sign-in before the snapshot", e, { label: m.label });
     }
     const image = await this.storage.get<string>("image");
     let saved = false;
@@ -1108,7 +1109,7 @@ export class MachineLife {
       saved = true;
       await this.disk(m, at);
     } catch (e) {
-      console.error(`cloud machine ${m.label}: snapshot failed (${reason}):`, e);
+      report("cloud machine: snapshot failed", e, { label: m.label, reason });
     }
     await box.destroy(reason);
     await this.storage.deleteAlarm();
@@ -1116,7 +1117,7 @@ export class MachineLife {
     try {
       await this.meter(m, Date.now());
     } catch (e) {
-      console.error(`cloud machine ${m.label}: could not count the last of its time:`, e);
+      report("cloud machine: could not count the last of its time", e, { label: m.label });
     }
     await this.storage.delete("metered_at");
     return saved;
@@ -1129,7 +1130,7 @@ export class MachineLife {
     try {
       await markDisk(this.env, m.label, at);
     } catch (e) {
-      console.error(`cloud machine ${m.label}: could not write the snapshot's time:`, e);
+      report("cloud machine: could not write the snapshot's time", e, { label: m.label });
     }
   }
 
@@ -1249,3 +1250,5 @@ export class CloudMachine extends DurableObject<Env> {
     await this.life.check();
   }
 }
+
+guardClass(CloudMachine, "cloud machine");

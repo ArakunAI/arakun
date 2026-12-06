@@ -20,6 +20,7 @@ import { PAGE_ID, phoneControl, pcControl } from "./relay/frames";
 import { disabledReason, planFor } from "./relay/limits";
 import { CLOSE_FORBIDDEN, CLOSE_GONE, CLOSE_LIMIT, CLOSE_NOT_FOUND, CLOSE_UNAUTHORIZED, CLOSE_UNAVAILABLE } from "./relay/relay";
 import { discard, error, type Env } from "./util";
+import { log, report } from "./telemetry";
 
 const MACHINE = /^\/machines\/([a-z2-7]{16})(?:\/(pc|ws))?$/;
 const MACHINE_KINDS = ["app", "server"];
@@ -183,10 +184,10 @@ export async function recheckAccount(env: Env, accountId: number): Promise<void>
 export async function recheckMachine(env: Env, label: string): Promise<void> {
   try {
     const res = await relayStub(env, label).fetch("https://relay/_recheck", { method: "POST", headers: { "x-arakun-label": label } });
-    if (!res.ok) console.error(`recheck of ${label} answered ${res.status}`);
+    if (!res.ok) log.error("machine recheck answered an error", { label, status: res.status });
     await discard(res);
   } catch (e) {
-    console.error(`recheck of ${label} failed:`, e);
+    report("machine recheck failed", e, { label });
   }
 }
 
