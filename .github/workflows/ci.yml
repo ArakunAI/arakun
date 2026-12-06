@@ -406,8 +406,8 @@ jobs:
 
   # The cfg(windows) code and the Windows-only crates (windows, windows-sys,
   # uds_windows) compile nowhere else, so without this job a Windows break
-  # first showed up while building a release. Clippy only, no tests: it compiles
-  # the tests too, and running them on Windows is a separate step. 4 CPUs, not
+  # first showed up while building a release. Clippy only: the tests run in
+  # test-windows, next to it. 4 CPUs, not
   # the release build's 8: with a warm cache 8 were 22% busy, and 4 cost about
   # 2% more time (runner sizing, #132).
   clippy-windows:
@@ -439,13 +439,20 @@ jobs:
         shell: bash
         run: cargo clippy --locked --all-targets --no-default-features --features extras --config "$CI_CARGO_CONFIG" -- -D warnings
 
-  # The tests on Windows. Without them 37 failed there unseen (#2017): paths with
-  # `\`, CRLF checkouts, `\\?\` paths that git cannot use. A job of its own, so
-  # it does not make Clippy (Windows) wait.
+  # The tests on Windows, the same steps as the Linux test job. Without them,
+  # failures there went unseen (#2017). A job of its own, not steps after
+  # Clippy (Windows): clippy builds metadata only, so the tests would add a
+  # whole build to it. 4 CPUs, as Clippy (Windows).
+  #
+  # Not a required check yet, and it does not run when release.yml calls this
+  # file (github.workflow is then the caller's name): until it is required, a
+  # failure here shows on the pull request but holds up no release. When it
+  # becomes required, drop the github.workflow condition and add its name to
+  # the jobs release.yml expects.
   test-windows:
     name: Tests (Windows, no browser)
     needs: changes
-    if: ${{ !cancelled() && needs.changes.outputs.rust != 'false' }}
+    if: ${{ !cancelled() && needs.changes.outputs.rust != 'false' && github.workflow == 'CI' }}
     runs-on: depot-windows-2025-4
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -470,6 +477,19 @@ jobs:
       - name: cargo test
         shell: bash
         run: cargo test --locked --no-default-features --features extras --config "$CI_CARGO_CONFIG"
+
+      # Without turbojpeg, which needs the system's libjpeg-turbo: the app
+      # builds lienzo without it too.
+      - name: cargo test (lienzo)
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: cargo test --locked -p lienzo --no-default-features --config "$CI_CARGO_CONFIG"
+
+      # The Canvas tab's modules, with only the `canvas` feature.
+      - name: cargo test (canvas)
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: cargo test --locked --no-default-features --features canvas --bin arakun --config "$CI_CARGO_CONFIG" canvas
 
   # macOS builds other code (cfg(target_os = "macos"), no /proc, BSD tools), so
   # Linux passing says little about it. No runner-usage step: it supports only
