@@ -21,6 +21,8 @@ export interface ButtonProps {
   disabled?: boolean;
   /** Work the button started is under way: a spinner in place of the icon, and no second press. */
   busy?: boolean;
+  /** What a screen reader says in place of `label`, where several buttons have the same words: "Retry: run the tests". */
+  accessibilityLabel?: string;
 }
 
 function look(theme: Theme, kind: ButtonKind): { fill: string; ink: keyof Colors; edge?: string } {
@@ -37,7 +39,7 @@ function look(theme: Theme, kind: ButtonKind): { fill: string; ink: keyof Colors
 }
 
 /** A button with words on it, as the phone page draws `.btn`. */
-export function Button({ label, onPress, kind = "primary", small, icon, disabled, busy }: ButtonProps) {
+export function Button({ label, onPress, kind = "primary", small, icon, disabled, busy, accessibilityLabel }: ButtonProps) {
   const theme = useTheme();
   const { fill, ink, edge } = look(theme, kind);
   const height = small ? theme.size.toolbar : theme.size.touch;
@@ -46,7 +48,7 @@ export function Button({ label, onPress, kind = "primary", small, icon, disabled
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={label}
+      accessibilityLabel={accessibilityLabel ?? label}
       accessibilityState={{ disabled: !!disabled, busy: !!busy }}
       disabled={disabled || busy}
       onPress={onPress}

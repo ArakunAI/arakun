@@ -9,7 +9,7 @@ control a role and a name.
 | Part | Props | Use |
 | --- | --- | --- |
 | `Text` | `variant` (`largeTitle`, `title`, `headline`, `body`, `bodyStrong`, `button`, `buttonSmall`, `callout`, `caption`, `eyebrow`, `code`), `tone` (a theme color's name), and React Native's `Text` props | `<Text variant="headline">No sessions yet</Text>` |
-| `Button` | `label`, `onPress`, `kind` (`primary`, `outline`, `ghost`, `danger`), `small`, `icon`, `disabled`, `busy` | `<Button label="Try again" kind="outline" onPress={retry} />` |
+| `Button` | `label`, `onPress`, `kind` (`primary`, `outline`, `ghost`, `danger`), `small`, `icon`, `disabled`, `busy`, `accessibilityLabel` (where several buttons have the same words) | `<Button label="Try again" kind="outline" onPress={retry} />` |
 | `IconButton` | `icon`, `label`, `onPress`, `disabled` | `<IconButton icon="arrow-left01" label="Back" onPress={back} />` |
 | `Fab` | `icon`, `label`, `onPress`, `onLongPress`, `disabled` | `<Fab icon="add01" label="New session" onPress={start} onLongPress={menu} />`, once per screen, placed by its parent at the bottom right |
 | `HoldButton` | `onDone`, `verb` ("allow"), `holdMs` (`motion.hold`), `disabled` | `<HoldButton onDone={() => answer(allow.id)} />` |

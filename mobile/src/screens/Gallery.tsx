@@ -104,6 +104,7 @@ export default function Gallery() {
           <Button label="Copy" icon="copy01" small kind="outline" onPress={() => toast("Copied")} />
           <Button label="Send" disabled onPress={() => {}} />
           <Button label="Sending" busy onPress={() => {}} />
+          <Button label="Retry" accessibilityLabel="Retry: run the tests" small kind="outline" onPress={() => toast("Retry")} />
           <IconButton icon="arrow-left01" label="Back" onPress={() => toast("Back")} />
           <IconButton icon="settings01" label="Settings" onPress={() => toast("Settings")} />
           <Fab icon="add01" label="New session" onPress={() => toast("New session")} onLongPress={() => toast("Held")} />
