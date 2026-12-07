@@ -177,6 +177,7 @@ pub fn find_agents() -> Vec<AgentRow> {
                 AgentKind::Cursor => crate::agent::cursor_bin().is_ok(),
                 AgentKind::Antigravity => crate::agent::agy_bin().is_ok(),
                 AgentKind::WorkersAi => false,
+                AgentKind::Registry(_) => crate::agent::adapter_install(agent).is_none(),
             };
             AgentRow {
                 agent,
@@ -190,8 +191,10 @@ pub fn find_agents() -> Vec<AgentRow> {
 /// English: `arakun doctor` prints it. The setup shows `install_label`.
 pub fn install_link(agent: AgentKind) -> (&'static str, &'static str) {
     match agent {
-        // l10n: CLI output of `arakun doctor`; the setup shows install_label.
-        AgentKind::Claude | AgentKind::Codex => ("Needs Node.js for npm", "https://nodejs.org"),
+        AgentKind::Claude | AgentKind::Codex | AgentKind::Registry(_) => {
+            // l10n: CLI output of `arakun doctor`; the setup shows install_label.
+            ("Needs Node.js for npm", "https://nodejs.org")
+        }
         // l10n: CLI output of `arakun doctor`; the setup shows install_label.
         AgentKind::OpenCode => ("Get OpenCode", AgentKind::OpenCode.install_url()),
         // l10n: CLI output of `arakun doctor`; the setup shows install_label.
@@ -212,7 +215,9 @@ pub fn install_link(agent: AgentKind) -> (&'static str, &'static str) {
 /// What the setup's link to `install_link` says.
 pub fn install_label(agent: AgentKind) -> SharedString {
     match agent {
-        AgentKind::Claude | AgentKind::Codex => t!("onboarding-install-node"),
+        AgentKind::Claude | AgentKind::Codex | AgentKind::Registry(_) => {
+            t!("onboarding-install-node")
+        }
         AgentKind::OpenCode => t!("onboarding-install-opencode"),
         AgentKind::Droid => t!("onboarding-install-droid"),
         AgentKind::Devin => t!("onboarding-install-devin"),

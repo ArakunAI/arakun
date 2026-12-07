@@ -11,7 +11,7 @@
 //! from before the keyring, may hold `token` and `admin_token`: they move to
 //! the keyring the first time the file is read.
 
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
@@ -272,9 +272,37 @@ pub(super) trait Vault {
     fn forget(&self, account: &str);
 }
 
+/// The keyring, remembering the tokens it gave.
 pub(super) struct Keyring;
 
+/// The tokens already read from the keyring, by account. The poll reads the
+/// settings every minute, and asking the keyring each time kept it busy for
+/// nothing (#2625). A refused token is read again: it may have changed.
+static KEPT: Mutex<BTreeMap<String, Secret>> = Mutex::new(BTreeMap::new());
+
+/// Forgets the tokens read so far, so the next read asks the keyring.
+fn forget_kept() {
+    KEPT.lock().unwrap_or_else(|e| e.into_inner()).clear();
+}
+
 impl Vault for Keyring {
+    fn get(&self, account: &str) -> Result<Option<String>, String> {
+        Kept(&Os, &KEPT).get(account)
+    }
+
+    fn set(&self, account: &str, label: &str, secret: &str) -> Result<(), String> {
+        Kept(&Os, &KEPT).set(account, label, secret)
+    }
+
+    fn forget(&self, account: &str) {
+        Kept(&Os, &KEPT).forget(account)
+    }
+}
+
+/// The OS keyring itself.
+struct Os;
+
+impl Vault for Os {
     fn get(&self, account: &str) -> Result<Option<String>, String> {
         crate::secret_store::get(account)
     }
@@ -285,6 +313,43 @@ impl Vault for Keyring {
 
     fn forget(&self, account: &str) {
         crate::secret_store::forget(account)
+    }
+}
+
+/// A vault that answers from `.1` what it already read from `.0`. Errors and
+/// missing tokens are not kept.
+struct Kept<'a>(&'a dyn Vault, &'a Mutex<BTreeMap<String, Secret>>);
+
+impl Kept<'_> {
+    fn kept(&self) -> std::sync::MutexGuard<'_, BTreeMap<String, Secret>> {
+        self.1.lock().unwrap_or_else(|e| e.into_inner())
+    }
+}
+
+impl Vault for Kept<'_> {
+    fn get(&self, account: &str) -> Result<Option<String>, String> {
+        if let Some(token) = self.kept().get(account) {
+            return Ok(Some(token.expose().to_string()));
+        }
+        let token = self.0.get(account)?;
+        if let Some(t) = &token {
+            self.kept()
+                .insert(account.to_string(), Secret::from(t.as_str()));
+        }
+        Ok(token)
+    }
+
+    fn set(&self, account: &str, label: &str, secret: &str) -> Result<(), String> {
+        self.kept().remove(account);
+        self.0.set(account, label, secret)?;
+        self.kept()
+            .insert(account.to_string(), Secret::from(secret));
+        Ok(())
+    }
+
+    fn forget(&self, account: &str) {
+        self.kept().remove(account);
+        self.0.forget(account)
     }
 }
 
@@ -741,6 +806,9 @@ fn post_json(
     if reply.ok() {
         Ok(reply.bytes)
     } else {
+        if matches!(reply.status, 401 | 403) {
+            forget_kept();
+        }
         Err(write_problem(reply.status, &reply.bytes, admin))
     }
 }
@@ -767,7 +835,12 @@ pub(super) fn get(cfg: &Config, path: &str, limit: u64) -> Result<(u16, Vec<u8>)
 pub fn fetch(cfg: &Config) -> Result<Vec<Item>, String> {
     match get(cfg, "/items", 8 * 1024 * 1024)? {
         (200, bytes) => parse_items(&bytes),
-        (status, _) => Err(status_problem(status)),
+        (status, _) => {
+            if matches!(status, 401 | 403) {
+                forget_kept();
+            }
+            Err(status_problem(status))
+        }
     }
 }
 
@@ -1865,6 +1938,43 @@ pub(super) mod tests {
         fn forget(&self, account: &str) {
             self.entries.borrow_mut().remove(account);
         }
+    }
+
+    #[test]
+    fn tokens_read_once_are_kept() {
+        let ring = Fake::default();
+        ring.put("arakun-pilot-token", "a");
+        let kept = Mutex::new(BTreeMap::new());
+        let vault = Kept(&ring, &kept);
+        assert_eq!(vault.get("arakun-pilot-token"), Ok(Some("a".into())));
+
+        // Changed behind its back, the keyring is not asked again.
+        ring.put("arakun-pilot-token", "b");
+        assert_eq!(vault.get("arakun-pilot-token"), Ok(Some("a".into())));
+
+        // Saved through it, the new token is what it answers.
+        vault.set("arakun-pilot-token", "label", "c").unwrap();
+        assert_eq!(ring.entries.borrow()["arakun-pilot-token"], "c");
+        assert_eq!(vault.get("arakun-pilot-token"), Ok(Some("c".into())));
+
+        vault.forget("arakun-pilot-token");
+        assert_eq!(vault.get("arakun-pilot-token"), Ok(None));
+    }
+
+    #[test]
+    fn a_keyring_that_says_no_is_asked_again() {
+        let mut ring = Fake {
+            locked: true,
+            ..Fake::default()
+        };
+        ring.put("arakun-pilot-token", "a");
+        let kept = Mutex::new(BTreeMap::new());
+        assert!(Kept(&ring, &kept).get("arakun-pilot-token").is_err());
+        ring.locked = false;
+        assert_eq!(
+            Kept(&ring, &kept).get("arakun-pilot-token"),
+            Ok(Some("a".into()))
+        );
     }
 
     pub(in crate::github) fn accounts() -> Accounts {

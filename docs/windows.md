@@ -193,6 +193,9 @@ These stay in `%LOCALAPPDATA%\arakun\` whatever `ARAKUN_STATE` says.
 | Surveys from the last fetch | `%LOCALAPPDATA%\arakun\surveys.json` |
 | The surveys you saw | `%LOCALAPPDATA%\arakun\surveys-seen.json` |
 | Agent adapters (npm), and each agent's log `<agent>.log` with one older copy `<agent>.old.log` | `%LOCALAPPDATA%\arakun\agents\` |
+| The ACP registry from the last fetch, refreshed once a day | `%LOCALAPPDATA%\arakun\agents\registry.json` |
+| The packages of agents from the ACP registry, one folder each | `%LOCALAPPDATA%\arakun\agents\registry\` |
+| The home folder each agent from the ACP registry runs with, where it keeps its sign-in and settings | `%LOCALAPPDATA%\arakun\agent-homes\` |
 | The usage log and its older copy `usage.old.jsonl` (or the file `ARAKUN_USAGE_LOG` names) | `%LOCALAPPDATA%\arakun\usage.jsonl` |
 | Claude seats (`arakun seat add`), one empty file per seat; their tokens are in the keyring | `%LOCALAPPDATA%\arakun\seats\` |
 | The Claude seats' last limits | `%LOCALAPPDATA%\arakun\claude-seats.json` |

@@ -120,6 +120,9 @@ files! {
     shared file SURVEYS = "surveys.json", "Surveys from the last fetch";
     shared file SURVEYS_SEEN = "surveys-seen.json", "The surveys you saw";
     shared folder AGENTS = "agents", "Agent adapters (npm), and each agent's log `<agent>.log` with one older copy `<agent>.old.log`";
+    shared file AGENT_REGISTRY = "agents/registry.json", "The ACP registry from the last fetch, refreshed once a day";
+    shared folder AGENT_REGISTRY_AGENTS = "agents/registry", "The packages of agents from the ACP registry, one folder each";
+    shared folder AGENT_HOMES = "agent-homes", "The home folder each agent from the ACP registry runs with, where it keeps its sign-in and settings";
     shared file USAGE = "usage.jsonl", "The usage log and its older copy `usage.old.jsonl` (or the file `ARAKUN_USAGE_LOG` names)";
     shared folder SEATS = "seats", "Claude seats (`arakun seat add`), one empty file per seat; their tokens are in the keyring";
     shared file CLAUDE_SEATS = "claude-seats.json", "The Claude seats' last limits";

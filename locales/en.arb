@@ -600,6 +600,14 @@
   "@agent-view-footer-install-command": {
     "description": "Chat › install card: the label of the command that installs the package."
   },
+  "agent-view-footer-registry-needed": "{agent} is not installed yet. Arakun can install it from the ACP registry with npm:",
+  "@agent-view-footer-registry-needed": {
+    "description": "Chat › install card, for an agent from the ACP registry. {agent} is the agent's name. ACP registry and npm are names; keep them. The package, folder and command follow."
+  },
+  "agent-view-footer-registry-yourself": "To install it yourself, run the command, then Retry.",
+  "@agent-view-footer-registry-yourself": {
+    "description": "Chat › install card, for an agent from the ACP registry: a hint below the command. Retry is the button beside it."
+  },
   "agent-view-footer-adapter-yourself": "To install it yourself, run the command, then Retry. {variable} starts another adapter instead.",
   "@agent-view-footer-adapter-yourself": {
     "description": "Chat › install card: a hint below the command. {variable} is the name of an environment variable; Retry is the button beside it."
@@ -1343,6 +1351,14 @@
   "agent-kind-sign-in-notice-devin": "Arakun has no account of its own and never asks you to approve access. Sign in runs the devin CLI's own login. Arakun reads the key Devin saves only to show your plan's quota, sends it only to server.codeium.com, and never changes it.",
   "@agent-kind-sign-in-notice-devin": {
     "description": "Settings › Agents › Devin: the hint of the \"No Arakun account\" row, under the Sign in button."
+  },
+  "agent-kind-login-hint-registry": "Set the agent's API key in your environment and restart Arakun, then retry. Arakun can't sign in to agents from the ACP registry yet.",
+  "@agent-kind-login-hint-registry": {
+    "description": "Session › notice: after \"<agent> is not signed in.\", what to do, for an agent from the ACP registry. \"ACP registry\" is a proper name."
+  },
+  "agent-kind-sign-in-notice-registry": "Arakun has no account of its own. An agent from the ACP registry runs with a home folder of its own, so it keeps its sign-in apart from your other agents.",
+  "@agent-kind-sign-in-notice-registry": {
+    "description": "Settings › Agents: the hint of the \"No Arakun account\" row for an agent from the ACP registry. \"ACP registry\" is a proper name."
   },
   "agent-kind-sign-in-notice-cursor": "Arakun has no account of its own and never asks you to approve access. Sign in runs the cursor-agent CLI's own login. Arakun only checks that Cursor has a sign-in and never reads the tokens.",
   "@agent-kind-sign-in-notice-cursor": {

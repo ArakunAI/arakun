@@ -14,21 +14,16 @@ use crate::explorer::Explorer;
 use crate::git;
 use crate::terminal::{Terminal, TerminalView};
 
-/// The agent picked last, anywhere, as its place in `AgentKind::ALL`: new environments start with it.
-static LAST_AGENT: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(1);
+/// The agent picked last, anywhere: new environments start with it.
+static LAST_AGENT: std::sync::Mutex<AgentKind> = std::sync::Mutex::new(AgentKind::Droid);
 
 /// The agent a new environment starts with: the last one picked (Droid until one is).
 pub fn default_agent() -> AgentKind {
-    let i = LAST_AGENT.load(std::sync::atomic::Ordering::Relaxed);
-    AgentKind::ALL
-        .get(i as usize)
-        .copied()
-        .unwrap_or(AgentKind::Droid)
+    *LAST_AGENT.lock().unwrap_or_else(|e| e.into_inner())
 }
 
 pub fn set_default_agent(agent: AgentKind) {
-    let i = AgentKind::ALL.iter().position(|a| *a == agent).unwrap_or(1);
-    LAST_AGENT.store(i as u8, std::sync::atomic::Ordering::Relaxed);
+    *LAST_AGENT.lock().unwrap_or_else(|e| e.into_inner()) = agent;
 }
 
 pub use arakun_core::model::{Status, unix_now, workspaces_root, worktree_path};
@@ -699,6 +694,8 @@ pub struct Environment {
     pub antigravity_settings: Vec<(crate::agent::Setting, String)>,
     /// The same for Workers AI.
     pub workers_ai_settings: Vec<(crate::agent::Setting, String)>,
+    /// The same for each agent from the ACP registry, by its registry id.
+    pub registry_settings: std::collections::BTreeMap<String, Vec<(crate::agent::Setting, String)>>,
     pub explorer: Explorer,
     pub sync: git::Sync,
     pub pr: Option<git::PullRequest>,
@@ -1369,6 +1366,7 @@ impl Environment {
             cursor_settings: Vec::new(),
             antigravity_settings: Vec::new(),
             workers_ai_settings: Vec::new(),
+            registry_settings: Default::default(),
             sync: git::Sync::default(),
             pr: None,
             pr_checked: None,
