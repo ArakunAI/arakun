@@ -33,7 +33,7 @@ export class SessionToken {
 /** What failed, as the person reads it in `message`. */
 export class AccountError extends Error {
   constructor(
-    readonly kind: "signedOut" | "blocked" | "unreachable" | "refused",
+    readonly kind: "signedOut" | "blocked" | "unreachable" | "refused" | "cancelled",
     readonly detail = "",
   ) {
     super(sentence(kind, detail));
@@ -51,6 +51,8 @@ function sentence(kind: AccountError["kind"], detail: string): string {
       return `Could not reach the server (${detail}).`;
     case "refused":
       return detail ? `The server answered: ${detail.replace(/\.$/, "")}.` : "The server refused the request.";
+    case "cancelled":
+      return "The sign-in was cancelled.";
   }
 }
 
@@ -194,6 +196,15 @@ const TOKEN_URL = "https://github.com/login/oauth/access_token";
 const DEVICE_GRANT = "urn:ietf:params:oauth:grant-type:device_code";
 /** The service keeps the account's primary address, so it can reach people about their account. */
 const SCOPE = "user:email";
+const EXPIRED = "the code ran out before it was entered on GitHub";
+
+/** Time for `waitForToken`, in seconds, and whether the person cancelled. */
+export interface Clock {
+  sleep(seconds: number): Promise<void>;
+  now(): number;
+  cancelled(): boolean;
+}
+
 /** Where the person enters the code. */
 export const GITHUB_DEVICE_PAGE = "https://github.com/login/device";
 
@@ -240,6 +251,36 @@ export class AccountClient {
   async pollOnce(clientId: string, deviceCode: string, interval: number): Promise<Poll> {
     const { status, text } = await this.#github(TOKEN_URL, { client_id: clientId, device_code: deviceCode, grant_type: DEVICE_GRANT });
     return pollAnswer(status, text, interval);
+  }
+
+  /**
+   * Polls until GitHub gives a token, the code runs out, or the person
+   * cancels. Waits first: the person needs time to enter the code anyway.
+   * `clock` is the real one in the app; tests pass one that only moves when
+   * it sleeps.
+   */
+  async waitForToken(clientId: string, code: DeviceCode, clock: Clock): Promise<string> {
+    let pace = code.interval;
+    const deadline = clock.now() + code.expiresIn;
+    for (;;) {
+      await clock.sleep(pace);
+      if (clock.cancelled()) throw new AccountError("cancelled");
+      if (clock.now() >= deadline) throw new AccountError("refused", EXPIRED);
+      let polled: Poll;
+      try {
+        polled = await this.pollOnce(clientId, code.deviceCode, pace);
+      } catch (e) {
+        // The phone lost its network for a moment: the code is still good.
+        if (e instanceof AccountError && e.kind === "unreachable") continue;
+        throw e;
+      }
+      if (clock.cancelled()) throw new AccountError("cancelled");
+      if ("wait" in polled) pace = polled.wait;
+      else if ("token" in polled) return polled.token;
+      else if ("expired" in polled) throw new AccountError("refused", EXPIRED);
+      else if ("denied" in polled) throw new AccountError("refused", "the sign-in was turned down on GitHub");
+      else throw new AccountError("refused", polled.failed);
+    }
   }
 
   // ---- the account host -----------------------------------------------------
