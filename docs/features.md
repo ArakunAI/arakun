@@ -267,6 +267,7 @@ copy of it, rename it back, and start a version that can read it.
 | Cursor | The Cursor CLI (`cursor-agent acp`) |
 | Antigravity | Google's `agy` CLI (`agy acp`) |
 | Cloudflare Workers AI | A tool loop Arakun runs itself against the Workers AI API |
+| Agents from the ACP registry | The npm package the [registry](https://agentclientprotocol.com/registry) pins, installed by Arakun |
 
 The Claude Code adapter runs the Claude Code binary bundled with it (the `claude` on
 your `PATH` only when that one is missing; `CLAUDE_CODE_EXECUTABLE` picks another), so
@@ -401,6 +402,23 @@ The first session with Claude Code or Codex asks before it installs the adapter,
 the package, the folder and the npm command, so you can run it yourself instead. Once an
 adapter is installed, Arakun updates it to the pinned version without asking.
 `ARAKUN_CLAUDE_ACP` and `ARAKUN_CODEX_ACP` start another adapter instead.
+
+### Agents from the ACP registry
+
+The agent menu also offers the agents in the
+[ACP registry](https://agentclientprotocol.com/registry) that install with `npx`, such
+as Gemini CLI, GitHub Copilot, Qwen Code and Cline. Arakun leaves out the registry's
+entries for agents it has built in. It fetches the list once a day and keeps it in
+`agents/registry.json`. The first session with one of these agents asks before it
+installs the package the registry pins into `agents/registry/<id>`, and Arakun updates
+the package when the registry pins a new version.
+
+Each registry agent runs with a home folder of its own, `agent-homes/<id>`, with or
+without the sandbox. It keeps its sign-in and settings there, and can't see your other
+agents' sign-ins. That also means it doesn't reuse a sign-in you made with that CLI in
+your own home. Arakun can't sign these agents in yet, so give one its API key through
+the environment (for example `GEMINI_API_KEY`). Agents that ship as a download or a
+Python package come later.
 
 ## GitHub
 

@@ -1,6 +1,7 @@
 //! What survives a restart, in `~/.local/share/arakun/state.json`. Worktrees are
 //! remembered too so the first frame shows the real list before git answers.
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
@@ -399,6 +400,9 @@ pub struct EnvState {
     /// Workers AI settings for the next session, as (key, value).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub workers_ai_settings: Vec<(String, String)>,
+    /// Settings for the next session of each agent from the ACP registry.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub registry_settings: BTreeMap<String, Vec<(String, String)>>,
     #[serde(default)]
     pub sessions: Vec<SessionState>,
     /// Ids of the sessions open as tabs, in order.
@@ -1311,6 +1315,17 @@ pub fn snapshot_with(
                                 .iter()
                                 .map(|(s, v)| (s.key().to_string(), v.clone()))
                                 .collect(),
+                            registry_settings: e
+                                .registry_settings
+                                .iter()
+                                .map(|(id, picks)| {
+                                    let picks = picks
+                                        .iter()
+                                        .map(|(s, v)| (s.key().to_string(), v.clone()))
+                                        .collect();
+                                    (id.clone(), picks)
+                                })
+                                .collect(),
                             sessions: e
                                 .sessions
                                 .iter()
@@ -1500,6 +1515,17 @@ pub fn restore(state: State) -> (Vec<Project>, usize, Layout, TabStrip, Drafts) 
                         .workers_ai_settings
                         .into_iter()
                         .filter_map(|(k, v)| Setting::from_key(&k).map(|s| (s, v)))
+                        .collect();
+                    env.registry_settings = e
+                        .registry_settings
+                        .into_iter()
+                        .map(|(id, picks)| {
+                            let picks = picks
+                                .into_iter()
+                                .filter_map(|(k, v)| Setting::from_key(&k).map(|s| (s, v)))
+                                .collect();
+                            (id, picks)
+                        })
                         .collect();
                     let images: Vec<PathBuf> =
                         e.images.into_iter().filter(|p| p.is_file()).collect();

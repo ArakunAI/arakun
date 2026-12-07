@@ -1260,6 +1260,7 @@ impl Daemon {
         // An agent that is not installed here has nothing to say, and would
         // only put its absence in the log.
         tasks.push(cx.background_spawn(crate::guard::task(async {
+            agent::registry::refresh();
             if catalog::droid_native() && agent::droid_bin().is_ok() {
                 catalog::refresh();
             }
@@ -5616,6 +5617,8 @@ fn draft_choices(
             let options = workers_ai::draft_options(&picked);
             agent::acp_option(&options, s).map(|o| agent::acp_setting_options(o, s))
         }
+        // Nothing is cached for it: its options come from its first session.
+        AgentKind::Registry(_) => None,
     }
 }
 

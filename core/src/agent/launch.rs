@@ -52,7 +52,7 @@ pub fn agents_dir() -> PathBuf {
 }
 
 pub fn log_path(kind: AgentKind) -> PathBuf {
-    agents_dir().join(format!("{}.log", kind.id()))
+    agents_dir().join(format!("{}.log", kind.file_stem()))
 }
 
 /// Opens the agent's log for appending. It moves aside to `<agent>.old.log`
@@ -155,6 +155,7 @@ pub fn cli_bin(kind: AgentKind) -> Option<PathBuf> {
         AgentKind::Devin => devin_bin().ok(),
         AgentKind::Cursor => cursor_bin().ok(),
         AgentKind::Antigravity => agy_bin().ok(),
+        AgentKind::Registry(_) => None,
     }
 }
 
@@ -162,7 +163,7 @@ pub fn cli_bin(kind: AgentKind) -> Option<PathBuf> {
 /// phones to offer in its folders.
 pub fn runnable() -> Vec<AgentKind> {
     let npm = which("npm").is_some();
-    AgentKind::ALL
+    AgentKind::all()
         .into_iter()
         .filter(|&kind| {
             let overridden = kind
@@ -175,10 +176,11 @@ pub fn runnable() -> Vec<AgentKind> {
 }
 
 /// Whether `kind` starts here: its CLI is installed or replaced by an
-/// override, or Arakun installs its adapter with npm. Workers AI is run by
-/// Arakun itself and needs neither.
+/// override, or Arakun installs its adapter (or the registry's package) with
+/// npm. Workers AI is run by Arakun itself and needs neither.
 fn could_run(kind: AgentKind, cli: bool, npm: bool, overridden: bool) -> bool {
-    kind == AgentKind::WorkersAi || cli || overridden || (npm && kind.spec().adapter.is_some())
+    let npm_installs = kind.spec().adapter.is_some() || kind.registry_id().is_some();
+    kind == AgentKind::WorkersAi || cli || overridden || (npm && npm_installs)
 }
 
 /// The interactive sign-in for `kind`, to run in a terminal: [`cli_bin`]
@@ -855,6 +857,16 @@ impl AdapterInstall {
 /// island) show this text as it is.
 impl std::fmt::Display for AdapterInstall {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        if self.kind.registry_id().is_some() {
+            writeln!(f, "{} is not installed yet.", self.kind.label())?;
+            writeln!(f, "Package: {}", self.package)?;
+            writeln!(f, "Folder: {}", self.dir.display())?;
+            writeln!(f, "Command: {}", self.command())?;
+            return write!(
+                f,
+                "Install it from the session in Arakun, or run the command yourself and retry."
+            );
+        }
         writeln!(
             f,
             "{} needs its ACP adapter, which is not installed yet.",
@@ -902,6 +914,15 @@ fn shell_quote(arg: &str) -> String {
 /// What has to be installed before `kind` can start, if anything: only the
 /// Claude and Codex adapters, and only when no override replaces them.
 pub fn adapter_install(kind: AgentKind) -> Option<AdapterInstall> {
+    if let AgentKind::Registry(id) = kind {
+        let npx = super::registry::entry(id.as_str())?.distribution.npx?;
+        let dir = super::registry::dir(id.as_str());
+        return (!registry_installed(&dir, &npx)).then(|| AdapterInstall {
+            kind,
+            package: super::registry::intern(&npx.package),
+            dir,
+        });
+    }
     let spec = kind.spec();
     let package = spec.adapter?;
     let (bin, dir) = match kind {
@@ -1085,6 +1106,7 @@ pub fn resolve(
                 unset: Vec::new(),
             },
         },
+        AgentKind::Registry(id) => resolve_registry(kind, id.as_str())?,
         // Nothing to start: it runs in arakun (`Connection::in_process`).
         AgentKind::WorkersAi => LaunchSpec {
             program: PathBuf::from("arakun"),
@@ -1200,7 +1222,87 @@ pub fn install_adapter(kind: AgentKind) -> Result<()> {
     match kind {
         AgentKind::Claude => install_claude_adapter(),
         AgentKind::Codex => install_codex_adapter(),
+        AgentKind::Registry(id) => {
+            let entry =
+                super::registry::entry(id.as_str()).ok_or_else(|| anyhow!(not_listed(kind)))?;
+            let npx = entry
+                .distribution
+                .npx
+                .ok_or_else(|| anyhow!("Arakun cannot install {} yet", kind.label()))?;
+            install_registry_agent(kind, &super::registry::dir(id.as_str()), &npx)
+        }
         other => bail!("Arakun does not install {}", other.label()),
+    }
+}
+
+fn not_listed(kind: AgentKind) -> String {
+    format!(
+        "{} is no longer in the ACP registry ({}), so Arakun cannot start it.",
+        kind.label(),
+        super::registry::URL
+    )
+}
+
+/// Whether the registry's package is installed under `dir` at the pinned version.
+fn registry_installed(dir: &Path, npx: &super::registry::Package) -> bool {
+    adapter_current(dir, &npx.package)
+        && super::registry::npm_bin_name(dir, npx)
+            .is_ok_and(|bin| is_executable(&npm_bin(dir, &bin)))
+}
+
+/// Installs a registry agent's npm package into its folder, or updates it to
+/// the version the registry now pins.
+fn install_registry_agent(
+    kind: AgentKind,
+    dir: &Path,
+    npx: &super::registry::Package,
+) -> Result<()> {
+    let _guard = INSTALL.lock().unwrap_or_else(|e| e.into_inner());
+    if registry_installed(dir, npx) {
+        return Ok(());
+    }
+    let npm = which("npm").ok_or_else(|| {
+        anyhow!(
+            "npm was not found; it is needed once to install {}. Install Node.js, which brings npm (https://nodejs.org).",
+            npx.package
+        )
+    })?;
+    std::fs::create_dir_all(dir).with_context(|| format!("creating {}", dir.display()))?;
+    npm_install(&npm, dir, &npx.package, kind)?;
+    if !registry_installed(dir, npx) {
+        bail!("npm finished but {} has no program to run", npx.package);
+    }
+    Ok(())
+}
+
+/// A registry agent: its npm package, installed when missing or old, run with
+/// the registry's arguments and variables in a home folder of its own.
+fn resolve_registry(kind: AgentKind, id: &str) -> Result<LaunchSpec> {
+    let entry = super::registry::entry(id).ok_or_else(|| anyhow!(not_listed(kind)))?;
+    let npx = entry
+        .distribution
+        .npx
+        .ok_or_else(|| anyhow!("Arakun cannot install {} yet", kind.label()))?;
+    let dir = super::registry::dir(id);
+    install_registry_agent(kind, &dir, &npx)?;
+    let bin = super::registry::npm_bin_name(&dir, &npx)?;
+    let home = super::registry::home(id);
+    std::fs::create_dir_all(&home).with_context(|| format!("creating {}", home.display()))?;
+    Ok(registry_spec(npm_bin(&dir, &bin), &npx, &home))
+}
+
+fn registry_spec(program: PathBuf, npx: &super::registry::Package, home: &Path) -> LaunchSpec {
+    let mut env: Vec<(String, OsString)> = npx
+        .env
+        .iter()
+        .map(|(k, v)| (k.clone(), OsString::from(v)))
+        .collect();
+    env.extend(super::registry::home_env(home));
+    LaunchSpec {
+        program,
+        args: npx.args.clone(),
+        env,
+        unset: Vec::new(),
     }
 }
 
@@ -1275,6 +1377,36 @@ mod tests {
         assert_eq!(npm, [Claude, Codex, WorkersAi]);
         assert!(could_run(Droid, true, false, false));
         assert!(could_run(Cursor, false, false, true));
+        // A registry agent installs with npm, like an adapter.
+        let gemini = Registry(crate::agent::RegistryId::new("arakun-test-agent"));
+        assert!(could_run(gemini, false, true, false));
+        assert!(!could_run(gemini, false, false, false));
+    }
+
+    #[test]
+    fn a_registry_agent_runs_in_its_own_home_with_the_registry_settings() {
+        let npx = super::super::registry::Package {
+            package: "@google/gemini-cli@0.72.0".into(),
+            args: vec!["--acp".into()],
+            env: [("GEMINI_X".to_string(), "1".to_string())].into(),
+        };
+        let home = Path::new("/data/agents/registry/gemini/home");
+        let spec = registry_spec(PathBuf::from("/bin/gemini"), &npx, home);
+        assert_eq!(spec.args, ["--acp"]);
+        let var = |name: &str| {
+            spec.env
+                .iter()
+                .find(|(k, _)| k == name)
+                .map(|(_, v)| v.clone())
+        };
+        assert_eq!(var("GEMINI_X"), Some("1".into()));
+        assert_eq!(var("HOME"), Some(home.as_os_str().to_owned()));
+        assert_eq!(
+            log_path(AgentKind::Registry(crate::agent::RegistryId::new("gemini")))
+                .file_name()
+                .unwrap(),
+            "registry-gemini.log"
+        );
     }
 
     #[test]
