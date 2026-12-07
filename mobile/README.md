@@ -16,6 +16,8 @@ mobile/
   metro.config.js       lets the bundle read ../assets (fonts, icons' source, the raccoon)
   src/app/              the routes, one file each (expo-router)
   src/screens/          what the routes show
+  src/account/          how the native app signs in: the account host, GitHub's device
+                        flow and the mailed code, and the session in the Keychain or Keystore
   src/lib/              the protocol and the model, which the phone page builds in too:
                         e2e.js (the encryption), subtle.ts (it without WebCrypto),
                         relay.js (the relay link), link.ts (the connection to a computer),
