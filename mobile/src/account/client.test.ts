@@ -197,3 +197,49 @@ describe("the request on the wire", () => {
     }
   });
 });
+
+describe("waiting for GitHub", () => {
+  const code = { userCode: "ABCD-1234", verificationUri: "https://github.com/login/device", deviceCode: "dc", interval: 5, expiresIn: 900 };
+
+  /** A client whose polls answer from `answers` in turn, on a clock that only moves when it sleeps. */
+  function polled(answers: (() => { status: number; text: string })[]) {
+    let at = 0;
+    const slept: number[] = [];
+    const client = new AccountClient(ACCOUNT_HOST, async () => answers.shift()!());
+    const clock = {
+      sleep: async (s: number) => {
+        slept.push(s);
+        at += s;
+      },
+      now: () => at,
+    };
+    return { client, slept, clock };
+  }
+  const answer = (o: object) => () => ({ status: 200, text: JSON.stringify(o) });
+
+  it("waits first, keeps GitHub's pace, and gives the token", async () => {
+    const p = polled([answer({ error: "authorization_pending" }), answer({ error: "slow_down" }), answer({ access_token: "gho_x" })]);
+    expect(await p.client.waitForToken("Ov23", code, { ...p.clock, cancelled: () => false })).toBe("gho_x");
+    expect(p.slept).toEqual([5, 5, 10]);
+  });
+
+  it("goes on through a moment without network", async () => {
+    const offline = () => {
+      throw new TypeError("offline");
+    };
+    const p = polled([offline, answer({ access_token: "gho_x" })]);
+    expect(await p.client.waitForToken("Ov23", code, { ...p.clock, cancelled: () => false })).toBe("gho_x");
+  });
+
+  it("stops when the code runs out, is turned down, or the person cancels", async () => {
+    const short = { ...code, expiresIn: 8 };
+    const pending = polled([answer({ error: "authorization_pending" }), answer({ error: "authorization_pending" })]);
+    await expect(pending.client.waitForToken("Ov23", short, { ...pending.clock, cancelled: () => false })).rejects.toThrow(
+      "the code ran out before it was entered on GitHub",
+    );
+    const denied = polled([answer({ error: "access_denied" })]);
+    await expect(denied.client.waitForToken("Ov23", code, { ...denied.clock, cancelled: () => false })).rejects.toThrow("the sign-in was turned down on GitHub");
+    const left = polled([answer({ access_token: "gho_x" })]);
+    await expect(left.client.waitForToken("Ov23", code, { ...left.clock, cancelled: () => true })).rejects.toMatchObject({ kind: "cancelled" });
+  });
+});
