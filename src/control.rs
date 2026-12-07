@@ -2505,7 +2505,13 @@ mod tests {
 
     #[test]
     fn unknown_words_and_flags_exit_without_the_app() {
-        let cli = |args: &[&str]| cli(args.iter().map(|a| a.to_string()).collect());
+        // A stand-in for the socket: run inside Arakun, the real one would
+        // reach the open window and bring it to the front.
+        let cli = |args: &[&str]| {
+            cli_with(args.iter().map(|a| a.to_string()).collect(), &|req| {
+                panic!("{args:?} reached the window: {}", req.cmd)
+            })
+        };
         // None of these may reach the socket or start a window: they return
         // before either.
         for args in [
@@ -2521,7 +2527,16 @@ mod tests {
         }
         // A directory takes nothing after it.
         assert!(matches!(cli(&[".", "extra"]), Cli::Exit(2)));
-        assert!(matches!(cli(&[]), Cli::App));
+        // No arguments: shows the running window, or starts the app when
+        // none answers.
+        let launch = |send: Sender| cli_with(Vec::new(), send);
+        let none = |_: &Request| Err(std::io::Error::from(std::io::ErrorKind::NotFound));
+        assert!(matches!(launch(&none), Cli::App));
+        let shown = |req: &Request| {
+            assert_eq!(req.cmd, "show");
+            Ok(Reply::ok(""))
+        };
+        assert!(matches!(launch(&shown), Cli::Exit(0)));
     }
 
     #[test]
