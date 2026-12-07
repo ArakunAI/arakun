@@ -1165,7 +1165,6 @@ mod tests {
     }
 
     #[test]
-    #[cfg_attr(windows, ignore = "no fc-match for system fonts on Windows, #2583")]
     fn an_edit_repaints_only_what_it_changes() {
         let base = "<!doctype html><style>.card{margin:10px;padding:12px;border-radius:8px;background:#eef;font:15px sans-serif}</style>\
             <body style='margin:0;background:#fff'>\

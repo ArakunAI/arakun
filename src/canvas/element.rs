@@ -972,7 +972,6 @@ mod tests {
     }
 
     #[test]
-    #[cfg_attr(windows, ignore = "no fc-match for system fonts on Windows, #2583")]
     fn a_real_page_answers_the_same_questions() {
         let html = "<body style='margin:0'><section style='padding:10px'>\
                     <p style='font:20px sans-serif;margin:0'>Hello <b>bold</b> world</p>\
@@ -1089,7 +1088,6 @@ mod tests {
     }
 
     #[test]
-    #[cfg_attr(windows, ignore = "no fc-match for system fonts on Windows, #2583")]
     fn a_repaint_matches_a_full_render_and_cuts_only_what_changed() {
         // taller and wider than a tile, so there are several tiles and levels
         let html = "<body style='margin:0;background:#fff'>\
