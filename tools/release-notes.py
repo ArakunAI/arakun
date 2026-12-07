@@ -2,7 +2,7 @@
 """The changelog entry of a release: release-notes/v<version>.md.
 
 The version bump pull request adds it. release.yml puts it at the top of the
-release's notes on GitHub, and arakun.dev/changelog shows it from there. See
+release's notes on GitHub, and arakun.ai/changelog shows it from there. See
 release-notes/README.md for how to write one.
 
   tools/release-notes.py new           # draft the file for the version in Cargo.toml
@@ -23,7 +23,7 @@ NOTES = ROOT / "release-notes"
 # Conventional Commit types that change nothing a user of the app sees.
 UNSEEN = re.compile(r"^(?:build|ci|test|tests|chore|docs|style|refactor)(?:\([^)]*\))?!?:", re.I)
 HEADING = re.compile(r"^##\s+(.+?)\s*$")
-# What arakun.dev reads: `- **Area:** change`.
+# What arakun.ai reads: `- **Area:** change`.
 AREA = re.compile(r"^-\s+\*\*([^*]+?):\*\*\s+(.+)$")
 COMMENT = re.compile(r"<!--.*?-->", re.S)
 
@@ -74,7 +74,7 @@ def new(version: str) -> None:
     path.write_text(
         f"""<!--
 The changelog entry of v{version.lstrip('v')}, for people who use the app. It goes at the
-top of the release on GitHub and on arakun.dev/changelog. How to write it:
+top of the release on GitHub and on arakun.ai/changelog. How to write it:
 release-notes/README.md. Check it with: tools/release-notes.py check
 
 {source}

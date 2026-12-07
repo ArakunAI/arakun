@@ -1,7 +1,7 @@
 name: Release notes
 
 # A version bump needs its changelog entry, release-notes/v<version>.md, in the
-# same pull request: release.yml publishes it and arakun.dev shows it. Once the
+# same pull request: release.yml publishes it and arakun.ai shows it. Once the
 # version is released, its tag exists and the check passes by itself.
 on:
   pull_request:
