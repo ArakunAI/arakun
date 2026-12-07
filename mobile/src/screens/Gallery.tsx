@@ -21,6 +21,7 @@ import {
   Markdown,
   Mascot,
   OfflineBanner,
+  Overlay,
   Row,
   Sheet,
   Status,
@@ -70,6 +71,7 @@ export default function Gallery() {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const [sheet, setSheet] = useState(false);
+  const [overlay, setOverlay] = useState(false);
   const wrap = [styles.wrap, { gap: theme.space.md }];
   return (
     <ScrollView
@@ -139,6 +141,12 @@ export default function Gallery() {
             <Row title="Reconnect" icon="refresh01" onPress={() => setSheet(false)} />
           </Group>
         </Sheet>
+        <Button label="Open an overlay" kind="outline" onPress={() => setOverlay(true)} />
+        <Overlay open={overlay} title="Table" detail="3 rows" onClose={() => setOverlay(false)}>
+          <View style={{ padding: theme.space.xl }}>
+            <Text>What opens over the whole screen: a table, a picture, an artifact.</Text>
+          </View>
+        </Overlay>
       </Section>
 
       <Section title="Cards and status">

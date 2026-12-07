@@ -3,6 +3,7 @@ import { AccessibilityInfo, Animated } from "react-native";
 
 import { Card } from "./Card";
 import { Group, Row } from "./List";
+import { Overlay } from "./Overlay";
 import { Sheet } from "./Sheet";
 import { Status, StatusMark } from "./Status";
 import { Text } from "./Text";
@@ -123,5 +124,44 @@ describe("Status", () => {
     loop.mockClear();
     await render(<StatusMark state="working" />);
     expect(loop).not.toHaveBeenCalled();
+  });
+});
+
+describe("Overlay", () => {
+  it("is a dialog named by its title, with a heading and a named way out", async () => {
+    const onClose = jest.fn();
+    await render(
+      <Overlay open title="Table" detail="3 rows" onClose={onClose}>
+        <Text>Rows</Text>
+      </Overlay>,
+    );
+    const dialog = screen.getByLabelText("Table");
+    expect([dialog.props.role, dialog.props["aria-modal"]]).toEqual(["dialog", true]);
+    expect(screen.getByRole("header", { name: "Table" })).toBeTruthy();
+    expect(screen.getByText("3 rows")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Close" }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+    await fireEvent(dialog, "accessibilityEscape");
+    expect(onClose).toHaveBeenCalledTimes(2);
+  });
+
+  it("offers Back under its own name when it is a step into the screen", async () => {
+    const onClose = jest.fn();
+    await render(
+      <Overlay open back closeLabel="Back to the session" title="Explore" onClose={onClose}>
+        <Text>Steps</Text>
+      </Overlay>,
+    );
+    await fireEvent.press(screen.getByRole("button", { name: "Back to the session" }));
+    expect(onClose).toHaveBeenCalled();
+  });
+
+  it("shows nothing while closed", async () => {
+    await render(
+      <Overlay open={false} title="Table" onClose={() => {}}>
+        <Text>Rows</Text>
+      </Overlay>,
+    );
+    expect(screen.queryByText("Rows")).toBeNull();
   });
 });

@@ -15,6 +15,7 @@ control a role and a name.
 | `HoldButton` | `onDone`, `verb` ("allow"), `holdMs` (`motion.hold`), `disabled` | `<HoldButton onDone={() => answer(allow.id)} />` |
 | `Spinner` | none | `<Spinner />`, only inside a control or a loading row |
 | `Sheet` | `open`, `title`, `onClose`, `children` | `<Sheet open={open} title="Account" onClose={close}>…</Sheet>` |
+| `Overlay` | `open`, `title`, `detail`, `onClose`, `back` (Back on the left, not Close on the right), `closeLabel`, `children` | `<Overlay open={!!table} title="Table" onClose={close}>…</Overlay>`, for what needs the whole screen: a table, a picture, an artifact |
 | `Group` | `label`, `children` (rows) | `<Group label="Computers">…</Group>` |
 | `Row` | `title`, `detail`, `icon`, `onPress`, `chevron`, `danger`, `trailing`, `selected` (one of a set of choices), `disabled` | `<Row title="Studio" detail="Connected" icon="computer" chevron onPress={open} />` |
 | `Card` | `children`, `tone` (`plain`, `needsYou`), `onPress`, `label` | `<Card tone="needsYou" onPress={open}>…</Card>` |
