@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
 
 import { tokens } from "../theme";
-import { Button, IconButton } from "./Button";
+import { Button, Fab, IconButton } from "./Button";
 import { HoldButton } from "./HoldButton";
 import { Text } from "./Text";
 import { lastToast } from "./toast";
@@ -13,6 +13,29 @@ describe("Text", () => {
     expect(text).toHaveStyle({ fontSize: tokens.text.mBody, fontFamily: "Geist SemiBold" });
     // Nothing caps the scale.
     expect(text.props.maxFontSizeMultiplier).toBeUndefined();
+  });
+});
+
+describe("Fab", () => {
+  it("is a button named by its label, with the hold as a second way and an action for screen readers", async () => {
+    const onPress = jest.fn();
+    const onLongPress = jest.fn();
+    await render(<Fab icon="add01" label="New session" onPress={onPress} onLongPress={onLongPress} />);
+    const fab = screen.getByRole("button", { name: "New session" });
+    await fireEvent.press(fab);
+    await fireEvent(fab, "longPress");
+    expect(onPress).toHaveBeenCalledTimes(1);
+    expect(onLongPress).toHaveBeenCalledTimes(1);
+    await fireEvent(fab, "accessibilityAction", { nativeEvent: { actionName: "longpress" } });
+    expect(onLongPress).toHaveBeenCalledTimes(2);
+  });
+
+  it("does nothing while turned off", async () => {
+    const onPress = jest.fn();
+    await render(<Fab icon="add01" label="New session" onPress={onPress} disabled />);
+    expect(screen.getByRole("button", { name: "New session" })).toBeDisabled();
+    await fireEvent.press(screen.getByRole("button", { name: "New session" }));
+    expect(onPress).not.toHaveBeenCalled();
   });
 });
 

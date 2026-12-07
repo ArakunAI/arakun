@@ -55,6 +55,24 @@ describe("Group and Row", () => {
   });
 });
 
+describe("Row as a choice", () => {
+  it("says which one is picked, and a row that can't be picked doesn't press", async () => {
+    const onPress = jest.fn();
+    await render(
+      <Group label="Agent">
+        <Row title="Claude Code" selected onPress={onPress} />
+        <Row title="Codex" selected={false} onPress={onPress} />
+        <Row title="Devin" selected={false} disabled onPress={onPress} />
+      </Group>,
+    );
+    expect(screen.getByRole("button", { name: "Claude Code" })).toBeSelected();
+    expect(screen.getByRole("button", { name: "Codex" })).not.toBeSelected();
+    expect(screen.getByRole("button", { name: "Devin" })).toBeDisabled();
+    await fireEvent.press(screen.getByRole("button", { name: "Devin" }));
+    expect(onPress).not.toHaveBeenCalled();
+  });
+});
+
 describe("Card", () => {
   it("is a button only when it presses, named by its label", async () => {
     const onPress = jest.fn();
