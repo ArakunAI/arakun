@@ -400,9 +400,11 @@ starts without the island. `arakun dev text` and clicking by text need tesseract
   name.
 - **Primary selection** (select to copy, middle click to paste) does not exist on Windows;
   in the terminal use `Ctrl+Shift+C`/`Ctrl+Shift+V`.
-- **No tests run on Windows in CI.** Every pull request that changes Rust code runs
-  Clippy on Windows, so it must compile there, but the tests run only on Linux and macOS.
-  Only the release workflow makes a release build, which also compiles the shaders.
+- **CI runs Clippy and the tests on Windows, but only Clippy is a required check.**
+  Every pull request that changes Rust code runs both, without the browser. Tests that
+  cannot pass on Windows yet are ignored there with their issue
+  (`#[cfg_attr(windows, ignore = "... #N")]`). Only the release workflow makes a release
+  build, which also compiles the shaders.
 
 ## If something fails
 
