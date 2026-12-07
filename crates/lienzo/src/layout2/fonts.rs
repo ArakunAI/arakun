@@ -498,9 +498,10 @@ impl FontDb {
 
     /// A `src: url(file:///...)` font, loaded from disk.
     fn file_url(&mut self, src: &str) -> Option<usize> {
-        let start = src.find("file://")? + "file://".len();
-        let path = src[start..].split(['"', '\'', ')']).next()?;
-        self.load_path(path, 0)
+        let start = src.find("file://")?;
+        let url = src[start..].split(['"', '\'', ')']).next()?;
+        let path = crate::embed::file_path(url)?;
+        self.load_path(path.to_str()?, 0)
     }
 
     /// The document language for system fallback; no `lang` means the browser's.

@@ -179,7 +179,7 @@ fn from_json(
 /// `path` as the `file://` URL lienzo resolves a frame's relative URLs against.
 fn file_url(path: &Path) -> Option<String> {
     let abs = std::path::absolute(path).ok()?;
-    Some(format!("file://{}", abs.display()))
+    Some(lienzo::embed::file_url(&abs))
 }
 
 /// A frame's HTML, and the file it was read from when it was in one.
@@ -478,24 +478,30 @@ mod tests {
     }
 
     #[test]
-    #[cfg_attr(windows, ignore = "the base URL has backslashes on Windows, #2584")]
-    fn an_exported_folder_reads_html_files_with_their_own_base() {
+    fn an_exported_folder_draws_its_images_from_its_own_folder() {
         let dir = std::env::temp_dir().join(format!("canvas-load-{}", std::process::id()));
         std::fs::create_dir_all(dir.join("frames")).unwrap();
-        std::fs::write(dir.join("frames/a.html"), "<img src='../assets/x.png'>").unwrap();
+        std::fs::create_dir_all(dir.join("assets")).unwrap();
+        let red = image::RgbaImage::from_pixel(2, 2, image::Rgba([255, 0, 0, 255]));
+        red.save(dir.join("assets").join("x.png")).unwrap();
+        let html = "<body style='margin:0'><img src='../assets/x.png' style='display:block;width:10px;height:10px'>";
+        std::fs::write(dir.join("frames").join("a.html"), html).unwrap();
         let json = json!({"name": "E", "pages": [{"id": "p", "name": "P"}], "frames": [
             {"id": "a", "pageId": "p", "x": 0, "y": 0, "width": 10, "height": 10, "html_path": "frames/a.html"},
         ]});
         std::fs::write(dir.join("canvas.json"), json.to_string()).unwrap();
         let d = load(dir.to_str().unwrap()).unwrap();
         let f = &d.pages[0].frames[0];
-        assert!(f.html.contains("../assets/x.png"));
         let base = f.base_url.clone().unwrap();
-        assert!(base.starts_with("file:///") && base.ends_with("/frames/a.html"));
-        assert_eq!(
-            lienzo::embed::resolve(Some(&base), "../assets/x.png"),
-            Some(format!("file://{}", dir.join("assets/x.png").display()))
+        assert!(
+            base.starts_with("file:///") && base.ends_with("/frames/a.html"),
+            "{base}"
         );
+        assert!(!base.contains('\\'), "{base}");
+        let opts = crate::canvas::raster::options(Some(&base), 1.);
+        let page = lienzo::embed::render_html(&f.html, 10, 10, &opts);
+        // 0xAARRGGBB: the image's red, not the white page
+        assert_eq!(page.pixels[5 * 10 + 5], 0xFFFF0000, "{base}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
