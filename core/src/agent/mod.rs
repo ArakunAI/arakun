@@ -32,6 +32,7 @@ pub mod opencode_plan;
 pub mod plan;
 pub mod plugins;
 pub mod publishers;
+pub mod registry;
 mod rpc;
 pub mod sandbox;
 pub mod saved;
@@ -51,7 +52,7 @@ mod web;
 pub mod workers_ai;
 
 pub use focus::Focus;
-pub use kind::AgentKind;
+pub use kind::{AgentKind, RegistryId};
 pub use launch::{
     adapter_install, agy_bin, antigravity_env_key, antigravity_signed_in, child_path_env,
     claude_cli, claude_code_binary, codex_cli, codex_env_key, codex_sign_in, cursor_bin,

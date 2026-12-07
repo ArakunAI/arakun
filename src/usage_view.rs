@@ -2150,6 +2150,7 @@ fn agent_color(agent: AgentKind) -> Hsla {
         AgentKind::Cursor => theme::mix(0.58),
         AgentKind::Antigravity => theme::mix(0.38),
         AgentKind::WorkersAi => gpui::rgb(0xf38020).into(),
+        AgentKind::Registry(_) => theme::mix(0.52),
     }
 }
 
@@ -2707,7 +2708,10 @@ impl UsageView {
             let on = self.agent_filter.is_none_or(|f| f == agent);
             legend = legend.child(
                 div()
-                    .id(("usage-legend", agent as usize))
+                    .id(gpui::SharedString::from(format!(
+                        "usage-legend-{}",
+                        agent.id()
+                    )))
                     .flex()
                     .items_center()
                     .gap(crate::ui::sp(6.))

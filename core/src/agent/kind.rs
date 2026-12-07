@@ -1,13 +1,13 @@
 use gpui::{AnyElement, IntoElement, SharedString, Styled as _, img, px};
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use crate::l10n::Text;
 use crate::{t, ui};
 
 /// Which agent backs a session. What Arakun knows about each one is in its
 /// [`AgentSpec`]: read a field of [`AgentKind::spec`] before adding a `match`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
+/// It is stored as its [`AgentKind::id`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum AgentKind {
     Claude,
     Droid,
@@ -21,8 +21,23 @@ pub enum AgentKind {
     /// Google's Antigravity CLI (`agy`), which speaks ACP itself (`agy acp`).
     Antigravity,
     /// Cloudflare Workers AI, run by arakun itself (`workers_ai.rs`).
-    #[serde(rename = "workers-ai")]
     WorkersAi,
+    /// An agent from the ACP registry (`registry.rs`, ADR 0009).
+    Registry(RegistryId),
+}
+
+/// A registry agent's id, interned so [`AgentKind`] stays `Copy`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct RegistryId(&'static str);
+
+impl RegistryId {
+    pub fn new(id: &str) -> Self {
+        RegistryId(super::registry::intern(id))
+    }
+
+    pub fn as_str(self) -> &'static str {
+        self.0
+    }
 }
 
 /// Everything Arakun knows about one agent that is data, not code. Code that
@@ -219,9 +234,44 @@ impl AgentKind {
     ];
 
     /// The agents whose plans the sidebar's usage card can show ([`AgentSpec::plan`]).
-    pub const WITH_PLAN: [AgentKind; Self::count_with_plan()] = Self::with_plan();
+    pub const WITH_PLAN: [AgentKind; 4] = [
+        AgentKind::Claude,
+        AgentKind::Droid,
+        AgentKind::OpenCode,
+        AgentKind::Devin,
+    ];
 
-    pub const fn spec(self) -> &'static AgentSpec {
+    /// The built-in agents, then the registry's, in the order pickers show them.
+    pub fn all() -> Vec<AgentKind> {
+        Self::ALL
+            .into_iter()
+            .chain(
+                super::registry::current()
+                    .agents
+                    .iter()
+                    .map(|a| AgentKind::Registry(RegistryId::new(&a.id))),
+            )
+            .collect()
+    }
+
+    /// [`AgentKind::id`] as a file name: `registry:` has a colon, which
+    /// Windows does not take, so a registry agent's is `registry-<id>`.
+    pub fn file_stem(self) -> std::borrow::Cow<'static, str> {
+        match self {
+            AgentKind::Registry(id) => format!("registry-{}", id.as_str()).into(),
+            _ => self.id().into(),
+        }
+    }
+
+    /// The registry agent's id, for an agent from the registry.
+    pub fn registry_id(self) -> Option<&'static str> {
+        match self {
+            AgentKind::Registry(id) => Some(id.as_str()),
+            _ => None,
+        }
+    }
+
+    pub fn spec(self) -> &'static AgentSpec {
         match self {
             AgentKind::Claude => &CLAUDE,
             AgentKind::Droid => &DROID,
@@ -231,31 +281,8 @@ impl AgentKind {
             AgentKind::Cursor => &CURSOR,
             AgentKind::Antigravity => &ANTIGRAVITY,
             AgentKind::WorkersAi => &WORKERS_AI,
+            AgentKind::Registry(id) => registry_spec(id),
         }
-    }
-
-    const fn count_with_plan() -> usize {
-        let (mut n, mut i) = (0, 0);
-        while i < Self::ALL.len() {
-            if Self::ALL[i].spec().plan {
-                n += 1;
-            }
-            i += 1;
-        }
-        n
-    }
-
-    const fn with_plan() -> [AgentKind; Self::count_with_plan()] {
-        let mut out = [AgentKind::Claude; Self::count_with_plan()];
-        let (mut n, mut i) = (0, 0);
-        while i < Self::ALL.len() {
-            if Self::ALL[i].spec().plan {
-                out[n] = Self::ALL[i];
-                n += 1;
-            }
-            i += 1;
-        }
-        out
     }
 
     pub fn label(self) -> &'static str {
@@ -267,21 +294,40 @@ impl AgentKind {
         self.spec().id
     }
 
+    /// The agent a user names: a built-in agent's id, name or alias, or a
+    /// registry agent's id (with or without `registry:`) or name.
     pub fn parse(s: &str) -> Option<Self> {
         let s = s.to_ascii_lowercase();
-        Self::ALL.into_iter().find(|kind| {
+        if let Some(kind) = Self::ALL.into_iter().find(|kind| {
             let spec = kind.spec();
             spec.id == s || spec.label.eq_ignore_ascii_case(&s) || spec.aliases.contains(&&*s)
-        })
+        }) {
+            return Some(kind);
+        }
+        if let Some(kind) = Self::stored(&s) {
+            return Some(kind);
+        }
+        super::registry::current()
+            .agents
+            .iter()
+            .find(|a| a.id == s || a.name.eq_ignore_ascii_case(&s))
+            .map(|a| AgentKind::Registry(RegistryId::new(&a.id)))
+    }
+
+    /// The agent a stored id names exactly. A registry agent's id stays
+    /// valid when the registry no longer lists it, so its sessions keep it.
+    fn stored(id: &str) -> Option<Self> {
+        if let Some(rest) = id.strip_prefix(super::registry::PREFIX) {
+            return super::registry::valid_id(rest)
+                .then(|| AgentKind::Registry(RegistryId::new(rest)));
+        }
+        Self::ALL.into_iter().find(|kind| kind.id() == id)
     }
 
     /// The agent a stored id names. Unknown ids (and old files' missing ones)
     /// read as Droid.
     pub fn from_id(id: &str) -> Self {
-        Self::ALL
-            .into_iter()
-            .find(|kind| kind.id() == id)
-            .unwrap_or(AgentKind::Droid)
+        Self::stored(id).unwrap_or(AgentKind::Droid)
     }
 
     /// Where to get the agent's CLI. Workers AI runs through OpenCode's sign-in.
@@ -318,8 +364,64 @@ impl AgentKind {
             AgentKind::WorkersAi => ui::icon("internet", size)
                 .text_color(crate::theme::content())
                 .into_any_element(),
+            AgentKind::Registry(_) => ui::icon("bot", size)
+                .text_color(crate::theme::content())
+                .into_any_element(),
         }
     }
+}
+
+impl Serialize for AgentKind {
+    fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        s.serialize_str(self.id())
+    }
+}
+
+impl<'de> Deserialize<'de> for AgentKind {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        let id = std::borrow::Cow::<str>::deserialize(d)?;
+        AgentKind::stored(&id).ok_or_else(|| {
+            // l10n: a parse error in a stored file, for the log.
+            serde::de::Error::custom(format_args!("unknown agent `{id}`"))
+        })
+    }
+}
+
+/// The spec of a registry agent, made from its entry once and kept. One made
+/// before the registry was read is made again once it lists the agent.
+fn registry_spec(id: RegistryId) -> &'static AgentSpec {
+    let mut specs = super::registry::specs()
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    if let Some(&(true, spec)) = specs.get(id.as_str()) {
+        return spec;
+    }
+    let entry = super::registry::entry(id.as_str());
+    if let (None, Some(&(false, spec))) = (&entry, specs.get(id.as_str())) {
+        return spec;
+    }
+    let intern = super::registry::intern;
+    let (label, url) = match &entry {
+        Some(e) => (intern(&e.name), intern(e.url())),
+        None => (id.as_str(), "https://agentclientprotocol.com/registry"),
+    };
+    let spec: &'static AgentSpec = Box::leak(Box::new(AgentSpec {
+        label,
+        id: intern(&format!("{}{}", super::registry::PREFIX, id.as_str())),
+        aliases: &[],
+        cli: label,
+        install_url: url,
+        login: None,
+        logout: None,
+        login_hint: Text::Key("agent-kind-login-hint-registry"),
+        sign_in_hosts: &[],
+        sign_in_notice: Text::Key("agent-kind-sign-in-notice-registry"),
+        adapter: None,
+        override_var: None,
+        plan: false,
+    }));
+    specs.insert(id.as_str(), (entry.is_some(), spec));
+    spec
 }
 
 #[cfg(test)]
@@ -349,15 +451,32 @@ mod tests {
 
     #[test]
     fn with_plan_follows_the_table() {
+        let with_plan: Vec<AgentKind> = AgentKind::ALL
+            .into_iter()
+            .filter(|k| k.spec().plan)
+            .collect();
+        assert_eq!(AgentKind::WITH_PLAN.as_slice(), with_plan);
+    }
+
+    #[test]
+    fn a_registry_agent_is_stored_under_its_prefixed_id() {
+        let kind = AgentKind::from_id("registry:arakun-test-agent");
         assert_eq!(
-            AgentKind::WITH_PLAN,
-            [
-                AgentKind::Claude,
-                AgentKind::Droid,
-                AgentKind::OpenCode,
-                AgentKind::Devin
-            ]
+            kind,
+            AgentKind::Registry(RegistryId::new("arakun-test-agent"))
         );
+        assert_eq!(kind.id(), "registry:arakun-test-agent");
+        assert_eq!(kind.registry_id(), Some("arakun-test-agent"));
+        assert_eq!(AgentKind::parse("registry:arakun-test-agent"), Some(kind));
+        let json = serde_json::to_value(kind).unwrap();
+        assert_eq!(json, serde_json::json!("registry:arakun-test-agent"));
+        assert_eq!(serde_json::from_value::<AgentKind>(json).unwrap(), kind);
+        // Not listed: named by its id.
+        assert_eq!(kind.label(), "arakun-test-agent");
+        assert_eq!(kind.spec().adapter, None);
+        // A stored id that is not a folder name reads as Droid.
+        assert_eq!(AgentKind::from_id("registry:../x"), AgentKind::Droid);
+        assert!(serde_json::from_value::<AgentKind>(serde_json::json!("nobody")).is_err());
     }
 
     #[test]

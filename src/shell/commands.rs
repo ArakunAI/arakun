@@ -1504,7 +1504,7 @@ fn switch_named(value: &str) -> Result<Setting, Refusal> {
 
 fn agent_named(value: &str) -> Result<AgentKind, Refusal> {
     AgentKind::parse(value.trim()).ok_or_else(|| {
-        let known: Vec<&str> = AgentKind::ALL.iter().map(|k| k.id()).collect();
+        let known: Vec<&str> = AgentKind::all().iter().map(|k| k.id()).collect();
         Refusal::NotFound(format!(
             // l10n: CLI reply to `arakun action`, printed in a terminal.
             "no agent {value}; Arakun knows {}",

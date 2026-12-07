@@ -89,6 +89,9 @@ These stay in `~/.local/share/arakun/` whatever `ARAKUN_STATE` says.
 | Surveys from the last fetch | `~/.local/share/arakun/surveys.json` |
 | The surveys you saw | `~/.local/share/arakun/surveys-seen.json` |
 | Agent adapters (npm), and each agent's log `<agent>.log` with one older copy `<agent>.old.log` | `~/.local/share/arakun/agents/` |
+| The ACP registry from the last fetch, refreshed once a day | `~/.local/share/arakun/agents/registry.json` |
+| The packages of agents from the ACP registry, one folder each | `~/.local/share/arakun/agents/registry/` |
+| The home folder each agent from the ACP registry runs with, where it keeps its sign-in and settings | `~/.local/share/arakun/agent-homes/` |
 | The usage log and its older copy `usage.old.jsonl` (or the file `ARAKUN_USAGE_LOG` names) | `~/.local/share/arakun/usage.jsonl` |
 | Claude seats (`arakun seat add`), one empty file per seat; their tokens are in the keyring | `~/.local/share/arakun/seats/` |
 | The Claude seats' last limits | `~/.local/share/arakun/claude-seats.json` |
