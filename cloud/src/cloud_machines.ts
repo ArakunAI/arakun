@@ -57,6 +57,7 @@ import { isProvider, keyUsable, parseModel } from "./cloud_model";
 import { recheckMachine } from "./machines";
 import { planFor } from "./relay/limits";
 import { accountHosts, error, isObject, jsonBody, now, type Env } from "./util";
+import { log, report } from "./telemetry";
 
 const MAX_NAME = 100;
 const MAX_BODY = 4096;
@@ -200,9 +201,9 @@ async function create(
   ctx.waitUntil(
     stub.wake("owner").then(
       (woke) => {
-        if (woke !== "running") console.error(`cloud machine ${key.label} did not start: ${woke}`);
+        if (woke !== "running") log.error("cloud machine did not start", { label: key.label, state: woke });
       },
-      (e) => console.error(`cloud machine ${key.label} did not start:`, e),
+      (e) => report("cloud machine did not start", e, { label: key.label }),
     ),
   );
   return Response.json(await stub.state(), { status: 201 });
@@ -325,9 +326,9 @@ export async function wakeIfCloud(env: Env, label: string): Promise<void> {
   if (!ns) return;
   try {
     const woke = await ns.get(ns.idFromName(label)).wake();
-    if (woke !== "running") console.error(`cloud machine ${label} did not wake: ${woke}`);
+    if (woke !== "running") log.error("cloud machine did not wake", { label, state: woke });
   } catch (e) {
-    console.error(`cloud machine ${label} did not wake:`, e);
+    report("cloud machine did not wake", e, { label });
   }
 }
 
@@ -339,7 +340,7 @@ export async function dialedIfCloud(env: Env, label: string): Promise<void> {
   try {
     await ns.get(ns.idFromName(label)).dialed();
   } catch (e) {
-    console.error(`cloud machine ${label}: could not note that its server dialed:`, e);
+    report("cloud machine: could not note that its server dialed", e, { label });
   }
 }
 
@@ -359,11 +360,11 @@ export async function wakeForWork(env: Env, label: string): Promise<string | nul
   try {
     woke = await stub.wake("door");
   } catch (e) {
-    console.error(`cloud machine ${label} did not wake:`, e);
+    report("cloud machine did not wake", e, { label });
     return COULD_NOT_START;
   }
   if (woke === "running") return null;
-  console.error(`cloud machine ${label} did not wake: ${woke}`);
+  log.error("cloud machine did not wake", { label, state: woke });
   return workRefusal(woke) ?? stub.limitText(woke as Limit);
 }
 
@@ -440,7 +441,7 @@ async function stopAll(env: Env, labels: string[], limit: Limit): Promise<number
   if (!ns) return 0;
   const done = await Promise.allSettled(labels.map((label) => ns.get(ns.idFromName(label)).stop(limit)));
   done.forEach((d, i) => {
-    if (d.status === "rejected") console.error(`cloud machine ${labels[i]} did not stop (${limit}):`, d.reason);
+    if (d.status === "rejected") report("cloud machine did not stop", d.reason, { label: labels[i], limit });
   });
   return done.filter((d) => d.status === "fulfilled").length;
 }

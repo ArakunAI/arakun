@@ -36,6 +36,7 @@
 import { record, type Operator } from "./admin_log";
 import { githubHeaders, githubIdOf, GITHUB_TIMEOUT_MS, session } from "./auth";
 import { DAY, GITHUB_ID_OF, NUMERIC_ID, GITHUB_LOGIN, TEAMS_ACCESS, TEAMS_FLAG, discard, error, isObject, jsonBody, now, type Env } from "./util";
+import { log, report } from "./telemetry";
 
 /// The flag that lets an account make cloud environments.
 export const CLOUD_FLAG = "cloud";
@@ -171,7 +172,7 @@ async function requestAccess(request: Request, env: Env, ctx: ExecutionContext, 
     // One limiter, a count per kind: both ask GitHub the same way.
     limited = !(await env.CLOUD_ACCESS_LIMIT.limit({ key: `${kind.key}:${s.accountId}` })).success;
   } catch (e) {
-    console.error(`${kind.name} limit failed:`, e);
+    report("access request limit failed", e, { kind: kind.name });
     return error(503, "the server could not check the request: try again");
   }
   if (limited) return error(429, "too many requests, try again in a minute");
@@ -387,9 +388,9 @@ export async function postToWebhook(webhook: string, name: string, lines: string
       signal: AbortSignal.timeout(GITHUB_TIMEOUT_MS),
     });
     await discard(res);
-    if (!res.ok) console.warn(`the ${name} webhook answered ${res.status}`);
+    if (!res.ok) log.warn("the access request webhook answered an error", { webhook: name, status: res.status });
   } catch {
-    console.warn(`the ${name} webhook could not be reached`);
+    log.warn("the access request webhook could not be reached", { webhook: name });
   }
 }
 

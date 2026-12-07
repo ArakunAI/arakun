@@ -27,6 +27,7 @@
 import { and, desc, eq } from "drizzle-orm";
 import { z } from "zod";
 import { openReplicas } from "../../src/d1_replicas";
+import { nameService, report, requestFields } from "../../src/telemetry";
 import { transferFetch } from "../../src/transfer";
 import { MAX_ASSET_BYTES, r2Key, serveAsset, storeAsset } from "./assets";
 import { type Account, bearer, CANVAS_FLAG, verifierFor, verifyCached } from "./auth";
@@ -38,6 +39,8 @@ import { submitSchema } from "./ops";
 import type { SubmitResult } from "./protocol";
 
 export { CanvasDO } from "./canvas-do";
+
+nameService("arakun-canvas");
 
 type Role = (typeof schema.ROLES)[number];
 
@@ -100,7 +103,7 @@ async function authenticate(request: Request, env: Env, db: Db): Promise<Account
   try {
     account = await verifyCached(verifierFor(env), token);
   } catch (e) {
-    console.error("verifying the session failed", e);
+    report("verifying the session failed", e);
     throw new HttpError(fail(503, "unavailable", "could not check the session; try again"));
   }
   if (!account) throw new HttpError(fail(401, "unauthorized", "the session is not valid"));
@@ -679,7 +682,7 @@ export default {
       return replicas.finish(request, res, ctx);
     } catch (e) {
       if (e instanceof HttpError) return e.response;
-      console.error(`${request.method} ${pathname}`, e);
+      report("request failed", e, requestFields(request), false);
       return fail(500, "internal", "internal error");
     }
   },

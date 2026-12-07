@@ -8,6 +8,7 @@
 // https://developers.cloudflare.com/cloudflare-one/identity/authorization-cookie/validating-json/
 
 import { fromB64url } from "./util";
+import { log, report } from "../../src/telemetry";
 
 export interface Operator {
   email: string;
@@ -133,7 +134,7 @@ async function fetchKeys(team: string, now: number): Promise<Keys | null> {
   try {
     const res = await fetch(`https://${team}/cdn-cgi/access/certs`, { signal: AbortSignal.timeout(FETCH_MS) });
     if (!res.ok) {
-      console.error(`Access keys: ${res.status}`);
+      log.error("Access keys answered an error", { status: res.status });
       return null;
     }
     const body = (await res.json()) as { keys?: unknown };
@@ -149,7 +150,7 @@ async function fetchKeys(team: string, now: number): Promise<Keys | null> {
     }
     return { team, fetchedAt: now, byKid };
   } catch (e) {
-    console.error("Access keys:", e instanceof Error ? e.message : "failed");
+    report("Access keys could not be read", e);
     return null;
   }
 }

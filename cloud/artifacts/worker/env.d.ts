@@ -10,6 +10,10 @@ declare namespace Cloudflare {
     /// The host links name, such as `artifacts.arakun.ai`. Another host
     /// answers 301 to it. Unset: every host serves.
     CANONICAL_HOST?: string;
+    /// The PostHog project errors are reported to (../../src/telemetry.ts).
+    /// Unset outside production: errors are only logged.
+    POSTHOG_TOKEN?: string;
+    POSTHOG_HOST?: string;
   }
 }
 

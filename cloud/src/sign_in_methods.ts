@@ -22,6 +22,7 @@
 import { MAX_ACCESS_TOKEN, type Session, session, signInAllowed, verifyAndRevoke } from "./auth";
 import { askedAddress, CODE, mailCode, mailWithCode, normalAddress, readBody, useCode, WRONG_CODE } from "./email_auth";
 import { error, now, type Env } from "./util";
+import { log } from "./telemetry";
 
 type Provider = "github" | "email";
 const PROVIDERS: readonly Provider[] = ["github", "email"];
@@ -219,7 +220,7 @@ async function tell(env: Env, action: "link" | "unlink", provider: Provider, nam
     try {
       await env.EMAIL.send(changeMail(env.EMAIL_FROM, address, action, provider, name));
     } catch (e) {
-      console.error("mailing a sign-in change failed:", (e as { code?: unknown }).code ?? (e as Error).message);
+      log.error("mailing a sign-in change failed", { reason: String((e as { code?: unknown }).code ?? (e as Error).message) });
     }
   }
 }

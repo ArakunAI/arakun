@@ -39,6 +39,7 @@
 
 import { WorkerEntrypoint } from "cloudflare:workers";
 import { b64url, type Env } from "./util";
+import { guardClass, report } from "./telemetry";
 
 /// What git, or the API, asks for at a repository: its owner and name as
 /// written in the request, and whether it writes (a push, or an API change).
@@ -394,7 +395,7 @@ async function revoke(token: string): Promise<void> {
   try {
     await appFetch(`${API}/installation/token`, { method: "DELETE", headers: bearer(token) });
   } catch (e) {
-    console.error("could not revoke an unused installation token:", e);
+    report("could not revoke an unused installation token", e);
   }
 }
 
@@ -472,7 +473,7 @@ export class GitHubGit extends WorkerEntrypoint<Env, GitProps> {
     try {
       access = await ns.getByName(this.ctx.props.label).gitAccess(git);
     } catch (e) {
-      console.error(`cloud machine ${this.ctx.props.label}: no GitHub token for ${git.owner}/${git.repo}:`, e);
+      report("cloud machine: no GitHub token for the repository", e, { label: this.ctx.props.label, repository: `${git.owner}/${git.repo}` });
       return refusal(502, `Arakun Cloud could not get access to ${git.owner}/${git.repo} from GitHub. Try again in a minute.\n`);
     }
     const headers = new Headers(request.headers);
@@ -507,7 +508,7 @@ export class GitHubGit extends WorkerEntrypoint<Env, GitProps> {
     try {
       access = await ns.getByName(this.ctx.props.label).apiAccess(what.target, what.write);
     } catch (e) {
-      console.error(`cloud machine ${this.ctx.props.label}: no GitHub API token:`, e);
+      report("cloud machine: no GitHub API token", e, { label: this.ctx.props.label });
       return apiRefusal(502, "Arakun Cloud could not get access to the repository from GitHub. Try again in a minute.");
     }
     if ("refused" in access) {
@@ -519,3 +520,5 @@ export class GitHubGit extends WorkerEntrypoint<Env, GitProps> {
     return send(headers);
   }
 }
+
+guardClass(GitHubGit, "cloud git");

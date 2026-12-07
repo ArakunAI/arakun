@@ -14,6 +14,10 @@ declare namespace Cloudflare {
     DEV_OPERATOR_EMAIL?: string;
     // A secret: unset in a fresh deploy, and /api/* refuses.
     ADMIN_SECRET?: string;
+    // The PostHog project errors are reported to (../../src/telemetry.ts).
+    // Unset outside production: errors are only logged.
+    POSTHOG_TOKEN?: string;
+    POSTHOG_HOST?: string;
   }
 }
 

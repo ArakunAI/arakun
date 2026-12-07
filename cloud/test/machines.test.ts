@@ -101,8 +101,8 @@ describe("a recheck that fails", () => {
     // The Worker's recheck after a sign-out fails: the object answers 503 and
     // the Worker says so in the log, but the sign-out itself stands.
     expect((await call("DELETE", `/sessions/${dev.session_id}`, as(owner.session))).status).toBe(204);
-    expect(logged.mock.calls.some((c) => String(c[0]).includes("relay recheck failed"))).toBe(true);
-    expect(logged.mock.calls.some((c) => String(c[0]).includes(`recheck of ${me.label} answered 503`))).toBe(true);
+    expect(logged.mock.calls.some((c) => c[0].message === "relay recheck failed")).toBe(true);
+    expect(logged.mock.calls.map((c) => c[0])).toContainEqual({ message: "machine recheck answered an error", label: me.label, status: 503 });
     expect(phone.inbox.closed).toBeNull();
     const at = await runInDurableObject(stub, (_i, state) => state.storage.getAlarm());
     expect(at).not.toBeNull();

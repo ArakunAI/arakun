@@ -112,8 +112,8 @@ describe("asking for a sign-in code", () => {
     } finally {
       console.error = original;
     }
-    expect(errors.flat().join(" ")).toContain("E_DELIVERY_FAILED");
-    expect(errors.flat().join(" ")).not.toContain("ada@example.com");
+    expect(JSON.stringify(errors)).toContain("E_DELIVERY_FAILED");
+    expect(JSON.stringify(errors)).not.toContain("ada@example.com");
   });
 });
 

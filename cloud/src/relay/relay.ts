@@ -43,6 +43,7 @@ import type { Env } from "../util";
 import { labelOf } from "./label";
 import { planFor, type Plan } from "./limits";
 import { transferOp, type TransferOp } from "../transfer";
+import { guardClass, report } from "../telemetry";
 
 /// Whose a socket is, as the Worker said when it opened, and when that was
 /// last checked against D1.
@@ -615,7 +616,7 @@ export class Relay extends DurableObject<Env> {
       await this.recheck();
       return true;
     } catch (e) {
-      console.error("relay recheck failed:", e);
+      report("relay recheck failed", e);
       const checked = Date.now() + RECHECK_RETRY_MS - RECHECK_MS;
       for (const ws of this.ctx.getWebSockets()) {
         const tag = ws.deserializeAttachment() as Tag | null;
@@ -802,7 +803,7 @@ export class Relay extends DurableObject<Env> {
       try {
         await expired(this.env, d.id);
       } catch (e) {
-        console.error(`expiring delivery ${d.id} failed:`, e);
+        report("expiring a delivery failed", e, { delivery: d.id });
       }
     }
   }
@@ -869,7 +870,7 @@ export class Relay extends DurableObject<Env> {
       await this.env.DB.prepare("UPDATE machines SET last_seen_at = ? WHERE label = ? AND account_id = ?").bind(seconds(now), label, account).run();
     } catch (e) {
       // The list shows an older time until the next claim; nothing else depends on it.
-      console.error(`last_seen_at of ${label}:`, e);
+      report("writing last_seen_at failed", e, { label });
     }
   }
 
@@ -1110,3 +1111,5 @@ async function verify(pub: Uint8Array, sig: Uint8Array, signed: Uint8Array): Pro
     return false;
   }
 }
+
+guardClass(Relay, "relay");

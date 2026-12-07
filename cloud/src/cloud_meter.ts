@@ -23,6 +23,7 @@
 
 import { planFor } from "./relay/limits";
 import { hex, now as nowSeconds, type Env } from "./util";
+import { report } from "./telemetry";
 
 export type Limit = "stopped_all" | "held" | "allowance_used" | "task_cap";
 
@@ -50,7 +51,7 @@ export async function countStart(env: Env, accountId: number): Promise<boolean |
   try {
     return (await env.CLOUD_MACHINE_LIMIT.limit({ key: String(accountId) })).success;
   } catch (e) {
-    console.error("cloud machine limit failed:", e);
+    report("cloud machine limit failed", e);
     return "error";
   }
 }
