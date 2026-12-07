@@ -133,6 +133,7 @@ Arakun does not bundle the agents. Install the ones you want to use:
 | Cursor | The [Cursor CLI](https://cursor.com/docs/cli/installation), signed in with `cursor-agent login` |
 | Antigravity | Google's [Antigravity CLI](https://antigravity.google/docs/install?tab=cli) 1.5 or later, signed in with Google |
 | Cloudflare Workers AI | A Cloudflare API token with Workers AI access |
+| Agents from the [ACP registry](https://agentclientprotocol.com/registry) | Node.js with `npm`; for now, only the ones that install with `npx` |
 
 For Claude Code and Codex, the first session asks before it installs the ACP adapter
 with `npm`. Settings has a page per agent that signs it in. See
@@ -163,7 +164,7 @@ See [Features](docs/features.md) for all of it.
 - **Sessions in the sidebar**, each in its own git worktree, with its state as a mark. The ones that need you go to the top, and finished ones fold away.
 - **Spaces** for work that is not code: add a plain folder, and its sessions run there without git. **New chat** (`Ctrl+Shift+J`) starts one in Chats, a space that needs no folder or project.
 - **Focus**: tell a session it is for code, talk, research, writing or planning, and the agent works that way.
-- **Eight agents**: Claude Code, Droid, OpenCode, Codex, Devin, Cursor, Antigravity and Workers AI.
+- **Eight agents built in**: Claude Code, Droid, OpenCode, Codex, Devin, Cursor, Antigravity and Workers AI, plus Gemini CLI, GitHub Copilot, Qwen Code and the other agents in the ACP registry that install with `npx`.
 - **Project check**: your tests run after each turn that edits files, and failures go back to the agent.
 - **Saved prompts**: `Ctrl+S` in the composer saves the draft; type `!` to pick a saved one.
 - **Pins**: `Alt+P` in the palette pins a row to the top of the sidebar, and `Ctrl+Alt+1`…`9` opens it.

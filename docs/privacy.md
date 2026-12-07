@@ -44,6 +44,14 @@ drive any web page lets them click, type and run scripts in any browser tab too,
 accounts you are signed in to there. It is off by default and kept in
 [`settings.json`](storage-and-env.md#the-data-folder).
 
+## The ACP registry
+
+Once a day Arakun fetches the list of agents in the ACP registry from
+`cdn.agentclientprotocol.com`. The request is a plain download that sends nothing
+about you beyond what any download does (your IP address and Arakun's version in the
+user agent). When you start a session with a registry agent, npm downloads that
+agent's package from the npm registry.
+
 ## Linear
 
 With "Let Linear start sessions on this computer" on, Arakun's server keeps, for each

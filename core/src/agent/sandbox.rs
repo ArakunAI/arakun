@@ -401,7 +401,8 @@ fn own_frozen(kind: AgentKind, home: &Path) -> Vec<PathBuf> {
             home.join(".gemini/config/mcp_config.json"),
             home.join(".gemini/settings.json"),
         ],
-        AgentKind::WorkersAi => Vec::new(),
+        // Its home is shown writable in `Session::new`.
+        AgentKind::WorkersAi | AgentKind::Registry(_) => Vec::new(),
     }
 }
 
@@ -493,7 +494,9 @@ fn own(kind: AgentKind, home: &Path) -> Vec<PathBuf> {
         AgentKind::Cursor => &[".cursor", ".config/cursor", ".local/share/cursor-agent"],
         // agy keeps its sign-in, settings and conversations under ~/.gemini.
         AgentKind::Antigravity => &[".gemini"],
-        AgentKind::WorkersAi => &[],
+        // Its home is in arakun's own folder, which stays hidden: `Session::new`
+        // shows it again.
+        AgentKind::WorkersAi | AgentKind::Registry(_) => &[],
     };
     let mut out: Vec<PathBuf> = rel.iter().map(|r| home.join(r)).collect();
     match kind {
@@ -706,7 +709,7 @@ impl Session {
         // Not under the control socket's folder, which a sandbox is shown.
         let dir = sandboxes().join(format!(
             "{}-{}-{}",
-            kind.id(),
+            kind.file_stem(),
             std::process::id(),
             SESSIONS.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
         ));
@@ -756,9 +759,15 @@ impl Session {
             .collect();
         let memory = (crate::host::get().memory_root)();
         let _ = std::fs::create_dir_all(&memory);
-        // Both sit in arakun's own folder, which the hide list has.
+        // A registry agent's home, and no other agent's.
+        let registry_home = kind.registry_id().map(super::registry::home);
+        if let Some(h) = &registry_home {
+            let _ = std::fs::create_dir_all(h);
+        }
+        // All sit in arakun's own folder, which the hide list has.
         let shown_rw = [real(memory), tmp.clone()]
             .into_iter()
+            .chain(registry_home.map(real))
             .filter(|p| reachable(p))
             .collect();
         let mut extra_ro = Vec::new();
@@ -1098,7 +1107,8 @@ fn folder_pid(name: &str) -> Option<u32> {
     let mut parts = name.rsplitn(3, '-');
     let (n, pid, agent) = (parts.next()?, parts.next()?, parts.next()?);
     let digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
-    if !digits(n) || !digits(pid) || !AgentKind::ALL.iter().any(|k| k.id() == agent) {
+    let known = agent.starts_with("registry-") || AgentKind::ALL.iter().any(|k| k.id() == agent);
+    if !digits(n) || !digits(pid) || !known {
         return None;
     }
     pid.parse().ok()
@@ -1193,6 +1203,7 @@ mod tests {
     fn session_folders_are_told_by_their_name() {
         assert_eq!(folder_pid("claude-123-0"), Some(123));
         assert_eq!(folder_pid("workers-ai-9-12"), Some(9));
+        assert_eq!(folder_pid("registry-gemini-cli-7-1"), Some(7));
         assert_eq!(folder_pid("claude-123"), None);
         assert_eq!(folder_pid("nobody-123-0"), None);
         assert_eq!(folder_pid("claude-12a-0"), None);

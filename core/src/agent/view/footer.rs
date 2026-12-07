@@ -304,10 +304,17 @@ impl ThreadView {
                                     .ty(Type::Body)
                                     .line_height(px(20.))
                                     .text_color(theme::text_muted())
-                                    .child(t!(
-                                        "agent-view-footer-adapter-needed",
-                                        agent = t.kind().label()
-                                    )),
+                                    .child(if t.kind().registry_id().is_some() {
+                                        t!(
+                                            "agent-view-footer-registry-needed",
+                                            agent = t.kind().label()
+                                        )
+                                    } else {
+                                        t!(
+                                            "agent-view-footer-adapter-needed",
+                                            agent = t.kind().label()
+                                        )
+                                    }),
                             ),
                     )
                     .child(
@@ -346,10 +353,14 @@ impl ThreadView {
                             .ty(Type::Caption)
                             .line_height(px(17.))
                             .text_color(theme::text_faint())
-                            .child(t!(
-                                "agent-view-footer-adapter-yourself",
-                                variable = plan.override_var()
-                            )),
+                            .child(if plan.kind.registry_id().is_some() {
+                                t!("agent-view-footer-registry-yourself")
+                            } else {
+                                t!(
+                                    "agent-view-footer-adapter-yourself",
+                                    variable = plan.override_var()
+                                )
+                            }),
                     )
                     .child(
                         div()
