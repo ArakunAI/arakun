@@ -175,19 +175,6 @@ fn size_label(bytes: u64) -> String {
     }
 }
 
-/// Where the image shows inside `area` (origin and size) when it fits it
-/// whole, keeping its shape. `None` when its size is not known.
-fn fitted(area: (f32, f32, f32, f32), natural: Option<(f32, f32)>) -> Option<(f32, f32, f32, f32)> {
-    let (x, y, w, h) = area;
-    let (nw, nh) = natural.filter(|(w, h)| *w > 0. && *h > 0.)?;
-    if w <= 0. || h <= 0. {
-        return None;
-    }
-    let k = (w / nw).min(h / nh);
-    let (fw, fh) = (nw * k, nh * k);
-    Some((x + (w - fw) / 2., y + (h - fh) / 2., fw, fh))
-}
-
 pub struct ImageViewer {
     images: Vec<ViewerImage>,
     index: usize,
@@ -383,17 +370,11 @@ impl ImageViewer {
     /// A click on the image area while it is not zoomed: one beside the
     /// image, where only the backdrop shows, closes the viewer.
     fn clicked_area(&mut self, ev: &ClickEvent, cx: &mut Context<Self>) {
-        let b = self.zoom.read(cx).bounds();
-        let area = (
-            f32::from(b.origin.x),
-            f32::from(b.origin.y),
-            f32::from(b.size.width),
-            f32::from(b.size.height),
-        );
+        let rect = self.zoom.read(cx).image_rect();
         let at = ev.position();
         let (x, y) = (f32::from(at.x), f32::from(at.y));
-        let inside = fitted(area, self.about.natural)
-            .is_none_or(|(fx, fy, fw, fh)| x >= fx && x <= fx + fw && y >= fy && y <= fy + fh);
+        let inside =
+            rect.is_none_or(|(fx, fy, fw, fh)| x >= fx && x <= fx + fw && y >= fy && y <= fy + fh);
         if !inside {
             cx.emit(ImageViewerEvent::Close);
         }
@@ -539,6 +520,8 @@ impl ImageViewer {
             ImageRef::Web(_) => None,
         };
         let this = cx.entity().downgrade();
+        let natural = self.about.natural;
+        self.zoom.update(cx, |z, _| z.set_natural(natural));
         crate::zoom::zoom_viewer(
             &self.zoom,
             image.source.clone(),
@@ -646,7 +629,9 @@ impl Render for ImageViewer {
                             .flex_1()
                             .min_w_0()
                             .h_full()
-                            .child(picture),
+                            .relative()
+                            .overflow_hidden()
+                            .child(div().absolute().top_0().left_0().size_full().child(picture)),
                     )
                     .child(next),
             )
@@ -789,15 +774,5 @@ mod tests {
         assert_eq!(size_label(512), "512 B");
         assert_eq!(size_label(2048), "2 KB");
         assert_eq!(size_label(3 * 1024 * 1024 / 2), "1.5 MB");
-    }
-
-    #[test]
-    fn the_image_fits_inside_the_area() {
-        // A wide image in a square area: full width, centered top to bottom.
-        assert_eq!(
-            fitted((10., 20., 400., 400.), Some((800., 400.))),
-            Some((10., 120., 400., 200.))
-        );
-        assert_eq!(fitted((0., 0., 400., 400.), None), None);
     }
 }
