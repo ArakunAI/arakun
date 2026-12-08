@@ -25867,5 +25867,21 @@
   "composer-coach-past-200k-fixes": "Más de 200k: cada mensaje reenvía todo lo usado ({used}). Una nueva sesión comienza en {now}, o en {best} después de estas correcciones.",
   "@composer-coach-past-200k-fixes": {
     "description": "Context dialog › footer: when the context holds 200k tokens or more but is less than half the window and fixes would help. {used}, {now} and {best} are token counts, such as 230k."
+  },
+  "agent-view-footer-registry-needed": "{agent} aún no está instalado. Arakun puede instalarlo desde el registro de ACP con npm:",
+  "@agent-view-footer-registry-needed": {
+    "description": "Chat › install card, for an agent from the ACP registry. {agent} is the agent's name. ACP registry and npm are names; keep them. The package, folder and command follow."
+  },
+  "agent-view-footer-registry-yourself": "Para instalarlo tú mismo, ejecuta el comando y luego pulsa Reintentar.",
+  "@agent-view-footer-registry-yourself": {
+    "description": "Chat › install card, for an agent from the ACP registry: a hint below the command. Retry is the button beside it."
+  },
+  "agent-kind-login-hint-registry": "Define la clave de API del agente en tu entorno, reinicia Arakun y vuelve a intentarlo. Arakun todavía no puede iniciar sesión en agentes del registro de ACP.",
+  "@agent-kind-login-hint-registry": {
+    "description": "Session › notice: after \"<agent> is not signed in.\", what to do, for an agent from the ACP registry. \"ACP registry\" is a proper name."
+  },
+  "agent-kind-sign-in-notice-registry": "Arakun no tiene una cuenta propia. Un agente del registro de ACP se ejecuta con su propia carpeta de inicio, así que su inicio de sesión se mantiene separado del de tus otros agentes.",
+  "@agent-kind-sign-in-notice-registry": {
+    "description": "Settings › Agents: the hint of the \"No Arakun account\" row for an agent from the ACP registry. \"ACP registry\" is a proper name."
   }
 }
