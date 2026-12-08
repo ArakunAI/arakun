@@ -236,8 +236,8 @@ sees the project's skills.
   under `headless/` in Arakun's data folder is there.
 - **Images in a session.** A click on an image in a session (one you attached, one a
   tool returned, or one a reply shows with `![caption](path)`) opens it in the image
-  viewer over the window. The wheel, a pinch or `+` / `-` zoom it and `0` fits it again;
-  drag to move a zoomed image. `Left` / `Right` step through the session's images in
+  viewer over the window. It opens whole, never above its own size. `Ctrl`+wheel, a pinch or `+` / `-` zoom it and
+  `0` fits it again; once zoomed, the wheel and dragging move it. `Left` / `Right` step through the session's images in
   order, and `Esc` or a click beside the image closes the viewer. Under the image are its
   caption and, for a file, its name and size; the toolbar copies a file, saves a copy,
   opens it beside the chat or shows it in its folder. A web image shows its name and
