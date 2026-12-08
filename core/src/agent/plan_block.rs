@@ -7,6 +7,10 @@
 //! per task, the tasks with a checkbox and an unfolding "how", and the services
 //! to connect. Which tasks are checked off is kept per block ([`state`]), and
 //! the next prompt tells the agent what changed (`ThreadView`).
+//!
+//! Connect never asks for a secret itself: the button hands the service to the
+//! window ([`BlockAction::Connect`]), which signs in to a connector, opens the
+//! Marketplace or asks the agent to request the key (`shell::connect`).
 
 use std::collections::{BTreeSet, HashSet};
 use std::rc::Rc;
@@ -418,6 +422,8 @@ pub enum BlockAction {
         title: String,
         before: BTreeSet<String>,
     },
+    /// Connect on a service's card.
+    Connect { service: String },
 }
 
 pub type OnAction = dyn Fn(BlockAction, &mut Window, &mut App);
@@ -494,10 +500,10 @@ pub fn render_plan(
     .into_any_element()
 }
 
-pub fn render_connect(ix: usize, list: &[Connect]) -> AnyElement {
+pub fn render_connect(ix: usize, list: &[Connect], host: Option<&BlockHost>) -> AnyElement {
     div()
         .id(("connect", ix))
-        .child(connect_row(list))
+        .child(connect_row(list, host))
         .into_any_element()
 }
 
@@ -568,7 +574,7 @@ impl RenderOnce for PlanCard {
                         .p(ui::sp(16.))
                         .border_t_1()
                         .border_color(theme::border_subtle())
-                        .child(connect_row(&p.connect)),
+                        .child(connect_row(&p.connect, self.host.as_ref())),
                 )
             })
             .child(ctx.footer(checked, total, cut))
@@ -1167,12 +1173,24 @@ impl Ctx {
     }
 }
 
-fn connect_row(list: &[Connect]) -> impl IntoElement {
+fn connect_row(list: &[Connect], host: Option<&BlockHost>) -> impl IntoElement {
     div()
         .flex()
         .flex_wrap()
         .gap(ui::sp(12.))
-        .children(list.iter().map(|c| {
+        .children(list.iter().enumerate().map(|(n, c)| {
+            let on = host.cloned().map(|h| {
+                let service = c.service.clone();
+                move |_: &gpui::ClickEvent, window: &mut Window, cx: &mut App| {
+                    (h.on)(
+                        BlockAction::Connect {
+                            service: service.clone(),
+                        },
+                        window,
+                        cx,
+                    )
+                }
+            });
             div()
                 .flex()
                 .items_center()
@@ -1207,6 +1225,19 @@ fn connect_row(list: &[Connect]) -> impl IntoElement {
                             )
                         }),
                 )
+                .when_some(on, |d, on| {
+                    d.child(
+                        ui::button(
+                            ("plan-connect", n),
+                            t!("plan-connect"),
+                            ButtonKind::Primary,
+                            true,
+                        )
+                        .aria_label(t!("plan-connect-service", service = c.service.clone()))
+                        // action: none, hands the service to the chat around the block, which runs the window's search.
+                        .on_click(on),
+                    )
+                })
         }))
 }
 

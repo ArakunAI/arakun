@@ -346,6 +346,21 @@ impl ExtensionsView {
         self.set_kind(kind, cx);
     }
 
+    /// Opens an installed MCP server's row, and starts its sign-in when it
+    /// needs one: what Connect on a plan's card does for a server Claude Code
+    /// already has.
+    pub fn show_server(&mut self, name: &str, sign_in: bool, cx: &mut Context<Self>) {
+        if self.show != Show::All {
+            self.show = Show::Only(Agent::Claude);
+        }
+        self.set_kind(Kind::Servers, cx);
+        self.open = Some(format!("mcp:{name}"));
+        if sign_in {
+            self.start_sign_in(name, cx);
+        }
+        cx.notify();
+    }
+
     /// Turns an optional tab on or off, as its switch in Settings › Tabs does.
     pub fn set_view(&mut self, view: View, on: bool, cx: &mut Context<Self>) {
         if self.views.set(view, on) {

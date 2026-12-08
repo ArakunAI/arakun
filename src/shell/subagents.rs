@@ -401,6 +401,11 @@ impl Shell {
                     this.open_subagent(sid.clone(), id.clone(), window, cx)
                 }
                 ThreadViewEvent::AddNote { .. } => {}
+                // A subagent takes no prompts: with nothing to connect with,
+                // the Marketplace's search shows that.
+                ThreadViewEvent::Connect { service } => {
+                    this.connect_service(&env, None, service.clone(), window, cx)
+                }
                 ThreadViewEvent::TellUs { error_event, agent } => this.tell_us(
                     &child_thread,
                     error_event.clone(),

@@ -1160,7 +1160,11 @@ Arakun starts, any draft that has not changed for 90 days goes.
   a calendar with a dot for each task (yours and the agent's in two colors) and the
   tasks with a checkbox. Click a day to see only its tasks, and a task to unfold how to
   do it. What you check off is kept with the session (`plans.json`), and the agent's
-  next prompt says what you changed. The services the plan needs show as cards under it.
+  next prompt says what you changed. The services the plan needs show as cards under it,
+  and **Connect** uses what already exists: it signs in to an MCP server or claude.ai
+  connector Claude Code has for the service, or else opens the Marketplace on a plugin
+  or MCP server for it with its install form, or else asks the agent to request the key
+  through a private card. The card never asks for a key itself.
 - **Automations.** Scheduled shell commands or agent prompts per project.
 - **Teams.** A pilot, only for the accounts it is turned on for; the agents and the
   rest of Arakun never need it. Click the User row of the sidebar (or Settings ›

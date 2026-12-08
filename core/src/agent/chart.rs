@@ -1350,7 +1350,7 @@ pub fn render(
 ) -> AnyElement {
     match diagram {
         Diagram::Plan(p) => plan_block::render_plan(ix, p.clone(), source, host.cloned()),
-        Diagram::Connect(list) => plan_block::render_connect(ix, list),
+        Diagram::Connect(list) => plan_block::render_connect(ix, list, host),
         Diagram::Chart(c) => {
             let title = c.title.clone().unwrap_or_else(|| "Chart".into());
             card(
@@ -2039,7 +2039,7 @@ pub const DRAW_NOTE: &str = "\
 - Write `artifacts/<name>.html`, run `arakun artifact check` on it, then say in a sentence what it shows.
 - ![caption](path/to/image.png) shows a local image inline (paths relative to the project).
 - Only where you may not write files (plan or read-only mode), draw in the reply instead: ```mermaid with `flowchart TD` / `flowchart LR` or `pie`, or ```chart with JSON {\"type\": \"bar\"|\"line\"|\"area\"|\"pie\", \"title\": \"...\", \"unit\": \"ms\", \"labels\": [...], \"series\": [{\"name\": \"...\", \"data\": [...]}]} or `label: value` lines.
-- A plan with dates or a goal (not a plain list) goes in the reply as ```plan JSON, which Arakun draws with a calendar and checkboxes: {\"title\", \"from\": \"YYYY-MM-DD\", \"to\", \"goal\"?: {\"label\", \"current\", \"target\", \"milestones\": [{\"date\", \"value\"}]}, \"items\": [{\"id\", \"date\", \"owner\": \"user\"|\"agent\"|\"both\", \"text\", \"how\"?}], \"connect\"?: [{\"service\", \"why\"}]}. You are told which items the user checks off.
+- A plan with dates or a goal (not a plain list) goes in the reply as ```plan JSON, which Arakun draws with a calendar and checkboxes: {\"title\", \"from\": \"YYYY-MM-DD\", \"to\", \"goal\"?: {\"label\", \"current\", \"target\", \"milestones\": [{\"date\", \"value\"}]}, \"items\": [{\"id\", \"date\", \"owner\": \"user\"|\"agent\"|\"both\", \"text\", \"how\"?}], \"connect\"?: [{\"service\", \"why\"}]}. You are told which items the user checks off. ```connect [{\"service\", \"why\"}] alone offers to connect a service; never ask for a key in your reply.
 Do not mention this note.)";
 
 /// Wraps `note` so the agent reads it but the chat never shows it.
@@ -2128,6 +2128,7 @@ mod tests {
         }
         // Plans go in the reply, files or not, and only plans with dates.
         assert!(DRAW_NOTE.contains("```plan") && DRAW_NOTE.contains("not a plain list"));
+        assert!(DRAW_NOTE.contains("```connect"));
         // It rides in every session's prompt.
         assert!(DRAW_NOTE.len() < 1800, "{}", DRAW_NOTE.len());
     }

@@ -5472,6 +5472,18 @@
   "@plan-show-all": {
     "description": "Chat › a plan the agent drew: footer button that shows every task when the list is cut short."
   },
+  "plan-connect": "Connect",
+  "@plan-connect": {
+    "description": "Chat › a plan the agent drew: the button on a service's card that connects Arakun's agents to it (signs in, or installs it from the Marketplace)."
+  },
+  "plan-connect-service": "Connect {service}",
+  "@plan-connect-service": {
+    "description": "Chat › a plan the agent drew: the Connect button for screen readers. $service is a product name such as Stripe."
+  },
+  "plan-connect-ask": "Connect {service}: Arakun has no connector or Marketplace server for it. Ask me for its key with request_secret.",
+  "@plan-connect-ask": {
+    "description": "Chat › a plan the agent drew: the message sent to the agent when Connect finds no way to connect $service. request_secret is the name of a tool: keep it as it is."
+  },
   "posthog-account-no-projects": "no projects read yet",
   "@posthog-account-no-projects": {
     "description": "PostHog tab › accounts: the line under an account whose projects were not read yet."
