@@ -1154,6 +1154,12 @@ Arakun starts, any draft that has not changed for 90 days goes.
   and check a page with `arakun artifact check`. The Artifacts tab replaces the Isometric
   tab: a sidebar that had Isometric shows Artifacts, `arakun iso` is gone, and scenes
   written as `iso/*.rhai` no longer play; write them again as artifacts.
+- **Plans in the chat.** When you plan something with dates or a goal, the agent
+  sends the plan as a card in its reply: the dates, the goal's bar with its milestones,
+  a calendar with a dot for each task (yours and the agent's in two colors) and the
+  tasks with a checkbox. Click a day to see only its tasks, and a task to unfold how to
+  do it. What you check off is kept with the session (`plans.json`), and the agent's
+  next prompt says what you changed. The services the plan needs show as cards under it.
 - **Automations.** Scheduled shell commands or agent prompts per project.
 - **Teams.** A pilot, only for the accounts it is turned on for; the agents and the
   rest of Arakun never need it. Click the User row of the sidebar (or Settings ›

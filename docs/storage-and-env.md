@@ -64,6 +64,7 @@ With `ARAKUN_STATE` set, these are in the folder of that file instead.
 | `Ctrl+K` rules | `~/.local/share/arakun/rules.json` |
 | Pins: rows of the palette (`Alt+P`), and links, commands and files from Customize › Sidebar | `~/.local/share/arakun/pins.json` |
 | Your to-dos, added from the palette | `~/.local/share/arakun/todos.json` |
+| The tasks checked off in plans an agent drew in a session | `~/.local/share/arakun/plans.json` |
 | What the palette ranks first | `~/.local/share/arakun/palette-frecency.json` |
 | Voice settings | `~/.local/share/arakun/voice.json` |
 | The Phone tab's settings and pairings (the private keys are in the keyring) | `~/.local/share/arakun/phone.json` |

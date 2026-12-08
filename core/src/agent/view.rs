@@ -7,7 +7,7 @@
 
 use crate::ui::{Type, Typography as _};
 use std::cell::{Cell, RefCell};
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -27,6 +27,7 @@ use gpui::{
 
 use super::diff::{self, LineKind};
 use super::markdown::{self, Block, Doc, Fade, MdStyle};
+use super::plan_block::{self, BlockAction, BlockHost};
 use super::search::{self, Find, Spot};
 use super::secret::SecretRequest;
 use super::selection::{SelText, TextMap};
@@ -401,6 +402,11 @@ pub struct ThreadView {
     secret: Option<SecretState>,
     /// The parsed spec-mode plan on screen, keyed by its text.
     plan_md: RefCell<Option<(String, Rc<Vec<Block>>)>>,
+    /// Per plan block: what was checked off when its change note was written,
+    /// and the note, while no prompt has taken it yet.
+    plan_notes: HashMap<String, (BTreeSet<String>, String)>,
+    /// See [`ThreadView::set_block_scope`]; the agent's session id until set.
+    block_scope: Option<String>,
     /// The title and description of each artifact page a card shows.
     artifact_meta: RefCell<HashMap<PathBuf, PageMeta>>,
     list: ListState,
@@ -511,6 +517,13 @@ impl ThreadView {
         self.can_tell_us = on;
     }
 
+    /// The id Arakun saves the session under, which plan blocks key their
+    /// checkboxes by. The agent's own id can change when a session it can't
+    /// load again starts over.
+    pub fn set_block_scope(&mut self, scope: String) {
+        self.block_scope = Some(scope);
+    }
+
     pub fn new(thread: Entity<Thread>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let turns = turns_of(thread.read(cx).entries());
         let seen = thread.read(cx).entries().len();
@@ -547,6 +560,8 @@ impl ThreadView {
             ask: None,
             secret: None,
             plan_md: RefCell::new(None),
+            plan_notes: HashMap::new(),
+            block_scope: None,
             artifact_meta: RefCell::default(),
             list,
             turns,
@@ -1094,8 +1109,56 @@ impl ThreadView {
                 fade,
                 self.find_for(ix).filter(|_| ix != PLAN_SURFACE),
                 true,
+                self.block_host(ix, cx).as_ref(),
             ))
             .into_any_element()
+    }
+
+    /// What a plan block in entry `ix` reports to. The session's id keeps the
+    /// key the same after the session is reopened.
+    fn block_host(&self, ix: usize, cx: &Context<Self>) -> Option<BlockHost> {
+        if ix == PLAN_SURFACE {
+            return None;
+        }
+        let session = match &self.block_scope {
+            Some(s) => s.as_str(),
+            None => self.thread.read(cx).session_id()?,
+        };
+        let weak = cx.weak_entity();
+        Some(BlockHost {
+            scope: format!("{session}/{ix}"),
+            on: Rc::new(move |action, _, cx| {
+                let _ = weak.update(cx, |this, cx| this.block_action(action, cx));
+            }),
+        })
+    }
+
+    fn block_action(&mut self, action: BlockAction, cx: &mut Context<Self>) {
+        match action {
+            BlockAction::Toggled {
+                block,
+                title,
+                before,
+            } => {
+                let after = plan_block::state::done(&block);
+                let pending = self.plan_notes.remove(&block);
+                let note = self.thread.update(cx, |t, _| {
+                    // A note no prompt took yet is replaced, so it says the
+                    // change since the agent last heard, not each click.
+                    let baseline = match pending {
+                        Some((base, note)) if t.remove_note(&note) => base,
+                        _ => before,
+                    };
+                    let note = plan_block::change_note(&title, &baseline, &after)?;
+                    t.add_note(note.clone());
+                    Some((baseline, note))
+                });
+                if let Some(note) = note {
+                    self.plan_notes.insert(block, note);
+                }
+                cx.notify();
+            }
+        }
     }
 
     fn select_start(

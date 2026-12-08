@@ -1,10 +1,12 @@
 //! Diagrams drawn natively from fenced blocks in agent replies:
-//! ```` ```chart ```` (JSON, or `label: value` lines) and ```` ```mermaid ````
-//! (flowcharts and pies). Anything else stays a code block.
+//! ```` ```chart ```` (JSON, or `label: value` lines), ```` ```mermaid ````
+//! (flowcharts and pies), and the plans and connect cards of `plan_block`.
+//! Anything else stays a code block.
 
 use crate::ui::Type;
 use crate::ui::Typography as _;
 use std::collections::HashMap;
+use std::rc::Rc;
 
 use gpui::prelude::FluentBuilder as _;
 use gpui::{
@@ -15,6 +17,7 @@ use gpui::{
 use serde_json::Value;
 
 use super::markdown::copy_button;
+use super::plan_block::{self, BlockHost, Connect, Plan};
 use crate::theme;
 use crate::ui::icon;
 
@@ -128,6 +131,8 @@ pub struct Flow {
 pub enum Diagram {
     Chart(Chart),
     Flow(Flow),
+    Plan(Rc<Plan>),
+    Connect(Vec<Connect>),
 }
 
 /// The diagram a fenced block draws, if its language is one and it parses.
@@ -135,6 +140,8 @@ pub fn parse(lang: &str, text: &str) -> Option<Diagram> {
     match lang.to_ascii_lowercase().as_str() {
         "chart" => parse_chart(text).map(Diagram::Chart),
         "mermaid" => parse_mermaid(text),
+        "plan" => plan_block::parse_plan(text).map(|p| Diagram::Plan(Rc::new(p))),
+        "connect" => plan_block::parse_connect(text).map(Diagram::Connect),
         _ => None,
     }
 }
@@ -1335,8 +1342,15 @@ fn card(
         .into_any_element()
 }
 
-pub fn render(ix: usize, diagram: &Diagram, source: SharedString) -> AnyElement {
+pub fn render(
+    ix: usize,
+    diagram: &Diagram,
+    source: SharedString,
+    host: Option<&BlockHost>,
+) -> AnyElement {
     match diagram {
+        Diagram::Plan(p) => plan_block::render_plan(ix, p.clone(), source, host.cloned()),
+        Diagram::Connect(list) => plan_block::render_connect(ix, list),
         Diagram::Chart(c) => {
             let title = c.title.clone().unwrap_or_else(|| "Chart".into());
             card(
@@ -2015,8 +2029,9 @@ fn paint_flow(
 ///
 /// An artifact comes first for every picture: it can be turned, stepped
 /// through, kept, exported and shared, and the chat row of its file opens it.
-/// The fenced blocks this module draws are only for a session that may not
-/// write files. It goes into every session, so it stays short.
+/// The charts and diagrams this module draws are only for a session that may
+/// not write files; a plan is drawn in the reply in every session, since
+/// its checkboxes report back to the chat. It goes into every session, so it stays short.
 // l10n: what the agent is told, in its prompt.
 pub const DRAW_NOTE: &str = "\
 (arakun, the app showing this chat, shows artifacts: one self-contained HTML page each, in the project's `artifacts/` folder, opened from this chat with one click. Make one without being asked whenever a picture, a page or a small tool explains better than prose: every illustration, diagram, chart, dashboard, comparison, report, slide deck or interactive explainer. Plain answers stay text.
@@ -2024,6 +2039,7 @@ pub const DRAW_NOTE: &str = "\
 - Write `artifacts/<name>.html`, run `arakun artifact check` on it, then say in a sentence what it shows.
 - ![caption](path/to/image.png) shows a local image inline (paths relative to the project).
 - Only where you may not write files (plan or read-only mode), draw in the reply instead: ```mermaid with `flowchart TD` / `flowchart LR` or `pie`, or ```chart with JSON {\"type\": \"bar\"|\"line\"|\"area\"|\"pie\", \"title\": \"...\", \"unit\": \"ms\", \"labels\": [...], \"series\": [{\"name\": \"...\", \"data\": [...]}]} or `label: value` lines.
+- A plan with dates or a goal (not a plain list) goes in the reply as ```plan JSON, which Arakun draws with a calendar and checkboxes: {\"title\", \"from\": \"YYYY-MM-DD\", \"to\", \"goal\"?: {\"label\", \"current\", \"target\", \"milestones\": [{\"date\", \"value\"}]}, \"items\": [{\"id\", \"date\", \"owner\": \"user\"|\"agent\"|\"both\", \"text\", \"how\"?}], \"connect\"?: [{\"service\", \"why\"}]}. You are told which items the user checks off.
 Do not mention this note.)";
 
 /// Wraps `note` so the agent reads it but the chat never shows it.
@@ -2110,8 +2126,10 @@ mod tests {
         ] {
             assert!(DRAW_NOTE.contains(&format!("`{name}`")), "{name}");
         }
+        // Plans go in the reply, files or not, and only plans with dates.
+        assert!(DRAW_NOTE.contains("```plan") && DRAW_NOTE.contains("not a plain list"));
         // It rides in every session's prompt.
-        assert!(DRAW_NOTE.len() < 1500, "{}", DRAW_NOTE.len());
+        assert!(DRAW_NOTE.len() < 1800, "{}", DRAW_NOTE.len());
     }
 
     #[test]

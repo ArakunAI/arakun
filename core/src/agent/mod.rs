@@ -30,6 +30,7 @@ pub mod mirror;
 pub mod notes;
 pub mod opencode_plan;
 pub mod plan;
+pub mod plan_block;
 pub mod plugins;
 pub mod publishers;
 pub mod registry;
