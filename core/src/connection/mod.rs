@@ -4,6 +4,7 @@
 //! same way (ADR 0010).
 
 pub mod cli;
+pub mod github;
 mod registry;
 mod watch;
 
@@ -16,7 +17,9 @@ pub use watch::{POLL, WAIT, Waited, Watch};
 /// account and the services, whose code is in `src/`; `arakun-server` uses
 /// these as they are.
 pub fn registry() -> Registry {
-    Registry::default()
+    let mut r = Registry::default();
+    r.register(std::sync::Arc::new(github::GitHubCli::new()));
+    r
 }
 
 /// Where a connection is listed.
@@ -93,6 +96,8 @@ pub enum SignIn {
     Browser { url: String },
     /// Values the person types; [`Connection::submit`] keeps them.
     Form(Form),
+    /// GitHub's device flow, which the app runs: the Arakun account.
+    DeviceCode,
 }
 
 /// How signing out is done.

@@ -52,6 +52,13 @@ about you beyond what any download does (your IP address and Arakun's version in
 user agent). When you start a session with a registry agent, npm downloads that
 agent's package from the npm registry.
 
+## GitHub
+
+Arakun reads GitHub through the GitHub CLI's own sign-in and keeps no token for it.
+To tell you when the GitHub CLI and your Arakun account are signed in as different
+GitHub users, Arakun asks `gh api user` for your login when it checks the GitHub CLI.
+The call goes to GitHub through `gh` only, and the login stays on your computer.
+
 ## Linear
 
 With "Let Linear start sessions on this computer" on, Arakun's server keeps, for each

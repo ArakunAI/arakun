@@ -3088,6 +3088,10 @@
   "@onboarding-welcome-github-signed-out": {
     "description": "Onboarding › Welcome › Checking this machine: the GitHub CLI is not signed in."
   },
+  "onboarding-welcome-github-offline": "GitHub did not answer",
+  "@onboarding-welcome-github-offline": {
+    "description": "Onboarding › Welcome › Checking this machine: the GitHub CLI could not reach GitHub, so whether it is signed in is not known."
+  },
   "onboarding-start": "Start",
   "@onboarding-start": {
     "description": "Onboarding › Welcome: the button that starts the setup."
@@ -3236,17 +3240,21 @@
   "@onboarding-github-connected": {
     "description": "Onboarding › Connect › GitHub: the tag when the GitHub CLI is signed in."
   },
-  "onboarding-github-copy-command": "Copy the command",
-  "@onboarding-github-copy-command": {
-    "description": "Onboarding › Connect › GitHub: the tooltip of the button that copies the sign-in command."
+  "onboarding-github-sign-in": "Sign in",
+  "@onboarding-github-sign-in": {
+    "description": "Onboarding › Connect › GitHub: the button that runs the GitHub CLI's sign-in in a terminal under the row."
+  },
+  "onboarding-github-needs-sign-in": "The GitHub CLI is not signed in",
+  "@onboarding-github-needs-sign-in": {
+    "description": "Onboarding › Connect › GitHub: under the name when the GitHub CLI has no sign-in. \"GitHub CLI\" is a product name."
+  },
+  "onboarding-github-offline": "GitHub did not answer. Check your connection, then check again.",
+  "@onboarding-github-offline": {
+    "description": "Onboarding › Connect › GitHub: under the name when the GitHub CLI could not reach GitHub. \"Check again\" is the button next to it."
   },
   "onboarding-github-get-gh": "Get the GitHub CLI",
   "@onboarding-github-get-gh": {
     "description": "Onboarding › Connect › GitHub: the button that opens the GitHub CLI's page."
-  },
-  "onboarding-github-signed-out": "Signed out. Run this in a terminal:",
-  "@onboarding-github-signed-out": {
-    "description": "Onboarding › Connect › GitHub: under the name when not signed in; the command follows on a button."
   },
   "onboarding-github-no-gh": "The GitHub CLI is not installed",
   "@onboarding-github-no-gh": {
@@ -18687,6 +18695,18 @@
   "connection-no-form": "There is nothing to type in for this.",
   "@connection-no-form": {
     "description": "Settings › Connections: shown if values were sent to a connection that takes none. A fallback that should not appear."
+  },
+  "connection-arakun-account": "Arakun account",
+  "@connection-arakun-account": {
+    "description": "Settings › Connections: the row of the account people sign in to with GitHub or a mailed code, for Teams, the relay, cloud environments and the phone."
+  },
+  "connection-github-other-user-cli": "{who}, not {other} as in the GitHub CLI",
+  "@connection-github-other-user-cli": {
+    "description": "Settings › Connections › Arakun account: who it is signed in as, when the GitHub CLI is signed in as someone else. {who} and {other} are GitHub logins, such as octocat."
+  },
+  "connection-github-other-user-account": "{who}, not {other} as in your Arakun account",
+  "@connection-github-other-user-account": {
+    "description": "Settings › Connections › GitHub CLI: who it is signed in as, when the Arakun account is signed in with another GitHub user. {who} and {other} are GitHub logins, such as octocat."
   },
   "extensions-signin-opened": "Opened {site} in your browser",
   "@extensions-signin-opened": {
