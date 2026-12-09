@@ -379,8 +379,9 @@ pub fn set_memory(on: bool) -> Saving {
     change(|s| s.general.memory = on)
 }
 
-/// `ARAKUN_AGENT_HINT=off` leaves agents' system prompts alone; `arakun
-/// server` sets it for itself.
+/// `ARAKUN_AGENT_HINT=off` leaves the `arakun` commands and memory out of agents'
+/// prompts; how to draw and the session's focus still go in. `arakun server`
+/// sets it for itself.
 pub fn agent_notes_forced() -> Option<Forced> {
     forced("ARAKUN_AGENT_HINT", off_only)
 }
