@@ -12,6 +12,7 @@ pub mod caret;
 pub mod cli;
 pub mod clone_source;
 pub mod cloud;
+pub mod connection;
 pub mod durable;
 pub mod env_flag;
 pub mod explorer;

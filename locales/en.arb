@@ -18684,6 +18684,10 @@
   "@extensions-signin-gone": {
     "description": "Marketplace › an MCP server's sign-in card: the sign-in ended because the server was removed."
   },
+  "connection-no-form": "There is nothing to type in for this.",
+  "@connection-no-form": {
+    "description": "Settings › Connections: shown if values were sent to a connection that takes none. A fallback that should not appear."
+  },
   "extensions-signin-opened": "Opened {site} in your browser",
   "@extensions-signin-opened": {
     "description": "Marketplace › an MCP server's sign-in card: the first step. {site} is the sign-in page's host, such as mcp.sentry.dev."
