@@ -7,7 +7,8 @@
 use serde::Serialize;
 
 use crate::agent::AgentKind;
-use crate::onboarding::{self, GitHub, Readiness};
+use crate::connection::{self, github::INSTALL_URL};
+use crate::onboarding::{self, Readiness};
 
 const USAGE: &str = "\
 usage: arakun doctor [--json]
@@ -96,7 +97,7 @@ fn run() -> Vec<Check> {
         "changes, environments and branches",
         "install git: https://git-scm.com/downloads",
     ));
-    checks.push(gh(github.join().unwrap_or(GitHub::NoGh)));
+    checks.push(gh(github.join().unwrap_or(connection::Status::Offline)));
     #[cfg(target_os = "linux")]
     checks.push(tool(
         "bwrap",
@@ -264,26 +265,27 @@ fn tool_check(name: &str, found: bool, for_what: &str, fix: &str) -> Check {
     )
 }
 
-fn gh(state: GitHub) -> Check {
+/// The GitHub CLI's sign-in, as `arakun doctor` prints it.
+const GH_LOGIN: &str = "gh auth login";
+
+fn gh(state: connection::Status) -> Check {
+    use connection::Status as Gh;
     let name = "GitHub CLI";
     match state {
-        GitHub::Connected => check(name, Status::Ok, "gh is signed in", None),
-        GitHub::SignedOut => check(
-            name,
-            Status::Warn,
-            "gh is not signed in (or GitHub did not answer)",
-            Some(onboarding::GH_LOGIN),
-        ),
-        GitHub::NoGh => check(
+        Gh::Ready { .. } => check(name, Status::Ok, "gh is signed in", None),
+        Gh::Missing { .. } => check(
             name,
             Status::Warn,
             "no gh; needed for CI, pull requests and the GitHub tab",
-            Some(&format!(
-                "install it from {}, then {}",
-                onboarding::GH_URL,
-                onboarding::GH_LOGIN
-            )),
+            Some(&format!("install it from {INSTALL_URL}, then {GH_LOGIN}")),
         ),
+        Gh::Offline => check(
+            name,
+            Status::Warn,
+            "GitHub did not answer; is this computer online?",
+            None,
+        ),
+        _ => check(name, Status::Warn, "gh is not signed in", Some(GH_LOGIN)),
     }
 }
 
@@ -476,10 +478,15 @@ mod tests {
 
     #[test]
     fn gh_says_how_to_sign_in() {
-        assert_eq!(gh(GitHub::Connected).status, Status::Ok);
-        assert_eq!(gh(GitHub::SignedOut).fix.as_deref(), Some("gh auth login"));
-        let none = gh(GitHub::NoGh);
+        use crate::connection::{Install, Status as Gh};
+        assert_eq!(gh(Gh::Ready { who: None }).status, Status::Ok);
+        assert_eq!(gh(Gh::NeedsSignIn).fix.as_deref(), Some("gh auth login"));
+        let none = gh(Gh::Missing {
+            install: Install::Page(INSTALL_URL.into()),
+        });
         assert!(none.fix.unwrap().contains("https://cli.github.com"));
+        // Offline is not signed out: signing in again would not help.
+        assert_eq!(gh(Gh::Offline).fix, None);
     }
 
     #[test]
