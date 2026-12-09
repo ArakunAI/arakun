@@ -1197,7 +1197,7 @@ Arakun starts, any draft that has not changed for 90 days goes.
   the session from the keyring, then asks the server to end it; if the server can't be
   reached, the session there stays valid until it expires (90 days without renewal,
   180 days after sign-in at most). `ARAKUN_TEAMS_URL` points Arakun at another Teams
-  server, such as one run with `wrangler dev` (see
+  server, such as one run with `cf dev` (see
   [cloud/README.md](../cloud/README.md)); the default is `https://app.arakun.ai`, and
   plain `http://` works only for `localhost`, `127.0.0.1` and `[::1]`. Each server
   keeps its own session in the keyring, so signing in to a local server leaves the one

@@ -60,9 +60,8 @@ name: Cloud deploy
 # Arakun account that can edit Workers scripts and routes, read KV and edit D1 (it needs D1 edit
 # permission because the deploy applies the migrations); it can
 # also require a reviewer before a deploy. Its deployment rules must let v*
-# tags, cloud-hotfix/* branches and main through. The settings live in
-# cloud/wrangler.toml under [env.production] (the admin Worker's, in
-# cloud/admin/wrangler.toml). The deploy's message names the tag, the hotfix
+# tags, cloud-hotfix/* branches and main through. The settings live in the
+# prod mode of each Worker's cloudflare.config.ts. The deploy's message names the tag, the hotfix
 # branch and its commit, or main's commit. The admin Worker deploys with the
 # rest. Its Cloudflare Access values for arakun.dev are committed, and a person
 # sets its ADMIN_SECRET (see "The admin panel" in cloud/README.md). A copy of the
@@ -72,7 +71,7 @@ name: Cloud deploy
 on:
   workflow_call:
     # A called workflow gets an environment secret only when the caller passes
-    # it; otherwise it is empty and wrangler fails to log in.
+    # it; otherwise it is empty and cf fails to sign in.
     secrets:
       CLOUDFLARE_API_TOKEN:
         required: true
@@ -140,34 +139,6 @@ jobs:
           persist-credentials: false
           # The release's tags and main, to compare a hotfix branch or main with.
           fetch-depth: 0
-
-      # Production has no database until a person creates it (see "First
-      # production deploy" in cloud/README.md). Fail now, before an install or
-      # a deploy, instead of in the migrations step.
-      - name: Check production has a database
-        working-directory: .
-        run: |
-          file=cloud/wrangler.toml
-          # The database_id of the [[env.production.d1_databases]] block, with
-          # either quote style and any spacing. Empty if anything is missing.
-          id=$(awk '
-            /^[[:space:]]*\[/ { inblock = ($0 ~ /^[[:space:]]*\[\[env\.production\.d1_databases\]\][[:space:]]*(#.*)?$/) }
-            inblock && /^[[:space:]]*database_id[[:space:]]*=/ {
-              v = $0
-              sub(/^[^=]*=[[:space:]]*/, "", v)
-              sub(/[[:space:]]*(#.*)?$/, "", v)
-              gsub(/^["\x27]|["\x27]$/, "", v)
-              print v
-              exit
-            }' "$file") || id=
-          if [ -z "$id" ]; then
-            echo "::error file=$file::No database_id found under [[env.production.d1_databases]]. Create the database and set its id: see \"First production deploy\" in cloud/README.md"
-            exit 1
-          fi
-          if [ "$id" = 00000000-0000-0000-0000-000000000000 ]; then
-            echo "::error file=$file::The production D1 database_id is still the placeholder $id. Create the database and set its id first: see \"First production deploy\" in cloud/README.md"
-            exit 1
-          fi
 
       # The `if` above compares without case and only by prefix. This compares
       # exactly, and finds the release the ref belongs to.
@@ -243,6 +214,33 @@ jobs:
             phone/package-lock.json
 
       - run: npm ci
+
+      # Production has no database until a person creates it (see "First
+      # production deploy" in cloud/README.md). Fail now, before the tests or
+      # a deploy, instead of in the migrations step, which needs its ID.
+      # The config wants a pinned machine image in the prod mode; only the
+      # database is read here.
+      - name: Check production has a database
+        id: db
+        env:
+          CLOUD_MACHINE_IMAGE: unused
+        run: |
+          file=cloud/cloudflare.config.ts
+          id=$(node --input-type=module -e '
+            const { default: config } = await import("./cloudflare.config.ts");
+            const { worker } = await config({ mode: "prod", isPreview: false });
+            console.log(worker?.env?.DB?.id ?? "");
+          ')
+          if [ -z "$id" ]; then
+            echo "::error file=$file::No D1 database ID for DB in the prod mode. Create the database and set its id: see \"First production deploy\" in cloud/README.md"
+            exit 1
+          fi
+          if [ "$id" = 00000000-0000-4000-8000-000000000000 ]; then
+            echo "::error file=$file::The production D1 database ID is still the placeholder $id. Create the database and set its id first: see \"First production deploy\" in cloud/README.md"
+            exit 1
+          fi
+          echo "id=$id" >> "$GITHUB_OUTPUT"
+
       - run: npx tsc --noEmit
       - run: npx vitest run
 
@@ -259,9 +257,11 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ccb9d669cdd3197f708762cd21c4acfa
-        run: npx wrangler d1 migrations apply DB --env production --remote
+          CF_SEND_TELEMETRY: "false"
+          DB_ID: ${{ steps.db.outputs.id }}
+        run: npx cf d1 migrations apply "$DB_ID" --dir migrations
 
-      # wrangler from package-lock.json, so the version is the one tested. The
+      # cf from package-lock.json, so the version is the one tested. The
       # machines update to the release the ref belongs to, and the adapters its
       # launch.rs pins (main's latest release, not main's own).
       - name: Deploy
@@ -271,6 +271,7 @@ jobs:
           MESSAGE: ${{ steps.ref.outputs.message }}
           TAG: ${{ steps.ref.outputs.tag }}
           NEW_IMAGE: ${{ github.event_name == 'workflow_dispatch' && inputs.new_machine_image && 'yes' || '' }}
+          CF_SEND_TELEMETRY: "false"
         run: node scripts/deploy.mjs --env production --release "$TAG" --message "$MESSAGE" ${NEW_IMAGE:+--new-image}
 
       # A real cloud machine on what was just deployed: cloud-check.yml runs the

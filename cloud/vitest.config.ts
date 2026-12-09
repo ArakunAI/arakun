@@ -74,8 +74,10 @@ export default defineConfig(async () => {
         {
           plugins: [
             cloudflareTest({
-              wrangler: { configPath: "./wrangler.toml" },
-              miniflare: { bindings: { ADMIN_SECRET: "test-secret", TRANSFER_SECRET: "transfer-test", GITHUB_CLIENT_ID: "Iv-test", GITHUB_CLIENT_SECRET: "client-secret", LINEAR_API_KEY: "lin_api_test", LINEAR_TEAM_ID: "team-arakun", LINEAR_CLIENT_ID: "lin-test", LINEAR_CLIENT_SECRET: "lin-secret", LINEAR_WEBHOOK_SECRET: "lin-hook", LINEAR_TOKEN_KEY: "A".repeat(43), CLOUD_MODEL_KEY: "B".repeat(42) + "A", TEST_MIGRATIONS: migrations, ...(await pushKeys()), ...(await githubAppKey()) } },
+              config: true,
+              // The phone page's folder is a build setting (wrangler.config.ts),
+              // which the test runner does not read.
+              miniflare: { assets: { directory: "../phone/dist" }, bindings: { ADMIN_SECRET: "test-secret", TRANSFER_SECRET: "transfer-test", GITHUB_CLIENT_ID: "Iv-test", GITHUB_CLIENT_SECRET: "client-secret", LINEAR_API_KEY: "lin_api_test", LINEAR_TEAM_ID: "team-arakun", LINEAR_CLIENT_ID: "lin-test", LINEAR_CLIENT_SECRET: "lin-secret", LINEAR_WEBHOOK_SECRET: "lin-hook", LINEAR_TOKEN_KEY: "A".repeat(43), CLOUD_MODEL_KEY: "B".repeat(42) + "A", TEST_MIGRATIONS: migrations, ...(await pushKeys()), ...(await githubAppKey()) } },
             }),
           ],
           test: { name: "worker", setupFiles: ["./test/setup.ts"], isolate: false, exclude: [...exclude, "test/machine/**"] },

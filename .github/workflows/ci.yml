@@ -655,18 +655,21 @@ jobs:
 
       # For the pull request report (pr-report.yml); on main, its baseline.
       # What each Worker deploys: wrangler's bundle for the two without a
-      # page, vite's build (Worker and page) for admin and artifacts.
+      # page, vite's build (Worker and page) for admin and artifacts. The
+      # cloud Worker's comes from cf, in the tests' mode, which has no machine
+      # image to build.
       - name: Measure the Workers
         if: github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
         working-directory: .
         env:
           REPORT_DIR: ${{ runner.temp }}/pr-report
           WRANGLER_SEND_METRICS: "false"
+          CF_SEND_TELEMETRY: "false"
         run: |
           measure=.github/scripts/pr-report/measure.mjs
-          (cd cloud && npx wrangler deploy --dry-run --outdir "$RUNNER_TEMP/worker-cloud")
+          (cd cloud && npx cf build --mode test)
           (cd cloud/canvas && npx wrangler deploy --dry-run --outdir "$RUNNER_TEMP/worker-canvas")
-          node "$measure" size worker-cloud "$RUNNER_TEMP"/worker-cloud/*.js
+          node "$measure" size worker-cloud cloud/.cloudflare/output/v1/workers/default/bundle/*.js
           node "$measure" size worker-canvas "$RUNNER_TEMP"/worker-canvas/*.js
           node "$measure" size worker-admin cloud/admin/dist
           node "$measure" size worker-artifacts cloud/artifacts/dist
