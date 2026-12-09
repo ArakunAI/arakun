@@ -123,7 +123,7 @@ describe("where the page lands", () => {
     const open = vi.fn(() => ({ send() {}, close() {}, fetch: () => new Promise(() => {}), ready: false }));
     fakeRelay({ detect: async () => "account", boot: async () => ({ screen: "connect", me: { login: "rik" }, machines: [pc], machine: pc }), open });
     expect(await land("")).toBe("/inbox");
-    expect(open).toHaveBeenCalledWith(pc, expect.anything());
+    expect(open).toHaveBeenCalledWith(pc, expect.anything(), undefined);
   });
 
   it("lists the computers when there are several", async () => {
@@ -138,7 +138,7 @@ describe("where the page lands", () => {
     const open = vi.fn(() => ({ send() {}, close() {}, fetch: () => new Promise(() => {}), ready: false }));
     fakeRelay({ detect: async () => "account", boot: async () => ({ screen: "list", me: { login: "rik" }, machines: list, machine: null }), open });
     expect(await land("#s=abc")).toBe("/s/abc");
-    expect(open).toHaveBeenCalledWith(list[1], expect.anything());
+    expect(open).toHaveBeenCalledWith(list[1], expect.anything(), undefined);
   });
 
   it("lists the computers for a session link with no computer to take it to", async () => {

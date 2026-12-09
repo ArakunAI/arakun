@@ -82,6 +82,7 @@ export function demoLink(): HeldLink {
     send(m);
     const s = link.getState().session;
     if (m.type === "open" && s) link.set({ session: { ...s, loaded: true, count: DEMO_TURN.length, entries: DEMO_TURN } });
+    if (m.type === "usage") link.set({ usage: { type: "usage", agents: demoUsage(now) } });
   };
   return link;
 }
@@ -94,3 +95,21 @@ const DEMO_TURN: Entry[] = [
   { type: "plan", entries: [{ status: "completed", content: "Find where the ping stops" }, { status: "in_progress", content: "Reconnect when a pong is late" }] },
   { type: "agent", text: "The socket stays **half open** after the laptop sleeps: no close event comes, so the phone waits on a dead link. A ping every 15 s with a 40 s limit fixes it." },
 ];
+
+/** Two agents' plan limits, as the computer would send them. */
+function demoUsage(now: number): unknown[] {
+  return [
+    {
+      agent: "claude",
+      name: "Claude Code",
+      plan: "Max",
+      signed_in: true,
+      rows: [
+        { label: "5-hour limit", percent: 32, detail: "resets in 2h" },
+        { label: "Weekly limit", percent: 74, detail: "resets Mon" },
+      ],
+      at: now - 30,
+    },
+    { agent: "codex", name: "Codex", plan: "Plus", signed_in: true, rows: [{ label: "Weekly limit", percent: 18, detail: "resets Thu" }], at: now - 30 },
+  ];
+}

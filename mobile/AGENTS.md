@@ -26,7 +26,11 @@ app will replace the phone page (`phone/`), the iOS app (`ios/`) and the Android
   `artifacts.ts`, `beta.ts`. They need a native file each
   before a native screen calls them. Their tests ask for
   `@jest-environment ./src/lib/page-environment.js`, which adds those globals to the
-  native test environment.
+  native test environment. The relay link has its native files: `src/account/relay.ts`
+  passes `createLink` a `dial` (the socket, with the session in its header) and a
+  `visibility` (`AppState`), and `src/account/protocol.ts` gives Hermes
+  `crypto.getRandomValues` before `relay.js` loads. The link's local mode and the
+  rest of `relay.js` are still the page's.
 - **`src/account` is how the native app signs in**: GitHub's device flow or a mailed
   code, a session token sent as `Authorization: Bearer` to the account host only, kept
   by `expo-secure-store`. The page never imports it (it signs in through `relay.js` and

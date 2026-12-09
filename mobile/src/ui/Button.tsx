@@ -1,6 +1,7 @@
 import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
 
 import { useTheme, type Colors, type Theme } from "../theme";
+import { Glass, useLiquidGlass } from "./Glass";
 import { Icon, type IconName } from "./Icon";
 import { Text } from "./Text";
 
@@ -87,9 +88,10 @@ export interface IconButtonProps {
   disabled?: boolean;
 }
 
-/** A round button with only an icon, as in a page header. */
+/** A round button with only an icon, as in a page header; glass on iOS, as the system's own. */
 export function IconButton({ icon, label, onPress, disabled }: IconButtonProps) {
   const theme = useTheme();
+  const glass = useLiquidGlass();
   const side = theme.size.bar;
   return (
     <Pressable
@@ -99,19 +101,17 @@ export function IconButton({ icon, label, onPress, disabled }: IconButtonProps) 
       disabled={disabled}
       onPress={onPress}
       hitSlop={(theme.size.touch - side) / 2}
-      style={({ pressed }) => [
-        styles.round,
-        {
-          width: side,
-          height: side,
-          borderRadius: side / 2,
-          backgroundColor: pressed ? theme.color.fillSelected : theme.color.raised,
-          borderColor: theme.color.borderSubtle,
-        },
-        disabled && styles.faint,
-      ]}
+      style={[{ width: side, height: side }, disabled && styles.faint]}
     >
-      <Icon name={icon} size={18} />
+      {({ pressed }) => (
+        <Glass
+          interactive
+          fill={pressed ? theme.color.fillSelected : theme.color.raised}
+          style={[styles.round, styles.face, { borderRadius: side / 2, borderColor: glass ? "transparent" : theme.color.borderSubtle }]}
+        >
+          <Icon name={icon} size={18} />
+        </Glass>
+      )}
     </Pressable>
   );
 }
@@ -135,6 +135,7 @@ export interface FabProps {
  */
 export function Fab({ icon, label, onPress, onLongPress, disabled }: FabProps) {
   const theme = useTheme();
+  const glass = useLiquidGlass();
   // 56, the phone page's +.
   const side = theme.size.touch + theme.space.md + theme.space.xs;
   return (
@@ -150,21 +151,22 @@ export function Fab({ icon, label, onPress, onLongPress, disabled }: FabProps) {
       // Shorter than "Hold to allow": this hold opens a menu, it confirms nothing.
       delayLongPress={HOLD_MS}
       style={({ pressed }) => [
-        styles.round,
-        styles.lifted,
-        {
-          width: side,
-          height: side,
-          borderRadius: theme.radius.xl,
-          backgroundColor: theme.color.accent,
-          borderColor: theme.color.accent,
-          shadowColor: theme.color.scrim,
-        },
-        pressed && styles.pressed,
+        { width: side, height: side, borderRadius: theme.radius.xl },
+        // Glass lifts itself off the content; the solid + needs the shadow.
+        !glass && [styles.lifted, { shadowColor: theme.color.scrim }],
+        pressed && !glass && styles.pressed,
         disabled && styles.fabOff,
       ]}
     >
-      <Icon name={icon} size={24} tone="onAccent" />
+      {/* The one main action keeps its amber, as a tint in the glass. */}
+      <Glass
+        interactive
+        fill={theme.color.accent}
+        tint={theme.color.accent}
+        style={[styles.round, styles.face, { borderRadius: theme.radius.xl, borderColor: glass ? "transparent" : theme.color.accent }]}
+      >
+        <Icon name={icon} size={24} tone="onAccent" />
+      </Glass>
     </Pressable>
   );
 }
@@ -187,6 +189,7 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
   },
   round: { alignItems: "center", justifyContent: "center", borderWidth: StyleSheet.hairlineWidth },
+  face: { flex: 1, overflow: "hidden" },
   disabled: { opacity: 0.4 },
   faint: { opacity: 0.25 },
   pressed: { opacity: 0.85 },

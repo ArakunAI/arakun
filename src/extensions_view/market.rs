@@ -974,6 +974,36 @@ impl ExtensionsView {
         }
     }
 
+    /// Opens Browse on a plugin for a service a plan in the chat asked to
+    /// connect, with its details showing.
+    pub fn offer_plugin(&mut self, plugin: &PluginEntry, cx: &mut Context<Self>) {
+        self.ms.everything |= !plugin.official;
+        self.query
+            .update(cx, |q, cx| q.set_text(plugin.name.clone(), cx));
+        self.show_market(Market::Plugins, cx);
+        self.ms.selected = Some(plugin.id.clone());
+        cx.notify();
+    }
+
+    /// Opens Browse on an MCP server for a service a plan in the chat asked to
+    /// connect, with its install form open. `None` shows what the registry
+    /// has for `query`.
+    pub fn offer_server(
+        &mut self,
+        query: &str,
+        server: Option<RegistryServer>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.ms.everything |= server.as_ref().is_none_or(|s| s.official.is_none());
+        self.query
+            .update(cx, |q, cx| q.set_text(query.to_string(), cx));
+        self.show_market(Market::Registry, cx);
+        if let Some(s) = server {
+            self.select(&Item::Server(s), window, cx);
+        }
+    }
+
     /// Opens Browse on plugins or on MCP servers.
     pub(super) fn show_market(&mut self, m: Market, cx: &mut Context<Self>) {
         self.set_kind(Kind::Marketplace, cx);

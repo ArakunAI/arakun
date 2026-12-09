@@ -68,6 +68,25 @@ describe("a call to the account host", () => {
     expect(host.requests[0].url).toBe(`${ACCOUNT_HOST}/sessions/a1_B-2`);
     expect(host.requests[0].method).toBe("DELETE");
   });
+
+  it("removes a computer by its label, one already gone counting as removed", async () => {
+    const gone = fakeHost(404);
+    await gone.client.removeMachine(token, "abcdefgh234567ab");
+    expect(gone.requests[0].url).toBe(`${ACCOUNT_HOST}/machines/abcdefgh234567ab`);
+    expect(gone.requests[0].method).toBe("DELETE");
+    expect(gone.requests[0].headers.Authorization).toBe(`Bearer ${token.value}`);
+    await expect(fakeHost(500).client.removeMachine(token, "abcdefgh234567ab")).rejects.toThrow("HTTP 500");
+    await expect(fakeHost(401).client.removeMachine(token, "abcdefgh234567ab")).rejects.toMatchObject({ kind: "signedOut" });
+  });
+
+  it("refuses anything but a computer's label, unsent", async () => {
+    const host = fakeHost(204);
+    // A label is 16 base32 letters: no capitals, no 0, 1, 8 or 9, nothing that leaves the path.
+    for (const bad of ["../me/aaaaaaaaaa", "ABCDEFGH234567AB", "abcdefgh01234567", "abcdefgh234567a", "abcdefgh234567abc", ""]) {
+      await expect(host.client.removeMachine(token, bad)).rejects.toThrow("is not a computer's label");
+    }
+    expect(host.requests).toEqual([]);
+  });
 });
 
 describe("what the account host's refusals become", () => {
@@ -241,5 +260,38 @@ describe("waiting for GitHub", () => {
     await expect(denied.client.waitForToken("Ov23", code, { ...denied.clock, cancelled: () => false })).rejects.toThrow("the sign-in was turned down on GitHub");
     const left = polled([answer({ access_token: "gho_x" })]);
     await expect(left.client.waitForToken("Ov23", code, { ...left.clock, cancelled: () => true })).rejects.toMatchObject({ kind: "cancelled" });
+  });
+});
+
+describe("cloud environments", () => {
+  it("are nothing to show without access or where none are set up, and a 401 is a sign-in gone", async () => {
+    for (const status of [403, 503]) expect(await fakeHost(status).client.cloudMachines(token)).toBeNull();
+    await expect(fakeHost(401).client.cloudUsage(token)).rejects.toMatchObject({ kind: "signedOut" });
+    const host = fakeHost(200, "[]");
+    expect(await host.client.cloudMachines(token)).toEqual([]);
+    expect(host.requests[0].headers.Authorization).toBe(`Bearer ${token.value}`);
+  });
+
+  it("say the service's reason when a change is refused, or what failed when it gives none", async () => {
+    await expect(fakeHost(400, JSON.stringify({ error: "expected a run limit" })).client.setRunLimit(token, "abcdefghijklmnop", 5)).rejects.toThrow(
+      /^expected a run limit$/,
+    );
+    await expect(fakeHost(403, JSON.stringify({ error: "github required" })).client.makeCloudMachine(token)).rejects.toThrow(/need a GitHub account linked/);
+    await expect(fakeHost(500).client.cloudAction(token, "abcdefghijklmnop", "wake")).rejects.toThrow(/^Could not wake it\. Try again\.$/);
+  });
+
+  it("send each change where the service takes it", async () => {
+    const host = fakeHost(204);
+    await host.client.cloudAction(token, "abcdefghijklmnop", "sleep");
+    await host.client.cloudAction(token, "abcdefghijklmnop", "remove");
+    await host.client.setRunLimit(token, "abcdefghijklmnop", null);
+    await host.client.askCloudAccess(token, "", "2026-12-03");
+    expect(host.requests.map((r) => `${r.method} ${new URL(r.url).pathname} ${r.body ?? ""}`)).toEqual([
+      "POST /cloud/machines/abcdefghijklmnop/sleep ",
+      "DELETE /cloud/machines/abcdefghijklmnop ",
+      'PUT /cloud/machines/abcdefghijklmnop/run-limit {"minutes":null}',
+      'POST /cloud/access {"terms":"2026-12-03"}',
+    ]);
+    await expect(host.client.cloudAction(token, "../me", "wake")).rejects.toThrow("is not a valid name");
   });
 });

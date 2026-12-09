@@ -497,8 +497,10 @@ POSTHOG_HOST = "https://us.i.posthog.com"
 GITHUB_CLIENT_ID = "Ov23lipgmMeATCa5aTr3"
 BASE_DOMAIN = "arakun.dev"
 # The routes take every host under arakun.dev and app.arakun.ai; only these
-# are the account's. The first is canonical (docs/adr/0008).
-ACCOUNT_HOSTS = "app.arakun.dev,app.arakun.ai"
+# are the account's. The first is canonical: app.arakun.dev sends its page and
+# web sign-in there and keeps its API (src/index.ts, docs/adr/0008). The
+# GitHub OAuth App's callback is https://app.arakun.ai/auth/github/callback.
+ACCOUNT_HOSTS = "app.arakun.ai,app.arakun.dev"
 # Each location keeps a session check for 10 seconds (src/auth.ts), so most
 # requests skip D1. A sign-out shows at once where it was made; a block, a
 # flag change or a sign-out from another location shows within these seconds.
@@ -518,4 +520,4 @@ GITHUB_APP_SLUG = "arakun-cloud"
 # PUSHOVER_TOKEN` and `PUSHOVER_USER --env production`; without them, no alerts
 # are sent. The link in an alert opens the admin panel, behind Cloudflare Access: the
 # alerts carry totals only, and the detail needs a sign-in.
-ADMIN_URL = "https://admin.arakun.dev"
+ADMIN_URL = "https://admin.arakun.ai"

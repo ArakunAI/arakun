@@ -3,8 +3,12 @@
 // origin and its session is a cookie (src/lib/relay.js). The rules are the
 // iOS app's (ios/ArakunKit/Sources/ArakunKit/Account.swift).
 
-/** The account host: sign-in, the account's computers, and the relay. */
-export const ACCOUNT_HOST = "https://app.arakun.ai";
+/**
+ * The account host: sign-in, the account's computers, and the relay. Asked
+ * by its arakun.dev name, as the desktop and the iOS app ask it, until
+ * app.arakun.ai answers; `canonical` already stores and compares it as that.
+ */
+export const ACCOUNT_HOST = "https://app.arakun.dev";
 
 /**
  * The GitHub OAuth App the default host checks tokens against: the desktop's,

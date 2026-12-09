@@ -1,0 +1,194 @@
+// Settings on the native app: the computer reached, which notices it sends
+// this phone, the account's signed-in devices, and this phone, as the phone
+// page's Settings screen (phone/src/routes/settings.tsx) has them on the
+// account host.
+import { useCallback, useContext, useState } from "react";
+import { Alert, ScrollView, StyleSheet } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
+
+import { useAccount } from "../account/AccountProvider";
+import { AccountError, type AccountClient, type SessionToken } from "../account/client";
+import { useAccountCall, useAskSignOut } from "../account/useAccountCall";
+import { device } from "../account/useSignIn";
+import { agoText, clock } from "../lib/format";
+import { LinkContext, useLink } from "../lib/link";
+import { useTheme } from "../theme";
+import { Button, Group, Row, Text, Toggle, toast } from "../ui";
+import { askComputers } from "./Computers";
+import { PageHead } from "./PageHead";
+
+export type Notices = { done: boolean; input: boolean; error: boolean; away_after_secs: number; min_turn_secs: number };
+/** What the computer does for a field it did not send: an older one knows no numbers. */
+export const NOTICE_DEFAULTS: Notices = { done: true, input: true, error: true, away_after_secs: 120, min_turn_secs: 30 };
+const AWAY: [number, string][] = [[0, "Always"], [60, "1 min"], [120, "2 min"], [300, "5 min"], [900, "15 min"]];
+const SHORTEST: [number, string][] = [[0, "Off"], [15, "15 s"], [30, "30 s"], [60, "1 min"], [300, "5 min"]];
+
+/** A device signed in to the account, as `/sessions` lists it. */
+export interface SignedInDevice {
+  id: string;
+  name: string;
+  kind?: string;
+  last_used_at?: number;
+  current?: boolean;
+}
+
+/** What a device is, by the `kind` it signed in with. */
+export function kindName(kind?: string): string {
+  return ({ app: "Arakun app", server: "Server", phone: "Phone page", ios: "iPhone app", android: "Android app" } as Record<string, string>)[kind ?? ""] ?? "Device";
+}
+
+/** The line under a signed-in device: what it is and when it was used. */
+export function deviceLine(d: SignedInDevice, now?: number): string {
+  const used = d.last_used_at ? agoText(d.last_used_at, now) : "";
+  return [kindName(d.kind), used ? `used ${used}` : ""].filter(Boolean).join(" · ");
+}
+
+const askMe = (c: AccountClient, t: SessionToken) => c.me(t);
+const askDevices = (c: AccountClient, t: SessionToken) => c.sessions(t) as Promise<SignedInDevice[]>;
+
+/** One number out of a few, as a list with the one picked checked. */
+function Choice({ title, value, choices, onPick }: { title: string; value: number; choices: [number, string][]; onPick: (n: number) => void }) {
+  return (
+    <Group label={title}>
+      {choices.map(([n, label]) => (
+        <Row key={n} title={label} selected={n === value} onPress={() => onPick(n)} />
+      ))}
+    </Group>
+  );
+}
+
+/** Which notices the computer sends this phone; the computer keeps the choice. */
+function NoticeSettings({ computers }: { computers: number }) {
+  const link = useContext(LinkContext);
+  const me = useLink((s) => s.me);
+  const host = useLink((s) => s.host);
+  // What the person just picked, until the computer's own answer replaces it.
+  const [picked, setPicked] = useState<Notices | null>(null);
+  const notices: Notices = picked ?? { ...NOTICE_DEFAULTS, ...(me?.notices || {}) };
+  if (!me) return null;
+
+  // The one changed is sent with the three switches: a computer from before
+  // the away time and the shortest turn reads all three or answers 400.
+  const set = async (patch: Partial<Notices>) => {
+    const before = notices;
+    const next = { ...before, ...patch };
+    setPicked(next);
+    try {
+      const res = await link!.fetch("/push", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ notices: { done: next.done, input: next.input, error: next.error, ...patch } }),
+      });
+      if (!res.ok) throw new Error(String(res.status));
+      setPicked({ ...next, ...((await res.json()).notices || {}) });
+    } catch {
+      setPicked(before);
+      toast("Could not save that");
+    }
+  };
+
+  return (
+    <>
+      <Group label="Notifications">
+        {computers > 1 && host ? <Row icon="computer" title="From one computer" detail={`Notifications come only from the computer opened last, ${host}.`} /> : null}
+        <Toggle icon="tick02" title="Turn finished" detail="When an agent is done and waits for you." on={notices.done} onChange={(on) => set({ done: on })} />
+        <Toggle icon="help-circle" title="Needs permission or answer" detail="When an agent asks to run a tool or asks you a question." on={notices.input} onChange={(on) => set({ input: on })} />
+        <Toggle icon="alert-circle" title="Something went wrong" detail="When a turn stops on an error." on={notices.error} onChange={(on) => set({ error: on })} />
+      </Group>
+      <Choice title="Only when I'm away for" value={notices.away_after_secs} choices={AWAY} onPick={(n) => set({ away_after_secs: n })} />
+      <Choice title="Turns shorter than this stay quiet" value={notices.min_turn_secs} choices={SHORTEST} onPick={(n) => set({ min_turn_secs: n })} />
+    </>
+  );
+}
+
+/** The account's signed-in devices, this phone marked, each other one with Sign out. */
+function SignedInDevices() {
+  const { session, changed } = useAccount();
+  const { answer, retry } = useAccountCall(askDevices);
+  const signOut = useCallback(
+    (d: SignedInDevice) =>
+      Alert.alert(`Sign out ${d.name}?`, "It needs to sign in again to reach your computers.", [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Sign out",
+          style: "destructive",
+          onPress: async () => {
+            try {
+              await session?.call((c, t) => c.signOutSession(t, d.id));
+            } catch (e) {
+              if (e instanceof AccountError && e.kind === "signedOut") return changed();
+              toast(`Could not sign out ${d.name}`);
+            }
+            retry();
+          },
+        },
+      ]),
+    [session, changed, retry],
+  );
+  let rows;
+  if (answer.k === "loading") rows = <Row title="Asking your account…" />;
+  else if (answer.k !== "done") rows = <Row title="Could not ask your account." detail={answer.why} />;
+  else
+    rows = answer.value.map((d) => (
+      <Row
+        key={d.id}
+        title={d.name}
+        detail={deviceLine(d)}
+        trailing={
+          d.current ? (
+            <Text variant="caption" tone="textSubtle">
+              This phone
+            </Text>
+          ) : /^[0-9a-f]{32}$/.test(String(d.id)) ? (
+            <Button label="Sign out" accessibilityLabel={`Sign out ${d.name}`} kind="ghost" small onPress={() => signOut(d)} />
+          ) : null
+        }
+      />
+    ));
+  return <Group label="Signed-in devices">{rows}</Group>;
+}
+
+export function Settings() {
+  const theme = useTheme();
+  const { signedIn, demo } = useAccount();
+  const host = useLink((s) => s.host);
+  const connected = useLink((s) => s.connected);
+  const pcOffline = useLink((s) => s.pcOffline);
+  const me = useAccountCall(askMe).answer;
+  const computers = useAccountCall(askComputers).answer;
+  const askSignOut = useAskSignOut();
+  const login = me.k === "done" ? me.value.login : "";
+
+  return (
+    <SafeAreaView edges={["top"]} style={styles.page}>
+      <PageHead title="Settings" />
+      <ScrollView contentContainerStyle={{ padding: theme.space.xl, gap: theme.space.xxl, paddingBottom: theme.space.xxxl }}>
+        <Group label="Computer">
+          <Row
+            icon="computer"
+            title={host || "Not connected"}
+            detail={
+              demo
+                ? "Sample sessions on this phone, with no computer behind them"
+                : connected
+                  ? "Connected through the relay, end-to-end encrypted"
+                  : pcOffline
+                    ? `Away since ${clock(pcOffline)}`
+                    : "Reconnecting…"
+            }
+          />
+        </Group>
+        <NoticeSettings computers={computers.k === "done" ? computers.value.length : 0} />
+        {signedIn ? <SignedInDevices /> : null}
+        <Group label="This phone">
+          <Row icon="user" title={device().name || "This phone"} detail={login ? `Signed in as ${login}` : ""} />
+          {signedIn ? <Row title="Sign out" detail="This phone will need to sign in again to reach your computers." danger onPress={askSignOut} /> : null}
+        </Group>
+      </ScrollView>
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  page: { flex: 1 },
+});

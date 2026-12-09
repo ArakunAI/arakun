@@ -299,10 +299,12 @@ export const RELAY = (() => {
   /// One connection through the relay to `machine`, one of the account's
   /// computers as `/machines` lists it: `{ label, pub }`. The session cookie
   /// lets the socket in; the handlers hear how it goes. The link sends
-  /// messages, asks `req`s and closes.
-  function open(machine, handlers) {
+  /// messages, asks `req`s and closes. `dial` opens the socket in place of
+  /// the page's: the native app has no origin or cookie, and sends its
+  /// session in a header (mobile/src/account/relay.ts).
+  function open(machine, handlers, dial) {
     const { label } = machine;
-    const ws = new WebSocket(socketUrl(label));
+    const ws = dial ? dial(label, PAGE) : new WebSocket(socketUrl(label));
     ws.binaryType = "arraybuffer";
     let channel = 0;
     let handshake = null;

@@ -3,6 +3,7 @@ import { Animated, Modal, Pressable, ScrollView, StyleSheet, useWindowDimensions
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useTheme } from "../theme";
+import { Glass, useLiquidGlass } from "./Glass";
 import { useReduceMotion } from "./motion";
 import { Text } from "./Text";
 
@@ -26,6 +27,10 @@ export function Sheet({ open, title, onClose, children }: SheetProps) {
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const wide = width >= WIDE;
+  const glass = useLiquidGlass();
+  const corners = wide
+    ? { borderRadius: theme.radius.xl }
+    : { borderTopLeftRadius: theme.radius.mSheet, borderTopRightRadius: theme.radius.mSheet };
   const [rise] = useState(() => new Animated.Value(0));
 
   useEffect(() => {
@@ -52,22 +57,21 @@ export function Sheet({ open, title, onClose, children }: SheetProps) {
           style={[
             styles.body,
             {
-              backgroundColor: theme.color.sheet,
-              borderColor: theme.color.border,
+              // On iOS the glass behind it is the sheet; elsewhere this fill and edge are.
+              backgroundColor: glass ? "transparent" : theme.color.sheet,
+              borderColor: glass ? "transparent" : theme.color.border,
               paddingHorizontal: theme.space.xl,
               gap: theme.space.xl,
               opacity: rise,
               transform: [{ translateY: rise.interpolate({ inputRange: [0, 1], outputRange: [theme.space.xxl, 0] }) }],
             },
             wide
-              ? { width: Math.min(width - theme.space.xxl * 2, 420), borderRadius: theme.radius.xl, paddingBottom: theme.space.xl }
-              : {
-                  borderTopLeftRadius: theme.radius.mSheet,
-                  borderTopRightRadius: theme.radius.mSheet,
-                  paddingBottom: Math.max(insets.bottom, theme.space.lg) + theme.space.md,
-                },
+              ? { width: Math.min(width - theme.space.xxl * 2, 420), paddingBottom: theme.space.xl }
+              : { paddingBottom: Math.max(insets.bottom, theme.space.lg) + theme.space.md },
+            corners,
           ]}
         >
+          {glass ? <Glass fill={theme.color.sheet} pointerEvents="none" style={[StyleSheet.absoluteFill, corners, styles.clip]} /> : null}
           {wide ? null : (
             <View
               style={[
@@ -90,6 +94,7 @@ const styles = StyleSheet.create({
   frame: { flex: 1, justifyContent: "flex-end" },
   middle: { justifyContent: "center", alignItems: "center" },
   body: { maxHeight: "85%", borderWidth: StyleSheet.hairlineWidth },
+  clip: { overflow: "hidden" },
   // The grabber is drawn at iOS's size.
   grab: { width: 38, height: 5, alignSelf: "center" },
 });

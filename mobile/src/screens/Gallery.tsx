@@ -27,6 +27,7 @@ import {
   Status,
   Text,
   toast,
+  Toggle,
   type Mood,
   type SessionState,
 } from "../ui";
@@ -71,6 +72,7 @@ export default function Gallery() {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const [sheet, setSheet] = useState(false);
+  const [on, setOn] = useState(true);
   const [overlay, setOverlay] = useState(false);
   const wrap = [styles.wrap, { gap: theme.space.md }];
   return (
@@ -131,6 +133,10 @@ export default function Gallery() {
           <Row title="Claude Code" selected onPress={() => toast("Claude Code")} />
           <Row title="Codex" selected={false} onPress={() => toast("Codex")} />
           <Row title="Devin" detail="Not on this computer" selected={false} disabled onPress={() => {}} />
+        </Group>
+        <Group label="Notifications">
+          <Toggle title="Turn finished" detail="When an agent is done and waits for you." icon="tick02" on={on} onChange={setOn} />
+          <Toggle title="Something went wrong" on={false} disabled onChange={() => {}} />
         </Group>
         <Button label="Open a sheet" kind="outline" onPress={() => setSheet(true)} />
         <Sheet open={sheet} title="Account" onClose={() => setSheet(false)}>

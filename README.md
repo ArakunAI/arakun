@@ -16,7 +16,7 @@ Written in Rust with [GPUI](https://github.com/zed-industries/zed/tree/main/crat
 <br>
 [![Linux](https://img.shields.io/badge/Linux-supported-ffb647?style=flat-square&labelColor=151515&logo=linux&logoColor=f1efe8)](#platforms)
 [![Windows](https://img.shields.io/badge/Windows-beta-ffb647?style=flat-square&labelColor=151515&logo=windows&logoColor=f1efe8)](docs/windows.md)
-[![macOS](https://img.shields.io/badge/macOS-experimental-ffb647?style=flat-square&labelColor=151515&logo=apple&logoColor=f1efe8)](#platforms)
+[![macOS](https://img.shields.io/badge/macOS-supported-ffb647?style=flat-square&labelColor=151515&logo=apple&logoColor=f1efe8)](#platforms)
 [![Conventional Commits](https://img.shields.io/badge/commits-conventional-ffb647?style=flat-square&labelColor=151515&logo=conventionalcommits&logoColor=f1efe8)](https://www.conventionalcommits.org)
 
 [**Install**](#install) ·
@@ -106,7 +106,7 @@ graphics driver) and prints the command that fixes each thing that is missing.
 | Linux (x86_64) | Supported | Main platform. Wayland and X11. The Dynamic Island needs Wayland with wlr-layer-shell. |
 | Linux (arm64) | Beta | The same build as x86_64, for ARM machines such as Snapdragon laptops, Ampere and Graviton servers. Less tested. |
 | Windows 10/11 (x86_64) | Beta | Browser tabs are barely tested. See [docs/windows.md](docs/windows.md). |
-| macOS | Experimental | Release builds for Apple silicon. Little tested, browser tabs least of all. The Dynamic Island's shape around a notch and around the MacBook Pro's own Dynamic Island is not tested on those screens yet. |
+| macOS | Supported | Release builds for Apple silicon. The Dynamic Island's shape around a notch and around the MacBook Pro's own Dynamic Island is not tested on those screens yet. |
 
 ### On Linux
 

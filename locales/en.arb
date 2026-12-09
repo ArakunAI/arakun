@@ -5396,6 +5396,94 @@
   "@picker-add-here": {
     "description": "Repository picker: a button in the bottom bar, while browsing folders, that adds the folder shown."
   },
+  "plan-date": "{month, select, jan {Jan {day}} feb {Feb {day}} mar {Mar {day}} apr {Apr {day}} may {May {day}} jun {Jun {day}} jul {Jul {day}} aug {Aug {day}} sep {Sep {day}} oct {Oct {day}} nov {Nov {day}} dec {Dec {day}} other {{day}}}",
+  "@plan-date": {
+    "description": "Chat › a plan the agent drew: a short date, such as Dec 8. $month picks the month and $day is the day of the month."
+  },
+  "plan-weekday-date": "{weekday, select, mon {Mon {day}} tue {Tue {day}} wed {Wed {day}} thu {Thu {day}} fri {Fri {day}} sat {Sat {day}} sun {Sun {day}} other {{day}}}",
+  "@plan-weekday-date": {
+    "description": "Chat › a plan the agent drew: a task's date in the list, such as Wed 9. $weekday picks the day of the week and $day is the day of the month."
+  },
+  "plan-month-year": "{month, select, jan {Jan {year}} feb {Feb {year}} mar {Mar {year}} apr {Apr {year}} may {May {year}} jun {Jun {year}} jul {Jul {year}} aug {Aug {year}} sep {Sep {year}} oct {Oct {year}} nov {Nov {year}} dec {Dec {year}} other {{year}}}",
+  "@plan-month-year": {
+    "description": "Chat › a plan the agent drew: the month over the calendar, such as Dec 2026. Shown in capitals."
+  },
+  "plan-weekday-initial": "{weekday, select, mon {M} tue {T} wed {W} thu {T} fri {F} sat {S} sun {S} other {{weekday}}}",
+  "@plan-weekday-initial": {
+    "description": "Chat › a plan the agent drew: the one-letter day of the week over a calendar column, Monday first."
+  },
+  "plan-today": "Today",
+  "@plan-today": {
+    "description": "Chat › a plan the agent drew: a task's date when it is today."
+  },
+  "plan-range": "{from} → {to} · {count, plural, one {# day} other {# days}}",
+  "@plan-range": {
+    "description": "Chat › a plan the agent drew: the plan's dates next to its title. $from and $to are short dates such as Dec 8; $count is the days between them."
+  },
+  "plan-tag": "Plan",
+  "@plan-tag": {
+    "description": "Chat › a plan the agent drew: the tag in the card's corner that says what it is."
+  },
+  "plan-owner-user": "You",
+  "@plan-owner-user": {
+    "description": "Chat › a plan the agent drew: who does a task: the person reading. A chip on the task and a legend under the calendar."
+  },
+  "plan-owner-agent": "Agent",
+  "@plan-owner-agent": {
+    "description": "Chat › a plan the agent drew: who does a task: the AI agent. A chip on the task and a legend under the calendar."
+  },
+  "plan-earlier-weeks": "Earlier weeks",
+  "@plan-earlier-weeks": {
+    "description": "Chat › a plan the agent drew: the button that pages the calendar back, for screen readers."
+  },
+  "plan-later-weeks": "Later weeks",
+  "@plan-later-weeks": {
+    "description": "Chat › a plan the agent drew: the button that pages the calendar forward, for screen readers."
+  },
+  "plan-day-label": "{date}: {count, plural, =0 {no tasks} one {# task} other {# tasks}}",
+  "@plan-day-label": {
+    "description": "Chat › a plan the agent drew: a calendar day, for screen readers. $date is a short date such as Dec 8."
+  },
+  "plan-group-earlier": "Earlier",
+  "@plan-group-earlier": {
+    "description": "Chat › a plan the agent drew: heading over tasks dated before this week. Shown in capitals."
+  },
+  "plan-group-this-week": "This week",
+  "@plan-group-this-week": {
+    "description": "Chat › a plan the agent drew: heading over this week's tasks. Shown in capitals."
+  },
+  "plan-group-later": "Later",
+  "@plan-group-later": {
+    "description": "Chat › a plan the agent drew: heading over tasks after this week. Shown in capitals."
+  },
+  "plan-day-empty": "Nothing planned this day.",
+  "@plan-day-empty": {
+    "description": "Chat › a plan the agent drew: the list after a calendar day with no tasks was picked."
+  },
+  "plan-show-every-day": "Every day",
+  "@plan-show-every-day": {
+    "description": "Chat › a plan the agent drew: button that undoes picking a day in the calendar, so the list shows every task again."
+  },
+  "plan-done-count": "{done} of {count} done",
+  "@plan-done-count": {
+    "description": "Chat › a plan the agent drew: the footer: how many tasks are checked off of all of them."
+  },
+  "plan-show-all": "Show all {count}",
+  "@plan-show-all": {
+    "description": "Chat › a plan the agent drew: footer button that shows every task when the list is cut short."
+  },
+  "plan-connect": "Connect",
+  "@plan-connect": {
+    "description": "Chat › a plan the agent drew: the button on a service's card that connects Arakun's agents to it (signs in, or installs it from the Marketplace)."
+  },
+  "plan-connect-service": "Connect {service}",
+  "@plan-connect-service": {
+    "description": "Chat › a plan the agent drew: the Connect button for screen readers. $service is a product name such as Stripe."
+  },
+  "plan-connect-ask": "Connect {service}: Arakun has no connector or Marketplace server for it. Ask me for its key with request_secret.",
+  "@plan-connect-ask": {
+    "description": "Chat › a plan the agent drew: the message sent to the agent when Connect finds no way to connect $service. request_secret is the name of a tool: keep it as it is."
+  },
   "posthog-account-no-projects": "no projects read yet",
   "@posthog-account-no-projects": {
     "description": "PostHog tab › accounts: the line under an account whose projects were not read yet."

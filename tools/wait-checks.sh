@@ -23,6 +23,8 @@ export LC_ALL=C
 MACOS_CHECK="Clippy and tests (macOS, no browser)"
 IOS_CHECK="iOS (Swift tests and simulator build)"
 ANDROID_CHECK="Android (Kotlin tests, lint and build)"
+MOBILE_IOS_CHECK="Expo app, iOS (prebuild and simulator build)"
+MOBILE_ANDROID_CHECK="Expo app, Android (prebuild and release bundle)"
 SKIP_CHECK="Human approval"
 INTERVAL=20
 TIMEOUT_MIN=${WAIT_CHECKS_TIMEOUT:-60}
@@ -107,11 +109,11 @@ classify() {
   if ! names=$(gh api --paginate "repos/{owner}/{repo}/pulls/$pr/files" \
     --jq '.[] | .filename, (.previous_filename // empty)'); then
     echo "Waiting for the iOS and Android jobs too: could not list the changed files."
-    wanted=$(printf '%s\n%s\n%s\n' "$wanted" "$IOS_CHECK" "$ANDROID_CHECK")
+    wanted=$(printf '%s\n%s\n%s\n%s\n%s\n' "$wanted" "$IOS_CHECK" "$ANDROID_CHECK" "$MOBILE_IOS_CHECK" "$MOBILE_ANDROID_CHECK")
   elif [ "$(grep -c . <<< "$names")" -ge 3000 ]; then
     # The API lists at most 3000 files; ci.yml runs every job past that.
     echo "Waiting for the iOS and Android jobs too: too many changed files to list."
-    wanted=$(printf '%s\n%s\n%s\n' "$wanted" "$IOS_CHECK" "$ANDROID_CHECK")
+    wanted=$(printf '%s\n%s\n%s\n%s\n%s\n' "$wanted" "$IOS_CHECK" "$ANDROID_CHECK" "$MOBILE_IOS_CHECK" "$MOBILE_ANDROID_CHECK")
   else
     if grep -qE '^(ios|phone)/|^assets/brand/mascot\.json$|^assets/fonts/|^\.github/workflows/ci\.yml$|^\.github/actions/' <<< "$names"; then
       echo "Waiting for the iOS job too: the diff touches the iOS app or what it reads."
@@ -120,6 +122,11 @@ classify() {
     if grep -qE '^(android|phone)/|^assets/brand/mascot\.json$|^assets/fonts/|^\.github/workflows/ci\.yml$|^\.github/actions/' <<< "$names"; then
       echo "Waiting for the Android job too: the diff touches the Android app or what it reads."
       wanted=$(printf '%s\n%s\n' "$wanted" "$ANDROID_CHECK")
+    fi
+    # The Expo app's native builds: ci.yml's mobile-ios and mobile-android.
+    if grep -qE '^(mobile|phone|design)/|^tools/design-tokens\.py$|^assets/brand/mascot\.json$|^assets/fonts/|^\.github/workflows/ci\.yml$|^\.github/actions/' <<< "$names"; then
+      echo "Waiting for the Expo app's iOS and Android builds too: the diff touches the app or what it reads."
+      wanted=$(printf '%s\n%s\n%s\n' "$wanted" "$MOBILE_IOS_CHECK" "$MOBILE_ANDROID_CHECK")
     fi
   fi
   wanted=$(grep -v '^$' <<< "$wanted" || true)

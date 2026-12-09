@@ -1,12 +1,17 @@
 import { act, fireEvent, renderRouter, screen, within } from "expo-router/testing-library";
 import { Text } from "react-native";
 
+import { pick } from "../account/picked";
 import { LinkContext } from "../lib/link";
 import type { LinkState } from "../lib/model";
 import { needsYou } from "../lib/sessions";
 import { LOADING_DELAY_MS } from "../ui";
 import { heldLink, type HeldLink } from "./demo";
 import { SessionList } from "./SessionList";
+import { testAccount } from "./test-account";
+
+// The list has the account button; these tests have no account.
+const { Provider: NoAccount } = testAccount({}, null);
 
 // The scenarios of phone/src/routes/list.test.tsx.
 
@@ -25,9 +30,11 @@ async function show(link: HeldLink) {
   return renderRouter(
     {
       index: () => (
-        <LinkContext.Provider value={link}>
-          <SessionList />
-        </LinkContext.Provider>
+        <NoAccount>
+          <LinkContext.Provider value={link}>
+            <SessionList />
+          </LinkContext.Provider>
+        </NoAccount>
       ),
       "s/[session]": () => <Text>a session</Text>,
     },
@@ -82,8 +89,8 @@ describe("the list", () => {
     await fireEvent.changeText(box, "billing");
     expect(groups()).toEqual([]);
     expect(screen.getByRole("header", { name: "No sessions match “billing”" })).toBeTruthy();
-    // Not the empty list: no button but the +, only what found nothing.
-    expect(screen.getAllByRole("button").map((b) => b.props.accessibilityLabel)).toEqual(["New session"]);
+    // Not the empty list: no button but the account and the +, only what found nothing.
+    expect(screen.getAllByRole("button").map((b) => b.props.accessibilityLabel)).toEqual(["Account", "New session"]);
   });
 
   it("says there are no sessions yet, and how to start one", async () => {
@@ -101,6 +108,20 @@ describe("the list", () => {
       await act(async () => jest.advanceTimersByTime(50));
       expect(screen.getByText("Reading sessions")).toBeTruthy();
     } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it("says it is reaching the computer picked through the relay while the link comes up", async () => {
+    jest.useFakeTimers();
+    pick({ label: "aaaaaaaaaaaaaaaa", name: "Studio", pub: "AAAA" });
+    try {
+      await show(heldLink({ connected: false }));
+      await act(async () => jest.advanceTimersByTime(LOADING_DELAY_MS));
+      expect(screen.getByText("Reaching Studio through the relay")).toBeTruthy();
+      expect(screen.getByText("Arakun must be running on the computer, signed in to the same GitHub account.")).toBeTruthy();
+    } finally {
+      pick(null);
       jest.useRealTimers();
     }
   });

@@ -3,6 +3,8 @@
 // flow or a code mailed to the address, then the account host, which turns
 // either into a session, and the account's routes. The session goes in a
 // header, never in an address, and only to the host that gave it.
+import type { Access, CloudMachine, Usage } from "../lib/cloud";
+import { GITHUB_REQUIRED, GITHUB_TEXT } from "../lib/cloud";
 import { ACCOUNT_HOST, carriesSessions, GITHUB_CLIENT_ID, sameServer } from "./host";
 
 /** The account's session. Printed or turned into JSON, it shows nothing of its value. */
@@ -319,6 +321,14 @@ export class AccountClient {
     return this.#json("GET", "/machines", { session });
   }
 
+  /** Takes a computer off the account. One already gone counts as removed. */
+  async removeMachine(session: SessionToken, label: string): Promise<void> {
+    // A label is 16 base32 letters; anything else could reach another route.
+    if (!/^[a-z2-7]{16}$/.test(label)) throw new AccountError("refused", `"${label}" is not a computer's label`);
+    const { status, text } = await this.#call("DELETE", `/machines/${label}`, { session });
+    if (status !== 404 && (status < 200 || status > 299)) throw refusal(status, text);
+  }
+
   sessions(session: SessionToken): Promise<unknown[]> {
     return this.#json("GET", "/sessions", { session });
   }
@@ -329,6 +339,61 @@ export class AccountClient {
 
   async logout(session: SessionToken): Promise<void> {
     await this.#act("POST", "/auth/logout", session);
+  }
+
+  // ---- cloud environments ---------------------------------------------------
+  // What the page asks in src/lib/cloud.ts. No access, or none set up on this
+  // host, is nothing to show; a refusal says the service's own reason.
+
+  cloudAccess(session: SessionToken): Promise<Access | null> {
+    return this.#cloudGet("/cloud/access", session);
+  }
+
+  cloudMachines(session: SessionToken): Promise<CloudMachine[] | null> {
+    return this.#cloudGet("/cloud/machines", session);
+  }
+
+  cloudUsage(session: SessionToken): Promise<Usage | null> {
+    return this.#cloudGet("/cloud/usage", session);
+  }
+
+  /** Asks for access, with an optional reason, agreeing to the version of the terms the service named. */
+  askCloudAccess(session: SessionToken, reason: string, terms?: string): Promise<Access> {
+    const body = { ...(reason ? { reason } : {}), ...(terms ? { terms } : {}) };
+    return this.#cloudSend("POST", "/cloud/access", session, "Could not ask. Try again.", body);
+  }
+
+  /** Makes another environment and starts it; the service names it. */
+  makeCloudMachine(session: SessionToken): Promise<CloudMachine> {
+    return this.#cloudSend("POST", "/cloud/machines", session, "Could not make the cloud environment. Try again.", {});
+  }
+
+  /** How long one task may run on `label`, in minutes, or null for no limit. */
+  setRunLimit(session: SessionToken, label: string, minutes: number | null): Promise<CloudMachine> {
+    return this.#cloudSend("PUT", `/cloud/machines/${pathPart(label)}/run-limit`, session, "Could not change it. Try again.", { minutes });
+  }
+
+  async cloudAction(session: SessionToken, label: string, action: "wake" | "sleep" | "remove"): Promise<void> {
+    const path = `/cloud/machines/${pathPart(label)}`;
+    if (action === "remove") await this.#cloudSend("DELETE", path, session, "Could not remove it. Try again.");
+    else await this.#cloudSend("POST", `${path}/${action}`, session, action === "wake" ? "Could not wake it. Try again." : "Could not stop it. Try again.");
+  }
+
+  async #cloudGet<T>(path: string, session: SessionToken): Promise<T | null> {
+    const { status, text } = await this.#call("GET", path, { session });
+    if (status === 401) throw new AccountError("signedOut");
+    if (status === 403 || status === 503) return null;
+    return decode(status, text) as T;
+  }
+
+  async #cloudSend<T>(method: string, path: string, session: SessionToken, fallback: string, body?: object): Promise<T> {
+    const { status, text } = await this.#call(method, path, { session, body });
+    if (status === 401) throw new AccountError("signedOut");
+    if (status < 200 || status > 299) {
+      const said = parse(text)?.error;
+      throw new Error(said === GITHUB_REQUIRED ? GITHUB_TEXT : typeof said === "string" && said ? said : fallback);
+    }
+    return (parse(text) ?? undefined) as T;
   }
 
   // ---- the wire -------------------------------------------------------------

@@ -11,7 +11,7 @@ use serde::Deserialize;
 
 use crate::secret::Secret;
 
-pub const DEFAULT_URL: &str = "https://app.arakun.dev";
+pub const DEFAULT_URL: &str = "https://app.arakun.ai";
 /// Arakun's OAuth App, which [`DEFAULT_URL`] checks tokens against. Public:
 /// the device flow has no client secret, and the server checks with GitHub
 /// that this app issued the token.
@@ -1838,7 +1838,13 @@ mod tests {
     #[test]
     fn the_default_server_signs_in_with_arakuns_own_app() {
         // No request: nothing listens at the default address in a test.
+        assert_eq!(DEFAULT_URL, "https://app.arakun.ai");
         assert_eq!(github_client_id(DEFAULT_URL), Ok(CLIENT_ID.to_string()));
+        // An account stored under the default's former name too.
+        assert_eq!(
+            github_client_id("https://app.arakun.dev"),
+            Ok(CLIENT_ID.to_string())
+        );
         let (base, _rx) = serve(200, r#"{"github_client_id": "Iv1.own"}"#);
         assert_eq!(github_client_id(&base), Ok("Iv1.own".to_string()));
     }

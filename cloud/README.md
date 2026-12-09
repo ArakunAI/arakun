@@ -16,14 +16,16 @@ Arakun's Cloudflare Worker, one package for two jobs:
   envelopes, and channels with live messages. The server stores and forwards; it never
   holds a key that opens team content.
 
-One host serves both: the account host (`app.arakun.dev` in production, and
-`app.arakun.ai`, its other name while the hosts move to arakun.ai). The old
+One host serves both: the account host (`app.arakun.ai` in production, the first of
+`ACCOUNT_HOSTS`). Its former name, `app.arakun.dev`, answers the page and
+`/auth/github/start` with a 301 to `app.arakun.ai` and keeps answering the API, the
+sockets and every `POST`, for the apps that still use it (ADR 0008). The old
 relay hosts, `<label>.<BASE_DOMAIN>` (a label is 16 base32 characters), only tell an
 old app or page to update: `/pc` and `/ws` close with the reason `update`, `/_relay`
 answers `410 { "update": true, "account_host": "<first of ACCOUNT_HOSTS>" }` (no `account_host`
 while that is unset), and the page itself still loads.
 On the account host, a `GET` or `HEAD` outside the API's paths serves the page, so
-`https://app.arakun.dev/` opens it; an unknown path under an API route stays a JSON 404.
+`https://app.arakun.ai/` opens it; an unknown path under an API route stays a JSON 404.
 
 ```
 cloud/
@@ -353,12 +355,14 @@ the account host. Do these once, in this order:
    ```
 
 5. On Arakun's GitHub OAuth App (the one `GITHUB_CLIENT_ID` names), add the callback
-   URL `https://app.arakun.dev/auth/github/callback`. The phone page's sign-in fails
-   with GitHub's `redirect_uri` error without it.
+   URL `https://app.arakun.ai/auth/github/callback`. The phone page's sign-in fails
+   with GitHub's `redirect_uri` error without it. An OAuth App has one callback URL,
+   which is why `app.arakun.dev` sends `/auth/github/start` on to `app.arakun.ai`.
 6. Add a proxied DNS record for `app.arakun.dev` in the `arakun.dev` zone (an `AAAA`
    to `100::` is enough; the Worker route answers). The `*.arakun.dev/*` route already
-   covers the host, and `ACCOUNT_HOSTS` in `[env.production.vars]` makes it and
-   `app.arakun.ai` (its own route on the `arakun.ai` zone) the only account hosts.
+   covers the host, and `ACCOUNT_HOSTS` in `[env.production.vars]` makes
+   `app.arakun.ai` (its own route on the `arakun.ai` zone) and it the only account
+   hosts, `app.arakun.ai` first.
 7. In the CONFIG KV, give each plan in `plans` its `machines`, how many machines an
    account on it may register (10 when it is missing). The namespace is the same as
    the old relay's, so the other limits carry over:
@@ -2086,8 +2090,8 @@ after 3 seconds.
 ### Deploy
 
 1. Register the app in Linear as an OAuth application, with the redirect URL
-   `https://app.arakun.dev/linear/callback` and the webhook URL
-   `https://app.arakun.dev/linear/webhook`, with the webhook categories agent session
+   `https://app.arakun.ai/linear/callback` and the webhook URL
+   `https://app.arakun.ai/linear/webhook`, with the webhook categories agent session
    events, inbox notifications and permission changes on. The app asks for
    the scopes `read,write,app:assignable,app:mentionable` with `actor=app`; the Worker
    sends them, so they are not set in Linear.
@@ -2118,14 +2122,14 @@ after 3 seconds.
    node scripts/deploy.mjs --env production --release <the latest release>
    ```
 
-A workspace admin installs the app by opening `https://app.arakun.dev/linear/install`
+A workspace admin installs the app by opening `https://app.arakun.ai/linear/install`
 in a browser where they are signed in to Arakun with an account that has the `linear`
 flag, and approving it in Linear. An operator gives an account that flag with the admin
 flag route (see Granting flags):
 
 ```sh
 printf 'Authorization: Bearer %s\n' "$ADMIN_SECRET" |
-  curl -fsS -X PUT -H @- "https://app.arakun.dev/admin/users/<account_id>/flags/linear"
+  curl -fsS -X PUT -H @- "https://app.arakun.ai/admin/users/<account_id>/flags/linear"
 ```
 
 ## API

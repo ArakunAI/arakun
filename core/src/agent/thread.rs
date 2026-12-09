@@ -2770,6 +2770,13 @@ impl Thread {
         }
     }
 
+    /// Takes back a note no prompt has taken yet; whether it was still waiting.
+    pub fn remove_note(&mut self, note: &str) -> bool {
+        let before = self.notes.len();
+        self.notes.retain(|n| n != note);
+        self.notes.len() != before
+    }
+
     /// The notes no prompt has taken yet. The transcript doesn't keep them, so
     /// whoever stops this thread has to.
     pub fn take_notes(&mut self) -> Vec<String> {

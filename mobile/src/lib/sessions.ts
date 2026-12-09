@@ -68,18 +68,22 @@ export function listGroups(inbox: InboxSession[], query = "") {
   };
 }
 
-/** What an empty screen says while the computer is not there. */
-export function connecting(s: { pcOffline: number | null; host: string }): string {
+/**
+ * What an empty screen says while the computer is not there. `through` is the
+ * name of the computer reached through the relay, if it is: the page's own
+ * pick on the account host by default; the native app says its own.
+ */
+export function connecting(s: { pcOffline: number | null; host: string }, through: string | null = mode() === "account" ? (pickedMachine()?.name ?? null) : null): string {
   if (s.pcOffline) return `Arakun on ${s.host || "the computer"} has been away since ${clock(s.pcOffline)}`;
-  const machine = mode() === "account" ? pickedMachine() : null;
-  return machine ? `Reaching ${machine.name} through the relay` : `Connecting to ${page()?.hostname || "the computer"}`;
+  return through ? `Reaching ${through} through the relay` : `Connecting to ${page()?.hostname || "the computer"}`;
 }
 
 // The page's address; the app on iOS and Android has none.
 const page = (): Location | undefined => (typeof location === "undefined" ? undefined : location);
 
-export function connectingHint(): string {
-  if (mode() === "account") return "Arakun must be running on the computer, signed in to the same GitHub account.";
+/** What to check meanwhile; `relay` when the link goes through the relay, as on the account host. */
+export function connectingHint(relay: boolean = mode() === "account"): string {
+  if (relay) return "Arakun must be running on the computer, signed in to the same GitHub account.";
   if (page()?.protocol === "https:") return "Make sure Tailscale is on, on the phone and on the computer, and Arakun is running.";
   return "Make sure the phone is on the same network and Arakun is running.";
 }

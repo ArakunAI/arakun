@@ -453,7 +453,10 @@ impl Shell {
         cx: &mut Context<Self>,
     ) {
         let view = cx.new(|cx| ThreadView::new(thread.clone(), window, cx));
-        view.update(cx, |v, _| v.set_can_tell_us(!crate::telemetry::blocked()));
+        view.update(cx, |v, _| {
+            v.set_can_tell_us(!crate::telemetry::blocked());
+            v.set_block_scope(id.to_string());
+        });
         let (path, sid): (PathBuf, SharedString) = (env_path.to_path_buf(), id.to_string().into());
         let events = cx.subscribe_in(&thread, window, move |this, thread, ev, window, cx| {
             this.thread_event(&path, &sid, thread, ev, window, cx)
@@ -474,6 +477,13 @@ impl Shell {
                 ThreadViewEvent::OpenSubagent(subagent) => {
                     this.open_subagent(sid_for_notes.clone(), subagent.clone(), window, cx)
                 }
+                ThreadViewEvent::Connect { service } => this.connect_service(
+                    &env,
+                    Some(thread_for_feedback.clone()),
+                    service.clone(),
+                    window,
+                    cx,
+                ),
                 ThreadViewEvent::TellUs { error_event, agent } => this.tell_us(
                     &thread_for_feedback,
                     error_event.clone(),
