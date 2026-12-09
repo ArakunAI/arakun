@@ -18740,6 +18740,10 @@
   "@connection-pilot-token": {
     "description": "Settings › Connections › arakun-pilot sign-in: the field for the Worker's read token."
   },
+  "cloudflare-view-waiting-sign-in": "Waiting for you to sign in in the terminal…",
+  "@cloudflare-view-waiting-sign-in": {
+    "description": "Cloudflare tab: shown after the person opened cf's sign-in in a terminal, until cf has a sign-in."
+  },
   "extensions-signin-opened": "Opened {site} in your browser",
   "@extensions-signin-opened": {
     "description": "Marketplace › an MCP server's sign-in card: the first step. {site} is the sign-in page's host, such as mcp.sentry.dev."
