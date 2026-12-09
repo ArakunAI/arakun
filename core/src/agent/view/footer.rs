@@ -163,6 +163,7 @@ impl ThreadView {
                                                 .text_color(theme::text_muted()),
                                         )
                                         .child(name)
+                                        // action: none, a method this agent listed for this chat.
                                         .on_click(
                                             cx.listener(move |this, _, _, cx| {
                                                 this.choose_sign_in(&m, cx)
@@ -266,6 +267,7 @@ impl ThreadView {
                             crate::ui::ButtonKind::Primary,
                             true,
                         )
+                        // action: none, the key is in this footer's fields.
                         .on_click(cx.listener(|this, _, _, cx| this.save_key(cx))),
                     )
                     .child(
