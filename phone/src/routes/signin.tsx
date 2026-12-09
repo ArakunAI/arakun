@@ -4,7 +4,7 @@ import { Icon } from "../lib/icons";
 import { toast } from "../../../mobile/src/lib/toast";
 import "./signin.css";
 
-const INSTALL = "curl -fsSL https://arakun.dev/install | sh";
+const INSTALL = "curl -fsSL https://arakun.ai/install | sh";
 
 function copyInstall() {
   // The clipboard needs a secure origin; the sign-in page is on https.
@@ -41,7 +41,7 @@ export function SignIn() {
             </div>
             <div className="siline">
               <code>
-                <span className="siprompt">$</span> curl -fsSL <span className="siurl">https://arakun.dev/install</span> | sh
+                <span className="siprompt">$</span> curl -fsSL <span className="siurl">https://arakun.ai/install</span> | sh
               </code>
               <button type="button" className="sicopybtn" aria-label="Copy the install command" onClick={copyInstall}>
                 <Icon name="copy" />

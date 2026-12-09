@@ -12,6 +12,7 @@
 import { cookie, GITHUB_TIMEOUT_MS, githubIdentity, MAX_ACCESS_TOKEN, MAX_SESSION_DAYS, newSession, SESSION_COOKIE, SESSION_TOKEN, signInAllowed, verifyAndRevoke } from "./auth";
 import { recheckAccount } from "./machines";
 import { DAY, b64url, discard, hex, isObject, sha256, type Env } from "./util";
+import { report } from "./telemetry";
 
 /// `__Host-`, as the session cookie: a sibling host under the same domain
 /// cannot plant a state of its own and sign the browser in to its account.
@@ -57,7 +58,7 @@ export async function webAuthCallback(request: Request, env: Env): Promise<Respo
     return await callback(request, env, done, failed);
   } catch (e) {
     // The router would answer 500 for a throw, without the cookie cleared.
-    console.error("GET /auth/github/callback:", e);
+    report("GitHub sign-in callback failed", e);
     return failed();
   }
 }

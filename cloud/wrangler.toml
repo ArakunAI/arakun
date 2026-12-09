@@ -476,9 +476,21 @@ enabled = true
 destinations = ["posthog-logs"]
 persist = false
 
+# Traces go to PostHog too: Cloudflare's own spans for each request and what
+# it calls (D1, KV, R2, Durable Objects, fetches), through the account's
+# `posthog-traces` destination (OTLP to https://us.i.posthog.com/i/v1/traces).
+# One request in ten: every message through a relay socket is an invocation,
+# and a tenth of them still shows where the time goes.
+[env.production.observability.traces]
+enabled = true
+destinations = ["posthog-traces"]
+head_sampling_rate = 0.1
+persist = false
+
 [env.production.vars]
 # Workers metrics in PostHog (src/cf_metrics.ts); the Cloudflare token is
-# `wrangler secret put CF_ANALYTICS_TOKEN`. The PostHog project token is public.
+# `wrangler secret put CF_ANALYTICS_TOKEN`. Errors go to the same project
+# (src/telemetry.ts). The PostHog project token is public.
 CF_ACCOUNT_ID = "ccb9d669cdd3197f708762cd21c4acfa"
 POSTHOG_TOKEN = "phc_kXKrLfaWumKa3mfXcFVBCRpyKa6DZiUv7hCkQW2epLQZ"
 POSTHOG_HOST = "https://us.i.posthog.com"

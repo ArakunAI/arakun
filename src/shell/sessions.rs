@@ -1723,13 +1723,19 @@ impl Shell {
 
     // ---- settings before the first message ---------------------------------
 
-    /// Loads Droid's defaults and model list off the main thread; the list is
-    /// cached, so Droid is only asked when the cache is missing or old.
-    /// Claude's, OpenCode's, Codex's, Devin's and Cursor's options are cached the same
-    /// way; the agent is only asked when none of its sessions has reported them yet.
+    /// Fetches the ACP registry when a day old, then loads Droid's defaults and
+    /// model list off the main thread; the list is cached, so Droid is only
+    /// asked when the cache is missing or old. Claude's, OpenCode's, Codex's,
+    /// Devin's and Cursor's options are cached the same way; the agent is only
+    /// asked when none of its sessions has reported them yet.
     pub(super) fn warm_droid_catalog(&mut self, cx: &mut Context<Self>) {
         let droid = catalog::droid_native();
         cx.spawn(async move |this, cx| {
+            cx.background_spawn(crate::guard::task(async {
+                crate::agent::registry::refresh()
+            }))
+            .await;
+            let _ = this.update(cx, |_, cx| cx.notify());
             if droid {
                 cx.background_spawn(crate::guard::task_or_default(async { catalog::refresh() }))
                     .await;
@@ -1952,6 +1958,8 @@ impl Shell {
                 crate::agent::acp_option(&options, s)
                     .map(|o| crate::agent::acp_setting_options(o, s))
             }
+            // Nothing is cached for it: its options come from its first session.
+            AgentKind::Registry(_) => None,
         }
     }
 
@@ -1979,7 +1987,8 @@ impl Shell {
             | AgentKind::Devin
             | AgentKind::Cursor
             | AgentKind::Antigravity
-            | AgentKind::WorkersAi => crate::agent::acp_label(s, &current, &options),
+            | AgentKind::WorkersAi
+            | AgentKind::Registry(_) => crate::agent::acp_label(s, &current, &options),
         })
     }
 
@@ -2044,6 +2053,10 @@ impl Shell {
             AgentKind::Cursor => &mut env.cursor_settings,
             AgentKind::Antigravity => &mut env.antigravity_settings,
             AgentKind::WorkersAi => &mut env.workers_ai_settings,
+            AgentKind::Registry(id) => env
+                .registry_settings
+                .entry(id.as_str().to_string())
+                .or_default(),
         };
         put_in_draft(
             draft,
@@ -2191,6 +2204,11 @@ impl Shell {
                 AgentKind::Cursor => env.cursor_settings.retain(|(s, _)| !model_menu(s)),
                 AgentKind::Antigravity => env.antigravity_settings.retain(|(s, _)| !model_menu(s)),
                 AgentKind::WorkersAi => env.workers_ai_settings.retain(|(s, _)| !model_menu(s)),
+                AgentKind::Registry(id) => {
+                    if let Some(picks) = env.registry_settings.get_mut(id.as_str()) {
+                        picks.retain(|(s, _)| !model_menu(s));
+                    }
+                }
             }
         }
         self.save(cx);
@@ -2248,6 +2266,8 @@ impl Shell {
                         )
                     })
                     .collect(),
+                // Nothing cached to go back to.
+                AgentKind::Registry(_) => Vec::new(),
             };
             thread.update(cx, |t, cx| {
                 for (s, v) in defaults {
@@ -3075,6 +3095,10 @@ pub(super) fn agent_draft(env: &model::Environment, agent: AgentKind) -> &[(Sett
         AgentKind::Cursor => &env.cursor_settings,
         AgentKind::Antigravity => &env.antigravity_settings,
         AgentKind::WorkersAi => &env.workers_ai_settings,
+        AgentKind::Registry(id) => env
+            .registry_settings
+            .get(id.as_str())
+            .map_or(&[], Vec::as_slice),
     }
 }
 

@@ -92,6 +92,8 @@ cloud/
   src/widgets.ts        the community widget index, reports and install counts: GET /widgets, POST /widgets/report, POST /widgets/installed; the operator's /admin/widgets routes
   src/cf_metrics.ts     every five minutes, the account's Workers metrics from
                         Cloudflare's analytics, sent to PostHog as OTLP
+  src/telemetry.ts      logs with named fields, and each error as an exception in
+                        PostHog's error tracking; all four Workers share it
   src/notices.ts        notices: POST /notices/<id>/read, and what /me carries
   src/linear.ts         Linear delegation: the /linear gate (secrets, session and flag), the
                         install, the links, the routes, the delivery accept and the
@@ -517,11 +519,19 @@ admin secret cannot grant flags or make sessions in production.
    npx wrangler secret put LINEAR_API_KEY --env production
    ```
 
-   Logs and metrics go to PostHog (project token and host in `wrangler.toml`).
-   Logs: every production Worker exports them to the account's `posthog-logs`
-   destination, which must exist before the deploy (Observability → Destinations →
-   Add destination: type Logs, endpoint `https://us.i.posthog.com/i/v1/logs`, header
-   `Authorization: Bearer <project token>`). Metrics: Cloudflare cannot export
+   Logs, traces, errors and metrics go to PostHog (project token and host in each
+   Worker's `wrangler.toml`).
+   Logs and traces: every production Worker exports them to the account's
+   `posthog-logs` and `posthog-traces` destinations, which must both exist before
+   the deploy (Observability → Destinations → Add destination: type Logs, endpoint
+   `https://us.i.posthog.com/i/v1/logs`; type Traces, endpoint
+   `https://us.i.posthog.com/i/v1/traces`; on each, the header
+   `Authorization: Bearer <project token>`). A trace holds Cloudflare's own spans
+   for a request and what it called; `head_sampling_rate` in `wrangler.toml` sets
+   how many requests get one. Errors: `src/telemetry.ts` posts each as a
+   `$exception` event, at most 30 a minute from one isolate, and needs nothing
+   set up. The event names the Worker and carries the fields of the log line, with
+   no person profile. Metrics: Cloudflare cannot export
    Workers metrics, so `src/cf_metrics.ts` reads them from the GraphQL Analytics
    API every five minutes. It needs a token with Account Analytics: Read; without
    it, no metrics are sent:

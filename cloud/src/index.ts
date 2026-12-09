@@ -24,6 +24,7 @@ import { sendWorkerMetrics } from "./cf_metrics";
 import { checkDisks } from "./cloud_disk";
 import { keepWorkspaces } from "./linear_keep";
 import { labelFrom, oldHost } from "./relay/router";
+import { guarded, requestFields } from "./telemetry";
 import { isPage, teamsFetch } from "./teams-router";
 import { transferFetch, type TransferConfig } from "./transfer";
 import { accountHosts, error, type Env } from "./util";
@@ -39,31 +40,37 @@ export const DAILY = "17 4 * * *";
 
 export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
-    const url = new URL(request.url);
-    // Before the host checks: during a move to another Cloudflare account the
-    // new Worker is reached on workers.dev, not on an account host.
-    const transfer = await transferFetch(request, url, transferConfig(env));
-    if (transfer) return transfer;
-    if (labelFrom(url.hostname, env)) return oldHost(request, env, url.pathname);
-    const hosts = accountHosts(env);
-    if (hosts.length > 0 && !hosts.includes(url.hostname)) return error(404, "not found");
-    if (hosts.length > 0 && url.hostname !== hosts[0] && movesToCanonical(request, url)) {
-      return Response.redirect(`${url.protocol}//${hosts[0]}${url.pathname}${url.search}`, 301);
-    }
-    return teamsFetch(request, env, ctx);
+    return guarded("request failed", () => answer(request, env, ctx), requestFields(request));
   },
   async scheduled(controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
+    // Each job is reported by itself: a job that fails stops none of the others.
+    const job = (what: string, run: () => Promise<void>) => ctx.waitUntil(guarded(what, run));
     if (controller.cron === METRICS_CRON) {
-      ctx.waitUntil(sendWorkerMetrics(env, controller.scheduledTime));
+      job("sending the Workers metrics failed", () => sendWorkerMetrics(env, controller.scheduledTime));
     } else if (controller.cron === DAILY) {
-      ctx.waitUntil(keepWorkspaces(env));
-      ctx.waitUntil(dailyCloud(env, controller.scheduledTime));
-      ctx.waitUntil(checkDisks(env));
+      job("keeping the Linear installs failed", () => keepWorkspaces(env));
+      job("the daily cloud summary failed", () => dailyCloud(env, controller.scheduledTime));
+      job("the cloud disk check failed", () => checkDisks(env));
     } else {
-      ctx.waitUntil(checkCloud(env, controller.scheduledTime));
+      job("the cloud alerts check failed", () => checkCloud(env, controller.scheduledTime));
     }
   },
 } satisfies ExportedHandler<Env>;
+
+async function answer(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+  const url = new URL(request.url);
+  // Before the host checks: during a move to another Cloudflare account the
+  // new Worker is reached on workers.dev, not on an account host.
+  const transfer = await transferFetch(request, url, transferConfig(env));
+  if (transfer) return transfer;
+  if (labelFrom(url.hostname, env)) return oldHost(request, env, url.pathname);
+  const hosts = accountHosts(env);
+  if (hosts.length > 0 && !hosts.includes(url.hostname)) return error(404, "not found");
+  if (hosts.length > 0 && url.hostname !== hosts[0] && movesToCanonical(request, url)) {
+    return Response.redirect(`${url.protocol}//${hosts[0]}${url.pathname}${url.search}`, 301);
+  }
+  return teamsFetch(request, env, ctx);
+}
 
 /// What a former account host sends on to the canonical one. The page, so a
 /// bookmark lands on the new name. The start of a web sign-in, because the

@@ -30,6 +30,7 @@ import {
   type Envelope,
 } from "./wire";
 import { LOG_PAGE, apply, appendEntry, devicesIn, logAt, logState, parseEntry, type Entry, type LogState } from "./team_log";
+import { report } from "./telemetry";
 
 const DEVICE_HEADER = "X-Arakun-Device";
 // The caps on devices, teams, members and channels are the plan's
@@ -136,7 +137,7 @@ async function overLimit(env: Env, me: Session): Promise<boolean> {
   try {
     return !(await env.TEAMS_LIMIT.limit({ key: me.id })).success;
   } catch (e) {
-    console.error("teams limit failed:", e);
+    report("teams limit failed", e);
     return false;
   }
 }
@@ -459,7 +460,7 @@ async function invite(c: Ctx, teamId: string): Promise<Response> {
   try {
     limited = !(await c.env.INVITE_LIMIT.limit({ key: String(c.me.accountId) })).success;
   } catch (e) {
-    console.error("invite limit failed:", e);
+    report("invite limit failed", e);
     return error(503, "the server could not check the invite: try again");
   }
   if (limited) return error(429, "too many invites, try again in a minute");
@@ -1375,7 +1376,7 @@ async function removeMember(c: Ctx, teamId: string, id: string): Promise<Respons
     ...channels.map((ch) => channelStub(c.env, teamId, ch.channel_id).kick(target)),
     eventsStub(c.env, `team:${teamId}`).kick(target),
   ]);
-  for (const k of kicks) if (k.status === "rejected") console.error("kick failed:", k.reason);
+  for (const k of kicks) if (k.status === "rejected") report("kick failed", k.reason);
   await teamChanged(c.env, teamId, "members", "team", "envelopes");
   await userChanged(c.env, [target], "teams");
   return Response.json({ epoch, rotation_pending: true });
@@ -1554,14 +1555,14 @@ async function teamChanged(env: Env, teamId: string, ...what: TeamChange[]): Pro
   try {
     await eventsStub(env, `team:${teamId}`).changed(what);
   } catch (e) {
-    console.error("team event failed:", e);
+    report("team event failed", e);
   }
 }
 
 /// The same for users' own lists.
 async function userChanged(env: Env, accountIds: number[], ...what: UserChange[]): Promise<void> {
   const sent = await Promise.allSettled([...new Set(accountIds)].map((id) => eventsStub(env, `user:${id}`).changed(what)));
-  for (const r of sent) if (r.status === "rejected") console.error("user event failed:", r.reason);
+  for (const r of sent) if (r.status === "rejected") report("user event failed", r.reason);
 }
 
 /// A new device: the user's own other devices list it, its teams' admins
@@ -1576,7 +1577,7 @@ async function deviceAdded(env: Env, accountId: number): Promise<void> {
       .all<{ team_id: string; what: "devices" | "pending" }>();
     await Promise.all([userChanged(env, [accountId], "devices"), ...results.map((r) => teamChanged(env, r.team_id, r.what))]);
   } catch (e) {
-    console.error("device events failed:", e);
+    report("device events failed", e);
   }
 }
 

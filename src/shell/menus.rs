@@ -221,9 +221,9 @@ impl Shell {
                 let label = self.setting_value_label(Setting::Mode, cx)?;
                 Some((label, false))
             }
-            // Antigravity's modes come from agy; what each may do without
-            // asking is agy's own setting.
-            AgentKind::Antigravity => self
+            // Antigravity's modes come from agy, and a registry agent's from
+            // itself; what each may do without asking is the agent's own setting.
+            AgentKind::Antigravity | AgentKind::Registry(_) => self
                 .setting_value_label(Setting::Mode, cx)
                 .map(|l| (l, false)),
             // It asks before commands and edits; `arakun agent new` sessions don't.
@@ -554,7 +554,8 @@ impl Shell {
             | AgentKind::Codex
             | AgentKind::Devin
             | AgentKind::Cursor
-            | AgentKind::Antigravity => vec![Setting::Mode],
+            | AgentKind::Antigravity
+            | AgentKind::Registry(_) => vec![Setting::Mode],
             AgentKind::WorkersAi => Vec::new(),
             AgentKind::Droid => [Setting::Mode, Setting::Autonomy]
                 .into_iter()
@@ -936,7 +937,10 @@ impl Shell {
                         None => agent.label().to_string(),
                     };
                     div()
-                        .id(("model-agent", agent as usize))
+                        .id(gpui::SharedString::from(format!(
+                            "model-agent-{}",
+                            agent.id()
+                        )))
                         .role(gpui::Role::Tab)
                         .aria_label(agent.label())
                         .aria_selected(agent == shown)
@@ -1883,7 +1887,7 @@ fn closes_on_pick(s: crate::agent::Setting, agent: AgentKind, composer_agent: Ag
 }
 
 /// Where the Help menu's Documentation row goes.
-const DOCS_URL: &str = "https://arakun.dev/docs";
+const DOCS_URL: &str = "https://arakun.ai/docs";
 
 impl Shell {
     /// The rail's Help: the feedback form, by kind, and the docs.
@@ -1929,8 +1933,15 @@ impl Shell {
 /// The agents to offer, in their usual order: those `listed`, or every one
 /// when nothing is, and always `current`.
 fn offered_agents(listed: Option<&[AgentKind]>, current: AgentKind) -> Vec<AgentKind> {
-    AgentKind::ALL
-        .into_iter()
+    offered_from(AgentKind::all(), listed, current)
+}
+
+fn offered_from(
+    all: Vec<AgentKind>,
+    listed: Option<&[AgentKind]>,
+    current: AgentKind,
+) -> Vec<AgentKind> {
+    all.into_iter()
         .filter(|a| *a == current || listed.is_none_or(|l| l.contains(a)))
         .collect()
 }
@@ -1943,11 +1954,16 @@ mod tests {
     #[test]
     fn a_server_offers_its_agents_and_the_current_one() {
         use AgentKind::*;
-        assert_eq!(offered_agents(None, Droid), AgentKind::ALL);
+        let gemini = Registry(crate::agent::RegistryId::new("gemini"));
+        let all = || [Claude, Droid, WorkersAi, gemini].to_vec();
+        assert_eq!(offered_from(all(), None, Droid), all());
         assert_eq!(
-            offered_agents(Some(&[WorkersAi, Claude]), Droid),
+            offered_from(all(), Some(&[WorkersAi, Claude]), Droid),
             [Claude, Droid, WorkersAi]
         );
+        // Registry agents come after the built-ins, which every list starts with.
+        assert_eq!(offered_agents(None, Droid)[..8], AgentKind::ALL);
+        assert_eq!(offered_from(all(), Some(&[gemini]), Droid), [Droid, gemini]);
     }
 
     #[test]

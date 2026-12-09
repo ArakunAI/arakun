@@ -21,6 +21,8 @@ export interface ButtonProps {
   disabled?: boolean;
   /** Work the button started is under way: a spinner in place of the icon, and no second press. */
   busy?: boolean;
+  /** What a screen reader says in place of `label`, where several buttons have the same words: "Retry: run the tests". */
+  accessibilityLabel?: string;
 }
 
 function look(theme: Theme, kind: ButtonKind): { fill: string; ink: keyof Colors; edge?: string } {
@@ -37,7 +39,7 @@ function look(theme: Theme, kind: ButtonKind): { fill: string; ink: keyof Colors
 }
 
 /** A button with words on it, as the phone page draws `.btn`. */
-export function Button({ label, onPress, kind = "primary", small, icon, disabled, busy }: ButtonProps) {
+export function Button({ label, onPress, kind = "primary", small, icon, disabled, busy, accessibilityLabel }: ButtonProps) {
   const theme = useTheme();
   const { fill, ink, edge } = look(theme, kind);
   const height = small ? theme.size.toolbar : theme.size.touch;
@@ -46,7 +48,7 @@ export function Button({ label, onPress, kind = "primary", small, icon, disabled
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={label}
+      accessibilityLabel={accessibilityLabel ?? label}
       accessibilityState={{ disabled: !!disabled, busy: !!busy }}
       disabled={disabled || busy}
       onPress={onPress}
@@ -114,6 +116,59 @@ export function IconButton({ icon, label, onPress, disabled }: IconButtonProps) 
   );
 }
 
+// How long the + is held for its menu, as on the phone page.
+const HOLD_MS = 420;
+
+export interface FabProps {
+  icon: IconName;
+  /** What it does, for screen readers: "New session". */
+  label: string;
+  onPress: () => void;
+  /** A hold, for a menu of shortcuts. */
+  onLongPress?: () => void;
+  disabled?: boolean;
+}
+
+/**
+ * The floating button at the bottom right of a list, within reach of the
+ * thumb (docs/design.md "Navigation on mobile"). Its parent places it.
+ */
+export function Fab({ icon, label, onPress, onLongPress, disabled }: FabProps) {
+  const theme = useTheme();
+  // 56, the phone page's +.
+  const side = theme.size.touch + theme.space.md + theme.space.xs;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ disabled: !!disabled }}
+      accessibilityActions={onLongPress ? [{ name: "longpress", label: "Show places" }] : undefined}
+      onAccessibilityAction={(e) => e.nativeEvent.actionName === "longpress" && onLongPress?.()}
+      disabled={disabled}
+      onPress={onPress}
+      onLongPress={onLongPress}
+      // Shorter than "Hold to allow": this hold opens a menu, it confirms nothing.
+      delayLongPress={HOLD_MS}
+      style={({ pressed }) => [
+        styles.round,
+        styles.lifted,
+        {
+          width: side,
+          height: side,
+          borderRadius: theme.radius.xl,
+          backgroundColor: theme.color.accent,
+          borderColor: theme.color.accent,
+          shadowColor: theme.color.scrim,
+        },
+        pressed && styles.pressed,
+        disabled && styles.fabOff,
+      ]}
+    >
+      <Icon name={icon} size={24} tone="onAccent" />
+    </Pressable>
+  );
+}
+
 /** Work inside a control or a loading row: the system's spinner, in the working blue. */
 export function Spinner() {
   const theme = useTheme();
@@ -135,4 +190,7 @@ const styles = StyleSheet.create({
   disabled: { opacity: 0.4 },
   faint: { opacity: 0.25 },
   pressed: { opacity: 0.85 },
+  fabOff: { opacity: 0.35, shadowOpacity: 0, elevation: 0 },
+  // The phone page's shadow: 0 8px 24px in the scrim color.
+  lifted: { shadowOpacity: 1, shadowRadius: 12, shadowOffset: { width: 0, height: 8 }, elevation: 6 },
 });

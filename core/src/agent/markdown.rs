@@ -2155,7 +2155,7 @@ pub fn render_preview(image: ImageRef, window: &mut Window, cx: &mut App) -> Any
                 .flex_1()
                 .min_h_0()
                 .w_full()
-                .child(crate::zoom::zoom_image(
+                .child(crate::zoom::zoom_image_contained(
                     SharedString::from(format!("zoom-preview-{name}")),
                     image.clone(),
                     match &image {

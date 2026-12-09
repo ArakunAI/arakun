@@ -34,9 +34,9 @@ image = { workspace = true, features = ["jpeg", "webp", "gif"] }
 gif = "0.14"
 anyhow.workspace = true
 # font outlines: the scaler Chrome uses for web fonts (Fontations)
-skrifa = "0.49"
+skrifa = "0.50"
 # shaping: the Rust port of HarfBuzz
-harfrust = "0.15"
+harfrust = "0.16"
 # parallel tile raster
 rayon = "1.11"
 # PNG output: deflate strips in parallel

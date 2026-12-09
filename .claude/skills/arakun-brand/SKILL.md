@@ -131,7 +131,7 @@ Every one comes in dark and light.
   cropped at the right edge. Nothing else.
 - **README header.** Centred icon, the name, the one line. Nothing else.
 - **Install line.** Mono, a faint `$` prompt, the URL in amber, one copyable
-  line: `curl -fsSL https://arakun.dev/install | sh`.
+  line: `curl -fsSL https://arakun.ai/install | sh`.
 - **Phone notification.** The icon carries the brand; the text follows the
   voice: "Opus 5.5 needs an answer in env/brave-otter."
 - **Favicon and tab.** The below-48 px icon: wider eyes, chunkier parts.

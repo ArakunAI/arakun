@@ -9,13 +9,15 @@ control a role and a name.
 | Part | Props | Use |
 | --- | --- | --- |
 | `Text` | `variant` (`largeTitle`, `title`, `headline`, `body`, `bodyStrong`, `button`, `buttonSmall`, `callout`, `caption`, `eyebrow`, `code`), `tone` (a theme color's name), and React Native's `Text` props | `<Text variant="headline">No sessions yet</Text>` |
-| `Button` | `label`, `onPress`, `kind` (`primary`, `outline`, `ghost`, `danger`), `small`, `icon`, `disabled`, `busy` | `<Button label="Try again" kind="outline" onPress={retry} />` |
+| `Button` | `label`, `onPress`, `kind` (`primary`, `outline`, `ghost`, `danger`), `small`, `icon`, `disabled`, `busy`, `accessibilityLabel` (where several buttons have the same words) | `<Button label="Try again" kind="outline" onPress={retry} />` |
 | `IconButton` | `icon`, `label`, `onPress`, `disabled` | `<IconButton icon="arrow-left01" label="Back" onPress={back} />` |
+| `Fab` | `icon`, `label`, `onPress`, `onLongPress`, `disabled` | `<Fab icon="add01" label="New session" onPress={start} onLongPress={menu} />`, once per screen, placed by its parent at the bottom right |
 | `HoldButton` | `onDone`, `verb` ("allow"), `holdMs` (`motion.hold`), `disabled` | `<HoldButton onDone={() => answer(allow.id)} />` |
 | `Spinner` | none | `<Spinner />`, only inside a control or a loading row |
 | `Sheet` | `open`, `title`, `onClose`, `children` | `<Sheet open={open} title="Account" onClose={close}>…</Sheet>` |
+| `Overlay` | `open`, `title`, `detail`, `onClose`, `back` (Back on the left, not Close on the right), `closeLabel`, `children` | `<Overlay open={!!table} title="Table" onClose={close}>…</Overlay>`, for what needs the whole screen: a table, a picture, an artifact |
 | `Group` | `label`, `children` (rows) | `<Group label="Computers">…</Group>` |
-| `Row` | `title`, `detail`, `icon`, `onPress`, `chevron`, `danger`, `trailing` | `<Row title="Studio" detail="Connected" icon="computer" chevron onPress={open} />` |
+| `Row` | `title`, `detail`, `icon`, `onPress`, `chevron`, `danger`, `trailing`, `selected` (one of a set of choices), `disabled` | `<Row title="Studio" detail="Connected" icon="computer" chevron onPress={open} />` |
 | `Card` | `children`, `tone` (`plain`, `needsYou`), `onPress`, `label` | `<Card tone="needsYou" onPress={open}>…</Card>` |
 | `Status` | `state` (`working`, `needsYou`, `done`, `failed`), `detail` | `<Status state="working" detail="2 min" />` |
 | `StatusMark` | `state` | `<StatusMark state="failed" />`, with the word next to it |

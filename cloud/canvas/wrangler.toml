@@ -61,6 +61,10 @@ routes = [
 [env.production.vars]
 DEPLOY_ENV = "production"
 ACCOUNT_ORIGIN = "https://app.arakun.ai"
+# Errors go to PostHog's error tracking (../src/telemetry.ts), in the project
+# of ../wrangler.toml. The project token is public.
+POSTHOG_TOKEN = "phc_kXKrLfaWumKa3mfXcFVBCRpyKa6DZiUv7hCkQW2epLQZ"
+POSTHOG_HOST = "https://us.i.posthog.com"
 
 # On the same zone a Worker cannot fetch another Worker's route over the internet,
 # so the session check reaches the cloud Worker through a service binding.
@@ -102,3 +106,12 @@ new_sqlite_classes = ["CanvasDO"]
 [env.production.observability.logs]
 enabled = true
 destinations = ["posthog-logs"]
+
+# Traces go to PostHog too: Cloudflare's own spans for each request and what
+# it calls (D1, KV, R2, Durable Objects, fetches), through the account's
+# `posthog-traces` destination (see ../wrangler.toml). One request in ten, as there.
+[env.production.observability.traces]
+enabled = true
+destinations = ["posthog-traces"]
+head_sampling_rate = 0.1
+persist = false

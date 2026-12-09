@@ -31,7 +31,7 @@ To install the latest release, run this in PowerShell; it puts them in
 `%LOCALAPPDATA%\Programs\Arakun` and adds that folder to your user `PATH`:
 
 ```powershell
-irm https://arakun.dev/install.ps1 | iex
+irm https://arakun.ai/install.ps1 | iex
 ```
 
 Windows has no built-in way to check the signature of the release's `SHA256SUMS`, so
@@ -193,6 +193,9 @@ These stay in `%LOCALAPPDATA%\arakun\` whatever `ARAKUN_STATE` says.
 | Surveys from the last fetch | `%LOCALAPPDATA%\arakun\surveys.json` |
 | The surveys you saw | `%LOCALAPPDATA%\arakun\surveys-seen.json` |
 | Agent adapters (npm), and each agent's log `<agent>.log` with one older copy `<agent>.old.log` | `%LOCALAPPDATA%\arakun\agents\` |
+| The ACP registry from the last fetch, refreshed once a day | `%LOCALAPPDATA%\arakun\agents\registry.json` |
+| The packages of agents from the ACP registry, one folder each | `%LOCALAPPDATA%\arakun\agents\registry\` |
+| The home folder each agent from the ACP registry runs with, where it keeps its sign-in and settings | `%LOCALAPPDATA%\arakun\agent-homes\` |
 | The usage log and its older copy `usage.old.jsonl` (or the file `ARAKUN_USAGE_LOG` names) | `%LOCALAPPDATA%\arakun\usage.jsonl` |
 | Claude seats (`arakun seat add`), one empty file per seat; their tokens are in the keyring | `%LOCALAPPDATA%\arakun\seats\` |
 | The Claude seats' last limits | `%LOCALAPPDATA%\arakun\claude-seats.json` |
@@ -400,9 +403,11 @@ starts without the island. `arakun dev text` and clicking by text need tesseract
   name.
 - **Primary selection** (select to copy, middle click to paste) does not exist on Windows;
   in the terminal use `Ctrl+Shift+C`/`Ctrl+Shift+V`.
-- **No tests run on Windows in CI.** Every pull request that changes Rust code runs
-  Clippy on Windows, so it must compile there, but the tests run only on Linux and macOS.
-  Only the release workflow makes a release build, which also compiles the shaders.
+- **CI runs Clippy and the tests on Windows, but only Clippy is a required check.**
+  Every pull request that changes Rust code runs both, without the browser. Tests that
+  cannot pass on Windows yet are ignored there with their issue
+  (`#[cfg_attr(windows, ignore = "... #N")]`). Only the release workflow makes a release
+  build, which also compiles the shaders.
 
 ## If something fails
 

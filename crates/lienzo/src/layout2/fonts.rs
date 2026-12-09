@@ -1,7 +1,8 @@
 //! Fonts for layout: the faces a document declares (Google Fonts `<link>`s and
 //! `@font-face` rules) matched to local files, CSS font matching over them, system
-//! fallback through fontconfig, and text measured the way Blink measures it (HarfBuzz
-//! advances in 16.16, summed per glyph in float; ascent/descent rounded per face).
+//! fallback through fontconfig (the fonts folders on Windows), and text measured the way
+//! Blink measures it (HarfBuzz advances in 16.16, summed per glyph in float; ascent/descent
+//! rounded per face).
 
 use std::collections::HashMap;
 use std::path::Path;
@@ -11,6 +12,9 @@ use harfrust::{Buffer, ShapeOptions, ShaperFont};
 use skrifa::{HintOptions, RasterTarget, ScalerFont};
 
 use super::unit::Lu;
+
+#[cfg(windows)]
+mod windows;
 
 type Bytes = Arc<Vec<u8>>;
 
@@ -128,6 +132,7 @@ pub struct FontDb {
     declared: Vec<Declared>,
     instances: HashMap<FaceKey, (skrifa::Font, harfrust::Font, Arc<Vec<i32>>)>,
     /// fontconfig's sorted fallback list per locale: (path, index, charset ranges)
+    #[cfg_attr(windows, allow(dead_code))]
     sorted: HashMap<String, Vec<(String, u32, Vec<(u32, u32)>)>>,
     fallback: HashMap<(char, String), Option<usize>>,
     system: HashMap<(String, i32, bool), Option<usize>>,
@@ -493,9 +498,10 @@ impl FontDb {
 
     /// A `src: url(file:///...)` font, loaded from disk.
     fn file_url(&mut self, src: &str) -> Option<usize> {
-        let start = src.find("file://")? + "file://".len();
-        let path = src[start..].split(['"', '\'', ')']).next()?;
-        self.load_path(path, 0)
+        let start = src.find("file://")?;
+        let url = src[start..].split(['"', '\'', ')']).next()?;
+        let path = crate::embed::file_path(url)?;
+        self.load_path(path.to_str()?, 0)
     }
 
     /// The document language for system fallback; no `lang` means the browser's.
@@ -535,6 +541,18 @@ impl FontDb {
         if let Some(v) = self.system.get(&key) {
             return *v;
         }
+        #[cfg(windows)]
+        let v = windows::family(name, weight, italic)
+            .and_then(|(path, index)| self.load_system(&path, index));
+        #[cfg(not(windows))]
+        let v = self.fontconfig_family(name, fcw, italic);
+        self.system.insert(key, v);
+        v
+    }
+
+    /// `system_family` through fontconfig.
+    #[cfg(not(windows))]
+    fn fontconfig_family(&mut self, name: &str, fcw: i32, italic: bool) -> Option<usize> {
         // Chrome's default font settings on Linux, resolved through fontconfig
         let family = match name {
             "sans-serif" => "Arial",
@@ -547,7 +565,7 @@ impl FontDb {
             _ => "",
         };
         let slant = if italic { 100 } else { 0 };
-        let v = if !family.is_empty() {
+        if !family.is_empty() {
             self.fc_match(&format!("{family}:weight={fcw}:slant={slant}"))
         } else {
             // a named family: fontconfig's match only when it is that family or a metric-
@@ -582,9 +600,7 @@ impl FontDb {
                 _ => None,
             };
             named(self, name).or_else(|| named(self, alternate?))
-        };
-        self.system.insert(key, v);
-        v
+        }
     }
 
     /// Whether matching skips the document's web fonts (text of an SVG image).
@@ -592,6 +608,7 @@ impl FontDb {
         self.system_only = on;
     }
 
+    #[cfg(not(windows))]
     fn fc_match(&mut self, pattern: &str) -> Option<usize> {
         let line =
             String::from_utf8(fc_match_cached(&["-f", "%{file}|%{index}", pattern])?).ok()?;
@@ -829,15 +846,20 @@ impl FontDb {
         if let Some(v) = self.fallback.get(&key) {
             return *v;
         }
-        if !self.sorted.contains_key(locale) {
-            let list = fc_sort(locale);
-            self.sorted.insert(locale.to_string(), list);
-        }
-        let cp = ch as u32;
-        let hit = self.sorted[locale]
-            .iter()
-            .find(|(_, _, cs)| cs.iter().any(|&(a, b)| cp >= a && cp <= b))
-            .map(|(p, i, _)| (p.clone(), *i));
+        #[cfg(windows)]
+        let hit = windows::fallback(ch, locale);
+        #[cfg(not(windows))]
+        let hit = {
+            if !self.sorted.contains_key(locale) {
+                let list = fc_sort(locale);
+                self.sorted.insert(locale.to_string(), list);
+            }
+            let cp = ch as u32;
+            self.sorted[locale]
+                .iter()
+                .find(|(_, _, cs)| cs.iter().any(|&(a, b)| cp >= a && cp <= b))
+                .map(|(p, i, _)| (p.clone(), *i))
+        };
         let v = hit.and_then(|(p, i)| self.load_system(&p, i));
         self.fallback.insert(key, v);
         v
@@ -1148,6 +1170,7 @@ impl FontDb {
 
 /// fontconfig's font list sorted for a locale, scalable TrueType/CFF faces only, with
 /// their charsets (CachedFontSet::CreateFcFontSetForLocale, IsValidFontFromPattern).
+#[cfg(not(windows))]
 fn fc_sort(locale: &str) -> Vec<(String, u32, Vec<(u32, u32)>)> {
     let pattern = format!(":lang={locale}:scalable=true");
     let Some(out) = fc_match_cached(&[
@@ -1183,6 +1206,7 @@ fn fc_sort(locale: &str) -> Vec<(String, u32, Vec<(u32, u32)>)> {
 
 /// SkFontConfigInterface_direct's GetFontEquivClass for the Latin families: two names in
 /// the same class are metric-compatible replacements.
+#[cfg(not(windows))]
 fn metric_compatible(a: &str, b: &str) -> bool {
     const CLASSES: [&[&str]; 4] = [
         &["arial", "arimo", "liberation sans"],
@@ -1201,6 +1225,7 @@ fn metric_compatible(a: &str, b: &str) -> bool {
 /// `fc-match` output, memoized on disk: each spawn costs ~10 ms and a page makes a dozen.
 /// The key includes the mtimes of fontconfig's cache directories, which fc-cache rewrites
 /// whenever the installed fonts change.
+#[cfg(not(windows))]
 fn fc_match_cached(args: &[&str]) -> Option<Vec<u8>> {
     use std::hash::{Hash, Hasher};
     let mut h = std::collections::hash_map::DefaultHasher::new();
@@ -1383,5 +1408,24 @@ mod tests {
         assert_ne!(faces(&a), faces(&b));
         let fresh = db().shape(text, &mono);
         assert_eq!(faces(&b), faces(&fresh));
+    }
+
+    #[test]
+    fn generic_and_named_families_find_system_fonts() {
+        let mut db = FontDb::new(Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/fonts")));
+        for family in ["sans-serif", "serif", "monospace", "arial"] {
+            let glyphs = db.shape("Hamburg", &spec(&[family]));
+            assert_eq!(glyphs.len(), 7, "{family}");
+            assert!(
+                glyphs.iter().all(|g| g.id != 0 && db.is_system(g.face)),
+                "{family}: {glyphs:?}"
+            );
+        }
+        // a script the primary font lacks falls back to a system font that has it;
+        // only Windows ships one for Devanagari on every machine
+        if cfg!(windows) {
+            let glyphs = db.shape("\u{0915}", &spec(&["arial"]));
+            assert!(glyphs.iter().all(|g| g.id != 0), "{glyphs:?}");
+        }
     }
 }

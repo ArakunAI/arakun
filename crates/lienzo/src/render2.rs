@@ -110,9 +110,9 @@ impl Resources for DiskCache {
         if url.starts_with("data:") {
             return data_url(url);
         }
-        if let Some(p) = url.strip_prefix("file://") {
+        if url.starts_with("file://") {
             // a query or fragment names the same file
-            return std::fs::read(p.split(['?', '#']).next().unwrap_or(p)).ok();
+            return std::fs::read(crate::embed::file_path(url)?).ok();
         }
         if !url.starts_with("http") {
             return None;

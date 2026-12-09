@@ -6,6 +6,7 @@
 // POSTHOG_TOKEN are all set.
 
 import type { Env } from "./util";
+import { log } from "./telemetry";
 
 /// How often the cron runs, and so the window each run reports.
 export const METRICS_WINDOW_MS = 5 * 60_000;
@@ -47,7 +48,7 @@ export async function sendWorkerMetrics(env: Env, scheduledTime: number): Promis
     headers: { authorization: `Bearer ${env.POSTHOG_TOKEN}`, "content-type": "application/json" },
     body: JSON.stringify(otlpMetrics(rows, window)),
   });
-  if (!res.ok) console.error(`metrics: PostHog answered ${res.status}: ${(await res.text()).slice(0, 200)}`);
+  if (!res.ok) log.error("metrics: PostHog answered an error", { status: res.status, body: (await res.text()).slice(0, 200) });
 }
 
 async function readInvocations(token: string, account: string, window: { start: number; end: number }): Promise<InvocationRow[]> {
@@ -64,7 +65,7 @@ async function readInvocations(token: string, account: string, window: { start: 
     errors?: { message: string }[] | null;
   } | null;
   if (!res.ok || !body || body.errors?.length) {
-    console.error(`metrics: Cloudflare analytics answered ${res.status}: ${body?.errors?.map((e) => e.message).join("; ") ?? ""}`);
+    log.error("metrics: Cloudflare analytics answered an error", { status: res.status, errors: body?.errors?.map((e) => e.message).join("; ") ?? "" });
     return [];
   }
   return body.data?.viewer?.accounts?.[0]?.workersInvocationsAdaptive ?? [];

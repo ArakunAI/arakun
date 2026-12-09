@@ -17,6 +17,7 @@ import { FLAG as LINEAR_FLAG } from "./linear";
 import { recheckAccount } from "./machines";
 import { unreadNotices } from "./notices";
 import { DAY, GITHUB_LOGIN, b64url, bearer, bodyText, discard, error, flagList, hex, isObject, now, sha256, TEAMS_ACCESS, TEAMS_FLAG, accountFlagsQuery, type Env } from "./util";
+import { log } from "./telemetry";
 
 const SESSION_DAYS = 90;
 /// Renewal never takes a session past this many days after its sign-in, so a
@@ -678,14 +679,14 @@ async function githubUser(token: string, clientId: string, clientSecret: string)
   if (res.status === 404) {
     // Logged in case GitHub ever answers 404 to a wrong client ID or secret
     // too: then every sign-in would end here, and this line would show it.
-    console.warn("GitHub answered 404 to a sign-in token: not issued by this app, revoked or expired");
+    log.warn("GitHub answered 404 to a sign-in token: not issued by this app, revoked or expired");
     await discard(res);
     return "rejected";
   }
   // 401 here means our own client ID or secret is wrong, not the user's token:
   // api.github.com answers 401 "Bad credentials" to a wrong secret.
   if (!res.ok) {
-    if (res.status === 401) console.error("GitHub refused the app's client credentials");
+    if (res.status === 401) log.error("GitHub refused the app's client credentials");
     await discard(res);
     return "unreachable";
   }
@@ -730,7 +731,7 @@ export async function githubAccount(login: string, env: Env): Promise<GitHubUser
     return "missing";
   }
   if (!res.ok) {
-    if (res.status === 401) console.error("GitHub refused the app's client credentials");
+    if (res.status === 401) log.error("GitHub refused the app's client credentials");
     await discard(res);
     return "unreachable";
   }
@@ -767,7 +768,7 @@ async function revokeToken(token: string, clientId: string, clientSecret: string
   await discard(res);
   if (res.status === 204) return "revoked";
   if (res.status === 404) return "rejected";
-  console.error(`GitHub answered ${res.status} when asked to revoke a sign-in token`);
+  log.error("GitHub answered an error when asked to revoke a sign-in token", { status: res.status });
   return "unreachable";
 }
 

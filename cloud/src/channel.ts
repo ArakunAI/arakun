@@ -18,6 +18,7 @@ import { DurableObject } from "cloudflare:workers";
 import { error, isObject, now, type Env } from "./util";
 import { messageSigned, parseMessage, sigKey, verify, type WireMessage } from "./wire";
 import { transferOp, type TransferOp } from "./transfer";
+import { guardClass, report } from "./telemetry";
 
 /// Headers only the Worker sets, on a request it builds from scratch.
 export const TRUSTED = {
@@ -256,7 +257,7 @@ export class Channel extends DurableObject<Env> {
       // A retry left is for a newer head, and keeps its alarm.
       this.sql.exec("DELETE FROM head_retry WHERE seq <= ?", head.seq);
     } catch (e) {
-      console.error("head report failed:", e);
+      report("head report failed", e);
       const waiting = this.sql.exec<{ wait: number }>("SELECT wait FROM head_retry").toArray()[0];
       if (waiting && !fromAlarm) {
         this.sql.exec("UPDATE head_retry SET seq = MAX(seq, ?)", head.seq);
@@ -323,7 +324,7 @@ export class Channel extends DurableObject<Env> {
     try {
       limited = !(await this.env.SEND_LIMIT.limit({ key: who.deviceId })).success;
     } catch (e) {
-      console.error("send limit failed:", e);
+      report("send limit failed", e);
       return this.refuse(ws, msg.id, CHECK_FAILED, "retry");
     }
     if (limited) return this.refuse(ws, msg.id, "too many messages, slow down");
@@ -350,7 +351,7 @@ export class Channel extends DurableObject<Env> {
     } catch (e) {
       // D1 can refuse a read, for one when its queue is full. Nothing is
       // stored without the checks, and the sender hears it can try again.
-      console.error("send check failed:", e);
+      report("send check failed", e);
       return this.refuse(ws, msg.id, CHECK_FAILED, "retry");
     }
     if (!team || !live(allowed, who.session)) return this.forbidSend(ws, msg.id);
@@ -373,7 +374,7 @@ export class Channel extends DurableObject<Env> {
         allowed = await this.allowed(who.teamId, [...checked]);
       }
     } catch (e) {
-      console.error("send recheck failed:", e);
+      report("send recheck failed", e);
       return this.refuse(ws, msg.id, CHECK_FAILED, "retry");
     }
 
@@ -386,7 +387,7 @@ export class Channel extends DurableObject<Env> {
     try {
       teamNow = await this.env.DB.prepare("SELECT epoch, keyed_epoch FROM teams WHERE team_id = ?").bind(who.teamId).first<{ epoch: number; keyed_epoch: number }>();
     } catch (e) {
-      console.error("send epoch check failed:", e);
+      report("send epoch check failed", e);
       return this.refuse(ws, msg.id, CHECK_FAILED, "retry");
     }
     // A full recheck can withdraw the sender's access, and the session may
@@ -427,7 +428,7 @@ export class Channel extends DurableObject<Env> {
       });
     } catch (e) {
       // The sender hears it rather than waiting for an ack that never comes.
-      console.error("channel insert failed:", e);
+      report("channel insert failed", e);
       return this.refuse(ws, msg.id, "the channel could not store the message");
     }
     // Everyone on the channel, the sender included: that is its ack. A socket
@@ -520,7 +521,7 @@ export class Channel extends DurableObject<Env> {
     try {
       allowed = await this.allowed(first.teamId, [...new Set(open().map(sessionOf))]);
     } catch (e) {
-      console.error("presence check failed:", e);
+      report("presence check failed", e);
       // One bounded retry, and only while this is still the latest list: an
       // older run retrying would send after the newer one it overtook.
       if (!retried) {
@@ -577,3 +578,5 @@ export class Channel extends DurableObject<Env> {
     }
   }
 }
+
+guardClass(Channel, "channel");

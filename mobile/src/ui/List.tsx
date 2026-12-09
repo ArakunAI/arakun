@@ -52,10 +52,14 @@ export interface RowProps {
   danger?: boolean;
   /** What sits at the end: a small button, a state. */
   trailing?: ReactNode;
+  /** One of a set of choices: a check at the end when it is the one picked. */
+  selected?: boolean;
+  /** Can't be picked now: faint, and no press. */
+  disabled?: boolean;
 }
 
 /** One row in a `Group`. With `onPress` it is a button named by its title. */
-export function Row({ title, detail, icon, onPress, chevron, danger, trailing }: RowProps) {
+export function Row({ title, detail, icon, onPress, chevron, danger, trailing, selected, disabled }: RowProps) {
   const theme = useTheme();
   const tone = danger ? "error" : "text";
   const inner = (
@@ -72,6 +76,7 @@ export function Row({ title, detail, icon, onPress, chevron, danger, trailing }:
         ) : null}
       </View>
       {trailing}
+      {selected ? <Icon name="tick02" tone="accentInk" /> : null}
       {chevron ? <Icon name="arrow-right01" tone="textSubtle" /> : null}
     </>
   );
@@ -81,8 +86,10 @@ export function Row({ title, detail, icon, onPress, chevron, danger, trailing }:
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={detail ? `${title}, ${detail}` : title}
+      accessibilityState={selected === undefined ? { disabled: !!disabled } : { selected, disabled: !!disabled }}
+      disabled={disabled}
       onPress={onPress}
-      style={({ pressed }) => [styles.row, pad, pressed && { backgroundColor: theme.color.fillHover }]}
+      style={({ pressed }) => [styles.row, pad, pressed && { backgroundColor: theme.color.fillHover }, disabled && styles.faint]}
     >
       {inner}
     </Pressable>
@@ -94,4 +101,5 @@ const styles = StyleSheet.create({
   line: { height: StyleSheet.hairlineWidth },
   row: { flexDirection: "row", alignItems: "center" },
   grow: { flex: 1, minWidth: 0 },
+  faint: { opacity: 0.4 },
 });

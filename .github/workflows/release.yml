@@ -65,7 +65,7 @@ name: Release
 # - arakun-server (server/), the server without the window, for Linux only: as
 #   `arakun-server-<tag>-linux-<arch>.tar.gz`, built by the Linux job in the
 #   same container, so it has the same glibc floor. On macOS and Windows
-#   the app's `arakun server` does the same. `arakun.dev/install-server` and
+#   the app's `arakun server` does the same. `arakun.ai/install-server` and
 #   `tools/install-release.sh --server` install it.
 # - macOS: Arakun.app made by tools/macos-app.sh, as tools/install.sh makes it,
 #   in a disk image made by tools/macos-dmg.py that opens as a branded window
@@ -1149,7 +1149,7 @@ jobs:
         with:
           name: Arakun ${{ github.ref_name }}
           # The changelog entry from the version bump, above the generated list of
-          # pull requests. arakun.dev/changelog reads it from the top of the notes.
+          # pull requests. arakun.ai/changelog reads it from the top of the notes.
           body_path: repo/release-notes/${{ github.ref_name }}.md
           generate_release_notes: true
           prerelease: ${{ contains(github.ref_name, '-') }}

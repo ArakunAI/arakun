@@ -11,6 +11,7 @@ import {
   Button,
   Card,
   Empty,
+  Fab,
   Failed,
   Group,
   HoldButton,
@@ -20,6 +21,7 @@ import {
   Markdown,
   Mascot,
   OfflineBanner,
+  Overlay,
   Row,
   Sheet,
   Status,
@@ -69,6 +71,7 @@ export default function Gallery() {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const [sheet, setSheet] = useState(false);
+  const [overlay, setOverlay] = useState(false);
   const wrap = [styles.wrap, { gap: theme.space.md }];
   return (
     <ScrollView
@@ -103,8 +106,11 @@ export default function Gallery() {
           <Button label="Copy" icon="copy01" small kind="outline" onPress={() => toast("Copied")} />
           <Button label="Send" disabled onPress={() => {}} />
           <Button label="Sending" busy onPress={() => {}} />
+          <Button label="Retry" accessibilityLabel="Retry: run the tests" small kind="outline" onPress={() => toast("Retry")} />
           <IconButton icon="arrow-left01" label="Back" onPress={() => toast("Back")} />
           <IconButton icon="settings01" label="Settings" onPress={() => toast("Settings")} />
+          <Fab icon="add01" label="New session" onPress={() => toast("New session")} onLongPress={() => toast("Held")} />
+          <Fab icon="add01" label="New session, off" disabled onPress={() => {}} />
         </View>
       </Section>
 
@@ -121,6 +127,11 @@ export default function Gallery() {
           <Row title="Laptop" detail="Away since 14:02" icon="computer" trailing={<Status state="needsYou" />} />
           <Row title="Remove" icon="delete02" danger onPress={() => toast("Remove")} />
         </Group>
+        <Group label="Agent">
+          <Row title="Claude Code" selected onPress={() => toast("Claude Code")} />
+          <Row title="Codex" selected={false} onPress={() => toast("Codex")} />
+          <Row title="Devin" detail="Not on this computer" selected={false} disabled onPress={() => {}} />
+        </Group>
         <Button label="Open a sheet" kind="outline" onPress={() => setSheet(true)} />
         <Sheet open={sheet} title="Account" onClose={() => setSheet(false)}>
           <Group>
@@ -130,6 +141,12 @@ export default function Gallery() {
             <Row title="Reconnect" icon="refresh01" onPress={() => setSheet(false)} />
           </Group>
         </Sheet>
+        <Button label="Open an overlay" kind="outline" onPress={() => setOverlay(true)} />
+        <Overlay open={overlay} title="Table" detail="3 rows" onClose={() => setOverlay(false)}>
+          <View style={{ padding: theme.space.xl }}>
+            <Text>What opens over the whole screen: a table, a picture, an artifact.</Text>
+          </View>
+        </Overlay>
       </Section>
 
       <Section title="Cards and status">

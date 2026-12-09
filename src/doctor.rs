@@ -149,7 +149,7 @@ fn signed_in(agent: AgentKind) -> Option<bool> {
             (a::antigravity_signed_in() || a::antigravity_env_key().is_some()).then_some(true)
         }
         // droid's login is its own business; plain `droid` asks for it.
-        AgentKind::Droid | AgentKind::WorkersAi => None,
+        AgentKind::Droid | AgentKind::WorkersAi | AgentKind::Registry(_) => None,
     }
 }
 
@@ -163,7 +163,7 @@ fn sign_in_command(agent: AgentKind) -> Option<&'static str> {
         AgentKind::Cursor => "cursor-agent login",
         AgentKind::Antigravity => "agy, then sign in with Google",
         AgentKind::Droid => "droid, then sign in",
-        AgentKind::WorkersAi => return None,
+        AgentKind::WorkersAi | AgentKind::Registry(_) => return None,
     })
 }
 
@@ -302,9 +302,9 @@ fn browser(health: crate::browser::Health) -> Check {
         Health::NoRuntime(path) => {
             let fix = if crate::update::release_build() {
                 if cfg!(windows) {
-                    "install Arakun again: irm https://arakun.dev/install.ps1 | iex"
+                    "install Arakun again: irm https://arakun.ai/install.ps1 | iex"
                 } else {
-                    "install Arakun again: curl -fsSL https://arakun.dev/install | sh"
+                    "install Arakun again: curl -fsSL https://arakun.ai/install | sh"
                 }
             } else {
                 "tools/install-cef.sh"

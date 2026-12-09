@@ -2,36 +2,17 @@ import { useEffect, useState } from "react";
 import { AccessibilityInfo, Animated, StyleSheet } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { currentToast, subscribeToast } from "../lib/toast";
 import { useTheme } from "../theme";
 import { useReduceMotion } from "./motion";
 import { Text } from "./Text";
 
 // A short line at the bottom of the screen that goes by itself, as on the
-// phone page. Anything can call `toast`; the root layout shows it.
+// phone page. Anything can call `toast`, the shared code in src/lib too, so
+// the line is kept there; the root layout shows it.
+export { lastToast, toast } from "../lib/toast";
 
 const SHOW_MS = 2200;
-
-let current = { text: "", at: 0 };
-const listeners = new Set<() => void>();
-
-export function toast(text: string): void {
-  current = { text, at: Date.now() };
-  for (const fn of listeners) fn();
-  // A screen reader hears it even where no live region reaches.
-  AccessibilityInfo.announceForAccessibility(text);
-}
-
-/** The last line said, for tests. */
-export function lastToast(): string {
-  return current.text;
-}
-
-function subscribe(fn: () => void) {
-  listeners.add(fn);
-  return () => {
-    listeners.delete(fn);
-  };
-}
 
 /** Where toasts show; once, in the root layout. */
 export function Toaster() {
@@ -43,8 +24,11 @@ export function Toaster() {
   const [fade] = useState(() => new Animated.Value(0));
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const off = subscribe(() => {
-      setSaid(current.text);
+    const off = subscribeToast(() => {
+      const { text } = currentToast();
+      // A screen reader hears it even where no live region reaches.
+      AccessibilityInfo.announceForAccessibility(text);
+      setSaid(text);
       setShown(true);
       clearTimeout(timer);
       timer = setTimeout(() => setShown(false), SHOW_MS);

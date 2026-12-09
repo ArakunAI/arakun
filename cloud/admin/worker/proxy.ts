@@ -6,6 +6,7 @@
 
 import type { Operator } from "./access";
 import { error } from "./util";
+import { report, requestFields } from "../../src/telemetry";
 
 /// Admin bodies are small JSON objects.
 const MAX_BODY = 4096;
@@ -49,7 +50,7 @@ export async function proxy(request: Request, env: Env, op: Operator): Promise<R
   try {
     res = await env.CLOUD.fetch(`${env.CLOUD_ORIGIN}/admin/${rest}${url.search}`, { method: request.method, headers, body, redirect: "manual" });
   } catch (e) {
-    console.error(`${request.method} /api/${rest}:`, e instanceof Error ? e.message : "failed");
+    report("the cloud did not answer", e, requestFields(request));
     return error(502, "the cloud did not answer");
   }
   const out = new Headers({ "Cache-Control": "no-store" });

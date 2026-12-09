@@ -28,6 +28,7 @@
 
 import { addNotice } from "./cloud_meter";
 import { DAY, now as nowSeconds, type Env } from "./util";
+import { report } from "./telemetry";
 
 /// How long Cloudflare keeps a snapshot after it was made or last restored.
 export const KEPT_SECONDS = 30 * DAY;
@@ -160,6 +161,6 @@ async function step(what: string, body: () => Promise<void>): Promise<void> {
   try {
     await body();
   } catch (e) {
-    console.error(`cloud disk check (${what}):`, e instanceof Error ? e.message : e);
+    report("cloud disk check failed", e, { step: what });
   }
 }

@@ -190,7 +190,8 @@ impl Shell {
             | AgentKind::Devin
             | AgentKind::Cursor
             | AgentKind::Antigravity
-            | AgentKind::WorkersAi => None,
+            | AgentKind::WorkersAi
+            | AgentKind::Registry(_) => None,
         }
     }
 }

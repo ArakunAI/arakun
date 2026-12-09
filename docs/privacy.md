@@ -44,6 +44,14 @@ drive any web page lets them click, type and run scripts in any browser tab too,
 accounts you are signed in to there. It is off by default and kept in
 [`settings.json`](storage-and-env.md#the-data-folder).
 
+## The ACP registry
+
+Once a day Arakun fetches the list of agents in the ACP registry from
+`cdn.agentclientprotocol.com`. The request is a plain download that sends nothing
+about you beyond what any download does (your IP address and Arakun's version in the
+user agent). When you start a session with a registry agent, npm downloads that
+agent's package from the npm registry.
+
 ## Linear
 
 With "Let Linear start sessions on this computer" on, Arakun's server keeps, for each
@@ -78,7 +86,7 @@ one for usage counts, and a button for feedback:
   built-in view opened (with its name) and a browser tab opened.
 - **Feedback:** what you write when you press Send on a feedback form or after an
   agent error or a crash. Help in the sidebar opens the form, set to a bug or a
-  feature request if you pick one, and links to the [docs](https://arakun.dev/docs). It is sent even with crash reports and usage counts off,
+  feature request if you pick one, and links to the [docs](https://arakun.ai/docs). It is sent even with crash reports and usage counts off,
   because pressing Send is your yes. An agent can also send feedback with
   `arakun feedback`, but only with usage counts on, and you get a notice with the
   full text in the Inbox. Surveys made in PostHog show up only with usage counts on,
