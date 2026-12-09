@@ -1,0 +1,42 @@
+mobile/store/ExportOptions.plist
+  s_a7d0db8d1995d3::t_07076fe74a37a8 1-20
+tools/wait-checks.sh
+  s_a7d0db8d1995d3::t_cefca958cbb207 26-27,112,116,126-129
+  s_a7d0db8d1995d3::t_24389c20f998b9 130
+mobile/plugins/release-signing.test.js
+  s_a7d0db8d1995d3::t_b8c64533538ea6 1-45
+mobile/app.config.ts
+  s_a7d0db8d1995d3::t_6d81ded341b798 7-15,19,28-30,35,42
+mobile/package.json
+  s_a7d0db8d1995d3::t_6d81ded341b798 42
+  s_a7d0db8d1995d3::t_c44feab54a6674 10-11
+.github/workflows/ci.yml
+  s_a7d0db8d1995d3::t_2fa6e81bfd38c3 58,73,79,105,110,115-116,122,124-126,133,157-158,799-813,817-898
+  s_a7d0db8d1995d3::t_9764a1661b8758 814-816
+  s_a7d0db8d1995d3::t_d76cb717c0761c 899
+.github/workflows/mobile-release.yml
+  s_a7d0db8d1995d3::t_4d76477025e3b7 1-98,102-314
+  s_a7d0db8d1995d3::t_9764a1661b8758 99-101
+mobile/plugins/release-signing.js
+  s_a7d0db8d1995d3::t_ceba5982dcad2b 1-37
+mobile/README.md
+  s_a7d0db8d1995d3::t_32bd8826968e89 49-70
+mobile/package-lock.json
+  s_a7d0db8d1995d3::t_0f8ac2dfeaf3b7 24,9930-9949
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "757132fd86b6c08a4c0e6a5fbe37e88793df3ea9",
+  "prompts": {},
+  "sessions": {
+    "s_a7d0db8d1995d3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6efef0ce-dc91-4a8c-ad49-8381ae0d7c74",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rik Visser <rik@arakun.ai>"
+    }
+  }
+}
