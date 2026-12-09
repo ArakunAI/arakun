@@ -10,6 +10,10 @@ import type { OptionsMessage, Place } from "../lib/model";
 import { heldLink, type HeldLink } from "./demo";
 import { NewSession } from "./NewSession";
 import { SessionList } from "./SessionList";
+import { testAccount } from "./test-account";
+
+// The list has the account button; these tests have no account.
+const { Provider: NoAccount } = testAccount({}, null);
 
 // The scenarios of phone/src/routes/new.test.tsx. Photos wait for the photo
 // picker (ARAKUN-1045); the keyboard's menu and the history steps are the
@@ -53,9 +57,11 @@ function show(link: HeldLink, url = "/") {
   return renderRouter(
     {
       _layout: () => (
-        <LinkContext.Provider value={link}>
-          <Stack screenOptions={{ headerShown: false }} />
-        </LinkContext.Provider>
+        <NoAccount>
+          <LinkContext.Provider value={link}>
+            <Stack screenOptions={{ headerShown: false }} />
+          </LinkContext.Provider>
+        </NoAccount>
       ),
       index: SessionList,
       new: NewSession,

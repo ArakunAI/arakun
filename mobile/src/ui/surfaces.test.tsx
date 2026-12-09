@@ -2,7 +2,7 @@ import { fireEvent, render, screen } from "@testing-library/react-native";
 import { AccessibilityInfo, Animated } from "react-native";
 
 import { Card } from "./Card";
-import { Group, Row } from "./List";
+import { Group, Row, Toggle } from "./List";
 import { Overlay } from "./Overlay";
 import { Sheet } from "./Sheet";
 import { Status, StatusMark } from "./Status";
@@ -71,6 +71,27 @@ describe("Row as a choice", () => {
     expect(screen.getByRole("button", { name: "Devin" })).toBeDisabled();
     await fireEvent.press(screen.getByRole("button", { name: "Devin" }));
     expect(onPress).not.toHaveBeenCalled();
+  });
+});
+
+describe("Toggle", () => {
+  it("is a switch named by its title that says whether it is on, the whole row its target", async () => {
+    const onChange = jest.fn();
+    await render(
+      <Group label="Notifications">
+        <Toggle title="Turn finished" on onChange={onChange} />
+        <Toggle title="Something went wrong" on={false} onChange={onChange} />
+        <Toggle title="Needs you" on={false} disabled onChange={onChange} />
+      </Group>,
+    );
+    expect(screen.getByRole("switch", { name: "Turn finished" })).toBeChecked();
+    expect(screen.getByRole("switch", { name: "Something went wrong" })).not.toBeChecked();
+    await fireEvent.press(screen.getByRole("switch", { name: "Turn finished" }));
+    expect(onChange).toHaveBeenLastCalledWith(false);
+    await fireEvent.press(screen.getByRole("switch", { name: "Something went wrong" }));
+    expect(onChange).toHaveBeenLastCalledWith(true);
+    await fireEvent.press(screen.getByRole("switch", { name: "Needs you" }));
+    expect(onChange).toHaveBeenCalledTimes(2);
   });
 });
 

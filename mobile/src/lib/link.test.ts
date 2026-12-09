@@ -316,13 +316,52 @@ describe("relay link", () => {
   it("opens through the relay and asks /me inside it", async () => {
     link = createLink({ mode: "relay", machine });
     await flush();
-    expect((globalThis as any).RELAY.open).toHaveBeenCalledWith(machine, expect.anything());
+    expect((globalThis as any).RELAY.open).toHaveBeenCalledWith(machine, expect.anything(), undefined);
     handlers.onopen({});
     await flush();
     expect(relayLink.fetch).toHaveBeenCalledWith("/me", {});
     expect(link.getState()).toMatchObject({ connected: true, host: "mbp" });
     link.send({ type: "usage" });
     expect(relayLink.send).toHaveBeenCalledWith({ type: "usage" });
+  });
+
+  it("opens the socket the native app's way when given one", async () => {
+    const dial = jest.fn();
+    link = createLink({ mode: "relay", machine, dial });
+    await flush();
+    expect((globalThis as any).RELAY.open).toHaveBeenCalledWith(machine, expect.anything(), dial);
+  });
+
+  it("tells the computer when the app goes off and on screen, and tries again at once when it comes back", async () => {
+    let changed: (visible: boolean) => void = () => {};
+    let back: () => void = () => {};
+    const unwatch = jest.fn();
+    let shown = false;
+    const visibility = {
+      visible: () => shown,
+      watch: (c: (v: boolean) => void, b: () => void) => {
+        changed = c;
+        back = b;
+        return unwatch;
+      },
+    };
+    link = createLink({ mode: "relay", machine, visibility });
+    await flush();
+    handlers.onopen({});
+    await flush();
+    // Linked while off screen: the computer hears so first.
+    expect(relayLink.send).toHaveBeenCalledWith({ type: "visible", visible: false });
+    shown = true;
+    changed(true);
+    expect(relayLink.send).toHaveBeenLastCalledWith({ type: "visible", visible: true });
+    // Dropped and waiting to try again: back online goes now, without a word about being seen.
+    handlers.onclose!({ kind: "gone", detail: "" });
+    const sends = relayLink.send.mock.calls.length;
+    back();
+    expect((globalThis as any).RELAY.open).toHaveBeenCalledTimes(2);
+    expect(relayLink.send.mock.calls.length).toBe(sends);
+    link.close();
+    expect(unwatch).toHaveBeenCalled();
   });
 
   it("an offline computer is marked, and a closed link tries again", async () => {

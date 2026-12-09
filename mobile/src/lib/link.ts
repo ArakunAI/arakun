@@ -5,7 +5,7 @@
 // computer is not there.
 
 import { createContext, useContext, useSyncExternalStore } from "react";
-import { type Machine, RELAY, type RelayLink } from "./globals";
+import { type Dial, type Machine, RELAY, type RelayLink } from "./globals";
 import {
   type ClientMessage,
   closeSession,
@@ -46,7 +46,36 @@ export interface LinkOptions {
   /** Tests pass fakes; the page uses the browser's own. */
   WebSocketImpl?: typeof WebSocket;
   openSealedImpl?: typeof openSealed;
+  /** Opens the relay's socket in place of the page's way (relay.js `open`). */
+  dial?: Dial;
+  /** Whether the app is on screen, and when that changes; the page's document by default. */
+  visibility?: Visibility;
 }
+
+export interface Visibility {
+  visible(): boolean;
+  /**
+   * Calls `changed` when the app goes on or off screen, and `back` when it
+   * comes back some other way (online again); gives back what stops both.
+   */
+  watch(changed: (visible: boolean) => void, back: () => void): () => void;
+}
+
+/** The page's: the document's visibility; back online, or back from the cache. */
+const pageVisibility: Visibility = {
+  visible: () => document.visibilityState === "visible",
+  watch(changed, back) {
+    const onChange = () => changed(document.visibilityState === "visible");
+    document.addEventListener("visibilitychange", onChange);
+    window.addEventListener("online", back);
+    window.addEventListener("pageshow", back);
+    return () => {
+      document.removeEventListener("visibilitychange", onChange);
+      window.removeEventListener("online", back);
+      window.removeEventListener("pageshow", back);
+    };
+  },
+};
 
 export interface Link {
   subscribe(fn: () => void): () => void;
@@ -71,6 +100,7 @@ type Channel = SealedLink | RelayLink;
 
 export function createLink(opts: LinkOptions): Link {
   const sealed = opts.openSealedImpl ?? openSealed;
+  const visibility = opts.visibility ?? pageVisibility;
   let state = emptyLink();
   const listeners = new Set<() => void>();
   const eventListeners = new Set<(e: LinkEvent) => void>();
@@ -143,7 +173,7 @@ export function createLink(opts: LinkOptions): Link {
     }
     // The socket stays up in the background; the computer must know, or it
     // would skip the push for the session shown here.
-    if (document.visibilityState !== "visible") raw({ type: "visible", visible: false });
+    if (!visibility.visible()) raw({ type: "visible", visible: false });
     emit({ type: "linked" });
   }
 
@@ -224,8 +254,9 @@ export function createLink(opts: LinkOptions): Link {
     return self;
   }
 
-  // Through the relay the session cookie lets the socket in, and the channel
-  // is the computer's client once the handshake is done; `/me` follows.
+  // Through the relay the session (the page's cookie, or the native app's
+  // header in `dial`) lets the socket in, and the channel is the computer's
+  // client once the handshake is done; `/me` follows.
   function openRelay(): RelayLink {
     if (!opts.machine) throw new Error("a relay link needs a machine");
     const rl: RelayLink = RELAY.open(opts.machine, {
@@ -254,7 +285,7 @@ export function createLink(opts: LinkOptions): Link {
         if (kind === "limit") emit({ type: "toast", text: `The relay is busy (${detail}). Trying again in a moment.` });
         lost();
       },
-    });
+    }, opts.dial);
     return rl;
   }
 
@@ -282,14 +313,10 @@ export function createLink(opts: LinkOptions): Link {
     void connect();
   }
 
-  const onVisibility = () => {
-    const visible = document.visibilityState === "visible";
+  const unwatch = visibility.watch((visible) => {
     raw({ type: "visible", visible });
     if (visible) reconnectNow();
-  };
-  document.addEventListener("visibilitychange", onVisibility);
-  window.addEventListener("online", reconnectNow);
-  window.addEventListener("pageshow", reconnectNow);
+  }, reconnectNow);
 
   // After the caller had its turn to subscribe: a missing token is an event.
   queueMicrotask(() => void connect());
@@ -343,9 +370,7 @@ export function createLink(opts: LinkOptions): Link {
       clearTimeout(retryTimer);
       channel?.close();
       channel = null;
-      document.removeEventListener("visibilitychange", onVisibility);
-      window.removeEventListener("online", reconnectNow);
-      window.removeEventListener("pageshow", reconnectNow);
+      unwatch();
     },
   };
 }

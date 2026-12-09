@@ -5,7 +5,7 @@ export { Markdown, type MarkdownProps, type TableData } from "./markdown/Markdow
 export { Mascot, type MascotProps, type Mood } from "./mascot/Mascot";
 export { HoldButton, type HoldButtonProps } from "./HoldButton";
 export { Icon, type IconName, type IconProps } from "./Icon";
-export { Group, Row, type GroupProps, type RowProps } from "./List";
+export { Group, Row, Toggle, type GroupProps, type RowProps, type ToggleProps } from "./List";
 export { useReduceMotion } from "./motion";
 export { Overlay, type OverlayProps } from "./Overlay";
 export { Sheet, type SheetProps } from "./Sheet";

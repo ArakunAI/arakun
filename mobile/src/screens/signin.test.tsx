@@ -12,7 +12,10 @@ import { SignIn } from "./SignIn";
 
 jest.mock("../ui/fonts", () => ({ useKitFonts: () => true }));
 // The gate reads the stored session through the real layout; the other tests pass their own.
-jest.mock("../account/store", () => ({ secureSessionStore: { load: jest.fn(), save: jest.fn(async () => true) } }));
+jest.mock("../account/store", () => ({
+  secureSessionStore: { load: jest.fn(), save: jest.fn(async () => true) },
+  pickedComputerStore: { load: jest.fn(async () => null), save: jest.fn(async () => true) },
+}));
 
 const signInBody = JSON.stringify({ session: "s3cret", session_id: "a1", github_id: 7, login: "octocat" });
 const deviceCode = JSON.stringify({ device_code: "dc", user_code: "ABCD-1234", verification_uri: "https://github.com/login/device", expires_in: 900, interval: 1 });
@@ -186,7 +189,10 @@ describe("signing in with a mailed code", () => {
 });
 
 describe("the gate", () => {
-  const { secureSessionStore } = jest.requireMock("../account/store") as { secureSessionStore: { load: jest.Mock } };
+  const { secureSessionStore, pickedComputerStore } = jest.requireMock("../account/store") as {
+    secureSessionStore: { load: jest.Mock };
+    pickedComputerStore: { load: jest.Mock };
+  };
   const gateRoutes = {
     _layout: RootLayout,
     index: () => <Text>Home</Text>,
@@ -194,6 +200,8 @@ describe("the gate", () => {
     new: () => <Text>New</Text>,
     "s/[session]": () => <Text>A session</Text>,
     computers: () => <Text>Computers screen</Text>,
+    usage: () => <Text>Plan limits</Text>,
+    settings: () => <Text>Settings</Text>,
   };
 
   it("keeps a phone with no session on Sign in", async () => {
@@ -203,8 +211,15 @@ describe("the gate", () => {
     expect(screen.queryByText("Home")).toBeNull();
   });
 
-  it("lets a phone with a kept session in", async () => {
+  it("lets a phone with a kept session in, to its computers while none is picked", async () => {
     secureSessionStore.load.mockResolvedValue("kept");
+    await renderRouter(gateRoutes, { initialUrl: "/" });
+    expect(await until(() => screen.getByText("Computers screen"))).toBeTruthy();
+  });
+
+  it("opens the list of the computer picked last", async () => {
+    secureSessionStore.load.mockResolvedValue("kept");
+    pickedComputerStore.load.mockResolvedValueOnce(JSON.stringify({ label: "aaaaaaaaaaaaaaaa", name: "Studio", pub: "AAAA" }));
     await renderRouter(gateRoutes, { initialUrl: "/" });
     expect(await until(() => screen.getByText("Home"))).toBeTruthy();
   });

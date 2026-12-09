@@ -4,7 +4,8 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 
 import { AccountClient } from "./client";
 import { AccountSession } from "./session";
-import { secureSessionStore } from "./store";
+import { loadPicked } from "./picked";
+import { pickedComputerStore, secureSessionStore } from "./store";
 
 export interface Account {
   /** Null while the stored session is still being read. */
@@ -25,7 +26,11 @@ export function useAccount(): Account {
   return account;
 }
 
-const openDefault = () => AccountSession.open(new AccountClient(), secureSessionStore);
+// The computer picked last is read with the session, so the first screen already knows both.
+const openDefault = async () => {
+  const [session] = await Promise.all([AccountSession.open(new AccountClient(), secureSessionStore), loadPicked(pickedComputerStore)]);
+  return session;
+};
 
 export function AccountProvider({ children, open = openDefault }: { children: ReactNode; open?: () => Promise<AccountSession> }) {
   const [session, setSession] = useState<AccountSession | null>(null);
