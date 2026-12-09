@@ -387,7 +387,7 @@ impl Shell {
         cx.spawn_in(window, async move |this, cx| {
             let it = item.clone();
             let result = if head.is_empty() {
-                Err(crate::github::Problem::Other(
+                Err(crate::github::Error::Other(
                     t!("palette-cmd-merge-not-loaded").to_string(),
                 ))
             } else {
@@ -2046,7 +2046,7 @@ impl Shell {
         &mut self,
         rule: &palette::rules::Rule,
         item: &ItemRef,
-        sent: Result<(), crate::github::Problem>,
+        sent: Result<(), crate::github::Error>,
         cx: &mut Context<Self>,
     ) -> Result<(), String> {
         let notify = rule

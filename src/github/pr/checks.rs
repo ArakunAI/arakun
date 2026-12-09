@@ -1,7 +1,7 @@
 //! The checks of a pull request: counted once each, their logs, and running failed ones again.
 
 use super::*;
-use crate::github::Problem;
+use crate::github::Error;
 use crate::t;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -225,7 +225,7 @@ pub fn rerunnable(sum: &ChecksSummary, repo: &str, host: &str) -> Vec<u64> {
 const CHECK_WAIT: std::time::Duration = std::time::Duration::from_secs(60);
 
 /// Runs `cmd` away from any checkout, killing `gh` after `timeout`.
-pub(super) fn gh_run(cmd: &Cmd, timeout: std::time::Duration) -> Result<Vec<u8>, Problem> {
+pub(super) fn gh_run(cmd: &Cmd, timeout: std::time::Duration) -> Result<Vec<u8>, Error> {
     let stdin = cmd.stdin.as_deref().map(str::as_bytes);
     crate::github::gh_run(&std::env::temp_dir(), &cmd.args, stdin, timeout)
 }
@@ -234,7 +234,7 @@ pub(super) fn gh_run(cmd: &Cmd, timeout: std::time::Duration) -> Result<Vec<u8>,
 const CHECK_LOG_LINES: usize = 60;
 
 /// The end of the failing step's log of one job, as the Runs tab shows it.
-pub fn check_log(item: &ItemRef, job: u64) -> Result<Vec<crate::ci::LogLine>, Problem> {
+pub fn check_log(item: &ItemRef, job: u64) -> Result<Vec<crate::ci::LogLine>, Error> {
     if !valid_repo(&item.repo) {
         return Err(invalid(&t!("pr-not-repo")));
     }
@@ -253,7 +253,7 @@ pub fn check_log(item: &ItemRef, job: u64) -> Result<Vec<crate::ci::LogLine>, Pr
     Ok(end)
 }
 
-pub(super) fn rerun_cmd(item: &ItemRef, run: u64) -> Result<Cmd, Problem> {
+pub(super) fn rerun_cmd(item: &ItemRef, run: u64) -> Result<Cmd, Error> {
     pulls_only(item)?;
     if !valid_repo(&item.repo) {
         return Err(invalid(&t!("pr-not-repo")));
@@ -272,7 +272,7 @@ pub(super) fn rerun_cmd(item: &ItemRef, run: u64) -> Result<Cmd, Problem> {
 }
 
 /// Starts the failed jobs of each of `runs` again (`rerunnable`).
-pub fn rerun_failed(item: &ItemRef, runs: &[u64]) -> Result<(), Problem> {
+pub fn rerun_failed(item: &ItemRef, runs: &[u64]) -> Result<(), Error> {
     if runs.is_empty() {
         return Err(invalid(&t!("pr-no-failed-run")));
     }
@@ -287,12 +287,9 @@ pub fn rerun_failed(item: &ItemRef, runs: &[u64]) -> Result<(), Problem> {
 /// Tries every run, also after one fails: the runs don't depend on each
 /// other. When none starts, the first problem is the answer (no `gh`, signed
 /// out); when some do, the answer says which started and which didn't.
-fn rerun_each(
-    runs: &[u64],
-    mut start: impl FnMut(u64) -> Result<(), Problem>,
-) -> Result<(), Problem> {
+fn rerun_each(runs: &[u64], mut start: impl FnMut(u64) -> Result<(), Error>) -> Result<(), Error> {
     let mut started: Vec<String> = Vec::new();
-    let mut failed: Vec<(u64, Problem)> = Vec::new();
+    let mut failed: Vec<(u64, Error)> = Vec::new();
     for run in runs {
         match start(*run) {
             Ok(()) => started.push(run.to_string()),
@@ -311,7 +308,7 @@ fn rerun_each(
             t!("pr-rerun-failed-run", run = *run, problem = problem.text()).to_string()
         })
         .collect();
-    Err(Problem::Other(
+    Err(Error::Other(
         t!(
             "pr-rerun-partly",
             started = started.join(", "),
@@ -325,6 +322,11 @@ fn rerun_each(
 mod tests {
     use super::*;
     use crate::github::pr::fixtures::*;
+
+    fn missing() -> Error {
+        use crate::connection::github::GitHubCli;
+        Error::Connection(GitHubCli::new().missing())
+    }
 
     #[test]
     fn checks_are_counted_once_each() {
@@ -412,13 +414,13 @@ mod tests {
         let result = rerun_each(&[7, 8, 9], |run| {
             tried.push(run);
             if run == 8 {
-                Err(Problem::Other("it is still running".into()))
+                Err(Error::Other("it is still running".into()))
             } else {
                 Ok(())
             }
         });
         assert_eq!(tried, [7, 8, 9]);
-        let Err(Problem::Other(text)) = result else {
+        let Err(Error::Other(text)) = result else {
             panic!("the failure of run 8 is reported");
         };
         assert_eq!(
@@ -427,8 +429,8 @@ mod tests {
         );
         // Nothing started: the problem itself, such as a missing gh.
         assert!(matches!(
-            rerun_each(&[7, 8], |_| Err(Problem::NoGh)),
-            Err(Problem::NoGh)
+            rerun_each(&[7, 8], |_| Err(missing())),
+            Err(Error::Connection(_))
         ));
         assert!(rerun_each(&[7, 8], |_| Ok(())).is_ok());
     }

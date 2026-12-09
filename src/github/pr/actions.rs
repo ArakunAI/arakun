@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use super::*;
-use crate::github::Problem;
+use crate::github::Error;
 use crate::t;
 
 /// One call to `gh`: its arguments, and the text it reads from stdin. A body
@@ -52,26 +52,26 @@ pub enum MergeMethod {
 pub const READ_ONLY: &str = "GitHub is read-only here (ARAKUN_GITHUB=readonly): nothing was sent.";
 
 /// Whether an action failed only because this Arakun must not write to GitHub.
-pub fn refused_read_only(problem: &Problem) -> bool {
-    matches!(problem, Problem::Other(text) if text == READ_ONLY)
+pub fn refused_read_only(problem: &Error) -> bool {
+    matches!(problem, Error::Other(text) if text == READ_ONLY)
 }
 
-pub(super) fn invalid(why: &str) -> Problem {
-    Problem::Other(why.to_string())
+pub(super) fn invalid(why: &str) -> Error {
+    Error::Other(why.to_string())
 }
 
 pub(super) fn strings(args: &[&str]) -> Vec<String> {
     args.iter().map(|a| a.to_string()).collect()
 }
 
-pub(super) fn pulls_only(item: &ItemRef) -> Result<(), Problem> {
+pub(super) fn pulls_only(item: &ItemRef) -> Result<(), Error> {
     match item.kind {
         ItemKind::Pull => Ok(()),
         ItemKind::Issue => Err(invalid(&t!("pr-only-pull"))),
     }
 }
 
-fn with_body(body: &str) -> Result<Option<String>, Problem> {
+fn with_body(body: &str) -> Result<Option<String>, Error> {
     if body.trim().is_empty() {
         Err(invalid(&t!("pr-write-first")))
     } else {
@@ -79,7 +79,7 @@ fn with_body(body: &str) -> Result<Option<String>, Problem> {
     }
 }
 
-fn comment_cmd(item: &ItemRef, body: &str) -> Result<Cmd, Problem> {
+fn comment_cmd(item: &ItemRef, body: &str) -> Result<Cmd, Error> {
     let stdin = with_body(body)?;
     let number = item.number.to_string();
     Ok(Cmd {
@@ -99,7 +99,7 @@ fn comment_cmd(item: &ItemRef, body: &str) -> Result<Cmd, Problem> {
 /// `head` is the commit the user (or the agent) read. An approval goes to
 /// GitHub's review endpoint with that commit, so a push after the last look is
 /// never approved unseen; without a full SHA nothing is approved.
-fn review_cmd(item: &ItemRef, verdict: Verdict, body: &str, head: &str) -> Result<Cmd, Problem> {
+fn review_cmd(item: &ItemRef, verdict: Verdict, body: &str, head: &str) -> Result<Cmd, Error> {
     pulls_only(item)?;
     let flag = match verdict {
         Verdict::Approve => return approve_cmd(item, body, head),
@@ -115,7 +115,7 @@ fn review_cmd(item: &ItemRef, verdict: Verdict, body: &str, head: &str) -> Resul
 
 /// `gh pr review --approve` sends no commit, so it approves whatever the head
 /// is when GitHub gets it. The REST call takes `commit_id`.
-fn approve_cmd(item: &ItemRef, body: &str, head: &str) -> Result<Cmd, Problem> {
+fn approve_cmd(item: &ItemRef, body: &str, head: &str) -> Result<Cmd, Error> {
     if !is_sha(head) {
         return Err(invalid(&t!("pr-approve-no-head")));
     }
@@ -150,7 +150,7 @@ fn review_api_args(item: &ItemRef, event: &str, sha: &str, words: bool) -> Vec<S
 /// A review tied to one commit, through the REST API (`gh pr review` can't
 /// name a commit): what was read is what gets approved, even if a push lands
 /// while the review is sent.
-fn review_at_cmd(item: &ItemRef, verdict: Verdict, body: &str, sha: &str) -> Result<Cmd, Problem> {
+fn review_at_cmd(item: &ItemRef, verdict: Verdict, body: &str, sha: &str) -> Result<Cmd, Error> {
     pulls_only(item)?;
     if !valid_repo(&item.repo) {
         return Err(invalid(&t!("pr-not-repo")));
@@ -172,7 +172,7 @@ fn review_at_cmd(item: &ItemRef, verdict: Verdict, body: &str, sha: &str) -> Res
     Ok(Cmd { args, stdin })
 }
 
-fn reply_cmd(item: &ItemRef, comment_id: u64, body: &str) -> Result<Cmd, Problem> {
+fn reply_cmd(item: &ItemRef, comment_id: u64, body: &str) -> Result<Cmd, Error> {
     pulls_only(item)?;
     let stdin = with_body(body)?;
     let path = format!(
@@ -199,7 +199,7 @@ const UNRESOLVE_THREAD: &str =
     "mutation($id:ID!){unresolveReviewThread(input:{threadId:$id}){thread{id}}}";
 
 /// Marks the thread `node` (`Thread::node`) resolved, or open again.
-fn thread_cmd(node: &str, resolve: bool) -> Result<Cmd, Problem> {
+fn thread_cmd(node: &str, resolve: bool) -> Result<Cmd, Error> {
     // A node id is base64 and `_`: nothing else goes into the call.
     let ok = !node.is_empty()
         && node
@@ -237,7 +237,7 @@ pub struct LineComment {
 }
 
 /// One review of commit `sha` that carries `comments`, each on its line.
-fn line_review_cmd(item: &ItemRef, sha: &str, comments: &[LineComment]) -> Result<Cmd, Problem> {
+fn line_review_cmd(item: &ItemRef, sha: &str, comments: &[LineComment]) -> Result<Cmd, Error> {
     if comments.is_empty() {
         return Err(invalid(&t!("pr-write-first")));
     }
@@ -252,7 +252,7 @@ fn comment_review_cmd(
     sha: &str,
     text: &str,
     comments: &[LineComment],
-) -> Result<Cmd, Problem> {
+) -> Result<Cmd, Error> {
     pulls_only(item)?;
     if !valid_repo(&item.repo) {
         return Err(invalid(&t!("pr-not-repo")));
@@ -300,7 +300,7 @@ pub(super) fn is_sha(s: &str) -> bool {
     s.len() == 40 && s.bytes().all(|b| b.is_ascii_hexdigit())
 }
 
-fn ready_cmd(item: &ItemRef) -> Result<Cmd, Problem> {
+fn ready_cmd(item: &ItemRef) -> Result<Cmd, Error> {
     pulls_only(item)?;
     Ok(Cmd {
         args: strings(&["pr", "ready", &item.number.to_string(), "-R", &item.repo]),
@@ -309,13 +309,13 @@ fn ready_cmd(item: &ItemRef) -> Result<Cmd, Problem> {
 }
 
 /// Marks a draft pull request ready for review.
-pub fn mark_ready(item: &ItemRef) -> Result<(), Problem> {
+pub fn mark_ready(item: &ItemRef) -> Result<(), Error> {
     act(ready_cmd(item)).map(|_| ())
 }
 
 /// `head` is the commit the user saw: GitHub refuses the merge when the
 /// branch moved since, so a late push is never merged unseen.
-fn merge_cmd(item: &ItemRef, method: MergeMethod, head: &str) -> Result<Cmd, Problem> {
+fn merge_cmd(item: &ItemRef, method: MergeMethod, head: &str) -> Result<Cmd, Error> {
     pulls_only(item)?;
     if !is_sha(head) {
         return Err(invalid(&t!("pr-merge-no-head")));
@@ -341,17 +341,17 @@ fn merge_cmd(item: &ItemRef, method: MergeMethod, head: &str) -> Result<Cmd, Pro
 }
 
 /// A failed merge, said plainly when the branch moved after the user looked.
-fn merge_problem(p: Problem, head: &str) -> Problem {
+fn merge_problem(p: Error, head: &str) -> Error {
     match &p {
-        Problem::Other(text) if text.to_lowercase().contains("head branch was modified") => {
-            Problem::Other(t!("pr-merge-moved", commit = short_sha(head)).to_string())
+        Error::Other(text) if text.to_lowercase().contains("head branch was modified") => {
+            Error::Other(t!("pr-merge-moved", commit = short_sha(head)).to_string())
         }
         _ => p,
     }
 }
 
 #[allow(dead_code)] // Not offered in the view yet.
-fn request_review_cmd(item: &ItemRef, logins: &[String]) -> Result<Cmd, Problem> {
+fn request_review_cmd(item: &ItemRef, logins: &[String]) -> Result<Cmd, Error> {
     pulls_only(item)?;
     // A person (`login`) or a team (`org/team`).
     let ok = |l: &String| {
@@ -394,49 +394,49 @@ fn state_cmd(item: &ItemRef, verb: &str) -> Cmd {
 /// The refusal comes before anything else, so a read-only Arakun never starts gh.
 pub(super) fn act_with(
     read_only: bool,
-    cmd: Result<Cmd, Problem>,
-    run: impl FnOnce(&Cmd) -> Result<Vec<u8>, Problem>,
-) -> Result<String, Problem> {
+    cmd: Result<Cmd, Error>,
+    run: impl FnOnce(&Cmd) -> Result<Vec<u8>, Error>,
+) -> Result<String, Error> {
     if read_only {
-        return Err(Problem::Other(READ_ONLY.into()));
+        return Err(Error::Other(READ_ONLY.into()));
     }
     run(&cmd?).map(|out| String::from_utf8_lossy(&out).trim().to_string())
 }
 
-fn act(cmd: Result<Cmd, Problem>) -> Result<String, Problem> {
+fn act(cmd: Result<Cmd, Error>) -> Result<String, Error> {
     act_with(crate::github::read_only(), cmd, |cmd| {
         gh_run(cmd, crate::platform::GIT_REMOTE)
     })
 }
 
 /// Comments on the conversation; returns the comment's address.
-pub fn comment(item: &ItemRef, body: &str) -> Result<String, Problem> {
+pub fn comment(item: &ItemRef, body: &str) -> Result<String, Error> {
     act(comment_cmd(item, body))
 }
 
 /// Sends a review. An approval may have an empty body, and is bound to
 /// `head`, the commit that was read; the other verdicts ignore it.
-pub fn review(item: &ItemRef, verdict: Verdict, body: &str, head: &str) -> Result<(), Problem> {
+pub fn review(item: &ItemRef, verdict: Verdict, body: &str, head: &str) -> Result<(), Error> {
     act(review_cmd(item, verdict, body, head)).map(|_| ())
 }
 
 /// Sends a review of commit `sha`. An approval may have an empty body.
-pub fn review_at(item: &ItemRef, verdict: Verdict, body: &str, sha: &str) -> Result<(), Problem> {
+pub fn review_at(item: &ItemRef, verdict: Verdict, body: &str, sha: &str) -> Result<(), Error> {
     act(review_at_cmd(item, verdict, body, sha)).map(|_| ())
 }
 
 /// Answers a thread on the diff (`Thread::id`); returns the answer's address.
-pub fn reply(item: &ItemRef, comment_id: u64, body: &str) -> Result<String, Problem> {
+pub fn reply(item: &ItemRef, comment_id: u64, body: &str) -> Result<String, Error> {
     act(reply_cmd(item, comment_id, body))
 }
 
 /// Resolves a thread on the diff, or opens it again.
-pub fn set_thread_resolved(node: &str, resolve: bool) -> Result<(), Problem> {
+pub fn set_thread_resolved(node: &str, resolve: bool) -> Result<(), Error> {
     act(thread_cmd(node, resolve)).map(|_| ())
 }
 
 /// Sends the comments written on lines of commit `sha` as one review.
-pub fn review_lines(item: &ItemRef, sha: &str, comments: &[LineComment]) -> Result<(), Problem> {
+pub fn review_lines(item: &ItemRef, sha: &str, comments: &[LineComment]) -> Result<(), Error> {
     act(line_review_cmd(item, sha, comments)).map(|_| ())
 }
 
@@ -450,7 +450,7 @@ pub fn post_as_comment(
     body: &str,
     sha: &str,
     comments: &[LineComment],
-) -> Result<usize, Problem> {
+) -> Result<usize, Error> {
     if !comments.is_empty()
         && is_sha(sha)
         && act(comment_review_cmd(item, sha, body, comments)).is_ok()
@@ -465,7 +465,7 @@ pub fn post_as_comment(
 }
 
 /// Merges only if the head is still `head`, the commit the user saw.
-pub fn merge(item: &ItemRef, method: MergeMethod, head: &str) -> Result<(), Problem> {
+pub fn merge(item: &ItemRef, method: MergeMethod, head: &str) -> Result<(), Error> {
     act(merge_cmd(item, method, head))
         .map(|_| ())
         .map_err(|p| merge_problem(p, head))
@@ -473,15 +473,15 @@ pub fn merge(item: &ItemRef, method: MergeMethod, head: &str) -> Result<(), Prob
 
 /// Asks these people (`login`) or teams (`org/team`) for a review.
 #[allow(dead_code)] // Not offered in the view yet.
-pub fn request_review(item: &ItemRef, logins: &[String]) -> Result<(), Problem> {
+pub fn request_review(item: &ItemRef, logins: &[String]) -> Result<(), Error> {
     act(request_review_cmd(item, logins)).map(|_| ())
 }
 
-pub fn close(item: &ItemRef) -> Result<(), Problem> {
+pub fn close(item: &ItemRef) -> Result<(), Error> {
     act(Ok(state_cmd(item, "close"))).map(|_| ())
 }
 
-pub fn reopen(item: &ItemRef) -> Result<(), Problem> {
+pub fn reopen(item: &ItemRef) -> Result<(), Error> {
     act(Ok(state_cmd(item, "reopen"))).map(|_| ())
 }
 
@@ -500,7 +500,7 @@ fn merge_methods(repo: &Value) -> Vec<MergeMethod> {
 
 /// The ways this repository lets a pull request be merged. GitHub only says
 /// so to people who can push; for everyone else the list is empty.
-pub fn allowed_merge_methods(repo: &str) -> Result<Vec<MergeMethod>, Problem> {
+pub fn allowed_merge_methods(repo: &str) -> Result<Vec<MergeMethod>, Error> {
     if !valid_repo(repo) {
         return Err(invalid(&t!("pr-not-repo")));
     }
@@ -526,7 +526,7 @@ mod tests {
     #[test]
     fn actions_build_the_arguments_gh_expects() {
         let (pr, issue) = (item(ItemKind::Pull), item(ItemKind::Issue));
-        let args = |cmd: Result<Cmd, Problem>| cmd.unwrap().args.join(" ");
+        let args = |cmd: Result<Cmd, Error>| cmd.unwrap().args.join(" ");
         let body = "Looks good; `$(rm -rf ~)` \"quotes\"\nand a second line";
 
         let cmd = comment_cmd(&pr, body).unwrap();
@@ -623,7 +623,7 @@ mod tests {
         assert!(merge_cmd(&pr, MergeMethod::Squash, "").is_err());
         assert!(merge_cmd(&pr, MergeMethod::Squash, "--admin").is_err());
         assert!(merge_cmd(&pr, MergeMethod::Squash, &SHA[..7]).is_err());
-        let moved = Problem::Other(
+        let moved = Error::Other(
             "GraphQL: Head branch was modified. Review and try the merge again. (mergePullRequest)"
                 .into(),
         );
@@ -632,7 +632,7 @@ mod tests {
                 .text()
                 .starts_with("New commits were pushed after 0123456")
         );
-        let other = Problem::Other("Pull request is not mergeable".into());
+        let other = Error::Other("Pull request is not mergeable".into());
         assert_eq!(merge_problem(other.clone(), SHA), other);
 
         let who = ["ana".to_string(), "ArakunAI/core".to_string()];
@@ -734,7 +734,7 @@ mod tests {
     #[test]
     fn a_read_only_arakun_never_starts_gh() {
         let pr = item(ItemKind::Pull);
-        let never = |_: &Cmd| -> Result<Vec<u8>, Problem> { panic!("gh was started") };
+        let never = |_: &Cmd| -> Result<Vec<u8>, Error> { panic!("gh was started") };
         let cmds = [
             comment_cmd(&pr, "hi"),
             review_cmd(&pr, Verdict::Approve, "", SHA),
@@ -780,7 +780,10 @@ mod tests {
         assert!(!refused_read_only(
             &act_with(false, comment_cmd(&pr, ""), never).unwrap_err()
         ));
-        assert!(!refused_read_only(&Problem::SignedOut));
+        assert!(!refused_read_only(&crate::github::gh_failed(
+            b"gh auth login",
+            1
+        )));
     }
 
     #[test]

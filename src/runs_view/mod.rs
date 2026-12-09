@@ -474,8 +474,8 @@ impl RunsView {
                 Some(e) => ui::empty_state(
                     "alert-circle",
                     &t!("runs-read-failed"),
-                    e.as_ref(),
-                    crate::github_view::gh_fix("runs-gh-fix", e.as_ref()),
+                    &e.text(),
+                    crate::github_view::gh_fix("runs-gh-fix", e.problem()),
                 )
                 .flex_1()
                 .justify_center()
@@ -515,8 +515,8 @@ impl RunsView {
                             .items_center()
                             .gap(crate::ui::sp(8.))
                             .text_color(hex(RED))
-                            .child(div().flex_1().min_w_0().child(e.clone()))
-                            .children(crate::github_view::gh_fix("runs-gh-fix", e.as_ref())),
+                            .child(div().flex_1().min_w_0().child(e.text()))
+                            .children(crate::github_view::gh_fix("runs-gh-fix", e.problem())),
                     );
                 }
                 if runs.is_empty() {
@@ -866,10 +866,10 @@ enum List {
     Off,
     NoProject,
     NotGitHub,
-    Loading(Option<SharedString>),
+    Loading(Option<crate::github::Error>),
     Ready {
         runs: Vec<Run>,
-        error: Option<SharedString>,
+        error: Option<crate::github::Error>,
         overview: Vec<(&'static str, SharedString, String, Run)>,
     },
 }

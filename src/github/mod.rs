@@ -16,6 +16,8 @@ use futures::future::{Either, select};
 use gpui::{AppContext as _, Context, EventEmitter, Task};
 use serde::{Deserialize, Serialize};
 
+use crate::connection::github::GitHubCli;
+use crate::connection::{self, Connection as _, Problem, Status};
 use crate::git;
 use crate::t;
 
@@ -410,71 +412,50 @@ pub fn store(settings: &Settings) {
 // ---------------------------------------------------------------------------
 // gh
 
-/// Why the inbox can't be read.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Problem {
-    /// The `gh` CLI isn't installed.
-    NoGh,
-    /// `gh` has no session.
-    SignedOut,
+/// Why a call through `gh` failed.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Error {
+    /// The GitHub CLI connection knows it: `gh` is missing or signed out.
+    Connection(Problem),
     Other(String),
 }
 
-impl From<crate::guard::Panicked> for Problem {
+impl From<crate::guard::Panicked> for Error {
     fn from(panicked: crate::guard::Panicked) -> Self {
-        Problem::Other(panicked.to_string())
+        Error::Other(panicked.to_string())
     }
 }
 
-impl Problem {
+impl Error {
+    /// What every view that reads through `gh` says, so the fix reads the
+    /// same wherever it shows. Made when shown, in the language in use.
     pub fn text(&self) -> String {
         match self {
-            Problem::NoGh => no_gh(),
-            Problem::SignedOut => signed_out(),
-            Problem::Other(e) => e.clone(),
+            Error::Connection(p) => problem_text(p),
+            Error::Other(e) => e.clone(),
         }
+    }
+
+    pub fn problem(&self) -> Option<&Problem> {
+        match self {
+            Error::Connection(p) => Some(p),
+            Error::Other(_) => None,
+        }
+    }
+
+    /// `gh` can't read anything until the person installs it or signs in.
+    pub fn needs_person(&self) -> bool {
+        self.problem().is_some_and(|p| p.status.needs_person())
     }
 }
 
-/// What every view that reads through `gh` says when it is missing or signed
-/// out, so the fix reads the same wherever it shows.
-pub fn no_gh() -> String {
-    said(
-        Problem::NoGh,
-        t!("github-no-gh", url = crate::onboarding::GH_URL).to_string(),
-    )
-}
-
-pub fn signed_out() -> String {
-    said(Problem::SignedOut, t!("github-signed-out").to_string())
-}
-
-/// Every text `no_gh` and `signed_out` gave, in each language used this run.
-/// Views keep the error as text, so a language change while one shows must
-/// still find its fix.
-static SAID: std::sync::Mutex<Vec<(bool, String)>> = std::sync::Mutex::new(Vec::new());
-
-fn said(p: Problem, text: String) -> String {
-    let no_gh = matches!(p, Problem::NoGh);
-    let mut said = SAID.lock().unwrap_or_else(|e| e.into_inner());
-    if !said.iter().any(|(g, t)| *g == no_gh && *t == text) {
-        said.push((no_gh, text.clone()));
+/// What a view says for a problem of the GitHub CLI.
+pub fn problem_text(p: &Problem) -> String {
+    match p.status {
+        Status::Missing { .. } => t!("github-no-gh", url = connection::github::INSTALL_URL),
+        _ => t!("github-signed-out"),
     }
-    text
-}
-
-/// Which of `no_gh` and `signed_out` gave `text`, in any language.
-pub fn problem_of(text: &str) -> Option<Problem> {
-    // The texts in the language in use, so they are known before either gave one.
-    let _ = (no_gh(), signed_out());
-    let said = SAID.lock().unwrap_or_else(|e| e.into_inner());
-    said.iter().find(|(_, t)| t == text).map(|(no_gh, _)| {
-        if *no_gh {
-            Problem::NoGh
-        } else {
-            Problem::SignedOut
-        }
-    })
+    .to_string()
 }
 
 /// What `gh` wrote on a failed call. When it wrote nothing, how it exited:
@@ -492,17 +473,17 @@ pub fn gh_error(stderr: &[u8], status: impl std::fmt::Display) -> String {
 /// tab. Without gh, or signed out, the reads would only fail again: they
 /// wait until something reads once more (the tab, a sign-in) and resume on
 /// success.
-fn polls(problem: Option<&Problem>) -> bool {
-    !matches!(problem, Some(Problem::NoGh | Problem::SignedOut))
+fn polls(problem: Option<&Error>) -> bool {
+    !problem.is_some_and(Error::needs_person)
 }
 
-/// What `gh` wrote on a failed call, as a problem.
-fn problem(stderr: &[u8], status: impl std::fmt::Display) -> Problem {
+/// What `gh` wrote on a failed call, as an error: a problem when the GitHub
+/// CLI connection knows it.
+pub fn gh_failed(stderr: &[u8], status: impl std::fmt::Display) -> Error {
     let err = gh_error(stderr, status);
-    if err.to_lowercase().contains("gh auth login") {
-        Problem::SignedOut
-    } else {
-        Problem::Other(err)
+    match GitHubCli::new().classify(&err) {
+        Some(p) => Error::Connection(p),
+        None => Error::Other(err),
     }
 }
 
@@ -532,7 +513,7 @@ pub struct RepoPullAuthor {
 }
 
 /// The JSON `gh pr list --json …` prints.
-pub fn parse_repo_pulls(json: &[u8]) -> Result<Vec<RepoPull>, Problem> {
+pub fn parse_repo_pulls(json: &[u8]) -> Result<Vec<RepoPull>, Error> {
     serde_json::from_slice(json).map_err(|e| unexpected(&e))
 }
 
@@ -543,7 +524,7 @@ const REPO_PULLS_FRESH: Duration = Duration::from_secs(60);
 /// [`GIT_REMOTE`](crate::platform::GIT_REMOTE): these calls run on the
 /// background threads, and the inbox holds `busy` until one ends. They name no
 /// repository, and a folder's remotes must not change which host gh talks to.
-fn gh_out(args: &[&str]) -> Result<Vec<u8>, Problem> {
+fn gh_out(args: &[&str]) -> Result<Vec<u8>, Error> {
     gh_run(
         &std::env::temp_dir(),
         args,
@@ -559,25 +540,25 @@ pub(crate) fn gh_run(
     args: &[impl AsRef<std::ffi::OsStr>],
     stdin: Option<&[u8]>,
     timeout: Duration,
-) -> Result<Vec<u8>, Problem> {
+) -> Result<Vec<u8>, Error> {
     let mut cmd = git::gh(dir);
     cmd.args(args);
     // gh may give up before it reads all of stdin; what it wrote says why.
     let out =
         crate::platform::output_within(&mut cmd, stdin, timeout).map_err(|e| match e.kind() {
-            std::io::ErrorKind::NotFound => Problem::NoGh,
-            std::io::ErrorKind::TimedOut => Problem::Other(e.to_string()),
-            _ => Problem::Other(t!("github-gh-could-not-run", error = e.to_string()).to_string()),
+            std::io::ErrorKind::NotFound => Error::Connection(GitHubCli::new().missing()),
+            std::io::ErrorKind::TimedOut => Error::Other(e.to_string()),
+            _ => Error::Other(t!("github-gh-could-not-run", error = e.to_string()).to_string()),
         })?;
     if !out.status.success() {
-        return Err(problem(&out.stderr, out.status));
+        return Err(gh_failed(&out.stderr, out.status));
     }
     Ok(out.stdout)
 }
 
 /// `gh` printed something that isn't the JSON asked for.
-pub(crate) fn unexpected(e: &serde_json::Error) -> Problem {
-    Problem::Other(t!("github-gh-unexpected", error = e.to_string()).to_string())
+pub(crate) fn unexpected(e: &serde_json::Error) -> Error {
+    Error::Other(t!("github-gh-unexpected", error = e.to_string()).to_string())
 }
 
 /// [`gh_run`] for a JSON answer.
@@ -585,13 +566,13 @@ pub(crate) fn gh_json<T: serde::de::DeserializeOwned>(
     dir: &std::path::Path,
     args: &[&str],
     timeout: Duration,
-) -> Result<T, Problem> {
+) -> Result<T, Error> {
     serde_json::from_slice(&gh_run(dir, args, None, timeout)?).map_err(|e| unexpected(&e))
 }
 
 /// The newest notifications: the unread ones, or with `all` the read ones too.
 /// Also how long GitHub asks clients to wait before the next read, when it says.
-pub fn list(all: bool) -> Result<(Vec<Notification>, Option<Duration>), Problem> {
+pub fn list(all: bool) -> Result<(Vec<Notification>, Option<Duration>), Error> {
     let mut path = format!("notifications?per_page={PER_PAGE}");
     if all {
         path.push_str("&all=true");
@@ -702,7 +683,7 @@ fn notifications_of(list: &[Notification], key: &str) -> Vec<String> {
         .collect()
 }
 
-pub fn mark_thread_read(id: &str) -> Result<(), Problem> {
+pub fn mark_thread_read(id: &str) -> Result<(), Error> {
     // A test build shares the person's real gh session, and GitHub's API cannot
     // mark a thread unread again: there the change stays in memory.
     if read_only() {
@@ -897,9 +878,9 @@ pub struct GitHub {
     busy: bool,
     /// The user asked for a read while one was going; another follows it.
     again: bool,
-    problem: Option<Problem>,
+    problem: Option<Error>,
     /// Why the last "mark read" didn't reach GitHub.
-    mark_problem: Option<Problem>,
+    mark_problem: Option<Error>,
     /// When the last read started: the gap between reads counts from here.
     last_start: Option<Instant>,
     /// How long GitHub asked to wait between reads (`X-Poll-Interval`).
@@ -917,7 +898,7 @@ pub struct GitHub {
     /// What the searches found at the last read.
     found: Vec<(queue::Why, queue::Found)>,
     searched: bool,
-    search_problem: Option<Problem>,
+    search_problem: Option<Error>,
     /// Pull requests and issues read for the queue and the item view, by `queue::key_of`.
     details: HashMap<String, queue::Details>,
     /// Every open pull request of the projects' repositories, by `owner/name`.
@@ -931,7 +912,7 @@ pub struct GitHub {
     /// date that never matches the details' own doesn't read it again and again.
     asked_at: HashMap<String, String>,
     fetching: HashSet<String>,
-    detail_problems: HashMap<String, Problem>,
+    detail_problems: HashMap<String, Error>,
     /// When an item's last read started: it is read once per inbox read at most.
     tried_at: HashMap<String, Instant>,
     queue: queue::Queue,
@@ -1077,7 +1058,7 @@ impl GitHub {
     }
 
     /// Why the inbox can't be read, or why the last mark didn't go through.
-    pub fn problem(&self) -> Option<&Problem> {
+    pub fn problem(&self) -> Option<&Error> {
         self.problem.as_ref().or(self.mark_problem.as_ref())
     }
 
@@ -1179,7 +1160,7 @@ impl GitHub {
                                 (
                                     Vec::new(),
                                     queue::Why::ALL.to_vec(),
-                                    Some(Problem::Other(t!("github-searches-failed").to_string())),
+                                    Some(Error::Other(t!("github-searches-failed").to_string())),
                                 )
                             });
                             (unread, all, found, me.join().ok().flatten())
@@ -1187,7 +1168,7 @@ impl GitHub {
                     },
                     // As when every search failed: what was found last time stays.
                     |panicked| {
-                        let problem = Problem::from(panicked);
+                        let problem = Error::from(panicked);
                         let found = (Vec::new(), queue::Why::ALL.to_vec(), Some(problem.clone()));
                         (Err(problem), None, found, None)
                     },
@@ -1287,7 +1268,7 @@ impl GitHub {
         self.searched
     }
 
-    pub fn search_problem(&self) -> Option<&Problem> {
+    pub fn search_problem(&self) -> Option<&Error> {
         self.search_problem.as_ref()
     }
 
@@ -1368,7 +1349,7 @@ impl GitHub {
         self.details.get(&queue::key_of(item))
     }
 
-    pub fn detail_problem(&self, item: &pr::ItemRef) -> Option<&Problem> {
+    pub fn detail_problem(&self, item: &pr::ItemRef) -> Option<&Error> {
         self.detail_problems.get(&queue::key_of(item))
     }
 
@@ -1743,7 +1724,7 @@ impl GitHub {
         self.mark_problem = None;
         cx.notify();
         cx.spawn(async move |this, cx| {
-            let failed: Vec<(String, Problem)> = cx
+            let failed: Vec<(String, Error)> = cx
                 .background_spawn(crate::guard::task(async move {
                     ids.into_iter()
                         .filter_map(|id| mark_thread_read(&id).err().map(|e| (id, e)))
@@ -1888,16 +1869,6 @@ mod tests {
     }
 
     #[test]
-    fn a_kept_gh_error_still_finds_its_fix() {
-        // A text given earlier, as if in another language.
-        said(Problem::SignedOut, "Melde dich an".into());
-        assert_eq!(problem_of("Melde dich an"), Some(Problem::SignedOut));
-        assert_eq!(problem_of(&no_gh()), Some(Problem::NoGh));
-        assert_eq!(problem_of(&signed_out()), Some(Problem::SignedOut));
-        assert_eq!(problem_of("gh exited 1"), None);
-    }
-
-    #[test]
     fn a_failed_mark_shows_the_thread_unread_again() {
         let a = note(
             "1",
@@ -1965,9 +1936,9 @@ mod tests {
     #[test]
     fn polls_while_gh_works() {
         assert!(polls(None));
-        assert!(!polls(Some(&Problem::NoGh)));
-        assert!(!polls(Some(&Problem::SignedOut)));
-        assert!(polls(Some(&Problem::Other("timeout".into()))));
+        assert!(!polls(Some(&missing())));
+        assert!(!polls(Some(&signed_out())));
+        assert!(polls(Some(&Error::Other("timeout".into()))));
     }
 
     #[test]
@@ -2516,29 +2487,42 @@ mod tests {
         assert_eq!(reason_label("some_new_reason"), "some new reason");
     }
 
+    fn missing() -> Error {
+        Error::Connection(GitHubCli::new().missing())
+    }
+
+    fn signed_out() -> Error {
+        gh_failed(b"gh auth login", "exit status: 1")
+    }
+
     #[test]
     fn gh_failures_say_what_to_do() {
-        let problem = |stderr: &str| problem(stderr.as_bytes(), "exit status: 1");
+        let failed = |stderr: &str| gh_failed(stderr.as_bytes(), "exit status: 1");
+        let status = |e: Error| e.problem().map(|p| p.status.clone());
         assert_eq!(
-            problem("To get started with GitHub CLI, please run:  gh auth login\n"),
-            Problem::SignedOut
+            status(failed(
+                "To get started with GitHub CLI, please run:  gh auth login\n"
+            )),
+            Some(Status::NeedsSignIn)
         );
         assert_eq!(
-            problem("gh: Bad credentials (HTTP 401)\nTry authenticating with:  gh auth login"),
-            Problem::SignedOut
+            status(failed(
+                "gh: Bad credentials (HTTP 401)\nTry authenticating with:  gh auth login"
+            )),
+            Some(Status::Expired)
         );
         assert_eq!(
-            problem("\u{1b}[31mgh: Not Found (HTTP 404)\u{1b}[0m\n"),
-            Problem::Other("gh: Not Found (HTTP 404)".into())
+            failed("\u{1b}[31mgh: Not Found (HTTP 404)\u{1b}[0m\n"),
+            Error::Other("gh: Not Found (HTTP 404)".into())
         );
         assert_eq!(
-            problem("  "),
-            Problem::Other("gh failed without saying why (exit status: 1)".into())
+            failed("  "),
+            Error::Other("gh failed without saying why (exit status: 1)".into())
         );
-        for text in [Problem::NoGh.text(), Problem::SignedOut.text()] {
+        for text in [missing().text(), signed_out().text()] {
             assert!(text.contains("`gh auth login`"), "{text}");
         }
-        assert!(no_gh().contains(crate::onboarding::GH_URL));
+        assert!(missing().text().contains(connection::github::INSTALL_URL));
     }
 
     #[test]
