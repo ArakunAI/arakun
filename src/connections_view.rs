@@ -713,6 +713,7 @@ impl Page {
                 action = action.label().to_string(),
                 connection = label.to_string()
             ))
+            // action: none, it acts on one row of this page.
             .on_click(cx.listener(move |this, _, window, cx| this.act(&id, action, window, cx)))
         };
         let tone = match row.mark {
@@ -857,6 +858,7 @@ impl Page {
                             ButtonKind::Ghost,
                             true,
                         )
+                        // action: none, it closes the row's fields.
                         .on_click(cx.listener(|this, _, _, cx| this.close_form(cx))),
                     )
                     .child(
@@ -866,6 +868,7 @@ impl Page {
                             ButtonKind::Primary,
                             !saving,
                         )
+                        // action: none, it keeps what the row's fields hold.
                         .on_click(cx.listener(|this, _, _, cx| this.save(cx))),
                     ),
             );
@@ -908,6 +911,7 @@ impl Page {
             .text_color(theme::text_subtle()),
         )
         .child(label)
+        // action: none, it opens a fold of this page.
         .on_click(cx.listener(|this, _, _, cx| {
             this.show_off = !this.show_off;
             cx.notify();

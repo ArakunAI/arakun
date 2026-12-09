@@ -80,7 +80,7 @@ src/runs_view/detail.rs 21
 src/runs_view/graph.rs 9
 src/runs_view/mod.rs 4
 src/servers_view.rs 38
-src/settings_view.rs 56
+src/settings_view.rs 47
 src/shell.rs 2
 src/shell/active.rs 2
 src/shell/arrange.rs 8
