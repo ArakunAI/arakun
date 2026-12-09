@@ -269,9 +269,12 @@ impl Store {
             rec.source = source;
             rec.grant = next;
             rec.size = size.unwrap_or_default().into();
-            rec.waiting = None;
+            let dropped = rec.waiting.take();
             self.save()?;
             self.remove_version(&id, &old_version);
+            if let Some(w) = dropped.filter(|w| w.version != m.widget.version) {
+                self.remove_version(&id, &w.version);
+            }
             return Ok(Updated::Installed);
         }
         if let Some(w) = rec.waiting.replace(Waiting {
@@ -664,6 +667,33 @@ pub(super) mod tests {
         assert!(rec.grant.needs.net("api.sentry.io").is_some());
         assert!(rec.waiting.is_none());
         assert!(!dir.join("mrvn/deploy-board/0.4.2").exists());
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn an_update_that_installs_at_once_drops_the_one_waiting() {
+        let dir = temp("update-over-waiting");
+        let mut store = Store::open(&dir).unwrap();
+        let f = files(DEPLOY_BOARD);
+        store
+            .install(source(&f), &f, Place::Workspace, "/p".into())
+            .unwrap();
+        let more = files(&DEPLOY_BOARD.replace("0.4.1", "0.5.0").replace(
+            "[[needs.file]]",
+            "[[needs.net]]\nhost = \"api.sentry.io\"\nwhy = \"Errors\"\nevery = \"60s\"\n\n[[needs.file]]",
+        ));
+        assert!(matches!(
+            store.update(source(&more), &more),
+            Ok(Updated::Waiting(_))
+        ));
+        assert!(dir.join("mrvn/deploy-board/0.5.0").is_dir());
+
+        // The author took the new host out again: nothing new to allow.
+        let same = files(&DEPLOY_BOARD.replace("0.4.1", "0.5.1"));
+        assert_eq!(store.update(source(&same), &same), Ok(Updated::Installed));
+        assert!(store.get("mrvn/deploy-board").unwrap().waiting.is_none());
+        assert!(!dir.join("mrvn/deploy-board/0.5.0").exists());
+        assert!(!dir.join("mrvn/deploy-board/0.4.1").exists());
         std::fs::remove_dir_all(&dir).ok();
     }
 
