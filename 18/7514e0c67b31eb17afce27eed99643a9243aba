@@ -1,0 +1,41 @@
+mobile/package.json
+  s_a7d0db8d1995d3::t_8603d9a5634b63 39
+mobile/src/ui/Button.tsx
+  s_a7d0db8d1995d3::t_8603d9a5634b63 4,91,94,104,106-114,138,154-157,161-169,192
+mobile/src/screens/AccountSheet.tsx
+  s_a7d0db8d1995d3::t_8603d9a5634b63 7,15,88,99-102,105
+mobile/src/ui/Glass.tsx
+  s_a7d0db8d1995d3::t_ebb8341a574069 1-23
+mobile/src/ui/Glass.ios.tsx
+  s_a7d0db8d1995d3::t_56ab59a1ff3847 1-43
+mobile/src/ui/README.md
+  s_a7d0db8d1995d3::t_8603d9a5634b63 16
+mobile/src/ui/Sheet.tsx
+  s_a7d0db8d1995d3::t_8603d9a5634b63 6,30-33,60-62,69-71,74,97
+mobile/src/ui/toast.tsx
+  s_a7d0db8d1995d3::t_8603d9a5634b63 7,26,58-59,66,74
+mobile/src/ui/glass.test.tsx
+  s_a7d0db8d1995d3::t_d6e6e1e3adf0b0 1-4,6,8-31,37,44-46,50-86
+  s_a7d0db8d1995d3::t_956a3544da47a4 47
+  s_a7d0db8d1995d3::t_fa8a9a04c5fe14 5,7,32-36,38-43,48-49
+mobile/src/ui/index.ts
+  s_a7d0db8d1995d3::t_8603d9a5634b63 6
+mobile/package-lock.json
+  s_a7d0db8d1995d3::t_b235be1fd2a0f6 21
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "187514e0c67b31eb17afce27eed99643a9243aba",
+  "prompts": {},
+  "sessions": {
+    "s_a7d0db8d1995d3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6efef0ce-dc91-4a8c-ad49-8381ae0d7c74",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rik Visser <rik@arakun.ai>"
+    }
+  }
+}
