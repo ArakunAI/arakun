@@ -2,13 +2,13 @@
 // The canvas backend, a Worker of its own: the design canvases the Canvas tab and
 // `arakun canvas` read and edit (see README.md). One Durable Object per canvas holds
 // its contents, D1 the index and the permissions, R2 the assets and snapshots.
-// Without `--mode` it is the Worker for `cf dev` and the tests; `--mode production`
+// Without `--mode` it is the Worker for `cf dev` and the tests; `--mode prod`
 // is the hosted one. D1 migrations are in migrations/, applied with
 // `cf d1 migrations apply <database id> --dir migrations`.
 import { bindings, defineConfig, exports, triggers } from "cf/config";
 
 export default defineConfig((ctx) => {
-  const production = ctx.mode === "production";
+  const production = ctx.mode === "prod";
   return {
     worker: {
       name: production ? "arakun-canvas" : "arakun-canvas-dev",

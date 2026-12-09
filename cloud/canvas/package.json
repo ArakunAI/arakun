@@ -6,7 +6,7 @@
   "type": "module",
   "scripts": {
     "dev": "cf dev --port 8790",
-    "deploy": "cf deploy --mode production",
+    "deploy": "cf deploy --mode prod",
     "db:migrate": "cf d1 migrations apply 00000000-0000-4000-8000-000000000000 --dir migrations --local",
     "db:generate": "drizzle-kit generate",
     "lint": "biome check .",

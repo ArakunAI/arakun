@@ -162,7 +162,7 @@ npm test           # vitest in the Workers runtime
 
 ## Deploy
 
-`npm run deploy` deploys `--mode production` by hand with `cf`, Cloudflare's CLI; the cloud deploy workflow does
+`npm run deploy` deploys `--mode prod` by hand with `cf`, Cloudflare's CLI; the cloud deploy workflow does
 not deploy this Worker. It needs no secret: sessions are checked by the cloud Worker.
 Apply new migrations first:
 
