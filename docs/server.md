@@ -168,8 +168,9 @@ reach each other this way. There are two ways to use it:
   server offers. A new session starts with what you pick there, and picking in a running
   session changes it on the server. The permission mode and fast mode are the server's
   own. In the Marketplace, "Install on" picks a paired server: Browse then lists
-  the plugins its marketplaces offer, and Install adds a plugin or MCP server for
-  Claude Code there, for every project. An MCP server that wants a sign-in is signed
+  the plugins its marketplaces offer, and Install adds a plugin, an MCP server or a
+  skill from skills.sh for Claude Code there, for every project. The server
+  downloads a skill from GitHub itself, into its user's `~/.claude/skills`. An MCP server that wants a sign-in is signed
   in to on that machine (`claude mcp login <name>`), since that opens a browser.
   Every paired server also mirrors this computer: when it connects, and after each
   install here, it adds the plugins (and their marketplaces), the user MCP servers

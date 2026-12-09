@@ -1084,7 +1084,8 @@ Arakun starts, any draft that has not changed for 90 days goes.
   `~/.claude.json`, `~/.claude/settings.json` or `~/.claude/skills`). A skill has no
   "Just me" choice. The Install button, its tooltip and the notice after it name the
   same place. With a paired server picked under "Install on", Where says the item goes
-  on that server for every project there, and a skill can't be installed. An MCP server that signs in gets the repo in its name when it is
+  on that server for every project there (a skill in that server user's
+  `~/.claude/skills`). An MCP server that signs in gets the repo in its name when it is
   installed in a repo (`github-acme-web` in acme/web), so each repo has its own sign-in. Paired servers
   get what you install by the mirror (see [Server](server.md)). In Settings › Tabs you turn on the tabs the sidebar shows besides Inbox, Runs, Branches and Marketplace: GitHub, Notes,
   Memory, Usage, Cloudflare, PostHog, Linear, Doop, Artifacts, Phone, Computers and

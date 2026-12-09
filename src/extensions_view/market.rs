@@ -241,9 +241,15 @@ impl ExtensionsView {
 
     /// Copies a skill from GitHub where the Where step says.
     fn install_skill(&mut self, entry: &SkillEntry, cx: &mut Context<Self>) {
-        if let Some(why) = self.cannot_install(ItemKind::Skill) {
-            self.error = Some(why.into());
-            cx.notify();
+        if self.targets.target.is_some() {
+            let done = t!(
+                "extensions-market-done-installed",
+                name = display_name(&entry.name),
+                place = self.done_where(ItemKind::Skill)
+            )
+            .to_string();
+            let msg = json!({ "type": "install_skill", "entry": entry });
+            self.install_remote(entry.name.clone(), entry.skill_id.clone(), msg, done, cx);
             return;
         }
         let found = match self.ms.located.get(&entry.id) {
@@ -278,9 +284,16 @@ impl ExtensionsView {
     /// Installs every skill in the repository `source`, as Install does one.
     /// Skills installed already stay as they are.
     fn install_package(&mut self, source: &str, cx: &mut Context<Self>) {
-        if let Some(why) = self.cannot_install(ItemKind::Skill) {
-            self.error = Some(why.into());
-            cx.notify();
+        let done = t!(
+            "extensions-market-done-package",
+            source = source,
+            place = self.done_where(ItemKind::Skill)
+        );
+        if self.targets.target.is_some() {
+            // The server reads the repository itself.
+            let msg = json!({ "type": "install_skills", "source": source });
+            let key = format!("package:{source}");
+            self.install_remote(package_op(source), key, msg, done.to_string(), cx);
             return;
         }
         let at = self.at(ItemKind::Skill);
@@ -289,11 +302,6 @@ impl ExtensionsView {
         };
         let repo = source.to_string();
         let listed = self.listed_package(source);
-        let done = t!(
-            "extensions-market-done-package",
-            source = source,
-            place = self.done_where(ItemKind::Skill)
-        );
         self.run_op(
             package_op(source),
             done,
@@ -852,8 +860,8 @@ impl ExtensionsView {
     /// skills folder, or for the user, its folder in ~/.claude/skills. A project's
     /// or a plugin's skill of that name leaves room for a copy of your own.
     fn skill_installed(&self, skill_id: &str) -> bool {
-        if self.targets.target.is_some() {
-            return false;
+        if let Some(has) = self.remote_has_skill(skill_id) {
+            return has;
         }
         if self.at(ItemKind::Skill) != Where::User {
             return self
@@ -1706,19 +1714,16 @@ impl ExtensionsView {
             return ui::spinner(14., theme::text_faint()).into_any_element();
         }
         let target = item.clone();
-        let refused = self.cannot_install(item.kind());
         ui::button(
             SharedString::from(format!("ext-card-install-{}", item.key())),
             "Install",
             kind,
-            self.op.is_none() && refused.is_none(),
+            self.op.is_none(),
         )
         // A plugin or a skill goes where the Where step says; a server asks
         // how in the details first.
         .when(!matches!(item, Item::Server(_)), |b| {
-            b.tooltip(ui::tip_text(
-                refused.unwrap_or_else(|| self.install_tip(item.kind())),
-            ))
+            b.tooltip(ui::tip_text(self.install_tip(item.kind())))
         })
         .on_click(cx.listener(move |this, _, window, cx| {
             // The card under the button opens the details; Install alone installs.
@@ -2277,19 +2282,14 @@ impl ExtensionsView {
         } else if busy {
             busy_row(t!("extensions-market-installing")).into_any_element()
         } else {
-            let refused = self.cannot_install(ItemKind::Skill);
             ui::button_with(
                 "ext-detail-install",
                 Some("download04"),
                 self.install_label(ItemKind::Skill),
                 ButtonKind::Primary,
-                self.op.is_none()
-                    && refused.is_none()
-                    && !matches!(located, Some(Located::Failed(_))),
+                self.op.is_none() && !matches!(located, Some(Located::Failed(_))),
             )
-            .tooltip(ui::tip_text(
-                refused.unwrap_or_else(|| self.install_tip(ItemKind::Skill)),
-            ))
+            .tooltip(ui::tip_text(self.install_tip(ItemKind::Skill)))
             .on_click(cx.listener(move |this, _, _, cx| this.install_skill(&entry, cx)))
             .into_any_element()
         };
@@ -2351,7 +2351,7 @@ impl ExtensionsView {
                             Some("download04"),
                             label,
                             ButtonKind::Outline,
-                            self.op.is_none() && self.cannot_install(ItemKind::Skill).is_none(),
+                            self.op.is_none(),
                         )
                         .tooltip(ui::tip_text(t!(
                             "extensions-market-package-install-tip",
@@ -2440,13 +2440,6 @@ impl ExtensionsView {
         self.target_server()
             .map(|s| s.name.clone())
             .unwrap_or_default()
-    }
-
-    /// Why an item of `kind` can't be installed where Install goes now.
-    fn cannot_install(&self, kind: ItemKind) -> Option<String> {
-        let s = self.target_server()?;
-        (kind == ItemKind::Skill)
-            .then(|| t!("extensions-market-skills-here-only", server = &s.name).to_string())
     }
 
     /// Reads what the environment's repository has, when Install goes there.
@@ -2539,9 +2532,6 @@ impl ExtensionsView {
                     .child(self.where_summary(kind)),
             );
         let mut out = div().flex().flex_col().gap(crate::ui::sp(6.)).child(head);
-        if let Some(why) = self.cannot_install(kind) {
-            return Some(out.child(note(why, Tone::Warning)));
-        }
         // A paired server installs for its user, in every project there.
         let choices: &[Where] = if self.targets.target.is_some() {
             &[Where::User]
