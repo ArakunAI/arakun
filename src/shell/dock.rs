@@ -162,6 +162,66 @@ impl Shell {
         .detach();
     }
 
+    /// The connections, made the first time they are asked for.
+    pub(super) fn connections(
+        &mut self,
+        cx: &mut Context<Self>,
+    ) -> Entity<crate::connections_view::Connections> {
+        self.connections
+            .get_or_insert_with(|| {
+                cx.new(
+                    |_| crate::connections_view::Connections::new(crate::connections::registry()),
+                )
+            })
+            .clone()
+    }
+
+    /// Runs a connection's sign-in, sign-out or install in a terminal. An
+    /// agent's goes through `sign_in` and `sign_out`, which install its
+    /// adapter first when they need to.
+    pub(super) fn connection_command(
+        &mut self,
+        id: &str,
+        action: crate::settings_view::AccountAction,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        use crate::connection::{Install, SignIn, SignOut, Status};
+        use crate::settings_view::AccountAction;
+        if let Some(kind) = crate::connection::agents::kind(id) {
+            match action {
+                AccountAction::SignIn => return self.sign_in(kind, window, cx),
+                AccountAction::SignOut => return self.sign_out(kind, window, cx),
+                AccountAction::Install => {}
+            }
+        }
+        let connections = self.connections(cx);
+        let connections = connections.read(cx);
+        let Some(c) = connections.registry().get(id) else {
+            return;
+        };
+        let command = match action {
+            AccountAction::SignIn => match c.sign_in() {
+                Some(SignIn::Terminal { program, args }) => Some((program, args)),
+                _ => None,
+            },
+            AccountAction::SignOut => match c.sign_out() {
+                Some(SignOut::Terminal { program, args }) => Some((program, args)),
+                _ => None,
+            },
+            AccountAction::Install => match connections.status(id) {
+                Some(Status::Missing {
+                    install: Install::Command { program, args },
+                }) => Some((program.clone(), args.clone())),
+                _ => None,
+            },
+        };
+        if let Some((program, args)) = command {
+            let cmd = std::iter::once(program).chain(args).collect();
+            self.spawn_terminal_command(Some(cmd), true, window, cx);
+        }
+    }
+
     /// Opens `kind`'s sign-out in a terminal, or says why it can't.
     pub(super) fn sign_out(
         &mut self,

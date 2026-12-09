@@ -151,6 +151,8 @@ pub trait Connection: Send + Sync {
     fn sign_out(&self) -> Option<SignOut> {
         None
     }
+    /// Does [`SignOut::Forget`]: drops what Arakun keeps for the connection.
+    fn forget(&self) {}
     /// Keeps what the person typed into the [`SignIn::Form`]. The error says,
     /// in the person's language, what was wrong with it.
     fn submit(&self, _values: &[(&str, &str)]) -> Result<(), SharedString> {

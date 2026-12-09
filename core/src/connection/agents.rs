@@ -287,6 +287,12 @@ impl Connection for AgentConnection {
         })
     }
 
+    fn forget(&self) {
+        if self.kind == AgentKind::WorkersAi {
+            workers_ai::forget();
+        }
+    }
+
     fn submit(&self, values: &[(&str, &str)]) -> Result<(), SharedString> {
         if self.kind != AgentKind::WorkersAi {
             return Err(t!("connection-no-form"));

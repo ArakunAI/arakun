@@ -369,7 +369,12 @@ sees the project's skills.
 
 ### What each agent needs
 
-Arakun does not bundle the agents. Each needs:
+Arakun does not bundle the agents. Settings › Connections lists each one with how it
+stands (ready, not signed in, not installed, needs setup) and the one button that fixes
+it: Sign in, Install or Set up. A sign-in in a terminal or the browser is waited for,
+and the row turns Ready by itself when it is done, or says it did not finish within 5
+minutes. Agents Arakun can't check and offers nothing for fold under the cards. Each
+agent needs:
 
 - Claude Code: Node.js with `npm` (Arakun installs the ACP adapter in
   `~/.local/share/arakun/agents`, or `%LOCALAPPDATA%\arakun\agents` on Windows) and a `claude`
@@ -379,21 +384,21 @@ Arakun does not bundle the agents. Each needs:
 - OpenCode: the `opencode` CLI, signed in with `opencode auth login`.
 - Codex: Node.js with `npm` (Arakun installs the ACP adapter in
   `~/.local/share/arakun/agents/codex`, or `%LOCALAPPDATA%\arakun\agents\codex` on
-  Windows) and a Codex sign-in: `codex login` with your ChatGPT plan (Settings › Codex
-  runs it for you), or `CODEX_API_KEY` or `OPENAI_API_KEY` in the environment.
+  Windows) and a Codex sign-in: `codex login` with your ChatGPT plan (Settings ›
+  Connections runs it for you), or `CODEX_API_KEY` or `OPENAI_API_KEY` in the environment.
   `ARAKUN_CODEX_ACP` runs another adapter command instead.
 - Devin: the [Devin CLI](https://docs.devin.ai/work-with-devin/devin-cli), signed in
-  with `devin auth login` (Settings › Devin runs it for you) or `WINDSURF_API_KEY` in
+  with `devin auth login` (Settings › Connections runs it for you) or `WINDSURF_API_KEY` in
   the environment. Arakun starts `devin acp`; `ARAKUN_DEVIN_BIN` picks another `devin`
   and `ARAKUN_DEVIN_ACP` runs another command instead.
 - Cursor: the [Cursor CLI](https://cursor.com/docs/cli/installation), signed in with
-  `cursor-agent login` (Settings › Cursor runs it for you) or `CURSOR_API_KEY` in the
+  `cursor-agent login` (Settings › Connections runs it for you) or `CURSOR_API_KEY` in the
   environment. Arakun starts `cursor-agent acp`; `ARAKUN_CURSOR_BIN` picks another
   `cursor-agent` and `ARAKUN_CURSOR_ACP` runs another command instead. Cursor sessions
   use the MCP servers in `~/.cursor/mcp.json` and the project's `.cursor/mcp.json`.
 - Antigravity: Google's [Antigravity CLI](https://antigravity.google/docs/install?tab=cli)
-  1.5 or later, signed in with Google (Settings › Antigravity runs `agy acp --login` for
-  you) or with `GEMINI_API_KEY` set up in agy. Arakun starts `agy acp`; `ARAKUN_AGY_BIN`
+  1.5 or later, signed in with Google (Settings › Connections runs `agy acp --login`
+  for you) or with `GEMINI_API_KEY` set up in agy. Arakun starts `agy acp`; `ARAKUN_AGY_BIN`
   picks another `agy` and `ARAKUN_ANTIGRAVITY_ACP` runs another command instead.
 - Workers AI: a Cloudflare API token with Workers AI access, either stored through
   `opencode auth login` or set as `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`.

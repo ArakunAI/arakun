@@ -136,7 +136,7 @@ use crate::model::{
     self, Document, Environment, Project, Status, Tab, TabKind, TermTab, pretty_path,
 };
 use crate::picker::{FolderPicker, PickerEvent};
-use crate::settings_view::{AccountAction, SettingsDialog, SettingsEvent};
+use crate::settings_view::{SettingsDialog, SettingsEvent};
 #[cfg(feature = "coderlabs")]
 use crate::site_view::SiteView;
 use crate::state;
@@ -533,6 +533,10 @@ pub struct Shell {
     issues: panel_issue::Issues,
     pr_reads: panel_pr::PrReads,
     home_work: home_work::HomeWork,
+    /// Every connection's last check and the sign-ins being waited for, made
+    /// when Settings first opens. It outlives the dialog, which closes for a
+    /// terminal sign-in.
+    connections: Option<Entity<crate::connections_view::Connections>>,
     /// The Linear view Settings shows while it is open.
     settings_linear: Option<gpui::WeakEntity<crate::linear_view::LinearView>>,
     /// Its events, which go where the Linear tab's do.
@@ -1120,6 +1124,7 @@ impl Shell {
             issues: Default::default(),
             pr_reads: Default::default(),
             home_work: Default::default(),
+            connections: None,
             settings_linear: None,
             settings_linear_events: None,
             branch_pr_seen: None,
@@ -3298,10 +3303,13 @@ impl Shell {
         self.settings_linear = Some(linear.downgrade());
         self.settings_linear_events = Some(linear_events);
         let github = self.github.clone();
-        dialog.update(cx, |d, _| {
+        let connections = self.connections(cx);
+        let page = cx.new(|cx| crate::connections_view::Page::new(connections, window, cx));
+        dialog.update(cx, |d, cx| {
             d.rail_w = rail_w;
             d.linear = Some(linear.clone());
             d.github = Some(github);
+            d.set_connections(page, cx);
         });
         self.push_linear_host(cx);
         let sub = cx.subscribe_in(
@@ -3442,12 +3450,7 @@ impl Shell {
                 }
                 SettingsEvent::Account(id, action) => {
                     this.close_modal(window, cx);
-                    if let Some(kind) = crate::connection::agents::kind(id) {
-                        match action {
-                            AccountAction::SignIn => this.sign_in(kind, window, cx),
-                            AccountAction::SignOut => this.sign_out(kind, window, cx),
-                        }
-                    }
+                    this.connection_command(id, *action, window, cx);
                 }
                 SettingsEvent::OpenCodeGoSignIn => {
                     this.close_modal(window, cx);
