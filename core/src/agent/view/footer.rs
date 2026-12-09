@@ -33,7 +33,11 @@ impl ThreadView {
                 // be this computer's. The server says when to sign in there.
                 let here = !t.is_remote();
                 let log = here.then(|| launch::log_path(t.kind()));
-                let needs_login = t.needs_login() || t.remote_sign_in().is_some();
+                // A registry agent offers the ways it lists, not a CLI's sign-in.
+                let methods = t.sign_in_methods();
+                let registry = matches!(t.kind(), AgentKind::Registry(_)) && here;
+                let needs_login = (t.needs_login() && !registry) || t.remote_sign_in().is_some();
+                let key_form = self.key_form.as_ref().filter(|_| t.needs_login());
                 div()
                     .px(crate::ui::sp(16.))
                     .pt(crate::ui::sp(8.))
@@ -136,6 +140,35 @@ impl ThreadView {
                                                 })),
                                         )
                                     })
+                                    .children(methods.into_iter().enumerate().map(|(i, m)| {
+                                        let name = m.name.clone();
+                                        crate::ui::labelled(
+                                            div().id(("sign-in-method", i)),
+                                            gpui::Role::Button,
+                                            name.clone(),
+                                        )
+                                        .flex()
+                                        .items_center()
+                                        .gap(crate::ui::sp(6.))
+                                        .h(px(24.))
+                                        .px(crate::ui::sp(8.))
+                                        .rounded(crate::ui::rad(8.))
+                                        .bg(theme::fill_selected())
+                                        .text_color(theme::text_muted())
+                                        .ty(Type::Label)
+                                        .cursor_pointer()
+                                        .hover(|s| s.bg(theme::mix(0.18)))
+                                        .child(
+                                            icon("square-lock02", 12.)
+                                                .text_color(theme::text_muted()),
+                                        )
+                                        .child(name)
+                                        .on_click(
+                                            cx.listener(move |this, _, _, cx| {
+                                                this.choose_sign_in(&m, cx)
+                                            }),
+                                        )
+                                    }))
                                     // The shell hides it when nothing can be sent.
                                     .when(self.can_tell_us, |row| {
                                         row.child(
@@ -174,7 +207,8 @@ impl ThreadView {
                                                 .child(format!("Log: {}", log.display())),
                                         )
                                     }),
-                            ),
+                            )
+                            .when_some(key_form, |d, form| d.child(self.render_key_form(form, cx))),
                     )
                     .into_any_element()
             }
@@ -182,6 +216,66 @@ impl ThreadView {
             // Room for the raccoon perched on the composer.
             _ => div().h(px(40.)).into_any_element(),
         }
+    }
+
+    /// The key a registry agent's key method takes: one masked field per
+    /// variable, and Save, which keeps it and signs in.
+    fn render_key_form(&self, form: &KeyForm, cx: &Context<Self>) -> AnyElement {
+        div()
+            .flex()
+            .flex_col()
+            .gap(crate::ui::sp(8.))
+            // Under the headline, past the icon, like the buttons above.
+            .ml(px(22.))
+            .children(
+                form.fields
+                    .iter()
+                    .enumerate()
+                    .map(|(i, (_, label, input, shown))| {
+                        div()
+                            .flex()
+                            .flex_col()
+                            .gap(crate::ui::sp(4.))
+                            .child(
+                                div()
+                                    .ty(Type::Caption)
+                                    .text_color(theme::text_subtle())
+                                    .child(label.clone()),
+                            )
+                            .child(super::cards::masked_field(
+                                ("key-reveal", i),
+                                Some(input.clone()),
+                                *shown,
+                                cx.listener(move |this, _, _, cx| this.toggle_key_reveal(i, cx)),
+                            ))
+                    }),
+            )
+            .when_some(form.error.clone(), |d, e| {
+                d.child(div().ty(Type::Caption).text_color(red()).child(e))
+            })
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(crate::ui::sp(8.))
+                    .child(
+                        crate::ui::button_with(
+                            "save-key",
+                            None,
+                            t!("agent-view-footer-key-save"),
+                            crate::ui::ButtonKind::Primary,
+                            true,
+                        )
+                        .on_click(cx.listener(|this, _, _, cx| this.save_key(cx))),
+                    )
+                    .child(
+                        div()
+                            .ty(Type::Caption)
+                            .text_color(theme::text_faint())
+                            .child(t!("agent-view-footer-key-where")),
+                    ),
+            )
+            .into_any_element()
     }
 
     /// A session on a server whose agent is not signed in there: the server
