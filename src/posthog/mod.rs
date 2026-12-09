@@ -1385,6 +1385,30 @@ mod tests {
     }
 
     #[test]
+    fn a_sessions_file_from_before_loads_and_saves_unchanged() {
+        let dir = std::env::temp_dir().join(format!("arakun-ph-old-{}", std::process::id()));
+        let file = dir.join("sessions.json");
+        let before = json!({"sessions": [
+            {"id": "https://us.posthog.com#a", "host": "https://us.posthog.com",
+             "email": "alice@example.com", "name": "Alice",
+             "credential": {"kind": "api_key"}, "added_at": 1},
+            {"id": "https://eu.posthog.com#b", "host": "https://eu.posthog.com",
+             "email": "bob@example.org", "name": "",
+             "credential": {"kind": "api_key", "key": "phx_1"}, "added_at": 2}
+        ]});
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(&file, before.to_string()).unwrap();
+        let store = Store::read_from(&file);
+        assert_eq!(store.sessions.len(), 2);
+        assert_eq!(store.sessions[0].credential.in_file(), None);
+        assert_eq!(store.sessions[1].credential.in_file(), Some("phx_1"));
+        store.write_to(&file).unwrap();
+        let after: Value = serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
+        assert_eq!(after, before);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
     fn the_file_keeps_no_key_once_it_is_in_the_keyring() {
         let s = Session {
             id: "https://us.posthog.com#a".into(),

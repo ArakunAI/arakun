@@ -402,4 +402,28 @@ mod tests {
             Err(ApiError::Failed(t!("linear-error-paste-key").to_string()))
         );
     }
+
+    #[test]
+    fn a_sessions_file_from_before_loads_and_saves_unchanged() {
+        let dir = std::env::temp_dir().join(format!("arakun-lin-old-{}", std::process::id()));
+        let file = dir.join("sessions.json");
+        let before = json!({"sessions": [
+            {"id": "w1#u1", "user_id": "u1", "name": "Rik", "email": "r@x.dev",
+             "workspace_id": "w1", "workspace": "Arakun", "url_key": "arakun",
+             "credential": {"kind": "api_key"}, "added_at": 1},
+            {"id": "w2#u1", "user_id": "u1", "name": "Rik", "email": "r@x.dev",
+             "workspace_id": "w2", "workspace": "Other", "url_key": "other",
+             "credential": {"kind": "api_key", "key": "lin_api_1"}, "added_at": 2}
+        ]});
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(&file, before.to_string()).unwrap();
+        let store = Store::read_from(&file);
+        assert_eq!(store.sessions.len(), 2);
+        assert_eq!(store.sessions[0].credential.in_file(), None);
+        assert_eq!(store.sessions[1].credential.in_file(), Some("lin_api_1"));
+        store.write_to(&file).unwrap();
+        let after: Value = serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
+        assert_eq!(after, before);
+        let _ = std::fs::remove_dir_all(dir);
+    }
 }

@@ -1795,6 +1795,32 @@ mod tests {
     }
 
     #[test]
+    fn a_sessions_file_from_before_loads_and_saves_unchanged() {
+        let dir = std::env::temp_dir().join(format!("arakun-doop-old-{}", std::process::id()));
+        let file = dir.join("sessions.json");
+        let before = json!({"sessions": [
+            {"id": "https://doop.design#a", "host": "https://doop.design",
+             "email": "a@x.dev", "name": "A",
+             "credential": {"kind": "oauth", "tokens": {"client_id": "c1",
+                 "token_endpoint": "https://doop.design/token", "expires_at": 9}},
+             "added_at": 1},
+            {"id": "https://doop.arakun.dev#k", "host": "https://doop.arakun.dev",
+             "email": "", "name": "",
+             "credential": {"kind": "agent_key", "key": "dk_1"}, "added_at": 2}
+        ]});
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(&file, before.to_string()).unwrap();
+        let store = Store::read_from(&file);
+        assert_eq!(store.sessions.len(), 2);
+        assert!(!store.sessions[0].credential.has_secret());
+        assert_eq!(store.sessions[1].credential.bearer(), "dk_1");
+        store.write_to(&file).unwrap();
+        let after: Value = serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
+        assert_eq!(after, before);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
     fn agents_get_a_server_per_instance() {
         assert_eq!(server_name(DEFAULT_HOST), "doop");
         assert_eq!(
