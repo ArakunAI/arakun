@@ -4,6 +4,7 @@
 //! same way (ADR 0010).
 
 pub mod cli;
+pub mod credentials;
 mod registry;
 mod watch;
 
