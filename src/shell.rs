@@ -62,6 +62,7 @@ mod linear_review;
 mod linear_run;
 mod linear_servers;
 mod linear_sync;
+mod marketplace_cli;
 mod menus;
 mod naming;
 mod needs_extras;
@@ -248,6 +249,8 @@ enum Modal {
     Survey(Entity<crate::survey_dialog::SurveyDialog>),
     /// Where the composer's session's context goes, from its "N% context".
     Context(Entity<composer::ContextDialog>),
+    /// A command asks the person to allow a change (`arakun marketplace remove`).
+    Approval(Entity<crate::approval_dialog::ApprovalDialog>),
 }
 
 /// A dialog as it was last drawn, so it can be drawn again on its way out.
@@ -426,6 +429,8 @@ pub struct Shell {
     /// A check is queued for keyboard focus that went nowhere (see `render`).
     refocus_queued: bool,
     modal: Option<(Modal, Subscription)>,
+    /// Approvals asked for while another dialog was open, oldest first.
+    approvals: Vec<(Entity<crate::approval_dialog::ApprovalDialog>, Subscription)>,
     /// The popover survey card and what its clock knows (`shell::survey_card`).
     survey: survey_card::CardState,
     /// Refreshes the open palette when GitHub brings in more.
@@ -1072,6 +1077,7 @@ impl Shell {
             refocus_queued: false,
             modal: None,
             survey: survey_card::CardState::new(Instant::now()),
+            approvals: Vec::new(),
             palette_watch: None,
             repo_slugs: Default::default(),
             repo_slugs_read: None,
@@ -4003,7 +4009,15 @@ impl Shell {
                 }
             });
         }
-        self.modal = None;
+        // Closed by the backdrop: the command hears Keep.
+        if let Some((Modal::Approval(dialog), _)) = self.modal.take() {
+            dialog.update(cx, |d, cx| {
+                d.answer(crate::approval_dialog::Answer::Keep, cx)
+            });
+        }
+        if self.show_next_approval(window, cx) {
+            return;
+        }
         if let Some(focus) = self.onboarding_focus() {
             window.focus(focus, cx);
         } else if self.has_projects() {
@@ -4013,6 +4027,48 @@ impl Shell {
         }
         self.open_pending_survey(window, cx);
         cx.notify();
+    }
+
+    /// Shows `dialog` now, or after the dialog that is open closes, and
+    /// answers for the person when they leave it for [`approval_dialog::WAIT`].
+    ///
+    /// [`approval_dialog::WAIT`]: crate::approval_dialog::WAIT
+    pub(super) fn ask_approval(
+        &mut self,
+        dialog: Entity<crate::approval_dialog::ApprovalDialog>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        use crate::approval_dialog::{Answer, Answered, WAIT};
+        let sub = cx.subscribe_in(&dialog, window, |this, dialog, _: &Answered, window, cx| {
+            this.approvals.retain(|(d, _)| d != dialog);
+            if matches!(&this.modal, Some((Modal::Approval(open), _)) if open == dialog) {
+                this.close_modal(window, cx);
+            }
+        });
+        let weak = dialog.downgrade();
+        cx.spawn(async move |_, cx| {
+            cx.background_executor().timer(WAIT).await;
+            let _ = weak.update(cx, |d, cx| d.answer(Answer::TimedOut, cx));
+        })
+        .detach();
+        self.approvals.push((dialog, sub));
+        if self.modal.is_none() {
+            self.show_next_approval(window, cx);
+        }
+    }
+
+    /// Opens the oldest approval still waiting; false when none is.
+    fn show_next_approval(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        self.approvals.retain(|(d, _)| !d.read(cx).answered());
+        if self.approvals.is_empty() {
+            return false;
+        }
+        let (dialog, sub) = self.approvals.remove(0);
+        window.focus(&dialog.focus_handle(cx), cx);
+        self.modal = Some((Modal::Approval(dialog), sub));
+        cx.notify();
+        true
     }
 
     /// A project about to show would show the environment it was left on.
@@ -4911,6 +4967,7 @@ impl Modal {
             Modal::New(e) => e.clone().into(),
             Modal::Survey(e) => e.clone().into(),
             Modal::Context(e) => e.clone().into(),
+            Modal::Approval(e) => e.clone().into(),
         }
     }
 }

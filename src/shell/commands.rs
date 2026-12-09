@@ -70,6 +70,13 @@ impl Shell {
                     });
                     continue;
                 }
+                // It waits for the person's answer, so it replies on its own.
+                if req.cmd == "marketplace" {
+                    let _ = this.update_in(cx, |this, window, cx| {
+                        this.marketplace_command(req, done, window, cx)
+                    });
+                    continue;
+                }
                 if req.cmd == "page" {
                     let _ = this.update_in(cx, |this, window, cx| {
                         this.page_command(req, done, window, cx)

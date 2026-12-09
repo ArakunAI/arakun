@@ -77,7 +77,7 @@ impl ExtensionsView {
         );
     }
 
-    fn read_installed_widgets(&mut self) {
+    pub(super) fn read_installed_widgets(&mut self) {
         let widgets = Store::open(&Store::dir())
             .map(|s| s.widgets)
             .unwrap_or_default();

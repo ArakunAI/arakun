@@ -18,6 +18,7 @@ mod a11y_lint;
 mod action_lint;
 mod actions;
 mod app_menu;
+mod approval_dialog;
 mod arakun_teams;
 mod artifacts;
 mod artifacts_view;

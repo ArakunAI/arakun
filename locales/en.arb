@@ -17840,6 +17840,52 @@
   "@extensions-done-turned-on": {
     "description": "Marketplace › Installed › MCP server: a notice after Turn back on. {name} is the server's name."
   },
+  "approval-title": "Allow this change?",
+  "@approval-title": {
+    "description": "Title of the dialog that asks the person to allow a change an arakun command asked for, such as removing a plugin."
+  },
+  "approval-from": "Asked by a command in {env}. Keep it unless you or your agent asked for this.",
+  "@approval-from": {
+    "description": "Approval dialog: where the command ran. {env} is the environment, like 'arakun / neat-lark'.",
+    "placeholders": {
+      "env": {}
+    }
+  },
+  "approval-keep": "Keep",
+  "@approval-keep": {
+    "description": "Approval dialog: the button that refuses the change and keeps things as they are."
+  },
+  "marketplace-cli-asks-plugin": "Remove the plugin {name} from Claude Code ({scope})?",
+  "@marketplace-cli-asks-plugin": {
+    "description": "Approval dialog for arakun marketplace remove. {name} is the plugin's id, {scope} where it is installed: user, project or local (Claude Code's words, not translated).",
+    "placeholders": {
+      "name": {},
+      "scope": {}
+    }
+  },
+  "marketplace-cli-asks-skill": "Delete the skill {name} and its folder ({scope})?",
+  "@marketplace-cli-asks-skill": {
+    "description": "Approval dialog for arakun marketplace remove. {name} is the skill's name, {scope} user or project (not translated).",
+    "placeholders": {
+      "name": {},
+      "scope": {}
+    }
+  },
+  "marketplace-cli-asks-server": "Remove the MCP server {name} from Claude Code ({scope})?",
+  "@marketplace-cli-asks-server": {
+    "description": "Approval dialog for arakun marketplace remove. {name} is the server's name, {scope} user, project or local (not translated).",
+    "placeholders": {
+      "name": {},
+      "scope": {}
+    }
+  },
+  "marketplace-cli-asks-widget": "Remove the widget {name}, its files and the tokens you gave it?",
+  "@marketplace-cli-asks-widget": {
+    "description": "Approval dialog for arakun marketplace remove. {name} is the widget's name.",
+    "placeholders": {
+      "name": {}
+    }
+  },
   "extensions-skill-remove": "Remove {name}",
   "@extensions-skill-remove": {
     "description": "Marketplace › Installed › Skills: the trash button on a skill row. Click it twice to delete the skill's folder. {name} is the skill's name.",
