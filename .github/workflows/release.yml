@@ -112,6 +112,8 @@ on:
       - tools/macos-dmg-requirements.txt
       - tools/build-requirements.txt
       - tools/fetch-cef.py
+      - tools/check-pe-imports.py
+      - .cargo/config.toml
       - tools/Arakun.icon/**
       - assets/brand/dmg-background*.png
   workflow_dispatch:
@@ -662,6 +664,14 @@ jobs:
           foreach ($f in 'arakun-helper.exe', 'arakun.pdb', 'libcef.dll', 'icudtl.dat', 'resources.pak', 'locales/en-US.pak') {
             if (-not (Test-Path (Join-Path $dir $f))) { throw "the archive has no $f" }
           }
+
+      # The runner has the Visual C++ runtime, so the smoke test above would pass
+      # even if arakun.exe needed it. A clean Windows has none: the C runtime is
+      # linked in (.cargo/config.toml), and no .exe or .dll of the archive may
+      # import VCRUNTIME140.dll or the api-ms-win-crt-* DLLs. The log lists what
+      # each one imports.
+      - name: Imports
+        run: python -I tools/check-pe-imports.py smoke
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

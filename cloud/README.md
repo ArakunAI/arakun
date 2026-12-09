@@ -123,7 +123,8 @@ cloud/
   scripts/migrate-account.mjs  moves the hosted Workers and their data to another
                         Cloudflare account
   admin/                the admin Worker: the operator panel at admin.arakun.dev (see
-                        "The admin panel"); its own package, wrangler.toml and tests
+                        "The admin panel"); its own package, cloudflare.config.ts
+                        (built and deployed with cf) and tests
   artifacts/            the artifacts Worker: shared artifacts at artifacts.arakun.ai
                         (see "Artifact sharing"); its own package, cloudflare.config.ts
                         (built and deployed with cf) and tests
@@ -1042,17 +1043,15 @@ to `/cdn-cgi/access/logout`, which Access answers itself.
 
 ### Running both Workers locally
 
-The two Workers find each other through wrangler's dev registry, so they must run with
-the same wrangler version and the same registry path. `cloud/` and `cloud/admin/` pin
-different wrangler versions that use different default paths, so run the cloud Worker
-with the admin package's wrangler and set `WRANGLER_REGISTRY_PATH` for both:
+The two Workers find each other through the local dev registry. The cloud Worker's
+Wrangler and the panel's Vite plugin keep it in different default places, so set
+`CLOUDFLARE_DEV_REGISTRY_PATH` to the same path for both:
 
 ```sh
-(cd cloud/admin && npm ci)
-export WRANGLER_REGISTRY_PATH=/tmp/arakun-dev-registry
+export CLOUDFLARE_DEV_REGISTRY_PATH=/tmp/arakun-dev-registry
 
 # terminal 1, in cloud/: the cloud Worker (see Development above for the migrations)
-admin/node_modules/.bin/wrangler dev
+npx wrangler dev
 
 # terminal 2, in cloud/admin/: the panel, on http://localhost:5173
 npm run dev
@@ -1060,7 +1059,8 @@ npm run dev
 
 No Access is in front of a local run. `cloud/.dev.vars` has `ADMIN_SECRET`.
 `cloud/admin/.dev.vars` (git-ignored) has the same `ADMIN_SECRET`, plus the email the
-panel signs you in as:
+panel signs you in as. Both are declared with `bindings.secret()` in the development
+mode of `cloud/admin/cloudflare.config.ts`; `cf` passes no other `.dev.vars` value:
 
 ```sh
 ADMIN_SECRET=dev-secret
@@ -1068,8 +1068,8 @@ DEV_OPERATOR_EMAIL=you@example.com
 ```
 
 The Worker takes `DEV_OPERATOR_EMAIL` only while `ACCESS_TEAM_DOMAIN` or `ACCESS_AUD`
-is unset, as in the top-level `wrangler.toml`, and only for `localhost` or `127.0.0.1`.
-The production Worker has both in `wrangler.toml`, so it never reads it.
+is unset, as in the development mode of `cloudflare.config.ts`, and only for `localhost`
+or `127.0.0.1`. The production Worker has both, so it never reads it.
 
 The dev server logs one content-security-policy error per page load, from Vite's reload
 script. It is harmless and does not happen in a build.
@@ -1083,26 +1083,33 @@ script. It is harmless and does not happen in a build.
    identity provider that checks a second factor, as the panel asks for none.
 2. On the application's Overview, copy the Application Audience (AUD) tag. Put it and
    the team domain (`<team>.cloudflareaccess.com`, under Settings, Custom Pages or
-   Authentication) under `[env.production.vars]` in `cloud/admin/wrangler.toml`, as
+   Authentication) in the `prod` mode's `env` in `cloud/admin/cloudflare.config.ts`, as
    `ACCESS_AUD` and `ACCESS_TEAM_DOMAIN`. Neither is a secret.
 3. Set `ADMIN_SECRET`, the value the cloud Worker has, once in `cloud/admin`. The
    command asks for the value, so it is never on the command line:
 
 ```sh
 cd cloud/admin
-npx wrangler secret put ADMIN_SECRET --env production
+npx cf workers secrets update ADMIN_SECRET --worker arakun-admin
 ```
 
-If no deploy came first, the Worker does not exist yet, and wrangler asks whether to
-create it with the secret. Answer yes. The Worker deploys with the next release, or
-at once with a manual run of the deploy workflow on `main`:
+If no deploy came first, the Worker does not exist yet. Deploy it once by hand with
+the secret in a file that is not committed, then delete the file:
+
+```sh
+cd cloud/admin
+npm run deploy -- --secrets-file admin-secret.env   # holds ADMIN_SECRET=<value>
+```
+
+The Worker deploys with the next release, or at once with a manual run of the deploy
+workflow on `main`:
 
 ```sh
 gh workflow run cloud-deploy.yml --ref main
 ```
 
-By hand, `npm run deploy` in `cloud/admin` does the same; it builds with
-`CLOUDFLARE_ENV=production`, which a production build needs.
+By hand, `npm run deploy` in `cloud/admin` does the same with `cf`, Cloudflare's CLI:
+`cf deploy --mode prod`. Without `--mode prod`, a build is the development Worker.
 
 While `ACCESS_AUD` is `PLACEHOLDER`, the deploy workflow prints a notice and skips the
 admin Worker, so a release still ships the cloud Worker. A copy of the repository with
@@ -1113,7 +1120,7 @@ now; delete them:
 
 ```sh
 cd cloud/admin
-for s in GITHUB_CLIENT_SECRET SESSION_SECRET ADMIN_GITHUB_IDS; do npx wrangler secret delete "$s" --env production; done
+for s in GITHUB_CLIENT_SECRET SESSION_SECRET ADMIN_GITHUB_IDS; do npx cf workers secrets delete "$s" --worker arakun-admin; done
 ```
 
 The `operator_totp` table that held the operators' authenticator keys is unused too. It
