@@ -60,7 +60,7 @@ routes = [
 
 [env.production.vars]
 DEPLOY_ENV = "production"
-ACCOUNT_ORIGIN = "https://app.arakun.dev"
+ACCOUNT_ORIGIN = "https://app.arakun.ai"
 # Errors go to PostHog's error tracking (../src/telemetry.ts), in the project
 # of ../wrangler.toml. The project token is public.
 POSTHOG_TOKEN = "phc_kXKrLfaWumKa3mfXcFVBCRpyKa6DZiUv7hCkQW2epLQZ"

@@ -1,4 +1,4 @@
-// The account host (app.arakun.dev): who is signed in, their computers, the
+// The account host (app.arakun.ai): who is signed in, their computers, the
 // one picked, and the other devices signed in. The requests go through the
 // functions relay.js has; Query keeps their answers under "me", "machines"
 // and "sessions". Signing out drops those and "artifact-shares".

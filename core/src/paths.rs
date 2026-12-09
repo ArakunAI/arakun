@@ -102,6 +102,7 @@ files! {
     own file RULES = "rules.json", "`Ctrl+K` rules";
     own file PINS = "pins.json", "Pins: rows of the palette (`Alt+P`), and links, commands and files from Customize › Sidebar";
     own file TODOS = "todos.json", "Your to-dos, added from the palette";
+    own file PLANS = "plans.json", "The tasks checked off in plans an agent drew in a session";
     own file FRECENCY = "palette-frecency.json", "What the palette ranks first";
     own file VOICE = "voice.json", "Voice settings";
     own file PHONE = "phone.json", "The Phone tab's settings and pairings (the private keys are in the keyring)";

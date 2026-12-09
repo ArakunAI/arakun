@@ -106,13 +106,13 @@ while a device the relay let in gets notifications, the server asks the account 
 signed-in devices and drops the ones it no longer lists, with their notifications. An
 ask that gets no answer drops nothing.
 
-A sign-in is good only at the service it came from: `https://app.arakun.dev`, or
+A sign-in is good only at the service it came from: `https://app.arakun.ai`, or
 `ARAKUN_TEAMS_URL` when set. When `--relay` names another relay, the server starts
 signed out there and says so; sign in to that one with
 `ARAKUN_TEAMS_URL=<relay> arakun server login`. While the relay has the server signed
 out, `pair` says so instead of where to sign in.
 
-Through the relay, `pair` prints no link: it says to open `https://app.arakun.dev` on
+Through the relay, `pair` prints no link: it says to open `https://app.arakun.ai` on
 the device and sign in as the same GitHub account, and the device is let in. On
 Tailscale and the local network, `pair` prints a link and its QR code. The link is good
 for two minutes and pairs one device. It names the server's key, and the device checks

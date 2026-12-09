@@ -382,7 +382,10 @@ impl Shell {
         }
         let child_thread = child.clone();
         let view = cx.new(|cx| ThreadView::new(child, window, cx));
-        view.update(cx, |v, _| v.set_can_tell_us(!crate::telemetry::blocked()));
+        view.update(cx, |v, _| {
+            v.set_can_tell_us(!crate::telemetry::blocked());
+            v.set_block_scope(format!("{session}:{id}"));
+        });
         let (env, sid) = (self.env().path.clone(), session.clone());
         let events = cx.subscribe_in(
             &view,
@@ -398,6 +401,11 @@ impl Shell {
                     this.open_subagent(sid.clone(), id.clone(), window, cx)
                 }
                 ThreadViewEvent::AddNote { .. } => {}
+                // A subagent takes no prompts: with nothing to connect with,
+                // the Marketplace's search shows that.
+                ThreadViewEvent::Connect { service } => {
+                    this.connect_service(&env, None, service.clone(), window, cx)
+                }
                 ThreadViewEvent::TellUs { error_event, agent } => this.tell_us(
                     &child_thread,
                     error_event.clone(),

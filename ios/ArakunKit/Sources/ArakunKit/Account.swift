@@ -9,7 +9,7 @@ import Security
 
 /// Where the app signs in and reaches the relay.
 public enum AccountHost {
-    public static let base = URL(string: "https://app.arakun.dev")!
+    public static let base = URL(string: "https://app.arakun.ai")!
     /// The GitHub OAuth App `base` checks tokens against: the desktop's, in
     /// src/arakun_teams/api.rs. Another host names its own at `/auth/config`.
     public static let clientID = "Ov23lipgmMeATCa5aTr3"

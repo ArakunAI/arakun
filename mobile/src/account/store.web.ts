@@ -11,3 +11,13 @@ export const secureSessionStore: SessionStore = {
     return value === null;
   },
 };
+
+// The page keeps the computer picked last itself (src/lib/account.ts).
+export const pickedComputerStore: SessionStore = {
+  async load() {
+    return null;
+  },
+  async save() {
+    return true;
+  },
+};

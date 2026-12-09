@@ -83,7 +83,7 @@ public enum EndKind: Equatable, Sendable {
     /// `message` is the operator's text, for `disabled`; `accountHost` is
     /// where to sign in, for `update`.
     public static func of(reason: String, code: Int, message: String? = nil,
-                          accountHost: String = AccountHost.base.host ?? "app.arakun.dev") -> EndKind {
+                          accountHost: String = AccountHost.base.host ?? "app.arakun.ai") -> EndKind {
         if reason == "signed_out" || (code == 4401 && reason.isEmpty) { return .signedOut }
         if Refusal.reasons.contains(reason) {
             return .refused(reason: reason, sentence: Refusal.sentence(reason, message: message, accountHost: accountHost))

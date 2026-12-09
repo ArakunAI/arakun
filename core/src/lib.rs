@@ -29,6 +29,7 @@ pub mod input;
 pub mod island;
 pub mod l10n;
 pub mod linear;
+pub mod logos;
 pub mod mascot;
 pub mod model;
 pub mod password_manager;

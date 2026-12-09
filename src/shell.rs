@@ -36,6 +36,7 @@ mod cleanup;
 mod cloudflare;
 mod commands;
 mod composer;
+mod connect;
 mod dock;
 mod documents;
 mod drag;
