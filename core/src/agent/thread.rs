@@ -2601,7 +2601,7 @@ impl Thread {
 
     fn initialize_message(&mut self, e: &RpcError) -> String {
         let msg = crate::t!("agent-thread-initialize-failed", error = e.to_string()).to_string();
-        if e.code == RpcError::AUTH_REQUIRED || super::cli_login::says_not_signed_in(&e.message) {
+        if e.code == RpcError::AUTH_REQUIRED || self.says_signed_out(&e.message) {
             return self.not_signed_in(&msg);
         }
         msg
@@ -2615,10 +2615,19 @@ impl Thread {
             msg.push('\n');
             msg.push_str(&tail.join("\n"));
         }
-        if super::cli_login::says_not_signed_in(&tail.join("\n")) {
+        if self.says_signed_out(&tail.join("\n")) {
             return self.not_signed_in(&msg);
         }
         msg
+    }
+
+    /// Whether the agent's connection reads `said` as a sign-in that is
+    /// missing or ran out.
+    fn says_signed_out(&self, said: &str) -> bool {
+        use crate::connection::Connection as _;
+        crate::connection::agents::AgentConnection::new(self.kind)
+            .classify(said)
+            .is_some()
     }
 
     /// Says the agent is not signed in and how to sign in, with what failed
@@ -2647,10 +2656,7 @@ impl Thread {
             None => format!("{what}: {e}"),
         };
         let said = &e.message;
-        if e.code == RpcError::AUTH_REQUIRED
-            || said.to_lowercase().contains("auth")
-            || super::cli_login::says_not_signed_in(said)
-        {
+        if e.code == RpcError::AUTH_REQUIRED || self.says_signed_out(said) {
             return self.not_signed_in(&failed);
         }
         failed

@@ -25,20 +25,17 @@ use crate::ui::{self, ButtonKind, icon};
 #[cfg(feature = "voice")]
 use crate::voice::{self, Tone};
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AccountAction {
+    SignIn,
+    SignOut,
+}
+
 pub enum SettingsEvent {
     Dismissed,
-    ClaudeSignIn,
-    ClaudeSignOut,
-    OpenCodeSignIn,
+    /// Sign the connection with this id in or out.
+    Account(String, AccountAction),
     OpenCodeGoSignIn,
-    OpenCodeSignOut,
-    CodexSignIn,
-    CodexSignOut,
-    DevinSignIn,
-    DevinSignOut,
-    CursorSignIn,
-    CursorSignOut,
-    AntigravitySignIn,
     OpenUsage,
     /// Close Settings and open the Customize panel.
     OpenCustomize,
@@ -120,6 +117,13 @@ pub enum SettingsEvent {
     OpenTasks,
     #[cfg(feature = "coderlabs")]
     DisconnectCoderSpace,
+}
+
+impl SettingsEvent {
+    /// [`SettingsEvent::Account`] for an agent's connection.
+    fn account(kind: AgentKind, action: AccountAction) -> Self {
+        SettingsEvent::Account(crate::connection::agents::id(kind), action)
+    }
 }
 
 /// The project open when the dialog opened, for its Project section.
@@ -1846,9 +1850,12 @@ impl SettingsDialog {
                                 ButtonKind::Danger,
                                 true,
                             )
-                            .on_click(
-                                cx.listener(|_, _, _, cx| cx.emit(SettingsEvent::ClaudeSignOut)),
-                            )
+                            .on_click(cx.listener(|_, _, _, cx| {
+                                cx.emit(SettingsEvent::account(
+                                    AgentKind::Claude,
+                                    AccountAction::SignOut,
+                                ))
+                            }))
                             .into_any_element()
                         } else {
                             ui::button(
@@ -1857,9 +1864,12 @@ impl SettingsDialog {
                                 ButtonKind::Outline,
                                 true,
                             )
-                            .on_click(
-                                cx.listener(|_, _, _, cx| cx.emit(SettingsEvent::ClaudeSignIn)),
-                            )
+                            .on_click(cx.listener(|_, _, _, cx| {
+                                cx.emit(SettingsEvent::account(
+                                    AgentKind::Claude,
+                                    AccountAction::SignIn,
+                                ))
+                            }))
                             .into_any_element()
                         },
                     )
@@ -1916,9 +1926,12 @@ impl SettingsDialog {
                                     ButtonKind::Danger,
                                     true,
                                 )
-                                .on_click(
-                                    cx.listener(|_, _, _, cx| cx.emit(SettingsEvent::CodexSignOut)),
-                                )
+                                .on_click(cx.listener(|_, _, _, cx| {
+                                    cx.emit(SettingsEvent::account(
+                                        AgentKind::Codex,
+                                        AccountAction::SignOut,
+                                    ))
+                                }))
                                 .into_any_element()
                             } else {
                                 ui::button(
@@ -1927,9 +1940,12 @@ impl SettingsDialog {
                                     ButtonKind::Outline,
                                     true,
                                 )
-                                .on_click(
-                                    cx.listener(|_, _, _, cx| cx.emit(SettingsEvent::CodexSignIn)),
-                                )
+                                .on_click(cx.listener(|_, _, _, cx| {
+                                    cx.emit(SettingsEvent::account(
+                                        AgentKind::Codex,
+                                        AccountAction::SignIn,
+                                    ))
+                                }))
                                 .into_any_element()
                             },
                         )
@@ -1959,9 +1975,12 @@ impl SettingsDialog {
                                     ButtonKind::Danger,
                                     true,
                                 )
-                                .on_click(
-                                    cx.listener(|_, _, _, cx| cx.emit(SettingsEvent::DevinSignOut)),
-                                )
+                                .on_click(cx.listener(|_, _, _, cx| {
+                                    cx.emit(SettingsEvent::account(
+                                        AgentKind::Devin,
+                                        AccountAction::SignOut,
+                                    ))
+                                }))
                                 .into_any_element()
                             } else {
                                 ui::button(
@@ -1970,9 +1989,12 @@ impl SettingsDialog {
                                     ButtonKind::Outline,
                                     true,
                                 )
-                                .on_click(
-                                    cx.listener(|_, _, _, cx| cx.emit(SettingsEvent::DevinSignIn)),
-                                )
+                                .on_click(cx.listener(|_, _, _, cx| {
+                                    cx.emit(SettingsEvent::account(
+                                        AgentKind::Devin,
+                                        AccountAction::SignIn,
+                                    ))
+                                }))
                                 .into_any_element()
                             },
                         )
@@ -2002,11 +2024,12 @@ impl SettingsDialog {
                                     ButtonKind::Danger,
                                     true,
                                 )
-                                .on_click(
-                                    cx.listener(|_, _, _, cx| {
-                                        cx.emit(SettingsEvent::CursorSignOut)
-                                    }),
-                                )
+                                .on_click(cx.listener(|_, _, _, cx| {
+                                    cx.emit(SettingsEvent::account(
+                                        AgentKind::Cursor,
+                                        AccountAction::SignOut,
+                                    ))
+                                }))
                                 .into_any_element()
                             } else {
                                 ui::button(
@@ -2015,9 +2038,12 @@ impl SettingsDialog {
                                     ButtonKind::Outline,
                                     true,
                                 )
-                                .on_click(
-                                    cx.listener(|_, _, _, cx| cx.emit(SettingsEvent::CursorSignIn)),
-                                )
+                                .on_click(cx.listener(|_, _, _, cx| {
+                                    cx.emit(SettingsEvent::account(
+                                        AgentKind::Cursor,
+                                        AccountAction::SignIn,
+                                    ))
+                                }))
                                 .into_any_element()
                             },
                         )
@@ -2046,9 +2072,12 @@ impl SettingsDialog {
                             ButtonKind::Outline,
                             true,
                         )
-                        .on_click(
-                            cx.listener(|_, _, _, cx| cx.emit(SettingsEvent::AntigravitySignIn)),
-                        )
+                        .on_click(cx.listener(|_, _, _, cx| {
+                            cx.emit(SettingsEvent::account(
+                                AgentKind::Antigravity,
+                                AccountAction::SignIn,
+                            ))
+                        }))
                         .into_any_element(),
                     )
                     .into_any_element(),
@@ -2156,7 +2185,10 @@ impl SettingsDialog {
                                         )
                                         .on_click(
                                             cx.listener(|_, _, _, cx| {
-                                                cx.emit(SettingsEvent::OpenCodeSignOut)
+                                                cx.emit(SettingsEvent::account(
+                                                    AgentKind::OpenCode,
+                                                    AccountAction::SignOut,
+                                                ))
                                             }),
                                         ),
                                     )
@@ -2173,7 +2205,12 @@ impl SettingsDialog {
                                         true,
                                     )
                                     .on_click(cx.listener(
-                                        |_, _, _, cx| cx.emit(SettingsEvent::OpenCodeSignIn),
+                                        |_, _, _, cx| {
+                                            cx.emit(SettingsEvent::account(
+                                                AgentKind::OpenCode,
+                                                AccountAction::SignIn,
+                                            ))
+                                        },
                                     )),
                                 )
                                 .into_any_element(),

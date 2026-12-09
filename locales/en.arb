@@ -18688,6 +18688,34 @@
   "@connection-no-form": {
     "description": "Settings › Connections: shown if values were sent to a connection that takes none. A fallback that should not appear."
   },
+  "connection-agent-unseen": "{agent} keeps its sign-in to itself, so Arakun can't see whether it is signed in.",
+  "@connection-agent-unseen": {
+    "description": "Settings › Connections › Agents and arakun doctor: why an agent's sign-in shows as unknown. {agent} is its name, such as Droid."
+  },
+  "connection-agent-in-keyring": "{agent} may keep its sign-in in the system keyring, which Arakun doesn't read.",
+  "@connection-agent-in-keyring": {
+    "description": "Settings › Connections › Agents: why Antigravity's sign-in shows as unknown when no sign-in file was found. {agent} is its name."
+  },
+  "connection-agent-token-unchecked": "A token is set. Whether it works shows when a session uses it.",
+  "@connection-agent-token-unchecked": {
+    "description": "Settings › Connections › Workers AI: a Cloudflare API token was found, but Arakun can't check it without starting a session."
+  },
+  "connection-workers-ai-account": "Account ID",
+  "@connection-workers-ai-account": {
+    "description": "Settings › Connections › Workers AI: the label of the field for the Cloudflare account ID."
+  },
+  "connection-workers-ai-token": "API token",
+  "@connection-workers-ai-token": {
+    "description": "Settings › Connections › Workers AI: the label of the field for a Cloudflare API token with Workers AI access."
+  },
+  "connection-workers-ai-empty": "Enter both the account ID and the API token.",
+  "@connection-workers-ai-empty": {
+    "description": "Settings › Connections › Workers AI: shown when one of the two fields was left empty."
+  },
+  "agent-workers-ai-needs-token": "Workers AI needs a Cloudflare API token with Workers AI access and the account ID. Set CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID, or run `opencode auth login`, pick Cloudflare Workers AI and paste the token (it goes to {auth}); the account ID can also go in {account}.",
+  "@agent-workers-ai-needs-token": {
+    "description": "Session › error and arakun doctor: Workers AI has no Cloudflare credentials. Keep the variable names and the command. {auth} and {account} are file paths."
+  },
   "extensions-signin-opened": "Opened {site} in your browser",
   "@extensions-signin-opened": {
     "description": "Marketplace › an MCP server's sign-in card: the first step. {site} is the sign-in page's host, such as mcp.sentry.dev."

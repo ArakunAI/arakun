@@ -3,6 +3,7 @@
 //! what fixes it, so Settings, onboarding and `arakun doctor` show them the
 //! same way (ADR 0010).
 
+pub mod agents;
 pub mod cli;
 mod registry;
 mod watch;
@@ -16,7 +17,11 @@ pub use watch::{POLL, WAIT, Waited, Watch};
 /// account and the services, whose code is in `src/`; `arakun-server` uses
 /// these as they are.
 pub fn registry() -> Registry {
-    Registry::default()
+    let mut r = Registry::default();
+    for agent in agents::all() {
+        r.register(std::sync::Arc::new(agent));
+    }
+    r
 }
 
 /// Where a connection is listed.

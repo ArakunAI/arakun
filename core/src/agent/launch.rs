@@ -165,14 +165,21 @@ pub fn runnable() -> Vec<AgentKind> {
     let npm = which("npm").is_some();
     AgentKind::all()
         .into_iter()
-        .filter(|&kind| {
-            let overridden = kind
-                .spec()
-                .override_var
-                .is_some_and(|v| names_program(std::env::var(v).ok().as_deref()));
-            could_run(kind, cli_bin(kind).is_some(), npm, overridden)
-        })
+        .filter(|&kind| runs_with(kind, npm))
         .collect()
+}
+
+/// Whether a session can start on `kind` here (see [`runnable`]).
+pub fn runs_here(kind: AgentKind) -> bool {
+    runs_with(kind, which("npm").is_some())
+}
+
+fn runs_with(kind: AgentKind, npm: bool) -> bool {
+    let overridden = kind
+        .spec()
+        .override_var
+        .is_some_and(|v| names_program(std::env::var(v).ok().as_deref()));
+    could_run(kind, cli_bin(kind).is_some(), npm, overridden)
 }
 
 /// Whether `kind` starts here: its CLI is installed or replaced by an
@@ -269,7 +276,7 @@ pub fn codex_env_key() -> Option<&'static str> {
         .find(|k| std::env::var_os(k).is_some_and(|v| !v.is_empty()))
 }
 
-fn codex_auth_label(auth: &serde_json::Value) -> Option<&'static str> {
+pub(crate) fn codex_auth_label(auth: &serde_json::Value) -> Option<&'static str> {
     match auth["auth_mode"].as_str() {
         Some(m) if m.eq_ignore_ascii_case("chatgpt") => Some("ChatGPT"),
         Some(m) if m.eq_ignore_ascii_case("apikey") => Some("API key"),
@@ -563,7 +570,7 @@ pub(crate) fn devin_credentials_path() -> PathBuf {
 /// Where Devin keeps its sign-in: `$XDG_DATA_HOME/devin/credentials.toml`,
 /// else under `~/.local/share`. A relative `XDG_DATA_HOME` is ignored, as the
 /// XDG spec says.
-fn devin_credentials(xdg_data: Option<OsString>, home: &Path) -> PathBuf {
+pub(crate) fn devin_credentials(xdg_data: Option<OsString>, home: &Path) -> PathBuf {
     xdg_data
         .map(PathBuf::from)
         .filter(|p| p.is_absolute())
@@ -591,7 +598,7 @@ pub fn antigravity_signed_in() -> bool {
     antigravity_token(&home()).is_file()
 }
 
-fn antigravity_token(home: &Path) -> PathBuf {
+pub(crate) fn antigravity_token(home: &Path) -> PathBuf {
     home.join(".gemini")
         .join("antigravity-cli")
         .join("antigravity-oauth-token")
@@ -644,7 +651,7 @@ pub fn cursor_signed_in() -> bool {
     std::fs::read(path).is_ok_and(|b| cursor_auth_signed_in(&b))
 }
 
-fn cursor_auth_signed_in(bytes: &[u8]) -> bool {
+pub(crate) fn cursor_auth_signed_in(bytes: &[u8]) -> bool {
     #[derive(serde::Deserialize)]
     struct Mark {
         #[serde(default, rename = "signedOut")]
@@ -656,7 +663,7 @@ fn cursor_auth_signed_in(bytes: &[u8]) -> bool {
 /// Where the Cursor CLI keeps its sign-in, the way it finds the file itself:
 /// `%APPDATA%\Cursor` on Windows, `~/.cursor` on macOS, and
 /// `$XDG_CONFIG_HOME/cursor` (else `~/.config/cursor`) elsewhere.
-fn cursor_auth_file(
+pub(crate) fn cursor_auth_file(
     os: &str,
     xdg_config: Option<OsString>,
     appdata: Option<OsString>,
@@ -686,10 +693,23 @@ pub fn cursor_env_key() -> Option<&'static str> {
 /// The providers OpenCode keeps credentials for (`opencode auth login`), by
 /// name only: the keys of its `auth.json`, never the secrets.
 pub fn opencode_providers() -> Vec<String> {
-    let data = std::env::var_os("XDG_DATA_HOME")
-        .map(PathBuf::from)
+    opencode_providers_in(&xdg_dir(
+        std::env::var_os("XDG_DATA_HOME"),
+        &home(),
+        ".local/share",
+    ))
+}
+
+/// `$XDG_..._HOME` when it is a full path, as the XDG spec says, else
+/// `fallback` under `home`.
+pub(crate) fn xdg_dir(var: Option<OsString>, home: &Path, fallback: &str) -> PathBuf {
+    var.map(PathBuf::from)
         .filter(|p| p.is_absolute())
-        .unwrap_or_else(|| home().join(".local").join("share"));
+        .unwrap_or_else(|| home.join(fallback))
+}
+
+/// [`opencode_providers`] from the data folder `data` (`~/.local/share`).
+pub(crate) fn opencode_providers_in(data: &Path) -> Vec<String> {
     let Some(v) = std::fs::read(data.join("opencode").join("auth.json"))
         .ok()
         .and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok())
