@@ -1,0 +1,58 @@
+docs/windows.md
+  s_75e65cb95621c3::t_1a9f945b34b0d5 28-29
+server/Cargo.toml
+  s_75e65cb95621c3::t_1a9f945b34b0d5 13
+core/Cargo.toml
+  s_75e65cb95621c3::t_1a9f945b34b0d5 9
+.github/workflows/ci.yml
+  s_75e65cb95621c3::t_1a9f945b34b0d5 671
+.github/workflows/release.yml
+  s_75e65cb95621c3::t_1a9f945b34b0d5 115-116,668-674
+  s_75e65cb95621c3::t_3de3c8997d0d58 675
+cloud/README.md
+  s_75e65cb95621c3::t_1a9f945b34b0d5 126-127,1046-1048,1051,1054,1062-1063,1071-1072,1086,1093-1101,1104-1105,1111-1112,1123
+cloud/admin/package.json
+  s_75e65cb95621c3::t_1a9f945b34b0d5 10,21,30,34
+release-notes/v0.42.1.md
+  s_75e65cb95621c3::t_1a9f945b34b0d5 1-13
+tools/check-pe-imports.py
+  s_75e65cb95621c3::t_1a9f945b34b0d5 1-143
+Cargo.toml
+  s_75e65cb95621c3::t_1a9f945b34b0d5 3
+cloud/admin/worker/env.d.ts
+  s_75e65cb95621c3::t_1a9f945b34b0d5 2
+.github/workflows/cloud-deploy.yml
+  s_75e65cb95621c3::t_1a9f945b34b0d5 306-307,311-312,314-320,323-325,327,330-343,351,353
+cloud/admin/.gitignore
+  s_75e65cb95621c3::t_1a9f945b34b0d5 6
+cloud/admin/cloudflare.config.ts
+  s_75e65cb95621c3::t_1a9f945b34b0d5 1-88
+cloud/admin/vitest.config.ts
+  s_75e65cb95621c3::t_1a9f945b34b0d5 13
+cloud/admin/test/proxy.test.ts
+  s_75e65cb95621c3::t_1a9f945b34b0d5 5,214-218
+cloud/admin/worker/access.ts
+  s_75e65cb95621c3::t_1a9f945b34b0d5 67
+.cargo/config.toml
+  s_75e65cb95621c3::t_1a9f945b34b0d5 12-20
+Cargo.lock
+  s_75e65cb95621c3::t_1a21574580cb35 291,338,384
+cloud/admin/package-lock.json
+  s_75e65cb95621c3::t_84f00721cdc9ff 16,25,29,323-326,328-487,489-496,516-518,522-524,526,528-637,640-676,781-783,2711-2714,2718,3304-3412,3415-3425,3427-3435,3438-3441,3445-3456,3458-3476
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "08d74a7d39d354c2017c3c0b743f363d43f656bb",
+  "prompts": {},
+  "sessions": {
+    "s_75e65cb95621c3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3362d828-cb7a-4c89-a4d4-0c29708aed5c",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rik Visser <rik@arakun.ai>"
+    }
+  }
+}
