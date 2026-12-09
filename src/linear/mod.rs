@@ -17,12 +17,13 @@ pub use arakun_core::linear::{
     remote, review, runs, start, task, uploads, watch,
 };
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::Mutex;
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+use crate::connection::credentials::{self, Entry, Sessions};
 use crate::secret::Secret;
 use crate::t;
 
@@ -48,14 +49,13 @@ impl Credential {
     }
 }
 
-/// The keyring entry of the session `id`. Not per test Arakun: the sessions
-/// file it goes with is shared too.
-fn secret_account(id: &str) -> String {
-    format!("linear:{id}")
-}
-
-// l10n: the name of the keyring entry, which stays the same in every language
-const SECRET_LABEL: &str = "arakun: Linear API key";
+/// The sign-ins: `linear/sessions.json`, the keys under `linear:<id>`.
+static SESSIONS: Sessions<Session> = Sessions::new(
+    "linear",
+    // l10n: the name of the keyring entry, which stays the same in every language
+    "arakun: Linear API key",
+    store_file,
+);
 
 /// The key `s` signs its calls with, from the keyring. A key still in the
 /// file is moved to the keyring first. Not on the UI thread: the keyring may
@@ -63,10 +63,10 @@ const SECRET_LABEL: &str = "arakun: Linear API key";
 /// workspace (`shell::linear_sync`).
 pub(crate) fn key_for(s: &Session) -> Result<String, ApiError> {
     if let Some(key) = s.credential.in_file() {
-        move_to_keyring(&s.id, key);
+        move_key(&s.id, key);
         return Ok(key.to_string());
     }
-    match crate::secret_store::get(&secret_account(&s.id)) {
+    match SESSIONS.secret(&s.id) {
         Ok(Some(key)) => Ok(key),
         Ok(None) => Err(ApiError::SignedOut),
         Err(e) => Err(ApiError::Failed(
@@ -77,44 +77,46 @@ pub(crate) fn key_for(s: &Session) -> Result<String, ApiError> {
 
 /// Moves the key of session `id` from the file to the keyring. When the
 /// keyring can't take it, it stays in the file and is still used.
-fn move_to_keyring(id: &str, key: &str) {
+fn move_key(id: &str, key: &str) {
     let _k = keyring_lock();
     // Signed out or in again since this session was read: its key is not
     // this one any more.
     if !holds_key(id, key) {
         return;
     }
-    if let Err(e) = crate::secret_store::set(&secret_account(id), SECRET_LABEL, key) {
-        eprintln!("arakun: could not move the Linear key to the keyring: {e}");
-        return;
-    }
-    let _g = store_lock();
-    let file = store_file();
-    let mut store = Store::read_from(&file);
-    let mut moved = false;
-    for s in store.sessions.iter_mut() {
-        if s.id == id && s.credential.in_file() == Some(key) {
-            s.credential = Credential::ApiKey {
-                key: Secret::default(),
-            };
-            moved = true;
-        }
-    }
-    if moved && let Err(e) = store.write_to(&file) {
-        eprintln!("arakun: {e}");
-    }
+    let _ = credentials::move_to_keyring(
+        "the Linear key",
+        || SESSIONS.keep_secret(id, key),
+        || {
+            let held = SESSIONS.lock();
+            let mut store = held.read();
+            let mut moved = false;
+            for s in store.sessions.iter_mut() {
+                if s.id == id && s.credential.in_file() == Some(key) {
+                    s.credential = Credential::ApiKey {
+                        key: Secret::default(),
+                    };
+                    moved = true;
+                }
+            }
+            if moved && let Err(e) = held.write(&store) {
+                eprintln!("arakun: {e}");
+            }
+        },
+    );
 }
 
 /// Whether the file still keeps `key` for session `id`.
 fn holds_key(id: &str, key: &str) -> bool {
-    let _g = store_lock();
-    Store::read_from(&store_file())
+    SESSIONS
+        .lock()
+        .read()
         .sessions
         .iter()
         .any(|s| s.id == id && s.credential.in_file() == Some(key))
 }
 
-/// One keyring write at a time. Apart from `store_lock`, which the UI thread
+/// One keyring write at a time. Apart from the file's lock, which the UI thread
 /// takes to sign out: a keyring can wait minutes for the person to unlock it,
 /// and the UI must not wait with it.
 fn keyring_lock() -> std::sync::MutexGuard<'static, ()> {
@@ -138,35 +140,13 @@ pub struct Session {
     pub added_at: u64,
 }
 
-/// The saved sessions, as on disk.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-pub struct Store {
-    pub sessions: Vec<Session>,
-}
-
-impl Store {
-    pub fn read_from(file: &Path) -> Store {
-        crate::durable::load_json(file).unwrap_or_default()
+impl Entry for Session {
+    fn id(&self) -> &str {
+        &self.id
     }
 
-    pub fn write_to(&self, file: &Path) -> Result<(), String> {
-        let json = serde_json::to_vec_pretty(self).map_err(|e| e.to_string())?;
-        crate::durable::write_private(file, &json)
-            .map_err(|e| t!("linear-error-save-sign-in", error = e.to_string()).to_string())
-    }
-
-    /// Adds `s`, or replaces the session of the same user and workspace.
-    pub fn upsert(&mut self, s: Session) {
-        match self.sessions.iter_mut().find(|o| o.id == s.id) {
-            Some(o) => *o = s,
-            None => self.sessions.push(s),
-        }
-    }
-
-    pub fn remove(&mut self, id: &str) -> bool {
-        let before = self.sessions.len();
-        self.sessions.retain(|s| s.id != id);
-        self.sessions.len() != before
+    fn not_saved(error: String) -> String {
+        t!("linear-error-save-sign-in", error = error).to_string()
     }
 }
 
@@ -174,51 +154,47 @@ fn store_file() -> PathBuf {
     crate::paths::shared(crate::paths::LINEAR_SESSIONS)
 }
 
-/// One writer at a time: sign-ins save from background threads.
-fn store_lock() -> std::sync::MutexGuard<'static, ()> {
-    static LOCK: Mutex<()> = Mutex::new(());
-    LOCK.lock().unwrap_or_else(|e| e.into_inner())
-}
-
 pub fn sessions() -> Vec<Session> {
     if let Some(s) = fixture::sessions() {
         return s;
     }
-    Store::read_from(&store_file()).sessions
+    SESSIONS.list()
 }
 
 /// Saves `s`, its key in the keyring and the rest in the file.
 pub fn save_session(mut s: Session) -> Result<(), String> {
     let _k = keyring_lock();
     if let Some(key) = s.credential.in_file() {
-        crate::secret_store::set(&secret_account(&s.id), SECRET_LABEL, key)
+        SESSIONS
+            .keep_secret(&s.id, key)
             .map_err(|e| t!("linear-error-keyring-write", error = e.to_string()).to_string())?;
         s.credential = Credential::ApiKey {
             key: Secret::default(),
         };
     }
-    let _g = store_lock();
-    let mut store = Store::read_from(&store_file());
+    let held = SESSIONS.lock();
+    let mut store = held.read();
     store.upsert(s);
-    store.write_to(&store_file())
+    held.write(&store)
 }
 
 /// Removes session `id` from the file now, and its key from the keyring on
 /// a thread of its own: the tab signs out on the UI thread.
 pub fn remove_session(id: &str) -> Result<(), String> {
     {
-        let _g = store_lock();
-        let mut store = Store::read_from(&store_file());
+        let held = SESSIONS.lock();
+        let mut store = held.read();
         store.remove(id);
-        store.write_to(&store_file())?;
+        held.write(&store)?;
     }
     let id = id.to_string();
+    // Not `forget_when_gone`: that holds the file's lock while the keyring
+    // waits, and the UI thread signs out under it.
     std::thread::spawn(move || {
         let _k = keyring_lock();
         // Signed in again meanwhile: that key is the new one.
-        let back = sessions_in_file().iter().any(|s| s.id == id);
-        if !back {
-            crate::secret_store::forget(&secret_account(&id));
+        if !SESSIONS.lock().read().has(&id) {
+            SESSIONS.forget_secret(&id);
         }
     });
     Ok(())
@@ -229,11 +205,6 @@ pub fn remove_session(id: &str) -> Result<(), String> {
 /// act as the same person.
 pub fn session_for<'a>(sessions: &'a [Session], organization: &str) -> Option<&'a Session> {
     sessions.iter().find(|s| s.workspace_id == organization)
-}
-
-fn sessions_in_file() -> Vec<Session> {
-    let _g = store_lock();
-    Store::read_from(&store_file()).sessions
 }
 
 // ---------------------------------------------------------------------------
@@ -295,6 +266,7 @@ pub fn sign_in_with_key(key: &str) -> Result<Session, ApiError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::connection::credentials::List;
 
     fn session(id: &str, name: &str) -> Session {
         Session {
@@ -330,7 +302,7 @@ mod tests {
 
     #[test]
     fn the_same_user_signing_in_again_replaces_the_session() {
-        let mut store = Store::default();
+        let mut store = List::<Session>::default();
         store.upsert(session("w1#u1", "old"));
         store.upsert(session("w1#u1", "new"));
         store.upsert(session("w2#u1", "other"));
@@ -358,10 +330,10 @@ mod tests {
     fn the_store_round_trips_and_is_private() {
         let dir = std::env::temp_dir().join(format!("arakun-lin-{}", std::process::id()));
         let file = dir.join("sessions.json");
-        let mut store = Store::default();
+        let mut store = List::<Session>::default();
         store.upsert(session("w1#u1", "Rik"));
         store.write_to(&file).unwrap();
-        assert_eq!(Store::read_from(&file), store);
+        assert_eq!(List::<Session>::read_from(&file), store);
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt as _;
@@ -417,7 +389,7 @@ mod tests {
         ]});
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(&file, before.to_string()).unwrap();
-        let store = Store::read_from(&file);
+        let store = List::<Session>::read_from(&file);
         assert_eq!(store.sessions.len(), 2);
         assert_eq!(store.sessions[0].credential.in_file(), None);
         assert_eq!(store.sessions[1].credential.in_file(), Some("lin_api_1"));

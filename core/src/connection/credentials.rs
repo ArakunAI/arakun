@@ -97,9 +97,10 @@ impl<T: Entry> Sessions<T> {
         }
     }
 
-    /// The saved sessions.
+    /// The saved sessions, read without the lock: the UI thread reads them,
+    /// and a writer may be waiting for the keyring.
     pub fn list(&self) -> Vec<T> {
-        self.lock().read().sessions
+        List::read_from(&(self.file)()).sessions
     }
 
     /// The keyring entry of the session `id`. Not per test Arakun: the
@@ -340,6 +341,9 @@ mod tests {
         assert!(fake.ring.borrow().is_empty());
         let moved = move_to_keyring("x", || Err("locked".into()), || "stripped");
         assert_eq!(moved, Err("locked".into()));
-        assert_eq!(move_to_keyring("x", || Ok(()), || "stripped"), Ok("stripped"));
+        assert_eq!(
+            move_to_keyring("x", || Ok(()), || "stripped"),
+            Ok("stripped")
+        );
     }
 }

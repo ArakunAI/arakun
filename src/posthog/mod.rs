@@ -40,6 +40,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
+use crate::connection::credentials::{self, Entry, Sessions};
 use crate::secret::Secret;
 use crate::t;
 
@@ -100,14 +101,13 @@ impl Credential {
     }
 }
 
-/// The keyring entry of the session `id`. Not per test Arakun: the sessions
-/// file it goes with is shared too.
-fn secret_account(id: &str) -> String {
-    format!("posthog:{id}")
-}
-
-// l10n: the name of the keyring entry, which stays the same in every language
-const SECRET_LABEL: &str = "arakun: PostHog personal API key";
+/// The sign-ins: `posthog/sessions.json`, the keys under `posthog:<id>`.
+static SESSIONS: Sessions<Session> = Sessions::new(
+    "posthog",
+    // l10n: the name of the keyring entry, which stays the same in every language
+    "arakun: PostHog personal API key",
+    store_file,
+);
 
 /// The keys read from the keyring this run, by session. The tab makes many
 /// calls at once, and each would ask the keyring again otherwise.
@@ -127,7 +127,7 @@ fn key_for(s: &Session) -> Result<String, ApiError> {
         return Ok(String::new());
     }
     if let Some(key) = s.credential.in_file() {
-        move_to_keyring(&s.id, key);
+        move_key(&s.id, key);
         return Ok(key.to_string());
     }
     // Held while the keyring is asked, so calls that start together wait for
@@ -136,7 +136,7 @@ fn key_for(s: &Session) -> Result<String, ApiError> {
     if let Some(key) = keys.get(&s.id) {
         return Ok(key.clone());
     }
-    match crate::secret_store::get(&secret_account(&s.id)) {
+    match SESSIONS.secret(&s.id) {
         Ok(Some(key)) => {
             keys.insert(s.id.clone(), key.clone());
             Ok(key)
@@ -152,29 +152,30 @@ fn key_for(s: &Session) -> Result<String, ApiError> {
 
 /// Moves the key of session `id` from the file to the keyring. When the
 /// keyring can't take it, it stays in the file and is still used.
-fn move_to_keyring(id: &str, key: &str) {
-    let _g = store_lock();
-    let file = store_file();
-    let mut store = Store::read_from(&file);
+fn move_key(id: &str, key: &str) {
+    let held = SESSIONS.lock();
+    let mut store = held.read();
     // Removed or signed in again since `key` was read: nothing to move.
-    let Some(s) = store
+    let Some(at) = store
         .sessions
-        .iter_mut()
-        .find(|s| s.id == id && s.credential.in_file() == Some(key))
+        .iter()
+        .position(|s| s.id == id && s.credential.in_file() == Some(key))
     else {
         return;
     };
-    if let Err(e) = crate::secret_store::set(&secret_account(id), SECRET_LABEL, key) {
-        eprintln!("arakun: could not move the PostHog key to the keyring: {e}");
-        return;
-    }
-    s.credential = Credential::ApiKey {
-        key: Secret::default(),
-    };
-    if let Err(e) = store.write_to(&file) {
-        eprintln!("arakun: {e}");
-    }
-    keys().insert(id.to_string(), key.to_string());
+    let _ = credentials::move_to_keyring(
+        "the PostHog key",
+        || SESSIONS.keep_secret(id, key),
+        || {
+            store.sessions[at].credential = Credential::ApiKey {
+                key: Secret::default(),
+            };
+            if let Err(e) = held.write(&store) {
+                eprintln!("arakun: {e}");
+            }
+            keys().insert(id.to_string(), key.to_string());
+        },
+    );
 }
 
 /// One signed-in PostHog user on one region.
@@ -206,35 +207,13 @@ impl Session {
     }
 }
 
-/// The saved sessions, as on disk.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-pub struct Store {
-    pub sessions: Vec<Session>,
-}
-
-impl Store {
-    pub fn read_from(file: &Path) -> Store {
-        crate::durable::load_json(file).unwrap_or_default()
+impl Entry for Session {
+    fn id(&self) -> &str {
+        &self.id
     }
 
-    pub fn write_to(&self, file: &Path) -> Result<(), String> {
-        let json = serde_json::to_vec_pretty(self).map_err(|e| e.to_string())?;
-        crate::durable::write_private(file, &json)
-            .map_err(|e| t!("posthog-error-save-sign-in", error = e.to_string()).to_string())
-    }
-
-    /// Adds `s`, or replaces the session of the same user and region.
-    pub fn upsert(&mut self, s: Session) {
-        match self.sessions.iter_mut().find(|o| o.id == s.id) {
-            Some(o) => *o = s,
-            None => self.sessions.push(s),
-        }
-    }
-
-    pub fn remove(&mut self, id: &str) -> bool {
-        let before = self.sessions.len();
-        self.sessions.retain(|s| s.id != id);
-        self.sessions.len() != before
+    fn not_saved(error: String) -> String {
+        t!("posthog-error-save-sign-in", error = error).to_string()
     }
 }
 
@@ -250,25 +229,19 @@ fn store_file() -> PathBuf {
     dir().join("sessions.json")
 }
 
-/// One writer at a time: sign-ins save from background threads.
-fn store_lock() -> std::sync::MutexGuard<'static, ()> {
-    static LOCK: Mutex<()> = Mutex::new(());
-    LOCK.lock().unwrap_or_else(|e| e.into_inner())
-}
-
 pub fn sessions() -> Vec<Session> {
     forget_shared_cache();
     if let Some(s) = fixture::sessions() {
         return s;
     }
-    Store::read_from(&store_file()).sessions
+    SESSIONS.list()
 }
 
 /// Saves `s`, its key in the keyring and the rest in the file. Not on the UI
 /// thread: it asks the keyring.
 pub fn save_session(mut s: Session) -> Result<(), String> {
-    let _g = store_lock();
-    let mut store = Store::read_from(&store_file());
+    let held = SESSIONS.lock();
+    let mut store = held.read();
     let key = s.credential.bearer().to_string();
     // The key saved before, to tell whether this is the same one again.
     let before =
@@ -278,12 +251,11 @@ pub fn save_session(mut s: Session) -> Result<(), String> {
             .find(|o| o.id == s.id)
             .map(|o| match o.credential.in_file() {
                 Some(k) => Some(k.to_string()),
-                None => crate::secret_store::get(&secret_account(&o.id))
-                    .ok()
-                    .flatten(),
+                None => SESSIONS.secret(&o.id).ok().flatten(),
             });
     if !key.is_empty() {
-        crate::secret_store::set(&secret_account(&s.id), SECRET_LABEL, &key)
+        SESSIONS
+            .keep_secret(&s.id, &key)
             .map_err(|e| t!("posthog-error-keyring-write", error = e.to_string()).to_string())?;
         s.credential = Credential::ApiKey {
             key: Secret::default(),
@@ -296,31 +268,21 @@ pub fn save_session(mut s: Session) -> Result<(), String> {
         clear_answers(&s.id)?;
     }
     store.upsert(s);
-    store.write_to(&store_file())
+    held.write(&store)
 }
 
 /// Removes the sign-in `id`. Its key leaves the keyring on a thread of its
 /// own, as the keyring may wait to be unlocked.
 pub fn remove_session(id: &str) -> Result<(), String> {
-    let _g = store_lock();
-    let mut store = Store::read_from(&store_file());
+    let held = SESSIONS.lock();
+    let mut store = held.read();
     invalidate_directory()?;
     clear_answers(id)?;
     store.remove(id);
-    store.write_to(&store_file())?;
+    held.write(&store)?;
     keys().remove(id);
-    let id = id.to_string();
-    std::thread::spawn(move || {
-        let _g = store_lock();
-        // Signed in again meanwhile: that key is the new one.
-        if !Store::read_from(&store_file())
-            .sessions
-            .iter()
-            .any(|s| s.id == id)
-        {
-            crate::secret_store::forget(&secret_account(&id));
-        }
-    });
+    drop(held);
+    SESSIONS.forget_when_gone(id);
     Ok(())
 }
 
@@ -348,7 +310,7 @@ fn clear_answers(id: &str) -> Result<(), String> {
 /// when the sign-in was removed or its key replaced while the request ran, so
 /// a late answer can't come back after its cache was cleared.
 fn cache_answer(s: &Session, file: &Path, value: &impl Serialize) -> std::io::Result<()> {
-    let _guard = store_lock();
+    let _held = SESSIONS.lock();
     if !sessions().iter().any(|o| o.same_sign_in(s)) {
         return Err(std::io::Error::other(
             t!("posthog-error-sign-in-changed").to_string(),
@@ -850,7 +812,7 @@ pub fn load_directory(sessions: &[Session]) -> Directory {
     }
     // Same as `cache_answer`: a directory read with a sign-in that changed
     // since is not saved.
-    let _guard = store_lock();
+    let _held = SESSIONS.lock();
     let now = self::sessions();
     if sessions.len() == now.len()
         && sessions.iter().zip(&now).all(|(a, b)| a.same_sign_in(b))
@@ -1300,6 +1262,7 @@ pub fn load_overview(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::connection::credentials::List;
 
     fn project(session: &str, id: u64, token: &str) -> Project {
         Project {
@@ -1355,13 +1318,13 @@ mod tests {
             credential: Credential::ApiKey { key: key.into() },
             added_at: 1,
         };
-        let mut store = Store::default();
+        let mut store = List::<Session>::default();
         store.upsert(s("us#a", "alice@example.com", "phx_1"));
         store.upsert(s("us#b", "bob@example.org", "phx_2"));
         // The same user again replaces only its own session.
         store.upsert(s("us#a", "alice@example.com", "phx_3"));
         store.write_to(&file).unwrap();
-        let back = Store::read_from(&file);
+        let back = List::<Session>::read_from(&file);
         assert_eq!(back, store);
         assert_eq!(back.sessions.len(), 2);
         assert_eq!(
@@ -1398,7 +1361,7 @@ mod tests {
         ]});
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(&file, before.to_string()).unwrap();
-        let store = Store::read_from(&file);
+        let store = List::<Session>::read_from(&file);
         assert_eq!(store.sessions.len(), 2);
         assert_eq!(store.sessions[0].credential.in_file(), None);
         assert_eq!(store.sessions[1].credential.in_file(), Some("phx_1"));
