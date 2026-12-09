@@ -22,7 +22,7 @@ export function SignIn() {
       <main className="simain">
         <img className="simascot" src="mascot.svg" alt="" />
         <div className="sicopy">
-          <div className="sieyebrow">app.arakun.dev</div>
+          <div className="sieyebrow">app.arakun.ai</div>
           <h1>Reach your coding agents from any screen.</h1>
           <p>
             Sign in with the account you use in Arakun on your computer. Your sessions stay on that computer. This page talks to it end-to-end

@@ -704,10 +704,13 @@ fn default_relay_base() -> String {
     DEFAULT_RELAY_BASE.to_string()
 }
 
+/// The former default, and the default under its `arakun.dev` name (stored
+/// before the default moved to `arakun.ai`), both read as the default.
 fn relay_base_or_default<'de, D: serde::Deserializer<'de>>(d: D) -> Result<String, D::Error> {
     let base = String::deserialize(d)?;
     let canonical = crate::cloud::canonical_origin;
-    Ok(if canonical(&base) == canonical(FORMER_RELAY_BASE) {
+    let default = [FORMER_RELAY_BASE, DEFAULT_RELAY_BASE].map(canonical);
+    Ok(if default.contains(&canonical(&base)) {
         default_relay_base()
     } else {
         base
@@ -3222,7 +3225,7 @@ mod tests {
     #[test]
     fn the_relay_address_is_the_relay_itself() {
         let mut s = Settings::default();
-        assert_eq!(s.relay_address(), "https://app.arakun.dev/");
+        assert_eq!(s.relay_address(), "https://app.arakun.ai/");
         s.relay_base = "https://example.workers.dev/ ".into();
         assert_eq!(s.relay_address(), "https://example.workers.dev/");
         s.relay_base = "relay.example".into();
@@ -3250,12 +3253,14 @@ mod tests {
             " https://arakun.dev ",
             "HTTPS://Arakun.dev:443",
             "https://arakun.ai",
+            "https://app.arakun.dev",
+            "https://APP.arakun.dev/",
         ] {
             let s: Settings = serde_json::from_value(
                 serde_json::json!({"enabled": true, "port": 7474, "relay_base": old}),
             )
             .unwrap();
-            assert_eq!(s.relay_base, "https://app.arakun.dev", "{old}");
+            assert_eq!(s.relay_base, "https://app.arakun.ai", "{old}");
         }
         // A relay of one's own stays.
         let s: Settings = serde_json::from_value(

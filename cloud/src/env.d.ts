@@ -15,7 +15,7 @@ declare namespace Cloudflare {
     /// apps and pages to update.
     BASE_DOMAIN: string;
     /// The hosts that serve the account, its API and the page, comma-separated,
-    /// such as `app.arakun.dev,app.arakun.ai`. The first is canonical: cloud
+    /// such as `app.arakun.ai,app.arakun.dev`. The first is canonical: cloud
     /// machines and old apps are sent there. Unset, any host that is not an
     /// old relay host serves them.
     ACCOUNT_HOSTS?: string;

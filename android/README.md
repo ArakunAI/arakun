@@ -165,7 +165,7 @@ the Artifacts tab on a computer: **Open** shows one in the browser, **Send link*
 opens the share sheet, and **Stop sharing** ends the link for everyone after a
 confirm. The section shows only once you have shared one.
 
-The sign-in is a session on `app.arakun.dev`, named after this phone's model. The
+The sign-in is a session on `app.arakun.ai`, named after this phone's model. The
 inbox's menu has Account: the GitHub login, the operator's notices, the account's
 signed-in devices (sign out any of them) and Sign out. Every signed-in device can reach
 all the account's computers, so sign out any you do not know.

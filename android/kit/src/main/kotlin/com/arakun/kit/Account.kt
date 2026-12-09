@@ -18,7 +18,7 @@ import java.util.concurrent.TimeUnit
 
 object Account {
     /** Where the account, the relay and the phone page live. */
-    const val HOST = "https://app.arakun.dev"
+    const val HOST = "https://app.arakun.ai"
 
     /** The OAuth App [HOST] checks tokens against: `CLIENT_ID` in core/src/cloud.rs. */
     const val CLIENT_ID = "Ov23lipgmMeATCa5aTr3"

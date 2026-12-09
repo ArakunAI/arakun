@@ -62,7 +62,7 @@ service = "arakun-cloud"
 # Worker while ACCESS_AUD is PLACEHOLDER, which a copy without Access of its own
 # keeps.
 [env.production.vars]
-CLOUD_ORIGIN = "https://app.arakun.dev"
+CLOUD_ORIGIN = "https://app.arakun.ai"
 ACCESS_TEAM_DOMAIN = "arakun.cloudflareaccess.com"
 ACCESS_AUD = "3bfc0774c27fc89343eb11e992df3ed62a82ca999fc9dda7a92c8624e8f38396"
 # Errors go to PostHog's error tracking (../src/telemetry.ts), in the project
