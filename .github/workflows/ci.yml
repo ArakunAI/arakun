@@ -668,7 +668,7 @@ jobs:
           (cd cloud/canvas && npx wrangler deploy --dry-run --outdir "$RUNNER_TEMP/worker-canvas")
           node "$measure" size worker-cloud "$RUNNER_TEMP"/worker-cloud/*.js
           node "$measure" size worker-canvas "$RUNNER_TEMP"/worker-canvas/*.js
-          node "$measure" size worker-admin cloud/admin/dist
+          node "$measure" size worker-admin cloud/admin/.cloudflare/output/v1/workers/default
           node "$measure" size worker-artifacts cloud/artifacts/dist
 
       - name: Upload the report
