@@ -25,6 +25,7 @@ use gpui::{
 use pulldown_cmark::{Alignment, CodeBlockKind, Event, HeadingLevel, Options, Parser, Tag, TagEnd};
 
 use super::chart::{self, Diagram};
+use super::plan_block::BlockHost;
 use super::search::{self, Find};
 use super::selection::{Chip, Seg, SelText, TextMap};
 use crate::highlight::{self, LineSpans};
@@ -1218,6 +1219,8 @@ fn fade_runs(runs: Vec<TextRun>, text: &str, fade: &Fade) -> Vec<TextRun> {
 
 struct Ctx<'a> {
     map: &'a TextMap,
+    /// The chat a plan's checkboxes and Connect buttons report to.
+    host: Option<&'a BlockHost>,
     /// The fade, and the inline it applies to.
     fade: Option<(&'a Fade, *const Inline)>,
     /// The folder relative image paths start from.
@@ -1462,7 +1465,7 @@ impl Ctx<'_> {
                 diagram: Some(d),
                 text,
                 ..
-            } => chart::render(ix, d, text.clone()),
+            } => chart::render(ix, d, text.clone(), self.host),
             Block::Code {
                 lang,
                 text,
@@ -1885,6 +1888,7 @@ pub fn render(
     fade: Option<&Fade>,
     find: Option<Find>,
     chat: bool,
+    host: Option<&BlockHost>,
 ) -> AnyElement {
     map.clear();
     lay_out(
@@ -1896,6 +1900,7 @@ pub fn render(
             find: find.filter(|f| !f.query.is_empty()),
             found: Cell::new(0),
             map,
+            host,
             fade: fade
                 .filter(|f| !f.0.is_empty())
                 .and_then(|f| Some((f, last_inline(blocks)? as *const Inline))),
@@ -1923,6 +1928,7 @@ pub fn render_untrusted(id: impl Into<ElementId>, blocks: &[Block], st: MdStyle)
             find: None,
             found: Cell::new(0),
             map: &TextMap::default(),
+            host: None,
             fade: None,
             base: None,
             fetched: None,

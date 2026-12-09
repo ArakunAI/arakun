@@ -382,7 +382,10 @@ impl Shell {
         }
         let child_thread = child.clone();
         let view = cx.new(|cx| ThreadView::new(child, window, cx));
-        view.update(cx, |v, _| v.set_can_tell_us(!crate::telemetry::blocked()));
+        view.update(cx, |v, _| {
+            v.set_can_tell_us(!crate::telemetry::blocked());
+            v.set_block_scope(format!("{session}:{id}"));
+        });
         let (env, sid) = (self.env().path.clone(), session.clone());
         let events = cx.subscribe_in(
             &view,
