@@ -669,7 +669,7 @@ jobs:
           node "$measure" size worker-cloud "$RUNNER_TEMP"/worker-cloud/*.js
           node "$measure" size worker-canvas "$RUNNER_TEMP"/worker-canvas/*.js
           node "$measure" size worker-admin cloud/admin/dist
-          node "$measure" size worker-artifacts cloud/artifacts/dist
+          node "$measure" size worker-artifacts cloud/artifacts/.cloudflare/output/v1/workers/default
 
       - name: Upload the report
         if: github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main')

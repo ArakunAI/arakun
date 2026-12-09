@@ -381,19 +381,20 @@ jobs:
         working-directory: cloud/artifacts
         run: npm ci
 
-      # CLOUDFLARE_ENV for the same reason as the admin panel's build.
+      # cf builds the hosted Worker only in the `prod` mode (its
+      # cloudflare.config.ts), and the build records the mode and the name.
       - name: Build the artifacts page
         working-directory: cloud/artifacts
         env:
-          CLOUDFLARE_ENV: production
-        run: npm run build
+          CF_SEND_TELEMETRY: "false"
+        run: npx cf build --mode prod
 
       - name: Check the artifacts build is production's
         working-directory: cloud/artifacts
         run: |
-          name=$(node -e 'const c = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")); console.log(c.name)' "$(node -e 'const d = JSON.parse(require("fs").readFileSync(".wrangler/deploy/config.json", "utf8")); console.log(require("path").resolve(".wrangler/deploy", d.configPath))')")
+          name=$(node -p 'require("./.cloudflare/output/v1/workers/default/worker.config.json").name')
           if [ "$name" != arakun-artifacts ]; then
-            echo "::error::The artifacts build is for the Worker \"$name\", not arakun-artifacts. Build it with CLOUDFLARE_ENV=production."
+            echo "::error::The artifacts build is for the Worker \"$name\", not arakun-artifacts. Build it with --mode prod."
             exit 1
           fi
 
@@ -402,8 +403,9 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ccb9d669cdd3197f708762cd21c4acfa
+          CF_SEND_TELEMETRY: "false"
           MESSAGE: ${{ steps.ref.outputs.message }}
-        run: npx wrangler deploy --env production --message "$MESSAGE"
+        run: npx cf deploy --prebuilt --message "$MESSAGE"
 
       - name: Check the machine check started
         if: always() && steps.start-check.outcome == 'failure'
