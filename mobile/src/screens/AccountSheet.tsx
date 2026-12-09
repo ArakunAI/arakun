@@ -4,7 +4,7 @@
 // AccountSheet (phone/src/components/shell/AccountSheet.tsx) has them.
 import { useRouter, type Href } from "expo-router";
 import { useContext, useState } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { Pressable, StyleSheet } from "react-native";
 
 import { useAccount } from "../account/AccountProvider";
 import type { AccountClient, SessionToken } from "../account/client";
@@ -12,7 +12,7 @@ import { pick, usePicked, type Computer } from "../account/picked";
 import { useAccountCall, useAskSignOut } from "../account/useAccountCall";
 import { LinkContext, useLink } from "../lib/link";
 import { useTheme } from "../theme";
-import { Group, Icon, Row, Sheet, Text, toast } from "../ui";
+import { Glass, Group, Icon, Row, Sheet, Text, toast, useLiquidGlass } from "../ui";
 import { askComputers, seen } from "./Computers";
 
 const askMe = (c: AccountClient, t: SessionToken) => c.me(t);
@@ -85,6 +85,7 @@ export function AccountButton() {
   const me = useAccountCall(askMe).answer;
   const login = signedIn && me.k === "done" ? me.value.login : "";
   const size = theme.size.touch;
+  const glass = useLiquidGlass();
   return (
     <>
       <Pressable
@@ -95,14 +96,13 @@ export function AccountButton() {
         style={{ width: size, height: size }}
       >
         {({ pressed }) => (
-          <View
-            style={[
-              styles.button,
-              { borderRadius: size / 2, backgroundColor: pressed ? theme.color.fillHover : theme.color.raised, borderColor: theme.color.borderSubtle },
-            ]}
+          <Glass
+            interactive
+            fill={pressed ? theme.color.fillHover : theme.color.raised}
+            style={[styles.button, { borderRadius: size / 2, borderColor: glass ? "transparent" : theme.color.borderSubtle }]}
           >
             {login ? <Text variant="bodyStrong">{login[0].toUpperCase()}</Text> : <Icon name="user" tone="textMuted" />}
-          </View>
+          </Glass>
         )}
       </Pressable>
       <Sheet open={open} title={login || "Account"} onClose={() => setOpen(false)}>

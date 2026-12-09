@@ -4,6 +4,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { currentToast, subscribeToast } from "../lib/toast";
 import { useTheme } from "../theme";
+import { Glass, useLiquidGlass } from "./Glass";
 import { useReduceMotion } from "./motion";
 import { Text } from "./Text";
 
@@ -22,6 +23,7 @@ export function Toaster() {
   const [said, setSaid] = useState("");
   const [shown, setShown] = useState(false);
   const [fade] = useState(() => new Animated.Value(0));
+  const glass = useLiquidGlass();
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const off = subscribeToast(() => {
@@ -53,14 +55,15 @@ export function Toaster() {
         {
           opacity: fade,
           bottom: insets.bottom + theme.space.xxxl * 3,
-          backgroundColor: theme.color.raised,
-          borderColor: theme.color.border,
+          backgroundColor: glass ? "transparent" : theme.color.raised,
+          borderColor: glass ? "transparent" : theme.color.border,
           borderRadius: theme.radius.xl,
           paddingVertical: theme.space.md,
           paddingHorizontal: theme.space.lg,
         },
       ]}
     >
+      {glass ? <Glass fill={theme.color.raised} style={[StyleSheet.absoluteFill, { borderRadius: theme.radius.xl }, styles.clip]} /> : null}
       <Text variant="callout">{said}</Text>
     </Animated.View>
   );
@@ -68,4 +71,5 @@ export function Toaster() {
 
 const styles = StyleSheet.create({
   toast: { position: "absolute", alignSelf: "center", borderWidth: StyleSheet.hairlineWidth },
+  clip: { overflow: "hidden" },
 });
