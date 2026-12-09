@@ -1783,7 +1783,20 @@ impl Shell {
         // In Needs you, a dismiss button too: the row goes back to the tree.
         let dismiss_shown = needs && under_pointer && !cx.has_active_drag();
         let buttons = usize::from(archive_shown) + usize::from(dismiss_shown);
-        let dismissal = super::needs_extras::Dismissal::session(&id, state, updated);
+        let dismiss = dismiss_shown.then(|| {
+            let dismissal = super::needs_extras::Dismissal::session(&id, state, updated);
+            icon_button(
+                SharedString::from(format!("needs-dismiss-{id}")),
+                "cancel01",
+                14.,
+                t!("needs-you-dismiss"),
+            )
+            // action: none, hides this one row from the sidebar's Needs you.
+            .on_click(cx.listener(move |this, _, _, cx| {
+                cx.stop_propagation();
+                this.dismiss_needs([dismissal.clone()], cx);
+            }))
+        });
         let hovered = id.clone();
         let title: SharedString = if title.is_empty() {
             t!("session-untitled")
@@ -1964,22 +1977,7 @@ impl Shell {
                                 )),
                             )
                         })
-                        .when(dismiss_shown, |d| {
-                            d.child(
-                                icon_button(
-                                    SharedString::from(format!("needs-dismiss-{id}")),
-                                    "cancel01",
-                                    14.,
-                                    t!("needs-you-dismiss"),
-                                )
-                                .on_click(cx.listener(
-                                    move |this, _, _, cx| {
-                                        cx.stop_propagation();
-                                        this.dismiss_needs([dismissal.clone()], cx);
-                                    },
-                                )),
-                            )
-                        }),
+                        .children(dismiss),
                 )
             })
             // The archive button comes and goes with the pointer, as the

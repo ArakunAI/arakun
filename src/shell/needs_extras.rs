@@ -221,6 +221,7 @@ impl Shell {
                             14.,
                             t!("needs-you-dismiss"),
                         )
+                        // action: none, hides this one row from the sidebar's Needs you.
                         .on_click(cx.listener(move |this, _, _, cx| {
                             cx.stop_propagation();
                             let gone = this.dismissals_of(&dismissed);
