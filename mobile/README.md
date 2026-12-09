@@ -6,9 +6,12 @@ iOS and Android and through react-native-web in the browser. It replaces `phone/
 `ios/` and `android/` step by step; see
 [the decision](../docs/adr/0007-one-expo-app-for-web-ios-and-android.md). For now it
 has the theme, the kit of parts every screen is made of, the protocol and model,
-the session list at `/` with its + for a new session, the full New session form at
-`/new`, and a gallery of the kit at `/gallery`. Until sign-in and pairing give it a
-computer, the screens show made-up sessions and projects (`src/screens/demo.ts`).
+sign-in at `/signin`, the account's computers at `/computers`, the session list at
+`/` with its account sheet and its + for a new session, the full New session form at
+`/new`, Plan limits at `/usage`, Settings at `/settings`, and a gallery of the kit at
+`/gallery`. On iOS and Android it reaches the computer picked through the relay. In
+demo mode, and in the browser until it takes the page's place, the screens show
+made-up sessions and projects (`src/screens/demo.ts`).
 
 ```
 mobile/
@@ -17,7 +20,8 @@ mobile/
   src/app/              the routes, one file each (expo-router)
   src/screens/          what the routes show
   src/account/          how the native app signs in: the account host, GitHub's device
-                        flow and the mailed code, and the session in the Keychain or Keystore
+                        flow and the mailed code, and the session in the Keychain or Keystore;
+                        the computer picked, and the link to it through the relay
   src/lib/              the protocol and the model, which the phone page builds in too:
                         e2e.js (the encryption), subtle.ts (it without WebCrypto),
                         relay.js (the relay link), link.ts (the connection to a computer),

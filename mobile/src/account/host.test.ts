@@ -53,6 +53,9 @@ describe("the canonical form of a host", () => {
 describe("where a session may go", () => {
   it("goes over https and wss to any host", () => {
     expect(carriesSessions(ACCOUNT_HOST)).toBe(true);
+    // Asked where it answers today, and the same server as its arakun.ai name.
+    expect(ACCOUNT_HOST).toBe("https://app.arakun.dev");
+    expect(sameServer(ACCOUNT_HOST, "https://app.arakun.ai")).toBe(true);
     expect(carriesSessions("wss://app.arakun.ai/machines/x/ws")).toBe(true);
   });
 

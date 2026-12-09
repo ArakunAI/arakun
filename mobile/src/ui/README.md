@@ -18,6 +18,7 @@ control a role and a name.
 | `Overlay` | `open`, `title`, `detail`, `onClose`, `back` (Back on the left, not Close on the right), `closeLabel`, `children` | `<Overlay open={!!table} title="Table" onClose={close}>…</Overlay>`, for what needs the whole screen: a table, a picture, an artifact |
 | `Group` | `label`, `children` (rows) | `<Group label="Computers">…</Group>` |
 | `Row` | `title`, `detail`, `icon`, `onPress`, `chevron`, `danger`, `trailing`, `selected` (one of a set of choices), `disabled` | `<Row title="Studio" detail="Connected" icon="computer" chevron onPress={open} />` |
+| `Toggle` | `title`, `detail`, `icon`, `on`, `onChange`, `disabled` | `<Toggle title="Turn finished" on={done} onChange={setDone} />`, a row in a `Group` that turns one thing on or off |
 | `Card` | `children`, `tone` (`plain`, `needsYou`), `onPress`, `label` | `<Card tone="needsYou" onPress={open}>…</Card>` |
 | `Status` | `state` (`working`, `needsYou`, `done`, `failed`), `detail` | `<Status state="working" detail="2 min" />` |
 | `StatusMark` | `state` | `<StatusMark state="failed" />`, with the word next to it |

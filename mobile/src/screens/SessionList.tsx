@@ -4,9 +4,10 @@
 
 import { useRouter } from "expo-router";
 import { useContext, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { usePicked } from "../account/picked";
 import { agoText, clock } from "../lib/format";
 import { LinkContext, useLink } from "../lib/link";
 import type { InboxSession } from "../lib/model";
@@ -17,7 +18,9 @@ import { asksLine, connecting, connectingHint, listGroups } from "../lib/session
 import { openSession } from "../lib/start";
 import { textStyles, tokens, useTheme } from "../theme";
 import { Empty, Failed, Icon, Loading, OfflineBanner, StatusMark, Text, type SessionState } from "../ui";
+import { AccountButton } from "./AccountSheet";
 import { PlusButton } from "./PlusButton";
+import { SearchField } from "./SearchField";
 
 const STATE: Record<NonNullable<InboxSession["status"]>, SessionState> = {
   working: "working",
@@ -42,12 +45,12 @@ export function rowLine(s: InboxSession, now?: number): string {
   }
 }
 
-/** A session in the list: its mark and title, "Failed" when it failed, and its line. */
-function SessionRow({ s, muted, onOpen }: { s: InboxSession; muted: boolean; onOpen: (id: string) => void }) {
+/** A session in the list: its mark and title, "Failed" when it failed, and its line; `where` first in the line, in a list of several computers. */
+export function SessionRow({ s, muted, onOpen, where }: { s: InboxSession; muted: boolean; onOpen: (id: string) => void; where?: string }) {
   const theme = useTheme();
   const status = s.status ?? "idle";
   const title = s.title || "Untitled session";
-  const line = rowLine(s);
+  const line = [where, rowLine(s)].filter(Boolean).join(" · ");
   const failed = status === "error";
   const label = [title, failed ? "Failed" : "", muted ? "Muted" : "", line].filter(Boolean).join(", ");
   return (
@@ -90,7 +93,22 @@ function SessionRow({ s, muted, onOpen }: { s: InboxSession; muted: boolean; onO
   );
 }
 
-function Group({ name, needs, rows, muted, onOpen }: { name: string; needs?: boolean; rows: InboxSession[]; muted: string[]; onOpen: (id: string) => void }) {
+/** A heading and its sessions; `where` names each row's computer, in a list of several. */
+export function SessionGroup({
+  name,
+  needs,
+  rows,
+  muted,
+  onOpen,
+  where,
+}: {
+  name: string;
+  needs?: boolean;
+  rows: InboxSession[];
+  muted: string[];
+  onOpen: (id: string) => void;
+  where?: (s: InboxSession) => string;
+}) {
   const theme = useTheme();
   return (
     <View testID={`group-${name}`} style={{ marginTop: theme.space.xl, gap: theme.space.sm }}>
@@ -98,7 +116,7 @@ function Group({ name, needs, rows, muted, onOpen }: { name: string; needs?: boo
         {needs ? `${name} · ${rows.length}` : name}
       </Text>
       {rows.map((s) => (
-        <SessionRow key={s.id} s={s} muted={muted.includes(s.id)} onOpen={onOpen} />
+        <SessionRow key={s.id} s={s} muted={muted.includes(s.id)} onOpen={onOpen} where={where?.(s)} />
       ))}
     </View>
   );
@@ -112,6 +130,8 @@ function Body({ query, onOpen }: { query: string; onOpen: (id: string) => void }
   const host = useLink((s) => s.host);
   const pcOffline = useLink((s) => s.pcOffline);
   const muted = useMuted();
+  // The native app's link goes through the relay to the computer picked.
+  const through = usePicked();
   // The computer names itself with its first list: till then nothing is known.
   const heard = !!host || inbox.length > 0;
 
@@ -124,7 +144,11 @@ function Body({ query, onOpen }: { query: string; onOpen: (id: string) => void }
           onRetry={() => link?.retryNow()}
         />
       );
-    return connected ? <Loading what="Reading sessions" /> : <Loading what={connecting({ pcOffline, host })} hint={connectingHint()} />;
+    return connected ? (
+      <Loading what="Reading sessions" />
+    ) : (
+      <Loading what={connecting({ pcOffline, host }, through?.name)} hint={connectingHint(through ? true : undefined)} />
+    );
   }
   if (!inbox.length) return <Empty title="No sessions yet" hint="Start one with +, or on the computer." />;
 
@@ -133,11 +157,11 @@ function Body({ query, onOpen }: { query: string; onOpen: (id: string) => void }
   if (!found) return <Empty icon="search01" title={`No sessions match “${query.trim()}”`} />;
   return (
     <>
-      {needs.length ? <Group name="Needs you" needs rows={needs} muted={muted} onOpen={onOpen} /> : null}
+      {needs.length ? <SessionGroup name="Needs you" needs rows={needs} muted={muted} onOpen={onOpen} /> : null}
       {projects.map((p) => (
-        <Group key={p.name} name={p.name || "No project"} rows={p.rows} muted={muted} onOpen={onOpen} />
+        <SessionGroup key={p.name} name={p.name || "No project"} rows={p.rows} muted={muted} onOpen={onOpen} />
       ))}
-      {loose.length ? <Group name="Other" rows={loose} muted={muted} onOpen={onOpen} /> : null}
+      {loose.length ? <SessionGroup name="Other" rows={loose} muted={muted} onOpen={onOpen} /> : null}
     </>
   );
 }
@@ -164,42 +188,13 @@ export function SessionList() {
   return (
     <SafeAreaView edges={["top"]} style={styles.page}>
       <OfflineBanner line={offline} />
-      <View style={{ paddingHorizontal: side, paddingTop: theme.space.xs, paddingBottom: theme.space.md }}>
-        <Text variant="largeTitle" accessibilityRole="header" numberOfLines={1}>
+      <View style={[styles.head, { gap: theme.space.md, paddingHorizontal: side, paddingTop: theme.space.xs, paddingBottom: theme.space.md }]}>
+        <Text variant="largeTitle" accessibilityRole="header" numberOfLines={1} style={styles.grow}>
           {host || "Sessions"}
         </Text>
+        <AccountButton />
       </View>
-      <View
-        style={[
-          styles.search,
-          {
-            marginHorizontal: side,
-            marginBottom: theme.space.xs,
-            paddingHorizontal: theme.space.lg + theme.space.xxs,
-            gap: theme.space.md,
-            minHeight: theme.size.touch,
-            backgroundColor: theme.color.raised,
-            borderColor: theme.color.borderSubtle,
-            borderRadius: theme.radius.lg,
-          },
-        ]}
-      >
-        <Icon name="search01" tone="textFaint" />
-        <TextInput
-          accessibilityLabel="Search sessions"
-          role="searchbox"
-          placeholder="Search sessions"
-          placeholderTextColor={theme.color.textFaint}
-          value={query}
-          onChangeText={setQuery}
-          autoCapitalize="none"
-          autoCorrect={false}
-          inputMode="search"
-          returnKeyType="search"
-          clearButtonMode="while-editing"
-          style={[textStyles.body, styles.grow, { color: theme.color.text }]}
-        />
-      </View>
+      <SearchField value={query} onChange={setQuery} />
       <ScrollView
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
@@ -223,5 +218,5 @@ const styles = StyleSheet.create({
   mark: { height: textStyles.bodyStrong.lineHeight, justifyContent: "center" },
   grow: { flexGrow: 1, flexShrink: 1, minWidth: 0 },
   fab: { position: "absolute" },
-  search: { flexDirection: "row", alignItems: "center", borderWidth: StyleSheet.hairlineWidth },
+  head: { flexDirection: "row", alignItems: "center" },
 });
