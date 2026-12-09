@@ -200,6 +200,21 @@ mv -T -- "$3" "$2" || { rmdir -- "$2"; rm -rf -- "$3"; exit 1; }"#;
     Ok(())
 }
 
+/// Removes `path` as the agents' user: a link goes, not what it points to;
+/// a folder goes with all it holds. Nothing there is not an error.
+pub(crate) fn remove_in(runner: &str, path: &Path) -> io::Result<()> {
+    // l10n: a shell script.
+    const REMOVE: &str =
+        r#"if [ -L "$1" ]; then rm -f -- "$1"; elif [ -e "$1" ]; then rm -rf -- "$1"; fi"#;
+    as_agent_with(runner, REMOVE, &[path], b"").map_err(|e| {
+        io::Error::other(format!(
+            // l10n: before the shell's own words, which stay English.
+            "cannot remove {}: {e}",
+            path.display()
+        ))
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

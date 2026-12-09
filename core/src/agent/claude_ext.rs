@@ -208,6 +208,8 @@ impl Server {
 pub struct Plugin {
     pub id: String,
     pub version: String,
+    /// Where Claude Code installed it: `user`, `project` or `local`.
+    pub scope: String,
     pub enabled: bool,
     pub path: PathBuf,
     pub skills: usize,
@@ -1114,6 +1116,7 @@ fn read_plugins(list: &Value) -> Vec<Plugin> {
             Some(Plugin {
                 id: p["id"].as_str()?.to_string(),
                 version: p["version"].as_str().unwrap_or_default().to_string(),
+                scope: p["scope"].as_str().unwrap_or("user").to_string(),
                 enabled: p["enabled"].as_bool().unwrap_or(true),
                 skills: skill_dirs(&path.join("skills")).len(),
                 agents: count_md("agents"),
