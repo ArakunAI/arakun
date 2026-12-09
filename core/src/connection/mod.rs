@@ -12,6 +12,13 @@ use gpui::SharedString;
 pub use registry::Registry;
 pub use watch::{POLL, WAIT, Waited, Watch};
 
+/// The connections core has, in the order they are listed. The app adds the
+/// account and the services, whose code is in `src/`; `arakun-server` uses
+/// these as they are.
+pub fn registry() -> Registry {
+    Registry::default()
+}
+
 /// Where a connection is listed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Group {
