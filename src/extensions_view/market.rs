@@ -1107,6 +1107,7 @@ impl ExtensionsView {
             && per >= 2
             && self.ms.sort == Sort::Popular
             && self.ms.category.is_none()
+            && !self.pages.page.narrows()
             && query.is_empty()
             && items.len() > per
         {
@@ -1118,6 +1119,7 @@ impl ExtensionsView {
         // Over Plugins, before anything narrows the list.
         let shelf = self.market == Market::Plugins
             && self.ms.category.is_none()
+            && !self.pages.page.narrows()
             && query.is_empty()
             && self.widget_count().is_some_and(|n| n > 0);
 

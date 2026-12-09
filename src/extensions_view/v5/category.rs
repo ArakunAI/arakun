@@ -36,17 +36,17 @@ impl Cat {
         Cat::Security,
     ];
 
-    pub(in crate::extensions_view) fn label(self) -> &'static str {
+    pub(in crate::extensions_view) fn label(self) -> SharedString {
         match self {
-            Cat::Code => "Code and review",
-            Cat::Issues => "Issues and planning",
-            Cat::Deploys => "Deploys and cloud",
-            Cat::Errors => "Errors and monitoring",
-            Cat::Databases => "Databases",
-            Cat::Testing => "Testing and browsers",
-            Cat::Design => "Design",
-            Cat::Docs => "Docs and context",
-            Cat::Security => "Security",
+            Cat::Code => t!("extensions-cat-code"),
+            Cat::Issues => t!("extensions-cat-issues"),
+            Cat::Deploys => t!("extensions-cat-deploys"),
+            Cat::Errors => t!("extensions-cat-errors"),
+            Cat::Databases => t!("extensions-cat-databases"),
+            Cat::Testing => t!("extensions-cat-testing"),
+            Cat::Design => t!("extensions-cat-design"),
+            Cat::Docs => t!("extensions-cat-docs"),
+            Cat::Security => t!("extensions-cat-security"),
         }
     }
 

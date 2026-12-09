@@ -37,6 +37,7 @@ pub(super) enum Page {
     /// One item: the Browse page it is on and its key there.
     Detail {
         market: Market,
+        // Not a secret: the item's id in its list.
         key: String,
     },
     Installed,
@@ -78,6 +79,12 @@ impl Page {
         )
     }
 
+    /// Whether the page narrows Browse's lists, so the sections over them
+    /// that show everything (Featured, the widgets shelf) stay off.
+    pub(super) fn narrows(&self) -> bool {
+        matches!(self, Page::Category(_) | Page::Publisher(_))
+    }
+
     /// Whether Browse's plugin list keeps `p` on this page.
     pub(super) fn keeps_plugin(&self, p: &marketplace::PluginEntry) -> bool {
         match self {
@@ -110,7 +117,7 @@ pub(super) struct PageState {
     /// Home scrolls on its own.
     scroll: ScrollHandle,
     /// The search box's placeholder as last set, so it is set only when it changes.
-    hint: String,
+    hint: SharedString,
 }
 
 impl ExtensionsView {
@@ -118,7 +125,7 @@ impl ExtensionsView {
     pub(super) fn go(&mut self, page: Page, cx: &mut Context<Self>) {
         self.pages.agent_menu = false;
         // Setting a page up may word the search box for Browse; the header words it again.
-        self.pages.hint.clear();
+        self.pages.hint = SharedString::default();
         if page != Page::Search {
             self.pages.typed_from = None;
         }
@@ -181,6 +188,8 @@ impl ExtensionsView {
 
     /// The Community page: the widgets Browse lists, with their details.
     fn enter_community(&mut self, cx: &mut Context<Self>) {
+        // Refresh lives on Installed: opening Community asks again after a failed read.
+        self.ws.cards.error = None;
         self.show_market(Market::Widgets, cx);
     }
 

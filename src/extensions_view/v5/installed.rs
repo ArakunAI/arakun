@@ -25,8 +25,7 @@ impl ExtensionsView {
         .map(|t| ago(t.elapsed()));
         let body: AnyElement = match &self.claude.data {
             Some(x) => self.render_installed(x, cx).into_any_element(),
-            None => ui::loading("Reading Claude Code and Droid, and checking their MCP servers…")
-                .into_any_element(),
+            None => ui::loading(t!("extensions-loading")).into_any_element(),
         };
         div()
             .id("extensions-list")

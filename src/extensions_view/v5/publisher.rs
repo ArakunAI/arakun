@@ -43,9 +43,11 @@ pub(super) fn counts<'a>(
 
 impl ExtensionsView {
     pub(super) fn enter_publisher(&mut self, name: &str, cx: &mut Context<Self>) {
+        // While the plugin catalog loads, start on Plugins: `render_publisher`
+        // moves to their servers once it shows they make no plugin.
         let plugins = self
             .plugin_catalog()
-            .is_some_and(|c| c.iter().any(|p| makes_plugin(name, p)));
+            .is_none_or(|c| c.iter().any(|p| makes_plugin(name, p)));
         if plugins {
             self.show_market(Market::Plugins, cx);
         } else {
@@ -56,6 +58,15 @@ impl ExtensionsView {
     }
 
     pub(super) fn render_publisher(&mut self, cx: &mut Context<Self>) -> AnyElement {
+        if let Page::Publisher(name) = &self.pages.page
+            && self.market == Market::Plugins
+            && self
+                .plugin_catalog()
+                .is_some_and(|c| !c.iter().any(|p| makes_plugin(name, p)))
+        {
+            let name = name.clone();
+            self.enter_publisher(&name, cx);
+        }
         self.render_market(cx).into_any_element()
     }
 }

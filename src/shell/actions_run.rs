@@ -122,9 +122,7 @@ impl Shell {
             Act::TogglePanel => self.toggle_panel(cx),
             Act::ToggleSubagents => self.toggle_subagents(cx),
             // In the Marketplace, Ctrl+F focuses its search box.
-            Act::SearchSession
-                if self.subnav_view() == Some(crate::sidebar::View::Marketplace) =>
-            {
+            Act::SearchSession if self.subnav_view() == Some(crate::sidebar::View::Marketplace) => {
                 self.views
                     .extensions
                     .update(cx, |v, cx| v.focus(window, cx));

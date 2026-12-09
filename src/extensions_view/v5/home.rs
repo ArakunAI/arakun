@@ -9,6 +9,8 @@ use std::time::Duration;
 
 use gpui::Role;
 
+use crate::l10n::Text;
+
 use super::super::widget_index::Card;
 use super::*;
 use crate::agent::claude_ext::Plugin as ClaudePlugin;
@@ -35,8 +37,8 @@ const PREVIEW_H: f32 = 132.;
 /// and the line it gets there.
 pub(super) struct Pick {
     pub(super) what: Picked,
-    pub(super) title: &'static str,
-    pub(super) pitch: &'static str,
+    pub(super) title: Text,
+    pub(super) pitch: Text,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -50,23 +52,23 @@ pub(super) enum Picked {
 pub(super) const CURATED: &[Pick] = &[
     Pick {
         what: Picked::Widget("ci-status"),
-        title: "See CI before you ask the agent",
-        pitch: "Every check on your open pull requests, live in the Workspace panel.",
+        title: Text::Key("extensions-home-pick-ci-title"),
+        pitch: Text::Key("extensions-home-pick-ci-pitch"),
     },
     Pick {
         what: Picked::Widget("linear-cycle"),
-        title: "Your cycle, beside the session",
-        pitch: "What is left in the current Linear cycle, and how fast it goes.",
+        title: Text::Key("extensions-home-pick-cycle-title"),
+        pitch: Text::Key("extensions-home-pick-cycle-pitch"),
     },
     Pick {
         what: Picked::Plugin("frontend-design@claude-plugins-official"),
-        title: "Interfaces with a point of view",
-        pitch: "Teaches the agent to design real interfaces, not the generic look.",
+        title: Text::Key("extensions-home-pick-design-title"),
+        pitch: Text::Key("extensions-home-pick-design-pitch"),
     },
     Pick {
         what: Picked::Plugin("context7@claude-plugins-official"),
-        title: "Current docs, in the prompt",
-        pitch: "Up-to-date docs for the library you use, so the agent stops guessing.",
+        title: Text::Key("extensions-home-pick-docs-title"),
+        pitch: Text::Key("extensions-home-pick-docs-pitch"),
     },
 ];
 
@@ -128,29 +130,34 @@ pub(super) struct Chip {
     /// For its logo: an address or command.
     pub(super) hint: String,
     /// What the user has to do before it works, such as "Sign in".
-    pub(super) waiting: Option<&'static str>,
+    pub(super) waiting: Option<Text>,
     /// The Installed list it is on.
     pub(super) kind: Kind,
     /// The widget's id, for a widget: its details, not a list.
     pub(super) widget: Option<String>,
 }
 
+const SIGN_IN: Text = Text::Key("extensions-fix-sign-in");
+const APPROVE: Text = Text::Key("extensions-home-approve");
+
 /// What a server needs from the user, if anything.
-fn waits_for(s: &Server) -> Option<&'static str> {
+fn waits_for(s: &Server) -> Option<Text> {
     match s.health {
-        Health::NeedsAuth => Some("Sign in"),
-        Health::Pending => Some("Approve"),
+        Health::NeedsAuth => Some(SIGN_IN),
+        Health::Pending => Some(APPROVE),
         _ => None,
     }
 }
 
-/// The Installed strip: Claude Code's servers and plugins and the installed
+/// The Installed strip: Claude Code's servers and plugins, then `others`
+/// (skills, and what only Droid has, by name and list), then the installed
 /// widgets, each once, the ones waiting on the user first. A plugin's own
 /// servers count as the plugin; a claude.ai connector nobody signed in to
 /// is not installed.
 pub(super) fn chips(
     servers: &[Server],
     plugins: &[ClaudePlugin],
+    others: &[(String, Kind)],
     widgets: &[(String, String)],
 ) -> Vec<Chip> {
     let mut out: Vec<Chip> = Vec::new();
@@ -188,6 +195,15 @@ pub(super) fn chips(
             hint: s.target.clone(),
             waiting: waits_for(s),
             kind: Kind::Servers,
+            widget: None,
+        });
+    }
+    for (name, kind) in others {
+        add(Chip {
+            name: name.clone(),
+            hint: String::new(),
+            waiting: None,
+            kind: *kind,
             widget: None,
         });
     }
@@ -282,7 +298,8 @@ impl ExtensionsView {
                 cx.background_executor().timer(ADVANCE).await;
                 let again = this
                     .update(cx, |this, cx| {
-                        if this.pages.page != Page::Home {
+                        // Reduce motion turned on since the timer started: stay put.
+                        if this.pages.page != Page::Home || cx.reduce_motion() {
                             this.pages.hero.timer = None;
                             return false;
                         }
@@ -333,33 +350,46 @@ impl ExtensionsView {
                 let card = self.ws.cards.data.as_ref()?.get(i)?.clone();
                 let pick = pick.map(|p| &CURATED[p]);
                 let verified = if card.verified {
-                    "Verified"
+                    t!("extensions-home-verified")
                 } else {
-                    "Not verified"
+                    t!("extensions-home-not-verified")
                 };
                 let id = card.id.clone();
                 let add: Stateful<Div> = if self.ws.installed.contains_key(&card.id) {
-                    ui::button("market-hero-add", "Added", ButtonKind::Primary, false)
+                    ui::button(
+                        "market-hero-add",
+                        t!("extensions-home-added"),
+                        ButtonKind::Primary,
+                        false,
+                    )
                 } else {
                     ui::button(
                         "market-hero-add",
-                        format!("Add {}", card.name),
+                        t!("extensions-home-add-name", name = &card.name),
                         ButtonKind::Primary,
                         self.ws.adding.is_none(),
                     )
+                    // action: none, opens a widget's details in this view.
                     .on_click(cx.listener(move |this, _, _, cx| this.open_widget(&id, cx)))
                 };
                 (
-                    format!("Widget · by {} · {verified}", card.author).to_uppercase(),
-                    pick.map_or(card.name.clone(), |p| p.title.to_string()),
-                    pick.map_or(card.about.clone(), |p| p.pitch.to_string()),
+                    [
+                        t!("extensions-home-kind-widget"),
+                        t!("extensions-home-by", author = &card.author),
+                        verified,
+                    ]
+                    .join(" · ")
+                    .to_uppercase(),
+                    pick.map_or(card.name.clone(), |p| p.title.get().to_string()),
+                    pick.map_or(card.about.clone(), |p| p.pitch.get().to_string()),
                     add,
                     ui::button(
                         "market-hero-more",
-                        "How widgets work",
+                        t!("extensions-home-how-widgets"),
                         ButtonKind::Ghost,
                         true,
                     )
+                    // action: none, switches this view's page.
                     .on_click(cx.listener(|this, _, _, cx| this.go(Page::Community, cx))),
                     div()
                         .w(px(280.))
@@ -372,40 +402,59 @@ impl ExtensionsView {
                 let pick = pick.map(|p| &CURATED[p]);
                 let item = Item::Plugin(p.clone());
                 let (by, verified) = item.by();
-                let mut kicker = "Plugin".to_string();
-                if let Some(by) = by {
-                    kicker.push_str(&format!(" · by {by}"));
-                }
+                let mut kicker = vec![item.kind_word()];
+                kicker.extend(by.map(|by| t!("extensions-home-by", author = &by)));
                 if verified {
-                    kicker.push_str(" · Verified");
+                    kicker.push(t!("extensions-home-verified"));
                 }
                 let status = self.status(&item);
                 let add: Stateful<Div> = if status != ItemStatus::NotInstalled {
-                    ui::button("market-hero-add", "Added", ButtonKind::Primary, false)
+                    ui::button(
+                        "market-hero-add",
+                        t!("extensions-home-added"),
+                        ButtonKind::Primary,
+                        false,
+                    )
+                } else if self.show == Show::Only(Agent::Droid) {
+                    // Browse installs for Claude Code only, as its cards say.
+                    ui::button(
+                        "market-hero-add",
+                        t!("extensions-home-not-for-droid"),
+                        ButtonKind::Primary,
+                        false,
+                    )
+                    .tooltip(ui::tip_text(t!("extensions-cannot-discover")))
                 } else {
                     let entry = p.clone();
                     let refused = self.cannot_install(item.kind());
                     ui::button(
                         "market-hero-add",
-                        format!("Add {}", p.name),
+                        t!("extensions-home-add-name", name = &p.name),
                         ButtonKind::Primary,
                         self.op.is_none() && refused.is_none(),
                     )
                     .tooltip(ui::tip_text(
                         refused.unwrap_or_else(|| self.install_tip(item.kind())),
                     ))
+                    // action: none, installs from this view's catalog, which only it has.
                     .on_click(cx.listener(move |this, _, _, cx| this.install_plugin(&entry, cx)))
                 };
                 let target = item.clone();
                 (
-                    kicker.to_uppercase(),
-                    pick.map_or(p.name.clone(), |p| p.title.to_string()),
-                    pick.map_or(item.blurb(110), |p| p.pitch.to_string()),
+                    kicker.join(" · ").to_uppercase(),
+                    pick.map_or(p.name.clone(), |p| p.title.get().to_string()),
+                    pick.map_or(item.blurb(110), |p| p.pitch.get().to_string()),
                     add,
-                    ui::button("market-hero-more", "See details", ButtonKind::Ghost, true)
-                        .on_click(cx.listener(move |this, _, window, cx| {
-                            this.open_item(&target, window, cx)
-                        })),
+                    ui::button(
+                        "market-hero-more",
+                        t!("extensions-home-see-details"),
+                        ButtonKind::Ghost,
+                        true,
+                    )
+                    // action: none, opens an item's details in this view.
+                    .on_click(
+                        cx.listener(move |this, _, window, cx| this.open_item(&target, window, cx)),
+                    ),
                     div()
                         .flex()
                         .items_center()
@@ -433,7 +482,7 @@ impl ExtensionsView {
             .items_center()
             .gap(ui::sp(32.))
             .size_full()
-            .px(ui::sp(48.))
+            .px(ui::sp(32.))
             .child(
                 div()
                     .flex()
@@ -494,7 +543,14 @@ impl ExtensionsView {
                     .border_color(theme::border_subtle()),
             );
 
-        let mut dots = div().flex().items_center().gap(ui::sp(6.));
+        let mut dots = ui::labelled(
+            div().id("market-hero-dots"),
+            Role::TabList,
+            t!("extensions-home-slides"),
+        )
+        .flex()
+        .items_center()
+        .gap(ui::sp(6.));
         for i in 0..n {
             let on = i == shown;
             let to = at - shown + i;
@@ -502,9 +558,9 @@ impl ExtensionsView {
                 ui::labelled(
                     div().id(("market-hero-dot", i)),
                     Role::Tab,
-                    format!("Slide {} of {n}", i + 1),
+                    t!("extensions-home-slide", index = i + 1, count = n),
                 )
-                .aria_toggled(ui::toggled(on))
+                .aria_selected(on)
                 .flex()
                 .items_center()
                 .justify_center()
@@ -522,6 +578,7 @@ impl ExtensionsView {
                             theme::text_faint()
                         }),
                 )
+                // action: none, moves this view's carousel.
                 .on_click(cx.listener(move |this, _, _, cx| this.show_slide(to, cx))),
             );
         }
@@ -531,13 +588,25 @@ impl ExtensionsView {
             .justify_center()
             .gap(ui::sp(8.))
             .child(
-                ui::icon_button("market-hero-prev", "arrow-left01", 12., "Previous slide")
-                    .on_click(cx.listener(move |this, _, _, cx| this.show_slide(at + n - 1, cx))),
+                ui::icon_button(
+                    "market-hero-prev",
+                    "arrow-left01",
+                    12.,
+                    t!("extensions-home-prev"),
+                )
+                // action: none, moves this view's carousel.
+                .on_click(cx.listener(move |this, _, _, cx| this.show_slide(at + n - 1, cx))),
             )
             .child(dots)
             .child(
-                ui::icon_button("market-hero-next", "arrow-right01", 12., "Next slide")
-                    .on_click(cx.listener(move |this, _, _, cx| this.show_slide(at + 1, cx))),
+                ui::icon_button(
+                    "market-hero-next",
+                    "arrow-right01",
+                    12.,
+                    t!("extensions-home-next"),
+                )
+                // action: none, moves this view's carousel.
+                .on_click(cx.listener(move |this, _, _, cx| this.show_slide(at + 1, cx))),
             );
 
         Some(
@@ -569,7 +638,20 @@ impl ExtensionsView {
                 (id.clone(), name)
             })
             .collect();
-        let all = chips(&x.servers, &x.plugins, &widgets);
+        let skill = |n: &str| (skill_short(n).to_string(), Kind::Skills);
+        let mut others: Vec<(String, Kind)> = x.skills.iter().map(|k| skill(&k.name)).collect();
+        if let Some(d) = &self.droid {
+            others.extend(d.servers.iter().map(|m| (m.name.clone(), Kind::Servers)));
+            others.extend(d.skills.iter().map(|k| (k.name.clone(), Kind::Skills)));
+        }
+        if let Some(p) = &self.plugins {
+            others.extend(
+                p.droid
+                    .iter()
+                    .map(|i| (droid_short(&i.id).to_string(), Kind::Plugins)),
+            );
+        }
+        let all = chips(&x.servers, &x.plugins, &others, &widgets);
         if all.is_empty() {
             return None;
         }
@@ -589,8 +671,12 @@ impl ExtensionsView {
         for (i, chip) in all.into_iter().take(CHIPS).enumerate() {
             let (kind, widget) = (chip.kind, chip.widget.clone());
             let name = match chip.waiting {
-                Some(w) => format!("{}, {w}", chip.name),
-                None => format!("{}, installed", chip.name),
+                Some(w) => t!(
+                    "extensions-home-chip-waiting",
+                    name = &chip.name,
+                    waiting = w.get().to_string()
+                ),
+                None => t!("extensions-home-chip-installed", name = &chip.name),
             };
             row = row.child(
                 ui::labelled(div().id(("market-chip", i)), Role::Button, name)
@@ -613,10 +699,11 @@ impl ExtensionsView {
                         d.child(
                             div()
                                 .text_color(theme::text_subtle())
-                                .child(format!("· {w}")),
+                                .child(format!("· {}", w.get())),
                         )
                         .child(div().size(px(6.)).rounded_full().bg(Tone::Warning.color()))
                     })
+                    // action: none, opens a page of this view.
                     .on_click(cx.listener(move |this, _, _, cx| match &widget {
                         Some(id) => this.open_widget(id, cx),
                         None => {
@@ -631,7 +718,7 @@ impl ExtensionsView {
                 .flex_none()
                 .ty(Type::Label)
                 .text_color(theme::text_faint())
-                .child(format!("+{more}"))
+                .child(t!("extensions-home-more", count = more))
         });
         Some(
             div()
@@ -651,7 +738,7 @@ impl ExtensionsView {
                         .gap(ui::sp(6.))
                         .ty(Type::Label)
                         .text_color(theme::text_subtle())
-                        .child("Installed")
+                        .child(t!("extensions-nav-installed"))
                         .child(
                             div()
                                 .text_color(theme::text_faint())
@@ -661,7 +748,8 @@ impl ExtensionsView {
                 .child(row)
                 .children(more)
                 .child(
-                    more_link("market-manage", "Manage")
+                    more_link("market-manage", t!("extensions-home-manage"))
+                        // action: none, switches this view's page.
                         .on_click(cx.listener(|this, _, _, cx| this.go(Page::Installed, cx))),
                 ),
         )
@@ -704,10 +792,11 @@ impl ExtensionsView {
             grid.into_any_element()
         };
         section(
-            "Popular",
-            "most installed",
+            t!("extensions-home-popular"),
+            t!("extensions-home-popular-about"),
             Some(
-                more_link("market-popular-all", "See all")
+                more_link("market-popular-all", t!("extensions-home-see-all"))
+                    // action: none, switches this view's page.
                     .on_click(cx.listener(|this, _, _, cx| this.go(Page::Search, cx))),
             ),
         )
@@ -725,11 +814,18 @@ impl ExtensionsView {
             meta.push(c.label().to_string());
         }
         // Browse installs plugins and servers for Claude Code (`card_action`).
-        meta.push("Works with Claude Code".into());
+        meta.push(t!("extensions-home-works-with").to_string());
+        // A group, not a button: the Add inside is its own control. Its name
+        // is the link to the details; the rest of the card is for the mouse.
+        let link = item.clone();
         ui::labelled(
             div().id(SharedString::from(format!("market-pop-{}", item.key()))),
-            Role::Button,
-            format!("{}, {}", item.title(), item.kind_word()),
+            Role::Group,
+            t!(
+                "extensions-home-card-name",
+                name = item.title(),
+                kind = item.kind_word().to_string()
+            ),
         )
         .flex()
         .flex_1()
@@ -755,11 +851,23 @@ impl ExtensionsView {
                 .min_w_0()
                 .gap(ui::sp(2.))
                 .child(
-                    div()
-                        .truncate()
-                        .ty(Type::Heading)
-                        .text_color(theme::text())
-                        .child(item.title()),
+                    ui::labelled(
+                        div().id(SharedString::from(format!(
+                            "market-pop-name-{}",
+                            item.key()
+                        ))),
+                        Role::Link,
+                        item.title(),
+                    )
+                    .truncate()
+                    .ty(Type::Heading)
+                    .text_color(theme::text())
+                    .child(item.title())
+                    // action: none, opens an item's details in this view.
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        cx.stop_propagation();
+                        this.open_item(&link, window, cx)
+                    })),
                 )
                 .child(
                     div()
@@ -777,6 +885,7 @@ impl ExtensionsView {
                 ),
         )
         .child(div().flex_none().child(self.home_action(item, cx)))
+        // action: none, opens an item's details in this view.
         .on_click(cx.listener(move |this, _, window, cx| this.open_item(&target, window, cx)))
     }
 
@@ -786,7 +895,7 @@ impl ExtensionsView {
         match status {
             ItemStatus::NotInstalled => {}
             ItemStatus::Ready => {
-                return ui::status_dot("Added", Tone::Success)
+                return ui::status_dot(t!("extensions-home-added"), Tone::Success)
                     .flex_none()
                     .into_any_element();
             }
@@ -805,7 +914,7 @@ impl ExtensionsView {
         let refused = self.cannot_install(item.kind());
         ui::button(
             SharedString::from(format!("market-add-{}", item.key())),
-            "Add",
+            t!("extensions-home-add"),
             ButtonKind::Outline,
             self.op.is_none() && refused.is_none(),
         )
@@ -814,6 +923,7 @@ impl ExtensionsView {
                 refused.unwrap_or_else(|| self.install_tip(item.kind())),
             ))
         })
+        // action: none, installs from this view's catalog, which only it has.
         .on_click(cx.listener(move |this, _, window, cx| {
             cx.stop_propagation();
             match &target {
@@ -830,7 +940,7 @@ impl ExtensionsView {
     fn render_widget_row(&self, cx: &mut Context<Self>) -> Option<Div> {
         let body: AnyElement = match &self.ws.cards.data {
             None if self.ws.cards.error.is_some() => return None,
-            None => ui::loading("Reading Arakun's widget index…").into_any_element(),
+            None => ui::loading(t!("extensions-market-loading-widgets")).into_any_element(),
             Some(cards) if cards.is_empty() => return None,
             Some(cards) => {
                 let mut row = div().flex().w_full().gap(ui::sp(CARD_GAP));
@@ -852,11 +962,15 @@ impl ExtensionsView {
         let all = self.widget_count().unwrap_or(0);
         Some(
             section(
-                "Widgets",
-                "small live views for your window",
+                t!("extensions-nav-widgets"),
+                t!("extensions-home-widgets-about"),
                 (all > 0).then(|| {
-                    more_link("market-widgets-all", format!("All {all}"))
-                        .on_click(cx.listener(|this, _, _, cx| this.go(Page::Community, cx)))
+                    more_link(
+                        "market-widgets-all",
+                        t!("extensions-home-widgets-all", count = all),
+                    )
+                    // action: none, switches this view's page.
+                    .on_click(cx.listener(|this, _, _, cx| this.go(Page::Community, cx)))
                 }),
             )
             .child(body),
@@ -867,9 +981,9 @@ impl ExtensionsView {
         let id = card.id.clone();
         let action: AnyElement = if let Some(v) = self.ws.installed.get(&card.id) {
             let word = if *v == card.version.version {
-                "Added"
+                t!("extensions-home-added")
             } else {
-                "Update available"
+                t!("extensions-home-update")
             };
             ui::status_dot(word, Tone::Success)
                 .flex_none()
@@ -880,27 +994,30 @@ impl ExtensionsView {
             // needs were shown.
             ui::button(
                 SharedString::from(format!("market-widget-add-{}", card.id)),
-                "Add",
+                t!("extensions-home-add"),
                 ButtonKind::Outline,
                 self.ws.adding.is_none(),
             )
+            // action: none, opens a widget's details in this view.
             .on_click(cx.listener(move |this, _, _, cx| {
                 cx.stop_propagation();
                 this.open_widget(&id, cx);
             }))
             .into_any_element()
         };
+        // A group, as Popular's cards are: Add is its own control.
+        let link = card.id.clone();
         ui::labelled(
             div().id(SharedString::from(format!("market-widget-{}", card.id))),
-            Role::Button,
-            format!("{}, widget", card.name),
+            Role::Group,
+            t!("extensions-home-widget-name", name = &card.name),
         )
         .flex()
         .flex_col()
         .flex_1()
         .min_w_0()
         .overflow_hidden()
-        .gap(ui::sp(10.))
+        .gap(ui::sp(12.))
         .p(ui::sp(8.))
         .rounded(ui::rad(ui::RADIUS_LG))
         .border_1()
@@ -927,16 +1044,31 @@ impl ExtensionsView {
                         .flex_1()
                         .min_w_0()
                         .child(
-                            div()
-                                .truncate()
-                                .ty(Type::Label)
-                                .text_color(theme::text())
-                                .child(card.name.clone()),
+                            ui::labelled(
+                                div().id(SharedString::from(format!(
+                                    "market-widget-name-{}",
+                                    card.id
+                                ))),
+                                Role::Link,
+                                card.name.clone(),
+                            )
+                            .truncate()
+                            .ty(Type::Label)
+                            .text_color(theme::text())
+                            .child(card.name.clone())
+                            // action: none, opens a widget's details in this view.
+                            .on_click(cx.listener(
+                                move |this, _, _, cx| {
+                                    cx.stop_propagation();
+                                    this.open_widget(&link, cx)
+                                },
+                            )),
                         )
                         .child(super::super::widgets::byline(card, true)),
                 )
                 .child(action),
         )
+        // action: none, opens a widget's details in this view.
         .on_click(cx.listener(move |this, _, _, cx| this.open_widget(&id, cx)))
     }
 
@@ -986,7 +1118,11 @@ impl ExtensionsView {
                     ui::labelled(
                         div().id(group.clone()),
                         Role::Link,
-                        format!("{}, {n} items", cat.label()),
+                        t!(
+                            "extensions-home-category-name",
+                            category = cat.label().to_string(),
+                            items = t!("extensions-home-items", count = n).to_string()
+                        ),
                     )
                     .group(group.clone())
                     .flex()
@@ -1018,12 +1154,13 @@ impl ExtensionsView {
                             .text_color(theme::text_faint())
                             .child(n.to_string()),
                     )
+                    // action: none, switches this view's page.
                     .on_click(cx.listener(move |this, _, _, cx| this.go(Page::Category(cat), cx))),
                 );
             }
             grid = grid.child(row);
         }
-        section("Categories", "", None).child(grid)
+        section(t!("extensions-home-categories"), "".into(), None).child(grid)
     }
 
     /// The companies with the most here, in one row.
@@ -1042,16 +1179,16 @@ impl ExtensionsView {
         let mut row = div().flex().w_full().gap(ui::sp(CARD_GAP));
         for (name, n) in counts.iter().take(PUBLISHERS) {
             let name = *name;
-            let items = if *n == 1 {
-                "1 item".to_string()
-            } else {
-                format!("{n} items")
-            };
+            let items = t!("extensions-home-items", count = *n);
             row = row.child(
                 ui::labelled(
                     div().id(SharedString::from(format!("market-pub-{name}"))),
                     Role::Button,
-                    format!("{name}, verified, {items}"),
+                    t!(
+                        "extensions-home-publisher-name",
+                        name = name,
+                        items = items.as_ref()
+                    ),
                 )
                 .flex()
                 .flex_1()
@@ -1100,6 +1237,7 @@ impl ExtensionsView {
                                 .child(items),
                         ),
                 )
+                // action: none, switches this view's page.
                 .on_click(
                     cx.listener(move |this, _, _, cx| {
                         this.go(Page::Publisher(name.to_string()), cx)
@@ -1110,12 +1248,19 @@ impl ExtensionsView {
         for _ in counts.len().min(PUBLISHERS)..PUBLISHERS {
             row = row.child(div().flex_1());
         }
-        Some(section("Publishers", "companies that make them", None).child(row))
+        Some(
+            section(
+                t!("extensions-home-publishers"),
+                t!("extensions-home-publishers-about"),
+                None,
+            )
+            .child(row),
+        )
     }
 }
 
 /// A row's heading: its title, a quiet line, and a link at the end.
-fn section(title: &str, sub: &str, end: Option<Stateful<Div>>) -> Div {
+fn section(title: SharedString, sub: SharedString, end: Option<Stateful<Div>>) -> Div {
     div().flex().flex_col().gap(ui::sp(12.)).child(
         div()
             .flex()
@@ -1126,7 +1271,7 @@ fn section(title: &str, sub: &str, end: Option<Stateful<Div>>) -> Div {
                     .flex_none()
                     .ty(Type::Heading)
                     .text_color(theme::text())
-                    .child(title.to_string()),
+                    .child(title),
             )
             .child(
                 div()
@@ -1135,7 +1280,7 @@ fn section(title: &str, sub: &str, end: Option<Stateful<Div>>) -> Div {
                     .truncate()
                     .ty(Type::Caption)
                     .text_color(theme::text_faint())
-                    .child(sub.to_string()),
+                    .child(sub),
             )
             .children(end),
     )
@@ -1238,11 +1383,11 @@ mod tests {
         ];
         let plugins = vec![plugin("sentry@claude-plugins-official")];
         let widgets = vec![("ci-status".to_string(), "CI status".to_string())];
-        let c = chips(&servers, &plugins, &widgets);
+        let c = chips(&servers, &plugins, &[], &widgets);
         let names: Vec<&str> = c.iter().map(|c| c.name.as_str()).collect();
         assert_eq!(names, ["sentry", "figma", "github", "CI status"]);
-        assert_eq!(c[0].waiting, Some("Sign in"));
-        assert_eq!(c[1].waiting, Some("Sign in"));
+        assert_eq!(c[0].waiting, Some(SIGN_IN));
+        assert_eq!(c[1].waiting, Some(SIGN_IN));
         assert_eq!(c[2].waiting, None);
         assert_eq!(c[0].kind, Kind::Plugins);
     }
@@ -1253,8 +1398,24 @@ mod tests {
             server("linear", Scope::User, Health::Connected),
             server("Linear", Scope::Project, Health::Pending),
         ];
-        let c = chips(&servers, &[], &[]);
+        let c = chips(&servers, &[], &[], &[]);
         assert_eq!(c.len(), 1);
-        assert_eq!(c[0].waiting, Some("Approve"));
+        assert_eq!(c[0].waiting, Some(APPROVE));
+    }
+
+    #[test]
+    fn the_strip_has_skills_and_what_only_droid_has() {
+        let servers = vec![server("github", Scope::User, Health::Connected)];
+        let others = vec![
+            ("pdf".to_string(), Kind::Skills),
+            // Droid has it too: still one chip.
+            ("GitHub".to_string(), Kind::Servers),
+            ("droid-only".to_string(), Kind::Plugins),
+        ];
+        let c = chips(&servers, &[], &others, &[]);
+        let names: Vec<&str> = c.iter().map(|c| c.name.as_str()).collect();
+        assert_eq!(names, ["github", "pdf", "droid-only"]);
+        assert_eq!(c[1].kind, Kind::Skills);
+        assert_eq!(c[2].kind, Kind::Plugins);
     }
 }

@@ -13,16 +13,16 @@ impl ExtensionsView {
         let community = self.widget_count();
         let mut switch = ui::segmented();
         for (i, (t, label, n)) in [
-            (Tab::Discover, "Discover", None),
-            (Tab::Installed, "Installed", installed),
-            (Tab::Community, "Community", community),
+            (Tab::Discover, t!("extensions-tab-discover"), None),
+            (Tab::Installed, t!("extensions-nav-installed"), installed),
+            (Tab::Community, t!("extensions-tab-community"), community),
         ]
         .into_iter()
         .enumerate()
         {
             let name = match n {
-                Some(n) => format!("{label}, {n}"),
-                None => label.to_string(),
+                Some(n) => t!("extensions-tab-count", tab = label.as_ref(), count = n),
+                None => label.clone(),
             };
             switch = switch.child(
                 ui::segment(("market-tab", i), None, label, tab == t)
@@ -33,6 +33,7 @@ impl ExtensionsView {
                             .font_weight(FontWeight::NORMAL)
                             .child(n.to_string())
                     }))
+                    // action: none, switches this view's page.
                     .on_click(cx.listener(move |this, _, _, cx| this.pick_tab(t, cx))),
             );
         }
@@ -44,7 +45,7 @@ impl ExtensionsView {
             .items_center()
             .gap(ui::sp(8.))
             .h(px(ui::BUTTON_H))
-            .pl(ui::sp(10.))
+            .pl(ui::sp(12.))
             .pr(ui::sp(4.))
             .rounded(ui::rad(ui::RADIUS))
             .border_1()
@@ -61,13 +62,13 @@ impl ExtensionsView {
             .flex_none()
             .gap(ui::sp(16.))
             .px(ui::sp(ui::PAGE_PAD))
-            .pt(ui::sp(20.))
+            .pt(ui::sp(24.))
             .pb(ui::sp(16.))
             .child(
                 div()
                     .flex()
                     .items_center()
-                    .gap(ui::sp(10.))
+                    .gap(ui::sp(12.))
                     .child(icon("store01", 18.).text_color(theme::text()))
                     .child(
                         div()
@@ -76,7 +77,7 @@ impl ExtensionsView {
                             .truncate()
                             .ty(Type::Title)
                             .text_color(theme::text())
-                            .child("Marketplace"),
+                            .child(t!("sidebar-view-marketplace")),
                     )
                     .child(self.render_agent_picker(cx)),
             )
@@ -117,8 +118,9 @@ impl ExtensionsView {
         let trigger = ui::labelled(
             div().id("market-agents"),
             Role::Button,
-            format!("Show for: {label}"),
+            t!("extensions-agents-picker", agent = label.as_ref()),
         )
+        .aria_expanded(open)
         .flex()
         .items_center()
         .gap(ui::sp(6.))
@@ -132,13 +134,14 @@ impl ExtensionsView {
         .when(open, |d| d.bg(theme::fill_selected()))
         .child(icon("unfold-more", 12.).text_color(theme::text_subtle()))
         .child(label)
+        // action: none, opens this view's agent menu.
         .on_click(cx.listener(|this, _, _, cx| {
             this.pages.agent_menu = !this.pages.agent_menu;
             cx.notify();
         }));
         div().relative().flex_none().child(trigger).when(open, |d| {
             let mut menu = ui::menu_panel("market-agents-menu", 180.)
-                .aria_label("Show for")
+                .aria_label(t!("extensions-show-for"))
                 .on_mouse_down_out(cx.listener(|this, _, _, cx| {
                     this.pages.agent_menu = false;
                     cx.notify();
@@ -147,6 +150,7 @@ impl ExtensionsView {
                 menu = menu.child(
                     ui::choice_row(("market-agent", i), show.label(), self.show == show)
                         .child(show.label())
+                        // action: none, a setting of this view.
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.pages.agent_menu = false;
                             this.set_show(show, cx);
@@ -173,25 +177,16 @@ impl ExtensionsView {
         let hint = match self.pages.page.tab() {
             // Installed's lists word it themselves (`set_kind`); set it again on the way back.
             Tab::Installed => {
-                self.pages.hint.clear();
+                self.pages.hint = SharedString::default();
                 return;
             }
-            Tab::Community => "Search widgets…".to_string(),
-            Tab::Discover => match self.discover_total() {
-                Some(n) if n > 0 => format!("Search {n} plugins, MCP servers, skills and widgets"),
-                _ => "Search plugins, MCP servers, skills and widgets".to_string(),
-            },
+            Tab::Community => t!("extensions-search-widgets"),
+            // No count: skills.sh is searched, not listed, so a number would be short.
+            Tab::Discover => t!("extensions-search-discover"),
         };
         if self.pages.hint != hint {
             self.pages.hint = hint.clone();
             self.query.update(cx, |q, cx| q.set_placeholder(hint, cx));
         }
-    }
-
-    /// How many items Discover has to search, as far as they are read.
-    fn discover_total(&self) -> Option<usize> {
-        let plugins = self.browse_count(Market::Plugins)?;
-        let servers = self.server_list().len();
-        Some(plugins + servers + self.widget_count().unwrap_or(0))
     }
 }

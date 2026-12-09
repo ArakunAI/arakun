@@ -410,14 +410,15 @@ impl ExtensionsView {
     }
 
     fn refresh(&mut self, cx: &mut Context<Self>) {
+        // Refresh is on Installed now: a failed widget index read is asked
+        // again when Home or Community shows next.
+        self.ws.cards.error = None;
         if self.kind == Kind::Marketplace {
             self.ask_remote(true, cx);
             // Asked for, a failed load is tried again at once.
             self.ms.failed_at = None;
             // A failed skills.sh search too, for the same words.
             self.ms.skills.error = None;
-            // And the widget index.
-            self.ws.cards.error = None;
             self.open_market(cx);
         }
         self.load_claude(cx);
