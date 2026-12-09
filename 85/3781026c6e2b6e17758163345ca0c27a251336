@@ -1,0 +1,196 @@
+mobile/package.json
+  s_a7d0db8d1995d3::t_febf1fe90f0736 37
+mobile/src/screens/PageHead.tsx
+  s_a7d0db8d1995d3::t_333ac3376e08fc 1-28
+mobile/src/screens/computers.test.tsx
+  s_a7d0db8d1995d3::t_ffa0eb1d1fc52d 78-81
+  s_a7d0db8d1995d3::t_39350d26e1d21c 3,11,131-145,147-161
+  s_a7d0db8d1995d3::t_9c743ce78651e3 12-13,72-73,85-86,100,146
+  s_a7d0db8d1995d3::t_5502c98c0c7d1d 162-163
+mobile/src/screens/settings.test.tsx
+  s_a7d0db8d1995d3::t_b210813dbb8de5 71-72,109-110
+  s_a7d0db8d1995d3::t_a3e38c77ffe42b 1-70,73-108,111-145
+mobile/src/screens/all.test.tsx
+  s_a7d0db8d1995d3::t_81e2b0676cab2b 131,133
+  s_a7d0db8d1995d3::t_0a45837a9859d1 77
+  s_a7d0db8d1995d3::t_0720f0ad49fdb0 1-76,78-130,132,134-143
+mobile/src/lib/link.test.ts
+  s_a7d0db8d1995d3::t_526e7ed14b5be9 328-365
+  s_a7d0db8d1995d3::t_243efc5c30b855 319
+  s_a7d0db8d1995d3::t_01cce87be1c2c6 366
+mobile/src/lib/globals.ts
+  s_a7d0db8d1995d3::t_4591ec36155e7b 10
+mobile/src/account/store.web.ts
+  s_a7d0db8d1995d3::t_c904a8c2883839 14-23
+mobile/src/screens/CloudGroup.tsx
+  s_a7d0db8d1995d3::t_4a5e4c145c164f 1-273
+mobile/AGENTS.md
+  s_a7d0db8d1995d3::t_627bbd05c683e7 30-32
+  s_a7d0db8d1995d3::t_5956eac84e23c6 29,33
+mobile/src/account/picked.test.ts
+  s_a7d0db8d1995d3::t_83ff37064780e6 1-45
+mobile/src/account/store.ts
+  s_a7d0db8d1995d3::t_c904a8c2883839 12-32,35-38
+mobile/src/account/client.test.ts
+  s_a7d0db8d1995d3::t_3534a946501c20 265-296
+  s_a7d0db8d1995d3::t_6ff73949baff06 71-89
+  s_a7d0db8d1995d3::t_c78e2b92a2c2eb 297
+mobile/src/screens/Usage.tsx
+  s_a7d0db8d1995d3::t_d49fdbbe51dcd7 8,142,173
+  s_a7d0db8d1995d3::t_1bca6830fdbccb 1-7,9-52,54-95,97-141,143-172,174-186
+  s_a7d0db8d1995d3::t_16cbeb058a4d67 53
+  s_a7d0db8d1995d3::t_3bfd434f00e353 96
+mobile/src/screens/list.test.tsx
+  s_a7d0db8d1995d3::t_650116e7b83053 11-14,33-37
+  s_a7d0db8d1995d3::t_b13e3776da19f3 92-93
+  s_a7d0db8d1995d3::t_86cf28a5405417 4,115-124
+  s_a7d0db8d1995d3::t_b088168dba7623 125-128
+mobile/src/account/useAccountCall.ts
+  s_a7d0db8d1995d3::t_a345f9a39b1f20 5
+  s_a7d0db8d1995d3::t_41247c2cd48e25 1-4,6-43,62
+  s_a7d0db8d1995d3::t_e72cb8b0248934 44-61
+mobile/src/screens/demo.ts
+  s_a7d0db8d1995d3::t_51929044b3eaf0 85,98-115
+mobile/src/account/pool.ts
+  s_a7d0db8d1995d3::t_aa7966e19d1e6b 1-85
+mobile/src/account/protocol.ts
+  s_a7d0db8d1995d3::t_65e9d20cef0799 1-11
+mobile/src/screens/cloud.test.tsx
+  s_a7d0db8d1995d3::t_227d7366d0c111 1-116,118-352
+  s_a7d0db8d1995d3::t_23a0e076ad5355 117
+mobile/src/screens/Gallery.tsx
+  s_a7d0db8d1995d3::t_035fe3369c07df 30,137-139
+  s_a7d0db8d1995d3::t_a542dba8ecdf11 75
+  s_a7d0db8d1995d3::t_e7cd5310264088 140
+mobile/src/screens/SearchField.tsx
+  s_a7d0db8d1995d3::t_c9360130e11353 1-47
+mobile/src/screens/new.test.tsx
+  s_a7d0db8d1995d3::t_650116e7b83053 13-16,60-64
+mobile/src/screens/test-account.tsx
+  s_a7d0db8d1995d3::t_171285d7bd457f 1-25,29,31-34,39-46
+  s_a7d0db8d1995d3::t_c6d7b33b09abdf 26-28,30,35-38
+mobile/src/lib/relay.js
+  s_a7d0db8d1995d3::t_d8373918b7d222 302-305,307
+mobile/src/screens/account.test.tsx
+  s_a7d0db8d1995d3::t_9c743ce78651e3 9,19-20,60,74
+  s_a7d0db8d1995d3::t_be1f2e4e61dfed 1-8,10-18,21-59,61-73,75-117
+mobile/src/ui/surfaces.test.tsx
+  s_a7d0db8d1995d3::t_035fe3369c07df 5,77-94
+  s_a7d0db8d1995d3::t_799a82b3afed95 95-97
+mobile/src/account/AccountProvider.tsx
+  s_a7d0db8d1995d3::t_8bf8edb816adb9 7-8,29-33
+mobile/src/app/settings.tsx
+  s_a7d0db8d1995d3::t_25457d68270c13 1-3
+phone/src/router.test.tsx
+  s_a7d0db8d1995d3::t_d7dc3bed7f7f93 126,141
+mobile/src/ui/List.tsx
+  s_a7d0db8d1995d3::t_08817bc515f9c5 2,99-134,136-141,144
+  s_a7d0db8d1995d3::t_035fe3369c07df 135
+  s_a7d0db8d1995d3::t_d797fdcf53242b 142-143,145
+mobile/src/account/useComputerLink.ts
+  s_a7d0db8d1995d3::t_20ab2c310b5693 6,21-22,37,62
+  s_a7d0db8d1995d3::t_be7a7396fb05ed 1-5,7-14,16-20,27,29,34-36,39-56,58-61,63
+  s_a7d0db8d1995d3::t_14c74157794c17 15,23-26,28,30-33,38,57
+mobile/src/lib/link.ts
+  s_a7d0db8d1995d3::t_4591ec36155e7b 8,49-52,55-56,62-63,65-66,70-72,74-79,103,176,316,373
+  s_a7d0db8d1995d3::t_fd7a37496b1c04 257,288
+  s_a7d0db8d1995d3::t_aa78bfdef26cd7 258-259
+  s_a7d0db8d1995d3::t_635d457bccff2b 57-61,64,67-69,73,319
+mobile/src/account/random.ts
+  s_a7d0db8d1995d3::t_654a1ea8caffaf 1-11
+mobile/src/account/picked.ts
+  s_a7d0db8d1995d3::t_440fddcdec91fd 1-59
+mobile/src/screens/Settings.tsx
+  s_a7d0db8d1995d3::t_51929044b3eaf0 153,170-178
+  s_a7d0db8d1995d3::t_7ebf91a64ac479 1-152,154-169,179-194
+mobile/src/ui/README.md
+  s_a7d0db8d1995d3::t_a542dba8ecdf11 21
+mobile/src/account/relay.ts
+  s_a7d0db8d1995d3::t_22c39ced5242a9 1-29,35-53,56
+  s_a7d0db8d1995d3::t_f84a6c9201f06a 30-34
+  s_a7d0db8d1995d3::t_aa78bfdef26cd7 54-55
+mobile/src/screens/signin.test.tsx
+  s_a7d0db8d1995d3::t_243efc5c30b855 15-18,192-195,214-220,222
+  s_a7d0db8d1995d3::t_7a153bce916afb 203-204
+mobile/src/app/_layout.tsx
+  s_a7d0db8d1995d3::t_a5247e281a95f0 44
+  s_a7d0db8d1995d3::t_8bf8edb816adb9 5-6,9,18,35,37-42
+  s_a7d0db8d1995d3::t_4b283acc573eee 8,19,26-29,36
+mobile/src/screens/Computers.tsx
+  s_a7d0db8d1995d3::t_81e2b0676cab2b 104
+  s_a7d0db8d1995d3::t_3a901b149ab427 9,15,34,41-43,76,79,81-87,89,112-114,122-123,126-128,143-144
+  s_a7d0db8d1995d3::t_9c743ce78651e3 19
+  s_a7d0db8d1995d3::t_80679e406d693a 4,45-53,55-56
+  s_a7d0db8d1995d3::t_07e8b0a0d6c4ee 10,88
+  s_a7d0db8d1995d3::t_a6d115effb9202 12,16,27,37-40,58-75,93,110-111,132
+  s_a7d0db8d1995d3::t_5954bd48c9651e 11,26,29,35-36,99,106
+  s_a7d0db8d1995d3::t_a5247e281a95f0 103,105
+  s_a7d0db8d1995d3::t_a961603dccb615 28
+mobile/src/screens/SessionList.tsx
+  s_a7d0db8d1995d3::t_25457d68270c13 21,191-192,195,221
+  s_a7d0db8d1995d3::t_c696eeeb4193f3 23,96-111,119,160,162,164,197
+  s_a7d0db8d1995d3::t_d49fdbbe51dcd7 10,133-134,147-151
+  s_a7d0db8d1995d3::t_c9360130e11353 7
+  s_a7d0db8d1995d3::t_3e12fd85f8fb55 48-49,53
+mobile/src/screens/AllSessions.tsx
+  s_a7d0db8d1995d3::t_464099fc6b8f36 1-17,19-53,57-167
+  s_a7d0db8d1995d3::t_81e2b0676cab2b 54-56
+  s_a7d0db8d1995d3::t_a5247e281a95f0 18
+mobile/src/lib/sessions.ts
+  s_a7d0db8d1995d3::t_d49fdbbe51dcd7 71-76,78,84-86
+mobile/src/screens/usage.test.tsx
+  s_a7d0db8d1995d3::t_925ee1db47a7a0 1-2,4-5,7-91,97-105
+  s_a7d0db8d1995d3::t_753bfb1c456d9c 3,6,92-96
+mobile/src/ui/index.ts
+  s_a7d0db8d1995d3::t_08817bc515f9c5 8
+mobile/src/account/client.ts
+  s_a7d0db8d1995d3::t_b7431cb79b75f7 324-331
+  s_a7d0db8d1995d3::t_34cd6fdf5b6dac 6-7,344-397
+  s_a7d0db8d1995d3::t_5b6217b08a0f4f 398
+mobile/src/screens/AccountSheet.tsx
+  s_a7d0db8d1995d3::t_07e8b0a0d6c4ee 11,16,29,38
+  s_a7d0db8d1995d3::t_a5247e281a95f0 63-64,66
+  s_a7d0db8d1995d3::t_0cb073ecc2db17 95,97,103-104,106,116
+  s_a7d0db8d1995d3::t_3be362f99a99d0 7,15,98-102,105
+  s_a7d0db8d1995d3::t_3c786b19ebf324 1-6,8-10,12-14,17-28,30-37,39-62,67-94,96,107-115,117
+  s_a7d0db8d1995d3::t_81e2b0676cab2b 65
+mobile/src/app/usage.tsx
+  s_a7d0db8d1995d3::t_25457d68270c13 1-3
+mobile/README.md
+  s_a7d0db8d1995d3::t_627bbd05c683e7 9-14,23-24
+mobile/src/account/relay.test.ts
+  s_a7d0db8d1995d3::t_95c0c5d05c30c3 1-67
+mobile/src/account/link.test.tsx
+  s_a7d0db8d1995d3::t_20ab2c310b5693 4,31-32,35-40,62,70,73,109,119,137
+  s_a7d0db8d1995d3::t_f5a5254c89d589 15,60,77,80-99,101-103
+  s_a7d0db8d1995d3::t_2fdd2825a6e1f1 9,18,21,25,61,74,116,125,134,143
+  s_a7d0db8d1995d3::t_2b3fdd0c83b7b5 1-3,5-8,10-12,14,16-17,19-20,22-24,26-30,33-34,41-59,63-69,71,75-76,78-79,100,104-108,110-115,117-118,120-124,126-133,135-136,138-142,144-146
+  s_a7d0db8d1995d3::t_feac97ca041a95 13,72
+mobile/src/lib/types.ts
+  s_a7d0db8d1995d3::t_d8373918b7d222 22-24,61
+mobile/src/account/random.test.ts
+  s_a7d0db8d1995d3::t_83cc2b018793b2 1-15,17-22,24-27
+  s_a7d0db8d1995d3::t_20ab2c310b5693 16,23
+mobile/src/app/all.tsx
+  s_a7d0db8d1995d3::t_a5247e281a95f0 1-3
+mobile/package-lock.json
+  s_a7d0db8d1995d3::t_9bafe825c1204b 19,9705-9713
+phone/dist/assets/app.js
+  s_a7d0db8d1995d3::t_2b2dc18cd8df1b 1-2,4,7,9-10,12,14-17
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "853781026c6e2b6e17758163345ca0c27a251336",
+  "prompts": {},
+  "sessions": {
+    "s_a7d0db8d1995d3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6efef0ce-dc91-4a8c-ad49-8381ae0d7c74",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rik Visser <rik@arakun.ai>"
+    }
+  }
+}
