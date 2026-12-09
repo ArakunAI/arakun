@@ -318,6 +318,7 @@ fn move_secrets(saved: &Session) -> Session {
         }
     };
     credentials::move_to_keyring(
+        // l10n: names the secret in the log, which is in English.
         "the Doop sign-in",
         || SESSIONS.keep_secret(&saved.id, &json),
         || {

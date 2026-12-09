@@ -229,6 +229,7 @@ impl Store {
     /// still used.
     fn move_token(&self, name: &str, token: &str, path: &Path) {
         let moved = move_to_keyring(
+            // l10n: names the secret in the log, which is in English.
             &format!("seat {name}'s token"),
             || self.keep.set(&account(name), token),
             || {

@@ -164,6 +164,7 @@ fn move_key(id: &str, key: &str) {
         return;
     };
     let _ = credentials::move_to_keyring(
+        // l10n: names the secret in the log, which is in English.
         "the PostHog key",
         || SESSIONS.keep_secret(id, key),
         || {

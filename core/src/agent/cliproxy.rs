@@ -325,6 +325,7 @@ fn key_for(
         // with each poll's prompt.
         if force || !matches!(held, Some(Err(_))) {
             let moved = move_to_keyring(
+                // l10n: names the secret in the log, which is in English.
                 "the CLIProxyAPI management key",
                 || keep.set(&key),
                 || {
