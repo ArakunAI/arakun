@@ -228,6 +228,12 @@ impl Plugin {
     pub fn marketplace(&self) -> &str {
         self.id.split_once('@').map_or("", |(_, m)| m)
     }
+
+    /// Installed from a marketplace, so it can be updated or uninstalled.
+    /// A builtin one comes with Claude Code and has no folder of its own.
+    pub fn from_marketplace(&self) -> bool {
+        self.marketplace() != "builtin" && !self.path.as_os_str().is_empty()
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -1615,6 +1621,22 @@ mod tests {
             json!({"mcpServers": {"proj-srv": server("old-project"), "other": {"command": "x"}}});
         std::fs::write(repo.join(".mcp.json"), mcp.to_string()).unwrap();
         (root, home, repo)
+    }
+
+    #[test]
+    fn a_plugin_keeps_its_scope_and_a_builtin_one_stays() {
+        let list = serde_json::json!([
+            {"id": "linear@claude-plugins-official", "scope": "project",
+             "installPath": "/home/me/.claude/plugins/cache/linear"},
+            {"id": "cc-plugin-verbs@builtin", "scope": "user"},
+            {"id": "old@somewhere", "installPath": "/x"},
+        ]);
+        let plugins = read_plugins(&list);
+        let find = |id: &str| plugins.iter().find(|p| p.id == id).unwrap();
+        assert_eq!(find("linear@claude-plugins-official").scope, "project");
+        assert!(find("linear@claude-plugins-official").from_marketplace());
+        assert!(!find("cc-plugin-verbs@builtin").from_marketplace());
+        assert_eq!(find("old@somewhere").scope, "user");
     }
 
     #[test]

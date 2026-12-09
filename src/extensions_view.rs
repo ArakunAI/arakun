@@ -35,6 +35,7 @@ use crate::ui::Typography as _;
 use crate::ui::{self, ButtonKind, Tone, Type, icon};
 
 mod agents;
+mod manage;
 mod market;
 mod remote;
 mod signin;
@@ -226,8 +227,11 @@ pub struct ExtensionsView {
     /// The server whose new token is being typed.
     token_for: Option<String>,
     token: Entity<TextInput>,
-    /// The server whose Remove was clicked once.
+    /// The server, or `plugin:<id>`, `skill:<path>` or `widget:<id>`, whose
+    /// Remove was clicked once.
     confirm_remove: Option<String>,
+    /// What the job in `op` does, when it removes or updates.
+    op_doing: Option<SharedString>,
     notice: Option<SharedString>,
     /// Until when to reread now and then: a sign-in runs in a terminal.
     watch_until: Option<Instant>,
@@ -305,6 +309,7 @@ impl ExtensionsView {
             token_for: None,
             token,
             confirm_remove: None,
+            op_doing: None,
             notice: None,
             watch_until: None,
             sign_in: None,
@@ -564,6 +569,7 @@ impl ExtensionsView {
                 .await;
             let _ = this.update(cx, |this, cx| {
                 this.op = None;
+                this.op_doing = None;
                 match result {
                     Ok(()) => {
                         this.notice = Some(done);
@@ -2096,7 +2102,10 @@ impl ExtensionsView {
                 },
             )))
             .child(cell(Some(AGENTS_W)).child(agents::cell(self.show, &uses)))
-            .child(cell(Some(SOURCE_W)).child(ui::tag("user", Tone::Neutral)))
+            .child(cell(Some(SOURCE_W)).child(ui::tag(
+                c.map_or("user", |p| p.scope.as_str()).to_string(),
+                Tone::Neutral,
+            )))
             .child(cell(Some(TAGS_W)).child(tag_list(&tags, 2)))
             .child(
                 cell(Some(ACTIONS_W))
@@ -2152,9 +2161,24 @@ impl ExtensionsView {
                 // l10n: a plugin's name.
                 facts.push(("Claude SEO".into(), seo_state(p).0, false));
             }
+            let manage = c.filter(|p| p.from_marketplace()).map(|p| {
+                let (id, scope) = (p.id.clone(), p.scope.clone());
+                let (up_id, up_scope) = (id.clone(), scope.clone());
+                self.manage_buttons(
+                    &format!("ext-{key}"),
+                    &manage::plugin_name(&p.id),
+                    &manage::remove_key("plugin", &p.id),
+                    Some(Box::new(move |this, cx| {
+                        this.update_plugin(up_id.clone(), up_scope.clone(), cx)
+                    })),
+                    Box::new(move |this, cx| this.remove_plugin(id.clone(), scope.clone(), cx)),
+                    cx,
+                )
+            });
             detail_panel()
                 .child(agents::card(&key, lines))
                 .child(facts_grid(facts))
+                .children(manage)
         });
         div().flex().flex_col().child(header).children(detail)
     }
@@ -2268,6 +2292,31 @@ impl ExtensionsView {
                     cx,
                 )
             });
+        // A plugin's skill goes with its plugin.
+        let remove_button = c
+            .filter(|_| matches!(source, "personal" | "project"))
+            .map(|s| {
+                let key = manage::remove_key("skill", &s.path.to_string_lossy());
+                let confirming = self.confirm_remove.as_deref() == Some(key.as_str());
+                let label = if confirming {
+                    t!("extensions-fix-remove-confirm")
+                } else {
+                    t!("extensions-skill-remove", name = short.as_str())
+                };
+                let (name, path) = (short.clone(), s.path.clone());
+                ui::icon_button(
+                    SharedString::from(format!("skill-remove-{source}-{i}")),
+                    "delete02",
+                    14.,
+                    label,
+                )
+                .when(confirming, |b| b.text_color(theme::error()))
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    cx.stop_propagation();
+                    this.remove_skill(name.clone(), path.clone(), cx)
+                }))
+            });
+        let busy = c.is_some() && self.doing(&short).is_some();
         let row = row_base(SharedString::from(format!("skill-{source}-{i}")), 52.)
             .child(name_cell(mark, 28., short.clone(), description, dim))
             .child(cell(Some(AGENTS_W)).child(agents::cell(self.show, &uses)))
@@ -2277,6 +2326,8 @@ impl ExtensionsView {
                     .justify_end()
                     .gap(crate::ui::sp(8.))
                     .children(switch)
+                    .when(busy, |d| d.child(ui::spinner(14., theme::text_faint())))
+                    .when(!busy, |d| d.children(remove_button))
                     .children(open_button),
             );
         match (path, d) {

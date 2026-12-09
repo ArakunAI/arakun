@@ -848,6 +848,24 @@ impl ExtensionsView {
         }
     }
 
+    /// The Claude Code scope plugin `id` is installed in on this computer,
+    /// where Install points: what Remove and Update work on.
+    fn plugin_scope(&self, id: &str) -> Option<String> {
+        if self.targets.target.is_some() {
+            return None;
+        }
+        let at = self.at(ItemKind::Plugin);
+        if at != Where::User {
+            return Some(at.claude().to_string());
+        }
+        let mut scopes: Vec<&str> = (self.claude.data.as_ref()?.plugins.iter())
+            .filter(|p| p.id == id && p.from_marketplace())
+            .map(|p| p.scope.as_str())
+            .collect();
+        scopes.sort_by_key(|s| *s != "user");
+        scopes.first().map(|s| s.to_string())
+    }
+
     /// Whether the skill `skill_id` is where Install puts it: the repository's
     /// skills folder, or for the user, its folder in ~/.claude/skills. A project's
     /// or a plugin's skill of that name leaves room for a copy of your own.
@@ -2134,18 +2152,38 @@ impl ExtensionsView {
                     .child(links)
                     .child(div().flex_1())
                     .child(if installed {
+                        let manage = self.plugin_scope(&p.id).map(|scope| {
+                            let (id, up_id, up_scope) = (p.id.clone(), p.id.clone(), scope.clone());
+                            self.manage_buttons(
+                                "ext-detail",
+                                &manage::plugin_name(&p.id),
+                                &manage::remove_key("plugin", &p.id),
+                                Some(Box::new(move |this, cx| {
+                                    this.update_plugin(up_id.clone(), up_scope.clone(), cx)
+                                })),
+                                Box::new(move |this, cx| {
+                                    this.remove_plugin(id.clone(), scope.clone(), cx)
+                                }),
+                                cx,
+                            )
+                        });
                         div()
-                            .ty(Type::Body)
-                            .text_color(theme::text_subtle())
-                            .child(match self.target_server() {
-                                Some(s) => {
-                                    t!("extensions-market-plugin-installed-on", server = &s.name)
-                                }
-                                None => t!(
-                                    "extensions-market-plugin-installed",
-                                    place = self.done_where(ItemKind::Plugin)
-                                ),
-                            })
+                            .flex()
+                            .flex_col()
+                            .gap(crate::ui::sp(12.))
+                            .child(div().ty(Type::Body).text_color(theme::text_subtle()).child(
+                                match self.target_server() {
+                                    Some(s) => t!(
+                                        "extensions-market-plugin-installed-on",
+                                        server = &s.name
+                                    ),
+                                    None => t!(
+                                        "extensions-market-plugin-installed",
+                                        place = self.done_where(ItemKind::Plugin)
+                                    ),
+                                },
+                            ))
+                            .children(manage)
                             .into_any_element()
                     } else if busy {
                         busy_row(t!("extensions-market-installing")).into_any_element()
@@ -2266,13 +2304,29 @@ impl ExtensionsView {
         let busy = self.op.as_deref() == Some(k.name.as_str());
         let entry = k.clone();
         let action = if installed {
+            let (id, at) = (k.skill_id.clone(), self.at(ItemKind::Skill));
+            let remove = self.manage_buttons(
+                "ext-detail",
+                &k.skill_id,
+                &manage::remove_key("skill", &k.skill_id),
+                None,
+                Box::new(move |this, cx| this.remove_listed_skill(id.clone(), at, cx)),
+                cx,
+            );
             div()
-                .ty(Type::Body)
-                .text_color(theme::text_subtle())
-                .child(t!(
-                    "extensions-market-skill-installed",
-                    place = self.done_where(ItemKind::Skill)
-                ))
+                .flex()
+                .flex_col()
+                .gap(crate::ui::sp(12.))
+                .child(
+                    div()
+                        .ty(Type::Body)
+                        .text_color(theme::text_subtle())
+                        .child(t!(
+                            "extensions-market-skill-installed",
+                            place = self.done_where(ItemKind::Skill)
+                        )),
+                )
+                .child(remove)
                 .into_any_element()
         } else if busy {
             busy_row(t!("extensions-market-installing")).into_any_element()
