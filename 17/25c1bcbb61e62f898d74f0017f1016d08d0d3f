@@ -1,0 +1,21 @@
+mobile/src/account/host.test.ts
+  s_a7d0db8d1995d3::t_feac97ca041a95 56-58
+mobile/src/account/host.ts
+  s_a7d0db8d1995d3::t_feac97ca041a95 6-11
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "1725c1bcbb61e62f898d74f0017f1016d08d0d3f",
+  "prompts": {},
+  "sessions": {
+    "s_a7d0db8d1995d3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6efef0ce-dc91-4a8c-ad49-8381ae0d7c74",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rik Visser <rik@arakun.ai>"
+    }
+  }
+}
