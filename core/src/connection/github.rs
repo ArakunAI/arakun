@@ -172,6 +172,8 @@ impl Connection for GitHubCli {
 mod tests {
     use super::*;
 
+    // Runs `sh`, so only the Unix tests use it.
+    #[cfg(unix)]
     fn fake(status: &str, user: &str) -> GitHubCli {
         let mut c = GitHubCli::new();
         c.cli.program = "sh".into();
