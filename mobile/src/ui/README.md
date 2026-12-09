@@ -13,6 +13,7 @@ control a role and a name.
 | `IconButton` | `icon`, `label`, `onPress`, `disabled` | `<IconButton icon="arrow-left01" label="Back" onPress={back} />` |
 | `Fab` | `icon`, `label`, `onPress`, `onLongPress`, `disabled` | `<Fab icon="add01" label="New session" onPress={start} onLongPress={menu} />`, once per screen, placed by its parent at the bottom right |
 | `HoldButton` | `onDone`, `verb` ("allow"), `holdMs` (`motion.hold`), `disabled` | `<HoldButton onDone={() => answer(allow.id)} />` |
+| `Glass`, `useLiquidGlass` | `fill` (the color without glass), `tint`, `interactive`, and View props | The surface of what floats over the content. Liquid Glass on iOS 26 and later (`Glass.ios.tsx`), the solid `fill` on Android, the web, an older iOS or with Reduce Transparency on. `IconButton`, `Fab`, `Sheet` and toasts are made with it; `useLiquidGlass()` says whether to leave out a solid edge |
 | `Spinner` | none | `<Spinner />`, only inside a control or a loading row |
 | `Sheet` | `open`, `title`, `onClose`, `children` | `<Sheet open={open} title="Account" onClose={close}>…</Sheet>` |
 | `Overlay` | `open`, `title`, `detail`, `onClose`, `back` (Back on the left, not Close on the right), `closeLabel`, `children` | `<Overlay open={!!table} title="Table" onClose={close}>…</Overlay>`, for what needs the whole screen: a table, a picture, an artifact |
