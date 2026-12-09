@@ -142,6 +142,7 @@ impl ExtensionsView {
             )
             .tooltip(ui::tip_text(t!("extensions-update-tip")))
             .when(free, |b| {
+                // action: none, acts on the installed item this tab shows.
                 b.on_click(cx.listener(move |this, _, _, cx| {
                     cx.stop_propagation();
                     update(this, cx)
@@ -161,6 +162,7 @@ impl ExtensionsView {
                 free,
             )
             .when(free, |b| {
+                // action: none, acts on the installed item this tab shows.
                 b.on_click(cx.listener(move |this, _, _, cx| {
                     cx.stop_propagation();
                     remove(this, cx)

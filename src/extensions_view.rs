@@ -2311,6 +2311,7 @@ impl ExtensionsView {
                     label,
                 )
                 .when(confirming, |b| b.text_color(theme::error()))
+                // action: none, acts on the installed item this tab shows.
                 .on_click(cx.listener(move |this, _, _, cx| {
                     cx.stop_propagation();
                     this.remove_skill(name.clone(), path.clone(), cx)

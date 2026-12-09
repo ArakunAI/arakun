@@ -964,6 +964,7 @@ impl ExtensionsView {
                     ButtonKind::Primary,
                     free,
                 )
+                // action: none, acts on the installed item this tab shows.
                 .on_click(
                     cx.listener(move |this, _, _, cx| this.allow_widget_update(&target, moves, cx)),
                 ),
@@ -978,6 +979,7 @@ impl ExtensionsView {
                     ButtonKind::Primary,
                     free,
                 )
+                // action: none, acts on the installed item this tab shows.
                 .on_click(cx.listener(move |this, _, _, cx| this.update_widget(&target, cx))),
             );
         }
@@ -996,6 +998,7 @@ impl ExtensionsView {
                 ButtonKind::Danger,
                 free,
             )
+            // action: none, acts on the installed item this tab shows.
             .on_click(cx.listener(move |this, _, _, cx| this.remove_widget(&target, cx))),
         );
         footer.child(buttons)
