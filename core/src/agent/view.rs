@@ -350,6 +350,8 @@ pub enum ThreadViewEvent {
     },
     /// An Agent call's subagent was asked for, by its id; `None` asks for the list.
     OpenSubagent(Option<String>),
+    /// Connect on a service's card in a plan or ```connect block.
+    Connect { service: String },
     /// "Tell us what happened" under an agent's error: the report sent for it,
     /// if any, and the agent.
     TellUs {
@@ -1135,6 +1137,7 @@ impl ThreadView {
 
     fn block_action(&mut self, action: BlockAction, cx: &mut Context<Self>) {
         match action {
+            BlockAction::Connect { service } => cx.emit(ThreadViewEvent::Connect { service }),
             BlockAction::Toggled {
                 block,
                 title,

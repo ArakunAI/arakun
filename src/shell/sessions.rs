@@ -477,6 +477,13 @@ impl Shell {
                 ThreadViewEvent::OpenSubagent(subagent) => {
                     this.open_subagent(sid_for_notes.clone(), subagent.clone(), window, cx)
                 }
+                ThreadViewEvent::Connect { service } => this.connect_service(
+                    &env,
+                    Some(thread_for_feedback.clone()),
+                    service.clone(),
+                    window,
+                    cx,
+                ),
                 ThreadViewEvent::TellUs { error_event, agent } => this.tell_us(
                     &thread_for_feedback,
                     error_event.clone(),
