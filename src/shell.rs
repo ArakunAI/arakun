@@ -511,6 +511,9 @@ pub struct Shell {
     teams: Entity<crate::arakun_teams::Teams>,
     teams_view: Entity<crate::arakun_teams::view::TeamsView>,
     _teams: [Subscription; 3],
+    /// Who commits here, read again each time the window comes back, so a
+    /// name set in a terminal shows.
+    git_identity: crate::connection::git::Identity,
     /// The project rail on the left: open, width, picks and the session tree.
     rail: rail::Rail,
     /// The Workspace panel on the right: open, width, tab and Customize.
@@ -844,6 +847,7 @@ impl Shell {
             let active = window.is_window_active();
             if active {
                 this.refresh_visible(cx);
+                this.refresh_git_identity(cx);
                 // Back at the window: what it shows was seen, so a notice
                 // waiting for the person to leave would come too late.
                 this.phone_seen_on_screen();
@@ -1110,6 +1114,7 @@ impl Shell {
             teams,
             teams_view,
             _teams: teams_subs,
+            git_identity: Default::default(),
             rail,
             panel,
             sidebar,
@@ -1287,6 +1292,7 @@ impl Shell {
         this.start_updates(window, cx);
         this.report_unreadable(cx);
         this.watch_secret_store(cx);
+        this.refresh_git_identity(cx);
         this
     }
 
@@ -1685,6 +1691,7 @@ impl Shell {
                         }
                     }
                     if let Some(e) = timed_out {
+                        env.git_problem = None;
                         env.git_error = Some(t!(
                             "shell-git-status-paused",
                             error = e.to_string(),
@@ -1693,6 +1700,7 @@ impl Shell {
                         cx.notify();
                     } else if recovered && env.git_error.is_some() {
                         env.git_error = None;
+                        env.git_problem = None;
                         cx.notify();
                     }
                 }
@@ -1755,6 +1763,26 @@ impl Shell {
                     .extend(stale.into_iter().map(|f| (path.clone(), f)));
                 if let Some(dirs) = dirs {
                     this.reload_dirs(path.clone(), dirs, cx);
+                }
+            });
+        })
+        .detach();
+    }
+
+    /// Reads git's name and email off the main thread; the rail and the
+    /// Profile dialog show them.
+    fn refresh_git_identity(&mut self, cx: &mut Context<Self>) {
+        cx.spawn(async move |this, cx| {
+            let id = cx
+                .background_spawn(crate::guard::task(async {
+                    Some(crate::connection::git::identity())
+                }))
+                .await;
+            let Some(id) = id else { return };
+            let _ = this.update(cx, |this, cx| {
+                if this.git_identity != id {
+                    this.git_identity = id;
+                    cx.notify();
                 }
             });
         })
@@ -3031,7 +3059,8 @@ impl Shell {
         self.menu = None;
         self.env_menu_open = false;
         let teams = self.teams.clone();
-        let git = rail_blocks::git_identity().clone();
+        let id = &self.git_identity;
+        let git = (id.name.clone(), id.email.clone());
         let dialog = cx.new(|cx| ProfileDialog::new(teams, git, window, cx));
         let sub = cx.subscribe_in(
             &dialog,

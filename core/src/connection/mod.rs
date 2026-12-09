@@ -4,6 +4,7 @@
 //! same way (ADR 0010).
 
 pub mod cli;
+pub mod git;
 mod registry;
 mod watch;
 
@@ -16,7 +17,9 @@ pub use watch::{POLL, WAIT, Waited, Watch};
 /// account and the services, whose code is in `src/`; `arakun-server` uses
 /// these as they are.
 pub fn registry() -> Registry {
-    Registry::default()
+    let mut r = Registry::default();
+    r.register(std::sync::Arc::new(git::Git::default()));
+    r
 }
 
 /// Where a connection is listed.

@@ -147,6 +147,11 @@ copy of it, rename it back, and start a version that can read it.
   gets the diff: when it isn't set up, no other agent is asked and the dialog says why.
   You edit the message before you commit. Closing the dialog while it writes stops the
   agent.
+  A push or pull that fails for want of a sign-in shows its fix under the error: "Fix in
+  terminal" runs `gh auth setup-git` for a GitHub remote over HTTPS, or `ssh -T git@<host>`
+  for an SSH key the server turned down or a host it doesn't know yet; for another HTTPS
+  remote, "How to fix" opens git's page on credential helpers. On Windows a turned-down
+  SSH key also says to start the OpenSSH Authentication Agent service.
 
   <img src="screenshots/changes.png" alt="A file's diff in a tab, next to the Changes list with lines added and removed per file" width="760">
 - **Your work on the start screen.** Under the composer, the start screen lists the

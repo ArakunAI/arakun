@@ -704,6 +704,8 @@ pub struct Environment {
     /// A push, pull or PR running from the Changes panel.
     pub git_busy: Option<GitOp>,
     pub git_error: Option<SharedString>,
+    /// What fixes `git_error`, when git's connection recognized it.
+    pub git_problem: Option<crate::connection::Problem>,
     /// Why a server's changes could not be read the last time it was asked:
     /// the panel then shows what it had, or nothing, and says so.
     pub status_error: Option<SharedString>,
@@ -1372,6 +1374,7 @@ impl Environment {
             pr_checked: None,
             git_busy: None,
             git_error: None,
+            git_problem: None,
             status_error: None,
             used: unix_now(),
             remote: None,

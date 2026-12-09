@@ -196,7 +196,8 @@ pub fn login_shell_line(kind: AgentKind) -> Option<String> {
     Some(shell_line(&login_command(kind)?))
 }
 
-fn shell_line(words: &[String]) -> String {
+/// `words` as one line for a shell, each quoted where it needs it.
+pub fn shell_line(words: &[String]) -> String {
     let words: Vec<String> = words.iter().map(|w| shell_quote(w)).collect();
     words.join(" ")
 }
