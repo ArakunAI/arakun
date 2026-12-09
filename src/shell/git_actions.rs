@@ -734,6 +734,7 @@ impl Shell {
                         })
                         .when_some(fix, |d, (label, fix)| {
                             d.child(div().flex().child(
+                                // action: none, runs the fix of the error shown above it.
                                 ui::button("git-fix", label, ButtonKind::Outline, true).on_click(
                                     cx.listener(move |this, _, window, cx| {
                                         this.run_git_fix(&fix, window, cx)
