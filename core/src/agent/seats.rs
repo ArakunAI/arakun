@@ -33,6 +33,7 @@ use sha2::{Digest as _, Sha256};
 
 use super::claude_auth;
 use super::plan::{self, PlanUsage, Seats};
+use crate::connection::credentials::move_to_keyring;
 use crate::secret::Secret;
 use crate::t;
 
@@ -206,7 +207,7 @@ impl Store {
         let in_file = in_file.trim();
         if !in_file.is_empty() {
             if !lock(&self.failed).contains(name) {
-                self.move_to_keyring(name, in_file, &path);
+                self.move_token(name, in_file, &path);
             }
             return Ok(Some(in_file.to_string()));
         }
@@ -226,21 +227,25 @@ impl Store {
     /// Moves seat `name`'s token from its file to the keyring, and empties
     /// the file. When the keyring can't take it, it stays in the file and is
     /// still used.
-    fn move_to_keyring(&self, name: &str, token: &str, path: &Path) {
-        if let Err(e) = self.keep.set(&account(name), token) {
-            eprintln!("arakun: could not move seat {name}'s token to the keyring: {e}");
+    fn move_token(&self, name: &str, token: &str, path: &Path) {
+        let moved = move_to_keyring(
+            &format!("seat {name}'s token"),
+            || self.keep.set(&account(name), token),
+            || {
+                // Emptied in place, not written anew: a seat removed
+                // meanwhile must not come back.
+                if let Err(e) = std::fs::OpenOptions::new()
+                    .write(true)
+                    .truncate(true)
+                    .open(path)
+                    && e.kind() != std::io::ErrorKind::NotFound
+                {
+                    eprintln!("arakun: could not empty {}: {e}", path.display());
+                }
+            },
+        );
+        if moved.is_err() {
             lock(&self.failed).insert(name.to_string());
-            return;
-        }
-        // Emptied in place, not written anew: a seat removed meanwhile must
-        // not come back.
-        if let Err(e) = std::fs::OpenOptions::new()
-            .write(true)
-            .truncate(true)
-            .open(path)
-            && e.kind() != std::io::ErrorKind::NotFound
-        {
-            eprintln!("arakun: could not empty {}: {e}", path.display());
         }
     }
 
@@ -1766,7 +1771,7 @@ mod tests {
     fn a_seat_removed_while_its_token_moves_stays_removed() {
         let dir = scratch("removed");
         let (store, _ring) = store_in(&dir);
-        store.move_to_keyring("work", SECRET, &dir.join("work"));
+        store.move_token("work", SECRET, &dir.join("work"));
         assert!(store.names().is_empty());
         let _ = std::fs::remove_dir_all(&dir);
     }
