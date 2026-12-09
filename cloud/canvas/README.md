@@ -126,8 +126,8 @@ Being signed in is not enough. An account the operator blocked (`/me` says
 - a row in this backend's `allowlist` table:
 
   ```sh
-  npx wrangler d1 execute arakun-canvas-db --remote --env production \
-    --command "INSERT INTO allowlist (account_id, note, created_at) VALUES ('<account_id>', '<who>', unixepoch() * 1000)"
+  npx cf d1 query 3e93f7c0-219b-412b-85c5-e9c4f53f5bd5 \
+    --sql "INSERT INTO allowlist (account_id, note, created_at) VALUES ('<account_id>', '<who>', unixepoch() * 1000)"
   ```
 
 Neither is in the code. Then the account needs a role on each canvas (`permissions`;
@@ -143,9 +143,9 @@ never reads it.
 cd cloud/canvas
 npm ci
 echo 'DEV_TOKENS=dev-local:1' > .dev.vars        # not committed
-npm run db:migrate                               # D1 migrations into .wrangler/state
-npx wrangler d1 execute arakun-canvas-db-dev --local \
-  --command "INSERT INTO allowlist (account_id, created_at) VALUES ('1', 0)"
+npm run db:migrate                               # D1 migrations into .cloudflare/state
+npx cf d1 raw 00000000-0000-4000-8000-000000000000 --local \
+  --sql "INSERT INTO allowlist (account_id, created_at) VALUES ('1', 0)"
 npm run dev                                      # http://localhost:8790
 curl -H 'authorization: Bearer dev-local' localhost:8790/canvases
 ```
@@ -162,10 +162,10 @@ npm test           # vitest in the Workers runtime
 
 ## Deploy
 
-`npm run deploy` deploys `--env production` by hand; the cloud deploy workflow does
+`npm run deploy` deploys `--mode production` by hand with `cf`, Cloudflare's CLI; the cloud deploy workflow does
 not deploy this Worker. It needs no secret: sessions are checked by the cloud Worker.
 Apply new migrations first:
 
 ```sh
-npx wrangler d1 migrations apply arakun-canvas-db --remote --env production
+npx cf d1 migrations apply 3e93f7c0-219b-412b-85c5-e9c4f53f5bd5 --dir migrations
 ```

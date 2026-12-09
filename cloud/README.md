@@ -128,7 +128,7 @@ cloud/
                         (see "Artifact sharing"); its own package, wrangler.toml and tests
   canvas/               the canvas backend: the design canvases of the Canvas tab at
                         canvas.arakun.ai (see canvas/README.md); its own package,
-                        wrangler.toml and tests
+                        cloudflare.config.ts (built and deployed with cf) and tests
 ```
 
 
