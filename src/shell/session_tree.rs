@@ -73,7 +73,7 @@ const ROW_H: f32 = 30.;
 const DIMMED: f32 = 0.67;
 
 /// What a row says about its session, the session's own state first.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(super) enum RowState {
     Idle,
     Working,
@@ -616,6 +616,10 @@ impl Shell {
             .filter(|&pi| self.in_picked_tab(pi))
             .flat_map(|pi| self.tree_rows(pi, cx))
             .filter(|r| !r.settled)
+            .filter(|r| {
+                let d = super::needs_extras::Dismissal::session(&r.id, r.state, r.updated);
+                !self.rail.needs_dismissed.contains(&d)
+            })
             .collect();
         let keys: Vec<_> = rows
             .iter()
@@ -1776,6 +1780,10 @@ impl Shell {
         // On the open session too: a New session then takes its place. Not
         // while a session is dragged over the row.
         let archive_shown = can_archive && under_pointer && !cx.has_active_drag();
+        // In Needs you, a dismiss button too: the row goes back to the tree.
+        let dismiss_shown = needs && under_pointer && !cx.has_active_drag();
+        let buttons = usize::from(archive_shown) + usize::from(dismiss_shown);
+        let dismissal = super::needs_extras::Dismissal::session(&id, state, updated);
         let hovered = id.clone();
         let title: SharedString = if title.is_empty() {
             t!("session-untitled")
@@ -1907,9 +1915,9 @@ impl Shell {
                     .flex_none()
                     .items_center()
                     .gap(crate::ui::sp(6.))
-                    // Room for the archive button, so it never covers the
-                    // end of the row.
-                    .when(archive_shown, |d| d.mr(px(ui::ICON_BUTTON)))
+                    // Room for the buttons, so they never cover the end of
+                    // the row.
+                    .when(buttons > 0, |d| d.mr(px(ui::ICON_BUTTON * buttons as f32)))
                     .children(end.map(|text| {
                         div()
                             .ty(Type::Caption)
@@ -1931,23 +1939,47 @@ impl Shell {
                         )
                     }),
             )
-            // On hover, an archive button comes after what the row ends with.
-            .when(archive_shown, |d| {
+            // On hover, an archive button comes after what the row ends
+            // with, and in Needs you a dismiss button after it.
+            .when(buttons > 0, |d| {
                 d.child(
-                    div().absolute().right(crate::ui::sp(4.)).child(
-                        icon_button(
-                            SharedString::from(format!("tree-archive-{id}")),
-                            "archive02",
-                            14.,
-                            t!("session-row-archive"),
-                        )
-                        .on_click(cx.listener(
-                            move |this, _, window, cx| {
-                                cx.stop_propagation();
-                                this.archive_from_row(&env_path, &archives, window, cx);
-                            },
-                        )),
-                    ),
+                    div()
+                        .absolute()
+                        .right(crate::ui::sp(4.))
+                        .flex()
+                        .items_center()
+                        .when(archive_shown, |d| {
+                            d.child(
+                                icon_button(
+                                    SharedString::from(format!("tree-archive-{id}")),
+                                    "archive02",
+                                    14.,
+                                    t!("session-row-archive"),
+                                )
+                                .on_click(cx.listener(
+                                    move |this, _, window, cx| {
+                                        cx.stop_propagation();
+                                        this.archive_from_row(&env_path, &archives, window, cx);
+                                    },
+                                )),
+                            )
+                        })
+                        .when(dismiss_shown, |d| {
+                            d.child(
+                                icon_button(
+                                    SharedString::from(format!("needs-dismiss-{id}")),
+                                    "cancel01",
+                                    14.,
+                                    t!("needs-you-dismiss"),
+                                )
+                                .on_click(cx.listener(
+                                    move |this, _, _, cx| {
+                                        cx.stop_propagation();
+                                        this.dismiss_needs([dismissal.clone()], cx);
+                                    },
+                                )),
+                            )
+                        }),
                 )
             })
             // The archive button comes and goes with the pointer, as the

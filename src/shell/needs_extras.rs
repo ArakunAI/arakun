@@ -1,7 +1,9 @@
 //! Needs you rows that are no session's: a pull request whose review is
 //! asked of the person, and a project whose default branch's checks failed.
-//! Both kinds show in the tree and in the classic Active list.
+//! Both kinds show in the tree and in the classic Active list. Here too:
+//! what the user dismissed from Needs you, and when it comes back.
 
+use super::session_tree::RowState;
 use super::*;
 use crate::github::pr::{self, ItemKind, ItemRef};
 use crate::t;
@@ -12,8 +14,8 @@ use crate::ui::Type;
 pub(super) enum Extra {
     /// A pull request whose review is asked of the person.
     Review { item: ItemRef, title: String },
-    /// More review requests than Needs you lists one by one.
-    MoreReviews(usize),
+    /// More review requests than Needs you lists one by one: the rest.
+    MoreReviews(Vec<ItemRef>),
     /// The default branch of project `project` failed its checks.
     RedBranch {
         project: usize,
@@ -21,6 +23,36 @@ pub(super) enum Extra {
         branch: String,
         run: u64,
     },
+}
+
+/// A Needs you row the user dismissed, as it was then. The same row in
+/// another state is a new one and shows again.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub(super) enum Dismissal {
+    /// Comes back when the session's state or last activity changes.
+    Session {
+        id: SharedString,
+        state: RowState,
+        updated: u64,
+    },
+    /// Stays away while the review is still asked.
+    Review(ItemRef),
+    /// Comes back when a newer run fails.
+    RedBranch {
+        path: std::path::PathBuf,
+        branch: String,
+        run: u64,
+    },
+}
+
+impl Dismissal {
+    pub(super) fn session(id: &SharedString, state: RowState, updated: u64) -> Self {
+        Self::Session {
+            id: id.clone(),
+            state,
+            updated,
+        }
+    }
 }
 
 /// The branches a project's default may be: the one it starts environments
@@ -37,8 +69,14 @@ fn default_branches(base: Option<&str>) -> Vec<String> {
 /// wait out of sight.
 fn fold_reviews(mut reviews: Vec<Extra>) -> Vec<Extra> {
     if reviews.len() > REVIEWS_SHOWN {
-        let rest = reviews.len() - REVIEWS_SHOWN;
-        reviews.truncate(REVIEWS_SHOWN);
+        let rest = reviews
+            .split_off(REVIEWS_SHOWN)
+            .into_iter()
+            .filter_map(|e| match e {
+                Extra::Review { item, .. } => Some(item),
+                _ => None,
+            })
+            .collect();
         reviews.push(Extra::MoreReviews(rest));
     }
     reviews
@@ -62,6 +100,7 @@ impl Shell {
         if self.chats_tab_shown() {
             return Vec::new();
         }
+        let dismissed = &self.rail.needs_dismissed;
         let mut out: Vec<Extra> = self
             .github
             .read(cx)
@@ -69,7 +108,9 @@ impl Shell {
             .group(crate::github::queue::Group::NeedsReview)
             .filter_map(|(e, _)| {
                 let item = e.item.clone()?;
-                (item.kind == ItemKind::Pull).then(|| Extra::Review {
+                let shown = item.kind == ItemKind::Pull
+                    && !dismissed.contains(&Dismissal::Review(item.clone()));
+                shown.then(|| Extra::Review {
                     item,
                     title: e.title.clone(),
                 })
@@ -85,6 +126,14 @@ impl Shell {
             else {
                 continue;
             };
+            let gone = Dismissal::RedBranch {
+                path: p.path.clone(),
+                branch: branch.clone(),
+                run,
+            };
+            if dismissed.contains(&gone) {
+                continue;
+            }
             out.push(Extra::RedBranch {
                 project: pi,
                 name: p.name.clone(),
@@ -109,9 +158,9 @@ impl Shell {
                 format!("{}#{}", item.repo, item.number),
                 t!("needs-you-review-tip"),
             ),
-            Extra::MoreReviews(n) => (
+            Extra::MoreReviews(rest) => (
                 "git-pull-request",
-                t!("needs-you-more-reviews", count = *n).to_string(),
+                t!("needs-you-more-reviews", count = rest.len()).to_string(),
                 String::new(),
                 t!("needs-you-more-reviews-tip"),
             ),
@@ -123,9 +172,13 @@ impl Shell {
             ),
         };
         let name = format!("{title}, {place}");
+        let under_pointer = self.rail.extra_hover.as_ref() == Some(&extra);
+        let dismiss_shown = under_pointer && !cx.has_active_drag();
+        let (hovered, dismissed) = (extra.clone(), extra.clone());
         div()
             .id(("needs-extra", i))
             .map(|d| ui::labelled(d, gpui::Role::Button, name))
+            .relative()
             .flex()
             .items_center()
             .gap(crate::ui::sp(6.))
@@ -143,22 +196,90 @@ impl Shell {
                     .truncate()
                     .ty(Type::Label)
                     .text_color(theme::text())
+                    // Room for the dismiss button, so it never covers the title.
+                    .when(dismiss_shown, |d| d.mr(px(ui::ICON_BUTTON)))
                     .child(title),
             )
-            .child(
-                div()
-                    .flex_none()
-                    .max_w(px(96.))
-                    .truncate()
-                    .ty(Type::Caption)
-                    .text_color(theme::text_faint())
-                    .child(place),
-            )
+            // On hover, the place gives way to a dismiss button.
+            .when(!dismiss_shown, |d| {
+                d.child(
+                    div()
+                        .flex_none()
+                        .max_w(px(96.))
+                        .truncate()
+                        .ty(Type::Caption)
+                        .text_color(theme::text_faint())
+                        .child(place),
+                )
+            })
+            .when(dismiss_shown, |d| {
+                d.child(
+                    div().absolute().right(crate::ui::sp(4.)).child(
+                        icon_button(
+                            ("needs-extra-dismiss", i),
+                            "cancel01",
+                            14.,
+                            t!("needs-you-dismiss"),
+                        )
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            cx.stop_propagation();
+                            let gone = this.dismissals_of(&dismissed);
+                            this.dismiss_needs(gone, cx);
+                        })),
+                    ),
+                )
+            })
+            .child(super::hover::probe(
+                under_pointer,
+                cx.listener(move |this, over: &bool, _, cx| {
+                    let row = hovered.clone();
+                    if super::hover::track(&mut this.rail.extra_hover, row, *over, |a, b| a == b) {
+                        cx.notify();
+                    }
+                }),
+            ))
             // action: none, opens this row's own review request or run.
             .on_click(cx.listener(move |this, _, window, cx| {
                 this.open_needs_extra(extra.clone(), window, cx)
             }))
             .into_any_element()
+    }
+
+    /// What dismissing `extra` puts away: the folded row, every review it
+    /// counts.
+    fn dismissals_of(&self, extra: &Extra) -> Vec<Dismissal> {
+        match extra {
+            Extra::Review { item, .. } => vec![Dismissal::Review(item.clone())],
+            Extra::MoreReviews(rest) => rest.iter().cloned().map(Dismissal::Review).collect(),
+            Extra::RedBranch {
+                project,
+                branch,
+                run,
+                ..
+            } => self
+                .projects
+                .get(*project)
+                .map(|p| Dismissal::RedBranch {
+                    path: p.path.clone(),
+                    branch: branch.clone(),
+                    run: *run,
+                })
+                .into_iter()
+                .collect(),
+        }
+    }
+
+    /// Takes rows out of Needs you until they change. A dismissed session
+    /// goes back to its place in the tree.
+    pub(super) fn dismiss_needs(
+        &mut self,
+        gone: impl IntoIterator<Item = Dismissal>,
+        cx: &mut Context<Self>,
+    ) {
+        self.rail.needs_dismissed.extend(gone);
+        self.rail.extra_hover = None;
+        self.rail.tree_hover = None;
+        cx.notify();
     }
 
     fn open_needs_extra(&mut self, extra: Extra, window: &mut Window, cx: &mut Context<Self>) {
@@ -260,7 +381,32 @@ mod tests {
         assert_eq!(fold_reviews(few.clone()), few);
         let many = fold_reviews((1..=16).map(review).collect());
         assert_eq!(many.len(), 4);
-        assert_eq!(many[3], Extra::MoreReviews(13));
+        let rest: Vec<ItemRef> = (4..=16)
+            .map(|n| match review(n) {
+                Extra::Review { item, .. } => item,
+                _ => unreachable!(),
+            })
+            .collect();
+        assert_eq!(many[3], Extra::MoreReviews(rest));
+    }
+
+    #[test]
+    fn a_dismissed_row_comes_back_when_it_changes() {
+        let id: SharedString = "s".into();
+        let gone: std::collections::HashSet<_> =
+            [Dismissal::session(&id, RowState::NeedsYou, 10)].into();
+        assert!(gone.contains(&Dismissal::session(&id, RowState::NeedsYou, 10)));
+        // New activity, or another state.
+        assert!(!gone.contains(&Dismissal::session(&id, RowState::NeedsYou, 11)));
+        assert!(!gone.contains(&Dismissal::session(&id, RowState::Failed, 10)));
+        let red = |run| Dismissal::RedBranch {
+            path: "/p".into(),
+            branch: "main".into(),
+            run,
+        };
+        let gone: std::collections::HashSet<_> = [red(5)].into();
+        assert!(gone.contains(&red(5)));
+        assert!(!gone.contains(&red(6)), "a newer failed run shows again");
     }
 
     #[test]

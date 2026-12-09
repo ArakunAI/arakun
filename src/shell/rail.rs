@@ -35,6 +35,12 @@ pub(super) struct Rail {
     /// The sessions Needs you listed when the pointer came over the sidebar,
     /// in its order. It lists them, and only them, until the pointer leaves.
     pub needs_held: Option<Vec<SharedString>>,
+    /// Needs you rows the user dismissed, as they were then. Kept until
+    /// Arakun quits.
+    pub needs_dismissed: std::collections::HashSet<super::needs_extras::Dismissal>,
+    /// The Needs you row of a review request or red branch under the
+    /// pointer, which shows its dismiss button.
+    pub extra_hover: Option<super::needs_extras::Extra>,
     /// The tree menu's Applies to is on Select projects: the order picked
     /// goes to the projects ticked in the list beside it.
     pub tree_sort_select: bool,
@@ -80,6 +86,8 @@ impl Rail {
             tree_hover: None,
             tree_held: None,
             needs_held: None,
+            needs_dismissed: Default::default(),
+            extra_hover: None,
             tree_sort_select: false,
             active_hover: None,
             flyout: Default::default(),

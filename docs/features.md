@@ -38,7 +38,11 @@ copy of it, rename it back, and start a version that can read it.
   failed. Below them it lists the pull requests whose review is asked of you (three,
   then one row that counts the rest and opens the GitHub tab) and the projects whose
   default branch failed its checks. A review request opens the session already on its
-  branch, or starts one that reviews it; a failed branch opens its run. Its title
+  branch, or starts one that reviews it; a failed branch opens its run. The × on a
+  row under the pointer dismisses it until Arakun quits: a session goes back to its
+  project and returns when its state or last activity changes, a review request stays
+  away while it is still asked, and a failed branch returns when a newer run fails.
+  Dismissing the row that counts review requests dismisses those it counts. Its title
   shows the count, and it is gone when nothing needs you. A session
   in it leaves its project's list until it works again or passes. A project's sessions
   whose pull request was merged or closed fold into one quiet line after the others, a check and "2 done";
