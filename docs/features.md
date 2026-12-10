@@ -636,7 +636,8 @@ Arakun starts, any draft that has not changed for 90 days goes.
   that session's notices on the phone.
   In the app, a notice for a permission or a short question can be answered where it
   shows: a button per option of the permission or per choice (up to three), or a
-  Reply field. Allowing unlocks the phone first, on iOS and on Android 12 and later.
+  Reply field. Allow asks to unlock the phone first: on iOS from the notice, on Android
+  by opening the app.
   A notice whose request was already answered says so. A secret file read, a
   password or several questions still open the app.
   Where the browser shows buttons on a notice (Chrome and Edge do, Safari on iOS does
