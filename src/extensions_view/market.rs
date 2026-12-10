@@ -831,17 +831,13 @@ impl ExtensionsView {
             };
         }
         match item {
-            // A server's list says what is installed there; Claude's files here
-            // know of an install the list was read before.
-            Item::Plugin(p) => {
-                p.installed
-                    || self.targets.target.is_none()
-                        && self
-                            .claude
-                            .data
-                            .as_ref()
-                            .is_some_and(|x| x.plugins.iter().any(|i| i.id == p.id))
-            }
+            // On this computer Claude's files are fresher than the catalog,
+            // which still says installed after a Remove; a server's catalog is
+            // the only word on what it has.
+            Item::Plugin(p) => match (&self.targets.target, &self.claude.data) {
+                (None, Some(x)) => x.plugins.iter().any(|i| i.id == p.id),
+                _ => p.installed,
+            },
             // Under its name, or another name for the same URL.
             Item::Server(s) => self
                 .remote_has_server(&s.short_name())
