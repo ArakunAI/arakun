@@ -157,7 +157,20 @@ pub struct Store {
     pub widgets: Vec<Record>,
 }
 
+/// Held from reading `widgets.toml` to saving it: two changes at once, each
+/// on its own copy, would have the later save undo the other.
+static EDITING: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 impl Store {
+    /// Opens the store in `dir` and runs `change` on it, one change at a time.
+    pub fn edit<T>(
+        dir: &Path,
+        change: impl FnOnce(&mut Store) -> Result<T, String>,
+    ) -> Result<T, String> {
+        let _held = EDITING.lock().unwrap_or_else(|e| e.into_inner());
+        change(&mut Store::open(dir)?)
+    }
+
     /// The widgets folder in the data folder.
     pub fn dir() -> PathBuf {
         crate::paths::store(crate::paths::WIDGETS)

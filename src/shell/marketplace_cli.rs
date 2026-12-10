@@ -83,9 +83,8 @@ impl Target {
                 format!("removed the MCP server {name} ({})", scope_word(&scope))
             }
             Target::Widget { id, name } => {
-                let secrets = Store::open(&Store::dir())
-                    .and_then(|mut s| s.remove(&id))
-                    .map_err(anyhow::Error::msg)?;
+                let secrets =
+                    Store::edit(&Store::dir(), |s| s.remove(&id)).map_err(anyhow::Error::msg)?;
                 for secret in secrets {
                     crate::secret_store::forget(&crate::secret_store::account(
                         &store::token_account(&id, &secret),
