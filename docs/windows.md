@@ -25,7 +25,8 @@ screenshot` read and showed it. Typing, clicking, downloads and DevTools were no
 
 Release builds for Windows (from GitHub Releases) include the browser: `arakun.exe`,
 `arakun-helper.exe`, `arakun.pdb` (function names for crash reports) and the CEF
-runtime next to them. Links you click open in a browser
+runtime next to them. They link the C runtime in, so a new Windows needs no Visual C++
+Redistributable. Links you click open in a browser
 tab; Settings › General › Open links in Arakun sends them to your own browser instead.
 To install the latest release, run this in PowerShell; it puts them in
 `%LOCALAPPDATA%\Programs\Arakun` and adds that folder to your user `PATH`:

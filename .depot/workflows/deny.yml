@@ -11,9 +11,9 @@ name: Dependencies
 on:
   push:
     branches: [main]
-    paths: ["Cargo.toml", "Cargo.lock", "deny.toml", ".github/workflows/deny.yml"]
+    paths: ["Cargo.toml", "Cargo.lock", "deny.toml", ".depot/workflows/deny.yml"]
   pull_request:
-    paths: ["Cargo.toml", "Cargo.lock", "deny.toml", ".github/workflows/deny.yml"]
+    paths: ["Cargo.toml", "Cargo.lock", "deny.toml", ".depot/workflows/deny.yml"]
   schedule:
     - cron: "17 6 * * *"
   workflow_dispatch:
@@ -40,7 +40,7 @@ jobs:
           persist-credentials: false
 
       # CPU and memory use for the weekly runner-sizing report.
-      - uses: $/.github/actions/runner-usage
+      - uses: ./.github/actions/runner-usage # zizmor: ignore[self-repository] Depot CI documents only ./ for local actions
 
       # Only advisories change on their own; the other checks need a change to
       # Cargo.toml, Cargo.lock or deny.toml, and that runs them all.

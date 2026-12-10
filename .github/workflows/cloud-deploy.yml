@@ -294,6 +294,23 @@ jobs:
           done
           exit 1
 
+      # After the cloud Worker, so the /admin/* routes it proxies to are there
+      # first. The admin Worker has its own dependencies and page build.
+      # If one of these steps fails, the run is red with the cloud Worker
+      # already live and the admin Worker old or absent. Re-run the same tag:
+      # every step is safe to repeat and deploys both again.
+      - name: Install the admin Worker
+        working-directory: cloud/admin
+        run: npm ci
+
+      # cf builds the hosted Worker only in the `prod` mode (its
+      # cloudflare.config.ts), and the build records the mode and the name.
+      - name: Build the admin panel
+        working-directory: cloud/admin
+        env:
+          CF_SEND_TELEMETRY: "false"
+        run: npx cf build --mode prod
+
       # The admin Worker sits behind a Cloudflare Access application.
       # arakun.dev's AUD tag is committed; a copy of the repository sets up its
       # own (see "The admin panel" in cloud/README.md). While ACCESS_AUD or
@@ -301,68 +318,29 @@ jobs:
       # Worker that nobody can sign in to. A missing value is a broken file: fail.
       - name: Check the admin Worker is set up
         id: admin
-        working-directory: .
+        working-directory: cloud/admin
         run: |
-          file=cloud/admin/wrangler.toml
-          # A variable of the [env.production.vars] block, with either quote
-          # style and any spacing. Empty if anything is missing.
-          read_var() {
-            awk -v name="$1" '
-              /^[[:space:]]*\[/ { inblock = ($0 ~ /^[[:space:]]*\[env\.production\.vars\][[:space:]]*(#.*)?$/) }
-              inblock && $0 ~ ("^[[:space:]]*" name "[[:space:]]*=") {
-                v = $0
-                sub(/^[^=]*=[[:space:]]*/, "", v)
-                sub(/[[:space:]]*(#.*)?$/, "", v)
-                gsub(/^["\x27]|["\x27]$/, "", v)
-                print v
-                exit
-              }' "$file" || true
-          }
+          file=cloud/admin/cloudflare.config.ts
+          built=.cloudflare/output/v1/workers/default/worker.config.json
+          name=$(node -p "require('./$built').name")
+          if [ "$name" != arakun-admin ]; then
+            echo "::error::The admin build is for the Worker \"$name\", not arakun-admin. Build it with --mode prod."
+            exit 1
+          fi
           # The Worker needs both; one without the other lets nobody in.
           ready=true
-          for name in ACCESS_TEAM_DOMAIN ACCESS_AUD; do
-            value=$(read_var "$name")
+          for var in ACCESS_TEAM_DOMAIN ACCESS_AUD; do
+            value=$(node -p "require('./$built').env?.$var?.value ?? ''")
             if [ -z "$value" ]; then
-              echo "::error file=$file::No $name found under [env.production.vars]. See \"The admin panel\" in cloud/README.md"
+              echo "::error file=$file::No $var in the prod mode's env. See \"The admin panel\" in cloud/README.md"
               exit 1
             fi
             if [ "$value" = PLACEHOLDER ]; then
-              echo "::notice file=$file::The admin Worker is not set up ($name is still PLACEHOLDER), so it is not deployed. See \"The admin panel\" in cloud/README.md"
+              echo "::notice file=$file::The admin Worker is not set up ($var is still PLACEHOLDER), so it is not deployed. See \"The admin panel\" in cloud/README.md"
               ready=false
             fi
           done
           echo "ready=$ready" >> "$GITHUB_OUTPUT"
-
-      # After the cloud Worker, so the /admin/* routes it proxies to are there
-      # first. The admin Worker has its own dependencies and page build.
-      # If one of these steps fails, the run is red with the cloud Worker
-      # already live and the admin Worker old or absent. Re-run the same tag:
-      # every step is safe to repeat and deploys both again.
-      - name: Install the admin Worker
-        if: steps.admin.outputs.ready == 'true'
-        working-directory: cloud/admin
-        run: npm ci
-
-      # The Cloudflare Vite plugin picks the wrangler environment when it
-      # builds, not when wrangler deploys. Without CLOUDFLARE_ENV the build is
-      # the dev Worker (arakun-admin-dev, no route, the dev service binding)
-      # and `wrangler deploy --env production` would publish that.
-      - name: Build the admin panel
-        if: steps.admin.outputs.ready == 'true'
-        working-directory: cloud/admin
-        env:
-          CLOUDFLARE_ENV: production
-        run: npm run build
-
-      - name: Check the build is production's
-        if: steps.admin.outputs.ready == 'true'
-        working-directory: cloud/admin
-        run: |
-          name=$(node -e 'const c = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")); console.log(c.name)' "$(node -e 'const d = JSON.parse(require("fs").readFileSync(".wrangler/deploy/config.json", "utf8")); console.log(require("path").resolve(".wrangler/deploy", d.configPath))')")
-          if [ "$name" != arakun-admin ]; then
-            echo "::error::The admin build is for the Worker \"$name\", not arakun-admin. Build it with CLOUDFLARE_ENV=production."
-            exit 1
-          fi
 
       - name: Deploy the admin Worker
         if: steps.admin.outputs.ready == 'true'
@@ -370,8 +348,9 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ccb9d669cdd3197f708762cd21c4acfa
+          CF_SEND_TELEMETRY: "false"
           MESSAGE: ${{ steps.ref.outputs.message }}
-        run: npx wrangler deploy --env production --message "$MESSAGE"
+        run: npx cf deploy --prebuilt --message "$MESSAGE"
 
       # The artifacts Worker (cloud/artifacts: shared artifacts at
       # artifacts.arakun.dev) has no secret and nothing to set up but the R2
@@ -381,19 +360,20 @@ jobs:
         working-directory: cloud/artifacts
         run: npm ci
 
-      # CLOUDFLARE_ENV for the same reason as the admin panel's build.
+      # cf builds the hosted Worker only in the `prod` mode (its
+      # cloudflare.config.ts), and the build records the mode and the name.
       - name: Build the artifacts page
         working-directory: cloud/artifacts
         env:
-          CLOUDFLARE_ENV: production
-        run: npm run build
+          CF_SEND_TELEMETRY: "false"
+        run: npx cf build --mode prod
 
       - name: Check the artifacts build is production's
         working-directory: cloud/artifacts
         run: |
-          name=$(node -e 'const c = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")); console.log(c.name)' "$(node -e 'const d = JSON.parse(require("fs").readFileSync(".wrangler/deploy/config.json", "utf8")); console.log(require("path").resolve(".wrangler/deploy", d.configPath))')")
+          name=$(node -p 'require("./.cloudflare/output/v1/workers/default/worker.config.json").name')
           if [ "$name" != arakun-artifacts ]; then
-            echo "::error::The artifacts build is for the Worker \"$name\", not arakun-artifacts. Build it with CLOUDFLARE_ENV=production."
+            echo "::error::The artifacts build is for the Worker \"$name\", not arakun-artifacts. Build it with --mode prod."
             exit 1
           fi
 
@@ -402,8 +382,9 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ccb9d669cdd3197f708762cd21c4acfa
+          CF_SEND_TELEMETRY: "false"
           MESSAGE: ${{ steps.ref.outputs.message }}
-        run: npx wrangler deploy --env production --message "$MESSAGE"
+        run: npx cf deploy --prebuilt --message "$MESSAGE"
 
       - name: Check the machine check started
         if: always() && steps.start-check.outcome == 'failure'

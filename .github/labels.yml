@@ -1,4 +1,4 @@
-# The repository's labels. `.github/workflows/labels.yml` creates and updates
+# The repository's labels. `.depot/workflows/labels.yml` creates and updates
 # them from this file on pushes to main, and dry-runs a change on its pull request.
 #
 # - Labels are matched by name. To rename one, change `name` and set `from_name`

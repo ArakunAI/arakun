@@ -142,13 +142,18 @@ off, and do not add code behind them.
 
 ## Checks
 
+CI runs on two systems. Depot CI runs the workflows in `.depot/workflows/`; GitHub
+Actions runs the ones in `.github/workflows/` that Depot CI can't: macOS, Windows,
+the release jobs with their signing environments, and a few GitHub-only triggers
+([ADR 0010](docs/adr/0010-ci-runs-on-depot-ci.md)). Both report to the pull request.
+
 CI runs the checks below that a pull request can affect. A change to docs or
 `tools/` (apart from `tools/rustfmt.sh` and the layout audit) alone skips the Rust
 jobs, the cloud job runs only when `cloud/`, `phone/`, `mobile/`, `artifacts-kit/` or CI itself changes, the iOS job only when `ios/`, `phone/`,
 the mascot's drawing or the fonts in `assets/`, or CI itself changes (a change to `ios/`
 alone skips the Rust jobs), the Android job likewise for `android/`, cargo-deny runs only
 when `Cargo.toml`, `Cargo.lock` or `deny.toml` changes, and zizmor runs only when
-`.github/` changes. Every pull request also checks that the relative links and
+`.github/` or `.depot/` changes. Every pull request also checks that the relative links and
 `#anchors` in the AGENTS.md and CLAUDE.md files, CONTRIBUTING.md and `docs/agents/`
 still point at a file and heading (`tools/check-doc-links.py`). Every pull request is scanned for secrets by TruffleHog, a required
 check: it fails on a secret in the new commits that it verified as live, and on any
@@ -226,8 +231,8 @@ cargo test --locked --no-default-features -p arakun-core theme
 # AGENTS.md, CLAUDE.md, CONTRIBUTING.md or docs/agents/ changed, or a file they link to moved
 python3 tools/check-doc-links.py
 
-# .github/ changed (tools/setup-dev.sh --ci-tools, brew install zizmor or pipx install zizmor)
-zizmor .github
+# .github/ or .depot/ changed (tools/setup-dev.sh --ci-tools, brew install zizmor or pipx install zizmor)
+zizmor .github .depot/workflows/*.yml
 ```
 
 Some notes:
@@ -259,9 +264,10 @@ Some notes:
 - `cargo deny check` reads [`deny.toml`](deny.toml). It fails on a crate with a
   RustSec advisory, a license that is not allowed, or a git source that is not listed.
   It also runs on `main` every day, because new advisories appear without any change.
-- `zizmor .github` checks the workflows for security problems. Pin every action to a
-  full commit SHA with its version as a comment (`uses: owner/action@<sha> # v1.2.3`);
-  Dependabot updates both. Give `actions/checkout` `persist-credentials: false` unless
+- `zizmor .github .depot/workflows/*.yml` checks the workflows for security problems.
+  Pin every action to a full commit SHA with its version as a comment
+  (`uses: owner/action@<sha> # v1.2.3`); Dependabot updates both in `.github/`, and
+  Renovate in `.depot/`. Give `actions/checkout` `persist-credentials: false` unless
   the job pushes, and a job only the `permissions:` it uses. If a finding is safe
   where it is, add `# zizmor: ignore[<rule>]` to the line it points at and say why.
   Set `GH_TOKEN` to also run the audits that look up the actions online.

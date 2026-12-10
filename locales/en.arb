@@ -7308,7 +7308,7 @@
   "@keymap-workspace-session-tab": {
     "description": "Settings › Keyboard shortcuts: what a shortcut does, beside its keys."
   },
-  "keymap-search-session": "Search the session",
+  "keymap-search-session": "Search the session, or the Marketplace",
   "@keymap-search-session": {
     "description": "Settings › Keyboard shortcuts: what a shortcut does, beside its keys."
   },
@@ -18112,6 +18112,234 @@
   "@extensions-nav-installed": {
     "description": "Marketplace: the heading over the pages of what the agents have."
   },
+  "extensions-tab-discover": "Discover",
+  "@extensions-tab-discover": {
+    "description": "Marketplace: the header switch's first segment, the page to find things to add."
+  },
+  "extensions-tab-community": "Community",
+  "@extensions-tab-community": {
+    "description": "Marketplace: the header switch's segment for widgets other people made."
+  },
+  "extensions-tab-count": "{tab}, {count}",
+  "@extensions-tab-count": {
+    "description": "Marketplace: what a screen reader says for a header segment with a count. {tab} is the segment's name, {count} how many items it has."
+  },
+  "extensions-agents-picker": "Show for: {agent}",
+  "@extensions-agents-picker": {
+    "description": "Marketplace: what a screen reader says for the agent picker at the top right. {agent} is All agents or an agent's name."
+  },
+  "extensions-search-widgets": "Search widgets…",
+  "@extensions-search-widgets": {
+    "description": "Marketplace › Community: the search box's placeholder."
+  },
+  "extensions-search-discover": "Search plugins, MCP servers, skills and widgets…",
+  "@extensions-search-discover": {
+    "description": "Marketplace › Discover: the search box's placeholder."
+  },
+  "extensions-cat-code": "Code and review",
+  "@extensions-cat-code": {
+    "description": "Marketplace › Home: a category of plugins and MCP servers."
+  },
+  "extensions-cat-issues": "Issues and planning",
+  "@extensions-cat-issues": {
+    "description": "Marketplace › Home: a category of plugins and MCP servers."
+  },
+  "extensions-cat-deploys": "Deploys and cloud",
+  "@extensions-cat-deploys": {
+    "description": "Marketplace › Home: a category of plugins and MCP servers."
+  },
+  "extensions-cat-errors": "Errors and monitoring",
+  "@extensions-cat-errors": {
+    "description": "Marketplace › Home: a category of plugins and MCP servers."
+  },
+  "extensions-cat-databases": "Databases",
+  "@extensions-cat-databases": {
+    "description": "Marketplace › Home: a category of plugins and MCP servers."
+  },
+  "extensions-cat-testing": "Testing and browsers",
+  "@extensions-cat-testing": {
+    "description": "Marketplace › Home: a category of plugins and MCP servers."
+  },
+  "extensions-cat-design": "Design",
+  "@extensions-cat-design": {
+    "description": "Marketplace › Home: a category of plugins and MCP servers."
+  },
+  "extensions-cat-docs": "Docs and context",
+  "@extensions-cat-docs": {
+    "description": "Marketplace › Home: a category of plugins and MCP servers."
+  },
+  "extensions-cat-security": "Security",
+  "@extensions-cat-security": {
+    "description": "Marketplace › Home: a category of plugins and MCP servers."
+  },
+  "extensions-home-pick-ci-title": "See CI before you ask the agent",
+  "@extensions-home-pick-ci-title": {
+    "description": "Marketplace › Home: the headline of the carousel slide for the CI status widget."
+  },
+  "extensions-home-pick-ci-pitch": "Every check on your open pull requests, live in the Workspace panel.",
+  "@extensions-home-pick-ci-pitch": {
+    "description": "Marketplace › Home: the line under the CI status widget's headline in the carousel."
+  },
+  "extensions-home-pick-cycle-title": "Your cycle, beside the session",
+  "@extensions-home-pick-cycle-title": {
+    "description": "Marketplace › Home: the headline of the carousel slide for the Linear cycle widget."
+  },
+  "extensions-home-pick-cycle-pitch": "What is left in the current Linear cycle, and how fast it goes.",
+  "@extensions-home-pick-cycle-pitch": {
+    "description": "Marketplace › Home: the line under the Linear cycle widget's headline in the carousel."
+  },
+  "extensions-home-pick-design-title": "Interfaces with a point of view",
+  "@extensions-home-pick-design-title": {
+    "description": "Marketplace › Home: the headline of the carousel slide for the frontend-design plugin."
+  },
+  "extensions-home-pick-design-pitch": "Teaches the agent to design real interfaces, not the generic look.",
+  "@extensions-home-pick-design-pitch": {
+    "description": "Marketplace › Home: the line under the frontend-design plugin's headline in the carousel."
+  },
+  "extensions-home-pick-docs-title": "Current docs, in the prompt",
+  "@extensions-home-pick-docs-title": {
+    "description": "Marketplace › Home: the headline of the carousel slide for the Context7 plugin."
+  },
+  "extensions-home-pick-docs-pitch": "Up-to-date docs for the library you use, so the agent stops guessing.",
+  "@extensions-home-pick-docs-pitch": {
+    "description": "Marketplace › Home: the line under the Context7 plugin's headline in the carousel."
+  },
+  "extensions-home-approve": "Approve",
+  "@extensions-home-approve": {
+    "description": "Marketplace › Home: what an installed MCP server waits for in the Installed strip: the user's OK."
+  },
+  "extensions-home-kind-widget": "Widget",
+  "@extensions-home-kind-widget": {
+    "description": "Marketplace › Home: the kind of item, over a carousel slide."
+  },
+  "extensions-home-by": "by {author}",
+  "@extensions-home-by": {
+    "description": "Marketplace › Home: who made an item, over a carousel slide. {author} is a company or GitHub name."
+  },
+  "extensions-home-verified": "Verified",
+  "@extensions-home-verified": {
+    "description": "Marketplace › Home: the item's maker is checked, over a carousel slide."
+  },
+  "extensions-home-not-verified": "Not verified",
+  "@extensions-home-not-verified": {
+    "description": "Marketplace › Home: the widget's maker is not checked, over a carousel slide."
+  },
+  "extensions-home-added": "Added",
+  "@extensions-home-added": {
+    "description": "Marketplace › Home: an item that is installed already, in place of Add."
+  },
+  "extensions-home-add": "Add",
+  "@extensions-home-add": {
+    "description": "Marketplace › Home: the button on a card that installs the item."
+  },
+  "extensions-home-add-name": "Add {name}",
+  "@extensions-home-add-name": {
+    "description": "Marketplace › Home: the carousel's main button. {name} is the plugin or widget."
+  },
+  "extensions-home-not-for-droid": "Not for Droid",
+  "@extensions-home-not-for-droid": {
+    "description": "Marketplace › Home: the carousel's main button when the agent picker shows Droid, which cannot use what it installs."
+  },
+  "extensions-home-how-widgets": "How widgets work",
+  "@extensions-home-how-widgets": {
+    "description": "Marketplace › Home: the carousel's second button on a widget slide; opens Community."
+  },
+  "extensions-home-see-details": "See details",
+  "@extensions-home-see-details": {
+    "description": "Marketplace › Home: the carousel's second button on a plugin slide."
+  },
+  "extensions-home-slides": "Slides",
+  "@extensions-home-slides": {
+    "description": "Marketplace › Home: what a screen reader says for the row of dots under the carousel."
+  },
+  "extensions-home-slide": "Slide {index} of {count}",
+  "@extensions-home-slide": {
+    "description": "Marketplace › Home: what a screen reader says for one dot under the carousel."
+  },
+  "extensions-home-prev": "Previous slide",
+  "@extensions-home-prev": {
+    "description": "Marketplace › Home: the carousel's left arrow."
+  },
+  "extensions-home-next": "Next slide",
+  "@extensions-home-next": {
+    "description": "Marketplace › Home: the carousel's right arrow."
+  },
+  "extensions-home-chip-waiting": "{name}, {waiting}",
+  "@extensions-home-chip-waiting": {
+    "description": "Marketplace › Home: what a screen reader says for an item in the Installed strip that needs the user. {waiting} is what it needs, like Sign in."
+  },
+  "extensions-home-chip-installed": "{name}, installed",
+  "@extensions-home-chip-installed": {
+    "description": "Marketplace › Home: what a screen reader says for an item in the Installed strip."
+  },
+  "extensions-home-more": "+{count}",
+  "@extensions-home-more": {
+    "description": "Marketplace › Home: how many installed items the strip has no room for."
+  },
+  "extensions-home-manage": "Manage",
+  "@extensions-home-manage": {
+    "description": "Marketplace › Home: the link at the end of the Installed strip; opens Installed."
+  },
+  "extensions-home-popular": "Popular",
+  "@extensions-home-popular": {
+    "description": "Marketplace › Home: the heading over the most installed plugins."
+  },
+  "extensions-home-popular-about": "most installed",
+  "@extensions-home-popular-about": {
+    "description": "Marketplace › Home: the quiet line beside Popular."
+  },
+  "extensions-home-see-all": "See all",
+  "@extensions-home-see-all": {
+    "description": "Marketplace › Home: the link at the end of Popular; opens the full list."
+  },
+  "extensions-home-works-with": "Works with Claude Code",
+  "@extensions-home-works-with": {
+    "description": "Marketplace › Home: on a Popular card, which agent the Add button installs for."
+  },
+  "extensions-home-card-name": "{name}, {kind}",
+  "@extensions-home-card-name": {
+    "description": "Marketplace › Home: what a screen reader says for a Popular card. {kind} is Plugin, MCP server or Skill."
+  },
+  "extensions-home-widgets-about": "small live views for your window",
+  "@extensions-home-widgets-about": {
+    "description": "Marketplace › Home: the quiet line beside the Widgets heading."
+  },
+  "extensions-home-widgets-all": "All {count}",
+  "@extensions-home-widgets-all": {
+    "description": "Marketplace › Home: the link at the end of the Widgets row; opens Community. {count} is how many widgets there are."
+  },
+  "extensions-home-update": "Update available",
+  "@extensions-home-update": {
+    "description": "Marketplace › Home: a widget card whose installed version is older than the index's."
+  },
+  "extensions-home-widget-name": "{name}, widget",
+  "@extensions-home-widget-name": {
+    "description": "Marketplace › Home: what a screen reader says for a widget card."
+  },
+  "extensions-home-categories": "Categories",
+  "@extensions-home-categories": {
+    "description": "Marketplace › Home: the heading over the categories."
+  },
+  "extensions-home-items": "{count, plural, one {# item} other {# items}}",
+  "@extensions-home-items": {
+    "description": "Marketplace › Home: how many plugins and MCP servers a category or publisher has."
+  },
+  "extensions-home-category-name": "{category}, {items}",
+  "@extensions-home-category-name": {
+    "description": "Marketplace › Home: what a screen reader says for a category. {items} is how many items it has, like 3 items."
+  },
+  "extensions-home-publisher-name": "{name}, verified, {items}",
+  "@extensions-home-publisher-name": {
+    "description": "Marketplace › Home: what a screen reader says for a publisher card. {items} is how many items it makes, like 3 items."
+  },
+  "extensions-home-publishers": "Publishers",
+  "@extensions-home-publishers": {
+    "description": "Marketplace › Home: the heading over the companies that make the items."
+  },
+  "extensions-home-publishers-about": "companies that make them",
+  "@extensions-home-publishers-about": {
+    "description": "Marketplace › Home: the quiet line beside Publishers."
+  },
   "extensions-nav-permissions": "Permissions",
   "@extensions-nav-permissions": {
     "description": "Marketplace › Installed: the page of permission rules."
@@ -18119,10 +18347,6 @@
   "extensions-loading": "Reading Claude Code and Droid, and checking their MCP servers…",
   "@extensions-loading": {
     "description": "Marketplace › Installed: shown while the lists are read."
-  },
-  "extensions-header-about": "Plugins, MCP servers and skills for your agents in {place}",
-  "@extensions-header-about": {
-    "description": "Marketplace: the line under the title. {place} is the project folder's name."
   },
   "extensions-ago-now": "just now",
   "@extensions-ago-now": {

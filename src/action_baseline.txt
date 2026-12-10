@@ -36,7 +36,7 @@ src/customize_view.rs 28
 src/dialogs.rs 13
 src/doop_view.rs 12
 src/doop_view/accounts.rs 7
-src/extensions_view.rs 19
+src/extensions_view.rs 18
 src/extensions_view/agents.rs 1
 src/extensions_view/market.rs 19
 src/extensions_view/widgets.rs 8

@@ -6,9 +6,9 @@ name: Labels
 on:
   push:
     branches: [main]
-    paths: [".github/labels.yml", ".github/workflows/labels.yml"]
+    paths: [".github/labels.yml", ".depot/workflows/labels.yml"]
   pull_request:
-    paths: [".github/labels.yml", ".github/workflows/labels.yml"]
+    paths: [".github/labels.yml", ".depot/workflows/labels.yml"]
   # To apply the file by hand, e.g. after a label was edited in the web UI.
   workflow_dispatch:
 

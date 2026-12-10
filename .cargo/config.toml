@@ -9,3 +9,12 @@ CEF_PATH = { value = ".cef-sdk", relative = true }
 # It also makes `cargo run` start in English; pick a language in Settings to see
 # another. Release builds do not have it.
 ARAKUN_LANGUAGE = "en"
+
+# Windows: link the C runtime into the binaries. With the default, a Windows that has
+# not installed the Visual C++ Redistributable (a fresh install has none) cannot start
+# arakun.exe: "VCRUNTIME140.dll was not found". Static also matches CEF's wrapper, which
+# cef-dll-sys builds with /MT, and the C code of ring and the cc crates, which follow
+# this flag. CEF's own DLLs have the CRT inside already. The release job checks the
+# imports of every binary in the archive (tools/check-pe-imports.py).
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]

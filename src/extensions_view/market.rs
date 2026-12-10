@@ -25,7 +25,7 @@ const DISCOVER_NOT_FOR_DROID: crate::l10n::Text =
 /// Wait this long after the last keystroke before asking the registry.
 const DEBOUNCE: Duration = Duration::from_millis(350);
 
-#[derive(Clone, Copy, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) enum Market {
     Plugins,
     Registry,
@@ -240,7 +240,7 @@ impl ExtensionsView {
     }
 
     /// Copies a skill from GitHub where the Where step says.
-    fn install_skill(&mut self, entry: &SkillEntry, cx: &mut Context<Self>) {
+    pub(super) fn install_skill(&mut self, entry: &SkillEntry, cx: &mut Context<Self>) {
         if let Some(why) = self.cannot_install(ItemKind::Skill) {
             self.error = Some(why.into());
             cx.notify();
@@ -451,7 +451,7 @@ impl ExtensionsView {
         cx.notify();
     }
 
-    fn install_plugin(&mut self, entry: &PluginEntry, cx: &mut Context<Self>) {
+    pub(super) fn install_plugin(&mut self, entry: &PluginEntry, cx: &mut Context<Self>) {
         let id = entry.id.clone();
         let name = entry.name.clone();
         if self.targets.target.is_some() {
@@ -698,6 +698,7 @@ impl ExtensionsView {
                         .as_ref()
                         .is_none_or(|c| p.category.as_ref() == Some(c))
                 })
+                .filter(|p| self.pages.page.keeps_plugin(p))
                 .filter(|p| {
                     hit(format!(
                         "{} {} {} {}",
@@ -733,6 +734,7 @@ impl ExtensionsView {
                             ))
                     })
                     .map(|(_, s)| s)
+                    .filter(|s| self.pages.page.keeps_server(s))
                     .filter(|s| {
                         self.ms.everything
                             || self
@@ -767,7 +769,7 @@ impl ExtensionsView {
     /// The MCP servers Browse shows, before any filter: the registry's (all
     /// of it, or what companies publish), then Arakun's own picks it lacks,
     /// one entry per server. Empty until the registry answers.
-    fn server_list(&self) -> Vec<RegistryServer> {
+    pub(super) fn server_list(&self) -> Vec<RegistryServer> {
         let source = if self.ms.everything {
             &self.ms.registry
         } else {
@@ -928,7 +930,7 @@ impl ExtensionsView {
         })
     }
 
-    fn select(&mut self, item: &Item, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn select(&mut self, item: &Item, window: &mut Window, cx: &mut Context<Self>) {
         match item {
             Item::Plugin(p) => {
                 self.ms.installing = None;
@@ -1007,6 +1009,7 @@ impl ExtensionsView {
     /// Opens Browse on plugins or on MCP servers.
     pub(super) fn show_market(&mut self, m: Market, cx: &mut Context<Self>) {
         self.set_kind(Kind::Marketplace, cx);
+        self.page_for_market(m);
         self.market = m;
         self.ms.category = None;
         self.ms.selected = None;
@@ -1134,6 +1137,7 @@ impl ExtensionsView {
             && per >= 2
             && self.ms.sort == Sort::Popular
             && self.ms.category.is_none()
+            && !self.pages.page.narrows()
             && query.is_empty()
             && items.len() > per
         {
@@ -1145,6 +1149,7 @@ impl ExtensionsView {
         // Over Plugins, before anything narrows the list.
         let shelf = self.market == Market::Plugins
             && self.ms.category.is_none()
+            && !self.pages.page.narrows()
             && query.is_empty()
             && self.widget_count().is_some_and(|n| n > 0);
 
@@ -1674,7 +1679,12 @@ impl ExtensionsView {
 
     /// What a card ends with: the item's state once it is installed, else a
     /// spinner or Install. The details hold the fix for a state that needs one.
-    fn card_action(&self, item: &Item, kind: ButtonKind, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn card_action(
+        &self,
+        item: &Item,
+        kind: ButtonKind,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let status = self.status(item);
         if status != ItemStatus::NotInstalled {
             return ui::status_dot(status.word(), status.tone())
@@ -2443,7 +2453,7 @@ impl ExtensionsView {
     }
 
     /// Why an item of `kind` can't be installed where Install goes now.
-    fn cannot_install(&self, kind: ItemKind) -> Option<String> {
+    pub(super) fn cannot_install(&self, kind: ItemKind) -> Option<String> {
         let s = self.target_server()?;
         (kind == ItemKind::Skill)
             .then(|| t!("extensions-market-skills-here-only", server = &s.name).to_string())
@@ -2494,7 +2504,7 @@ impl ExtensionsView {
     }
 
     /// The Install button's tooltip: the file it writes.
-    fn install_tip(&self, kind: ItemKind) -> String {
+    pub(super) fn install_tip(&self, kind: ItemKind) -> String {
         match self.target_server() {
             Some(s) => t!("extensions-market-install-tip-server", server = &s.name).to_string(),
             None => t!(
@@ -3199,7 +3209,7 @@ pub(super) enum Item {
 }
 
 impl Item {
-    fn kind(&self) -> ItemKind {
+    pub(super) fn kind(&self) -> ItemKind {
         match self {
             Item::Plugin(_) => ItemKind::Plugin,
             Item::Server(_) => ItemKind::Server,
@@ -3208,7 +3218,7 @@ impl Item {
     }
 
     /// What it is, as the details name it.
-    fn kind_word(&self) -> SharedString {
+    pub(super) fn kind_word(&self) -> SharedString {
         match self {
             Item::Plugin(_) => t!("extensions-market-kind-plugin"),
             Item::Server(_) => t!("extensions-market-kind-server"),
@@ -3216,7 +3226,7 @@ impl Item {
         }
     }
 
-    fn key(&self) -> &str {
+    pub(super) fn key(&self) -> &str {
         match self {
             Item::Plugin(p) => &p.id,
             Item::Server(s) => &s.name,
@@ -3224,7 +3234,7 @@ impl Item {
         }
     }
 
-    fn title(&self) -> String {
+    pub(super) fn title(&self) -> String {
         match self {
             Item::Plugin(p) => p.name.clone(),
             Item::Server(s) => {
@@ -3243,7 +3253,7 @@ impl Item {
         }
     }
 
-    fn by(&self) -> (Option<String>, bool) {
+    pub(super) fn by(&self) -> (Option<String>, bool) {
         match self {
             Item::Plugin(p) => (p.publisher.clone(), p.official),
             Item::Server(s) => match &s.official {
@@ -3257,7 +3267,7 @@ impl Item {
         }
     }
 
-    fn mark(&self) -> logos::Mark {
+    pub(super) fn mark(&self) -> logos::Mark {
         match self {
             Item::Plugin(p) => mark_by(&p.name, "", p.publisher.as_deref().filter(|_| p.official)),
             Item::Server(s) => mark_by(
@@ -3286,7 +3296,7 @@ impl Item {
     }
 
     /// The description cut to `n` characters, so a card lays out little text.
-    fn blurb(&self, n: usize) -> String {
+    pub(super) fn blurb(&self, n: usize) -> String {
         let d = self.description();
         if d.chars().count() > n {
             d.chars()
