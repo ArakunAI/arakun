@@ -22,6 +22,7 @@ use crate::t;
 pub mod avatars;
 pub mod board;
 pub mod pilot;
+pub mod pilot_connection;
 pub mod pilot_setup;
 pub mod pr;
 mod prompts;

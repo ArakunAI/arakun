@@ -1432,6 +1432,15 @@ fn parse_list(out: &str) -> (Vec<Listed>, Vec<String>) {
     (listed, warnings)
 }
 
+/// Each server `claude mcp list` printed, by name, with its health.
+pub fn listed_health(out: &str) -> Vec<(String, Health)> {
+    parse_list(out)
+        .0
+        .into_iter()
+        .map(|l| (l.name, l.health))
+        .collect()
+}
+
 fn merge_health(servers: &mut Vec<Server>, listed: Vec<Listed>) {
     for l in listed {
         if let Some(s) = servers.iter_mut().find(|s| s.name == l.name) {

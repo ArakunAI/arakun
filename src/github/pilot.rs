@@ -20,6 +20,7 @@ use gpui::{AppContext as _, Context, EventEmitter, SharedString, Task};
 use serde::{Deserialize, Deserializer, Serialize};
 
 use super::pr::{ItemKind, ItemRef};
+use crate::connection::credentials::move_to_keyring;
 use crate::secret::Secret;
 use crate::t;
 
@@ -147,7 +148,7 @@ fn read_config_at(
     let in_file = |t: Option<String>| t.map(|t| t.trim().to_string()).filter(|t| !t.is_empty());
     let (file_token, file_admin) = (in_file(stored.token), in_file(stored.admin_token));
     if file_token.is_some() || file_admin.is_some() {
-        move_to_keyring(path, vault, accounts, &file_token, &file_admin);
+        move_tokens(path, vault, accounts, &file_token, &file_admin);
     }
     // `what` is "token" or "admin": which one the keyring failed on.
     let from_ring = |account: &str, what: &'static str| {
@@ -177,7 +178,7 @@ fn read_config_at(
 /// Moves the tokens a file still holds to the keyring, then takes them out
 /// of the file. A token the keyring refuses stays in the file and is still
 /// used.
-fn move_to_keyring(
+fn move_tokens(
     path: &Path,
     vault: &dyn Vault,
     accounts: &Accounts,
@@ -185,20 +186,21 @@ fn move_to_keyring(
     admin: &Option<String>,
 ) {
     let _held = CONFIG_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-    let mut moved = Vec::new();
     for (key, secret, account, label) in [
         ("token", token, &accounts.token, TOKEN_LABEL),
         ("admin_token", admin, &accounts.admin, ADMIN_LABEL),
     ] {
         let Some(secret) = secret else { continue };
-        match vault.set(account, label, secret) {
-            Ok(()) => moved.push((key, secret)),
-            Err(e) => eprintln!("arakun: could not move arakun-pilot's {key} to the keyring: {e}"),
-        }
+        let _ = move_to_keyring(
+            &format!("arakun-pilot's {key}"),
+            || vault.set(account, label, secret),
+            || strip_token(path, key, secret),
+        );
     }
-    if moved.is_empty() {
-        return;
-    }
+}
+
+/// Takes `key` out of the settings file when it still holds `secret`.
+fn strip_token(path: &Path, key: &str, secret: &str) {
     // Read again under the lock: a save may have written new settings since.
     let Ok(bytes) = std::fs::read(path) else {
         return;
@@ -206,15 +208,12 @@ fn move_to_keyring(
     let Ok(serde_json::Value::Object(mut file)) = serde_json::from_slice(&bytes) else {
         return;
     };
-    let mut changed = false;
-    for (key, secret) in moved {
-        // Only the value that was moved: a newer one stays, to move next time.
-        if file.get(key).and_then(|v| v.as_str()).map(str::trim) == Some(secret.as_str()) {
-            file.remove(key);
-            changed = true;
-        }
+    // Only the value that was moved: a newer one stays, to move next time.
+    if file.get(key).and_then(|v| v.as_str()).map(str::trim) != Some(secret) {
+        return;
     }
-    if changed && let Err(e) = write_settings(path, &serde_json::Value::Object(file)) {
+    file.remove(key);
+    if let Err(e) = write_settings(path, &serde_json::Value::Object(file)) {
         eprintln!("arakun: {e}");
     }
 }

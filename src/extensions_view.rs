@@ -35,16 +35,19 @@ use crate::ui::Typography as _;
 use crate::ui::{self, ButtonKind, Tone, Type, icon};
 
 mod agents;
+pub mod connection;
 mod manage;
 mod market;
 mod remote;
 mod signin;
+mod v5;
 mod widget_index;
 mod widgets;
 
 use agents::{Agent, Show, Use, Uses};
 use market::{Market, MarketState};
 pub use remote::ServerTarget;
+use v5::{Page, PageState};
 
 /// Reopening the tab rereads what is older than this.
 const STALE: Duration = Duration::from_secs(5 * 60);
@@ -72,7 +75,7 @@ pub enum ExtensionsEvent {
 }
 
 /// What the page lists.
-#[derive(Clone, Copy, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 enum Kind {
     Servers,
     Plugins,
@@ -255,6 +258,8 @@ pub struct ExtensionsView {
     views: sidebar::OptionalTabs,
     /// Where Browse installs, and what the paired servers said they hold.
     targets: remote::Targets,
+    /// The page shown, and what the pages keep (`v5`).
+    pages: PageState,
 }
 
 impl EventEmitter<ExtensionsEvent> for ExtensionsView {}
@@ -264,6 +269,7 @@ impl ExtensionsView {
         let query = cx.new(|cx| TextInput::new(t!("extensions-search-all"), cx));
         let sub = cx.subscribe(&query, |this, input, ev: &InputEvent, cx| match ev {
             InputEvent::Changed => {
+                this.page_query_changed(cx);
                 this.query_changed(cx);
                 cx.notify()
             }
@@ -326,6 +332,7 @@ impl ExtensionsView {
             _query: sub,
             views,
             targets: remote::Targets::default(),
+            pages: PageState::default(),
         }
     }
 
@@ -433,14 +440,15 @@ impl ExtensionsView {
     }
 
     fn refresh(&mut self, cx: &mut Context<Self>) {
+        // Refresh is on Installed now: a failed widget index read is asked
+        // again when Home or Community shows next.
+        self.ws.cards.error = None;
         if self.kind == Kind::Marketplace {
             self.ask_remote(true, cx);
             // Asked for, a failed load is tried again at once.
             self.ms.failed_at = None;
             // A failed skills.sh search too, for the same words.
             self.ms.skills.error = None;
-            // And the widget index.
-            self.ws.cards.error = None;
             self.open_market(cx);
         }
         self.load_claude(cx);
@@ -3242,32 +3250,12 @@ impl ExtensionsView {
         cx.notify();
     }
 
-    /// Show for, in the header: All agents, then one segment per agent.
-    fn render_show_for(&self, cx: &mut Context<Self>) -> Div {
-        let mut seg = ui::segmented();
-        for (i, show) in Show::every().enumerate() {
-            seg = seg.child(
-                ui::segment(("ext-show", i), None, show.label(), self.show == show)
-                    .on_click(cx.listener(move |this, _, _, cx| this.set_show(show, cx))),
-            );
-        }
-        div()
-            .flex()
-            .flex_none()
-            .items_center()
-            .gap(crate::ui::sp(8.))
-            .child(
-                div()
-                    .ty(Type::Caption)
-                    .text_color(theme::text_subtle())
-                    .child(t!("extensions-show-for")),
-            )
-            .child(seg)
-    }
-
     /// Shows one list of Installed, or Browse, with the search box worded for it.
     fn set_kind(&mut self, kind: Kind, cx: &mut Context<Self>) {
         self.kind = kind;
+        if kind != Kind::Marketplace {
+            self.pages.page = Page::Installed;
+        }
         self.open = None;
         let hint = match kind {
             Kind::Marketplace => t!("extensions-search-all"),
@@ -3284,7 +3272,18 @@ impl ExtensionsView {
     /// add, then what is installed. Where to install and the categories are
     /// `filters`.
     pub fn nav(&self) -> Vec<Line> {
-        let mut out = vec![Line::Heading(t!("extensions-nav-browse"))];
+        // Home and Community have no tabs over them; the pages that still
+        // draw Browse's lists or Installed's have theirs.
+        let installed_page = self.pages.page == Page::Installed;
+        if !installed_page && !self.pages.page.browses() {
+            return Vec::new();
+        }
+        let mut out = Vec::new();
+        if installed_page {
+            self.installed_nav(&mut out);
+            return out;
+        }
+        out.push(Line::Heading(t!("extensions-nav-browse")));
         for (m, key, label, icon_name) in [
             (
                 Market::Plugins,
@@ -3319,6 +3318,11 @@ impl ExtensionsView {
             ));
         }
 
+        out
+    }
+
+    /// Installed's lists, as tabs over its page.
+    fn installed_nav(&self, out: &mut Vec<Line>) {
         // The same pages for every agent: Show for changes the words only.
         out.push(Line::Heading(t!("extensions-nav-installed")));
         let problems = match self.show {
@@ -3357,8 +3361,6 @@ impl ExtensionsView {
             };
             out.push(Line::Entry(entry));
         }
-
-        out
     }
 
     /// How many rows each Installed page has, every agent's items once.
@@ -3464,123 +3466,8 @@ fn kind_key(k: Kind) -> &'static str {
 
 impl Render for ExtensionsView {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let busy = self.claude.loading()
-            || self.plugin_busy.is_some()
-            || self._droid_task.is_some()
-            || self.plugins.is_none() && self.droid_at.is_some();
-        // The older of the two reads: what the page says is no newer than that.
-        let updated = match (self.claude_at, self.droid_at) {
-            (Some(a), Some(b)) => Some(a.min(b)),
-            (a, b) => a.or(b),
-        }
-        .map(|t| ago(t.elapsed()));
-        let place = self
-            .cwd
-            .as_ref()
-            .and_then(|p| p.file_name())
-            .map(|n| n.to_string_lossy().to_string())
-            .unwrap_or_default();
-
-        let market = self.kind == Kind::Marketplace;
-        let body: AnyElement = match &self.claude.data {
-            _ if market => div().into_any_element(),
-            Some(x) => self.render_installed(x, cx).into_any_element(),
-            None => ui::loading(t!("extensions-loading")).into_any_element(),
-        };
-
-        let header = div()
-            .flex()
-            .flex_none()
-            .items_center()
-            .gap(crate::ui::sp(12.))
-            .h(px(64.))
-            .px(crate::ui::sp(ui::PAGE_PAD))
-            .border_b_1()
-            .border_color(theme::border_subtle())
-            .child(
-                div()
-                    .flex()
-                    .flex_none()
-                    .items_center()
-                    .justify_center()
-                    .size(px(32.))
-                    .rounded(crate::ui::rad(ui::RADIUS))
-                    .border_1()
-                    .border_color(theme::border())
-                    .bg(theme::fill_raised())
-                    .child(icon("store01", 16.).text_color(theme::text())),
-            )
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .flex_1()
-                    .min_w_0()
-                    .child(
-                        div()
-                            .truncate()
-                            .ty(Type::Subtitle)
-                            .text_color(theme::text())
-                            .child(t!("sidebar-view-marketplace")),
-                    )
-                    .child(
-                        div()
-                            .truncate()
-                            .ty(Type::Caption)
-                            .text_color(theme::text_subtle())
-                            .child(t!("extensions-header-about", place = place.as_str())),
-                    ),
-            )
-            .child(self.render_show_for(cx))
-            .child(
-                div()
-                    .flex()
-                    .flex_shrink(1.)
-                    .w(px(300.))
-                    .min_w(px(160.))
-                    .items_center()
-                    .gap(crate::ui::sp(8.))
-                    .h(px(ui::BUTTON_H + 4.))
-                    .px(crate::ui::sp(8.))
-                    .rounded(crate::ui::rad(ui::RADIUS))
-                    .border_1()
-                    .border_color(theme::border())
-                    .bg(theme::fill_raised())
-                    .ty(Type::Body)
-                    .child(icon("search01", 14.).text_color(theme::text_faint()))
-                    .child(div().flex_1().min_w_0().child(self.query.clone())),
-            )
-            .child(ui::refresh_control(
-                "ext-refresh",
-                busy,
-                updated,
-                cx.listener(|this, _, _, cx| this.refresh(cx)),
-            ));
-
-        let notes = self.render_notes();
-
-        // The Marketplace scrolls its own virtual list and fills the height.
-        let content: AnyElement = if market {
-            self.render_market(cx).into_any_element()
-        } else {
-            div()
-                .id("extensions-list")
-                .track_scroll(&self.scroll)
-                .flex()
-                .flex_col()
-                .flex_1()
-                .min_w_0()
-                .min_h_0()
-                .overflow_y_scroll()
-                .px(crate::ui::sp(ui::PAGE_PAD))
-                .pt(crate::ui::sp(16.))
-                .pb(crate::ui::sp(32.))
-                .gap(crate::ui::sp(16.))
-                .children(notes)
-                .child(body)
-                .into_any_element()
-        };
-
+        let header = self.render_header(cx);
+        let page = self.render_page(cx);
         div()
             .flex()
             .flex_col()
@@ -3589,7 +3476,7 @@ impl Render for ExtensionsView {
             .font_sans()
             .text_color(theme::content())
             .child(header)
-            .child(div().flex().flex_1().min_h_0().child(content))
+            .child(div().flex().flex_1().min_h_0().child(page))
     }
 }
 

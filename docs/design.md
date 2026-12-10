@@ -1,12 +1,13 @@
 # Design across surfaces
 
-Arakun has four surfaces: the desktop app, the phone page (`phone/`), the iOS app
-(`ios/`) and the Android app (`android/`). They share one set of design tokens and
+Arakun has three surfaces: the desktop app, the phone page (`phone/`), and the iOS
+and Android app (the Expo app in `mobile/`). They share one set of design tokens and
 the patterns below, so the same moment looks and reads the same on each one. The
 brand (black and white, one amber, Geist) is in the brand book. This page is about
 the interface.
 
-Each picture shows the pattern on all four surfaces, in the dark theme.
+Each picture shows the pattern in the dark theme, on the desktop, the phone page and the
+native iOS and Android apps the Expo app replaced; the Expo app follows the same patterns.
 
 ## Tokens
 
@@ -30,9 +31,7 @@ Each picture shows the pattern on all four surfaces, in the dark theme.
 | Surface | Generated file | Notes |
 | --- | --- | --- |
 | Phone page | `phone/src/styles/tokens.css` | CSS variables. Text sizes are in `rem`, so the browser's text size applies. High contrast applies under `prefers-contrast: more`. |
-| Expo app (`mobile/`, replacing the three below it) | `mobile/src/theme/tokens.ts` | Read by `src/theme/index.ts`. Text sizes are in points, which React Native scales with the system text size. |
-| iOS | `ios/Arakun/Tokens.swift` | Read by `Theme.swift`. Fonts stay `relativeTo:` a text style for Dynamic Type. High contrast follows Increase Contrast. |
-| Android | `android/app/src/main/java/com/arakun/android/ui/Tokens.kt` | Mapped to Material3 roles by `Theme.kt`. Text sizes are in sp. High contrast follows the system's contrast setting, from Android 14. |
+| Expo app (`mobile/`, the iOS and Android app, which will replace the phone page) | `mobile/src/theme/tokens.ts` | Read by `src/theme/index.ts`. Text sizes are in points, which React Native scales with the system text size. |
 
 Never edit a generated file. CI runs `tools/design-tokens.py --check`, which fails
 when a file differs from what the script would write. The desktop app is not

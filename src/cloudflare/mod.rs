@@ -7,6 +7,7 @@
 //! tab shows it at once and reads the account again behind it.
 
 mod advice;
+pub mod connection;
 mod extra;
 pub mod fix;
 mod local;
@@ -577,19 +578,7 @@ fn whoami() -> Result<Session, LoadError> {
         .stdin(Stdio::null())
         .output()
         .map_err(|e| LoadError::Failed(format!("cf: {e}")))?;
-    let text = String::from_utf8_lossy(&out.stdout);
-    let v: Value = text
-        .find('{')
-        .and_then(|i| serde_json::from_str(&text[i..]).ok())
-        .ok_or_else(|| {
-            LoadError::Failed(first_line(&String::from_utf8_lossy(&out.stderr)).to_string())
-        })?;
-    if v["authenticated"].as_bool() != Some(true) {
-        return Err(LoadError::SignedOut(v["error"].as_str().map_or_else(
-            || t!("cloudflare-not-signed-in").to_string(),
-            str::to_string,
-        )));
-    }
+    let v = whoami_answer(&out.stdout, &out.stderr)?;
     let source = v["authSource"].as_str().unwrap_or_default();
     let file = token_file(source);
     let profile = file
@@ -610,6 +599,25 @@ fn whoami() -> Result<Session, LoadError> {
     })?;
     crate::durable::cache_json(&cache_dir().join("cloudflare-session.json"), &s);
     Ok(s)
+}
+
+/// What `cf auth whoami` printed, when it has a sign-in: the JSON after
+/// anything it prints first.
+fn whoami_answer(stdout: &[u8], stderr: &[u8]) -> Result<Value, LoadError> {
+    let text = String::from_utf8_lossy(stdout);
+    let v: Value = text
+        .find('{')
+        .and_then(|i| serde_json::from_str(&text[i..]).ok())
+        .ok_or_else(|| {
+            LoadError::Failed(first_line(&String::from_utf8_lossy(stderr)).to_string())
+        })?;
+    if v["authenticated"].as_bool() != Some(true) {
+        return Err(LoadError::SignedOut(v["error"].as_str().map_or_else(
+            || t!("cloudflare-not-signed-in").to_string(),
+            str::to_string,
+        )));
+    }
+    Ok(v)
 }
 
 /// The token in the session's file (or the environment); None when it has

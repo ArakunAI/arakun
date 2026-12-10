@@ -1,5 +1,4 @@
-// The raccoon's motion: a port of core/src/mascot.rs as ios/Arakun/Mascot.swift
-// and android/app/.../Mascot.kt cut it down for a phone. Springs follow one
+// The raccoon's motion: a port of core/src/mascot.rs, cut down for a phone. Springs follow one
 // pose per mood, the eyes blink and look around, and each mood has one symbol.
 // Times are in seconds.
 

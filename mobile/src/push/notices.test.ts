@@ -1,0 +1,43 @@
+import * as Notifications from "expo-notifications";
+
+import { noticeData, startNotices } from "./notices";
+
+const N = Notifications as jest.Mocked<typeof Notifications>;
+
+const response = (data: unknown, actionIdentifier = Notifications.DEFAULT_ACTION_IDENTIFIER) =>
+  ({ actionIdentifier, notification: { request: { identifier: "n1", content: { data } } } }) as unknown as Notifications.NotificationResponse;
+
+beforeEach(() => jest.clearAllMocks());
+
+describe("a notice once shown", () => {
+  it("opens its session on a tap, and goes", () => {
+    const open = jest.fn();
+    startNotices(open);
+    const listener = N.addNotificationResponseReceivedListener.mock.calls[0][0];
+    listener(response({ session: "s1", kind: "done" }));
+    expect(open).toHaveBeenCalledWith("s1");
+    expect(N.dismissNotificationAsync).toHaveBeenCalledWith("n1");
+  });
+
+  it("opens the session of the tap that launched the app", () => {
+    N.getLastNotificationResponse.mockReturnValueOnce(response({ session: "s2", kind: "input" }));
+    const open = jest.fn();
+    startNotices(open);
+    expect(open).toHaveBeenCalledWith("s2");
+    expect(N.clearLastNotificationResponse).toHaveBeenCalled();
+  });
+
+  it("stays quiet for what has no session, such as Android's sealed push", async () => {
+    startNotices(jest.fn());
+    const { handleNotification } = N.setNotificationHandler.mock.calls[0][0]!;
+    const shown = (data: unknown) => handleNotification({ request: { content: { data } } } as unknown as Notifications.Notification);
+    expect(await shown({ e: "sealed" })).toMatchObject({ shouldShowBanner: false, shouldShowList: false });
+    expect(await shown({ session: "s1", kind: "done" })).toMatchObject({ shouldShowBanner: true, shouldPlaySound: true });
+  });
+
+  it("reads what a notice carries", () => {
+    expect(noticeData({ session: "s1", kind: "input", ask: { type: "question" } })).toEqual({ session: "s1", kind: "input", ask: { type: "question" }, said: undefined });
+    expect(noticeData({ e: "x" })).toBeNull();
+    expect(noticeData(null)).toBeNull();
+  });
+});
