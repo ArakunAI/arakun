@@ -5,7 +5,7 @@
 // sends.
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Image, Keyboard, Platform, Pressable, ScrollView, StyleSheet, TextInput, View, type TextInputInstance } from "react-native";
+import { Image, Keyboard, Pressable, ScrollView, StyleSheet, TextInput, View, type TextInputInstance } from "react-native";
 
 import { accept, complete, wants, type Command, type Completion } from "../../lib/complete";
 import { BLANK, cutSends, type Cut } from "../../lib/drafts";
@@ -153,10 +153,7 @@ export function Composer({
           },
         ]}
       >
-        {/* The page picks its photos from a file input of its own. */}
-        {Platform.OS !== "web" ? (
-          <IconButton icon="image-add01" label="Add photos" disabled={shots.length >= MOST_SHOTS} onPress={onAddShots} />
-        ) : null}
+        <IconButton icon="image-add01" label="Add photos" disabled={shots.length >= MOST_SHOTS} onPress={onAddShots} />
         <TextInput
           ref={box}
           accessibilityLabel={hint}
