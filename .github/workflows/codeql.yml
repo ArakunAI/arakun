@@ -9,6 +9,10 @@ name: CodeQL
 # building them, so the Rust job needs neither the GPUI system libraries nor
 # a cargo build, and the TypeScript job needs no npm ci.
 #
+# It stays on GitHub Actions, not Depot CI: codeql-action looks up the GitHub
+# Actions run it is in, even when it doesn't upload, and a Depot CI run has
+# none (ARAKUN-1238).
+#
 # This is the "advanced setup". GitHub's "default setup" (Settings > Code
 # security) must stay off: with both on, uploads from this workflow are
 # rejected.
@@ -62,7 +66,7 @@ jobs:
           persist-credentials: false
 
       # CPU and memory use for the weekly runner-sizing report.
-      - uses: ./.github/actions/runner-usage # zizmor: ignore[self-repository] Depot CI documents only ./; it reads .depot/actions, a symlink
+      - uses: $/.github/actions/runner-usage
 
       # Pinned: this job can write security results.
       - uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
