@@ -230,9 +230,18 @@ impl Shell {
             let _ = done.send(Reply::err(format!("unknown command `marketplace {sub}`")));
             return;
         }
-        let Some(env) = self.command_env(&req) else {
-            // l10n: CLI reply to `arakun marketplace remove`, printed in a terminal.
-            let _ = done.send(refused("not-now", "no project is open in Arakun"));
+        // No fallback to the environment on screen: the dialog would name it
+        // as the asker, and Remove would look for the item in its project.
+        let env = crate::platform::canonicalize(&req.cwd)
+            .ok()
+            .and_then(|p| self.env_for(&p))
+            .or_else(|| self.env_for(&req.cwd));
+        let Some(env) = env else {
+            let _ = done.send(refused(
+                "not-now",
+                // l10n: CLI reply to `arakun marketplace remove`, printed in a terminal.
+                "run it in the folder of an environment open in Arakun",
+            ));
             return;
         };
         let from = self.env_label(&env);
