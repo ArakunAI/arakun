@@ -25883,5 +25883,321 @@
   "agent-kind-sign-in-notice-registry": "Arakun no tiene una cuenta propia. Un agente del registro de ACP se ejecuta con su propia carpeta de inicio, así que su inicio de sesión se mantiene separado del de tus otros agentes.",
   "@agent-kind-sign-in-notice-registry": {
     "description": "Settings › Agents: the hint of the \"No Arakun account\" row for an agent from the ACP registry. \"ACP registry\" is a proper name."
+  },
+  "plan-date": "{month, select, jan {{day} ene} feb {{day} feb} mar {{day} mar} apr {{day} abr} may {{day} may} jun {{day} jun} jul {{day} jul} aug {{day} ago} sep {{day} sep} oct {{day} oct} nov {{day} nov} dec {{day} dic} other {{day}}}",
+  "@plan-date": {
+    "description": "Chat › a plan the agent drew: a short date, such as Dec 8. $month picks the month and $day is the day of the month."
+  },
+  "plan-weekday-date": "{weekday, select, mon {Lun {day}} tue {Mar {day}} wed {Mié {day}} thu {Jue {day}} fri {Vie {day}} sat {Sáb {day}} sun {Dom {day}} other {{day}}}",
+  "@plan-weekday-date": {
+    "description": "Chat › a plan the agent drew: a task's date in the list, such as Wed 9. $weekday picks the day of the week and $day is the day of the month."
+  },
+  "plan-month-year": "{month, select, jan {ene {year}} feb {feb {year}} mar {mar {year}} apr {abr {year}} may {may {year}} jun {jun {year}} jul {jul {year}} aug {ago {year}} sep {sep {year}} oct {oct {year}} nov {nov {year}} dec {dic {year}} other {{year}}}",
+  "@plan-month-year": {
+    "description": "Chat › a plan the agent drew: the month over the calendar, such as Dec 2026. Shown in capitals."
+  },
+  "plan-weekday-initial": "{weekday, select, mon {L} tue {M} wed {X} thu {J} fri {V} sat {S} sun {D} other {{weekday}}}",
+  "@plan-weekday-initial": {
+    "description": "Chat › a plan the agent drew: the one-letter day of the week over a calendar column, Monday first."
+  },
+  "plan-today": "Hoy",
+  "@plan-today": {
+    "description": "Chat › a plan the agent drew: a task's date when it is today."
+  },
+  "plan-range": "{from} → {to} · {count, plural, one {# día} other {# días}}",
+  "@plan-range": {
+    "description": "Chat › a plan the agent drew: the plan's dates next to its title. $from and $to are short dates such as Dec 8; $count is the days between them."
+  },
+  "plan-tag": "Plan",
+  "@plan-tag": {
+    "description": "Chat › a plan the agent drew: the tag in the card's corner that says what it is."
+  },
+  "plan-owner-user": "Tú",
+  "@plan-owner-user": {
+    "description": "Chat › a plan the agent drew: who does a task: the person reading. A chip on the task and a legend under the calendar."
+  },
+  "plan-owner-agent": "Agente",
+  "@plan-owner-agent": {
+    "description": "Chat › a plan the agent drew: who does a task: the AI agent. A chip on the task and a legend under the calendar."
+  },
+  "plan-earlier-weeks": "Semanas anteriores",
+  "@plan-earlier-weeks": {
+    "description": "Chat › a plan the agent drew: the button that pages the calendar back, for screen readers."
+  },
+  "plan-later-weeks": "Semanas posteriores",
+  "@plan-later-weeks": {
+    "description": "Chat › a plan the agent drew: the button that pages the calendar forward, for screen readers."
+  },
+  "plan-day-label": "{date}: {count, plural, =0 {sin tareas} one {# tarea} other {# tareas}}",
+  "@plan-day-label": {
+    "description": "Chat › a plan the agent drew: a calendar day, for screen readers. $date is a short date such as Dec 8."
+  },
+  "plan-group-earlier": "Anteriores",
+  "@plan-group-earlier": {
+    "description": "Chat › a plan the agent drew: heading over tasks dated before this week. Shown in capitals."
+  },
+  "plan-group-this-week": "Esta semana",
+  "@plan-group-this-week": {
+    "description": "Chat › a plan the agent drew: heading over this week's tasks. Shown in capitals."
+  },
+  "plan-group-later": "Más tarde",
+  "@plan-group-later": {
+    "description": "Chat › a plan the agent drew: heading over tasks after this week. Shown in capitals."
+  },
+  "plan-day-empty": "No hay nada planificado para este día.",
+  "@plan-day-empty": {
+    "description": "Chat › a plan the agent drew: the list after a calendar day with no tasks was picked."
+  },
+  "plan-show-every-day": "Todos los días",
+  "@plan-show-every-day": {
+    "description": "Chat › a plan the agent drew: button that undoes picking a day in the calendar, so the list shows every task again."
+  },
+  "plan-done-count": "{done} de {count} completadas",
+  "@plan-done-count": {
+    "description": "Chat › a plan the agent drew: the footer: how many tasks are checked off of all of them."
+  },
+  "plan-show-all": "Mostrar todos ({count})",
+  "@plan-show-all": {
+    "description": "Chat › a plan the agent drew: footer button that shows every task when the list is cut short."
+  },
+  "plan-connect": "Conectar",
+  "@plan-connect": {
+    "description": "Chat › a plan the agent drew: the button on a service's card that connects Arakun's agents to it (signs in, or installs it from the Marketplace)."
+  },
+  "plan-connect-service": "Conectar {service}",
+  "@plan-connect-service": {
+    "description": "Chat › a plan the agent drew: the Connect button for screen readers. $service is a product name such as Stripe."
+  },
+  "plan-connect-ask": "Conectar {service}: Arakun no tiene un conector ni un servidor de Marketplace para ello. Pídeme su clave con request_secret.",
+  "@plan-connect-ask": {
+    "description": "Chat › a plan the agent drew: the message sent to the agent when Connect finds no way to connect $service. request_secret is the name of a tool: keep it as it is."
+  },
+  "extensions-tab-discover": "Descubrir",
+  "@extensions-tab-discover": {
+    "description": "Marketplace: the header switch's first segment, the page to find things to add."
+  },
+  "extensions-tab-community": "Comunidad",
+  "@extensions-tab-community": {
+    "description": "Marketplace: the header switch's segment for widgets other people made."
+  },
+  "extensions-tab-count": "{tab}, {count}",
+  "@extensions-tab-count": {
+    "description": "Marketplace: what a screen reader says for a header segment with a count. {tab} is the segment's name, {count} how many items it has."
+  },
+  "extensions-agents-picker": "Mostrar para: {agent}",
+  "@extensions-agents-picker": {
+    "description": "Marketplace: what a screen reader says for the agent picker at the top right. {agent} is All agents or an agent's name."
+  },
+  "extensions-search-widgets": "Buscar widgets…",
+  "@extensions-search-widgets": {
+    "description": "Marketplace › Community: the search box's placeholder."
+  },
+  "extensions-search-discover": "Buscar plugins, servidores MCP, skills y widgets…",
+  "@extensions-search-discover": {
+    "description": "Marketplace › Discover: the search box's placeholder."
+  },
+  "extensions-cat-code": "Código y revisión",
+  "@extensions-cat-code": {
+    "description": "Marketplace › Home: a category of plugins and MCP servers."
+  },
+  "extensions-cat-issues": "Incidencias y planificación",
+  "@extensions-cat-issues": {
+    "description": "Marketplace › Home: a category of plugins and MCP servers."
+  },
+  "extensions-cat-deploys": "Despliegues y nube",
+  "@extensions-cat-deploys": {
+    "description": "Marketplace › Home: a category of plugins and MCP servers."
+  },
+  "extensions-cat-errors": "Errores y monitorización",
+  "@extensions-cat-errors": {
+    "description": "Marketplace › Home: a category of plugins and MCP servers."
+  },
+  "extensions-cat-databases": "Bases de datos",
+  "@extensions-cat-databases": {
+    "description": "Marketplace › Home: a category of plugins and MCP servers."
+  },
+  "extensions-cat-testing": "Pruebas y navegadores",
+  "@extensions-cat-testing": {
+    "description": "Marketplace › Home: a category of plugins and MCP servers."
+  },
+  "extensions-cat-design": "Diseño",
+  "@extensions-cat-design": {
+    "description": "Marketplace › Home: a category of plugins and MCP servers."
+  },
+  "extensions-cat-docs": "Documentación y contexto",
+  "@extensions-cat-docs": {
+    "description": "Marketplace › Home: a category of plugins and MCP servers."
+  },
+  "extensions-cat-security": "Seguridad",
+  "@extensions-cat-security": {
+    "description": "Marketplace › Home: a category of plugins and MCP servers."
+  },
+  "extensions-home-pick-ci-title": "Revisa el CI antes de preguntarle al agente",
+  "@extensions-home-pick-ci-title": {
+    "description": "Marketplace › Home: the headline of the carousel slide for the CI status widget."
+  },
+  "extensions-home-pick-ci-pitch": "Cada comprobación de tus pull requests abiertas, en tiempo real en el panel Workspace.",
+  "@extensions-home-pick-ci-pitch": {
+    "description": "Marketplace › Home: the line under the CI status widget's headline in the carousel."
+  },
+  "extensions-home-pick-cycle-title": "Tu ciclo, junto a la sesión",
+  "@extensions-home-pick-cycle-title": {
+    "description": "Marketplace › Home: the headline of the carousel slide for the Linear cycle widget."
+  },
+  "extensions-home-pick-cycle-pitch": "Lo que queda del ciclo actual de Linear y a qué ritmo avanza.",
+  "@extensions-home-pick-cycle-pitch": {
+    "description": "Marketplace › Home: the line under the Linear cycle widget's headline in the carousel."
+  },
+  "extensions-home-pick-design-title": "Interfaces con criterio propio",
+  "@extensions-home-pick-design-title": {
+    "description": "Marketplace › Home: the headline of the carousel slide for the frontend-design plugin."
+  },
+  "extensions-home-pick-design-pitch": "Enseña al agente a diseñar interfaces reales, no el aspecto genérico.",
+  "@extensions-home-pick-design-pitch": {
+    "description": "Marketplace › Home: the line under the frontend-design plugin's headline in the carousel."
+  },
+  "extensions-home-pick-docs-title": "Documentación actualizada, en el prompt",
+  "@extensions-home-pick-docs-title": {
+    "description": "Marketplace › Home: the headline of the carousel slide for the Context7 plugin."
+  },
+  "extensions-home-pick-docs-pitch": "Documentación al día de la biblioteca que usas, para que el agente deje de adivinar.",
+  "@extensions-home-pick-docs-pitch": {
+    "description": "Marketplace › Home: the line under the Context7 plugin's headline in the carousel."
+  },
+  "extensions-home-approve": "Aprobar",
+  "@extensions-home-approve": {
+    "description": "Marketplace › Home: what an installed MCP server waits for in the Installed strip: the user's OK."
+  },
+  "extensions-home-kind-widget": "Widget",
+  "@extensions-home-kind-widget": {
+    "description": "Marketplace › Home: the kind of item, over a carousel slide."
+  },
+  "extensions-home-by": "por {author}",
+  "@extensions-home-by": {
+    "description": "Marketplace › Home: who made an item, over a carousel slide. {author} is a company or GitHub name."
+  },
+  "extensions-home-verified": "Verificado",
+  "@extensions-home-verified": {
+    "description": "Marketplace › Home: the item's maker is checked, over a carousel slide."
+  },
+  "extensions-home-not-verified": "No verificado",
+  "@extensions-home-not-verified": {
+    "description": "Marketplace › Home: the widget's maker is not checked, over a carousel slide."
+  },
+  "extensions-home-added": "añadido",
+  "@extensions-home-added": {
+    "description": "Marketplace › Home: an item that is installed already, in place of Add."
+  },
+  "extensions-home-add": "Añadir",
+  "@extensions-home-add": {
+    "description": "Marketplace › Home: the button on a card that installs the item."
+  },
+  "extensions-home-add-name": "Añadir {name}",
+  "@extensions-home-add-name": {
+    "description": "Marketplace › Home: the carousel's main button. {name} is the plugin or widget."
+  },
+  "extensions-home-not-for-droid": "No disponible para Droid",
+  "@extensions-home-not-for-droid": {
+    "description": "Marketplace › Home: the carousel's main button when the agent picker shows Droid, which cannot use what it installs."
+  },
+  "extensions-home-how-widgets": "Cómo funcionan los widgets",
+  "@extensions-home-how-widgets": {
+    "description": "Marketplace › Home: the carousel's second button on a widget slide; opens Community."
+  },
+  "extensions-home-see-details": "Ver detalles",
+  "@extensions-home-see-details": {
+    "description": "Marketplace › Home: the carousel's second button on a plugin slide."
+  },
+  "extensions-home-slides": "Diapositivas",
+  "@extensions-home-slides": {
+    "description": "Marketplace › Home: what a screen reader says for the row of dots under the carousel."
+  },
+  "extensions-home-slide": "Diapositiva {index} de {count}",
+  "@extensions-home-slide": {
+    "description": "Marketplace › Home: what a screen reader says for one dot under the carousel."
+  },
+  "extensions-home-prev": "Diapositiva anterior",
+  "@extensions-home-prev": {
+    "description": "Marketplace › Home: the carousel's left arrow."
+  },
+  "extensions-home-next": "Diapositiva siguiente",
+  "@extensions-home-next": {
+    "description": "Marketplace › Home: the carousel's right arrow."
+  },
+  "extensions-home-chip-waiting": "{name}, {waiting}",
+  "@extensions-home-chip-waiting": {
+    "description": "Marketplace › Home: what a screen reader says for an item in the Installed strip that needs the user. {waiting} is what it needs, like Sign in."
+  },
+  "extensions-home-chip-installed": "{name}, instalado",
+  "@extensions-home-chip-installed": {
+    "description": "Marketplace › Home: what a screen reader says for an item in the Installed strip."
+  },
+  "extensions-home-more": "+{count}",
+  "@extensions-home-more": {
+    "description": "Marketplace › Home: how many installed items the strip has no room for."
+  },
+  "extensions-home-manage": "Gestionar",
+  "@extensions-home-manage": {
+    "description": "Marketplace › Home: the link at the end of the Installed strip; opens Installed."
+  },
+  "extensions-home-popular": "Popular",
+  "@extensions-home-popular": {
+    "description": "Marketplace › Home: the heading over the most installed plugins."
+  },
+  "extensions-home-popular-about": "Más instalados",
+  "@extensions-home-popular-about": {
+    "description": "Marketplace › Home: the quiet line beside Popular."
+  },
+  "extensions-home-see-all": "Ver todo",
+  "@extensions-home-see-all": {
+    "description": "Marketplace › Home: the link at the end of Popular; opens the full list."
+  },
+  "extensions-home-works-with": "Compatible con Claude Code",
+  "@extensions-home-works-with": {
+    "description": "Marketplace › Home: on a Popular card, which agent the Add button installs for."
+  },
+  "extensions-home-card-name": "{name}, {kind}",
+  "@extensions-home-card-name": {
+    "description": "Marketplace › Home: what a screen reader says for a Popular card. {kind} is Plugin, MCP server or Skill."
+  },
+  "extensions-home-widgets-about": "pequeñas vistas en vivo para tu ventana",
+  "@extensions-home-widgets-about": {
+    "description": "Marketplace › Home: the quiet line beside the Widgets heading."
+  },
+  "extensions-home-widgets-all": "Todos ({count})",
+  "@extensions-home-widgets-all": {
+    "description": "Marketplace › Home: the link at the end of the Widgets row; opens Community. {count} is how many widgets there are."
+  },
+  "extensions-home-update": "Actualización disponible",
+  "@extensions-home-update": {
+    "description": "Marketplace › Home: a widget card whose installed version is older than the index's."
+  },
+  "extensions-home-widget-name": "{name}, widget",
+  "@extensions-home-widget-name": {
+    "description": "Marketplace › Home: what a screen reader says for a widget card."
+  },
+  "extensions-home-categories": "Categorías",
+  "@extensions-home-categories": {
+    "description": "Marketplace › Home: the heading over the categories."
+  },
+  "extensions-home-items": "{count, plural, one {# elemento} other {# elementos}}",
+  "@extensions-home-items": {
+    "description": "Marketplace › Home: how many plugins and MCP servers a category or publisher has."
+  },
+  "extensions-home-category-name": "{category}, {items}",
+  "@extensions-home-category-name": {
+    "description": "Marketplace › Home: what a screen reader says for a category. {items} is how many items it has, like 3 items."
+  },
+  "extensions-home-publisher-name": "{name}, verificado, {items}",
+  "@extensions-home-publisher-name": {
+    "description": "Marketplace › Home: what a screen reader says for a publisher card. {items} is how many items it makes, like 3 items."
+  },
+  "extensions-home-publishers": "Editores",
+  "@extensions-home-publishers": {
+    "description": "Marketplace › Home: the heading over the companies that make the items."
+  },
+  "extensions-home-publishers-about": "empresas que los crean",
+  "@extensions-home-publishers-about": {
+    "description": "Marketplace › Home: the quiet line beside Publishers."
   }
 }
