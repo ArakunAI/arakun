@@ -89,7 +89,7 @@ has '^\.claude/hooks/(block-shared-hazards|routes|route-mode)' && {
   add "sh .claude/hooks/route-mode.test.sh"
 }
 has '^\.claude/skills/[^/]+/SKILL\.md$' && add "sh .claude/hooks/route-mode.test.sh"
-has '^\.github/' && note ".github/ changed: CI runs zizmor; pin every action to a full SHA."
+has '^\.(github|depot)/' && note ".github/ or .depot/ changed: CI runs zizmor; pin every action to a full SHA."
 if has '\.(sh|py|kt|kts|ya?ml)$|Dockerfile|^\.github/workflows/'; then
   if [ -x "$HOME/.qlty/bin/qlty" ]; then
     add "\"\$HOME/.qlty/bin/qlty\" check"
