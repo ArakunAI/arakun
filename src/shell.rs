@@ -3986,6 +3986,11 @@ impl Shell {
         if self.show_next_approval(window, cx) {
             return;
         }
+        self.focus_after_modal(window, cx);
+    }
+
+    /// Where the focus goes back to once no dialog is open.
+    fn focus_after_modal(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(focus) = self.onboarding_focus() {
             window.focus(focus, cx);
         } else if self.has_projects() {
@@ -4026,15 +4031,16 @@ impl Shell {
         }
     }
 
-    /// Opens the oldest approval still waiting; false when none is.
+    /// Opens the oldest approval still waiting; false when none is. It stays
+    /// in the queue until answered, so a dialog opened over it can't lose it.
     fn show_next_approval(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
         self.approvals.retain(|(d, _)| !d.read(cx).answered());
-        if self.approvals.is_empty() {
+        let Some(dialog) = self.approvals.first().map(|(d, _)| d.clone()) else {
             return false;
-        }
-        let (dialog, sub) = self.approvals.remove(0);
+        };
         window.focus(&dialog.focus_handle(cx), cx);
-        self.modal = Some((Modal::Approval(dialog), sub));
+        // Its subscription stays with the queue.
+        self.modal = Some((Modal::Approval(dialog), Subscription::new(|| {})));
         cx.notify();
         true
     }
