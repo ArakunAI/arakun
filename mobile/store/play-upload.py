@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """Uploads an Android App Bundle to a Google Play track.
 
-android-release.yml runs it after it signs the bundle. It talks to the Google
+mobile-release.yml runs it after it signs the bundle. It talks to the Google
 Play Developer API (v3) with a service account's key, using only the standard
 library and `openssl` to sign the token request, so no third-party action or
 package sees the key:
 
     PLAY_SERVICE_ACCOUNT_JSON="$(cat key.json)" \\
-      python3 android/tools/play-upload.py app-release.aab --track internal
+      python3 mobile/store/play-upload.py app-release.aab --track internal
 
 The service account needs the "Release to testing tracks" permission (or
 "Release apps to production" for that track) on the app in Play Console. Play

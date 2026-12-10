@@ -9,10 +9,8 @@ import { writeGoogleServices } from "./plugins/google-services";
 // Notices with the app closed come through modules/push on iOS and Firebase
 // on Android (plugins/google-services.js).
 //
-// mobile-release.yml sets the version and the build numbers, as
-// ios-release.yml and android-release.yml do for the current apps: the tag's
-// version, and a number from the time that only goes up, so one app's build
-// never repeats the other's.
+// mobile-release.yml sets the version and the build numbers: the tag's
+// version, and a number from the time that only goes up.
 const env = process.env;
 const ANDROID_PACKAGE = "com.arakun.app";
 const googleServicesFile = writeGoogleServices(env, ANDROID_PACKAGE);
@@ -21,7 +19,7 @@ const config: ExpoConfig = {
   name: "Arakun",
   slug: "arakun",
   version: env.ARAKUN_VERSION ?? "0.1.0",
-  // arakun://pair?link=…, as the current apps take it.
+  // arakun://pair?link=…, as the native apps before this one took it.
   scheme: "arakun",
   orientation: "default",
   userInterfaceStyle: "automatic",
@@ -30,7 +28,7 @@ const config: ExpoConfig = {
   ios: {
     bundleIdentifier: "com.arakun.ios",
     buildNumber: env.ARAKUN_BUILD ?? "1",
-    // Xcode signs with this team, as ios/project.yml has it.
+    // Xcode signs with this team.
     appleTeamId: "V9JGU28UV7",
     supportsTablet: true,
     infoPlist: {

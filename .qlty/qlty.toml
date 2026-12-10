@@ -79,20 +79,10 @@ name = "bandit"
 name = "hadolint"
 
 [[plugin]]
-name = "ktlint"
-drivers = [
-  "lint",
-]
-
-[[plugin]]
 name = "osv-scanner"
 
 [[plugin]]
 name = "radarlint-iac"
-mode = "monitor"
-
-[[plugin]]
-name = "radarlint-kotlin"
 mode = "monitor"
 
 [[plugin]]
@@ -111,8 +101,7 @@ name = "shellcheck"
 [[plugin]]
 name = "trufflehog"
 
-# Plugin settings outside this file: .github/actionlint.yaml, android/.editorconfig
-# (ktlint) and tools/ruff.toml.
+# Plugin settings outside this file: .github/actionlint.yaml and tools/ruff.toml.
 #
 # Findings that are not problems in this repository. Each block says why.
 
@@ -120,7 +109,7 @@ name = "trufflehog"
 # itself, from files in this repository, on the developer's own machine.
 [[triage]]
 set.ignored = true
-match.file_patterns = ["tools/**", "android/tools/**", "ios/tools/**"]
+match.file_patterns = ["tools/**", "mobile/store/**"]
 match.rules = [
   "bandit:B314", # parsing the repository's own SVG files
   "bandit:B404", # importing subprocess
@@ -142,11 +131,6 @@ match.rules = [
   "radarlint-python:python:S3358", # nested conditional expressions
   "radarlint-python:python:S3776", # cognitive complexity
   "radarlint-python:python:S5843", # regex complexity
-  "radarlint-kotlin:kotlin:S107",  # Compose functions take many parameters
-  "radarlint-kotlin:kotlin:S108",  # `-> {}` for a `when` branch that does nothing
-  "radarlint-kotlin:kotlin:S1128", # misses imports used by `by` delegates
-  "radarlint-kotlin:kotlin:S1192", # a repeated string literal
-  "radarlint-kotlin:kotlin:S3776", # cognitive complexity
   "radarlint-iac:docker:S7031",    # separate RUN steps cache apart on purpose
 ]
 

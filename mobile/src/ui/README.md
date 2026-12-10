@@ -44,7 +44,6 @@ Words on them follow `GLOSSARY.md` and "Words in the interface" in `CONTRIBUTING
 - **Icons**: `icon-data.ts`, written from `assets/icons` by `tools/mobile-icons.py`;
   never edit it. A new icon in `assets/icons` needs the script run again, and
   `icons.test.tsx` fails until it is.
-- **The raccoon**: `mascot/`, a port of `core/src/mascot.rs` (by way of
-  `ios/Arakun/Mascot.swift`) that reads `assets/brand/mascot.json` from there.
+- **The raccoon**: `mascot/`, a port of `core/src/mascot.rs`, cut down for a phone, that reads `assets/brand/mascot.json` from there.
 - **Markdown**: `markdown/parse.ts` builds a tree, the port of the phone page's
   reader; `markdown/Markdown.tsx` draws it.

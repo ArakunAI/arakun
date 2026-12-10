@@ -1,8 +1,8 @@
 # The Expo app
 
 Read the root [AGENTS.md](../AGENTS.md) first; this adds what is true only here. The
-app will replace the phone page (`phone/`), the iOS app (`ios/`) and the Android app
-(`android/`); until each switches, those stay the ones people use
+app is the iOS and Android app, and will replace the phone page (`phone/`) too; until
+then the page stays the one browsers get
 ([the decision](../docs/adr/0007-one-expo-app-for-web-ios-and-android.md)).
 
 - **Check the docs for this SDK, not memory.** Expo changes its APIs with every SDK.

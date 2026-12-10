@@ -79,8 +79,7 @@ if has '^artifacts-kit/'; then
   add "(cd artifacts-kit && npm ci && npm test && npm run build)"
   note "artifacts-kit/ changed: commit the rebuilt artifacts-kit/dist with it."
 fi
-has '^ios/' && note "ios/ changed: run the checks in ios/AGENTS.md (they need macOS; on other machines leave them to CI and say so in the pull request)."
-has '^android/' && note "android/ changed: run the checks in android/AGENTS.md."
+has '^mobile/modules/push/ios/' && note "mobile/modules/push/ios changed: run swift test there (macOS only; elsewhere leave it to CI and say so in the pull request)."
 
 # Rules, docs and agent setup.
 has '(^|/)(AGENTS|CLAUDE|CONTRIBUTING)\.md$|^docs/agents/|^\.claude/' && add "python3 tools/check-doc-links.py"
@@ -90,13 +89,13 @@ has '^\.claude/hooks/(block-shared-hazards|routes|route-mode)' && {
 }
 has '^\.claude/skills/[^/]+/SKILL\.md$' && add "sh .claude/hooks/route-mode.test.sh"
 has '^\.(github|depot)/' && note ".github/ or .depot/ changed: CI runs zizmor; pin every action to a full SHA."
-if has '\.(sh|py|kt|kts|ya?ml)$|Dockerfile|^\.github/workflows/'; then
+if has '\.(sh|py|ya?ml)$|Dockerfile|^\.github/workflows/'; then
   if [ -x "$HOME/.qlty/bin/qlty" ]; then
     add "\"\$HOME/.qlty/bin/qlty\" check"
   elif command -v qlty >/dev/null 2>&1; then
     add "qlty check"
   else
-    note "scripts, workflows or Kotlin changed: install Qlty (curl https://qlty.sh | bash) and run qlty check."
+    note "scripts or workflows changed: install Qlty (curl https://qlty.sh | bash) and run qlty check."
   fi
 fi
 

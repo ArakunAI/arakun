@@ -129,10 +129,9 @@ source without CEF, use `--no-default-features --features shipped`.
 
 The Cloudflare Worker in [`cloud/`](cloud), with the phone relay and the teams API, is a
 separate TypeScript project. It needs Node 24 or newer; see
-[cloud/README.md](cloud/README.md). The Android app in
-[`android/`](android) is a Gradle project that needs JDK 17 and the Android SDK; see
-[android/README.md](android/README.md). The Expo app in [`mobile/`](mobile), which
-will replace the phone page and both apps, needs Node 22.13 or newer; see
+[cloud/README.md](cloud/README.md). The Expo app in [`mobile/`](mobile) is the iOS
+and Android app and will replace the phone page too. It needs Node 22.13 or newer,
+and its native builds need Xcode on macOS or JDK 17 and the Android SDK; see
 [mobile/README.md](mobile/README.md).
 
 ### Features you can ignore
@@ -149,9 +148,10 @@ the release jobs with their signing environments, and a few GitHub-only triggers
 
 CI runs the checks below that a pull request can affect. A change to docs or
 `tools/` (apart from `tools/rustfmt.sh` and the layout audit) alone skips the Rust
-jobs, the cloud job runs only when `cloud/`, `phone/`, `mobile/`, `artifacts-kit/` or CI itself changes, the iOS job only when `ios/`, `phone/`,
-the mascot's drawing or the fonts in `assets/`, or CI itself changes (a change to `ios/`
-alone skips the Rust jobs), the Android job likewise for `android/`, cargo-deny runs only
+jobs, the cloud job runs only when `cloud/`, `phone/`, `mobile/`, `artifacts-kit/` or CI itself changes, the Expo app's
+iOS and Android builds only when `mobile/`, `phone/`, the tokens, the mascot's drawing or
+the fonts in `assets/`, or CI itself changes (a change to `mobile/` alone skips the Rust
+jobs), cargo-deny runs only
 when `Cargo.toml`, `Cargo.lock` or `deny.toml` changes, and zizmor runs only when
 `.github/` or `.depot/` changes. Every pull request also checks that the relative links and
 `#anchors` in the AGENTS.md and CLAUDE.md files, CONTRIBUTING.md and `docs/agents/`
@@ -214,19 +214,14 @@ cargo deny check
 tools/mobile-icons.py
 # artifacts-kit/ changed
 (cd artifacts-kit && npm ci && npm test && npm run check)
-# design/tokens.json changed: regenerate the phone, Expo, iOS and Android tokens, then
+# design/tokens.json changed: regenerate the phone and Expo tokens, then
 # rebuild phone/dist and run the theme test
 tools/design-tokens.py
 cargo test --locked --no-default-features -p arakun-core theme
 
-# ios/ changed (macOS with Xcode; brew install xcodegen)
-(cd ios/ArakunKit && swift test)
-(cd ios && xcodegen generate && xcodebuild build -quiet -project Arakun.xcodeproj \
-  -scheme Arakun -destination "generic/platform=iOS Simulator" CODE_SIGNING_ALLOWED=NO)
-
-# android/ changed (JDK 17 and the Android SDK)
-(cd android && ./gradlew :kit:test :app:testDebugUnitTest :app:lintDebug :app:assembleDebug)
-# CI also builds the release bundle, signed with a throwaway key; R8 is slow, so leave it to CI.
+# mobile/modules/push/ios changed (macOS with Xcode)
+(cd mobile/modules/push/ios && swift test)
+# CI also generates the native projects and builds them for iOS and Android.
 
 # AGENTS.md, CLAUDE.md, CONTRIBUTING.md or docs/agents/ changed, or a file they link to moved
 python3 tools/check-doc-links.py
@@ -271,12 +266,12 @@ Some notes:
   the job pushes, and a job only the `permissions:` it uses. If a finding is safe
   where it is, add `# zizmor: ignore[<rule>]` to the line it points at and say why.
   Set `GH_TOKEN` to also run the audits that look up the actions online.
-- [Qlty](https://qlty.sh) lints the scripts, workflows, Dockerfiles, Kotlin and Python
+- [Qlty](https://qlty.sh) lints the scripts, workflows, Dockerfiles and Python
   with one command, set up in [`.qlty/qlty.toml`](.qlty/qlty.toml). `qlty check` looks
   at the files you changed, and `qlty check --all` at everything, which is clean. Fix
   what it finds; a rule that does not fit this code goes off in `.qlty/qlty.toml` with
-  the reason (the linters' own settings are in `.github/actionlint.yaml`,
-  `android/.editorconfig` and `tools/ruff.toml`). It is a local aid, not a CI check,
+  the reason (the linters' own settings are in `.github/actionlint.yaml`
+  and `tools/ruff.toml`). It is a local aid, not a CI check,
   and it leaves out clippy, zizmor and Biome, which the commands above run the way CI
   does.
   Install it with `curl https://qlty.sh | bash`.
@@ -288,8 +283,8 @@ Some notes:
 - The phone's encryption, relay link and model live in `mobile/src/lib` (`e2e.js`,
   `relay.js`, `link.ts`, `model.ts` and the rest), which the phone page and the Expo app
   share; its tests (`npm test` in `mobile/`) check it against
-  vectors the Rust side writes, and so do the Android app's (`android/kit`) and the iOS
-  app's. If you change the format in `core/src/phone`, update every side.
+  vectors the Rust side writes. If you change the format in `core/src/phone`, update
+  every side.
 - The phone page in `phone/` is built: the app embeds `phone/dist` and the Worker in
   `cloud/` serves it, so `phone/dist` is committed. `npm run build` in `phone/` writes
   it, and `tools/check-dist.sh` fails when it is not what the build writes now.
@@ -312,9 +307,9 @@ lefthook install
   vectors or the fonts, icons and mascot it reads from `assets/` changed, `tools/design-tokens.py --check` if the tokens or their
   generated copies changed, and `tools/mobile-icons.py --check` if the icons or the
   Expo app's icon table changed. Apart from the secret scan, they check the files on disk, not only what you staged.
-- **On push:** `cargo test` and the Canvas tab's and lienzo's tests, the cloud tests, on macOS the iOS
-  protocol tests (`swift test` in `ios/ArakunKit`), and the Android app's tests, lint
-  and build, if the commits you push change those parts.
+- **On push:** `cargo test` and the Canvas tab's and lienzo's tests, the cloud tests, and on macOS the
+  push module's tests (`swift test` in `mobile/modules/push/ios`), if the commits you
+  push change those parts.
 - **On the commit message:** the Conventional Commits check (see
   [Pull requests](#pull-requests)).
 
@@ -390,25 +385,14 @@ tools/bench/releases.sh v0.10.0 v0.11.1       # the same on your own Linux machi
   help in `src/control.rs` the same way (`ARAKUN_BLESS=1 cargo test
   --no-default-features --features extras keymap control`).
 
-### The iOS app
+### The iOS and Android app
 
-- `ios/ArakunKit` is the phone page's protocol in Swift: a change to its encryption,
-  framing or messages must match `core/src/phone` and `phone/`, and its tests read
-  `phone/test/vectors`.
-- Pairing credentials stay in the Keychain (`ios/Arakun/Keychain.swift`), never in
-  `UserDefaults` or logs.
-- Views take colors, fonts and corners from `ios/Arakun/Theme.swift`, never
-  hand-written values.
-- The `-demo` mode is behind `#if DEBUG` and must not reach a release build.
-
-### The Android app
-
-- `android/kit` is the phone page's protocol in Kotlin (`E2E.kt`, `RelayLink.kt`,
-  `Models.kt`): a change to its encryption, framing or messages must match
-  `core/src/phone` and `phone/`, and its tests read `phone/test/vectors`.
-- Check that a peer's point is on the curve before ECDH, and never reuse a handshake.
-- Pairing credentials stay sealed by the Android Keystore (`CredentialStore.kt`). Never
-  log keys, tokens or message contents.
+- It is the Expo app in `mobile/`; [mobile/AGENTS.md](mobile/AGENTS.md) has its rules.
+- The iOS notification service extension opens notices in Swift
+  (`mobile/modules/push/ios/Shared`): a change to a notice's fields must match
+  `mobile/src/push` and `core/src/phone/push.rs`.
+- The session and the push keys stay in the Keychain or the Keystore. Never log keys,
+  tokens or message contents.
 
 ### UI changes
 
@@ -433,8 +417,7 @@ tools/bench/releases.sh v0.10.0 v0.11.1       # the same on your own Linux machi
 - **One set of tokens for every surface.** `design/tokens.json` holds the default
   theme's colors, corners, spacing, type and motion. `tools/design-tokens.py` writes
   it into the phone page (`phone/src/styles/tokens.css`), the Expo app
-  (`mobile/src/theme/tokens.ts`), iOS (`ios/Arakun/Tokens.swift`)
-  and Android (`android/.../ui/Tokens.kt`); never edit those by hand, CI runs
+  (`mobile/src/theme/tokens.ts`); never edit those by hand, CI runs
   `tools/design-tokens.py --check`. The desktop derives its colors in `theme.rs`, and
   a test there fails when they no longer match the file: change both together.
 - **Follow the shared patterns.** [docs/design.md](docs/design.md) has one rule each for

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Revokes the Apple Development certificates CI made through the API key.
 
-ios-release.yml archives with automatic signing. A fresh runner has no
+mobile-release.yml archives with automatic signing. A fresh runner has no
 development certificate, so Xcode makes one through the App Store Connect API
 key on every run, and its private key is gone when the runner ends. Left alone
 they pile up until the team reaches Apple's limit and the archive fails with
@@ -9,7 +9,7 @@ they pile up until the team reaches Apple's limit and the archive fails with
 runs this before the archive and again after the upload:
 
     ASC_KEY_ID=... ASC_ISSUER_ID=... ASC_KEY_PATH=AuthKey.p8 \\
-      python3 -I ios/tools/revoke-ci-certificates.py
+      python3 -I mobile/store/revoke-ci-certificates.py
 
 A certificate made through an API key is named "Created via API" in App Store
 Connect; one a person made in Xcode carries their name and is left alone, as

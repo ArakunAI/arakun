@@ -1,8 +1,8 @@
 // Notices with the app closed on iOS: `expo prebuild` adds the notification
 // service extension that opens them (ios/Notifications/NotificationService.swift),
 // and the Keychain group the app and the extension share for the push keys.
-// What ios/project.yml did for the SwiftUI app. Android opens a notice in
-// JavaScript (src/push/notices.android.ts) and only needs its icon here.
+// What the SwiftUI app's project.yml did. Android opens a notice in
+// JavaScript (src/push/task.android.ts) and only needs its icon here.
 const fs = require("fs");
 const path = require("path");
 const { AndroidConfig, withAndroidManifest, withDangerousMod, withEntitlementsPlist, withInfoPlist, withXcodeProject } = require("expo/config-plugins");

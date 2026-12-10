@@ -1,5 +1,5 @@
 // Firebase Cloud Messaging, which brings Android its notices, set up from the
-// ARAKUN_FCM_* variables (the release environment's, as android-release.yml
+// ARAKUN_FCM_* variables (the release environment's, as mobile-release.yml
 // passes them) rather than from a google-services.json kept in the
 // repository. Without them the app builds, and says notices are not
 // available on this phone.
