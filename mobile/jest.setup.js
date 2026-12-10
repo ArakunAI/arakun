@@ -27,3 +27,11 @@ jest.mock("expo-notifications", () => ({
   clearLastNotificationResponse: jest.fn(),
   registerTaskAsync: jest.fn(async () => null),
 }));
+
+// No camera in a test: it is allowed, and shows as a view that keeps its props,
+// so a test can scan by calling onBarcodeScanned.
+jest.mock("expo-camera", () => {
+  const { View } = require("react-native");
+  const CameraView = (props) => require("react").createElement(View, { testID: "camera", ...props });
+  return { CameraView, useCameraPermissions: () => [{ granted: true, canAskAgain: true }, jest.fn()] };
+});
