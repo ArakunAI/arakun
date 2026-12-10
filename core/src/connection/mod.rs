@@ -6,6 +6,7 @@
 pub mod agents;
 pub mod cli;
 pub mod credentials;
+pub mod git;
 mod registry;
 mod watch;
 
@@ -22,6 +23,7 @@ pub fn registry() -> Registry {
     for agent in agents::all() {
         r.register(std::sync::Arc::new(agent));
     }
+    r.register(std::sync::Arc::new(git::Git::default()));
     r
 }
 

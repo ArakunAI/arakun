@@ -165,6 +165,7 @@ impl Shell {
         }
         env.git_busy = Some(op);
         env.git_error = None;
+        env.git_problem = None;
         cx.notify();
         cx.spawn(async move |this, cx| {
             let result = cx
@@ -179,6 +180,7 @@ impl Shell {
                         env.pr_checked = None;
                     }
                     if let Err(e) = result {
+                        env.git_problem = git::problem_of(&e).cloned();
                         env.git_error = Some(e.to_string().into());
                     }
                 }
@@ -187,6 +189,27 @@ impl Shell {
             });
         })
         .detach();
+    }
+
+    /// Runs the fix of a push or pull that failed: a command in a terminal
+    /// of the environment, or a page in the browser.
+    fn run_git_fix(
+        &mut self,
+        fix: &crate::connection::SignIn,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        use crate::connection::SignIn;
+        match fix {
+            SignIn::Terminal { program, args } => {
+                let words: Vec<String> = std::iter::once(program).chain(args).cloned().collect();
+                let line = crate::agent::shell_line(&words);
+                let path = self.env().path.clone();
+                self.run_in_terminal(&path, &line, true, window, cx);
+            }
+            SignIn::Browser { url } => cx.open_url(url),
+            SignIn::Form(_) | SignIn::Acp { .. } => {}
+        }
     }
 
     fn git_push(&mut self, cx: &mut Context<Self>) {
@@ -255,6 +278,7 @@ impl Shell {
                 Err(e) => {
                     if let Some(env) = this.find_env_mut(&path) {
                         env.git_busy = None;
+                        env.git_problem = None;
                         env.git_error = Some(e.to_string().into());
                     }
                     cx.notify();
@@ -296,6 +320,7 @@ impl Shell {
                 if let Some(env) = this.find_env_mut(&path) {
                     env.pr_checked = None;
                     env.git_error = None;
+                    env.git_problem = None;
                 }
                 this.refresh_status(&path, cx);
                 this.close_modal(window, cx);
@@ -355,6 +380,7 @@ impl Shell {
                 if let GitDialogEvent::Done = ev {
                     if let Some(env) = this.find_env_mut(&path) {
                         env.git_error = None;
+                        env.git_problem = None;
                     }
                     this.refresh_status(&path, cx);
                 }
@@ -655,7 +681,20 @@ impl Shell {
             )
             .child(chips);
 
+        let problem = env.git_problem.clone();
         let error = env.git_error.clone().map(|e| {
+            use crate::connection::{SignIn, Status};
+            let hint = problem.as_ref().and_then(|p| match &p.status {
+                Status::NeedsSetup { what } => Some(what.clone()),
+                _ => None,
+            });
+            // A form needs the Connections page; until then the hint says
+            // what to do.
+            let fix = problem.and_then(|p| p.fix).and_then(|fix| match fix {
+                SignIn::Terminal { .. } => Some((t!("git-fix"), fix)),
+                SignIn::Browser { .. } => Some((t!("git-fix-page"), fix)),
+                SignIn::Form(_) | SignIn::Acp { .. } => None,
+            });
             div()
                 .flex()
                 .flex_none()
@@ -668,16 +707,41 @@ impl Shell {
                 .bg(gpui::rgba(0xef44441a))
                 .child(
                     div()
-                        .id("git-error")
+                        .flex()
+                        .flex_col()
                         .flex_1()
                         .min_w_0()
-                        .max_h(px(120.))
-                        .overflow_y_scroll()
-                        .ty(Type::Caption)
-                        .line_height(px(16.))
-                        .font_family(theme::FONT_MONO)
-                        .text_color(theme::error())
-                        .child(e),
+                        .gap(crate::ui::sp(6.))
+                        .child(
+                            div()
+                                .id("git-error")
+                                .min_w_0()
+                                .max_h(px(120.))
+                                .overflow_y_scroll()
+                                .ty(Type::Caption)
+                                .line_height(px(16.))
+                                .font_family(theme::FONT_MONO)
+                                .text_color(theme::error())
+                                .child(e),
+                        )
+                        .when_some(hint, |d, hint| {
+                            d.child(
+                                div()
+                                    .ty(Type::Caption)
+                                    .text_color(theme::text_muted())
+                                    .child(hint),
+                            )
+                        })
+                        .when_some(fix, |d, (label, fix)| {
+                            d.child(div().flex().child(
+                                // action: none, runs the fix of the error shown above it.
+                                ui::button("git-fix", label, ButtonKind::Outline, true).on_click(
+                                    cx.listener(move |this, _, window, cx| {
+                                        this.run_git_fix(&fix, window, cx)
+                                    }),
+                                ),
+                            ))
+                        }),
                 )
                 .child(
                     div()
@@ -687,6 +751,7 @@ impl Shell {
                         .child(icon("cancel01", 12.).text_color(theme::error()))
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.env_mut().git_error = None;
+                            this.env_mut().git_problem = None;
                             cx.notify();
                         })),
                 )

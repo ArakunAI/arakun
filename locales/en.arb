@@ -18940,6 +18940,46 @@
   "@connection-no-form": {
     "description": "Settings › Connections: shown if values were sent to a connection that takes none. A fallback that should not appear."
   },
+  "connection-git": "git",
+  "@connection-git": {
+    "description": "Settings › Connections: the name of the git row. Lower case, as the program is named."
+  },
+  "connection-git-name": "Name",
+  "@connection-git-name": {
+    "description": "The git identity form: the label of the name commits are made with (git's user.name)."
+  },
+  "connection-git-email": "Email",
+  "@connection-git-email": {
+    "description": "The git identity form: the label of the email commits are made with (git's user.email)."
+  },
+  "connection-git-identity": "Add the name and email your commits are made with.",
+  "@connection-git-identity": {
+    "description": "The git row, or a failed git command: git has no name or email to commit with yet."
+  },
+  "connection-git-identity-empty": "Type a name and an email.",
+  "@connection-git-identity-empty": {
+    "description": "The git identity form: shown when the name or the email was left empty."
+  },
+  "connection-git-host-key": "git doesn't know {host} yet. Connect to it once in a terminal to trust it.",
+  "@connection-git-host-key": {
+    "description": "A push or pull over SSH stopped because the server's host key is not known yet. {host} is the server, such as github.com."
+  },
+  "connection-git-host-key-unnamed": "git doesn't know this server yet. Connect to it once in a terminal to trust it.",
+  "@connection-git-host-key-unnamed": {
+    "description": "A push or pull over SSH stopped because the server's host key is not known yet, and git didn't say which server."
+  },
+  "connection-git-ssh-agent-windows": "The server turned down your SSH key. If the OpenSSH Authentication Agent service is off, start it in Services, then try again.",
+  "@connection-git-ssh-agent-windows": {
+    "description": "Windows only: a push or pull over SSH was refused. Windows' OpenSSH Authentication Agent is a service that is often off, and then git has no key to offer."
+  },
+  "git-fix": "Fix in terminal",
+  "@git-fix": {
+    "description": "Changes panel, under a failed push or pull: runs the command that fixes it (such as gh auth setup-git or ssh -T) in a terminal."
+  },
+  "git-fix-page": "How to fix",
+  "@git-fix-page": {
+    "description": "Changes panel, under a failed push or pull: opens the page that explains the fix, such as how git keeps a password."
+  },
   "connection-agent-unseen": "{agent} keeps its sign-in to itself, so Arakun can't see whether it is signed in.",
   "@connection-agent-unseen": {
     "description": "Settings › Connections › Agents and arakun doctor: why an agent's sign-in shows as unknown. {agent} is its name, such as Droid."
