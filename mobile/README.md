@@ -11,7 +11,7 @@ sign-in at `/signin`, the account's computers at `/computers`, the session list 
 `/new`, Plan limits at `/usage`, Settings at `/settings`, and a gallery of the kit at
 `/gallery`. On iOS and Android it reaches the computer picked through the relay,
 shows notices with the app closed and answers them from their buttons, sends photos
-from the system's picker, opens `arakun://pair?link=…` and sends crash reports once
+from the system's picker, opens `arakun://pair?link=…` and pairing codes scanned on the sign-in screen, and sends crash reports once
 the person agrees. In
 demo mode, and in the browser until it takes the page's place, the screens show
 made-up sessions and projects (`src/screens/demo.ts`).
