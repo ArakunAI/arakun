@@ -62,7 +62,7 @@ jobs:
           persist-credentials: false
 
       # CPU and memory use for the weekly runner-sizing report.
-      - uses: ./.github/actions/runner-usage # zizmor: ignore[self-repository] Depot CI documents only ./ for local actions
+      - uses: ./.github/actions/runner-usage # zizmor: ignore[self-repository] Depot CI documents only ./; it reads .depot/actions, a symlink
 
       # Pinned: this job can write security results.
       - uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
