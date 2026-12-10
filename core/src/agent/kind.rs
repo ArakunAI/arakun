@@ -316,7 +316,7 @@ impl AgentKind {
 
     /// The agent a stored id names exactly. A registry agent's id stays
     /// valid when the registry no longer lists it, so its sessions keep it.
-    fn stored(id: &str) -> Option<Self> {
+    pub(crate) fn stored(id: &str) -> Option<Self> {
         if let Some(rest) = id.strip_prefix(super::registry::PREFIX) {
             return super::registry::valid_id(rest)
                 .then(|| AgentKind::Registry(RegistryId::new(rest)));

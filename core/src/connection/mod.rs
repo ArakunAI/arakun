@@ -3,6 +3,7 @@
 //! what fixes it, so Settings, onboarding and `arakun doctor` show them the
 //! same way (ADR 0010).
 
+pub mod agents;
 pub mod cli;
 pub mod credentials;
 mod registry;
@@ -17,7 +18,11 @@ pub use watch::{POLL, WAIT, Waited, Watch};
 /// account and the services, whose code is in `src/`; `arakun-server` uses
 /// these as they are.
 pub fn registry() -> Registry {
-    Registry::default()
+    let mut r = Registry::default();
+    for agent in agents::all() {
+        r.register(std::sync::Arc::new(agent));
+    }
+    r
 }
 
 /// Where a connection is listed.
@@ -94,6 +99,10 @@ pub enum SignIn {
     Browser { url: String },
     /// Values the person types; [`Connection::submit`] keeps them.
     Form(Form),
+    /// The ways an agent from the ACP registry says it signs in, to pick from.
+    Acp {
+        methods: Vec<crate::agent::auth::Method>,
+    },
 }
 
 /// How signing out is done.

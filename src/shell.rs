@@ -136,7 +136,7 @@ use crate::model::{
     self, Document, Environment, Project, Status, Tab, TabKind, TermTab, pretty_path,
 };
 use crate::picker::{FolderPicker, PickerEvent};
-use crate::settings_view::{SettingsDialog, SettingsEvent};
+use crate::settings_view::{AccountAction, SettingsDialog, SettingsEvent};
 #[cfg(feature = "coderlabs")]
 use crate::site_view::SiteView;
 use crate::state;
@@ -3440,45 +3440,14 @@ impl Shell {
                     this.close_modal(window, cx);
                     this.open_customize(CustomizeTab::Colors, window, cx);
                 }
-                SettingsEvent::ClaudeSignIn => {
+                SettingsEvent::Account(id, action) => {
                     this.close_modal(window, cx);
-                    this.sign_in(AgentKind::Claude, window, cx);
-                }
-                SettingsEvent::ClaudeSignOut => {
-                    this.close_modal(window, cx);
-                    this.sign_out(AgentKind::Claude, window, cx);
-                }
-                SettingsEvent::CodexSignIn => {
-                    this.close_modal(window, cx);
-                    this.sign_in(AgentKind::Codex, window, cx);
-                }
-                SettingsEvent::CodexSignOut => {
-                    this.close_modal(window, cx);
-                    this.sign_out(AgentKind::Codex, window, cx);
-                }
-                SettingsEvent::DevinSignIn => {
-                    this.close_modal(window, cx);
-                    this.sign_in(AgentKind::Devin, window, cx);
-                }
-                SettingsEvent::DevinSignOut => {
-                    this.close_modal(window, cx);
-                    this.sign_out(AgentKind::Devin, window, cx);
-                }
-                SettingsEvent::CursorSignIn => {
-                    this.close_modal(window, cx);
-                    this.sign_in(AgentKind::Cursor, window, cx);
-                }
-                SettingsEvent::CursorSignOut => {
-                    this.close_modal(window, cx);
-                    this.sign_out(AgentKind::Cursor, window, cx);
-                }
-                SettingsEvent::AntigravitySignIn => {
-                    this.close_modal(window, cx);
-                    this.sign_in(crate::agent::AgentKind::Antigravity, window, cx);
-                }
-                SettingsEvent::OpenCodeSignIn => {
-                    this.close_modal(window, cx);
-                    this.sign_in(AgentKind::OpenCode, window, cx);
+                    if let Some(kind) = crate::connection::agents::kind(id) {
+                        match action {
+                            AccountAction::SignIn => this.sign_in(kind, window, cx),
+                            AccountAction::SignOut => this.sign_out(kind, window, cx),
+                        }
+                    }
                 }
                 SettingsEvent::OpenCodeGoSignIn => {
                     this.close_modal(window, cx);
@@ -3486,10 +3455,6 @@ impl Shell {
                     let kind = AgentKind::OpenCode;
                     let title = t!("shell-signin-opencode-go");
                     this.run_account_command(&title, kind, cmd, window, cx);
-                }
-                SettingsEvent::OpenCodeSignOut => {
-                    this.close_modal(window, cx);
-                    this.sign_out(AgentKind::OpenCode, window, cx);
                 }
                 #[cfg(feature = "coderlabs")]
                 SettingsEvent::DisconnectCoderSpace => {
