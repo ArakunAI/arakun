@@ -76,6 +76,7 @@ export function PairCode() {
   const [code, setCode] = useState("");
   const [pairing, setPairing] = useState(false);
   const [error, setError] = useState(pairMessage);
+  const account = useAccount();
 
   const submit = async () => {
     if (code.length !== 6 || pairing) return;
@@ -127,6 +128,18 @@ export function PairCode() {
       <Text variant="caption" tone="textFaint" style={styles.center}>
         This browser gets a key of its own; the computer can revoke it at any time.
       </Text>
+      {/* `npm run web` serves this page with no computer behind it. */}
+      {__DEV__ ? (
+        <Button
+          label="Look around with sample sessions"
+          kind="ghost"
+          small
+          onPress={() => {
+            account.setDemo(true);
+            router.replace("/");
+          }}
+        />
+      ) : null}
     </Page>
   );
 }
