@@ -50,11 +50,12 @@ function withSubtitle(sub, body) {
   return sub ? (body ? `${sub}\n${body}` : sub) : body;
 }
 
-// The session a window's address shows: `#/s/<id>`, or `#s=<id>` from before
-// the router. Whole ids only: `abc` is not `abcd`. A sheet open over the
-// session adds `?sheet=…`, and the session is still on screen.
+// The session a window's address shows: the path `/s/<id>` of the Expo
+// app, or the old page's `#/s/<id>` and `#s=<id>`. Whole ids only: `abc` is
+// not `abcd`. A sheet open over the session adds `?sheet=…`, and the session
+// is still on screen.
 function showing(url) {
-  const m = /#(?:\/s\/|s=)([^/?#]+)(?:\?[^#]*)?$/.exec(url);
+  const m = /^[a-z]+:\/\/[^/]+\/s\/([^/?#]+)(?:\?[^#]*)?(?:#.*)?$/.exec(url) || /#(?:\/s\/|s=)([^/?#]+)(?:\?[^#]*)?$/.exec(url);
   if (!m) return null;
   try {
     return decodeURIComponent(m[1]);
