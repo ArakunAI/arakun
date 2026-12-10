@@ -1,6 +1,6 @@
-// phone/public/sw.js: a push for the session a visible window is looking at
+// public/sw.js: a push for the session a visible window is looking at
 // shows no notification, at the new address (`#/s/<id>`) and the old one
-// (`#s=<id>`). Run with `node --test phone/test/`.
+// (`#s=<id>`). `npm test` runs it.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";

@@ -15,7 +15,7 @@ then the page stays the one browsers get
   there changes the page people use today. Run the phone page's checks as well and
   commit the rebuilt `phone/dist` (`(cd phone && npm ci && npm test && npm run build)`).
   Its encryption must match `core/src/phone` byte for byte; the tests read the vectors
-  in `phone/test/vectors`.
+  in `test/vectors`.
 - **The page builds `src/lib` with its own packages**, not these: a package imported
   there must be in `phone/package.json` too, at the same version, and in the `dedupe`
   of `phone/vite.config.ts` and the `paths` of `phone/tsconfig.json`. Nothing in

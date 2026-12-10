@@ -1,6 +1,6 @@
-// phone/public/diagrams.js drawing ```chart and ```mermaid blocks, checked against
+// public/diagrams.js drawing ```chart and ```mermaid blocks, checked against
 // what the desktop accepts (the tests in core/src/agent/chart.rs).
-// Run with `node --test phone/test/`.
+// `npm test` runs it.
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { test } from "node:test";

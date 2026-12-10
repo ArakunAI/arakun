@@ -32,7 +32,7 @@ pre-commit:
     # ci.yml; cargo-test reuses it. The app embeds phone/dist, so phone/ counts too, and
     # artifacts-kit/dist with the artifacts that ship.
     - name: clippy
-      glob: &rust ["*.rs", "design/*", "tools/design-tokens.py", "src/*", "core/*", "crates/*", "examples/*", "assets/*", "phone/**/*", "artifacts/*", "artifacts-kit/dist/*", "artifacts-kit/README.md", ".claude/skills/arakun-artifacts/*", "Cargo.toml", "Cargo.lock", "clippy.toml", ".cargo/*", "rust-toolchain.toml"]
+      glob: &rust ["*.rs", "design/*", "tools/design-tokens.py", "src/*", "core/*", "crates/*", "examples/*", "assets/*", "phone/**/*", "mobile/test/vectors/*", "artifacts/*", "artifacts-kit/dist/*", "artifacts-kit/README.md", ".claude/skills/arakun-artifacts/*", "Cargo.toml", "Cargo.lock", "clippy.toml", ".cargo/*", "rust-toolchain.toml"]
       run: env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE cargo clippy --locked --all-targets --no-default-features --features extras -- -D warnings
 
     # The Canvas tab and lienzo (crates/lienzo), which only the `canvas` feature builds.
@@ -67,7 +67,7 @@ pre-commit:
     # The Expo app's types, lint and tests, among them the check that colors and
     # sizes come from the theme. The same paths as the cloud job in ci.yml, which runs them.
     - name: mobile
-      glob: ["mobile/*", "mobile/**/*", "design/*", "tools/design-tokens.py", "tools/mobile-icons.py", "phone/test/vectors/*", "assets/brand/mascot.json", "assets/fonts/*", "assets/icons/*"]
+      glob: ["mobile/*", "mobile/**/*", "design/*", "tools/design-tokens.py", "tools/mobile-icons.py", "assets/brand/mascot.json", "assets/fonts/*", "assets/icons/*"]
       run: cd mobile && (test node_modules/.package-lock.json -nt package-lock.json || npm ci) && npm run check && npm test
 
 # The slower tests, once per push, for the commits you push.

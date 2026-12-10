@@ -6,7 +6,7 @@ import { parsePcFrame, parsePhoneFrame } from "../../src/relay/frames";
 import { labelFrom } from "../../src/relay/router";
 import { Inbox, computer, stored } from "./helpers";
 import { base32, fromHex, isLabel, labelOf } from "../../src/relay/label";
-import vector from "../../../phone/test/vectors/label.json";
+import vector from "../../../mobile/test/vectors/label.json";
 
 const LABEL = "k7f3q2m4xwab4c5d";
 
