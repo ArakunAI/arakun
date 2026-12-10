@@ -5,6 +5,7 @@
 
 pub mod agents;
 pub mod cli;
+pub mod credentials;
 mod registry;
 mod watch;
 
