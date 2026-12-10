@@ -28,6 +28,7 @@ import { CutsSheets, type CutsOpen } from "./Shortcuts";
 import { usageSummary } from "./StopRow";
 import { BackgroundLine, SubagentContext } from "./Subagents";
 import { Transcript, type TranscriptHandle } from "./Transcript";
+import { useOnScreen } from "../../push/onScreen";
 
 // The session this screen shows, while it is mounted. Leaving closes the
 // session on the computer, but only once it is sure the screen is not back
@@ -104,6 +105,7 @@ function Banner({ link }: { link: Link }) {
 
 function Opened({ link, id }: { link: Link; id: string }) {
   useOpen(link, id);
+  useOnScreen(id);
   const s = useLink((st) => (st.session?.id === id ? st.session : null));
   const connected = useLink((st) => st.connected);
   const late = useLate(connected && !s?.loaded && !s?.gone);

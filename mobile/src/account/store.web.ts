@@ -21,3 +21,23 @@ export const pickedComputerStore: SessionStore = {
     return true;
   },
 };
+
+// The page's notices come through its service worker, with keys the browser keeps.
+export const pushKeysStore: SessionStore = {
+  async load() {
+    return null;
+  },
+  async save(value) {
+    return value === null;
+  },
+};
+
+// The page asks its browser's permission instead.
+export const noticeWantStore: SessionStore = {
+  async load() {
+    return null;
+  },
+  async save() {
+    return true;
+  },
+};

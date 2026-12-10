@@ -36,3 +36,9 @@ export const secureSessionStore = secureItem("session");
 
 /** The computer picked last, kept beside the session and forgotten with it. */
 export const pickedComputerStore = secureItem("computer");
+
+/** Android's push keys (src/push/keys.android.ts). iOS keeps its own where the notification extension reads them. */
+export const pushKeysStore = secureItem("push");
+
+/** "1" while the person wants notices on this phone (src/push/register.ts). */
+export const noticeWantStore = secureItem("notify");

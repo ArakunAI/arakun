@@ -15,6 +15,8 @@ jest.mock("../ui/fonts", () => ({ useKitFonts: () => true }));
 jest.mock("../account/store", () => ({
   secureSessionStore: { load: jest.fn(), save: jest.fn(async () => true) },
   pickedComputerStore: { load: jest.fn(async () => null), save: jest.fn(async () => true) },
+  noticeWantStore: { load: jest.fn(async () => null), save: jest.fn(async () => true) },
+  pushKeysStore: { load: jest.fn(async () => null), save: jest.fn(async () => true) },
 }));
 
 const signInBody = JSON.stringify({ session: "s3cret", session_id: "a1", github_id: 7, login: "octocat" });
