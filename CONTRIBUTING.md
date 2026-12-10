@@ -632,9 +632,8 @@ as the project's description says. Only proofread text ships, and a language shi
   Commits inside the pull request are not checked, because they do not reach `main`. To
   check them as you write them, turn on the [Git hooks](#git-hooks).
 - **Open it as a draft** (`gh pr create --draft`, or "Create draft pull request" on
-  GitHub). Nobody is asked to review a draft, so you can push while CI runs. Greptile (the
-  review bot) skips drafts to save credits: it reviews once you mark the pull
-  request ready. Once the required checks pass, mark it ready with `gh pr ready` or the
+  GitHub). Nobody is asked to review a draft, so you can push while CI runs. CodeRabbit (the
+  review bot) skips drafts: it reviews once you mark the pull request ready. Once the required checks pass, mark it ready with `gh pr ready` or the
   button on GitHub. `tools/wait-checks.sh` waits for them, for the macOS job only
   when the diff touches macOS code, and for the iOS or Android job only when the diff
   touches what that job builds (the paths under "Checks"). Don't wait for the other checks
@@ -642,26 +641,24 @@ as the project's description says. Only proofread text ships, and a language shi
   status either: for a pull request from outside the team it is required, but it only
   resolves after a person approves, and marking ready is what asks for the review. It
   stays a merge gate, not a pre-ready one. The Reviewers workflow asks people to review
-  only once the pull request is ready, Greptile has finished and you have resolved or
-  answered every Greptile comment, and not at all if Greptile approved and every review thread
-  is resolved. A maintainer who runs it by hand skips the wait for Greptile and for its
+  only once the pull request is ready, CodeRabbit has finished and you have resolved or
+  answered every CodeRabbit comment, and not at all if CodeRabbit approved and every review thread
+  is resolved. A maintainer who runs it by hand skips the wait for CodeRabbit and for its
   comments. A pull request from outside the team always needs a
-  maintainer's approval: a workflow dismisses Greptile's, and the **Human approval**
+  maintainer's approval: a workflow dismisses CodeRabbit's, and the **Human approval**
   status waits for a person.
-- **Answer every Greptile comment.** Fix it and push, or reply with the reason you
-  won't. Once the pull request is ready, Greptile reviews each push. It labels each
-  comment P0 to P2 and gives the pull request a confidence score; it approves a pull
-  request from the team only after a clean 5/5 review of the latest commit, and never
-  one that touches the paths a person must approve. Each comment has a prompt you can
-  hand to your coding agent to fix it. When a commit you pushed fixes a comment, resolve
+- **Answer every CodeRabbit comment.** Fix it and push, or reply with the reason you
+  won't. Once the pull request is ready, CodeRabbit reviews each push. It requests
+  changes on major and critical findings and approves once they are resolved and the
+  latest commit is reviewed, but never a pull request that touches the paths a person
+  must approve. Each comment has a prompt you can hand to your coding agent to fix it. When a commit you pushed fixes a comment, resolve
   that thread yourself, right after the push. Only resolve what you fixed: leave a
-  comment you declined open for the reviewer. If Greptile approves with comments still
+  comment you declined open for the reviewer. If CodeRabbit approves with comments still
   open, a workflow dismisses its approval and asks a person, who resolves them and
-  approves. To have Greptile review again, comment `@greptileai`. A 👍 or 👎 on its
-  comments teaches it what matters here. Its review rules are in
-  [.greptile/](.greptile/README.md). Greptile reads them from the pull request's
-  branch, so a change applies at once, but its approval rules (`autoApprove`) come
-  from `main`. If you change a rule in this guide, check the rules there too.
+  approves. To have CodeRabbit review again, comment `@coderabbitai review`. Replying
+  to a comment with why it is wrong teaches it what matters here. Its review rules
+  are in [.coderabbit.yaml](.coderabbit.yaml). If you change a rule in this guide,
+  check the rules there too.
 - **Keep the branch up to date** with `main`, and make sure the required checks pass before you
   ask for a review. If a check fails and you think it is not your change, say so in the pull
   request.

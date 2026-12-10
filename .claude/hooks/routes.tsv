@@ -6,7 +6,7 @@
 # a skill in .claude/skills.
 lfg	Take a task from issue to a ready pull request without stopping	lfg|let'?s go|end[- ]to[- ]end|all the way|ship it|just do it|take it from here|autonomously|fully autonomous
 ci-red	A failed check on a pull request or on main	ci[a-z ]{0,20}(fail[a-z]*|red|broke[a-z]*)|(red|failed|failing|broken) (check|checks|ci|job|workflow|build)|checks? (is |are )?(red|failing|failed)|(fix|rerun|re-run) (the )?(ci|check|checks)
-pr-feedback	Answer review comments (Greptile or a person) and resolve the fixed threads	greptile|review comments?|review threads?|pr comments?|reviewer (said|asked|wants|left)|address (the )?(feedback|comments|review)|resolve (the )?threads?
+pr-feedback	Answer review comments (CodeRabbit or a person) and resolve the fixed threads	coderabbit|review comments?|review threads?|pr comments?|reviewer (said|asked|wants|left)|address (the )?(feedback|comments|review)|resolve (the )?threads?
 stack	Build on a pull request that is not merged yet	stack(ed)? (pr|prs|pull requests?)|gh stack|on top of (pr|#[0-9]+|the pull request|my pull request|that pull request)|(is ?n'?t|not) merged yet|depends on (pr|#[0-9]+)
 handoff	Stop before the work is done and leave it for the next person	stop for (today|now|the day)|hand ?off|hand (this|it) (off|over)|hand it over|pick (this|it) up (later|tomorrow)|(i|we) need to stop|half[- ]done|wrap up for (today|now)|park (this|it)
 release-notes	A version bump and its changelog entry	release notes|changelog|version bump|bump (the )?version|cut a release|prepare (the |a )?release

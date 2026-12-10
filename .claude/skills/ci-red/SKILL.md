@@ -11,7 +11,7 @@ that, stop and report. A global `recover-ci` skill does the same job; in this
 repository, use this one.
 
 With review comments open too (`pr-feedback`): fix the red check first, then the
-comments, and push them together when you can. Greptile re-reviewing a push does not
+comments, and push them together when you can. CodeRabbit re-reviewing a push does not
 count against the budget.
 
 ## Steps
