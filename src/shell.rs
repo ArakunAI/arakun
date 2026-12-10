@@ -4978,6 +4978,7 @@ impl Modal {
 impl Render for Shell {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.sync_inbox_seen();
+        self.prune_needs_dismissed(cx);
         // X11 can enter or leave full screen without moving the window, which
         // tells no bounds observer; the frame drawn for it notices. So does the
         // first frame of a window that has never been saved.

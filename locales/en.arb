@@ -16276,6 +16276,10 @@
   "@needs-you-red-branch-tip": {
     "description": "Sidebar › Needs you: tooltip of a row for a project whose default branch failed its checks."
   },
+  "needs-you-dismiss": "Dismiss",
+  "@needs-you-dismiss": {
+    "description": "Sidebar › Needs you: button on a row under the pointer that takes the row out of Needs you until it changes (new activity, a newer failed run)."
+  },
   "needs-you-review-failed": "Couldn’t open the pull request",
   "@needs-you-review-failed": {
     "description": "Notice title when reading a pull request to review failed."
