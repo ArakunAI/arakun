@@ -715,6 +715,8 @@ jobs:
           npm ci
           npx expo prebuild --platform ios --clean
 
+      # arm64 only: a generic simulator destination builds x86_64 as well,
+      # which doubles the build and checks nothing the arm64 slice does not.
       - name: Build for the simulator
         working-directory: mobile/ios
         run: >-
@@ -722,6 +724,7 @@ jobs:
           -workspace Arakun.xcworkspace -scheme Arakun -configuration Release
           -destination "generic/platform=iOS Simulator"
           -derivedDataPath build
+          ARCHS=arm64 ONLY_ACTIVE_ARCH=YES
           CODE_SIGNING_ALLOWED=NO
 
   # The Expo app's Android release bundle, built and signed as
@@ -731,7 +734,8 @@ jobs:
     name: Expo app, Android (prebuild and release bundle)
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.mobile != 'false' }}
-    runs-on: depot-ubuntu-24.04
+    # The C++ for four ABIs is most of the build, and it runs in parallel.
+    runs-on: depot-ubuntu-24.04-8
     timeout-minutes: 45
     env:
       CI: "1"
@@ -740,6 +744,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+
+      # CPU and memory use for the weekly runner-sizing report.
+      - uses: $/.github/actions/runner-usage
 
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
@@ -775,8 +782,12 @@ jobs:
           ORG_GRADLE_PROJECT_uploadStorePassword: throwaway
           ORG_GRADLE_PROJECT_uploadKeyAlias: upload
           ORG_GRADLE_PROJECT_uploadKeyPassword: throwaway
+        # The build cache lets setup-gradle carry the Java and Kotlin tasks
+        # over from main. Prebuild sets a 2 GB heap, too small for R8 next to
+        # eight workers.
         run: |
-          ./gradlew :app:bundleRelease
+          ./gradlew :app:bundleRelease --build-cache \
+            "-Dorg.gradle.jvmargs=-Xmx6g -XX:MaxMetaspaceSize=1g"
           aab=app/build/outputs/bundle/release/app-release.aab
           jarsigner -verify -verbose -certs "$aab" | grep -q "CN=Arakun CI" || { echo "::error::$aab is not signed with the throwaway key"; exit 1; }
 
