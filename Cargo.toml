@@ -141,7 +141,7 @@ ring = "0.17"
 # Scripts with f32 numbers: core's widgets and the Canvas tab's scene frames.
 rhai = { version = "1", features = ["f32_float"] }
 # What crates/lienzo draws and reads fonts with; the Canvas tab's scenes use them too.
-tiny-skia = "0.11.4"
+tiny-skia = "0.12.0"
 skrifa = "0.50"
 libc = "0.2"
 cef = { version = "=156.3.0", default-features = false }
