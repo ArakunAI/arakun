@@ -35,6 +35,7 @@ use crate::ui::Typography as _;
 use crate::ui::{self, ButtonKind, Tone, Type, icon};
 
 mod agents;
+pub mod connection;
 mod market;
 mod remote;
 mod signin;

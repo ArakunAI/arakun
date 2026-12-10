@@ -18908,6 +18908,66 @@
   "@extensions-signin-gone": {
     "description": "Marketplace › an MCP server's sign-in card: the sign-in ended because the server was removed."
   },
+  "connection-no-form": "There is nothing to type in for this.",
+  "@connection-no-form": {
+    "description": "Settings › Connections: shown if values were sent to a connection that takes none. A fallback that should not appear."
+  },
+  "connection-linear": "Linear",
+  "@connection-linear": {
+    "description": "Settings › Connections: the Linear row's name."
+  },
+  "connection-linear-key": "Personal API key",
+  "@connection-linear-key": {
+    "description": "Settings › Connections › Linear sign-in: the field the person pastes a Linear personal API key into."
+  },
+  "connection-posthog": "PostHog",
+  "@connection-posthog": {
+    "description": "Settings › Connections: the PostHog row's name."
+  },
+  "connection-posthog-key": "Personal API key",
+  "@connection-posthog-key": {
+    "description": "Settings › Connections › PostHog sign-in: the field the person pastes a PostHog personal API key into."
+  },
+  "connection-posthog-region": "Region: US or EU, or empty to try both",
+  "@connection-posthog-region": {
+    "description": "Settings › Connections › PostHog sign-in: the field for the PostHog Cloud region. US and EU stay as they are."
+  },
+  "connection-posthog-region-unknown": "Type US or EU as the region, or leave it empty to try both.",
+  "@connection-posthog-region-unknown": {
+    "description": "Settings › Connections › PostHog sign-in: the region typed is neither US nor EU. US and EU stay as they are."
+  },
+  "connection-doop": "Doop",
+  "@connection-doop": {
+    "description": "Settings › Connections: the Doop row's name."
+  },
+  "connection-doop-host": "Instance address",
+  "@connection-doop-host": {
+    "description": "Settings › Connections › Doop sign-in: the field for the Doop instance's address, such as https://doop.design."
+  },
+  "connection-doop-no-key": "Paste an agent key.",
+  "@connection-doop-no-key": {
+    "description": "Settings › Connections › Doop sign-in: the agent key field was left empty."
+  },
+  "connection-cloudflare": "Cloudflare",
+  "@connection-cloudflare": {
+    "description": "Settings › Connections: the Cloudflare row's name."
+  },
+  "connection-mcp": "MCP servers",
+  "@connection-mcp": {
+    "description": "Settings › Connections: the row for the MCP servers Claude Code uses."
+  },
+  "connection-pilot": "arakun-pilot",
+  "@connection-pilot": {
+    "description": "Settings › Connections: the row for arakun-pilot, the person's pull request agent on Cloudflare. Not translated."
+  },
+  "connection-pilot-token": "Read token",
+  "@connection-pilot-token": {
+    "description": "Settings › Connections › arakun-pilot sign-in: the field for the Worker's read token."
+  },
+  "cloudflare-view-waiting-sign-in": "Waiting for you to sign in in the terminal…",
+  "@cloudflare-view-waiting-sign-in": {
+    "description": "Cloudflare tab: shown after the person opened cf's sign-in in a terminal, until cf has a sign-in."
+  },
   "extensions-signin-opened": "Opened {site} in your browser",
   "@extensions-signin-opened": {
     "description": "Marketplace › an MCP server's sign-in card: the first step. {site} is the sign-in page's host, such as mcp.sentry.dev."
