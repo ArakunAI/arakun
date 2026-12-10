@@ -644,6 +644,15 @@ curl -X PUT "https://api.cloudflare.com/client/v4/accounts/$ACCOUNT_ID/d1/databa
 `{"mode":"disabled"}` turns it off again. With it off, a session is the primary and
 the code works the same.
 
+### Retries
+
+D1 leaves retrying a transient failure to the caller: a dropped connection, or the
+database restarting under a deploy. The Workers and their Durable Objects use the
+binding through [src/d1_retry.ts](src/d1_retry.ts), which tries a read (`SELECT`, or a
+`WITH` that writes nothing) up to three times, with a short random wait between tries.
+Writes and batches with a write are not retried: the failure can come after the write
+committed. Neither is "overloaded", since more tries would only add to the load.
+
 ### Restoring the database
 
 D1 keeps every change for 30 days (Time Travel), so the database can go back to a

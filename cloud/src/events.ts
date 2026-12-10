@@ -15,6 +15,7 @@
 // headers below. Sockets hibernate between events.
 
 import { DurableObject } from "cloudflare:workers";
+import { retryingEnv } from "./d1_retry";
 import { teamPhones, tellPhones } from "./phone_push";
 import { error, now, type Env } from "./util";
 import { transferOp, type TransferOp } from "./transfer";
@@ -77,7 +78,7 @@ export class Events extends DurableObject<Env> {
   private kicks = new Map<number, number>();
 
   constructor(ctx: DurableObjectState, env: Env) {
-    super(ctx, env);
+    super(ctx, retryingEnv(env));
     this.sql = ctx.storage.sql;
     // Only a team's object fills it.
     this.sql.exec("CREATE TABLE IF NOT EXISTS heads (channel_id TEXT PRIMARY KEY, seq INTEGER NOT NULL, at INTEGER NOT NULL) WITHOUT ROWID");

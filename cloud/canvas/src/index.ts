@@ -27,6 +27,7 @@
 import { and, desc, eq } from "drizzle-orm";
 import { z } from "zod";
 import { openReplicas } from "../../src/d1_replicas";
+import { retrying } from "../../src/d1_retry";
 import { nameService, report, requestFields } from "../../src/telemetry";
 import { transferFetch } from "../../src/transfer";
 import { MAX_ASSET_BYTES, r2Key, serveAsset, storeAsset } from "./assets";
@@ -671,7 +672,7 @@ export default {
       if (!route) return toNewHost(request, url) ?? fail(404, "not_found", "no such route");
       // Every query of the request goes through one D1 session, on the nearest
       // read replica (../../src/d1_replicas.ts).
-      const replicas = await openReplicas(request, env.DB, bearer(request), "canvas");
+      const replicas = await openReplicas(request, retrying(env.DB), bearer(request), "canvas");
       const local = { ...env, DB: replicas.db };
       const db = createDb(replicas.db);
       const account = await authenticate(request, local, db);
