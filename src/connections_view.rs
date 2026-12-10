@@ -13,6 +13,8 @@ use gpui::{
     Subscription, Window, div, px,
 };
 
+use crate::agent::auth::How;
+use crate::connection::agents::key_form;
 use crate::connection::{
     Connection, Form, Group, Install, Registry, SignIn, SignOut, Status, WAIT, Watch,
 };
@@ -587,6 +589,17 @@ impl Page {
                         wait(this, cx);
                     }
                     Some(SignIn::Form(form)) => this.open_form(&id, form, window, cx),
+                    // This page has no picker for a registry agent's methods
+                    // yet; it takes a key here, and the chat footer offers the rest.
+                    Some(SignIn::Acp { methods }) => {
+                        let key = methods.iter().find_map(|m| match &m.how {
+                            How::Key { vars } => Some(key_form(vars)),
+                            _ => None,
+                        });
+                        if let Some(form) = key {
+                            this.open_form(&id, form, window, cx);
+                        }
+                    }
                     None => {}
                 }
             });
