@@ -1,0 +1,21 @@
+.github/workflows/ci.yml
+  s_e9e1a45e023fc4::t_ccfba6e0cf3936 496-497,504
+.github/workflows/release.yml
+  s_e9e1a45e023fc4::t_ccfba6e0cf3936 687-688,692,815-816
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "91326e49b8a0623e0c6c7d832d253b21f2de5522",
+  "prompts": {},
+  "sessions": {
+    "s_e9e1a45e023fc4": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3dcc46d8-f4e8-4dcf-b147-df02e2f6b7c4",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rik Visser <rik@arakun.ai>"
+    }
+  }
+}
