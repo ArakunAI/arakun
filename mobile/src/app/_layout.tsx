@@ -15,6 +15,7 @@ import { useCrashReports } from "../telemetry/useCrashReports";
 import { useTheme } from "../theme";
 import { Toaster } from "../ui";
 import { useKitFonts } from "../ui/fonts";
+import { useViewportFit } from "../ui/viewport";
 
 // Before the router reads the address.
 followOldAddress();
@@ -69,6 +70,8 @@ function Routes() {
 }
 
 export default function RootLayout() {
+  // On the page, the height the keyboard leaves, on every screen.
+  useViewportFit();
   // Text drawn before Geist loads would jump when it arrives.
   const fonts = useKitFonts();
   if (!fonts) return null;

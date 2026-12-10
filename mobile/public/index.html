@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="%LANG_ISO_CODE%">
+  <head>
+    <meta charset="utf-8" />
+    <!-- interactive-widget: Chrome on Android gives the page the height the keyboard leaves. -->
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
+    <meta name="theme-color" content="#0b0b0b" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Arakun" />
+    <title>%WEB_TITLE%</title>
+    <link rel="icon" href="/icon.svg" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <!-- react-native-web's style reset. The height is what the keyboard
+         leaves on iOS too, as --vh (src/ui/viewport.web.ts). -->
+    <style id="expo-reset">
+      html,
+      body {
+        height: var(--vh, 100%);
+        margin: 0;
+        overscroll-behavior: none;
+      }
+      body {
+        overflow: hidden;
+      }
+      #root {
+        display: flex;
+        height: 100%;
+        flex: 1;
+      }
+    </style>
+  </head>
+  <body>
+    <noscript>Arakun needs JavaScript.</noscript>
+    <div id="root"></div>
+  </body>
+</html>

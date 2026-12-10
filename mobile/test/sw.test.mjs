@@ -35,6 +35,17 @@ test("no notification for the session a window shows at the new address", async 
   assert.equal(await push([win("https://h/#/s/abc")], "abc"), 0);
 });
 
+test("no notification for the session a window shows at the app's path", async () => {
+  assert.equal(await push([win("https://h/s/abc")], "abc"), 0);
+  assert.equal(await push([win("https://h/s/abc?sheet=changes")], "abc"), 0);
+});
+
+test("a notification when the app's path shows another session or screen", async () => {
+  assert.equal(await push([win("https://h/s/abcd")], "abc"), 1);
+  assert.equal(await push([win("https://h/settings")], "abc"), 1);
+  assert.equal(await push([win("https://h/x/s/abc")], "abc"), 1);
+});
+
 test("no notification for the session a window shows at the old address", async () => {
   assert.equal(await push([win("https://h/#s=abc")], "abc"), 0);
 });
