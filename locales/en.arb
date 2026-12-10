@@ -22912,9 +22912,269 @@
   "@widget-files-large": {
     "description": "Marketplace › install a widget: its files are too big together."
   },
+  "widget-load-title": "Load a widget from a folder",
+  "@widget-load-title": {
+    "description": "Load a widget from a folder dialog: its title, first step."
+  },
+  "widget-load-needs-title": "What it can use",
+  "@widget-load-needs-title": {
+    "description": "Load a widget from a folder dialog: its title on the step that lists what the widget may use."
+  },
+  "widget-load-type-folder": "Type the folder of a widget.",
+  "@widget-load-type-folder": {
+    "description": "Load a widget from a folder dialog: Check was pressed with an empty field."
+  },
+  "widget-load-pick": "Load widget",
+  "@widget-load-pick": {
+    "description": "Load a widget from a folder dialog › Choose…: the button of the system's folder picker."
+  },
+  "widget-load-about": "A widget is a folder with widget.toml, main.rhai and sample.json, and at most README.md, LICENSE and icon.svg besides, 512 KB in all. Arakun checks it, shows what it can use, then draws it as Local.",
+  "@widget-load-about": {
+    "description": "Load a widget from a folder dialog: what a widget folder holds. Keep the file names as written; Local is the tag widget-local."
+  },
+  "widget-load-folder": "Folder",
+  "@widget-load-folder": {
+    "description": "Load a widget from a folder dialog: the label above the folder field."
+  },
+  "widget-load-choose": "Choose…",
+  "@widget-load-choose": {
+    "description": "Load a widget from a folder dialog: opens the system's folder picker."
+  },
+  "widget-load-cancel": "Cancel",
+  "@widget-load-cancel": {
+    "description": "Load a widget from a folder dialog: closes it."
+  },
+  "widget-load-check": "Check",
+  "@widget-load-check": {
+    "description": "Load a widget from a folder dialog: reads and checks the folder in the field."
+  },
+  "widget-load-back": "Back",
+  "@widget-load-back": {
+    "description": "Load a widget from a folder dialog: back to the folder field from the step that lists what it may use."
+  },
+  "widget-load-can-nothing": "Only draw what it is given",
+  "@widget-load-can-nothing": {
+    "description": "Load a widget from a folder dialog › It can: the widget asks for nothing."
+  },
+  "widget-local": "Local",
+  "@widget-local": {
+    "description": "Tag on a widget loaded from a folder on this computer rather than the Marketplace."
+  },
+  "widget-load-by": "by {author} · {version}",
+  "@widget-load-by": {
+    "description": "Load a widget from a folder dialog: under the widget's name. $author is its author, $version its version."
+  },
+  "widget-load-unreviewed": "Loaded from your computer, so Arakun has not reviewed it. It still can only do what is listed here.",
+  "@widget-load-unreviewed": {
+    "description": "Load a widget from a folder dialog: under the folder's path."
+  },
+  "widget-load-new": "New since you allowed it",
+  "@widget-load-new": {
+    "description": "Load a widget from a folder dialog: heading over what the widget's files ask for beyond what was allowed before."
+  },
+  "widget-load-allow-load": "Allow and load",
+  "@widget-load-allow-load": {
+    "description": "Load a widget from a folder dialog: loads a widget again that was loaded before."
+  },
+  "widget-load-not-folder": "{path} is not a folder",
+  "@widget-load-not-folder": {
+    "description": "Load a widget from a folder dialog: the path in the field is not a folder."
+  },
+  "widget-load-not-utf8": "{name} is not UTF-8",
+  "@widget-load-not-utf8": {
+    "description": "Load a widget from a folder dialog: a file of the widget is not text. $name is the file's name."
+  },
+  "widget-remove-title": "Remove {name}?",
+  "@widget-remove-title": {
+    "description": "A widget's ⋯ menu › Remove: the confirm's title. $name is the widget's name."
+  },
+  "widget-remove-body": "It stops, and its files go from this computer. You can add it again.",
+  "@widget-remove-body": {
+    "description": "A widget's ⋯ menu › Remove: the confirm's text."
+  },
+  "widget-menu-remove": "Remove",
+  "@widget-menu-remove": {
+    "description": "A widget's ⋯ menu, and its confirm's button: removes the widget and its files."
+  },
+  "widget-reload-new-id": "Its id is now {id}. Load the folder again to add it as a new widget.",
+  "@widget-reload-new-id": {
+    "description": "A widget loaded from a folder: its files changed its id, so it was not loaded again. $id is the new id, such as mrvn/deploy-board."
+  },
+  "widget-reload-asks": "Its files now ask for more: {asks}. Choose Reload in its menu to see and allow it.",
+  "@widget-reload-asks": {
+    "description": "A widget loaded from a folder: its edited files ask for more than was allowed. $asks lists what, joined with commas."
+  },
+  "widget-act-open-title": "Open this address?",
+  "@widget-act-open-title": {
+    "description": "A widget's link or button was clicked: the confirm's title. The address shows under it."
+  },
+  "widget-act-open-body": "{name} wants to open it.",
+  "@widget-act-open-body": {
+    "description": "A widget's link or button was clicked: the confirm's text. $name is the widget's name."
+  },
+  "widget-act-open": "Open",
+  "@widget-act-open": {
+    "description": "A widget's link or button was clicked: the confirm's button, opens the address."
+  },
+  "widget-act-session-title": "Start a session?",
+  "@widget-act-session-title": {
+    "description": "A widget's Start session button was clicked: the confirm's title. The prompt shows under it."
+  },
+  "widget-act-session-body": "{name} wants to start a session in {folder} with this prompt.",
+  "@widget-act-session-body": {
+    "description": "A widget's Start session button was clicked: the confirm's text. $name is the widget's name, $folder the folder it was added to."
+  },
+  "widget-act-session": "Start session",
+  "@widget-act-session": {
+    "description": "A widget's Start session button was clicked: the confirm's button."
+  },
+  "widgets-segment-about": "Small live views, drawn by Arakun",
+  "@widgets-segment-about": {
+    "description": "Workspace panel › Widgets: the line at the top when no widget is here."
+  },
+  "widgets-segment-count": "{count, plural, one {# widget in this project} other {# widgets in this project}}",
+  "@widgets-segment-count": {
+    "description": "Workspace panel › Widgets: the line at the top, how many widgets this project has."
+  },
+  "widgets-segment-menu": "Widgets menu",
+  "@widgets-segment-menu": {
+    "description": "Workspace panel › Widgets: the name of the ⋯ button at the top."
+  },
+  "widgets-unreadable": "Arakun could not read your widgets: {error}",
+  "@widgets-unreadable": {
+    "description": "Workspace panel › Widgets: widgets.toml could not be read. $error says why."
+  },
+  "widgets-empty": "No widgets here yet",
+  "@widgets-empty": {
+    "description": "Workspace panel › Widgets: the empty state's title."
+  },
+  "widgets-empty-body": "Find one in the Marketplace's Widgets, or load one you are making from a folder.",
+  "@widgets-empty-body": {
+    "description": "Workspace panel › Widgets: the empty state's text."
+  },
+  "widgets-find": "Find widgets",
+  "@widgets-find": {
+    "description": "Workspace panel › Widgets: opens the Marketplace on its Widgets page."
+  },
+  "widgets-in-tabs": "In their own tabs",
+  "@widgets-in-tabs": {
+    "description": "Workspace panel › Widgets: heading over this project's widgets that show in a tab of their own."
+  },
+  "widgets-elsewhere": "Elsewhere",
+  "@widgets-elsewhere": {
+    "description": "Workspace panel › Widgets: heading over this project's widgets that show in another place than this panel."
+  },
+  "widget-menu-name": "{name} menu",
+  "@widget-menu-name": {
+    "description": "A widget's ⋯ button: its name for screen readers and its tooltip. $name is the widget's name."
+  },
+  "widget-paused": "Paused. It doesn't refresh until you turn it on.",
+  "@widget-paused": {
+    "description": "A paused widget, in its place."
+  },
+  "widget-in-bar": "Placed in a bar, which this Arakun doesn't draw yet.",
+  "@widget-in-bar": {
+    "description": "A widget placed in a bar, which is not drawn yet."
+  },
+  "widget-starting": "Starting…",
+  "@widget-starting": {
+    "description": "A widget while it starts, before it drew."
+  },
+  "widget-refresh-failed": "Couldn't refresh: {error}. This is its last good state.",
+  "@widget-refresh-failed": {
+    "description": "A widget whose refresh failed, under what it drew last. $error says why."
+  },
+  "widget-stopped": "Stopped. {why}",
+  "@widget-stopped": {
+    "description": "A widget that stopped. $why says why, such as a missing token."
+  },
+  "widget-name-place": "{name} · {place}",
+  "@widget-name-place": {
+    "description": "Workspace panel › Widgets › Elsewhere: a widget's name and where it shows."
+  },
+  "widget-open": "Open",
+  "@widget-open": {
+    "description": "Workspace panel › Widgets › In their own tabs: opens the widget's tab."
+  },
+  "widget-tab-removed": "This widget was removed.",
+  "@widget-tab-removed": {
+    "description": "A widget's tab after the widget was removed."
+  },
+  "widget-tab-moved": "It shows in the {place} now.",
+  "@widget-tab-moved": {
+    "description": "A widget's tab after the widget moved to another place. $place is the place, such as Workspace panel."
+  },
+  "widgets-load": "Load a widget from a folder…",
+  "@widgets-load": {
+    "description": "Workspace panel › Widgets › ⋯ menu: opens the dialog that loads a widget from a folder."
+  },
+  "widget-menu-refresh": "Refresh",
+  "@widget-menu-refresh": {
+    "description": "A widget's ⋯ menu: runs it again now."
+  },
+  "widget-menu-wide": "Show wide",
+  "@widget-menu-wide": {
+    "description": "A widget's ⋯ menu: draws it at the panel's full width."
+  },
+  "widget-menu-small": "Show small",
+  "@widget-menu-small": {
+    "description": "A widget's ⋯ menu: draws it at half the panel's width."
+  },
+  "widget-menu-to-tab": "Move to its own tab",
+  "@widget-menu-to-tab": {
+    "description": "A widget's ⋯ menu: moves it from the Workspace panel to a tab of its own."
+  },
+  "widget-menu-open-tab": "Open its tab",
+  "@widget-menu-open-tab": {
+    "description": "A widget's ⋯ menu: opens the tab it shows in."
+  },
+  "widget-menu-to-panel": "Move to the Workspace panel",
+  "@widget-menu-to-panel": {
+    "description": "A widget's ⋯ menu: moves it from its tab to the Workspace panel."
+  },
+  "widget-menu-reload": "Reload from its folder…",
+  "@widget-menu-reload": {
+    "description": "A widget's ⋯ menu, for one loaded from a folder: reads its folder again."
+  },
+  "extensions-widgets-load": "Load from a folder…",
+  "@extensions-widgets-load": {
+    "description": "Marketplace › Widgets: opens the dialog that loads a widget from a folder on this computer."
+  },
+  "extensions-widgets-load-tip": "Try a widget you are making: widget.toml, main.rhai and sample.json",
+  "@extensions-widgets-load-tip": {
+    "description": "Marketplace › Widgets › Load from a folder…: its tooltip. Keep the file names as written."
+  },
+  "widget-no-thread": "It could not start: {error}",
+  "@widget-no-thread": {
+    "description": "A widget whose thread could not start. $error says why."
+  },
+  "widget-updated-now": "updated just now",
+  "@widget-updated-now": {
+    "description": "Under a widget: it refreshed less than 10 seconds ago."
+  },
+  "widget-updated-secs": "{count, plural, one {updated # s ago} other {updated # s ago}}",
+  "@widget-updated-secs": {
+    "description": "Under a widget: how many seconds ago it refreshed."
+  },
+  "widget-updated-mins": "{count, plural, one {updated # min ago} other {updated # min ago}}",
+  "@widget-updated-mins": {
+    "description": "Under a widget: how many minutes ago it refreshed."
+  },
+  "widget-updated-hours": "{count, plural, one {updated # h ago} other {updated # h ago}}",
+  "@widget-updated-hours": {
+    "description": "Under a widget: how many hours ago it refreshed."
+  },
   "widget-store-not-installed": "{id} is not installed",
   "@widget-store-not-installed": {
     "description": "Marketplace › a widget's actions: the widget is not on this computer. $id is its id, such as mrvn/deploy-board."
+  },
+  "widget-store-cant-size": "{name} can't draw {size} here",
+  "@widget-store-cant-size": {
+    "description": "A widget's ⋯ menu › Show small or Show wide failed: the widget or its place has no such size. {size} is the size's id (small, wide), kept as written."
+  },
+  "widget-store-from-marketplace": "{name} is installed from the Marketplace. Remove it first to load your own.",
+  "@widget-store-from-marketplace": {
+    "description": "Loading a widget from a folder failed: a widget with the same id came from the Marketplace."
   },
   "widget-store-installed": "{name} is already installed",
   "@widget-store-installed": {

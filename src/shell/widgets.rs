@@ -14,7 +14,9 @@ use gpui::Div;
 use super::*;
 use crate::git_dialogs::{ConfirmDialog, GitDialogEvent};
 use crate::island::AlertKind;
-use crate::ui::{ButtonKind, Tone, Type, Typography as _};
+use crate::t;
+use crate::ui::{ButtonKind, Tone, Type};
+use crate::widget::manifest::Manifest;
 use crate::widget::sandbox::{SessionInfo, Stop};
 use crate::widget::state::Status;
 use crate::widget::store::{self, Place, Record, Store};
@@ -54,7 +56,16 @@ impl Shell {
                     cx.notify();
                 }
             }
-            Event::Notice { id, title, text } => {
+            Event::Notice {
+                id,
+                run,
+                title,
+                text,
+            } => {
+                // From a thread that was replaced: its widget changed since.
+                if !self.widgets.is_current(&id, run) {
+                    return;
+                }
                 let name = self.widgets.get(&id).map_or(id.clone(), |r| r.name.clone());
                 let title = if title.is_empty() {
                     name
@@ -87,6 +98,16 @@ impl Shell {
         cx: &mut Context<Self>,
     ) {
         self.widgets_changed(cx);
+        // Added for another project while this one came on screen: it shows
+        // there, not here.
+        let folders = self.widget_folders();
+        if !self
+            .widgets
+            .get(id)
+            .is_some_and(|r| folders.contains(&r.project))
+        {
+            return;
+        }
         match place {
             Place::Tab => self.open_widget_tab(id, window, cx),
             Place::Workspace => {
@@ -218,10 +239,7 @@ impl Shell {
         self.menu = None;
         let dir = self.widgets.dir().to_path_buf();
         let id = id.to_string();
-        let task = cx.background_spawn(async move {
-            let mut s = Store::open(&dir)?;
-            change(&mut s)
-        });
+        let task = cx.background_spawn(async move { Store::edit(&dir, change) });
         cx.spawn_in(window, async move |this, cx| {
             let result = task.await;
             let _ = this.update_in(cx, |this, window, cx| match result {
@@ -249,7 +267,7 @@ impl Shell {
             move |this, window, cx| match place {
                 Place::Tab => this.open_widget_tab(&shown, window, cx),
                 Place::Workspace => {
-                    this.close_widget_tabs(&shown, cx);
+                    this.close_widget_tabs(&shown, window, cx);
                     this.panel.open = true;
                     this.set_panel_tab(PanelTab::Widgets, cx);
                 }
@@ -277,20 +295,17 @@ impl Shell {
         );
     }
 
-    /// The tabs of a widget that no longer shows in one.
-    fn close_widget_tabs(&mut self, id: &str, cx: &mut Context<Self>) {
-        let strip = &mut self.strip;
-        let before = strip.tabs.len();
-        let active = strip.tabs.get(strip.active_tab).map(|t| t.id);
-        strip
+    /// The tabs of a widget that no longer shows in one, closed as a person
+    /// closing them would, so the environment on screen and a split stay
+    /// right.
+    fn close_widget_tabs(&mut self, id: &str, window: &mut Window, cx: &mut Context<Self>) {
+        while let Some(index) = self
+            .strip
             .tabs
-            .retain(|t| !matches!(&t.kind, TabKind::Widget { id: w } if w.as_ref() == id));
-        if strip.tabs.len() != before {
-            strip.active_tab = active
-                .and_then(|a| strip.tabs.iter().position(|t| t.id == a))
-                .unwrap_or(0)
-                .min(strip.tabs.len().saturating_sub(1));
-            self.save(cx);
+            .iter()
+            .rposition(|t| matches!(&t.kind, TabKind::Widget { id: w } if w.as_ref() == id))
+        {
+            self.remove_tab(index, false, window, cx);
         }
     }
 
@@ -303,13 +318,13 @@ impl Shell {
         let target = rec.id.clone();
         let dialog = cx.new(|cx| {
             ConfirmDialog::new(
-                format!("Remove {}?", rec.name),
-                "It stops, and its files go from this computer. You can add it again.",
-                "Remove",
+                t!("widget-remove-title", name = rec.name.clone()),
+                t!("widget-remove-body"),
+                t!("widget-menu-remove"),
                 true,
                 move || {
-                    let mut s = Store::open(&dir).map_err(anyhow::Error::msg)?;
-                    let secrets = s.remove(&target).map_err(anyhow::Error::msg)?;
+                    let secrets =
+                        Store::edit(&dir, |s| s.remove(&target)).map_err(anyhow::Error::msg)?;
                     // Its tokens go with it: nothing else may use them.
                     for name in secrets {
                         crate::secret_store::forget(&crate::secret_store::account(
@@ -328,7 +343,7 @@ impl Shell {
             window,
             move |this, _, ev: &GitDialogEvent, window, cx| {
                 if matches!(ev, GitDialogEvent::Done) {
-                    this.close_widget_tabs(&id, cx);
+                    this.close_widget_tabs(&id, window, cx);
                     this.widgets_changed(cx);
                 }
                 this.close_modal(window, cx);
@@ -382,19 +397,24 @@ impl Shell {
         let target = id.clone();
         let task = cx.background_spawn(async move {
             let files = store::read_dir(&folder)?;
-            let mut s = Store::open(&dir)?;
-            let asks = s.local_asks(&files)?;
-            if !asks.is_empty() {
-                return Err(format!(
-                    "Its files now ask for more: {}. Choose Reload in its menu to see and allow it.",
-                    asks.join(", ")
-                ));
+            // Another id would install a second widget with every permission
+            // its files ask for, none of them allowed.
+            let found = Manifest::parse(&store::text(&files, "widget.toml")?)?;
+            if found.widget.id != target {
+                return Err(t!("widget-reload-new-id", id = found.widget.id.clone()).into());
             }
-            let rec = s
-                .get(&target)
-                .ok_or_else(|| format!("{target} is not installed"))?;
-            let (place, project) = (rec.place, rec.project.clone());
-            s.install_local(&folder, &files, place, project).map(|_| ())
+            Store::edit(&dir, |s| {
+                // Removed while its files were being read: it stays removed.
+                let Some(rec) = s.get(&target) else {
+                    return Ok(());
+                };
+                let (place, project) = (rec.place, rec.project.clone());
+                let asks = s.local_asks(&files)?;
+                if !asks.is_empty() {
+                    return Err(t!("widget-reload-asks", asks = asks.join(", ")).into());
+                }
+                s.install_local(&folder, &files, place, project).map(|_| ())
+            })
         });
         cx.spawn(async move |this, cx| {
             let result = task.await;
@@ -419,26 +439,22 @@ impl Shell {
         let Some(rec) = self.widgets.get(id).cloned() else {
             return;
         };
-        let (title, body, confirm, detail): (String, String, &str, (&str, String)) = match &act {
-            Act::Link(url) => (
-                "Open this address?".into(),
-                format!("{} wants to open it.", rec.name),
-                "Open",
-                ("link-square02", url.clone()),
-            ),
-            Act::Button(crate::widget::blocks::Action::OpenUrl { url }) => (
-                "Open this address?".into(),
-                format!("{} wants to open it.", rec.name),
-                "Open",
+        let name = rec.name.clone();
+        let (title, body, confirm, detail) = match &act {
+            Act::Link(url) | Act::Button(crate::widget::blocks::Action::OpenUrl { url }) => (
+                t!("widget-act-open-title"),
+                t!("widget-act-open-body", name = name),
+                t!("widget-act-open"),
                 ("link-square02", url.clone()),
             ),
             Act::Button(crate::widget::blocks::Action::StartSession { prompt }) => (
-                "Start a session?".into(),
-                format!(
-                    "{} wants to start a session in this environment with this prompt.",
-                    rec.name
+                t!("widget-act-session-title"),
+                t!(
+                    "widget-act-session-body",
+                    name = name,
+                    folder = crate::model::pretty_path(&rec.project)
                 ),
-                "Start session",
+                t!("widget-act-session"),
                 ("message01", prompt.clone()),
             ),
         };
@@ -470,13 +486,14 @@ impl Shell {
                         this.open_page(url.clone(), window, cx)
                     }
                     Act::Button(crate::widget::blocks::Action::StartSession { prompt }) => {
-                        if !this.has_projects() {
+                        // In the folder the widget was added to, not the one on
+                        // screen now: that is where its dialog said it starts.
+                        if !this.has_projects() || this.find_env(&rec.project).is_none() {
                             return;
                         }
-                        let path = this.env().path.clone();
                         let agent = model::default_agent();
                         this.start_session_in(
-                            &path,
+                            &rec.project,
                             agent,
                             rec.name.clone().into(),
                             prompt.clone(),
@@ -528,22 +545,27 @@ impl Shell {
                     .ty(Type::Caption)
                     .text_color(theme::text_faint())
                     .child(if here.is_empty() {
-                        "Small live views, drawn by Arakun".to_string()
+                        t!("widgets-segment-about")
                     } else {
-                        format!("{} in this project", here.len())
+                        t!("widgets-segment-count", count = here.len())
                     }),
             )
             .child(
-                icon_button("widgets-more", "more-horizontal", 14., "Widgets menu").on_click(
-                    cx.listener(|this, ev: &gpui::ClickEvent, _, cx| {
-                        cx.stop_propagation();
-                        this.menu = Some(ContextMenu {
-                            target: MenuTarget::WidgetsSegment,
-                            at: ev.position(),
-                        });
-                        cx.notify();
-                    }),
-                ),
+                // action: none, it opens this segment's menu.
+                icon_button(
+                    "widgets-more",
+                    "more-horizontal",
+                    14.,
+                    t!("widgets-segment-menu"),
+                )
+                .on_click(cx.listener(|this, ev: &gpui::ClickEvent, _, cx| {
+                    cx.stop_propagation();
+                    this.menu = Some(ContextMenu {
+                        target: MenuTarget::WidgetsSegment,
+                        at: ev.position(),
+                    });
+                    cx.notify();
+                })),
             );
         let mut body = div()
             .id("widgets-list")
@@ -556,21 +578,25 @@ impl Shell {
             .px(ui::sp(8.))
             .pb(ui::sp(12.));
         if let Some(e) = &self.widgets.error {
-            body = body.child(panel_empty(&format!(
-                "Arakun could not read your widgets: {e}"
-            )));
+            body = body.child(panel_empty(&t!("widgets-unreadable", error = e.clone())));
         }
         if here.is_empty() {
             body = body.child(ui::empty_state(
                 "dashboard-square01",
-                "No widgets here yet",
-                "Find one in the Marketplace's Widgets, or load one you are making from a folder.",
+                &t!("widgets-empty"),
+                &t!("widgets-empty-body"),
                 Some(
-                    ui::button("widgets-find", "Find widgets", ButtonKind::Outline, true)
-                        .on_click(
-                            cx.listener(|this, _, window, cx| this.open_widget_market(window, cx)),
-                        )
-                        .into_any_element(),
+                    ui::button(
+                        "widgets-find",
+                        t!("widgets-find"),
+                        ButtonKind::Outline,
+                        true,
+                    )
+                    // action: none, it opens the Marketplace on its Widgets page.
+                    .on_click(
+                        cx.listener(|this, _, window, cx| this.open_widget_market(window, cx)),
+                    )
+                    .into_any_element(),
                 ),
             ));
             return div()
@@ -623,10 +649,10 @@ impl Shell {
             .collect();
         if !elsewhere.is_empty() {
             body = body.child(div().pt(ui::sp(8.)).px(ui::sp(4.)).child(ui::overline(
-                if elsewhere.iter().all(|(_, r)| r.place == Place::Tab) {
-                    "In their own tabs"
+                &if elsewhere.iter().all(|(_, r)| r.place == Place::Tab) {
+                    t!("widgets-in-tabs")
                 } else {
-                    "Elsewhere"
+                    t!("widgets-elsewhere")
                 },
             )));
             for (ix, rec) in elsewhere {
@@ -656,7 +682,7 @@ impl Shell {
             .id(SharedString::from(format!("widget-{}", rec.id)))
             .flex()
             .flex_col()
-            .gap(ui::sp(10.))
+            .gap(ui::sp(12.))
             .p(ui::sp(CARD_PAD))
             .rounded(ui::rad(ui::RADIUS_LG))
             .border_1()
@@ -697,10 +723,10 @@ impl Shell {
                     .child(rec.name.clone()),
             )
             .when(rec.source.is_local(), |d| {
-                d.child(ui::badge("Local", Tone::Neutral).flex_none())
+                d.child(ui::tag(t!("widget-local"), Tone::Neutral).flex_none())
             })
             .when(rec.paused, |d| {
-                d.child(ui::badge("Paused", Tone::Neutral).flex_none())
+                d.child(ui::tag(t!("widget-cell-paused"), Tone::Neutral).flex_none())
             })
             .child(div().flex_1())
             .child(
@@ -708,9 +734,10 @@ impl Shell {
                     SharedString::from(format!("widget-more-{}", rec.id)),
                     "more-horizontal",
                     13.,
-                    format!("{} menu", rec.name),
+                    t!("widget-menu-name", name = rec.name.clone()),
                 )
                 .flex_none()
+                // action: none, it opens this widget's menu.
                 .on_click(cx.listener(
                     move |this, ev: &gpui::ClickEvent, _, cx| {
                         cx.stop_propagation();
@@ -733,30 +760,26 @@ impl Shell {
             out = out.child(widget_error(&e));
         }
         if let Some(why) = &rec.pulled {
-            return out.child(widget_error(&format!("Pulled: {why}")));
+            return out.child(widget_error(&t!("widget-cell-pulled", why = why.clone())));
         }
         if rec.paused {
-            return out.child(widget_quiet(
-                "Paused. It doesn't refresh until you turn it on.",
-            ));
+            return out.child(widget_quiet(&t!("widget-paused")));
         }
         if rec.place == Place::Bar {
-            return out.child(widget_quiet(
-                "Placed in a bar, which this Arakun doesn't draw yet.",
-            ));
+            return out.child(widget_quiet(&t!("widget-in-bar")));
         }
         let Some(live) = self.widgets.live(&rec.id) else {
-            return out.child(widget_quiet("Starting…"));
+            return out.child(widget_quiet(&t!("widget-starting")));
         };
         let drawn = live.block.as_ref().map(|b| {
             widget_blocks::render_acting(b, width, &rec.id, self.widget_on_act(&rec.id, cx))
         });
         match &live.status {
-            Status::Starting => out.child(widget_quiet("Starting…")),
+            Status::Starting => out.child(widget_quiet(&t!("widget-starting"))),
             Status::Ready => out.children(drawn),
             Status::Failing { error, .. } => {
                 let line = match live.last_ok {
-                    Some(_) => format!("Couldn't refresh: {error}. This is its last good state."),
+                    Some(_) => t!("widget-refresh-failed", error = error.clone()).to_string(),
                     None => error.clone(),
                 };
                 out.children(drawn).child(widget_error(&line))
@@ -777,7 +800,11 @@ impl Shell {
                             Stop::NeedsToken(_) => theme::text_subtle(),
                             _ => theme::error().into(),
                         }))
-                        .child(div().min_w_0().child(format!("Stopped. {}", stop.reason()))),
+                        .child(
+                            div()
+                                .min_w_0()
+                                .child(t!("widget-stopped", why = stop.reason())),
+                        ),
                 )
             }
         }
@@ -803,18 +830,23 @@ impl Shell {
                     .ty(Type::Label)
                     .text_color(theme::text_muted())
                     .child(match rec.place {
-                        Place::Bar => format!("{} · Bar", rec.name),
-                        _ => rec.name.clone(),
+                        Place::Bar => t!(
+                            "widget-name-place",
+                            name = rec.name.clone(),
+                            place = rec.place.label().to_string()
+                        ),
+                        _ => rec.name.clone().into(),
                     }),
             )
             .when(rec.place == Place::Tab, |d| {
                 d.child(
                     ui::button(
                         SharedString::from(format!("widget-open-{}", rec.id)),
-                        "Open",
+                        t!("widget-open"),
                         ButtonKind::Ghost,
                         true,
                     )
+                    // action: none, it opens this widget's tab.
                     .on_click(
                         cx.listener(move |this, _, window, cx| {
                             this.open_widget_tab(&id, window, cx)
@@ -827,8 +859,9 @@ impl Shell {
                     SharedString::from(format!("widget-row-more-{}", rec.id)),
                     "more-horizontal",
                     13.,
-                    format!("{} menu", rec.name),
+                    t!("widget-menu-name", name = rec.name.clone()),
                 )
+                // action: none, it opens this widget's menu.
                 .on_click(cx.listener(
                     move |this, ev: &gpui::ClickEvent, _, cx| {
                         cx.stop_propagation();
@@ -851,12 +884,15 @@ impl Shell {
             .enumerate()
             .find(|(_, r)| r.id == id)
         else {
-            return panel_empty("This widget was removed.").into_any_element();
+            return panel_empty(&t!("widget-tab-removed")).into_any_element();
         };
         let body = if rec.place == Place::Tab {
             self.widget_body(rec, TAB_W, cx)
         } else {
-            widget_quiet(&format!("It shows in the {} now.", rec.place.label()))
+            widget_quiet(&t!(
+                "widget-tab-moved",
+                place = rec.place.label().to_string()
+            ))
         };
         div()
             .id("widget-tab")
@@ -894,19 +930,25 @@ impl Shell {
                 ui::menu_item(
                     "widgets-load",
                     "folder-open",
-                    "Load a widget from a folder…",
+                    t!("widgets-load"),
                     false,
                     true,
                 )
+                // action: none, it opens this segment's Load dialog.
                 .on_click(
                     cx.listener(|this, _, window, cx| this.open_load_widget(None, window, cx)),
                 ),
             )
             .child(
-                ui::menu_item("widgets-find-menu", "search01", "Find widgets", false, true)
-                    .on_click(
-                        cx.listener(|this, _, window, cx| this.open_widget_market(window, cx)),
-                    ),
+                ui::menu_item(
+                    "widgets-find-menu",
+                    "search01",
+                    t!("widgets-find"),
+                    false,
+                    true,
+                )
+                // action: none, it opens the Marketplace on its Widgets page.
+                .on_click(cx.listener(|this, _, window, cx| this.open_widget_market(window, cx))),
             )
             .into_any_element()
     }
@@ -923,23 +965,30 @@ impl Shell {
         let runs = rec.runs() && self.widgets.live(&id).is_some();
         panel = panel.child({
             let id = id.clone();
-            ui::menu_item("widget-refresh", "refresh01", "Refresh", false, runs).on_click(
-                cx.listener(move |this, _, _, cx| {
-                    this.menu = None;
-                    this.widgets.refresh(&id);
-                    cx.notify();
-                }),
+            // action: none, it acts on one widget.
+            ui::menu_item(
+                "widget-refresh",
+                "refresh01",
+                t!("widget-menu-refresh"),
+                false,
+                runs,
             )
+            .on_click(cx.listener(move |this, _, _, cx| {
+                this.menu = None;
+                this.widgets.refresh(&id);
+                cx.notify();
+            }))
         });
         if rec.place == Place::Workspace {
             let (other, label) = if rec.size == "small" {
-                ("wide", "Show wide")
+                ("wide", t!("widget-menu-wide"))
             } else {
-                ("small", "Show small")
+                ("small", t!("widget-menu-small"))
             };
             if draws(other) {
                 let id = id.clone();
                 panel = panel.child(
+                    // action: none, it acts on one widget.
                     ui::menu_item("widget-size", "arrow-expand01", label, false, true).on_click(
                         cx.listener(move |this, _, window, cx| {
                             this.resize_widget(&id, other, window, cx)
@@ -953,10 +1002,11 @@ impl Shell {
                     ui::menu_item(
                         "widget-to-tab",
                         "add-square",
-                        "Move to its own tab",
+                        t!("widget-menu-to-tab"),
                         false,
                         true,
                     )
+                    // action: none, it acts on one widget.
                     .on_click(cx.listener(move |this, _, window, cx| {
                         this.move_widget(&id, Place::Tab, window, cx)
                     })),
@@ -965,12 +1015,20 @@ impl Shell {
         } else {
             if rec.place == Place::Tab {
                 let id = id.clone();
-                panel = panel.child(
-                    ui::menu_item("widget-open-tab", "square", "Open its tab", false, true)
-                        .on_click(cx.listener(move |this, _, window, cx| {
-                            this.open_widget_tab(&id, window, cx)
-                        })),
-                );
+                panel =
+                    panel.child(
+                        ui::menu_item(
+                            "widget-open-tab",
+                            "square",
+                            t!("widget-menu-open-tab"),
+                            false,
+                            true,
+                        )
+                        // action: none, it acts on one widget.
+                        .on_click(cx.listener(
+                            move |this, _, window, cx| this.open_widget_tab(&id, window, cx),
+                        )),
+                    );
             }
             if draws("wide") || draws("small") {
                 let id = id.clone();
@@ -978,10 +1036,11 @@ impl Shell {
                     ui::menu_item(
                         "widget-to-panel",
                         "layout-align-right",
-                        "Move to the Workspace panel",
+                        t!("widget-menu-to-panel"),
                         false,
                         true,
                     )
+                    // action: none, it acts on one widget.
                     .on_click(cx.listener(move |this, _, window, cx| {
                         this.move_widget(&id, Place::Workspace, window, cx)
                     })),
@@ -993,23 +1052,30 @@ impl Shell {
                 ui::menu_item(
                     "widget-reload",
                     "refresh01",
-                    "Reload from its folder…",
+                    t!("widget-menu-reload"),
                     false,
                     true,
                 )
+                // action: none, it acts on one widget.
                 .on_click(cx.listener(move |this, _, window, cx| {
                     this.open_load_widget(Some(folder.clone()), window, cx)
                 })),
             );
         }
         panel
-            .child(div().my(px(4.)).h(px(1.)).bg(theme::stroke()))
+            .child(div().my(px(4.)).h(px(1.)).bg(theme::border_subtle()))
             .child(
-                ui::menu_item("widget-remove", "delete02", "Remove", true, true).on_click(
-                    cx.listener(move |this, _, window, cx| {
-                        this.confirm_remove_widget(&id, window, cx)
-                    }),
-                ),
+                // action: none, it acts on one widget.
+                ui::menu_item(
+                    "widget-remove",
+                    "delete02",
+                    t!("widget-menu-remove"),
+                    true,
+                    true,
+                )
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    this.confirm_remove_widget(&id, window, cx)
+                })),
             )
             .into_any_element()
     }

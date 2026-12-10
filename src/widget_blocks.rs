@@ -220,10 +220,15 @@ fn draw(block: &Block, width: f32, acts: &mut Acts) -> Div {
             let row = div().flex();
             match acts.on.clone() {
                 Some(on) => row.child(
-                    ui::labelled(face.id(acts.id()), Role::Button, label.clone())
-                        .cursor_pointer()
-                        .hover(|d| d.bg(theme::fill_hover()).text_color(theme::text()))
-                        .on_click(move |_, window, cx| on(act.clone(), window, cx)),
+                    ui::labelled(
+                        ui::focusable(face.id(acts.id())),
+                        Role::Button,
+                        label.clone(),
+                    )
+                    .cursor_pointer()
+                    .hover(|d| d.bg(theme::fill_hover()).text_color(theme::text()))
+                    // action: none, the widget names it; the window asks first.
+                    .on_click(move |_, window, cx| on(act.clone(), window, cx)),
                 ),
                 None => row.child(face),
             }
@@ -239,9 +244,10 @@ fn draw(block: &Block, width: f32, acts: &mut Acts) -> Div {
             let row = div().flex().min_w_0();
             match acts.on.clone() {
                 Some(on) => row.child(
-                    ui::labelled(face.id(acts.id()), Role::Link, label.clone())
+                    ui::labelled(ui::focusable(face.id(acts.id())), Role::Link, label.clone())
                         .cursor_pointer()
                         .hover(|d| d.underline())
+                        // action: none, the widget names it; the window asks first.
                         .on_click(move |_, window, cx| on(act.clone(), window, cx)),
                 ),
                 None => row.child(face),

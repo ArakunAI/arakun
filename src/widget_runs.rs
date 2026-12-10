@@ -20,6 +20,7 @@ use std::time::{Duration, Instant, SystemTime};
 
 use futures::channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded};
 
+use crate::t;
 use crate::widget::blocks::Block;
 use crate::widget::local::Local;
 use crate::widget::sandbox::{SessionInfo, Widget};
@@ -31,10 +32,11 @@ use crate::widget::store::{self, Place, Record, Store};
 /// thread wakes; the window redraws when the files changed.
 const FOLDER_POLL: Duration = Duration::from_secs(2);
 
-/// What a session's state is called in `sessions()`.
+/// What a session's state is called in `sessions()`: words of the widget
+/// API, which scripts compare, so never translated.
 pub mod state {
     pub const WORKING: &str = "working";
-    pub const NEEDS_YOU: &str = "needs you";
+    pub const NEEDS_YOU: &str = "needs you"; // l10n: a value of the widget API
     pub const DONE: &str = "done";
     pub const ERROR: &str = "error";
 }
@@ -58,6 +60,7 @@ pub enum Event {
     },
     Notice {
         id: String,
+        run: u64,
         title: String,
         text: String,
     },
@@ -196,7 +199,7 @@ impl Runs {
             Ok(_) => Live::default(),
             Err(e) => Live {
                 status: Status::Failing {
-                    error: format!("It could not start: {e}"),
+                    error: t!("widget-no-thread", error = e.to_string()).into(),
                     last_ok: None,
                 },
                 ..Live::default()
@@ -261,15 +264,22 @@ impl Runs {
     }
 
     /// Takes in what a thread drew. True when the widget shows something
-    /// else now, so the window redraws only then.
+    /// else now, so the window redraws only then: a refresh that drew the
+    /// same keeps its new time without a redraw.
     pub fn drawn(&mut self, id: &str, run: u64, live: Live) -> bool {
         match self.runs.get_mut(id) {
-            Some(r) if r.run == run && r.live != live => {
+            Some(r) if r.run == run => {
+                let changed = r.live.status != live.status || r.live.block != live.block;
                 r.live = live;
-                true
+                changed
             }
             _ => false,
         }
+    }
+
+    /// Whether `run` is the thread `id` runs on now, not one it replaced.
+    pub fn is_current(&self, id: &str, run: u64) -> bool {
+        self.runs.get(id).is_some_and(|r| r.run == run)
     }
 }
 
@@ -313,6 +323,7 @@ fn run_widget(
             move |title: &str, text: &str| {
                 let _ = out.unbounded_send(Event::Notice {
                     id: id.clone(),
+                    run,
                     title: title.to_string(),
                     text: text.to_string(),
                 });
@@ -417,18 +428,22 @@ pub fn session_info(
 /// glance needs. It is worked out when the window draws, never on a timer.
 pub fn updated(last_ok: Option<SystemTime>, now: SystemTime) -> Option<String> {
     let secs = now.duration_since(last_ok?).map_or(0, |d| d.as_secs());
-    Some(match secs {
-        0..=9 => "updated just now".into(),
-        10..=59 => format!("updated {secs} s ago"),
-        60..=3599 => format!("updated {} min ago", secs / 60),
-        _ => format!("updated {} h ago", secs / 3600),
-    })
+    Some(
+        match secs {
+            0..=9 => t!("widget-updated-now"),
+            10..=59 => t!("widget-updated-secs", count = secs),
+            60..=3599 => t!("widget-updated-mins", count = secs / 60),
+            _ => t!("widget-updated-hours", count = secs / 3600),
+        }
+        .into(),
+    )
 }
 
 /// Where a widget goes when added: the Workspace panel when it draws there,
-/// else its own tab, else a bar.
+/// else its own tab. Never a bar while no bar is drawn: one that only draws
+/// there would be added and show nowhere.
 pub fn place_for(m: &crate::widget::manifest::Manifest) -> Option<Place> {
-    [Place::Workspace, Place::Tab, Place::Bar]
+    [Place::Workspace, Place::Tab]
         .into_iter()
         .find(|p| p.size_for(m).is_some())
 }
@@ -704,6 +719,14 @@ mod tests {
     }
 
     #[test]
+    fn a_widget_that_only_draws_in_a_bar_has_no_place() {
+        let only_bar = STATUS[0].replace(r#"sizes = ["#, r#"sizes = ["bar"] # "#);
+        let m = Manifest::parse(&only_bar).unwrap();
+        assert_eq!(m.widget.sizes, ["bar"]);
+        assert_eq!(place_for(&m), None);
+    }
+
+    #[test]
     fn updated_is_quiet() {
         let now = SystemTime::now();
         assert_eq!(updated(None, now), None);
@@ -744,6 +767,20 @@ mod tests {
             !runs.drawn("arakun/sessions", first, Live::default()),
             "an old thread"
         );
+        assert!(!runs.is_current("arakun/sessions", first));
+        let now = runs.runs["arakun/sessions"].run;
+        let ready = |last_ok| Live {
+            status: Status::Ready,
+            block: Some(Block::Empty("No sessions".into())),
+            last_ok,
+        };
+        assert!(runs.drawn("arakun/sessions", now, ready(None)));
+        let later = Some(SystemTime::now());
+        assert!(
+            !runs.drawn("arakun/sessions", now, ready(later)),
+            "only the time changed"
+        );
+        assert_eq!(runs.live("arakun/sessions").unwrap().last_ok, later);
         Store::open(&dir)
             .unwrap()
             .remove("arakun/sessions")

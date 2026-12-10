@@ -204,6 +204,21 @@ impl Store {
         })
     }
 
+    /// Opens the store, changes it with `f` and lets `f` save, while no other
+    /// change in this process runs. Changes run on background threads (a
+    /// folder reload, a menu choice, Remove), and each writes the whole list:
+    /// two at once would lose one, or bring back a widget just removed.
+    pub fn edit<T>(
+        dir: &Path,
+        f: impl FnOnce(&mut Store) -> Result<T, String>,
+    ) -> Result<T, String> {
+        static EDITS: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        let _held = EDITS
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        f(&mut Store::open(dir)?)
+    }
+
     pub fn save(&self) -> Result<(), String> {
         let text = toml::to_string_pretty(&Saved {
             widget: self.widgets.clone(),
@@ -362,12 +377,15 @@ impl Store {
     /// Draws it at another size of its place, from the ⋯ menu: `small` or
     /// `wide` in the Workspace panel.
     pub fn set_size(&mut self, id: &str, size: &str) -> Result<(), String> {
-        let rec = self
-            .get(id)
-            .ok_or_else(|| format!("{id} is not installed"))?;
+        let rec = self.get(id).ok_or_else(|| not_installed(id))?;
         let (m, _) = self.load(id)?;
         if !rec.place.sizes().contains(&size) || !m.widget.sizes.iter().any(|s| s == size) {
-            return Err(format!("{} can't draw {size} here", rec.name));
+            return Err(t!(
+                "widget-store-cant-size",
+                name = rec.name.clone(),
+                size = size.to_string()
+            )
+            .into());
         }
         self.get_mut(id)?.size = size.into();
         self.save()
@@ -391,19 +409,16 @@ impl Store {
             return self.install(source, files, place, project);
         };
         if !rec.source.is_local() {
-            return Err(format!(
-                "{} is installed from the Marketplace; remove it first",
-                rec.name
-            ));
+            return Err(t!("widget-store-from-marketplace", name = rec.name.clone()).into());
         }
         let keeps_size = m.widget.sizes.contains(&rec.size);
         let (place, size) = match rec.place.size_for(&m) {
             Some(_) if keeps_size => (rec.place, rec.size.clone()),
             Some(size) => (rec.place, size.to_string()),
             None => {
-                let size = place.size_for(&m).ok_or_else(|| {
-                    format!("{} can't show in the {}", m.widget.name, place.label())
-                })?;
+                let size = place
+                    .size_for(&m)
+                    .ok_or_else(|| cant_show(&m.widget.name, place))?;
                 (place, size.to_string())
             }
         };
@@ -423,8 +438,7 @@ impl Store {
         if old != m.widget.version {
             self.remove_version(&id, &old);
         }
-        self.get(&id)
-            .ok_or_else(|| format!("{id} is not installed"))
+        self.get(&id).ok_or_else(|| not_installed(&id))
     }
 
     /// What loading `files` again asks for beyond what the local widget of
@@ -503,6 +517,13 @@ impl Store {
     fn write_files(&self, m: &Manifest, files: &Files) -> Result<(), String> {
         let dir = self.version_dir(&m.widget.id, &m.widget.version);
         crate::durable::create_private_dir(&dir).map_err(|e| e.to_string())?;
+        // A local widget loaded again writes over the same version: a file
+        // it no longer has would stay and break the hash `load` checks.
+        for entry in std::fs::read_dir(&dir).into_iter().flatten().flatten() {
+            if !files.contains_key(entry.file_name().to_string_lossy().as_ref()) {
+                let _ = std::fs::remove_file(entry.path());
+            }
+        }
         for (name, bytes) in files {
             crate::durable::write_private(&dir.join(name), bytes)
                 .map_err(|e| format!("{name}: {e}"))?;
@@ -559,7 +580,7 @@ fn check(source: &Source, files: &Files) -> Result<Manifest, String> {
     Ok(m)
 }
 
-fn text(files: &Files, name: &str) -> Result<String, String> {
+pub fn text(files: &Files, name: &str) -> Result<String, String> {
     let bytes = files
         .get(name)
         .ok_or_else(|| t!("widget-file-missing", name = name.to_string()).to_string())?;
@@ -828,6 +849,16 @@ pub(super) mod tests {
         let rec = store.get("mrvn/deploy-board").unwrap();
         assert_eq!((rec.place, rec.size.as_str()), (Place::Tab, "tab"));
         assert!(store.load("mrvn/deploy-board").is_ok());
+
+        // A file added and then deleted in the folder goes from the copy too.
+        let mut readme = edited.clone();
+        readme.insert("README.md".into(), b"# Deploys".to_vec());
+        for f in [&readme, &edited] {
+            store
+                .install_local(&folder, f, Place::Workspace, "/p".into())
+                .unwrap();
+            assert!(store.load("mrvn/deploy-board").is_ok());
+        }
 
         // Asking for more is said, so the app can ask again.
         let more = files(&DEPLOY_BOARD.replace("sessions = false", "sessions = true"));

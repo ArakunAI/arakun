@@ -417,16 +417,15 @@ impl ExtensionsView {
                                 ui::button_with(
                                     "widget-load-folder",
                                     Some("folder-open"),
-                                    "Load from a folder…",
+                                    t!("extensions-widgets-load"),
                                     ButtonKind::Ghost,
                                     true,
                                 )
-                                .tooltip(ui::tip_text(
-                                    "Try a widget you are making: widget.toml, main.rhai and sample.json",
-                                ))
-                                .on_click(cx.listener(|_, _, _, cx| {
-                                    cx.emit(ExtensionsEvent::LoadWidget)
-                                })),
+                                .tooltip(ui::tip_text(t!("extensions-widgets-load-tip")))
+                                // action: none, the window opens its Load dialog.
+                                .on_click(
+                                    cx.listener(|_, _, _, cx| cx.emit(ExtensionsEvent::LoadWidget)),
+                                ),
                             ),
                     )
                     .child(
@@ -879,19 +878,21 @@ fn install(card: &Card, project: PathBuf) -> Result<Place, String> {
     if files.get("widget.toml").map(Vec::as_slice) != Some(shown) {
         return Err(t!("extensions-widgets-mismatch", name = &card.name).to_string());
     }
-    let mut s = Store::open(&Store::dir())?;
-    s.install(
-        Source {
-            repo: card.repository.clone(),
-            commit: card.version.commit.clone(),
-            hash: card.version.hash.clone(),
-            verified: card.verified,
-            folder: None,
-        },
-        &files,
-        place,
-        project,
-    )?;
+    Store::edit(&Store::dir(), |s| {
+        s.install(
+            Source {
+                repo: card.repository.clone(),
+                commit: card.version.commit.clone(),
+                hash: card.version.hash.clone(),
+                verified: card.verified,
+                folder: None,
+            },
+            &files,
+            place,
+            project,
+        )
+        .map(|_| ())
+    })?;
     widget_index::count_install(&card.id);
     Ok(place)
 }

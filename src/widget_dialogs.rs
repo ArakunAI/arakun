@@ -14,6 +14,7 @@ use gpui::{
 };
 
 use crate::input::{InputEvent, TextInput};
+use crate::t;
 use crate::theme;
 use crate::ui::{self, ButtonKind, Tone, Type, Typography as _, icon};
 use crate::widget::manifest::{Files, Manifest, cant};
@@ -98,6 +99,7 @@ impl LoadWidgetDialog {
         }
         let path = match text.strip_prefix("~/") {
             Some(rest) => crate::platform::home().join(rest),
+            None if text == "~" => crate::platform::home(),
             None => PathBuf::from(&text),
         };
         Some(if path.is_absolute() {
@@ -112,18 +114,23 @@ impl LoadWidgetDialog {
             return;
         }
         let Some(folder) = self.folder(cx) else {
-            self.error = Some("Type the folder of a widget.".into());
+            self.error = Some(t!("widget-load-type-folder"));
             cx.notify();
             return;
         };
         self.busy = true;
         self.error = None;
         cx.notify();
+        let checked = folder.clone();
         let task = cx.background_spawn(async move { check_folder(&folder, &Store::dir()) });
         cx.spawn(async move |this, cx| {
             let result = task.await;
             let _ = this.update(cx, |this, cx| {
                 this.busy = false;
+                // The field changed while it was checked: check what it says now.
+                if this.folder(cx).as_ref() != Some(&checked) {
+                    return this.check(cx);
+                }
                 match result {
                     Ok(found) => this.found = Some(found),
                     Err(e) => this.error = Some(e.into()),
@@ -139,7 +146,7 @@ impl LoadWidgetDialog {
             files: false,
             directories: true,
             multiple: false,
-            prompt: Some("Load widget".into()),
+            prompt: Some(t!("widget-load-pick")),
         });
         cx.spawn(async move |this, cx| {
             let picked = rx.await.ok().and_then(|r| r.ok()).flatten();
@@ -171,9 +178,10 @@ impl LoadWidgetDialog {
         self.error = None;
         cx.notify();
         let task = cx.background_spawn(async move {
-            let mut s = Store::open(&Store::dir())?;
-            let rec = s.install_local(&folder, &files, place, project)?;
-            Ok::<_, String>((rec.id.clone(), rec.place))
+            Store::edit(&Store::dir(), |s| {
+                let rec = s.install_local(&folder, &files, place, project)?;
+                Ok((rec.id.clone(), rec.place))
+            })
         });
         cx.spawn(async move |this, cx| {
             let result = task.await;
@@ -200,7 +208,7 @@ impl LoadWidgetDialog {
                 div()
                     .ty(Type::Body)
                     .text_color(theme::text_subtle())
-                    .child("A widget is a folder with widget.toml, main.rhai and sample.json, and at most README.md, LICENSE and icon.svg besides, 512 KB in all. Arakun checks it, shows what it can use, then draws it as Local."),
+                    .child(t!("widget-load-about")),
             )
             .child(
                 div()
@@ -211,7 +219,7 @@ impl LoadWidgetDialog {
                         div()
                             .ty(Type::Label)
                             .text_color(theme::text_muted())
-                            .child("Folder"),
+                            .child(t!("widget-load-folder")),
                     )
                     .child(
                         div()
@@ -219,8 +227,14 @@ impl LoadWidgetDialog {
                             .gap(ui::sp(8.))
                             .child(ui::field().flex_1().min_w_0().child(self.input.clone()))
                             .child(
-                                ui::button("widget-load-choose", "Choose…", ButtonKind::Outline, !self.busy)
-                                    .on_click(cx.listener(|this, _, _, cx| this.choose(cx))),
+                                ui::button(
+                                    "widget-load-choose",
+                                    t!("widget-load-choose"),
+                                    ButtonKind::Outline,
+                                    !self.busy,
+                                )
+                                // action: none, it fills this dialog's field.
+                                .on_click(cx.listener(|this, _, _, cx| this.choose(cx))),
                             ),
                     ),
             )
@@ -231,17 +245,27 @@ impl LoadWidgetDialog {
                     .justify_end()
                     .gap(ui::sp(8.))
                     .child(
-                        ui::button("widget-load-cancel", "Cancel", ButtonKind::Ghost, true)
-                            .on_click(cx.listener(|_, _, _, cx| {
-                                cx.emit(LoadWidgetEvent::Dismissed)
-                            })),
+                        ui::button(
+                            "widget-load-cancel",
+                            t!("widget-load-cancel"),
+                            ButtonKind::Ghost,
+                            true,
+                        )
+                        // action: none, it closes this dialog.
+                        .on_click(cx.listener(|_, _, _, cx| cx.emit(LoadWidgetEvent::Dismissed))),
                     )
                     .child(
-                        ui::button("widget-load-check", "Check", ButtonKind::Primary, !self.busy)
-                            .when(self.busy, |d| {
-                                d.child(ui::spinner(12., theme::background()))
-                            })
-                            .on_click(cx.listener(|this, _, _, cx| this.check(cx))),
+                        ui::button(
+                            "widget-load-check",
+                            t!("widget-load-check"),
+                            ButtonKind::Primary,
+                            !self.busy,
+                        )
+                        .when(self.busy, |d| {
+                            d.child(ui::spinner(12., theme::background()))
+                        })
+                        // action: none, it checks the folder in this dialog's field.
+                        .on_click(cx.listener(|this, _, _, cx| this.check(cx))),
                     ),
             )
     }
@@ -257,14 +281,14 @@ impl LoadWidgetDialog {
             .flex_col()
             .flex_1()
             .min_w_0()
-            .gap(ui::sp(10.))
-            .child(ui::overline("It can"));
+            .gap(ui::sp(12.))
+            .child(ui::overline(&t!("extensions-widgets-can")));
         if can.is_empty() {
             can_col = can_col.child(need_line(
                 "checkmark-circle02",
                 theme::text_faint(),
-                "Only draw what it is given",
-                "It asks for nothing else.",
+                &t!("widget-load-can-nothing"),
+                &t!("extensions-widgets-can-nothing-why"),
             ));
         }
         for (what, why) in &can {
@@ -281,8 +305,8 @@ impl LoadWidgetDialog {
                 .flex_col()
                 .flex_1()
                 .min_w_0()
-                .gap(ui::sp(10.))
-                .child(ui::overline("It can't")),
+                .gap(ui::sp(12.))
+                .child(ui::overline(&t!("extensions-widgets-cant"))),
             |d, c| d.child(need_line("minus-sign", theme::text_faint(), c, "")),
         );
         div()
@@ -305,13 +329,17 @@ impl LoadWidgetDialog {
                                     .text_color(theme::text())
                                     .child(m.widget.name.clone()),
                             )
-                            .child(ui::badge("Local", Tone::Neutral)),
+                            .child(ui::tag(t!("widget-local"), Tone::Neutral)),
                     )
                     .child(
                         div()
                             .ty(Type::Caption)
                             .text_color(theme::text_subtle())
-                            .child(format!("by {author} · {}", m.widget.version)),
+                            .child(t!(
+                                "widget-load-by",
+                                author = author.to_string(),
+                                version = m.widget.version.clone()
+                            )),
                     )
                     .when(!m.widget.about.is_empty(), |d| {
                         d.child(
@@ -333,7 +361,11 @@ impl LoadWidgetDialog {
                     .border_1()
                     .border_color(theme::border())
                     .bg(theme::fill_hover())
-                    .child(icon("folder-open", 14.).flex_none().text_color(theme::text_subtle()))
+                    .child(
+                        icon("folder-open", 14.)
+                            .flex_none()
+                            .text_color(theme::text_subtle()),
+                    )
                     .child(
                         div()
                             .flex()
@@ -351,21 +383,30 @@ impl LoadWidgetDialog {
                                 div()
                                     .ty(Type::Caption)
                                     .text_color(theme::text_subtle())
-                                    .child("Loaded from your computer, so Arakun has not reviewed it. It still can only do what is listed here."),
+                                    .child(t!("widget-load-unreviewed")),
                             ),
                     ),
             )
-            .child(step("Where", &format!("Just me · {} · this computer", found.place.label())))
+            .child(step(
+                &t!("extensions-widgets-where"),
+                &t!(
+                    "extensions-widgets-where-place",
+                    place = found.place.label().to_string()
+                ),
+            ))
             .when(found.again && !found.asks.is_empty(), |d| {
                 d.child(
                     div()
                         .flex()
                         .flex_col()
                         .gap(ui::sp(6.))
-                        .child(ui::overline("New since you allowed it"))
-                        .children(found.asks.iter().map(|a| {
-                            need_line("add01", theme::attention().into(), a, "")
-                        })),
+                        .child(ui::overline(&t!("widget-load-new")))
+                        .children(
+                            found
+                                .asks
+                                .iter()
+                                .map(|a| need_line("add01", theme::attention().into(), a, "")),
+                        ),
                 )
             })
             .child(div().flex().gap(ui::sp(16.)).child(can_col).child(cant_col))
@@ -377,22 +418,35 @@ impl LoadWidgetDialog {
                     .justify_end()
                     .gap(ui::sp(8.))
                     .child(
-                        ui::button("widget-load-back", "Back", ButtonKind::Ghost, !self.busy)
-                            .on_click(cx.listener(|this, _, window, cx| {
-                                this.found = None;
-                                this.error = None;
-                                window.focus(&this.input.focus_handle(cx), cx);
-                                cx.notify();
-                            })),
+                        ui::button(
+                            "widget-load-back",
+                            t!("widget-load-back"),
+                            ButtonKind::Ghost,
+                            !self.busy,
+                        )
+                        // action: none, it goes back a step in this dialog.
+                        .on_click(cx.listener(|this, _, window, cx| {
+                            this.found = None;
+                            this.error = None;
+                            window.focus(&this.input.focus_handle(cx), cx);
+                            cx.notify();
+                        })),
                     )
                     .child(
                         ui::button(
                             "widget-load-add",
-                            if found.again { "Allow and load" } else { "Allow and add" },
+                            if found.again {
+                                t!("widget-load-allow-load")
+                            } else {
+                                t!("extensions-widgets-allow-add")
+                            },
                             ButtonKind::Primary,
                             !self.busy,
                         )
-                        .when(self.busy, |d| d.child(ui::spinner(12., theme::background())))
+                        .when(self.busy, |d| {
+                            d.child(ui::spinner(12., theme::background()))
+                        })
+                        // action: none, it adds the widget this dialog checked.
                         .on_click(cx.listener(|this, _, _, cx| this.add(cx))),
                     ),
             )
@@ -403,41 +457,49 @@ impl LoadWidgetDialog {
 /// and what it asks for beyond an earlier load of the same widget.
 fn check_folder(folder: &Path, store_dir: &Path) -> Result<Found, String> {
     if !folder.is_dir() {
-        return Err(format!(
-            "{} is not a folder",
-            crate::model::pretty_path(folder)
-        ));
+        return Err(t!(
+            "widget-load-not-folder",
+            path = crate::model::pretty_path(folder)
+        )
+        .into());
     }
     let files = store::read_dir(folder)?;
     let text = |name: &str| {
         String::from_utf8(files.get(name).cloned().unwrap_or_default())
-            .map_err(|_| format!("{name} is not UTF-8"))
+            .map_err(|_| t!("widget-load-not-utf8", name = name.to_string()).to_string())
     };
     let manifest = Manifest::parse(&text("widget.toml")?)?;
     let (main, sample) = (text("main.rhai")?, text("sample.json")?);
     for size in &manifest.widget.sizes {
         sandbox::preview(manifest.clone(), &main, &sample, size)
-            .map_err(|e| format!("It can't draw its sample at {size}: {e}"))?;
+            .map_err(|e| t!("widget-store-preview", size = size.clone(), error = e).to_string())?;
     }
-    let place = crate::widget_runs::place_for(&manifest)
-        .ok_or_else(|| format!("{} draws in no place this Arakun has", manifest.widget.name))?;
+    let place = crate::widget_runs::place_for(&manifest).ok_or_else(|| {
+        t!(
+            "extensions-widgets-no-place",
+            name = manifest.widget.name.clone()
+        )
+        .to_string()
+    })?;
     let store = Store::open(store_dir)?;
     let installed = store.get(&manifest.widget.id);
     if let Some(rec) = installed
         && !rec.source.is_local()
     {
-        return Err(format!(
-            "{} is installed from the Marketplace. Remove it first to load your own.",
-            rec.name
-        ));
+        return Err(t!("widget-store-from-marketplace", name = rec.name.clone()).into());
     }
     let again = installed.is_some();
+    // Loaded again, it stays where it is, if its new files can draw there.
+    let place = installed
+        .map(|r| r.place)
+        .filter(|p| p.size_for(&manifest).is_some())
+        .unwrap_or(place);
     let asks = store.local_asks(&files)?;
     Ok(Found {
         folder: folder.to_path_buf(),
         files,
         manifest,
-        place: installed.map_or(place, |r| r.place),
+        place,
         asks,
         again,
     })
@@ -460,11 +522,11 @@ impl Render for LoadWidgetDialog {
             None => self.render_pick(cx),
         };
         let title = if self.found.is_some() {
-            "What it can use"
+            t!("widget-load-needs-title")
         } else {
-            "Load a widget from a folder"
+            t!("widget-load-title")
         };
-        ui::modal_panel("widget-load", 520., title)
+        ui::modal_panel("widget-load", 520., title.clone())
             .track_focus(&self.focus)
             .on_key_down(cx.listener(|this, ev: &gpui::KeyDownEvent, _, cx| {
                 match ev.keystroke.key.as_str() {
@@ -477,6 +539,7 @@ impl Render for LoadWidgetDialog {
             .child(ui::modal_header(
                 title,
                 None,
+                // action: none, it closes this dialog.
                 ui::close_button("widget-load-close").on_click(cx.listener(|this, _, _, cx| {
                     if !this.busy {
                         cx.emit(LoadWidgetEvent::Dismissed)
@@ -515,7 +578,7 @@ fn step(name: &str, value: &str) -> gpui::Div {
     div()
         .flex()
         .items_center()
-        .gap(ui::sp(10.))
+        .gap(ui::sp(12.))
         .pt(ui::sp(12.))
         .border_t_1()
         .border_color(theme::border_subtle())
