@@ -57,9 +57,11 @@ struct UserSettings {
 }
 
 fn user_settings() -> UserSettings {
-    let path = super::agent_files::home()
-        .join(".claude")
-        .join("settings.json");
+    user_settings_at(&super::agent_files::home())
+}
+
+fn user_settings_at(home: &std::path::Path) -> UserSettings {
+    let path = home.join(".claude").join("settings.json");
     super::agent_files::load_json::<Value>(&path)
         .map(|j| parse_settings(&j))
         .unwrap_or_default()
@@ -102,6 +104,15 @@ pub fn access() -> Option<Access> {
         *latest = access.clone();
     }
     access
+}
+
+/// [`access`] for the agents' home folder `home` and the environment `var`,
+/// without keeping it as the [`latest`].
+pub(crate) fn access_at(
+    home: &std::path::Path,
+    var: impl Fn(&str) -> Option<String>,
+) -> Option<Access> {
+    access_from(&user_settings_at(home), var)
 }
 
 static LATEST: std::sync::Mutex<Option<Access>> = std::sync::Mutex::new(None);

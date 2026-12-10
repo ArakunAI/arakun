@@ -40,7 +40,7 @@ jobs:
           persist-credentials: false
 
       # CPU and memory use for the weekly runner-sizing report.
-      - uses: ./.github/actions/runner-usage # zizmor: ignore[self-repository] Depot CI documents only ./ for local actions
+      - uses: ./.github/actions/runner-usage # zizmor: ignore[self-repository] Depot CI documents only ./; it reads .depot/actions, a symlink
 
       # Only advisories change on their own; the other checks need a change to
       # Cargo.toml, Cargo.lock or deny.toml, and that runs them all.

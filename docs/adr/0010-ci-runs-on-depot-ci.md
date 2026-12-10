@@ -7,8 +7,9 @@ them. GitHub Actions keeps the rest:
   half of CI, the release builds);
 - jobs that need a protected environment with required reviewers (signing,
   tagging, publishing), which Depot CI does not support;
-- workflows started by events Depot CI does not receive (`issues`), and the
-  Scorecard upload, which needs a GitHub-hosted runner;
+- workflows started by events Depot CI does not receive (`issues`), the
+  Scorecard upload, which needs a GitHub-hosted runner, and CodeQL, whose action
+  looks up the GitHub Actions run it is in;
 - `depot-sync.yml`, because only a GitHub workflow can read GitHub secrets.
 
 Secrets and variables are changed on GitHub. `depot-sync.yml` copies the ones that

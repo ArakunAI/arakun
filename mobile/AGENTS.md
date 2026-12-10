@@ -1,8 +1,8 @@
 # The Expo app
 
 Read the root [AGENTS.md](../AGENTS.md) first; this adds what is true only here. The
-app will replace the phone page (`phone/`), the iOS app (`ios/`) and the Android app
-(`android/`); until each switches, those stay the ones people use
+app is the iOS and Android app, and will replace the phone page (`phone/`) too; until
+then the page stays the one browsers get
 ([the decision](../docs/adr/0007-one-expo-app-for-web-ios-and-android.md)).
 
 - **Check the docs for this SDK, not memory.** Expo changes its APIs with every SDK.
@@ -36,6 +36,19 @@ app will replace the phone page (`phone/`), the iOS app (`ios/`) and the Android
   by `expo-secure-store`. The page never imports it (it signs in through `relay.js` and
   its cookie), so it may use Expo's packages. Requests go through `network.ts`, which
   follows no redirect and keeps no cookie or cache; never send the session another way.
+- **Notices** (`src/push`, `modules/push`): iOS opens a notice in the notification
+  service extension, which runs no JavaScript, so the Swift in
+  `modules/push/ios/Shared` must read a notice and its `ask` as `src/push/notice.ts`
+  and `webpush.ts` do; change both together. `swift test` in `modules/push/ios`
+  runs on CI's Mac. Android opens a notice in JavaScript (`task.android.ts`), which
+  `index.ts` loads before anything else. Push keys stay in the Keychain group the
+  extension shares, or the Keystore; never in a log. Android needs the four
+  `ARAKUN_FCM_*` variables at prebuild (`plugins/google-services.js`), or it has no
+  notices.
+- **Crash reports** go only after the person says yes (`src/telemetry`). A native crash
+  skips JavaScript's `before_send`, so `modules/crash` filters it natively: its
+  `CrashFilter.swift` and `CrashFilter.kt` keep the same fields and scrub the same way as
+  `clean` in `src/telemetry/crashReports.ts`; change the three together.
 - **Routes are files** in `src/app/`. Nothing else goes in that folder: expo-router
   makes a route of every file there, tests included.
 - **Colors, corners and text sizes come from the theme** (`src/theme`), which reads

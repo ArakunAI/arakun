@@ -260,6 +260,14 @@ describe("messages", () => {
     ]);
   });
 
+  it("says whether an answer from a notice reached its request", async () => {
+    const { link: l, ws } = await linkedLocal();
+    const events: LinkEvent[] = [];
+    l.subscribeEvents((e) => events.push(e));
+    ws.say({ type: "answered", id: "s1", tool_call_id: "t1", ok: false });
+    expect(events).toEqual([{ type: "answered", id: "s1", tool_call_id: "t1", ok: false }]);
+  });
+
   it("an error is a toast", async () => {
     const { link: l, ws } = await linkedLocal();
     const events: LinkEvent[] = [];

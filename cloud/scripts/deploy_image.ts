@@ -3,12 +3,12 @@
 //
 // A snapshot restores only on the image it was taken from, so the cloud
 // machine's image must stay the same from one deploy to the next unless
-// machine/ changed. `wrangler deploy` with a Dockerfile builds again every
+// machine/ changed. A deploy with a Dockerfile builds again every
 // time, under a new tag, and a build is not byte for byte the same (the
 // layers' times, apt and npm fetch what is newest), so it would be a new image
 // on every deploy. Instead the image is named by the content of machine/
 // (`imageTag`), pushed under that tag once, and the deploy pins it by digest
-// (`pinImage`).
+// (`machineImage`).
 
 import { ACP_PACKAGE } from "../src/machine_versions.ts";
 
@@ -53,24 +53,14 @@ export function newImageRefused(env: string, allowed: boolean): string | null {
   return 'Send the owners the notice first ("Cloud machines" in cloud/README.md), then deploy with --new-image.';
 }
 
-/// The image block of wrangler.toml for an environment ("" is the top level).
-function imageBlock(env: string): string {
-  const prefix = env === "" ? "" : `env.${env}.`;
-  return `  [${prefix}containers.images.server]\n  dockerfile = "./machine/Dockerfile"\n  build_context = "./machine"\n`;
+/// The machine image of cloudflare.config.ts: `ref`, a digest in the managed
+/// registry that scripts/deploy.mjs pinned, or else the Dockerfile, which only
+/// the test Worker may build. The hosted Worker never builds it.
+export function machineImage(prod: boolean, ref: string | undefined): { reference: string } | { dockerfile: string; buildContext: string } {
+  if (ref) return { reference: ref };
+  if (prod) throw new Error("CLOUD_MACHINE_IMAGE is not set: deploy the hosted Worker with scripts/deploy.mjs, which pins the machine image.");
+  return { dockerfile: "./machine/Dockerfile", buildContext: "./machine" };
 }
-
-/// wrangler.toml with the environment's machine image pinned to `ref`, a
-/// digest in the managed registry, in place of the Dockerfile it would build.
-export function pinImage(toml: string, env: string, ref: string): string {
-  const block = imageBlock(env);
-  const at = toml.indexOf(block);
-  if (at < 0 || toml.indexOf(block, at + 1) >= 0) {
-    throw new Error(`wrangler.toml does not have the block below once; scripts/deploy_image.ts must learn its new form first:\n${block}`);
-  }
-  const header = block.slice(0, block.indexOf("\n") + 1);
-  return toml.slice(0, at) + `${header}  image = "${ref}"\n` + toml.slice(at + block.length);
-}
-
 
 /// The adapters a release pins, from its core/src/agent/launch.rs.
 export function adapterPackages(launchRs: string): { claude: string; codex: string } {

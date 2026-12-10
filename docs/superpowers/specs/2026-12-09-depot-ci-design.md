@@ -27,7 +27,7 @@ From [Depot CI compatibility](https://depot.dev/docs/ci/compatibility), checked
 
 | Workflow | Goes to | Change |
 | --- | --- | --- |
-| conventional-commits, doc-links, release-notes, labels, deny, dependency-review, secrets, zizmor, codeql, rust-stable, bench-releases | Depot CI | none beyond `runs-on` |
+| conventional-commits, doc-links, release-notes, labels, deny, dependency-review, secrets, zizmor, rust-stable, bench-releases | Depot CI | none beyond `runs-on` |
 | review-submitted, human-approval, reviewers, labeler, cla | Depot CI, together | reviewers drops `check_run`; the chain is linked by `workflow_run`, so it moves as one |
 | ci (Linux jobs), pr-report | Depot CI, together | pr-report follows CI by `workflow_run` |
 | ci (Windows, macOS, iOS jobs) | stays: new `ci-desktop.yml` | |
@@ -35,6 +35,7 @@ From [Depot CI compatibility](https://depot.dev/docs/ci/compatibility), checked
 | runner-sizing | Depot CI | reads Depot CI's jobs instead of GitHub's runs API |
 | release, ios-release, android-release, mobile-release, cloud-deploy | stays | macOS, Windows and signing environments with required reviewers; ios-release, android-release and cloud-deploy are only called from release.yml |
 | issue-labeler | stays | `issues` trigger |
+| codeql | stays | codeql-action looks up the GitHub Actions run it is in, which a Depot CI run doesn't have |
 | scorecard | stays | publishing needs a GitHub-hosted runner |
 | depot-sync (new) | stays | only a GitHub workflow can read GitHub secrets |
 

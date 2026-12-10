@@ -106,7 +106,7 @@ export const BACKSTOP_MS = IDLE_MS + 2 * CHECK_MS;
 /// standard-2's 12 GB is too small for a checkout, its dependencies and a build.
 /// A snapshot holds at most 20 GB too.
 export const INSTANCE = { vcpu: 1, memoryMib: 6144, diskMb: 20_000 } as const;
-/// The image's name under `[containers.images]` in wrangler.toml.
+/// The image's name under `images` of the container in cloudflare.config.ts.
 export const IMAGE = "server";
 /// Where the image keeps the server's files, and who runs it (machine/).
 export const SERVER_DIR = "/home/arakun/.local/share/arakun/server";

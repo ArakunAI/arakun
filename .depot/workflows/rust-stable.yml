@@ -37,7 +37,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: ./.github/actions/gpui-libs # zizmor: ignore[self-repository] Depot CI documents only ./ for local actions
+      - uses: ./.github/actions/gpui-libs # zizmor: ignore[self-repository] Depot CI documents only ./; it reads .depot/actions, a symlink
 
       # `+stable` below overrides rust-toolchain.toml. No build cache: a new
       # compiler version would miss it anyway.

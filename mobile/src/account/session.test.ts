@@ -1,5 +1,5 @@
 // The account's session on this device: the one place it is kept, and when it
-// is forgotten. As AccountSession in ios/ArakunKit/Sources/ArakunKit/Account.swift.
+// is forgotten.
 import { AccountClient, AccountError, type Request } from "./client";
 import { ACCOUNT_HOST } from "./host";
 import { AccountSession, type SessionStore } from "./session";

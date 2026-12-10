@@ -1,11 +1,11 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "description": "Only the actions pinned in .depot/workflows/, which Dependabot can't read. Dependabot (dependabot.yml) keeps everything else, so .github/ is ignored here. Same rules as Dependabot: a week's wait after a release, one grouped weekly pull request, a ci: title.",
+  "description": "Only the actions pinned in .depot/workflows/, which Dependabot can't read. Dependabot (dependabot.yml) keeps everything else, so .github/ and the symlinks into it in .depot/actions/ are ignored here. Same rules as Dependabot: a week's wait after a release, one grouped weekly pull request, a ci: title.",
   "enabledManagers": ["github-actions"],
   "github-actions": {
     "managerFilePatterns": ["/^\\.depot/workflows/.+\\.ya?ml$/"]
   },
-  "ignorePaths": [".github/**"],
+  "ignorePaths": [".github/**", ".depot/actions/**"],
   "minimumReleaseAge": "7 days",
   "schedule": ["* 0-3 * * 1"],
   "semanticCommits": "enabled",

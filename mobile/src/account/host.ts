@@ -1,11 +1,10 @@
 // Where the native app signs in, and where its session may go. The phone
 // page needs none of this: the account host serves it, so it asks its own
-// origin and its session is a cookie (src/lib/relay.js). The rules are the
-// iOS app's (ios/ArakunKit/Sources/ArakunKit/Account.swift).
+// origin and its session is a cookie (src/lib/relay.js).
 
 /**
  * The account host: sign-in, the account's computers, and the relay. Asked
- * by its arakun.dev name, as the desktop and the iOS app ask it, until
+ * by its arakun.dev name, as the desktop asks it, until
  * app.arakun.ai answers; `canonical` already stores and compares it as that.
  */
 export const ACCOUNT_HOST = "https://app.arakun.dev";

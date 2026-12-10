@@ -6,7 +6,9 @@ description: >-
   runner is the right size.
 # Use it as `$/.github/actions/runner-usage`, which needs no checkout, early in
 # the job (on Depot CI, `./.github/actions/runner-usage` after the checkout):
-# the summary covers everything from this step to the end of the job.
+# the summary covers everything from this step to the end of the job. Depot CI
+# reads `./.github/actions/<name>` from `.depot/actions/<name>`, a symlink to
+# this folder.
 # Works on Linux (also inside a container job) and Windows.
 runs:
   using: node24
