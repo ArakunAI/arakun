@@ -212,10 +212,17 @@ function SignedInDevices() {
   return <Group label="Signed-in devices">{rows}</Group>;
 }
 
+/** How the page served by the computer itself reaches it, from its address. */
+function onItsOwnServer(): string {
+  if (/\.ts\.net$/.test(location.hostname)) return "Connected through Tailscale";
+  if (location.protocol === "https:") return "Connected over HTTPS";
+  return "Connected on the local network";
+}
+
 export function Settings() {
   const theme = useTheme();
   const crashReports = useCrashConsent();
-  const { signedIn, demo } = useAccount();
+  const { signedIn, demo, way } = useAccount();
   const host = useLink((s) => s.host);
   const connected = useLink((s) => s.connected);
   const pcOffline = useLink((s) => s.pcOffline);
@@ -236,7 +243,9 @@ export function Settings() {
               demo
                 ? "Sample sessions on this phone, with no computer behind them"
                 : connected
-                  ? "Connected through the relay, end-to-end encrypted"
+                  ? way === "local"
+                    ? onItsOwnServer()
+                    : "Connected through the relay, end-to-end encrypted"
                   : pcOffline
                     ? `Away since ${clock(pcOffline)}`
                     : "Reconnecting…"
