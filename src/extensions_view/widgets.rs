@@ -77,7 +77,7 @@ impl ExtensionsView {
         );
     }
 
-    fn read_installed_widgets(&mut self) {
+    pub(super) fn read_installed_widgets(&mut self) {
         let widgets = Store::open(&Store::dir())
             .map(|s| s.widgets)
             .unwrap_or_default();
@@ -166,7 +166,7 @@ impl ExtensionsView {
             &card.id,
             t!("extensions-updating"),
             move || {
-                Store::open(&Store::dir())?.allow_update(&id, place)?;
+                Store::edit(&Store::dir(), |s| s.allow_update(&id, place))?;
                 Ok(t!(
                     "extensions-widgets-updated",
                     name = &name,
@@ -188,7 +188,7 @@ impl ExtensionsView {
             &card.id,
             t!("extensions-removing"),
             move || {
-                let secrets = Store::open(&Store::dir())?.remove(&id)?;
+                let secrets = Store::edit(&Store::dir(), |s| s.remove(&id))?;
                 for secret in secrets {
                     crate::secret_store::forget(&crate::secret_store::account(
                         &store::token_account(&id, &secret),
@@ -1075,8 +1075,9 @@ fn install(card: &Card, project: PathBuf) -> Result<(), String> {
     if files.get("widget.toml").map(Vec::as_slice) != Some(shown) {
         return Err(t!("extensions-widgets-mismatch", name = &card.name).to_string());
     }
-    let mut s = Store::open(&Store::dir())?;
-    s.install(source_of(card), &files, place, project)?;
+    Store::edit(&Store::dir(), |s| {
+        s.install(source_of(card), &files, place, project).map(drop)
+    })?;
     widget_index::count_install(&card.id);
     Ok(())
 }
@@ -1088,7 +1089,7 @@ fn update(card: &Card) -> Result<store::Updated, String> {
     if files.get("widget.toml").map(Vec::as_slice) != Some(card.manifest_text.as_bytes()) {
         return Err(t!("extensions-widgets-mismatch", name = &card.name).to_string());
     }
-    Store::open(&Store::dir())?.update(source_of(card), &files)
+    Store::edit(&Store::dir(), |s| s.update(source_of(card), &files))
 }
 
 fn source_of(card: &Card) -> Source {

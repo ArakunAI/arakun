@@ -415,6 +415,15 @@ impl ExtensionsView {
             .map_or(0, ClaudeExtensions::problems)
     }
 
+    /// Something was removed outside the tab (`arakun marketplace remove`):
+    /// read what is installed again.
+    pub fn removed_elsewhere(&mut self, cx: &mut Context<Self>) {
+        self.load_claude(cx);
+        self.load_repo_has(cx);
+        self.read_installed_widgets();
+        cx.notify();
+    }
+
     pub fn refresh_if_stale(&mut self, cx: &mut Context<Self>) {
         let stale = |at: Option<Instant>| at.is_none_or(|t| t.elapsed() > STALE);
         // Every agent's, whichever Show for picks: each row says how every

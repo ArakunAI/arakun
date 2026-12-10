@@ -144,6 +144,8 @@ pub fn sandbox_allows(req: &Request) -> Result<(), String> {
         "logs" | "notify" | "ls" | "rename" | "show" | "focus" | "secret" => true,
         // The action gate refuses a sandboxed agent's every action for now.
         "action" => true,
+        // Every remove waits for a person to allow it in the window.
+        "marketplace" => arg(0) == "remove",
         // Asking for the check is fine; setting it would run a command outside.
         "check" => arg(0).is_empty(),
         // A file:// page could show it what the sandbox hides.
@@ -866,6 +868,16 @@ fn cli_with(args: Vec<String>, send: Sender) -> Cli {
                 return stopped(&cmd, stop);
             }
         },
+        "marketplace" => match marketplace_args(&rest) {
+            Ok(args) => request("marketplace", args),
+            Err(stop) => {
+                let cmd = match rest.first().map(String::as_str) {
+                    Some("remove") => "marketplace remove",
+                    _ => "marketplace",
+                };
+                return stopped(cmd, stop);
+            }
+        },
         "show" if rest.is_empty() => request("show", Vec::new()),
         "show" => return usage("arakun show"),
         "quit" if rest.is_empty() => request("quit", Vec::new()),
@@ -898,7 +910,11 @@ fn cli_with(args: Vec<String>, send: Sender) -> Cli {
             }
             Cli::Exit(0)
         }
-        Ok(reply) => fail(&reply.message),
+        Ok(reply) => {
+            fail(&reply.message);
+            // A person kept it, or did not answer: 3, as `arakun action` does.
+            Cli::Exit(reply.code.as_deref().map_or(1, crate::actions::exit_code))
+        }
         Err(e)
             if matches!(
                 e.kind(),
@@ -1087,7 +1103,7 @@ fn reply_wait(req: &Request) -> Duration {
     }
     // An action may wait for a person's approval in the window, which gives
     // up after 5 minutes; the margin lets that answer arrive.
-    if req.cmd == "action" {
+    if matches!(req.cmd.as_str(), "action" | "marketplace") {
         return Duration::from_secs(5 * 60 + 15);
     }
     let run = (req.cmd == "run" && req.args.len() > 1).then(|| {
@@ -1884,6 +1900,48 @@ fn restart_args(rest: &[String], pid: u32) -> Result<Vec<String>, Stop> {
         _ => return Err(Stop::Usage),
     };
     Ok(vec![when.into(), pid.to_string()])
+}
+
+/// What `arakun marketplace remove` removes.
+pub(crate) const MARKETPLACE_KINDS: &[&str] = &["plugin", "skill", "widget", "server"];
+
+/// `remove <kind> <name> [--scope <scope>]` as `[remove, kind, name, scope]`,
+/// the scope empty when not given.
+fn marketplace_args(rest: &[String]) -> Result<Vec<String>, Stop> {
+    let Some((sub, rest)) = rest.split_first() else {
+        return Err(Stop::Usage);
+    };
+    if is_help(sub) || rest.iter().any(|a| is_help(a)) {
+        return Err(Stop::Help);
+    }
+    if sub != "remove" {
+        return Err(Stop::Usage);
+    }
+    let (mut words, mut scope) = (Vec::new(), String::new());
+    let mut it = rest.iter();
+    while let Some(arg) = it.next() {
+        match arg.as_str() {
+            "--scope" => {
+                scope = it
+                    .next()
+                    .filter(|s| matches!(s.as_str(), "user" | "project" | "local"))
+                    .ok_or(Stop::Usage)?
+                    .clone()
+            }
+            flag if flag.starts_with('-') => return Err(Stop::Flag(flag.into())),
+            word => words.push(word.to_string()),
+        }
+    }
+    match words.as_slice() {
+        [kind, name] if MARKETPLACE_KINDS.contains(&kind.as_str()) => {
+            Ok(vec!["remove".into(), kind.clone(), name.clone(), scope])
+        }
+        [kind, _] => Err(Stop::Message(format!(
+            // l10n: CLI reply to `arakun marketplace`, printed in a terminal.
+            "no kind `{kind}`: say plugin, skill, widget or server"
+        ))),
+        _ => Err(Stop::Usage),
+    }
 }
 
 /// `arakun ls [--json]`: what the window is asked for.
@@ -3271,6 +3329,51 @@ mod tests {
 
     fn strings(args: &[&str]) -> Vec<String> {
         args.iter().map(|a| a.to_string()).collect()
+    }
+
+    #[test]
+    fn marketplace_remove_takes_a_kind_a_name_and_a_scope() {
+        let parse = |a: &[&str]| marketplace_args(&strings(a));
+        assert_eq!(
+            parse(&["remove", "plugin", "linear"]),
+            Ok(strings(&["remove", "plugin", "linear", ""]))
+        );
+        assert_eq!(
+            parse(&["remove", "--scope", "project", "skill", "seo-audit"]),
+            Ok(strings(&["remove", "skill", "seo-audit", "project"]))
+        );
+        assert_eq!(parse(&["remove", "plugin", "x", "--help"]), Err(Stop::Help));
+        assert_eq!(parse(&["remove", "plugin"]), Err(Stop::Usage));
+        assert_eq!(
+            parse(&["remove", "plugin", "x", "--scope", "everywhere"]),
+            Err(Stop::Usage)
+        );
+        assert_eq!(
+            parse(&["remove", "plugin", "x", "--force"]),
+            Err(Stop::Flag("--force".into()))
+        );
+        assert!(matches!(
+            parse(&["remove", "theme", "x"]),
+            Err(Stop::Message(_))
+        ));
+        assert_eq!(parse(&["add", "plugin", "x"]), Err(Stop::Usage));
+        assert_eq!(parse(&[]), Err(Stop::Usage));
+    }
+
+    #[test]
+    fn a_marketplace_remove_waits_as_long_as_an_approval() {
+        let req = Request {
+            cmd: "marketplace".into(),
+            args: strings(&["remove", "plugin", "x", ""]),
+            cwd: "/".into(),
+            side: false,
+            action: None,
+            sandboxed: false,
+        };
+        assert_eq!(reply_wait(&req), Duration::from_secs(5 * 60 + 15));
+        let mut sandboxed = req.clone();
+        sandboxed.sandboxed = true;
+        assert!(sandbox_allows(&sandboxed).is_ok());
     }
 
     fn action(args: &[&str]) -> Result<ActionCmd, Stop> {
