@@ -45,6 +45,10 @@ then the page stays the one browsers get
   extension shares, or the Keystore; never in a log. Android needs the four
   `ARAKUN_FCM_*` variables at prebuild (`plugins/google-services.js`), or it has no
   notices.
+- **Crash reports** go only after the person says yes (`src/telemetry`). A native crash
+  skips JavaScript's `before_send`, so `modules/crash` filters it natively: its
+  `CrashFilter.swift` and `CrashFilter.kt` keep the same fields and scrub the same way as
+  `clean` in `src/telemetry/crashReports.ts`; change the three together.
 - **Routes are files** in `src/app/`. Nothing else goes in that folder: expo-router
   makes a route of every file there, tests included.
 - **Colors, corners and text sizes come from the theme** (`src/theme`), which reads
