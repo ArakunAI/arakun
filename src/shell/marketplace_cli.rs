@@ -251,7 +251,7 @@ impl Shell {
             let dir = env.clone();
             let found = cx
                 .background_spawn(async move {
-                    let x = claude_ext::load_quick(&dir);
+                    let x = claude_ext::load_every_scope(&dir);
                     let widgets = Store::open(&Store::dir())
                         .map(|s| s.widgets)
                         .unwrap_or_default();
