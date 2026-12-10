@@ -1,6 +1,6 @@
-// The native app's way in: GitHub's device flow or a code mailed to the
-// address. The page signs in through its own host
-// instead (phone/src/routes/signin.tsx).
+// The way in: GitHub or a code mailed to the address. The native app runs
+// GitHub's device flow (account/useSignIn.ts); the page goes through its own
+// host and its cookie (useSignIn.web.ts), so it never shows the code step.
 import { useRouter } from "expo-router";
 import { useState } from "react";
 import { Linking, ScrollView, StyleSheet, TextInput, View } from "react-native";

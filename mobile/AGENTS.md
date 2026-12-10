@@ -31,11 +31,14 @@ then the page stays the one browsers get
   `visibility` (`AppState`), and `src/account/protocol.ts` gives Hermes
   `crypto.getRandomValues` before `relay.js` loads. The link's local mode and the
   rest of `relay.js` are still the page's.
-- **`src/account` is how the native app signs in**: GitHub's device flow or a mailed
-  code, a session token sent as `Authorization: Bearer` to the account host only, kept
-  by `expo-secure-store`. The page never imports it (it signs in through `relay.js` and
-  its cookie), so it may use Expo's packages. Requests go through `network.ts`, which
-  follows no redirect and keeps no cookie or cache; never send the session another way.
+- **`src/account` is how the app signs in**: on iOS and Android, GitHub's device flow
+  or a mailed code, a session token sent as `Authorization: Bearer` to the account host
+  only, kept by `expo-secure-store`. Requests go through `network.ts`, which follows no
+  redirect and keeps no cookie or cache; never send the session another way. On the web
+  the session is the account host's HttpOnly cookie, which no script reads: the `.web`
+  files sign in through the host's own pages, send the cookie to the page's origin only
+  (`network.web.ts`) and ask `/me` whether it stands. The phone page never imports
+  `src/account`, so it may use Expo's packages.
 - **Notices** (`src/push`, `modules/push`): iOS opens a notice in the notification
   service extension, which runs no JavaScript, so the Swift in
   `modules/push/ios/Shared` must read a notice and its `ask` as `src/push/notice.ts`
