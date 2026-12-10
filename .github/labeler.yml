@@ -29,7 +29,7 @@
 # release.yml, a future dependabot.yml). Not ISSUE_TEMPLATE/: that is a subdirectory.
 "area: ci":
   - changed-files:
-      - any-glob-to-any-file: [".github/workflows/**", ".github/*.yml"]
+      - any-glob-to-any-file: [".github/workflows/**", ".github/*.yml", ".github/renovate.json", ".depot/**"]
 documentation:
   - changed-files:
       - any-glob-to-any-file: ["**/*.md", "docs/**"]
