@@ -126,7 +126,8 @@ cloud/
                         "The admin panel"); its own package, cloudflare.config.ts
                         (built and deployed with cf) and tests
   artifacts/            the artifacts Worker: shared artifacts at artifacts.arakun.ai
-                        (see "Artifact sharing"); its own package, wrangler.toml and tests
+                        (see "Artifact sharing"); its own package, cloudflare.config.ts
+                        (built and deployed with cf) and tests
   canvas/               the canvas backend: the design canvases of the Canvas tab at
                         canvas.arakun.ai (see canvas/README.md); its own package,
                         wrangler.toml and tests
@@ -1263,11 +1264,12 @@ npm run dev
 ```
 
 `npm run check`, `npm test` and `npm run build` in `cloud/artifacts` are the checks CI
-runs.
+runs. `npm run deploy` deploys the hosted Worker by hand with `cf`, Cloudflare's CLI
+(`cf deploy --mode prod`); the deploy workflow does the same with each release.
 
 ### First production deploy of artifact sharing
 
-Do these once, before the first deploy that has the bucket in `wrangler.toml`. That
+Do these once, before the first deploy that has the bucket in the Workers' config. That
 deploy fails without them, the cloud Worker's included:
 
 1. Create the bucket both Workers bind:
@@ -1285,7 +1287,7 @@ routes `artifacts.arakun.ai/*` and `artifacts.arakun.dev/*`. It needs no secret.
 name `artifacts.arakun.ai`; `CANONICAL_HOST` sends a request on `artifacts.arakun.dev`
 there with a 301, path and query kept, so older links still open. A copy of the
 repository with its own domain sets that route and `CANONICAL_HOST` in
-`cloud/artifacts/wrangler.toml` and `ARTIFACTS_ORIGIN` in `cloud/wrangler.toml`.
+`cloud/artifacts/cloudflare.config.ts` and `ARTIFACTS_ORIGIN` in `cloud/wrangler.toml`.
 
 ## Cloud machines
 
