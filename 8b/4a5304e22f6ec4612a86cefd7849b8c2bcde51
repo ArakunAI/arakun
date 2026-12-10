@@ -1,0 +1,24 @@
+.github/workflows/ci.yml
+  s_246b4e7ffdebb2::t_0e3414166a35ad 785-787,789-790
+  s_246b4e7ffdebb2::t_447896fb159b81 718-719,727
+  s_246b4e7ffdebb2::t_63e2cb4d5ee54b 737-738,748-749
+  s_246b4e7ffdebb2::t_3ee706c8d26b78 750
+.github/workflows/mobile-release.yml
+  s_246b4e7ffdebb2::t_e76ae6bbddac3a 265-266,354-355
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "8b4a5304e22f6ec4612a86cefd7849b8c2bcde51",
+  "prompts": {},
+  "sessions": {
+    "s_246b4e7ffdebb2": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "683384b9-352b-4f46-920d-d5ba3eea6d2c",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rik Visser <rik@arakun.ai>"
+    }
+  }
+}
