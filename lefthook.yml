@@ -47,10 +47,10 @@ pre-commit:
       glob: &cloud ["design/*", "tools/design-tokens.py", "cloud/*", "cloud/**/*", ".github/workflows/ci.yml", ".github/actions/*", ".github/actions/**/*"]
       run: cd cloud && (test node_modules/.package-lock.json -nt package-lock.json || npm ci) && npm run check
 
-    # The phone page's, the Expo app's, iOS's and Android's tokens against design/tokens.json,
+    # The phone page's and the Expo app's tokens against design/tokens.json,
     # as the cloud job in ci.yml checks them.
     - name: design-tokens
-      glob: ["design/*", "tools/design-tokens.py", "phone/src/styles/tokens.css", "mobile/src/theme/tokens.ts", "ios/Arakun/Tokens.swift", "android/app/src/main/java/com/arakun/android/ui/Tokens.kt"]
+      glob: ["design/*", "tools/design-tokens.py", "phone/src/styles/tokens.css", "mobile/src/theme/tokens.ts"]
       run: python3 tools/design-tokens.py --check
 
     # The Expo app's icon table against assets/icons, as the cloud job in ci.yml checks it.
@@ -87,19 +87,11 @@ pre-push:
       glob: *cloud
       run: cd cloud && (test node_modules/.package-lock.json -nt package-lock.json || npm ci) && npm test
 
-    # The iOS app's protocol, against the vectors the Rust side writes; as
-    # the "What changed" job in ci.yml, phone/ and CI itself count too. Swift
-    # with CryptoKit is macOS only, so it skips elsewhere.
-    - name: ios-tests
-      glob: ["ios/*", "ios/**/*", "design/*", "tools/design-tokens.py", "phone/*", "phone/**/*", ".github/workflows/ci.yml", ".github/actions/*", ".github/actions/**/*"]
-      run: if [ "$(uname)" = Darwin ]; then cd ios/ArakunKit && swift test; else echo "ios-tests skipped, macOS only"; fi
-
-    # The Android app's tests (its protocol against the phone's vectors too), lint and build.
-    # Needs JDK 17 and the Android SDK, as android/README.md says.
-    - name: android
-      # The paths ci.yml's changes job sends to the Android job.
-      glob: ["android/*", "android/**/*", "design/*", "tools/design-tokens.py", "phone/*", "phone/**/*", "assets/brand/mascot.json", "assets/fonts/*", ".github/workflows/ci.yml", ".github/actions/*", ".github/actions/**/*"]
-      run: cd android && ./gradlew --quiet :kit:test :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
+    # What the Expo app's notification service extension shares with the app:
+    # opening a notice. Swift with CryptoKit is macOS only, so it skips elsewhere.
+    - name: push-module-tests
+      glob: ["mobile/modules/push/ios/*", "mobile/modules/push/ios/**/*", ".github/workflows/ci.yml", ".github/actions/*", ".github/actions/**/*"]
+      run: if [ "$(uname)" = Darwin ]; then cd mobile/modules/push/ios && swift test; else echo "push-module-tests skipped, macOS only"; fi
 
 commit-msg:
   jobs:

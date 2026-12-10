@@ -20,10 +20,8 @@ on:
       - "Cargo.lock"
       - "cloud/package.json"
       - "cloud/package-lock.json"
-      - "android/gradle/libs.versions.toml"
-      - "**/*.gradle.kts"
-      - "ios/project.yml"
-      - "ios/ArakunKit/Package.swift"
+      - "mobile/package.json"
+      - "mobile/package-lock.json"
       - ".github/workflows/**"
       - ".github/actions/**"
 
