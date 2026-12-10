@@ -23,6 +23,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use super::plan::{self, PlanUsage, Window};
+use crate::connection::credentials::move_to_keyring;
 use crate::t;
 
 /// Refetch at most this often; `refresh` serves the cache in between.
@@ -323,8 +324,17 @@ fn key_for(
         // A keyring that refused it is asked again only on Refresh, not
         // with each poll's prompt.
         if force || !matches!(held, Some(Err(_))) {
-            *held =
-                Some(move_to_keyring(&saved.base, &key, file, keep).map(|()| Some(key.clone())));
+            let moved = move_to_keyring(
+                // l10n: names the secret in the log, which is in English.
+                "the CLIProxyAPI management key",
+                || keep.set(&key),
+                || {
+                    if let Err(e) = write_base(file, &saved.base) {
+                        eprintln!("arakun: {e:#}");
+                    }
+                },
+            );
+            *held = Some(moved.map(|()| Some(key.clone())));
         }
         return Ok((saved.base == base).then_some(key));
     }
@@ -339,19 +349,6 @@ fn key_for(
             .map(|k| k.map(|k| k.trim().to_string()).filter(|k| !k.is_empty()))
     })
     .clone()
-}
-
-/// Moves the key from the file to the keyring and rewrites the file without
-/// it. When the keyring can't take it, it stays in the file and is still used.
-fn move_to_keyring(base: &str, key: &str, file: &Path, keep: &impl Keep) -> Result<(), String> {
-    if let Err(e) = keep.set(key) {
-        eprintln!("arakun: could not move the CLIProxyAPI management key to the keyring: {e}");
-        return Err(e);
-    }
-    if let Err(e) = write_base(file, base) {
-        eprintln!("arakun: {e:#}");
-    }
-    Ok(())
 }
 
 /// Writes the file that says which proxy the key is for, without the key.

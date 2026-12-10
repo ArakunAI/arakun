@@ -32,7 +32,7 @@ Closes #ISSUE_ID
 
 **Ran:**
 
-<!-- Only the commands you ran yourself, one per bullet; CI runs the rest, so leave out what you did not run. Pick from "Before you commit" in AGENTS.md (and ios/ or android/AGENTS.md) for the parts you changed:
+<!-- Only the commands you ran yourself, one per bullet; CI runs the rest, so leave out what you did not run. Pick from "Before you commit" in AGENTS.md (and mobile/ or cloud/AGENTS.md) for the parts you changed:
 - Rust: `tools/rustfmt.sh --check`, `cargo clippy --locked --all-targets --no-default-features --features extras -- -D warnings`, `cargo test --locked --no-default-features --features extras <module>`
 - Code for one platform: clippy for another target too, such as `--target x86_64-pc-windows-gnu`
 - UI: `tools/layout-audit.sh` (Linux with `Xvfb`)

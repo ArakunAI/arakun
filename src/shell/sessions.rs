@@ -706,6 +706,10 @@ impl Shell {
                     None => self.sign_in(kind, window, cx),
                 }
             }
+            ThreadEvent::TerminalSignIn { command, env } => {
+                let (command, env) = (command.clone(), env.clone());
+                self.spawn_terminal_with_env(env_path, Some(command), env, true, window, cx);
+            }
             ThreadEvent::Rewound { meta, prompt } => {
                 let meta = meta.clone();
                 self.add_forked_session(env_path, meta, window, cx);

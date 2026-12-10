@@ -14,27 +14,29 @@
 //    Otherwise it is built and pushed (Docker, linux/amd64). A new image starts
 //    every machine from an empty disk, so production takes one only with
 //    --new-image, after the owners' notice (cloud/README.md, "Cloud machines").
-// 3. `wrangler deploy` with a copy of wrangler.toml whose image is pinned to
-//    that digest (wrangler.deploy.toml, removed after).
+// 3. `cf deploy`, with the digest in CLOUD_MACHINE_IMAGE and the release and
+//    adapters in CLOUD_SERVER_VERSION, CLOUD_CLAUDE_ACP and CLOUD_CODEX_ACP,
+//    which cloudflare.config.ts reads.
 //
-// Node 24 or newer: it imports a .ts file. wrangler's login, or
+// Node 24 or newer: it imports a .ts file. cf's sign-in, or
 // CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID, as for any deploy.
 
 import { execFileSync } from "node:child_process";
-import { readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { readdir, readFile, stat } from "node:fs/promises";
 import { join, relative } from "node:path";
 import { parseArgs } from "node:util";
 import { SERVER_VERSION } from "../src/machine_versions.ts";
-import { adapterPackages, imageTag, newImageRefused, pinImage } from "./deploy_image.ts";
+import { adapterPackages, imageTag, newImageRefused } from "./deploy_image.ts";
 
 const CLOUD = join(import.meta.dirname, "..");
 const REPO = join(CLOUD, "..");
 const MACHINE = join(CLOUD, "machine");
-const DEPLOY_CONFIG = "wrangler.deploy.toml";
 const REGISTRY = "registry.cloudflare.com";
 /// The registry repository of each environment's image: the names wrangler
 /// gave them when it built the image itself, so the old tags sit beside them.
 const REPOSITORIES = { "": "arakun-cloud-dev-cloudmachine-server", production: "arakun-cloud-cloudmachine-server" };
+/// The mode of cloudflare.config.ts for each environment; none is the test Worker.
+const MODES = { "": [], production: ["--mode", "prod"] };
 const MANIFESTS = [
   "application/vnd.oci.image.index.v1+json",
   "application/vnd.oci.image.manifest.v1+json",
@@ -57,10 +59,15 @@ if (env === undefined || !(env in REPOSITORIES)) {
 }
 
 function run(cmd, argv, opts = {}) {
-  return execFileSync(cmd, argv, { cwd: CLOUD, encoding: "utf8", stdio: opts.capture ? ["ignore", "pipe", "inherit"] : "inherit" });
+  return execFileSync(cmd, argv, {
+    cwd: CLOUD,
+    encoding: "utf8",
+    env: { ...process.env, ...opts.env },
+    stdio: opts.capture ? ["ignore", "pipe", "inherit"] : "inherit",
+  });
 }
 
-const wrangler = (argv, opts) => run("npx", ["wrangler", ...argv], opts);
+const cf = (argv, opts) => run("npx", ["cf", ...argv], opts);
 
 const release = args.release ?? run("gh", ["release", "view", "--repo", "ArakunAI/arakun", "--json", "tagName", "--jq", ".tagName"], { capture: true }).trim();
 if (!SERVER_VERSION.test(release)) {
@@ -83,7 +90,9 @@ async function machineFiles(dir) {
 
 /// The digest the registry has for repository:tag, or null.
 async function digestOf(repository, tag) {
-  const cred = JSON.parse(wrangler(["containers", "registries", "credentials", REGISTRY, "--pull", "--json"], { capture: true }));
+  const cred = JSON.parse(
+    cf(["containers", "registries", "credentials", "generate", REGISTRY, "--expiration-minutes", "5", "--permissions", "pull"], { capture: true }),
+  );
   const res = await fetch(`https://${REGISTRY}/v2/${cred.account_id}/${repository}/manifests/${tag}`, {
     method: "HEAD",
     headers: { authorization: `Basic ${Buffer.from(`${cred.username}:${cred.password}`).toString("base64")}`, accept: MANIFESTS },
@@ -109,29 +118,18 @@ if (ref) {
   // Built, then pushed under its tag in a step of its own: `build -p` pushes
   // nothing when the registry has the same image under another tag, and the
   // tag would then be missing.
-  wrangler(["containers", "build", "machine", "-t", `${repository}:${tag}`]);
-  wrangler(["containers", "push", `${repository}:${tag}`]);
+  cf(["containers", "build", "machine", "-t", `${repository}:${tag}`]);
+  cf(["containers", "push", "-t", `${repository}:${tag}`]);
   ref = await digestOf(repository, tag);
   if (!ref) throw new Error(`${repository}:${tag} is not in the registry after the push`);
 }
 
-const config = join(CLOUD, DEPLOY_CONFIG);
-await writeFile(config, pinImage(await readFile(join(CLOUD, "wrangler.toml"), "utf8"), env, ref));
-try {
-  console.log(`deploying with ${ref}, ${release}, ${adapters.claude}, ${adapters.codex}`);
-  wrangler([
-    "deploy",
-    "-c",
-    DEPLOY_CONFIG,
-    `--env=${env}`,
-    "--var",
-    `CLOUD_SERVER_VERSION:${release}`,
-    "--var",
-    `CLOUD_CLAUDE_ACP:${adapters.claude}`,
-    "--var",
-    `CLOUD_CODEX_ACP:${adapters.codex}`,
-    ...(args.message ? ["--message", args.message] : []),
-  ]);
-} finally {
-  await rm(config, { force: true });
-}
+console.log(`deploying with ${ref}, ${release}, ${adapters.claude}, ${adapters.codex}`);
+cf(["deploy", ...MODES[env], ...(args.message ? ["--message", args.message] : [])], {
+  env: {
+    CLOUD_MACHINE_IMAGE: ref,
+    CLOUD_SERVER_VERSION: release,
+    CLOUD_CLAUDE_ACP: adapters.claude,
+    CLOUD_CODEX_ACP: adapters.codex,
+  },
+});

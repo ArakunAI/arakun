@@ -1,59 +1,27 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 (see cloud/LICENSE)
 // What scripts/deploy.mjs decides before it deploys: the cloud machine's image
-// by the content of machine/, the config that pins it, and the adapters a
+// by the content of machine/, the config's image, and the adapters a
 // release pins.
 import { describe, expect, it } from "vitest";
-import { adapterPackages, imageTag, newImageRefused, pinImage, type ImageFile } from "../scripts/deploy_image.ts";
-
-const TOML = `name = "arakun-cloud-dev"
-
-[[containers]]
-name = "arakun-cloud-dev-machine"
-class_name = "CloudMachine"
-
-  [containers.images.server]
-  dockerfile = "./machine/Dockerfile"
-  build_context = "./machine"
-
-[[migrations]]
-tag = "v1"
-
-[env.production]
-name = "arakun-cloud"
-
-[[env.production.containers]]
-name = "arakun-cloud-machine"
-
-  [env.production.containers.images.server]
-  dockerfile = "./machine/Dockerfile"
-  build_context = "./machine"
-
-[[env.production.migrations]]
-tag = "v1"
-`;
+import { adapterPackages, imageTag, machineImage, newImageRefused, type ImageFile } from "../scripts/deploy_image.ts";
 
 const REF = `registry.cloudflare.com/ccb9d669cdd3197f708762cd21c4acfa/arakun-cloud-dev-cloudmachine-server@sha256:${"a".repeat(64)}`;
 
-describe("the deploy's config", () => {
-  it("pins the test Worker's image and leaves production's to build", () => {
-    const out = pinImage(TOML, "", REF);
-    expect(out).toContain(`  [containers.images.server]\n  image = "${REF}"\n\n[[migrations]]`);
-    expect(out).toContain(`  [env.production.containers.images.server]\n  dockerfile = "./machine/Dockerfile"\n  build_context = "./machine"`);
+describe("the machine image in the config", () => {
+  it("is the pinned image whenever the deploy pinned one", () => {
+    expect(machineImage(true, REF)).toEqual({ reference: REF });
+    expect(machineImage(false, REF)).toEqual({ reference: REF });
   });
 
-  it("pins production's image and leaves the test Worker's", () => {
-    const out = pinImage(TOML, "production", REF);
-    expect(out).toContain(`  [env.production.containers.images.server]\n  image = "${REF}"\n\n[[env.production.migrations]]`);
-    expect(out).toContain(`  [containers.images.server]\n  dockerfile = "./machine/Dockerfile"`);
+  it("is the Dockerfile only for the test Worker", () => {
+    expect(machineImage(false, undefined)).toEqual({ dockerfile: "./machine/Dockerfile", buildContext: "./machine" });
+    expect(machineImage(false, "")).toEqual({ dockerfile: "./machine/Dockerfile", buildContext: "./machine" });
   });
 
-  it("refuses a config whose image is not the one it knows", () => {
-    expect(() => pinImage(TOML.replace(`build_context = "./machine"\n\n[[migrations]]`, `build_context = ".."\n\n[[migrations]]`), "", REF)).toThrow(
-      /containers\.images\.server/,
-    );
-    expect(() => pinImage(TOML, "staging", REF)).toThrow(/staging/);
-    const twice = TOML.replace("[[migrations]]", `  [containers.images.server]\n  dockerfile = "./machine/Dockerfile"\n  build_context = "./machine"\n\n[[migrations]]`);
-    expect(() => pinImage(twice, "", REF)).toThrow(/once/);
+  // A build would be a new image, and every machine would start from an empty disk.
+  it("refuses to build the hosted Worker's", () => {
+    expect(() => machineImage(true, undefined)).toThrow(/CLOUD_MACHINE_IMAGE/);
+    expect(() => machineImage(true, "")).toThrow(/CLOUD_MACHINE_IMAGE/);
   });
 });
 

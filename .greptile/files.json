@@ -9,14 +9,9 @@
       "description": "The full contributor rules; AGENTS.md is the short form and CONTRIBUTING.md wins when they disagree. Includes the glossary under \"Words in the interface\" and the checks CI runs."
     },
     {
-      "path": "ios/AGENTS.md",
-      "description": "Rules for the iOS app.",
-      "scope": ["ios/**"]
-    },
-    {
-      "path": "android/AGENTS.md",
-      "description": "Rules for the Android app.",
-      "scope": ["android/**"]
+      "path": "mobile/AGENTS.md",
+      "description": "Rules for the Expo app: the web page, iOS and Android.",
+      "scope": ["mobile/**"]
     },
     {
       "path": "cloud/AGENTS.md",

@@ -9,6 +9,10 @@ name: CodeQL
 # building them, so the Rust job needs neither the GPUI system libraries nor
 # a cargo build, and the TypeScript job needs no npm ci.
 #
+# It stays on GitHub Actions, not Depot CI: codeql-action looks up the GitHub
+# Actions run it is in, even when it doesn't upload, and a Depot CI run has
+# none (ARAKUN-1238).
+#
 # This is the "advanced setup". GitHub's "default setup" (Settings > Code
 # security) must stay off: with both on, uploads from this workflow are
 # rejected.

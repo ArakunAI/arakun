@@ -1,5 +1,4 @@
-// The native app's account client, as core/src/cloud.rs is the desktop's and
-// ios/ArakunKit/Sources/ArakunKit/Account.swift the iOS app's: GitHub's device
+// The native app's account client, as core/src/cloud.rs is the desktop's: GitHub's device
 // flow or a code mailed to the address, then the account host, which turns
 // either into a session, and the account's routes. The session goes in a
 // header, never in an address, and only to the host that gave it.

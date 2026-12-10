@@ -33,6 +33,16 @@ pub fn get(account: &str) -> Result<Option<String>, String> {
     os().get(account)
 }
 
+/// [`get`], trimmed, with None also when the keyring could not say: for a
+/// key that is only used when it is there.
+pub fn lookup(account: &str) -> Option<String> {
+    get(account)
+        .ok()
+        .flatten()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+}
+
 /// Keeps `secret` under `account`, replacing what was there. `label` is the
 /// name the keyring's own app shows ("arakun: Linear API key").
 pub fn set(account: &str, label: &str, secret: &str) -> Result<(), String> {

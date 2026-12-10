@@ -1,6 +1,5 @@
 // The native app's socket to the relay: where it goes, and that the session
-// goes in its header to the account host only. The address and the header
-// are the iOS app's (RelayLink.socketRequest).
+// goes in its header to the account host only.
 import { AppState } from "react-native";
 
 import { SessionToken } from "./client";

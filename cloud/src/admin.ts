@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 (see cloud/LICENSE)
 // The operator's door, with no accounts to log into: a bearer secret set with
-// `wrangler secret put ADMIN_SECRET`.
+// `cf workers secrets update ADMIN_SECRET`.
 //
 //   PUT    /admin/users/<account_id>/flags/<flag>  → grants the flag
 //   DELETE /admin/users/<account_id>/flags/<flag>  → takes it away

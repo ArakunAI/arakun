@@ -1,0 +1,72 @@
+name: Depot sync
+
+# Copies the secrets and variables that workflows on Depot CI need from GitHub
+# to Depot CI. GitHub stays where people change them; this copies one way and
+# deletes nothing. See docs/adr/0010-ci-runs-on-depot-ci.md.
+#
+# It runs on GitHub Actions because only a GitHub workflow can read GitHub
+# secrets, and only the ones it names: to copy another one, add it to a job's
+# env and SECRETS (or VARS) below. Secrets of a GitHub environment need a job
+# with that environment, and go to Depot limited to the workflows that used it,
+# as Depot CI has no environments. Signing secrets are never copied: the
+# workflows that use them stay on GitHub Actions.
+#
+# It runs every Monday, by hand, and when this file or its script changes on
+# main, so a new name is copied when it merges. After changing a secret on
+# GitHub, run it by hand:
+#
+#   gh workflow run depot-sync.yml --ref main
+
+on:
+  push:
+    branches: [main]
+    paths: [".github/workflows/depot-sync.yml", ".github/scripts/depot-sync.sh"]
+  schedule:
+    - cron: "17 5 * * 1"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: depot-sync
+  cancel-in-progress: false
+
+jobs:
+  cloud-watch:
+    name: Copy the cloud-watch secrets
+    # Only main: a run by hand from another branch would copy whatever that
+    # branch's version of this file says.
+    if: github.ref == 'refs/heads/main'
+    # A GitHub-hosted runner: on 10 Dec 2026 both runs on a Depot runner lost
+    # the connection or never started a step (ARAKUN-1224). This job copies
+    # Depot's secrets, so it shouldn't depend on Depot's runners either.
+    runs-on: ubuntu-24.04
+    environment: cloud-watch
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: depot/setup-action@91bc8495a33ebfc504ffc89e5674379ccf23c29c # v1.7.2
+
+      - name: Copy secrets
+        env:
+          DEPOT_TOKEN: ${{ secrets.DEPOT_TOKEN }}
+          REPO: ${{ github.repository }}
+          SECRETS: ARAKUN_CHECK_SESSION NTFY_TOKEN
+          ARAKUN_CHECK_SESSION: ${{ secrets.ARAKUN_CHECK_SESSION }}
+          NTFY_TOKEN: ${{ secrets.NTFY_TOKEN }}
+        run: |
+          .github/scripts/depot-sync.sh \
+            --workflow .depot/workflows/cloud-check.yml \
+            --workflow .depot/workflows/cloud-health.yml
+
+      # Names only: Depot never returns a secret's value. Something listed here
+      # that no job above copies was added in Depot by hand.
+      - name: List Depot CI secrets
+        env:
+          DEPOT_TOKEN: ${{ secrets.DEPOT_TOKEN }}
+          REPO: ${{ github.repository }}
+        run: depot ci secrets list --repo "$REPO"

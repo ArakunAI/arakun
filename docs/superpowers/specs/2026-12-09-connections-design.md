@@ -40,6 +40,109 @@ does it its own way today:
   row's fix where it failed, the same fix the page offers.
 - **`arakun doctor`** prints the same list.
 
+## Connections page
+
+Settings › Connections, in the Arakun group after Account. Someone opens it to
+see why an agent or a tool doesn't work, or to sign in before they need it; the
+one action on each row is what fixes it. Designed in a background run: not
+approved yet.
+
+```
+Connections
+Everything Arakun signs in to or sets up, and how each one stands.
+
+AGENTS
+┌──────────────────────────────────────────────────────────────────────┐
+│ Claude Code                                                          │
+│ ● Signed in as sam@example.com                            Sign out   │  quiet
+│ Codex                                                                │
+│ ● Not signed in                                        [ Sign in ]   │
+│ Devin                                                                │
+│ ◌ Waiting for the sign-in to finish                         Cancel   │
+│ Workers AI                                                           │
+│ ● Needs an account ID and an API token                 [ Set up ]    │
+│   Account ID  [ 0123abcd…            ]                               │
+│   API token   [ ••••••••             ]                               │
+│   Enter both the account ID and the API token.     Cancel  [ Save ]  │
+│ Droid                                                                │
+│   Droid keeps its sign-in to itself, so Arakun can't see …           │
+└──────────────────────────────────────────────────────────────────────┘
+CODE
+┌──────────────────────────────────────────────────────────────────────┐
+│ git                                                                  │
+│ ● Couldn't check: no answer in time                   [ Try again ]  │
+└──────────────────────────────────────────────────────────────────────┘
+▸ 2 connections not used or not checked
+```
+
+A group is a card under its caption, as every Settings section is. A row is the
+label, a status line under it with its mark, and the action on the right. Rows
+keep the registry's order.
+
+| State | Mark | Status line | Action |
+| --- | --- | --- | --- |
+| Checking (first check, after 400 ms) | none | Checking… | none |
+| `Ready { who }` | green | Signed in as {who}, or Ready | Sign out, quiet, when `sign_out()` exists |
+| `NeedsSignIn` | amber | Not signed in | Sign in |
+| `Expired` | amber | The sign-in expired | Sign in |
+| `Missing` | amber | Not installed | Install: opens the page, or runs the command in a terminal |
+| `NeedsSetup { what }` | amber | {what} | Set up |
+| `Offline` | gray | Couldn't check: no answer in time | Try again (checks again) |
+| `Unknown { why }` | gray | {why} | Sign in when `sign_in()` exists; Sign out, quiet, when `sign_out()` exists |
+| `Off` | gray, folded | Not used | Set up when `sign_in()` exists |
+| Waiting | spinner | Waiting for the sign-in to finish… | Cancel, quiet |
+| Failed | red | Why: the wait ran out, or what `submit` said | Try again (starts the sign-in again) |
+
+The mark is never alone: the status line says the same in words. A row with
+no action has none: no disabled button.
+
+**Signing in.** Sign in, Set up and Try again start the connection's
+`sign_in()`:
+
+- `Terminal`: Settings closes and the terminal opens where the shell opens an
+  agent's sign-in today. The row waits.
+- `Browser`: the page opens; Settings stays. The row waits.
+- `Form`: the fields open under the row, the first one focused. Secret fields
+  show dots. Enter or Save keeps them (`submit`, off the UI thread); Esc or
+  Cancel closes them. An error shows under the fields; success closes them and
+  checks the row again.
+
+A row that is `Unknown` isn't waited for: it would never turn Ready, so the
+wait would only run out. It is checked again when the window comes back.
+
+A wait checks the row every `POLL` until it is Ready (the wait ends, the row
+shows Ready) or `WAIT` runs out (Failed). The wait lives with the shell, not
+the dialog, so closing Settings for a terminal sign-in doesn't stop it, and
+reopening shows where it got to.
+
+**Checks** run all at once off the UI thread with `Registry::check_all`, at
+most 5 seconds, when the page opens and again each time the window becomes
+active. The last answers stay between openings, so a second visit shows them
+at once.
+
+**Not used.** Off rows sit under one fold under the last group, closed by
+default: "n connections not used or not checked". `Unknown` rows that offer
+nothing to do fold there too: the ACP registry's agents are dozens of rows
+that say "can't see whether it is signed in" until PR 9 lets them sign in. The fold is a button with its open state for screen readers.
+
+**An empty group** is left out, caption and all: Code and Services stay hidden
+until a connection joins them. A group whose rows are all Off is left out too.
+
+**Search** finds the section by its name, its words (sign in, install, set up,
+token, …) and the label of any connection. A search for a label shows only the
+rows it names.
+
+**Agent sections** keep their own status line and notices; the Sign in and
+Sign out buttons there become "Open Connections", which selects this page.
+
+**Keyboard and screen readers.** Every button is reached with Tab and named by
+its words; the fold says whether it is open. Nothing moves while idle: only the
+spinner of a waiting row loops, and it stands still with Reduce motion.
+
+Decided against: a menu for Sign out (one quiet button is fewer steps and the
+row has room); a group per fold of Off rows (three folds for two rows); an
+"empty" line per group (it says nothing the missing caption doesn't).
+
 ## The model
 
 A new module, `core/src/connection/`, used by the app, `arakun-server` and
