@@ -16,7 +16,9 @@ import type { ClientMessage, Session } from "../../lib/model";
 import { setMuted, useCanMute, useMuted } from "../../lib/mute";
 import { offlineLine, offlineSince } from "../../lib/offline";
 import { agentName } from "../../lib/places";
+import { sendShot, type Shot } from "../../lib/shots";
 import { openSession } from "../../lib/start";
+import { useOnScreen } from "../../push/onScreen";
 import { useTheme } from "../../theme";
 import { Empty, IconButton, Loading, OfflineBanner, Status, Text, toast, type SessionState } from "../../ui";
 import { Asks } from "./Asks";
@@ -24,11 +26,11 @@ import { Composer } from "./Composer";
 import { ChangesChip, EntryContext } from "./Entry";
 import { useOpens } from "./Opens";
 import { Pending, sentId, usePending, type PendingMessage } from "./Pending";
+import { MOST_SHOTS, pickShots } from "./pickShots";
 import { CutsSheets, type CutsOpen } from "./Shortcuts";
 import { usageSummary } from "./StopRow";
 import { BackgroundLine, SubagentContext } from "./Subagents";
 import { Transcript, type TranscriptHandle } from "./Transcript";
-import { useOnScreen } from "../../push/onScreen";
 
 // The session this screen shows, while it is mounted. Leaving closes the
 // session on the computer, but only once it is sure the screen is not back
@@ -163,6 +165,7 @@ function SessionView({ link, s }: { link: Link; s: Session }) {
   const muted = useMuted().includes(s.id);
   const canMute = useCanMute();
   const [draft, setDraftState] = useState(() => loadDraft(s.id));
+  const [shots, setShots] = useState<Shot[]>([]);
   const [cuts, setCuts] = useState<CutsOpen>(null);
   // Answered here; the card goes before the computer says so.
   const [answered, setAnswered] = useState<string[]>([]);
@@ -196,22 +199,49 @@ function SessionView({ link, s }: { link: Link; s: Session }) {
 
   // Out to the computer, or held here until it is back, under a new id the
   // computer names if it does not get there.
-  const deliver = (typed: string, now?: boolean) => {
+  // Out to the computer, or held here until it is back: `typed` with the
+  // photos `pics`, under a new id the computer names if it does not get there.
+  const deliver = (typed: string, pics: Shot[] = [], now?: boolean) => {
+    // Without the computer the message waits on the phone and goes out on
+    // reconnect; photos cannot, they need the link now.
     const queued = !connected;
+    if (queued && pics.length) {
+      toast("Photos wait for a connection");
+      return false;
+    }
     const sent = sentId();
     const msg: ClientMessage = { type: "send", session: s.id, text: typed, sent };
     if (now) msg.now = true;
+    if (pics.length) {
+      msg.uploads = pics.map((sh, i) => {
+        const up = `${Date.now()}-${i}-${Math.random().toString(36).slice(2, 7)}`;
+        sendShot(sh, up, s.id, send);
+        return up;
+      });
+      if (!typed) msg.text = pics.length === 1 ? "(photo)" : `(${pics.length} photos)`;
+    }
     if (!queued) send(msg);
-    add({ text: typed, after: s.from + s.entries.length, queued, sent });
+    add({ text: String(msg.text), after: s.from + s.entries.length, queued, sent });
     transcript.current?.scrollToEnd();
+    return true;
   };
 
   const submit = ({ now, text }: { now?: boolean; text?: string }) => {
     const body = (text ?? draft).trim();
-    if (!body) return;
+    // A shortcut that sends goes without the photos waiting in the box.
+    const pics = text === undefined ? shots : [];
+    if (!body && !pics.length) return;
     if (now && !stillLinked()) return;
-    deliver(body, now);
-    setDraft("");
+    if (!deliver(body, pics, now)) return;
+    if (text === undefined) {
+      setDraft("");
+      setShots([]);
+    }
+  };
+
+  const addShots = async () => {
+    const more = await pickShots(MOST_SHOTS - shots.length);
+    if (more.length) setShots((had) => [...had, ...more].slice(0, MOST_SHOTS));
   };
 
   // A message that did not reach a server's session goes again, as new.
@@ -331,6 +361,9 @@ function SessionView({ link, s }: { link: Link; s: Session }) {
           onTakeBack={takeBack}
           onResumeQueue={resumeQueue}
           onOpenCuts={() => setCuts({ kind: "cuts" })}
+          shots={shots}
+          onAddShots={() => void addShots()}
+          onRemoveShot={(i) => setShots((had) => had.filter((_, j) => j !== i))}
           {...completions}
         />
       </KeyboardAvoidingView>
