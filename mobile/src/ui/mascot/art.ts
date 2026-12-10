@@ -29,7 +29,7 @@ function shift(d: string, dx: number, dy: number): string {
 }
 
 // The nose, which mascot.json leaves out: the brand SVG's, moved by the same
-// (10.73, 10.68) as the rest, as ios/Arakun/Mascot.swift draws it.
+// (10.73, 10.68) as the rest.
 const NOSE = shift(
   "M99.89 96.42C99.89 99.69 95.14 105.06 89.27 105.06C83.40 105.06 78.65 99.70 78.65 96.42C78.65 93.14 83.40 90.49 89.27 90.49C95.14 90.49 99.89 93.14 99.89 96.42Z",
   10.73,

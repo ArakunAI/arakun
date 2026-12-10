@@ -12,6 +12,9 @@ import { heldLink, type HeldLink } from "../demo";
 import { GONE_AFTER_MS, SessionScreen } from "./SessionScreen";
 import { STOP_WINDOW } from "./StopRow";
 
+const mockPicked = jest.fn();
+jest.mock("./pickShots", () => ({ ...jest.requireActual("./pickShots"), pickShots: (room: number) => mockPicked(room) }));
+
 // The scenarios of phone/src/routes/session.test.tsx and
 // phone/src/components/session/Composer.test.tsx. The permission card, the
 // changes and diff sheets and photos come with their own parts of the screen;
@@ -450,3 +453,42 @@ describe("shortcuts", () => {
     expect(box().props.value).toBe("look at issue ");
   });
 });
+
+describe("photos", () => {
+  const shot = (name: string) => ({ name, b64: "QUJD", thumb: `file:///${name}` });
+
+  it("sends the photos picked in pieces, then the message that names them", async () => {
+    mockPicked.mockResolvedValueOnce([shot("cat.jpg")]);
+    const link = heldLink({ session: session() });
+    await show(link);
+    await press("Add photos");
+    expect(mockPicked).toHaveBeenCalledWith(4);
+    await press("Send");
+    const upload = link.sent.find((m) => typeOf(m) === "upload") as { upload: string; name: string; data: string };
+    expect(upload).toMatchObject({ session: "a", name: "cat.jpg", part: 0, of: 1, data: "QUJD" });
+    expect(lastSend(link)).toMatchObject({ text: "(photo)", uploads: [upload.upload] });
+    expect(screen.queryByRole("button", { name: "Remove cat.jpg" })).toBeNull();
+  });
+
+  it("takes a photo back out before sending", async () => {
+    mockPicked.mockResolvedValueOnce([shot("a.jpg"), shot("b.jpg")]);
+    const link = heldLink({ session: session() });
+    await show(link);
+    await press("Add photos");
+    await press("Remove a.jpg");
+    await write("look");
+    await press("Send");
+    expect(lastSend(link)).toMatchObject({ text: "look", uploads: [expect.any(String)] });
+  });
+
+  it("keeps the photos while the computer is away: they need the link", async () => {
+    mockPicked.mockResolvedValueOnce([shot("cat.jpg")]);
+    const link = heldLink({ connected: false, session: session() });
+    await show(link);
+    await press("Add photos");
+    await press("Send");
+    expect(sends(link)).toEqual([]);
+    expect(screen.getByRole("button", { name: "Remove cat.jpg" })).toBeTruthy();
+  });
+});
+

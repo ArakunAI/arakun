@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 (see cloud/LICENSE)
-// The bindings wrangler.toml gives the Worker, in the shape `wrangler types`
+// The bindings cloudflare.config.ts gives the Worker, in the shape `cf workers types`
 // would write and the test runner's `env` is typed with.
 declare namespace Cloudflare {
   interface Env {
@@ -55,7 +55,7 @@ declare namespace Cloudflare {
     /// and may post to the webhook.
     BETA_LIMIT: RateLimit;
     /// One object per cloud machine, named by its label: the container that
-    /// runs `arakun-server` (cloud_machine.ts). Both Workers in wrangler.toml
+    /// runs `arakun-server` (cloud_machine.ts). Both modes of cloudflare.config.ts
     /// have it; unset, every cloud machine route answers 503.
     CLOUD_MACHINE?: DurableObjectNamespace<import("./cloud_machine").CloudMachine>;
     /// Counts the cloud machines each account makes or wakes.
@@ -65,13 +65,13 @@ declare namespace Cloudflare {
     CLOUD_MODEL_KEY?: string;
     /// The Arakun Cloud GitHub App, which gives cloud machines access to the
     /// repositories its owners install it on (cloud_github.ts): its ID and its
-    /// name in github.com/apps/<slug> (public, in wrangler.toml), and its
-    /// private key as GitHub gives it, the PEM, from `wrangler secret put
+    /// name in github.com/apps/<slug> (public, in cloudflare.config.ts), and its
+    /// private key as GitHub gives it, the PEM, from `cf workers secrets update
     /// GITHUB_APP_PRIVATE_KEY`. Without all three, machines reach github.com
     /// with no credentials.
     GITHUB_APP_ID?: string;
     /// Workers metrics in PostHog (cf_metrics.ts): a Cloudflare API token with
-    /// Account Analytics: Read (`wrangler secret put CF_ANALYTICS_TOKEN`), the
+    /// Account Analytics: Read (`cf workers secrets update CF_ANALYTICS_TOKEN`), the
     /// account it reads, and the PostHog project token and host it posts to.
     /// Without the first three, the metrics cron does nothing. Errors are
     /// reported to the same project (telemetry.ts); without the token they
@@ -94,23 +94,23 @@ declare namespace Cloudflare {
     /// One object per team (`team:<id>`) and per user (`user:<id>`): live
     /// events and each team's channel heads (events.ts).
     EVENTS: DurableObjectNamespace<import("./events").Events>;
-    /// Bearer for /admin, from `wrangler secret put ADMIN_SECRET`; unset = no admin.
+    /// Bearer for /admin, from `cf workers secrets update ADMIN_SECRET`; unset = no admin.
     ADMIN_SECRET?: string;
     /// Bearer for /_transfer (transfer.ts), set only while the Worker moves
     /// to another Cloudflare account; unset = no such routes.
     TRANSFER_SECRET?: string;
-    /// The GitHub OAuth App's client ID (public, in wrangler.toml).
+    /// The GitHub OAuth App's client ID (public, in cloudflare.config.ts).
     GITHUB_CLIENT_ID?: string;
-    /// Its client secret, from `wrangler secret put GITHUB_CLIENT_SECRET`; it
+    /// Its client secret, from `cf workers secrets update GITHUB_CLIENT_SECRET`; it
     /// lets us ask GitHub whether our app issued a token. Unset = no sign-in.
     GITHUB_CLIENT_SECRET?: string;
-    /// A Discord webhook URL, from `wrangler secret put CLOUD_REQUESTS_WEBHOOK`:
+    /// A Discord webhook URL, from `cf workers secrets update CLOUD_REQUESTS_WEBHOOK`:
     /// each new request for cloud access or Teams is posted there. Unset = no post.
     CLOUD_REQUESTS_WEBHOOK?: string;
-    /// A Discord webhook URL, from `wrangler secret put BETA_REQUESTS_WEBHOOK`:
+    /// A Discord webhook URL, from `cf workers secrets update BETA_REQUESTS_WEBHOOK`:
     /// each new sign-up for a phone app beta is posted there. Unset = no post.
     BETA_REQUESTS_WEBHOOK?: string;
-    /// A Discord webhook URL, from `wrangler secret put STAFF_WEBHOOK`: each
+    /// A Discord webhook URL, from `cf workers secrets update STAFF_WEBHOOK`: each
     /// change an operator makes (each row of the admin log) is posted there.
     /// Unset = no post.
     STAFF_WEBHOOK?: string;
@@ -118,22 +118,22 @@ declare namespace Cloudflare {
     /// opens it, behind its sign-in. Unset = alerts have no link.
     ADMIN_URL?: string;
     /// The token of the Pushover application that sends the cloud alerts
-    /// (alerts.ts), from `wrangler secret put PUSHOVER_TOKEN`.
+    /// (alerts.ts), from `cf workers secrets update PUSHOVER_TOKEN`.
     PUSHOVER_TOKEN?: string;
-    /// The Pushover user or group key the alerts go to, from `wrangler secret
-    /// put PUSHOVER_USER`. Without it or PUSHOVER_TOKEN, no alerts are sent.
+    /// The Pushover user or group key the alerts go to, from `cf workers secrets
+    /// update PUSHOVER_USER`. Without it or PUSHOVER_TOKEN, no alerts are sent.
     PUSHOVER_USER?: string;
     /// Counts the feedback each client IP sends (src/feedback.ts).
     FEEDBACK_LIMIT: RateLimit;
     /// A Linear API key that may create issues and customer requests, from
-    /// `wrangler secret put LINEAR_API_KEY`. Unset = no feedback to Linear.
+    /// `cf workers secrets update LINEAR_API_KEY`. Unset = no feedback to Linear.
     LINEAR_API_KEY?: string;
-    /// The Linear team feedback is filed in (public, in wrangler.toml).
+    /// The Linear team feedback is filed in (public, in cloudflare.config.ts).
     LINEAR_TEAM_ID?: string;
     /// Counts the messages pushed to each native app's token (src/push.ts).
     PUSH_LIMIT: RateLimit;
     /// Apple's push key for the iOS app: the .p8 file's text, from
-    /// `wrangler secret put APNS_KEY`. Unset (or any APNS_* unset) = no push
+    /// `cf workers secrets update APNS_KEY`. Unset (or any APNS_* unset) = no push
     /// to iOS.
     APNS_KEY?: string;
     /// That key's ID, as App Store Connect shows it.
@@ -143,10 +143,10 @@ declare namespace Cloudflare {
     /// The iOS app's bundle ID, which Apple delivers to.
     APNS_TOPIC?: string;
     /// A Google service account's JSON key, allowed to send with Firebase
-    /// Cloud Messaging, from `wrangler secret put FCM_SERVICE_ACCOUNT`. Unset =
+    /// Cloud Messaging, from `cf workers secrets update FCM_SERVICE_ACCOUNT`. Unset =
     /// no push to Android.
     FCM_SERVICE_ACCOUNT?: string;
-    /// The Linear OAuth app's client ID, from `wrangler secret put
+    /// The Linear OAuth app's client ID, from `cf workers secrets update
     /// LINEAR_CLIENT_ID`. Without all four LINEAR_* values, /linear is a 404.
     LINEAR_CLIENT_ID?: string;
     /// Its client secret.

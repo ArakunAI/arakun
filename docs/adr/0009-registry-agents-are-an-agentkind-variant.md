@@ -24,3 +24,12 @@ sign-in per agent.
 The costs: a sign-in the user already made with that CLI in their own home is not
 reused, some registry agents are unavailable for lack of a checksum, and the
 registry is fetched from `cdn.agentclientprotocol.com`.
+
+## Note, December 2026: signing in
+
+A registry agent now signs in the way it says over ACP. Arakun reads the
+`authMethods` of its `initialize` answer and offers each one. A method of the
+`agent` type calls `authenticate`, then `session/new` again. A `terminal` method runs
+the agent's own program in a terminal, with its private home; it never goes to
+`authenticate`. A legacy `env_var` method takes a key, which Arakun keeps in the
+secret store under an entry for that agent and sets only in that agent's environment.
