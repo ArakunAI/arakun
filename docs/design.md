@@ -6,8 +6,9 @@ the patterns below, so the same moment looks and reads the same on each one. The
 brand (black and white, one amber, Geist) is in the brand book. This page is about
 the interface.
 
-Each picture shows the pattern in the dark theme, on the desktop, the phone page and the
-native iOS and Android apps the Expo app replaced; the Expo app follows the same patterns.
+Each picture shows the pattern in the dark theme on the desktop, the phone page, iOS
+and Android. The iOS and Android pictures still show the native apps the Expo app replaced on
+2026-12-10, not the Expo app; it follows the same patterns.
 
 ## Tokens
 
@@ -160,7 +161,6 @@ The phone page, iOS and Android all use one model:
 - **A notification** opens its computer's list with the session over it, so Back lands
   in the list.
 
-This replaces the phone page's four tabs and the ••• menu on iOS and Android. The
-desktop keeps its sidebar.
+The desktop keeps its sidebar.
 
 ![Navigation on each surface](design/navigation.svg)
