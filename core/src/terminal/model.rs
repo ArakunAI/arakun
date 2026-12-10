@@ -249,7 +249,11 @@ fn emulator(size: WindowSize) -> Emulator {
     (term, shared, rx, listener)
 }
 
-fn spawn_pty(cwd: PathBuf, shell_command: Option<Vec<String>>) -> anyhow::Result<Spawned> {
+fn spawn_pty(
+    cwd: PathBuf,
+    shell_command: Option<Vec<String>>,
+    extra_env: Vec<(String, String)>,
+) -> anyhow::Result<Spawned> {
     let (program, args) = match shell_command {
         Some(mut cmd) if !cmd.is_empty() => {
             let program = cmd.remove(0);
@@ -269,6 +273,7 @@ fn spawn_pty(cwd: PathBuf, shell_command: Option<Vec<String>>) -> anyhow::Result
     ]
     .into_iter()
     .map(|(k, v)| (k.to_string(), v.to_string()))
+    .chain(extra_env)
     .collect();
     let options = tty::Options {
         shell: Some(tty::Shell::new(program.clone(), args)),
@@ -315,7 +320,10 @@ impl Terminal {
         shell_command: Option<Vec<String>>,
         cx: &mut Context<Terminal>,
     ) -> anyhow::Result<Terminal> {
-        Ok(Self::from_spawned(spawn_pty(cwd, shell_command)?, cx))
+        Ok(Self::from_spawned(
+            spawn_pty(cwd, shell_command, Vec::new())?,
+            cx,
+        ))
     }
 
     /// `new` for callers outside an entity context: spawn errors come back before an
@@ -325,7 +333,17 @@ impl Terminal {
         shell_command: Option<Vec<String>>,
         cx: &mut App,
     ) -> anyhow::Result<Entity<Terminal>> {
-        let spawned = spawn_pty(cwd, shell_command)?;
+        Self::spawn_with_env(cwd, shell_command, Vec::new(), cx)
+    }
+
+    /// [`Self::spawn`] with `env` set on top of Arakun's own environment.
+    pub fn spawn_with_env(
+        cwd: PathBuf,
+        shell_command: Option<Vec<String>>,
+        env: Vec<(String, String)>,
+        cx: &mut App,
+    ) -> anyhow::Result<Entity<Terminal>> {
+        let spawned = spawn_pty(cwd, shell_command, env)?;
         Ok(cx.new(|cx| Self::from_spawned(spawned, cx)))
     }
 

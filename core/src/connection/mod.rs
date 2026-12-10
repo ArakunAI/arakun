@@ -3,7 +3,9 @@
 //! what fixes it, so Settings, onboarding and `arakun doctor` show them the
 //! same way (ADR 0010).
 
+pub mod agents;
 pub mod cli;
+pub mod credentials;
 pub mod github;
 mod registry;
 mod watch;
@@ -19,6 +21,9 @@ pub use watch::{POLL, WAIT, Waited, Watch};
 pub fn registry() -> Registry {
     let mut r = Registry::default();
     r.register(std::sync::Arc::new(github::GitHubCli::new()));
+    for agent in agents::all() {
+        r.register(std::sync::Arc::new(agent));
+    }
     r
 }
 
@@ -98,6 +103,10 @@ pub enum SignIn {
     Form(Form),
     /// GitHub's device flow, which the app runs: the Arakun account.
     DeviceCode,
+    /// The ways an agent from the ACP registry says it signs in, to pick from.
+    Acp {
+        methods: Vec<crate::agent::auth::Method>,
+    },
 }
 
 /// How signing out is done.
@@ -151,6 +160,8 @@ pub trait Connection: Send + Sync {
     fn sign_out(&self) -> Option<SignOut> {
         None
     }
+    /// Does [`SignOut::Forget`]: drops what Arakun keeps for the connection.
+    fn forget(&self) {}
     /// Keeps what the person typed into the [`SignIn::Form`]. The error says,
     /// in the person's language, what was wrong with it.
     fn submit(&self, _values: &[(&str, &str)]) -> Result<(), SharedString> {

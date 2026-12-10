@@ -12,7 +12,7 @@
 // Unset (a Worker of one's own on workers.dev, the tests), every other host
 // is the account host.
 //
-// The cron triggers of wrangler.toml run `scheduled`: once a day, it keeps
+// The cron triggers of cloudflare.config.ts run `scheduled`: once a day, it keeps
 // the Linear installs of quiet workspaces working, sends the cloud summary
 // (alerts.ts) and tells the owners of sleeping cloud machines before
 // Cloudflare removes their disks; every five minutes (in production), it sends
@@ -35,7 +35,7 @@ export { CloudMachine } from "./cloud_machine";
 export { Events } from "./events";
 export { Relay } from "./relay/relay";
 
-/// The daily cron trigger in wrangler.toml; the other is every 15 minutes.
+/// The daily cron trigger in cloudflare.config.ts; the other is every 15 minutes.
 export const DAILY = "17 4 * * *";
 
 export default {
@@ -79,7 +79,7 @@ function movesToCanonical(request: Request, url: URL): boolean {
   return isPage(request) || (request.method === "GET" && url.pathname === "/auth/github/start");
 }
 
-/// The cron in wrangler.toml that sends metrics (cf_metrics.ts).
+/// The cron in cloudflare.config.ts that sends metrics (cf_metrics.ts).
 export const METRICS_CRON = "*/5 * * * *";
 
 /// What /_transfer copies (transfer.ts): every Durable Object that can hold

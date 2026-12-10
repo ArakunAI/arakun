@@ -8,7 +8,7 @@
 //
 // Both sessions belong to one account: sign in twice (the app's Account
 // panel, or POST /auth/github) and pass the two session tokens. `--local`
-// skips GitHub for a `wrangler dev` Worker: it writes a test account and two
+// skips GitHub for a `cf dev` Worker: it writes a test account and two
 // sessions straight into the local D1. The computer's key lives in
 // .peers-key.json next to package.json; its label is derived from it.
 // Node 24 or newer: the script imports the Worker's own .ts helpers.
@@ -46,7 +46,7 @@ async function main() {
     console.log("");
     console.log("Run it with the Worker's URL and two sessions of one account:");
     console.log("  node scripts/peers.mjs --base https://<host> --session-pc <token> --session-phone <token>");
-    console.log("Or against `npx wrangler dev`, with sessions made in the local D1:");
+    console.log("Or against `npx cf dev`, with sessions made in the local D1:");
     console.log("  node scripts/peers.mjs --base http://127.0.0.1:8787 --local");
     return;
   }
@@ -134,7 +134,7 @@ async function main() {
 
 // ---- helpers --------------------------------------------------------------
 
-/// Two sessions of a test account, written into `wrangler dev`'s local D1.
+/// Two sessions of a test account, written into `cf dev`'s local D1.
 /// Only the hashes go in, as sign-in stores them.
 async function localSessions() {
   const tokens = [b64url(crypto.getRandomValues(new Uint8Array(32))), b64url(crypto.getRandomValues(new Uint8Array(32)))];
@@ -150,7 +150,8 @@ async function localSessions() {
     `INSERT INTO users (github_id, login, created_at, last_seen_at) VALUES (${LOCAL_ACCOUNT}, 'peers', ${now}, ${now}) ON CONFLICT DO NOTHING;`,
     ...rows,
   ].join(" ");
-  execFileSync("npx", ["wrangler", "d1", "execute", "arakun-cloud-dev", "--local", "--command", sql], { cwd: CLOUD_DIR, stdio: "ignore" });
+  // arakun-cloud-dev, by its ID (cloudflare.config.ts).
+  execFileSync("npx", ["cf", "d1", "raw", "92565c5a-7896-4228-8c59-b6e4e402903a", "--local", "--sql", sql], { cwd: CLOUD_DIR, stdio: "ignore" });
   console.log(`two sessions of account ${LOCAL_ACCOUNT} written to the local D1`);
   return tokens;
 }

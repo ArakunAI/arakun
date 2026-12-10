@@ -40,6 +40,7 @@ mod cloudflare_view;
 #[cfg(feature = "coderlabs")]
 mod coderspace;
 mod connections;
+mod connections_view;
 mod control;
 mod crash;
 mod customize_view;

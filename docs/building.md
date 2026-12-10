@@ -54,6 +54,13 @@ the Rust side's vectors. A change there changes `phone/dist` too.
 CI fails a pull request whose `phone/dist` is not what `npm run build` writes
 (`phone/tools/check-dist.sh`).
 
+## The iOS and Android app
+
+The iOS and Android app is the Expo app in [`mobile/`](../mobile), in React Native.
+It needs Node 22.13 or newer. [mobile/README.md](../mobile/README.md) says how to run
+it in the browser, on a simulator or on a phone, and how it is released to TestFlight
+and Google Play.
+
 ## Install for your user (Linux)
 
 ## The artifact kit

@@ -1,6 +1,5 @@
 // The native account client against a host played here: what it sends, to
-// where, and what it makes of each answer. The expected values are the iOS
-// app's (ios/ArakunKit/Tests/ArakunKitTests/AccountTests.swift).
+// where, and what it makes of each answer.
 import { AccountClient, AccountError, nextPoll, pollAnswer, SessionToken, type Request, type Send } from "./client";
 import { ACCOUNT_HOST, GITHUB_CLIENT_ID } from "./host";
 

@@ -4,7 +4,6 @@ import type { SessionStore } from "./session";
 
 // After the first unlock, so a notice can be answered while the phone is
 // locked, and on this device only, so no backup carries it to another one.
-// What the iOS app's Keychain item does (ios/ArakunKit, KeychainSessionStore).
 const OPTIONS: SecureStore.SecureStoreOptions = {
   keychainService: "com.arakun.app.account",
   keychainAccessible: SecureStore.AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY,
@@ -36,3 +35,12 @@ export const secureSessionStore = secureItem("session");
 
 /** The computer picked last, kept beside the session and forgotten with it. */
 export const pickedComputerStore = secureItem("computer");
+
+/** Android's push keys (src/push/keys.android.ts). iOS keeps its own where the notification extension reads them. */
+export const pushKeysStore = secureItem("push");
+
+/** "1" while the person wants notices on this phone (src/push/register.ts). */
+export const noticeWantStore = secureItem("notify");
+
+/** "1" or "0" once the person answered whether to send crash reports (src/telemetry). */
+export const crashConsentStore = secureItem("crashReports");

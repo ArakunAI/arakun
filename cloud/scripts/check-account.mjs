@@ -12,8 +12,8 @@
 //
 // The file gets ARAKUN_CHECK_BASE and ARAKUN_CHECK_SESSION, readable by you
 // alone. Run it again for a new session; the old ones stay until they run out.
-// It reaches D1 with wrangler's own Cloudflare login, so it can do nothing a
-// person without that login could not; the database is named here, never
+// It reaches D1 with cf's own Cloudflare sign-in, so it can do nothing a
+// person without that sign-in could not; the database is named here, never
 // production's, and production's check account signs in like anyone
 // (cloud/README.md, "Checking a cloud machine").
 
@@ -24,7 +24,8 @@ import { fileURLToPath } from "node:url";
 import { b64url, sha256, utf8 } from "../src/relay/frames.ts";
 import { hex } from "../src/relay/label.ts";
 
-const DATABASE = "arakun-cloud-dev";
+/// arakun-cloud-dev, the test Worker's database (cloudflare.config.ts).
+const DATABASE = "92565c5a-7896-4228-8c59-b6e4e402903a";
 const CLOUD_DIR = fileURLToPath(new URL("..", import.meta.url));
 /// A fixed ID, so a second run updates the same account. Sign-in gives
 /// random IDs from 2^32 to 2^53 (auth.ts), so one clashing with it is
@@ -55,8 +56,7 @@ const sql = [
 ].join(" ");
 // The folder first, so a session is never made and then lost.
 mkdirSync(dirname(out), { recursive: true, mode: 0o700 });
-// --env="" is the top-level Worker, the only one with this database.
-execFileSync("npx", ["wrangler", "d1", "execute", DATABASE, "--remote", "--env=", "--command", sql], { cwd: CLOUD_DIR, stdio: ["ignore", "ignore", "inherit"] });
+execFileSync("npx", ["cf", "d1", "query", DATABASE, "--sql", sql], { cwd: CLOUD_DIR, stdio: ["ignore", "ignore", "inherit"] });
 writeFileSync(out, `ARAKUN_CHECK_BASE=${base}\nARAKUN_CHECK_SESSION=${token}\n`, { mode: 0o600 });
 chmodSync(out, 0o600);
-console.log(`account ${ACCOUNT} on ${DATABASE}: the cloud flag and a new session, saved in ${out}`);
+console.log(`account ${ACCOUNT} on arakun-cloud-dev: the cloud flag and a new session, saved in ${out}`);

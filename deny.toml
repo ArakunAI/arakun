@@ -1,5 +1,5 @@
 # cargo-deny checks the dependencies in Cargo.lock: known vulnerabilities,
-# licenses, and where crates come from. CI runs it in .github/workflows/deny.yml.
+# licenses, and where crates come from. CI runs it in .depot/workflows/deny.yml.
 # Run it yourself with `cargo deny check` (install: `cargo install --locked cargo-deny`).
 
 [graph]

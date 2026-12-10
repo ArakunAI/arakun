@@ -280,6 +280,18 @@
   "@agent-thread-start-failed": {
     "description": "Chat › error: the start of an error message, followed by a colon and the agent's reason."
   },
+  "agent-thread-sign-in-failed": "Signing in failed",
+  "@agent-thread-sign-in-failed": {
+    "description": "Chat › error, for an agent from the ACP registry: the start of an error message after a sign-in the user chose, followed by a colon and the agent's reason."
+  },
+  "agent-thread-signing-in": "Signing in to {agent}…",
+  "@agent-thread-signing-in": {
+    "description": "Chat › footer while the session starts, for an agent from the ACP registry: the agent is signing in with the way the user chose. {agent} is the agent's name."
+  },
+  "agent-thread-sign-in-terminal-failed": "Could not open the sign-in in a terminal: {why}",
+  "@agent-thread-sign-in-terminal-failed": {
+    "description": "Chat › notice, for an agent from the ACP registry: its terminal sign-in could not start. {why} is the reason."
+  },
   "agent-thread-not-signed-in": "{agent} is not signed in.",
   "@agent-thread-not-signed-in": {
     "description": "Chat › error: the agent needs a sign-in. {agent} is the agent's name, such as Claude. How to sign in follows it."
@@ -575,6 +587,14 @@
   "agent-view-footer-sign-in-terminal": "Sign in in a terminal",
   "@agent-view-footer-sign-in-terminal": {
     "description": "Chat › error under a failed turn, and the sign-in card: opens a terminal where the agent's sign-in runs."
+  },
+  "agent-view-footer-key-save": "Save and sign in",
+  "@agent-view-footer-key-save": {
+    "description": "Chat › error under a failed start, for an agent from the ACP registry that signs in with a key: keeps the key typed above and starts the agent with it."
+  },
+  "agent-view-footer-key-where": "Kept in your keyring, and given only to this agent.",
+  "@agent-view-footer-key-where": {
+    "description": "Chat › error under a failed start, for an agent from the ACP registry: a hint beside the Save button about where the typed key goes."
   },
   "agent-view-footer-tell-us": "Tell us what happened",
   "@agent-view-footer-tell-us": {
@@ -1352,7 +1372,7 @@
   "@agent-kind-sign-in-notice-devin": {
     "description": "Settings › Agents › Devin: the hint of the \"No Arakun account\" row, under the Sign in button."
   },
-  "agent-kind-login-hint-registry": "Set the agent's API key in your environment and restart Arakun, then retry. Arakun can't sign in to agents from the ACP registry yet.",
+  "agent-kind-login-hint-registry": "Choose a way to sign in below. If the agent lists none, set its API key in your environment, restart Arakun and retry.",
   "@agent-kind-login-hint-registry": {
     "description": "Session › notice: after \"<agent> is not signed in.\", what to do, for an agent from the ACP registry. \"ACP registry\" is a proper name."
   },
@@ -6992,13 +7012,9 @@
   "@settings-agent-api-key": {
     "description": "Settings › an agent's section › Account: the agent runs on an API key from the environment. $var is the variable's name, such as OPENAI_API_KEY."
   },
-  "settings-agent-sign-in": "Sign in",
-  "@settings-agent-sign-in": {
-    "description": "Settings › an agent's section › Account: the button that runs the agent's sign-in in a terminal."
-  },
-  "settings-agent-sign-out": "Sign out",
-  "@settings-agent-sign-out": {
-    "description": "Settings › an agent's section › Account: the button that signs the agent's command line tool out."
+  "settings-agent-open-connections": "Open Connections",
+  "@settings-agent-open-connections": {
+    "description": "Settings › an agent's section › Account: the button that opens Settings › Connections, where the agent signs in and out."
   },
   "settings-agent-open-usage": "Open Usage",
   "@settings-agent-open-usage": {
@@ -7316,7 +7332,7 @@
   "@keymap-workspace-session-tab": {
     "description": "Settings › Keyboard shortcuts: what a shortcut does, beside its keys."
   },
-  "keymap-search-session": "Search the session",
+  "keymap-search-session": "Search the session, or the Marketplace",
   "@keymap-search-session": {
     "description": "Settings › Keyboard shortcuts: what a shortcut does, beside its keys."
   },
@@ -7627,6 +7643,18 @@
   "settings-section-account-keywords": "github sign in sign out login logout teams pilot device code",
   "@settings-section-account-keywords": {
     "description": "Settings search: words that find the Account section as a whole. Space-separated search words in lower case: keep them short, and add the words a reader of your language would type. English still finds it."
+  },
+  "settings-section-connections": "Connections",
+  "@settings-section-connections": {
+    "description": "Settings: the name of the section that lists every agent, tool and service Arakun signs in to or sets up."
+  },
+  "settings-section-connections-description": "Everything Arakun signs in to or sets up, and how each one stands.",
+  "@settings-section-connections-description": {
+    "description": "Settings › Connections: the line under the section's title."
+  },
+  "settings-section-connections-keywords": "connection sign in sign out sign-in login logout install set up token key agents git github cli services",
+  "@settings-section-connections-keywords": {
+    "description": "Settings search: words that find the Connections section as a whole. Space-separated search words in lower case: keep them short, and add the words a reader of your language would type. English still finds it."
   },
   "settings-section-shortcuts": "Keyboard shortcuts",
   "@settings-section-shortcuts": {
@@ -18120,6 +18148,234 @@
   "@extensions-nav-installed": {
     "description": "Marketplace: the heading over the pages of what the agents have."
   },
+  "extensions-tab-discover": "Discover",
+  "@extensions-tab-discover": {
+    "description": "Marketplace: the header switch's first segment, the page to find things to add."
+  },
+  "extensions-tab-community": "Community",
+  "@extensions-tab-community": {
+    "description": "Marketplace: the header switch's segment for widgets other people made."
+  },
+  "extensions-tab-count": "{tab}, {count}",
+  "@extensions-tab-count": {
+    "description": "Marketplace: what a screen reader says for a header segment with a count. {tab} is the segment's name, {count} how many items it has."
+  },
+  "extensions-agents-picker": "Show for: {agent}",
+  "@extensions-agents-picker": {
+    "description": "Marketplace: what a screen reader says for the agent picker at the top right. {agent} is All agents or an agent's name."
+  },
+  "extensions-search-widgets": "Search widgets…",
+  "@extensions-search-widgets": {
+    "description": "Marketplace › Community: the search box's placeholder."
+  },
+  "extensions-search-discover": "Search plugins, MCP servers, skills and widgets…",
+  "@extensions-search-discover": {
+    "description": "Marketplace › Discover: the search box's placeholder."
+  },
+  "extensions-cat-code": "Code and review",
+  "@extensions-cat-code": {
+    "description": "Marketplace › Home: a category of plugins and MCP servers."
+  },
+  "extensions-cat-issues": "Issues and planning",
+  "@extensions-cat-issues": {
+    "description": "Marketplace › Home: a category of plugins and MCP servers."
+  },
+  "extensions-cat-deploys": "Deploys and cloud",
+  "@extensions-cat-deploys": {
+    "description": "Marketplace › Home: a category of plugins and MCP servers."
+  },
+  "extensions-cat-errors": "Errors and monitoring",
+  "@extensions-cat-errors": {
+    "description": "Marketplace › Home: a category of plugins and MCP servers."
+  },
+  "extensions-cat-databases": "Databases",
+  "@extensions-cat-databases": {
+    "description": "Marketplace › Home: a category of plugins and MCP servers."
+  },
+  "extensions-cat-testing": "Testing and browsers",
+  "@extensions-cat-testing": {
+    "description": "Marketplace › Home: a category of plugins and MCP servers."
+  },
+  "extensions-cat-design": "Design",
+  "@extensions-cat-design": {
+    "description": "Marketplace › Home: a category of plugins and MCP servers."
+  },
+  "extensions-cat-docs": "Docs and context",
+  "@extensions-cat-docs": {
+    "description": "Marketplace › Home: a category of plugins and MCP servers."
+  },
+  "extensions-cat-security": "Security",
+  "@extensions-cat-security": {
+    "description": "Marketplace › Home: a category of plugins and MCP servers."
+  },
+  "extensions-home-pick-ci-title": "See CI before you ask the agent",
+  "@extensions-home-pick-ci-title": {
+    "description": "Marketplace › Home: the headline of the carousel slide for the CI status widget."
+  },
+  "extensions-home-pick-ci-pitch": "Every check on your open pull requests, live in the Workspace panel.",
+  "@extensions-home-pick-ci-pitch": {
+    "description": "Marketplace › Home: the line under the CI status widget's headline in the carousel."
+  },
+  "extensions-home-pick-cycle-title": "Your cycle, beside the session",
+  "@extensions-home-pick-cycle-title": {
+    "description": "Marketplace › Home: the headline of the carousel slide for the Linear cycle widget."
+  },
+  "extensions-home-pick-cycle-pitch": "What is left in the current Linear cycle, and how fast it goes.",
+  "@extensions-home-pick-cycle-pitch": {
+    "description": "Marketplace › Home: the line under the Linear cycle widget's headline in the carousel."
+  },
+  "extensions-home-pick-design-title": "Interfaces with a point of view",
+  "@extensions-home-pick-design-title": {
+    "description": "Marketplace › Home: the headline of the carousel slide for the frontend-design plugin."
+  },
+  "extensions-home-pick-design-pitch": "Teaches the agent to design real interfaces, not the generic look.",
+  "@extensions-home-pick-design-pitch": {
+    "description": "Marketplace › Home: the line under the frontend-design plugin's headline in the carousel."
+  },
+  "extensions-home-pick-docs-title": "Current docs, in the prompt",
+  "@extensions-home-pick-docs-title": {
+    "description": "Marketplace › Home: the headline of the carousel slide for the Context7 plugin."
+  },
+  "extensions-home-pick-docs-pitch": "Up-to-date docs for the library you use, so the agent stops guessing.",
+  "@extensions-home-pick-docs-pitch": {
+    "description": "Marketplace › Home: the line under the Context7 plugin's headline in the carousel."
+  },
+  "extensions-home-approve": "Approve",
+  "@extensions-home-approve": {
+    "description": "Marketplace › Home: what an installed MCP server waits for in the Installed strip: the user's OK."
+  },
+  "extensions-home-kind-widget": "Widget",
+  "@extensions-home-kind-widget": {
+    "description": "Marketplace › Home: the kind of item, over a carousel slide."
+  },
+  "extensions-home-by": "by {author}",
+  "@extensions-home-by": {
+    "description": "Marketplace › Home: who made an item, over a carousel slide. {author} is a company or GitHub name."
+  },
+  "extensions-home-verified": "Verified",
+  "@extensions-home-verified": {
+    "description": "Marketplace › Home: the item's maker is checked, over a carousel slide."
+  },
+  "extensions-home-not-verified": "Not verified",
+  "@extensions-home-not-verified": {
+    "description": "Marketplace › Home: the widget's maker is not checked, over a carousel slide."
+  },
+  "extensions-home-added": "Added",
+  "@extensions-home-added": {
+    "description": "Marketplace › Home: an item that is installed already, in place of Add."
+  },
+  "extensions-home-add": "Add",
+  "@extensions-home-add": {
+    "description": "Marketplace › Home: the button on a card that installs the item."
+  },
+  "extensions-home-add-name": "Add {name}",
+  "@extensions-home-add-name": {
+    "description": "Marketplace › Home: the carousel's main button. {name} is the plugin or widget."
+  },
+  "extensions-home-not-for-droid": "Not for Droid",
+  "@extensions-home-not-for-droid": {
+    "description": "Marketplace › Home: the carousel's main button when the agent picker shows Droid, which cannot use what it installs."
+  },
+  "extensions-home-how-widgets": "How widgets work",
+  "@extensions-home-how-widgets": {
+    "description": "Marketplace › Home: the carousel's second button on a widget slide; opens Community."
+  },
+  "extensions-home-see-details": "See details",
+  "@extensions-home-see-details": {
+    "description": "Marketplace › Home: the carousel's second button on a plugin slide."
+  },
+  "extensions-home-slides": "Slides",
+  "@extensions-home-slides": {
+    "description": "Marketplace › Home: what a screen reader says for the row of dots under the carousel."
+  },
+  "extensions-home-slide": "Slide {index} of {count}",
+  "@extensions-home-slide": {
+    "description": "Marketplace › Home: what a screen reader says for one dot under the carousel."
+  },
+  "extensions-home-prev": "Previous slide",
+  "@extensions-home-prev": {
+    "description": "Marketplace › Home: the carousel's left arrow."
+  },
+  "extensions-home-next": "Next slide",
+  "@extensions-home-next": {
+    "description": "Marketplace › Home: the carousel's right arrow."
+  },
+  "extensions-home-chip-waiting": "{name}, {waiting}",
+  "@extensions-home-chip-waiting": {
+    "description": "Marketplace › Home: what a screen reader says for an item in the Installed strip that needs the user. {waiting} is what it needs, like Sign in."
+  },
+  "extensions-home-chip-installed": "{name}, installed",
+  "@extensions-home-chip-installed": {
+    "description": "Marketplace › Home: what a screen reader says for an item in the Installed strip."
+  },
+  "extensions-home-more": "+{count}",
+  "@extensions-home-more": {
+    "description": "Marketplace › Home: how many installed items the strip has no room for."
+  },
+  "extensions-home-manage": "Manage",
+  "@extensions-home-manage": {
+    "description": "Marketplace › Home: the link at the end of the Installed strip; opens Installed."
+  },
+  "extensions-home-popular": "Popular",
+  "@extensions-home-popular": {
+    "description": "Marketplace › Home: the heading over the most installed plugins."
+  },
+  "extensions-home-popular-about": "most installed",
+  "@extensions-home-popular-about": {
+    "description": "Marketplace › Home: the quiet line beside Popular."
+  },
+  "extensions-home-see-all": "See all",
+  "@extensions-home-see-all": {
+    "description": "Marketplace › Home: the link at the end of Popular; opens the full list."
+  },
+  "extensions-home-works-with": "Works with Claude Code",
+  "@extensions-home-works-with": {
+    "description": "Marketplace › Home: on a Popular card, which agent the Add button installs for."
+  },
+  "extensions-home-card-name": "{name}, {kind}",
+  "@extensions-home-card-name": {
+    "description": "Marketplace › Home: what a screen reader says for a Popular card. {kind} is Plugin, MCP server or Skill."
+  },
+  "extensions-home-widgets-about": "small live views for your window",
+  "@extensions-home-widgets-about": {
+    "description": "Marketplace › Home: the quiet line beside the Widgets heading."
+  },
+  "extensions-home-widgets-all": "All {count}",
+  "@extensions-home-widgets-all": {
+    "description": "Marketplace › Home: the link at the end of the Widgets row; opens Community. {count} is how many widgets there are."
+  },
+  "extensions-home-update": "Update available",
+  "@extensions-home-update": {
+    "description": "Marketplace › Home: a widget card whose installed version is older than the index's."
+  },
+  "extensions-home-widget-name": "{name}, widget",
+  "@extensions-home-widget-name": {
+    "description": "Marketplace › Home: what a screen reader says for a widget card."
+  },
+  "extensions-home-categories": "Categories",
+  "@extensions-home-categories": {
+    "description": "Marketplace › Home: the heading over the categories."
+  },
+  "extensions-home-items": "{count, plural, one {# item} other {# items}}",
+  "@extensions-home-items": {
+    "description": "Marketplace › Home: how many plugins and MCP servers a category or publisher has."
+  },
+  "extensions-home-category-name": "{category}, {items}",
+  "@extensions-home-category-name": {
+    "description": "Marketplace › Home: what a screen reader says for a category. {items} is how many items it has, like 3 items."
+  },
+  "extensions-home-publisher-name": "{name}, verified, {items}",
+  "@extensions-home-publisher-name": {
+    "description": "Marketplace › Home: what a screen reader says for a publisher card. {items} is how many items it makes, like 3 items."
+  },
+  "extensions-home-publishers": "Publishers",
+  "@extensions-home-publishers": {
+    "description": "Marketplace › Home: the heading over the companies that make the items."
+  },
+  "extensions-home-publishers-about": "companies that make them",
+  "@extensions-home-publishers-about": {
+    "description": "Marketplace › Home: the quiet line beside Publishers."
+  },
   "extensions-nav-permissions": "Permissions",
   "@extensions-nav-permissions": {
     "description": "Marketplace › Installed: the page of permission rules."
@@ -18127,10 +18383,6 @@
   "extensions-loading": "Reading Claude Code and Droid, and checking their MCP servers…",
   "@extensions-loading": {
     "description": "Marketplace › Installed: shown while the lists are read."
-  },
-  "extensions-header-about": "Plugins, MCP servers and skills for your agents in {place}",
-  "@extensions-header-about": {
-    "description": "Marketplace: the line under the title. {place} is the project folder's name."
   },
   "extensions-ago-now": "just now",
   "@extensions-ago-now": {
@@ -18707,6 +18959,186 @@
   "connection-github-other-user-account": "{who}, not {other} as in your Arakun account",
   "@connection-github-other-user-account": {
     "description": "Settings › Connections › GitHub CLI: who it is signed in as, when the Arakun account is signed in with another GitHub user. {who} and {other} are GitHub logins, such as octocat."
+  },
+  "connection-agent-unseen": "{agent} keeps its sign-in to itself, so Arakun can't see whether it is signed in.",
+  "@connection-agent-unseen": {
+    "description": "Settings › Connections › Agents and arakun doctor: why an agent's sign-in shows as unknown. {agent} is its name, such as Droid."
+  },
+  "connection-agent-in-keyring": "{agent} may keep its sign-in in the system keyring, which Arakun doesn't read.",
+  "@connection-agent-in-keyring": {
+    "description": "Settings › Connections › Agents: why Antigravity's sign-in shows as unknown when no sign-in file was found. {agent} is its name."
+  },
+  "connection-agent-token-unchecked": "A token is set. Whether it works shows when a session uses it.",
+  "@connection-agent-token-unchecked": {
+    "description": "Settings › Connections › Workers AI: a Cloudflare API token was found, but Arakun can't check it without starting a session."
+  },
+  "connection-workers-ai-account": "Account ID",
+  "@connection-workers-ai-account": {
+    "description": "Settings › Connections › Workers AI: the label of the field for the Cloudflare account ID."
+  },
+  "connection-workers-ai-token": "API token",
+  "@connection-workers-ai-token": {
+    "description": "Settings › Connections › Workers AI: the label of the field for a Cloudflare API token with Workers AI access."
+  },
+  "connection-workers-ai-empty": "Enter both the account ID and the API token.",
+  "@connection-workers-ai-empty": {
+    "description": "Settings › Connections › Workers AI: shown when one of the two fields was left empty."
+  },
+  "connections-group-agents": "Agents",
+  "@connections-group-agents": {
+    "description": "Settings › Connections: the caption of the card with the coding agents."
+  },
+  "connections-group-code": "Code",
+  "@connections-group-code": {
+    "description": "Settings › Connections: the caption of the card with git, the GitHub CLI and the Arakun account."
+  },
+  "connections-group-services": "Services",
+  "@connections-group-services": {
+    "description": "Settings › Connections: the caption of the card with services such as Linear and PostHog."
+  },
+  "connections-ready": "Ready",
+  "@connections-ready": {
+    "description": "Settings › Connections: a connection's status line when it works and can't say who is signed in."
+  },
+  "connections-signed-in-as": "Signed in as {who}",
+  "@connections-signed-in-as": {
+    "description": "Settings › Connections: a connection's status line when it works. $who is the account, such as an email address or a GitHub user name."
+  },
+  "connections-not-signed-in": "Not signed in",
+  "@connections-not-signed-in": {
+    "description": "Settings › Connections: a connection's status line when it needs a sign-in."
+  },
+  "connections-expired": "The sign-in expired",
+  "@connections-expired": {
+    "description": "Settings › Connections: a connection's status line when it was signed in and the sign-in ran out or was taken back."
+  },
+  "connections-missing": "Not installed",
+  "@connections-missing": {
+    "description": "Settings › Connections: a connection's status line when its program is not on this computer."
+  },
+  "connections-offline": "Could not check: no answer in time",
+  "@connections-offline": {
+    "description": "Settings › Connections: a connection's status line when its check took too long, for example with no network. A Try again button sits beside it."
+  },
+  "connections-off": "Not used",
+  "@connections-off": {
+    "description": "Settings › Connections: a connection's status line when the person does not use it."
+  },
+  "connections-checking": "Checking…",
+  "@connections-checking": {
+    "description": "Settings › Connections: a connection's status line while its first check runs."
+  },
+  "connections-waiting": "Waiting for the sign-in to finish…",
+  "@connections-waiting": {
+    "description": "Settings › Connections: a connection's status line after a sign-in started in a terminal or the browser. It changes by itself when the sign-in is done."
+  },
+  "connections-timed-out": "{minutes, plural, one {The sign-in did not finish within # minute.} other {The sign-in did not finish within # minutes.}}",
+  "@connections-timed-out": {
+    "description": "Settings › Connections: a connection's status line when Arakun waited for a sign-in and it never finished. $minutes is how long it waited."
+  },
+  "connections-sign-in": "Sign in",
+  "@connections-sign-in": {
+    "description": "Settings › Connections: the button that starts a connection's sign-in."
+  },
+  "connections-set-up": "Set up",
+  "@connections-set-up": {
+    "description": "Settings › Connections: the button that starts what a connection still needs, such as typing a token."
+  },
+  "connections-install": "Install",
+  "@connections-install": {
+    "description": "Settings › Connections: the button that opens how to install a connection's program, or installs it in a terminal."
+  },
+  "connections-try-again": "Try again",
+  "@connections-try-again": {
+    "description": "Settings › Connections: the button beside a check or a sign-in that did not work."
+  },
+  "connections-sign-out": "Sign out",
+  "@connections-sign-out": {
+    "description": "Settings › Connections: the button that signs a connection out."
+  },
+  "connections-cancel": "Cancel",
+  "@connections-cancel": {
+    "description": "Settings › Connections: the button that stops waiting for a sign-in, or closes a connection's fields without saving."
+  },
+  "connections-save": "Save",
+  "@connections-save": {
+    "description": "Settings › Connections: the button under a connection's fields that keeps what was typed."
+  },
+  "connections-save-failed": "Could not save what you typed.",
+  "@connections-save-failed": {
+    "description": "Settings › Connections: shown under a connection's fields when saving them failed with no reason given."
+  },
+  "connections-action-name": "{action}: {connection}",
+  "@connections-action-name": {
+    "description": "Settings › Connections: what a screen reader says for a row's button. $action is the button's word, such as Sign in. $connection is the connection, such as Claude Code."
+  },
+  "connections-not-used": "{count, plural, one {# connection not used or not checked} other {# connections not used or not checked}}",
+  "@connections-not-used": {
+    "description": "Settings › Connections: the fold under the cards that opens the connections the person does not use, and those Arakun can't check that offer nothing to do. $count is how many."
+  },
+  "connection-agent-key-empty": "Enter the key.",
+  "@connection-agent-key-empty": {
+    "description": "Settings › Connections, and the sign-in in a chat, for an agent from the ACP registry: shown when the key field was left empty."
+  },
+  "agent-workers-ai-needs-token": "Workers AI needs a Cloudflare API token with Workers AI access and the account ID. Set CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID, or run `opencode auth login`, pick Cloudflare Workers AI and paste the token (it goes to {auth}); the account ID can also go in {account}.",
+  "@agent-workers-ai-needs-token": {
+    "description": "Session › error and arakun doctor: Workers AI has no Cloudflare credentials. Keep the variable names and the command. {auth} and {account} are file paths."
+  },
+  "connection-linear": "Linear",
+  "@connection-linear": {
+    "description": "Settings › Connections: the Linear row's name."
+  },
+  "connection-linear-key": "Personal API key",
+  "@connection-linear-key": {
+    "description": "Settings › Connections › Linear sign-in: the field the person pastes a Linear personal API key into."
+  },
+  "connection-posthog": "PostHog",
+  "@connection-posthog": {
+    "description": "Settings › Connections: the PostHog row's name."
+  },
+  "connection-posthog-key": "Personal API key",
+  "@connection-posthog-key": {
+    "description": "Settings › Connections › PostHog sign-in: the field the person pastes a PostHog personal API key into."
+  },
+  "connection-posthog-region": "Region: US or EU, or empty to try both",
+  "@connection-posthog-region": {
+    "description": "Settings › Connections › PostHog sign-in: the field for the PostHog Cloud region. US and EU stay as they are."
+  },
+  "connection-posthog-region-unknown": "Type US or EU as the region, or leave it empty to try both.",
+  "@connection-posthog-region-unknown": {
+    "description": "Settings › Connections › PostHog sign-in: the region typed is neither US nor EU. US and EU stay as they are."
+  },
+  "connection-doop": "Doop",
+  "@connection-doop": {
+    "description": "Settings › Connections: the Doop row's name."
+  },
+  "connection-doop-host": "Instance address",
+  "@connection-doop-host": {
+    "description": "Settings › Connections › Doop sign-in: the field for the Doop instance's address, such as https://doop.design."
+  },
+  "connection-doop-no-key": "Paste an agent key.",
+  "@connection-doop-no-key": {
+    "description": "Settings › Connections › Doop sign-in: the agent key field was left empty."
+  },
+  "connection-cloudflare": "Cloudflare",
+  "@connection-cloudflare": {
+    "description": "Settings › Connections: the Cloudflare row's name."
+  },
+  "connection-mcp": "MCP servers",
+  "@connection-mcp": {
+    "description": "Settings › Connections: the row for the MCP servers Claude Code uses."
+  },
+  "connection-pilot": "arakun-pilot",
+  "@connection-pilot": {
+    "description": "Settings › Connections: the row for arakun-pilot, the person's pull request agent on Cloudflare. Not translated."
+  },
+  "connection-pilot-token": "Read token",
+  "@connection-pilot-token": {
+    "description": "Settings › Connections › arakun-pilot sign-in: the field for the Worker's read token."
+  },
+  "cloudflare-view-waiting-sign-in": "Waiting for you to sign in in the terminal…",
+  "@cloudflare-view-waiting-sign-in": {
+    "description": "Cloudflare tab: shown after the person opened cf's sign-in in a terminal, until cf has a sign-in."
   },
   "extensions-signin-opened": "Opened {site} in your browser",
   "@extensions-signin-opened": {

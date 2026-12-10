@@ -2,7 +2,7 @@
 // app. relay.js does the handshake and the channel, as on the page; only the
 // socket differs. The page's goes to its own origin and the session cookie
 // lets it in. Here the session goes in the Authorization header to the
-// account host, never in the address, as the iOS app's RelayLink.swift does.
+// account host, never in the address.
 import { AppState } from "react-native";
 
 import { createLink, type Link, type Visibility } from "../lib/link";

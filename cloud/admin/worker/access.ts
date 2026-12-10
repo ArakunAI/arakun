@@ -64,7 +64,7 @@ export async function readOperator(request: Request, env: Env, now: number): Pro
 
 /// For `npm run dev`, where no Access is in front: DEV_OPERATOR_EMAIL from
 /// .dev.vars, only while Access is not configured and only on localhost. The
-/// production Worker has ACCESS_AUD in wrangler.toml, so it never gets here.
+/// production Worker has ACCESS_AUD in cloudflare.config.ts, so it never gets here.
 function devOperator(request: Request, env: Env): Operator | null {
   const email = env.DEV_OPERATOR_EMAIL;
   const host = new URL(request.url).hostname;

@@ -1,5 +1,5 @@
 // The native app's way in: GitHub's device flow or a code mailed to the
-// address, as the iOS app has it. The page signs in through its own host
+// address. The page signs in through its own host
 // instead (phone/src/routes/signin.tsx).
 import { useRouter } from "expo-router";
 import { useState } from "react";
@@ -11,6 +11,7 @@ import type { AccountSession } from "../account/session";
 import { useSignIn } from "../account/useSignIn";
 import { textStyles, useTheme } from "../theme";
 import { Button, Mascot, Text } from "../ui";
+import { PairOnNetwork } from "./PairOnNetwork";
 
 function Field(props: React.ComponentProps<typeof TextInput>) {
   const theme = useTheme();
@@ -138,6 +139,7 @@ export function SignIn() {
   const theme = useTheme();
   const router = useRouter();
   const account = useAccount();
+  const [pairing, setPairing] = useState(false);
   return (
     <SafeAreaView style={styles.page}>
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: theme.space.xl, gap: theme.space.xxl }}>
@@ -154,6 +156,8 @@ export function SignIn() {
         <Text variant="caption" tone="textFaint" style={styles.centerText}>
           End to end encrypted. The relay only passes bytes along.
         </Text>
+        {/* Without an account: the computer's own page pairs the browser. */}
+        <Button label="Pair on this network" kind="ghost" small onPress={() => setPairing(true)} />
         {__DEV__ ? (
           <Button
             label="Look around with sample sessions"
@@ -166,6 +170,7 @@ export function SignIn() {
           />
         ) : null}
       </ScrollView>
+      <PairOnNetwork open={pairing} onClose={() => setPairing(false)} />
     </SafeAreaView>
   );
 }
