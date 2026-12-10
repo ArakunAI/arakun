@@ -2,6 +2,8 @@
 
 Status: accepted on 2026-12-04. The plan is
 [docs/plans/2026-12-04-1200-refactor-one-expo-app-plan.md](../plans/2026-12-04-1200-refactor-one-expo-app-plan.md).
+On 2026-12-10 iOS and Android switched to the Expo app, and `ios/` and `android/` were
+deleted (#2733).
 
 The phone page (`phone/`, React and CSS), the iOS app (`ios/`, SwiftUI) and the Android
 app (`android/`, Compose) are three implementations of one protocol and one set of

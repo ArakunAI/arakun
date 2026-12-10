@@ -123,6 +123,14 @@ trace. That file stays on your machine; attach it when you report a crash. It ke
 most recent panics, up to about 256 KB. A panic in background work no longer closes
 Arakun: what was running shows an error, and the log says "Arakun carried on".
 
+The iOS and Android app asks once, after you sign in, whether to send crash reports to
+the same PostHog project; Settings in the app changes the answer, which stays on the
+phone. A report has the crash's type, its message without links, paths, emails or
+tokens, the stack trace, the app's version, the system and its version, and the device
+model. The app sends no usage counts, screens, taps or sessions, and never a prompt,
+a message or code. PostHog makes no person profile and no location from it. Development builds
+send nothing.
+
 `DO_NOT_TRACK=1` or `ARAKUN_TELEMETRY=0` turn both off, block all feedback and skip the question;
 `ARAKUN_TELEMETRY=1` turns both on. Debug builds send nothing unless
 `ARAKUN_TELEMETRY=1` is set, and the test Arakun of `arakun dev` never does. A build

@@ -499,7 +499,7 @@ admin secret cannot grant flags or make sessions in production.
    npx cf workers secrets update PUSHOVER_USER --worker arakun-cloud
    ```
 
-   Optionally, the keys that let the iOS and Android apps get notices (see Push to
+   Optionally, the keys that let the iOS and Android app get notices (see Push to
    the apps). Without them, `/push` answers 503 and the apps get none:
 
    ```sh
@@ -1723,7 +1723,8 @@ notice. Each token gets 30 messages a minute.
 
 The Worker also tells phones about Teams activity itself, for when no computer of
 theirs is on. A signed-in app stores the same subscription here with
-`PUT /push/subscription`; it goes with the session, so signing out forgets it.
+`PUT /push/subscription`; it goes with the session, so signing out forgets it. The
+Expo app does not store one yet, so it gets no Teams notices.
 When a channel moves, the team's events object seals
 `{"kind": "teams", "team_id", "channel_id", "seq"}` to each member's phones and
 sends it with the channel as the collapse key. Never a body, a name or who wrote
