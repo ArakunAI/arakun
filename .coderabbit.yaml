@@ -1,8 +1,10 @@
-# CodeRabbit review settings. Greptile is the review bot the merge gate waits
-# for (.github/workflows/reviewers.yml); CodeRabbit is a second reviewer that
-# only comments. It never approves or requests changes, so it can't open or
-# block a merge. Its review instructions and path instructions come from
-# .greptile/config.json and AGENTS.md: keep them in step.
+# CodeRabbit review settings, checked against
+# https://coderabbit.ai/integrations/schema.v2.json. CodeRabbit is the review
+# bot. The Reviewers workflow (.github/workflows/reviewers.yml) starts on its
+# "CodeRabbit" check run (`review_progress`) and reads coderabbitai[bot]'s
+# approval, so keep both on. The instructions come from AGENTS.md and
+# CONTRIBUTING.md; keep them in step. This file is in the approval overrides
+# below, so a person approves any change to it.
 # yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
 
 language: en-US
@@ -14,27 +16,99 @@ reviews:
   # Only the most important findings. Every comment has to be answered
   # (AGENTS.md), so a nit costs a round trip.
   profile: quiet
-  # Comment only: the Reviewers workflow judges Greptile's approval, and a
-  # second bot's approval or change request would confuse the merge gate.
+
+  # Requests changes on major and critical findings, and approves once they
+  # are resolved and the latest commit is reviewed. No risk limit: the paths
+  # where a mistake costs the most stay with a person through the overrides.
+  # Merging still takes a person with write access. The Reviewers workflow
+  # dismisses an approval of a pull request from outside the team (TEAM in
+  # reviewers.yml and human-approval.yml) and one given while review threads
+  # are still open.
   auto_approvals:
-    enabled: false
-  commit_status: true
+    enabled: true
+    # Minor and trivial findings stay as advice and don't hold back approval.
+    min_blocking_severity: major
+    # An author could otherwise clear the blocking findings on their own pull
+    # request with `@coderabbitai resolve` and get it approved.
+    allow_author_approval: false
+    # Never approve a pull request that touches one of these paths: security,
+    # credentials, stored formats and what runs on users' machines. A matching
+    # file applies to the whole pull request.
+    overrides:
+      - enabled: false
+        paths:
+          - ".github/**"
+          - "AGENTS.md"
+          - "CLAUDE.md"
+          - "*/AGENTS.md"
+          - "*/CLAUDE.md"
+          - "CONTRIBUTING.md"
+          - ".claude/**"
+          - ".coderabbit.yaml"
+          - "lefthook.yml"
+          - "src/headless*"
+          - "src/headless*/**"
+          - "core/src/headless*"
+          - "core/src/headless*/**"
+          - "core/src/host.rs"
+          - "src/control.rs"
+          - "core/src/account.rs"
+          - "core/src/fetch.rs"
+          - "src/voice.rs"
+          - "src/cloudflare/**"
+          - "src/posthog/**"
+          - "src/github/**"
+          - "core/src/phone/**"
+          - "cloud/**"
+          - "src/arakun_teams/**"
+          - "phone/**"
+          - "mobile/**"
+          - "mobile/store/*.py"
+          - "**/Cargo.toml"
+          - "Cargo.lock"
+          - "deny.toml"
+          - "build.rs"
+          - "rust-toolchain.toml"
+          - "tools/setup-dev.*"
+          - "tools/install*"
+          - "core/src/platform.rs"
+          - "core/src/git.rs"
+          - "core/src/agent/launch.rs"
+          - "core/src/agent/rpc.rs"
+          - "src/state.rs"
+          - "src/memory.rs"
+          - "core/src/stored.rs"
+          - "core/src/durable.rs"
+          - "src/update.rs"
+          - "assets/*.pub"
+          - "core/src/server/**"
+          - "core/src/server.rs"
+
+  # The "CodeRabbit" check run the Reviewers workflow starts on.
+  review_progress: true
   fail_commit_status: false
   high_level_summary: true
   collapse_walkthrough: true
   sequence_diagrams: false
   poem: false
   in_progress_fortune: false
+  # actions/labeler sets the labels; the Reviewers workflow asks the reviewers.
   suggested_labels: false
   suggested_reviewers: false
   auto_assign_reviewers: false
   auto_review:
     enabled: true
-    # Agents push to a draft while CI runs; review once it is marked ready,
-    # as Greptile does. Comment `@coderabbitai review` to review a draft.
+    # Agents push to a draft while CI runs; the review starts once it is
+    # marked ready, after the required checks pass (tools/wait-checks.sh).
+    # Comment `@coderabbitai review` to review a draft.
     drafts: false
+    # Stacked pull requests target the branch below them, not main.
+    base_branches: [".*"]
     auto_incremental_review: true
-  # Generated or binary files, the same list as Greptile's ignorePatterns.
+    # Review every push: the Reviewers workflow needs the check run on the
+    # head commit.
+    auto_pause_after_reviewed_commits: 0
+  # Generated or binary files.
   path_filters:
     - "!Cargo.lock"
     - "!cloud/package-lock.json"
@@ -99,16 +173,16 @@ reviews:
         code. `pr-report.yml` reads artifacts a fork's CI run wrote:
         `.github/scripts/pr-report/render.mjs` must pass only whole numbers and
         checked names from them into the comment. `reviewers.yml` starts on
-        Greptile's "Greptile Review" check run (app `greptile-apps`) and reads
-        greptile-apps[bot]'s reviews; a change to that name or login there must
-        match Greptile.
+        CodeRabbit's "CodeRabbit" check run (app `coderabbitai`) and reads
+        coderabbitai[bot]'s reviews; a change to that name or login there must
+        match CodeRabbit.
         Composite actions in .github/actions run inside the CI jobs that use
         them, with those jobs' tokens. Pin every action they use to a full
         commit SHA with its version as a comment. Pass inputs to shell steps
         through `env:`, never by putting `${{ inputs.* }}` straight into a
         `run:` script.
     # contributor-rules-stay-in-step
-    - path: "{AGENTS.md,CLAUDE.md,*/AGENTS.md,*/CLAUDE.md,CONTRIBUTING.md,docs/agents/**,.claude/**,.github/pull_request_template.md,.greptile/**,.coderabbit.yaml,lefthook.yml}"
+    - path: "{AGENTS.md,CLAUDE.md,*/AGENTS.md,*/CLAUDE.md,CONTRIBUTING.md,docs/agents/**,.claude/**,.github/pull_request_template.md,.coderabbit.yaml,lefthook.yml}"
       instructions: |
         Contributor rules stay in step. AGENTS.md is the short form of
         CONTRIBUTING.md for agents and links to its sections for the detail;
@@ -118,10 +192,9 @@ reviews:
         changes a rule, command or check in one of them (commit format, the
         checks to run before committing, pull request or stacking steps, code
         rules) while another still says the old thing, and a link into
-        CONTRIBUTING.md whose heading no longer exists. `.greptile/config.json`,
-        `.greptile/files.json`, `.github/pull_request_template.md` and the
-        skills in `.claude/skills` quote these rules too; check they still
-        match.
+        CONTRIBUTING.md whose heading no longer exists. `.coderabbit.yaml`,
+        `.github/pull_request_template.md` and the skills in `.claude/skills`
+        quote these rules too; check they still match.
         `.claude/settings.json` and `.claude/hooks` run commands when a Claude
         Code session starts, including on the web; treat them like the setup
         scripts. Skills in `.claude/skills` tell agents what to run: check that
@@ -131,16 +204,13 @@ reviews:
         match what the "What changed" job in `.github/workflows/ci.yml` uses to
         decide which checks run, and its command must match the one in
         CONTRIBUTING.md under "Checks".
-        `.greptile/` must follow Greptile's file reference
-        (https://www.greptile.com/docs/code-review/greptile-config-reference).
-        Flag a change to `.greptile/config.json` that loosens auto-approval
-        (`autoApprove` `enabled` where it was off, a higher `riskCeiling`, fewer
-        `excludePaths`, more `includeAuthors`), sets `statusCheck` to false, or
-        drops `push` from `autoReview`: the Reviewers workflow needs Greptile's
-        "Greptile Review" check run on every push to a ready pull request.
-        Greptile skips drafts to save credits; keep it that way.
-        `includeAuthors` under `autoApprove` must match the TEAM list in
-        `.github/workflows/reviewers.yml` and `human-approval.yml`.
+        `.coderabbit.yaml` must validate against
+        https://coderabbit.ai/integrations/schema.v2.json. Flag a change that
+        loosens auto-approval (fewer paths under the disabled override, a risk
+        limit raised, `allow_author_approval` on), turns off `review_progress`,
+        or sets `auto_review.auto_pause_after_reviewed_commits` above 0: the
+        Reviewers workflow needs the "CodeRabbit" check run on every push to a
+        ready pull request.
     # headless-agent-sandbox
     - path: "{src/headless*,src/headless*/**,core/src/headless*,core/src/headless*/**}"
       instructions: |
@@ -504,6 +574,10 @@ knowledge_base:
       - "*/AGENTS.md"
       - "GLOSSARY.md"
       - "docs/design.md"
+      - ".claude/skills/ui-change/SKILL.md"
+      - ".claude/skills/arakun-artifacts/SKILL.md"
+      - ".claude/skills/arakun-artifacts/scenes.md"
+      - "artifacts-kit/README.md"
   linear:
     usage: auto
 

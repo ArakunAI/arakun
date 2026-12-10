@@ -23,7 +23,7 @@ route lfg 'just do it'
 route ci-red 'CI is failing on my PR'
 route ci-red 'my pull request has a red check'
 route ci-red 'the checks are failing'
-route pr-feedback 'Greptile left three comments'
+route pr-feedback 'CodeRabbit left three comments'
 route pr-feedback 'address the review comments on #2400'
 route stack "This needs PR #2401, which isn't merged yet"
 route stack 'build it on top of #2401'
@@ -77,7 +77,7 @@ route design-ui 'redesign the Computers tab'
 # Narrow routes win over broad ones.
 route lfg 'lfg: the iOS app crashes'
 route tdd 'fix this crash test-first'
-route pr-feedback 'greptile says this is wrong'
+route pr-feedback 'coderabbit says this is wrong'
 route ui-change 'make the sidebar wider'
 route design-ui 'how should we design the new settings page?'
 

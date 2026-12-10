@@ -1,6 +1,6 @@
 ---
 name: docs
-description: Use when changing the README, docs/, the agent rules (AGENTS.md, CLAUDE.md, CONTRIBUTING.md, .greptile), the glossary or ADRs, or the tables generated from code.
+description: Use when changing the README, docs/, the agent rules (AGENTS.md, CLAUDE.md, CONTRIBUTING.md, .coderabbit.yaml), the glossary or ADRs, or the tables generated from code.
 ---
 
 # docs: the written parts
@@ -11,7 +11,7 @@ description: Use when changing the README, docs/, the agent rules (AGENTS.md, CL
 | --- | --- |
 | A command, flag, shortcut or storage path | the README or its page in `docs/` (`docs/cli.md`, `docs/shortcuts.md`, `docs/storage-and-env.md`), and `docs/windows.md` if Windows differs |
 | A new data file | `core/src/paths.rs`, then regenerate the tables (below) |
-| A rule for contributors | `CONTRIBUTING.md` (the source of truth), then the short form in `AGENTS.md`, then `.greptile/config.json` if Greptile checks it |
+| A rule for contributors | `CONTRIBUTING.md` (the source of truth), then the short form in `AGENTS.md`, then `.coderabbit.yaml` if CodeRabbit checks it |
 | A word the project uses | `GLOSSARY.md`; for interface words, "Words in the interface" in `CONTRIBUTING.md` |
 | A lasting decision and its why | a new ADR in `docs/adr/`, numbered after the last |
 | Something a person sees in a release | `release-notes/` (the `release-notes` skill) |

@@ -77,7 +77,7 @@ rule for each.
    A red check: invoke `ci-red`, then come back here. Never wait for **Human approval**;
    it is a merge gate that resolves after you mark ready.
 
-9. **Greptile.** It reviews once the pull request is ready. Invoke `pr-feedback` for
+9. **CodeRabbit.** It reviews once the pull request is ready. Invoke `pr-feedback` for
    its comments. After every push, rewrite "More context for AI agents" to match the
    pull request as it now is.
 
