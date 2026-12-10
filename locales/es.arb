@@ -26199,5 +26199,225 @@
   "extensions-home-publishers-about": "empresas que los crean",
   "@extensions-home-publishers-about": {
     "description": "Marketplace › Home: the quiet line beside Publishers."
+  },
+  "agent-thread-sign-in-failed": "Error al iniciar sesión",
+  "@agent-thread-sign-in-failed": {
+    "description": "Chat › error, for an agent from the ACP registry: the start of an error message after a sign-in the user chose, followed by a colon and the agent's reason."
+  },
+  "agent-thread-signing-in": "Iniciando sesión en {agent}…",
+  "@agent-thread-signing-in": {
+    "description": "Chat › footer while the session starts, for an agent from the ACP registry: the agent is signing in with the way the user chose. {agent} is the agent's name."
+  },
+  "agent-thread-sign-in-terminal-failed": "No se pudo abrir el inicio de sesión en una terminal: {why}",
+  "@agent-thread-sign-in-terminal-failed": {
+    "description": "Chat › notice, for an agent from the ACP registry: its terminal sign-in could not start. {why} is the reason."
+  },
+  "agent-view-footer-key-save": "Guardar e iniciar sesión",
+  "@agent-view-footer-key-save": {
+    "description": "Chat › error under a failed start, for an agent from the ACP registry that signs in with a key: keeps the key typed above and starts the agent with it."
+  },
+  "agent-view-footer-key-where": "Se guarda en tu llavero y solo se entrega a este agente.",
+  "@agent-view-footer-key-where": {
+    "description": "Chat › error under a failed start, for an agent from the ACP registry: a hint beside the Save button about where the typed key goes."
+  },
+  "settings-agent-open-connections": "Abrir conexiones",
+  "@settings-agent-open-connections": {
+    "description": "Settings › an agent's section › Account: the button that opens Settings › Connections, where the agent signs in and out."
+  },
+  "settings-section-connections": "Conexiones",
+  "@settings-section-connections": {
+    "description": "Settings: the name of the section that lists every agent, tool and service Arakun signs in to or sets up."
+  },
+  "settings-section-connections-description": "Todo lo que Arakun inicia o cierra sesión o configura, y el estado de cada uno.",
+  "@settings-section-connections-description": {
+    "description": "Settings › Connections: the line under the section's title."
+  },
+  "settings-section-connections-keywords": "conexión iniciar sesión cerrar sesión inicio de sesión login logout instalar configurar token clave agentes git github cli servicios",
+  "@settings-section-connections-keywords": {
+    "description": "Settings search: words that find the Connections section as a whole. Space-separated search words in lower case: keep them short, and add the words a reader of your language would type. English still finds it."
+  },
+  "connection-no-form": "No hay nada que escribir para esto.",
+  "@connection-no-form": {
+    "description": "Settings › Connections: shown if values were sent to a connection that takes none. A fallback that should not appear."
+  },
+  "connection-agent-unseen": "{agent} mantiene su inicio de sesión para sí mismo, así que Arakun no puede ver si tiene sesión iniciada.",
+  "@connection-agent-unseen": {
+    "description": "Settings › Connections › Agents and arakun doctor: why an agent's sign-in shows as unknown. {agent} is its name, such as Droid."
+  },
+  "connection-agent-in-keyring": "{agent} puede guardar su inicio de sesión en el llavero del sistema, que Arakun no lee.",
+  "@connection-agent-in-keyring": {
+    "description": "Settings › Connections › Agents: why Antigravity's sign-in shows as unknown when no sign-in file was found. {agent} is its name."
+  },
+  "connection-agent-token-unchecked": "Hay un token configurado. Si funciona, se mostrará cuando una sesión lo use.",
+  "@connection-agent-token-unchecked": {
+    "description": "Settings › Connections › Workers AI: a Cloudflare API token was found, but Arakun can't check it without starting a session."
+  },
+  "connection-workers-ai-account": "ID de cuenta",
+  "@connection-workers-ai-account": {
+    "description": "Settings › Connections › Workers AI: the label of the field for the Cloudflare account ID."
+  },
+  "connection-workers-ai-token": "Token de API",
+  "@connection-workers-ai-token": {
+    "description": "Settings › Connections › Workers AI: the label of the field for a Cloudflare API token with Workers AI access."
+  },
+  "connection-workers-ai-empty": "Introduce el ID de cuenta y el token de API.",
+  "@connection-workers-ai-empty": {
+    "description": "Settings › Connections › Workers AI: shown when one of the two fields was left empty."
+  },
+  "connections-group-agents": "Agentes",
+  "@connections-group-agents": {
+    "description": "Settings › Connections: the caption of the card with the coding agents."
+  },
+  "connections-group-code": "Código",
+  "@connections-group-code": {
+    "description": "Settings › Connections: the caption of the card with git, the GitHub CLI and the Arakun account."
+  },
+  "connections-group-services": "Servicios",
+  "@connections-group-services": {
+    "description": "Settings › Connections: the caption of the card with services such as Linear and PostHog."
+  },
+  "connections-ready": "Listo",
+  "@connections-ready": {
+    "description": "Settings › Connections: a connection's status line when it works and can't say who is signed in."
+  },
+  "connections-signed-in-as": "Sesión iniciada como {who}",
+  "@connections-signed-in-as": {
+    "description": "Settings › Connections: a connection's status line when it works. $who is the account, such as an email address or a GitHub user name."
+  },
+  "connections-not-signed-in": "No has iniciado sesión",
+  "@connections-not-signed-in": {
+    "description": "Settings › Connections: a connection's status line when it needs a sign-in."
+  },
+  "connections-expired": "La sesión ha caducado",
+  "@connections-expired": {
+    "description": "Settings › Connections: a connection's status line when it was signed in and the sign-in ran out or was taken back."
+  },
+  "connections-missing": "No instalado",
+  "@connections-missing": {
+    "description": "Settings › Connections: a connection's status line when its program is not on this computer."
+  },
+  "connections-offline": "No se pudo comprobar: no hubo respuesta a tiempo",
+  "@connections-offline": {
+    "description": "Settings › Connections: a connection's status line when its check took too long, for example with no network. A Try again button sits beside it."
+  },
+  "connections-off": "No se usa",
+  "@connections-off": {
+    "description": "Settings › Connections: a connection's status line when the person does not use it."
+  },
+  "connections-checking": "Comprobando…",
+  "@connections-checking": {
+    "description": "Settings › Connections: a connection's status line while its first check runs."
+  },
+  "connections-waiting": "Esperando a que termine el inicio de sesión…",
+  "@connections-waiting": {
+    "description": "Settings › Connections: a connection's status line after a sign-in started in a terminal or the browser. It changes by itself when the sign-in is done."
+  },
+  "connections-timed-out": "{minutes, plural, one {El inicio de sesión no terminó en # minuto.} other {El inicio de sesión no terminó en # minutos.}}",
+  "@connections-timed-out": {
+    "description": "Settings › Connections: a connection's status line when Arakun waited for a sign-in and it never finished. $minutes is how long it waited."
+  },
+  "connections-sign-in": "Iniciar sesión",
+  "@connections-sign-in": {
+    "description": "Settings › Connections: the button that starts a connection's sign-in."
+  },
+  "connections-set-up": "Configurar",
+  "@connections-set-up": {
+    "description": "Settings › Connections: the button that starts what a connection still needs, such as typing a token."
+  },
+  "connections-install": "Instalar",
+  "@connections-install": {
+    "description": "Settings › Connections: the button that opens how to install a connection's program, or installs it in a terminal."
+  },
+  "connections-try-again": "Intentar de nuevo",
+  "@connections-try-again": {
+    "description": "Settings › Connections: the button beside a check or a sign-in that did not work."
+  },
+  "connections-sign-out": "Cerrar sesión",
+  "@connections-sign-out": {
+    "description": "Settings › Connections: the button that signs a connection out."
+  },
+  "connections-cancel": "Cancelar",
+  "@connections-cancel": {
+    "description": "Settings › Connections: the button that stops waiting for a sign-in, or closes a connection's fields without saving."
+  },
+  "connections-save": "Guardar",
+  "@connections-save": {
+    "description": "Settings › Connections: the button under a connection's fields that keeps what was typed."
+  },
+  "connections-save-failed": "No se pudo guardar lo que escribiste.",
+  "@connections-save-failed": {
+    "description": "Settings › Connections: shown under a connection's fields when saving them failed with no reason given."
+  },
+  "connections-action-name": "{action}: {connection}",
+  "@connections-action-name": {
+    "description": "Settings › Connections: what a screen reader says for a row's button. $action is the button's word, such as Sign in. $connection is the connection, such as Claude Code."
+  },
+  "connections-not-used": "{count, plural, one {# conexión no usada o no comprobada} other {# conexiones no usadas o no comprobadas}}",
+  "@connections-not-used": {
+    "description": "Settings › Connections: the fold under the cards that opens the connections the person does not use, and those Arakun can't check that offer nothing to do. $count is how many."
+  },
+  "connection-agent-key-empty": "Introduce la clave.",
+  "@connection-agent-key-empty": {
+    "description": "Settings › Connections, and the sign-in in a chat, for an agent from the ACP registry: shown when the key field was left empty."
+  },
+  "agent-workers-ai-needs-token": "Workers AI necesita un token de API de Cloudflare con acceso a Workers AI y el ID de cuenta. Define CLOUDFLARE_API_TOKEN y CLOUDFLARE_ACCOUNT_ID, o ejecuta `opencode auth login`, elige Cloudflare Workers AI y pega el token (se guardará en {auth}); el ID de cuenta también puede ir en {account}.",
+  "@agent-workers-ai-needs-token": {
+    "description": "Session › error and arakun doctor: Workers AI has no Cloudflare credentials. Keep the variable names and the command. {auth} and {account} are file paths."
+  },
+  "connection-linear": "Linear",
+  "@connection-linear": {
+    "description": "Settings › Connections: the Linear row's name."
+  },
+  "connection-linear-key": "Clave de API personal",
+  "@connection-linear-key": {
+    "description": "Settings › Connections › Linear sign-in: the field the person pastes a Linear personal API key into."
+  },
+  "connection-posthog": "PostHog",
+  "@connection-posthog": {
+    "description": "Settings › Connections: the PostHog row's name."
+  },
+  "connection-posthog-key": "Clave de API personal",
+  "@connection-posthog-key": {
+    "description": "Settings › Connections › PostHog sign-in: the field the person pastes a PostHog personal API key into."
+  },
+  "connection-posthog-region": "Región: US o EU, o vacío para probar ambas",
+  "@connection-posthog-region": {
+    "description": "Settings › Connections › PostHog sign-in: the field for the PostHog Cloud region. US and EU stay as they are."
+  },
+  "connection-posthog-region-unknown": "Escribe US o EU como región, o déjala vacía para probar ambas.",
+  "@connection-posthog-region-unknown": {
+    "description": "Settings › Connections › PostHog sign-in: the region typed is neither US nor EU. US and EU stay as they are."
+  },
+  "connection-doop": "Doop",
+  "@connection-doop": {
+    "description": "Settings › Connections: the Doop row's name."
+  },
+  "connection-doop-host": "Dirección de la instancia",
+  "@connection-doop-host": {
+    "description": "Settings › Connections › Doop sign-in: the field for the Doop instance's address, such as https://doop.design."
+  },
+  "connection-doop-no-key": "Pega una clave de agente.",
+  "@connection-doop-no-key": {
+    "description": "Settings › Connections › Doop sign-in: the agent key field was left empty."
+  },
+  "connection-cloudflare": "Cloudflare",
+  "@connection-cloudflare": {
+    "description": "Settings › Connections: the Cloudflare row's name."
+  },
+  "connection-mcp": "Servidores MCP",
+  "@connection-mcp": {
+    "description": "Settings › Connections: the row for the MCP servers Claude Code uses."
+  },
+  "connection-pilot": "arakun-pilot",
+  "@connection-pilot": {
+    "description": "Settings › Connections: the row for arakun-pilot, the person's pull request agent on Cloudflare. Not translated."
+  },
+  "connection-pilot-token": "Token de lectura",
+  "@connection-pilot-token": {
+    "description": "Settings › Connections › arakun-pilot sign-in: the field for the Worker's read token."
+  },
+  "cloudflare-view-waiting-sign-in": "Esperando a que inicies sesión en la terminal…",
+  "@cloudflare-view-waiting-sign-in": {
+    "description": "Cloudflare tab: shown after the person opened cf's sign-in in a terminal, until cf has a sign-in."
   }
 }
