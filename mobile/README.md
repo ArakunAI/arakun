@@ -9,7 +9,10 @@ has the theme, the kit of parts every screen is made of, the protocol and model,
 sign-in at `/signin`, the account's computers at `/computers`, the session list at
 `/` with its account sheet and its + for a new session, the full New session form at
 `/new`, Plan limits at `/usage`, Settings at `/settings`, and a gallery of the kit at
-`/gallery`. On iOS and Android it reaches the computer picked through the relay. In
+`/gallery`. On iOS and Android it reaches the computer picked through the relay,
+shows notices with the app closed and answers them from their buttons, sends photos
+from the system's picker, opens `arakun://pair?link=…` and sends crash reports once
+the person agrees. In
 demo mode, and in the browser until it takes the page's place, the screens show
 made-up sessions and projects (`src/screens/demo.ts`).
 
@@ -22,6 +25,16 @@ mobile/
   src/account/          how the native app signs in: the account host, GitHub's device
                         flow and the mailed code, and the session in the Keychain or Keystore;
                         the computer picked, and the link to it through the relay
+  src/push/             notices on iOS and Android: the push keys, opening a notice
+                        (webpush.ts, RFC 8291), registering with the computer,
+                        answering from a notice's buttons, and Android's background task
+  src/telemetry/        crash reports, only after the person says yes
+  modules/push/         the native part of notices: iOS's notification service
+                        extension, which opens a notice with the app closed, the module
+                        that keeps the push keys where it reads them, and the config
+                        plugin that adds both to the generated project
+  plugins/              other config plugins: release signing, and Firebase from
+                        the ARAKUN_FCM_* variables
   src/lib/              the protocol and the model, which the phone page builds in too:
                         e2e.js (the encryption), subtle.ts (it without WebCrypto),
                         relay.js (the relay link), link.ts (the connection to a computer),

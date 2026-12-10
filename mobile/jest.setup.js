@@ -8,3 +8,22 @@ jest.mock("react-native-webview", () => {
   const WebView = (props) => require("react").createElement(View, { testID: "webview", ...props });
   return { __esModule: true, default: WebView, WebView };
 });
+
+// The system's notifications have no native side in a test: notices are
+// allowed but not yet asked for, and nothing is ever shown or tapped.
+jest.mock("expo-notifications", () => ({
+  AndroidImportance: { DEFAULT: 3, HIGH: 4 },
+  DEFAULT_ACTION_IDENTIFIER: "expo.modules.notifications.actions.DEFAULT",
+  getPermissionsAsync: jest.fn(async () => ({ granted: false, canAskAgain: true })),
+  requestPermissionsAsync: jest.fn(async () => ({ granted: true, canAskAgain: true })),
+  getDevicePushTokenAsync: jest.fn(async () => ({ type: "ios", data: "00ab" })),
+  setNotificationChannelAsync: jest.fn(async () => null),
+  setNotificationCategoryAsync: jest.fn(async () => null),
+  setNotificationHandler: jest.fn(),
+  scheduleNotificationAsync: jest.fn(async () => ""),
+  dismissNotificationAsync: jest.fn(async () => {}),
+  addNotificationResponseReceivedListener: jest.fn(() => ({ remove: jest.fn() })),
+  getLastNotificationResponse: jest.fn(() => null),
+  clearLastNotificationResponse: jest.fn(),
+  registerTaskAsync: jest.fn(async () => null),
+}));

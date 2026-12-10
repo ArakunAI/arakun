@@ -251,6 +251,14 @@ jobs:
       - name: Generate the native project
         if: steps.key.outputs.ready == 'true'
         working-directory: mobile
+        env:
+          # The Firebase app notices come through (plugins/google-services.js).
+          # They end up in the app, so they are variables, not secrets; unset,
+          # the app has no notices.
+          ARAKUN_FCM_PROJECT_ID: ${{ vars.ARAKUN_FCM_PROJECT_ID }}
+          ARAKUN_FCM_APP_ID: ${{ vars.ARAKUN_FCM_APP_ID }}
+          ARAKUN_FCM_API_KEY: ${{ vars.ARAKUN_FCM_API_KEY }}
+          ARAKUN_FCM_SENDER_ID: ${{ vars.ARAKUN_FCM_SENDER_ID }}
         run: |
           npm ci
           npx expo prebuild --platform android --clean --no-install

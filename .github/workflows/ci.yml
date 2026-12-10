@@ -826,6 +826,12 @@ jobs:
           cache: npm
           cache-dependency-path: mobile/package-lock.json
 
+      # What the notification service extension and the push module share:
+      # opening a notice, against RFC 8291's vectors, and its buttons.
+      - name: Push module tests
+        working-directory: mobile/modules/push/ios
+        run: swift test
+
       - name: Generate the native project
         working-directory: mobile
         run: |
