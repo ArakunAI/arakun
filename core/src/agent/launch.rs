@@ -1308,7 +1308,29 @@ fn resolve_registry(kind: AgentKind, id: &str) -> Result<LaunchSpec> {
     let bin = super::registry::npm_bin_name(&dir, &npx)?;
     let home = super::registry::home(id);
     std::fs::create_dir_all(&home).with_context(|| format!("creating {}", home.display()))?;
-    Ok(registry_spec(npm_bin(&dir, &bin), &npx, &home))
+    let mut spec = registry_spec(npm_bin(&dir, &bin), &npx, &home);
+    // The keys kept for this agent, and only its own (`auth::env`).
+    spec.env.extend(super::auth::env(id));
+    Ok(spec)
+}
+
+/// A registry agent's `terminal` sign-in: the program and environment it
+/// runs with over ACP, plus the method's `args` and `env`.
+pub(crate) fn registry_sign_in(
+    kind: AgentKind,
+    args: &[String],
+    env: &[(String, String)],
+) -> Result<LaunchSpec> {
+    let AgentKind::Registry(id) = kind else {
+        bail!("{} is not from the ACP registry", kind.label());
+    };
+    let mut spec = resolve_registry(kind, id.as_str())?;
+    spec.args.extend(args.iter().cloned());
+    spec.env
+        .retain(|(k, _)| env.iter().all(|(name, _)| name != k));
+    spec.env
+        .extend(env.iter().map(|(k, v)| (k.clone(), OsString::from(v))));
+    Ok(spec)
 }
 
 fn registry_spec(program: PathBuf, npx: &super::registry::Package, home: &Path) -> LaunchSpec {
