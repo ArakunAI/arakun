@@ -14,3 +14,4 @@ __pycache__/
 /.cef-sdk
 mpv-shot*.jpg
 cloud/wrangler.karlo.toml
+/test-results

@@ -231,10 +231,12 @@ jobs:
     with:
       main-passed: ${{ needs.main-ci.outputs.passed == 'true' }}
     # A called workflow gets at most what its caller job allows; the "What
-    # changed" job in ci.yml lists a pull request's files.
+    # changed" job in ci.yml lists a pull request's files, and its test jobs
+    # sign in to Depot with an OIDC token to upload their reports.
     permissions:
       contents: read
       pull-requests: read
+      id-token: write
 
   # Runs for dry runs too, so the builds can always need it; only a tag push
   # compares the tag. For a nightly it picks the version, and skips the run

@@ -4,13 +4,22 @@ import { test } from "node:test";
 import { cargoPackages, countTests, diffPackages, npmPackages } from "./measure.mjs";
 import { MARKER, formatBytes, medianDurations, plain, render, sanitize, sizeChange } from "./render.mjs";
 
-test("counts every test result line", () => {
-  const log = [
-    "test result: ok. 120 passed; 0 failed; 3 ignored; 0 measured; 0 filtered out; finished in 1.2s",
-    "running 4 tests",
-    "test result: FAILED. 7 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out",
-  ].join("\n");
-  assert.deepEqual(countTests(log), { passed: 127, failed: 1, ignored: 3 });
+test("counts the test cases of a JUnit report", () => {
+  const xml = `<?xml version="1.0" encoding="UTF-8"?>
+<testsuites name="nextest-run" tests="4" failures="1" errors="0">
+  <testsuite name="arakun::bin/arakun" tests="4" disabled="0" errors="0" failures="1">
+    <testcase name="a::passes" classname="arakun::bin/arakun" time="0.01">
+    </testcase>
+    <testcase name="a::also_passes" classname="arakun::bin/arakun" time="0.01"/>
+    <testcase name="a::fails" classname="arakun::bin/arakun" time="0.02">
+      <failure type="test failure">assertion failed</failure>
+    </testcase>
+    <testcase name="a::ignored" classname="arakun::bin/arakun" time="0">
+      <skipped/>
+    </testcase>
+  </testsuite>
+</testsuites>`;
+  assert.deepEqual(countTests(xml), { passed: 2, failed: 1, ignored: 1 });
 });
 
 test("reads registry crates from Cargo.lock and skips the workspace's own", () => {
