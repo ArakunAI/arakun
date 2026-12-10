@@ -308,6 +308,12 @@ impl Connection for AgentConnection {
         })
     }
 
+    fn forget(&self) {
+        if self.kind == AgentKind::WorkersAi {
+            workers_ai::forget();
+        }
+    }
+
     fn submit(&self, values: &[(&str, &str)]) -> Result<(), SharedString> {
         let get = |key: &str| {
             values

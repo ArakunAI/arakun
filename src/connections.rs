@@ -8,7 +8,6 @@ use std::sync::Arc;
 
 use crate::connection::{self, Registry};
 
-#[allow(dead_code)] // Settings › Connections, stacked on this, lists it.
 pub fn registry() -> Registry {
     let mut r = connection::registry();
     r.register(Arc::new(crate::linear::connection::Linear));
