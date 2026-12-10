@@ -145,7 +145,7 @@ pub fn sandbox_allows(req: &Request) -> Result<(), String> {
         // The action gate refuses a sandboxed agent's every action for now.
         "action" => true,
         // Every remove waits for a person to allow it in the window.
-        "marketplace" => true,
+        "marketplace" => arg(0) == "remove",
         // Asking for the check is fine; setting it would run a command outside.
         "check" => arg(0).is_empty(),
         // A file:// page could show it what the sandbox hides.
