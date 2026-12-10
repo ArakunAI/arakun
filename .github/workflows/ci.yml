@@ -683,7 +683,8 @@ jobs:
     if: ${{ !cancelled() && needs.changes.outputs.mobile != 'false' }}
     # The image mobile-release.yml uses, for the SDK that ships.
     runs-on: xcode-27
-    timeout-minutes: 45
+    # A clean Release build takes 24 to 44 minutes on this image.
+    timeout-minutes: 75
     env:
       CI: "1"
       EXPO_NO_TELEMETRY: "1"

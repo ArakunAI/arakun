@@ -142,7 +142,7 @@ jobs:
     if: inputs.platform != 'android'
     # App Store Connect takes only the iOS 27 SDK.
     runs-on: xcode-27
-    timeout-minutes: 60
+    timeout-minutes: 90
     environment:
       name: release
       url: https://appstoreconnect.apple.com/apps
