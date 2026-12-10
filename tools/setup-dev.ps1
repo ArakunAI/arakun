@@ -246,7 +246,7 @@ if (Has 'cargo') {
 # the version the zizmor workflow pins, so it finds what CI finds.
 if ($CiTools) {
     Say 'cargo-deny and zizmor'
-    $workflow = Join-Path $Root '.github\workflows\zizmor.yml'
+    $workflow = Join-Path $Root '.depot\workflows\zizmor.yml'
     $pin = Select-String -Path $workflow -Pattern '^\s*version:\s*([0-9][0-9.]*)\s*$' | Select-Object -First 1
     $zizmor = if ($pin) { "zizmor@$($pin.Matches[0].Groups[1].Value)" } else { 'zizmor' }
     foreach ($spec in @('cargo-deny', $zizmor)) {
