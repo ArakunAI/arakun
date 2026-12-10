@@ -52,6 +52,11 @@ about you beyond what any download does (your IP address and Arakun's version in
 user agent). When you start a session with a registry agent, npm downloads that
 agent's package from the npm registry.
 
+A key you type to sign in to a registry agent is kept in your system keyring (or,
+with no keyring, the private file Arakun keeps its secrets in), under an entry for
+that agent. Arakun sets it only in that agent's environment when it starts, never in
+another agent's or its own.
+
 ## Linear
 
 With "Let Linear start sessions on this computer" on, Arakun's server keeps, for each

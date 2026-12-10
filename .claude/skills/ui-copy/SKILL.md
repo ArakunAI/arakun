@@ -188,11 +188,11 @@ Say what failed, why if you know, and what to do now.
 | Delete 2 environments? | Are you sure? |
 | Checks failed on #1601 | CI is red |
 
-## Phone, iOS and Android
+## The phone page and the Expo app
 
-The same rules hold. The phone, iOS and Android apps use the same words as
+The same rules hold. The phone page and the Expo app use the same words as
 the desktop app for the same thing: if the desktop says `environment`, so
-does the phone. Check the strings in `phone/`, `ios/` and `android/` by eye;
+does the phone. Check the strings in `phone/` and `mobile/` by eye;
 `words_lint` only reads the Rust sources.
 
 ## Check your work

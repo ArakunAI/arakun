@@ -1,5 +1,4 @@
-// Where the native app signs in, and where its session may go: the same
-// cases ios/ArakunKit/Tests/ArakunKitTests/AccountTests.swift checks.
+// Where the native app signs in, and where its session may go.
 import { ACCOUNT_HOST, canonical, carriesSessions, sameServer } from "./host";
 
 describe("the canonical form of a host", () => {

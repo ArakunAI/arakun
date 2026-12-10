@@ -2,7 +2,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import worker from "../worker/index";
 import { decidedBy } from "../worker/proxy";
-import wranglerToml from "../wrangler.toml?raw";
+import config from "../cloudflare.config";
 import { EMAIL, fakeAccess, testEnv, token } from "./helpers";
 
 const ORIGIN = "https://admin.test";
@@ -211,10 +211,11 @@ describe("forwarding", () => {
 describe("pages", () => {
   // The asset routing runs before the Worker unless every request is sent to
   // it, and a test that calls worker.fetch cannot see that.
-  it("sends every request to the Worker first, in both environments", () => {
-    const blocks = wranglerToml.split(/^\[/m).filter((b) => /^(env\.production\.)?assets\]/.test(b));
-    expect(blocks).toHaveLength(2);
-    for (const block of blocks) expect(block).toMatch(/^run_worker_first = true$/m);
+  it("sends every request to the Worker first, in both modes", async () => {
+    for (const mode of ["prod", "development"]) {
+      const { worker } = await config({ mode, isPreview: false });
+      expect(worker?.assets?.runWorkerFirst).toBe(true);
+    }
   });
 
   it("serves the page with its policy, also for a path of the single-page app", async () => {

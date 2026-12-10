@@ -71,6 +71,17 @@ tab, declared once with a stable name. A shortcut, the palette, a button or
 "commands".
 _Avoid_: command (for an action), operation, intent
 
+**Connection**:
+Something a person installs, signs in to or sets up for Arakun to use: an agent, git,
+the GitHub CLI, the Arakun account, a service such as Linear. It says how it stands
+(ready, needs a **sign-in**, missing, offline) and what fixes it.
+_Avoid_: integration, provider, account (for anything but the Arakun account)
+
+**Sign-in**:
+Proving to a **connection** who the person is, in its own way: a CLI's login, a page
+in the browser, or a key they paste. Arakun keeps no token for a CLI's sign-in.
+_Avoid_: login, auth, authentication (in the interface)
+
 ## Localization
 
 **Locale**:

@@ -446,6 +446,7 @@ fn main() {
                 }
                 ThreadEvent::RewindChanged { .. }
                 | ThreadEvent::LoginRequested
+                | ThreadEvent::TerminalSignIn { .. }
                 | ThreadEvent::SubagentsChanged { .. }
                 | ThreadEvent::ShellChanges
                 | ThreadEvent::CheckOffer { .. }

@@ -1,10 +1,10 @@
 // The code shared with `arakun-server` and the examples (core/), named as if it were here.
 use arakun_core::{
-    accept, account, agent, artifact, assets, browser, caret, cli, clone_source, cloud, durable,
-    env_flag, explorer, fetch, frame_timer, git, git_call, guard, highlight, housekeep, input,
-    island, l10n, logos, mascot, password_manager, paths, phone, platform, poll, private_socket,
-    redact, schedule, secret, secret_store, secrets, server, settings, signals, terminal, theme,
-    ui, widget, zoom,
+    accept, account, agent, artifact, assets, browser, caret, cli, clone_source, cloud, connection,
+    durable, env_flag, explorer, fetch, frame_timer, git, git_call, guard, highlight, housekeep,
+    input, island, l10n, logos, mascot, password_manager, paths, phone, platform, poll,
+    private_socket, redact, schedule, secret, secret_store, secrets, server, settings, signals,
+    terminal, theme, ui, widget, zoom,
 };
 // Interface text in the reader's language (core/src/l10n.rs).
 use arakun_core::t;
@@ -39,6 +39,8 @@ mod cloudflare;
 mod cloudflare_view;
 #[cfg(feature = "coderlabs")]
 mod coderspace;
+mod connections;
+mod connections_view;
 mod control;
 mod crash;
 mod customize_view;

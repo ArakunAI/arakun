@@ -369,7 +369,12 @@ sees the project's skills.
 
 ### What each agent needs
 
-Arakun does not bundle the agents. Each needs:
+Arakun does not bundle the agents. Settings › Connections lists each one with how it
+stands (ready, not signed in, not installed, needs setup) and the one button that fixes
+it: Sign in, Install or Set up. A sign-in in a terminal or the browser is waited for,
+and the row turns Ready by itself when it is done, or says it did not finish within 5
+minutes. Agents Arakun can't check and offers nothing for fold under the cards. Each
+agent needs:
 
 - Claude Code: Node.js with `npm` (Arakun installs the ACP adapter in
   `~/.local/share/arakun/agents`, or `%LOCALAPPDATA%\arakun\agents` on Windows) and a `claude`
@@ -379,21 +384,21 @@ Arakun does not bundle the agents. Each needs:
 - OpenCode: the `opencode` CLI, signed in with `opencode auth login`.
 - Codex: Node.js with `npm` (Arakun installs the ACP adapter in
   `~/.local/share/arakun/agents/codex`, or `%LOCALAPPDATA%\arakun\agents\codex` on
-  Windows) and a Codex sign-in: `codex login` with your ChatGPT plan (Settings › Codex
-  runs it for you), or `CODEX_API_KEY` or `OPENAI_API_KEY` in the environment.
+  Windows) and a Codex sign-in: `codex login` with your ChatGPT plan (Settings ›
+  Connections runs it for you), or `CODEX_API_KEY` or `OPENAI_API_KEY` in the environment.
   `ARAKUN_CODEX_ACP` runs another adapter command instead.
 - Devin: the [Devin CLI](https://docs.devin.ai/work-with-devin/devin-cli), signed in
-  with `devin auth login` (Settings › Devin runs it for you) or `WINDSURF_API_KEY` in
+  with `devin auth login` (Settings › Connections runs it for you) or `WINDSURF_API_KEY` in
   the environment. Arakun starts `devin acp`; `ARAKUN_DEVIN_BIN` picks another `devin`
   and `ARAKUN_DEVIN_ACP` runs another command instead.
 - Cursor: the [Cursor CLI](https://cursor.com/docs/cli/installation), signed in with
-  `cursor-agent login` (Settings › Cursor runs it for you) or `CURSOR_API_KEY` in the
+  `cursor-agent login` (Settings › Connections runs it for you) or `CURSOR_API_KEY` in the
   environment. Arakun starts `cursor-agent acp`; `ARAKUN_CURSOR_BIN` picks another
   `cursor-agent` and `ARAKUN_CURSOR_ACP` runs another command instead. Cursor sessions
   use the MCP servers in `~/.cursor/mcp.json` and the project's `.cursor/mcp.json`.
 - Antigravity: Google's [Antigravity CLI](https://antigravity.google/docs/install?tab=cli)
-  1.5 or later, signed in with Google (Settings › Antigravity runs `agy acp --login` for
-  you) or with `GEMINI_API_KEY` set up in agy. Arakun starts `agy acp`; `ARAKUN_AGY_BIN`
+  1.5 or later, signed in with Google (Settings › Connections runs `agy acp --login`
+  for you) or with `GEMINI_API_KEY` set up in agy. Arakun starts `agy acp`; `ARAKUN_AGY_BIN`
   picks another `agy` and `ARAKUN_ANTIGRAVITY_ACP` runs another command instead.
 - Workers AI: a Cloudflare API token with Workers AI access, either stored through
   `opencode auth login` or set as `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`.
@@ -1044,10 +1049,16 @@ Arakun starts, any draft that has not changed for 90 days goes.
   so, sessions start as before, and one that was on a seat says so. The same goes
   while Claude Code runs on an API key, a gateway or a cloud provider, which win over
   any seat's token. Without a saved seat nothing changes.
-- **Marketplace.** Plugins, MCP servers and skills to add (Browse), and the MCP servers,
-  plugins, skills and permission rules the agents load now (Installed). The page has one layout for every
-  agent: **Show for** in its header (All agents, Claude Code, Droid) changes only what
-  the cells say. Installed lists each item once, and its Agents column shows which agents
+- **Marketplace.** Plugins, MCP servers, skills and widgets to add (Discover), the MCP
+  servers, plugins, skills and permission rules the agents load now (Installed), and
+  community widgets (Community). A switch under the title picks the three, and the search
+  box sits beside it (`Ctrl+F`). Discover opens on Home: a carousel of a few picks, a strip
+  of what is installed (a dot marks one waiting on you, such as a sign-in), the most
+  installed plugins, widgets with live previews, nine categories and the publishers. A
+  search, a category or a publisher opens Browse's lists, with Plugins, MCP servers,
+  Skills and Widgets as tabs over them. The page has one layout for every agent: the
+  agent picker at the top right (All agents, Claude Code, Droid) changes only what the
+  cells say. Installed lists each item once, and its Agents column shows which agents
   have it ("Off for Droid", "Claude Code only"). With one agent picked, an item that agent
   can't use stays in the list as "Not for Droid", with the reason. An item's details have
   an Agents card: one row per agent with the file it reads and, where Arakun can change
@@ -1197,7 +1208,7 @@ Arakun starts, any draft that has not changed for 90 days goes.
   the session from the keyring, then asks the server to end it; if the server can't be
   reached, the session there stays valid until it expires (90 days without renewal,
   180 days after sign-in at most). `ARAKUN_TEAMS_URL` points Arakun at another Teams
-  server, such as one run with `wrangler dev` (see
+  server, such as one run with `cf dev` (see
   [cloud/README.md](../cloud/README.md)); the default is `https://app.arakun.ai`, and
   plain `http://` works only for `localhost`, `127.0.0.1` and `[::1]`. Each server
   keeps its own session in the keyring, so signing in to a local server leaves the one

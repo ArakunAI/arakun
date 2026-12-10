@@ -9,7 +9,7 @@ use std::cell::Cell;
 use std::collections::HashSet;
 use std::path::PathBuf;
 use std::rc::Rc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use gpui::prelude::FluentBuilder as _;
 use gpui::{
@@ -24,6 +24,7 @@ use crate::cloudflare::{
     self, Ask, Cert, Day, DnsRecord, Insight, Issue, LoadError, Mcp, Snapshot, Subject, Tunnel,
     Worker, Zone, bytes, count,
 };
+use crate::connection::{Connection as _, Watch};
 use crate::input::{InputEvent, TextInput};
 use crate::loadable::Loadable;
 use crate::t;
@@ -217,6 +218,9 @@ pub struct CloudflareView {
     /// A reload waiting for Cloudflare's analytics rate limit to reset.
     _retry: Option<Task<()>>,
     _warm: Task<()>,
+    /// A `cf` sign-in in a terminal, waited for until `cf` has one.
+    sign_in: Option<Watch>,
+    _sign_in: Option<Task<()>>,
 }
 
 impl EventEmitter<CloudflareEvent> for CloudflareView {}
@@ -320,6 +324,8 @@ impl CloudflareView {
             _poll: poll,
             _retry: None,
             _warm: warm,
+            sign_in: None,
+            _sign_in: None,
         }
     }
 
@@ -398,9 +404,13 @@ impl CloudflareView {
             .data
             .as_ref()
             .is_some_and(|s| crate::model::unix_now().saturating_sub(s.fetched) < STALE);
-        if !fresh && self.snap.error.is_none() {
+        if !fresh && self.snap.error.is_none() && !self.waiting_for_sign_in() {
             self.refresh(cx);
         }
+    }
+
+    fn waiting_for_sign_in(&self) -> bool {
+        self.sign_in.as_ref().is_some_and(Watch::waiting)
     }
 
     pub fn refresh(&mut self, cx: &mut Context<Self>) {
@@ -485,9 +495,43 @@ impl CloudflareView {
         }
     }
 
-    /// Notes that a terminal for `cf auth login` was opened, so the next open retries.
+    /// A terminal for `cf auth login` (or the install before it) was opened:
+    /// asks `cf` until it has a sign-in, then reads the account. When the
+    /// wait runs out, the read says why there is still none.
     pub fn signing_in(&mut self, cx: &mut Context<Self>) {
         self.snap.error = None;
+        self.sign_in = Some(Watch::new(Instant::now(), crate::connection::WAIT));
+        self._sign_in = Some(cx.spawn(async move |this, cx| {
+            loop {
+                cx.background_executor()
+                    .timer(crate::connection::POLL)
+                    .await;
+                let ready = cx
+                    .background_spawn(crate::guard::task_or(
+                        async {
+                            cloudflare::connection::Cloudflare::default()
+                                .check()
+                                .is_ready()
+                        },
+                        |_| false,
+                    ))
+                    .await;
+                let ended = this.update(cx, |this, cx| {
+                    let ended = this
+                        .sign_in
+                        .as_mut()
+                        .is_none_or(|w| w.update(ready, Instant::now()));
+                    if ended {
+                        this.refresh(cx);
+                        cx.notify();
+                    }
+                    ended
+                });
+                if !matches!(ended, Ok(false)) {
+                    break;
+                }
+            }
+        }));
         cx.notify();
     }
 
@@ -2327,7 +2371,11 @@ impl CloudflareView {
                 )
                 .into_any_element(),
             None => center()
-                .child(ui::loading(t!("cloudflare-view-loading")))
+                .child(ui::loading(if self.waiting_for_sign_in() {
+                    t!("cloudflare-view-waiting-sign-in")
+                } else {
+                    t!("cloudflare-view-loading")
+                }))
                 .into_any_element(),
         }
     }

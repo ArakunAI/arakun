@@ -39,3 +39,6 @@ yarn-error.*
 # generated native folders
 /ios
 /android
+
+# google-services.json, written from ARAKUN_FCM_* (plugins/google-services.js)
+/.generated

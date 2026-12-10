@@ -3,7 +3,7 @@
 // artifacts and canvas Workers share this file.
 //
 // Logs already reach PostHog Logs through the account's `posthog-logs`
-// destination (wrangler.toml). `log` writes each one as an object, so its
+// destination (cloudflare.config.ts). `log` writes each one as an object, so its
 // fields can be filtered on. `report` writes an error that way and also posts
 // it as a `$exception` event, so PostHog's error tracking groups it into an
 // issue with its stack. Nothing is posted until POSTHOG_TOKEN is set, which

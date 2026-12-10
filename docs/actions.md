@@ -51,7 +51,7 @@ agent asks for. `arakun quit` and `arakun restart` are not actions and still wor
 | `toggle-sidebar` | Shows or hides the sidebar. The workspace panel has its own toggle | — | plain | `Ctrl+B` |
 | `toggle-panel` | Hide or show the Workspace panel | — | plain | `Ctrl+Alt+B` |
 | `toggle-subagents` | Switch the Workspace panel to its Session tab and back | — | plain | `Ctrl+Alt+S` |
-| `search-session` | Search the session | — | plain | `Ctrl+F` |
+| `search-session` | Search the session, or the Marketplace | — | plain | `Ctrl+F` |
 | `pinned` | Open pin 1–9, from anywhere | `--n` 1–9 | plain | `Ctrl+Alt+1` … `Ctrl+Alt+9` |
 | `settings` | Agents, the island, shortcuts and more | — | plain | `Ctrl+,` |
 | `open-setting` | Opens Settings at one of its rows | `--setting` | plain | — |

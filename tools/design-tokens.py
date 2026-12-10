@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Write design/tokens.json into the phone page, the Expo app, iOS and Android.
+"""Write design/tokens.json into the phone page and the Expo app.
 
     tools/design-tokens.py           write the generated files
     tools/design-tokens.py --check   fail if one differs from what it would write
@@ -16,9 +16,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 SOURCE = ROOT / "design" / "tokens.json"
 CSS = ROOT / "phone" / "src" / "styles" / "tokens.css"
-SWIFT = ROOT / "ios" / "Arakun" / "Tokens.swift"
 TS = ROOT / "mobile" / "src" / "theme" / "tokens.ts"
-KOTLIN = ROOT / "android" / "app" / "src" / "main" / "java" / "com" / "arakun" / "android" / "ui" / "Tokens.kt"
 
 NOTE = "Generated from design/tokens.json by tools/design-tokens.py; do not edit."
 
@@ -39,11 +37,6 @@ def num(n):
 def camel(name):
     head, *rest = name.split("-")
     return head + "".join(p[:1].upper() + p[1:] for p in rest)
-
-
-def pascal(name):
-    c = camel(name)
-    return c[:1].upper() + c[1:]
 
 
 # --- The phone page --------------------------------------------------------
@@ -160,124 +153,11 @@ def typescript(t):
     return "\n".join(out)
 
 
-# --- iOS -------------------------------------------------------------------
-
-
-def swift_color(value):
-    rgb, alpha = color(value)
-    return f"Tokens.Rgba(hex: 0x{rgb:06X}, alpha: {num(alpha)})"
-
-
-def swift(t):
-    out = [
-        f"// {NOTE}",
-        "// Theme.swift is where views get their colors and type; it reads these.",
-        "import CoreGraphics",
-        "",
-        "enum Tokens {",
-        "    struct Rgba {",
-        "        let hex: UInt32",
-        "        let alpha: CGFloat",
-        "    }",
-        "",
-        "    struct TypeStyle {",
-        "        let size: CGFloat",
-        "        let line: CGFloat",
-        "        let weight: Int",
-        "    }",
-        "",
-    ]
-    for mode in ("dark", "light"):
-        out.append(f"    enum {pascal(mode)} {{")
-        out += [f"        static let {camel(k)} = {swift_color(v)}" for k, v in t["color"][mode].items()]
-        out += ["    }", ""]
-    out.append("    /// The grays in place of Dark's and Light's when the system asks for more contrast.")
-    out.append("    enum HighContrast {")
-    for mode in ("dark", "light"):
-        out.append(f"        enum {pascal(mode)} {{")
-        out += [f"            static let {camel(k)} = {swift_color(v)}" for k, v in t["high-contrast"][mode].items()]
-        out.append("        }")
-    out += ["    }", ""]
-    out.append("    /// Which color each state takes, by name in Dark and Light.")
-    out.append("    enum Status {")
-    out += [f'        static let {camel(k)} = "{camel(v)}"' for k, v in t["status"].items()]
-    out += ["    }", "", "    enum Family {"]
-    out += [f'        static let {camel(k)} = "{v}"' for k, v in t["font"].items()]
-    out += ["    }", ""]
-    for group, unit in (("radius", "CGFloat"), ("space", "CGFloat"), ("text", "CGFloat"), ("size", "CGFloat")):
-        out.append(f"    enum {pascal(group)} {{")
-        out += [f"        static let {camel(k)}: {unit} = {num(v)}" for k, v in t[group].items()]
-        out += ["    }", ""]
-    out.append("    enum Style {")
-    for k, v in t["type"].items():
-        out.append(
-            f"        static let {camel(k)} = TypeStyle(size: {num(v['size'])}, line: {num(v['line'])}, weight: {num(v['weight'])})"
-        )
-    out += ["    }", "", "    /// Durations in seconds.", "    enum Motion {"]
-    out += [f"        static let {camel(k)}: Double = {num(v / 1000)}" for k, v in t["motion"].items()]
-    out += ["    }", "}", ""]
-    return "\n".join(out)
-
-
-# --- Android ---------------------------------------------------------------
-
-
-def kotlin_color(value):
-    rgb, alpha = color(value)
-    return f"Color(0x{round(alpha * 255):02X}{rgb:06X})"
-
-
-def kotlin(t):
-    out = [
-        f"// {NOTE}",
-        "// Theme.kt is where screens get their colors and type; it reads these.",
-        "package com.arakun.android.ui",
-        "",
-        "import androidx.compose.ui.graphics.Color",
-        "import androidx.compose.ui.unit.dp",
-        "import androidx.compose.ui.unit.sp",
-        "",
-        "object Tokens {",
-        "    data class TypeStyle(val size: Int, val line: Int, val weight: Int)",
-        "",
-    ]
-    for mode in ("dark", "light"):
-        out.append(f"    object {pascal(mode)} {{")
-        out += [f"        val {camel(k)} = {kotlin_color(v)}" for k, v in t["color"][mode].items()]
-        out += ["    }", ""]
-    out.append("    /** The grays in place of Dark's and Light's when the system asks for more contrast. */")
-    out.append("    object HighContrast {")
-    for mode in ("dark", "light"):
-        out.append(f"        object {pascal(mode)} {{")
-        out += [f"            val {camel(k)} = {kotlin_color(v)}" for k, v in t["high-contrast"][mode].items()]
-        out.append("        }")
-    out += ["    }", ""]
-    out.append("    /** Which color each state takes, by name in Dark and Light. */")
-    out.append("    object Status {")
-    out += [f'        val {camel(k)} = "{camel(v)}"' for k, v in t["status"].items()]
-    out += ["    }", "", "    object Family {"]
-    out += [f'        val {camel(k)} = "{v}"' for k, v in t["font"].items()]
-    out += ["    }", ""]
-    for group in ("radius", "space", "size"):
-        out.append(f"    object {pascal(group)} {{")
-        out += [f"        val {camel(k)} = {num(v)}.dp" for k, v in t[group].items()]
-        out += ["    }", ""]
-    out.append("    object Text {")
-    out += [f"        val {camel(k)} = {num(v)}.sp" for k, v in t["text"].items()]
-    out += ["    }", "", "    /** Size and line height in sp. */", "    object Style {"]
-    for k, v in t["type"].items():
-        out.append(f"        val {camel(k)} = TypeStyle({num(v['size'])}, {num(v['line'])}, {num(v['weight'])})")
-    out += ["    }", "", "    /** Durations in milliseconds. */", "    object Motion {"]
-    out += [f"        val {camel(k)} = {num(v)}" for k, v in t["motion"].items()]
-    out += ["    }", "}", ""]
-    return "\n".join(out)
-
-
 def main():
     check = "--check" in sys.argv[1:]
     tokens = json.loads(SOURCE.read_text())
     stale = []
-    for path, text in ((CSS, css(tokens)), (TS, typescript(tokens)), (SWIFT, swift(tokens)), (KOTLIN, kotlin(tokens))):
+    for path, text in ((CSS, css(tokens)), (TS, typescript(tokens))):
         if check:
             if not path.exists() or path.read_text() != text:
                 stale.append(path.relative_to(ROOT))

@@ -1,5 +1,5 @@
 // The native app's way in: GitHub's device flow or a code mailed to the
-// address, as the iOS app has it. The page signs in through its own host
+// address. The page signs in through its own host
 // instead (phone/src/routes/signin.tsx).
 import { useRouter } from "expo-router";
 import { useState } from "react";

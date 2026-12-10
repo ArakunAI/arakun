@@ -112,6 +112,8 @@ on:
       - tools/macos-dmg-requirements.txt
       - tools/build-requirements.txt
       - tools/fetch-cef.py
+      - tools/check-pe-imports.py
+      - .cargo/config.toml
       - tools/Arakun.icon/**
       - assets/brand/dmg-background*.png
   workflow_dispatch:
@@ -365,14 +367,14 @@ jobs:
                  "Tests (Linux, no browser)", "Server (Linux, no display libraries)",
                  "Clippy (Windows)", "Clippy and tests (macOS, no browser)",
                  "Cloud (types and tests)",
-                 "iOS (Swift tests and simulator build)",
-                 "Android (Kotlin tests, lint and build)"] as $expected
+                 "Expo app, iOS (prebuild and simulator build)",
+                 "Expo app, Android (prebuild and release bundle)"] as $expected
               | ($jobs | length) == .[0].total_count
                 and (($expected - [$jobs[].name]) | length == 0)
                 and all($jobs[]; .conclusion == "success" or (.conclusion == "skipped"
                   and (.name == "Cloud (types and tests)"
-                    or .name == "iOS (Swift tests and simulator build)"
-                    or .name == "Android (Kotlin tests, lint and build)")))
+                    or .name == "Expo app, iOS (prebuild and simulator build)"
+                    or .name == "Expo app, Android (prebuild and release bundle)")))
             ' > /dev/null <<< "$jobs"; then
               echo "::notice::main's CI passed on $SHA ($GITHUB_SERVER_URL/$GH_REPO/actions/runs/$id); not running it again"
               echo passed=true >> "$GITHUB_OUTPUT"
@@ -663,6 +665,14 @@ jobs:
             if (-not (Test-Path (Join-Path $dir $f))) { throw "the archive has no $f" }
           }
 
+      # The runner has the Visual C++ runtime, so the smoke test above would pass
+      # even if arakun.exe needed it. A clean Windows has none: the C runtime is
+      # linked in (.cargo/config.toml), and no .exe or .dll of the archive may
+      # import VCRUNTIME140.dll or the api-ms-win-crt-* DLLs. The log lists what
+      # each one imports.
+      - name: Imports
+        run: python -I tools/check-pe-imports.py smoke
+
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: windows-x86_64
@@ -794,7 +804,7 @@ jobs:
   #   MACOS_CERTIFICATE_PASSWORD  the password of that .p12
   #   APPLE_API_KEY               the text of the App Store Connect API key
   #                               (AuthKey_<id>.p8), role App Manager, as
-  #                               ios-release.yml signs with it too
+  #                               mobile-release.yml signs with it too
   #   APPLE_API_KEY_ID            that key's ID
   #   APPLE_API_ISSUER_ID         the issuer ID shown above the keys list
   macos-notarize:
@@ -1145,7 +1155,7 @@ jobs:
       # zizmor would have `gh release create` here. Moving over changes how a
       # re-run treats a release that already exists, which only a real tag can
       # test, so that is its own change.
-      - uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3.0.4 # zizmor: ignore[superfluous-actions]
+      - uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.4 # zizmor: ignore[superfluous-actions]
         with:
           name: Arakun ${{ github.ref_name }}
           # The changelog entry from the version bump, above the generated list of
@@ -1177,32 +1187,21 @@ jobs:
       actions: write
       contents: read
 
-  # The iOS app ships with the release too: once the release is out, upload
-  # it to TestFlight from the tag. It skips pre-releases, and skips without
-  # failing until the `release` environment has its App Store Connect key.
-  ios:
-    name: iOS
+  # The iOS and Android apps ship with the release too: once the release is
+  # out, upload them from the tag, to TestFlight and to Google Play's alpha
+  # track (closed testing). It skips pre-releases, and each platform skips
+  # without failing until the `release` environment has its key.
+  mobile:
+    name: iOS and Android
     needs: release
-    uses: $/.github/workflows/ios-release.yml
-    # It lives in the `release` environment, which the called job uses.
+    uses: $/.github/workflows/mobile-release.yml
+    with:
+      track: alpha
+    # They live in the `release` environment, which the called jobs use.
     secrets:
       APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
       APPLE_API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
       APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
-    permissions:
-      contents: read
-
-  # The Android app too: once the release is out, upload it to Google Play's
-  # alpha track (closed testing) from the tag. It skips pre-releases, and
-  # skips without failing until the `release` environment has the upload key.
-  android:
-    name: Android
-    needs: release
-    uses: $/.github/workflows/android-release.yml
-    with:
-      track: alpha
-    # It lives in the `release` environment, which the called job uses.
-    secrets:
       ANDROID_UPLOAD_KEYSTORE: ${{ secrets.ANDROID_UPLOAD_KEYSTORE }}
       ANDROID_UPLOAD_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_PASSWORD }}
       ANDROID_UPLOAD_KEY_ALIAS: ${{ secrets.ANDROID_UPLOAD_KEY_ALIAS }}

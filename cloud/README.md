@@ -112,8 +112,8 @@ cloud/
   src/events.ts         the Events Durable Object: live events, each team's channel heads
   src/wire.ts           the shapes of PROTOCOL.md and their signature checks
   src/transfer.ts       /_transfer: Durable Objects and R2 copied to another Cloudflare
-                        account (see "Moving to another Cloudflare account")
-  migrations/           the D1 tables, applied in order by wrangler
+                        account, for a move between accounts
+  migrations/           the D1 tables, applied in order by `cf d1 migrations apply`
   test/                 Vitest inside workerd, with real D1, KV, the real Durable
                         Objects, real P-256 keys and a fake GitHub
   test/relay/           the relay's tests
@@ -123,12 +123,14 @@ cloud/
   scripts/migrate-account.mjs  moves the hosted Workers and their data to another
                         Cloudflare account
   admin/                the admin Worker: the operator panel at admin.arakun.dev (see
-                        "The admin panel"); its own package, wrangler.toml and tests
+                        "The admin panel"); its own package, cloudflare.config.ts
+                        (built and deployed with cf) and tests
   artifacts/            the artifacts Worker: shared artifacts at artifacts.arakun.ai
-                        (see "Artifact sharing"); its own package, wrangler.toml and tests
+                        (see "Artifact sharing"); its own package, cloudflare.config.ts
+                        (built and deployed with cf) and tests
   canvas/               the canvas backend: the design canvases of the Canvas tab at
                         canvas.arakun.ai (see canvas/README.md); its own package,
-                        wrangler.toml and tests
+                        cloudflare.config.ts (built and deployed with cf) and tests
 ```
 
 
@@ -236,7 +238,7 @@ built-in list is in `src/disposable.ts`, and the operator adds domains without a
 as a JSON list in the `CONFIG` key `blocked_email_domains`:
 
 ```sh
-npx wrangler kv key put --env production --binding CONFIG blocked_email_domains '["example-burner.com"]'
+npx cf kv keys put blocked_email_domains --namespace-id 6ccbf77e5299432d9248785d0767660d --body '["example-burner.com"]'
 ```
 
 The address is an identity of the account, like GitHub. A code for an address no
@@ -292,22 +294,23 @@ npm run check     # tsc --noEmit
 npm test          # vitest run
 ```
 
-`npx wrangler deploy --dry-run` (and `--env production --dry-run`) checks the
-configuration and the bundle without deploying.
+`npx cf build` builds the test Worker as it would deploy, without deploying; Docker
+builds the machine image for it. `npx cf build --mode test` leaves the image out, as
+the tests do.
 
-For `wrangler dev`, create the tables in the local database first:
+For `cf dev`, create the tables in the local database first:
 
 ```sh
-npx wrangler d1 migrations apply arakun-cloud-dev --local
-npx wrangler dev
+npx cf d1 migrations apply 92565c5a-7896-4228-8c59-b6e4e402903a --dir migrations --local
+npx cf dev
 ```
 
-To try the relay, run `scripts/peers.mjs` against `wrangler dev`. It keeps a
+To try the relay, run `scripts/peers.mjs` against `cf dev`. It keeps a
 computer's key in `.peers-key.json` (git-ignored). With `--local` it writes a test
 account and two sessions straight into the local D1, so no GitHub sign-in is needed:
 
 ```sh
-npx wrangler dev
+npx cf dev
 node scripts/peers.mjs --base http://127.0.0.1:8787 --local
 ```
 
@@ -317,7 +320,7 @@ the account lists the machine online, brings in two devices, sends bytes both wa
 checks a socket without a session is turned away and that the computer hears every
 close. It exits with 1 at the first failing step.
 
-`wrangler dev` reads the secrets from `.dev.vars`. If you do not have that file yet,
+`cf dev` reads the secrets from `.dev.vars`. If you do not have that file yet,
 create it with the two lines below; if you have it, keep your values:
 
 ```sh
@@ -336,11 +339,11 @@ the account host. Do these once, in this order:
    has no job with the old name, so the old required check never finishes. Every other
    open pull request still runs the old job: rebase each one on `main` after the merge
    (or merge `main` into it) so its checks run under the new name.
-2. Create the database and put the `database_id` it prints in `wrangler.toml` under
-   `[[env.production.d1_databases]]`. The deploy workflow fails until you do:
+2. Create the database and put the ID it prints in the prod mode's `DB` in
+   `cloudflare.config.ts`. The deploy workflow fails until you do:
 
    ```sh
-   npx wrangler d1 create prod-arakun-cloud
+   npx cf d1 create --name prod-arakun-cloud
    ```
 
 3. The `CLOUDFLARE_API_TOKEN` of the `production` environment needs D1 edit permission:
@@ -350,8 +353,8 @@ the account host. Do these once, in this order:
 4. Set the secrets on the new Worker (see Deploying, step 3):
 
    ```sh
-   npx wrangler secret put ADMIN_SECRET --env production
-   npx wrangler secret put GITHUB_CLIENT_SECRET --env production
+   npx cf workers secrets update ADMIN_SECRET --worker arakun-cloud
+   npx cf workers secrets update GITHUB_CLIENT_SECRET --worker arakun-cloud
    ```
 
 5. On Arakun's GitHub OAuth App (the one `GITHUB_CLIENT_ID` names), add the callback
@@ -368,7 +371,7 @@ the account host. Do these once, in this order:
    the old relay's, so the other limits carry over:
 
    ```sh
-   npx wrangler kv key put --env production --remote --binding CONFIG plans '{"free":{"machines":10,"phones":5,"burst":100,"daily":100000,"frame":262144}}'
+   npx cf kv keys put plans --namespace-id 6ccbf77e5299432d9248785d0767660d --body '{"free":{"machines":10,"phones":5,"burst":100,"daily":100000,"frame":262144}}'
    ```
 
 8. Move the route by hand, from a checkout of the commit you are about to release.
@@ -377,8 +380,8 @@ the account host. Do these once, in this order:
    away. No phone or app reaches a computer between the two:
 
    ```sh
-   npx wrangler d1 migrations apply prod-arakun-cloud --env production --remote
-   npx wrangler deploy --env production
+   npx cf d1 migrations apply 19563a7c-3f3c-4798-b358-7bb2efa77c2a --dir migrations
+   node scripts/deploy.mjs --env production
    ```
 
    Do not leave this to the release: its Cloud job runs after everything else is built
@@ -388,10 +391,10 @@ the account host. Do these once, in this order:
    and every `labels/*` card:
 
    ```sh
-   npx wrangler kv key delete --env production --remote --binding CONFIG blocked
-   npx wrangler kv key list --env production --remote --binding CONFIG --prefix labels/
+   npx cf kv keys delete blocked --namespace-id 6ccbf77e5299432d9248785d0767660d
+   npx cf kv keys list --namespace-id 6ccbf77e5299432d9248785d0767660d --prefix labels/
    # then, for each name it lists:
-   npx wrangler kv key delete --env production --remote --binding CONFIG "labels/<label>"
+   npx cf kv keys delete "labels/<label>" --namespace-id 6ccbf77e5299432d9248785d0767660d
    ```
 
 10. The relay's objects start empty, and computers register again when they claim
@@ -401,19 +404,19 @@ the account host. Do these once, in this order:
 From the merge until the first release that has `cloud/`, CI cannot redeploy or hotfix
 the hosted relay: `relay-deploy.yml` is gone from `main`, and the latest release's tag
 has no `cloud-deploy.yml`. Until then, deploy by hand with
-`npx wrangler deploy --env production`, from `relay/` in a checkout of that tag while
-`arakun-relay` still holds the route.
+`npx wrangler deploy --env production`, from `relay/` in a checkout of that tag (which
+still has Wrangler's config) while `arakun-relay` still holds the route.
 
 ## Deploying
 
 A published release deploys the production Worker by itself:
 `.github/workflows/cloud-deploy.yml` applies the D1 migrations and runs
 `node scripts/deploy.mjs --env production --release <tag>` from the release's tag, so
-a change on `main` waits for the next version. The script, not `wrangler deploy` on
+a change on `main` waits for the next version. The script, not `cf deploy` on
 its own, deploys the Worker, by hand too: it keeps the cloud machines' image as it is
 unless `machine/` changed, and names the release the machines update to (see Cloud
-machines, "The image and what runs on the disk"). A plain `wrangler deploy` builds a
-new image and starts every cloud machine from an empty disk. A hotfix without a new version goes on a
+machines, "The image and what runs on the disk"). A plain `cf deploy --mode prod`
+stops: the prod mode has no image unless the script pins one. A hotfix without a new version goes on a
 `cloud-hotfix/v<version>` branch made from the latest release's tag; the steps are at
 the top of that workflow. To ship what is on `main` without a new version, run the
 workflow by hand on `main`:
@@ -425,23 +428,22 @@ gh workflow run cloud-deploy.yml --ref main
 It deploys only if `main` contains the latest release's tag. A later redeploy of that
 tag, or a hotfix made from it, goes back to the release without `main`'s changes. The
 deploy's message names the release, the hotfix or `main`'s commit. The
-commands below do the same by hand. They use `--env production`,
-which deploys the Worker `arakun-cloud`. Without it, wrangler deploys the top-level
-Worker `arakun-cloud-dev`, a separate Worker with its own database, rate-limit
-namespace and secrets. A test deploy cannot replace production's bindings, and its
+commands below do the same by hand. They name the Worker `arakun-cloud`, the prod
+mode of `cloudflare.config.ts`. Every other mode is the Worker `arakun-cloud-dev`, a
+separate Worker with its own database, rate-limit namespaces and secrets. A test deploy cannot replace production's bindings, and its
 admin secret cannot grant flags or make sessions in production.
 
-1. Create the database once, and put the `database_id` it prints in `wrangler.toml`
-   under `[[env.production.d1_databases]]`:
+1. Create the database once, and put the ID it prints in the prod mode's `DB` in
+   `cloudflare.config.ts`:
 
    ```sh
-   npx wrangler d1 create prod-arakun-cloud
+   npx cf d1 create --name prod-arakun-cloud
    ```
 
 2. Apply the migrations, now and after every change in `migrations/`:
 
    ```sh
-   npx wrangler d1 migrations apply prod-arakun-cloud --env production --remote
+   npx cf d1 migrations apply 19563a7c-3f3c-4798-b358-7bb2efa77c2a --dir migrations
    ```
 
 3. Set the admin secret. Without it, the `/admin/users/...` endpoints answer 401 to
@@ -452,10 +454,10 @@ admin secret cannot grant flags or make sessions in production.
    openssl rand -base64 32
    ```
 
-   Then paste it when wrangler asks for it:
+   Then paste it when cf asks for it:
 
    ```sh
-   npx wrangler secret put ADMIN_SECRET --env production
+   npx cf workers secrets update ADMIN_SECRET --worker arakun-cloud
    ```
 
    Then the OAuth App's client secret (GitHub → ArakunAI → Settings → Developer
@@ -463,12 +465,12 @@ admin secret cannot grant flags or make sessions in production.
    sign-in answers 503:
 
    ```sh
-   npx wrangler secret put GITHUB_CLIENT_SECRET --env production
+   npx cf workers secrets update GITHUB_CLIENT_SECRET --worker arakun-cloud
    ```
 
    Email sign-in sends from `sign-in@arakun.ai` through Email Sending. Onboard the
    domain once per Cloudflare account; it adds the DNS records. Without it, asking for
-   a code answers 502:
+   a code answers 502. cf has no command for this yet, so Wrangler does it:
 
    ```sh
    npx wrangler email sending enable arakun.ai
@@ -478,14 +480,14 @@ admin secret cannot grant flags or make sessions in production.
    access (see Cloud access). Without it, nothing is posted:
 
    ```sh
-   npx wrangler secret put CLOUD_REQUESTS_WEBHOOK --env production
+   npx cf workers secrets update CLOUD_REQUESTS_WEBHOOK --worker arakun-cloud
    ```
 
    Optionally, a Discord webhook URL for the staff channel, which hears of each change
    an operator makes (see the admin log). Without it, nothing is posted:
 
    ```sh
-   npx wrangler secret put STAFF_WEBHOOK --env production
+   npx cf workers secrets update STAFF_WEBHOOK --worker arakun-cloud
    ```
 
    Optionally, for the alerts about cloud machines (see Alerts), the API token of a
@@ -493,8 +495,8 @@ admin secret cannot grant flags or make sessions in production.
    Without both, no alerts are sent:
 
    ```sh
-   npx wrangler secret put PUSHOVER_TOKEN --env production
-   npx wrangler secret put PUSHOVER_USER --env production
+   npx cf workers secrets update PUSHOVER_TOKEN --worker arakun-cloud
+   npx cf workers secrets update PUSHOVER_USER --worker arakun-cloud
    ```
 
    Optionally, the keys that let the iOS and Android apps get notices (see Push to
@@ -502,12 +504,12 @@ admin secret cannot grant flags or make sessions in production.
 
    ```sh
    # Apple: the .p8 file's text and its key ID (developer.apple.com → Keys, with
-   # Apple Push Notifications service). The team and bundle ID are in wrangler.toml.
-   npx wrangler secret put APNS_KEY --env production < AuthKey_XXXXXXXXXX.p8
-   npx wrangler secret put APNS_KEY_ID --env production
+   # Apple Push Notifications service). The team and bundle ID are in cloudflare.config.ts.
+   npx cf workers secrets update APNS_KEY --worker arakun-cloud --type secret_text < AuthKey_XXXXXXXXXX.p8
+   npx cf workers secrets update APNS_KEY_ID --worker arakun-cloud
    # Google: a service account's JSON key from the Firebase project, with the
    # Firebase Cloud Messaging API Admin role.
-   npx wrangler secret put FCM_SERVICE_ACCOUNT --env production < service-account.json
+   npx cf workers secrets update FCM_SERVICE_ACCOUNT --worker arakun-cloud --type secret_text < service-account.json
    ```
 
    Optionally, a Linear API key that turns the app's feedback into customer
@@ -516,18 +518,18 @@ admin secret cannot grant flags or make sessions in production.
    Without it, `/feedback` answers 503 and feedback stays in PostHog only:
 
    ```sh
-   npx wrangler secret put LINEAR_API_KEY --env production
+   npx cf workers secrets update LINEAR_API_KEY --worker arakun-cloud
    ```
 
    Logs, traces, errors and metrics go to PostHog (project token and host in each
-   Worker's `wrangler.toml`).
+   Worker's `cloudflare.config.ts`).
    Logs and traces: every production Worker exports them to the account's
    `posthog-logs` and `posthog-traces` destinations, which must both exist before
    the deploy (Observability → Destinations → Add destination: type Logs, endpoint
    `https://us.i.posthog.com/i/v1/logs`; type Traces, endpoint
    `https://us.i.posthog.com/i/v1/traces`; on each, the header
    `Authorization: Bearer <project token>`). A trace holds Cloudflare's own spans
-   for a request and what it called; `head_sampling_rate` in `wrangler.toml` sets
+   for a request and what it called; `headSamplingRate` in `cloudflare.config.ts` sets
    how many requests get one. Errors: `src/telemetry.ts` posts each as a
    `$exception` event, at most 30 a minute from one isolate, and needs nothing
    set up. The event names the Worker and carries the fields of the log line, with
@@ -537,7 +539,7 @@ admin secret cannot grant flags or make sessions in production.
    it, no metrics are sent:
 
    ```sh
-   npx wrangler secret put CF_ANALYTICS_TOKEN --env production
+   npx cf workers secrets update CF_ANALYTICS_TOKEN --worker arakun-cloud
    ```
 
 4. Deploy:
@@ -546,22 +548,21 @@ admin secret cannot grant flags or make sessions in production.
    node scripts/deploy.mjs --env production --release v1.2.3   # the latest release
    ```
 
-   The first deploy creates the `Relay` and `Channel` Durable Object classes from the
-   `v1` and `v2` migrations in `wrangler.toml` (`new_sqlite_classes`). Wrangler sends only
-   the tags after the one the deployed Worker is at, so never reorder or rename a tag.
-   A later change to a class that renames or deletes it needs a new `[[migrations]]`
-   tag, in both the top-level and the `[env.production]` lists.
+   `worker.exports` in `cloudflare.config.ts` lists every Durable Object class with
+   its storage; the first deploy creates them. A class that is renamed or deleted
+   later keeps an entry, `exports.durableObject({ state: "renamed", renamedTo })` or
+   `({ state: "deleted" })`, until every deploy has applied it.
 
-These rate limits are set in `wrangler.toml` under `[[ratelimits]]`: sign-in, which is
+These rate limits are `bindings.rateLimit()` entries in `cloudflare.config.ts`: sign-in, which is
 `POST /auth/github` and the page's `GET /auth/github/callback` together
-(about 10 a minute per client IP, `namespace_id` 1001 in production, 1003 in the
-top-level Worker; `GET /auth/github/start` asks nothing of GitHub and is not counted), the messages each device sends on channel sockets (about 60
-every 10 seconds, `namespace_id` 1002 in production, 1004 in the top-level Worker)
+(about 10 a minute per client IP, namespace 1001 in production, 1003 in the
+test Worker; `GET /auth/github/start` asks nothing of GitHub and is not counted), the messages each device sends on channel sockets (about 60
+every 10 seconds, namespace 1002 in production, 1004 in the test Worker)
 the invites each user makes, since each asks GitHub who has the login (about
-30 a minute, `namespace_id` 1006 in production, 1005 in the top-level Worker), and the
-sign-in codes mailed for each client IP (3 a minute, `namespace_id` 1022 in
-production, 1021 in the top-level Worker). Trying a code counts as a sign-in.
-Rate limits with the same `namespace_id` in one account share their counters for
+30 a minute, namespace 1006 in production, 1005 in the test Worker), and the
+sign-in codes mailed for each client IP (3 a minute, namespace 1022 in
+production, 1021 in the test Worker). Trying a code counts as a sign-in.
+Rate limits with the same namespace in one account share their counters for
 the same key, so a device sending through the test Worker would use up its
 production allowance; give a new rate limit an id nothing else in the account uses.
 Cloudflare counts each location on its own, and its counters catch up with a
@@ -572,12 +573,12 @@ client's close by itself; `src/channel.ts` relies on that.
 
 ### The test Worker
 
-`arakun-cloud-dev`, the top level of `wrangler.toml`, is a second Worker in the Arakun
+`arakun-cloud-dev`, every mode of `cloudflare.config.ts` but `prod`, is a second Worker in the Arakun
 Cloudflare account with resources of its own: the D1 database `arakun-cloud-dev`, the
 KV namespace `arakun-cloud-dev-config`, the R2 bucket `arakun-artifacts-dev` and the
 container application `arakun-cloud-dev-machine`. It answers at
 `https://arakun-cloud-dev.arakun.workers.dev` and has no route on `arakun.dev`. Never
-put production's ids in the top-level config.
+put production's IDs outside the prod mode.
 
 It is deployed by hand, from a checkout of the branch to try, when a change to cloud
 machines (the image in `machine/`, `src/cloud_machine.ts`) needs a real container
@@ -587,14 +588,13 @@ minutes, and the machine check removes what it makes.
 
 ```sh
 cd cloud
-npx wrangler d1 migrations apply arakun-cloud-dev --remote --env=""
+npx cf d1 migrations apply 92565c5a-7896-4228-8c59-b6e4e402903a --dir migrations
 node scripts/deploy.mjs --env ""                  # GitHub's latest release
 node scripts/deploy.mjs --env "" --release v1.2.3 # or another one
 ```
 
-`--env=""` names the top level; without it wrangler warns and deploys the same Worker.
-A deploy that finds `machine/`'s image in the registry builds nothing. One that does
-not builds it with Docker for `linux/amd64`, so it needs `docker buildx`; with
+`--env ""` is the test Worker. A deploy that finds `machine/`'s image in the registry
+builds nothing. One that does not builds it with Docker for `linux/amd64`, so it needs `docker buildx`; with
 Homebrew's, set `DOCKER_CONFIG` to a folder whose `config.json` has
 `"cliPluginsExtraDirs": ["/opt/homebrew/lib/docker/cli-plugins"]`.
 The Worker it replaces is whatever was tried last: deploy `main` again when you are
@@ -602,7 +602,7 @@ done, so the next person starts from it.
 
 Its secrets are its own, never production's: `ADMIN_SECRET` and `CLOUD_MODEL_KEY`,
 random values made for it (`openssl rand -base64 32`, and for the model key the
-base64url form in Cloud machines below), set with `npx wrangler secret put <NAME> --env=""`.
+base64url form in Cloud machines below), set with `npx cf workers secrets update <NAME> --worker arakun-cloud-dev`.
 It has no `GITHUB_CLIENT_SECRET`, so nobody signs in to it with GitHub, and no GitHub
 App: its machines reach `github.com` without credentials. `scripts/check-account.mjs`
 writes the machine check's account into its database instead (see Checking a cloud
@@ -658,127 +658,25 @@ the machines).
    Take a time a minute or more before the damage began.
 
    ```sh
-   npx wrangler d1 time-travel info prod-arakun-cloud --env production --timestamp=2026-12-03T01:36:00Z
+   npx cf d1 time-travel get-bookmark 19563a7c-3f3c-4798-b358-7bb2efa77c2a --timestamp=2026-12-03T01:36:00Z
    ```
 
 2. Restore it. In-flight queries are cancelled. The answer gives the bookmark to undo
    the restore with; keep it.
 
    ```sh
-   npx wrangler d1 time-travel restore prod-arakun-cloud --env production --bookmark=<bookmark>
+   npx cf d1 time-travel restore 19563a7c-3f3c-4798-b358-7bb2efa77c2a --bookmark=<bookmark>
    ```
 
-3. Look at what you got back (`wrangler d1 execute … --command "SELECT …"`). If it is
+3. Look at what you got back (`cf d1 query <database id> --sql "SELECT …"`). If it is
    wrong, restore to the undo bookmark from step 2 and try another minute.
 4. The schema goes back too: if the restore went to before a migration, the
-   `d1_migrations` table says so, and `wrangler d1 migrations apply` applies it again.
+   `d1_migrations` table says so, and `cf d1 migrations apply` applies it again.
 
-The steps were tried on the test Worker's database (`arakun-cloud-dev`, `--env=""`):
+The steps were tried on the test Worker's database (`arakun-cloud-dev`):
 a row written, a minute later the time noted, a minute after that the row deleted and
 another written, then a restore to the noted time, which brought the first row back
 and took the second away. A restore to its undo bookmark was tried too.
-
-## Moving to another Cloudflare account
-
-`scripts/migrate-account.mjs` moves the four hosted Workers (cloud, canvas, admin,
-artifacts) and everything they keep to another Cloudflare account. The
-arakun.dev zone does not move. The new Workers run on the new account's workers.dev
-and stay idle until the hosts are switched over.
-
-What moves, and how:
-
-| What | How |
-| --- | --- |
-| D1: `prod-arakun-cloud`, `arakun-canvas-db` | `wrangler d1 export`, then loaded into a new, empty database |
-| KV: `CONFIG` | the REST API, with metadata and expirations |
-| R2: `arakun-artifacts`, `arakun-canvas-assets` | through the Workers' `/_transfer` routes, with HTTP and custom metadata (the REST API cannot set custom metadata, which shared artifacts need) |
-| Durable Objects: Relay, Channel, Events, CloudMachine, CanvasDO | through `/_transfer` ([src/transfer.ts](src/transfer.ts)): each object's tables, AUTOINCREMENT counters, keys and alarm, named from D1 |
-| Secret values | from a JSON file you write (Cloudflare never shows them); the script lists the names |
-| Rate limits, vars, containers, cron | in the config; a deploy makes them |
-
-It doesn't move these:
-
-- **Cloud machine disks.** A snapshot belongs to the old account's containers. A
-  machine keeps its label, owner and settings, and its next start is a clean one,
-  as after a snapshot expires.
-- **Email Sending.** It needs the zone in the same account, so sign-in codes keep
-  coming from the old account until arakun.dev moves.
-- **Hosts.** Routes and custom domains need the zone in the same account. Until it
-  moves, the new cloud Worker answers 404 to everything but `/_transfer`, because
-  `ACCOUNT_HOSTS` still lists the old account's hosts.
-
-### Before you start
-
-- Deploy the code with `/_transfer` to the old account: a release, or the Cloud deploy
-  workflow on main (cloud, admin and artifacts), and `npm run deploy` in `canvas/`.
-- The new account needs the Workers Paid plan (Durable Objects and containers) and a
-  workers.dev subdomain. Open Workers & Pages in its dashboard once to make one.
-- The deploy builds the cloud machine image, so the computer that runs it needs Docker.
-- Make an API token in each account with Workers Scripts, D1, Workers KV Storage and
-  Workers R2 Storage edit. Then set the four variables:
-
-  ```sh
-  export FROM_ACCOUNT_ID=0156eeaadfaba2bf822554cefa9ea5d8 FROM_API_TOKEN=...
-  export TO_ACCOUNT_ID=... TO_API_TOKEN=...
-  ```
-
-- Write the secret values as `{ "<worker>": { "<NAME>": "<value>" } }`, for example
-  `{ "arakun-cloud": { "ADMIN_SECRET": "..." }, "arakun-admin": { ... } }`, in a file
-  outside the repository. `check` lists the names each Worker has. Give the sealing
-  keys (`LINEAR_TOKEN_KEY` and `CLOUD_MODEL_KEY` in the cloud Worker,
-  `SESSION_SECRET` in the admin Worker) the same values as before. D1 and the
-  Durable Objects hold data sealed with them, and a new value can't open it.
-
-### The steps
-
-Run them in `cloud/`, in this order. Each one takes `--dry-run`.
-
-```sh
-node scripts/migrate-account.mjs check       # what each account has
-node scripts/migrate-account.mjs provision   # new D1 databases, KV namespace, R2 buckets
-node scripts/migrate-account.mjs config      # wrangler.migrate.toml in cloud/ and canvas/
-node scripts/migrate-account.mjs copy-d1     # needs the new databases empty
-node scripts/migrate-account.mjs deploy      # cloud first: the others bind to it
-node scripts/migrate-account.mjs secrets --values ~/arakun-secrets.json
-node scripts/migrate-account.mjs open        # TRANSFER_SECRET on the old and new Workers
-node scripts/migrate-account.mjs copy-kv
-node scripts/migrate-account.mjs copy-r2
-node scripts/migrate-account.mjs copy-do
-node scripts/migrate-account.mjs verify      # row, key and object counts, side by side
-node scripts/migrate-account.mjs close       # TRANSFER_SECRET deleted again
-```
-
-`copy-do` compares each object with the old one as it copies it, and reports any
-object that failed. Run it again with `--only <BINDING>`. It skips objects whose counts
-already match the old ones, and refuses any other object that already holds data.
-`--force` replaces those objects. `copy-r2` skips objects
-already copied, so running it again only copies what changed. `copy-kv` and `copy-r2`
-also delete keys and objects the old account no longer has, such as a share an
-operator removed. To copy a database again, delete it in the new account and run
-`provision`, `config`, `copy-d1 --only <name>` and `deploy`. The new database has a
-new ID, and the Workers keep the old one until they are deployed again.
-
-The copies are a snapshot. Whatever the old Workers write later isn't in the new
-account. For the final copy, pick a quiet time and stop the cloud machines first
-(`PUT /admin/cloud/stop`). Then run `copy-kv`, `copy-r2` and `copy-do --force` again,
-and copy D1 again as above, with its `deploy`.
-
-The script keeps the new IDs, the transfer secret and the D1 exports in
-`cloud/.migrate/`, which git ignores. The exports are user data: delete the folder
-once the move is done.
-
-### Switching over
-
-Switching needs the arakun.dev zone in the new account. Once it is there:
-
-1. Put the new IDs in the `[env.production]` blocks of `wrangler.toml` and
-   `canvas/wrangler.toml` (`cloud/.migrate/state.json` has them). Put the new account
-   ID in `.github/workflows/cloud-deploy.yml`, and the new token in the `production`
-   environment's `CLOUDFLARE_API_TOKEN`.
-2. Run `npx wrangler email sending enable arakun.ai` in the new account.
-3. Delete the old Workers' routes, or the old Workers, so the old cron stops too.
-   Then run the Cloud deploy workflow on main and `npm run deploy` in `canvas/`.
-   They put the routes and the cron on the new Workers.
 
 ## Relay: hosting your own
 
@@ -792,44 +690,42 @@ Worker, not one per computer.
 1. A Cloudflare account (the free plan caps spending) and a session:
 
    ```sh
-   npx wrangler login
+   npx cf auth login
    ```
 
    On `workers.dev`, the account needs a registered subdomain (dashboard: Workers &
    Pages → Overview). A certificate for a freshly registered subdomain takes a minute or
    two to be served; TLS fails until then.
 
-2. The KV namespace and the database, once. Put the `id` and the `database_id` they
-   print in the top level of `wrangler.toml` (`[[kv_namespaces]]` and
-   `[[d1_databases]]`), then create the tables:
+2. The KV namespace and the database, once. Put the IDs they print in `CONFIG` and
+   `DB` outside the prod mode of `cloudflare.config.ts`, then create the tables:
 
    ```sh
-   npx wrangler kv namespace create CONFIG
-   npx wrangler d1 create arakun-cloud-dev
-   npx wrangler d1 migrations apply arakun-cloud-dev --remote
+   npx cf kv namespaces create --title arakun-cloud-dev-config
+   npx cf d1 create --name arakun-cloud-dev
+   npx cf d1 migrations apply <database id> --dir migrations
    ```
 
 3. A GitHub OAuth App of your own (GitHub → Settings → Developer settings → OAuth
    Apps), with device flow enabled and the callback URL
    `https://<your host>/auth/github/callback`. Put its client ID in `GITHUB_CLIENT_ID`
-   under `[vars]`, and its client secret and an admin secret in the Worker:
+   in `cloudflare.config.ts`, and its client secret and an admin secret in the Worker:
 
    ```sh
-   npx wrangler secret put GITHUB_CLIENT_SECRET --env=""
-   npx wrangler secret put ADMIN_SECRET --env=""
+   npx cf workers secrets update GITHUB_CLIENT_SECRET --worker arakun-cloud-dev
+   npx cf workers secrets update ADMIN_SECRET --worker arakun-cloud-dev
    ```
 
 4. Deploy, and check it with a fake computer and device (sign in twice first, see
    Development):
 
    ```sh
-   npx wrangler deploy --env=""
+   npm run deploy
    node scripts/peers.mjs --base https://arakun-cloud-dev.<account>.workers.dev --session-pc <token> --session-phone <token>
    ```
 
-   `--env=""` picks the top level of `wrangler.toml`. Without it, wrangler warns that
-   several environments are defined (`[env.production]` is `arakun.dev`'s own Worker)
-   and none was picked, then deploys the top level anyway.
+   `npm run deploy` deploys the test Worker, every mode but `prod`, which is
+   `arakun.dev`'s own Worker.
 
 5. Point Arakun at the Worker in two places, both with its URL: `relay_base` in
    `phone.json`, where the relay is dialed, and `ARAKUN_TEAMS_URL` in the environment
@@ -842,9 +738,9 @@ The built-in plans' limits apply until you set `plans` in KV (see below).
 If you hosted the old relay, you have one Worker per computer, each named after its
 label and deployed from the old `relay/` folder. One Worker now serves them all, so
 follow the steps above under the new name and delete the old Workers. You can also
-deploy over one of them and keep its name, with `npx wrangler deploy --name <label> --env=""`
-in step 4: it is at migration `v1` with the class `Relay`, which is `v1` here too, so
-wrangler only adds `v2` (`Channel`). A Worker deployed from the old `teams/` folder is
+deploy over one of them and keep its name, with `<label>` as the Worker's name in
+`cloudflare.config.ts` for step 4: it has the class `Relay`, and the deploy only adds
+`Channel`. A Worker deployed from the old `teams/` folder is
 at `v1` with `Channel` and cannot be deployed over: deploy under a new name and delete
 the old one.
 
@@ -859,15 +755,15 @@ Everything is tuned in KV without redeploying:
 | `cloud_stopped` | `true` or a message | Every cloud machine sleeps at its next check and no wake starts one; the message is what owners read. `PUT /admin/cloud/stop` sets it and stops them at once |
 
 ```sh
-# arakun.dev's own Worker ([env.production])
-npx wrangler kv key put --binding CONFIG --env production --remote plans '{"free":{"machines":10,"phones":5,"burst":100,"daily":100000,"frame":262144}}'
-npx wrangler kv key put --binding CONFIG --env production --remote disabled "maintenance until 05:00 UTC"
-npx wrangler kv key delete --binding CONFIG --env production --remote disabled
-# a self-hosted Worker (the top level of wrangler.toml)
-npx wrangler kv key put --binding CONFIG --env="" --remote disabled "maintenance until 05:00 UTC"
+# arakun.dev's own Worker (the prod mode)
+npx cf kv keys put plans --namespace-id 6ccbf77e5299432d9248785d0767660d --body '{"free":{"machines":10,"phones":5,"burst":100,"daily":100000,"frame":262144}}'
+npx cf kv keys put disabled --namespace-id 6ccbf77e5299432d9248785d0767660d --body "maintenance until 05:00 UTC"
+npx cf kv keys delete disabled --namespace-id 6ccbf77e5299432d9248785d0767660d
+# a self-hosted Worker: its own CONFIG namespace
+npx cf kv keys put disabled --namespace-id <namespace id> --body "maintenance until 05:00 UTC"
 ```
 
-Without `--remote`, wrangler v4 writes to local storage and the relay never sees it.
+With `--local`, cf writes to `cf dev`'s storage instead, and the relay never sees it.
 
 With the admin secret (see Granting flags for how to pass it without it showing in
 the list of processes):
@@ -957,11 +853,11 @@ within 30 seconds.
 ## Relay: hosting it for everyone on your own domain
 
 One host serves every computer: a proxied DNS record for it (say `app.<domain>`) and a
-Worker route `app.<domain>/*`. For `arakun.dev` this is `[env.production]` in
-`wrangler.toml`, which the release deploys (see Deploying above); its route
+Worker route `app.<domain>/*`. For `arakun.dev` this is the prod mode of
+`cloudflare.config.ts`, which the release deploys (see Deploying above); its route
 `*.arakun.dev/*` also keeps the old label hosts answering `update`. Add a zone
 rate-limiting rule (one rule is free) on `/machines/*` per IP, so nobody can open
-sockets without limit. With a wildcard route, set `ACCOUNT_HOSTS` under `[vars]` to
+sockets without limit. With a wildcard route, set `ACCOUNT_HOSTS` in `env` to
 that one host (or a comma-separated list, the canonical one first), so no other
 name under the domain serves the page or the session cookie.
 
@@ -1002,7 +898,7 @@ Or straight in the database, for an account that exists (the admin route is the 
 to make one):
 
 ```sh
-npx wrangler d1 execute prod-arakun-cloud --env production --remote --command "
+npx cf d1 query 19563a7c-3f3c-4798-b358-7bb2efa77c2a --sql "
   INSERT INTO user_flags (account_id, flag, granted_at)
     SELECT account_id, 'teams', unixepoch() FROM identities
     WHERE provider = 'github' AND subject = '<github_id>' ON CONFLICT DO NOTHING;"
@@ -1041,17 +937,15 @@ to `/cdn-cgi/access/logout`, which Access answers itself.
 
 ### Running both Workers locally
 
-The two Workers find each other through wrangler's dev registry, so they must run with
-the same wrangler version and the same registry path. `cloud/` and `cloud/admin/` pin
-different wrangler versions that use different default paths, so run the cloud Worker
-with the admin package's wrangler and set `WRANGLER_REGISTRY_PATH` for both:
+The two Workers find each other through the local dev registry. The cloud Worker's
+`cf dev` and the panel's Vite plugin keep it in different default places, so set
+`CLOUDFLARE_DEV_REGISTRY_PATH` to the same path for both:
 
 ```sh
-(cd cloud/admin && npm ci)
-export WRANGLER_REGISTRY_PATH=/tmp/arakun-dev-registry
+export CLOUDFLARE_DEV_REGISTRY_PATH=/tmp/arakun-dev-registry
 
 # terminal 1, in cloud/: the cloud Worker (see Development above for the migrations)
-admin/node_modules/.bin/wrangler dev
+npx cf dev
 
 # terminal 2, in cloud/admin/: the panel, on http://localhost:5173
 npm run dev
@@ -1059,7 +953,8 @@ npm run dev
 
 No Access is in front of a local run. `cloud/.dev.vars` has `ADMIN_SECRET`.
 `cloud/admin/.dev.vars` (git-ignored) has the same `ADMIN_SECRET`, plus the email the
-panel signs you in as:
+panel signs you in as. Both are declared with `bindings.secret()` in the development
+mode of `cloud/admin/cloudflare.config.ts`; `cf` passes no other `.dev.vars` value:
 
 ```sh
 ADMIN_SECRET=dev-secret
@@ -1067,8 +962,8 @@ DEV_OPERATOR_EMAIL=you@example.com
 ```
 
 The Worker takes `DEV_OPERATOR_EMAIL` only while `ACCESS_TEAM_DOMAIN` or `ACCESS_AUD`
-is unset, as in the top-level `wrangler.toml`, and only for `localhost` or `127.0.0.1`.
-The production Worker has both in `wrangler.toml`, so it never reads it.
+is unset, as in the development mode of `cloudflare.config.ts`, and only for `localhost`
+or `127.0.0.1`. The production Worker has both, so it never reads it.
 
 The dev server logs one content-security-policy error per page load, from Vite's reload
 script. It is harmless and does not happen in a build.
@@ -1082,26 +977,33 @@ script. It is harmless and does not happen in a build.
    identity provider that checks a second factor, as the panel asks for none.
 2. On the application's Overview, copy the Application Audience (AUD) tag. Put it and
    the team domain (`<team>.cloudflareaccess.com`, under Settings, Custom Pages or
-   Authentication) under `[env.production.vars]` in `cloud/admin/wrangler.toml`, as
+   Authentication) in the `prod` mode's `env` in `cloud/admin/cloudflare.config.ts`, as
    `ACCESS_AUD` and `ACCESS_TEAM_DOMAIN`. Neither is a secret.
 3. Set `ADMIN_SECRET`, the value the cloud Worker has, once in `cloud/admin`. The
    command asks for the value, so it is never on the command line:
 
 ```sh
 cd cloud/admin
-npx wrangler secret put ADMIN_SECRET --env production
+npx cf workers secrets update ADMIN_SECRET --worker arakun-admin
 ```
 
-If no deploy came first, the Worker does not exist yet, and wrangler asks whether to
-create it with the secret. Answer yes. The Worker deploys with the next release, or
-at once with a manual run of the deploy workflow on `main`:
+If no deploy came first, the Worker does not exist yet. Deploy it once by hand with
+the secret in a file that is not committed, then delete the file:
+
+```sh
+cd cloud/admin
+npm run deploy -- --secrets-file admin-secret.env   # holds ADMIN_SECRET=<value>
+```
+
+The Worker deploys with the next release, or at once with a manual run of the deploy
+workflow on `main`:
 
 ```sh
 gh workflow run cloud-deploy.yml --ref main
 ```
 
-By hand, `npm run deploy` in `cloud/admin` does the same; it builds with
-`CLOUDFLARE_ENV=production`, which a production build needs.
+By hand, `npm run deploy` in `cloud/admin` does the same with `cf`, Cloudflare's CLI:
+`cf deploy --mode prod`. Without `--mode prod`, a build is the development Worker.
 
 While `ACCESS_AUD` is `PLACEHOLDER`, the deploy workflow prints a notice and skips the
 admin Worker, so a release still ships the cloud Worker. A copy of the repository with
@@ -1112,7 +1014,7 @@ now; delete them:
 
 ```sh
 cd cloud/admin
-for s in GITHUB_CLIENT_SECRET SESSION_SECRET ADMIN_GITHUB_IDS; do npx wrangler secret delete "$s" --env production; done
+for s in GITHUB_CLIENT_SECRET SESSION_SECRET ADMIN_GITHUB_IDS; do npx cf workers secrets delete "$s" --worker arakun-admin; done
 ```
 
 The `operator_totp` table that held the operators' authenticator keys is unused too. It
@@ -1244,30 +1146,31 @@ To stop the account sharing more, take its `artifacts` flag away or block it.
 
 `npm run dev` in `cloud/artifacts` serves on `http://localhost:8789`, which is the
 cloud Worker's `ARTIFACTS_ORIGIN` in development. It reads the local bucket of
-`wrangler dev` in `cloud/` (`cloud/.wrangler/state`), so a page shared through the
+`cf dev` in `cloud/` (`cloud/.cloudflare/state`), so a page shared through the
 local cloud Worker opens there. To look at a page without sharing one:
 
 ```sh
 # in cloud/
-npx wrangler r2 object put arakun-artifacts-dev/abcdefghijklmnopqrstuvwx --local \
+npx cf r2 objects put abcdefghijklmnopqrstuvwx --bucket-name arakun-artifacts-dev --local \
   --file page.html --content-type "text/html; charset=utf-8"
 # in cloud/artifacts/, then open http://localhost:8789/abcdefghijklmnopqrstuvwx
 npm run dev
 ```
 
 `npm run check`, `npm test` and `npm run build` in `cloud/artifacts` are the checks CI
-runs.
+runs. `npm run deploy` deploys the hosted Worker by hand with `cf`, Cloudflare's CLI
+(`cf deploy --mode prod`); the deploy workflow does the same with each release.
 
 ### First production deploy of artifact sharing
 
-Do these once, before the first deploy that has the bucket in `wrangler.toml`. That
+Do these once, before the first deploy that has the bucket in the Workers' config. That
 deploy fails without them, the cloud Worker's included:
 
 1. Create the bucket both Workers bind:
 
    ```sh
    cd cloud
-   npx wrangler r2 bucket create arakun-artifacts
+   npx cf r2 buckets create --name arakun-artifacts
    ```
 
 2. The `CLOUDFLARE_API_TOKEN` of the `production` environment needs Workers R2 Storage
@@ -1278,7 +1181,7 @@ routes `artifacts.arakun.ai/*` and `artifacts.arakun.dev/*`. It needs no secret.
 name `artifacts.arakun.ai`; `CANONICAL_HOST` sends a request on `artifacts.arakun.dev`
 there with a 301, path and query kept, so older links still open. A copy of the
 repository with its own domain sets that route and `CANONICAL_HOST` in
-`cloud/artifacts/wrangler.toml` and `ARTIFACTS_ORIGIN` in `cloud/wrangler.toml`.
+`cloud/artifacts/cloudflare.config.ts` and `ARTIFACTS_ORIGIN` in `cloud/cloudflare.config.ts`.
 
 ## Cloud machines
 
@@ -1292,8 +1195,8 @@ the account does not use. The phone's Computers screen and the desktop app's
 Computers tab list them, make another, wake, stop and remove each, and show the
 hours left this month and why one stopped; an account without the flag asks for
 access there. Making and waking, a device's wake of a sleeping machine included, count
-on `CLOUD_MACHINE_LIMIT` (`namespace_id` 1009 at the top level and 1010 in
-`[env.production]`), 10 a minute per account; a stop is never refused.
+on `CLOUD_MACHINE_LIMIT` (namespace 1009 in the test Worker and 1010 in
+production), 10 a minute per account; a stop is never refused.
 
 - **Identity.** The machine's object makes its relay key when the machine is
   made, so the label is known before the container first runs. The key goes in
@@ -1501,11 +1404,12 @@ on `CLOUD_MACHINE_LIMIT` (`namespace_id` 1009 at the top level and 1010 in
   each machine. The allowance on `free` is decided: 20 awake hours a month and 2
   hours a task until the owner chooses, with no paid rate past them.
 
-The test Worker (the top level of `wrangler.toml`) and production both have the
+The test Worker and production both have the
 container and the `CLOUD_MACHINE` binding. Production needs `CLOUD_MODEL_KEY` and
 `GITHUB_APP_PRIVATE_KEY` as Worker secrets, and its deploy may push the container
 image, so the deploy token must be able to edit containers. The tests and
-`wrangler dev` run without the image.
+`cf dev` run without the image (the `test` mode of `cloudflare.config.ts` and
+`wrangler.config.ts`).
 
 ### The image and what runs on the disk
 
@@ -1552,7 +1456,7 @@ Claude Code and Codex) live on each machine's own disk and update there.
   and asks the registry for that tag. When it is there, the deploy pins its digest and
   builds nothing, so the machines keep their disks; otherwise it builds the image,
   pushes it under the tag and pins that. The base is pinned by digest in the
-  Dockerfile. What Cloudflare tells apart is the digest: `wrangler deploy` with a
+  Dockerfile. What Cloudflare tells apart is the digest: a deploy with a
   Dockerfile tags each build anew and pushes whatever digest it built, and a build on
   a fresh runner never has the same digest (layer times, `apt-get` and `npm` fetch
   what is newest), so every release used to be a new image. Tried on the test Worker:
@@ -1595,15 +1499,15 @@ write), Checks (read), Actions (read) and Commit statuses (read), no webhook,
 installable by any account. Adding a permission to the app asks every installation to
 accept it; until one does, `gh` on its repositories is refused with the link to accept
 (git goes on as before). Put
-its ID and its name in the URL (`github.com/apps/<slug>`) in `wrangler.toml` as
+its ID and its name in the URL (`github.com/apps/<slug>`) in `cloudflare.config.ts` as
 `GITHUB_APP_ID` and `GITHUB_APP_SLUG`, then generate a private key and
-`npx wrangler secret put GITHUB_APP_PRIVATE_KEY --env="" < key.pem` (the PEM as
+`npx cf workers secrets update GITHUB_APP_PRIVATE_KEY --worker arakun-cloud-dev --type secret_text < key.pem` (the PEM as
 GitHub gives it). Without all three, machines reach `github.com` as any computer
 does, with no credentials.
 
 `CLOUD_MODEL_KEY` is 32 random bytes in base64url
 (`openssl rand -base64 32 | tr '+/' '-_' | tr -d '='`, then
-`npx wrangler secret put CLOUD_MODEL_KEY --env=""`). Without it a machine takes no API
+`npx cf workers secrets update CLOUD_MODEL_KEY --worker arakun-cloud-dev`). Without it a machine takes no API
 key (`503`) and the owner signs in inside it. Losing or changing it makes every
 stored key unreadable: the agents then say they are not signed in, and each owner
 sets the key again.
@@ -1640,7 +1544,7 @@ auth | curl -fsS -X DELETE -H @- "https://<host>/admin/cloud/stop"
 ```
 
 The switch for everyone is the KV key `cloud_stopped`, so it also works from
-wrangler when the Worker does not answer; a machine that missed the stop sleeps
+`cf kv keys put` when the Worker does not answer; a machine that missed the stop sleeps
 at its next check, within 5 minutes.
 
 ### Checking a cloud machine
@@ -1678,7 +1582,7 @@ check's session must be made again within 180 days.
 
 - **On the test Worker** nobody can sign in with GitHub, so
   `scripts/check-account.mjs` writes the account, its flag and a new session straight
-  into the test database with wrangler's login, and saves the two variables in a file
+  into the test database with cf's sign-in, and saves the two variables in a file
   of yours:
 
   ```sh
@@ -1759,7 +1663,7 @@ auth | curl -fsS -X PUT -H @- -H "Content-Type: application/json" -d '{"by":"<yo
 To see who has which flag:
 
 ```sh
-npx wrangler d1 execute prod-arakun-cloud --env production --remote --command "
+npx cf d1 query 19563a7c-3f3c-4798-b358-7bb2efa77c2a --sql "
   SELECT u.id, u.login, f.flag FROM user_flags f JOIN accounts u ON u.id = f.account_id"
 ```
 
@@ -1786,8 +1690,8 @@ The numbers are the KV key `cloud_alerts`. Without it they are 100 hours a month
 5 machines awake at once; 0 turns that alert off:
 
 ```sh
-npx wrangler kv key put --binding CONFIG --env production --remote \
-  cloud_alerts '{"monthHours": 100, "awakeAtOnce": 5}'
+npx cf kv keys put cloud_alerts --namespace-id 6ccbf77e5299432d9248785d0767660d \
+  --body '{"monthHours": 100, "awakeAtOnce": 5}'
 ```
 
 An alert that is on is a KV key (`alert:awake_at_once`, `alert:month_hours:<month>`),
@@ -2058,8 +1962,8 @@ burst or daily limits.
 
 ### Limits
 
-`LINEAR_LIMIT` (`wrangler.toml`, `namespace_id` 1017 at the top level and 1018 in
-`[env.production]`) counts, per account, the calls
+`LINEAR_LIMIT` (`cloudflare.config.ts`, namespace 1017 in the test Worker and 1018 in
+production) counts, per account, the calls
 that ask Linear: `POST /linear/link`, `POST /linear/sessions/<id>/activity` and
 `POST /linear/sessions/<id>/links`. It is
 about 30 a minute, and a call over it answers `429 too many requests`. If the limit
@@ -2106,19 +2010,19 @@ after 3 seconds.
 3. Set the four secrets. Each command asks for the value:
 
    ```sh
-   npx wrangler secret put LINEAR_CLIENT_ID --env production
-   npx wrangler secret put LINEAR_CLIENT_SECRET --env production
-   npx wrangler secret put LINEAR_WEBHOOK_SECRET --env production
-   npx wrangler secret put LINEAR_TOKEN_KEY --env production
+   npx cf workers secrets update LINEAR_CLIENT_ID --worker arakun-cloud
+   npx cf workers secrets update LINEAR_CLIENT_SECRET --worker arakun-cloud
+   npx cf workers secrets update LINEAR_WEBHOOK_SECRET --worker arakun-cloud
+   npx cf workers secrets update LINEAR_TOKEN_KEY --worker arakun-cloud
    ```
 
    Without all four, or with a key that is not 32 bytes of base64url, `/linear`
    answers 404.
-4. The rate limit `LINEAR_LIMIT` is a binding in `wrangler.toml` (top level and
-   `[env.production]`), so there is nothing to set. Apply the migration, then deploy:
+4. The rate limit `LINEAR_LIMIT` is a binding in `cloudflare.config.ts`, in both
+   modes, so there is nothing to set. Apply the migration, then deploy:
 
    ```sh
-   npx wrangler d1 migrations apply prod-arakun-cloud --env production --remote
+   npx cf d1 migrations apply 19563a7c-3f3c-4798-b358-7bb2efa77c2a --dir migrations
    node scripts/deploy.mjs --env production --release <the latest release>
    ```
 

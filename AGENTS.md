@@ -2,8 +2,8 @@
 
 This is the short form of [CONTRIBUTING.md](CONTRIBUTING.md), with the rules that cost
 the most when broken first. CONTRIBUTING.md is the source of truth: when the two
-disagree it is right, and you update this file to match. `ios/`, `android/`,
-`mobile/` and `cloud/` have an AGENTS.md of their own; read it before you change code there.
+disagree it is right, and you update this file to match. `mobile/` and
+`cloud/` have an AGENTS.md of their own; read it before you change code there.
 
 ## Never
 
@@ -76,7 +76,7 @@ starts with `mode: <name>` forces a mode, and `mode: none` turns routing off.
 | A failed check | `ci-red` |
 | Build on a pull request that is not merged yet | `stack` |
 | Add or update a dependency | `deps` |
-| `ios/`, `android/`, `cloud/`, `phone/`, `mobile/`, one operating system | `platform` |
+| `mobile/`, `cloud/`, `phone/`, one operating system | `platform` |
 | Docs, agent rules, generated tables | `docs` |
 | Stop before the work is done | `handoff` |
 | Sort and label issues | `triage` |
@@ -120,15 +120,15 @@ cargo test --locked --no-default-features --features canvas --bin arakun canvas
 tools/mobile-icons.py
 # artifacts-kit/ changed: commit the rebuilt artifacts-kit/dist with it
 (cd artifacts-kit && npm ci && npm test && npm run build)
-# design/tokens.json changed: regenerate the phone, Expo, iOS and Android tokens, then
+# design/tokens.json changed: regenerate the phone and Expo tokens, then
 # rebuild phone/dist and run the theme test
 tools/design-tokens.py
 cargo test --locked --no-default-features -p arakun-core theme
-# ios/ or android/ changed: see that folder's AGENTS.md
+# mobile/modules/push/ios changed, on macOS: (cd mobile/modules/push/ios && swift test)
 ```
 
 - **Qlty**: run `qlty check` (installed at `~/.qlty/bin/qlty`) to lint the scripts,
-  workflows, Dockerfiles, Kotlin and Python you changed. The repository is clean, so
+  workflows, Dockerfiles and Python you changed. The repository is clean, so
   fix what it finds, or turn the rule off in `.qlty/qlty.toml` with the reason. It is
   not a CI check and does not replace the commands above. See [Checks](CONTRIBUTING.md#checks).
 - A new or updated dependency: commit `Cargo.lock` with it.
