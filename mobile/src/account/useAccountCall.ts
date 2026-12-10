@@ -2,8 +2,9 @@
 // shows, again on `retry`, and dropped when the account has signed this
 // device out.
 import { useCallback, useEffect, useState } from "react";
-import { Alert } from "react-native";
+import { Platform } from "react-native";
 
+import { ask } from "../ui";
 import { useAccount } from "./AccountProvider";
 import { AccountError, type AccountClient, type SessionToken } from "./client";
 
@@ -46,7 +47,7 @@ export function useAskSignOut(): () => void {
   const { session, changed } = useAccount();
   return useCallback(
     () =>
-      Alert.alert("Sign out of this phone?", "You can sign in again at any time.", [
+      ask(`Sign out of this ${Platform.OS === "web" ? "browser" : "phone"}?`, "You can sign in again at any time.", [
         { text: "Cancel", style: "cancel" },
         {
           text: "Sign out",

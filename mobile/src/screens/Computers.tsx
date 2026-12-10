@@ -2,7 +2,7 @@
 // Computers screen (phone/src/routes/computers.tsx) has them.
 import { useRouter } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
-import { Alert, ScrollView, StyleSheet, View } from "react-native";
+import { ScrollView, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { useAccount } from "../account/AccountProvider";
@@ -12,7 +12,7 @@ import { useAccountCall, useAskSignOut } from "../account/useAccountCall";
 import { CLOUD_FLAG, cloudRemoveQuestion } from "../lib/cloud";
 import { agoText } from "../lib/format";
 import { useTheme } from "../theme";
-import { Button, Empty, Failed, Group, Loading, Row, Text, toast } from "../ui";
+import { ask, Button, Empty, Failed, Group, Loading, Row, Text, toast } from "../ui";
 import { CloudGroup, useCloud } from "./CloudGroup";
 
 /** What a row says about when the computer was there. */
@@ -59,7 +59,7 @@ export function Computers() {
     // Off the account alone, a cloud environment's container would stay and
     // come back to the list at its next start: it is deleted instead.
     if (clouds.has(c.label)) {
-      Alert.alert(cloudRemoveQuestion(c.name), undefined, [
+      ask(cloudRemoveQuestion(c.name), undefined, [
         { text: "Cancel", style: "cancel" },
         {
           text: "Remove",
@@ -73,7 +73,7 @@ export function Computers() {
       ]);
       return;
     }
-    Alert.alert(`Remove ${c.name} from your account?`, "If it is still signed in, it comes back the next time it connects.", [
+    ask(`Remove ${c.name} from your account?`, "If it is still signed in, it comes back the next time it connects.", [
       { text: "Cancel", style: "cancel" },
       {
         text: "Remove",
