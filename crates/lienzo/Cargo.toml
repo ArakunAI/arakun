@@ -22,7 +22,7 @@ turbojpeg = []
 [dependencies]
 # HTML parsing and selector matching (html5ever + Servo's selectors)
 scraper = "0.29"
-ego-tree = "0.10"
+ego-tree = "0.11"
 # layout: block, flex and grid (the version GPUI uses)
 taffy = "0.15"
 # text shaping and rasterization (the version GPUI uses)

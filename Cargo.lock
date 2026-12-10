@@ -1806,12 +1806,6 @@ checksum = "d0881ea181b1df73ff77ffaaf9c7544ecc11e82fba9b5f27b262a3c73a332555"
 
 [[package]]
 name = "ego-tree"
-version = "0.10.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b2972feb8dffe7bc8c5463b1dacda1b0dfbed3710e50f977d965429692d74cd8"
-
-[[package]]
-name = "ego-tree"
 version = "0.11.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7bd50d24b1b75aa817bb0339cb9f2e0e664bdfab1e160a69a0fda9145b77fab2"
@@ -3623,7 +3617,7 @@ dependencies = [
  "anyhow",
  "cosmic-text",
  "crc32fast",
- "ego-tree 0.10.0",
+ "ego-tree",
  "flate2",
  "gif",
  "harfrust 0.16.2",
@@ -5738,7 +5732,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6844b5f49a5579f12ba4f89d9f7eec6d71889e4aa0bc7181821040ce66f08fff"
 dependencies = [
  "cssparser",
- "ego-tree 0.11.1",
+ "ego-tree",
  "getopts",
  "html5ever",
  "precomputed-hash",
