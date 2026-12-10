@@ -26,7 +26,9 @@ const config: ExpoConfig = {
   orientation: "default",
   userInterfaceStyle: "automatic",
   // Read from the brand folder, not copied, so the app and the desktop never drift.
-  icon: "../assets/brand/arakun.png",
+  // tools/brand-logo.py draws these. iOS wants the square full and opaque; the
+  // desktop's arakun.png is a rounded tile on clear ground.
+  icon: "../assets/brand/arakun-mobile.png",
   ios: {
     bundleIdentifier: "com.arakun.ios",
     buildNumber: env.ARAKUN_BUILD ?? "1",
@@ -43,6 +45,12 @@ const config: ExpoConfig = {
   android: {
     package: ANDROID_PACKAGE,
     versionCode: Number(env.ARAKUN_VERSION_CODE ?? 1),
+    // Without it the launcher puts the icon on white.
+    adaptiveIcon: {
+      foregroundImage: "../assets/brand/arakun-mobile-foreground.png",
+      monochromeImage: "../assets/brand/arakun-mobile-monochrome.png",
+      backgroundColor: "#151515",
+    },
     ...(googleServicesFile ? { googleServicesFile } : {}),
   },
   web: {
