@@ -60,7 +60,8 @@ pub use launch::{
     claude_cli, claude_code_binary, codex_cli, codex_env_key, codex_sign_in, cursor_bin,
     cursor_env_key, cursor_signed_in, devin_bin, devin_env_key, devin_signed_in, droid_bin,
     install_adapter, login_command, login_shell_line, logout_command, opencode_all_models,
-    opencode_bin, opencode_go_login_command, opencode_models, opencode_providers, runnable, which,
+    opencode_bin, opencode_go_login_command, opencode_models, opencode_providers, runnable,
+    shell_line, which,
 };
 pub use markdown::{copy_with_feedback, was_copied};
 pub use selection::{TextMap, mark_color};

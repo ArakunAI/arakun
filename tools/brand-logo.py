@@ -29,6 +29,11 @@ for the window and the taskbar, and Explorer shows for the file.
 For the phone remote (phone/public/) it writes icon.svg, icon-192.png and icon-512.png
 (the tile), and apple-touch-icon.png and icon-maskable-512.png (full-bleed ink,
 which iOS and Android round or mask themselves).
+
+For the Expo app (mobile/app.config.ts) it writes arakun-mobile.png, 1024 px of
+full-bleed ink with no clear pixels, as Apple asks, and Android's adaptive icon
+layers: arakun-mobile-foreground.png (the raccoon on clear ground) and
+arakun-mobile-monochrome.png (the fur alone, for themed icons).
 Needs rsvg-convert.
 """
 import json
@@ -49,6 +54,11 @@ SHIFT = (10.73, 10.68)
 # Apple's macOS icon grid: on a 1024 px canvas the tile is 824 px with a
 # 185.4 px corner radius, and a shadow below it (10 px down, 10 px blur, 30 %).
 MAC_CANVAS, MAC_TILE, MAC_RADIUS = 1024, 824, 185.4
+# An adaptive icon's canvas, and the raccoon's width on it: two thirds of the middle
+# 72 units that launchers show, so a round mask never cuts the ears.
+ADAPTIVE_CANVAS, ADAPTIVE_WIDTH = 108, 48.0
+# raccoon.svg's own size.
+FACE_W, FACE_H = 178.54, 137.16
 # The sizes Windows asks an .ico for, from 100 % to 300 % scale.
 ICO_SIZES = [16, 20, 24, 32, 40, 48, 64, 256]
 
@@ -65,9 +75,10 @@ def face():
     return paths, rects
 
 
-def glyph(parts, small, fill, eyes=AMBER):
+def glyph(parts, small, fill, eyes=AMBER, place=None):
     """The raccoon in the brand tile's 200-unit box, where the tile spans 2-198.
-    `eyes=None` leaves them out (the Icon Composer fur layer)."""
+    `eyes=None` leaves them out (the Icon Composer fur layer). `place` is a
+    transform from raccoon.svg's units that replaces the tile's."""
     paths, rects = parts
     head, holes, nose = paths[0], paths[1:4], paths[4]
     # Small icons get a bigger nose, so it survives 16 px.
@@ -87,8 +98,9 @@ def glyph(parts, small, fill, eyes=AMBER):
         marks += (f'<rect x="{cx - w / 2:.2f}" y="{cy - h / 2:.2f}" width="{w:.2f}" '
                   f'height="{h:.2f}" rx="{w / 2:.2f}" fill="{eyes}"/>')
     k = 0.84 if small else 0.74
-    return (f'<g transform="translate({100 - 100 * k:.2f} {100 - 77.5 * k:.3f}) scale({k}) '
-            f'translate({SHIFT[0]} {SHIFT[1]})" fill="{fill}">{fur}{nose}{marks}</g>')
+    place = place or (f'translate({100 - 100 * k:.2f} {100 - 77.5 * k:.3f}) scale({k}) '
+                      f'translate({SHIFT[0]} {SHIFT[1]})')
+    return f'<g transform="{place}" fill="{fill}">{fur}{nose}{marks}</g>'
 
 
 def svg(parts, small):
@@ -103,6 +115,16 @@ def bleed(parts, small):
     return f'''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200">
 <rect width="200" height="200" fill="{TILE}"/>
 {glyph(parts, small, PAPER)}</svg>'''
+
+
+def adaptive(parts, eyes):
+    """An Android adaptive icon layer on clear ground: the raccoon with its eyes for the
+    foreground, or without (`eyes=None`) for the themed icon."""
+    k = ADAPTIVE_WIDTH / FACE_W
+    at = ((ADAPTIVE_CANVAS - ADAPTIVE_WIDTH) / 2, (ADAPTIVE_CANVAS - FACE_H * k) / 2)
+    place = f'translate({at[0]:.3f} {at[1]:.3f}) scale({k:.5f})'
+    return f'''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {ADAPTIVE_CANVAS} {ADAPTIVE_CANVAS}">
+{glyph(parts, False, PAPER, eyes=eyes, place=place)}</svg>'''
 
 
 def fit(box, at):
@@ -208,6 +230,11 @@ def main():
         (svg, False, os.path.join(phone, "icon-512.png"), 512),
         (bleed, False, os.path.join(phone, "apple-touch-icon.png"), 180),
         (bleed, False, os.path.join(phone, "icon-maskable-512.png"), 512),
+        (bleed, False, os.path.join(brand, "arakun-mobile.png"), 1024),
+        (lambda p, _: adaptive(p, AMBER), False,
+         os.path.join(brand, "arakun-mobile-foreground.png"), 1024),
+        (lambda p, _: adaptive(p, None), False,
+         os.path.join(brand, "arakun-mobile-monochrome.png"), 1024),
     ]:
         subprocess.run(["rsvg-convert", "-w", str(size), "-h", str(size), "-o", out],
                        input=draw(parts, small).encode(), check=True)

@@ -62,6 +62,7 @@ mod linear_review;
 mod linear_run;
 mod linear_servers;
 mod linear_sync;
+mod marketplace_cli;
 mod menus;
 mod naming;
 mod needs_extras;
@@ -248,6 +249,8 @@ enum Modal {
     Survey(Entity<crate::survey_dialog::SurveyDialog>),
     /// Where the composer's session's context goes, from its "N% context".
     Context(Entity<composer::ContextDialog>),
+    /// A command asks the person to allow a change (`arakun marketplace remove`).
+    Approval(Entity<crate::approval_dialog::ApprovalDialog>),
 }
 
 /// A dialog as it was last drawn, so it can be drawn again on its way out.
@@ -426,6 +429,8 @@ pub struct Shell {
     /// A check is queued for keyboard focus that went nowhere (see `render`).
     refocus_queued: bool,
     modal: Option<(Modal, Subscription)>,
+    /// Approvals asked for while another dialog was open, oldest first.
+    approvals: Vec<(Entity<crate::approval_dialog::ApprovalDialog>, Subscription)>,
     /// The popover survey card and what its clock knows (`shell::survey_card`).
     survey: survey_card::CardState,
     /// Refreshes the open palette when GitHub brings in more.
@@ -511,6 +516,9 @@ pub struct Shell {
     teams: Entity<crate::arakun_teams::Teams>,
     teams_view: Entity<crate::arakun_teams::view::TeamsView>,
     _teams: [Subscription; 3],
+    /// Who commits here, read again each time the window comes back, so a
+    /// name set in a terminal shows.
+    git_identity: crate::connection::git::Identity,
     /// The project rail on the left: open, width, picks and the session tree.
     rail: rail::Rail,
     /// The Workspace panel on the right: open, width, tab and Customize.
@@ -848,6 +856,7 @@ impl Shell {
             let active = window.is_window_active();
             if active {
                 this.refresh_visible(cx);
+                this.refresh_git_identity(cx);
                 // Back at the window: what it shows was seen, so a notice
                 // waiting for the person to leave would come too late.
                 this.phone_seen_on_screen();
@@ -1076,6 +1085,7 @@ impl Shell {
             refocus_queued: false,
             modal: None,
             survey: survey_card::CardState::new(Instant::now()),
+            approvals: Vec::new(),
             palette_watch: None,
             repo_slugs: Default::default(),
             repo_slugs_read: None,
@@ -1114,6 +1124,7 @@ impl Shell {
             teams,
             teams_view,
             _teams: teams_subs,
+            git_identity: Default::default(),
             rail,
             panel,
             sidebar,
@@ -1292,6 +1303,7 @@ impl Shell {
         this.start_updates(window, cx);
         this.report_unreadable(cx);
         this.watch_secret_store(cx);
+        this.refresh_git_identity(cx);
         this
     }
 
@@ -1690,6 +1702,7 @@ impl Shell {
                         }
                     }
                     if let Some(e) = timed_out {
+                        env.git_problem = None;
                         env.git_error = Some(t!(
                             "shell-git-status-paused",
                             error = e.to_string(),
@@ -1698,6 +1711,7 @@ impl Shell {
                         cx.notify();
                     } else if recovered && env.git_error.is_some() {
                         env.git_error = None;
+                        env.git_problem = None;
                         cx.notify();
                     }
                 }
@@ -1760,6 +1774,26 @@ impl Shell {
                     .extend(stale.into_iter().map(|f| (path.clone(), f)));
                 if let Some(dirs) = dirs {
                     this.reload_dirs(path.clone(), dirs, cx);
+                }
+            });
+        })
+        .detach();
+    }
+
+    /// Reads git's name and email off the main thread; the rail and the
+    /// Profile dialog show them.
+    fn refresh_git_identity(&mut self, cx: &mut Context<Self>) {
+        cx.spawn(async move |this, cx| {
+            let id = cx
+                .background_spawn(crate::guard::task(async {
+                    Some(crate::connection::git::identity())
+                }))
+                .await;
+            let Some(id) = id else { return };
+            let _ = this.update(cx, |this, cx| {
+                if this.git_identity != id {
+                    this.git_identity = id;
+                    cx.notify();
                 }
             });
         })
@@ -3036,7 +3070,8 @@ impl Shell {
         self.menu = None;
         self.env_menu_open = false;
         let teams = self.teams.clone();
-        let git = rail_blocks::git_identity().clone();
+        let id = &self.git_identity;
+        let git = (id.name.clone(), id.email.clone());
         let dialog = cx.new(|cx| ProfileDialog::new(teams, git, window, cx));
         let sub = cx.subscribe_in(
             &dialog,
@@ -3971,7 +4006,20 @@ impl Shell {
                 }
             });
         }
-        self.modal = None;
+        // Closed by the backdrop: the command hears Keep.
+        if let Some((Modal::Approval(dialog), _)) = self.modal.take() {
+            dialog.update(cx, |d, cx| {
+                d.answer(crate::approval_dialog::Answer::Keep, cx)
+            });
+        }
+        if self.show_next_approval(window, cx) {
+            return;
+        }
+        self.focus_after_modal(window, cx);
+    }
+
+    /// Where the focus goes back to once no dialog is open.
+    fn focus_after_modal(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(focus) = self.onboarding_focus() {
             window.focus(focus, cx);
         } else if self.has_projects() {
@@ -3981,6 +4029,49 @@ impl Shell {
         }
         self.open_pending_survey(window, cx);
         cx.notify();
+    }
+
+    /// Shows `dialog` now, or after the dialog that is open closes, and
+    /// answers for the person when they leave it for [`approval_dialog::WAIT`].
+    ///
+    /// [`approval_dialog::WAIT`]: crate::approval_dialog::WAIT
+    pub(super) fn ask_approval(
+        &mut self,
+        dialog: Entity<crate::approval_dialog::ApprovalDialog>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        use crate::approval_dialog::{Answer, Answered, WAIT};
+        let sub = cx.subscribe_in(&dialog, window, |this, dialog, _: &Answered, window, cx| {
+            this.approvals.retain(|(d, _)| d != dialog);
+            if matches!(&this.modal, Some((Modal::Approval(open), _)) if open == dialog) {
+                this.close_modal(window, cx);
+            }
+        });
+        let weak = dialog.downgrade();
+        cx.spawn(async move |_, cx| {
+            cx.background_executor().timer(WAIT).await;
+            let _ = weak.update(cx, |d, cx| d.answer(Answer::TimedOut, cx));
+        })
+        .detach();
+        self.approvals.push((dialog, sub));
+        if self.modal.is_none() {
+            self.show_next_approval(window, cx);
+        }
+    }
+
+    /// Opens the oldest approval still waiting; false when none is. It stays
+    /// in the queue until answered, so a dialog opened over it can't lose it.
+    fn show_next_approval(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        self.approvals.retain(|(d, _)| !d.read(cx).answered());
+        let Some(dialog) = self.approvals.first().map(|(d, _)| d.clone()) else {
+            return false;
+        };
+        window.focus(&dialog.focus_handle(cx), cx);
+        // Its subscription stays with the queue.
+        self.modal = Some((Modal::Approval(dialog), Subscription::new(|| {})));
+        cx.notify();
+        true
     }
 
     /// A project about to show would show the environment it was left on.
@@ -4879,6 +4970,7 @@ impl Modal {
             Modal::New(e) => e.clone().into(),
             Modal::Survey(e) => e.clone().into(),
             Modal::Context(e) => e.clone().into(),
+            Modal::Approval(e) => e.clone().into(),
         }
     }
 }

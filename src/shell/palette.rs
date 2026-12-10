@@ -184,7 +184,27 @@ impl Shell {
         slug(&self.env().path).or_else(|| slug(&self.project().path))
     }
 
+    /// Closes the palette before what was picked in it runs. An approval
+    /// waiting behind it opens after that, so the pick can't close it.
+    fn close_palette(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.modal = None;
+        self.focus_after_modal(window, cx);
+    }
+
     fn on_palette_event(
+        &mut self,
+        palette: &Entity<Palette>,
+        ev: &PaletteEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.palette_event(palette, ev, window, cx);
+        if self.modal.is_none() {
+            self.show_next_approval(window, cx);
+        }
+    }
+
+    fn palette_event(
         &mut self,
         palette: &Entity<Palette>,
         ev: &PaletteEvent,
@@ -208,16 +228,14 @@ impl Shell {
                     let items = self.palette_items(cx);
                     palette.update(cx, |p, cx| p.set_items(items, cx));
                 } else {
-                    self.close_modal(window, cx);
-                    self.modal = None;
+                    self.close_palette(window, cx);
                     self.run_palette_target(target.clone(), window, cx);
                 }
             }
             PaletteEvent::Bulk { op, targets } => {
                 let targets = targets.clone();
                 let op = *op;
-                self.close_modal(window, cx);
-                self.modal = None;
+                self.close_palette(window, cx);
                 match op {
                     palette::Bulk::Summarize => {
                         let titles: Vec<String> = targets
@@ -254,8 +272,7 @@ impl Shell {
                 }
             }
             PaletteEvent::KeepChatting { question, answer } => {
-                self.close_modal(window, cx);
-                self.modal = None;
+                self.close_palette(window, cx);
                 if self.has_projects() {
                     let prompt = format!(
                         // l10n: a prompt for the agent
@@ -287,8 +304,7 @@ impl Shell {
                 };
                 // Unsaved, it still waits here, but it can't run until it is saved.
                 let _ = self.save_rules(cx);
-                self.close_modal(window, cx);
-                self.modal = None;
+                self.close_palette(window, cx);
                 self.notify_from(
                     AlertKind::Info,
                     &if matches!(draft.trigger, palette::rules::Trigger::At { .. }) {
@@ -366,8 +382,7 @@ impl Shell {
                 cx.notify();
             }
             PaletteEvent::Dismissed => {
-                self.close_modal(window, cx);
-                self.modal = None;
+                self.close_palette(window, cx);
             }
         }
     }

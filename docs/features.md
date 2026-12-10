@@ -147,6 +147,11 @@ copy of it, rename it back, and start a version that can read it.
   gets the diff: when it isn't set up, no other agent is asked and the dialog says why.
   You edit the message before you commit. Closing the dialog while it writes stops the
   agent.
+  A push or pull that fails for want of a sign-in shows its fix under the error: "Fix in
+  terminal" runs `gh auth setup-git` for a GitHub remote over HTTPS, or `ssh -T git@<host>`
+  for an SSH key the server turned down or a host it doesn't know yet; for another HTTPS
+  remote, "How to fix" opens git's page on credential helpers. On Windows a turned-down
+  SSH key also says to start the OpenSSH Authentication Agent service.
 
   <img src="screenshots/changes.png" alt="A file's diff in a tab, next to the Changes list with lines added and removed per file" width="760">
 - **Your work on the start screen.** Under the composer, the start screen lists the
@@ -484,7 +489,7 @@ Python package come later.
 - **Watch a pull request a session opened.** When a turn opens a pull request, the
   session offers to watch it ("Watch" above the box, or the Watch chip on the Session
   tab's pull request card). Arakun then reads it with `gh` about every three minutes.
-  New review threads, a bot's like Greptile's or a person's, and new failed checks go
+  New review threads, a bot's like CodeRabbit's or a person's, and new failed checks go
   back to the session as a prompt, once each, and only while it is idle. The agent
   fixes them, commits and pushes to the pull request's branch. It doesn't reply to or
   resolve anything on GitHub; it lists what it did with each thread. After three
@@ -1099,7 +1104,14 @@ Arakun starts, any draft that has not changed for 90 days goes.
   same place. With a paired server picked under "Install on", Where says the item goes
   on that server for every project there, and a skill can't be installed. An MCP server that signs in gets the repo in its name when it is
   installed in a repo (`github-acme-web` in acme/web), so each repo has its own sign-in. Paired servers
-  get what you install by the mirror (see [Server](server.md)). In Settings › Tabs you turn on the tabs the sidebar shows besides Inbox, Runs, Branches and Marketplace: GitHub, Notes,
+  get what you install by the mirror (see [Server](server.md)). Remove asks for a
+  second click, then uninstalls a plugin from the scope it was installed in, deletes a
+  skill's folder (or only the link, when the skill is a link to a folder elsewhere) or
+  removes a widget with its files and tokens. Update gets a plugin's latest version
+  from its marketplace (Claude Code uses it from its next session) or a widget's
+  version from the index; a widget version that asks for more lists what it asks and
+  waits for "Allow and update", and the version you have keeps running until then.
+  Builtin plugins come with Claude Code and have neither. In Settings › Tabs you turn on the tabs the sidebar shows besides Inbox, Runs, Branches and Marketplace: GitHub, Notes,
   Memory, Usage, Cloudflare, PostHog, Linear, Doop, Artifacts, Phone, Computers and
   Automations. The
   palette and Customize › Sidebar list only the tabs that are on. Every tab that is on

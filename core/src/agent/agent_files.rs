@@ -200,6 +200,20 @@ mv -T -- "$3" "$2" || { rmdir -- "$2"; rm -rf -- "$3"; exit 1; }"#;
     Ok(())
 }
 
+/// Removes `path` as the agents' user: a link goes, not what it points to;
+/// a folder goes with all it holds. Nothing there is not an error.
+pub(crate) fn remove_in(runner: &str, path: &Path) -> io::Result<()> {
+    // l10n: a shell script.
+    const REMOVE: &str = r#"if [ -L "$1" ]; then rm -f -- "$1"; else rm -rf -- "$1"; fi"#;
+    as_agent_with(runner, REMOVE, &[path], b"").map_err(|e| {
+        io::Error::other(format!(
+            // l10n: before the shell's own words, which stay English.
+            "cannot remove {}: {e}",
+            path.display()
+        ))
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -249,6 +263,22 @@ mod tests {
         );
         assert_eq!(read_through("env", &dir.join("none")).unwrap(), None);
         assert!(read_through("env", &dir).is_err());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn removes_a_link_not_what_it_points_to() {
+        let dir = crate::stored::tests::scratch("agent-files-remove");
+        let real = dir.join("real");
+        std::fs::create_dir_all(real.join("sub")).unwrap();
+        let link = dir.join("link");
+        std::os::unix::fs::symlink(&real, &link).unwrap();
+        remove_in("env", &link).unwrap();
+        assert!(std::fs::symlink_metadata(&link).is_err());
+        assert!(real.join("sub").is_dir());
+        remove_in("env", &real).unwrap();
+        assert!(!real.exists());
+        remove_in("env", &real).unwrap();
     }
 
     #[cfg(unix)]

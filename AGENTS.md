@@ -10,7 +10,7 @@ disagree it is right, and you update this file to match. `mobile/` and
 - **Merge.** Merging is a person's job: no `gh pr merge`, no `gh stack merge`. You
   open the draft, make the checks pass and mark it ready.
 - **Mark a pull request ready before its required checks pass.**
-- **Resolve a Greptile thread you did not fix.** Resolve the ones a pushed commit fixes;
+- **Resolve a CodeRabbit thread you did not fix.** Resolve the ones a pushed commit fixes;
   leave a declined one open, with your reason, for the reviewer.
 - **Touch code behind the private `team` or `coderlabs` features.**
 - **Copy code between `cloud/` and the rest of the repository.** `cloud/` is under
@@ -45,7 +45,7 @@ disagree it is right, and you update this file to match. `mobile/` and
 6. **Wait, then mark ready**: `tools/wait-checks.sh`, then `gh pr ready`. It waits for
    the required checks only; the **Human approval** status is a merge gate that a
    person resolves after you mark ready.
-7. **Answer every Greptile comment**: fix and push, or reply why not. Resolve the
+7. **Answer every CodeRabbit comment**: fix and push, or reply why not. Resolve the
    threads you fixed right after the push.
 8. **Stopping before it is done**: comment where you stopped and what is left, unassign
    yourself and move the issue back to Todo.
@@ -200,5 +200,5 @@ processes.
   [Writing code](CONTRIBUTING.md#writing-code),
   [Pull requests](CONTRIBUTING.md#pull-requests) and
   [Stacked pull requests](CONTRIBUTING.md#stacked-pull-requests). When you change a
-  rule there or here, check the rules in `.greptile/config.json` too, and run
+  rule there or here, check the rules in `.coderabbit.yaml` too, and run
   `tools/check-doc-links.py`: CI fails on a link or `#anchor` that no longer resolves.

@@ -6,6 +6,7 @@
 pub mod agents;
 pub mod cli;
 pub mod credentials;
+pub mod git;
 pub mod github;
 mod registry;
 mod watch;
@@ -20,10 +21,11 @@ pub use watch::{POLL, WAIT, Waited, Watch};
 /// these as they are.
 pub fn registry() -> Registry {
     let mut r = Registry::default();
-    r.register(std::sync::Arc::new(github::GitHubCli::new()));
     for agent in agents::all() {
         r.register(std::sync::Arc::new(agent));
     }
+    r.register(std::sync::Arc::new(git::Git::default()));
+    r.register(std::sync::Arc::new(github::GitHubCli::new()));
     r
 }
 
