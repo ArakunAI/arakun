@@ -33,6 +33,8 @@ mobile/
                         extension, which opens a notice with the app closed, the module
                         that keeps the push keys where it reads them, and the config
                         plugin that adds both to the generated project
+  modules/crash/        the native crash filter: what of a native crash report may
+                        leave the phone, as src/telemetry decides for JavaScript's
   plugins/              other config plugins: release signing, and Firebase from
                         the ARAKUN_FCM_* variables
   src/lib/              the protocol and the model, which the phone page builds in too:
