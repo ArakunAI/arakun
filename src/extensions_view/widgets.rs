@@ -96,6 +96,12 @@ impl ExtensionsView {
         self.ws.installed = widgets.into_iter().map(|r| (r.id, r.version)).collect();
     }
 
+    /// Whether no add, update or removal is running: each saves the whole
+    /// store, so two at once can undo each other.
+    fn widgets_free(&self) -> bool {
+        self.ws.changing.is_none() && self.ws.adding.is_none()
+    }
+
     /// Runs `job` on widget `id` off the main thread, saying `doing` until it
     /// ends, then rereads what is installed.
     fn change_widget(
@@ -105,7 +111,7 @@ impl ExtensionsView {
         job: impl FnOnce() -> Result<SharedString, String> + Send + 'static,
         cx: &mut Context<Self>,
     ) {
-        if self.ws.changing.is_some() || self.ws.adding.is_some() {
+        if !self.widgets_free() {
             return;
         }
         self.ws.changing = Some((id.to_string(), doing));
@@ -233,7 +239,7 @@ impl ExtensionsView {
     /// Downloads the version at its pinned commit, checks it against what
     /// the user was shown, and installs it with exactly those needs.
     fn add_widget(&mut self, card: &Card, cx: &mut Context<Self>) {
-        if self.ws.adding.is_some() {
+        if !self.widgets_free() {
             return;
         }
         let Some(project) = self.cwd.clone() else {
@@ -300,7 +306,7 @@ impl ExtensionsView {
             SharedString::from(format!("widget-add-{}", card.id)),
             t!("extensions-widgets-add"),
             ButtonKind::Outline,
-            self.ws.adding.is_none(),
+            self.widgets_free(),
         )
         .tooltip(ui::tip_text(t!("extensions-widgets-add-tip")))
         .on_click(cx.listener(move |this, _, _, cx| {
@@ -886,7 +892,7 @@ impl ExtensionsView {
                         "widget-allow-add",
                         t!("extensions-widgets-allow-add"),
                         ButtonKind::Primary,
-                        place.is_some() && self.ws.adding.is_none(),
+                        place.is_some() && self.widgets_free(),
                     )
                     .on_click(cx.listener(move |this, _, _, cx| this.add_widget(&target, cx))),
                 )
@@ -953,7 +959,7 @@ impl ExtensionsView {
         if let Some((_, doing)) = self.ws.changing.as_ref().filter(|(id, _)| *id == card.id) {
             return footer.child(busy_line(doing));
         }
-        let free = self.ws.changing.is_none() && self.ws.adding.is_none();
+        let free = self.widgets_free();
         let mut buttons = div().flex().flex_wrap().items_center().gap(ui::sp(8.));
         if let Some(w) = waiting {
             let (target, moves) = (card.clone(), w.moves);
