@@ -57,6 +57,13 @@ with no keyring, the private file Arakun keeps its secrets in), under an entry f
 that agent. Arakun sets it only in that agent's environment when it starts, never in
 another agent's or its own.
 
+## GitHub
+
+Arakun reads GitHub through the GitHub CLI's own sign-in and keeps no token for it.
+To tell you when the GitHub CLI and your Arakun account are signed in as different
+GitHub users, Arakun asks `gh api user` for your login when it checks the GitHub CLI.
+The call goes to GitHub through `gh` only, and the login stays on your computer.
+
 ## Linear
 
 With "Let Linear start sessions on this computer" on, Arakun's server keeps, for each

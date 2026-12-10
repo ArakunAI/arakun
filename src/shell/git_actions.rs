@@ -208,7 +208,7 @@ impl Shell {
                 self.run_in_terminal(&path, &line, true, window, cx);
             }
             SignIn::Browser { url } => cx.open_url(url),
-            SignIn::Form(_) | SignIn::Acp { .. } => {}
+            SignIn::Form(_) | SignIn::Acp { .. } | SignIn::DeviceCode => {}
         }
     }
 
@@ -693,7 +693,7 @@ impl Shell {
             let fix = problem.and_then(|p| p.fix).and_then(|fix| match fix {
                 SignIn::Terminal { .. } => Some((t!("git-fix"), fix)),
                 SignIn::Browser { .. } => Some((t!("git-fix-page"), fix)),
-                SignIn::Form(_) | SignIn::Acp { .. } => None,
+                SignIn::Form(_) | SignIn::Acp { .. } | SignIn::DeviceCode => None,
             });
             div()
                 .flex()

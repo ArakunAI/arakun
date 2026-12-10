@@ -7,6 +7,7 @@ pub mod agents;
 pub mod cli;
 pub mod credentials;
 pub mod git;
+pub mod github;
 mod registry;
 mod watch;
 
@@ -24,6 +25,7 @@ pub fn registry() -> Registry {
         r.register(std::sync::Arc::new(agent));
     }
     r.register(std::sync::Arc::new(git::Git::default()));
+    r.register(std::sync::Arc::new(github::GitHubCli::new()));
     r
 }
 
@@ -101,6 +103,8 @@ pub enum SignIn {
     Browser { url: String },
     /// Values the person types; [`Connection::submit`] keeps them.
     Form(Form),
+    /// GitHub's device flow, which the app runs: the Arakun account.
+    DeviceCode,
     /// The ways an agent from the ACP registry says it signs in, to pick from.
     Acp {
         methods: Vec<crate::agent::auth::Method>,

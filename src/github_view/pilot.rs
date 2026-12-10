@@ -12,7 +12,7 @@ use gpui::{
 };
 
 use super::{Confirm, GitHubView, NEWLINE, Note, Tab};
-use crate::github::Problem;
+use crate::github::Error;
 use crate::github::board::{self, CardPlace};
 use crate::github::pilot::{self, Answer, Item, Kind, Opcion, Riesgo};
 use crate::github::pr::{self, ItemRef, Verdict};
@@ -92,10 +92,10 @@ fn moved_text(number: u64, read: &str, now: &str) -> String {
 /// The review a card sends: only for the commit the agent read, and only
 /// while it is still the head. GitHub gets the full SHA, since a card may
 /// carry a short one.
-fn pinned_job(item: &ItemRef, verdict: Verdict, body: &str, head: &str) -> Result<(), Problem> {
+fn pinned_job(item: &ItemRef, verdict: Verdict, body: &str, head: &str) -> Result<(), Error> {
     let now = pr::head_sha(item)?;
     if !pilot::same_commit(&now, head) {
-        return Err(Problem::Other(moved_text(item.number, head, &now)));
+        return Err(Error::Other(moved_text(item.number, head, &now)));
     }
     pr::review_at(item, verdict, body, &now)
 }

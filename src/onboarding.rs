@@ -6,6 +6,8 @@ use gpui::SharedString;
 use serde::{Deserialize, Serialize};
 
 use crate::agent::AgentKind;
+use crate::connection::github::GitHubCli;
+use crate::connection::{Connection as _, Status};
 use crate::sidebar::View;
 use crate::t;
 
@@ -246,35 +248,10 @@ pub fn pick(rows: &[AgentRow], current: AgentKind) -> Option<AgentKind> {
 // ---------------------------------------------------------------------------
 // GitHub
 
-/// The GitHub tab reads through the GitHub CLI's own sign-in.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum GitHub {
-    Connected,
-    SignedOut,
-    NoGh,
-}
-
-// l10n: a command to run in a terminal.
-pub const GH_LOGIN: &str = "gh auth login";
-pub const GH_URL: &str = "https://cli.github.com";
-
-/// Asks `gh` whether it is signed in. Starts a process; call it off the UI
-/// thread.
-pub fn find_github() -> GitHub {
-    // It checks the token with GitHub, so a stalled network would hold it.
-    let status = crate::platform::output_within(
-        crate::platform::command("gh").args(["auth", "status"]),
-        None,
-        crate::platform::GIT_REMOTE,
-    )
-    .map(|o| o.status);
-    match status {
-        Ok(s) if s.success() => GitHub::Connected,
-        // Offline it fails; one that hangs is taken the same way.
-        Ok(_) => GitHub::SignedOut,
-        Err(e) if e.kind() == std::io::ErrorKind::TimedOut => GitHub::SignedOut,
-        Err(_) => GitHub::NoGh,
-    }
+/// Asks the GitHub CLI whether it is signed in. The GitHub tab reads through
+/// its sign-in. Starts processes; call it off the UI thread.
+pub fn find_github() -> Status {
+    GitHubCli::new().check()
 }
 
 /// The sidebar tabs a finished setup turns on, for what the user set up in
@@ -282,9 +259,9 @@ pub fn find_github() -> GitHub {
 /// without this the GitHub they just connected and the phone they chose to
 /// pair have no row in the sidebar. A setup opened again leaves GitHub as it
 /// is: a returning user may have turned it off on purpose.
-pub fn views_set_up(fresh: bool, github: Option<GitHub>, pair_phone: bool) -> Vec<View> {
+pub fn views_set_up(fresh: bool, github: Option<&Status>, pair_phone: bool) -> Vec<View> {
     let mut on = Vec::new();
-    if fresh && github == Some(GitHub::Connected) {
+    if fresh && github.is_some_and(Status::is_ready) {
         on.push(View::GitHub);
     }
     if pair_phone {
@@ -377,14 +354,16 @@ mod tests {
 
     #[test]
     fn the_setup_turns_on_the_tabs_it_set_up() {
-        let connected = Some(GitHub::Connected);
+        let ready = Status::Ready { who: None };
+        let connected = Some(&ready);
         assert_eq!(views_set_up(true, connected, false), [View::GitHub]);
         assert_eq!(
             views_set_up(true, connected, true),
             [View::GitHub, View::Phone]
         );
         // GitHub not signed in, or still being asked.
-        assert!(views_set_up(true, Some(GitHub::SignedOut), false).is_empty());
+        assert!(views_set_up(true, Some(&Status::NeedsSignIn), false).is_empty());
+        assert!(views_set_up(true, Some(&Status::Offline), false).is_empty());
         assert!(views_set_up(true, None, false).is_empty());
         // Opened again: only what was asked for there.
         assert!(views_set_up(false, connected, false).is_empty());
