@@ -434,7 +434,7 @@ fn load_key() -> Option<(String, KeySource)> {
             return Some((k, KeySource::Env));
         }
     }
-    if let Some(k) = keyring::lookup(KEYRING_ACCOUNT)
+    if let Some(k) = crate::secret_store::lookup(KEYRING_ACCOUNT)
         && key_ok(&k)
     {
         return Some((k, KeySource::Keyring));
@@ -538,11 +538,11 @@ fn droid_decrypt(raw: &str, key_b64: &str) -> Option<String> {
 
 fn keyring_store(key: &str) -> Result<(), String> {
     // l10n: the entry's name in the system keyring, which stays the same in every language.
-    keyring::store(KEYRING_ACCOUNT, "arakun: Factory API key", key).map_err(String::from)
+    crate::secret_store::set(KEYRING_ACCOUNT, "arakun: Factory API key", key)
 }
 
 fn keyring_clear() {
-    keyring::clear(KEYRING_ACCOUNT);
+    crate::secret_store::forget(KEYRING_ACCOUNT);
 }
 
 /// The key goes to curl through a config file on stdin, never on its command line.
