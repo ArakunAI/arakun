@@ -17,6 +17,7 @@ jest.mock("../account/store", () => ({
   pickedComputerStore: { load: jest.fn(async () => null), save: jest.fn(async () => true) },
   noticeWantStore: { load: jest.fn(async () => null), save: jest.fn(async () => true) },
   pushKeysStore: { load: jest.fn(async () => null), save: jest.fn(async () => true) },
+  crashConsentStore: { load: jest.fn(async () => "0"), save: jest.fn(async () => true) },
 }));
 
 const signInBody = JSON.stringify({ session: "s3cret", session_id: "a1", github_id: 7, login: "octocat" });

@@ -41,3 +41,13 @@ export const noticeWantStore: SessionStore = {
     return true;
   },
 };
+
+// The page sends no crash reports.
+export const crashConsentStore: SessionStore = {
+  async load() {
+    return "0";
+  },
+  async save() {
+    return true;
+  },
+};

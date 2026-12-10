@@ -9,6 +9,7 @@ import { usePicked } from "../account/picked";
 import { useComputerLink } from "../account/useComputerLink";
 import { LinkContext } from "../lib/link";
 import { usePush } from "../push/usePush";
+import { useCrashReports } from "../telemetry/useCrashReports";
 import { useTheme } from "../theme";
 import { Toaster } from "../ui";
 import { useKitFonts } from "../ui/fonts";
@@ -19,6 +20,7 @@ function Routes() {
   const link = useComputerLink();
   const computer = usePicked();
   usePush(link);
+  useCrashReports(account.signedIn && !account.demo);
   // The page signs in through its own host, with its cookie: the web build
   // stays open until it takes the page's place (ARAKUN-1047).
   const native = Platform.OS !== "web";
@@ -48,6 +50,8 @@ function Routes() {
         <Stack.Protected guard={native && !account.signedIn}>
           <Stack.Screen name="signin" />
         </Stack.Protected>
+        {/* arakun://pair?link=…, signed in or not: it says what the link is. */}
+        <Stack.Screen name="pair" options={{ presentation: "transparentModal" }} />
       </Stack>
       <Toaster />
     </LinkContext.Provider>

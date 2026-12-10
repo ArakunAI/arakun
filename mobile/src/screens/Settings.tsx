@@ -12,6 +12,7 @@ import { useAccountCall, useAskSignOut } from "../account/useAccountCall";
 import { device } from "../account/useSignIn";
 import { agoText, clock } from "../lib/format";
 import { permission, turnOff, turnOn, wanted } from "../push/register";
+import { setCrashReports, useCrashConsent } from "../telemetry/crashReports";
 import { LinkContext, useLink } from "../lib/link";
 import { useTheme } from "../theme";
 import { Button, Group, Row, Text, Toggle, toast } from "../ui";
@@ -213,6 +214,7 @@ function SignedInDevices() {
 
 export function Settings() {
   const theme = useTheme();
+  const crashReports = useCrashConsent();
   const { signedIn, demo } = useAccount();
   const host = useLink((s) => s.host);
   const connected = useLink((s) => s.connected);
@@ -245,6 +247,15 @@ export function Settings() {
         {signedIn ? <SignedInDevices /> : null}
         <Group label="This phone">
           <Row icon="user" title={device().name || "This phone"} detail={login ? `Signed in as ${login}` : ""} />
+          {Platform.OS !== "web" ? (
+            <Toggle
+              icon="alert-circle"
+              title="Send crash reports"
+              detail="Where in its code Arakun crashed. Never your sessions, messages or code."
+              on={crashReports === true}
+              onChange={(on) => void setCrashReports(on)}
+            />
+          ) : null}
           {signedIn ? <Row title="Sign out" detail="This phone will need to sign in again to reach your computers." danger onPress={askSignOut} /> : null}
         </Group>
       </ScrollView>
