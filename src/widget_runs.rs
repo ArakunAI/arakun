@@ -454,7 +454,6 @@ mod tests {
     use crate::widget::blocks::{Action, ListRow, Tone};
     use crate::widget::manifest::{Grant, Manifest};
     use crate::widget::sandbox::{self, Failure, GitInfo, Host, Request, Response, Stop, Token};
-    use rhai::Map;
 
     const SESSIONS: [&str; 3] = [
         include_str!("../examples/widgets/sessions/widget.toml"),
@@ -604,7 +603,7 @@ mod tests {
     #[test]
     fn sessions_refreshes_from_git_and_sessions_only() {
         let (mut w, asked) = widget(SESSIONS, SESSIONS[1], "");
-        let state = w.refresh(&Map::new().into()).unwrap();
+        let state = w.refresh(&Widget::first_state()).unwrap();
         assert!(asked.borrow().is_empty(), "no network");
         let c = stack(w.view(&state, "wide").unwrap());
         let rows = list(&c[1]);
@@ -653,7 +652,7 @@ mod tests {
     #[test]
     fn github_status_fetches_its_summary() {
         let (mut w, asked) = widget(STATUS, STATUS[1], SUMMARY);
-        let state = w.refresh(&Map::new().into()).unwrap();
+        let state = w.refresh(&Widget::first_state()).unwrap();
         assert_eq!(
             *asked.borrow(),
             ["https://www.githubstatus.com/api/v2/summary.json"]
@@ -673,7 +672,7 @@ mod tests {
             .replace("degraded_performance", "operational")
             .replace("\"major\"", "\"none\"");
         let (mut w, _) = widget(STATUS, STATUS[1], &calm);
-        let state = w.refresh(&Map::new().into()).unwrap();
+        let state = w.refresh(&Widget::first_state()).unwrap();
         let c = stack(w.view(&state, "small").unwrap());
         assert_eq!(
             c[1],
@@ -696,7 +695,7 @@ mod tests {
                    fn view(s, z) {{ empty("") }}"#
             );
             let (mut w, asked) = widget(STATUS, &src, SUMMARY);
-            let r = w.refresh(&Map::new().into());
+            let r = w.refresh(&Widget::first_state());
             assert!(asked.borrow().is_empty(), "{url} was reached");
             if url.starts_with("https://") {
                 assert!(

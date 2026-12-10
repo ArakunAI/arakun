@@ -10,7 +10,7 @@
 use std::time::{Duration, Instant, SystemTime};
 
 use gpui::SharedString;
-use rhai::{Dynamic, Map};
+use rhai::Dynamic;
 
 use super::blocks::Block;
 use super::sandbox::{Failure, Stop, Widget};
@@ -62,7 +62,7 @@ impl Runner {
         let every = Duration::from_secs(widget.manifest.every());
         Runner {
             widget,
-            state: Map::new().into(),
+            state: Widget::first_state(),
             status: Status::Starting,
             every,
             next: now,
