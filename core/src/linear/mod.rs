@@ -110,6 +110,18 @@ fn http() -> &'static ureq::Agent {
 /// Linear takes the key as it is, without `Bearer`, and only in the header.
 pub fn call(key: &str, query: &str, variables: Value) -> Result<Value, ApiError> {
     let now = crate::model::unix_now();
+    let (status, retry, text) = send(key, query, variables)?;
+    answer(status, retry.as_deref(), &text, now)
+}
+
+/// Sends `query` and reads the answer as it came: the status, Retry-After
+/// and the body. Fails only when Linear could not be reached, so a
+/// connection can tell offline from a refused key.
+pub fn send(
+    key: &str,
+    query: &str,
+    variables: Value,
+) -> Result<(u16, Option<String>, String), ApiError> {
     let body = json!({ "query": query, "variables": variables }).to_string();
     let request = ureq::http::Request::builder()
         .method("POST")
@@ -137,7 +149,7 @@ pub fn call(key: &str, query: &str, variables: Value) -> Result<Value, ApiError>
         .map_err(|e| {
             ApiError::Failed(t!("linear-answer-cut-short", error = e.to_string()).to_string())
         })?;
-    answer(status, retry.as_deref(), &text, now)
+    Ok((status, retry, text))
 }
 
 #[cfg(test)]

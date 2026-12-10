@@ -38,6 +38,7 @@ pub enum Section {
     Branches,
     Privacy,
     Account,
+    Connections,
     GitHub,
     Linear,
     #[cfg(feature = "coderlabs")]
@@ -62,6 +63,7 @@ impl Section {
         Section::Branches,
         Section::Privacy,
         Section::Account,
+        Section::Connections,
         Section::GitHub,
         Section::Linear,
         #[cfg(feature = "coderlabs")]
@@ -112,6 +114,7 @@ impl Section {
             Section::Branches => Text::Key("settings-section-branches"),
             Section::Privacy => Text::Key("settings-section-privacy"),
             Section::Account => Text::Key("settings-section-account"),
+            Section::Connections => Text::Key("settings-section-connections"),
             // l10n: the products' names stay as they are.
             Section::GitHub => Plain("GitHub"),
             Section::Linear => Plain("Linear"),
@@ -139,6 +142,7 @@ impl Section {
             Section::Branches => "git-branch",
             Section::Privacy => "shield-alert",
             Section::Account => "user",
+            Section::Connections => "link01",
             Section::GitHub => "github",
             Section::Linear => "check-list",
             #[cfg(feature = "coderlabs")]
@@ -163,6 +167,7 @@ impl Section {
             Section::Branches => t!("settings-section-branches-description"),
             Section::Privacy => t!("settings-section-privacy-description"),
             Section::Account => t!("settings-section-account-description"),
+            Section::Connections => t!("settings-section-connections-description"),
             Section::GitHub => t!("settings-section-github-description"),
             Section::Linear => t!("settings-section-linear-description"),
             #[cfg(feature = "coderlabs")]
@@ -186,6 +191,7 @@ impl Section {
     pub fn keywords(self) -> Option<Text> {
         Some(match self {
             Section::Account => Text::Key("settings-section-account-keywords"),
+            Section::Connections => Text::Key("settings-section-connections-keywords"),
             Section::GitHub => Text::Key("settings-section-github-keywords"),
             Section::Linear => Text::Key("settings-section-linear-keywords"),
             #[cfg(feature = "coderlabs")]
@@ -220,10 +226,22 @@ impl Section {
     pub fn matches(self, query: &str) -> bool {
         query.is_empty()
             || self.matches_itself(query)
+            || (self == Section::Connections && names_a_connection(query))
             || ALL
                 .iter()
                 .any(|e| e.section == self && e.available() && e.matches(query))
     }
+}
+
+/// Whether `query` names a connection by its label, which leaves Connections
+/// in the list with that row alone.
+fn names_a_connection(query: &str) -> bool {
+    let registry = crate::connections::registry();
+    crate::connections_view::GROUPS.into_iter().any(|g| {
+        registry
+            .in_group(g)
+            .any(|c| crate::connections_view::label_matches(&c.label(), query))
+    })
 }
 
 /// One row of the dialog. The variants are named after what the row sets.
@@ -1097,6 +1115,13 @@ mod tests {
         assert!(found("memory").contains(&Section::General));
         assert!(found("system prompt").contains(&Section::General));
         assert!(found("pilot").contains(&Section::Account));
+        assert!(found("connections").contains(&Section::Connections));
+        assert!(found("sign in").contains(&Section::Connections));
+        assert!(found("install").contains(&Section::Connections));
+        // A connection's name finds the section, with that row alone.
+        assert!(found("cursor").contains(&Section::Connections));
+        assert!(!Section::Connections.matches_itself("cursor"));
+        assert!(!found("zzz-nothing").contains(&Section::Connections));
         assert_eq!(found("").len(), Section::ALL.len());
         assert!(found("zzz-nothing").is_empty());
     }

@@ -7,6 +7,8 @@
 use serde::Serialize;
 
 use crate::agent::AgentKind;
+use crate::connection::agents::AgentConnection;
+use crate::connection::{self, Connection as _, SignIn};
 use crate::onboarding::{self, GitHub, Readiness};
 
 const USAGE: &str = "\
@@ -125,9 +127,19 @@ fn ok(checks: &[Check]) -> bool {
 fn agents() -> Vec<Check> {
     let mut checks: Vec<Check> = onboarding::find_agents()
         .into_iter()
-        .map(|row| agent(row.agent, row.state, signed_in(row.agent)))
+        .map(|row| {
+            let c = AgentConnection::new(row.agent);
+            agent(
+                row.agent,
+                row.state,
+                signed_in(&c.check()),
+                c.sign_in().as_ref().and_then(command_line),
+            )
+        })
         .collect();
-    checks.push(workers_ai(crate::agent::workers_ai::credentials().is_ok()));
+    checks.push(workers_ai(
+        AgentConnection::new(AgentKind::WorkersAi).check(),
+    ));
     if let Some(none) = no_agent(&checks) {
         checks.push(none);
     }
@@ -135,39 +147,38 @@ fn agents() -> Vec<Check> {
 }
 
 /// Whether the agent has a sign-in Arakun can see; `None` when it can't tell.
-fn signed_in(agent: AgentKind) -> Option<bool> {
-    use crate::agent as a;
-    match agent {
-        AgentKind::Claude => Some(a::plan::has_sign_in() || a::claude_auth::access().is_some()),
-        AgentKind::Codex => Some(a::codex_sign_in().is_some() || a::codex_env_key().is_some()),
-        AgentKind::OpenCode => Some(!a::opencode_providers().is_empty()),
-        AgentKind::Devin => Some(a::devin_signed_in() || a::devin_env_key().is_some()),
-        AgentKind::Cursor => Some(a::cursor_signed_in() || a::cursor_env_key().is_some()),
-        // agy keeps its sign-in in the system keyring when there is one,
-        // which Arakun does not read: no file is no answer.
-        AgentKind::Antigravity => {
-            (a::antigravity_signed_in() || a::antigravity_env_key().is_some()).then_some(true)
-        }
-        // droid's login is its own business; plain `droid` asks for it.
-        AgentKind::Droid | AgentKind::WorkersAi | AgentKind::Registry(_) => None,
+fn signed_in(status: &connection::Status) -> Option<bool> {
+    use connection::Status as S;
+    match status {
+        S::Ready { .. } => Some(true),
+        S::NeedsSignIn | S::Expired => Some(false),
+        _ => None,
     }
 }
 
-/// The command that signs the agent in.
-fn sign_in_command(agent: AgentKind) -> Option<&'static str> {
-    Some(match agent {
-        AgentKind::Claude => "run `claude` and sign in with /login, or set ANTHROPIC_API_KEY",
-        AgentKind::Codex => "codex login, or set CODEX_API_KEY or OPENAI_API_KEY",
-        AgentKind::OpenCode => "opencode auth login",
-        AgentKind::Devin => "devin auth login",
-        AgentKind::Cursor => "cursor-agent login",
-        AgentKind::Antigravity => "agy, then sign in with Google",
-        AgentKind::Droid => "droid, then sign in",
-        AgentKind::WorkersAi | AgentKind::Registry(_) => return None,
-    })
+/// A sign-in run in a terminal, as the line to type: the program by its
+/// name, not where it was found.
+fn command_line(sign_in: &SignIn) -> Option<String> {
+    let SignIn::Terminal { program, args } = sign_in else {
+        return None;
+    };
+    let name = std::path::Path::new(program)
+        .file_stem()
+        .map_or_else(|| program.clone(), |n| n.to_string_lossy().into_owned());
+    Some(
+        std::iter::once(name)
+            .chain(args.iter().cloned())
+            .collect::<Vec<_>>()
+            .join(" "),
+    )
 }
 
-fn agent(agent: AgentKind, state: Readiness, signed_in: Option<bool>) -> Check {
+fn agent(
+    agent: AgentKind,
+    state: Readiness,
+    signed_in: Option<bool>,
+    sign_in: Option<String>,
+) -> Check {
     let name = agent.label();
     let (installed, first_use) = match state {
         Readiness::Ready => ("installed", false),
@@ -184,13 +195,13 @@ fn agent(agent: AgentKind, state: Readiness, signed_in: Option<bool>) -> Check {
             name,
             Status::Off,
             &format!("{installed}; no sign-in found"),
-            sign_in_command(agent),
+            sign_in.as_deref(),
         ),
         Some(false) => check(
             name,
             Status::Warn,
             &format!("{installed}; no sign-in found"),
-            sign_in_command(agent),
+            sign_in.as_deref(),
         ),
         Some(true) => check(name, Status::Ok, &format!("{installed}, signed in"), None),
         None if first_use => check(name, Status::Ok, installed, None),
@@ -204,20 +215,14 @@ fn agent(agent: AgentKind, state: Readiness, signed_in: Option<bool>) -> Check {
 }
 
 /// Workers AI runs in Arakun itself, on a Cloudflare token.
-fn workers_ai(has_token: bool) -> Check {
+fn workers_ai(status: connection::Status) -> Check {
     let name = AgentKind::WorkersAi.label();
-    if has_token {
-        return check(name, Status::Ok, "Cloudflare API token found", None);
+    match status {
+        connection::Status::NeedsSetup { what } => {
+            check(name, Status::Off, "no Cloudflare API token", Some(&what))
+        }
+        _ => check(name, Status::Ok, "Cloudflare API token found", None),
     }
-    check(
-        name,
-        Status::Off,
-        "no Cloudflare API token",
-        Some(
-            "set CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID, or opencode auth login and pick \
-             Cloudflare Workers AI",
-        ),
-    )
 }
 
 /// The failed row when no agent can run a session.
@@ -426,45 +431,77 @@ mod tests {
 
     #[test]
     fn an_agent_says_whether_it_is_signed_in() {
-        let ready = agent(AgentKind::Cursor, Readiness::Ready, Some(true));
+        let login = || Some("cursor-agent login".to_string());
+        let ready = agent(AgentKind::Cursor, Readiness::Ready, Some(true), login());
         assert_eq!(ready.status, Status::Ok);
         assert_eq!(ready.detail, "installed, signed in");
         assert_eq!(ready.fix, None);
 
-        let out = agent(AgentKind::Cursor, Readiness::Ready, Some(false));
+        let out = agent(AgentKind::Cursor, Readiness::Ready, Some(false), login());
         assert_eq!(out.status, Status::Warn);
         assert_eq!(out.fix.as_deref(), Some("cursor-agent login"));
 
-        let droid = agent(AgentKind::Droid, Readiness::Ready, None);
+        let droid = agent(AgentKind::Droid, Readiness::Ready, None, None);
         assert_eq!(droid.status, Status::Ok);
         assert!(droid.detail.contains("not checked"));
 
-        let npm = agent(AgentKind::Claude, Readiness::OnFirstUse, Some(true));
+        let npm = agent(AgentKind::Claude, Readiness::OnFirstUse, Some(true), None);
         assert_eq!(npm.status, Status::Ok);
         assert!(npm.detail.contains("npm"));
         // An adapter not installed and not signed in is an agent not in use.
-        let unused = agent(AgentKind::Codex, Readiness::OnFirstUse, Some(false));
+        let codex = Some("codex login".to_string());
+        let unused = agent(AgentKind::Codex, Readiness::OnFirstUse, Some(false), codex);
         assert_eq!(unused.status, Status::Off);
         assert!(unused.fix.unwrap().starts_with("codex login"));
 
-        let missing = agent(AgentKind::OpenCode, Readiness::Missing, Some(false));
+        let missing = agent(AgentKind::OpenCode, Readiness::Missing, Some(false), None);
         assert_eq!(missing.status, Status::Off);
         assert!(missing.fix.unwrap().contains("https://"));
     }
 
     #[test]
+    fn a_connection_that_cant_tell_is_no_answer() {
+        use connection::Status as S;
+        assert_eq!(signed_in(&S::Ready { who: None }), Some(true));
+        assert_eq!(signed_in(&S::NeedsSignIn), Some(false));
+        assert_eq!(signed_in(&S::Expired), Some(false));
+        assert_eq!(signed_in(&S::Unknown { why: "x".into() }), None);
+        assert_eq!(signed_in(&S::Offline), None);
+    }
+
+    #[test]
+    fn the_sign_in_shows_the_program_by_its_name() {
+        let line = command_line(&SignIn::Terminal {
+            program: "/home/u/.local/bin/claude".into(),
+            args: vec!["/login".into()],
+        });
+        assert_eq!(line.as_deref(), Some("claude /login"));
+        let droid = command_line(&SignIn::Terminal {
+            program: "droid".into(),
+            args: vec![],
+        });
+        assert_eq!(droid.as_deref(), Some("droid"));
+        let form = SignIn::Form(connection::Form { fields: vec![] });
+        assert_eq!(command_line(&form), None);
+    }
+
+    #[test]
     fn it_fails_only_when_no_agent_can_run() {
+        let no_token = || connection::Status::NeedsSetup {
+            what: "set CLOUDFLARE_API_TOKEN".into(),
+        };
         let off = vec![
-            agent(AgentKind::Claude, Readiness::Missing, None),
-            workers_ai(false),
+            agent(AgentKind::Claude, Readiness::Missing, None, None),
+            workers_ai(no_token()),
         ];
         let none = no_agent(&off).unwrap();
         assert_eq!(none.status, Status::Fail);
+        assert_eq!(off[1].fix.as_deref(), Some("set CLOUDFLARE_API_TOKEN"));
 
         // A missing sign-in is a warning: the agent still starts and asks.
         let one = vec![
-            agent(AgentKind::Claude, Readiness::Ready, Some(false)),
-            workers_ai(false),
+            agent(AgentKind::Claude, Readiness::Ready, Some(false), None),
+            workers_ai(no_token()),
         ];
         assert!(no_agent(&one).is_none());
         assert!(ok(&one));

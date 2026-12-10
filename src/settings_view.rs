@@ -25,20 +25,19 @@ use crate::ui::{self, ButtonKind, icon};
 #[cfg(feature = "voice")]
 use crate::voice::{self, Tone};
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AccountAction {
+    SignIn,
+    SignOut,
+    /// Runs the connection's install command.
+    Install,
+}
+
 pub enum SettingsEvent {
     Dismissed,
-    ClaudeSignIn,
-    ClaudeSignOut,
-    OpenCodeSignIn,
+    /// Sign the connection with this id in or out.
+    Account(String, AccountAction),
     OpenCodeGoSignIn,
-    OpenCodeSignOut,
-    CodexSignIn,
-    CodexSignOut,
-    DevinSignIn,
-    DevinSignOut,
-    CursorSignIn,
-    CursorSignOut,
-    AntigravitySignIn,
     OpenUsage,
     /// Close Settings and open the Customize panel.
     OpenCustomize,
@@ -120,6 +119,13 @@ pub enum SettingsEvent {
     OpenTasks,
     #[cfg(feature = "coderlabs")]
     DisconnectCoderSpace,
+}
+
+impl SettingsEvent {
+    /// [`SettingsEvent::Account`] for an agent's connection.
+    fn account(kind: AgentKind, action: AccountAction) -> Self {
+        SettingsEvent::Account(crate::connection::agents::id(kind), action)
+    }
 }
 
 /// The project open when the dialog opened, for its Project section.
@@ -352,6 +358,8 @@ pub struct SettingsDialog {
     pub github: Option<Entity<crate::github::GitHub>>,
     /// Mark all read was clicked once and asks to be sure.
     confirm_mark_all: bool,
+    /// Settings › Connections, which the shell gives with `set_connections`.
+    connections: Option<Entity<crate::connections_view::Page>>,
     _subs: Vec<Subscription>,
 }
 
@@ -592,6 +600,7 @@ impl SettingsDialog {
             linear: None,
             github: None,
             confirm_mark_all: false,
+            connections: None,
             confirm_nightly: false,
             pane_scroll: gpui::ScrollHandle::new(),
             _subs: vec![
@@ -1266,6 +1275,7 @@ impl SettingsDialog {
     ) {
         match event {
             InputEvent::Changed => {
+                self.query_connections(cx);
                 let shown = self.shown(cx);
                 if !shown.contains(&self.section)
                     && let Some(&first) = shown.first()
@@ -1285,6 +1295,48 @@ impl SettingsDialog {
             }
             InputEvent::Submit | InputEvent::SubmitAlt => {}
         }
+    }
+
+    /// Gives Settings › Connections its page; its sign-ins and installs go to
+    /// the shell as [`SettingsEvent::Account`].
+    pub fn set_connections(
+        &mut self,
+        page: Entity<crate::connections_view::Page>,
+        cx: &mut Context<Self>,
+    ) {
+        self._subs.push(cx.subscribe(
+            &page,
+            |_, _, ev: &crate::connections_view::PageEvent, cx| match ev {
+                crate::connections_view::PageEvent::Account(id, action) => {
+                    cx.emit(SettingsEvent::Account(id.clone(), *action))
+                }
+            },
+        ));
+        self.connections = Some(page);
+        self.query_connections(cx);
+    }
+
+    /// Passes the search on to the Connections page, which keeps the rows
+    /// it names.
+    fn query_connections(&self, cx: &mut Context<Self>) {
+        let q = self.query(cx);
+        let whole = Self::whole(Section::Connections, &q);
+        if let Some(page) = &self.connections {
+            page.update(cx, |p, cx| p.set_query(&q, whole, cx));
+        }
+    }
+
+    /// A button that opens Settings › Connections, where an agent signs in.
+    fn connections_link(&self, agent: AgentKind, cx: &mut Context<Self>) -> AnyElement {
+        ui::button_with(
+            SharedString::from(format!("set-{}-connections", agent.id())),
+            Some("link01"),
+            t!("settings-agent-open-connections"),
+            ButtonKind::Outline,
+            true,
+        )
+        .on_click(cx.listener(|this, _, _, cx| this.select(Section::Connections, cx)))
+        .into_any_element()
     }
 
     fn query(&self, cx: &App) -> String {
@@ -1839,29 +1891,7 @@ impl SettingsDialog {
                             (false, Some(_)) => t!("settings-claude-access-hint"),
                             (false, None) => t!("settings-claude-sign-in-hint"),
                         },
-                        if signed_in {
-                            ui::button(
-                                "set-claude-out",
-                                t!("settings-agent-sign-out"),
-                                ButtonKind::Danger,
-                                true,
-                            )
-                            .on_click(
-                                cx.listener(|_, _, _, cx| cx.emit(SettingsEvent::ClaudeSignOut)),
-                            )
-                            .into_any_element()
-                        } else {
-                            ui::button(
-                                "set-claude-in",
-                                t!("settings-agent-sign-in"),
-                                ButtonKind::Outline,
-                                true,
-                            )
-                            .on_click(
-                                cx.listener(|_, _, _, cx| cx.emit(SettingsEvent::ClaudeSignIn)),
-                            )
-                            .into_any_element()
-                        },
+                        self.connections_link(AgentKind::Claude, cx),
                     )
                     .into_any_element(),
                 ];
@@ -1909,29 +1939,7 @@ impl SettingsDialog {
                             } else {
                                 t!("settings-codex-sign-in-hint")
                             },
-                            if signed_in {
-                                ui::button(
-                                    "set-codex-out",
-                                    t!("settings-agent-sign-out"),
-                                    ButtonKind::Danger,
-                                    true,
-                                )
-                                .on_click(
-                                    cx.listener(|_, _, _, cx| cx.emit(SettingsEvent::CodexSignOut)),
-                                )
-                                .into_any_element()
-                            } else {
-                                ui::button(
-                                    "set-codex-in",
-                                    t!("settings-agent-sign-in"),
-                                    ButtonKind::Outline,
-                                    true,
-                                )
-                                .on_click(
-                                    cx.listener(|_, _, _, cx| cx.emit(SettingsEvent::CodexSignIn)),
-                                )
-                                .into_any_element()
-                            },
+                            self.connections_link(AgentKind::Codex, cx),
                         )
                         .into_any_element(),
                         no_sign_in_row(AgentKind::Codex),
@@ -1952,29 +1960,7 @@ impl SettingsDialog {
                             } else {
                                 t!("settings-devin-sign-in-hint")
                             },
-                            if signed_in {
-                                ui::button(
-                                    "set-devin-out",
-                                    t!("settings-agent-sign-out"),
-                                    ButtonKind::Danger,
-                                    true,
-                                )
-                                .on_click(
-                                    cx.listener(|_, _, _, cx| cx.emit(SettingsEvent::DevinSignOut)),
-                                )
-                                .into_any_element()
-                            } else {
-                                ui::button(
-                                    "set-devin-in",
-                                    t!("settings-agent-sign-in"),
-                                    ButtonKind::Outline,
-                                    true,
-                                )
-                                .on_click(
-                                    cx.listener(|_, _, _, cx| cx.emit(SettingsEvent::DevinSignIn)),
-                                )
-                                .into_any_element()
-                            },
+                            self.connections_link(AgentKind::Devin, cx),
                         )
                         .into_any_element(),
                         no_sign_in_row(AgentKind::Devin),
@@ -1995,39 +1981,13 @@ impl SettingsDialog {
                             } else {
                                 t!("settings-cursor-sign-in-hint")
                             },
-                            if signed_in {
-                                ui::button(
-                                    "set-cursor-out",
-                                    t!("settings-agent-sign-out"),
-                                    ButtonKind::Danger,
-                                    true,
-                                )
-                                .on_click(
-                                    cx.listener(|_, _, _, cx| {
-                                        cx.emit(SettingsEvent::CursorSignOut)
-                                    }),
-                                )
-                                .into_any_element()
-                            } else {
-                                ui::button(
-                                    "set-cursor-in",
-                                    t!("settings-agent-sign-in"),
-                                    ButtonKind::Outline,
-                                    true,
-                                )
-                                .on_click(
-                                    cx.listener(|_, _, _, cx| cx.emit(SettingsEvent::CursorSignIn)),
-                                )
-                                .into_any_element()
-                            },
+                            self.connections_link(AgentKind::Cursor, cx),
                         )
                         .into_any_element(),
                         no_sign_in_row(AgentKind::Cursor),
                     ],
                 )])
             }
-            // agy signs out from its own session (`/logout`), so there is only
-            // a Sign in button.
             Section::Antigravity => stack(vec![titled(
                 &t!("settings-agent-account"),
                 vec![
@@ -2040,16 +2000,7 @@ impl SettingsDialog {
                         } else {
                             t!("settings-antigravity-sign-in-hint")
                         },
-                        ui::button(
-                            "set-antigravity-in",
-                            t!("settings-agent-sign-in"),
-                            ButtonKind::Outline,
-                            true,
-                        )
-                        .on_click(
-                            cx.listener(|_, _, _, cx| cx.emit(SettingsEvent::AntigravitySignIn)),
-                        )
-                        .into_any_element(),
+                        self.connections_link(AgentKind::Antigravity, cx),
                     )
                     .into_any_element(),
                     no_sign_in_row(AgentKind::Antigravity),
@@ -2143,40 +2094,24 @@ impl SettingsDialog {
                                 t!("settings-agent-not-signed-in")
                             },
                             t!("settings-opencode-sign-in-hint"),
-                            div()
-                                .flex()
-                                .gap(crate::ui::sp(6.))
-                                .when(signed_in, |d| {
-                                    d.child(
-                                        ui::button(
-                                            "set-opencode-out",
-                                            t!("settings-agent-sign-out"),
-                                            ButtonKind::Danger,
-                                            true,
-                                        )
-                                        .on_click(
-                                            cx.listener(|_, _, _, cx| {
-                                                cx.emit(SettingsEvent::OpenCodeSignOut)
-                                            }),
-                                        ),
-                                    )
-                                })
-                                .child(
-                                    ui::button(
-                                        "set-opencode-in",
-                                        if signed_in {
-                                            t!("settings-opencode-add-provider")
-                                        } else {
-                                            t!("settings-agent-sign-in")
-                                        },
-                                        ButtonKind::Outline,
-                                        true,
-                                    )
-                                    .on_click(cx.listener(
-                                        |_, _, _, cx| cx.emit(SettingsEvent::OpenCodeSignIn),
-                                    )),
+                            if signed_in {
+                                // Another provider is OpenCode's own sign-in again.
+                                ui::button(
+                                    "set-opencode-in",
+                                    t!("settings-opencode-add-provider"),
+                                    ButtonKind::Outline,
+                                    true,
                                 )
-                                .into_any_element(),
+                                .on_click(cx.listener(|_, _, _, cx| {
+                                    cx.emit(SettingsEvent::account(
+                                        AgentKind::OpenCode,
+                                        AccountAction::SignIn,
+                                    ))
+                                }))
+                                .into_any_element()
+                            } else {
+                                self.connections_link(AgentKind::OpenCode, cx)
+                            },
                         )
                         .into_any_element(),
                         no_sign_in_row(AgentKind::OpenCode),
@@ -2184,6 +2119,10 @@ impl SettingsDialog {
                 )])
             }
             Section::Account => self.render_account(&q, cx),
+            Section::Connections => match &self.connections {
+                Some(page) => gpui::AnyView::from(page.clone()).into_any_element(),
+                None => div().into_any_element(),
+            },
             Section::GitHub => self.render_github(cx),
             Section::Linear => match &self.linear {
                 // The view scrolls on its own; the pane gives it room.
@@ -3389,7 +3328,7 @@ fn error_line(text: SharedString) -> AnyElement {
         .into_any_element()
 }
 
-fn group(rows: Vec<AnyElement>) -> AnyElement {
+pub(crate) fn group(rows: Vec<AnyElement>) -> AnyElement {
     ui::surface_card()
         .children(rows.into_iter().enumerate().map(|(i, r)| {
             div()

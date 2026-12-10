@@ -3,7 +3,7 @@
 // Worker's. With read replication on, a D1 session sends its reads to the
 // nearest replica and its writes to the primary, and each query in it sees
 // what the ones before it saw or wrote. Without replication (the tests,
-// `wrangler dev`, a database where it is off) a session is the primary, so
+// `cf dev`, a database where it is off) a session is the primary, so
 // nothing changes.
 //
 // A replica can be a moment behind the primary, so a request after a write

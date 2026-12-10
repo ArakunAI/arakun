@@ -533,6 +533,10 @@ pub struct Shell {
     issues: panel_issue::Issues,
     pr_reads: panel_pr::PrReads,
     home_work: home_work::HomeWork,
+    /// Every connection's last check and the sign-ins being waited for, made
+    /// when Settings first opens. It outlives the dialog, which closes for a
+    /// terminal sign-in.
+    connections: Option<Entity<crate::connections_view::Connections>>,
     /// The Linear view Settings shows while it is open.
     settings_linear: Option<gpui::WeakEntity<crate::linear_view::LinearView>>,
     /// Its events, which go where the Linear tab's do.
@@ -1120,6 +1124,7 @@ impl Shell {
             issues: Default::default(),
             pr_reads: Default::default(),
             home_work: Default::default(),
+            connections: None,
             settings_linear: None,
             settings_linear_events: None,
             branch_pr_seen: None,
@@ -3298,10 +3303,13 @@ impl Shell {
         self.settings_linear = Some(linear.downgrade());
         self.settings_linear_events = Some(linear_events);
         let github = self.github.clone();
-        dialog.update(cx, |d, _| {
+        let connections = self.connections(cx);
+        let page = cx.new(|cx| crate::connections_view::Page::new(connections, window, cx));
+        dialog.update(cx, |d, cx| {
             d.rail_w = rail_w;
             d.linear = Some(linear.clone());
             d.github = Some(github);
+            d.set_connections(page, cx);
         });
         self.push_linear_host(cx);
         let sub = cx.subscribe_in(
@@ -3440,45 +3448,9 @@ impl Shell {
                     this.close_modal(window, cx);
                     this.open_customize(CustomizeTab::Colors, window, cx);
                 }
-                SettingsEvent::ClaudeSignIn => {
+                SettingsEvent::Account(id, action) => {
                     this.close_modal(window, cx);
-                    this.sign_in(AgentKind::Claude, window, cx);
-                }
-                SettingsEvent::ClaudeSignOut => {
-                    this.close_modal(window, cx);
-                    this.sign_out(AgentKind::Claude, window, cx);
-                }
-                SettingsEvent::CodexSignIn => {
-                    this.close_modal(window, cx);
-                    this.sign_in(AgentKind::Codex, window, cx);
-                }
-                SettingsEvent::CodexSignOut => {
-                    this.close_modal(window, cx);
-                    this.sign_out(AgentKind::Codex, window, cx);
-                }
-                SettingsEvent::DevinSignIn => {
-                    this.close_modal(window, cx);
-                    this.sign_in(AgentKind::Devin, window, cx);
-                }
-                SettingsEvent::DevinSignOut => {
-                    this.close_modal(window, cx);
-                    this.sign_out(AgentKind::Devin, window, cx);
-                }
-                SettingsEvent::CursorSignIn => {
-                    this.close_modal(window, cx);
-                    this.sign_in(AgentKind::Cursor, window, cx);
-                }
-                SettingsEvent::CursorSignOut => {
-                    this.close_modal(window, cx);
-                    this.sign_out(AgentKind::Cursor, window, cx);
-                }
-                SettingsEvent::AntigravitySignIn => {
-                    this.close_modal(window, cx);
-                    this.sign_in(crate::agent::AgentKind::Antigravity, window, cx);
-                }
-                SettingsEvent::OpenCodeSignIn => {
-                    this.close_modal(window, cx);
-                    this.sign_in(AgentKind::OpenCode, window, cx);
+                    this.connection_command(id, *action, window, cx);
                 }
                 SettingsEvent::OpenCodeGoSignIn => {
                     this.close_modal(window, cx);
@@ -3486,10 +3458,6 @@ impl Shell {
                     let kind = AgentKind::OpenCode;
                     let title = t!("shell-signin-opencode-go");
                     this.run_account_command(&title, kind, cmd, window, cx);
-                }
-                SettingsEvent::OpenCodeSignOut => {
-                    this.close_modal(window, cx);
-                    this.sign_out(AgentKind::OpenCode, window, cx);
                 }
                 #[cfg(feature = "coderlabs")]
                 SettingsEvent::DisconnectCoderSpace => {

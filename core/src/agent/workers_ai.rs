@@ -191,46 +191,103 @@ pub struct Credentials {
     pub token: Secret,
 }
 
-fn xdg(var: &str, fallback: &str) -> PathBuf {
-    std::env::var_os(var)
-        .map(PathBuf::from)
-        .filter(|p| p.is_absolute())
-        .unwrap_or_else(|| launch::home().join(fallback))
-}
-
-fn auth_path() -> PathBuf {
-    xdg("XDG_DATA_HOME", ".local/share")
+fn auth_path(var: &dyn Fn(&str) -> Option<String>, home: &Path) -> PathBuf {
+    launch::xdg_dir(var("XDG_DATA_HOME").map(Into::into), home, ".local/share")
         .join("opencode")
         .join("auth.json")
 }
 
-fn account_path() -> PathBuf {
-    xdg("XDG_CONFIG_HOME", ".config")
+fn account_path(var: &dyn Fn(&str) -> Option<String>, home: &Path) -> PathBuf {
+    launch::xdg_dir(var("XDG_CONFIG_HOME").map(Into::into), home, ".config")
         .join("opencode")
         .join("cf-account-id")
 }
 
-/// `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` first; else the Workers AI
-/// key `opencode auth login` keeps, with the account saved beside it or in
-/// opencode's `cf-account-id`. The error says how to set it up.
+/// The secret store's account that holds the token and account id typed into
+/// Settings.
+const KEPT: &str = "workers-ai";
+
+/// What [`keep`] stores: the account id is not secret, but one entry keeps
+/// the two together.
+#[derive(Serialize, Deserialize)]
+struct Kept {
+    account: String,
+    token: Secret,
+}
+
+/// The token and account id typed into Settings, if any.
+pub fn kept() -> Option<Credentials> {
+    let json = crate::secret_store::get(&crate::secret_store::account(KEPT))
+        .ok()
+        .flatten()?;
+    let k: Kept = serde_json::from_str(&json).ok()?;
+    Some(Credentials {
+        account: k.account,
+        token: k.token,
+    })
+}
+
+/// Keeps a token and account id typed into Settings, in the secret store.
+pub fn keep(account: &str, token: &str) -> Result<(), String> {
+    let json = serde_json::to_string(&Kept {
+        account: account.trim().into(),
+        token: token.trim().into(),
+    })
+    .map_err(|e| e.to_string())?;
+    crate::secret_store::set(
+        &crate::secret_store::account(KEPT),
+        "arakun: Workers AI",
+        &json,
+    )
+}
+
+/// Forgets what [`keep`] stored.
+pub fn forget() {
+    crate::secret_store::forget(&crate::secret_store::account(KEPT));
+}
+
+/// `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` first; then the token
+/// and account id typed into Settings; else the Workers AI key `opencode auth
+/// login` keeps, with the account saved beside it or in opencode's
+/// `cf-account-id`. The error says how to set it up.
 pub fn credentials() -> Result<Credentials, String> {
+    credentials_in(&|k| std::env::var(k).ok(), &launch::home(), kept).map_err(|e| e.to_string())
+}
+
+/// [`credentials`] from the environment `var`, the home folder `home` and
+/// what was typed into Settings (`kept`, asked only when the environment
+/// has no token).
+pub(crate) fn credentials_in(
+    var: &dyn Fn(&str) -> Option<String>,
+    home: &Path,
+    kept: impl FnOnce() -> Option<Credentials>,
+) -> Result<Credentials, gpui::SharedString> {
     let env = |k: &str| {
-        std::env::var(k)
-            .ok()
+        var(k)
             .map(|v| v.trim().to_string())
             .filter(|v| !v.is_empty())
     };
-    let auth = std::fs::read(auth_path())
+    let token = env("CLOUDFLARE_API_TOKEN");
+    if token.is_none()
+        && let Some(k) = kept()
+    {
+        return Ok(k);
+    }
+    let auth = std::fs::read(auth_path(var, home))
         .ok()
         .and_then(|b| serde_json::from_slice::<Value>(&b).ok());
-    let file = std::fs::read_to_string(account_path()).ok();
-    pick_credentials(env("CLOUDFLARE_API_TOKEN"), env("CLOUDFLARE_ACCOUNT_ID"), auth.as_ref(), file.as_deref()).ok_or_else(|| {
-        format!(
-            "Workers AI needs a Cloudflare API token with Workers AI access and the account id. Set \
-             CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID, or run `opencode auth login`, pick Cloudflare \
-             Workers AI and paste the token (it goes to {}); the account id can also go in {}.",
-            auth_path().display(),
-            account_path().display()
+    let file = std::fs::read_to_string(account_path(var, home)).ok();
+    pick_credentials(
+        token,
+        env("CLOUDFLARE_ACCOUNT_ID"),
+        auth.as_ref(),
+        file.as_deref(),
+    )
+    .ok_or_else(|| {
+        crate::t!(
+            "agent-workers-ai-needs-token",
+            auth = auth_path(var, home).display().to_string(),
+            account = account_path(var, home).display().to_string()
         )
     })
 }

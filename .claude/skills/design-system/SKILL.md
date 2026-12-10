@@ -10,9 +10,9 @@ The design system is `core/src/theme.rs` (colors, fonts), `core/src/ui.rs` and
 and `src/design_lint.rs` fails a view that writes a value by hand. A change here
 changes every screen that uses it.
 
-The phone page, iOS and Android get the same values from `design/tokens.json`:
-`tools/design-tokens.py` writes them into `phone/src/styles/tokens.css`,
-`ios/Arakun/Tokens.swift` and `android/.../ui/Tokens.kt`, and a test in `theme.rs`
+The phone page and the Expo app get the same values from `design/tokens.json`:
+`tools/design-tokens.py` writes them into `phone/src/styles/tokens.css` and
+`mobile/src/theme/tokens.ts`, and a test in `theme.rs`
 checks the desktop against the file. [docs/design.md](../../../docs/design.md) says
 what each token group holds and the patterns built from them.
 
@@ -34,7 +34,7 @@ what each token group holds and the patterns built from them.
 3. **Contrast:** body text at least 4.5:1 against the surfaces it sits on, large text
    and icons 3:1. Check the pairs you introduce, in light and dark.
 4. Durations go in `ui::motion` with what they are for (CONTRIBUTING.md "Motion").
-5. **Every surface:** if the phone page, iOS or Android need it too, add it to
+5. **Every surface:** if the phone page or the Expo app need it too, add it to
    `design/tokens.json`, run `tools/design-tokens.py`, and run
    `cargo test --locked --no-default-features -p arakun-core theme`. Never edit a
    generated file; CI runs `tools/design-tokens.py --check`.
