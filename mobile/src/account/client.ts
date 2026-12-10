@@ -1,9 +1,10 @@
-// The native app's account client, as core/src/cloud.rs is the desktop's: GitHub's device
+// The account client, as core/src/cloud.rs is the desktop's: GitHub's device
 // flow or a code mailed to the address, then the account host, which turns
 // either into a session, and the account's routes. The session goes in a
 // header, never in an address, and only to the host that gave it.
 import type { Access, CloudMachine, Usage } from "../lib/cloud";
 import { GITHUB_REQUIRED, GITHUB_TEXT } from "../lib/cloud";
+import { accountBase } from "./base";
 import { ACCOUNT_HOST, carriesSessions, GITHUB_CLIENT_ID, sameServer } from "./host";
 
 /** The account's session. Printed or turned into JSON, it shows nothing of its value. */
@@ -216,7 +217,7 @@ export class AccountClient {
   readonly base: string;
   readonly #send: Send;
 
-  constructor(base: string = ACCOUNT_HOST, send?: Send) {
+  constructor(base: string = accountBase(), send?: Send) {
     this.base = base.replace(/\/$/, "");
     // Loaded at the first request, so code that never goes on the network (tests) needs no native module.
     this.#send = send ?? ((r) => import("./network").then((m) => m.overNetwork(r)));

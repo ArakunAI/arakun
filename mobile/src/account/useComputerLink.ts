@@ -1,10 +1,8 @@
 // The link every screen reads: to the computer picked, through the relay,
-// while signed in. Made-up sessions in demo mode, and on the web build until
-// it takes the page's place (ARAKUN-1047). What ends a link for good is
+// while signed in. Made-up sessions in demo mode. What ends a link for good is
 // acted on here: a session the account no longer takes signs this phone
 // out, a computer that will not have it is unpicked.
 import { useEffect, useMemo, useSyncExternalStore } from "react";
-import { Platform } from "react-native";
 
 import { setActiveLink } from "../lib/api";
 import type { Link } from "../lib/link";
@@ -17,7 +15,7 @@ import { closeAll, holdLink, peekLink, releaseLink, subscribePool } from "./pool
 export function useComputerLink(): Link | null {
   const { session, signedIn, demo, changed } = useAccount();
   const computer = usePicked();
-  const made = demo || Platform.OS === "web";
+  const made = demo;
   // Holds its sessions in memory and reaches nothing: no need to close it.
   const held = useMemo(() => (made ? demoLink() : null), [made]);
   // Read from the pool as it renders: a computer picked from the list of

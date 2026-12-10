@@ -1,6 +1,5 @@
 import { Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
-import { Platform } from "react-native";
 
 // Before anything that reaches the computer: the encryption and the relay link.
 import "../account/protocol";
@@ -21,15 +20,12 @@ function Routes() {
   const computer = usePicked();
   usePush(link);
   useCrashReports(account.signedIn && !account.demo);
-  // The page signs in through its own host, with its cookie: the web build
-  // stays open until it takes the page's place (ARAKUN-1047).
-  const native = Platform.OS !== "web";
   // Nothing until the stored session is read, so a signed-in person never sees Sign in flash.
-  if (native && !account.session) return null;
-  const inside = !native || account.signedIn || account.demo;
+  if (!account.session) return null;
+  const inside = account.signedIn || account.demo;
   // A computer is picked but its link opens after this render: wait for it
   // rather than send the person to the list for a moment.
-  const due = !native || account.demo || (account.signedIn && !!computer);
+  const due = account.demo || (account.signedIn && !!computer);
   if (due && !link) return null;
   return (
     <LinkContext.Provider value={link}>
@@ -47,7 +43,7 @@ function Routes() {
           <Stack.Screen name="computers" />
           <Stack.Screen name="all" />
         </Stack.Protected>
-        <Stack.Protected guard={native && !account.signedIn}>
+        <Stack.Protected guard={!account.signedIn}>
           <Stack.Screen name="signin" />
         </Stack.Protected>
         {/* arakun://pair?link=…, signed in or not: it says what the link is. */}
