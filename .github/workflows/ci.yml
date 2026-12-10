@@ -106,9 +106,10 @@ jobs:
               .github/workflows/ci.yml | .github/actions/*) rust=true cloud=true mobile=true ;;
               # The cloud job also runs the phone tests.
               cloud/*) cloud=true ;;
-              # The app embeds phone/dist (rust_embed) and tests against its vectors.
-              # The Expo app's bundle reads phone/public.
+              # The app embeds phone/dist (rust_embed).
               phone/*) rust=true cloud=true mobile=true ;;
+              # Every side's encryption is checked against these, the Rust side's too.
+              mobile/test/vectors/*) rust=true cloud=true mobile=true ;;
               # The app embeds artifacts-kit/dist; the cloud job runs the kit's
               # tests and checks the built copy.
               artifacts-kit/*) rust=true cloud=true ;;
@@ -621,8 +622,8 @@ jobs:
         working-directory: .
         run: python3 tools/mobile-icons.py --check
 
-      # The phone's encryption against the vectors the Rust side wrote, and
-      # the committed phone/dist against a fresh build.
+      # The phone page's tests, and the committed phone/dist against a fresh
+      # build (it takes its static files from mobile/public).
       - name: phone tests and dist
         working-directory: phone
         run: npm ci && npm test && tools/check-dist.sh

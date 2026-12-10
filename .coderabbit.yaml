@@ -116,12 +116,12 @@ reviews:
     - "!assets/**/*.svg"
     - "!assets/**/*.ttf"
     - "!docs/screenshots/**"
-    - "!phone/public/*.png"
+    - "!mobile/public/*.png"
     - "!phone/dist/**"
     - "!artifacts-kit/dist/**"
     - "!artifacts-kit/package-lock.json"
     - "!phone/package-lock.json"
-    - "!phone/test/vectors/**"
+    - "!mobile/test/vectors/**"
   tools:
     # CI runs these with the repository's own flags and features
     # (`--no-default-features --features extras`); a second run here would
@@ -232,7 +232,7 @@ reviews:
         end-to-end encryption and wire format. A change to the encryption, keys
         or framing there needs the same change in the phone (`mobile/src/lib`,
         which the phone page and the Expo app share, or
-        `phone/src/**/*.{ts,tsx}`) and new test vectors (`phone/test/vectors`).
+        `phone/src/**/*.{ts,tsx}`) and new test vectors (`mobile/test/vectors`).
         A new or changed message kind or field needs `mobile/src/lib` or
         `phone/src/**/*.{ts,tsx}` to handle or ignore it, and no vector: the
         vectors cover encryption, labels and framing, not messages. Review
@@ -247,7 +247,7 @@ reviews:
         messages the desktop sends or reads (field names, envelopes such as
         `res`, message kinds) anywhere in core/src/phone/ (e2e.rs, identity.rs,
         wire.rs, relay.rs and the rest) while neither mobile/src/lib, phone/src
-        nor phone/test/vectors/ changes in the same pull request, and the other
+        nor mobile/test/vectors/ changes in the same pull request, and the other
         way round: mobile/src/lib or phone/src changes the format and
         core/src/phone does not. It is fine when the change is a refactor with
         no change to bytes on the wire and the description says so, or when
@@ -259,7 +259,7 @@ reviews:
         its `ask` on one side that the other does not follow. Push keys stay in
         the Keychain group or the Keystore, never in a log.
     # credentials-and-sign-ins
-    - path: "{core/src/cloud.rs,core/src/server/login.rs,phone/public/*.js,phone/src/**/*.ts,phone/src/**/*.tsx,mobile/**/*.ts,mobile/**/*.tsx,mobile/**/*.js,core/src/account.rs,core/src/fetch.rs,src/account.rs,src/fetch.rs,src/voice.rs,core/src/voice.rs,src/cloudflare/**,src/posthog/**,src/github/**}"
+    - path: "{core/src/cloud.rs,core/src/server/login.rs,mobile/public/*.js,phone/src/**/*.ts,phone/src/**/*.tsx,mobile/**/*.ts,mobile/**/*.tsx,mobile/**/*.js,core/src/account.rs,core/src/fetch.rs,src/account.rs,src/fetch.rs,src/voice.rs,core/src/voice.rs,src/cloudflare/**,src/posthog/**,src/github/**}"
       instructions: |
         Credentials and sign-ins. account.rs, fetch.rs and voice.rs read and use
         API keys. Keys come from the desktop keyring or an environment variable

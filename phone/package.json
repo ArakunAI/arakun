@@ -5,7 +5,7 @@
     "dev": "vite",
     "check": "tsc --noEmit",
     "build": "vite build",
-    "test": "node --test \"test/*.test.mjs\" && vitest run --passWithNoTests"
+    "test": "vitest run --passWithNoTests"
   },
   "dependencies": {
     "@noble/ciphers": "^2.4.0",
