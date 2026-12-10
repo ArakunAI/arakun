@@ -9,7 +9,7 @@ import * as TaskManager from "expo-task-manager";
 
 import { keptKeys } from "./keys.android";
 import { actions, category, readNotice, subtitle, type PushNotice } from "./notice";
-import { answer } from "./notices";
+import { allows, answer } from "./notices";
 import { isOnScreen } from "./onScreen";
 import { makeChannels, wanted } from "./register";
 import { openSealed } from "./webpush";
@@ -40,7 +40,8 @@ async function show(n: PushNotice): Promise<void> {
         identifier: a.id,
         buttonTitle: a.title,
         textInput: a.typed ? { placeholder: "Your answer", submitButtonTitle: "Send" } : undefined,
-        options: { opensAppToForeground: false, isAuthenticationRequired: a.unlock, isDestructive: a.destructive },
+        // Allowing opens the app, so Android asks to unlock first (notices.ts `allows`).
+        options: { opensAppToForeground: a.unlock, isAuthenticationRequired: a.unlock, isDestructive: a.destructive },
       })),
     );
   }
@@ -61,7 +62,8 @@ async function show(n: PushNotice): Promise<void> {
 TaskManager.defineTask<Notifications.NotificationTaskPayload>(NOTICE_TASK, async ({ data, error }) => {
   if (error || !data) return;
   if ("actionIdentifier" in data) {
-    if (data.actionIdentifier !== Notifications.DEFAULT_ACTION_IDENTIFIER) await answer(data);
+    // An allowing button opened the app, which answers it once unlocked.
+    if (data.actionIdentifier !== Notifications.DEFAULT_ACTION_IDENTIFIER && !allows(data)) await answer(data);
     return;
   }
   const e = sealedOf(data.data);
