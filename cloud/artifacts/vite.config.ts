@@ -11,8 +11,8 @@ export default defineConfig({
     tanstackRouter({ target: "react", autoCodeSplitting: true, routeFileIgnorePattern: "\\.test\\." }),
     react(),
     // The cloud Worker's local state, so `npm run dev` here serves what
-    // `wrangler dev` in cloud/ stored in its local bucket.
-    cloudflare({ persistState: { path: "../.wrangler/state" } }),
+    // `cf dev` in cloud/ stored in its local bucket.
+    cloudflare({ persistState: { path: "../.cloudflare/state" } }),
   ],
   server: {
     // Where the cloud Worker's ARTIFACTS_ORIGIN points in development.
