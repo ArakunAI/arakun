@@ -16,6 +16,7 @@
 //! tool that lists canvases still works: the user adds a canvas by its link,
 //! and it is kept in `app_dir/doop/pins.json`.
 
+pub mod connection;
 mod fixture;
 pub mod oauth;
 

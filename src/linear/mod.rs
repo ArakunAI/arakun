@@ -6,6 +6,7 @@
 //! to Arakun's server only to link the account once the person lets Linear
 //! start sessions here (`shell::linear_sync`).
 
+pub mod connection;
 pub(crate) mod fixture;
 pub mod issues;
 pub mod places;

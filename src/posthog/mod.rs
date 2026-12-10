@@ -20,6 +20,7 @@
 //! names the missing scope (`scope`) so only the tab that needs it stops.
 
 pub mod ask;
+pub mod connection;
 pub mod defs;
 pub mod events;
 mod fixture;
