@@ -146,7 +146,7 @@ skrifa = "0.50"
 libc = "0.2"
 cef = { version = "=156.3.0", default-features = false }
 uds_windows = "1.2"
-windows-sys = { version = "0.61", features = [
+windows-sys = { version = "0.101", features = [
     "Win32_Foundation",
     # Windows high contrast's colors: GetSysColor (core/src/ui/contrast.rs)
     "Win32_Graphics_Gdi",
