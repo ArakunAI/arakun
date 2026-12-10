@@ -1,6 +1,6 @@
 import * as Notifications from "expo-notifications";
 
-import { noticeData, startNotices } from "./notices";
+import { allows, noticeData, startNotices } from "./notices";
 
 const N = Notifications as jest.Mocked<typeof Notifications>;
 
@@ -39,5 +39,27 @@ describe("a notice once shown", () => {
     expect(noticeData({ session: "s1", kind: "input", ask: { type: "question" } })).toEqual({ session: "s1", kind: "input", ask: { type: "question" }, said: undefined });
     expect(noticeData({ e: "x" })).toBeNull();
     expect(noticeData(null)).toBeNull();
+  });
+});
+
+describe("buttons that let the agent go ahead", () => {
+  const permission = {
+    session: "s1",
+    kind: "input",
+    ask: {
+      type: "permission",
+      tool_call_id: "t1",
+      options: [
+        { id: "yes", name: "Allow", kind: "allow_once" },
+        { id: "no", name: "Deny", kind: "reject_once" },
+      ],
+    },
+  };
+
+  it("are the ones that allow, which need the phone unlocked", () => {
+    expect(allows(response(permission, "option:yes"))).toBe(true);
+    expect(allows(response(permission, "option:no"))).toBe(false);
+    expect(allows(response({ session: "s1", kind: "input", ask: { type: "question", tool_call_id: "t2", choices: ["A"] } }, "choice:0"))).toBe(false);
+    expect(allows(response({ session: "s1", kind: "done" }, "option:yes"))).toBe(false);
   });
 });
