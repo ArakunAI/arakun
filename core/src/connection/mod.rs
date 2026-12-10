@@ -98,6 +98,10 @@ pub enum SignIn {
     Browser { url: String },
     /// Values the person types; [`Connection::submit`] keeps them.
     Form(Form),
+    /// The ways an agent from the ACP registry says it signs in, to pick from.
+    Acp {
+        methods: Vec<crate::agent::auth::Method>,
+    },
 }
 
 /// How signing out is done.

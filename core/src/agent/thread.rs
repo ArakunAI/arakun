@@ -18,6 +18,7 @@ use serde_json::{Value, json};
 
 use super::AgentKind;
 use super::attach;
+use super::auth;
 use super::diff;
 use super::launch;
 use super::ledger;
@@ -690,6 +691,12 @@ pub enum ThreadEvent {
     },
     /// The user asked to sign in to the agent (see [`Thread::request_login`]).
     LoginRequested,
+    /// A registry agent's sign-in to run in a terminal: `command` with `env`
+    /// set, which points it at the agent's private home.
+    TerminalSignIn {
+        command: Vec<String>,
+        env: Vec<(String, String)>,
+    },
     /// The rewind confirmation under the prompt at `entry` appeared, changed or went away.
     RewindChanged {
         entry: usize,
@@ -939,6 +946,9 @@ pub struct Thread {
     agent_title: Option<String>,
     caps: Caps,
     auth_hint: Option<String>,
+    /// The sign-in method the person chose: the next start calls
+    /// `authenticate` with it before `session/new`.
+    auth_choice: Option<String>,
     /// The last failure was the agent saying it is not signed in.
     needs_login: bool,
     /// The last failure was an adapter that is not installed yet.
@@ -1534,6 +1544,7 @@ impl Thread {
             agent_title: None,
             caps: Caps::default(),
             auth_hint: None,
+            auth_choice: None,
             needs_login: false,
             needs_install: None,
             sandbox: None,
@@ -2379,6 +2390,8 @@ impl Thread {
         let cwd = self.cwd.display().to_string();
         let resume = self.session_id.clone();
         let have_history = self.suppress_replay;
+        let kind = self.kind;
+        let choice = self.auth_choice.take();
         // Droid gets the arakun hint on its command line, OpenCode and Codex in
         // their environment (`launch::resolve`); Claude's adapter takes it here.
         let servers = self.acp_mcp_servers();
@@ -2449,6 +2462,12 @@ impl Thread {
                     .as_array()
                     .is_some_and(|a| a.iter().any(|c| c.as_str() == Some("sessionRename")))
             });
+            // A registry agent says how it signs in; the session footer and
+            // its connection offer these.
+            let methods = auth::parse(&init);
+            if let AgentKind::Registry(_) = kind {
+                auth::remember(kind, methods.clone());
+            }
             let _ = this.update(cx, |t, _| {
                 t.caps = Caps {
                     load,
@@ -2506,13 +2525,37 @@ impl Thread {
             }
             let fresh = session.is_none();
             if fresh {
-                match conn
-                    .request(
-                        "session/new",
-                        json!({"cwd": cwd, "mcpServers": servers, "_meta": meta}),
-                    )
-                    .await
-                {
+                let method = match kind {
+                    AgentKind::Registry(id) => {
+                        let kept = cx
+                            .background_spawn(crate::guard::task_or_default(async move {
+                                auth::kept(id.as_str())
+                            }))
+                            .await
+                            .map(|k| k.method);
+                        auth::chosen(choice.as_deref(), kept.as_deref(), &methods)
+                    }
+                    _ => None,
+                };
+                if method.is_some() {
+                    let _ = this.update(cx, |t, cx| {
+                        t.status_detail =
+                            Some(t!("agent-thread-signing-in", agent = t.kind.label()));
+                        cx.notify();
+                    });
+                }
+                let params = json!({"cwd": cwd, "mcpServers": servers, "_meta": meta});
+                let made = auth::new_session(&conn, method.as_deref(), params).await;
+                if let AgentKind::Registry(_) = kind {
+                    match &made {
+                        Ok(_) => auth::report(kind, crate::connection::Status::Ready { who: None }),
+                        Err(e) if e.code == RpcError::AUTH_REQUIRED => {
+                            auth::report(kind, crate::connection::Status::NeedsSignIn)
+                        }
+                        Err(_) => {}
+                    }
+                }
+                match made {
                     Ok(v) => match str_of(&v, "sessionId") {
                         Some(id) => session = Some((id, v)),
                         None => {
@@ -2525,8 +2568,11 @@ impl Thread {
                     },
                     Err(e) => {
                         let _ = this.update(cx, |t, cx| {
-                            let msg =
-                                t.describe_error(&e, &t!("agent-thread-start-failed"));
+                            let what = match method {
+                                Some(_) => t!("agent-thread-sign-in-failed"),
+                                None => t!("agent-thread-start-failed"),
+                            };
+                            let msg = t.describe_error(&e, &what);
                             t.fail(FailedAt::Session(Some(e.code)), msg, cx)
                         });
                         return;
@@ -2729,6 +2775,71 @@ impl Thread {
     /// Asks whoever hosts the thread to run the agent's sign-in in a terminal.
     pub fn request_login(&mut self, cx: &mut Context<Self>) {
         cx.emit(ThreadEvent::LoginRequested);
+    }
+
+    /// The ways a registry agent that is not signed in says it signs in.
+    pub fn sign_in_methods(&self) -> Vec<auth::Method> {
+        match self.kind {
+            AgentKind::Registry(_) if self.needs_login() && !self.remote => {
+                auth::methods(self.kind)
+            }
+            _ => Vec::new(),
+        }
+    }
+
+    /// Signs in with one of [`Self::sign_in_methods`]: starts the agent again
+    /// and calls `authenticate` before `session/new`, or runs a terminal
+    /// method in a terminal. A key method's key is kept first
+    /// ([`Self::submit_key`]).
+    pub fn sign_in_with(&mut self, method: &str, cx: &mut Context<Self>) {
+        let Some(m) = auth::methods(self.kind)
+            .into_iter()
+            .find(|m| m.id == method)
+        else {
+            return;
+        };
+        let auth::How::Terminal { args, env } = m.how else {
+            self.auth_choice = Some(m.id);
+            return self.connect(cx);
+        };
+        let kind = self.kind;
+        cx.spawn(async move |this, cx| {
+            let found = cx
+                .background_spawn(crate::guard::task(async move {
+                    auth::terminal(kind, &args, &env)
+                }))
+                .await;
+            let _ = this.update(cx, |t, cx| match found {
+                Ok((command, env)) => cx.emit(ThreadEvent::TerminalSignIn { command, env }),
+                Err(e) => t.notice(
+                    t!(
+                        "agent-thread-sign-in-terminal-failed",
+                        why = format!("{e:#}")
+                    )
+                    .to_string(),
+                    true,
+                    cx,
+                ),
+            });
+        })
+        .detach();
+    }
+
+    /// Keeps the key typed for a registry agent, then signs in with the method
+    /// that takes it. The error says what was wrong with it.
+    pub fn submit_key(
+        &mut self,
+        values: &[(&str, &str)],
+        cx: &mut Context<Self>,
+    ) -> Result<(), SharedString> {
+        use crate::connection::Connection as _;
+        crate::connection::agents::AgentConnection::new(self.kind).submit(values)?;
+        if let AgentKind::Registry(id) = self.kind
+            && let Some(kept) = auth::kept(id.as_str())
+        {
+            self.sign_in_with(&kept.method, cx);
+        }
+        Ok(())
     }
 
     /// Whether [`Self::retry`] can do anything here. A server's session runs
@@ -4255,11 +4366,9 @@ impl Thread {
                         self.notice(text, params["error"].as_bool().unwrap_or(false), cx);
                     }
                 }
+                // The connection's status follows it, not only the hint.
                 "_auth/status_update" => {
-                    let s = &params["authStatus"];
-                    self.auth_hint = (s["kind"].as_str() == Some("none"))
-                        .then(|| str_of(s, "label"))
-                        .flatten();
+                    self.auth_hint = auth::status_update(self.kind, &params);
                 }
                 _ => {}
             },

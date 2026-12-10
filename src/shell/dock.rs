@@ -424,10 +424,24 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<usize> {
+        self.spawn_terminal_with_env(env_path, command, Vec::new(), focus, window, cx)
+    }
+
+    /// [`Self::spawn_terminal_in`] with `env` set for `command` only, such as
+    /// a registry agent's private home for its sign-in.
+    pub(super) fn spawn_terminal_with_env(
+        &mut self,
+        env_path: &std::path::Path,
+        command: Option<Vec<String>>,
+        env: Vec<(String, String)>,
+        focus: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<usize> {
         if crate::model::Remote::is_path(env_path) {
             return None;
         }
-        let terminal = match Terminal::spawn(env_path.to_path_buf(), command, cx) {
+        let terminal = match Terminal::spawn_with_env(env_path.to_path_buf(), command, env, cx) {
             Ok(t) => t,
             Err(e) => {
                 eprintln!(

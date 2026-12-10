@@ -8,6 +8,7 @@ use std::path::PathBuf;
 use gpui::SharedString;
 
 use super::{Connection, Field, Form, Group, Install, Problem, SignIn, SignOut, Status};
+use crate::agent::auth::{self, How};
 use crate::agent::{AgentKind, launch, workers_ai};
 use crate::t;
 
@@ -43,6 +44,8 @@ enum Place {
     Folder {
         home: PathBuf,
         vars: std::collections::HashMap<String, String>,
+        /// What [`Connection::submit`] kept, by registry agent.
+        kept: std::sync::Arc<std::sync::Mutex<std::collections::HashMap<String, auth::Kept>>>,
     },
 }
 
@@ -98,6 +101,18 @@ impl Place {
             || program_name(kind).to_string(),
             |p| p.display().to_string(),
         )
+    }
+
+    /// Keeps the keys typed for a registry agent.
+    fn keep_key(&self, id: &str, label: &str, kept: auth::Kept) -> Result<(), String> {
+        match self {
+            Place::Here => auth::keep(id, label, &kept),
+            #[cfg(test)]
+            Place::Folder { kept: store, .. } => {
+                store.lock().unwrap().insert(id.to_string(), kept);
+                Ok(())
+            }
+        }
     }
 
     fn workers_ai_kept(&self) -> Option<workers_ai::Credentials> {
@@ -241,7 +256,10 @@ impl Connection for AgentConnection {
         match self.signed_in() {
             Ok(true) => Status::Ready { who: None },
             Ok(false) => Status::NeedsSignIn,
-            Err(why) => Status::Unknown { why },
+            // What a registry agent said about its sign-in, while Arakun runs.
+            Err(why) => auth::reported(self.kind)
+                .filter(|_| matches!(self.kind, AgentKind::Registry(_)))
+                .unwrap_or(Status::Unknown { why }),
         }
     }
 
@@ -264,6 +282,9 @@ impl Connection for AgentConnection {
                     },
                 ],
             }));
+        }
+        if let AgentKind::Registry(_) = self.kind {
+            return registry_sign_in(auth::methods(self.kind));
         }
         let args = self.kind.spec().login?;
         Some(SignIn::Terminal {
@@ -294,9 +315,6 @@ impl Connection for AgentConnection {
     }
 
     fn submit(&self, values: &[(&str, &str)]) -> Result<(), SharedString> {
-        if self.kind != AgentKind::WorkersAi {
-            return Err(t!("connection-no-form"));
-        }
         let get = |key: &str| {
             values
                 .iter()
@@ -304,6 +322,17 @@ impl Connection for AgentConnection {
                 .map(|(_, v)| v.trim())
                 .filter(|v| !v.is_empty())
         };
+        if let AgentKind::Registry(id) = self.kind {
+            let kept = key_typed(&auth::methods(self.kind), &get)
+                .ok_or_else(|| t!("connection-agent-key-empty"))?;
+            return self
+                .place
+                .keep_key(id.as_str(), self.kind.label(), kept)
+                .map_err(SharedString::from);
+        }
+        if self.kind != AgentKind::WorkersAi {
+            return Err(t!("connection-no-form"));
+        }
         let (Some(account), Some(token)) = (get("account"), get("token")) else {
             return Err(t!("connection-workers-ai-empty"));
         };
@@ -317,6 +346,64 @@ impl Connection for AgentConnection {
             fix: self.sign_in(),
         })
     }
+}
+
+/// What signs a registry agent in: the form of its only key method, else
+/// every method it lists, to pick from.
+fn registry_sign_in(methods: Vec<auth::Method>) -> Option<SignIn> {
+    match methods.as_slice() {
+        [] => None,
+        [
+            auth::Method {
+                how: How::Key { vars },
+                ..
+            },
+        ] => Some(SignIn::Form(key_form(vars))),
+        _ => Some(SignIn::Acp { methods }),
+    }
+}
+
+/// The fields of a key method: one per variable the agent reads.
+pub fn key_form(vars: &[auth::Var]) -> Form {
+    Form {
+        fields: vars
+            .iter()
+            .map(|v| Field {
+                // Interned: a few names per agent, kept while Arakun runs.
+                key: crate::agent::registry::intern(&v.name),
+                label: v.label.clone().unwrap_or_else(|| v.name.clone()).into(),
+                secret: v.secret,
+                value: String::new(),
+            })
+            .collect(),
+    }
+}
+
+/// The key method whose every variable that is not optional was typed, with
+/// what was typed for it.
+fn key_typed<'a>(
+    methods: &[auth::Method],
+    get: &dyn Fn(&str) -> Option<&'a str>,
+) -> Option<auth::Kept> {
+    methods.iter().find_map(|m| {
+        let How::Key { vars } = &m.how else {
+            return None;
+        };
+        let mut typed = std::collections::BTreeMap::new();
+        for v in vars {
+            match get(&v.name) {
+                Some(value) => {
+                    typed.insert(v.name.clone(), value.to_string());
+                }
+                None if v.optional => {}
+                None => return None,
+            }
+        }
+        Some(auth::Kept {
+            method: m.id.clone(),
+            vars: typed,
+        })
+    })
 }
 
 /// How an agent's error leaves its sign-in, when it says: the ways Claude
@@ -412,6 +499,7 @@ mod tests {
                     .iter()
                     .map(|(k, v)| (k.to_string(), v.to_string()))
                     .collect(),
+                kept: Default::default(),
             },
         }
     }
@@ -692,5 +780,65 @@ mod tests {
             w.classify("401 Unauthorized").unwrap().fix,
             Some(SignIn::Form(_))
         ));
+    }
+
+    fn registry(id: &str) -> AgentKind {
+        AgentKind::Registry(crate::agent::RegistryId::new(id))
+    }
+
+    fn methods() -> Vec<auth::Method> {
+        auth::parse(&serde_json::json!({"authMethods": [
+            {"id": "oauth", "name": "Sign in with Google"},
+            {"id": "api-key", "name": "Use an API key", "type": "env_var",
+             "vars": [{"name": "FAKE_API_KEY", "label": "API key"},
+                      {"name": "FAKE_REGION", "optional": true, "secret": false}]},
+        ]}))
+    }
+
+    #[test]
+    fn a_registry_agents_status_update_changes_its_connection() {
+        let kind = registry("connection-status-test");
+        let c = at(kind, &home("registry-status"), &[]);
+        assert!(matches!(c.check(), Status::Unknown { .. }));
+        auth::status_update(kind, &serde_json::json!({"authStatus": {"kind": "none"}}));
+        assert_eq!(c.check(), Status::NeedsSignIn);
+        auth::status_update(kind, &serde_json::json!({"authStatus": {"kind": "oauth"}}));
+        assert_eq!(c.check(), ready());
+    }
+
+    #[test]
+    fn a_registry_agent_offers_the_methods_it_lists() {
+        let kind = registry("connection-methods-test");
+        let c = at(kind, &home("registry-methods"), &[]);
+        assert_eq!(c.sign_in(), None);
+        auth::remember(kind, methods());
+        assert_eq!(c.sign_in(), Some(SignIn::Acp { methods: methods() }));
+        // Its only method takes a key: the form.
+        let key_only: Vec<_> = methods().into_iter().skip(1).collect();
+        auth::remember(kind, key_only);
+        let Some(SignIn::Form(form)) = c.sign_in() else {
+            panic!("{:?}", c.sign_in());
+        };
+        let keys: Vec<(&str, bool)> = form.fields.iter().map(|f| (f.key, f.secret)).collect();
+        assert_eq!(keys, [("FAKE_API_KEY", true), ("FAKE_REGION", false)]);
+    }
+
+    #[test]
+    fn a_registry_agents_key_is_kept_under_its_own_name() {
+        let kind = registry("connection-submit-test");
+        auth::remember(kind, methods());
+        let c = at(kind, &home("registry-submit"), &[]);
+        assert!(c.submit(&[("FAKE_API_KEY", " ")]).is_err());
+        c.submit(&[("FAKE_API_KEY", " sk-1 ")]).unwrap();
+        let Place::Folder { kept, .. } = &c.place else {
+            unreachable!()
+        };
+        let kept = kept.lock().unwrap();
+        let k = &kept["connection-submit-test"];
+        assert_eq!(k.method, "api-key");
+        assert_eq!(
+            k.vars,
+            [("FAKE_API_KEY".to_string(), "sk-1".to_string())].into()
+        );
     }
 }

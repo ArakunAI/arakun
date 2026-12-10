@@ -280,6 +280,18 @@
   "@agent-thread-start-failed": {
     "description": "Chat › error: the start of an error message, followed by a colon and the agent's reason."
   },
+  "agent-thread-sign-in-failed": "Signing in failed",
+  "@agent-thread-sign-in-failed": {
+    "description": "Chat › error, for an agent from the ACP registry: the start of an error message after a sign-in the user chose, followed by a colon and the agent's reason."
+  },
+  "agent-thread-signing-in": "Signing in to {agent}…",
+  "@agent-thread-signing-in": {
+    "description": "Chat › footer while the session starts, for an agent from the ACP registry: the agent is signing in with the way the user chose. {agent} is the agent's name."
+  },
+  "agent-thread-sign-in-terminal-failed": "Could not open the sign-in in a terminal: {why}",
+  "@agent-thread-sign-in-terminal-failed": {
+    "description": "Chat › notice, for an agent from the ACP registry: its terminal sign-in could not start. {why} is the reason."
+  },
   "agent-thread-not-signed-in": "{agent} is not signed in.",
   "@agent-thread-not-signed-in": {
     "description": "Chat › error: the agent needs a sign-in. {agent} is the agent's name, such as Claude. How to sign in follows it."
@@ -575,6 +587,14 @@
   "agent-view-footer-sign-in-terminal": "Sign in in a terminal",
   "@agent-view-footer-sign-in-terminal": {
     "description": "Chat › error under a failed turn, and the sign-in card: opens a terminal where the agent's sign-in runs."
+  },
+  "agent-view-footer-key-save": "Save and sign in",
+  "@agent-view-footer-key-save": {
+    "description": "Chat › error under a failed start, for an agent from the ACP registry that signs in with a key: keeps the key typed above and starts the agent with it."
+  },
+  "agent-view-footer-key-where": "Kept in your keyring, and given only to this agent.",
+  "@agent-view-footer-key-where": {
+    "description": "Chat › error under a failed start, for an agent from the ACP registry: a hint beside the Save button about where the typed key goes."
   },
   "agent-view-footer-tell-us": "Tell us what happened",
   "@agent-view-footer-tell-us": {
@@ -1352,7 +1372,7 @@
   "@agent-kind-sign-in-notice-devin": {
     "description": "Settings › Agents › Devin: the hint of the \"No Arakun account\" row, under the Sign in button."
   },
-  "agent-kind-login-hint-registry": "Set the agent's API key in your environment and restart Arakun, then retry. Arakun can't sign in to agents from the ACP registry yet.",
+  "agent-kind-login-hint-registry": "Choose a way to sign in below. If the agent lists none, set its API key in your environment, restart Arakun and retry.",
   "@agent-kind-login-hint-registry": {
     "description": "Session › notice: after \"<agent> is not signed in.\", what to do, for an agent from the ACP registry. \"ACP registry\" is a proper name."
   },
@@ -18811,6 +18831,10 @@
   "connections-not-used": "{count, plural, one {# connection not used or not checked} other {# connections not used or not checked}}",
   "@connections-not-used": {
     "description": "Settings › Connections: the fold under the cards that opens the connections the person does not use, and those Arakun can't check that offer nothing to do. $count is how many."
+  },
+  "connection-agent-key-empty": "Enter the key.",
+  "@connection-agent-key-empty": {
+    "description": "Settings › Connections, and the sign-in in a chat, for an agent from the ACP registry: shown when the key field was left empty."
   },
   "agent-workers-ai-needs-token": "Workers AI needs a Cloudflare API token with Workers AI access and the account ID. Set CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID, or run `opencode auth login`, pick Cloudflare Workers AI and paste the token (it goes to {auth}); the account ID can also go in {account}.",
   "@agent-workers-ai-needs-token": {
