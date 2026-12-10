@@ -8,6 +8,7 @@ use super::*;
 use crate::github::pr::{self, ItemKind, ItemRef};
 use crate::t;
 use crate::ui::Type;
+use std::collections::HashSet;
 
 /// A Needs you row with no session of its own.
 #[derive(Clone, Debug, PartialEq)]
@@ -85,6 +86,13 @@ fn fold_reviews(mut reviews: Vec<Extra>) -> Vec<Extra> {
 /// Review requests Needs you lists one by one.
 const REVIEWS_SHOWN: usize = 3;
 
+/// Forgets the dismissals that match no row as it is now. A row that left
+/// Needs you, or changed, and comes back is a new one, even in the state it
+/// was dismissed in: checks that pass and fail again, a review asked again.
+fn forget_changed(dismissed: &mut HashSet<Dismissal>, live: &HashSet<Dismissal>) {
+    dismissed.retain(|d| live.contains(d));
+}
+
 /// The failed run that speaks for `repo`'s default branch, if any.
 fn red_run(repo: &ci::Repo, base: Option<&str>) -> Option<(String, u64)> {
     default_branches(base).into_iter().find_map(|branch| {
@@ -142,6 +150,38 @@ impl Shell {
             });
         }
         out
+    }
+
+    /// Forgets the dismissals whose row changed or went, so the row shows
+    /// again when it comes back. Every project and tab counts: a row out of
+    /// sight is still there.
+    pub(super) fn prune_needs_dismissed(&mut self, cx: &App) {
+        if self.rail.needs_dismissed.is_empty() {
+            return;
+        }
+        let mut live: HashSet<Dismissal> = self.session_dismissals(cx).collect();
+        live.extend(
+            self.github
+                .read(cx)
+                .queue()
+                .group(crate::github::queue::Group::NeedsReview)
+                .filter_map(|(e, _)| e.item.clone().map(Dismissal::Review)),
+        );
+        let ci = self.ci.read(cx);
+        live.extend(
+            self.projects
+                .iter()
+                .filter(|p| !p.is_remote())
+                .filter_map(|p| {
+                    let (branch, run) = red_run(ci.repo(&p.path)?, p.base.as_deref())?;
+                    Some(Dismissal::RedBranch {
+                        path: p.path.clone(),
+                        branch,
+                        run,
+                    })
+                }),
+        );
+        forget_changed(&mut self.rail.needs_dismissed, &live);
     }
 
     /// One Needs you row for `extra`, `i`th of its list.
@@ -408,6 +448,25 @@ mod tests {
         let gone: std::collections::HashSet<_> = [red(5)].into();
         assert!(gone.contains(&red(5)));
         assert!(!gone.contains(&red(6)), "a newer failed run shows again");
+    }
+
+    #[test]
+    fn a_row_that_changes_and_changes_back_shows_again() {
+        let id: SharedString = "s".into();
+        let failed = Dismissal::session(&id, RowState::CiFailed, 10);
+        let pr = Dismissal::Review(ItemRef {
+            repo: "o/r".into(),
+            number: 1,
+            kind: ItemKind::Pull,
+        });
+        let mut gone: HashSet<_> = [failed.clone(), pr.clone()].into();
+        forget_changed(&mut gone, &[failed.clone(), pr.clone()].into());
+        assert_eq!(gone.len(), 2, "unchanged rows stay dismissed");
+        // The checks pass and the review is no longer asked.
+        let passed = Dismissal::session(&id, RowState::Idle, 10);
+        forget_changed(&mut gone, &[passed].into());
+        assert!(!gone.contains(&failed), "checks that fail again show again");
+        assert!(!gone.contains(&pr), "a review asked again shows again");
     }
 
     #[test]

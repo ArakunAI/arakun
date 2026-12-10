@@ -35,8 +35,8 @@ pub(super) struct Rail {
     /// The sessions Needs you listed when the pointer came over the sidebar,
     /// in its order. It lists them, and only them, until the pointer leaves.
     pub needs_held: Option<Vec<SharedString>>,
-    /// Needs you rows the user dismissed, as they were then. Kept until
-    /// Arakun quits.
+    /// Needs you rows the user dismissed, as they were then. Kept while the
+    /// row stays as it was, and never past a quit.
     pub needs_dismissed: std::collections::HashSet<super::needs_extras::Dismissal>,
     /// The Needs you row of a review request or red branch under the
     /// pointer, which shows its dismiss button.

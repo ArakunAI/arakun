@@ -606,6 +606,17 @@ impl Shell {
             .collect()
     }
 
+    /// Every session as a Needs you dismissal of it now would be, in every
+    /// project.
+    pub(super) fn session_dismissals<'a>(
+        &'a self,
+        cx: &'a App,
+    ) -> impl Iterator<Item = super::needs_extras::Dismissal> + 'a {
+        (0..self.projects.len())
+            .flat_map(move |pi| self.tree_rows(pi, cx))
+            .map(|r| super::needs_extras::Dismissal::session(&r.id, r.state, r.updated))
+    }
+
     /// The sessions in Needs you, in its order. None while the sidebar
     /// doesn't show the list: the tree keeps them then.
     fn needs_rows(&self, cx: &App) -> Vec<Row> {
