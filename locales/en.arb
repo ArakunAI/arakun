@@ -17868,9 +17868,39 @@
   "@extensions-done-turned-on": {
     "description": "Marketplace › Installed › MCP server: a notice after Turn back on. {name} is the server's name."
   },
+  "extensions-skill-remove": "Remove {name}",
+  "@extensions-skill-remove": {
+    "description": "Marketplace › Installed › Skills: the trash button on a skill row. Click it twice to delete the skill's folder. {name} is the skill's name.",
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "extensions-done-plugin-updated": "{name} was updated. Claude Code uses the new version from its next session.",
+  "@extensions-done-plugin-updated": {
+    "description": "Marketplace notice after a plugin was updated. {name} is the plugin's name.",
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "extensions-update": "Update",
+  "@extensions-update": {
+    "description": "Marketplace button on an installed plugin: gets the latest version from its marketplace."
+  },
+  "extensions-update-tip": "Get the latest version from its marketplace",
+  "@extensions-update-tip": {
+    "description": "Tooltip of the Update button on an installed plugin in the Marketplace."
+  },
+  "extensions-updating": "Updating…",
+  "@extensions-updating": {
+    "description": "Marketplace: shown with a spinner while a plugin updates."
+  },
+  "extensions-removing": "Removing…",
+  "@extensions-removing": {
+    "description": "Marketplace: shown with a spinner while a plugin, skill or widget is removed."
+  },
   "extensions-done-removed": "{name} was removed.",
   "@extensions-done-removed": {
-    "description": "Marketplace › Installed › MCP server: a notice after Remove. {name} is the server's name."
+    "description": "Marketplace: a notice after Remove on an MCP server, plugin, skill or widget. {name} is its name."
   },
   "extensions-done-token": "{name} has its new token.",
   "@extensions-done-token": {
@@ -19443,6 +19473,39 @@
   "extensions-widgets-downloading": "Downloading and checking the files…",
   "@extensions-widgets-downloading": {
     "description": "Marketplace › Widgets › a widget's details: the footer while it is installed."
+  },
+  "extensions-widgets-update-to": "Update to {version}",
+  "@extensions-widgets-update-to": {
+    "description": "Marketplace › Widgets › details of an installed widget: installs the newer version the index lists. {version} is that version, like 0.5.0.",
+    "placeholders": {
+      "version": {}
+    }
+  },
+  "extensions-widgets-updated": "{name} was updated to {version}.",
+  "@extensions-widgets-updated": {
+    "description": "Marketplace › Widgets: a notice after a widget was updated. {name} is the widget's name, {version} its new version.",
+    "placeholders": {
+      "name": {},
+      "version": {}
+    }
+  },
+  "extensions-widgets-update-waits": "The new version of {name} asks for more than you allowed. It runs once you allow it.",
+  "@extensions-widgets-update-waits": {
+    "description": "Marketplace › Widgets: a notice after Update when the new version needs more permissions. The old version keeps running. {name} is the widget's name.",
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "extensions-widgets-update-asks-more": "Version {version} also asks to:",
+  "@extensions-widgets-update-asks-more": {
+    "description": "Marketplace › Widgets › details: heads the list of what a waiting update asks for that the running version was not given, such as 'Reach api.sentry.io'. {version} is the new version.",
+    "placeholders": {
+      "version": {}
+    }
+  },
+  "extensions-widgets-allow-update": "Allow and update",
+  "@extensions-widgets-allow-update": {
+    "description": "Marketplace › Widgets › details: allows what a waiting update asks for, and runs the new version."
   },
   "extensions-widgets-update-asks": "An update that asks for more asks you again.",
   "@extensions-widgets-update-asks": {

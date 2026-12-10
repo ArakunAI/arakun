@@ -27,6 +27,12 @@ pub(super) struct WidgetState {
     pub(super) cards: Loadable<Vec<Card>, SharedString>,
     /// Installed widgets by id, with their version, as `widgets.toml` says.
     pub(super) installed: HashMap<String, String>,
+    /// An update waiting for the user to allow what it asks, by id.
+    pub(super) waiting: HashMap<String, WaitingUpdate>,
+    /// The widget being updated or removed, by id, and what it says meanwhile.
+    pub(super) changing: Option<(String, SharedString)>,
+    /// How the last update or remove went: the id, and a notice or an error.
+    pub(super) changed: Option<(String, Result<SharedString, SharedString>)>,
     /// The widget being added, by id.
     pub(super) adding: Option<String>,
     /// Why the last add failed, by id.
@@ -35,6 +41,15 @@ pub(super) struct WidgetState {
     pub(super) reporting: Option<String>,
     /// How the last report went, by id: Ok, or why it failed.
     pub(super) reported: Option<(String, Result<(), SharedString>)>,
+}
+
+/// A newer version installed but not running yet: it asks for more than the
+/// one running was given.
+#[derive(Clone)]
+pub(super) struct WaitingUpdate {
+    version: String,
+    asks: Vec<String>,
+    moves: bool,
 }
 
 impl ExtensionsView {
@@ -63,9 +78,126 @@ impl ExtensionsView {
     }
 
     fn read_installed_widgets(&mut self) {
-        self.ws.installed = Store::open(&Store::dir())
-            .map(|s| s.widgets.into_iter().map(|r| (r.id, r.version)).collect())
+        let widgets = Store::open(&Store::dir())
+            .map(|s| s.widgets)
             .unwrap_or_default();
+        self.ws.waiting = widgets
+            .iter()
+            .filter_map(|r| {
+                let w = r.waiting.as_ref()?;
+                let update = WaitingUpdate {
+                    version: w.version.clone(),
+                    asks: r.asks(),
+                    moves: w.moves,
+                };
+                Some((r.id.clone(), update))
+            })
+            .collect();
+        self.ws.installed = widgets.into_iter().map(|r| (r.id, r.version)).collect();
+    }
+
+    /// Whether no add, update or removal is running: each saves the whole
+    /// store, so two at once can undo each other.
+    fn widgets_free(&self) -> bool {
+        self.ws.changing.is_none() && self.ws.adding.is_none()
+    }
+
+    /// Runs `job` on widget `id` off the main thread, saying `doing` until it
+    /// ends, then rereads what is installed.
+    fn change_widget(
+        &mut self,
+        id: &str,
+        doing: SharedString,
+        job: impl FnOnce() -> Result<SharedString, String> + Send + 'static,
+        cx: &mut Context<Self>,
+    ) {
+        if !self.widgets_free() {
+            return;
+        }
+        self.ws.changing = Some((id.to_string(), doing));
+        self.ws.changed = None;
+        self.confirm_remove = None;
+        let id = id.to_string();
+        let task = cx.background_spawn(async move { job() });
+        cx.spawn(async move |this, cx| {
+            let result = task.await;
+            let _ = this.update(cx, |this, cx| {
+                this.ws.changing = None;
+                this.ws.changed = Some((id, result.map_err(SharedString::from)));
+                this.read_installed_widgets();
+                cx.notify();
+            });
+        })
+        .detach();
+        cx.notify();
+    }
+
+    /// Downloads the index's version and offers it to the store: it runs at
+    /// once, or waits for Allow when it asks for more.
+    fn update_widget(&mut self, card: &Card, cx: &mut Context<Self>) {
+        let card = card.clone();
+        self.change_widget(
+            &card.id.clone(),
+            t!("extensions-updating"),
+            move || match update(&card)? {
+                store::Updated::Installed | store::Updated::Same => Ok(t!(
+                    "extensions-widgets-updated",
+                    name = &card.name,
+                    version = &card.version.version
+                )),
+                store::Updated::Waiting(_) => {
+                    Ok(t!("extensions-widgets-update-waits", name = &card.name))
+                }
+            },
+            cx,
+        );
+    }
+
+    /// The user allowed what the waiting update asks for.
+    fn allow_widget_update(&mut self, card: &Card, moves: bool, cx: &mut Context<Self>) {
+        let (id, name) = (card.id.clone(), card.name.clone());
+        let place = if moves {
+            place_for(&card.manifest)
+        } else {
+            None
+        };
+        let version = card.version.version.clone();
+        self.change_widget(
+            &card.id,
+            t!("extensions-updating"),
+            move || {
+                Store::open(&Store::dir())?.allow_update(&id, place)?;
+                Ok(t!(
+                    "extensions-widgets-updated",
+                    name = &name,
+                    version = &version
+                ))
+            },
+            cx,
+        );
+    }
+
+    /// Removes widget `id` with its files and the tokens it was given.
+    fn remove_widget(&mut self, card: &Card, cx: &mut Context<Self>) {
+        let key = manage::remove_key("widget", &card.id);
+        if self.ws.changing.is_some() || !self.second_click(&key, cx) {
+            return;
+        }
+        let (id, name) = (card.id.clone(), card.name.clone());
+        self.change_widget(
+            &card.id,
+            t!("extensions-removing"),
+            move || {
+                let secrets = Store::open(&Store::dir())?.remove(&id)?;
+                for secret in secrets {
+                    crate::secret_store::forget(&crate::secret_store::account(
+                        &store::token_account(&id, &secret),
+                    ));
+                }
+                Ok(t!("extensions-done-removed", name = &name))
+            },
+            cx,
+        );
     }
 
     /// The widgets the search box matches, in the index's order.
@@ -107,7 +239,7 @@ impl ExtensionsView {
     /// Downloads the version at its pinned commit, checks it against what
     /// the user was shown, and installs it with exactly those needs.
     fn add_widget(&mut self, card: &Card, cx: &mut Context<Self>) {
-        if self.ws.adding.is_some() {
+        if !self.widgets_free() {
             return;
         }
         let Some(project) = self.cwd.clone() else {
@@ -174,7 +306,7 @@ impl ExtensionsView {
             SharedString::from(format!("widget-add-{}", card.id)),
             t!("extensions-widgets-add"),
             ButtonKind::Outline,
-            self.ws.adding.is_none(),
+            self.widgets_free(),
         )
         .tooltip(ui::tip_text(t!("extensions-widgets-add-tip")))
         .on_click(cx.listener(move |this, _, _, cx| {
@@ -730,18 +862,15 @@ impl ExtensionsView {
             Some((id, e)) if *id == card.id => Some(e.clone()),
             _ => None,
         };
+        let changed = match &self.ws.changed {
+            Some((id, result)) if *id == card.id => Some(match result {
+                Ok(n) => note(n.clone(), Tone::Success),
+                Err(e) => note(e.clone(), Tone::Danger),
+            }),
+            _ => None,
+        };
         let footer: AnyElement = if let Some(v) = &installed {
-            div()
-                .ty(Type::Body)
-                .text_color(theme::text_subtle())
-                .child(if *v == card.version.version {
-                    t!(
-                        "extensions-widgets-installed-in",
-                        project = self.project_name()
-                    )
-                } else {
-                    t!("extensions-widgets-installed-version", version = v)
-                })
+            self.render_installed_widget(&card, v, cx)
                 .into_any_element()
         } else if adding {
             busy_line(&t!("extensions-widgets-downloading")).into_any_element()
@@ -763,7 +892,7 @@ impl ExtensionsView {
                         "widget-allow-add",
                         t!("extensions-widgets-allow-add"),
                         ButtonKind::Primary,
-                        place.is_some() && self.ws.adding.is_none(),
+                        place.is_some() && self.widgets_free(),
                     )
                     .on_click(cx.listener(move |this, _, _, cx| this.add_widget(&target, cx))),
                 )
@@ -771,6 +900,7 @@ impl ExtensionsView {
         };
         panel = panel
             .children(error.map(|e| note(e, Tone::Danger)))
+            .children(changed)
             .child(div().flex_1())
             .child(footer);
         Some(
@@ -784,6 +914,100 @@ impl ExtensionsView {
                 .bg(theme::fill_raised())
                 .child(panel),
         )
+    }
+
+    /// An installed widget's footer: its version, what a waiting update asks
+    /// for, and Update, Allow and update, and Remove.
+    fn render_installed_widget(&self, card: &Card, version: &str, cx: &mut Context<Self>) -> Div {
+        let latest = &card.version.version;
+        let waiting = self
+            .ws
+            .waiting
+            .get(&card.id)
+            .filter(|w| w.version == *latest);
+        let mut footer = div().flex().flex_col().gap(ui::sp(12.)).child(
+            div()
+                .ty(Type::Body)
+                .text_color(theme::text_subtle())
+                .child(if version == latest {
+                    t!(
+                        "extensions-widgets-installed-in",
+                        project = self.project_name()
+                    )
+                } else {
+                    t!("extensions-widgets-installed-version", version = version)
+                }),
+        );
+        if let Some(w) = waiting {
+            footer = footer.child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(ui::sp(4.))
+                    .child(div().ty(Type::Label).text_color(theme::text()).child(t!(
+                        "extensions-widgets-update-asks-more",
+                        version = &w.version
+                    )))
+                    .children(w.asks.iter().map(|a| {
+                        div()
+                            .ty(Type::Body)
+                            .text_color(theme::text_muted())
+                            .child(format!("• {a}"))
+                    })),
+            );
+        }
+        if let Some((_, doing)) = self.ws.changing.as_ref().filter(|(id, _)| *id == card.id) {
+            return footer.child(busy_line(doing));
+        }
+        let free = self.widgets_free();
+        let mut buttons = div().flex().flex_wrap().items_center().gap(ui::sp(8.));
+        if let Some(w) = waiting {
+            let (target, moves) = (card.clone(), w.moves);
+            buttons = buttons.child(
+                ui::button(
+                    "widget-allow-update",
+                    t!("extensions-widgets-allow-update"),
+                    ButtonKind::Primary,
+                    free,
+                )
+                // action: none, acts on the installed item this tab shows.
+                .on_click(
+                    cx.listener(move |this, _, _, cx| this.allow_widget_update(&target, moves, cx)),
+                ),
+            );
+        } else if version != latest {
+            let target = card.clone();
+            buttons = buttons.child(
+                ui::button_with(
+                    "widget-update",
+                    Some("refresh01"),
+                    t!("extensions-widgets-update-to", version = latest),
+                    ButtonKind::Primary,
+                    free,
+                )
+                // action: none, acts on the installed item this tab shows.
+                .on_click(cx.listener(move |this, _, _, cx| this.update_widget(&target, cx))),
+            );
+        }
+        let confirming =
+            self.confirm_remove.as_deref() == Some(manage::remove_key("widget", &card.id).as_str());
+        let target = card.clone();
+        buttons = buttons.child(
+            ui::button_with(
+                "widget-remove",
+                Some("delete02"),
+                if confirming {
+                    t!("extensions-fix-remove-confirm")
+                } else {
+                    t!("extensions-fix-remove")
+                },
+                ButtonKind::Danger,
+                free,
+            )
+            // action: none, acts on the installed item this tab shows.
+            .on_click(cx.listener(move |this, _, _, cx| this.remove_widget(&target, cx))),
+        );
+        footer.child(buttons)
     }
 
     /// Report's reasons, or how the report went.
@@ -852,19 +1076,28 @@ fn install(card: &Card, project: PathBuf) -> Result<(), String> {
         return Err(t!("extensions-widgets-mismatch", name = &card.name).to_string());
     }
     let mut s = Store::open(&Store::dir())?;
-    s.install(
-        Source {
-            repo: card.repository.clone(),
-            commit: card.version.commit.clone(),
-            hash: card.version.hash.clone(),
-            verified: card.verified,
-        },
-        &files,
-        place,
-        project,
-    )?;
+    s.install(source_of(card), &files, place, project)?;
     widget_index::count_install(&card.id);
     Ok(())
+}
+
+/// Off the main thread: the index's version at its pinned commit, checked
+/// as [`install`] checks it, offered to the store as an update.
+fn update(card: &Card) -> Result<store::Updated, String> {
+    let files = store::download(&card.repository, &card.version.commit)?;
+    if files.get("widget.toml").map(Vec::as_slice) != Some(card.manifest_text.as_bytes()) {
+        return Err(t!("extensions-widgets-mismatch", name = &card.name).to_string());
+    }
+    Store::open(&Store::dir())?.update(source_of(card), &files)
+}
+
+fn source_of(card: &Card) -> Source {
+    Source {
+        repo: card.repository.clone(),
+        commit: card.version.commit.clone(),
+        hash: card.version.hash.clone(),
+        verified: card.verified,
+    }
 }
 
 /// Where a widget goes when added: the Workspace panel when it draws there,

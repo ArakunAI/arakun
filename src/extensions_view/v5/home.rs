@@ -1328,6 +1328,7 @@ mod tests {
         ClaudePlugin {
             id: id.into(),
             version: "1".into(),
+            scope: "user".into(),
             enabled: true,
             path: PathBuf::new(),
             skills: 0,

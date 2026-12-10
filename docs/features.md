@@ -1104,7 +1104,14 @@ Arakun starts, any draft that has not changed for 90 days goes.
   same place. With a paired server picked under "Install on", Where says the item goes
   on that server for every project there, and a skill can't be installed. An MCP server that signs in gets the repo in its name when it is
   installed in a repo (`github-acme-web` in acme/web), so each repo has its own sign-in. Paired servers
-  get what you install by the mirror (see [Server](server.md)). In Settings › Tabs you turn on the tabs the sidebar shows besides Inbox, Runs, Branches and Marketplace: GitHub, Notes,
+  get what you install by the mirror (see [Server](server.md)). Remove asks for a
+  second click, then uninstalls a plugin from the scope it was installed in, deletes a
+  skill's folder (or only the link, when the skill is a link to a folder elsewhere) or
+  removes a widget with its files and tokens. Update gets a plugin's latest version
+  from its marketplace (Claude Code uses it from its next session) or a widget's
+  version from the index; a widget version that asks for more lists what it asks and
+  waits for "Allow and update", and the version you have keeps running until then.
+  Builtin plugins come with Claude Code and have neither. In Settings › Tabs you turn on the tabs the sidebar shows besides Inbox, Runs, Branches and Marketplace: GitHub, Notes,
   Memory, Usage, Cloudflare, PostHog, Linear, Doop, Artifacts, Phone, Computers and
   Automations. The
   palette and Customize › Sidebar list only the tabs that are on. Every tab that is on
