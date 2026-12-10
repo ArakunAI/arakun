@@ -296,6 +296,10 @@ jobs:
   test:
     name: Tests (Linux, no browser)
     needs: changes
+    # id-token: depot/test-report-action signs in to Depot with GitHub's OIDC.
+    permissions:
+      contents: read
+      id-token: write
     if: ${{ !cancelled() && needs.changes.outputs.rust != 'false' }}
     runs-on: depot-ubuntu-24.04-4
     steps:
@@ -319,20 +323,28 @@ jobs:
           shared-key: test
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
-      # The output also goes to a log the pull request report counts the tests
-      # in. `shell: bash` adds pipefail, so a failing test still fails the step.
-      - name: cargo test
-        shell: bash
-        run: cargo test --locked --no-default-features --features extras --config "$CI_CARGO_CONFIG" 2>&1 | tee -a "$RUNNER_TEMP/tests.log"
+      # The tests run with nextest for its JUnit reports (.config/nextest.toml).
+      - uses: taiki-e/install-action@b1bff72f9b577aab3eca17ec2d85fb5926c2c457 # v2.90.19
+        with:
+          tool: cargo-nextest
 
-      - name: cargo test (lienzo)
-        shell: bash
-        run: cargo test --locked -p lienzo --config "$CI_CARGO_CONFIG" 2>&1 | tee -a "$RUNNER_TEMP/tests.log"
+      - name: cargo nextest
+        run: cargo nextest run --profile ci --locked --no-default-features --features extras --config "$CI_CARGO_CONFIG"
+
+      - name: cargo nextest (lienzo)
+        run: cargo nextest run --profile ci-lienzo --locked -p lienzo --config "$CI_CARGO_CONFIG"
 
       # The Canvas tab's modules, which only the `canvas` feature builds.
-      - name: cargo test (canvas)
-        shell: bash
-        run: cargo test --locked --no-default-features --features canvas --bin arakun --config "$CI_CARGO_CONFIG" canvas 2>&1 | tee -a "$RUNNER_TEMP/tests.log"
+      - name: cargo nextest (canvas)
+        run: cargo nextest run --profile ci-canvas --locked --no-default-features --features canvas --bin arakun --config "$CI_CARGO_CONFIG" canvas
+
+      # Test history, failures, flaky tests and durations in Depot. Also when a
+      # test failed: those are the reports that matter most.
+      - name: Upload the test reports to Depot
+        if: ${{ !cancelled() }}
+        uses: depot/test-report-action@2ad5779840a9c63e884fa26f11d019768a27a941 # v1.0.1
+        with:
+          path: target/nextest/*/junit.xml
 
       # For the pull request report (pr-report.yml); on main, its baseline.
       # Only after every test step passed: a partial count would look like
@@ -341,7 +353,7 @@ jobs:
         if: github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
         env:
           REPORT_DIR: ${{ runner.temp }}/pr-report
-        run: node .github/scripts/pr-report/measure.mjs tests "$RUNNER_TEMP/tests.log"
+        run: node .github/scripts/pr-report/measure.mjs tests target/nextest/*/junit.xml
 
       - name: Upload the report
         if: github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
@@ -447,6 +459,10 @@ jobs:
     name: Tests (Windows, no browser)
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.rust != 'false' && github.workflow == 'CI' }}
+    # id-token: depot/test-report-action signs in to Depot with GitHub's OIDC.
+    permissions:
+      contents: read
+      id-token: write
     runs-on: depot-windows-2025-4
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -467,23 +483,36 @@ jobs:
           shared-key: test-windows
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
+      # The tests run with nextest for its JUnit reports (.config/nextest.toml).
+      - uses: taiki-e/install-action@b1bff72f9b577aab3eca17ec2d85fb5926c2c457 # v2.90.19
+        with:
+          tool: cargo-nextest
+
       # bash (Git for Windows), so "$CI_CARGO_CONFIG" expands as on the other jobs.
-      - name: cargo test
+      - name: cargo nextest
         shell: bash
-        run: cargo test --locked --no-default-features --features extras --config "$CI_CARGO_CONFIG"
+        run: cargo nextest run --profile ci --locked --no-default-features --features extras --config "$CI_CARGO_CONFIG"
 
       # Without turbojpeg, which needs the system's libjpeg-turbo: the app
       # builds lienzo without it too.
-      - name: cargo test (lienzo)
+      - name: cargo nextest (lienzo)
         if: ${{ !cancelled() }}
         shell: bash
-        run: cargo test --locked -p lienzo --no-default-features --config "$CI_CARGO_CONFIG"
+        run: cargo nextest run --profile ci-lienzo --locked -p lienzo --no-default-features --config "$CI_CARGO_CONFIG"
 
       # The Canvas tab's modules, with only the `canvas` feature.
-      - name: cargo test (canvas)
+      - name: cargo nextest (canvas)
         if: ${{ !cancelled() }}
         shell: bash
-        run: cargo test --locked --no-default-features --features canvas --bin arakun --config "$CI_CARGO_CONFIG" canvas
+        run: cargo nextest run --profile ci-canvas --locked --no-default-features --features canvas --bin arakun --config "$CI_CARGO_CONFIG" canvas
+
+      # Test history, failures, flaky tests and durations in Depot. Also when a
+      # test failed: those are the reports that matter most.
+      - name: Upload the test reports to Depot
+        if: ${{ !cancelled() }}
+        uses: depot/test-report-action@2ad5779840a9c63e884fa26f11d019768a27a941 # v1.0.1
+        with:
+          path: target/nextest/*/junit.xml
 
   # macOS builds other code (cfg(target_os = "macos"), no /proc, BSD tools), so
   # Linux passing says little about it. No runner-usage step: it supports only
@@ -498,8 +527,10 @@ jobs:
   macos:
     name: Clippy and tests (macOS, no browser)
     needs: changes
+    # id-token: depot/test-report-action signs in to Depot with GitHub's OIDC.
     permissions:
       contents: read
+      id-token: write
     if: ${{ !cancelled() && needs.changes.outputs.rust != 'false' }}
     runs-on: depot-macos-26
     # Several merges in a row queued a macOS job for every commit on main. Here
@@ -525,13 +556,26 @@ jobs:
           shared-key: macos
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
+      # The tests run with nextest for its JUnit reports (.config/nextest.toml).
+      - uses: taiki-e/install-action@b1bff72f9b577aab3eca17ec2d85fb5926c2c457 # v2.90.19
+        with:
+          tool: cargo-nextest
+
       - name: cargo clippy
         run: cargo clippy --locked --all-targets --no-default-features --features extras --config "$CI_CARGO_CONFIG" -- -D warnings
 
       # Also after a Clippy warning, so one push shows both results.
-      - name: cargo test
+      - name: cargo nextest
         if: ${{ !cancelled() }}
-        run: cargo test --locked --no-default-features --features extras --config "$CI_CARGO_CONFIG"
+        run: cargo nextest run --profile ci --locked --no-default-features --features extras --config "$CI_CARGO_CONFIG"
+
+      # Test history, failures, flaky tests and durations in Depot. Also when a
+      # test failed: those are the reports that matter most.
+      - name: Upload the test reports to Depot
+        if: ${{ !cancelled() }}
+        uses: depot/test-report-action@2ad5779840a9c63e884fa26f11d019768a27a941 # v1.0.1
+        with:
+          path: target/nextest/*/junit.xml
 
   # The cloud Worker (the phone relay, and sign-in, feature flags and teams) is
   # TypeScript apart from the app; its tests run the real Worker, D1 and Durable
@@ -540,6 +584,10 @@ jobs:
     name: Cloud (types and tests)
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.cloud != 'false' }}
+    # id-token: depot/test-report-action signs in to Depot with GitHub's OIDC.
+    permissions:
+      contents: read
+      id-token: write
     runs-on: depot-ubuntu-24.04
     defaults:
       run:
@@ -567,7 +615,8 @@ jobs:
 
       - run: npm ci
       - run: npx tsc --noEmit
-      - run: npx vitest run
+      # Each suite also writes a JUnit report to test-results/ for Depot.
+      - run: npx vitest run --reporter=default --reporter=junit --outputFile.junit="$GITHUB_WORKSPACE/test-results/cloud.xml"
 
       # The admin Worker (cloud/admin) is its own package with its own lockfile:
       # it signs operators in and calls the cloud Worker's admin routes.
@@ -579,7 +628,7 @@ jobs:
         run: npm run check
       - name: admin tests
         working-directory: cloud/admin
-        run: npm test
+        run: npm test -- --reporter=default --reporter=junit --outputFile.junit="$GITHUB_WORKSPACE/test-results/admin.xml"
       # Also builds the panel's page, so a change that breaks vite shows here.
       - name: admin build
         working-directory: cloud/admin
@@ -595,7 +644,7 @@ jobs:
         run: npm run check
       - name: artifacts tests
         working-directory: cloud/artifacts
-        run: npm test
+        run: npm test -- --reporter=default --reporter=junit --outputFile.junit="$GITHUB_WORKSPACE/test-results/artifacts.xml"
       - name: artifacts build
         working-directory: cloud/artifacts
         run: npm run build
@@ -610,7 +659,7 @@ jobs:
         run: npm run check
       - name: canvas tests
         working-directory: cloud/canvas
-        run: npm test
+        run: npm test -- --reporter=default --reporter=junit --outputFile.junit="$GITHUB_WORKSPACE/test-results/canvas.xml"
 
       # The phone page's and the Expo app's tokens against design/tokens.json.
       - name: design tokens
@@ -626,22 +675,35 @@ jobs:
       # build (it takes its static files from mobile/public).
       - name: phone tests and dist
         working-directory: phone
-        run: npm ci && npm test && tools/check-dist.sh
+        run: npm ci && npm test -- --reporter=default --reporter=junit --outputFile.junit="$GITHUB_WORKSPACE/test-results/phone.xml" && tools/check-dist.sh
 
       # The Expo app that will replace the phone page and the iOS and Android
       # apps (docs/adr/0007): its types, lint and tests, which include the
       # check that colors and sizes come from the theme.
       - name: mobile types, lint and tests
         working-directory: mobile
+        # NODE_OPTIONS gives `node --test` its JUnit report; jest has none
+        # without another dependency.
         env:
           EXPO_NO_TELEMETRY: "1"
+          NODE_OPTIONS: --test-reporter=spec --test-reporter-destination=stdout --test-reporter=junit --test-reporter-destination=${{ github.workspace }}/test-results/mobile.xml
         run: npm ci && npm run check && npm test
 
       # The artifact kit's helpers, and the committed artifacts-kit/dist
       # against a fresh build: the app embeds that copy.
       - name: artifact kit tests and dist
         working-directory: artifacts-kit
+        env:
+          NODE_OPTIONS: --test-reporter=spec --test-reporter-destination=stdout --test-reporter=junit --test-reporter-destination=${{ github.workspace }}/test-results/artifacts-kit.xml
         run: npm ci && npm test && npm run check
+
+      # Test history, failures, flaky tests and durations in Depot. Also when a
+      # test failed: those are the reports that matter most.
+      - name: Upload the test reports to Depot
+        if: ${{ !cancelled() }}
+        uses: depot/test-report-action@2ad5779840a9c63e884fa26f11d019768a27a941 # v1.0.1
+        with:
+          path: test-results/
 
       # For the pull request report (pr-report.yml); on main, its baseline.
       # What each Worker deploys: cf's bundle for the cloud and canvas

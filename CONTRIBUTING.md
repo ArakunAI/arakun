@@ -173,6 +173,11 @@ not a check: nothing fails on it. The jobs measure with
 `.github/scripts/pr-report/measure.mjs`, and `.github/workflows/pr-report.yml` posts
 the comment; see the comment at its top for why a fork's pull request is safe there.
 
+The test jobs upload JUnit reports to Depot with `depot/test-report-action`, which
+shows each test's history, failures, flaky tests and durations. CI runs the Rust tests
+with cargo-nextest for its JUnit output; the profiles in `.config/nextest.toml` say
+where each run writes its report. Locally, `cargo test` works as before.
+
 CI is the gate, not your machine. Before you push, run the quick checks for what you
 changed: `tools/rustfmt.sh --check` and clippy for Rust, and the tests of the modules
 you touched (`cargo test --locked --no-default-features --features extras <module>`, for example
