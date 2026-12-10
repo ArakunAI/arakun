@@ -33,7 +33,7 @@ From [Depot CI compatibility](https://depot.dev/docs/ci/compatibility), checked
 | ci (Windows, macOS, iOS jobs) | stays: new `ci-desktop.yml` | |
 | cloud-check, cloud-health | Depot CI | no `cloud-watch` environment; their secrets are limited to these two workflows in Depot |
 | runner-sizing | Depot CI | reads Depot CI's jobs instead of GitHub's runs API |
-| release, ios-release, android-release, cloud-deploy | stays | macOS, Windows and signing environments with required reviewers; the last three are only called from release.yml |
+| release, ios-release, android-release, mobile-release, cloud-deploy | stays | macOS, Windows and signing environments with required reviewers; ios-release, android-release and cloud-deploy are only called from release.yml |
 | issue-labeler | stays | `issues` trigger |
 | scorecard | stays | publishing needs a GitHub-hosted runner |
 | depot-sync (new) | stays | only a GitHub workflow can read GitHub secrets |
