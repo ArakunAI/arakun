@@ -24,7 +24,7 @@ const MAX_SKEW_MS = 60_000;
 const SIGNATURE = /^[0-9a-f]{64}$/i;
 
 const NO_CREATOR = "Arakun starts work only for a person. Delegate this issue yourself.";
-const NO_ISSUE = "Arakun works on issues. Mention it on an issue instead.";
+const NO_ISSUE = "Arakun works on issues, not yet on pull requests. Mention it on the pull request's linked issue instead.";
 const NOT_LINKED =
   'The person who delegated this has not connected Linear in Arakun. In Arakun, open the Linear tab and turn on "Let Linear start sessions on this computer".';
 const NO_GITHUB =
@@ -138,7 +138,37 @@ async function handle(env: Env, ctx: ExecutionContext, event: string | null, par
     issueId: isUuid(session["issueId"]) ? session["issueId"] : null,
     commentId: commentOf(session),
   };
+  if (action === "created" && !hook.issueId) log.info("a Linear session has no issue", shapeOf(session));
   return action === "created" ? await delegated(env, ctx, hook, guidanceOf(parsed)) : await followUp(env, ctx, hook, parsed);
+}
+
+/// A name that is a field name, not text someone wrote.
+const FIELD = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/;
+
+/// What a session with no issue holds, without its values: a mention on a
+/// pull request starts one, and Linear documents nothing of where the pull
+/// request is in it. Its field names, and `sourceMetadata`'s two levels deep
+/// with each value's kind. Only `sourceMetadata.type` is kept as it is, when
+/// it reads as a name.
+export function shapeOf(session: Record<string, unknown>): { fields: string; source: string | null; sourceType: string | null } {
+  const names = (o: Record<string, unknown>) => Object.keys(o).filter((k) => FIELD.test(k)).sort();
+  const kind = (v: unknown) =>
+    v === null ? "null" : Array.isArray(v) ? "array" : isUuid(v) ? "uuid" : typeof v === "string" ? "string" : typeof v;
+  const meta = session["sourceMetadata"];
+  let source: string | null = null;
+  let sourceType: string | null = null;
+  if (isObject(meta)) {
+    const paths: string[] = [];
+    for (const k of names(meta)) {
+      const v = meta[k];
+      if (isObject(v)) for (const j of names(v)) paths.push(`${k}.${j}:${kind(v[j])}`);
+      else paths.push(`${k}:${kind(v)}`);
+    }
+    source = paths.join(",");
+    const type = meta["type"];
+    sourceType = typeof type === "string" && FIELD.test(type) ? type : null;
+  }
+  return { fields: names(session).join(","), source, sourceType };
 }
 
 /// Whether a retry of the webhook would fail the same way.
