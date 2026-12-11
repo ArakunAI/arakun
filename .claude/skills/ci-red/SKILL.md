@@ -49,13 +49,13 @@ count against the budget.
    and leave the build to CI.
 
 5. **Fix, commit, push** (`LEFTHOOK_EXCLUDE=cargo-test git push`), then
-   `tools/wait-checks.sh`. Done when it exits 0; a draft then gets `gh pr ready`
-   (AGENTS.md "Every task").
+   `tools/wait-checks.sh`. Done when it exits 0. A draft someone else opened stays as
+   it is; marking it ready is their call.
 
 ## Out of budget
 
 Comment on the pull request: the check, the first error, what you tried, and what you
-think is wrong. Tell the user. Don't mark the pull request ready, don't `#[ignore]` a
+think is wrong. Tell the user. Don't mark a draft ready, don't `#[ignore]` a
 failing test to get green, and never skip a check.
 
 ## On main

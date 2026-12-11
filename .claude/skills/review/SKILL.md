@@ -1,6 +1,6 @@
 ---
 name: review
-description: Use when reviewing a diff, a branch or someone's pull request in this repository, or checking your own work before opening a draft.
+description: Use when reviewing a diff, a branch or someone's pull request in this repository, or checking your own work before opening a pull request.
 ---
 
 # review: read it as the reviewer will

@@ -186,7 +186,7 @@ you touched (`cargo test --locked --no-default-features --features extras <modul
 the rebuilt `mobile/dist`. For `artifacts-kit/`, run
 `(cd artifacts-kit && npm ci && npm test && npm run build)` and commit the rebuilt
 `artifacts-kit/dist`. The full test suite, cargo-deny, zizmor
-and the other platforms can be left to CI on your draft pull request; fix what it
+and the other platforms can be left to CI on your pull request; fix what it
 finds there. These are the commands CI runs:
 
 ```sh
@@ -639,7 +639,7 @@ as the project's description says. Only proofread text ships, and a language shi
   Commits inside the pull request are not checked, because they do not reach `main`. To
   check them as you write them, turn on the [Git hooks](#git-hooks).
 - **Open it as a draft** (`gh pr create --draft`, or "Create draft pull request" on
-  GitHub). Nobody is asked to review a draft, so you can push while CI runs. CodeRabbit (the
+  GitHub). Coding agents work differently; see "Coding agents are welcome" below. Nobody is asked to review a draft, so you can push while CI runs. CodeRabbit (the
   review bot) skips drafts: it reviews once you mark the pull request ready. Once the required checks pass, mark it ready with `gh pr ready` or the
   button on GitHub. `tools/wait-checks.sh` waits for them, for the macOS job only
   when the diff touches macOS code, and for the iOS or Android job only when the diff
@@ -677,7 +677,10 @@ as the project's description says. Only proofread text ships, and a language shi
   [Stacked pull requests](#stacked-pull-requests).
 - **Coding agents are welcome.** Arakun is a tool for working with them, after all. You
   are still responsible for the change: read the diff, run the checks, and make sure you
-  can explain it. [AGENTS.md](AGENTS.md) gives agents the rules from this guide
+  can explain it. An agent opens a pull request only when the person running it asks
+  for one or approves it, never on its own, and opens it ready for review rather than
+  as a draft: the person has already looked at the work, so CodeRabbit can start
+  while CI runs. [AGENTS.md](AGENTS.md) gives agents the rules from this guide
   (`CLAUDE.md` loads it for Claude Code, and a hook in `.claude/hooks/` stops Claude Code
   from running the commands it bans). Its [Work modes](AGENTS.md#work-modes) give agents
   a skill for each kind of task, and another hook picks the skill from the message. If you change a rule here, change it there too.

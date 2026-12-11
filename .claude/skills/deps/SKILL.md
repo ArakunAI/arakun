@@ -9,7 +9,8 @@ Every new dependency is code we ship and must license. Prefer what the workspace
 already has; add a crate only when it saves real work.
 
 Outside `lfg`, AGENTS.md "Every task" still applies: find or open the issue and
-claim it, branch from `origin/main`, and open a draft at the end.
+claim it, branch from `origin/main`, and at the end ask the user before you open
+the pull request.
 
 ## Before adding one
 

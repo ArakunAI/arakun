@@ -5,7 +5,7 @@ description: Use when stopping before a task is done - end of day, out of contex
 
 # handoff: leave it ready to pick up
 
-Whoever comes next reads the issue, the branch and the pull request. Put everything
+Whoever comes next reads the issue, the branch and the pull request if there is one. Put everything
 they need there, not in this chat. With no issue yet, open one first (AGENTS.md
 "Every task"): it is where the handoff lives.
 
@@ -27,10 +27,9 @@ they need there, not in this chat. With no issue yet, open one first (AGENTS.md
    Commits inside a pull request don't reach `main` (it is squashed), so a WIP commit
    is fine. If the hooks fail on half-done code, say which in the comment below.
 
-2. **The draft.** With no pull request yet, open one as a draft so the branch has a
-   home: check the title with `tools/conventional-commits.sh title "<title>"`, then
-   `gh pr create --draft` with the template as far as it goes and `Refs #<n>` (not
-   `Closes`, since it is not done). Never mark it ready.
+2. **No new pull request.** Don't open one to give the branch a home: the pushed
+   branch and the issue comment are enough. If the user asks for one anyway, use
+   `Refs #<n>` (not `Closes`, since it is not done) and say in the body what is left.
 
 3. **Comment on the issue** (Linear `save_comment`, or `gh issue comment`):
 
@@ -39,7 +38,7 @@ they need there, not in this chat. With no issue yet, open one first (AGENTS.md
    Left: <the remaining steps, in order>
    Open questions: <what needs a decision, and from whom>
    Gotchas: <what cost time: a flaky test, a misleading name, a dead end ruled out>
-   Branch: <branch>, draft #<number>
+   Branch: <branch> (pull request #<number>, if there is one)
    ```
 
 4. **Release the issue**: unassign yourself and move it back to Todo. In Linear:

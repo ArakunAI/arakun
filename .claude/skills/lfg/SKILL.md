@@ -6,7 +6,8 @@ description: Use when the user wants a task taken all the way, from issue to a r
 # lfg: issue to ready pull request
 
 Go the whole way without asking for a go-ahead at each step. Stop only for what
-AGENTS.md reserves for a person: merging, a new license in `deny.toml`, anything behind
+AGENTS.md reserves for a person: opening the pull request (ask once, at step 7, unless
+the request already asked for one), merging, a new license in `deny.toml`, anything behind
 the `team` or `coderlabs` features, and a choice only the user can make (then ask one
 question, with your pick). This skill orders the steps; AGENTS.md "Every task" is the
 rule for each.
@@ -52,12 +53,15 @@ rule for each.
    code it tests (a commit with a failing test breaks `git bisect`). Docs a change
    needs go in the same pull request (AGENTS.md "Docs").
 
-7. **Open the draft.** Check the title, push, then create it with the template filled in:
+7. **Ask, then open the pull request.** Unless the user's request already asked for a
+   pull request, stop here: say what the commits do and what you checked, and ask
+   whether to open it. Go on only after a yes. Then check the title, push, and create
+   it, not as a draft, with the template filled in:
 
    ```sh
    tools/conventional-commits.sh title "<type>(<scope>): <description>"
    LEFTHOOK_EXCLUDE=cargo-test git push -u origin HEAD
-   gh pr create --draft --title "<title>" --body-file - <<'BODY'
+   gh pr create --title "<title>" --body-file - <<'BODY'
    ...the filled-in .github/pull_request_template.md...
    BODY
    ```
@@ -68,16 +72,16 @@ rule for each.
    skills); the collapsed "More context for AI agents" with decisions and follow-ups.
    Run it through `slop-check.sh --text -` before you send it.
 
-8. **Wait, then mark ready.**
+8. **Make the checks pass.**
 
    ```sh
-   tools/wait-checks.sh && gh pr ready
+   tools/wait-checks.sh
    ```
 
    A red check: invoke `ci-red`, then come back here. Never wait for **Human approval**;
-   it is a merge gate that resolves after you mark ready.
+   it is a merge gate a person resolves.
 
-9. **CodeRabbit.** It reviews once the pull request is ready. Invoke `pr-feedback` for
+9. **CodeRabbit.** It reviews the pull request as soon as it opens. Invoke `pr-feedback` for
    its comments. After every push, rewrite "More context for AI agents" to match the
    pull request as it now is.
 

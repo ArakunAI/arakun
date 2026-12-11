@@ -37,9 +37,11 @@ Otherwise, with Git: `git switch -c pr/<topic> origin/<lower branch>`, and push 
 (`LEFTHOOK_EXCLUDE=cargo-test git push -u origin pr/<topic>`) before you open the
 pull request.
 
-Then the usual issue, work and checks (the `lfg` steps). Open the draft against the
-branch below with `gh pr create --draft --base <lower branch>`, a full title and the
-filled-in template ending Changes with `Stacked on #<number>.`. Link with
+Then the usual issue, work and checks (the `lfg` steps). Ask the user before you open
+the pull request (AGENTS.md "Every task"). Once they say yes, open it against the
+branch below with `gh pr create --base <lower branch>` (not `--draft`, whatever
+CONTRIBUTING.md's examples show), a full title and the filled-in template ending
+Changes with `Stacked on #<number>.`. Link with
 `gh stack submit --auto` **after** creating the pull requests yourself; never let
 `gh stack submit` create them (they come out ready, with titles that fail the check),
 and never pass `--open`.

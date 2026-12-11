@@ -10,7 +10,8 @@ Its commits use the `refactor` type, and its pull request has nothing a person n
 ("Changes: mechanical").
 
 Outside `lfg`, AGENTS.md "Every task" still applies: find or open the issue and
-claim it, branch from `origin/main`, and open a draft at the end.
+claim it, branch from `origin/main`, and at the end ask the user before you open
+the pull request.
 
 ## Steps
 
