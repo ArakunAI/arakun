@@ -1,0 +1,21 @@
+mobile/src/app/_layout.tsx
+  s_52f4832ff78acc::t_359a0a12ee6371 3-4,37-46,48,91-92,100-101
+  s_52f4832ff78acc::t_a3392c6aaa4def 1,47,95
+  s_52f4832ff78acc::t_d92ef600718aea 49,93-94,96-99
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "7f2b3393b121cdded822e6eee820432d30f606f6",
+  "prompts": {},
+  "sessions": {
+    "s_52f4832ff78acc": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c7e4bb8c-32ba-4b0f-b819-ac827680a8a8",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rik Visser <rik@arakun.ai>"
+    }
+  }
+}
