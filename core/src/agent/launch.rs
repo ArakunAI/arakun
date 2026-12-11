@@ -683,6 +683,19 @@ pub(crate) fn grok_home(var: Option<OsString>, home: &Path) -> PathBuf {
         .unwrap_or_else(|| home.join(".grok"))
 }
 
+/// [`grok_home`] when it is a folder of grok's own, which the sandbox hides from
+/// other agents and shows to Grok Build. Not when it holds the home or another
+/// hidden path: hiding it would hide too much, and showing it would show those.
+pub(crate) fn grok_own_home(var: Option<OsString>, home: &Path) -> Option<PathBuf> {
+    let g = grok_home(var, home);
+    let wide = home.starts_with(&g)
+        || crate::headless::sandbox::HIDE
+            .iter()
+            .map(|r| home.join(r))
+            .any(|p| p != g && p.starts_with(&g));
+    (!wide).then_some(g)
+}
+
 /// Whether grok's `auth.json` holds a sign-in: an object with at least one
 /// named session in it.
 pub(crate) fn grok_auth_signed_in(bytes: &[u8]) -> bool {
@@ -1828,6 +1841,20 @@ mod tests {
             grok_home(Some("rel".into()), home),
             Path::new("/home/u/.grok")
         );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn grok_own_home_is_never_wider_than_its_folder() {
+        let home = Path::new("/home/u");
+        assert_eq!(
+            grok_own_home(Some("/data/grok".into()), home),
+            Some("/data/grok".into())
+        );
+        assert_eq!(grok_own_home(None, home), Some("/home/u/.grok".into()));
+        assert_eq!(grok_own_home(Some("/home/u/.config".into()), home), None);
+        assert_eq!(grok_own_home(Some("/home/u".into()), home), None);
+        assert_eq!(grok_own_home(Some("/".into()), home), None);
     }
 
     #[test]

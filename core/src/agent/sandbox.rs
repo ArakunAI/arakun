@@ -514,10 +514,12 @@ fn own(kind: AgentKind, home: &Path) -> Vec<PathBuf> {
     match kind {
         AgentKind::Claude => out.push(claude_dir(home)),
         AgentKind::Codex => out.push(codex_dir(home)),
-        AgentKind::GrokBuild => out.push(super::launch::grok_home(
-            std::env::var_os("GROK_HOME"),
-            home,
-        )),
+        AgentKind::GrokBuild => {
+            out.extend(super::launch::grok_own_home(
+                std::env::var_os("GROK_HOME"),
+                home,
+            ));
+        }
         _ => {}
     }
     if kind == AgentKind::Devin
