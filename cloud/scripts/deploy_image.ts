@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 (see cloud/LICENSE)
-// What scripts/deploy.mjs decides before it deploys, apart from the I/O.
+// What scripts/deploy.ts decides before it deploys, apart from the I/O.
 //
 // A snapshot restores only on the image it was taken from, so the cloud
 // machine's image must stay the same from one deploy to the next unless
@@ -54,11 +54,11 @@ export function newImageRefused(env: string, allowed: boolean): string | null {
 }
 
 /// The machine image of cloudflare.config.ts: `ref`, a digest in the managed
-/// registry that scripts/deploy.mjs pinned, or else the Dockerfile, which only
+/// registry that scripts/deploy.ts pinned, or else the Dockerfile, which only
 /// the test Worker may build. The hosted Worker never builds it.
 export function machineImage(prod: boolean, ref: string | undefined): { reference: string } | { dockerfile: string; buildContext: string } {
   if (ref) return { reference: ref };
-  if (prod) throw new Error("CLOUD_MACHINE_IMAGE is not set: deploy the hosted Worker with scripts/deploy.mjs, which pins the machine image.");
+  if (prod) throw new Error("CLOUD_MACHINE_IMAGE is not set: deploy the hosted Worker with scripts/deploy.ts, which pins the machine image.");
   return { dockerfile: "./machine/Dockerfile", buildContext: "./machine" };
 }
 

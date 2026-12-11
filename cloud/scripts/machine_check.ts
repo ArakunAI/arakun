@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 (see cloud/LICENSE)
-// The machine check (scripts/machine-check.mjs runs it): with an account that
+// The machine check (scripts/machine-check.ts runs it): with an account that
 // may have a cloud machine, make one, wake it, run a command on it, put it to
 // sleep, wake it from the snapshot, find the file the command wrote, and
 // remove it. The machine is removed however the check ends.

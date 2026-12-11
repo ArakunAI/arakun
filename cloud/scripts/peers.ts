@@ -3,8 +3,8 @@
 // A fake computer and two fake devices against a running Worker, to see the
 // relay work end to end before Arakun itself speaks the protocol.
 //
-//   node scripts/peers.mjs --base <url> --session-pc <token> --session-phone <token>
-//   node scripts/peers.mjs --base http://127.0.0.1:8787 --local
+//   node scripts/peers.ts --base <url> --session-pc <token> --session-phone <token>
+//   node scripts/peers.ts --base http://127.0.0.1:8787 --local
 //
 // Both sessions belong to one account: sign in twice (the app's Account
 // panel, or POST /auth/github) and pass the two session tokens. `--local`
@@ -15,12 +15,12 @@
 
 import { execFileSync } from "node:child_process";
 import { readFile, writeFile } from "node:fs/promises";
-import { fileURLToPath } from "node:url";
-import { CONTROL, DATA, HELLO, b64url, concat, parsePcFrame, parsePhoneFrame, pcControl, pcFrame, phoneFrame, sha256, utf8 } from "../src/relay/frames.ts";
+import { join } from "node:path";
+import { CONTROL, DATA, HELLO, type PcFrame, type PhoneFrame, b64url, concat, parsePcFrame, parsePhoneFrame, pcControl, pcFrame, phoneFrame, sha256, utf8 } from "../src/relay/frames.ts";
 import { hex, labelOf } from "../src/relay/label.ts";
 
-const KEY_FILE = fileURLToPath(new URL("../.peers-key.json", import.meta.url));
-const CLOUD_DIR = fileURLToPath(new URL("..", import.meta.url));
+const CLOUD_DIR = join(import.meta.dirname, "..");
+const KEY_FILE = join(CLOUD_DIR, ".peers-key.json");
 const TIMEOUT_MS = 8000;
 /// The account `--local` makes; far from any real GitHub ID.
 const LOCAL_ACCOUNT = 9_000_000_001;
@@ -28,9 +28,9 @@ const LOCAL_ACCOUNT = 9_000_000_001;
 // ---- the dance -------------------------------------------------------------
 
 async function main() {
-  const args = new Map();
+  const args = new Map<string, string>();
   for (let i = 2; i < process.argv.length; i++) {
-    const name = process.argv[i];
+    const name = process.argv[i]!;
     if (name === "--local") args.set(name, "1");
     else args.set(name, process.argv[++i] ?? "");
   }
@@ -40,22 +40,23 @@ async function main() {
 
   const base = (args.get("--base") ?? "").replace(/\/$/, "");
   const local = args.has("--local");
-  let pcSession = args.get("--session-pc");
-  let phoneSession = args.get("--session-phone");
-  if (!base || (!local && (!pcSession || !phoneSession))) {
+  const pcArg = args.get("--session-pc");
+  const phoneArg = args.get("--session-phone");
+  if (!base || (!local && (!pcArg || !phoneArg))) {
     console.log("");
     console.log("Run it with the Worker's URL and two sessions of one account:");
-    console.log("  node scripts/peers.mjs --base https://<host> --session-pc <token> --session-phone <token>");
+    console.log("  node scripts/peers.ts --base https://<host> --session-pc <token> --session-phone <token>");
     console.log("Or against `npx cf dev`, with sessions made in the local D1:");
-    console.log("  node scripts/peers.mjs --base http://127.0.0.1:8787 --local");
+    console.log("  node scripts/peers.ts --base http://127.0.0.1:8787 --local");
     return;
   }
-  if (local) [pcSession, phoneSession] = await localSessions();
+  const [pcSession, phoneSession] = local ? await localSessions() : [pcArg ?? "", phoneArg ?? ""];
 
   const wsBase = base.replace(/^http/, "ws");
-  const bearer = (token) => ({ headers: { Authorization: `Bearer ${token}` } });
+  const bearer = (token: string) => ({ headers: { Authorization: `Bearer ${token}` } });
   let steps = 0;
-  const step = (name, ok, detail = "") => {
+  // An assertion, so a step's checks narrow the values the next steps use.
+  const step: (name: string, ok: boolean, detail?: string) => asserts ok = (name, ok, detail = "") => {
     steps++;
     console.log(`${ok ? "ok  " : "FAIL"} ${name}${detail ? `  (${detail})` : ""}`);
     if (!ok) throw new Error(name);
@@ -68,7 +69,7 @@ async function main() {
     // The computer claims its label with the account's session.
     const pc = await Peer.open(`${wsBase}/machines/${me.label}/pc?name=peers&kind=app`, parsePcFrame, bearer(pcSession));
     const challenge = await pc.control("challenge");
-    const nonce = fromB64url(challenge.nonce);
+    const nonce = fromB64url(String(challenge.nonce));
     const sig = await sign(me.key, concat(utf8("arakun-relay-claim-v1\0"), nonce, utf8(me.label)));
     pc.send(pcControl({ type: "claim", pub: me.pubB64, sig: b64url(sig) }));
     const claimed = await pc.control();
@@ -76,19 +77,19 @@ async function main() {
 
     // The account's list has it, online, with its key.
     const list = await (await fetch(`${base}/machines`, bearer(phoneSession))).json();
-    const listed = Array.isArray(list) ? list.find((m) => m.label === me.label) : null;
+    const listed = Array.isArray(list) ? (list as Record<string, unknown>[]).find((m) => m.label === me.label) : undefined;
     step("the account lists the machine online", listed?.online === true && listed.pub === me.pubB64, JSON.stringify(listed ?? list));
 
     // Two pages of a device come in with the device's session.
     const a = await Peer.open(`${wsBase}/machines/${me.label}/ws?page=${pageId()}`, parsePhoneFrame, bearer(phoneSession));
     const aOpen = await a.control();
-    step("device A comes in", aOpen.type === "open" && aOpen.channel > 0, JSON.stringify(aOpen));
+    step("device A comes in", aOpen.type === "open" && typeof aOpen.channel === "number" && aOpen.channel > 0, JSON.stringify(aOpen));
     const aSeen = await pc.control();
     step("computer hears device A open, and who it is", aSeen.type === "open" && aSeen.channel === aOpen.channel && typeof aSeen.device === "string" && typeof aSeen.account === "number", JSON.stringify(aSeen));
 
     const b = await Peer.open(`${wsBase}/machines/${me.label}/ws?page=${pageId()}`, parsePhoneFrame, bearer(phoneSession));
     const bOpen = await b.control();
-    step("device B comes in", bOpen.type === "open" && bOpen.channel === aOpen.channel + 1, JSON.stringify(bOpen));
+    step("device B comes in", bOpen.type === "open" && typeof bOpen.channel === "number" && bOpen.channel === aOpen.channel + 1, JSON.stringify(bOpen));
     const bSeen = await pc.control();
     step("computer hears device B open", bSeen.type === "open" && bSeen.channel === bOpen.channel, JSON.stringify(bSeen));
 
@@ -124,7 +125,7 @@ async function main() {
     console.log(`\nall ${steps} steps passed against ${base}`);
     process.exitCode = 0;
   } catch (err) {
-    console.error(`\nstopped: ${err.message}`);
+    console.error(`\nstopped: ${err instanceof Error ? err.message : String(err)}`);
     process.exitCode = 1;
   }
   // Let every socket finish closing before Node goes: exiting with sockets
@@ -136,8 +137,8 @@ async function main() {
 
 /// Two sessions of a test account, written into `cf dev`'s local D1.
 /// Only the hashes go in, as sign-in stores them.
-async function localSessions() {
-  const tokens = [b64url(crypto.getRandomValues(new Uint8Array(32))), b64url(crypto.getRandomValues(new Uint8Array(32)))];
+async function localSessions(): Promise<[string, string]> {
+  const tokens: [string, string] = [b64url(crypto.getRandomValues(new Uint8Array(32))), b64url(crypto.getRandomValues(new Uint8Array(32)))];
   const hashes = await Promise.all(tokens.map(async (t) => hex(await sha256(utf8(t)))));
   const now = Math.floor(Date.now() / 1000);
   const rows = tokens.map((_t, i) => {
@@ -162,54 +163,65 @@ function pageId() {
 }
 
 async function identity() {
-  let jwk;
+  let jwk: JsonWebKey;
   try {
     jwk = JSON.parse(await readFile(KEY_FILE, "utf8"));
   } catch {
-    const pair = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
-    jwk = await crypto.subtle.exportKey("jwk", pair.privateKey);
+    // The Workers types give one return type for every algorithm and format.
+    const pair = (await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"])) as CryptoKeyPair;
+    jwk = (await crypto.subtle.exportKey("jwk", pair.privateKey)) as JsonWebKey;
     await writeFile(KEY_FILE, JSON.stringify(jwk, null, 2));
     console.log(`new key written to ${KEY_FILE}`);
   }
   const key = await crypto.subtle.importKey("jwk", jwk, { name: "ECDSA", namedCurve: "P-256" }, true, ["sign"]);
   const { d: _d, ...publicJwk } = jwk;
   const publicKey = await crypto.subtle.importKey("jwk", { ...publicJwk, key_ops: ["verify"] }, { name: "ECDSA", namedCurve: "P-256" }, true, ["verify"]);
-  const pub = new Uint8Array(await crypto.subtle.exportKey("raw", publicKey));
+  const pub = new Uint8Array((await crypto.subtle.exportKey("raw", publicKey)) as ArrayBuffer);
   return { key, pub, pubB64: b64url(pub), label: await labelOf(pub) };
 }
 
-async function sign(key, data) {
+async function sign(key: CryptoKey, data: Uint8Array): Promise<Uint8Array> {
   return new Uint8Array(await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, key, data));
 }
 
-function fromB64url(s) {
+function fromB64url(s: string): Uint8Array {
   return Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
 }
 
-function text(bytes) {
+function text(bytes: Uint8Array): string {
   return new TextDecoder().decode(bytes);
 }
 
 /// A frame in a line: type, channel if any, and its bytes as text or numbers.
-function describe(frame) {
+function describe(frame: (PhoneFrame & { channel?: number }) | undefined): string {
   if (!frame) return "nothing";
   const where = frame.channel === undefined ? "" : ` ch ${frame.channel}`;
   const body = frame.type === DATA ? [...frame.payload].join() : text(frame.payload);
   return `type ${frame.type}${where}: ${body}`;
 }
 
-function sleep(ms) {
+function sleep(ms: number): Promise<void> {
   return new Promise((r) => setTimeout(r, ms));
 }
 
+/// What a socket hands the queue: a frame, or what else happened.
+type Arrival<F> = F | { text: string } | { bad: true } | { closed: { code: number; reason: string } };
+
 /// One socket with a queue of what arrived, parsed with the side's frame parser.
-class Peer {
-  static all = [];
+class Peer<F extends PhoneFrame> {
+  static all: { ws: WebSocket; closed: boolean; untilClosed(): Promise<void> }[] = [];
+
+  readonly ws: WebSocket;
+  private queue: Arrival<F>[] = [];
+  private waiting: ((v: Arrival<F>) => void)[] = [];
+  private onClose: (() => void)[] = [];
+  closed = false;
 
   /// `init` may carry headers: Node's WebSocket sends them with the upgrade.
-  static open(url, parse, init = {}) {
+  static open<F extends PhoneFrame>(url: string, parse: (bytes: Uint8Array) => F | null, init: { headers?: Record<string, string> } = {}): Promise<Peer<F>> {
     return new Promise((resolve, reject) => {
-      const ws = new WebSocket(url, init);
+      // Node's WebSocket takes headers; the Workers types know only protocols.
+      const ws = new (WebSocket as unknown as new (url: string, init: object) => WebSocket)(url, init);
       ws.binaryType = "arraybuffer";
       const t = setTimeout(() => reject(new Error(`no socket at ${url}`)), TIMEOUT_MS);
       ws.addEventListener("open", () => {
@@ -230,16 +242,12 @@ class Peer {
     await Promise.race([Promise.all(pending.map((p) => p.untilClosed())), sleep(2000)]);
   }
 
-  constructor(ws, parse) {
+  constructor(ws: WebSocket, parse: (bytes: Uint8Array) => F | null) {
     this.ws = ws;
-    this.queue = [];
-    this.waiting = [];
-    this.closed = false;
-    this.onClose = [];
     Peer.all.push(this);
     ws.addEventListener("message", (ev) => {
-      const data = ev.data;
-      this.push(typeof data === "string" ? { text: data } : (parse(new Uint8Array(data)) ?? { bad: true }));
+      const data: unknown = ev.data;
+      this.push(typeof data === "string" ? { text: data } : (parse(new Uint8Array(data as ArrayBuffer)) ?? { bad: true }));
     });
     ws.addEventListener("close", (ev) => {
       this.closed = true;
@@ -248,25 +256,25 @@ class Peer {
     });
   }
 
-  untilClosed() {
-    return this.closed ? Promise.resolve() : new Promise((r) => this.onClose.push(r));
+  untilClosed(): Promise<void> {
+    return this.closed ? Promise.resolve() : new Promise<void>((r) => this.onClose.push(r));
   }
 
-  push(v) {
+  push(v: Arrival<F>): void {
     const w = this.waiting.shift();
     if (w) w(v);
     else this.queue.push(v);
   }
 
-  send(bytes) {
+  send(bytes: ArrayBuffer): void {
     this.ws.send(bytes);
   }
 
-  next() {
+  next(): Promise<Arrival<F>> {
     const got = this.queue.shift();
     if (got !== undefined) return Promise.resolve(got);
     return new Promise((resolve, reject) => {
-      const waiter = (v) => {
+      const waiter = (v: Arrival<F>) => {
         clearTimeout(t);
         resolve(v);
       };
@@ -278,18 +286,20 @@ class Peer {
     });
   }
 
-  async frame() {
+  async frame(): Promise<F> {
     const got = await this.next();
-    if (got.closed) throw new Error(`socket closed: ${JSON.stringify(got.closed)}`);
+    if ("closed" in got) throw new Error(`socket closed: ${JSON.stringify(got.closed)}`);
+    if (!("type" in got)) throw new Error(`not a frame: ${JSON.stringify(got)}`);
     return got;
   }
 
-  async control(expected) {
+  async control(expected?: string): Promise<Record<string, unknown>> {
     const got = await this.frame();
     if (got.type !== CONTROL) throw new Error(`not a control frame: ${JSON.stringify(got)}`);
-    const msg = JSON.parse(text(got.payload));
-    if (expected && msg.type !== expected) throw new Error(`expected ${expected}, got ${JSON.stringify(msg)}`);
-    return msg;
+    const msg: unknown = JSON.parse(text(got.payload));
+    if (typeof msg !== "object" || msg === null) throw new Error(`not a control message: ${text(got.payload)}`);
+    if (expected && "type" in msg && msg.type !== expected) throw new Error(`expected ${expected}, got ${JSON.stringify(msg)}`);
+    return msg as Record<string, unknown>;
   }
 }
 
