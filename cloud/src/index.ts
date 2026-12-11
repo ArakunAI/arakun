@@ -25,6 +25,7 @@ import { checkDisks } from "./cloud_disk";
 import { keepWorkspaces } from "./linear_keep";
 import { labelFrom, oldHost } from "./relay/router";
 import { guarded, requestFields } from "./telemetry";
+import { retryingEnv } from "./d1_retry";
 import { isPage, teamsFetch } from "./teams-router";
 import { transferFetch, type TransferConfig } from "./transfer";
 import { accountHosts, error, type Env } from "./util";
@@ -40,9 +41,10 @@ export const DAILY = "17 4 * * *";
 
 export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
-    return guarded("request failed", () => answer(request, env, ctx), requestFields(request));
+    return guarded("request failed", () => answer(request, retryingEnv(env), ctx), requestFields(request));
   },
-  async scheduled(controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
+  async scheduled(controller: ScheduledController, given: Env, ctx: ExecutionContext): Promise<void> {
+    const env = retryingEnv(given);
     // Each job is reported by itself: a job that fails stops none of the others.
     const job = (what: string, run: () => Promise<void>) => ctx.waitUntil(guarded(what, run));
     if (controller.cron === METRICS_CRON) {
