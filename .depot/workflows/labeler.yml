@@ -8,8 +8,8 @@ name: Labeler
 # pull request: the action lists the changed files through the API and reads
 # its config from the base branch. Keep it that way; no checkout, no scripts.
 #
-# GitHub doesn't run a pull_request_target workflow on the pull request that
-# adds it, so a change to this file is first seen on the next pull request.
+# pull_request_target runs this file from the default branch, so a change to
+# it is first seen on the pull request after it merges.
 
 on:
   pull_request_target:

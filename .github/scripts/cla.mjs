@@ -1,4 +1,4 @@
-// CLA check (.github/workflows/cla.yml).
+// CLA check (.depot/workflows/cla.yml).
 //
 // Everyone who wrote a commit in a pull request, co-authors included, and the
 // person who opened it, must have signed CLA.md. Coding agents named as

@@ -6,13 +6,11 @@ name: Review submitted
 # approval" status, and the Reviewers workflow, which judges CodeRabbit's
 # approval and asks a person once CodeRabbit's findings are dealt with.
 #
-# The work can't happen here: on a pull request from a fork, this runs the
-# fork's copy of this file with a read-only token, and a fork could change it
-# to report anything. The Human approval workflow runs from the default
-# branch and reads the reviews from the API itself, so it trusts nothing from
-# this run.
-# If a fork deletes this file, the status stays pending; run the Human
-# approval and Reviewers workflows by hand then.
+# The work can't happen here: on a pull request from a fork, Depot CI gives
+# review events a read-only token. The Human approval and Reviewers workflows
+# read the reviews from the API themselves, so they trust nothing from this
+# run. workflow_run only links workflows on the same system, so all three
+# stay on Depot CI together.
 
 on:
   pull_request_review:

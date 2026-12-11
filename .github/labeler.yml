@@ -1,5 +1,5 @@
 # Area labels for pull requests, by changed paths. Read by actions/labeler in
-# .github/workflows/labeler.yml, always from the base branch: a change here
+# .depot/workflows/labeler.yml, always from the base branch: a change here
 # takes effect once it is merged. Labels must exist (see .github/labels.yml).
 #
 # The workflow uses sync-labels, so a label listed here is also removed from a
