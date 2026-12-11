@@ -80,10 +80,13 @@ pub fn scan(scope: &Scope) -> Vec<Server> {
     if listeners.is_empty() {
         return Vec::new();
     }
-    let mut system = System::new();
+    let Ok(mut system) = System::new() else {
+        return Vec::new();
+    };
     system.refresh_processes_specifics(
         ProcessesToUpdate::All,
-        ProcessRefreshKind::new().with_memory(),
+        true,
+        ProcessRefreshKind::nothing().with_memory(),
     );
     let mut procs = table(&system);
     // The command line and the folder are read from the other process's own
@@ -99,7 +102,8 @@ pub fn scan(scope: &Scope) -> Vec<Server> {
     shown.dedup();
     system.refresh_processes_specifics(
         ProcessesToUpdate::Some(&shown),
-        ProcessRefreshKind::new()
+        true,
+        ProcessRefreshKind::nothing()
             .with_cmd(UpdateKind::Always)
             .with_cwd(UpdateKind::Always),
     );
@@ -119,8 +123,10 @@ pub fn scan(scope: &Scope) -> Vec<Server> {
 /// Ends `pid` and its descendants if `pid` still started at `started`.
 /// Blocking. True when it was found.
 pub fn stop(pid: u32, started: u64) -> bool {
-    let mut system = System::new();
-    system.refresh_processes_specifics(ProcessesToUpdate::All, ProcessRefreshKind::new());
+    let Ok(mut system) = System::new() else {
+        return false;
+    };
+    system.refresh_processes_specifics(ProcessesToUpdate::All, true, ProcessRefreshKind::nothing());
     let procs = table(&system);
     if pid == 0 || procs.get(&pid).is_none_or(|proc| proc.started != started) {
         return false;
