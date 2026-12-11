@@ -8,7 +8,7 @@
 // account host.
 //
 // `--mode prod` is the hosted Worker, which .github/workflows/cloud-deploy.yml
-// deploys with each release through scripts/deploy.mjs. Every other mode is
+// deploys with each release through scripts/deploy.ts. Every other mode is
 // the test Worker, for `cf dev`, the tests and test deploys. Their names
 // differ so a test deploy cannot replace production's bindings. The phone
 // page's folder and `cf dev`'s settings are in wrangler.config.ts.
@@ -23,7 +23,7 @@
 import { bindings, defineConfig, defineContainer, exports, triggers } from "cf/config";
 import { machineImage } from "./scripts/deploy_image.ts";
 
-/// What scripts/deploy.mjs hands the Worker for each deploy, from the
+/// What scripts/deploy.ts hands the Worker for each deploy, from the
 /// release it deploys (README.md, "Cloud machines"). Unset outside a deploy.
 const DEPLOY_VARS = ["CLOUD_SERVER_VERSION", "CLOUD_CLAUDE_ACP", "CLOUD_CODEX_ACP"] as const;
 
@@ -41,7 +41,7 @@ export default defineConfig(({ mode }) => {
   // The container behind CloudMachine. Under the `durable-object` policy the
   // object picks the image and the size at each start, and can snapshot the
   // disk. A snapshot restores only on the image it was taken from, so a deploy
-  // never builds the image from the Dockerfile: scripts/deploy.mjs pins the
+  // never builds the image from the Dockerfile: scripts/deploy.ts pins the
   // image of machine/'s content by digest, pushed only when that content is
   // new, and the prod mode refuses to build without it. The Dockerfile is for
   // `cf dev` with containers on.

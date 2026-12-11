@@ -13,7 +13,7 @@ import { join, message, openChannel, openEvents, team, type Member, type TeamSet
 const ORIGIN = "https://teams.test";
 
 /// What Apple was sent, and how it answers next.
-let apple: { req: Request; body: any }[] = [];
+let apple: { req: Request; body: { e: string } }[] = [];
 let answer: () => Response = () => new Response(null, { status: 200 });
 
 beforeEach(() => {
@@ -25,7 +25,7 @@ beforeEach(() => {
   vi.mocked(globalThis.fetch).mockImplementation(async (input, init) => {
     const req = new Request(input, init);
     if (!req.url.startsWith("https://api.push.apple.com/") && !req.url.startsWith("https://api.sandbox.push.apple.com/")) return inner(input, init);
-    apple.push({ req, body: await req.json() });
+    apple.push({ req, body: await req.json<{ e: string }>() });
     return answer();
   });
 });
@@ -90,7 +90,7 @@ function subscribe(session: string, keys: Keys, endpoint = `${ORIGIN}/push/v1/ap
 }
 
 async function rows(): Promise<{ account_id: number; service: string; token: string }[]> {
-  return (await env.DB.prepare("SELECT account_id, service, token FROM phone_push ORDER BY token").all<any>()).results;
+  return (await env.DB.prepare("SELECT account_id, service, token FROM phone_push ORDER BY token").all<{ account_id: number; service: string; token: string }>()).results;
 }
 
 /// Sends a message as the member and waits for its ack.
@@ -99,6 +99,7 @@ async function send(t: TeamSetup, from: Member, text: string): Promise<number> {
   s.send(await message(t.teamId, t.channelId, from.device, 1, t.keys.get(1)!, text));
   const ack = await s.inbox.next();
   s.ws.close();
+  if (typeof ack.seq !== "number") throw new Error(`expected an ack, got ${JSON.stringify(ack)}`);
   return ack.seq;
 }
 

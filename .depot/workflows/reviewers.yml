@@ -39,25 +39,27 @@ name: Reviewers
 # `runs-on: depot-macos-15`...). An edit deep inside a long cfg block, whose cfg line
 # is not in the hunk, is missed; request the reviewer by hand then.
 #
+# It runs on Depot CI, which has no check_run trigger. CodeRabbit's review
+# ending is seen through the review it submits instead, and the run waits
+# for CodeRabbit's "CodeRabbit" check run (review_progress in
+# .coderabbit.yaml) to complete, which can come a moment after the review.
+#
 # When it runs:
-# - check_run: CodeRabbit's "CodeRabbit" check run on the head commit
-#   completed, so its review is done. CodeRabbit runs it on every push to a
-#   ready pull request (review_progress and auto_review in .coderabbit.yaml).
 # - workflow_run: the "Review submitted" workflow ran, so a review was
 #   submitted or dismissed, or a comment was left on the diff. This catches
-#   the author answering CodeRabbit's last finding, an approval CodeRabbit gives
-#   after its check run, and the approval of an outside pull request. Reviews this
+#   CodeRabbit finishing its review, the author answering CodeRabbit's last
+#   finding, and the approval of an outside pull request. Reviews this
 #   workflow dismisses don't start it again: GitHub starts no workflow for
 #   events of its own token.
 # - pull_request_target ready_for_review: a draft went ready. CodeRabbit skips
-#   drafts, so it usually starts its review now and its own check run
-#   starts this workflow when it is done. This event covers a review that
-#   finished while the pull request was a draft (one asked for by hand with
+#   drafts, so it usually starts its review now and its review starts this
+#   workflow when it is done. This event covers a review that finished while
+#   the pull request was a draft (one asked for by hand with
 #   `@coderabbitai review`), which this workflow skipped then.
 # - schedule: every open pull request that is ready. Resolving a review
 #   thread starts no workflow on GitHub, so this is what finds an author who
-#   resolved CodeRabbit's last finding by hand after its review. Resolving it
-#   before CodeRabbit finishes needs no wait: CodeRabbit's check run comes after.
+#   resolved CodeRabbit's last finding by hand after its review, and a review
+#   whose check run took longer than CHECK_WAIT to complete.
 # - workflow_dispatch: by hand, for a pull request CodeRabbit never reviewed.
 #   It doesn't wait for CodeRabbit or for its findings to be dealt with.
 # Drafts get no reviewers, and CodeRabbit does not review them.
@@ -69,8 +71,6 @@ name: Reviewers
 # this file takes effect once it is on main.
 
 on:
-  check_run:
-    types: [completed]
   pull_request_target: # zizmor: ignore[dangerous-triggers]
     types: [ready_for_review]
   # Safe as the comment above says; zizmor can't see that no job checks out.
@@ -96,11 +96,9 @@ env:
 jobs:
   request:
     name: Request reviewers
-    # On the job, not the workflow: a run whose job is skipped (any check run
-    # but CodeRabbit's) must not cancel one that is working. Keyed by the pull
-    # request for every event, so a check_run run and a workflow_run run
-    # don't both request the same reviewer at once (GitHub answers one of
-    # them with HTTP 422). A run handles the pull request's current head, not
+    # Keyed by the pull request for every event, so two runs don't both
+    # request the same reviewer at once (GitHub answers one of them with
+    # HTTP 422). A run handles the pull request's current head, not
     # the commit its event names, so a late event for an older head that
     # cancels a run does the cancelled run's work. The events list no pull
     # request when the branch is on a fork; the head commit is the key then.
@@ -111,20 +109,11 @@ jobs:
     concurrency:
       group: >-
         reviewers-${{ inputs.pr && format('manual-{0}', inputs.pr) ||
-        github.event.check_run.pull_requests[0].number ||
         github.event.workflow_run.pull_requests[0].number ||
         github.event.pull_request.number ||
-        github.event.check_run.head_sha || github.event.workflow_run.head_sha ||
+        github.event.workflow_run.head_sha ||
         github.event.pull_request.head.sha || github.event_name }}
       cancel-in-progress: true
-    if: >-
-      ${{ github.event_name == 'workflow_dispatch' ||
-      github.event_name == 'workflow_run' ||
-      github.event_name == 'pull_request_target' ||
-      github.event_name == 'schedule' ||
-      (github.event_name == 'check_run' &&
-      github.event.check_run.app.slug == 'coderabbitai' &&
-      github.event.check_run.name == 'CodeRabbit') }}
     runs-on: depot-ubuntu-24.04
     # It waits at most APPROVAL_WAIT per pull request; a hung API call must
     # not hold the runner for the default six hours.
@@ -138,13 +127,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           EVENT: ${{ github.event_name }}
-          SHA: ${{ github.event.check_run.head_sha || github.event.workflow_run.head_sha || github.event.pull_request.head.sha }}
+          SHA: ${{ github.event.workflow_run.head_sha || github.event.pull_request.head.sha }}
           PR: >-
-            ${{ inputs.pr || github.event.check_run.pull_requests[0].number ||
-            github.event.workflow_run.pull_requests[0].number ||
+            ${{ inputs.pr || github.event.workflow_run.pull_requests[0].number ||
             github.event.pull_request.number }}
-          # CodeRabbit's bot, and the app and name of its check run. The name
-          # is also in the job's `if`; keep the two in step.
+          # CodeRabbit's bot, and the app and name of its check run.
           REVIEW_BOT: coderabbitai[bot]
           REVIEW_BOT_APP: coderabbitai
           REVIEW_BOT_CHECK: CodeRabbit
@@ -154,6 +141,9 @@ jobs:
           # this long before a person is asked. A verdict after the wait
           # still starts this workflow (workflow_run).
           APPROVAL_WAIT: 120
+          # How long to wait for CodeRabbit's check run to complete when
+          # its review is already in. Longer, and the schedule finds it.
+          CHECK_WAIT: 180
           # Every pull request: from the team, the first of these who is not
           # the author; from outside, the one with the fewest open requests.
           DEFAULT_REVIEWERS: KarloAldrete rikvisser-dev
@@ -297,9 +287,19 @@ jobs:
               local check status completed
               # -f with GET goes in the query string, encoded: the name has
               # spaces and a middle dot.
-              check=$(gh api -X GET "repos/$GH_REPO/commits/$HEAD/check-runs" -f check_name="$REVIEW_BOT_CHECK" \
-                --jq '[.check_runs[] | select(.app.slug == env.REVIEW_BOT_APP)][0] // {} | [.status // "missing", .completed_at // ""] | @tsv')
-              read -r status completed <<<"$check"
+              local check_deadline=$((SECONDS + CHECK_WAIT))
+              while :; do
+                check=$(gh api -X GET "repos/$GH_REPO/commits/$HEAD/check-runs" -f check_name="$REVIEW_BOT_CHECK" \
+                  --jq '[.check_runs[] | select(.app.slug == env.REVIEW_BOT_APP)][0] // {} | [.status // "missing", .completed_at // ""] | @tsv')
+                read -r status completed <<<"$check"
+                # Only a review event is worth waiting on: CodeRabbit
+                # submits its review a moment before the check run completes.
+                if [ "$status" = completed ] || [ "$status" = missing ] ||
+                  [ "$EVENT" != workflow_run ] || [ "$SECONDS" -ge "$check_deadline" ]; then
+                  break
+                fi
+                sleep 15
+              done
               if [ "$status" != completed ]; then
                 echo "CodeRabbit hasn't finished reviewing $HEAD ($status)."
                 echo "::endgroup::"
@@ -464,6 +464,10 @@ jobs:
           }
 
           PR=${PR// /}
+          if [ "$EVENT" = workflow_run ] && [ -z "$PR" ] && [ -z "$SHA" ]; then
+            echo "::error::The workflow_run event named no pull request or commit."
+            exit 1
+          fi
           if [ -n "$PR" ] || [ "$EVENT" = workflow_dispatch ]; then
             if ! [[ "$PR" =~ ^[0-9]+$ ]]; then
               echo "::error::Not a pull request number: $PR"

@@ -1739,9 +1739,9 @@ impl Shell {
 
     /// Fetches the ACP registry when a day old, then loads Droid's defaults and
     /// model list off the main thread; the list is cached, so Droid is only
-    /// asked when the cache is missing or old. Claude's, OpenCode's, Codex's,
-    /// Devin's and Grok Build's options are cached the same way; the agent is only
-    /// asked when none of its sessions has reported them yet.
+    /// asked when the cache is missing or old. Codex's, Devin's, Grok Build's and
+    /// Antigravity's options expire the same way; Claude's and OpenCode's are
+    /// only asked when none of their sessions has reported them yet.
     pub(super) fn warm_droid_catalog(&mut self, cx: &mut Context<Self>) {
         let droid = catalog::droid_native();
         cx.spawn(async move |this, cx| {

@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import type { Events } from "../src/events";
 import { ulid } from "../src/util";
 import { ADMIN, call } from "./helpers";
-import { api, expectJson, join, makeDevice, message, openChannel, openEvents, register, seal, team, user, type Socket, type TeamSetup } from "./clients";
+import { api, expectJson, join, makeDevice, message, openChannel, openEvents, register, seal, team, user, type Frame, type Socket, type TeamSetup } from "./clients";
 
 function teamEvents(teamId: string) {
   return env.EVENTS.get(env.EVENTS.idFromName(`team:${teamId}`));
@@ -16,6 +16,7 @@ async function send(t: TeamSetup, text: string, channelId = t.channelId): Promis
   s.send(await message(t.teamId, channelId, t.owner.device, 1, t.keys.get(1)!, text));
   const ack = await s.inbox.next();
   s.ws.close();
+  if (typeof ack.seq !== "number") throw new Error(`expected an ack, got ${JSON.stringify(ack)}`);
   return ack.seq;
 }
 
@@ -37,14 +38,26 @@ async function reported(t: TeamSetup, seq: number, channelId = t.channelId): Pro
   throw new Error("the head was never reported");
 }
 
+/// The private members of a live Channel or Events that these tests reach into.
+interface Inside {
+  sql: SqlStorage;
+  ctx: DurableObjectState;
+  env: Cloudflare.Env;
+  reportHead(teamId: string, channelId: string): Promise<void>;
+}
+
+function inside(o: object): Inside {
+  return o as unknown as Inside;
+}
+
 /// The channel's pending head retry, if any.
 function retryOf(t: TeamSetup) {
   const channel = env.CHANNEL.get(env.CHANNEL.idFromName(`${t.teamId}/${t.channelId}`));
-  return runInDurableObject(channel, (o) => (o as any).sql.exec("SELECT seq, wait FROM head_retry").toArray()[0] ?? null);
+  return runInDurableObject(channel, (o) => inside(o).sql.exec("SELECT seq, wait FROM head_retry").toArray()[0] ?? null);
 }
 
 /// The next frame.
-async function next(s: Socket): Promise<any> {
+async function next(s: Socket): Promise<Frame> {
   return s.inbox.next();
 }
 
@@ -76,7 +89,7 @@ describe("team events", () => {
     // without the channel being asked.
     await reported(t, 1);
     // As for a channel whose messages are older than the object.
-    await runInDurableObject<Events, void>(teamEvents(t.teamId) as DurableObjectStub, (o) => void (o as any).sql.exec("DELETE FROM heads"));
+    await runInDurableObject<Events, void>(teamEvents(t.teamId) as DurableObjectStub, (o) => void inside(o).sql.exec("DELETE FROM heads"));
     const [head] = await expectJson<{ seq: number }[]>(api(t.owner.user, "GET", `/teams/${t.teamId}/unread`), 200);
     expect(head!.seq).toBe(1);
     const kept = await runInDurableObject<Events, unknown>(teamEvents(t.teamId) as DurableObjectStub, (o) => o.heads());
@@ -90,10 +103,10 @@ describe("team events", () => {
     const events = teamEvents(t.teamId);
     // As if the report after the send had failed: the events object lacks the
     // head, and the channel holds a retry.
-    await runInDurableObject<Events, void>(events as DurableObjectStub, (o) => void (o as any).sql.exec("DELETE FROM heads"));
+    await runInDurableObject<Events, void>(events as DurableObjectStub, (o) => void inside(o).sql.exec("DELETE FROM heads"));
     const channel = env.CHANNEL.get(env.CHANNEL.idFromName(`${t.teamId}/${t.channelId}`));
     await runInDurableObject(channel, (o) =>
-      void (o as any).sql.exec("INSERT INTO head_retry (one, team_id, channel_id, seq, wait) VALUES (1, ?, ?, 1, 10)", t.teamId, t.channelId),
+      void inside(o).sql.exec("INSERT INTO head_retry (one, team_id, channel_id, seq, wait) VALUES (1, ?, ?, 1, 10)", t.teamId, t.channelId),
     );
     expect(await runDurableObjectAlarm(channel)).toBe(false);
     await runInDurableObject(channel, (_o, state) => state.storage.setAlarm(Date.now() + 60_000));
@@ -109,13 +122,13 @@ describe("team events", () => {
     const channel = env.CHANNEL.get(env.CHANNEL.idFromName(`${t.teamId}/${t.channelId}`));
     // A retry for seq 5 waits with a long backoff; a report of seq 1 that
     // succeeds must leave it, and a failed one must not shorten it.
-    await runInDurableObject(channel, (o) => void (o as any).sql.exec("INSERT INTO head_retry (one, team_id, channel_id, seq, wait) VALUES (1, ?, ?, 5, 320)", t.teamId, t.channelId));
-    await runInDurableObject(channel, (o) => (o as any).reportHead(t.teamId, t.channelId));
+    await runInDurableObject(channel, (o) => void inside(o).sql.exec("INSERT INTO head_retry (one, team_id, channel_id, seq, wait) VALUES (1, ?, ?, 5, 320)", t.teamId, t.channelId));
+    await runInDurableObject(channel, (o) => inside(o).reportHead(t.teamId, t.channelId));
     expect(await retryOf(t)).toEqual({ seq: 5, wait: 320 });
     await runInDurableObject(channel, async (o, state) => {
-      const ch = o as any;
+      const ch = inside(o);
       const real = ch.env.EVENTS;
-      ch.env = { ...ch.env, EVENTS: { idFromName: () => real.idFromName("x"), get: () => ({ head: () => Promise.reject(new Error("down")) }) } };
+      ch.env = { ...ch.env, EVENTS: { idFromName: () => real.idFromName("x"), get: () => ({ head: () => Promise.reject(new Error("down")) }) } as unknown as Cloudflare.Env["EVENTS"] };
       try {
         await ch.reportHead(t.teamId, t.channelId);
       } finally {
@@ -215,7 +228,7 @@ describe("team events", () => {
     expect((await call("PUT", `/admin/users/${blocked.user.id}/block`, ADMIN)).status).toBe(204);
     // Make every socket's check due, as a minute later.
     await runInDurableObject<Events, void>(teamEvents(t.teamId) as DurableObjectStub, (o) => {
-      for (const ws of (o as any).ctx.getWebSockets() as WebSocket[]) ws.serializeAttachment({ ...ws.deserializeAttachment(), until: 0 });
+      for (const ws of inside(o).ctx.getWebSockets()) ws.serializeAttachment({ ...ws.deserializeAttachment(), until: 0 });
     });
     await send(t, "hi");
     expect(await next(a)).toMatchObject({ type: "head", seq: 1 });
@@ -233,7 +246,7 @@ describe("team events", () => {
     const events = teamEvents(t.teamId) as DurableObjectStub;
     expect(await runInDurableObject(events, (_o, state) => state.storage.getAlarm())).not.toBeNull();
     await runInDurableObject<Events, void>(events, (o) => {
-      for (const ws of (o as any).ctx.getWebSockets() as WebSocket[]) ws.serializeAttachment({ ...ws.deserializeAttachment(), until: 0 });
+      for (const ws of inside(o).ctx.getWebSockets()) ws.serializeAttachment({ ...ws.deserializeAttachment(), until: 0 });
     });
     expect(await runDurableObjectAlarm(events)).toBe(true);
     expect(await b.inbox.closedWith()).toEqual({ code: 4403, reason: "not allowed any more" });

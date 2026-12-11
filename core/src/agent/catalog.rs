@@ -27,7 +27,8 @@ pub struct Catalog {
 
 static CATALOG: Mutex<Option<Arc<Catalog>>> = Mutex::new(None);
 
-/// How long a cached model list is trusted before `refresh` asks Droid again.
+/// How long a cached model list is trusted before `refresh` asks Droid again,
+/// and the same for the options of Codex, Devin, Grok Build and Antigravity.
 const MODELS_MAX_AGE: u64 = 12 * 3600;
 
 /// Whether Droid runs on its native protocol (see `launch::droid_native`).
@@ -517,8 +518,16 @@ pub fn refresh_opencode() {
 /// An agent's config options as a fresh session starts with them, kept as raw
 /// JSON and parsed, and on disk in `file` next to Droid's cache.
 struct RawOptions {
-    slot: Mutex<Option<(Value, Arc<Vec<ConfigOption>>)>>,
+    slot: Mutex<Option<RawCache>>,
     file: &'static str,
+}
+
+/// What `RawOptions` holds: the agent's raw reply, its parse, and the unix
+/// time it was asked for (0 for a file with no time).
+struct RawCache {
+    raw: Value,
+    options: Arc<Vec<ConfigOption>>,
+    fetched: u64,
 }
 
 impl RawOptions {
@@ -533,22 +542,25 @@ impl RawOptions {
         cache_path().with_file_name(self.file)
     }
 
-    fn with<T>(&self, f: impl FnOnce(&mut (Value, Arc<Vec<ConfigOption>>)) -> T) -> T {
+    fn with<T>(&self, f: impl FnOnce(&mut RawCache) -> T) -> T {
         let mut slot = self.slot.lock().unwrap();
         let cache = slot.get_or_insert_with(|| {
-            let raw = std::fs::read(self.path())
+            let file = std::fs::read(self.path())
                 .ok()
                 .and_then(|b| serde_json::from_slice::<Value>(&b).ok())
-                .map(|v| v["options"].clone())
                 .unwrap_or_default();
-            let options = Arc::new(parse_config(&raw));
-            (raw, options)
+            let raw = file["options"].clone();
+            RawCache {
+                options: Arc::new(parse_config(&raw)),
+                fetched: file["fetched"].as_u64().unwrap_or(0),
+                raw,
+            }
         });
         f(cache)
     }
 
     fn options(&self) -> Arc<Vec<ConfigOption>> {
-        self.with(|c| c.1.clone())
+        self.with(|c| c.options.clone())
     }
 
     /// Keeps what a fresh session reported, when it changed. Writes the file
@@ -564,26 +576,40 @@ impl RawOptions {
         if options.is_empty() {
             return;
         }
-        let changed = self.with(|c| {
-            if c.0 == *raw {
-                return false;
+        let now = unix_now();
+        let write = self.with(|c| {
+            let changed = c.raw != *raw;
+            if changed {
+                c.raw = raw.clone();
+                c.options = Arc::new(options);
             }
-            *c = (raw.clone(), Arc::new(options));
-            true
+            if changed || rewrite {
+                c.fetched = now;
+            }
+            changed || rewrite
         });
-        if changed || rewrite {
-            crate::durable::cache_json(
-                &self.path(),
-                &json!({"fetched": unix_now(), "options": raw}),
-            );
+        if write {
+            crate::durable::cache_json(&self.path(), &json!({"fetched": now, "options": raw}));
         }
     }
 
-    /// Whether to ask the agent again: nothing is cached, or `bin` was
-    /// installed after the cache was written, since an update brings new models.
-    fn stale(&self, bin: &Path) -> bool {
-        self.options().is_empty() || newer(bin, &self.path())
+    /// Whether the cache is empty or was asked for `MODELS_MAX_AGE` ago. An
+    /// agent adds models on its server without a new binary, so only the age
+    /// tells.
+    fn expired(&self) -> bool {
+        self.with(|c| c.options.is_empty() || aged(c.fetched, unix_now()))
     }
+
+    /// Whether to ask the agent again: the cache is empty or old, or `bin` was
+    /// installed after it was written, since an update brings new models.
+    fn stale(&self, bin: &Path) -> bool {
+        self.expired() || newer(bin, &self.path())
+    }
+}
+
+/// Whether a list asked for at `fetched` is too old to trust at `now`.
+fn aged(fetched: u64, now: u64) -> bool {
+    now.saturating_sub(fetched) >= MODELS_MAX_AGE
 }
 
 /// Whether `a` was written or installed after `b` was written. An installer
@@ -615,16 +641,16 @@ pub fn remember_codex_options(raw: &Value) {
     CODEX.remember(raw)
 }
 
-/// Asks Codex for its options when none are cached and its adapter is
-/// installed: a session that never gets a prompt, so it costs no tokens. Never
-/// installs the adapter; the user agrees to that in a session. Blocking; run it
-/// off the main thread.
+/// Asks Codex for its options when none are cached or they are old, and its
+/// adapter is installed: a session that never gets a prompt, so it costs no
+/// tokens. Never installs the adapter; the user agrees to that in a session.
+/// Blocking; run it off the main thread.
 pub fn refresh_codex() {
-    if !codex_options().is_empty() || launch::adapter_install(AgentKind::Codex).is_some() {
+    if !CODEX.expired() || launch::adapter_install(AgentKind::Codex).is_some() {
         return;
     }
     match fetch_options(AgentKind::Codex) {
-        Ok((_, raw)) => remember_codex_options(&raw),
+        Ok((_, raw)) => CODEX.keep(&raw, true),
         Err(e) => eprintln!("arakun: codex options: {e:#}"),
     }
 }
@@ -644,27 +670,31 @@ pub fn remember_devin_options(raw: &Value) {
     DEVIN.remember(raw)
 }
 
-/// Asks Devin for its options when none are cached, or when the cache has no
-/// models but Devin is signed in now. A session that never gets a prompt, so
-/// it costs no tokens. Blocking; run it off the main thread.
+/// Asks Devin for its options when none are cached, when the cache has no
+/// models but Devin is signed in now, or when it is old and Devin is signed in.
+/// A session that never gets a prompt, so it costs no tokens. Blocking; run it
+/// off the main thread.
 pub fn refresh_devin() {
-    if !devin_stale(&devin_options(), launch::devin_signed_in()) || launch::devin_bin().is_err() {
+    let stale = devin_stale(&devin_options(), launch::devin_signed_in(), DEVIN.expired());
+    if !stale || launch::devin_bin().is_err() {
         return;
     }
     match fetch_options(AgentKind::Devin) {
-        Ok((_, raw)) => remember_devin_options(&raw),
+        Ok((_, raw)) => DEVIN.keep(&raw, true),
         Err(e) => eprintln!("arakun: devin options: {e:#}"),
     }
 }
 
-/// Whether Devin's cached options need asking again: there are none, or they
-/// were read signed out (no models) and Devin is signed in now.
-fn devin_stale(options: &[ConfigOption], signed_in: bool) -> bool {
+/// Whether Devin's cached options need asking again: there are none, or Devin
+/// is signed in and they were read signed out (no models) or are `expired`.
+/// Signed out, an old list is kept: Devin would answer with no models.
+fn devin_stale(options: &[ConfigOption], signed_in: bool, expired: bool) -> bool {
     options.is_empty()
         || signed_in
-            && options
-                .iter()
-                .any(|o| o.category.as_deref() == Some("model") && o.options.is_empty())
+            && (expired
+                || options
+                    .iter()
+                    .any(|o| o.category.as_deref() == Some("model") && o.options.is_empty()))
 }
 
 /// Grok Build's config options (mode and model) as a fresh session starts
@@ -993,6 +1023,62 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    /// A `RawOptions` over a file in `dir`, whose agent binary is older than
+    /// the cache (what `newer` checks), with the cache written `age` seconds ago.
+    fn options_aged(dir: &Path, age: u64) -> (RawOptions, PathBuf) {
+        std::fs::create_dir_all(dir).unwrap();
+        let bin = dir.join("agent");
+        std::fs::write(&bin, "").unwrap();
+        std::thread::sleep(Duration::from_millis(20));
+        let file: &'static str = Box::leak(dir.join("options.json").display().to_string().into());
+        let options = RawOptions::new(file);
+        let raw = json!([{"id": "model", "category": "model", "currentValue": "a",
+                          "options": [{"value": "a", "name": "A"}]}]);
+        let fetched = unix_now() - age;
+        std::fs::write(
+            file,
+            json!({"fetched": fetched, "options": raw}).to_string(),
+        )
+        .unwrap();
+        (options, bin)
+    }
+
+    #[test]
+    fn a_cache_older_than_the_limit_is_asked_again_with_the_same_binary() {
+        let dir = std::env::temp_dir().join(format!("arakun-aged-{}", std::process::id()));
+        let (old, bin) = options_aged(&dir.join("old"), MODELS_MAX_AGE + 60);
+        assert!(!newer(&bin, &old.path()));
+        assert!(old.stale(&bin));
+        let (young, bin) = options_aged(&dir.join("young"), MODELS_MAX_AGE - 60);
+        assert!(!young.stale(&bin));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn asking_again_restarts_the_clock_even_when_nothing_changed() {
+        let dir = std::env::temp_dir().join(format!("arakun-clock-{}", std::process::id()));
+        let (options, bin) = options_aged(&dir, MODELS_MAX_AGE + 60);
+        assert!(options.stale(&bin));
+        let same = options.with(|c| c.raw.clone());
+        options.keep(&same, true);
+        assert!(!options.stale(&bin));
+        let written: Value =
+            serde_json::from_slice(&std::fs::read(options.path()).unwrap()).unwrap();
+        assert!(unix_now() - written["fetched"].as_u64().unwrap() < 60);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_cache_without_a_time_is_asked_again() {
+        let dir = std::env::temp_dir().join(format!("arakun-notime-{}", std::process::id()));
+        let (options, bin) = options_aged(&dir, 0);
+        let raw = options.with(|c| c.raw.clone());
+        std::fs::write(options.path(), json!({"options": raw}).to_string()).unwrap();
+        let reread = RawOptions::new(options.file);
+        assert!(reread.stale(&bin));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     #[test]
     fn a_single_model_is_not_a_catalog() {
         let config = |models: &[&str]| {
@@ -1116,11 +1202,31 @@ mod tests {
              "currentValue": "swe-1-6-fast", "options": []}
         ]);
         let signed_out = parse_config(&raw);
-        assert!(devin_stale(&[], false));
-        assert!(!devin_stale(&signed_out, false));
-        assert!(devin_stale(&signed_out, true));
+        assert!(devin_stale(&[], false, false));
+        assert!(!devin_stale(&signed_out, false, false));
+        assert!(devin_stale(&signed_out, true, false));
         let mut with_models = raw.clone();
         with_models[1]["options"] = json!([{"value": "swe-1-6-fast", "name": "SWE-1.6 Fast"}]);
-        assert!(!devin_stale(&parse_config(&with_models), true));
+        let with_models = parse_config(&with_models);
+        assert!(!devin_stale(&with_models, true, false));
+    }
+
+    #[test]
+    fn devin_asks_again_when_old_only_while_signed_in() {
+        let raw = json!([{"id": "model", "category": "model", "currentValue": "a",
+                          "options": [{"value": "a", "name": "A"}]}]);
+        let with_models = parse_config(&raw);
+        assert!(devin_stale(&with_models, true, true));
+        // Signed out, Devin lists no models: keep the old list.
+        assert!(!devin_stale(&with_models, false, true));
+    }
+
+    #[test]
+    fn a_list_is_old_from_the_limit_on() {
+        assert!(!aged(1000, 1000 + MODELS_MAX_AGE - 1));
+        assert!(aged(1000, 1000 + MODELS_MAX_AGE));
+        // A time in the future (the clock moved back) is not old.
+        assert!(!aged(2000, 1000));
+        assert!(aged(0, MODELS_MAX_AGE));
     }
 }

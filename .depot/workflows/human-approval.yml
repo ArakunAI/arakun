@@ -226,6 +226,12 @@ jobs:
             deadline=$((SECONDS + HEAD_BUDGET))
             SHAS=$(gh api "repos/$GH_REPO/pulls/$PR" --jq .head.sha)
           fi
+          # Without a commit the run would pass having set nothing, and the
+          # status would stay as it was.
+          if [ -z "${SHAS// /}" ]; then
+            echo "::error::The $EVENT event named no commit. Run this workflow by hand for the pull request."
+            exit 1
+          fi
           # A head that fails doesn't stop the others; the job fails at the
           # end. SHAS lists the new head before the old one, and awk keeps
           # that order, so the status that matters is set first.

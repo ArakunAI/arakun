@@ -3,8 +3,8 @@
 // Deploys the cloud Worker with a cloud machine image that changes only when
 // machine/ does, and names the release its machines update their disks to.
 //
-//   node scripts/deploy.mjs --env production --release v1.2.3 [--message <text>] [--new-image]
-//   node scripts/deploy.mjs --env "" [--release v1.2.3]      # the test Worker
+//   node scripts/deploy.ts --env production --release v1.2.3 [--message <text>] [--new-image]
+//   node scripts/deploy.ts --env "" [--release v1.2.3]      # the test Worker
 //
 // 1. The release (default: GitHub's latest) and the ACP adapters its
 //    core/src/agent/launch.rs pins: the Worker hands them to each machine at
@@ -26,7 +26,7 @@ import { readdir, readFile, stat } from "node:fs/promises";
 import { join, relative } from "node:path";
 import { parseArgs } from "node:util";
 import { SERVER_VERSION } from "../src/machine_versions.ts";
-import { adapterPackages, imageTag, newImageRefused } from "./deploy_image.ts";
+import { adapterPackages, imageTag, type ImageFile, newImageRefused } from "./deploy_image.ts";
 
 const CLOUD = join(import.meta.dirname, "..");
 const REPO = join(CLOUD, "..");
@@ -35,8 +35,10 @@ const REGISTRY = "registry.cloudflare.com";
 /// The registry repository of each environment's image: the names wrangler
 /// gave them when it built the image itself, so the old tags sit beside them.
 const REPOSITORIES = { "": "arakun-cloud-dev-cloudmachine-server", production: "arakun-cloud-cloudmachine-server" };
+type Env = keyof typeof REPOSITORIES;
+const isEnv = (s: string | undefined): s is Env => s !== undefined && Object.hasOwn(REPOSITORIES, s);
 /// The mode of cloudflare.config.ts for each environment; none is the test Worker.
-const MODES = { "": [], production: ["--mode", "prod"] };
+const MODES: Record<Env, string[]> = { "": [], production: ["--mode", "prod"] };
 const MANIFESTS = [
   "application/vnd.oci.image.index.v1+json",
   "application/vnd.oci.image.manifest.v1+json",
@@ -53,12 +55,14 @@ const { values: args } = parseArgs({
   },
 });
 const env = args.env;
-if (env === undefined || !(env in REPOSITORIES)) {
-  console.error('usage: node scripts/deploy.mjs --env production|"" [--release vX.Y.Z] [--message <text>] [--new-image]');
+if (!isEnv(env)) {
+  console.error('usage: node scripts/deploy.ts --env production|"" [--release vX.Y.Z] [--message <text>] [--new-image]');
   process.exit(2);
 }
 
-function run(cmd, argv, opts = {}) {
+type RunOptions = { env?: Record<string, string>; capture?: boolean };
+
+function run(cmd: string, argv: string[], opts: RunOptions = {}): string {
   return execFileSync(cmd, argv, {
     cwd: CLOUD,
     encoding: "utf8",
@@ -67,7 +71,7 @@ function run(cmd, argv, opts = {}) {
   });
 }
 
-const cf = (argv, opts) => run("npx", ["cf", ...argv], opts);
+const cf = (argv: string[], opts?: RunOptions) => run("npx", ["cf", ...argv], opts);
 
 const release = args.release ?? run("gh", ["release", "view", "--repo", "ArakunAI/arakun", "--json", "tagName", "--jq", ".tagName"], { capture: true }).trim();
 if (!SERVER_VERSION.test(release)) {
@@ -76,8 +80,8 @@ if (!SERVER_VERSION.test(release)) {
 }
 const adapters = adapterPackages(execFileSync("git", ["show", `${release}:core/src/agent/launch.rs`], { cwd: REPO, encoding: "utf8" }));
 
-async function machineFiles(dir) {
-  const out = [];
+async function machineFiles(dir: string): Promise<ImageFile[]> {
+  const out: ImageFile[] = [];
   for (const entry of await readdir(dir, { withFileTypes: true })) {
     const path = join(dir, entry.name);
     if (entry.isDirectory()) out.push(...(await machineFiles(path)));
@@ -89,8 +93,8 @@ async function machineFiles(dir) {
 }
 
 /// The digest the registry has for repository:tag, or null.
-async function digestOf(repository, tag) {
-  const cred = JSON.parse(
+async function digestOf(repository: string, tag: string): Promise<string | null> {
+  const cred: { account_id: string; username: string; password: string } = JSON.parse(
     cf(["containers", "registries", "credentials", "generate", REGISTRY, "--expiration-minutes", "5", "--permissions", "pull"], { capture: true }),
   );
   const res = await fetch(`https://${REGISTRY}/v2/${cred.account_id}/${repository}/manifests/${tag}`, {

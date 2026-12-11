@@ -4,7 +4,7 @@
 // makes one, wakes it, runs a command on it, puts it to sleep, wakes it from
 // the snapshot, finds the file the command wrote, and removes it.
 //
-//   ARAKUN_CHECK_BASE=https://<host> ARAKUN_CHECK_SESSION=<token> node scripts/machine-check.mjs
+//   ARAKUN_CHECK_BASE=https://<host> ARAKUN_CHECK_SESSION=<token> node scripts/machine-check.ts
 //
 // The session is one of an account with the `cloud` flag and a linked GitHub
 // account, which has no cloud machine of its own: the check makes one, and an
@@ -15,9 +15,9 @@
 //
 // Across a deploy (cloud/README.md, "Checking a cloud machine"):
 //
-//   node scripts/machine-check.mjs --before-deploy        # keeps the machine asleep, prints a nonce
-//   node scripts/machine-check.mjs --after-deploy <nonce> # the file is still there
-//   node scripts/machine-check.mjs --after-new-image      # the disk started empty
+//   node scripts/machine-check.ts --before-deploy        # keeps the machine asleep, prints a nonce
+//   node scripts/machine-check.ts --after-deploy <nonce> # the file is still there
+//   node scripts/machine-check.ts --after-new-image      # the disk started empty
 
 import { parseArgs } from "node:util";
 import { check, openLink, workerApi } from "./machine_check.ts";
@@ -58,7 +58,7 @@ for (const sig of ["SIGINT", "SIGTERM"]) {
   });
 }
 
-async function connect(label) {
+async function connect(label: string) {
   const until = Date.now() + CONNECT_MS;
   for (;;) {
     try {
@@ -73,7 +73,7 @@ async function connect(label) {
 console.log(`checking a cloud machine on ${base}`);
 const result = await check({ api: workerApi(base, session), connect, log: (line) => console.log(line), signal: stop.signal, across });
 if (result.ok && result.kept) {
-  console.log(`\nkept ${result.kept.label} asleep; after the deploy: node scripts/machine-check.mjs --after-deploy ${result.kept.nonce}`);
+  console.log(`\nkept ${result.kept.label} asleep; after the deploy: node scripts/machine-check.ts --after-deploy ${result.kept.nonce}`);
 } else if (result.ok) {
   console.log("\nthe check passed");
 } else {
