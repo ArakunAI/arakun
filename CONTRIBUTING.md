@@ -653,7 +653,8 @@ as the project's description says. Only proofread text ships, and a language shi
   maintainer's approval: a workflow dismisses CodeRabbit's, and the **Human approval**
   status waits for a person.
 - **Answer every CodeRabbit comment.** Fix it and push, or reply with the reason you
-  won't. Once the pull request is ready, CodeRabbit reviews each push. It requests
+  won't. A workflow asks CodeRabbit to review when you mark the draft ready, and from
+  then on it reviews each push. It requests
   changes on major and critical findings and approves once they are resolved and the
   latest commit is reviewed, but never a pull request that touches the paths a person
   must approve. Each comment has a prompt you can hand to your coding agent to fix it. When a commit you pushed fixes a comment, resolve

@@ -1,0 +1,32 @@
+name: CodeRabbit on ready
+
+# Asks CodeRabbit to review a draft pull request once it is marked ready.
+# CodeRabbit skips drafts (auto_review.drafts in .coderabbit.yaml) and does not
+# start on its own when a draft goes ready. Its review, and the check run it
+# ends with, is what starts the Reviewers workflow.
+#
+# pull_request_target gives a token that can comment on pull requests from
+# forks too. That is safe only because the job never checks out or runs code
+# from the pull request: it posts one fixed comment. Keep it that way.
+
+on:
+  pull_request_target: # zizmor: ignore[dangerous-triggers]
+    types: [ready_for_review]
+
+permissions: {}
+
+jobs:
+  review:
+    name: Ask CodeRabbit to review
+    runs-on: depot-ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      pull-requests: write
+    steps:
+      # The command must be the whole line, outside backticks, or CodeRabbit
+      # ignores it.
+      - run: gh pr comment "$PR" --body "@coderabbitai review"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}

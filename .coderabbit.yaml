@@ -100,7 +100,9 @@ reviews:
     enabled: true
     # Agents push to a draft while CI runs; the review starts once it is
     # marked ready, after the required checks pass (tools/wait-checks.sh).
-    # Comment `@coderabbitai review` to review a draft.
+    # CodeRabbit doesn't start on its own then: the CodeRabbit on ready
+    # workflow comments `@coderabbitai review`. Comment it yourself to review
+    # a draft.
     drafts: false
     # Stacked pull requests target the branch below them, not main.
     base_branches: [".*"]

@@ -50,8 +50,8 @@ name: Reviewers
 #   workflow dismisses don't start it again: GitHub starts no workflow for
 #   events of its own token.
 # - pull_request_target ready_for_review: a draft went ready. CodeRabbit skips
-#   drafts, so it usually starts its review now and its own check run
-#   starts this workflow when it is done. This event covers a review that
+#   drafts; the CodeRabbit on ready workflow asks it to review now, and its
+#   check run starts this workflow when it is done. This event covers a review that
 #   finished while the pull request was a draft (one asked for by hand with
 #   `@coderabbitai review`), which this workflow skipped then.
 # - schedule: every open pull request that is ready. Resolving a review
