@@ -27,6 +27,7 @@ const BUILT_IN: &[&str] = &[
     "claude-acp",
     "codex-acp",
     "cursor",
+    "grok-build",
     "devin",
     "opencode",
     "opencode-v2",

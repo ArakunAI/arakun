@@ -1090,6 +1090,10 @@ impl Shell {
                 Readiness::OnFirstUse => t!("onboarding-agent-first-use"),
                 Readiness::Missing => t!("onboarding-agent-missing"),
             };
+            let says = match agent.formerly() {
+                Some(formerly) => format!("{says} · {formerly}").into(),
+                None => says,
+            };
             let line = pick_row(
                 ("onboarding-agent", i),
                 agent.icon(16.),

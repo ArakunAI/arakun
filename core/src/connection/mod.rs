@@ -153,6 +153,10 @@ pub trait Connection: Send + Sync {
     fn id(&self) -> &str;
     fn group(&self) -> Group;
     fn label(&self) -> SharedString;
+    /// What a search finds it by: its label, and the name it had before.
+    fn search_text(&self) -> SharedString {
+        self.label()
+    }
     /// Asks how it stands. It may start a process or reach the network, so it
     /// runs off the UI thread; [`Registry::check_all`] bounds how long it takes.
     fn check(&self) -> Status;

@@ -132,7 +132,7 @@ fn program_name(kind: AgentKind) -> &'static str {
         AgentKind::OpenCode | AgentKind::WorkersAi => "opencode",
         AgentKind::Codex => "codex",
         AgentKind::Devin => "devin",
-        AgentKind::Cursor => "cursor-agent",
+        AgentKind::GrokBuild => "grok",
         AgentKind::Antigravity => "agy",
         AgentKind::Registry(id) => id.as_str(),
     }
@@ -188,15 +188,17 @@ impl AgentConnection {
                 launch::devin_credentials(p.var("XDG_DATA_HOME").map(Into::into), &home).is_file()
                     || p.has_var(&["WINDSURF_API_KEY"])
             }
-            AgentKind::Cursor => {
-                let file = launch::cursor_auth_file(
+            AgentKind::GrokBuild => {
+                let grok = launch::grok_home(p.var("GROK_HOME").map(Into::into), &home);
+                let cursor = launch::cursor_auth_file(
                     std::env::consts::OS,
                     p.var("XDG_CONFIG_HOME").map(Into::into),
                     p.var("APPDATA").map(Into::into),
                     &home,
                 );
-                std::fs::read(file).is_ok_and(|b| launch::cursor_auth_signed_in(&b))
-                    || p.has_var(&["CURSOR_API_KEY", "CURSOR_AUTH_TOKEN"])
+                std::fs::read(grok.join("auth.json")).is_ok_and(|b| launch::grok_auth_signed_in(&b))
+                    || std::fs::read(cursor).is_ok_and(|b| launch::cursor_auth_signed_in(&b))
+                    || p.has_var(&launch::GROK_KEY_VARS)
             }
             // agy keeps its sign-in in the system keyring when there is one,
             // which Arakun does not read: no file is no answer.
@@ -242,6 +244,13 @@ impl Connection for AgentConnection {
 
     fn label(&self) -> SharedString {
         self.kind.label().into()
+    }
+
+    fn search_text(&self) -> SharedString {
+        match self.kind.spec().formerly {
+            Some(old) => format!("{} {old}", self.kind.label()).into(),
+            None => self.label(),
+        }
     }
 
     fn check(&self) -> Status {
@@ -583,21 +592,46 @@ mod tests {
     }
 
     #[test]
-    fn cursor_signed_out_keeps_its_file() {
+    fn grok_build_is_signed_in_by_its_auth_file_or_an_xai_key() {
+        let h = home("grok");
+        assert_eq!(
+            at(AgentKind::GrokBuild, &h, &[]).check(),
+            Status::NeedsSignIn
+        );
+        write(&h, ".grok/auth.json", "{}");
+        assert_eq!(
+            at(AgentKind::GrokBuild, &h, &[]).check(),
+            Status::NeedsSignIn
+        );
+        write(&h, ".grok/auth.json", r#"{"cursor::session": {}}"#);
+        assert_eq!(at(AgentKind::GrokBuild, &h, &[]).check(), ready());
+        let h = home("grok-key");
+        let key = [("XAI_API_KEY", "k")];
+        assert_eq!(at(AgentKind::GrokBuild, &h, &key).check(), ready());
+    }
+
+    #[test]
+    fn the_old_cursor_sign_in_still_counts() {
         let h = home("cursor");
         let file = match std::env::consts::OS {
             "windows" => "AppData/Roaming/Cursor/auth.json",
             "macos" => ".cursor/auth.json",
             _ => ".config/cursor/auth.json",
         };
-        assert_eq!(at(AgentKind::Cursor, &h, &[]).check(), Status::NeedsSignIn);
+        assert_eq!(
+            at(AgentKind::GrokBuild, &h, &[]).check(),
+            Status::NeedsSignIn
+        );
         write(&h, file, r#"{"signedOut": true}"#);
-        assert_eq!(at(AgentKind::Cursor, &h, &[]).check(), Status::NeedsSignIn);
+        assert_eq!(
+            at(AgentKind::GrokBuild, &h, &[]).check(),
+            Status::NeedsSignIn
+        );
         write(&h, file, "{}");
-        assert_eq!(at(AgentKind::Cursor, &h, &[]).check(), ready());
+        assert_eq!(at(AgentKind::GrokBuild, &h, &[]).check(), ready());
         let h = home("cursor-key");
         let key = [("CURSOR_API_KEY", "k")];
-        assert_eq!(at(AgentKind::Cursor, &h, &key).check(), ready());
+        assert_eq!(at(AgentKind::GrokBuild, &h, &key).check(), ready());
     }
 
     #[test]
@@ -675,8 +709,8 @@ mod tests {
             other => panic!("{other:?}"),
         };
         assert_eq!(
-            words(at(AgentKind::Cursor, &h, &[]).sign_in()),
-            "cursor-agent login"
+            words(at(AgentKind::GrokBuild, &h, &[]).sign_in()),
+            "grok login"
         );
         assert_eq!(
             words(at(AgentKind::Codex, &h, &[]).sign_in()),

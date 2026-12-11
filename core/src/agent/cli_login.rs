@@ -110,7 +110,7 @@ mod tests {
             }
         }
         assert!(notice(AgentKind::Codex).contains("never reads the tokens"));
-        assert!(notice(AgentKind::Cursor).contains("never reads the tokens"));
+        assert!(notice(AgentKind::GrokBuild).contains("never reads the tokens"));
         // Droid can run on a key Arakun keeps, not only on droid's login.
         assert!(notice(AgentKind::Droid).contains("keyring"));
         for word in ["keyring", "FACTORY_API_KEY", "api.factory.ai"] {

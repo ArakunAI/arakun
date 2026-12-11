@@ -1272,7 +1272,7 @@ impl Daemon {
             }
             catalog::refresh_codex();
             catalog::refresh_devin();
-            catalog::refresh_cursor();
+            catalog::refresh_grok_build();
             catalog::refresh_antigravity();
         })));
         // A device unpaired while the server was stopped left its sign-ins behind.
@@ -5593,13 +5593,13 @@ fn draft_choices(
         | AgentKind::OpenCode
         | AgentKind::Codex
         | AgentKind::Devin
-        | AgentKind::Cursor
+        | AgentKind::GrokBuild
         | AgentKind::Antigravity => {
             let options = match agent {
                 AgentKind::Claude => catalog::claude_options(),
                 AgentKind::Codex => catalog::codex_options(),
                 AgentKind::Devin => catalog::devin_options(),
-                AgentKind::Cursor => catalog::cursor_options(),
+                AgentKind::GrokBuild => catalog::grok_build_options(),
                 AgentKind::Antigravity => catalog::antigravity_options(),
                 _ => catalog::opencode_options(),
             };
@@ -7633,6 +7633,9 @@ hB4c5Ctl3gH87t2sYgahkwsrsgaPmTiVB9bYTD52y70dAtxVNNOhFsNf\n\
         use rustls::pki_types::{CertificateDer, PrivateKeyDer, pem::PemObject as _};
         use std::io::{Read as _, Write as _};
         use std::sync::{Arc, atomic::AtomicUsize, atomic::Ordering};
+        // rustls 0.23.48 deprecates ring for lacking post-quantum key exchange,
+        // which a loopback test server does not need.
+        #[allow(deprecated)]
         let provider = Arc::new(rustls::crypto::ring::default_provider());
         let config = rustls::ServerConfig::builder_with_provider(provider)
             .with_safe_default_protocol_versions()
