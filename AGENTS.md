@@ -16,7 +16,7 @@ disagree it is right, and you update this file to match. `mobile/` and
 - **Copy code between `cloud/` and the rest of the repository.** `cloud/` is under
   the PolyForm Noncommercial License, the rest under AGPL-3.0.
 - **Add a license to the allow-list in `deny.toml`** without asking the user.
-- **Run bare `git stash` / `git stash pop` or `pkill -f`.** They reach into other
+- **Run bare `git stash` / `git stash pop`, `pkill -f` or `killall`.** They reach into other
   environments; see [Working alongside other environments](#working-alongside-other-environments).
 
 ## Every task
