@@ -1,6 +1,7 @@
-import { Stack, usePathname } from "expo-router";
+import { DarkTheme, DefaultTheme, Stack, ThemeProvider, usePathname } from "expo-router";
 import { StatusBar } from "expo-status-bar";
-import { useEffect } from "react";
+import * as SystemUI from "expo-system-ui";
+import { useEffect, useMemo } from "react";
 import { StyleSheet, View } from "react-native";
 
 // Before anything that reaches the computer: the encryption and the relay link.
@@ -33,6 +34,19 @@ function Routes() {
   const gutter = usePaneGutter();
   const path = usePathname();
   useEffect(() => noteArrived(path), [path]);
+  // A sliding screen uncovers the native root view and the navigator's own
+  // background; left alone both are white, a line at the edge in dark mode.
+  useEffect(() => {
+    void SystemUI.setBackgroundColorAsync(theme.color.background);
+  }, [theme.color.background]);
+  const navigation = useMemo(() => {
+    const base = theme.dark ? DarkTheme : DefaultTheme;
+    const c = theme.color;
+    return {
+      ...base,
+      colors: { ...base.colors, primary: c.accent, background: c.background, card: c.background, text: c.text, border: c.borderSubtle },
+    };
+  }, [theme.dark, theme.color]);
   usePush(link);
   useCrashReports(account.signedIn && !account.demo);
   // Nothing until the stored session is read, so a signed-in person never sees Sign in flash.
@@ -74,15 +88,17 @@ function Routes() {
     </Stack>
   );
   return (
-    <LinkContext.Provider value={link}>
-      <StatusBar style={theme.dark ? "light" : "dark"} />
-      {/* One tree at every width, so a window that crosses WIDE keeps its screens. */}
-      <View style={[styles.frame, { backgroundColor: theme.color.background }]}>
-        {side ? <Sidebar /> : null}
-        <View style={styles.pane}>{stack}</View>
-      </View>
-      <Toaster />
-    </LinkContext.Provider>
+    <ThemeProvider value={navigation}>
+      <LinkContext.Provider value={link}>
+        <StatusBar style={theme.dark ? "light" : "dark"} />
+        {/* One tree at every width, so a window that crosses WIDE keeps its screens. */}
+        <View style={[styles.frame, { backgroundColor: theme.color.background }]}>
+          {side ? <Sidebar /> : null}
+          <View style={styles.pane}>{stack}</View>
+        </View>
+        <Toaster />
+      </LinkContext.Provider>
+    </ThemeProvider>
   );
 }
 
