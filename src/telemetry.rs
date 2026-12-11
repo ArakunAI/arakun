@@ -194,7 +194,7 @@ pub fn init() {
     let _ = LAUNCHED.set(std::time::Instant::now());
     // Read now, so the panic hook takes no lock for them.
     let _ = SYSTEM.set(SystemInfo {
-        os_version: sysinfo::System::os_version(),
+        os_version: sysinfo::System::os_version().ok(),
         language: crate::l10n::active(),
     });
     HOLDING.store(should_ask(), Ordering::Relaxed);
