@@ -1,0 +1,35 @@
+.depot/workflows/cla.yml
+  s_db358ca255dcf5::t_721881fb5af0a9 1-80
+.depot/workflows/review-submitted.yml
+  s_db358ca255dcf5::t_de85c410c37498 1-32
+.github/scripts/cla.mjs
+  s_db358ca255dcf5::t_721881fb5af0a9 1
+.depot/workflows/reviewers.yml
+  s_db358ca255dcf5::t_2141d4e80fc25f 1-490
+.depot/workflows/labeler.yml
+  s_db358ca255dcf5::t_721881fb5af0a9 1-36
+.github/labeler.yml
+  s_db358ca255dcf5::t_721881fb5af0a9 2
+docs/superpowers/plans/2026-12-09-depot-ci.md
+  s_db358ca255dcf5::t_6e842c72a8ec6d 39-42
+.depot/workflows/human-approval.yml
+  s_db358ca255dcf5::t_bdaa726381fcd0 228-234
+.coderabbit.yaml
+  s_db358ca255dcf5::t_f5715e5ef2840f 3,86,173
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d2f87e893cd696cfffbf79d6c5faa74b8c407314",
+  "prompts": {},
+  "sessions": {
+    "s_db358ca255dcf5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "11768402-8251-489a-9420-05e44bb3f08f",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rik Visser <rik@arakun.ai>"
+    }
+  }
+}
