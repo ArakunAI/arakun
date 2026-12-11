@@ -165,7 +165,7 @@ OpenSSF Scorecard run on `main` and weekly, with results in the Security tab.
 
 When CI finishes, a **PR report** comment on the pull request (one, updated on each
 push) compares it with `main`: the size of the desktop app's Linux release binary
-(a release build on every pull request that changes Rust), of `phone/dist`,
+(a release build on every pull request that changes Rust), of `mobile/dist`,
 `artifacts-kit/dist`, the cloud Workers and the Android release bundle; the crates and
 npm packages its lockfiles add, remove or update; the number of Rust tests; and each CI
 job's time against `main`'s median. Growth of 1% or more is in bold. It is information,
@@ -181,9 +181,9 @@ where each run writes its report. Locally, `cargo test` works as before.
 CI is the gate, not your machine. Before you push, run the quick checks for what you
 changed: `tools/rustfmt.sh --check` and clippy for Rust, and the tests of the modules
 you touched (`cargo test --locked --no-default-features --features extras <module>`, for example
-`terminal` or `design_lint` for a UI change). For `phone/`, run
-`(cd phone && npm ci && npm test && npm run build)` and commit the rebuilt
-`phone/dist`. For `artifacts-kit/`, run
+`terminal` or `design_lint` for a UI change). For `mobile/`, run
+`(cd mobile && npm ci && npm run check && npm test && npm run build:web)` and commit
+the rebuilt `mobile/dist`. For `artifacts-kit/`, run
 `(cd artifacts-kit && npm ci && npm test && npm run build)` and commit the rebuilt
 `artifacts-kit/dist`. The full test suite, cargo-deny, zizmor
 and the other platforms can be left to CI on your draft pull request; fix what it
@@ -290,9 +290,12 @@ Some notes:
   share; its tests (`npm test` in `mobile/`) check it against
   vectors the Rust side writes. If you change the format in `core/src/phone`, update
   every side.
-- The phone page in `phone/` is built: the app embeds `phone/dist` and the Worker in
-  `cloud/` serves it, so `phone/dist` is committed. `npm run build` in `phone/` writes
-  it, and `tools/check-dist.sh` fails when it is not what the build writes now.
+- The phone page is the Expo app's web export: the app embeds `mobile/dist` and the
+  Worker in `cloud/` serves it, so `mobile/dist` is committed. `npm run build:web` in
+  `mobile/` writes it, and `tools/check-dist.sh` there fails when it is not what the
+  export writes now. Both serve the page at each of its addresses (`/s/<id>`,
+  `/settings`): a new route in `mobile/src/app` goes in `PAGE_ROUTES` in
+  `core/src/phone/mod.rs` and `cloud/src/teams-router.ts` too.
 
 ### Git hooks
 

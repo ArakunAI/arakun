@@ -73,9 +73,10 @@ jobs:
         with:
           languages: ${{ matrix.language }}
           build-mode: none
-          # The built page is generated from phone/src; scan the source.
+          # The built pages are generated from mobile/src and phone/src; scan the source.
           config: |
             paths-ignore:
+              - mobile/dist
               - phone/dist
               - artifacts-kit/dist
 

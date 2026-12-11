@@ -28,8 +28,9 @@ expected values, and write the code fresh.
 - The phone's encryption is checked on every side against vectors the Rust side
   writes (`core/src/phone`, `mobile/src/lib`). Changing the format means
   updating every side in the same pull request.
-- `phone/dist` and `artifacts-kit/dist` are built and committed: rebuild them with the
-  change (`npm run build`), or CI fails on a stale `dist`.
+- `mobile/dist`, `phone/dist` and `artifacts-kit/dist` are built and committed: rebuild
+  them with the change (`npm run build:web` in `mobile/`, `npm run build` in the
+  others), or CI fails on a stale `dist`.
 
 ## Checks you can't run here
 

@@ -74,7 +74,10 @@ if has '^phone/' || has '^mobile/src/lib/'; then
   add "(cd phone && npm ci && npm test && npm run build)"
   note "phone/ or mobile/src/lib/ changed: commit the rebuilt phone/dist with it."
 fi
-has '^mobile/' && add "(cd mobile && npm ci && npm run check && npm test)"
+if has '^mobile/'; then
+  add "(cd mobile && npm ci && npm run check && npm test && npm run build:web)"
+  note "mobile/ changed: commit the rebuilt mobile/dist with it."
+fi
 if has '^artifacts-kit/'; then
   add "(cd artifacts-kit && npm ci && npm test && npm run build)"
   note "artifacts-kit/ changed: commit the rebuilt artifacts-kit/dist with it."

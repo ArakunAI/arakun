@@ -1878,11 +1878,31 @@ fn answer(
     );
 }
 
-/// A file of the page, by its path.
+/// The first part of each of the page's own addresses, as the routes in
+/// `mobile/src/app` name them (and `PAGE_ROUTES` in cloud/src/teams-router.ts). The page is one HTML file: a reload on
+/// `/s/<id>` or `/settings` gets it, and its router shows the screen. Any
+/// other path without its file stays a 404, the old doors included.
+const PAGE_ROUTES: &[&str] = &[
+    "",
+    "s",
+    "new",
+    "usage",
+    "settings",
+    "computers",
+    "all",
+    "signin",
+    "pair",
+    "gallery",
+];
+
+/// A file of the page, by its path; the page itself at one of its addresses.
 fn page_file(path: &str) -> Reply {
-    let file = match path.trim_start_matches('/') {
-        "" => "index.html",
-        p => p,
+    let rest = path.trim_start_matches('/');
+    let first = rest.split('/').next().unwrap_or("");
+    let file = if Page::get(rest).is_none() && PAGE_ROUTES.contains(&first) {
+        "index.html"
+    } else {
+        rest
     };
     match Page::get(file) {
         Some(f) => Reply {
@@ -2283,6 +2303,10 @@ fn content_type(file: &str) -> &'static str {
         Some("png") => "image/png",
         Some("webp") => "image/webp",
         Some("woff2") => "font/woff2",
+        Some("ttf") => "font/ttf",
+        Some("ico") => "image/x-icon",
+        // l10n: HTTP for the phone page.
+        Some("txt") => "text/plain; charset=utf-8",
         _ => "application/octet-stream",
     }
 }
@@ -3749,11 +3773,22 @@ mod tests {
             "{head}"
         );
         assert!(!head.contains("allow-same-origin"), "{head}");
-        // The built bundle sits in a folder of its own under phone/dist.
-        let bundle = http(&server, "GET", "/assets/app.js", "", "");
-        assert!(bundle.starts_with("HTTP/1.1 200"), "{bundle}");
-        assert!(bundle.contains("text/javascript"));
+        // The service worker, as the page registers it.
+        let worker = http(&server, "GET", "/sw.js", "", "");
+        assert!(worker.starts_with("HTTP/1.1 200"), "{worker}");
+        assert!(worker.contains("text/javascript"));
+        // A reload on one of the page's addresses gets the page.
+        for path in ["/settings", "/s/abc", "/s/abc?sheet=changes", "/pair"] {
+            let res = http(&server, "GET", path, "", "");
+            assert!(res.starts_with("HTTP/1.1 200"), "{path}: {res}");
+            assert!(res.contains("text/html"), "{path}: {res}");
+        }
         assert!(http(&server, "GET", "/nope.txt", "", "").starts_with("HTTP/1.1 404"));
+        // A missing file of the build is not the page.
+        assert!(
+            http(&server, "GET", "/_expo/static/js/web/gone.js", "", "")
+                .starts_with("HTTP/1.1 404")
+        );
         // The old doors in the clear are gone, even with a good token.
         let bearer = format!("Authorization: Bearer {token}\r\n");
         for (method, path) in [
@@ -3774,6 +3809,32 @@ mod tests {
         let other = format!("{upgrade}Origin: http://evil.example\r\n");
         let refused = http(&server, "GET", lan::PATH, &other, "");
         assert!(refused.starts_with("HTTP/1.1 403"), "{refused}");
+    }
+
+    #[test]
+    fn the_page_answers_every_route_the_app_has() {
+        // Every file in mobile/src/app but the layout is a route; its first
+        // part must be one the page server answers with the page.
+        let app = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../mobile/src/app");
+        let mut firsts: Vec<String> = std::fs::read_dir(&app)
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .filter(|n| !n.starts_with('_') && !n.starts_with('+'))
+            .map(|n| n.split('.').next().unwrap().to_string())
+            .map(|n| if n == "index" { String::new() } else { n })
+            .collect();
+        firsts.sort();
+        for first in &firsts {
+            assert!(
+                PAGE_ROUTES.contains(&first.as_str()),
+                "mobile/src/app/{first} is not in PAGE_ROUTES"
+            );
+        }
+        assert_eq!(
+            firsts.len(),
+            PAGE_ROUTES.len(),
+            "PAGE_ROUTES names a route mobile/src/app no longer has: {firsts:?}"
+        );
     }
 
     #[test]

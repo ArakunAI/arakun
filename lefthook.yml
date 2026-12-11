@@ -32,7 +32,7 @@ pre-commit:
     # ci.yml; cargo-test reuses it. The app embeds phone/dist, so phone/ counts too, and
     # artifacts-kit/dist with the artifacts that ship.
     - name: clippy
-      glob: &rust ["*.rs", "design/*", "tools/design-tokens.py", "src/*", "core/*", "crates/*", "examples/*", "assets/*", "phone/**/*", "mobile/test/vectors/*", "artifacts/*", "artifacts-kit/dist/*", "artifacts-kit/README.md", ".claude/skills/arakun-artifacts/*", "Cargo.toml", "Cargo.lock", "clippy.toml", ".cargo/*", "rust-toolchain.toml"]
+      glob: &rust ["*.rs", "design/*", "tools/design-tokens.py", "src/*", "core/*", "crates/*", "examples/*", "assets/*", "phone/**/*", "mobile/dist/**/*", "mobile/test/vectors/*", "artifacts/*", "artifacts-kit/dist/*", "artifacts-kit/README.md", ".claude/skills/arakun-artifacts/*", "Cargo.toml", "Cargo.lock", "clippy.toml", ".cargo/*", "rust-toolchain.toml"]
       run: env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE cargo clippy --locked --all-targets --no-default-features --features extras -- -D warnings
 
     # The Canvas tab and lienzo (crates/lienzo), which only the `canvas` feature builds.

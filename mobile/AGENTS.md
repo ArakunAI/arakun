@@ -1,9 +1,15 @@
 # The Expo app
 
 Read the root [AGENTS.md](../AGENTS.md) first; this adds what is true only here. The
-app is the iOS and Android app, and will replace the phone page (`phone/`) too; until
-then the page stays the one browsers get
+app is the iOS and Android app, and the page browsers get: its web export in `dist/`,
+which the desktop app embeds and the Worker in `cloud/` serves
 ([the decision](../docs/adr/0007-one-expo-app-for-web-ios-and-android.md)).
+
+- **`dist/` is built and committed.** After a change to the app, run
+  `npm run build:web` and commit `dist/` with it; `tools/check-dist.sh` (CI) fails while
+  it is stale. A new route in `src/app` also goes in `PAGE_ROUTES` in
+  `core/src/phone/mod.rs` and `cloud/src/teams-router.ts`, so a reload on it gets the
+  page; a test in core fails until it does.
 
 - **Check the docs for this SDK, not memory.** Expo changes its APIs with every SDK.
   Read the major version of `expo` in `package.json` and use the docs for that version

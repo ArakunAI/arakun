@@ -6,4 +6,5 @@
 *.bat -text
 
 # The committed build of phone/ (npm run build). GitHub folds it in diffs.
+mobile/dist/** linguist-generated=true
 phone/dist/** linguist-generated=true
