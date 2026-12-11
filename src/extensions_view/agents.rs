@@ -98,7 +98,7 @@ impl Use {
 pub(super) type Uses = [Use; 2];
 
 /// The words beside the marks in the Agents column. None when there is
-/// nothing to add to the marks: every agent has it on.
+/// nothing to add to the marks: every agent that has it has it on.
 pub(super) fn words(show: Show, uses: &Uses) -> Option<String> {
     match show {
         Show::Only(a) => Some(match &uses[a.index()] {
@@ -131,12 +131,10 @@ pub(super) fn words(show: Show, uses: &Uses) -> Option<String> {
             if !off.is_empty() && off.len() == has.len() {
                 return Some(t!("extensions-agents-off").to_string());
             }
-            if !off.is_empty() {
-                return Some(t!("extensions-agents-off-for", agents = off.join(", ")).to_string());
-            }
-            let missing = named(|u| *u == Use::Missing);
-            (!missing.is_empty())
-                .then(|| t!("extensions-agents-not-in", agents = missing.join(", ")).to_string())
+            // An agent that lacks the item has no mark, so there is nothing to
+            // add; "Not in …" is for when that agent is picked.
+            (!off.is_empty())
+                .then(|| t!("extensions-agents-off-for", agents = off.join(", ")).to_string())
         }
     }
 }
@@ -387,10 +385,9 @@ mod tests {
             ),
             Some("Claude Code only".into())
         );
-        assert_eq!(
-            words(all, &[Use::On, Use::Missing]),
-            Some("Not in Droid".into())
-        );
+        // The missing mark already says it.
+        assert_eq!(words(all, &[Use::On, Use::Missing]), None);
+        assert_eq!(words(all, &[Use::Missing, Use::On]), None);
         assert_eq!(words(all, &[Use::Off, Use::Off]), Some("Off".into()));
         assert_eq!(
             words(all, &[Use::Missing, Use::Missing]),

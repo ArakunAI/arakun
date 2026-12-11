@@ -929,7 +929,7 @@ impl ExtensionsView {
         let droid = self.droid.as_ref();
         let droid_servers: &[McpServer] = droid.map_or(&[], |d| &d.servers);
         let droid_skills: &[extensions::Skill] = droid.map_or(&[], |d| &d.skills);
-        // Until Droid answers, its column would say "Not in Droid" for all.
+        // Until Droid answers, no row would show its mark.
         let asking = (self.droid.is_none() || self._droid_task.is_some()) && !self.droid_absent;
         let asking_aside = || {
             asking.then(|| {
