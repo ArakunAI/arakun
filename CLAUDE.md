@@ -10,7 +10,8 @@
 - **A router hook** (`.claude/hooks/route-mode.sh`) adds a `Route:` line to messages it
   recognizes, and the session starts with the table of modes; invoke the routed skill
   before you start. Its rules are in `.claude/hooks/routes.tsv`; after changing them or
-  adding a skill, run `.claude/hooks/route-mode.test.sh`.
+  adding a skill, run `.claude/hooks/route-mode.test.sh` (CI's Agent hooks workflow
+  runs it too).
 - **On the web**, `.claude/settings.json` runs `tools/setup-dev.sh` when the session
   starts; its log is in `$TMPDIR/arakun-setup-dev.log` (`/tmp` if `TMPDIR` is unset).
 - **A hook** blocks the commands AGENTS.md bans for the shared checkout (bare
