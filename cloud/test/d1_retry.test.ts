@@ -4,7 +4,7 @@
 // passes everything through.
 import { env } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
-import { retrying } from "../src/d1_retry";
+import { idempotent, retrying } from "../src/d1_retry";
 
 const LOST = "D1_ERROR: Network connection lost.";
 
@@ -61,6 +61,25 @@ describe("retrying", () => {
     const { db, calls } = flaky([LOST]);
     await expect(retrying(db, noWait).prepare("WITH old AS (SELECT 1) DELETE FROM sessions").run()).rejects.toThrow(LOST);
     expect(calls.count).toBe(1);
+  });
+
+  it("retries a write marked idempotent", async () => {
+    const { db, calls } = flaky([LOST]);
+    const r = retrying(db, noWait);
+    await idempotent(r.prepare("INSERT INTO t VALUES (?) ON CONFLICT DO NOTHING").bind(1)).run();
+    expect(calls.count).toBe(2);
+  });
+
+  it("retries D1's generic internal error", async () => {
+    const { db, calls } = flaky(["D1_ERROR: internal error; reference = e_x"]);
+    await retrying(db, noWait).prepare("SELECT 1").first();
+    expect(calls.count).toBe(2);
+  });
+
+  it("leaves a statement of an unwrapped binding as it is", () => {
+    const { db } = flaky([]);
+    const s = db.prepare("SELECT 1");
+    expect(idempotent(s)).toBe(s);
   });
 
   it("does not retry an error that is not transient", async () => {

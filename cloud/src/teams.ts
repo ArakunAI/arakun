@@ -14,6 +14,7 @@
 
 import { githubAccount, session, type Session } from "./auth";
 import { TRUSTED, epochAllowed, epochRefused } from "./channel";
+import { idempotent } from "./d1_retry";
 import { EVENTS_TRUSTED, type Head, type TeamChange, type UserChange } from "./events";
 import { planFor, plansFor, type Plan } from "./relay/limits";
 import { ACCOUNT_OF_GITHUB, DAY, bodyText, GITHUB_ID_OF, NUMERIC_ID, GITHUB_LOGIN, TEAMS_FLAG as FLAG, ULID, error, fromB64url, isObject, jsonBody, now, ulid, type Env } from "./util";
@@ -230,16 +231,17 @@ async function registerDevice(c: Ctx): Promise<Response> {
   // The conditions sit in the insert, so two registrations at once cannot
   // both be a first device, or both be one past the plan's, or fill a team
   // past what one rotation can carry.
+  // It is safe to try again after a transient error: a try that committed
+  // makes the next change nothing, and `known()` below then finds the row.
   const maxDevices = (await planFor(c.env.CONFIG, c.me.plan)).teamDevices;
   const first = endorsedBy === null;
   const condition = first ? "NOT EXISTS (SELECT 1 FROM devices WHERE account_id = ?2)" : "(SELECT COUNT(*) FROM devices WHERE account_id = ?2) < ?9";
-  const result = await db
-    .prepare(
+  const result = await idempotent(
+    db.prepare(
       `INSERT INTO devices (device_id, account_id, sig_pub, enc_pub, name, created_at, endorsed_by, endorsement_sig)
        SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8 WHERE ${condition} AND NOT EXISTS (${fullTeamsOf("?2")}) ON CONFLICT DO NOTHING`,
-    )
-    .bind(deviceId, me, sigPub, encPub, name, now(), endorsedBy, endorsementSig, ...(first ? [] : [maxDevices]))
-    .run();
+    ).bind(deviceId, me, sigPub, encPub, name, now(), endorsedBy, endorsementSig, ...(first ? [] : [maxDevices])),
+  ).run();
   if (result.meta.changes === 1) {
     await deviceAdded(c.env, me);
     return Response.json({ device_id: deviceId }, { status: 201 });

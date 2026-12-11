@@ -651,7 +651,9 @@ database restarting under a deploy. The Workers and their Durable Objects use th
 binding through [src/d1_retry.ts](src/d1_retry.ts), which tries a read (`SELECT`, or a
 `WITH` that writes nothing) up to three times, with a short random wait between tries.
 Writes and batches with a write are not retried: the failure can come after the write
-committed. Neither is "overloaded", since more tries would only add to the load.
+committed. The exception is a write wrapped in `idempotent(...)`, one that does the same
+when it runs twice, such as the device insert in `POST /devices`. "Overloaded" is not
+retried, since more tries would only add to the load.
 
 ### Restoring the database
 
