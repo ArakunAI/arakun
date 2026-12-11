@@ -110,6 +110,8 @@ jobs:
               phone/*) rust=true cloud=true mobile=true ;;
               # Every side's encryption is checked against these, the Rust side's too.
               mobile/test/vectors/*) rust=true cloud=true mobile=true ;;
+              # The app embeds mobile/dist, the Expo app's web export (rust_embed).
+              mobile/dist/*) rust=true cloud=true mobile=true ;;
               # The app embeds artifacts-kit/dist; the cloud job runs the kit's
               # tests and checks the built copy.
               artifacts-kit/*) rust=true cloud=true ;;
@@ -680,6 +682,8 @@ jobs:
       # The Expo app that will replace the phone page and the iOS and Android
       # apps (docs/adr/0007): its types, lint and tests, which include the
       # check that colors and sizes come from the theme.
+      # And the committed mobile/dist against a fresh web export: the desktop
+      # app embeds it and the Worker serves it.
       - name: mobile types, lint and tests
         working-directory: mobile
         # NODE_OPTIONS gives `node --test` its JUnit report; jest has none
@@ -687,7 +691,7 @@ jobs:
         env:
           EXPO_NO_TELEMETRY: "1"
           NODE_OPTIONS: --test-reporter=spec --test-reporter-destination=stdout --test-reporter=junit --test-reporter-destination=${{ github.workspace }}/test-results/mobile.xml
-        run: npm ci && npm run check && npm test
+        run: npm ci && npm run check && npm test && tools/check-dist.sh
 
       # The artifact kit's helpers, and the committed artifacts-kit/dist
       # against a fresh build: the app embeds that copy.
@@ -903,6 +907,7 @@ jobs:
         env:
           REPORT_DIR: ${{ runner.temp }}/pr-report
         run: |
+          node .github/scripts/pr-report/measure.mjs size mobile-dist mobile/dist
           node .github/scripts/pr-report/measure.mjs size phone-dist phone/dist
           node .github/scripts/pr-report/measure.mjs size artifacts-kit-dist artifacts-kit/dist
 

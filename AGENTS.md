@@ -114,8 +114,8 @@ cargo test --locked --no-default-features --features canvas --bin arakun canvas
 (cd cloud/canvas && npm ci && npm run check && npm test)
 # phone/ changed: commit the rebuilt phone/dist with it
 (cd phone && npm ci && npm test && npm run build)
-# mobile/ changed: see mobile/AGENTS.md
-(cd mobile && npm ci && npm run check && npm test)
+# mobile/ changed: see mobile/AGENTS.md; commit the rebuilt mobile/dist with it
+(cd mobile && npm ci && npm run check && npm test && npm run build:web)
 # assets/icons changed: regenerate the Expo app's icon table
 tools/mobile-icons.py
 # artifacts-kit/ changed: commit the rebuilt artifacts-kit/dist with it

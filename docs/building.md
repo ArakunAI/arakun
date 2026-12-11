@@ -34,25 +34,21 @@ See [Building with the browser](browser.md#building-with-the-browser-cef).
 
 ## The phone page
 
-The page phones open (the phone remote) is a React app in [`phone/`](../phone), built
-with Vite. The app embeds the built copy in `phone/dist`, and the Worker in `cloud/`
-serves the same folder, so `phone/dist` is committed and `cargo build` needs no Node.
-If you change `phone/`, test and build it with Node 24 or newer, and commit
-`phone/dist` with your change:
+The page phones and browsers open (the phone remote) is the Expo app in
+[`mobile/`](../mobile), exported for the web. The app embeds the export in
+`mobile/dist`, and the Worker in `cloud/` serves the same folder, so `mobile/dist` is
+committed and `cargo build` needs no Node. If you change the app, test it and export
+it again with Node 24 or newer, and commit `mobile/dist` with your change:
 
 ```sh
-cd phone
+cd mobile
 npm ci
-npm test        # the screens
-npm run build   # writes phone/dist
+npm test            # the screens, and the encryption against the Rust side's vectors
+npm run build:web   # writes mobile/dist
 ```
 
-The encryption, the relay link and the model are in `mobile/src/lib`, shared with the
-Expo app; `npm test` in `mobile/` runs their tests and checks the encryption against
-the Rust side's vectors. A change there changes `phone/dist` too.
-
-CI fails a pull request whose `phone/dist` is not what `npm run build` writes
-(`phone/tools/check-dist.sh`).
+CI fails a pull request whose `mobile/dist` is not what `npm run build:web` writes
+(`mobile/tools/check-dist.sh`).
 
 ## The iOS and Android app
 

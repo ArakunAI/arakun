@@ -6,7 +6,6 @@ import { StyleSheet, View } from "react-native";
 // Before anything that reaches the computer: the encryption and the relay link.
 import "../account/protocol";
 import { AccountProvider, useAccount } from "../account/AccountProvider";
-import { followOldAddress } from "../account/followOldAddress";
 import { usePaired } from "../account/paired";
 import { usePicked } from "../account/picked";
 import { useComputerLink } from "../account/useComputerLink";
@@ -19,9 +18,6 @@ import { useTheme } from "../theme";
 import { Toaster } from "../ui";
 import { useKitFonts } from "../ui/fonts";
 import { useViewportFit } from "../ui/viewport";
-
-// Before the router reads the address.
-followOldAddress();
 
 function Routes() {
   const theme = useTheme();

@@ -72,7 +72,7 @@ export default defineConfig(({ mode }) => {
       // On or after 2026-04-07, so the runtime answers a WebSocket client's
       // close by itself (src/channel.ts relies on it).
       compatibilityDate: "2026-11-01",
-      // The phone page, as built into phone/dist (`npm run build` in phone/
+      // The phone page, as built into mobile/dist (`npm run build:web` in mobile/
       // writes it, and it is committed): the Worker runs first and hands the
       // rest to the assets.
       assets: { runWorkerFirst: true },

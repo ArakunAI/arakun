@@ -12,6 +12,7 @@ export const MARKER = "<!-- arakun-pr-report -->";
 // Label in report.json -> what the comment calls it, in the order shown.
 export const SIZE_LABELS = {
   "release-binary": "Desktop app, Linux (stripped)",
+  "mobile-dist": "Web page (mobile/dist)",
   "phone-dist": "Phone page (phone/dist)",
   "artifacts-kit-dist": "Artifact kit (artifacts-kit/dist)",
   "worker-cloud": "Cloud Worker",

@@ -117,6 +117,7 @@ reviews:
     - "!assets/**/*.ttf"
     - "!docs/screenshots/**"
     - "!mobile/public/*.png"
+    - "!mobile/dist/**"
     - "!phone/dist/**"
     - "!artifacts-kit/dist/**"
     - "!artifacts-kit/package-lock.json"
