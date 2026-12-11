@@ -17,6 +17,7 @@ mod a11y_lint;
 #[cfg(test)]
 mod action_lint;
 mod actions;
+mod agent_picker;
 mod app_menu;
 mod approval_dialog;
 mod arakun_teams;

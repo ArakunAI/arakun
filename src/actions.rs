@@ -265,6 +265,11 @@ pub static ACTIONS: &[Def] = &[
         Text::Key("palette-cmd-onboarding-blurb"),
         Window,
     ),
+    plain(
+        "more-agents",
+        Text::Key("palette-cmd-more-agents-blurb"),
+        Env,
+    ),
     plain("ask", Text::Key("action-ask"), Env).takes(&[
         arg("prompt", ArgKind::Text),
         optional("model", ArgKind::Text),
@@ -540,6 +545,8 @@ pub enum Act {
     NewEnvOptions,
     AddProject,
     Onboarding,
+    /// "More agents": the ACP registry's agents, to search and pick one.
+    MoreAgents,
     /// A new agent session: the prompt, a model id, a branch to work on.
     Ask {
         prompt: String,
@@ -653,6 +660,7 @@ impl Act {
             Act::NewEnvOptions => "new-env-options",
             Act::AddProject => "add-project",
             Act::Onboarding => "onboarding",
+            Act::MoreAgents => "more-agents",
             Act::Ask { .. } => "ask",
             Act::Send => "send",
             Act::SendNow => "send-now",
@@ -1161,6 +1169,7 @@ mod tests {
             Act::NewEnvOptions,
             Act::AddProject,
             Act::Onboarding,
+            Act::MoreAgents,
             Act::Ask {
                 prompt: "p".into(),
                 model: None,
@@ -1263,6 +1272,7 @@ mod tests {
                 | Act::NewEnvOptions
                 | Act::AddProject
                 | Act::Onboarding
+                | Act::MoreAgents
                 | Act::Ask { .. }
                 | Act::Send
                 | Act::SendNow

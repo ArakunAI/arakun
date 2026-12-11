@@ -1113,6 +1113,7 @@ fn act_from(
         "new-env-options" => Act::NewEnvOptions,
         "add-project" => Act::AddProject,
         "onboarding" => Act::Onboarding,
+        "more-agents" => Act::MoreAgents,
         "ask" => Act::Ask {
             prompt: text("prompt"),
             model: optional("model"),

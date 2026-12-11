@@ -65,6 +65,7 @@ agent asks for. `arakun quit` and `arakun restart` are not actions and still wor
 | `new-env-options` | New environment, asking for the branch and options first | — | plain | `Ctrl+Alt+N` |
 | `add-project` | Open a folder as a project | — | plain | `Ctrl+O` |
 | `onboarding` | The setup from first launch: agents, look, connections and a project | — | plain | — |
+| `more-agents` | Search the agents in the ACP registry and pick one for the composer | — | plain | — |
 | `ask` | Starts an agent session on a prompt, with a model or on a branch when given | `--prompt`, `--model` (optional), `--branch` (optional) | plain | — |
 | `send` | Send, or queue while the agent works | — | plain | `Enter` in the composer |
 | `send-now` | Stop the turn and send now | — | plain | `Ctrl+Enter` in the composer |
