@@ -1835,12 +1835,11 @@ mod tests {
     #[test]
     fn grok_home_is_grok_home_when_absolute() {
         let home = Path::new("/home/u");
-        assert_eq!(grok_home(None, home), Path::new("/home/u/.grok"));
-        assert_eq!(grok_home(Some("/g".into()), home), Path::new("/g"));
-        assert_eq!(
-            grok_home(Some("rel".into()), home),
-            Path::new("/home/u/.grok")
-        );
+        // `/g` has no drive, so it is not absolute on Windows.
+        let abs = std::env::temp_dir().join("g");
+        assert_eq!(grok_home(None, home), home.join(".grok"));
+        assert_eq!(grok_home(Some(abs.clone().into()), home), abs);
+        assert_eq!(grok_home(Some("rel".into()), home), home.join(".grok"));
     }
 
     #[cfg(unix)]
