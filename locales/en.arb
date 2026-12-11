@@ -1340,9 +1340,16 @@
   "@agent-kind-login-hint-devin": {
     "description": "Session › notice: after \"Devin is not signed in.\", what to do. Keep the command and the variable name."
   },
-  "agent-kind-login-hint-cursor": "Run `cursor-agent login` in a terminal and sign in in the browser (or set CURSOR_API_KEY), then retry.",
-  "@agent-kind-login-hint-cursor": {
-    "description": "Session › notice: after \"Cursor is not signed in.\", what to do. Keep the command and the variable name."
+  "agent-kind-formerly": "Formerly {name}",
+  "@agent-kind-formerly": {
+    "description": "Under an agent's name, the name it had before it was renamed, so people still find it. {name} is a product name, such as Cursor.",
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "agent-kind-login-hint-grok-build": "Run `grok login` in a terminal and sign in in the browser (or set XAI_API_KEY), then retry.",
+  "@agent-kind-login-hint-grok-build": {
+    "description": "Session › notice: after \"Grok Build is not signed in.\", what to do. Keep the command and the variable name."
   },
   "agent-kind-login-hint-antigravity": "Run `agy acp --login` in a terminal and sign in with Google (or set GEMINI_API_KEY and pick the Gemini API in agy), then retry.",
   "@agent-kind-login-hint-antigravity": {
@@ -1380,9 +1387,9 @@
   "@agent-kind-sign-in-notice-registry": {
     "description": "Settings › Agents: the hint of the \"No Arakun account\" row for an agent from the ACP registry. \"ACP registry\" is a proper name."
   },
-  "agent-kind-sign-in-notice-cursor": "Arakun has no account of its own and never asks you to approve access. Sign in runs the cursor-agent CLI's own login. Arakun only checks that Cursor has a sign-in and never reads the tokens.",
-  "@agent-kind-sign-in-notice-cursor": {
-    "description": "Settings › Agents › Cursor: the hint of the \"No Arakun account\" row, under the Sign in button."
+  "agent-kind-sign-in-notice-grok-build": "Arakun has no account of its own and never asks you to approve access. Sign in runs the grok CLI's own login. Arakun only checks that Grok Build has a sign-in and never reads the tokens.",
+  "@agent-kind-sign-in-notice-grok-build": {
+    "description": "Settings › Agents › Grok Build: the hint of the \"No Arakun account\" row, under the Sign in button. grok is a command; Grok Build is a product name."
   },
   "agent-kind-sign-in-notice-antigravity": "Arakun has no account of its own and never asks you to approve access. Sign in runs the agy CLI's own login. Arakun only checks that agy's sign-in file is there and never reads it.",
   "@agent-kind-sign-in-notice-antigravity": {
@@ -3216,9 +3223,9 @@
   "@onboarding-install-devin": {
     "description": "Onboarding › Agents: the link to get the Devin CLI, an agent."
   },
-  "onboarding-install-cursor": "Get the Cursor CLI",
-  "@onboarding-install-cursor": {
-    "description": "Onboarding › Agents: the link to get the Cursor CLI, an agent."
+  "onboarding-install-grok-build": "Get the Grok Build CLI",
+  "@onboarding-install-grok-build": {
+    "description": "Onboarding › Agents: the link to get the Grok Build CLI, an agent. Grok Build is a product name."
   },
   "onboarding-install-antigravity": "Get the Antigravity CLI",
   "@onboarding-install-antigravity": {
@@ -3912,13 +3919,13 @@
   "@palette-cmd-signin-devin-blurb": {
     "description": "Command palette: help text in the preview of \"Sign in to Devin\"."
   },
-  "palette-cmd-signin-cursor": "Sign in to Cursor",
-  "@palette-cmd-signin-cursor": {
-    "description": "Command palette: the command that signs in to Cursor. \"Cursor\" is a product name."
+  "palette-cmd-signin-grok-build": "Sign in to Grok Build",
+  "@palette-cmd-signin-grok-build": {
+    "description": "Command palette: the command that signs in to Grok Build. \"Grok Build\" is a product name."
   },
-  "palette-cmd-signin-cursor-blurb": "Opens a terminal with Cursor's login.",
-  "@palette-cmd-signin-cursor-blurb": {
-    "description": "Command palette: help text in the preview of \"Sign in to Cursor\"."
+  "palette-cmd-signin-grok-build-blurb": "Opens a terminal with Grok Build's login.",
+  "@palette-cmd-signin-grok-build-blurb": {
+    "description": "Command palette: help text in the preview of \"Sign in to Grok Build\"."
   },
   "palette-cmd-signin-antigravity": "Sign in to Antigravity",
   "@palette-cmd-signin-antigravity": {
@@ -7072,17 +7079,17 @@
   "@settings-devin-sign-in-hint": {
     "description": "Settings › Devin › Account, when not signed in. Keep devin auth login (a command) and WINDSURF_API_KEY."
   },
-  "settings-cursor-signed-in-hint": "The same sign-in the cursor-agent CLI uses. Arakun only checks that it is there.",
-  "@settings-cursor-signed-in-hint": {
-    "description": "Settings › Cursor › Account, when signed in. Keep cursor-agent: it is a command."
+  "settings-grok-build-signed-in-hint": "The same sign-in the grok CLI uses. Arakun only checks that it is there.",
+  "@settings-grok-build-signed-in-hint": {
+    "description": "Settings › Grok Build › Account, when signed in. Keep grok: it is a command."
   },
-  "settings-cursor-env-hint": "Sessions use the API key in the environment. Sign in to use your Cursor account instead.",
-  "@settings-cursor-env-hint": {
-    "description": "Settings › Cursor › Account, when only an API key in the environment is set."
+  "settings-grok-build-env-hint": "Sessions use the API key in the environment. Sign in to use your Grok Build account instead.",
+  "@settings-grok-build-env-hint": {
+    "description": "Settings › Grok Build › Account, when only an API key in the environment is set."
   },
-  "settings-cursor-sign-in-hint": "Runs cursor-agent login in a terminal; approve the sign-in in the browser. CURSOR_API_KEY works too.",
-  "@settings-cursor-sign-in-hint": {
-    "description": "Settings › Cursor › Account, when not signed in. Keep cursor-agent login (a command) and CURSOR_API_KEY."
+  "settings-grok-build-sign-in-hint": "Runs grok login in a terminal; approve the sign-in in the browser. XAI_API_KEY works too.",
+  "@settings-grok-build-sign-in-hint": {
+    "description": "Settings › Grok Build › Account, when not signed in. Keep grok login (a command) and XAI_API_KEY."
   },
   "settings-antigravity-signed-in-hint": "The same sign-in the agy CLI uses. Arakun only checks that it is there.",
   "@settings-antigravity-signed-in-hint": {
@@ -7712,13 +7719,13 @@
   "@settings-section-devin-keywords": {
     "description": "Settings search: words that find the Devin section, such as its sign-in. Space-separated search words in lower case: keep them short, and add the words a reader of your language would type. English still finds it. Product names stay as they are."
   },
-  "settings-section-cursor-description": "Cursor's sign-in: your Cursor account or a Cursor API key.",
-  "@settings-section-cursor-description": {
-    "description": "Settings › Cursor: the line under the heading of the agent's section. Cursor and the other product names stay as they are."
+  "settings-section-grok-build-description": "Formerly Cursor. Its sign-in: your Grok Build account or an xAI API key.",
+  "@settings-section-grok-build-description": {
+    "description": "Settings › Grok Build: the line under the heading of the agent's section. Grok Build, Cursor and xAI are product names and stay as they are."
   },
-  "settings-section-cursor-keywords": "cursor cursor-agent api key sign in logout",
-  "@settings-section-cursor-keywords": {
-    "description": "Settings search: words that find the Cursor section, such as its sign-in. Space-separated search words in lower case: keep them short, and add the words a reader of your language would type. English still finds it. Product names stay as they are."
+  "settings-section-grok-build-keywords": "grok grok-build xai cursor cursor-agent api key sign in logout",
+  "@settings-section-grok-build-keywords": {
+    "description": "Settings search: words that find the Grok Build section (formerly Cursor), such as its sign-in. Space-separated search words in lower case: keep them short, and add the words a reader of your language would type. English still finds it. Product names stay as they are."
   },
   "settings-section-antigravity-description": "Antigravity's sign-in: your Google account or a Gemini API key.",
   "@settings-section-antigravity-description": {
@@ -10836,13 +10843,13 @@
   "@cloudflare-connect-devin-unsupported": {
     "description": "Cloudflare tab › notice: Arakun cannot connect the MCP server to Devin; \"devin mcp\" is a command."
   },
-  "cloudflare-connect-cursor": "Connect Cloudflare to Cursor",
-  "@cloudflare-connect-cursor": {
-    "description": "Cloudflare tab › notice title: connecting Cloudflare's MCP server to Cursor."
+  "cloudflare-connect-grok-build": "Connect Cloudflare to Grok Build",
+  "@cloudflare-connect-grok-build": {
+    "description": "Cloudflare tab › notice title: connecting Cloudflare's MCP server to Grok Build."
   },
-  "cloudflare-connect-cursor-unsupported": "Arakun can't connect Cloudflare's MCP server to Cursor yet. Add it to ~/.cursor/mcp.json.",
-  "@cloudflare-connect-cursor-unsupported": {
-    "description": "Cloudflare tab › notice: Arakun cannot connect the MCP server to Cursor; the path is Cursor's config file."
+  "cloudflare-connect-grok-build-unsupported": "Arakun can't connect Cloudflare's MCP server to Grok Build yet. Add it with grok mcp add.",
+  "@cloudflare-connect-grok-build-unsupported": {
+    "description": "Cloudflare tab › notice: Arakun cannot connect the MCP server to Grok Build; grok mcp add is a command."
   },
   "cloudflare-connect-antigravity": "Connect Cloudflare to Antigravity",
   "@cloudflare-connect-antigravity": {

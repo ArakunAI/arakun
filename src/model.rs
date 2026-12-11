@@ -688,7 +688,7 @@ pub struct Environment {
     pub codex_settings: Vec<(crate::agent::Setting, String)>,
     /// The same for Devin.
     pub devin_settings: Vec<(crate::agent::Setting, String)>,
-    /// The same for Cursor.
+    /// The same for Grok Build.
     pub cursor_settings: Vec<(crate::agent::Setting, String)>,
     /// The same for Antigravity.
     pub antigravity_settings: Vec<(crate::agent::Setting, String)>,

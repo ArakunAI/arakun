@@ -214,8 +214,8 @@ A test fails when the code reads an `ARAKUN_` variable these tables leave out.
 | `ARAKUN_OPENCODE_AUTH` | OpenCode's credentials file (an absolute path), when it is not in the usual place. |
 | `ARAKUN_DEVIN_BIN` | Another `devin` binary. |
 | `ARAKUN_DEVIN_ACP` | A command that starts Devin instead of `devin acp`. |
-| `ARAKUN_CURSOR_BIN` | Another `cursor-agent` binary. |
-| `ARAKUN_CURSOR_ACP` | A command that starts Cursor instead of `cursor-agent acp`. |
+| `ARAKUN_GROK_BIN` | Another `grok` binary. |
+| `ARAKUN_GROK_ACP` | A command that starts Grok Build instead of `grok agent stdio`. |
 | `ARAKUN_AGY_BIN` | Another `agy` binary (Antigravity). |
 | `ARAKUN_ANTIGRAVITY_ACP` | A command that starts Antigravity instead of `agy acp`. |
 | `ARAKUN_ANTHROPIC_KEY` | An Anthropic API key for Claude models in Arakun's own agent loop. Default: the key in `~/.config/arakun/anthropic-key`. |

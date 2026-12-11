@@ -384,7 +384,7 @@ mod tests {
         AgentKind::OpenCode,
         AgentKind::Codex,
         AgentKind::Devin,
-        AgentKind::Cursor,
+        AgentKind::GrokBuild,
         AgentKind::WorkersAi,
     ];
 

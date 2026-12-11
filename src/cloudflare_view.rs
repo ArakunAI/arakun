@@ -2298,13 +2298,13 @@ impl CloudflareView {
                     .flex()
                     .gap(crate::ui::sp(8.))
                     // Workers AI has no MCP client; Arakun cannot connect Devin's
-                    // or Cursor's or Antigravity's yet.
+                    // or Grok Build's or Antigravity's yet.
                     .when(
                         !matches!(
                             self.agent,
                             AgentKind::WorkersAi
                                 | AgentKind::Devin
-                                | AgentKind::Cursor
+                                | AgentKind::GrokBuild
                                 | AgentKind::Antigravity
                         ),
                         |d| d.child(self.render_mcp(cx)),
@@ -2519,7 +2519,7 @@ fn agent_name(agent: AgentKind) -> &'static str {
         AgentKind::OpenCode => "OpenCode",
         AgentKind::Codex => "Codex",
         AgentKind::Devin => "Devin",
-        AgentKind::Cursor => "Cursor",
+        AgentKind::GrokBuild => "Grok Build", // l10n: a product name
         AgentKind::Antigravity => "Antigravity",
         // l10n: a product name.
         AgentKind::WorkersAi => "Workers AI",

@@ -391,7 +391,7 @@ pub struct EnvState {
     /// Devin settings for the next session, as (key, value).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub devin_settings: Vec<(String, String)>,
-    /// Cursor settings for the next session, as (key, value).
+    /// Grok Build settings for the next session, as (key, value).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub cursor_settings: Vec<(String, String)>,
     /// Antigravity settings for the next session, as (key, value).

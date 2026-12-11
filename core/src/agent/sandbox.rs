@@ -390,12 +390,18 @@ fn own_frozen(kind: AgentKind, home: &Path) -> Vec<PathBuf> {
             home.join(".factory/hooks"),
         ],
         AgentKind::Devin => vec![home.join(".config/devin")],
-        // MCP servers and hooks, which run commands.
-        AgentKind::Cursor => vec![
-            home.join(".cursor/mcp.json"),
-            home.join(".cursor/hooks.json"),
-            home.join(".cursor/hooks"),
-        ],
+        // MCP servers and hooks, which run commands: grok's own, and the
+        // Cursor files it still reads.
+        AgentKind::GrokBuild => {
+            let grok = super::launch::grok_home(std::env::var_os("GROK_HOME"), home);
+            vec![
+                grok.join("config.toml"),
+                grok.join("hooks"),
+                home.join(".cursor/mcp.json"),
+                home.join(".cursor/hooks.json"),
+                home.join(".cursor/hooks"),
+            ]
+        }
         // MCP servers: agy's own file, and the Gemini settings it shares.
         AgentKind::Antigravity => vec![
             home.join(".gemini/config/mcp_config.json"),
@@ -490,8 +496,14 @@ fn own(kind: AgentKind, home: &Path) -> Vec<PathBuf> {
         ],
         AgentKind::Droid => &[".factory"],
         AgentKind::Devin => &[".devin", ".config/devin", ".local/share/devin"],
-        // Its sign-in is in ~/.cursor on macOS, ~/.config/cursor elsewhere.
-        AgentKind::Cursor => &[".cursor", ".config/cursor", ".local/share/cursor-agent"],
+        // grok keeps everything in ~/.grok (or $GROK_HOME, below). The old
+        // Cursor CLI's sign-in is in ~/.cursor on macOS, ~/.config/cursor elsewhere.
+        AgentKind::GrokBuild => &[
+            ".grok",
+            ".cursor",
+            ".config/cursor",
+            ".local/share/cursor-agent",
+        ],
         // agy keeps its sign-in, settings and conversations under ~/.gemini.
         AgentKind::Antigravity => &[".gemini"],
         // Its home is in arakun's own folder, which stays hidden: `Session::new`
@@ -502,6 +514,10 @@ fn own(kind: AgentKind, home: &Path) -> Vec<PathBuf> {
     match kind {
         AgentKind::Claude => out.push(claude_dir(home)),
         AgentKind::Codex => out.push(codex_dir(home)),
+        AgentKind::GrokBuild => out.push(super::launch::grok_home(
+            std::env::var_os("GROK_HOME"),
+            home,
+        )),
         _ => {}
     }
     if kind == AgentKind::Devin
@@ -533,6 +549,8 @@ const AGENT_VARS: &[&str] = &[
     "MISTRAL_",
     "DEEPSEEK_",
     "XAI_",
+    "GROK_",
+    "CURSOR_",
     "ARAKUN_",
 ];
 

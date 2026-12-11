@@ -181,7 +181,7 @@ impl Render for RemoveDialog {
             | AgentKind::OpenCode
             | AgentKind::Codex
             | AgentKind::Devin
-            | AgentKind::Cursor
+            | AgentKind::GrokBuild
             | AgentKind::Antigravity
             | AgentKind::Registry(_) => t!("session-remove-kept", agent = self.agent.label()),
             AgentKind::WorkersAi => t!("session-remove-kept-workers"),

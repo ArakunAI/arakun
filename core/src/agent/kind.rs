@@ -16,8 +16,10 @@ pub enum AgentKind {
     Codex,
     /// Cognition's Devin CLI, which speaks ACP itself (`devin acp`).
     Devin,
-    /// The Cursor CLI (`cursor-agent`), which speaks ACP itself (`cursor-agent acp`).
-    Cursor,
+    /// xAI's Grok Build CLI (`grok`), which speaks ACP itself
+    /// (`grok agent stdio`). It took over the Cursor CLI (`cursor-agent`) in
+    /// November 2026, so its id is still `cursor`.
+    GrokBuild,
     /// Google's Antigravity CLI (`agy`), which speaks ACP itself (`agy acp`).
     Antigravity,
     /// Cloudflare Workers AI, run by arakun itself (`workers_ai.rs`).
@@ -47,6 +49,9 @@ impl RegistryId {
 pub struct AgentSpec {
     /// The name the interface shows.
     pub label: &'static str,
+    /// The name it had before, shown under [`AgentSpec::label`] so people
+    /// still find it.
+    pub formerly: Option<&'static str>,
     /// Stable lowercase id: the serde name, log file names and stored files.
     pub id: &'static str,
     /// Other names [`AgentKind::parse`] takes, lowercase.
@@ -72,12 +77,13 @@ pub struct AgentSpec {
     /// The variable whose command starts the agent instead.
     pub override_var: Option<&'static str>,
     /// Whether the sidebar's usage card can show its plan's limits. Codex,
-    /// Cursor and Antigravity wait until their plans' limits are read.
+    /// Grok Build and Antigravity wait until their plans' limits are read.
     pub plan: bool,
 }
 
 const CLAUDE: AgentSpec = AgentSpec {
     label: "Claude Code", // l10n: a product name
+    formerly: None,
     id: "claude",
     aliases: &["claude-code", "claude code"], // l10n: names a user types
     cli: "Claude Code",                       // l10n: a product name
@@ -94,6 +100,7 @@ const CLAUDE: AgentSpec = AgentSpec {
 
 const DROID: AgentSpec = AgentSpec {
     label: "Droid",
+    formerly: None,
     id: "droid",
     aliases: &["factory"],
     cli: "Droid",
@@ -115,6 +122,7 @@ const OPENCODE_NOTICE: Text = Text::Key("agent-kind-sign-in-notice-opencode");
 
 const OPENCODE: AgentSpec = AgentSpec {
     label: "OpenCode",
+    formerly: None,
     id: "opencode",
     aliases: &["open-code"],
     cli: "OpenCode",
@@ -133,6 +141,7 @@ const OPENCODE: AgentSpec = AgentSpec {
 
 const CODEX: AgentSpec = AgentSpec {
     label: "Codex",
+    formerly: None,
     id: "codex",
     aliases: &["chatgpt", "openai"],
     cli: "Codex",
@@ -151,6 +160,7 @@ const CODEX: AgentSpec = AgentSpec {
 
 const DEVIN: AgentSpec = AgentSpec {
     label: "Devin",
+    formerly: None,
     id: "devin",
     aliases: &["cognition"],
     cli: "Devin",
@@ -166,25 +176,28 @@ const DEVIN: AgentSpec = AgentSpec {
     plan: true,
 };
 
-const CURSOR: AgentSpec = AgentSpec {
-    label: "Cursor",
+const GROK_BUILD: AgentSpec = AgentSpec {
+    label: "Grok Build",      // l10n: a product name
+    formerly: Some("Cursor"), // l10n: a product name
+    // Stored before the Cursor CLI became Grok Build; kept so sessions load.
     id: "cursor",
-    aliases: &["cursor-agent", "cursor agent"], // l10n: names a user types
-    cli: "Cursor",
-    install_url: "https://cursor.com/docs/cli/installation",
+    aliases: &["grok", "grok-build", "cursor-agent", "cursor agent"], // l10n: names a user types
+    cli: "Grok Build",                                                // l10n: a product name
+    install_url: "https://docs.grok.com/build/overview",
     login: Some(&["login"]),
     logout: Some(&["logout"]),
-    login_hint: Text::Key("agent-kind-login-hint-cursor"),
-    // Arakun checks only whether Cursor is signed in.
+    login_hint: Text::Key("agent-kind-login-hint-grok-build"),
+    // Arakun checks only whether Grok Build is signed in.
     sign_in_hosts: &[],
-    sign_in_notice: Text::Key("agent-kind-sign-in-notice-cursor"),
+    sign_in_notice: Text::Key("agent-kind-sign-in-notice-grok-build"),
     adapter: None,
-    override_var: Some("ARAKUN_CURSOR_ACP"),
+    override_var: Some("ARAKUN_GROK_ACP"),
     plan: false,
 };
 
 const ANTIGRAVITY: AgentSpec = AgentSpec {
     label: "Antigravity",
+    formerly: None,
     id: "antigravity",
     aliases: &["agy", "google-antigravity"],
     cli: "Antigravity",
@@ -205,6 +218,7 @@ const ANTIGRAVITY: AgentSpec = AgentSpec {
 
 const WORKERS_AI: AgentSpec = AgentSpec {
     label: "Workers AI", // l10n: a product name
+    formerly: None,
     id: "workers-ai",
     aliases: &["workersai", "workers ai"], // l10n: names a user types
     cli: "OpenCode",
@@ -228,7 +242,7 @@ impl AgentKind {
         AgentKind::OpenCode,
         AgentKind::Codex,
         AgentKind::Devin,
-        AgentKind::Cursor,
+        AgentKind::GrokBuild,
         AgentKind::Antigravity,
         AgentKind::WorkersAi,
     ];
@@ -278,7 +292,7 @@ impl AgentKind {
             AgentKind::OpenCode => &OPENCODE,
             AgentKind::Codex => &CODEX,
             AgentKind::Devin => &DEVIN,
-            AgentKind::Cursor => &CURSOR,
+            AgentKind::GrokBuild => &GROK_BUILD,
             AgentKind::Antigravity => &ANTIGRAVITY,
             AgentKind::WorkersAi => &WORKERS_AI,
             AgentKind::Registry(id) => registry_spec(id),
@@ -347,8 +361,14 @@ impl AgentKind {
         self.spec().login_hint.get()
     }
 
+    /// "Formerly …", for an agent that was renamed: the line under its name.
+    pub fn formerly(self) -> Option<SharedString> {
+        let name = self.spec().formerly?;
+        Some(t!("agent-kind-formerly", name = name))
+    }
+
     /// The same logos the shell draws: Claude's starburst, Factory's mark for Droid,
-    /// OpenCode's, Codex's, Devin's, Cursor's and Antigravity's own; Workers AI gets the Cloudflare tab's globe.
+    /// OpenCode's, Codex's, Devin's, Grok Build's and Antigravity's own; Workers AI gets the Cloudflare tab's globe.
     pub fn icon(self, size: f32) -> AnyElement {
         match self {
             AgentKind::Claude => img("providers/claude.svg")
@@ -359,7 +379,7 @@ impl AgentKind {
             AgentKind::OpenCode => ui::opencode_logo(size).into_any_element(),
             AgentKind::Codex => ui::codex_logo(size).into_any_element(),
             AgentKind::Devin => ui::devin_logo(size).into_any_element(),
-            AgentKind::Cursor => ui::cursor_logo(size).into_any_element(),
+            AgentKind::GrokBuild => ui::grok_build_logo(size).into_any_element(),
             AgentKind::Antigravity => ui::antigravity_logo(size).into_any_element(),
             AgentKind::WorkersAi => ui::icon("internet", size)
                 .text_color(crate::theme::content())
@@ -407,6 +427,7 @@ fn registry_spec(id: RegistryId) -> &'static AgentSpec {
     };
     let spec: &'static AgentSpec = Box::leak(Box::new(AgentSpec {
         label,
+        formerly: None,
         id: intern(&format!("{}{}", super::registry::PREFIX, id.as_str())),
         aliases: &[],
         cli: label,
@@ -441,7 +462,9 @@ mod tests {
             );
         }
         assert_eq!(AgentKind::parse("Devin"), Some(AgentKind::Devin));
-        assert_eq!(AgentKind::parse("cursor-agent"), Some(AgentKind::Cursor));
+        assert_eq!(AgentKind::parse("cursor-agent"), Some(AgentKind::GrokBuild));
+        assert_eq!(AgentKind::parse("grok"), Some(AgentKind::GrokBuild));
+        assert_eq!(AgentKind::parse("Cursor"), Some(AgentKind::GrokBuild));
         assert_eq!(AgentKind::parse("agy"), Some(AgentKind::Antigravity));
         assert_eq!(AgentKind::parse("ChatGPT"), Some(AgentKind::Codex));
         assert_eq!(AgentKind::parse("nobody"), None);

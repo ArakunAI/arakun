@@ -941,7 +941,7 @@ impl Render for Page {
         let searching = !self.query.is_empty() && !self.whole;
         let labels: HashMap<String, SharedString> = all
             .iter()
-            .map(|c| (c.id().to_string(), c.label()))
+            .map(|c| (c.id().to_string(), c.search_text()))
             .collect();
         let off: Vec<bool> = all
             .iter()

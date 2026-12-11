@@ -2138,7 +2138,7 @@ fn model_name(id: &str) -> String {
 }
 
 /// Which hue each agent's series and share bar wear: Anthropic's clay for
-/// Claude Code, a quiet light gray for Droid. Darker grays keep Cursor,
+/// Claude Code, a quiet light gray for Droid. Darker grays keep Grok Build,
 /// Antigravity, Devin, OpenCode and Codex apart.
 fn agent_color(agent: AgentKind) -> Hsla {
     match agent {
@@ -2147,7 +2147,7 @@ fn agent_color(agent: AgentKind) -> Hsla {
         AgentKind::OpenCode => theme::mix(0.45),
         AgentKind::Codex => theme::mix(0.3),
         AgentKind::Devin => theme::mix(0.2),
-        AgentKind::Cursor => theme::mix(0.58),
+        AgentKind::GrokBuild => theme::mix(0.58),
         AgentKind::Antigravity => theme::mix(0.38),
         AgentKind::WorkersAi => gpui::rgb(0xf38020).into(),
         AgentKind::Registry(_) => theme::mix(0.52),

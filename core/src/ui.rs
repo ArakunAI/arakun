@@ -108,10 +108,10 @@ pub fn devin_logo(size: f32) -> Svg {
         .text_color(theme::content())
 }
 
-/// Cursor's mark (the cube, from Simple Icons), tinted like the text around it.
-pub fn cursor_logo(size: f32) -> Svg {
+/// Grok Build's mark (xAI's, from the ACP registry), tinted like the text around it.
+pub fn grok_build_logo(size: f32) -> Svg {
     svg()
-        .path("providers/cursor.svg")
+        .path("providers/grok-build.svg")
         .size(px(size))
         .flex_none()
         .text_color(theme::content())

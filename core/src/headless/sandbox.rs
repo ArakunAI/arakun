@@ -145,6 +145,8 @@ pub const HIDE: &[&str] = &[
     ".gemini",
     ".cursor",
     ".config/Cursor",
+    ".config/cursor",
+    ".grok",
     ".config/Code",
     ".config/discord",
     ".config/Discord",
