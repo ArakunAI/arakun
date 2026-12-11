@@ -54,6 +54,9 @@ pub struct Entry {
     pub repository: Option<String>,
     #[serde(default)]
     pub license: Option<String>,
+    /// The agent's mark: a monochrome SVG on the registry's CDN.
+    #[serde(default)]
+    pub icon: Option<String>,
     #[serde(default)]
     pub distribution: Distribution,
 }
@@ -147,28 +150,30 @@ pub fn entry(id: &str) -> Option<Entry> {
     current().agents.iter().find(|a| a.id == id).cloned()
 }
 
-/// Fetches the registry when the kept copy is missing or a day old. Blocking.
+/// Fetches the registry when the kept copy is missing or a day old, then the
+/// icons not kept yet. Blocking.
 pub fn refresh() {
     let fresh = std::fs::metadata(cache_path())
         .and_then(|m| m.modified())
         .ok()
         .and_then(|t| SystemTime::now().duration_since(t).ok())
         .is_some_and(|age| age < MAX_AGE);
-    if fresh {
-        return;
-    }
-    if let Err(e) = fetch() {
+    if !fresh && let Err(e) = fetch() {
         eprintln!("arakun: ACP registry: {e:#}");
     }
+    fetch_icons();
 }
 
-fn fetch() -> Result<()> {
-    let agent: ureq::Agent = ureq::Agent::config_builder()
+fn http() -> ureq::Agent {
+    ureq::Agent::config_builder()
         .user_agent(concat!("arakun/", env!("ARAKUN_VERSION")))
         .timeout_global(Some(Duration::from_secs(30)))
         .build()
-        .into();
-    let body = agent
+        .into()
+}
+
+fn fetch() -> Result<()> {
+    let body = http()
         .get(URL)
         .call()?
         .body_mut()
@@ -183,6 +188,92 @@ fn fetch() -> Result<()> {
     crate::stored::write(&path, body.as_bytes())?;
     *current_lock().write().unwrap_or_else(|e| e.into_inner()) = Some(Arc::new(registry));
     Ok(())
+}
+
+/// Where the registry keeps its icons. Arakun fetches an icon from nowhere else.
+const ICON_HOST: &str = "https://cdn.agentclientprotocol.com/";
+
+/// `agents/registry/<id>/icon.svg`: the agent's icon, once fetched.
+pub fn icon_path(id: &str) -> PathBuf {
+    dir(id).join("icon.svg")
+}
+
+/// The asset path [`crate::assets::Assets`] serves [`icon_path`] under, so
+/// `svg()` can tint it like the built-in agents' logos.
+pub const ICON_ASSETS: &str = "registry-icons/";
+
+/// Whether `id`'s icon is on disk. A found icon is remembered, so drawing a
+/// menu checks the disk only for agents whose icon is missing.
+pub fn has_icon(id: &str) -> bool {
+    static FOUND: OnceLock<Mutex<HashSet<String>>> = OnceLock::new();
+    let found = FOUND.get_or_init(Default::default);
+    if found.lock().unwrap_or_else(|e| e.into_inner()).contains(id) {
+        return true;
+    }
+    let there = valid_id(id) && icon_path(id).is_file();
+    if there {
+        found
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(id.to_string());
+    }
+    there
+}
+
+/// The bytes of `id`'s icon, for the asset source.
+pub fn icon_bytes(id: &str) -> Option<Vec<u8>> {
+    valid_id(id)
+        .then(|| std::fs::read(icon_path(id)).ok())
+        .flatten()
+}
+
+/// Fetches the icons of the listed agents that have none on disk yet.
+fn fetch_icons() {
+    let registry = current();
+    let missing: Vec<&Entry> = registry
+        .agents
+        .iter()
+        .filter(|a| !has_icon(&a.id))
+        .filter(|a| a.icon.as_deref().is_some_and(|u| u.starts_with(ICON_HOST)))
+        .collect();
+    if missing.is_empty() {
+        return;
+    }
+    let http = http();
+    for entry in missing {
+        let Some(url) = entry.icon.as_deref() else {
+            continue;
+        };
+        if let Err(e) = fetch_icon(&http, &entry.id, url) {
+            eprintln!("arakun: ACP registry: the icon of {}: {e:#}", entry.id);
+        }
+    }
+}
+
+fn fetch_icon(http: &ureq::Agent, id: &str, url: &str) -> Result<()> {
+    let body = http
+        .get(url)
+        .call()?
+        .body_mut()
+        .with_config()
+        .limit(256 << 10)
+        .read_to_string()?;
+    if !looks_like_svg(&body) {
+        bail!("not an SVG");
+    }
+    let path = icon_path(id);
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir)?;
+    }
+    crate::stored::write(&path, body.as_bytes())?;
+    Ok(())
+}
+
+/// An SVG document, as far as a glance can tell: anything else (an error
+/// page, say) is not kept.
+fn looks_like_svg(body: &str) -> bool {
+    let head = body.trim_start();
+    (head.starts_with("<svg") || head.starts_with("<?xml")) && body.contains("</svg>")
 }
 
 /// Interns `s` for the life of the process. Registry ids, names and packages
@@ -348,6 +439,22 @@ mod tests {
             env.iter().all(|(_, v)| Path::new(v).starts_with(home)),
             "{env:?}"
         );
+    }
+
+    #[test]
+    fn only_an_svg_is_kept_as_an_icon() {
+        assert!(looks_like_svg(
+            "<svg xmlns=\"http://www.w3.org/2000/svg\"><path/></svg>"
+        ));
+        assert!(looks_like_svg("<?xml version=\"1.0\"?>\n<svg></svg>\n"));
+        assert!(!looks_like_svg("<html><body>Not found</body></html>"));
+        assert!(!looks_like_svg("<svg"));
+    }
+
+    #[test]
+    fn an_icon_is_read_only_for_a_valid_id() {
+        assert_eq!(icon_bytes("../evil"), None);
+        assert!(!has_icon("../evil"));
     }
 
     #[test]

@@ -384,6 +384,16 @@ impl AgentKind {
             AgentKind::WorkersAi => ui::icon("internet", size)
                 .text_color(crate::theme::content())
                 .into_any_element(),
+            AgentKind::Registry(id) if super::registry::has_icon(id.as_str()) => gpui::svg()
+                .path(format!(
+                    "{}{}.svg",
+                    super::registry::ICON_ASSETS,
+                    id.as_str()
+                ))
+                .size(px(size))
+                .flex_none()
+                .text_color(crate::theme::content())
+                .into_any_element(),
             AgentKind::Registry(_) => ui::icon("bot", size)
                 .text_color(crate::theme::content())
                 .into_any_element(),

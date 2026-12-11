@@ -22,6 +22,13 @@ pub fn load_fonts(cx: &mut gpui::App) {
 
 impl AssetSource for Assets {
     fn load(&self, path: &str) -> Result<Option<Cow<'static, [u8]>>> {
+        // A registry agent's icon is fetched at run time, not bundled.
+        if let Some(id) = path
+            .strip_prefix(crate::agent::registry::ICON_ASSETS)
+            .and_then(|p| p.strip_suffix(".svg"))
+        {
+            return Ok(crate::agent::registry::icon_bytes(id).map(Cow::Owned));
+        }
         Ok(Self::get(path).map(|f| f.data))
     }
 
