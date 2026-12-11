@@ -412,8 +412,8 @@ impl Shell {
                             Some(AgentKind::Claude) => Some(AgentKind::OpenCode),
                             Some(AgentKind::OpenCode) => Some(AgentKind::Codex),
                             Some(AgentKind::Codex) => Some(AgentKind::Devin),
-                            Some(AgentKind::Devin) => Some(AgentKind::Cursor),
-                            Some(AgentKind::Cursor) => Some(AgentKind::Antigravity),
+                            Some(AgentKind::Devin) => Some(AgentKind::GrokBuild),
+                            Some(AgentKind::GrokBuild) => Some(AgentKind::Antigravity),
                             Some(AgentKind::Antigravity) => Some(AgentKind::WorkersAi),
                             Some(AgentKind::WorkersAi | AgentKind::Registry(_)) => None,
                         };

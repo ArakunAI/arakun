@@ -679,7 +679,7 @@ impl AutomationsDialog {
                         (AgentKind::OpenCode, AgentKind::OpenCode.label().into()),
                         (AgentKind::Codex, AgentKind::Codex.label().into()),
                         (AgentKind::Devin, AgentKind::Devin.label().into()),
-                        (AgentKind::Cursor, AgentKind::Cursor.label().into()),
+                        (AgentKind::GrokBuild, AgentKind::GrokBuild.label().into()),
                         (
                             AgentKind::Antigravity,
                             AgentKind::Antigravity.label().into(),

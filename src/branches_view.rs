@@ -1805,7 +1805,7 @@ fn agent_of(c: &Commit) -> Option<AgentKind> {
     [
         ("codex", AgentKind::Codex),
         ("openai", AgentKind::Codex),
-        ("cursor", AgentKind::Cursor),
+        ("cursor", AgentKind::GrokBuild),
         ("devin", AgentKind::Devin),
         ("opencode", AgentKind::OpenCode),
     ]

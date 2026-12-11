@@ -84,7 +84,7 @@ fn mcp_files(agent: AgentKind) -> Vec<PathBuf> {
         AgentKind::Codex => vec![codex_home().join("config.toml")],
         AgentKind::WorkersAi
         | AgentKind::Devin
-        | AgentKind::Cursor
+        | AgentKind::GrokBuild
         | AgentKind::Antigravity
         | AgentKind::Registry(_) => Vec::new(),
     }
@@ -115,12 +115,12 @@ fn read_mcp_server(agent: AgentKind) -> Option<String> {
             let toml = std::fs::read_to_string(codex_home().join("config.toml")).ok()?;
             return codex_mcp_server(&toml);
         }
-        // arakun's own agent has no MCP client. Devin, Cursor and Antigravity
+        // arakun's own agent has no MCP client. Devin, Grok Build and Antigravity
         // have one,
         // but Arakun does not read or change their MCP config yet.
         AgentKind::WorkersAi
         | AgentKind::Devin
-        | AgentKind::Cursor
+        | AgentKind::GrokBuild
         | AgentKind::Antigravity
         | AgentKind::Registry(_) => {
             return None;
@@ -273,7 +273,7 @@ pub fn mcp_status(agent: AgentKind) -> Mcp {
         AgentKind::Codex => "codex",
         AgentKind::WorkersAi
         | AgentKind::Devin
-        | AgentKind::Cursor
+        | AgentKind::GrokBuild
         | AgentKind::Antigravity
         | AgentKind::Registry(_) => {
             return Mcp::Missing;
@@ -303,7 +303,7 @@ pub fn mcp_status(agent: AgentKind) -> Mcp {
             Ok(_),
             AgentKind::WorkersAi
             | AgentKind::Devin
-            | AgentKind::Cursor
+            | AgentKind::GrokBuild
             | AgentKind::Antigravity
             | AgentKind::Registry(_),
         ) => Mcp::Missing,
@@ -431,7 +431,7 @@ pub fn mcp_connect_command(agent: AgentKind, state: &Mcp) -> String {
         // Not supported: the shell tells the user instead of running this.
         AgentKind::WorkersAi
         | AgentKind::Devin
-        | AgentKind::Cursor
+        | AgentKind::GrokBuild
         | AgentKind::Antigravity
         | AgentKind::Registry(_) => String::new(),
     }

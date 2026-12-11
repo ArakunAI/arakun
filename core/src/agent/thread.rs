@@ -2590,7 +2590,7 @@ impl Thread {
                         t.kind,
                         AgentKind::Codex
                             | AgentKind::Devin
-                            | AgentKind::Cursor
+                            | AgentKind::GrokBuild
                             | AgentKind::Antigravity
                     )
                 {
@@ -2600,7 +2600,7 @@ impl Thread {
                         match kind {
                             AgentKind::Codex => super::catalog::remember_codex_options(&raw),
                             AgentKind::Devin => super::catalog::remember_devin_options(&raw),
-                            AgentKind::Cursor => super::catalog::remember_cursor_options(&raw),
+                            AgentKind::GrokBuild => super::catalog::remember_grok_build_options(&raw),
                             _ => super::catalog::remember_antigravity_options(&raw),
                         }
                     }))

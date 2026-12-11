@@ -1272,7 +1272,7 @@ impl Daemon {
             }
             catalog::refresh_codex();
             catalog::refresh_devin();
-            catalog::refresh_cursor();
+            catalog::refresh_grok_build();
             catalog::refresh_antigravity();
         })));
         // A device unpaired while the server was stopped left its sign-ins behind.
@@ -5593,13 +5593,13 @@ fn draft_choices(
         | AgentKind::OpenCode
         | AgentKind::Codex
         | AgentKind::Devin
-        | AgentKind::Cursor
+        | AgentKind::GrokBuild
         | AgentKind::Antigravity => {
             let options = match agent {
                 AgentKind::Claude => catalog::claude_options(),
                 AgentKind::Codex => catalog::codex_options(),
                 AgentKind::Devin => catalog::devin_options(),
-                AgentKind::Cursor => catalog::cursor_options(),
+                AgentKind::GrokBuild => catalog::grok_build_options(),
                 AgentKind::Antigravity => catalog::antigravity_options(),
                 _ => catalog::opencode_options(),
             };

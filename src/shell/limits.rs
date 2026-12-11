@@ -184,11 +184,11 @@ impl Shell {
             // A full Go plan doesn't stop OpenCode: other providers, or Go's
             // extra usage, may still take the prompt; the provider says so if not.
             // Codex says so itself when its ChatGPT limits run out, and so do
-            // Devin, Cursor and Antigravity.
+            // Devin, Grok Build and Antigravity.
             AgentKind::OpenCode
             | AgentKind::Codex
             | AgentKind::Devin
-            | AgentKind::Cursor
+            | AgentKind::GrokBuild
             | AgentKind::Antigravity
             | AgentKind::WorkersAi
             | AgentKind::Registry(_) => None,

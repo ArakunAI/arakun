@@ -294,10 +294,10 @@ pub struct SettingsDialog {
     devin: bool,
     /// The variable with Devin's API key, when the environment has one.
     devin_env: Option<&'static str>,
-    /// Whether `cursor-agent login` has signed in.
-    cursor: bool,
-    /// The variable with Cursor's API key, when the environment has one.
-    cursor_env: Option<&'static str>,
+    /// Whether `grok login` (or the old `cursor-agent login`) has signed in.
+    grok: bool,
+    /// The variable with Grok Build's API key, when the environment has one.
+    grok_env: Option<&'static str>,
     /// Whether agy keeps its sign-in in a file; a keyring sign-in reads as `false`.
     antigravity: bool,
     /// `GEMINI_API_KEY`, when the environment has it.
@@ -560,8 +560,8 @@ impl SettingsDialog {
             codex_env: crate::agent::codex_env_key(),
             devin: crate::agent::devin_signed_in(),
             devin_env: crate::agent::devin_env_key(),
-            cursor: crate::agent::cursor_signed_in(),
-            cursor_env: crate::agent::cursor_env_key(),
+            grok: crate::agent::grok_signed_in(),
+            grok_env: crate::agent::grok_env_key(),
             antigravity: crate::agent::antigravity_signed_in(),
             antigravity_env: crate::agent::antigravity_env_key(),
             input,
@@ -1431,10 +1431,10 @@ impl SettingsDialog {
         }
     }
 
-    /// Cursor's own sign-in comes first; a key only in the environment is named
+    /// Grok Build's own sign-in comes first; a key only in the environment is named
     /// by its variable, never shown.
-    fn cursor_status(&self) -> SharedString {
-        match (self.cursor, self.cursor_env) {
+    fn grok_status(&self) -> SharedString {
+        match (self.grok, self.grok_env) {
             (true, _) => t!("settings-agent-signed-in"),
             (false, Some(var)) => t!("settings-agent-api-key", var = var),
             (false, None) => t!("settings-agent-not-signed-in"),
@@ -1460,7 +1460,7 @@ impl SettingsDialog {
             Section::Droid => self.droid,
             Section::OpenCode => !self.opencode.is_empty(),
             Section::Devin => self.devin || self.devin_env.is_some(),
-            Section::Cursor => self.cursor || self.cursor_env.is_some(),
+            Section::GrokBuild => self.grok || self.grok_env.is_some(),
             Section::Antigravity => self.antigravity || self.antigravity_env.is_some(),
             _ => false,
         }
@@ -1967,24 +1967,24 @@ impl SettingsDialog {
                     ],
                 )])
             }
-            Section::Cursor => {
-                let signed_in = self.cursor;
+            Section::GrokBuild => {
+                let signed_in = self.grok;
                 stack(vec![titled(
                     &t!("settings-agent-account"),
                     vec![
                         row(
-                            self.cursor_status(),
+                            self.grok_status(),
                             if signed_in {
-                                t!("settings-cursor-signed-in-hint")
-                            } else if self.cursor_env.is_some() {
-                                t!("settings-cursor-env-hint")
+                                t!("settings-grok-build-signed-in-hint")
+                            } else if self.grok_env.is_some() {
+                                t!("settings-grok-build-env-hint")
                             } else {
-                                t!("settings-cursor-sign-in-hint")
+                                t!("settings-grok-build-sign-in-hint")
                             },
-                            self.connections_link(AgentKind::Cursor, cx),
+                            self.connections_link(AgentKind::GrokBuild, cx),
                         )
                         .into_any_element(),
-                        no_sign_in_row(AgentKind::Cursor),
+                        no_sign_in_row(AgentKind::GrokBuild),
                     ],
                 )])
             }

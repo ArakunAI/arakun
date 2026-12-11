@@ -432,15 +432,15 @@ mod tests {
 
     #[test]
     fn an_agent_says_whether_it_is_signed_in() {
-        let login = || Some("cursor-agent login".to_string());
-        let ready = agent(AgentKind::Cursor, Readiness::Ready, Some(true), login());
+        let login = || Some("grok login".to_string());
+        let ready = agent(AgentKind::GrokBuild, Readiness::Ready, Some(true), login());
         assert_eq!(ready.status, Status::Ok);
         assert_eq!(ready.detail, "installed, signed in");
         assert_eq!(ready.fix, None);
 
-        let out = agent(AgentKind::Cursor, Readiness::Ready, Some(false), login());
+        let out = agent(AgentKind::GrokBuild, Readiness::Ready, Some(false), login());
         assert_eq!(out.status, Status::Warn);
-        assert_eq!(out.fix.as_deref(), Some("cursor-agent login"));
+        assert_eq!(out.fix.as_deref(), Some("grok login"));
 
         let droid = agent(AgentKind::Droid, Readiness::Ready, None, None);
         assert_eq!(droid.status, Status::Ok);

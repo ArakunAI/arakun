@@ -1583,10 +1583,10 @@ impl Shell {
         add(
             "signin-cursor",
             "square-lock02",
-            Text::Key("palette-cmd-signin-cursor"),
+            Text::Key("palette-cmd-signin-grok-build"),
             &[],
-            Text::Key("palette-cmd-signin-cursor-blurb"),
-            Target::SignIn(AgentKind::Cursor),
+            Text::Key("palette-cmd-signin-grok-build-blurb"),
+            Target::SignIn(AgentKind::GrokBuild),
         );
         add(
             "signin-antigravity",

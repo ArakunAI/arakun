@@ -216,8 +216,8 @@ impl Shell {
                 let label = self.setting_value_label(Setting::Mode, cx)?;
                 Some((label, current(Setting::Mode).as_deref() == Some("bypass")))
             }
-            // Cursor's mode: Agent, Plan or Ask. None of them skips asking.
-            AgentKind::Cursor => {
+            // Grok Build's mode: Agent, Plan or Ask. None of them skips asking.
+            AgentKind::GrokBuild => {
                 let label = self.setting_value_label(Setting::Mode, cx)?;
                 Some((label, false))
             }
@@ -553,7 +553,7 @@ impl Shell {
             | AgentKind::OpenCode
             | AgentKind::Codex
             | AgentKind::Devin
-            | AgentKind::Cursor
+            | AgentKind::GrokBuild
             | AgentKind::Antigravity
             | AgentKind::Registry(_) => vec![Setting::Mode],
             AgentKind::WorkersAi => Vec::new(),
@@ -932,10 +932,13 @@ impl Shell {
                 .gap(crate::ui::sp(2.))
                 .px(crate::ui::sp(2.))
                 .children(agents.into_iter().map(|agent| {
-                    let tip = match self.agent_value_label(agent, Setting::Model, cx) {
+                    let mut tip = match self.agent_value_label(agent, Setting::Model, cx) {
                         Some(m) => format!("{} · {m}", agent.label()),
                         None => agent.label().to_string(),
                     };
+                    if let Some(formerly) = agent.formerly() {
+                        tip = format!("{tip} · {formerly}");
+                    }
                     div()
                         .id(gpui::SharedString::from(format!(
                             "model-agent-{}",
