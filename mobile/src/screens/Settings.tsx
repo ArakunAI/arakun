@@ -15,7 +15,8 @@ import { permission, turnOff, turnOn, wanted } from "../push/register";
 import { setCrashReports, useCrashConsent } from "../telemetry/crashReports";
 import { LinkContext, useLink } from "../lib/link";
 import { useTheme } from "../theme";
-import { Button, Group, Row, Text, Toggle, toast } from "../ui";
+import { ask, Button, Group, Row, Text, Toggle, toast } from "../ui";
+import { BrowserNotices, Unpair } from "./BrowserSettings";
 import { askComputers } from "./Computers";
 import { PageHead } from "./PageHead";
 
@@ -153,7 +154,7 @@ function NoticeSettings({ computers }: { computers: number }) {
   return (
     <>
       <Group label="Notifications">
-        {Platform.OS !== "web" ? <PhoneNotices notifying={!!me.notifying} /> : null}
+        {Platform.OS !== "web" ? <PhoneNotices notifying={!!me.notifying} /> : <BrowserNotices />}
         {computers > 1 && host ? <Row icon="computer" title="From one computer" detail={`Notifications come only from the computer opened last, ${host}.`} /> : null}
         <Toggle icon="tick02" title="Turn finished" detail="When an agent is done and waits for you." on={notices.done} onChange={(on) => set({ done: on })} />
         <Toggle icon="help-circle" title="Needs permission or answer" detail="When an agent asks to run a tool or asks you a question." on={notices.input} onChange={(on) => set({ input: on })} />
@@ -171,7 +172,7 @@ function SignedInDevices() {
   const { answer, retry } = useAccountCall(askDevices);
   const signOut = useCallback(
     (d: SignedInDevice) =>
-      Alert.alert(`Sign out ${d.name}?`, "It needs to sign in again to reach your computers.", [
+      ask(`Sign out ${d.name}?`, "It needs to sign in again to reach your computers.", [
         { text: "Cancel", style: "cancel" },
         {
           text: "Sign out",
@@ -212,10 +213,17 @@ function SignedInDevices() {
   return <Group label="Signed-in devices">{rows}</Group>;
 }
 
+/** How the page served by the computer itself reaches it, from its address. */
+function onItsOwnServer(): string {
+  if (/\.ts\.net$/.test(location.hostname)) return "Connected through Tailscale";
+  if (location.protocol === "https:") return "Connected over HTTPS";
+  return "Connected on the local network";
+}
+
 export function Settings() {
   const theme = useTheme();
   const crashReports = useCrashConsent();
-  const { signedIn, demo } = useAccount();
+  const { signedIn, demo, way } = useAccount();
   const host = useLink((s) => s.host);
   const connected = useLink((s) => s.connected);
   const pcOffline = useLink((s) => s.pcOffline);
@@ -236,7 +244,9 @@ export function Settings() {
               demo
                 ? "Sample sessions on this phone, with no computer behind them"
                 : connected
-                  ? "Connected through the relay, end-to-end encrypted"
+                  ? way === "local"
+                    ? onItsOwnServer()
+                    : "Connected through the relay, end-to-end encrypted"
                   : pcOffline
                     ? `Away since ${clock(pcOffline)}`
                     : "Reconnecting…"
@@ -245,7 +255,7 @@ export function Settings() {
         </Group>
         <NoticeSettings computers={computers.k === "done" ? computers.value.length : 0} />
         {signedIn ? <SignedInDevices /> : null}
-        <Group label="This phone">
+        <Group label={Platform.OS === "web" ? "This browser" : "This phone"}>
           <Row icon="user" title={device().name || "This phone"} detail={login ? `Signed in as ${login}` : ""} />
           {Platform.OS !== "web" ? (
             <Toggle
@@ -256,7 +266,15 @@ export function Settings() {
               onChange={(on) => void setCrashReports(on)}
             />
           ) : null}
-          {signedIn ? <Row title="Sign out" detail="This phone will need to sign in again to reach your computers." danger onPress={askSignOut} /> : null}
+          {signedIn ? (
+            <Row
+              title="Sign out"
+              detail={`This ${Platform.OS === "web" ? "browser" : "phone"} will need to sign in again to reach your computers.`}
+              danger
+              onPress={askSignOut}
+            />
+          ) : null}
+          {way === "local" ? <Unpair /> : null}
         </Group>
       </ScrollView>
     </SafeAreaView>

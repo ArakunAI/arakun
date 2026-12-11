@@ -51,7 +51,7 @@ jobs:
           # The app, its examples and build.rs.
           - language: rust
             runner: depot-ubuntu-24.04-8
-          # cloud/ (Cloudflare Worker) and phone/ (the web app; phone/dist is built output).
+          # cloud/ (Cloudflare Worker) and mobile/ (the Expo app; mobile/dist is built output).
           - language: javascript-typescript
             runner: depot-ubuntu-24.04
           # The scripts in tools/.
@@ -73,10 +73,10 @@ jobs:
         with:
           languages: ${{ matrix.language }}
           build-mode: none
-          # The built page is generated from phone/src; scan the source.
+          # The built page is generated from mobile/src; scan the source.
           config: |
             paths-ignore:
-              - phone/dist
+              - mobile/dist
               - artifacts-kit/dist
 
       - uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5

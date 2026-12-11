@@ -12,7 +12,7 @@ export const MARKER = "<!-- arakun-pr-report -->";
 // Label in report.json -> what the comment calls it, in the order shown.
 export const SIZE_LABELS = {
   "release-binary": "Desktop app, Linux (stripped)",
-  "phone-dist": "Phone page (phone/dist)",
+  "mobile-dist": "Phone page (mobile/dist)",
   "artifacts-kit-dist": "Artifact kit (artifacts-kit/dist)",
   "worker-cloud": "Cloud Worker",
   "worker-canvas": "Canvas Worker",
@@ -23,7 +23,7 @@ export const SIZE_LABELS = {
 
 // Labels whose gzip size matters: what a browser or Worker loads. Their
 // change is in gzip bytes; the others' in raw bytes.
-const WEB = new Set(["phone-dist", "artifacts-kit-dist", "worker-cloud", "worker-canvas", "worker-admin", "worker-artifacts"]);
+const WEB = new Set(["mobile-dist", "artifacts-kit-dist", "worker-cloud", "worker-canvas", "worker-admin", "worker-artifacts"]);
 // Labels shown with their gzip size too: the web ones, and the binary, which
 // ships compressed.
 const SHOW_GZIP = new Set([...WEB, "release-binary"]);

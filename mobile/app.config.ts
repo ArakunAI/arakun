@@ -12,6 +12,8 @@ import { writeGoogleServices } from "./plugins/google-services";
 // mobile-release.yml sets the version and the build numbers: the tag's
 // version, and a number from the time that only goes up.
 const env = process.env;
+// One sentence for both plugins that ask for the camera: iOS shows only one.
+const CAMERA = "Arakun scans the pairing code your computer shows, and takes the photos you send to an agent.";
 const ANDROID_PACKAGE = "com.arakun.app";
 const googleServicesFile = writeGoogleServices(env, ANDROID_PACKAGE);
 
@@ -24,7 +26,9 @@ const config: ExpoConfig = {
   orientation: "default",
   userInterfaceStyle: "automatic",
   // Read from the brand folder, not copied, so the app and the desktop never drift.
-  icon: "../assets/brand/arakun.png",
+  // tools/brand-logo.py draws these. iOS wants the square full and opaque; the
+  // desktop's arakun.png is a rounded tile on clear ground.
+  icon: "../assets/brand/arakun-mobile.png",
   ios: {
     bundleIdentifier: "com.arakun.ios",
     buildNumber: env.ARAKUN_BUILD ?? "1",
@@ -41,6 +45,12 @@ const config: ExpoConfig = {
   android: {
     package: ANDROID_PACKAGE,
     versionCode: Number(env.ARAKUN_VERSION_CODE ?? 1),
+    // Without it the launcher puts the icon on white.
+    adaptiveIcon: {
+      foregroundImage: "../assets/brand/arakun-mobile-foreground.png",
+      monochromeImage: "../assets/brand/arakun-mobile-monochrome.png",
+      backgroundColor: "#151515",
+    },
     ...(googleServicesFile ? { googleServicesFile } : {}),
   },
   web: {
@@ -60,7 +70,9 @@ const config: ExpoConfig = {
     ["expo-notifications", { mode: "development" }],
     // The system's photo picker runs outside the app and asks nothing; only
     // the camera asks.
-    ["expo-image-picker", { photosPermission: false, microphonePermission: false, cameraPermission: "Arakun takes the photos you send to an agent." }],
+    ["expo-image-picker", { photosPermission: false, microphonePermission: false, cameraPermission: CAMERA }],
+    // The barcode scanner reads the pairing code; no video, so no microphone.
+    ["expo-camera", { cameraPermission: CAMERA, microphonePermission: false, recordAudioAndroid: false, barcodeScannerEnabled: true }],
   ],
   experiments: {
     typedRoutes: true,

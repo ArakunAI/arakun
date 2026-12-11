@@ -36,7 +36,11 @@ export async function teamsFetch(request: Request, env: Env, ctx: ExecutionConte
   // own caching stands.
   if (isPage(request)) {
     const url = new URL(request.url);
-    const res = await env.ASSETS.fetch(request);
+    let res = await env.ASSETS.fetch(request);
+    // The page is one HTML file: a reload on one of its addresses
+    // (`/s/<id>`, `/settings`) gets it, and its router shows the screen. Any
+    // other missing path stays a 404, old doors and sockets included.
+    if (res.status === 404 && isPageAddress(url.pathname) && !request.headers.has("Upgrade")) res = await env.ASSETS.fetch(new Request(new URL("/", url), request));
     return url.pathname === FRAME ? withFramePolicy(res) : withPagePolicy(res, url.host);
   }
   // Every query of the request goes through one D1 session, on the nearest
@@ -111,6 +115,15 @@ export function withPagePolicy(res: Response, host: string): Response {
   copy.headers.set("X-Content-Type-Options", "nosniff");
   copy.headers.set("Referrer-Policy", "no-referrer");
   return copy;
+}
+
+/// The first part of each of the page's own addresses: the routes of the
+/// Expo app (mobile/src/app), as the desktop's page server answers them too
+/// (PAGE_ROUTES in core/src/phone/mod.rs, which a test there keeps in step).
+const PAGE_ROUTES = new Set(["", "s", "new", "usage", "settings", "computers", "all", "signin", "pair", "gallery"]);
+
+function isPageAddress(pathname: string): boolean {
+  return PAGE_ROUTES.has(pathname.split("/")[1] ?? "");
 }
 
 export function isPage(request: Request): boolean {

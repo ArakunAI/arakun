@@ -1,9 +1,15 @@
 # The Expo app
 
 Read the root [AGENTS.md](../AGENTS.md) first; this adds what is true only here. The
-app is the iOS and Android app, and will replace the phone page (`phone/`) too; until
-then the page stays the one browsers get
+app is the iOS and Android app, and the page browsers get: its web export in `dist/`,
+which the desktop app embeds and the Worker in `cloud/` serves
 ([the decision](../docs/adr/0007-one-expo-app-for-web-ios-and-android.md)).
+
+- **`dist/` is built and committed.** After a change to the app, run
+  `npm run build:web` and commit `dist/` with it; `tools/check-dist.sh` (CI) fails while
+  it is stale. A new route in `src/app` also goes in `PAGE_ROUTES` in
+  `core/src/phone/mod.rs` and `cloud/src/teams-router.ts`, so a reload on it gets the
+  page; a test in core fails until it does.
 
 - **Check the docs for this SDK, not memory.** Expo changes its APIs with every SDK.
   Read the major version of `expo` in `package.json` and use the docs for that version
@@ -11,31 +17,26 @@ then the page stays the one browsers get
 - **Add packages with `npx expo install <package>`**, which picks the versions this
   SDK supports, and commit `package-lock.json` with them.
 - **`src/lib` is the phone's protocol and model** (`e2e.js`, `relay.js`, `link.ts`,
-  `model.ts`, `account.ts` and the rest), and the phone page builds it in too: a change
-  there changes the page people use today. Run the phone page's checks as well and
-  commit the rebuilt `phone/dist` (`(cd phone && npm ci && npm test && npm run build)`).
-  Its encryption must match `core/src/phone` byte for byte; the tests read the vectors
-  in `phone/test/vectors`.
-- **The page builds `src/lib` with its own packages**, not these: a package imported
-  there must be in `phone/package.json` too, at the same version, and in the `dedupe`
-  of `phone/vite.config.ts` and the `paths` of `phone/tsconfig.json`. Nothing in
-  `src/lib` imports from `phone/`.
-- **Some of `src/lib` still reads the page's globals** (`localStorage`, `document`,
+  `model.ts`, `account.ts` and the rest). Its encryption must match `core/src/phone`
+  byte for byte; the tests read the vectors in `test/vectors`.
+- **Some of `src/lib` reads a browser's globals** (`localStorage`, `document`,
   `location`, `navigator`, `WebSocket`): `relay.js`, `token.ts`, `drafts.ts`, `link.ts`,
   `sealed.ts`, `pair.ts`, `push.ts`, `account.ts`, `start.ts`, `sessions.ts`,
-  `artifacts.ts`, `beta.ts`. They need a native file each
-  before a native screen calls them. Their tests ask for
+  `artifacts.ts`, `beta.ts`. On the web they run as they are; they need a native
+  file each before a native screen calls them. Their tests ask for
   `@jest-environment ./src/lib/page-environment.js`, which adds those globals to the
   native test environment. The relay link has its native files: `src/account/relay.ts`
   passes `createLink` a `dial` (the socket, with the session in its header) and a
   `visibility` (`AppState`), and `src/account/protocol.ts` gives Hermes
-  `crypto.getRandomValues` before `relay.js` loads. The link's local mode and the
-  rest of `relay.js` are still the page's.
-- **`src/account` is how the native app signs in**: GitHub's device flow or a mailed
-  code, a session token sent as `Authorization: Bearer` to the account host only, kept
-  by `expo-secure-store`. The page never imports it (it signs in through `relay.js` and
-  its cookie), so it may use Expo's packages. Requests go through `network.ts`, which
-  follows no redirect and keeps no cookie or cache; never send the session another way.
+  `crypto.getRandomValues` before `relay.js` loads. The link's local mode (the page
+  served by the computer itself) is web only.
+- **`src/account` is how the app signs in**: on iOS and Android, GitHub's device flow
+  or a mailed code, a session token sent as `Authorization: Bearer` to the account host
+  only, kept by `expo-secure-store`. Requests go through `network.ts`, which follows no
+  redirect and keeps no cookie or cache; never send the session another way. On the web
+  the session is the account host's HttpOnly cookie, which no script reads: the `.web`
+  files sign in through the host's own pages, send the cookie to the page's origin only
+  (`network.web.ts`) and ask `/me` whether it stands.
 - **Notices** (`src/push`, `modules/push`): iOS opens a notice in the notification
   service extension, which runs no JavaScript, so the Swift in
   `modules/push/ios/Shared` must read a notice and its `ask` as `src/push/notice.ts`
@@ -45,6 +46,10 @@ then the page stays the one browsers get
   extension shares, or the Keystore; never in a log. Android needs the four
   `ARAKUN_FCM_*` variables at prebuild (`plugins/google-services.js`), or it has no
   notices.
+- **Crash reports** go only after the person says yes (`src/telemetry`). A native crash
+  skips JavaScript's `before_send`, so `modules/crash` filters it natively: its
+  `CrashFilter.swift` and `CrashFilter.kt` keep the same fields and scrub the same way as
+  `clean` in `src/telemetry/crashReports.ts`; change the three together.
 - **Routes are files** in `src/app/`. Nothing else goes in that folder: expo-router
   makes a route of every file there, tests included.
 - **Colors, corners and text sizes come from the theme** (`src/theme`), which reads

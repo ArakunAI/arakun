@@ -77,10 +77,11 @@ impl Shell {
         let item = github::pr::ItemRef::from_url_on(url, &github::pr::gh_host())?;
         // The inbox's problem is only known once the tab has polled; before
         // that, `gh_ready` looks for `gh` and a sign-in itself.
-        let cant_read = matches!(
-            self.github.read(cx).problem(),
-            Some(github::Problem::NoGh | github::Problem::SignedOut)
-        );
+        let cant_read = self
+            .github
+            .read(cx)
+            .problem()
+            .is_some_and(github::Error::needs_person);
         (!cant_read && github::pr::gh_ready()).then_some(item)
     }
 
@@ -213,10 +214,19 @@ impl Shell {
         })
     }
 
-    /// Runs `gh auth login` in a terminal: the fix the views that read
-    /// through `gh` offer when it has no session.
+    /// Runs the GitHub CLI's sign-in in a terminal: the fix the views that
+    /// read through `gh` offer when it has no session.
     pub(super) fn sign_in_to_github(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        // A remote environment's terminals run there, and `gh` reads here.
+        if let Some(cmd) = self.github_sign_in(cx) {
+            self.spawn_terminal_command(Some(cmd), true, window, cx);
+        }
+    }
+
+    /// The command that signs the GitHub CLI in, to run in a terminal here.
+    /// None in a remote environment, after a notice: its terminals run there,
+    /// and `gh` reads here.
+    pub(super) fn github_sign_in(&mut self, cx: &mut Context<Self>) -> Option<Vec<String>> {
+        use crate::connection::{Connection as _, SignIn, github::GitHubCli};
         if self.has_projects() && self.env().remote.is_some() {
             self.notify(
                 crate::island::AlertKind::Info,
@@ -225,13 +235,14 @@ impl Shell {
                 None,
                 cx,
             );
-            return;
+            return None;
         }
-        let cmd = crate::onboarding::GH_LOGIN
-            .split(' ')
-            .map(String::from)
-            .collect();
-        self.spawn_terminal_command(Some(cmd), true, window, cx);
+        match GitHubCli::new().sign_in()? {
+            SignIn::Terminal { program, args } => {
+                Some(std::iter::once(program).chain(args).collect())
+            }
+            _ => None,
+        }
     }
 
     pub(super) fn on_github_view_event(

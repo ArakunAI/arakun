@@ -2,10 +2,11 @@
 
 # dependencies
 node_modules/
+# ...but not the files the web export copies out of packages (dist/assets/node_modules)
+!/dist/assets/node_modules/
 
-# Expo
+# Expo (dist/ is the web page, built and committed: the desktop app and the Worker serve it)
 .expo/
-dist/
 web-build/
 expo-env.d.ts
 

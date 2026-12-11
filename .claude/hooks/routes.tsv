@@ -6,7 +6,7 @@
 # a skill in .claude/skills.
 lfg	Take a task from issue to a ready pull request without stopping	lfg|let'?s go|end[- ]to[- ]end|all the way|ship it|just do it|take it from here|autonomously|fully autonomous
 ci-red	A failed check on a pull request or on main	ci[a-z ]{0,20}(fail[a-z]*|red|broke[a-z]*)|(red|failed|failing|broken) (check|checks|ci|job|workflow|build)|checks? (is |are )?(red|failing|failed)|(fix|rerun|re-run) (the )?(ci|check|checks)
-pr-feedback	Answer review comments (Greptile or a person) and resolve the fixed threads	greptile|review comments?|review threads?|pr comments?|reviewer (said|asked|wants|left)|address (the )?(feedback|comments|review)|resolve (the )?threads?
+pr-feedback	Answer review comments (CodeRabbit or a person) and resolve the fixed threads	coderabbit|review comments?|review threads?|pr comments?|reviewer (said|asked|wants|left)|address (the )?(feedback|comments|review)|resolve (the )?threads?
 stack	Build on a pull request that is not merged yet	stack(ed)? (pr|prs|pull requests?)|gh stack|on top of (pr|#[0-9]+|the pull request|my pull request|that pull request)|(is ?n'?t|not) merged yet|depends on (pr|#[0-9]+)
 handoff	Stop before the work is done and leave it for the next person	stop for (today|now|the day)|hand ?off|hand (this|it) (off|over)|hand it over|pick (this|it) up (later|tomorrow)|(i|we) need to stop|half[- ]done|wrap up for (today|now)|park (this|it)
 release-notes	A version bump and its changelog entry	release notes|changelog|version bump|bump (the )?version|cut a release|prepare (the |a )?release
@@ -19,7 +19,7 @@ debug	Something is broken: reproduce it, find the cause, then fix it	bug|buggy|b
 refactor	Change the structure, keep the behavior	refactor(ing)?|restructure|tidy( up)?|deduplicate|de-?dupe|clean up (the |this )?code|extract (a |the )?(function|module|helper|component|crate)|split (up )?(the |this )?(module|file|function)|move [a-z_/.]+ (in)?to core
 review	Review a diff or someone's pull request	review (this|my|the|their|pr|#[0-9]+|pull request|diff|changes|branch|code)|code review|look over (my|the|this)|second opinion
 deps	Add, update or remove a crate or npm package	dependenc(y|ies)|crates?|cargo\.lock|cargo (add|update)|npm (install|update|i)|dependabot|deny\.toml|licen[cs]e|bump [a-z0-9_-]+ to|upgrade [a-z0-9_-]+
-platform	Work in mobile/, cloud/ or phone/, each with its own rules	ios|iphone|ipad|android|swift(ui)?|kotlin|xcode|gradle|cloud/[a-z0-9./_-]*|phone/[a-z0-9./_-]*|mobile/[a-z0-9./_-]*|expo|react native|the worker|cloudflare worker|wrangler|phone page|artifacts-kit
+platform	Work in mobile/ or cloud/, each with its own rules	ios|iphone|ipad|android|swift(ui)?|kotlin|xcode|gradle|cloud/[a-z0-9./_-]*|mobile/[a-z0-9./_-]*|expo|react native|the worker|cloudflare worker|wrangler|phone page|artifacts-kit
 triage	Sort, label or groom issues	triage|groom|backlog|label (the |these )?issues|sort (the )?issues|issue queue|stale issues
 ui-copy	The words in the interface: labels, tooltips, errors, translations	wording|label(s)?|tooltip(s)?|error message|empty state|copy (on|in|for)|translat(e|ion|ions)|locales?|[a-z_-]*\.arb|strings? in the (ui|interface|app)
 ui-change	A visual change in the app: layout, colors, spacing, motion	ui|button(s)?|layout|sidebar|toolbar|tab bar|colou?rs?|icons?|spacing|padding|margins?|font(s)?|animation(s)?|motion|theme|dark mode|light mode|screenshot(s)?|pixel(s)?

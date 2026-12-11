@@ -183,7 +183,20 @@ pub struct Store {
     pub widgets: Vec<Record>,
 }
 
+/// Held from reading `widgets.toml` to saving it: two changes at once, each
+/// on its own copy, would have the later save undo the other.
+static EDITING: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 impl Store {
+    /// Opens the store in `dir` and runs `change` on it, one change at a time.
+    pub fn edit<T>(
+        dir: &Path,
+        change: impl FnOnce(&mut Store) -> Result<T, String>,
+    ) -> Result<T, String> {
+        let _held = EDITING.lock().unwrap_or_else(|e| e.into_inner());
+        change(&mut Store::open(dir)?)
+    }
+
     /// The widgets folder in the data folder.
     pub fn dir() -> PathBuf {
         crate::paths::store(crate::paths::WIDGETS)
@@ -202,21 +215,6 @@ impl Store {
             dir: dir.to_path_buf(),
             widgets: saved.widget,
         })
-    }
-
-    /// Opens the store, changes it with `f` and lets `f` save, while no other
-    /// change in this process runs. Changes run on background threads (a
-    /// folder reload, a menu choice, Remove), and each writes the whole list:
-    /// two at once would lose one, or bring back a widget just removed.
-    pub fn edit<T>(
-        dir: &Path,
-        f: impl FnOnce(&mut Store) -> Result<T, String>,
-    ) -> Result<T, String> {
-        static EDITS: std::sync::Mutex<()> = std::sync::Mutex::new(());
-        let _held = EDITS
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        f(&mut Store::open(dir)?)
     }
 
     pub fn save(&self) -> Result<(), String> {
@@ -310,9 +308,12 @@ impl Store {
             rec.source = source;
             rec.grant = next;
             rec.size = size.unwrap_or_default().into();
-            rec.waiting = None;
+            let dropped = rec.waiting.take();
             self.save()?;
             self.remove_version(&id, &old_version);
+            if let Some(w) = dropped.filter(|w| w.version != m.widget.version) {
+                self.remove_version(&id, &w.version);
+            }
             return Ok(Updated::Installed);
         }
         if let Some(w) = rec.waiting.replace(Waiting {
@@ -791,6 +792,33 @@ pub(super) mod tests {
         assert!(rec.grant.needs.net("api.sentry.io").is_some());
         assert!(rec.waiting.is_none());
         assert!(!dir.join("mrvn/deploy-board/0.4.2").exists());
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn an_update_that_installs_at_once_drops_the_one_waiting() {
+        let dir = temp("update-over-waiting");
+        let mut store = Store::open(&dir).unwrap();
+        let f = files(DEPLOY_BOARD);
+        store
+            .install(source(&f), &f, Place::Workspace, "/p".into())
+            .unwrap();
+        let more = files(&DEPLOY_BOARD.replace("0.4.1", "0.5.0").replace(
+            "[[needs.file]]",
+            "[[needs.net]]\nhost = \"api.sentry.io\"\nwhy = \"Errors\"\nevery = \"60s\"\n\n[[needs.file]]",
+        ));
+        assert!(matches!(
+            store.update(source(&more), &more),
+            Ok(Updated::Waiting(_))
+        ));
+        assert!(dir.join("mrvn/deploy-board/0.5.0").is_dir());
+
+        // The author took the new host out again: nothing new to allow.
+        let same = files(&DEPLOY_BOARD.replace("0.4.1", "0.5.1"));
+        assert_eq!(store.update(source(&same), &same), Ok(Updated::Installed));
+        assert!(store.get("mrvn/deploy-board").unwrap().waiting.is_none());
+        assert!(!dir.join("mrvn/deploy-board/0.5.0").exists());
+        assert!(!dir.join("mrvn/deploy-board/0.4.1").exists());
         std::fs::remove_dir_all(&dir).ok();
     }
 

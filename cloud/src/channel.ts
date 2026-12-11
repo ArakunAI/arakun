@@ -15,6 +15,7 @@
 // per message, and another when sockets were admitted during it.
 
 import { DurableObject } from "cloudflare:workers";
+import { retryingEnv } from "./d1_retry";
 import { error, isObject, now, type Env } from "./util";
 import { messageSigned, parseMessage, sigKey, verify, type WireMessage } from "./wire";
 import { transferOp, type TransferOp } from "./transfer";
@@ -142,7 +143,7 @@ export class Channel extends DurableObject<Env> {
 
 
   constructor(ctx: DurableObjectState, env: Env) {
-    super(ctx, env);
+    super(ctx, retryingEnv(env));
     this.sql = ctx.storage.sql;
     this.sql.exec(`CREATE TABLE IF NOT EXISTS messages (
       seq INTEGER PRIMARY KEY AUTOINCREMENT,

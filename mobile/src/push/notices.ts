@@ -11,7 +11,7 @@ import { relayLink } from "../account/relay";
 import { AccountSession } from "../account/session";
 import { pickedComputerStore, secureSessionStore } from "../account/store";
 import { answerFromNotice, keepsButtons, sentence, type AnswerDeps, type Outcome } from "./answer";
-import { readAsk, type NoticeAsk } from "./notice";
+import { actions, readAsk, type NoticeAsk } from "./notice";
 import { isOnScreen } from "./onScreen";
 
 /** What a shown notice carries for a tap or a button. */
@@ -68,6 +68,17 @@ export async function showOutcome(n: Notifications.Notification, data: NoticeDat
   });
 }
 
+/**
+ * Whether the button pressed lets the agent go ahead, so the phone must be
+ * unlocked first. Android can't ask for that from a notice's button
+ * (expo-notifications' `isAuthenticationRequired` is iOS only), so there the
+ * button opens the app, which asks, and the app sends the answer.
+ */
+export function allows(response: Notifications.NotificationResponse): boolean {
+  const ask = readAsk(noticeData(response.notification.request.content.data)?.ask);
+  return !!ask && actions(ask).some((a) => a.id === response.actionIdentifier && a.unlock);
+}
+
 /** A button pressed on `n`: the answer goes to the computer, and the notice says how it went. */
 export async function answer(response: Notifications.NotificationResponse): Promise<void> {
   const n = response.notification;
@@ -97,8 +108,8 @@ export function startNotices(open: (session: string) => void): () => void {
     if (r.actionIdentifier === Notifications.DEFAULT_ACTION_IDENTIFIER) {
       open(data.session);
       void Notifications.dismissNotificationAsync(r.notification.request.identifier);
-    } else if (Platform.OS === "ios") {
-      // Android answers in its background task, which hears the button too.
+    } else if (Platform.OS === "ios" || allows(r)) {
+      // Android answers the other buttons in its background task, which hears them too.
       void answer(r);
     }
   };

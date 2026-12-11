@@ -1,7 +1,7 @@
 name: Cloud deploy
 
 # Deploys the hosted cloud Worker (cloud/: the relay and the teams API), the
-# phone page it serves (phone/dist, the committed build of phone/), the admin
+# phone page it serves (mobile/dist, the Expo app's committed web export), the admin
 # Worker (cloud/admin/: the operator panel at admin.arakun.dev) and the
 # artifacts Worker (cloud/artifacts/: shared artifacts at artifacts.arakun.dev)
 # to arakun.dev.
@@ -29,7 +29,7 @@ name: Cloud deploy
 #     git push origin cloud-hotfix/v1.2.3
 #     gh workflow run cloud-deploy.yml --ref cloud-hotfix/v1.2.3
 #
-#   The branch may only change cloud/ and phone/, so what runs is the release
+#   The branch may only change cloud/ and mobile/, so what runs is the release
 #   plus the fix; the admin Worker is under cloud/, so a hotfix can change it too.
 #   A second hotfix for the same release goes on the same branch.
 #   A commit that is not on main gets a warning: the next release deploys
@@ -184,10 +184,10 @@ jobs:
             git merge-base --is-ancestor "$tag" HEAD || {
               echo "::error::$REF is not made from $tag"; exit 1
             }
-            other=$(git diff --name-only "$tag" HEAD | grep -Ev '^(cloud|phone)/' || true)
+            other=$(git diff --name-only "$tag" HEAD | grep -Ev '^(cloud|mobile)/' || true)
             if [ -n "$other" ]; then
               printf '%s\n' "$other"
-              echo "::error::a cloud hotfix may only change cloud/ and phone/; the files above differ from $tag"
+              echo "::error::a cloud hotfix may only change cloud/ and mobile/; the files above differ from $tag"
               exit 1
             fi
             # `git cherry` matches by patch, so a cherry-pick of main's commit counts.
@@ -211,7 +211,7 @@ jobs:
             cloud/package-lock.json
             cloud/admin/package-lock.json
             cloud/artifacts/package-lock.json
-            phone/package-lock.json
+            mobile/package-lock.json
 
       - run: npm ci
 
@@ -244,11 +244,13 @@ jobs:
       - run: npx tsc --noEmit
       - run: npx vitest run
 
-      # As in ci.yml: the phone's tests, and the committed phone/dist, which
-      # the Worker serves, against a fresh build.
-      - name: phone tests and dist
-        working-directory: phone
-        run: npm ci && npm test && tools/check-dist.sh
+      # As in ci.yml: the committed mobile/dist, which the Worker serves,
+      # against a fresh web export.
+      - name: web page dist
+        working-directory: mobile
+        env:
+          EXPO_NO_TELEMETRY: "1"
+        run: npm ci && tools/check-dist.sh
 
       # The tables the new code reads, before it runs. Applied migrations are
       # skipped, so this is safe on every deploy. Migrations only add: the

@@ -3,8 +3,8 @@
 import { defineWranglerConfig } from "wrangler/experimental-config";
 
 export default defineWranglerConfig({
-  // The phone page, as built into phone/dist and committed.
-  assetsDirectory: "../phone/dist",
+  // The phone page: the Expo app's web export, built into mobile/dist and committed.
+  assetsDirectory: "../mobile/dist",
   // `cf dev` runs without the cloud machine's container: it would need Docker
   // and an image build on every run. `ctx.container` is then unset: machines
   // can be made, and a wake answers 503.

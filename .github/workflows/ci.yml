@@ -104,11 +104,11 @@ jobs:
             case "$f" in
               # How CI itself runs: test everything with it.
               .github/workflows/ci.yml | .github/actions/*) rust=true cloud=true mobile=true ;;
-              # The cloud job also runs the phone tests.
               cloud/*) cloud=true ;;
-              # The app embeds phone/dist (rust_embed) and tests against its vectors.
-              # The Expo app's bundle reads phone/public.
-              phone/*) rust=true cloud=true mobile=true ;;
+              # Every side's encryption is checked against these, the Rust side's too.
+              mobile/test/vectors/*) rust=true cloud=true mobile=true ;;
+              # The app embeds mobile/dist, the Expo app's web export (rust_embed).
+              mobile/dist/*) rust=true cloud=true mobile=true ;;
               # The app embeds artifacts-kit/dist; the cloud job runs the kit's
               # tests and checks the built copy.
               artifacts-kit/*) rust=true cloud=true ;;
@@ -295,6 +295,10 @@ jobs:
   test:
     name: Tests (Linux, no browser)
     needs: changes
+    # id-token: depot/test-report-action signs in to Depot with GitHub's OIDC.
+    permissions:
+      contents: read
+      id-token: write
     if: ${{ !cancelled() && needs.changes.outputs.rust != 'false' }}
     runs-on: depot-ubuntu-24.04-4
     steps:
@@ -318,20 +322,28 @@ jobs:
           shared-key: test
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
-      # The output also goes to a log the pull request report counts the tests
-      # in. `shell: bash` adds pipefail, so a failing test still fails the step.
-      - name: cargo test
-        shell: bash
-        run: cargo test --locked --no-default-features --features extras --config "$CI_CARGO_CONFIG" 2>&1 | tee -a "$RUNNER_TEMP/tests.log"
+      # The tests run with nextest for its JUnit reports (.config/nextest.toml).
+      - uses: taiki-e/install-action@b1bff72f9b577aab3eca17ec2d85fb5926c2c457 # v2.90.19
+        with:
+          tool: cargo-nextest
 
-      - name: cargo test (lienzo)
-        shell: bash
-        run: cargo test --locked -p lienzo --config "$CI_CARGO_CONFIG" 2>&1 | tee -a "$RUNNER_TEMP/tests.log"
+      - name: cargo nextest
+        run: cargo nextest run --profile ci --locked --no-default-features --features extras --config "$CI_CARGO_CONFIG"
+
+      - name: cargo nextest (lienzo)
+        run: cargo nextest run --profile ci-lienzo --locked -p lienzo --config "$CI_CARGO_CONFIG"
 
       # The Canvas tab's modules, which only the `canvas` feature builds.
-      - name: cargo test (canvas)
-        shell: bash
-        run: cargo test --locked --no-default-features --features canvas --bin arakun --config "$CI_CARGO_CONFIG" canvas 2>&1 | tee -a "$RUNNER_TEMP/tests.log"
+      - name: cargo nextest (canvas)
+        run: cargo nextest run --profile ci-canvas --locked --no-default-features --features canvas --bin arakun --config "$CI_CARGO_CONFIG" canvas
+
+      # Test history, failures, flaky tests and durations in Depot. Also when a
+      # test failed: those are the reports that matter most.
+      - name: Upload the test reports to Depot
+        if: ${{ !cancelled() }}
+        uses: depot/test-report-action@2ad5779840a9c63e884fa26f11d019768a27a941 # v1.0.1
+        with:
+          path: target/nextest/*/junit.xml
 
       # For the pull request report (pr-report.yml); on main, its baseline.
       # Only after every test step passed: a partial count would look like
@@ -340,7 +352,7 @@ jobs:
         if: github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
         env:
           REPORT_DIR: ${{ runner.temp }}/pr-report
-        run: node .github/scripts/pr-report/measure.mjs tests "$RUNNER_TEMP/tests.log"
+        run: node .github/scripts/pr-report/measure.mjs tests target/nextest/*/junit.xml
 
       - name: Upload the report
         if: github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
@@ -446,6 +458,10 @@ jobs:
     name: Tests (Windows, no browser)
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.rust != 'false' && github.workflow == 'CI' }}
+    # id-token: depot/test-report-action signs in to Depot with GitHub's OIDC.
+    permissions:
+      contents: read
+      id-token: write
     runs-on: depot-windows-2025-4
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -466,23 +482,36 @@ jobs:
           shared-key: test-windows
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
+      # The tests run with nextest for its JUnit reports (.config/nextest.toml).
+      - uses: taiki-e/install-action@b1bff72f9b577aab3eca17ec2d85fb5926c2c457 # v2.90.19
+        with:
+          tool: cargo-nextest
+
       # bash (Git for Windows), so "$CI_CARGO_CONFIG" expands as on the other jobs.
-      - name: cargo test
+      - name: cargo nextest
         shell: bash
-        run: cargo test --locked --no-default-features --features extras --config "$CI_CARGO_CONFIG"
+        run: cargo nextest run --profile ci --locked --no-default-features --features extras --config "$CI_CARGO_CONFIG"
 
       # Without turbojpeg, which needs the system's libjpeg-turbo: the app
       # builds lienzo without it too.
-      - name: cargo test (lienzo)
+      - name: cargo nextest (lienzo)
         if: ${{ !cancelled() }}
         shell: bash
-        run: cargo test --locked -p lienzo --no-default-features --config "$CI_CARGO_CONFIG"
+        run: cargo nextest run --profile ci-lienzo --locked -p lienzo --no-default-features --config "$CI_CARGO_CONFIG"
 
       # The Canvas tab's modules, with only the `canvas` feature.
-      - name: cargo test (canvas)
+      - name: cargo nextest (canvas)
         if: ${{ !cancelled() }}
         shell: bash
-        run: cargo test --locked --no-default-features --features canvas --bin arakun --config "$CI_CARGO_CONFIG" canvas
+        run: cargo nextest run --profile ci-canvas --locked --no-default-features --features canvas --bin arakun --config "$CI_CARGO_CONFIG" canvas
+
+      # Test history, failures, flaky tests and durations in Depot. Also when a
+      # test failed: those are the reports that matter most.
+      - name: Upload the test reports to Depot
+        if: ${{ !cancelled() }}
+        uses: depot/test-report-action@2ad5779840a9c63e884fa26f11d019768a27a941 # v1.0.1
+        with:
+          path: target/nextest/*/junit.xml
 
   # macOS builds other code (cfg(target_os = "macos"), no /proc, BSD tools), so
   # Linux passing says little about it. No runner-usage step: it supports only
@@ -492,15 +521,17 @@ jobs:
   # 18 Nov 2026 the macOS jobs waited a median of 4 and up to 100 minutes for
   # one, while each ran in 1-3 minutes; one job asks for half as many machines.
   #
-  # On GitHub's runners for now: on 19 Nov 2026 Depot's macOS runners took no
-  # job for hours and held up a release. Free here, as the repository is public.
+  # On Depot's 8-CPU runners, not GitHub's free 3-CPU ones. If Depot's macOS
+  # runners stop taking jobs, as on 19 Nov 2026, switch back to macos-latest (#426).
   macos:
     name: Clippy and tests (macOS, no browser)
     needs: changes
+    # id-token: depot/test-report-action signs in to Depot with GitHub's OIDC.
     permissions:
       contents: read
+      id-token: write
     if: ${{ !cancelled() && needs.changes.outputs.rust != 'false' }}
-    runs-on: macos-latest
+    runs-on: depot-macos-26
     # Several merges in a row queued a macOS job for every commit on main. Here
     # one runs and only the newest waits; GitHub cancels the older waiting ones.
     # The newest tests what they changed too, and saves the cache. Every other
@@ -524,13 +555,26 @@ jobs:
           shared-key: macos
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
+      # The tests run with nextest for its JUnit reports (.config/nextest.toml).
+      - uses: taiki-e/install-action@b1bff72f9b577aab3eca17ec2d85fb5926c2c457 # v2.90.19
+        with:
+          tool: cargo-nextest
+
       - name: cargo clippy
         run: cargo clippy --locked --all-targets --no-default-features --features extras --config "$CI_CARGO_CONFIG" -- -D warnings
 
       # Also after a Clippy warning, so one push shows both results.
-      - name: cargo test
+      - name: cargo nextest
         if: ${{ !cancelled() }}
-        run: cargo test --locked --no-default-features --features extras --config "$CI_CARGO_CONFIG"
+        run: cargo nextest run --profile ci --locked --no-default-features --features extras --config "$CI_CARGO_CONFIG"
+
+      # Test history, failures, flaky tests and durations in Depot. Also when a
+      # test failed: those are the reports that matter most.
+      - name: Upload the test reports to Depot
+        if: ${{ !cancelled() }}
+        uses: depot/test-report-action@2ad5779840a9c63e884fa26f11d019768a27a941 # v1.0.1
+        with:
+          path: target/nextest/*/junit.xml
 
   # The cloud Worker (the phone relay, and sign-in, feature flags and teams) is
   # TypeScript apart from the app; its tests run the real Worker, D1 and Durable
@@ -539,6 +583,10 @@ jobs:
     name: Cloud (types and tests)
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.cloud != 'false' }}
+    # id-token: depot/test-report-action signs in to Depot with GitHub's OIDC.
+    permissions:
+      contents: read
+      id-token: write
     runs-on: depot-ubuntu-24.04
     defaults:
       run:
@@ -560,13 +608,13 @@ jobs:
             cloud/admin/package-lock.json
             cloud/artifacts/package-lock.json
             cloud/canvas/package-lock.json
-            phone/package-lock.json
             mobile/package-lock.json
             artifacts-kit/package-lock.json
 
       - run: npm ci
       - run: npx tsc --noEmit
-      - run: npx vitest run
+      # Each suite also writes a JUnit report to test-results/ for Depot.
+      - run: npx vitest run --reporter=default --reporter=junit --outputFile.junit="$GITHUB_WORKSPACE/test-results/cloud.xml"
 
       # The admin Worker (cloud/admin) is its own package with its own lockfile:
       # it signs operators in and calls the cloud Worker's admin routes.
@@ -578,7 +626,7 @@ jobs:
         run: npm run check
       - name: admin tests
         working-directory: cloud/admin
-        run: npm test
+        run: npm test -- --reporter=default --reporter=junit --outputFile.junit="$GITHUB_WORKSPACE/test-results/admin.xml"
       # Also builds the panel's page, so a change that breaks vite shows here.
       - name: admin build
         working-directory: cloud/admin
@@ -594,7 +642,7 @@ jobs:
         run: npm run check
       - name: artifacts tests
         working-directory: cloud/artifacts
-        run: npm test
+        run: npm test -- --reporter=default --reporter=junit --outputFile.junit="$GITHUB_WORKSPACE/test-results/artifacts.xml"
       - name: artifacts build
         working-directory: cloud/artifacts
         run: npm run build
@@ -609,9 +657,9 @@ jobs:
         run: npm run check
       - name: canvas tests
         working-directory: cloud/canvas
-        run: npm test
+        run: npm test -- --reporter=default --reporter=junit --outputFile.junit="$GITHUB_WORKSPACE/test-results/canvas.xml"
 
-      # The phone page's and the Expo app's tokens against design/tokens.json.
+      # The Expo app's tokens against design/tokens.json.
       - name: design tokens
         working-directory: .
         run: python3 tools/design-tokens.py --check
@@ -621,26 +669,35 @@ jobs:
         working-directory: .
         run: python3 tools/mobile-icons.py --check
 
-      # The phone's encryption against the vectors the Rust side wrote, and
-      # the committed phone/dist against a fresh build.
-      - name: phone tests and dist
-        working-directory: phone
-        run: npm ci && npm test && tools/check-dist.sh
-
-      # The Expo app that will replace the phone page and the iOS and Android
-      # apps (docs/adr/0007): its types, lint and tests, which include the
-      # check that colors and sizes come from the theme.
+      # The Expo app, which is the iOS and Android app and the phone page
+      # (docs/adr/0007): its types, lint and tests, which include the check
+      # that colors and sizes come from the theme, and the committed
+      # mobile/dist against a fresh web export, which the desktop app embeds
+      # and the Worker serves.
       - name: mobile types, lint and tests
         working-directory: mobile
+        # NODE_OPTIONS gives `node --test` its JUnit report; jest has none
+        # without another dependency.
         env:
           EXPO_NO_TELEMETRY: "1"
-        run: npm ci && npm run check && npm test
+          NODE_OPTIONS: --test-reporter=spec --test-reporter-destination=stdout --test-reporter=junit --test-reporter-destination=${{ github.workspace }}/test-results/mobile.xml
+        run: npm ci && npm run check && npm test && tools/check-dist.sh
 
       # The artifact kit's helpers, and the committed artifacts-kit/dist
       # against a fresh build: the app embeds that copy.
       - name: artifact kit tests and dist
         working-directory: artifacts-kit
+        env:
+          NODE_OPTIONS: --test-reporter=spec --test-reporter-destination=stdout --test-reporter=junit --test-reporter-destination=${{ github.workspace }}/test-results/artifacts-kit.xml
         run: npm ci && npm test && npm run check
+
+      # Test history, failures, flaky tests and durations in Depot. Also when a
+      # test failed: those are the reports that matter most.
+      - name: Upload the test reports to Depot
+        if: ${{ !cancelled() }}
+        uses: depot/test-report-action@2ad5779840a9c63e884fa26f11d019768a27a941 # v1.0.1
+        with:
+          path: test-results/
 
       # For the pull request report (pr-report.yml); on main, its baseline.
       # What each Worker deploys: cf's bundle for the cloud and canvas
@@ -682,7 +739,8 @@ jobs:
     if: ${{ !cancelled() && needs.changes.outputs.mobile != 'false' }}
     # The image mobile-release.yml uses, for the SDK that ships.
     runs-on: xcode-27
-    timeout-minutes: 45
+    # A clean Release build takes 24 to 44 minutes on this image.
+    timeout-minutes: 75
     env:
       CI: "1"
       EXPO_NO_TELEMETRY: "1"
@@ -713,6 +771,8 @@ jobs:
           npm ci
           npx expo prebuild --platform ios --clean
 
+      # arm64 only: a generic simulator destination builds x86_64 as well,
+      # which doubles the build and checks nothing the arm64 slice does not.
       - name: Build for the simulator
         working-directory: mobile/ios
         run: >-
@@ -720,6 +780,7 @@ jobs:
           -workspace Arakun.xcworkspace -scheme Arakun -configuration Release
           -destination "generic/platform=iOS Simulator"
           -derivedDataPath build
+          ARCHS=arm64 ONLY_ACTIVE_ARCH=YES
           CODE_SIGNING_ALLOWED=NO
 
   # The Expo app's Android release bundle, built and signed as
@@ -729,7 +790,8 @@ jobs:
     name: Expo app, Android (prebuild and release bundle)
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.mobile != 'false' }}
-    runs-on: depot-ubuntu-24.04
+    # The C++ for four ABIs is most of the build, and it runs in parallel.
+    runs-on: depot-ubuntu-24.04-8
     timeout-minutes: 45
     env:
       CI: "1"
@@ -738,6 +800,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+
+      # CPU and memory use for the weekly runner-sizing report.
+      - uses: $/.github/actions/runner-usage
 
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
@@ -773,8 +838,12 @@ jobs:
           ORG_GRADLE_PROJECT_uploadStorePassword: throwaway
           ORG_GRADLE_PROJECT_uploadKeyAlias: upload
           ORG_GRADLE_PROJECT_uploadKeyPassword: throwaway
+        # The build cache lets setup-gradle carry the Java and Kotlin tasks
+        # over from main. Prebuild sets a 2 GB heap, too small for R8 next to
+        # eight workers.
         run: |
-          ./gradlew :app:bundleRelease
+          ./gradlew :app:bundleRelease --build-cache \
+            "-Dorg.gradle.jvmargs=-Xmx6g -XX:MaxMetaspaceSize=1g"
           aab=app/build/outputs/bundle/release/app-release.aab
           jarsigner -verify -verbose -certs "$aab" | grep -q "CN=Arakun CI" || { echo "::error::$aab is not signed with the throwaway key"; exit 1; }
 
@@ -828,7 +897,7 @@ jobs:
         env:
           REPORT_DIR: ${{ runner.temp }}/pr-report
         run: |
-          node .github/scripts/pr-report/measure.mjs size phone-dist phone/dist
+          node .github/scripts/pr-report/measure.mjs size mobile-dist mobile/dist
           node .github/scripts/pr-report/measure.mjs size artifacts-kit-dist artifacts-kit/dist
 
       - name: Upload the report

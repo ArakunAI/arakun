@@ -62,6 +62,7 @@
 // days neither offers the snapshot nor tries it: the next start is clean.
 
 import { DurableObject } from "cloudflare:workers";
+import { retryingEnv } from "./d1_retry";
 import { newCloudSession } from "./auth";
 import { CLOUD_FLAG, hasGitHub } from "./access_requests";
 import { diskGone, markDisk } from "./cloud_disk";
@@ -1169,7 +1170,7 @@ export class CloudMachine extends DurableObject<Env> {
   private readonly life: MachineLife;
 
   constructor(ctx: DurableObjectState, env: Env) {
-    super(ctx, env);
+    super(ctx, retryingEnv(env));
     this.life = new MachineLife(ctx.storage, ctx.container, env, (label) => ctx.exports.GitHubGit({ props: { label } }));
     // The timeout does not outlive the object: after a deploy it restarts
     // without one, and the container would stop shortly after.

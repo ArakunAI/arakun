@@ -16,6 +16,7 @@
  * (index.ts); the account and role come in as arguments or, for sockets, as headers.
  */
 import { DurableObject } from "cloudflare:workers";
+import { retryingEnv } from "../../src/d1_retry";
 import { guardClass, report } from "../../src/telemetry";
 import { type TransferOp, transferOp } from "../../src/transfer";
 import type { Bundle, BundleFrame, ImportCounts } from "./bundle";
@@ -61,7 +62,7 @@ export class CanvasDO extends DurableObject<Env> {
   private flushing: Promise<unknown> = Promise.resolve();
 
   constructor(ctx: DurableObjectState, env: Env) {
-    super(ctx, env);
+    super(ctx, retryingEnv(env));
     this.store = new SqlStore(ctx.storage.sql);
     ctx.blockConcurrencyWhile(async () => {
       ctx.storage.sql.exec(DO_SCHEMA);

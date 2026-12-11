@@ -1,0 +1,16 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'com.arakun'
+version = '1.0.0'
+
+android {
+  namespace "com.arakun.crash"
+}
+
+dependencies {
+  // PosthogReactNativePlugin.addBeforeSend, and the posthog-android types it takes.
+  implementation project(':posthog_react-native-plugin')
+}

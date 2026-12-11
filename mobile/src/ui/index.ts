@@ -1,4 +1,5 @@
 // The kit: the parts every screen is made of. README.md lists them.
+export { ask } from "./ask";
 export { Button, Fab, IconButton, Spinner, type ButtonKind, type ButtonProps, type FabProps, type IconButtonProps } from "./Button";
 export { Card, type CardProps } from "./Card";
 export { Markdown, type MarkdownProps, type TableData } from "./markdown/Markdown";

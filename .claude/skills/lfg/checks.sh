@@ -67,14 +67,14 @@ for dir in cloud/admin cloud/artifacts cloud/canvas; do
     esac
   fi
 done
-if printf '%s\n' "$files" | grep '^cloud/' | grep -Eqv '^cloud/(admin|artifacts|canvas)/' || has '^phone/'; then
+# The Worker serves mobile/dist, and its tests read it.
+if printf '%s\n' "$files" | grep '^cloud/' | grep -Eqv '^cloud/(admin|artifacts|canvas)/' || has '^mobile/dist/'; then
   add "(cd cloud && npm ci && npm run check)"
 fi
-if has '^phone/' || has '^mobile/src/lib/'; then
-  add "(cd phone && npm ci && npm test && npm run build)"
-  note "phone/ or mobile/src/lib/ changed: commit the rebuilt phone/dist with it."
+if has '^mobile/'; then
+  add "(cd mobile && npm ci && npm run check && npm test && npm run build:web)"
+  note "mobile/ changed: commit the rebuilt mobile/dist with it."
 fi
-has '^mobile/' && add "(cd mobile && npm ci && npm run check && npm test)"
 if has '^artifacts-kit/'; then
   add "(cd artifacts-kit && npm ci && npm test && npm run build)"
   note "artifacts-kit/ changed: commit the rebuilt artifacts-kit/dist with it."

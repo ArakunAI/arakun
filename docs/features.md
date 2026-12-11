@@ -38,7 +38,11 @@ copy of it, rename it back, and start a version that can read it.
   failed. Below them it lists the pull requests whose review is asked of you (three,
   then one row that counts the rest and opens the GitHub tab) and the projects whose
   default branch failed its checks. A review request opens the session already on its
-  branch, or starts one that reviews it; a failed branch opens its run. Its title
+  branch, or starts one that reviews it; a failed branch opens its run. The × on a
+  row under the pointer dismisses it until Arakun quits: a session goes back to its
+  project and returns when its state or last activity changes, a review request stays
+  away while it is still asked, and a failed branch returns when a newer run fails.
+  Dismissing the row that counts review requests dismisses those it counts. Its title
   shows the count, and it is gone when nothing needs you. A session
   in it leaves its project's list until it works again or passes. A project's sessions
   whose pull request was merged or closed fold into one quiet line after the others, a check and "2 done";
@@ -147,6 +151,11 @@ copy of it, rename it back, and start a version that can read it.
   gets the diff: when it isn't set up, no other agent is asked and the dialog says why.
   You edit the message before you commit. Closing the dialog while it writes stops the
   agent.
+  A push or pull that fails for want of a sign-in shows its fix under the error: "Fix in
+  terminal" runs `gh auth setup-git` for a GitHub remote over HTTPS, or `ssh -T git@<host>`
+  for an SSH key the server turned down or a host it doesn't know yet; for another HTTPS
+  remote, "How to fix" opens git's page on credential helpers. On Windows a turned-down
+  SSH key also says to start the OpenSSH Authentication Agent service.
 
   <img src="screenshots/changes.png" alt="A file's diff in a tab, next to the Changes list with lines added and removed per file" width="760">
 - **Your work on the start screen.** Under the composer, the start screen lists the
@@ -328,7 +337,7 @@ sees the project's skills.
   A request is cancelled when you stop the run, send a new message, the turn ends,
   or 10 minutes pass. Claude Code, Codex and Droid sessions have it, on this computer
   and on a server, through Arakun's MCP server (`arakun mcp`, which Arakun starts for
-  each session). The phone page and the iOS and Android apps show the card too, and
+  each session). The phone page and the iOS and Android app show the card too, and
   send what you type only over an encrypted connection. Saved values wait in
   the keyring for 24 hours or until a handle is used. Only Arakun's own tool
   `run_with_secrets` redeems a handle: it sets the value as an environment variable
@@ -484,7 +493,7 @@ Python package come later.
 - **Watch a pull request a session opened.** When a turn opens a pull request, the
   session offers to watch it ("Watch" above the box, or the Watch chip on the Session
   tab's pull request card). Arakun then reads it with `gh` about every three minutes.
-  New review threads, a bot's like Greptile's or a person's, and new failed checks go
+  New review threads, a bot's like CodeRabbit's or a person's, and new failed checks go
   back to the session as a prompt, once each, and only while it is idle. The agent
   fixes them, commits and pushes to the pull request's branch. It doesn't reply to or
   resolve anything on GitHub; it lists what it did with each thread. After three
@@ -558,11 +567,11 @@ Arakun starts, any draft that has not changed for 90 days goes.
   of the search box when it sits next to Search in the sidebar (as in every preset), and
   a row of its own anywhere else. Its badge counts the unread ones (9+ past nine); they
   count as read when you close it. Arakun keeps the last 300. `arakun notices [--unseen]` prints them.
-- **Phone remote.** A web page served by Arakun lets a paired phone follow sessions, send
-  prompts and answer the agent. While the agent works, a prompt you send waits for the
+- **Phone remote.** A web page served by Arakun, or the Arakun app for iOS and
+  Android, lets a phone follow sessions, send prompts and answer the agent. While the agent works, a prompt you send waits for the
   turn to end, listed over the box; Take back puts one back in the box. With something
   written, Stop becomes "Stop and send". Stop pauses what waits, and Resume lets it go.
-  The iPhone and Android apps do the same. Phones reach the
+  Phones reach the
   computer over the local network (the default), over Tailscale, or through an
   end-to-end encrypted relay. On the local network and over Tailscale the page comes
   from the computer itself, so it only opens while the computer is on and awake; the
@@ -614,26 +623,32 @@ Arakun starts, any draft that has not changed for 90 days goes.
   stays hidden on an account host that has no sharing. A device unpaired in the Phone tab
   goes back to the list and does not connect again by itself. With several computers,
   push notifications on the page come only from the computer opened last: a browser
-  keeps one subscription per site. The iOS and Android apps reach your computers the
-  same way, only by signing in with GitHub; they have no link or code for the relay.
-  They are in beta: under **Phone app beta**, signed in, type the email to invite
-  (your Apple ID for iOS, your Google account for Android; it starts as your GitHub
+  keeps one subscription per site. The iOS and Android app reaches your computers
+  through the relay, by signing in with GitHub or with a code emailed to you; it has
+  no link or code for the relay. An `arakun://pair?link=…` link opened on the phone
+  never pairs by itself: a pairing link from the old relay says to sign in instead,
+  and a link to a computer on the local network or Tailscale opens in the browser
+  once you say yes. The app is in beta: under **Phone app beta**, signed in, type the
+  email to invite (your Apple ID for iOS, your Google account for Android; it starts as your GitHub
   email) and press **Join the iOS beta** or **Join the Android beta**. Testers are
   added by hand, so the row says you signed up until the TestFlight or Google Play
   invite is on its way, then that you are in. **Change email** fixes the address
   while you wait.
-  The Android app gets notices from every computer it has opened while they are on.
+  Once notices are on in its Settings, the app gets them from every computer it has
+  opened while they are on, also with the app closed.
   A computer sends a phone a notice only when you are away from it: by default, after
   2 minutes without using it. A permission request or a question waits until you
   leave, and goes only if the agent still waits. A turn shorter than 30 seconds sends
   no notice. Change both under **Only when I'm away for** and **Turns shorter than
   this stay quiet**: in Settings, which the account button at the top right of the
-  list opens on the page, in the iOS app and in the Android app. The bell in a session mutes
+  list opens on the page and in the app. The bell in a session mutes
   that session's notices on the phone.
-  In the Android app, a notice for a permission or a short question can be answered
-  where it shows: Allow or Deny, a button per choice (up to three), or an Answer field.
-  On Android 12 and later, allowing and answering unlock the phone first. A notice whose request was already answered says
-  so. A secret file read, a password or several questions still open the app.
+  In the app, a notice for a permission or a short question can be answered where it
+  shows: a button per option of the permission or per choice (up to three), or a
+  Reply field. Allow asks to unlock the phone first: on iOS from the notice, on Android
+  by opening the app.
+  A notice whose request was already answered says so. A secret file read, a
+  password or several questions still open the app.
   Where the browser shows buttons on a notice (Chrome and Edge do, Safari on iOS does
   not), a permission request has **Allow** and **Deny**, and one single-choice
   question with up to three short choices has a button per choice, when the browser
@@ -643,7 +658,7 @@ Arakun starts, any draft that has not changed for 90 days goes.
   reached and you should open the session. A plan, a secret file, a password, a
   permission that can only be allowed always, and a question where you pick several
   or that you type an answer to still open the session.
-  In the iOS and Android apps, the count of changed files on top of a session opens
+  In the app, the count of changed files on top of a session opens
   the files it changed, turn by turn, and each file its diff, read-only, as on the page.
   Anyone who signs in to your GitHub account, or holds one of its sessions, can reach
   every computer of the account: sign out what you do not know. A message from the
@@ -657,33 +672,29 @@ Arakun starts, any draft that has not changed for 90 days goes.
   but not connected, for the same reason. A
   `relay_base` of `https://arakun.dev` or `https://app.arakun.dev`, the old defaults, reads
   as the new one.
-  The page keeps shortcuts, phrases you send often, as a row of buttons over the box.
-  One that sends right away shows while the agent waits for you; the others show while
+  The page and the app keep shortcuts, phrases you send often, as a row of buttons
+  over the box. One that sends right away shows while the agent waits for you; the others show while
   you write and fill the box. `{number}` in a shortcut is a blank you type each time,
   on the number keyboard. Hold a message you sent to keep it, or tap **+** in the row.
-  Shortcuts stay in that phone's browser.
+  Shortcuts stay on that phone: in its browser for the page.
   Charts and diagrams in a reply (` ```chart ` and ` ```mermaid ` blocks) are drawn
-  on the phone as they are in the app. **Code** shows the block's text, and **Open**
+  on the phone as they are on the desktop. **Code** shows the block's text, and **Open**
   shows the drawing full screen.
-  Pictures show where they belong: the photos in a prompt and the images in the
-  agent's replies on every phone, and on the page also the images a tool returned,
-  such as a screenshot. A tap opens one full screen. The iOS and Android apps render
-  a reply's headings, lists, quotes, code blocks and tables, and show a chart or
-  diagram as its code.
+  Pictures show where they belong: the photos in a prompt, the images in the agent's
+  replies and the images a tool returned, such as a screenshot. A tap opens one full
+  screen. The app sends photos from the phone's picker.
   When an agent wrote an artifact, its step has **Open artifact**, on the page and in
-  the iOS and Android apps: the page opens full screen, as one file with its scripts,
+  the app: the page opens full screen, as one file with its scripts,
   styles and pictures written in, sent by the computer the session runs on. It runs
   apart from the phone page and the app, with no access to their sign-in or storage.
   A page that fetches its data at run time may show without it. The computer needs a
   version that sends artifacts.
-  The page's box completes as the desktop's does: `/` as the first word lists the
-  session's commands, and `@` in any word the files of its project. When a project
+  The box on the page and in the app completes as the desktop's does: `/` as the
+  first word lists the session's commands, and `@` in any word the files of its project. When a project
   has more files than fit, the list says some are missing.
-  On the page, a subagent's Task or Agent call shows as a card with its name, task,
-  state, run time and latest step. A tap opens its transcript, read-only, and a line
+  On the page and in the app, a subagent's Task or Agent call shows as a card with its
+  name, task, state, run time and latest step. A tap opens its transcript, read-only, and a line
   over the box says how many run on in the background.
-  The iOS and Android apps don't yet show subagents, a tool's images or charts, or
-  complete commands and files.
 
 ## More tabs
 
@@ -1095,9 +1106,17 @@ Arakun starts, any draft that has not changed for 90 days goes.
   `~/.claude.json`, `~/.claude/settings.json` or `~/.claude/skills`). A skill has no
   "Just me" choice. The Install button, its tooltip and the notice after it name the
   same place. With a paired server picked under "Install on", Where says the item goes
-  on that server for every project there, and a skill can't be installed. An MCP server that signs in gets the repo in its name when it is
+  on that server for every project there (a skill in that server user's
+  `~/.claude/skills`). An MCP server that signs in gets the repo in its name when it is
   installed in a repo (`github-acme-web` in acme/web), so each repo has its own sign-in. Paired servers
-  get what you install by the mirror (see [Server](server.md)). In Settings › Tabs you turn on the tabs the sidebar shows besides Inbox, Runs, Branches and Marketplace: GitHub, Notes,
+  get what you install by the mirror (see [Server](server.md)). Remove asks for a
+  second click, then uninstalls a plugin from the scope it was installed in, deletes a
+  skill's folder (or only the link, when the skill is a link to a folder elsewhere) or
+  removes a widget with its files and tokens. Update gets a plugin's latest version
+  from its marketplace (Claude Code uses it from its next session) or a widget's
+  version from the index; a widget version that asks for more lists what it asks and
+  waits for "Allow and update", and the version you have keeps running until then.
+  Builtin plugins come with Claude Code and have neither. In Settings › Tabs you turn on the tabs the sidebar shows besides Inbox, Runs, Branches and Marketplace: GitHub, Notes,
   Memory, Usage, Cloudflare, PostHog, Linear, Doop, Artifacts, Phone, Computers and
   Automations. The
   palette and Customize › Sidebar list only the tabs that are on. Every tab that is on

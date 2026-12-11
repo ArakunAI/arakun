@@ -1,24 +1,50 @@
 import type { SessionStore } from "./session";
 
-// The page never holds a session it can read: the account host keeps it in
-// an HttpOnly cookie and relay.js signs in through that. So nothing is kept
-// here, and a sign-in through this client could not be kept either.
+/** What the client sends in place of a session the page cannot read; network.web.ts drops it. */
+export const COOKIE_SESSION = "cookie";
+
+/**
+ * The page never holds a session it can read: the account host keeps it in an
+ * HttpOnly cookie, set by its GitHub and email sign-in. So whether there is
+ * one is asked of the host: a 401 is none. A host that does not answer counts
+ * as signed in, so the screens say it could not be reached, with Try again,
+ * rather than ask for a sign-in that may still stand.
+ */
 export const secureSessionStore: SessionStore = {
   async load() {
-    return null;
+    try {
+      const res = await fetch("/me", { credentials: "same-origin", cache: "no-store" });
+      return res.status === 401 ? null : COOKIE_SESSION;
+    } catch {
+      return COOKIE_SESSION;
+    }
   },
+  // Signing out goes to the host (`/auth/logout`), which drops the cookie; a
+  // session from the native sign-in is never made here.
   async save(value) {
     return value === null;
   },
 };
 
-// The page keeps the computer picked last itself (src/lib/account.ts).
+/** The computer picked last, so the next visit connects to it at once. */
+export const PICKED_KEY = "arakun.computer";
+
 export const pickedComputerStore: SessionStore = {
   async load() {
-    return null;
+    try {
+      return localStorage.getItem(PICKED_KEY);
+    } catch {
+      return null;
+    }
   },
-  async save() {
-    return true;
+  async save(value) {
+    try {
+      if (value === null) localStorage.removeItem(PICKED_KEY);
+      else localStorage.setItem(PICKED_KEY, value);
+      return true;
+    } catch {
+      return false;
+    }
   },
 };
 

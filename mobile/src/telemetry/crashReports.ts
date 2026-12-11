@@ -1,8 +1,9 @@
 // Crash reports, sent to Arakun's PostHog project only after the person says
 // yes, as the desktop sends its own (src/telemetry.rs).
 //
-// Only the crash goes: its type, its message without links, paths, emails or
-// tokens, the stack trace, and the app, system and device model. No screens,
+// Only the crash goes, from JavaScript or native code: its type, its message
+// without links, paths, emails or tokens, the stack trace, and the app,
+// system and device model. No screens,
 // taps, sessions or usage, no person profile, no location, and never a
 // prompt, a message or code. The answer is kept on this phone and changed in
 // Settings. Development builds send nothing.
@@ -87,8 +88,14 @@ function apply(): void {
   // Made only once the person agreed: nothing of the SDK runs before.
   const ph = new PostHog(KEY, {
     host: HOST,
-    errorTracking: { autocapture: { uncaughtExceptions: true, unhandledRejections: true, console: false } },
+    // Native crashes come through @posthog/react-native-plugin and skip
+    // `before_send`: modules/crash filters them the same way, natively.
+    errorTracking: { autocapture: { uncaughtExceptions: true, unhandledRejections: true, console: false, nativeCrashes: true, androidNdkCrashes: true } },
     captureAppLifecycleEvents: false,
+    // With the native plugin in, the SDK would also hand PostHog this phone's
+    // push token and its notice taps.
+    capturePushNotificationSubscriptions: false,
+    capturePushNotificationOpened: false,
     personProfiles: "never",
     disableGeoip: true,
     preloadFeatureFlags: false,

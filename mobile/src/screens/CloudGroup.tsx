@@ -6,7 +6,7 @@
 // run on each. Any other account sees the request for access instead, and
 // where its request stands; without a linked GitHub account, why it can't ask.
 import { useCallback, useEffect, useState } from "react";
-import { Alert, Linking, TextInput, View } from "react-native";
+import { Linking, TextInput, View } from "react-native";
 
 import { useAccount } from "../account/AccountProvider";
 import { AccountError, type AccountClient, type SessionToken } from "../account/client";
@@ -32,7 +32,7 @@ import {
   usageLine,
 } from "../lib/cloud";
 import { textStyles, useTheme } from "../theme";
-import { Button, Group, Row, Text, toast } from "../ui";
+import { ask, Button, Group, Row, Text, toast } from "../ui";
 
 export interface Cloud {
   /** Whether the account has the flag; null until `/me` says. */
@@ -200,7 +200,7 @@ function MachineRow({ m, cloud }: { m: CloudMachine; cloud: Cloud }) {
     setBusy("");
   };
   const remove = () =>
-    Alert.alert(cloudRemoveQuestion(m.name), undefined, [
+    ask(cloudRemoveQuestion(m.name), undefined, [
       { text: "Cancel", style: "cancel" },
       { text: "Remove", style: "destructive", onPress: () => void run("remove") },
     ]);

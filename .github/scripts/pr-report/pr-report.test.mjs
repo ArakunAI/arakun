@@ -4,13 +4,22 @@ import { test } from "node:test";
 import { cargoPackages, countTests, diffPackages, npmPackages } from "./measure.mjs";
 import { MARKER, formatBytes, medianDurations, plain, render, sanitize, sizeChange } from "./render.mjs";
 
-test("counts every test result line", () => {
-  const log = [
-    "test result: ok. 120 passed; 0 failed; 3 ignored; 0 measured; 0 filtered out; finished in 1.2s",
-    "running 4 tests",
-    "test result: FAILED. 7 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out",
-  ].join("\n");
-  assert.deepEqual(countTests(log), { passed: 127, failed: 1, ignored: 3 });
+test("counts the test cases of a JUnit report", () => {
+  const xml = `<?xml version="1.0" encoding="UTF-8"?>
+<testsuites name="nextest-run" tests="4" failures="1" errors="0">
+  <testsuite name="arakun::bin/arakun" tests="4" disabled="0" errors="0" failures="1">
+    <testcase name="a::passes" classname="arakun::bin/arakun" time="0.01">
+    </testcase>
+    <testcase name="a::also_passes" classname="arakun::bin/arakun" time="0.01"/>
+    <testcase name="a::fails" classname="arakun::bin/arakun" time="0.02">
+      <failure type="test failure">assertion failed</failure>
+    </testcase>
+    <testcase name="a::ignored" classname="arakun::bin/arakun" time="0">
+      <skipped/>
+    </testcase>
+  </testsuite>
+</testsuites>`;
+  assert.deepEqual(countTests(xml), { passed: 2, failed: 1, ignored: 1 });
 });
 
 test("reads registry crates from Cargo.lock and skips the workspace's own", () => {
@@ -68,7 +77,7 @@ test("diffs packages into added, removed and changed", () => {
 
 test("sanitize drops what a fork could use to write its own text", () => {
   const clean = sanitize({
-    sizes: { "release-binary": { bytes: 10, gzip: 5 }, "made-up": { bytes: 1, gzip: 1 }, "phone-dist": { bytes: -1, gzip: 2 } },
+    sizes: { "release-binary": { bytes: 10, gzip: 5 }, "made-up": { bytes: 1, gzip: 1 }, "mobile-dist": { bytes: -1, gzip: 2 } },
     tests: { passed: 1.5, failed: 0, ignored: 0 },
     deps: {
       added: [
@@ -116,7 +125,7 @@ test("renders a report with every section", () => {
   const job = (name, start, end) => ({ name, conclusion: "success", started_at: start, completed_at: end });
   const body = render({
     head: {
-      sizes: { "release-binary": { bytes: 61_500_000, gzip: 20_000_000 }, "phone-dist": { bytes: 1_100_000, gzip: 300_000 } },
+      sizes: { "release-binary": { bytes: 61_500_000, gzip: 20_000_000 }, "mobile-dist": { bytes: 1_100_000, gzip: 300_000 } },
       tests: { passed: 4210, failed: 0, ignored: 37 },
       deps: { added: [{ lockfile: "Cargo.lock", name: "tokio-util", version: "0.7.0" }], removed: [], changed: [] },
     },
@@ -130,7 +139,7 @@ test("renders a report with every section", () => {
   assert.ok(body.startsWith(MARKER));
   assert.match(body, /compared with main at `fedcba9`/);
   assert.match(body, /\| Desktop app, Linux \(stripped\) \| 61\.00 MB \(19\.90 MB gzip\) \| 61\.50 MB \(20\.00 MB gzip\) \| \+500\.0 kB \(\+0\.8%\) \|/);
-  assert.match(body, /\| Phone page \(phone\/dist\) \| – \| 1\.10 MB \(300\.0 kB gzip\) \| new \|/);
+  assert.match(body, /\| Phone page \(mobile\/dist\) \| – \| 1\.10 MB \(300\.0 kB gzip\) \| new \|/);
   assert.match(body, /1 added\./);
   assert.match(body, /4210 passed \(\+12 since main\), 37 ignored\./);
   assert.match(body, /1 job\(s\) took notably longer than on main/);

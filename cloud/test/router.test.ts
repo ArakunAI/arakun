@@ -5,6 +5,16 @@ import worker from "../src/index";
 
 const LABEL = "k7f3q2m4xwab4c5d";
 
+/** The page's scripts, as its index.html names them: Expo's export hashes the names. */
+async function pageScripts(host = "app.arakun.dev"): Promise<string[]> {
+  const html = await (await SELF.fetch(`https://${host}/`)).text();
+  const all = [...html.matchAll(/src="(\/_expo\/static\/js\/web\/[^"]+\.js)"/g)].map((m) => m[1]!);
+  expect(all.length).toBeGreaterThan(0);
+  return all;
+}
+
+const pageScript = async () => (await pageScripts()).at(-1)!;
+
 describe("the one Worker", () => {
   it("tells an old app or page under a label to update", async () => {
     const res = await SELF.fetch(`https://${LABEL}.arakun.dev/_relay`);
@@ -27,7 +37,22 @@ describe("the one Worker", () => {
     const res = await SELF.fetch("https://app.arakun.dev/");
     expect(res.status).toBe(200);
     expect(res.headers.get("Content-Type")).toMatch(/^text\/html/);
-    expect(await res.text()).toContain('<script type="module" crossorigin src="./assets/app.js"></script>');
+    const html = await res.text();
+    expect(html).toContain('<div id="root"></div>');
+    expect(html).toMatch(/<script src="\/_expo\/static\/js\/web\/[^"]+\.js" defer><\/script>/);
+  });
+
+  it("serves the page at each of its addresses, so a reload shows the same screen", async () => {
+    const page = await (await SELF.fetch("https://app.arakun.dev/")).text();
+    for (const path of ["/settings", "/s/abc", "/s/abc?sheet=changes", "/computers", "/pair"]) {
+      const res = await SELF.fetch(`https://app.arakun.dev${path}`);
+      expect(res.status, path).toBe(200);
+      expect(res.headers.get("Content-Type"), path).toMatch(/^text\/html/);
+      expect(res.headers.get("Content-Security-Policy"), path).toContain("script-src 'self'");
+      expect(await res.text(), path).toBe(page);
+    }
+    // Not one of its addresses: no page.
+    for (const path of ["/_admin/labels", "/pc", "/nope"]) expect((await SELF.fetch(`https://app.arakun.dev${path}`)).status, path).toBe(404);
   });
 
   it("serves the page with a policy that keeps it to its own host", async () => {
@@ -49,19 +74,26 @@ describe("the one Worker", () => {
     expect(res.headers.get("X-Content-Type-Options")).toBe("nosniff");
     expect(res.headers.get("Referrer-Policy")).toBe("no-referrer");
     // Its script and service worker too.
-    for (const path of ["/assets/app.js", "/sw.js"]) {
+    for (const path of [await pageScript(), "/sw.js"]) {
       const file = await SELF.fetch(`https://app.arakun.dev${path}`);
       expect(file.headers.get("Content-Security-Policy"), path).toBe(csp);
     }
   });
 
   it("serves the page's script on the account host", async () => {
-    const res = await SELF.fetch("https://app.arakun.dev/assets/app.js");
-    expect(res.status).toBe(200);
-    expect(res.headers.get("Content-Type")).toMatch(/javascript/);
-    expect(res.headers.get("Cache-Control")).not.toBe("no-store");
+    let code = "";
+    for (const path of await pageScripts()) {
+      const res = await SELF.fetch(`https://app.arakun.dev${path}`);
+      expect(res.status, path).toBe(200);
+      expect(res.headers.get("Content-Type"), path).toMatch(/javascript/);
+      expect(res.headers.get("Cache-Control"), path).not.toBe("no-store");
+      code += await res.text();
+    }
     // The bundle carries the protocol (mobile/src/lib/relay.js) and sets it up as RELAY.
-    expect(await res.text()).toContain("RELAY");
+    expect(code).toContain("RELAY");
+    // A missing file of the build is not the page.
+    const gone = await SELF.fetch("https://app.arakun.dev/_expo/static/js/web/gone.js");
+    expect(gone.status).toBe(404);
   });
 
   it("keeps unknown API paths JSON", async () => {

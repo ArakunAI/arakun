@@ -13,7 +13,7 @@ use gpui::{AppContext as _, Context, Entity, SharedString, Window};
 use super::Shell;
 use crate::agent::Thread;
 use crate::ci::LogLine;
-use crate::github::Problem;
+use crate::github::Error;
 use crate::github::pr::{self, ItemRef, LOGS_READ, Pull, Watch, WatchStep};
 use crate::model::Status;
 use crate::t;
@@ -24,7 +24,7 @@ const POLL: Duration = Duration::from_secs(3 * 60);
 
 /// What one read brought: the pull request and the ends of the logs of its
 /// new failed checks, by check name.
-type Read = Result<(Pull, Vec<(String, Vec<LogLine>)>), Problem>;
+type Read = Result<(Pull, Vec<(String, Vec<LogLine>)>), Error>;
 
 /// `#41` of a pull request's address.
 fn label(url: &str) -> String {

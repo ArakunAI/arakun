@@ -14,7 +14,7 @@ use super::GitHubView;
 use crate::github::board::{self, Board, BoardProblem, Estado, Tipo};
 use crate::github::pr::ItemRef;
 use crate::github::queue::{Entry, Group, Lane};
-use crate::github::{Problem, pilot};
+use crate::github::{Error, pilot};
 use crate::t;
 use crate::theme;
 use crate::ui::{self, Type, Typography as _, icon};
@@ -614,9 +614,9 @@ impl GitHubView {
         }
         let g = self.github.read(cx);
         match g.problem().or(g.search_problem()) {
-            Some(p @ (Problem::NoGh | Problem::SignedOut)) => {
-                let text = p.text();
-                let fix = super::gh_fix("gh-problem-fix", &text);
+            Some(Error::Connection(p)) => {
+                let text = crate::github::problem_text(p);
+                let fix = super::gh_fix("gh-problem-fix", Some(p));
                 out.push(
                     div()
                         .flex()
@@ -627,7 +627,7 @@ impl GitHubView {
                         .into_any_element(),
                 )
             }
-            Some(Problem::Other(e)) => out.push(line(
+            Some(Error::Other(e)) => out.push(line(
                 "gh-problem",
                 t!("github-bandeja-read-failed", error = e.to_string()).to_string(),
             )),

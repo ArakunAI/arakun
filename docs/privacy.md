@@ -57,6 +57,13 @@ with no keyring, the private file Arakun keeps its secrets in), under an entry f
 that agent. Arakun sets it only in that agent's environment when it starts, never in
 another agent's or its own.
 
+## GitHub
+
+Arakun reads GitHub through the GitHub CLI's own sign-in and keeps no token for it.
+To tell you when the GitHub CLI and your Arakun account are signed in as different
+GitHub users, Arakun asks `gh api user` for your login when it checks the GitHub CLI.
+The call goes to GitHub through `gh` only, and the login stays on your computer.
+
 ## Linear
 
 With "Let Linear start sessions on this computer" on, Arakun's server keeps, for each
@@ -122,6 +129,14 @@ happened, the version, the thread, the message (cleaned the same way) and the st
 trace. That file stays on your machine; attach it when you report a crash. It keeps the
 most recent panics, up to about 256 KB. A panic in background work no longer closes
 Arakun: what was running shows an error, and the log says "Arakun carried on".
+
+The iOS and Android app asks once, after you sign in, whether to send crash reports to
+the same PostHog project; Settings in the app changes the answer, which stays on the
+phone. A report has the crash's type, its message without links, paths, emails or
+tokens, the stack trace, the app's version, the system and its version, and the device
+model. The app sends no usage counts, screens, taps or sessions, and never a prompt,
+a message or code. PostHog makes no person profile and no location from it. Development builds
+send nothing.
 
 `DO_NOT_TRACK=1` or `ARAKUN_TELEMETRY=0` turn both off, block all feedback and skip the question;
 `ARAKUN_TELEMETRY=1` turns both on. Debug builds send nothing unless

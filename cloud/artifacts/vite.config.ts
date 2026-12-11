@@ -18,7 +18,7 @@ export default defineConfig({
     // Where the cloud Worker's ARTIFACTS_ORIGIN points in development.
     port: 8789,
     strictPort: true,
-    // The Geist files live once, in the repository's phone/public/fonts.
-    fs: { allow: [searchForWorkspaceRoot(process.cwd()), "../../phone/public/fonts"] },
+    // The Geist files live once, in the repository's mobile/public/fonts.
+    fs: { allow: [searchForWorkspaceRoot(process.cwd()), "../../mobile/public/fonts"] },
   },
 });

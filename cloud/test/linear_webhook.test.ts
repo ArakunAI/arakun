@@ -378,7 +378,11 @@ describe("Linear's webhook", () => {
 
   it.each([
     ["no creator", created({ creatorId: null, issueId: ISSUE, agentSessionId: SESSION }), "Arakun starts work only for a person. Delegate this issue yourself."],
-    ["no issue", created({ creatorId: LU, issueId: null, agentSessionId: SESSION }), "Arakun works on issues. Mention it on an issue instead."],
+    [
+      "no issue",
+      created({ creatorId: LU, issueId: null, agentSessionId: SESSION }),
+      "Arakun works on issues, not yet on pull requests. Mention it on the pull request's linked issue instead.",
+    ],
     [
       "an unlinked creator",
       created({ creatorId: OTHER, issueId: ISSUE, agentSessionId: SESSION }),
@@ -394,6 +398,32 @@ describe("Linear's webhook", () => {
     expect((await send(signedWebhook(b))).status).toBe(200);
     expect(linearFake.activities()).toEqual([{ agentSessionId: SESSION, type: "error", body: text }]);
     expect(await count("linear_deliveries")).toBe(0);
+  });
+
+  it("logs the shape of a session with no issue, and none of its text", async () => {
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    await linkedComputerWithRoute();
+    const b = created({ creatorId: LU, issueId: null, agentSessionId: SESSION });
+    const session = b["agentSession"] as Record<string, unknown>;
+    session["sourceMetadata"] = {
+      type: "pullRequest",
+      pullRequest: { id: ISSUE, number: 7, title: "Make it blue", draft: false },
+      note: "Make it blue",
+      tags: ["Make it blue"],
+      "Make it blue": null,
+    };
+    expect((await send(signedWebhook(b))).status).toBe(200);
+    expect(log.mock.calls).toEqual([
+      [
+        {
+          message: "a Linear session has no issue",
+          fields: "comment,commentId,creatorId,id,issue,issueId,sourceMetadata",
+          source: "note:string,pullRequest.draft:boolean,pullRequest.id:uuid,pullRequest.number:number,pullRequest.title:string,tags:array,type:string",
+          sourceType: "pullRequest",
+        },
+      ],
+    ]);
+    expect(JSON.stringify(log.mock.calls)).not.toContain("Make it blue");
   });
 
   it("answers no route for an issue the app cannot see", async () => {

@@ -426,16 +426,13 @@ impl ExtensionsView {
                     .tooltip(ui::tip_text(t!("extensions-cannot-discover")))
                 } else {
                     let entry = p.clone();
-                    let refused = self.cannot_install(item.kind());
                     ui::button(
                         "market-hero-add",
                         t!("extensions-home-add-name", name = &p.name),
                         ButtonKind::Primary,
-                        self.op.is_none() && refused.is_none(),
+                        self.op.is_none(),
                     )
-                    .tooltip(ui::tip_text(
-                        refused.unwrap_or_else(|| self.install_tip(item.kind())),
-                    ))
+                    .tooltip(ui::tip_text(self.install_tip(item.kind())))
                     // action: none, installs from this view's catalog, which only it has.
                     .on_click(cx.listener(move |this, _, _, cx| this.install_plugin(&entry, cx)))
                 };
@@ -905,23 +902,20 @@ impl ExtensionsView {
                     .into_any_element();
             }
         }
-        // Not for Droid, a spinner, or the refusal: as Browse's cards say.
+        // Not for Droid, or a spinner: as Browse's cards say.
         let busy = matches!(item, Item::Plugin(p) if self.op.as_deref() == Some(p.name.as_str()));
         if self.show == Show::Only(Agent::Droid) || busy {
             return self.card_action(item, ButtonKind::Outline, cx);
         }
         let target = item.clone();
-        let refused = self.cannot_install(item.kind());
         ui::button(
             SharedString::from(format!("market-add-{}", item.key())),
             t!("extensions-home-add"),
             ButtonKind::Outline,
-            self.op.is_none() && refused.is_none(),
+            self.op.is_none(),
         )
         .when(!matches!(item, Item::Server(_)), |b| {
-            b.tooltip(ui::tip_text(
-                refused.unwrap_or_else(|| self.install_tip(item.kind())),
-            ))
+            b.tooltip(ui::tip_text(self.install_tip(item.kind())))
         })
         // action: none, installs from this view's catalog, which only it has.
         .on_click(cx.listener(move |this, _, window, cx| {
@@ -1328,6 +1322,7 @@ mod tests {
         ClaudePlugin {
             id: id.into(),
             version: "1".into(),
+            scope: "user".into(),
             enabled: true,
             path: PathBuf::new(),
             skills: 0,

@@ -4,7 +4,7 @@
 // pull request is compared with.
 //
 //   measure.mjs size <label> <path>...   raw and gzip bytes of files or folders
-//   measure.mjs tests <log>               Rust tests run, from cargo test output
+//   measure.mjs tests <junit.xml>...      Rust tests run, from nextest's JUnit reports
 //   measure.mjs deps <base-ref>           lockfile changes from <base-ref> to the work tree
 //   measure.mjs pr                        the pull request's number and head
 //
@@ -20,7 +20,7 @@ export const LOCKFILES = [
   "cloud/admin/package-lock.json",
   "cloud/artifacts/package-lock.json",
   "cloud/canvas/package-lock.json",
-  "phone/package-lock.json",
+  "mobile/package-lock.json",
   "artifacts-kit/package-lock.json",
 ];
 
@@ -48,13 +48,15 @@ export function measureSize(paths) {
   return { bytes, gzip };
 }
 
-// Sums every "test result:" line; doc tests and each test binary print one.
-export function countTests(log) {
+// Counts the <testcase> elements of a JUnit report: one with <failure> or
+// <error> failed, one with <skipped> was ignored, the rest passed.
+export function countTests(xml) {
   const counts = { passed: 0, failed: 0, ignored: 0 };
-  for (const m of log.matchAll(/^test result: \w+\. (\d+) passed; (\d+) failed; (\d+) ignored/gm)) {
-    counts.passed += Number(m[1]);
-    counts.failed += Number(m[2]);
-    counts.ignored += Number(m[3]);
+  for (const m of xml.matchAll(/<testcase\b[^>]*?(?:\/>|>([\s\S]*?)<\/testcase>)/g)) {
+    const body = m[1] ?? "";
+    if (/<(failure|error)\b/.test(body)) counts.failed += 1;
+    else if (/<skipped\b/.test(body)) counts.ignored += 1;
+    else counts.passed += 1;
   }
   return counts;
 }
@@ -143,7 +145,10 @@ function main([command, ...args]) {
       break;
     }
     case "tests": {
-      const counts = countTests(readFileSync(args[0], "utf8"));
+      const counts = { passed: 0, failed: 0, ignored: 0 };
+      for (const file of args) {
+        for (const [key, n] of Object.entries(countTests(readFileSync(file, "utf8")))) counts[key] += n;
+      }
       console.log(`tests: ${JSON.stringify(counts)}`);
       update((r) => {
         r.tests = counts;

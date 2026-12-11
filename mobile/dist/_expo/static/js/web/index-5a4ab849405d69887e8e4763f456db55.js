@@ -1,0 +1,1 @@
+__d(function(g,r,i,a,m,e,d){"use strict";Object.defineProperty(e,'__esModule',{value:!0}),Object.defineProperty(e,"default",{enumerable:!0,get:function(){return s}});var t=r(d[0]),n=r(d[1]),u=r(d[2]);function s(){return(0,t.useWide)()&&!(0,t.hasArrived)()?(0,u.jsx)(t.WideHome,{}):(0,u.jsx)(n.SessionList,{})}},769,[833,848,10]);

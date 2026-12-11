@@ -203,6 +203,7 @@ impl Shell {
         let command = match action {
             AccountAction::SignIn => match c.sign_in() {
                 Some(SignIn::Terminal { program, args }) => Some((program, args)),
+                Some(SignIn::DeviceCode) => return self.open_account_sign_in(window, cx),
                 _ => None,
             },
             AccountAction::SignOut => match c.sign_out() {

@@ -1,9 +1,9 @@
 # Arakun in Expo
 
-The iOS and Android app, and later the phone page at `app.arakun.ai`, written once in
+The iOS and Android app and the phone page at `app.arakun.ai`, written once in
 React Native with [Expo](https://expo.dev) and drawn natively on iOS and Android and
-through react-native-web in the browser. It replaced the SwiftUI and Compose apps, and
-will replace `phone/`; see
+through react-native-web in the browser. It replaced the native iOS and Android apps on
+2026-12-10, and then the React page in `phone/`; see
 [the decision](../docs/adr/0007-one-expo-app-for-web-ios-and-android.md). For now it
 has the theme, the kit of parts every screen is made of, the protocol and model,
 sign-in at `/signin`, the account's computers at `/computers`, the session list at
@@ -11,7 +11,7 @@ sign-in at `/signin`, the account's computers at `/computers`, the session list 
 `/new`, Plan limits at `/usage`, Settings at `/settings`, and a gallery of the kit at
 `/gallery`. On iOS and Android it reaches the computer picked through the relay,
 shows notices with the app closed and answers them from their buttons, sends photos
-from the system's picker, opens `arakun://pair?link=…` and sends crash reports once
+from the system's picker, opens `arakun://pair?link=…` and pairing codes scanned on the sign-in screen, and sends crash reports once
 the person agrees. In
 demo mode, and in the browser until it takes the page's place, the screens show
 made-up sessions and projects (`src/screens/demo.ts`).
@@ -33,6 +33,8 @@ mobile/
                         extension, which opens a notice with the app closed, the module
                         that keeps the push keys where it reads them, and the config
                         plugin that adds both to the generated project
+  modules/crash/        the native crash filter: what of a native crash report may
+                        leave the phone, as src/telemetry decides for JavaScript's
   plugins/              other config plugins: release signing, and Firebase from
                         the ARAKUN_FCM_* variables
   src/lib/              the protocol and the model, which the phone page builds in too:
@@ -84,3 +86,8 @@ workflow passes; without it, a local release build keeps the debug key.
 
 To build a release locally: `npx expo prebuild`, then Xcode or Gradle in the `ios/` or
 `android/` folder it writes here.
+
+The page is `npm run build:web`, which writes `dist/`: the desktop app embeds it and
+the Worker in `cloud/` serves it, so it is committed with each change to the app, and
+CI fails while it is stale (`tools/check-dist.sh`). It is one HTML file for every
+address; both servers answer each route's address with it.

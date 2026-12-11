@@ -7,8 +7,8 @@ Arakun's Cloudflare Worker, one package for two jobs:
   has a label derived from its public key and a Durable Object with that name. The
   computer comes in with its GitHub account's session and registers the label to the
   account; a device comes in with a session of the same account. The phone page
-  (`../phone/`) is served as assets by the same Worker, so the phone always loads the
-  app from the same commit as the relay.
+  (`../mobile/dist`, the Expo app's web export) is served as assets by the same
+  Worker, so the phone always loads the app from the same commit as the relay.
 - **Teams** has a D1 database, one Durable Object per channel, and one per team and
   per user for live events. It signs users in
   with GitHub, tells the app which features each user has, and runs the end-to-end
@@ -138,7 +138,7 @@ Everything in this folder is under the
 [PolyForm Noncommercial License 1.0.0](LICENSE), not the AGPL-3.0 of the rest of the
 repository: you may run, change and share it for noncommercial purposes, and only
 Arakun may sell it or offer it as a paid or hosted service. The phone page it serves
-(`../phone/`) and `arakun-server`, which a cloud machine runs, stay AGPL-3.0.
+(`../mobile/`) and `arakun-server`, which a cloud machine runs, stay AGPL-3.0.
 ## Teams
 
 D1 holds what is small and relational: users, devices, teams, members, invites,
@@ -499,7 +499,7 @@ admin secret cannot grant flags or make sessions in production.
    npx cf workers secrets update PUSHOVER_USER --worker arakun-cloud
    ```
 
-   Optionally, the keys that let the iOS and Android apps get notices (see Push to
+   Optionally, the keys that let the iOS and Android app get notices (see Push to
    the apps). Without them, `/push` answers 503 and the apps get none:
 
    ```sh
@@ -643,6 +643,17 @@ curl -X PUT "https://api.cloudflare.com/client/v4/accounts/$ACCOUNT_ID/d1/databa
 
 `{"mode":"disabled"}` turns it off again. With it off, a session is the primary and
 the code works the same.
+
+### Retries
+
+D1 leaves retrying a transient failure to the caller: a dropped connection, or the
+database restarting under a deploy. The Workers and their Durable Objects use the
+binding through [src/d1_retry.ts](src/d1_retry.ts), which tries a read (`SELECT`, or a
+`WITH` that writes nothing) up to three times, with a short random wait between tries.
+Writes and batches with a write are not retried: the failure can come after the write
+committed. The exception is a write wrapped in `idempotent(...)`, one that does the same
+when it runs twice, such as the device insert in `POST /devices`. "Overloaded" is not
+retried, since more tries would only add to the load.
 
 ### Restoring the database
 
@@ -1723,7 +1734,8 @@ notice. Each token gets 30 messages a minute.
 
 The Worker also tells phones about Teams activity itself, for when no computer of
 theirs is on. A signed-in app stores the same subscription here with
-`PUT /push/subscription`; it goes with the session, so signing out forgets it.
+`PUT /push/subscription`; it goes with the session, so signing out forgets it. The
+Expo app does not store one yet, so it gets no Teams notices.
 When a channel moves, the team's events object seals
 `{"kind": "teams", "team_id", "channel_id", "seq"}` to each member's phones and
 sends it with the channel as the collapse key. Never a body, a name or who wrote
@@ -1757,7 +1769,10 @@ Both tokens of a workspace are sealed with AES-GCM under `LINEAR_TOKEN_KEY`, wit
 workspace id as additional data, so a token copied to another workspace's row does not
 open. The Worker stores and logs no issue text, prompt or progress text: only ids,
 times, labels and repository names. Repository names are kept with the routes and
-never logged. A follow-up's text is passed on only to a connected computer, in one
+never logged. A session with no issue, which a mention on a pull request starts, logs
+its field names and the kinds of the values in `sourceMetadata`, so pull requests can
+be supported once that shape is known; no values, except `sourceMetadata.type` when it
+reads as a name. A follow-up's text is passed on only to a connected computer, in one
 frame, and is never stored (see "The relay side"). A user's own Linear token, sent to
 link, is used for one call and dropped.
 
@@ -1903,7 +1918,7 @@ name, or `this computer` if its row is gone (`This computer` in the expiry one).
 | Type | When | Text |
 | --- | --- | --- |
 | `error` | the session has no creator | `Arakun starts work only for a person. Delegate this issue yourself.` |
-| `error` | no issue in the session | `Arakun works on issues. Mention it on an issue instead.` |
+| `error` | no issue in the session, such as a mention on a pull request | `Arakun works on issues, not yet on pull requests. Mention it on the pull request's linked issue instead.` |
 | `error` | the creator is not linked, or the account is blocked or lacks the flag | `The person who delegated this has not connected Linear in Arakun. In Arakun, open the Linear tab and turn on "Let Linear start sessions on this computer".` |
 | `error` | no route takes the issue's team or project, or the app cannot see the issue | `No computer is set up for this team. In Arakun's Linear tab, map the team or its project to a project on your computer.` |
 | `thought` | delivered and the computer is connected, or it had taken it already | `Sent to <computer>. A session starts there now.` |

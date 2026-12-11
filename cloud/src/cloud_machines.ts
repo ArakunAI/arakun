@@ -4,7 +4,7 @@
 // many as its plan's `cloudMachines` (3 on `free`), and they share the plan's
 // awake hours. The app and the phone reach a running machine through the
 // usual /machines/<label> doors; these routes only make, wake, put to sleep and
-// remove one. The phone's Computers screen (phone/src/components/CloudGroup.tsx)
+// remove one. The phone's Computers screen (mobile/src/screens/CloudGroup.tsx)
 // and the desktop app's Computers tab (src/shell/servers/cloud.rs) call them.
 //
 //   GET    /cloud/machines                   → [MachineState]

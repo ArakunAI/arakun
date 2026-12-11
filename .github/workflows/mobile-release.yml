@@ -142,7 +142,7 @@ jobs:
     if: inputs.platform != 'android'
     # App Store Connect takes only the iOS 27 SDK.
     runs-on: xcode-27
-    timeout-minutes: 60
+    timeout-minutes: 90
     environment:
       name: release
       url: https://appstoreconnect.apple.com/apps
@@ -262,7 +262,8 @@ jobs:
     name: Upload to Google Play
     needs: version
     if: inputs.platform != 'ios'
-    runs-on: depot-ubuntu-24.04
+    # The C++ for four ABIs is most of the build, and it runs in parallel.
+    runs-on: depot-ubuntu-24.04-8
     timeout-minutes: 45
     environment:
       name: release
@@ -350,7 +351,8 @@ jobs:
           ORG_GRADLE_PROJECT_uploadKeyAlias: ${{ secrets.ANDROID_UPLOAD_KEY_ALIAS }}
           ORG_GRADLE_PROJECT_uploadKeyPassword: ${{ secrets.ANDROID_UPLOAD_KEY_PASSWORD }}
         run: |
-          ./gradlew :app:bundleRelease
+          # Prebuild sets a 2 GB heap, too small for R8 next to eight workers.
+          ./gradlew :app:bundleRelease "-Dorg.gradle.jvmargs=-Xmx6g -XX:MaxMetaspaceSize=1g"
           aab=app/build/outputs/bundle/release/app-release.aab
           # Signed with the debug key, Play would only refuse it there.
           jarsigner -verify -verbose -certs "$aab" | grep -q "CN=Android Debug" && { echo "::error::$aab is signed with the debug key"; exit 1; }

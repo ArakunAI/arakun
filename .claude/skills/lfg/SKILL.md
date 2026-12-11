@@ -32,7 +32,7 @@ rule for each.
 
 3. **Do the work in the mode that fits**, and invoke its skill: `debug` for something
    broken, `tdd` for new behavior, `refactor` for structure, `ui-change` / `ui-copy` for
-   the interface (`design-ui` first for a new screen or flow), `platform` for `mobile/`, `cloud/`, `phone/`, `deps` for a
+   the interface (`design-ui` first for a new screen or flow), `platform` for `mobile/`, `cloud/`, `deps` for a
    dependency. lfg resumes at step 4 when that mode is done.
 
 4. **Checks.** Run the ones for what changed, and fix every warning:
@@ -77,7 +77,7 @@ rule for each.
    A red check: invoke `ci-red`, then come back here. Never wait for **Human approval**;
    it is a merge gate that resolves after you mark ready.
 
-9. **Greptile.** It reviews once the pull request is ready. Invoke `pr-feedback` for
+9. **CodeRabbit.** It reviews once the pull request is ready. Invoke `pr-feedback` for
    its comments. After every push, rewrite "More context for AI agents" to match the
    pull request as it now is.
 

@@ -3441,6 +3441,12 @@ impl Daemon {
                     cx,
                 );
             }
+            ClientMsg::InstallSkill { entry } => {
+                self.answer_off_thread(client, move || marketplace::serve_skill(&entry), cx);
+            }
+            ClientMsg::InstallSkills { source } => {
+                self.answer_off_thread(client, move || marketplace::serve_skills(&source), cx);
+            }
             ClientMsg::Mirror(snapshot) => {
                 let places: Vec<PathBuf> =
                     self.store.places.iter().map(|p| p.path.clone()).collect();

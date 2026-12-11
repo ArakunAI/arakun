@@ -1,6 +1,6 @@
 ---
 name: pr-feedback
-description: Use when a pull request has review comments to answer - Greptile's or a person's - or the user asks to address feedback or resolve threads.
+description: Use when a pull request has review comments to answer - CodeRabbit's or a person's - or the user asks to address feedback or resolve threads.
 ---
 
 # pr-feedback: answer every comment
@@ -22,14 +22,14 @@ your reason, for the reviewer (AGENTS.md "Never").
      --jq '.data.repository.pullRequest.reviewThreads.nodes[] | select(.isResolved | not)'
    ```
 
-   Also read the review summaries (`gh pr view <number> --comments`): Greptile puts a
-   confidence score and the P0–P2 labels there.
+   Also read the review summaries (`gh pr view <number> --comments`): CodeRabbit puts
+   its walkthrough there, and findings on lines outside the diff.
 
 2. **Judge each comment** on the code, not on who wrote it. Read the lines and what
    calls them. Real problem → fix. Wrong, or out of scope → decline with a reason a
    reviewer can check ("`size` is never 0 here: `new` rejects it at line 40"). Out of
    scope but real → decline and open an issue for it, linked in the reply. If the user
-   told you a comment is wrong, check it anyway; if Greptile is right, tell them before
+   told you a comment is wrong, check it anyway; if CodeRabbit is right, tell them before
    you decline.
 
 3. **Fix**, one commit per comment or per related group, and run
@@ -50,15 +50,15 @@ your reason, for the reviewer (AGENTS.md "Never").
 5. **Update the description**: rewrite "More context for AI agents" to describe the pull
    request as it now is (replace bullets; never append a log).
 
-6. **Greptile re-reviews each push** of a ready pull request; to ask for one, comment
-   `@greptileai`. Repeat from step 1 for its new comments. Done when every thread is
+6. **CodeRabbit re-reviews each push** of a ready pull request; to ask for one, comment
+   `@coderabbitai review`. Repeat from step 1 for its new comments. Done when every thread is
    resolved by a fix or answered with a reason, and the required checks pass.
 
 ## Notes
 
-- The Reviewers workflow asks people only once every Greptile comment is answered or
+- The Reviewers workflow asks people only once every CodeRabbit comment is answered or
   resolved, so an unanswered one stalls the pull request.
-- A 👍 or 👎 on a Greptile comment teaches it; use them on comments that were notably
-  useful or wrong.
-- Its review rules are in `.greptile/`. A comment that keeps coming back and is wrong
+- A reply that says why a CodeRabbit comment is wrong teaches it (a Learning); give
+  one on comments that were notably wrong for this repository.
+- Its review rules are in `.coderabbit.yaml`. A comment that keeps coming back and is wrong
   for this repository may need a rule there: suggest it, don't change it on your own.
