@@ -1,5 +1,7 @@
-import { Stack } from "expo-router";
+import { Stack, usePathname } from "expo-router";
 import { StatusBar } from "expo-status-bar";
+import { useEffect } from "react";
+import { StyleSheet, View } from "react-native";
 
 // Before anything that reaches the computer: the encryption and the relay link.
 import "../account/protocol";
@@ -11,6 +13,7 @@ import { useComputerLink } from "../account/useComputerLink";
 import { LinkContext } from "../lib/link";
 import { usePush } from "../push/usePush";
 import { CannotConnect, Moved } from "../screens/Arrival";
+import { noteArrived, Sidebar, usePaneGutter, useWide } from "../screens/Sidebar";
 import { useCrashReports } from "../telemetry/useCrashReports";
 import { useTheme } from "../theme";
 import { Toaster } from "../ui";
@@ -26,6 +29,10 @@ function Routes() {
   const link = useComputerLink();
   const computer = usePicked();
   const paired = usePaired();
+  const wide = useWide();
+  const gutter = usePaneGutter();
+  const path = usePathname();
+  useEffect(() => noteArrived(path), [path]);
   usePush(link);
   useCrashReports(account.signedIn && !account.demo);
   // Nothing until the stored session is read, so a signed-in person never sees Sign in flash.
@@ -39,31 +46,41 @@ function Routes() {
   // rather than send the person to the list for a moment.
   const due = account.demo || (account.signedIn && !!computer) || (local && paired);
   if (due && !link) return null;
+  // A wide window has the sidebar, and each screen in the pane at a width that reads well.
+  const side = wide && due && !!link;
+  const screen = { backgroundColor: theme.color.background, paddingHorizontal: side ? gutter : 0 };
+  const stack = (
+    <Stack screenOptions={{ headerShown: false, contentStyle: screen }}>
+      <Stack.Protected guard={inside} redirectTo="/signin">
+        {/* What reads the link needs a computer picked; the list is where one is. */}
+        <Stack.Protected guard={due} redirectTo={local ? "/pair" : "/computers"}>
+          <Stack.Screen name="index" />
+          <Stack.Screen name="new" />
+          <Stack.Screen name="s/[session]" />
+          <Stack.Screen name="usage" />
+          <Stack.Screen name="settings" />
+        </Stack.Protected>
+        <Stack.Protected guard={!local}>
+          <Stack.Screen name="computers" />
+          <Stack.Screen name="all" />
+        </Stack.Protected>
+      </Stack.Protected>
+      <Stack.Protected guard={!account.signedIn && !local}>
+        <Stack.Screen name="signin" />
+      </Stack.Protected>
+      {/* arakun://pair?link=…, signed in or not: it says what the link is. On
+          the computer's own page, the screen to pair with a code. */}
+      <Stack.Screen name="pair" options={{ presentation: local ? "card" : "transparentModal" }} />
+    </Stack>
+  );
   return (
     <LinkContext.Provider value={link}>
       <StatusBar style={theme.dark ? "light" : "dark"} />
-      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: theme.color.background } }}>
-        <Stack.Protected guard={inside} redirectTo="/signin">
-          {/* What reads the link needs a computer picked; the list is where one is. */}
-          <Stack.Protected guard={due} redirectTo={local ? "/pair" : "/computers"}>
-            <Stack.Screen name="index" />
-            <Stack.Screen name="new" />
-            <Stack.Screen name="s/[session]" />
-            <Stack.Screen name="usage" />
-            <Stack.Screen name="settings" />
-          </Stack.Protected>
-          <Stack.Protected guard={!local}>
-            <Stack.Screen name="computers" />
-            <Stack.Screen name="all" />
-          </Stack.Protected>
-        </Stack.Protected>
-        <Stack.Protected guard={!account.signedIn && !local}>
-          <Stack.Screen name="signin" />
-        </Stack.Protected>
-        {/* arakun://pair?link=…, signed in or not: it says what the link is. On
-            the computer's own page, the screen to pair with a code. */}
-        <Stack.Screen name="pair" options={{ presentation: local ? "card" : "transparentModal" }} />
-      </Stack>
+      {/* One tree at every width, so a window that crosses WIDE keeps its screens. */}
+      <View style={[styles.frame, { backgroundColor: theme.color.background }]}>
+        {side ? <Sidebar /> : null}
+        <View style={styles.pane}>{stack}</View>
+      </View>
       <Toaster />
     </LinkContext.Provider>
   );
@@ -81,3 +98,8 @@ export default function RootLayout() {
     </AccountProvider>
   );
 }
+
+const styles = StyleSheet.create({
+  frame: { flex: 1, flexDirection: "row" },
+  pane: { flex: 1, minWidth: 0 },
+});
