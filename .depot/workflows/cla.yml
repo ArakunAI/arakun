@@ -31,7 +31,7 @@ on:
     types: [created]
   push:
     branches: [main]
-    paths: [.github/workflows/cla.yml, .github/scripts/cla.mjs]
+    paths: [.depot/workflows/cla.yml, .github/scripts/cla.mjs]
   workflow_dispatch:
     inputs:
       pr:
@@ -57,7 +57,7 @@ jobs:
       (github.event.issue.pull_request &&
         (contains(github.event.comment.body, 'recheck') ||
          contains(github.event.comment.body, 'hereby')))
-    runs-on: ubuntu-latest
+    runs-on: depot-ubuntu-24.04
     permissions:
       # Commits to the cla-signatures branch.
       contents: write

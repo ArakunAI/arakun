@@ -1,6 +1,6 @@
 # CodeRabbit review settings, checked against
 # https://coderabbit.ai/integrations/schema.v2.json. CodeRabbit is the review
-# bot. The Reviewers workflow (.github/workflows/reviewers.yml) starts on its
+# bot. The Reviewers workflow (.depot/workflows/reviewers.yml) waits for its
 # "CodeRabbit" check run (`review_progress`) and reads coderabbitai[bot]'s
 # approval, so keep both on. The instructions come from AGENTS.md and
 # CONTRIBUTING.md; keep them in step. This file is in the approval overrides
@@ -83,7 +83,7 @@ reviews:
           - "core/src/server/**"
           - "core/src/server.rs"
 
-  # The "CodeRabbit" check run the Reviewers workflow starts on.
+  # The "CodeRabbit" check run the Reviewers workflow waits for.
   review_progress: true
   fail_commit_status: false
   high_level_summary: true
@@ -170,7 +170,7 @@ reviews:
         requests from forks; they must never check out or run the pull request's
         code. `pr-report.yml` reads artifacts a fork's CI run wrote:
         `.github/scripts/pr-report/render.mjs` must pass only whole numbers and
-        checked names from them into the comment. `reviewers.yml` starts on
+        checked names from them into the comment. `reviewers.yml` waits for
         CodeRabbit's "CodeRabbit" check run (app `coderabbitai`) and reads
         coderabbitai[bot]'s reviews; a change to that name or login there must
         match CodeRabbit.
