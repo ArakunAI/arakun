@@ -269,6 +269,72 @@ impl Shell {
         offered_agents(self.server_agents(self.env()), current)
     }
 
+    /// The agents in the model menu's strip: the built-ins, the registry
+    /// agents used last, the composer's and the one shown. The rest are under
+    /// "More agents…".
+    fn strip_agents(&self) -> Vec<AgentKind> {
+        strip_from(
+            self.menu_agents(),
+            &self.used_registry_agents(),
+            &[self.composer_agent(), self.menu_agent()],
+        )
+    }
+
+    /// The registry agents of the latest sessions, newest first, at most
+    /// [`USED_IN_STRIP`] of them.
+    fn used_registry_agents(&self) -> Vec<AgentKind> {
+        let mut used: Vec<(u64, AgentKind)> = self
+            .projects
+            .iter()
+            .flat_map(|p| &p.environments)
+            .flat_map(|e| &e.sessions)
+            .filter(|s| s.agent.registry_id().is_some())
+            .map(|s| (s.updated, s.agent))
+            .collect();
+        used.sort_by_key(|(updated, _)| std::cmp::Reverse(*updated));
+        let mut agents: Vec<AgentKind> = Vec::new();
+        for (_, agent) in used {
+            if !agents.contains(&agent) {
+                agents.push(agent);
+            }
+            if agents.len() == USED_IN_STRIP {
+                break;
+            }
+        }
+        agents
+    }
+
+    /// The registry agents the menu offers that the strip leaves out.
+    fn more_agents(&self) -> bool {
+        self.menu_agents().iter().any(|a| a.registry_id().is_some())
+    }
+
+    /// Opens "More agents": every registry agent the menu offers, to search.
+    pub(super) fn open_agent_picker(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        use crate::agent_picker::{AgentPicker, AgentPickerEvent};
+        if self.modal_busy(cx) || !self.has_projects() {
+            return;
+        }
+        self.menu = None;
+        let offered = self.menu_agents();
+        let current = self.composer_agent();
+        let picker = cx.new(|cx| AgentPicker::new(&offered, current, window, cx));
+        let sub = cx.subscribe_in(
+            &picker,
+            window,
+            |this, _, ev: &AgentPickerEvent, window, cx| match ev {
+                AgentPickerEvent::Picked(agent) => {
+                    let agent = *agent;
+                    this.close_modal(window, cx);
+                    this.switch_agent(agent, window, cx);
+                }
+                AgentPickerEvent::Dismissed => this.close_modal(window, cx),
+            },
+        );
+        self.modal = Some((super::Modal::Agents(picker), sub));
+        cx.notify();
+    }
+
     /// The rows the keyboard walks in the open menu, top to bottom. In the
     /// model menu these are the hovered agent's; ← and → change the agent.
     pub(super) fn menu_keys(&self, cx: &App) -> Vec<MenuKey> {
@@ -492,7 +558,7 @@ impl Shell {
                     }
                     // Anywhere else they page through the agents.
                     _ => {
-                        let agents = self.menu_agents();
+                        let agents = self.strip_agents();
                         let n = agents.len();
                         let at = agents
                             .iter()
@@ -816,7 +882,8 @@ impl Shell {
         use crate::agent::Setting;
         let current = self.composer_agent();
         let shown = self.menu_agent();
-        let agents = self.menu_agents();
+        let agents = self.strip_agents();
+        let more = self.more_agents();
         let in_session = self.composer_in_session();
         let models = self.choice_rows(shown, Setting::Model, false, 0, cx);
         let n_models = models.len();
@@ -925,7 +992,7 @@ impl Shell {
                     })),
             );
 
-        let agent_strip = (agents.len() > 1).then(|| {
+        let agent_strip = (agents.len() > 1 || more).then(|| {
             div()
                 .flex()
                 .items_center()
@@ -979,6 +1046,25 @@ impl Shell {
                             }
                         }))
                 }))
+                .when(more, |d| {
+                    d.child(
+                        ui::icon_button(
+                            "model-more-agents",
+                            "more-horizontal",
+                            16.,
+                            t!("menu-model-more"),
+                        )
+                        .on_click(cx.listener(|this, _, window, cx| {
+                            let _ = this.run_action(
+                                crate::actions::Act::MoreAgents,
+                                crate::actions::Caller::Person,
+                                None,
+                                window,
+                                cx,
+                            );
+                        })),
+                    )
+                })
         });
 
         ui::menu_panel("model-menu", MODEL_MENU_W)
@@ -1939,6 +2025,18 @@ fn offered_agents(listed: Option<&[AgentKind]>, current: AgentKind) -> Vec<Agent
     offered_from(AgentKind::all(), listed, current)
 }
 
+/// How many used registry agents the model menu's strip shows.
+const USED_IN_STRIP: usize = 4;
+
+/// The `offered` agents the strip shows, in their usual order: every
+/// built-in, and of the registry's those `used` or in `keep`.
+fn strip_from(offered: Vec<AgentKind>, used: &[AgentKind], keep: &[AgentKind]) -> Vec<AgentKind> {
+    offered
+        .into_iter()
+        .filter(|a| a.registry_id().is_none() || used.contains(a) || keep.contains(a))
+        .collect()
+}
+
 fn offered_from(
     all: Vec<AgentKind>,
     listed: Option<&[AgentKind]>,
@@ -1967,6 +2065,25 @@ mod tests {
         // Registry agents come after the built-ins, which every list starts with.
         assert_eq!(offered_agents(None, Droid)[..8], AgentKind::ALL);
         assert_eq!(offered_from(all(), Some(&[gemini]), Droid), [Droid, gemini]);
+    }
+
+    #[test]
+    fn the_strip_has_the_built_ins_then_the_used_registry_agents() {
+        use AgentKind::*;
+        let reg = |id| Registry(crate::agent::RegistryId::new(id));
+        let (cline, gemini, goose) = (reg("cline"), reg("gemini"), reg("goose"));
+        let offered = || [Claude, Droid, cline, gemini, goose].to_vec();
+        assert_eq!(strip_from(offered(), &[], &[Droid]), [Claude, Droid]);
+        // Used newest first, shown in the registry's order after the built-ins.
+        assert_eq!(
+            strip_from(offered(), &[goose, cline], &[Claude]),
+            [Claude, Droid, cline, goose]
+        );
+        // The composer's agent and the one shown stay, used or not.
+        assert_eq!(
+            strip_from(offered(), &[], &[gemini, cline]),
+            [Claude, Droid, cline, gemini]
+        );
     }
 
     #[test]

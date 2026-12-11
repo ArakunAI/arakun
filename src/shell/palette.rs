@@ -1432,6 +1432,14 @@ impl Shell {
             Text::Key("palette-cmd-onboarding-blurb"),
             Target::Onboarding,
         );
+        add(
+            "more-agents",
+            "bot",
+            Text::Key("palette-cmd-more-agents"),
+            &[],
+            Text::Key("palette-cmd-more-agents-blurb"),
+            Target::MoreAgents,
+        );
         #[cfg(feature = "canvas")]
         add(
             "canvas-open",
@@ -2393,6 +2401,7 @@ fn act_for(
         Target::NewBrowserTab => Act::NewBrowser,
         Target::AddProject => Act::AddProject,
         Target::Onboarding => Act::Onboarding,
+        Target::MoreAgents => Act::MoreAgents,
         Target::ToggleDock => Act::ToggleDock,
         Target::ToggleSidebar => Act::ToggleSidebar,
         Target::TogglePanel => Act::TogglePanel,
@@ -2533,6 +2542,7 @@ mod tests {
             Target::NewBrowserTab,
             Target::AddProject,
             Target::Onboarding,
+            Target::MoreAgents,
             Target::ToggleDock,
             Target::ToggleSidebar,
             Target::TogglePanel,
@@ -2613,6 +2623,7 @@ mod tests {
                     Target::NewBrowserTab => "NewBrowserTab",
                     Target::AddProject => "AddProject",
                     Target::Onboarding => "Onboarding",
+                    Target::MoreAgents => "MoreAgents",
                     Target::ToggleDock => "ToggleDock",
                     Target::ToggleSidebar => "ToggleSidebar",
                     Target::TogglePanel => "TogglePanel",

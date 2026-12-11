@@ -47,9 +47,9 @@ accounts you are signed in to there. It is off by default and kept in
 ## The ACP registry
 
 Once a day Arakun fetches the list of agents in the ACP registry from
-`cdn.agentclientprotocol.com`. The request is a plain download that sends nothing
-about you beyond what any download does (your IP address and Arakun's version in the
-user agent). When you start a session with a registry agent, npm downloads that
+`cdn.agentclientprotocol.com`, and once the icon of each agent in it. These are plain
+downloads that send nothing about you beyond what any download does (your IP address
+and Arakun's version in the user agent). When you start a session with a registry agent, npm downloads that
 agent's package from the npm registry.
 
 A key you type to sign in to a registry agent is kept in your system keyring (or,

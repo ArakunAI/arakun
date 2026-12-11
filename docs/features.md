@@ -421,11 +421,16 @@ adapter is installed, Arakun updates it to the pinned version without asking.
 
 ### Agents from the ACP registry
 
-The agent menu also offers the agents in the
+Arakun also runs the agents in the
 [ACP registry](https://agentclientprotocol.com/registry) that install with `npx`, such
 as Gemini CLI, GitHub Copilot, Qwen Code and Cline. Arakun leaves out the registry's
 entries for agents it has built in. It fetches the list once a day and keeps it in
-`agents/registry.json`. The first session with one of these agents asks before it
+`agents/registry.json`, with each agent's icon in `agents/registry/<id>/icon.svg`.
+
+The agent strip in the model menu shows the built-in agents and the four registry
+agents you used last. The **…** button at its end, or **More agents…** in the command
+palette, opens the whole list: search it by name or description, and see each agent's
+license and the package it installs. Enter or a click moves the composer to that agent. The first session with one of these agents asks before it
 installs the package the registry pins into `agents/registry/<id>`, and Arakun updates
 the package when the registry pins a new version.
 
