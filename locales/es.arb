@@ -26419,5 +26419,186 @@
   "cloudflare-view-waiting-sign-in": "Esperando a que inicies sesión en la terminal…",
   "@cloudflare-view-waiting-sign-in": {
     "description": "Cloudflare tab: shown after the person opened cf's sign-in in a terminal, until cf has a sign-in."
+  },
+  "onboarding-welcome-github-offline": "GitHub no respondió",
+  "@onboarding-welcome-github-offline": {
+    "description": "Onboarding › Welcome › Checking this machine: the GitHub CLI could not reach GitHub, so whether it is signed in is not known."
+  },
+  "onboarding-github-sign-in": "Iniciar sesión",
+  "@onboarding-github-sign-in": {
+    "description": "Onboarding › Connect › GitHub: the button that runs the GitHub CLI's sign-in in a terminal under the row."
+  },
+  "onboarding-github-needs-sign-in": "La CLI de GitHub no ha iniciado sesión",
+  "@onboarding-github-needs-sign-in": {
+    "description": "Onboarding › Connect › GitHub: under the name when the GitHub CLI has no sign-in. \"GitHub CLI\" is a product name."
+  },
+  "onboarding-github-offline": "GitHub no respondió. Comprueba tu conexión y vuelve a intentarlo.",
+  "@onboarding-github-offline": {
+    "description": "Onboarding › Connect › GitHub: under the name when the GitHub CLI could not reach GitHub. \"Check again\" is the button next to it."
+  },
+  "needs-you-dismiss": "Descartar",
+  "@needs-you-dismiss": {
+    "description": "Sidebar › Needs you: button on a row under the pointer that takes the row out of Needs you until it changes (new activity, a newer failed run)."
+  },
+  "approval-title": "¿Permitir este cambio?",
+  "@approval-title": {
+    "description": "Title of the dialog that asks the person to allow a change an arakun command asked for, such as removing a plugin."
+  },
+  "approval-from": "Lo solicitó un comando en {env}. Mantenlo a menos que tú o tu agente lo hayáis pedido.",
+  "@approval-from": {
+    "description": "Approval dialog: where the command ran. {env} is the environment, like 'arakun / neat-lark'.",
+    "placeholders": {
+      "env": {}
+    }
+  },
+  "approval-keep": "Conservar",
+  "@approval-keep": {
+    "description": "Approval dialog: the button that refuses the change and keeps things as they are."
+  },
+  "marketplace-cli-asks-plugin": "¿Quitar el plugin {name} de Claude Code ({scope})?",
+  "@marketplace-cli-asks-plugin": {
+    "description": "Approval dialog for arakun marketplace remove. {name} is the plugin's id, {scope} where it is installed: user, project or local (Claude Code's words, not translated).",
+    "placeholders": {
+      "name": {},
+      "scope": {}
+    }
+  },
+  "marketplace-cli-asks-skill": "¿Eliminar la skill {name} y su carpeta ({scope})?",
+  "@marketplace-cli-asks-skill": {
+    "description": "Approval dialog for arakun marketplace remove. {name} is the skill's name, {scope} user or project (not translated).",
+    "placeholders": {
+      "name": {},
+      "scope": {}
+    }
+  },
+  "marketplace-cli-asks-server": "¿Quitar el servidor MCP {name} de Claude Code ({scope})?",
+  "@marketplace-cli-asks-server": {
+    "description": "Approval dialog for arakun marketplace remove. {name} is the server's name, {scope} user, project or local (not translated).",
+    "placeholders": {
+      "name": {},
+      "scope": {}
+    }
+  },
+  "marketplace-cli-asks-widget": "¿Quitar el widget {name}, sus archivos y los tokens que le diste?",
+  "@marketplace-cli-asks-widget": {
+    "description": "Approval dialog for arakun marketplace remove. {name} is the widget's name.",
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "extensions-skill-remove": "Quitar {name}",
+  "@extensions-skill-remove": {
+    "description": "Marketplace › Installed › Skills: the trash button on a skill row. Click it twice to delete the skill's folder. {name} is the skill's name.",
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "extensions-done-plugin-updated": "{name} se actualizó. Claude Code usa la nueva versión desde su próxima sesión.",
+  "@extensions-done-plugin-updated": {
+    "description": "Marketplace notice after a plugin was updated. {name} is the plugin's name.",
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "extensions-update": "Actualizar",
+  "@extensions-update": {
+    "description": "Marketplace button on an installed plugin: gets the latest version from its marketplace."
+  },
+  "extensions-update-tip": "Obtener la versión más reciente de su marketplace",
+  "@extensions-update-tip": {
+    "description": "Tooltip of the Update button on an installed plugin in the Marketplace."
+  },
+  "extensions-updating": "Actualizando…",
+  "@extensions-updating": {
+    "description": "Marketplace: shown with a spinner while a plugin updates."
+  },
+  "extensions-removing": "Eliminando…",
+  "@extensions-removing": {
+    "description": "Marketplace: shown with a spinner while a plugin, skill or widget is removed."
+  },
+  "connection-arakun-account": "Cuenta de Arakun",
+  "@connection-arakun-account": {
+    "description": "Settings › Connections: the row of the account people sign in to with GitHub or a mailed code, for Teams, the relay, cloud environments and the phone."
+  },
+  "connection-github-other-user-cli": "{who}, no {other} como en la CLI de GitHub",
+  "@connection-github-other-user-cli": {
+    "description": "Settings › Connections › Arakun account: who it is signed in as, when the GitHub CLI is signed in as someone else. {who} and {other} are GitHub logins, such as octocat."
+  },
+  "connection-github-other-user-account": "{who}, no {other} como en tu cuenta de Arakun",
+  "@connection-github-other-user-account": {
+    "description": "Settings › Connections › GitHub CLI: who it is signed in as, when the Arakun account is signed in with another GitHub user. {who} and {other} are GitHub logins, such as octocat."
+  },
+  "connection-git": "git",
+  "@connection-git": {
+    "description": "Settings › Connections: the name of the git row. Lower case, as the program is named."
+  },
+  "connection-git-name": "Nombre",
+  "@connection-git-name": {
+    "description": "The git identity form: the label of the name commits are made with (git's user.name)."
+  },
+  "connection-git-email": "Correo",
+  "@connection-git-email": {
+    "description": "The git identity form: the label of the email commits are made with (git's user.email)."
+  },
+  "connection-git-identity": "Añade el nombre y el correo electrónico con los que se crean tus commits.",
+  "@connection-git-identity": {
+    "description": "The git row, or a failed git command: git has no name or email to commit with yet."
+  },
+  "connection-git-identity-empty": "Escribe un nombre y un correo electrónico.",
+  "@connection-git-identity-empty": {
+    "description": "The git identity form: shown when the name or the email was left empty."
+  },
+  "connection-git-host-key": "git todavía no conoce {host}. Conéctate una vez desde una terminal para confiar en él.",
+  "@connection-git-host-key": {
+    "description": "A push or pull over SSH stopped because the server's host key is not known yet. {host} is the server, such as github.com."
+  },
+  "connection-git-host-key-unnamed": "git todavía no conoce este servidor. Conéctate una vez desde una terminal para confiar en él.",
+  "@connection-git-host-key-unnamed": {
+    "description": "A push or pull over SSH stopped because the server's host key is not known yet, and git didn't say which server."
+  },
+  "connection-git-ssh-agent-windows": "El servidor rechazó tu clave SSH. Si el servicio OpenSSH Authentication Agent está desactivado, inícialo en Servicios e inténtalo de nuevo.",
+  "@connection-git-ssh-agent-windows": {
+    "description": "Windows only: a push or pull over SSH was refused. Windows' OpenSSH Authentication Agent is a service that is often off, and then git has no key to offer."
+  },
+  "git-fix": "Corregir en la terminal",
+  "@git-fix": {
+    "description": "Changes panel, under a failed push or pull: runs the command that fixes it (such as gh auth setup-git or ssh -T) in a terminal."
+  },
+  "git-fix-page": "Cómo solucionarlo",
+  "@git-fix-page": {
+    "description": "Changes panel, under a failed push or pull: opens the page that explains the fix, such as how git keeps a password."
+  },
+  "extensions-widgets-update-to": "actualizar a {version}",
+  "@extensions-widgets-update-to": {
+    "description": "Marketplace › Widgets › details of an installed widget: installs the newer version the index lists. {version} is that version, like 0.5.0.",
+    "placeholders": {
+      "version": {}
+    }
+  },
+  "extensions-widgets-updated": "{name} se actualizó a {version}.",
+  "@extensions-widgets-updated": {
+    "description": "Marketplace › Widgets: a notice after a widget was updated. {name} is the widget's name, {version} its new version.",
+    "placeholders": {
+      "name": {},
+      "version": {}
+    }
+  },
+  "extensions-widgets-update-waits": "La nueva versión de {name} pide más permisos de los que permitiste. Se ejecuta una vez que lo permitas.",
+  "@extensions-widgets-update-waits": {
+    "description": "Marketplace › Widgets: a notice after Update when the new version needs more permissions. The old version keeps running. {name} is the widget's name.",
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "extensions-widgets-update-asks-more": "La versión {version} también pide:",
+  "@extensions-widgets-update-asks-more": {
+    "description": "Marketplace › Widgets › details: heads the list of what a waiting update asks for that the running version was not given, such as 'Reach api.sentry.io'. {version} is the new version.",
+    "placeholders": {
+      "version": {}
+    }
+  },
+  "extensions-widgets-allow-update": "Permitir y actualizar",
+  "@extensions-widgets-allow-update": {
+    "description": "Marketplace › Widgets › details: allows what a waiting update asks for, and runs the new version."
   }
 }
