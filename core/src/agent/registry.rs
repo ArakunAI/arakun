@@ -158,10 +158,15 @@ pub fn refresh() {
         .ok()
         .and_then(|t| SystemTime::now().duration_since(t).ok())
         .is_some_and(|age| age < MAX_AGE);
-    if !fresh && let Err(e) = fetch() {
-        eprintln!("arakun: ACP registry: {e:#}");
+    if fresh {
+        return;
     }
-    fetch_icons();
+    // Icons are fetched with the list, so a missing or failing one is tried
+    // again a day later, not at every start.
+    match fetch() {
+        Ok(()) => fetch_icons(),
+        Err(e) => eprintln!("arakun: ACP registry: {e:#}"),
+    }
 }
 
 fn http() -> ureq::Agent {
@@ -227,27 +232,37 @@ pub fn icon_bytes(id: &str) -> Option<Vec<u8>> {
         .flatten()
 }
 
+/// The most icons one refresh fetches. The registry lists about 50 agents;
+/// a list that names far more can't make Arakun fill the disk with icons.
+const MAX_ICONS: usize = 100;
+
 /// Fetches the icons of the listed agents that have none on disk yet.
 fn fetch_icons() {
     let registry = current();
-    let missing: Vec<&Entry> = registry
-        .agents
-        .iter()
-        .filter(|a| !has_icon(&a.id))
-        .filter(|a| a.icon.as_deref().is_some_and(|u| u.starts_with(ICON_HOST)))
-        .collect();
+    let missing = missing_icons(&registry.agents, has_icon);
     if missing.is_empty() {
         return;
     }
     let http = http();
-    for entry in missing {
-        let Some(url) = entry.icon.as_deref() else {
-            continue;
-        };
-        if let Err(e) = fetch_icon(&http, &entry.id, url) {
-            eprintln!("arakun: ACP registry: the icon of {}: {e:#}", entry.id);
+    for (id, url) in missing {
+        if let Err(e) = fetch_icon(&http, id, url) {
+            eprintln!("arakun: ACP registry: the icon of {id}: {e:#}");
         }
     }
+}
+
+/// The ids and icon URLs to fetch: those not on disk, on the registry's own
+/// host, at most [`MAX_ICONS`].
+fn missing_icons(agents: &[Entry], on_disk: impl Fn(&str) -> bool) -> Vec<(&str, &str)> {
+    agents
+        .iter()
+        .filter(|a| !on_disk(&a.id))
+        .filter_map(|a| {
+            let url = a.icon.as_deref()?;
+            url.starts_with(ICON_HOST).then_some((a.id.as_str(), url))
+        })
+        .take(MAX_ICONS)
+        .collect()
 }
 
 fn fetch_icon(http: &ureq::Agent, id: &str, url: &str) -> Result<()> {
@@ -449,6 +464,36 @@ mod tests {
         assert!(looks_like_svg("<?xml version=\"1.0\"?>\n<svg></svg>\n"));
         assert!(!looks_like_svg("<html><body>Not found</body></html>"));
         assert!(!looks_like_svg("<svg"));
+    }
+
+    #[test]
+    fn icons_come_only_from_the_registry_host_and_only_so_many() {
+        let entry = |id: String, icon: &str| Entry {
+            id,
+            name: "x".into(),
+            version: "1".into(),
+            description: String::new(),
+            website: None,
+            repository: None,
+            license: None,
+            icon: Some(icon.into()),
+            distribution: Distribution::default(),
+        };
+        let ours = |id: &str| format!("{ICON_HOST}registry/v1/latest/{id}.svg");
+        let agents = vec![
+            entry("kept".into(), &ours("kept")),
+            entry("elsewhere".into(), "https://evil.example/x.svg"),
+            entry("gemini".into(), &ours("gemini")),
+        ];
+        let ids: Vec<&str> = missing_icons(&agents, |id| id == "kept")
+            .into_iter()
+            .map(|(id, _)| id)
+            .collect();
+        assert_eq!(ids, ["gemini"]);
+        let many: Vec<Entry> = (0..MAX_ICONS + 50)
+            .map(|i| entry(format!("a{i}"), &ours("a")))
+            .collect();
+        assert_eq!(missing_icons(&many, |_| false).len(), MAX_ICONS);
     }
 
     #[test]
