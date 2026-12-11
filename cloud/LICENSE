@@ -17,7 +17,7 @@ for any other commercial purpose. For a commercial license, contact Arakun.
 Programs and files that come from elsewhere keep their own licenses: the
 packages the cloud depends on, arakun-server, which the cloud machine image
 installs, and files of other folders of this repository that the cloud serves
-or copies in, such as the phone page (phone/) and its fonts.
+or copies in, such as the phone page (mobile/) and its fonts.
 
 ---
 
