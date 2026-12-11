@@ -12,8 +12,8 @@ back it.
 
 - **The map:** `CONTRIBUTING.md` "Checks" notes describe the packages: the app in
   `src/`, the shared `arakun-core` in `core/`, `arakun-server` in `server/`, lienzo in
-  `crates/lienzo`, the Worker in `cloud/`, the phone page in `phone/`, the apps in
-  `ios/` and `android/`.
+  `crates/lienzo`, the Worker in `cloud/`, the phone page in `phone/`, the Expo app for
+  iOS and Android in `mobile/`.
 - **The words:** `GLOSSARY.md` and the ADRs in `docs/adr/` for why it is the way it is.
 - **The docs:** `docs/` per feature (`docs/features.md` first), and the specs in
   `docs/superpowers/specs/`.

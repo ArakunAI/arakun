@@ -1,4 +1,4 @@
-// The sign-in screen's steps, as the iOS app has them: GitHub's device flow,
+// The sign-in screen's steps: GitHub's device flow,
 // or a code mailed to the address. The session is kept by AccountSession;
 // this only says where the person is and what went wrong.
 import Constants from "expo-constants";

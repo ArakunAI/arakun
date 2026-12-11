@@ -175,7 +175,7 @@ See [Features](docs/features.md) for all of it.
 - **GitHub tab**: CI, pull requests, reviews and issues, with agents that fix conflicts, checks and comments.
 - **Pull request agent**: connect [arakun-pilot](docs/github-pilot.md) and its board fills the GitHub tab.
 - **Dynamic Island**: a small overlay that shows what every agent is doing.
-- **Phone remote**: follow and answer sessions from your phone, end-to-end encrypted.
+- **Phone remote**: follow and answer sessions from your phone, in the browser or the iOS and Android app, end-to-end encrypted.
 - **Headless and sandboxed agents** that keep going with the app closed ([details](docs/headless.md)).
 - **Server**: run sessions on another machine and reach them from anywhere ([Server](docs/server.md)).
 - **Linear, PostHog, Cloudflare and Doop tabs**, and a Usage tab for tokens and plan limits.
@@ -217,7 +217,7 @@ arakun server serve               # run sessions on this machine without the win
 | [Terms for cloud environments](docs/cloud-terms.md) | What a cloud environment may be used for, and what happens when the rules are broken |
 | [Updates and verification](docs/updates-and-verification.md) | The updater, nightly builds, signatures |
 | [Storage and environment variables](docs/storage-and-env.md) | Every file Arakun keeps, and every variable it reads |
-| [Build from source](docs/building.md) | Building the app, the server and the phone page |
+| [Build from source](docs/building.md) | Building the app, the server, the phone page and the iOS and Android app |
 | [Windows](docs/windows.md) | What is different on Windows |
 
 ## Contributing
@@ -235,7 +235,7 @@ cloud in `cloud/` is source-available, not open source.
 
 | Part | Where | License |
 |---|---|---|
-| The app, `arakun-server`, the phone page, the iOS and Android apps, the artifact kit, the docs and tools | everything outside `cloud/` | [AGPL-3.0-only](LICENSE), open source |
+| The app, `arakun-server`, the phone page, the iOS and Android app (`mobile/`), the artifact kit, the docs and tools | everything outside `cloud/` | [AGPL-3.0-only](LICENSE), open source |
 | Arakun's cloud: the cloud Worker (relay, sign-in, teams, cloud machines), the admin panel, the artifact share server and the cloud machine image | [`cloud/`](cloud/) | [PolyForm Noncommercial 1.0.0](cloud/LICENSE), source-available |
 
 What that means for you:

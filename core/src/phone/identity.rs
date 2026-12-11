@@ -104,7 +104,7 @@ mod tests {
     use super::*;
 
     /// The vector the Worker's tests use too: both sides must agree on it.
-    const VECTOR: &str = include_str!("../../../phone/test/vectors/label.json");
+    const VECTOR: &str = include_str!("../../../mobile/test/vectors/label.json");
 
     fn unhex(s: &str) -> Vec<u8> {
         (0..s.len())

@@ -11,7 +11,7 @@ Response.prototype.json = async function json() {
 };
 
 /** Where core/src/phone writes the vectors every side is checked against. */
-export const VECTORS = join(__dirname, "..", "..", "..", "phone", "test", "vectors");
+export const VECTORS = join(__dirname, "..", "..", "test", "vectors");
 
 export function test(name, fn) {
   it(name, async () => {

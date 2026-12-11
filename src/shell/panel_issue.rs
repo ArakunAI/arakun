@@ -147,9 +147,9 @@ fn read_github(repo: &str, number: u64) -> Read {
             title: i.title,
             url: i.url,
         },
-        Err(crate::github::Problem::SignedOut | crate::github::Problem::NoGh) => Read::SignedOut,
+        Err(e) if e.needs_person() => Read::SignedOut,
         // `gh` says so in words: "Could not resolve to an issue".
-        Err(crate::github::Problem::Other(m)) if m.contains("Could not resolve") => Read::NotFound,
+        Err(crate::github::Error::Other(m)) if m.contains("Could not resolve") => Read::NotFound,
         Err(e) => Read::Failed(e.text()),
     }
 }

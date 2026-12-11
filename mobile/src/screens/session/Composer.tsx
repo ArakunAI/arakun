@@ -5,14 +5,16 @@
 // sends.
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Keyboard, Pressable, ScrollView, StyleSheet, TextInput, View, type TextInputInstance } from "react-native";
+import { Image, Keyboard, Pressable, ScrollView, StyleSheet, TextInput, View, type TextInputInstance } from "react-native";
 
 import { accept, complete, wants, type Command, type Completion } from "../../lib/complete";
 import { BLANK, cutSends, type Cut } from "../../lib/drafts";
 import type { Session } from "../../lib/model";
 import { agentName } from "../../lib/places";
+import type { Shot } from "../../lib/shots";
 import { textStyles, useTheme } from "../../theme";
-import { Button, Text } from "../../ui";
+import { Button, IconButton, Text } from "../../ui";
+import { MOST_SHOTS } from "./pickShots";
 import { Queue } from "./Queue";
 import { CutsRow, usedCut } from "./Shortcuts";
 import { StopRow } from "./StopRow";
@@ -40,14 +42,34 @@ export interface ComposerProps {
   filesCut: boolean;
   /** `@` was typed and there are no files yet: ask the computer. */
   onNeedFiles: () => void;
+  /** The photos to send with the message. */
+  shots: Shot[];
+  onAddShots: () => void;
+  onRemoveShot: (index: number) => void;
 }
 
-export function Composer({ session: s, draft, setDraft, onSubmit, onCancel, onTakeBack, onResumeQueue, onOpenCuts, commands, files, filesCut, onNeedFiles }: ComposerProps) {
+export function Composer({
+  session: s,
+  draft,
+  setDraft,
+  onSubmit,
+  onCancel,
+  onTakeBack,
+  onResumeQueue,
+  onOpenCuts,
+  commands,
+  files,
+  filesCut,
+  onNeedFiles,
+  shots,
+  onAddShots,
+  onRemoveShot,
+}: ComposerProps) {
   const theme = useTheme();
   const box = useRef<TextInputInstance>(null);
   const [writing, setWriting] = useState(false);
   const [numeric, setNumeric] = useState(false);
-  const hasDraft = draft.trim().length > 0;
+  const hasDraft = draft.trim().length > 0 || shots.length > 0;
   // Where the caret is, for the word it completes; null while the box is not focused.
   const [caret, setCaret] = useState<number | null>(null);
   // A list taken away stays away until the word changes.
@@ -115,6 +137,7 @@ export function Composer({ session: s, draft, setDraft, onSubmit, onCancel, onTa
       ) : writing || waiting ? (
         <CutsRow writing={writing} onUse={pickCut} onMore={onOpenCuts} />
       ) : null}
+      {shots.length ? <ShotChips shots={shots} onRemove={onRemoveShot} /> : null}
       <View
         style={[
           styles.bar,
@@ -130,6 +153,7 @@ export function Composer({ session: s, draft, setDraft, onSubmit, onCancel, onTa
           },
         ]}
       >
+        <IconButton icon="image-add01" label="Add photos" disabled={shots.length >= MOST_SHOTS} onPress={onAddShots} />
         <TextInput
           ref={box}
           accessibilityLabel={hint}
@@ -158,6 +182,25 @@ export function Composer({ session: s, draft, setDraft, onSubmit, onCancel, onTa
         <Button label="Send" icon="arrow-up01" small disabled={!hasDraft} onPress={send} />
       </View>
     </View>
+  );
+}
+
+/** The photos going with the message, each with a way to take it out. */
+function ShotChips({ shots, onRemove }: { shots: Shot[]; onRemove: (index: number) => void }) {
+  const theme = useTheme();
+  return (
+    <ScrollView horizontal contentContainerStyle={{ gap: theme.space.sm, paddingHorizontal: theme.space.lg, paddingBottom: theme.space.sm }}>
+      {shots.map((sh, i) => (
+        <View key={`${sh.name}-${i}`} style={[styles.line, { gap: theme.space.xs }]}>
+          <Image
+            source={{ uri: sh.thumb }}
+            accessibilityLabel={sh.name}
+            style={{ width: theme.size.touch, height: theme.size.touch, borderRadius: theme.radius.md, backgroundColor: theme.color.fillRaised }}
+          />
+          <IconButton icon="cancel01" label={`Remove ${sh.name}`} onPress={() => onRemove(i)} />
+        </View>
+      ))}
+    </ScrollView>
   );
 }
 
@@ -222,5 +265,6 @@ function Completions({ completion: c, onPick, onDismiss }: { completion: Complet
 const styles = StyleSheet.create({
   bar: { flexDirection: "row", alignItems: "center", borderWidth: StyleSheet.hairlineWidth },
   item: { flexDirection: "row", alignItems: "center" },
+  line: { flexDirection: "row", alignItems: "center" },
   grow: { flex: 1, minWidth: 0 },
 });

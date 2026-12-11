@@ -4,17 +4,14 @@
 /cloud/node_modules
 /lefthook-local.yml
 /cloud/.wrangler
+/cloud/.cloudflare
 /cloud/.dev.vars*
 /cloud/.env*
 /cloud/.peers-key.json
-# scripts/migrate-account.mjs: its state, the D1 exports and the new account's configs.
-/cloud/.migrate
-cloud/**/wrangler.migrate.toml
-# scripts/deploy.mjs: wrangler.toml with the machine image pinned, while it deploys.
-/cloud/wrangler.deploy.toml
 /cloud/bun.lock
 __pycache__/
 /shots
 /.cef-sdk
 mpv-shot*.jpg
 cloud/wrangler.karlo.toml
+/test-results

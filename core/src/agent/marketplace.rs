@@ -214,14 +214,38 @@ pub fn install_plugin(cwd: &Path, id: &str) -> Result<()> {
 /// Installs a plugin in Claude Code's `scope` (`user`, `project` or `local`);
 /// the last two are for the folder `cwd`.
 pub fn install_plugin_as(cwd: &Path, id: &str, scope: &str) -> Result<()> {
-    let bin = launch::which("claude").ok_or_else(|| anyhow!("claude is not on PATH"))?;
-    super::claude_ext::run_cli(
-        &bin,
-        &scope_dir(cwd, scope),
+    plugin_cli(
+        cwd,
         &["plugin", "install", id, "-s", scope],
+        scope,
         INSTALL_TIMEOUT,
     )
-    .map(|_| ())
+}
+
+/// Uninstalls a plugin from the Claude Code `scope` it was installed in.
+pub fn uninstall_plugin(cwd: &Path, id: &str, scope: &str) -> Result<()> {
+    plugin_cli(
+        cwd,
+        &["plugin", "uninstall", id, "-s", scope],
+        scope,
+        CLI_TIMEOUT,
+    )
+}
+
+/// Updates a plugin in `scope` to its marketplace's latest version. Claude
+/// Code uses it from the next session.
+pub fn update_plugin(cwd: &Path, id: &str, scope: &str) -> Result<()> {
+    plugin_cli(
+        cwd,
+        &["plugin", "update", id, "-s", scope],
+        scope,
+        INSTALL_TIMEOUT,
+    )
+}
+
+fn plugin_cli(cwd: &Path, args: &[&str], scope: &str, timeout: Duration) -> Result<()> {
+    let bin = launch::which("claude").ok_or_else(|| anyhow!("claude is not on PATH"))?;
+    super::claude_ext::run_cli(&bin, &scope_dir(cwd, scope), args, timeout).map(|_| ())
 }
 
 /// Where a `scope` install runs: a folder that is gone falls back to home only

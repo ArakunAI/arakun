@@ -1,8 +1,8 @@
 # The Expo app
 
 Read the root [AGENTS.md](../AGENTS.md) first; this adds what is true only here. The
-app will replace the phone page (`phone/`), the iOS app (`ios/`) and the Android app
-(`android/`); until each switches, those stay the ones people use
+app is the iOS and Android app, and will replace the phone page (`phone/`) too; until
+then the page stays the one browsers get
 ([the decision](../docs/adr/0007-one-expo-app-for-web-ios-and-android.md)).
 
 - **Check the docs for this SDK, not memory.** Expo changes its APIs with every SDK.
@@ -15,7 +15,7 @@ app will replace the phone page (`phone/`), the iOS app (`ios/`) and the Android
   there changes the page people use today. Run the phone page's checks as well and
   commit the rebuilt `phone/dist` (`(cd phone && npm ci && npm test && npm run build)`).
   Its encryption must match `core/src/phone` byte for byte; the tests read the vectors
-  in `phone/test/vectors`.
+  in `test/vectors`.
 - **The page builds `src/lib` with its own packages**, not these: a package imported
   there must be in `phone/package.json` too, at the same version, and in the `dedupe`
   of `phone/vite.config.ts` and the `paths` of `phone/tsconfig.json`. Nothing in
@@ -31,11 +31,27 @@ app will replace the phone page (`phone/`), the iOS app (`ios/`) and the Android
   `visibility` (`AppState`), and `src/account/protocol.ts` gives Hermes
   `crypto.getRandomValues` before `relay.js` loads. The link's local mode and the
   rest of `relay.js` are still the page's.
-- **`src/account` is how the native app signs in**: GitHub's device flow or a mailed
-  code, a session token sent as `Authorization: Bearer` to the account host only, kept
-  by `expo-secure-store`. The page never imports it (it signs in through `relay.js` and
-  its cookie), so it may use Expo's packages. Requests go through `network.ts`, which
-  follows no redirect and keeps no cookie or cache; never send the session another way.
+- **`src/account` is how the app signs in**: on iOS and Android, GitHub's device flow
+  or a mailed code, a session token sent as `Authorization: Bearer` to the account host
+  only, kept by `expo-secure-store`. Requests go through `network.ts`, which follows no
+  redirect and keeps no cookie or cache; never send the session another way. On the web
+  the session is the account host's HttpOnly cookie, which no script reads: the `.web`
+  files sign in through the host's own pages, send the cookie to the page's origin only
+  (`network.web.ts`) and ask `/me` whether it stands. The phone page never imports
+  `src/account`, so it may use Expo's packages.
+- **Notices** (`src/push`, `modules/push`): iOS opens a notice in the notification
+  service extension, which runs no JavaScript, so the Swift in
+  `modules/push/ios/Shared` must read a notice and its `ask` as `src/push/notice.ts`
+  and `webpush.ts` do; change both together. `swift test` in `modules/push/ios`
+  runs on CI's Mac. Android opens a notice in JavaScript (`task.android.ts`), which
+  `index.ts` loads before anything else. Push keys stay in the Keychain group the
+  extension shares, or the Keystore; never in a log. Android needs the four
+  `ARAKUN_FCM_*` variables at prebuild (`plugins/google-services.js`), or it has no
+  notices.
+- **Crash reports** go only after the person says yes (`src/telemetry`). A native crash
+  skips JavaScript's `before_send`, so `modules/crash` filters it natively: its
+  `CrashFilter.swift` and `CrashFilter.kt` keep the same fields and scrub the same way as
+  `clean` in `src/telemetry/crashReports.ts`; change the three together.
 - **Routes are files** in `src/app/`. Nothing else goes in that folder: expo-router
   makes a route of every file there, tests included.
 - **Colors, corners and text sizes come from the theme** (`src/theme`), which reads

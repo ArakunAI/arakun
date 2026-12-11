@@ -2,8 +2,8 @@
 // this phone, the account's signed-in devices, and this phone, as the phone
 // page's Settings screen (phone/src/routes/settings.tsx) has them on the
 // account host.
-import { useCallback, useContext, useState } from "react";
-import { Alert, ScrollView, StyleSheet } from "react-native";
+import { useCallback, useContext, useEffect, useState } from "react";
+import { Alert, Linking, Platform, ScrollView, StyleSheet } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { useAccount } from "../account/AccountProvider";
@@ -11,9 +11,12 @@ import { AccountError, type AccountClient, type SessionToken } from "../account/
 import { useAccountCall, useAskSignOut } from "../account/useAccountCall";
 import { device } from "../account/useSignIn";
 import { agoText, clock } from "../lib/format";
+import { permission, turnOff, turnOn, wanted } from "../push/register";
+import { setCrashReports, useCrashConsent } from "../telemetry/crashReports";
 import { LinkContext, useLink } from "../lib/link";
 import { useTheme } from "../theme";
-import { Button, Group, Row, Text, Toggle, toast } from "../ui";
+import { ask, Button, Group, Row, Text, Toggle, toast } from "../ui";
+import { BrowserNotices, Unpair } from "./BrowserSettings";
 import { askComputers } from "./Computers";
 import { PageHead } from "./PageHead";
 
@@ -57,6 +60,67 @@ function Choice({ title, value, choices, onPick }: { title: string; value: numbe
   );
 }
 
+/**
+ * Whether this phone gets notices at all. On only while the person wants them,
+ * the system allows them and the computer holds this phone's subscription.
+ */
+function PhoneNotices({ notifying }: { notifying: boolean }) {
+  const link = useContext(LinkContext);
+  const { session, demo } = useAccount();
+  const [state, setState] = useState<{ want: boolean; denied: boolean } | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    let live = true;
+    void Promise.all([wanted(), permission()]).then(([want, p]) => live && setState({ want, denied: p === "denied" }));
+    return () => {
+      live = false;
+    };
+  }, [notifying]);
+
+  if (!state || !link || demo || !session?.signedIn) return null;
+  const on = state.want && !state.denied && notifying;
+
+  const set = async (next: boolean) => {
+    setBusy(true);
+    try {
+      if (!next) {
+        if (!(await turnOff(link))) toast("Could not tell the computer. Try again.");
+        setState({ want: false, denied: state.denied });
+        return;
+      }
+      const r = await turnOn(link, session.client.base);
+      if (r === "denied") {
+        setState({ want: false, denied: true });
+        Alert.alert("Notifications are off for Arakun", "Turn them on in this phone's settings, then try again.", [
+          { text: "Cancel", style: "cancel" },
+          { text: "Open settings", onPress: () => void Linking.openSettings() },
+        ]);
+      } else if (r === "unavailable") {
+        toast("Notifications aren't available in this build of Arakun.");
+      } else if (r === "unsent") {
+        setState({ want: true, denied: false });
+        toast("Could not tell the computer. Try again.");
+      } else {
+        setState({ want: true, denied: false });
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Toggle
+      icon="notification01"
+      title="Notifications on this phone"
+      detail={state.denied ? "Off in this phone's settings." : "When an agent finishes, needs you, or stops on an error."}
+      on={on}
+      disabled={busy}
+      onChange={(next) => void set(next)}
+    />
+  );
+}
+
 /** Which notices the computer sends this phone; the computer keeps the choice. */
 function NoticeSettings({ computers }: { computers: number }) {
   const link = useContext(LinkContext);
@@ -90,6 +154,7 @@ function NoticeSettings({ computers }: { computers: number }) {
   return (
     <>
       <Group label="Notifications">
+        {Platform.OS !== "web" ? <PhoneNotices notifying={!!me.notifying} /> : <BrowserNotices />}
         {computers > 1 && host ? <Row icon="computer" title="From one computer" detail={`Notifications come only from the computer opened last, ${host}.`} /> : null}
         <Toggle icon="tick02" title="Turn finished" detail="When an agent is done and waits for you." on={notices.done} onChange={(on) => set({ done: on })} />
         <Toggle icon="help-circle" title="Needs permission or answer" detail="When an agent asks to run a tool or asks you a question." on={notices.input} onChange={(on) => set({ input: on })} />
@@ -107,7 +172,7 @@ function SignedInDevices() {
   const { answer, retry } = useAccountCall(askDevices);
   const signOut = useCallback(
     (d: SignedInDevice) =>
-      Alert.alert(`Sign out ${d.name}?`, "It needs to sign in again to reach your computers.", [
+      ask(`Sign out ${d.name}?`, "It needs to sign in again to reach your computers.", [
         { text: "Cancel", style: "cancel" },
         {
           text: "Sign out",
@@ -148,9 +213,17 @@ function SignedInDevices() {
   return <Group label="Signed-in devices">{rows}</Group>;
 }
 
+/** How the page served by the computer itself reaches it, from its address. */
+function onItsOwnServer(): string {
+  if (/\.ts\.net$/.test(location.hostname)) return "Connected through Tailscale";
+  if (location.protocol === "https:") return "Connected over HTTPS";
+  return "Connected on the local network";
+}
+
 export function Settings() {
   const theme = useTheme();
-  const { signedIn, demo } = useAccount();
+  const crashReports = useCrashConsent();
+  const { signedIn, demo, way } = useAccount();
   const host = useLink((s) => s.host);
   const connected = useLink((s) => s.connected);
   const pcOffline = useLink((s) => s.pcOffline);
@@ -171,7 +244,9 @@ export function Settings() {
               demo
                 ? "Sample sessions on this phone, with no computer behind them"
                 : connected
-                  ? "Connected through the relay, end-to-end encrypted"
+                  ? way === "local"
+                    ? onItsOwnServer()
+                    : "Connected through the relay, end-to-end encrypted"
                   : pcOffline
                     ? `Away since ${clock(pcOffline)}`
                     : "Reconnecting…"
@@ -180,9 +255,26 @@ export function Settings() {
         </Group>
         <NoticeSettings computers={computers.k === "done" ? computers.value.length : 0} />
         {signedIn ? <SignedInDevices /> : null}
-        <Group label="This phone">
+        <Group label={Platform.OS === "web" ? "This browser" : "This phone"}>
           <Row icon="user" title={device().name || "This phone"} detail={login ? `Signed in as ${login}` : ""} />
-          {signedIn ? <Row title="Sign out" detail="This phone will need to sign in again to reach your computers." danger onPress={askSignOut} /> : null}
+          {Platform.OS !== "web" ? (
+            <Toggle
+              icon="alert-circle"
+              title="Send crash reports"
+              detail="Where in its code Arakun crashed. Never your sessions, messages or code."
+              on={crashReports === true}
+              onChange={(on) => void setCrashReports(on)}
+            />
+          ) : null}
+          {signedIn ? (
+            <Row
+              title="Sign out"
+              detail={`This ${Platform.OS === "web" ? "browser" : "phone"} will need to sign in again to reach your computers.`}
+              danger
+              onPress={askSignOut}
+            />
+          ) : null}
+          {way === "local" ? <Unpair /> : null}
         </Group>
       </ScrollView>
     </SafeAreaView>

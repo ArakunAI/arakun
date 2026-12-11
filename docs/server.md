@@ -113,7 +113,8 @@ signed out there and says so; sign in to that one with
 out, `pair` says so instead of where to sign in.
 
 Through the relay, `pair` prints no link: it says to open `https://app.arakun.ai` on
-the device and sign in as the same GitHub account, and the device is let in. On
+the device and sign in as the same GitHub account, and the device is let in. The iOS
+and Android app is let in the same way once it is signed in. On
 Tailscale and the local network, `pair` prints a link and its QR code. The link is good
 for two minutes and pairs one device. It names the server's key, and the device checks
 every connection against it: pairing, and everything after, goes end-to-end encrypted,

@@ -5,7 +5,8 @@
 //! (`crate::onboarding` holds the steps and what they look for).
 
 use super::*;
-use crate::onboarding::{self, AgentRow, GitHub, Readiness, Step};
+use crate::connection::{Install, Status};
+use crate::onboarding::{self, AgentRow, Readiness, Step};
 use crate::sidebar::Preset;
 use crate::t;
 use crate::ui::ButtonKind;
@@ -29,6 +30,9 @@ const BAR_ANSWER_MAX_W: f32 = 160.;
 /// Palettes and sidebar layouts per row on the Look step.
 const PALETTES_PER_ROW: usize = 4;
 const PRESETS_PER_ROW: usize = 3;
+/// The height of the GitHub CLI's sign-in on Connect: its questions and the
+/// one-time code fit without scrolling.
+const GH_SIGN_IN_H: f32 = 220.;
 
 pub(super) struct Onboarding {
     steps: Vec<Step>,
@@ -39,7 +43,9 @@ pub(super) struct Onboarding {
     /// None while the disk is searched.
     agents: Option<Vec<AgentRow>>,
     /// None while `gh` is asked.
-    github: Option<GitHub>,
+    github: Option<Status>,
+    /// The GitHub CLI's sign-in, running in a terminal on Connect.
+    gh_sign_in: Option<(Entity<TerminalView>, Subscription)>,
     /// Open the Phone tab once there is a project to hold it.
     pair_phone: bool,
     /// The crash reports switch on Connect.
@@ -99,6 +105,7 @@ impl Shell {
             fresh,
             agents: None,
             github: None,
+            gh_sign_in: None,
             pair_phone,
             reports,
             look: crate::palettes::load(),
@@ -161,8 +168,10 @@ impl Shell {
             let found = cx
                 .background_spawn(crate::guard::task_or(
                     async { onboarding::find_github() },
-                    // The step then offers to install it, which also checks again.
-                    |_| onboarding::GitHub::NoGh,
+                    // The step then offers the sign-in and Check again.
+                    |e| Status::Unknown {
+                        why: e.to_string().into(),
+                    },
                 ))
                 .await;
             let _ = this.update(cx, |this, cx| {
@@ -173,6 +182,39 @@ impl Shell {
             });
         })
         .detach();
+        cx.notify();
+    }
+
+    /// Runs the GitHub CLI's sign-in in a terminal on Connect, the way the
+    /// GitHub tab does, and asks `gh` again when it ends.
+    fn onboarding_sign_in_github(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(cmd) = self.github_sign_in(cx) else {
+            return;
+        };
+        let home = crate::platform::home();
+        let terminal = match Terminal::spawn(home.clone(), Some(cmd), cx) {
+            Ok(t) => t,
+            Err(e) => {
+                eprintln!(
+                    "arakun: could not start a shell in {}: {e:#}",
+                    home.display()
+                );
+                return;
+            }
+        };
+        let view = cx.new(|cx| TerminalView::new(terminal.clone(), window, cx));
+        let events = cx.subscribe_in(&terminal, window, |this, _, ev: &TerminalEvent, _, cx| {
+            if matches!(ev, TerminalEvent::Exited) {
+                if let Some(o) = this.onboarding.as_mut() {
+                    o.gh_sign_in = None;
+                }
+                this.onboarding_check_github(cx);
+            }
+        });
+        window.focus(&view.focus_handle(cx), cx);
+        if let Some(o) = self.onboarding.as_mut() {
+            o.gh_sign_in = Some((view, events));
+        }
         cx.notify();
     }
 
@@ -335,7 +377,7 @@ impl Shell {
         }
         cx.background_spawn(crate::guard::task(async { onboarding::set_done() }))
             .detach();
-        for view in onboarding::views_set_up(o.fresh, o.github, o.pair_phone) {
+        for view in onboarding::views_set_up(o.fresh, o.github.as_ref(), o.pair_phone) {
             self.views
                 .extensions
                 .update(cx, |v, cx| v.set_view(view, true, cx));
@@ -617,11 +659,12 @@ impl Shell {
                 }
             }
         }
-        let (gh_found, gh_says) = match o.github {
+        let (gh_found, gh_says) = match o.github.as_ref().map(gh_state) {
             None => (None, t!("onboarding-welcome-github-asking")),
-            Some(GitHub::Connected) => (Some(true), t!("onboarding-welcome-github-signed-in")),
-            Some(GitHub::SignedOut) => (Some(false), t!("onboarding-welcome-github-signed-out")),
-            Some(GitHub::NoGh) => (Some(false), t!("onboarding-github-no-gh")),
+            Some(Gh::Ready) => (Some(true), t!("onboarding-welcome-github-signed-in")),
+            Some(Gh::SignIn) => (Some(false), t!("onboarding-welcome-github-signed-out")),
+            Some(Gh::Missing(_)) => (Some(false), t!("onboarding-github-no-gh")),
+            Some(Gh::Offline) => (Some(false), t!("onboarding-welcome-github-offline")),
         };
         found = found.child(scan_row(gh_found, "GitHub", gh_says));
         let start = ui::button(
@@ -774,8 +817,8 @@ impl Shell {
                 None => t!("onboarding-preview-no-project"),
             },
             Step::Look => self.onboarding_answer(o, Step::Look).unwrap_or_default(),
-            Step::Connect => match o.github {
-                Some(GitHub::Connected) => t!("onboarding-preview-github"),
+            Step::Connect => match &o.github {
+                Some(s) if s.is_ready() => t!("onboarding-preview-github"),
                 _ => t!("onboarding-preview-nothing-connected"),
             },
         };
@@ -1073,7 +1116,7 @@ impl Shell {
                 )
             });
         }
-        let also = (o.github == Some(GitHub::Connected)).then(|| {
+        let also = o.github.as_ref().is_some_and(Status::is_ready).then(|| {
             div()
                 .flex()
                 .flex_col()
@@ -1199,9 +1242,10 @@ impl Shell {
 
     fn onboarding_connect(&self, o: &Onboarding, cx: &mut Context<Self>) -> AnyElement {
         use crate::telemetry_dialog::{DETAILS_URL, POINTS, point};
-        let github = match o.github {
+        let gh = o.github.as_ref().map(gh_state);
+        let github = match &gh {
             None => ui::spinner(14., theme::text_faint()).into_any_element(),
-            Some(GitHub::Connected) => {
+            Some(Gh::Ready) => {
                 ui::tag(t!("onboarding-github-connected"), ui::Tone::Success).into_any_element()
             }
             Some(found) => {
@@ -1212,43 +1256,62 @@ impl Shell {
                     true,
                 )
                 .on_click(cx.listener(|this, _, _, cx| this.onboarding_check_github(cx)));
-                let fix = if found == GitHub::SignedOut {
-                    let copied = crate::agent::was_copied(onboarding::GH_LOGIN);
-                    ui::button_with(
-                        "onboarding-gh-copy",
-                        Some(if copied { "tick02" } else { "copy01" }),
-                        onboarding::GH_LOGIN,
-                        ButtonKind::Outline,
-                        true,
-                    )
-                    .tooltip(ui::tip_text(t!("onboarding-github-copy-command")))
-                    .on_click(|_, window, cx| {
-                        crate::agent::copy_with_feedback(onboarding::GH_LOGIN, window, cx)
-                    })
-                } else {
-                    ui::button_with(
-                        "onboarding-gh-get",
-                        Some("link-square02"),
-                        t!("onboarding-github-get-gh"),
-                        ButtonKind::Outline,
-                        true,
-                    )
-                    .on_click(|_, _, cx| cx.open_url(onboarding::GH_URL))
+                let fix = match found {
+                    // Its terminal shows below while it runs.
+                    _ if o.gh_sign_in.is_some() => None,
+                    Gh::SignIn => Some(
+                        ui::button_with(
+                            "onboarding-gh-sign-in",
+                            Some("github"),
+                            t!("onboarding-github-sign-in"),
+                            ButtonKind::Outline,
+                            true,
+                        )
+                        .on_click(cx.listener(|this, _, window, cx| {
+                            this.onboarding_sign_in_github(window, cx)
+                        })),
+                    ),
+                    Gh::Missing(url) => {
+                        let url = url.clone();
+                        Some(
+                            ui::button_with(
+                                "onboarding-gh-get",
+                                Some("link-square02"),
+                                t!("onboarding-github-get-gh"),
+                                ButtonKind::Outline,
+                                true,
+                            )
+                            .on_click(move |_, _, cx| cx.open_url(&url)),
+                        )
+                    }
+                    Gh::Offline | Gh::Ready => None,
                 };
                 div()
                     .flex()
                     .items_center()
                     .gap(ui::sp(8.))
                     .child(again)
-                    .child(fix)
+                    .children(fix)
                     .into_any_element()
             }
         };
-        let github_says = match o.github {
-            Some(GitHub::SignedOut) => t!("onboarding-github-signed-out"),
-            Some(GitHub::NoGh) => t!("onboarding-github-no-gh"),
+        let github_says = match &gh {
+            Some(Gh::SignIn) => t!("onboarding-github-needs-sign-in"),
+            Some(Gh::Missing(_)) => t!("onboarding-github-no-gh"),
+            Some(Gh::Offline) => t!("onboarding-github-offline"),
             _ => t!("onboarding-github-about"),
         };
+        let gh_terminal = o.gh_sign_in.as_ref().map(|(view, _)| {
+            div()
+                .h(px(GH_SIGN_IN_H))
+                .mx(ui::sp(8.))
+                .mb(ui::sp(8.))
+                .overflow_hidden()
+                .rounded(ui::rad(ui::RADIUS))
+                .border_1()
+                .border_color(theme::border_subtle())
+                .child(view.clone())
+        });
         let phone = if o.fresh {
             div()
                 .id("onboarding-phone")
@@ -1344,6 +1407,7 @@ impl Shell {
                         github_says,
                         github,
                     ))
+                    .children(gh_terminal)
                     .child(row(
                         "onboarding-phone-row",
                         "signal-full02",
@@ -1384,6 +1448,31 @@ impl Shell {
                     ),
             )
             .into_any_element()
+    }
+}
+
+/// What the GitHub CLI's status asks of the person during setup.
+#[derive(Clone, Debug, PartialEq)]
+enum Gh {
+    Ready,
+    /// Not installed: the page that says how.
+    Missing(String),
+    /// GitHub did not answer: signing in again would not help.
+    Offline,
+    SignIn,
+}
+
+fn gh_state(status: &Status) -> Gh {
+    match status {
+        Status::Ready { .. } => Gh::Ready,
+        Status::Missing {
+            install: Install::Page(url),
+        } => Gh::Missing(url.clone()),
+        Status::Missing { .. } => Gh::Missing(crate::connection::github::INSTALL_URL.into()),
+        Status::Offline => Gh::Offline,
+        // Signed out, expired, or a status `gh` gave that it can't tell from
+        // one: its sign-in is what the person can try.
+        _ => Gh::SignIn,
     }
 }
 
@@ -1639,4 +1728,24 @@ fn found_point(icon_name: &str, text: SharedString) -> gpui::Div {
                 .child(ui::icon(icon_name, 14.).text_color(theme::text_subtle())),
         )
         .child(div().flex_1().min_w_0().child(text))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn offline_is_not_signed_out() {
+        assert_eq!(gh_state(&Status::Offline), Gh::Offline);
+        assert_eq!(gh_state(&Status::NeedsSignIn), Gh::SignIn);
+        assert_eq!(gh_state(&Status::Expired), Gh::SignIn);
+        assert_eq!(gh_state(&Status::Ready { who: None }), Gh::Ready);
+        let missing = Status::Missing {
+            install: Install::Page("https://cli.github.com".into()),
+        };
+        assert_eq!(
+            gh_state(&missing),
+            Gh::Missing("https://cli.github.com".into())
+        );
+    }
 }

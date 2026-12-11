@@ -434,8 +434,8 @@ impl BranchesView {
     /// Where pull requests can't be read: why, and a field to name the
     /// repository. When `gh` is missing or signed out, the button that fixes
     /// that instead: no repository name helps then.
-    fn render_repo(&self, error: &str, cx: &mut Context<Self>) -> Div {
-        let fix = crate::github_view::gh_fix("branches-gh-fix", error);
+    fn render_repo(&self, error: &crate::github::Error, cx: &mut Context<Self>) -> Div {
+        let fix = crate::github_view::gh_fix("branches-gh-fix", error.problem());
         let gh_problem = fix.is_some();
         let card = div()
             .flex()
@@ -454,7 +454,7 @@ impl BranchesView {
                     .child(icon("git-pull-request", 14.).text_color(theme::text_subtle()))
                     .child(div().flex_1().min_w_0().child(t!(
                         "branches-prs-unavailable",
-                        error = shown_error(error).to_string()
+                        error = shown_error(&error.text()).to_string()
                     )))
                     .children(fix),
             );
@@ -629,7 +629,7 @@ impl BranchesView {
                 })
                 .count()
         });
-        let no_remote = map.is_some_and(|m| m.prs_error.as_deref() == Some(branches::NO_REMOTE));
+        let no_remote = map.is_some_and(|m| m.prs_error.as_ref().is_some_and(branches::no_remote));
         div()
             .flex()
             .flex_none()
@@ -2132,7 +2132,7 @@ impl Render for BranchesView {
                     .when_some(
                         map.prs_error
                             .clone()
-                            .filter(|e| e != branches::NO_REMOTE || self.show_repo),
+                            .filter(|e| !branches::no_remote(e) || self.show_repo),
                         |d, e| d.child(div().pb(crate::ui::sp(8.)).child(self.render_repo(&e, cx))),
                     )
                     .children(self.render_folded(map, &h, gutter, now, cx))

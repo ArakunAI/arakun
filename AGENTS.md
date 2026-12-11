@@ -2,15 +2,15 @@
 
 This is the short form of [CONTRIBUTING.md](CONTRIBUTING.md), with the rules that cost
 the most when broken first. CONTRIBUTING.md is the source of truth: when the two
-disagree it is right, and you update this file to match. `ios/`, `android/`,
-`mobile/` and `cloud/` have an AGENTS.md of their own; read it before you change code there.
+disagree it is right, and you update this file to match. `mobile/` and
+`cloud/` have an AGENTS.md of their own; read it before you change code there.
 
 ## Never
 
 - **Merge.** Merging is a person's job: no `gh pr merge`, no `gh stack merge`. You
   open the draft, make the checks pass and mark it ready.
 - **Mark a pull request ready before its required checks pass.**
-- **Resolve a Greptile thread you did not fix.** Resolve the ones a pushed commit fixes;
+- **Resolve a CodeRabbit thread you did not fix.** Resolve the ones a pushed commit fixes;
   leave a declined one open, with your reason, for the reviewer.
 - **Touch code behind the private `team` or `coderlabs` features.**
 - **Copy code between `cloud/` and the rest of the repository.** `cloud/` is under
@@ -45,7 +45,7 @@ disagree it is right, and you update this file to match. `ios/`, `android/`,
 6. **Wait, then mark ready**: `tools/wait-checks.sh`, then `gh pr ready`. It waits for
    the required checks only; the **Human approval** status is a merge gate that a
    person resolves after you mark ready.
-7. **Answer every Greptile comment**: fix and push, or reply why not. Resolve the
+7. **Answer every CodeRabbit comment**: fix and push, or reply why not. Resolve the
    threads you fixed right after the push.
 8. **Stopping before it is done**: comment where you stopped and what is left, unassign
    yourself and move the issue back to Todo.
@@ -76,7 +76,7 @@ starts with `mode: <name>` forces a mode, and `mode: none` turns routing off.
 | A failed check | `ci-red` |
 | Build on a pull request that is not merged yet | `stack` |
 | Add or update a dependency | `deps` |
-| `ios/`, `android/`, `cloud/`, `phone/`, `mobile/`, one operating system | `platform` |
+| `mobile/`, `cloud/`, `phone/`, one operating system | `platform` |
 | Docs, agent rules, generated tables | `docs` |
 | Stop before the work is done | `handoff` |
 | Sort and label issues | `triage` |
@@ -120,15 +120,15 @@ cargo test --locked --no-default-features --features canvas --bin arakun canvas
 tools/mobile-icons.py
 # artifacts-kit/ changed: commit the rebuilt artifacts-kit/dist with it
 (cd artifacts-kit && npm ci && npm test && npm run build)
-# design/tokens.json changed: regenerate the phone, Expo, iOS and Android tokens, then
+# design/tokens.json changed: regenerate the phone and Expo tokens, then
 # rebuild phone/dist and run the theme test
 tools/design-tokens.py
 cargo test --locked --no-default-features -p arakun-core theme
-# ios/ or android/ changed: see that folder's AGENTS.md
+# mobile/modules/push/ios changed, on macOS: (cd mobile/modules/push/ios && swift test)
 ```
 
 - **Qlty**: run `qlty check` (installed at `~/.qlty/bin/qlty`) to lint the scripts,
-  workflows, Dockerfiles, Kotlin and Python you changed. The repository is clean, so
+  workflows, Dockerfiles and Python you changed. The repository is clean, so
   fix what it finds, or turn the rule off in `.qlty/qlty.toml` with the reason. It is
   not a CI check and does not replace the commands above. See [Checks](CONTRIBUTING.md#checks).
 - A new or updated dependency: commit `Cargo.lock` with it.
@@ -200,5 +200,5 @@ processes.
   [Writing code](CONTRIBUTING.md#writing-code),
   [Pull requests](CONTRIBUTING.md#pull-requests) and
   [Stacked pull requests](CONTRIBUTING.md#stacked-pull-requests). When you change a
-  rule there or here, check the rules in `.greptile/config.json` too, and run
+  rule there or here, check the rules in `.coderabbit.yaml` too, and run
   `tools/check-doc-links.py`: CI fails on a link or `#anchor` that no longer resolves.

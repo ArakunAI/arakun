@@ -1,58 +1,94 @@
-import { Stack } from "expo-router";
+import { Stack, usePathname } from "expo-router";
 import { StatusBar } from "expo-status-bar";
-import { Platform } from "react-native";
+import { useEffect } from "react";
+import { StyleSheet, View } from "react-native";
 
 // Before anything that reaches the computer: the encryption and the relay link.
 import "../account/protocol";
 import { AccountProvider, useAccount } from "../account/AccountProvider";
+import { followOldAddress } from "../account/followOldAddress";
+import { usePaired } from "../account/paired";
 import { usePicked } from "../account/picked";
 import { useComputerLink } from "../account/useComputerLink";
 import { LinkContext } from "../lib/link";
+import { usePush } from "../push/usePush";
+import { CannotConnect, Moved } from "../screens/Arrival";
+import { noteArrived, Sidebar, usePaneGutter, useWide } from "../screens/Sidebar";
+import { useCrashReports } from "../telemetry/useCrashReports";
 import { useTheme } from "../theme";
 import { Toaster } from "../ui";
 import { useKitFonts } from "../ui/fonts";
+import { useViewportFit } from "../ui/viewport";
+
+// Before the router reads the address.
+followOldAddress();
 
 function Routes() {
   const theme = useTheme();
   const account = useAccount();
   const link = useComputerLink();
   const computer = usePicked();
-  // The page signs in through its own host, with its cookie: the web build
-  // stays open until it takes the page's place (ARAKUN-1047).
-  const native = Platform.OS !== "web";
+  const paired = usePaired();
+  const wide = useWide();
+  const gutter = usePaneGutter();
+  const path = usePathname();
+  useEffect(() => noteArrived(path), [path]);
+  usePush(link);
+  useCrashReports(account.signedIn && !account.demo);
   // Nothing until the stored session is read, so a signed-in person never sees Sign in flash.
-  if (native && !account.session) return null;
-  const inside = !native || account.signedIn || account.demo;
+  if (!account.session || !account.way) return null;
+  if (account.way === "update") return <Moved />;
+  if (account.way === "unreachable") return <CannotConnect />;
+  // The page served by the computer itself: no account, a pairing instead.
+  const local = account.way === "local" && !account.demo;
+  const inside = account.signedIn || account.demo || local;
   // A computer is picked but its link opens after this render: wait for it
   // rather than send the person to the list for a moment.
-  const due = !native || account.demo || (account.signedIn && !!computer);
+  const due = account.demo || (account.signedIn && !!computer) || (local && paired);
   if (due && !link) return null;
-  return (
-    <LinkContext.Provider value={link}>
-      <StatusBar style={theme.dark ? "light" : "dark"} />
-      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: theme.color.background } }}>
-        <Stack.Protected guard={inside} redirectTo="/signin">
-          {/* What reads the link needs a computer picked; the list is where one is. */}
-          <Stack.Protected guard={due} redirectTo="/computers">
-            <Stack.Screen name="index" />
-            <Stack.Screen name="new" />
-            <Stack.Screen name="s/[session]" />
-            <Stack.Screen name="usage" />
-            <Stack.Screen name="settings" />
-          </Stack.Protected>
+  // A wide window has the sidebar, and each screen in the pane at a width that reads well.
+  const side = wide && due && !!link;
+  const screen = { backgroundColor: theme.color.background, paddingHorizontal: side ? gutter : 0 };
+  const stack = (
+    <Stack screenOptions={{ headerShown: false, contentStyle: screen }}>
+      <Stack.Protected guard={inside} redirectTo="/signin">
+        {/* What reads the link needs a computer picked; the list is where one is. */}
+        <Stack.Protected guard={due} redirectTo={local ? "/pair" : "/computers"}>
+          <Stack.Screen name="index" />
+          <Stack.Screen name="new" />
+          <Stack.Screen name="s/[session]" />
+          <Stack.Screen name="usage" />
+          <Stack.Screen name="settings" />
+        </Stack.Protected>
+        <Stack.Protected guard={!local}>
           <Stack.Screen name="computers" />
           <Stack.Screen name="all" />
         </Stack.Protected>
-        <Stack.Protected guard={native && !account.signedIn}>
-          <Stack.Screen name="signin" />
-        </Stack.Protected>
-      </Stack>
+      </Stack.Protected>
+      <Stack.Protected guard={!account.signedIn && !local}>
+        <Stack.Screen name="signin" />
+      </Stack.Protected>
+      {/* arakun://pair?link=…, signed in or not: it says what the link is. On
+          the computer's own page, the screen to pair with a code. */}
+      <Stack.Screen name="pair" options={{ presentation: local ? "card" : "transparentModal" }} />
+    </Stack>
+  );
+  return (
+    <LinkContext.Provider value={link}>
+      <StatusBar style={theme.dark ? "light" : "dark"} />
+      {/* One tree at every width, so a window that crosses WIDE keeps its screens. */}
+      <View style={[styles.frame, { backgroundColor: theme.color.background }]}>
+        {side ? <Sidebar /> : null}
+        <View style={styles.pane}>{stack}</View>
+      </View>
       <Toaster />
     </LinkContext.Provider>
   );
 }
 
 export default function RootLayout() {
+  // On the page, the height the keyboard leaves, on every screen.
+  useViewportFit();
   // Text drawn before Geist loads would jump when it arrives.
   const fonts = useKitFonts();
   if (!fonts) return null;
@@ -62,3 +98,8 @@ export default function RootLayout() {
     </AccountProvider>
   );
 }
+
+const styles = StyleSheet.create({
+  frame: { flex: 1, flexDirection: "row" },
+  pane: { flex: 1, minWidth: 0 },
+});

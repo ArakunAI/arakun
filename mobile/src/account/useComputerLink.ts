@@ -1,23 +1,43 @@
 // The link every screen reads: to the computer picked, through the relay,
-// while signed in. Made-up sessions in demo mode, and on the web build until
-// it takes the page's place (ARAKUN-1047). What ends a link for good is
-// acted on here: a session the account no longer takes signs this phone
-// out, a computer that will not have it is unpicked.
+// while signed in; on the web served by the computer itself, to that
+// computer, once paired. Made-up sessions in demo mode. What ends a link for
+// good is acted on here: a session the account no longer takes signs this
+// phone out, a computer that will not have it is unpicked, and the computer's
+// own server that let go of this browser sends it to pairing.
 import { useEffect, useMemo, useSyncExternalStore } from "react";
-import { Platform } from "react-native";
 
 import { setActiveLink } from "../lib/api";
-import type { Link } from "../lib/link";
+import { createLink, type Link } from "../lib/link";
+import { setPairMessage } from "../lib/start";
 import { demoLink } from "../screens/demo";
 import { toast } from "../ui";
 import { useAccount } from "./AccountProvider";
+import { setPaired, usePaired } from "./paired";
 import { pick, usePicked } from "./picked";
 import { closeAll, holdLink, peekLink, releaseLink, subscribePool } from "./pool";
 
 export function useComputerLink(): Link | null {
-  const { session, signedIn, demo, changed } = useAccount();
+  const { session, signedIn, demo, changed, way } = useAccount();
   const computer = usePicked();
-  const made = demo || Platform.OS === "web";
+  const paired = usePaired();
+  const local = way === "local" && !demo;
+  const own = useMemo(() => (local && paired ? createLink({ mode: "local" }) : null), [local, paired]);
+  useEffect(() => {
+    if (!own) return;
+    setActiveLink(own);
+    const off = own.subscribeEvents((e) => {
+      if (e.type === "toast") toast(e.text);
+      if (e.type !== "unpaired") return;
+      setPairMessage(e.message);
+      setPaired(false);
+    });
+    return () => {
+      off();
+      own.close();
+      setActiveLink(null);
+    };
+  }, [own]);
+  const made = demo;
   // Holds its sessions in memory and reaches nothing: no need to close it.
   const held = useMemo(() => (made ? demoLink() : null), [made]);
   // Read from the pool as it renders: a computer picked from the list of
@@ -59,5 +79,6 @@ export function useComputerLink(): Link | null {
     };
   }, [made, session, signedIn, computer, changed]);
 
+  if (local) return own;
   return made ? held : link;
 }

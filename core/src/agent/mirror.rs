@@ -591,6 +591,41 @@ pub fn install_skill(
     Ok(())
 }
 
+/// The folder of the skill `skill_id` where `install_skill` puts it for `at`,
+/// when it is there. Names match without case, as Claude Code's do.
+pub fn installed_skill(skill_id: &str, at: Where, dir: &Path) -> Option<PathBuf> {
+    let name = skills_sh::folder_name(skill_id).ok()?;
+    std::fs::read_dir(skills_root_for(at, dir))
+        .ok()?
+        .flatten()
+        .find(|e| e.file_name().to_string_lossy().eq_ignore_ascii_case(name))
+        .map(|e| e.path())
+}
+
+/// Blocking: removes a skill's folder from a skills folder, or the link
+/// there, never the folder it points to. Only a folder with a `SKILL.md`
+/// in a `skills` folder: anything else is not a skill to remove.
+pub fn remove_skill(path: &Path) -> Result<()> {
+    let in_skills = path
+        .parent()
+        .and_then(Path::file_name)
+        .is_some_and(|n| n == "skills");
+    let link = std::fs::symlink_metadata(path).is_ok_and(|m| m.file_type().is_symlink());
+    if !in_skills || !(link || path.join("SKILL.md").is_file()) {
+        bail!("{} is not a skill folder", path.display());
+    }
+    if let Some(runner) = agent_files::writer_for(path) {
+        return Ok(agent_files::remove_in(&runner, path)?);
+    }
+    if link {
+        // A link to a folder is a folder on Windows.
+        std::fs::remove_file(path).or_else(|_| std::fs::remove_dir(path))
+    } else {
+        std::fs::remove_dir_all(path)
+    }
+    .map_err(|e| anyhow!("cannot remove {}: {e}", path.display()))
+}
+
 /// Copies a skill into `root` as [`skills_sh::install`] does. Into the home
 /// of agents that run as another user, it is copied through a folder of
 /// this one's and moved in as theirs: they must own their skills, and this
@@ -1138,6 +1173,48 @@ fn merge_sign_ins(creds: &mut Value, incoming: &Map<String, Value>) -> Vec<Strin
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn removes_a_skill_folder_and_finds_it_without_case() {
+        let dir = crate::stored::tests::scratch("mirror-remove-skill");
+        let skill = dir.join(".claude/skills/Seo-Audit");
+        std::fs::create_dir_all(&skill).unwrap();
+        std::fs::write(skill.join("SKILL.md"), "---\nname: seo-audit\n---\n").unwrap();
+        let found = installed_skill("seo-audit", Where::Shared, &dir).unwrap();
+        assert_eq!(found, skill);
+        remove_skill(&found).unwrap();
+        assert!(!skill.exists());
+        assert!(installed_skill("seo-audit", Where::Shared, &dir).is_none());
+    }
+
+    #[test]
+    fn refuses_what_is_not_a_skill_folder() {
+        let dir = crate::stored::tests::scratch("mirror-remove-not-skill");
+        let other = dir.join("src");
+        std::fs::create_dir_all(&other).unwrap();
+        std::fs::write(other.join("SKILL.md"), "x").unwrap();
+        assert!(remove_skill(&other).is_err());
+        let empty = dir.join(".claude/skills/empty");
+        std::fs::create_dir_all(&empty).unwrap();
+        assert!(remove_skill(&empty).is_err());
+        assert!(other.exists() && empty.exists());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_linked_skill_loses_the_link_not_its_folder() {
+        let dir = crate::stored::tests::scratch("mirror-remove-linked-skill");
+        let real = dir.join("work/my-skill");
+        std::fs::create_dir_all(&real).unwrap();
+        std::fs::write(real.join("SKILL.md"), "x").unwrap();
+        let skills = dir.join(".claude/skills");
+        std::fs::create_dir_all(&skills).unwrap();
+        let link = skills.join("my-skill");
+        std::os::unix::fs::symlink(&real, &link).unwrap();
+        remove_skill(&link).unwrap();
+        assert!(std::fs::symlink_metadata(&link).is_err());
+        assert!(real.join("SKILL.md").is_file());
+    }
 
     #[test]
     fn credentials_it_cannot_read_are_not_written_over() {

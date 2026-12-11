@@ -1,6 +1,6 @@
-// Signs the Android release build with the upload key, as android/app does:
-// prebuild's template signs it with the debug key. The key comes in as the
-// Gradle properties android-release.yml and mobile-release.yml pass
+// Signs the Android release build with the upload key: prebuild's template
+// signs it with the debug key. The key comes in as the Gradle properties
+// mobile-release.yml passes
 // (ORG_GRADLE_PROJECT_upload*), so no password is in a file. Without them, a
 // local release build keeps the debug key, to try on a phone.
 const { withAppBuildGradle } = require("expo/config-plugins");

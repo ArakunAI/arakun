@@ -1,10 +1,9 @@
-// Charts and flowcharts from ```chart and ```mermaid blocks, drawn by the
-// phone page's own diagrams.js (the desktop's rules, as inline SVG), so the
-// two draw the same. The SVG is shown in a web view, styled from the theme.
+// Charts and flowcharts from ```chart and ```mermaid blocks, drawn by
+// public/diagrams.js (the desktop's rules, as inline SVG), which the web
+// page loads too, so the two draw the same. The SVG is shown in a web view, styled from the theme.
 
-// A plain script that also exports itself as CommonJS; metro.config.js lets
-// the bundle read it from phone/public.
-import * as diagramsJs from "../../../../phone/public/diagrams.js";
+// A plain script that also exports itself as CommonJS.
+import * as diagramsJs from "../../../public/diagrams.js";
 
 import { fontName, type Theme } from "../../theme";
 

@@ -22,6 +22,7 @@
 // each socket's session and account are checked again in D1.
 
 import { DurableObject } from "cloudflare:workers";
+import { retryingEnv } from "../d1_retry";
 import {
   CONTROL,
   b64url,
@@ -170,7 +171,7 @@ export class Relay extends DurableObject<Env> {
   private used: { at: number | null; flushed: number } | null = null;
 
   constructor(ctx: DurableObjectState, env: Env) {
-    super(ctx, env);
+    super(ctx, retryingEnv(env));
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong"));
   }
 
