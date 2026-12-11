@@ -13,9 +13,9 @@ tone_instructions: >-
   no filler, no emoji.
 
 reviews:
-  # Only the most important findings. Every comment has to be answered
-  # (AGENTS.md), so a nit costs a round trip.
-  profile: quiet
+  # Balanced feedback, CodeRabbit's default. `quiet` gives only the most
+  # important findings. Every comment still has to be answered (AGENTS.md).
+  profile: chill
 
   # Requests changes on major and critical findings, and approves once they
   # are resolved and the latest commit is reviewed. No risk limit: the paths
