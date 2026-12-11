@@ -7633,6 +7633,9 @@ hB4c5Ctl3gH87t2sYgahkwsrsgaPmTiVB9bYTD52y70dAtxVNNOhFsNf\n\
         use rustls::pki_types::{CertificateDer, PrivateKeyDer, pem::PemObject as _};
         use std::io::{Read as _, Write as _};
         use std::sync::{Arc, atomic::AtomicUsize, atomic::Ordering};
+        // rustls 0.23.48 deprecates ring for lacking post-quantum key exchange,
+        // which a loopback test server does not need.
+        #[allow(deprecated)]
         let provider = Arc::new(rustls::crypto::ring::default_provider());
         let config = rustls::ServerConfig::builder_with_provider(provider)
             .with_safe_default_protocol_versions()
