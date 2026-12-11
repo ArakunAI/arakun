@@ -1767,7 +1767,10 @@ Both tokens of a workspace are sealed with AES-GCM under `LINEAR_TOKEN_KEY`, wit
 workspace id as additional data, so a token copied to another workspace's row does not
 open. The Worker stores and logs no issue text, prompt or progress text: only ids,
 times, labels and repository names. Repository names are kept with the routes and
-never logged. A follow-up's text is passed on only to a connected computer, in one
+never logged. A session with no issue, which a mention on a pull request starts, logs
+its field names and the kinds of the values in `sourceMetadata`, so pull requests can
+be supported once that shape is known; no values, except `sourceMetadata.type` when it
+reads as a name. A follow-up's text is passed on only to a connected computer, in one
 frame, and is never stored (see "The relay side"). A user's own Linear token, sent to
 link, is used for one call and dropped.
 
@@ -1913,7 +1916,7 @@ name, or `this computer` if its row is gone (`This computer` in the expiry one).
 | Type | When | Text |
 | --- | --- | --- |
 | `error` | the session has no creator | `Arakun starts work only for a person. Delegate this issue yourself.` |
-| `error` | no issue in the session | `Arakun works on issues. Mention it on an issue instead.` |
+| `error` | no issue in the session, such as a mention on a pull request | `Arakun works on issues, not yet on pull requests. Mention it on the pull request's linked issue instead.` |
 | `error` | the creator is not linked, or the account is blocked or lacks the flag | `The person who delegated this has not connected Linear in Arakun. In Arakun, open the Linear tab and turn on "Let Linear start sessions on this computer".` |
 | `error` | no route takes the issue's team or project, or the app cannot see the issue | `No computer is set up for this team. In Arakun's Linear tab, map the team or its project to a project on your computer.` |
 | `thought` | delivered and the computer is connected, or it had taken it already | `Sent to <computer>. A session starts there now.` |
