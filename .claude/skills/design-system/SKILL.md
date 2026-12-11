@@ -10,9 +10,8 @@ The design system is `core/src/theme.rs` (colors, fonts), `core/src/ui.rs` and
 and `src/design_lint.rs` fails a view that writes a value by hand. A change here
 changes every screen that uses it.
 
-The phone page and the Expo app get the same values from `design/tokens.json`:
-`tools/design-tokens.py` writes them into `phone/src/styles/tokens.css` and
-`mobile/src/theme/tokens.ts`, and a test in `theme.rs`
+The Expo app (the phone page too) gets the same values from `design/tokens.json`:
+`tools/design-tokens.py` writes them into `mobile/src/theme/tokens.ts`, and a test in `theme.rs`
 checks the desktop against the file. [docs/design.md](../../../docs/design.md) says
 what each token group holds and the patterns built from them.
 

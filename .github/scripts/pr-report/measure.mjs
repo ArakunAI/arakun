@@ -20,7 +20,7 @@ export const LOCKFILES = [
   "cloud/admin/package-lock.json",
   "cloud/artifacts/package-lock.json",
   "cloud/canvas/package-lock.json",
-  "phone/package-lock.json",
+  "mobile/package-lock.json",
   "artifacts-kit/package-lock.json",
 ];
 

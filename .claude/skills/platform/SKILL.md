@@ -1,6 +1,6 @@
 ---
 name: platform
-description: Use when working in mobile/, cloud/, phone/ or artifacts-kit/, or on code for one operating system - each has its own rules, checks and license.
+description: Use when working in mobile/, cloud/ or artifacts-kit/, or on code for one operating system - each has its own rules, checks and license.
 ---
 
 # platform: the parts with their own rules
@@ -14,7 +14,7 @@ claim it, branch from `origin/main`, and open a draft at the end.
 | --- | --- | --- |
 | `cloud/` | `cloud/AGENTS.md` | **PolyForm Noncommercial** |
 | `mobile/` | `mobile/AGENTS.md` | AGPL-3.0 |
-| `phone/`, `artifacts-kit/` | AGENTS.md "Before you commit" | AGPL-3.0 |
+| `artifacts-kit/` | AGENTS.md "Before you commit" | AGPL-3.0 |
 
 ## The license line
 
@@ -28,9 +28,9 @@ expected values, and write the code fresh.
 - The phone's encryption is checked on every side against vectors the Rust side
   writes (`core/src/phone`, `mobile/src/lib`). Changing the format means
   updating every side in the same pull request.
-- `mobile/dist`, `phone/dist` and `artifacts-kit/dist` are built and committed: rebuild
-  them with the change (`npm run build:web` in `mobile/`, `npm run build` in the
-  others), or CI fails on a stale `dist`.
+- `mobile/dist` and `artifacts-kit/dist` are built and committed: rebuild them with the
+  change (`npm run build:web` in `mobile/`, `npm run build` in `artifacts-kit/`), or CI
+  fails on a stale `dist`.
 
 ## Checks you can't run here
 

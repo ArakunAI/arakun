@@ -20,7 +20,7 @@ claim it, branch from `origin/main`, and open a draft at the end.
 | Core, `core/src/<module>…` | the same, in the core file | `cargo test --locked --no-default-features -p arakun-core <module>` |
 | Lienzo, `crates/lienzo` | the same | `cargo test --locked -p lienzo` |
 | The Canvas tab, `src/canvas*` | the same | `cargo test --locked --no-default-features --features canvas --bin arakun canvas` |
-| `cloud/`, `phone/`, `artifacts-kit/` | next to the code, as that folder already does (Vitest) | `(cd <dir> && npm test)` |
+| `cloud/`, `artifacts-kit/` | next to the code, as that folder already does (Vitest) | `(cd <dir> && npm test)` |
 | `mobile/` | next to the code (Jest) | `(cd mobile && npm test)` |
 | `mobile/modules/push/ios` | `Tests/` there | `swift test` there, on macOS |
 

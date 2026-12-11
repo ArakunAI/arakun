@@ -77,7 +77,7 @@ test("diffs packages into added, removed and changed", () => {
 
 test("sanitize drops what a fork could use to write its own text", () => {
   const clean = sanitize({
-    sizes: { "release-binary": { bytes: 10, gzip: 5 }, "made-up": { bytes: 1, gzip: 1 }, "phone-dist": { bytes: -1, gzip: 2 } },
+    sizes: { "release-binary": { bytes: 10, gzip: 5 }, "made-up": { bytes: 1, gzip: 1 }, "mobile-dist": { bytes: -1, gzip: 2 } },
     tests: { passed: 1.5, failed: 0, ignored: 0 },
     deps: {
       added: [
@@ -125,7 +125,7 @@ test("renders a report with every section", () => {
   const job = (name, start, end) => ({ name, conclusion: "success", started_at: start, completed_at: end });
   const body = render({
     head: {
-      sizes: { "release-binary": { bytes: 61_500_000, gzip: 20_000_000 }, "phone-dist": { bytes: 1_100_000, gzip: 300_000 } },
+      sizes: { "release-binary": { bytes: 61_500_000, gzip: 20_000_000 }, "mobile-dist": { bytes: 1_100_000, gzip: 300_000 } },
       tests: { passed: 4210, failed: 0, ignored: 37 },
       deps: { added: [{ lockfile: "Cargo.lock", name: "tokio-util", version: "0.7.0" }], removed: [], changed: [] },
     },
@@ -139,7 +139,7 @@ test("renders a report with every section", () => {
   assert.ok(body.startsWith(MARKER));
   assert.match(body, /compared with main at `fedcba9`/);
   assert.match(body, /\| Desktop app, Linux \(stripped\) \| 61\.00 MB \(19\.90 MB gzip\) \| 61\.50 MB \(20\.00 MB gzip\) \| \+500\.0 kB \(\+0\.8%\) \|/);
-  assert.match(body, /\| Phone page \(phone\/dist\) \| – \| 1\.10 MB \(300\.0 kB gzip\) \| new \|/);
+  assert.match(body, /\| Phone page \(mobile\/dist\) \| – \| 1\.10 MB \(300\.0 kB gzip\) \| new \|/);
   assert.match(body, /1 added\./);
   assert.match(body, /4210 passed \(\+12 since main\), 37 ignored\./);
   assert.match(body, /1 job\(s\) took notably longer than on main/);

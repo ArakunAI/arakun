@@ -76,7 +76,7 @@ starts with `mode: <name>` forces a mode, and `mode: none` turns routing off.
 | A failed check | `ci-red` |
 | Build on a pull request that is not merged yet | `stack` |
 | Add or update a dependency | `deps` |
-| `mobile/`, `cloud/`, `phone/`, one operating system | `platform` |
+| `mobile/`, `cloud/`, one operating system | `platform` |
 | Docs, agent rules, generated tables | `docs` |
 | Stop before the work is done | `handoff` |
 | Sort and label issues | `triage` |
@@ -107,21 +107,19 @@ cargo test --locked --no-default-features --features extras <module>   # only th
 cargo clippy --locked --all-targets --no-default-features --features arakun/canvas -p arakun -p lienzo -- -D warnings
 cargo test --locked -p lienzo
 cargo test --locked --no-default-features --features canvas --bin arakun canvas
-# cloud/ or phone/ changed
+# cloud/ or mobile/dist changed
 (cd cloud && npm ci && npm run check)
 (cd cloud/admin && npm ci && npm run check && npm test && npm run build)
 (cd cloud/artifacts && npm ci && npm run check && npm test && npm run build)
 (cd cloud/canvas && npm ci && npm run check && npm test)
-# phone/ changed: commit the rebuilt phone/dist with it
-(cd phone && npm ci && npm test && npm run build)
 # mobile/ changed: see mobile/AGENTS.md; commit the rebuilt mobile/dist with it
 (cd mobile && npm ci && npm run check && npm test && npm run build:web)
 # assets/icons changed: regenerate the Expo app's icon table
 tools/mobile-icons.py
 # artifacts-kit/ changed: commit the rebuilt artifacts-kit/dist with it
 (cd artifacts-kit && npm ci && npm test && npm run build)
-# design/tokens.json changed: regenerate the phone and Expo tokens, then
-# rebuild phone/dist and run the theme test
+# design/tokens.json changed: regenerate the Expo tokens, then rebuild
+# mobile/dist and run the theme test
 tools/design-tokens.py
 cargo test --locked --no-default-features -p arakun-core theme
 # mobile/modules/push/ios changed, on macOS: (cd mobile/modules/push/ios && swift test)

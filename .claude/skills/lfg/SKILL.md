@@ -32,7 +32,7 @@ rule for each.
 
 3. **Do the work in the mode that fits**, and invoke its skill: `debug` for something
    broken, `tdd` for new behavior, `refactor` for structure, `ui-change` / `ui-copy` for
-   the interface (`design-ui` first for a new screen or flow), `platform` for `mobile/`, `cloud/`, `phone/`, `deps` for a
+   the interface (`design-ui` first for a new screen or flow), `platform` for `mobile/`, `cloud/`, `deps` for a
    dependency. lfg resumes at step 4 when that mode is done.
 
 4. **Checks.** Run the ones for what changed, and fix every warning:

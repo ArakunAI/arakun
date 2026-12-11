@@ -7,8 +7,8 @@ Arakun's Cloudflare Worker, one package for two jobs:
   has a label derived from its public key and a Durable Object with that name. The
   computer comes in with its GitHub account's session and registers the label to the
   account; a device comes in with a session of the same account. The phone page
-  (`../phone/`) is served as assets by the same Worker, so the phone always loads the
-  app from the same commit as the relay.
+  (`../mobile/dist`, the Expo app's web export) is served as assets by the same
+  Worker, so the phone always loads the app from the same commit as the relay.
 - **Teams** has a D1 database, one Durable Object per channel, and one per team and
   per user for live events. It signs users in
   with GitHub, tells the app which features each user has, and runs the end-to-end
@@ -138,7 +138,7 @@ Everything in this folder is under the
 [PolyForm Noncommercial License 1.0.0](LICENSE), not the AGPL-3.0 of the rest of the
 repository: you may run, change and share it for noncommercial purposes, and only
 Arakun may sell it or offer it as a paid or hosted service. The phone page it serves
-(`../phone/`) and `arakun-server`, which a cloud machine runs, stay AGPL-3.0.
+(`../mobile/`) and `arakun-server`, which a cloud machine runs, stay AGPL-3.0.
 ## Teams
 
 D1 holds what is small and relational: users, devices, teams, members, invites,

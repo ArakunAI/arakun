@@ -104,10 +104,7 @@ jobs:
             case "$f" in
               # How CI itself runs: test everything with it.
               .github/workflows/ci.yml | .github/actions/*) rust=true cloud=true mobile=true ;;
-              # The cloud job also runs the phone tests.
               cloud/*) cloud=true ;;
-              # The app embeds phone/dist (rust_embed).
-              phone/*) rust=true cloud=true mobile=true ;;
               # Every side's encryption is checked against these, the Rust side's too.
               mobile/test/vectors/*) rust=true cloud=true mobile=true ;;
               # The app embeds mobile/dist, the Expo app's web export (rust_embed).
@@ -611,7 +608,6 @@ jobs:
             cloud/admin/package-lock.json
             cloud/artifacts/package-lock.json
             cloud/canvas/package-lock.json
-            phone/package-lock.json
             mobile/package-lock.json
             artifacts-kit/package-lock.json
 
@@ -663,7 +659,7 @@ jobs:
         working-directory: cloud/canvas
         run: npm test -- --reporter=default --reporter=junit --outputFile.junit="$GITHUB_WORKSPACE/test-results/canvas.xml"
 
-      # The phone page's and the Expo app's tokens against design/tokens.json.
+      # The Expo app's tokens against design/tokens.json.
       - name: design tokens
         working-directory: .
         run: python3 tools/design-tokens.py --check
@@ -673,17 +669,11 @@ jobs:
         working-directory: .
         run: python3 tools/mobile-icons.py --check
 
-      # The phone page's tests, and the committed phone/dist against a fresh
-      # build (it takes its static files from mobile/public).
-      - name: phone tests and dist
-        working-directory: phone
-        run: npm ci && npm test -- --reporter=default --reporter=junit --outputFile.junit="$GITHUB_WORKSPACE/test-results/phone.xml" && tools/check-dist.sh
-
-      # The Expo app that will replace the phone page and the iOS and Android
-      # apps (docs/adr/0007): its types, lint and tests, which include the
-      # check that colors and sizes come from the theme.
-      # And the committed mobile/dist against a fresh web export: the desktop
-      # app embeds it and the Worker serves it.
+      # The Expo app, which is the iOS and Android app and the phone page
+      # (docs/adr/0007): its types, lint and tests, which include the check
+      # that colors and sizes come from the theme, and the committed
+      # mobile/dist against a fresh web export, which the desktop app embeds
+      # and the Worker serves.
       - name: mobile types, lint and tests
         working-directory: mobile
         # NODE_OPTIONS gives `node --test` its JUnit report; jest has none
@@ -908,7 +898,6 @@ jobs:
           REPORT_DIR: ${{ runner.temp }}/pr-report
         run: |
           node .github/scripts/pr-report/measure.mjs size mobile-dist mobile/dist
-          node .github/scripts/pr-report/measure.mjs size phone-dist phone/dist
           node .github/scripts/pr-report/measure.mjs size artifacts-kit-dist artifacts-kit/dist
 
       - name: Upload the report
