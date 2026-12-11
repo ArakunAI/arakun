@@ -46,7 +46,7 @@ name: Cloud deploy
 #
 # A manual run on any other ref fails and names the refs to use.
 #
-# The cloud machines' image changes only with machine/ (scripts/deploy.mjs and
+# The cloud machines' image changes only with machine/ (scripts/deploy.ts and
 # "Cloud machines" in cloud/README.md): a deploy reuses it when the registry
 # has it and pushes nothing. A new image starts every cloud machine from an
 # empty disk, so the deploy stops before one unless a person ran it by hand
@@ -241,7 +241,7 @@ jobs:
           fi
           echo "id=$id" >> "$GITHUB_OUTPUT"
 
-      - run: npx tsc --noEmit
+      - run: npm run check
       - run: npx vitest run
 
       # As in ci.yml: the committed mobile/dist, which the Worker serves,
@@ -274,7 +274,7 @@ jobs:
           TAG: ${{ steps.ref.outputs.tag }}
           NEW_IMAGE: ${{ github.event_name == 'workflow_dispatch' && inputs.new_machine_image && 'yes' || '' }}
           CF_SEND_TELEMETRY: "false"
-        run: node scripts/deploy.mjs --env production --release "$TAG" --message "$MESSAGE" ${NEW_IMAGE:+--new-image}
+        run: node scripts/deploy.ts --env production --release "$TAG" --message "$MESSAGE" ${NEW_IMAGE:+--new-image}
 
       # A real cloud machine on what was just deployed: cloud-check.yml runs the
       # machine check and tells the staff's phones if it fails. Right after the

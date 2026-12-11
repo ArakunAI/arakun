@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 (see cloud/LICENSE)
 import { createExecutionContext, createScheduledController, env, waitOnExecutionContext } from "cloudflare:test";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { metricsWindow, type InvocationRow } from "../src/cf_metrics";
+import { metricsWindow, type InvocationRow, type otlpMetrics } from "../src/cf_metrics";
 import worker, { METRICS_CRON } from "../src/index";
 import type { Env } from "../src/util";
 
@@ -14,7 +14,10 @@ const row = (scriptName: string, status: string, requests: number): InvocationRo
 /// Fakes Cloudflare's GraphQL API with `rows` and PostHog's OTLP endpoint;
 /// returns what each was sent.
 function fakes(rows: InvocationRow[]) {
-  const sent = { graphql: [] as { auth: string | null; body: any }[], posthog: [] as { auth: string | null; body: any }[] };
+  const sent = {
+    graphql: [] as { auth: string | null; body: { variables: unknown } }[],
+    posthog: [] as { auth: string | null; body: ReturnType<typeof otlpMetrics> }[],
+  };
   vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
     const url = new Request(input).url;
     const auth = new Headers(init?.headers).get("authorization");
@@ -59,18 +62,20 @@ describe("Workers metrics in PostHog", () => {
     expect(sent.posthog).toHaveLength(1);
     expect(sent.posthog[0]!.auth).toBe("Bearer phc_test");
     const resources = sent.posthog[0]!.body.resourceMetrics;
-    expect(resources.map((r: any) => r.resource.attributes[0].value.stringValue)).toEqual(["arakun-cloud", "arakun-canvas"]);
+    expect(resources.map((r) => r.resource.attributes[0]!.value.stringValue)).toEqual(["arakun-cloud", "arakun-canvas"]);
 
-    const metrics = resources[0].scopeMetrics[0].metrics;
-    const requests = metrics.find((m: any) => m.name === "cloudflare.workers.requests");
+    const metrics = resources[0]!.scopeMetrics[0]!.metrics;
+    const requests = metrics.find((m) => m.name === "cloudflare.workers.requests");
+    if (!requests || !("sum" in requests)) throw new Error("no request count");
     expect(requests.sum.aggregationTemporality).toBe(1);
-    expect(requests.sum.dataPoints.map((p: any) => [p.attributes[0].value.stringValue, p.asInt])).toEqual([
+    expect(requests.sum.dataPoints.map((p) => [p.attributes[0]!.value.stringValue, p.asInt])).toEqual([
       ["success", "3892"],
       ["clientDisconnected", "4"],
     ]);
-    expect(requests.sum.dataPoints[0].startTimeUnixNano).toBe(`${Date.parse("2026-12-03T02:00:00Z")}000000`);
-    const wall = metrics.find((m: any) => m.name === "cloudflare.workers.wall_time.p50");
-    expect(wall.gauge.dataPoints[0].asDouble).toBe(1314.5);
+    expect(requests.sum.dataPoints[0]!.startTimeUnixNano).toBe(`${Date.parse("2026-12-03T02:00:00Z")}000000`);
+    const wall = metrics.find((m) => m.name === "cloudflare.workers.wall_time.p50");
+    if (!wall || !("gauge" in wall)) throw new Error("no wall time");
+    expect(wall.gauge.dataPoints[0]!.asDouble).toBe(1314.5);
   });
 
   it("does nothing without the Cloudflare token", async () => {

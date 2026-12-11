@@ -6,17 +6,41 @@ import { b64url, ulid } from "../src/util";
 import { ADMIN, call, roomInWindow } from "./helpers";
 import { api, envelope, expectJson, join, makeDevice, message, newKey, openChannel, register, seal, team, user, type Socket, type TeamSetup } from "./clients";
 
+/// A live Channel as these tests reach into it: its private members, and the
+/// flags and gates a test adds to hold it at a chosen point.
+interface ChannelInside {
+  ctx: DurableObjectState;
+  admitting: Map<string, number>;
+  allowed(teamId: string, sessions: string[]): Promise<Map<string, number>>;
+  sessions(): string[];
+  presence(gone?: WebSocket, retried?: boolean): Promise<void>;
+  webSocketClose(ws: WebSocket): Promise<void>;
+  held?: boolean;
+  heldOld?: boolean;
+  heldNew?: boolean;
+  oldResumed?: boolean;
+  closed?: boolean;
+  lists?: number;
+  release?: () => void;
+  releaseOld?: () => void;
+  releaseNew?: () => void;
+}
+
+function inside(ch: Channel): ChannelInside {
+  return ch as unknown as ChannelInside;
+}
+
 /// The next frame, which must be a stored message.
 async function stored(s: Socket): Promise<{ seq: number; at: number; message: { id: string } }> {
   const got = await s.inbox.next();
   if (got.type !== "message") throw new Error(`expected a message, got ${JSON.stringify(got)}`);
-  return got;
+  return got as { seq: number; at: number; message: { id: string } };
 }
 
 async function refused(s: Socket): Promise<{ id: string | null; code?: string; error: string }> {
   const got = await s.inbox.next();
   if (got.type !== "error") throw new Error(`expected an error, got ${JSON.stringify(got)}`);
-  return got;
+  return got as { id: string | null; code?: string; error: string };
 }
 
 async function storedCount(t: TeamSetup): Promise<number> {
@@ -154,13 +178,13 @@ describe("channel sockets", () => {
     // allowed() is private; the test swaps it on the live object. The gate
     // lives in the object: promises cannot cross from the test into it.
     await runInDurableObject<Channel, void>(stub as DurableObjectStub, (instance) => {
-      const ch = instance as any;
+      const ch = inside(instance);
       const allowed = ch.allowed.bind(ch);
       let open!: () => void;
       const gate = new Promise<void>((r) => (open = r));
       ch.held = false;
       ch.allowed = async (teamId: string, sessions: string[]) => {
-        const got: Set<string> = await allowed(teamId, sessions);
+        const got = await allowed(teamId, sessions);
         if (sessions.length === 1 && sessions[0] === mine) {
           ch.held = true;
           await gate;
@@ -173,7 +197,7 @@ describe("channel sockets", () => {
       };
     });
     const opening = openChannel(m.user, m.device, t.teamId, t.channelId);
-    while (!(await runInDurableObject<Channel, boolean>(stub as DurableObjectStub, (ch) => (ch as any).held))) await new Promise((r) => setTimeout(r, 1));
+    while (!(await runInDurableObject<Channel, boolean>(stub as DurableObjectStub, (ch) => inside(ch).held === true))) await new Promise((r) => setTimeout(r, 1));
     await env.DB.prepare("DELETE FROM sessions WHERE token_hash = ?").bind(mine).run();
     a.send(await message(t.teamId, t.channelId, t.owner.device, 1, t.keys.get(1)!, "not for a logged-out session"));
     await stored(a);
@@ -194,12 +218,12 @@ describe("channel sockets", () => {
     // Holds the send's first read until the member was admitted, with a check
     // of its own that passed, and has logged out.
     await runInDurableObject<Channel, void>(stub, (instance) => {
-      const ch = instance as any;
+      const ch = inside(instance);
       const allowed = ch.allowed.bind(ch);
       const gate = new Promise<void>((r) => (ch.release = r));
       ch.held = false;
       ch.allowed = async (teamId: string, sessions: string[]) => {
-        const got: Set<string> = await allowed(teamId, sessions);
+        const got = await allowed(teamId, sessions);
         if (!ch.held && sessions.includes(owner)) {
           ch.held = true;
           await gate;
@@ -208,10 +232,10 @@ describe("channel sockets", () => {
       };
     });
     a.send(await message(t.teamId, t.channelId, t.owner.device, 1, t.keys.get(1)!, "not for a logged-out session"));
-    while (!(await runInDurableObject<Channel, boolean>(stub, (ch) => (ch as any).held))) await new Promise((r) => setTimeout(r, 1));
+    while (!(await runInDurableObject<Channel, boolean>(stub, (ch) => inside(ch).held === true))) await new Promise((r) => setTimeout(r, 1));
     const b = await openChannel(m.user, m.device, t.teamId, t.channelId);
     await env.DB.prepare("DELETE FROM sessions WHERE token_hash = ?").bind(mine).run();
-    await runInDurableObject<Channel, void>(stub, (ch) => (ch as any).release());
+    await runInDurableObject<Channel, void>(stub, (ch) => inside(ch).release!());
     await stored(a);
     expect(await b.inbox.next()).toEqual({ closed: { code: 4403, reason: "not a member of this team" } });
     a.ws.close();
@@ -224,7 +248,7 @@ describe("channel sockets", () => {
     const b = await openChannel(m.user, m.device, t.teamId, t.channelId);
     const stub = env.CHANNEL.get(env.CHANNEL.idFromName(`${t.teamId}/${t.channelId}`)) as DurableObjectStub;
     await runInDurableObject<Channel, void>(stub, (instance) => {
-      const ch = instance as any;
+      const ch = inside(instance);
       const allowed = ch.allowed.bind(ch);
       // Stand in for an ongoing admission and a policy that denies the recheck.
       ch.admitting.set("test-admission", 1);
@@ -257,7 +281,7 @@ describe("channel sockets", () => {
     // Sockets keep arriving during each of the send's reads (made-up sessions
     // stand in for them), and the member's real one arrives during the last.
     await runInDurableObject<Channel, void>(stub, (instance) => {
-      const ch = instance as any;
+      const ch = inside(instance);
       const allowed = ch.allowed.bind(ch);
       const sessions = ch.sessions.bind(ch);
       let n = 0;
@@ -265,7 +289,7 @@ describe("channel sockets", () => {
       const gate = new Promise<void>((r) => (ch.release = r));
       ch.held = false;
       ch.allowed = async (teamId: string, list: string[]) => {
-        const got: Set<string> = await allowed(teamId, list);
+        const got = await allowed(teamId, list);
         if (list.includes("arriving-3")) {
           ch.held = true;
           await gate;
@@ -274,12 +298,12 @@ describe("channel sockets", () => {
       };
     });
     a.send(await message(t.teamId, t.channelId, t.owner.device, 1, t.keys.get(1)!, "while they opened"));
-    while (!(await runInDurableObject<Channel, boolean>(stub, (ch) => (ch as any).held))) await new Promise((r) => setTimeout(r, 1));
+    while (!(await runInDurableObject<Channel, boolean>(stub, (ch) => inside(ch).held === true))) await new Promise((r) => setTimeout(r, 1));
     // The member opens and reads the history before the message is stored.
     const b = await openChannel(m.user, m.device, t.teamId, t.channelId);
     const path = `/teams/${t.teamId}/channels/${t.channelId}/messages`;
     expect(await expectJson(api(m.user, "GET", path, { device: m.device }), 200)).toEqual([]);
-    await runInDurableObject<Channel, void>(stub, (ch) => (ch as any).release());
+    await runInDurableObject<Channel, void>(stub, (ch) => inside(ch).release!());
     await stored(a);
     expect(await b.inbox.next()).toEqual({ closed: { code: 4503, reason: "reconnect and read the history" } });
     expect(await expectJson<unknown[]>(api(m.user, "GET", path, { device: m.device }), 200)).toHaveLength(1);
@@ -291,7 +315,7 @@ describe("channel sockets", () => {
     const a = await openChannel(t.owner.user, t.owner.device, t.teamId, t.channelId);
     const stub = env.CHANNEL.get(env.CHANNEL.idFromName(`${t.teamId}/${t.channelId}`)) as DurableObjectStub;
     await runInDurableObject<Channel, void>(stub, (instance) => {
-      const ch = instance as any;
+      const ch = inside(instance);
       ch.allowed = async () => {
         throw new Error("D1_ERROR: queue full");
       };
@@ -397,12 +421,12 @@ describe("rotation", () => {
     const owner = (await env.DB.prepare("SELECT token_hash FROM sessions WHERE account_id = ?").bind(t.owner.user.id).first<{ token_hash: string }>())!.token_hash;
     const stub = env.CHANNEL.get(env.CHANNEL.idFromName(`${t.teamId}/${t.channelId}`)) as DurableObjectStub;
     await runInDurableObject<Channel, void>(stub, (instance) => {
-      const ch = instance as any;
+      const ch = inside(instance);
       const allowed = ch.allowed.bind(ch);
       const gate = new Promise<void>((r) => (ch.release = r));
       ch.held = false;
       ch.allowed = async (teamId: string, sessions: string[]) => {
-        const got: Set<string> = await allowed(teamId, sessions);
+        const got = await allowed(teamId, sessions);
         if (!ch.held && sessions[0] === owner) {
           ch.held = true;
           await gate;
@@ -414,7 +438,7 @@ describe("rotation", () => {
   }
 
   async function untilHeld(stub: DurableObjectStub): Promise<void> {
-    while (!(await runInDurableObject<Channel, boolean>(stub, (ch) => (ch as any).held))) await new Promise((r) => setTimeout(r, 1));
+    while (!(await runInDurableObject<Channel, boolean>(stub, (ch) => inside(ch).held === true))) await new Promise((r) => setTimeout(r, 1));
   }
 
   it("refuses a send that a removal overtook while it was checked", async () => {
@@ -426,7 +450,7 @@ describe("rotation", () => {
     a.send(old);
     await untilHeld(stub);
     await expectJson(api(t.owner.user, "DELETE", `/teams/${t.teamId}/members/${gone.user.id}`), 200);
-    await runInDurableObject<Channel, void>(stub, (ch) => (ch as any).release());
+    await runInDurableObject<Channel, void>(stub, (ch) => inside(ch).release!());
     expect(await refused(a)).toMatchObject({ id: old.id, code: "rotation_pending" });
     expect(await storedCount(t)).toBe(0);
     a.ws.close();
@@ -449,7 +473,7 @@ describe("rotation", () => {
     await expectJson(api(t.owner.user, "PUT", `/teams/${t.teamId}/envelopes`, { device: t.owner.device, body: { envelopes } }), 200);
     b.send(await message(t.teamId, t.channelId, m.device, 2, key2, "new key"));
     expect((await stored(b)).message).toMatchObject({ epoch: 2 });
-    await runInDurableObject<Channel, void>(stub, (ch) => (ch as any).release());
+    await runInDurableObject<Channel, void>(stub, (ch) => inside(ch).release!());
     expect((await stored(a)).message).toMatchObject({ epoch: 2 });
     expect(await refused(a)).toEqual({ type: "error", id: old.id, code: "stale_epoch", error: "stale epoch: fetch the new team key" });
     expect(await storedCount(t)).toBe(1);
@@ -545,7 +569,7 @@ describe("presence", () => {
     // Holds the list that a second owner socket starts (old), and the one the
     // member's socket starts (new) until the member was blocked.
     await runInDurableObject<Channel, void>(stub, (instance) => {
-      const ch = instance as any;
+      const ch = inside(instance);
       const allowed = ch.allowed.bind(ch);
       const oldGate = new Promise<void>((r) => (ch.releaseOld = r));
       const newGate = new Promise<void>((r) => (ch.releaseNew = r));
@@ -569,8 +593,8 @@ describe("presence", () => {
         return allowed(teamId, list);
       };
     });
-    const until = async (key: string) => {
-      while (!(await runInDurableObject<Channel, boolean>(stub, (ch) => (ch as any)[key]))) await new Promise((r) => setTimeout(r, 1));
+    const until = async (key: "heldOld" | "heldNew" | "oldResumed") => {
+      while (!(await runInDurableObject<Channel, boolean>(stub, (ch) => inside(ch)[key] === true))) await new Promise((r) => setTimeout(r, 1));
     };
     const a2 = await openChannel(t.owner.user, t.owner.device, t.teamId, t.channelId);
     await until("heldOld");
@@ -580,14 +604,14 @@ describe("presence", () => {
     // The list the new run sends must be a new frame: the owner-only list it
     // reports was already received above, so `until` alone could pass on it.
     const had = a.inbox.here.count;
-    await runInDurableObject<Channel, void>(stub, (ch) => (ch as any).releaseNew());
+    await runInDurableObject<Channel, void>(stub, (ch) => inside(ch).releaseNew!());
     const deadline = Date.now() + 2000;
     while (a.inbox.here.count <= had) {
       if (Date.now() > deadline) throw new Error("the newer run sent no presence frame");
       await new Promise((r) => setTimeout(r, 5));
     }
     expect(a.inbox.here.latest).toEqual([t.owner.user.id]);
-    await runInDurableObject<Channel, void>(stub, (ch) => (ch as any).releaseOld());
+    await runInDurableObject<Channel, void>(stub, (ch) => inside(ch).releaseOld!());
     await until("oldResumed");
     // A refused frame is a barrier that closes no socket: a close would start
     // a presence list of its own. Its answer comes after anything the old run
@@ -628,18 +652,18 @@ describe("presence", () => {
     // Closing a quiet socket starts no presence list.
     const stub = env.CHANNEL.get(env.CHANNEL.idFromName(`${t.teamId}/${t.channelId}`)) as DurableObjectStub;
     await runInDurableObject<Channel, void>(stub, (instance) => {
-      const ch = instance as any;
+      const ch = inside(instance);
       const [presence, close] = [ch.presence.bind(ch), ch.webSocketClose.bind(ch)];
       ch.lists = 0;
-      ch.presence = (...args: unknown[]) => (ch.lists++, presence(...args));
+      ch.presence = (...args) => ((ch.lists = (ch.lists ?? 0) + 1), presence(...args));
       ch.webSocketClose = async (ws: WebSocket) => {
         await close(ws);
         ch.closed = true;
       };
     });
     b.ws.close();
-    while (!(await runInDurableObject<Channel, boolean>(stub, (ch) => (ch as any).closed))) await new Promise((r) => setTimeout(r, 1));
-    expect(await runInDurableObject<Channel, number>(stub, (ch) => (ch as any).lists)).toBe(0);
+    while (!(await runInDurableObject<Channel, boolean>(stub, (ch) => inside(ch).closed === true))) await new Promise((r) => setTimeout(r, 1));
+    expect(await runInDurableObject<Channel, number | undefined>(stub, (ch) => inside(ch).lists)).toBe(0);
     a.ws.close();
   });
 

@@ -86,7 +86,7 @@ cloud/
   machine/              the cloud machine's image: Dockerfile, entrypoint, the
                         update at start and the wrapper that runs agents as their
                         own user
-  scripts/deploy.mjs    deploys the Worker with the machine image of machine/'s
+  scripts/deploy.ts    deploys the Worker with the machine image of machine/'s
                         content, and names the release machines update to
   src/feedback.ts       feedback from the app as Linear customer requests: POST /feedback
   src/widgets.ts        the community widget index, reports and install counts: GET /widgets, POST /widgets/report, POST /widgets/installed; the operator's /admin/widgets routes
@@ -119,7 +119,7 @@ cloud/
   test/relay/           the relay's tests
   test/machine/         the cloud machine's shell scripts, run in Node on a disk of
                         their own (workerd cannot run a shell)
-  scripts/peers.mjs     one fake computer and two fake devices against a running Worker
+  scripts/peers.ts     one fake computer and two fake devices against a running Worker
   scripts/migrate-account.mjs  moves the hosted Workers and their data to another
                         Cloudflare account
   admin/                the admin Worker: the operator panel at admin.arakun.dev (see
@@ -305,13 +305,13 @@ npx cf d1 migrations apply 92565c5a-7896-4228-8c59-b6e4e402903a --dir migrations
 npx cf dev
 ```
 
-To try the relay, run `scripts/peers.mjs` against `cf dev`. It keeps a
+To try the relay, run `scripts/peers.ts` against `cf dev`. It keeps a
 computer's key in `.peers-key.json` (git-ignored). With `--local` it writes a test
 account and two sessions straight into the local D1, so no GitHub sign-in is needed:
 
 ```sh
 npx cf dev
-node scripts/peers.mjs --base http://127.0.0.1:8787 --local
+node scripts/peers.ts --base http://127.0.0.1:8787 --local
 ```
 
 Against a deployed Worker, sign in twice with one account and pass both sessions:
@@ -381,7 +381,7 @@ the account host. Do these once, in this order:
 
    ```sh
    npx cf d1 migrations apply 19563a7c-3f3c-4798-b358-7bb2efa77c2a --dir migrations
-   node scripts/deploy.mjs --env production
+   node scripts/deploy.ts --env production
    ```
 
    Do not leave this to the release: its Cloud job runs after everything else is built
@@ -411,7 +411,7 @@ still has Wrangler's config) while `arakun-relay` still holds the route.
 
 A published release deploys the production Worker by itself:
 `.github/workflows/cloud-deploy.yml` applies the D1 migrations and runs
-`node scripts/deploy.mjs --env production --release <tag>` from the release's tag, so
+`node scripts/deploy.ts --env production --release <tag>` from the release's tag, so
 a change on `main` waits for the next version. The script, not `cf deploy` on
 its own, deploys the Worker, by hand too: it keeps the cloud machines' image as it is
 unless `machine/` changed, and names the release the machines update to (see Cloud
@@ -545,7 +545,7 @@ admin secret cannot grant flags or make sessions in production.
 4. Deploy:
 
    ```sh
-   node scripts/deploy.mjs --env production --release v1.2.3   # the latest release
+   node scripts/deploy.ts --env production --release v1.2.3   # the latest release
    ```
 
    `worker.exports` in `cloudflare.config.ts` lists every Durable Object class with
@@ -589,8 +589,8 @@ minutes, and the machine check removes what it makes.
 ```sh
 cd cloud
 npx cf d1 migrations apply 92565c5a-7896-4228-8c59-b6e4e402903a --dir migrations
-node scripts/deploy.mjs --env ""                  # GitHub's latest release
-node scripts/deploy.mjs --env "" --release v1.2.3 # or another one
+node scripts/deploy.ts --env ""                  # GitHub's latest release
+node scripts/deploy.ts --env "" --release v1.2.3 # or another one
 ```
 
 `--env ""` is the test Worker. A deploy that finds `machine/`'s image in the registry
@@ -604,7 +604,7 @@ Its secrets are its own, never production's: `ADMIN_SECRET` and `CLOUD_MODEL_KEY
 random values made for it (`openssl rand -base64 32`, and for the model key the
 base64url form in Cloud machines below), set with `npx cf workers secrets update <NAME> --worker arakun-cloud-dev`.
 It has no `GITHUB_CLIENT_SECRET`, so nobody signs in to it with GitHub, and no GitHub
-App: its machines reach `github.com` without credentials. `scripts/check-account.mjs`
+App: its machines reach `github.com` without credentials. `scripts/check-account.ts`
 writes the machine check's account into its database instead (see Checking a cloud
 machine).
 
@@ -732,7 +732,7 @@ Worker, not one per computer.
 
    ```sh
    npm run deploy
-   node scripts/peers.mjs --base https://arakun-cloud-dev.<account>.workers.dev --session-pc <token> --session-phone <token>
+   node scripts/peers.ts --base https://arakun-cloud-dev.<account>.workers.dev --session-pc <token> --session-phone <token>
    ```
 
    `npm run deploy` deploys the test Worker, every mode but `prod`, which is
@@ -1430,7 +1430,7 @@ the image holds the system, the tools and the scripts that start a machine, and
 changes only when `machine/` does; `arakun-server` and the agents' ACP adapters (with
 Claude Code and Codex) live on each machine's own disk and update there.
 
-- **What the Worker names.** `scripts/deploy.mjs` sets three Worker variables: the
+- **What the Worker names.** `scripts/deploy.ts` sets three Worker variables: the
   release (`CLOUD_SERVER_VERSION`, `v1.2.3`), and the adapters its
   `core/src/agent/launch.rs` pins (`CLOUD_CLAUDE_ACP`, `CLOUD_CODEX_ACP`). Each start
   hands them to the machine.
@@ -1463,7 +1463,7 @@ Claude Code and Codex) live on each machine's own disk and update there.
   the update failed, or `null`. The machine's object reads it at each check and before
   each snapshot, and keeps it: `server_version` and `update_error` in
   `GET /cloud/machines` and in the operator's `GET /admin/cloud/machines`.
-- **The image.** `scripts/deploy.mjs` tags it with a hash of the files in `machine/`
+- **The image.** `scripts/deploy.ts` tags it with a hash of the files in `machine/`
   and asks the registry for that tag. When it is there, the deploy pins its digest and
   builds nothing, so the machines keep their disks; otherwise it builds the image,
   pushes it under the tag and pins that. The base is pinned by digest in the
@@ -1484,7 +1484,7 @@ and starts every cloud machine from an empty disk on its first wake after it: th
 clones, the commits not pushed and the plan sign-ins are gone. So:
 
 1. Gather image changes and ship them together, so disks reset once.
-2. Try it on the test Worker: `node scripts/machine-check.mjs --before-deploy` on the
+2. Try it on the test Worker: `node scripts/machine-check.ts --before-deploy` on the
    old image, deploy the branch, then `--after-new-image` (the disk is new) and the
    whole check (the new image works).
 3. At least 7 days before the production deploy, send every owner of a cloud machine
@@ -1502,7 +1502,7 @@ clones, the commits not pushed and the plan sign-ins are gone. So:
 
 4. Deploy it on the day. The release's deploy stops at a new image, so run the
    workflow by hand on the release's tag with "new machine image" ticked, or
-   `node scripts/deploy.mjs --env production --release <tag> --new-image`.
+   `node scripts/deploy.ts --env production --release <tag> --new-image`.
 
 The GitHub App: on GitHub, make an app with the repository permissions Contents
 (read and write), Metadata (read), Pull requests (read and write), Issues (read and
@@ -1560,7 +1560,7 @@ at its next check, within 5 minutes.
 
 ### Checking a cloud machine
 
-`scripts/machine-check.mjs` tries a real cloud machine end to end on a deployed
+`scripts/machine-check.ts` tries a real cloud machine end to end on a deployed
 Worker, as its owner would: it makes one, wakes it, opens a terminal on it through the
 relay (as a device of the account, with the end-to-end handshake) and runs a command
 that writes a file in `/work`, opens a plain terminal as the app does and types a line
@@ -1582,7 +1582,7 @@ the machine. After an image change, `--after-new-image` expects the file gone.
 
 ```sh
 cd cloud
-ARAKUN_CHECK_BASE=https://<host> ARAKUN_CHECK_SESSION=<session> node scripts/machine-check.mjs
+ARAKUN_CHECK_BASE=https://<host> ARAKUN_CHECK_SESSION=<session> node scripts/machine-check.ts
 ```
 
 The session is one of an account kept for the check: it has the `cloud` flag, a
@@ -1592,14 +1592,14 @@ its last use and at most 180 days from its sign-in ("How sign-in works"), so the
 check's session must be made again within 180 days.
 
 - **On the test Worker** nobody can sign in with GitHub, so
-  `scripts/check-account.mjs` writes the account, its flag and a new session straight
+  `scripts/check-account.ts` writes the account, its flag and a new session straight
   into the test database with cf's sign-in, and saves the two variables in a file
   of yours:
 
   ```sh
-  node scripts/check-account.mjs --base https://arakun-cloud-dev.arakun.workers.dev \
+  node scripts/check-account.ts --base https://arakun-cloud-dev.arakun.workers.dev \
     --out ~/.config/arakun/cloud-dev/check.env
-  node --env-file ~/.config/arakun/cloud-dev/check.env scripts/machine-check.mjs
+  node --env-file ~/.config/arakun/cloud-dev/check.env scripts/machine-check.ts
   ```
 
 - **On production** the account signs in like any other, with GitHub, and an operator
@@ -2038,7 +2038,7 @@ after 3 seconds.
 
    ```sh
    npx cf d1 migrations apply 19563a7c-3f3c-4798-b358-7bb2efa77c2a --dir migrations
-   node scripts/deploy.mjs --env production --release <the latest release>
+   node scripts/deploy.ts --env production --release <the latest release>
    ```
 
 A workspace admin installs the app by opening `https://app.arakun.ai/linear/install`

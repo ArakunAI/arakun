@@ -6,9 +6,15 @@ import worker from "../src/index";
 import { exceptionEvent, exceptionList, guardClass, guarded, log, MAX_PER_MINUTE, report, resetBudget, routeOf, stackFrames } from "../src/telemetry";
 import type { Env } from "../src/util";
 
+/// An event as PostHog's capture API got it.
+type Captured = ReturnType<typeof exceptionEvent> & {
+  token: string;
+  properties: { dropped_before?: number; $exception_list: ReturnType<typeof exceptionList> };
+};
+
 /// Fakes PostHog's capture API; returns the events it was sent.
 function posthog(status = 200) {
-  const events: any[] = [];
+  const events: Captured[] = [];
   vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
     const url = new Request(input).url;
     if (url !== "https://us.i.posthog.com/i/v0/e/") throw new Error(`unexpected fetch ${url}`);
@@ -20,8 +26,9 @@ function posthog(status = 200) {
 
 /// What the console was told, with nothing printed.
 function quiet(level: "log" | "warn" | "error") {
-  const lines: any[] = [];
-  vi.spyOn(console, level).mockImplementation((...args: unknown[]) => void lines.push(args.length === 1 ? args[0] : args));
+  // A structured line is one object; anything else is kept as it came.
+  const lines: Record<string, unknown>[] = [];
+  vi.spyOn(console, level).mockImplementation((...args: unknown[]) => void lines.push((args.length === 1 ? args[0] : args) as Record<string, unknown>));
   return lines;
 }
 
@@ -111,10 +118,10 @@ describe("reporting an error", () => {
     await settle();
     expect(lines).toHaveLength(1);
     expect(lines[0]).toMatchObject({ message: "snapshot failed", label: "m1", "exception.type": "TypeError", "exception.message": "no disk" });
-    expect(lines[0]["exception.stacktrace"]).toContain("TypeError: no disk");
+    expect(lines[0]!["exception.stacktrace"]).toContain("TypeError: no disk");
     expect(events).toHaveLength(1);
     expect(events[0]).toMatchObject({ token: "phc_test", event: "$exception", properties: { message: "snapshot failed", label: "m1", service: "arakun-cloud" } });
-    expect(events[0].properties.$exception_list[0]).toMatchObject({ type: "TypeError", value: "no disk", mechanism: { handled: true } });
+    expect(events[0]!.properties.$exception_list[0]).toMatchObject({ type: "TypeError", value: "no disk", mechanism: { handled: true } });
   });
 
   it("only logs without the project token", async () => {
@@ -153,8 +160,8 @@ describe("reporting an error", () => {
     // Every one is still logged.
     expect(lines).toHaveLength(MAX_PER_MINUTE + 4);
     expect(events).toHaveLength(MAX_PER_MINUTE + 1);
-    expect(events[0].properties.dropped_before).toBeUndefined();
-    expect(events.at(-1).properties.dropped_before).toBe(3);
+    expect(events[0]!.properties.dropped_before).toBeUndefined();
+    expect(events.at(-1)!.properties.dropped_before).toBe(3);
   });
 });
 
@@ -172,8 +179,8 @@ describe("entry points", () => {
     quiet("error");
     await expect(configured(() => guarded("the daily cron failed", async () => Promise.reject(new Error("boom"))))).rejects.toThrow("boom");
     await settle();
-    expect(events[0].properties).toMatchObject({ message: "the daily cron failed" });
-    expect(events[0].properties.$exception_list[0].mechanism.handled).toBe(false);
+    expect(events[0]!.properties).toMatchObject({ message: "the daily cron failed" });
+    expect(events[0]!.properties.$exception_list[0]!.mechanism.handled).toBe(false);
   });
 
   it("guards the entry points a class defines, and only those", async () => {
@@ -213,8 +220,8 @@ describe("the cloud Worker", () => {
     await settle();
     expect(res.status).toBe(500);
     expect(events).toHaveLength(1);
-    expect(events[0].properties).toMatchObject({ message: "request failed", method: "DELETE", route: "/sessions/:id" });
-    expect(events[0].properties.$exception_list[0]).toMatchObject({ value: "D1 is down", mechanism: { handled: false } });
+    expect(events[0]!.properties).toMatchObject({ message: "request failed", method: "DELETE", route: "/sessions/:id" });
+    expect(events[0]!.properties.$exception_list[0]).toMatchObject({ value: "D1 is down", mechanism: { handled: false } });
     expect(JSON.stringify(events[0])).not.toContain("secret");
   });
 });

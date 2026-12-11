@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 (see cloud/LICENSE)
-// What scripts/deploy.mjs decides before it deploys: the cloud machine's image
+// What scripts/deploy.ts decides before it deploys: the cloud machine's image
 // by the content of machine/, the config's image, and the adapters a
 // release pins.
 import { describe, expect, it } from "vitest";

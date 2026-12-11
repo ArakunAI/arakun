@@ -85,7 +85,7 @@ declare namespace Cloudflare {
     /// What a cloud machine updates its own disk to at each start: the
     /// release of `arakun-server` (`v1.2.3`) and the npm packages of the
     /// agents' ACP adapters that release pins. The deploy sets them
-    /// (scripts/deploy.mjs); unset = the machine keeps what its disk has.
+    /// (scripts/deploy.ts); unset = the machine keeps what its disk has.
     CLOUD_SERVER_VERSION?: string;
     CLOUD_CLAUDE_ACP?: string;
     CLOUD_CODEX_ACP?: string;

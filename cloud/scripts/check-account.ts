@@ -7,7 +7,7 @@
 // identity with an ID no GitHub user has, the `cloud` flag, and a new session,
 // then saves the session where the check reads it:
 //
-//   node scripts/check-account.mjs --base https://arakun-cloud-dev.<subdomain>.workers.dev \
+//   node scripts/check-account.ts --base https://arakun-cloud-dev.<subdomain>.workers.dev \
 //     --out ~/.config/arakun/cloud-dev/check.env
 //
 // The file gets ARAKUN_CHECK_BASE and ARAKUN_CHECK_SESSION, readable by you
@@ -19,28 +19,27 @@
 
 import { execFileSync } from "node:child_process";
 import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
-import { dirname } from "node:path";
-import { fileURLToPath } from "node:url";
+import { dirname, join } from "node:path";
 import { b64url, sha256, utf8 } from "../src/relay/frames.ts";
 import { hex } from "../src/relay/label.ts";
 
 /// arakun-cloud-dev, the test Worker's database (cloudflare.config.ts).
 const DATABASE = "92565c5a-7896-4228-8c59-b6e4e402903a";
-const CLOUD_DIR = fileURLToPath(new URL("..", import.meta.url));
+const CLOUD_DIR = join(import.meta.dirname, "..");
 /// A fixed ID, so a second run updates the same account. Sign-in gives
 /// random IDs from 2^32 to 2^53 (auth.ts), so one clashing with it is
-/// unlikely; `peers.mjs --local` uses 9_000_000_001.
+/// unlikely; `peers.ts --local` uses 9_000_000_001.
 const ACCOUNT = 9_000_000_002;
 /// A GitHub user ID far past any GitHub has given.
 const GITHUB_ID = "9000000002";
 const SESSION_DAYS = 90;
 
-const args = new Map();
-for (let i = 2; i < process.argv.length; i += 2) args.set(process.argv[i], process.argv[i + 1] ?? "");
+const args = new Map<string, string>();
+for (let i = 2; i < process.argv.length; i += 2) args.set(process.argv[i]!, process.argv[i + 1] ?? "");
 const base = (args.get("--base") ?? "").replace(/\/$/, "");
 const out = args.get("--out") ?? "";
 if (!/^https:\/\/[^/]+$/.test(base) || !out) {
-  console.error("usage: node scripts/check-account.mjs --base https://<test Worker host> --out <file>");
+  console.error("usage: node scripts/check-account.ts --base https://<test Worker host> --out <file>");
   process.exit(2);
 }
 

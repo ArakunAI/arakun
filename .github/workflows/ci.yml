@@ -612,7 +612,7 @@ jobs:
             artifacts-kit/package-lock.json
 
       - run: npm ci
-      - run: npx tsc --noEmit
+      - run: npm run check
       # Each suite also writes a JUnit report to test-results/ for Depot.
       - run: npx vitest run --reporter=default --reporter=junit --outputFile.junit="$GITHUB_WORKSPACE/test-results/cloud.xml"
 
