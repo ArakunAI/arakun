@@ -903,8 +903,9 @@ fn workdir(cwd: &Path) -> PathBuf {
 
 // ---------------------------------------------------------------------------
 // On a server: the app asks for the marketplace there and installs from it
-// (`ClientMsg::Market`, `InstallPlugin` and `InstallServer`). Everything is
-// for the server's user, so it runs in that user's home.
+// (`ClientMsg::Market`, `InstallPlugin`, `InstallServer`, `InstallSkill` and
+// `InstallSkills`). Everything is for the server's user, so it runs in that
+// user's home.
 
 /// Blocking: the `market` message a server answers with. It holds the plugins
 /// its marketplaces offer, each saying whether it is installed, and the names
@@ -924,7 +925,29 @@ pub fn report() -> Value {
         .iter()
         .map(super::claude_ext::health_report)
         .collect();
-    json!({ "type": "market", "plugins": plugins, "servers": servers, "health": health, "error": error })
+    let skills = skill_folders(&super::skills_sh::skills_root());
+    json!({
+        "type": "market",
+        "plugins": plugins,
+        "servers": servers,
+        "health": health,
+        "skills": skills,
+        "error": error,
+    })
+}
+
+/// The folders in a skills folder that hold a SKILL.md: the skills there,
+/// sorted.
+fn skill_folders(root: &Path) -> Vec<String> {
+    let mut out: Vec<String> = std::fs::read_dir(root)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|e| e.path().join("SKILL.md").is_file())
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .collect();
+    out.sort();
+    out
 }
 
 /// Blocking: installs a plugin on this machine, and says how it went (`market_done`).
@@ -938,6 +961,26 @@ pub fn serve_server(name: &str, install: &Install, values: &HashMap<String, Stri
     done(name, result)
 }
 
+/// Blocking: copies a skills.sh skill into the user's skills on this machine,
+/// and says how it went (`market_done`, named by its `skillId`).
+pub fn serve_skill(entry: &super::skills_sh::SkillEntry) -> Value {
+    let result = super::skills_sh::locate(entry).and_then(|found| {
+        super::mirror::install_skill(entry, &found, super::mirror::Where::User, &launch::home())
+    });
+    done(&entry.skill_id, result)
+}
+
+/// Blocking: copies every skill of the repository `source` into the user's
+/// skills on this machine, and says how it went (`market_done`, named
+/// `package:<source>`).
+pub fn serve_skills(source: &str) -> Value {
+    let result = super::skills_sh::package(source).and_then(|pkg| {
+        super::mirror::install_package(&pkg, super::mirror::Where::User, &launch::home())
+            .map(|_| ())
+    });
+    done(&format!("package:{source}"), result)
+}
+
 fn done(name: &str, result: Result<()>) -> Value {
     json!({
         "type": "market_done",
@@ -949,6 +992,22 @@ fn done(name: &str, result: Result<()>) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_server_lists_the_skill_folders_it_has() {
+        let root =
+            std::env::temp_dir().join(format!("arakun-skill-folders-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        for name in ["b-skill", "a-skill", "half-copied"] {
+            std::fs::create_dir_all(root.join(name)).unwrap();
+        }
+        std::fs::write(root.join("a-skill/SKILL.md"), "").unwrap();
+        std::fs::write(root.join("b-skill/SKILL.md"), "").unwrap();
+        std::fs::write(root.join("notes.md"), "").unwrap();
+        assert_eq!(skill_folders(&root), ["a-skill", "b-skill"]);
+        let _ = std::fs::remove_dir_all(&root);
+        assert!(skill_folders(&root).is_empty());
+    }
 
     fn remote_server(name: &str, url: &str) -> RegistryServer {
         RegistryServer {

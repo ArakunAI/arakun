@@ -18736,10 +18736,6 @@
   "@extensions-market-done-where-server": {
     "description": "Marketplace › Browse: where an install goes on a paired Computer, put into a notice such as \"github was added …\". {server} is the Computer's name."
   },
-  "extensions-market-skills-here-only": "Skills install on this computer only, not on {server} yet. Pick This computer under Install on.",
-  "@extensions-market-skills-here-only": {
-    "description": "Marketplace › Browse › a skill: why it cannot be installed on a paired Computer. {server} is its name; This computer and Install on are names in the view."
-  },
   "extensions-market-install-on": "Install on {server}",
   "@extensions-market-install-on": {
     "description": "Marketplace › Browse: the Install button when a paired Computer is picked. {server} is its name."

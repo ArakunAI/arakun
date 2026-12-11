@@ -411,6 +411,17 @@ pub enum ClientMsg {
         #[serde(default)]
         values: HashMap<String, String>,
     },
+    /// Copies a skill from skills.sh into the user's skills here. Answered
+    /// with `market_done` named by its `skillId`.
+    InstallSkill {
+        entry: crate::agent::skills_sh::SkillEntry,
+    },
+    /// Copies every skill of the GitHub repository `source` (`owner/repo`)
+    /// into the user's skills here. Answered with `market_done` named
+    /// `package:<source>`.
+    InstallSkills {
+        source: String,
+    },
     /// What the app installed from the marketplace on its own computer: the
     /// server adds what it lacks, removing nothing. Answered with `mirror_done`.
     Mirror(crate::agent::mirror::Snapshot),
@@ -3141,6 +3152,26 @@ mod tests {
         assert_eq!(
             serde_json::from_value::<ClientMsg>(plugin).unwrap(),
             ClientMsg::InstallPlugin { id: "a@b".into() }
+        );
+        let entry = crate::agent::skills_sh::SkillEntry {
+            id: "o/r/s".into(),
+            source: "o/r".into(),
+            skill_id: "s".into(),
+            name: "s".into(),
+            installs: 0,
+            description: String::new(),
+        };
+        let skill = serde_json::json!({ "type": "install_skill", "entry": entry });
+        assert_eq!(
+            serde_json::from_value::<ClientMsg>(skill).unwrap(),
+            ClientMsg::InstallSkill { entry }
+        );
+        let skills = serde_json::json!({ "type": "install_skills", "source": "o/r" });
+        assert_eq!(
+            serde_json::from_value::<ClientMsg>(skills).unwrap(),
+            ClientMsg::InstallSkills {
+                source: "o/r".into()
+            }
         );
         let mirror = serde_json::json!({ "type": "mirror", "plugins": ["a@b"] });
         assert_eq!(

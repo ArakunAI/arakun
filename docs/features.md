@@ -1106,7 +1106,8 @@ Arakun starts, any draft that has not changed for 90 days goes.
   `~/.claude.json`, `~/.claude/settings.json` or `~/.claude/skills`). A skill has no
   "Just me" choice. The Install button, its tooltip and the notice after it name the
   same place. With a paired server picked under "Install on", Where says the item goes
-  on that server for every project there, and a skill can't be installed. An MCP server that signs in gets the repo in its name when it is
+  on that server for every project there (a skill in that server user's
+  `~/.claude/skills`). An MCP server that signs in gets the repo in its name when it is
   installed in a repo (`github-acme-web` in acme/web), so each repo has its own sign-in. Paired servers
   get what you install by the mirror (see [Server](server.md)). Remove asks for a
   second click, then uninstalls a plugin from the scope it was installed in, deletes a

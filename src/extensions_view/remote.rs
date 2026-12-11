@@ -29,6 +29,9 @@ pub(super) struct RemoteMarket {
     pub(super) catalog: Option<Vec<PluginEntry>>,
     /// The names of the MCP servers Claude has there.
     servers: Vec<String>,
+    /// The folders in the user's skills folder there; None from a server
+    /// too old to send them.
+    skills: Option<Vec<String>>,
     /// Their health when last checked there; None from a server too old to
     /// send it.
     health: Option<Vec<Server>>,
@@ -68,6 +71,11 @@ impl RemoteMarket {
             .flatten()
             .filter_map(|s| s.as_str().map(str::to_string))
             .collect();
+        self.skills = msg["skills"].as_array().map(|list| {
+            list.iter()
+                .filter_map(|s| s.as_str().map(str::to_string))
+                .collect()
+        });
         self.health = msg["health"].as_array().map(|list| {
             list.iter()
                 .filter_map(claude_ext::read_health_report)
@@ -100,6 +108,15 @@ impl RemoteMarket {
 
     pub(super) fn refused(&self) -> Option<&SharedString> {
         self.refused.as_ref()
+    }
+
+    /// Whether its user's skills folder holds `skill_id`, as Install names
+    /// the folder.
+    fn has_skill(&self, skill_id: &str) -> bool {
+        self.skills
+            .iter()
+            .flatten()
+            .any(|s| s.eq_ignore_ascii_case(skill_id))
     }
 
     /// One that has read `msg`, for tests elsewhere.
@@ -165,9 +182,15 @@ fn about_market(msg: &Value) -> bool {
         return false;
     }
     match message.strip_prefix("bad message: unknown variant `") {
-        Some(rest) => ["market`", "install_plugin`", "install_server`"]
-            .iter()
-            .any(|k| rest.starts_with(k)),
+        Some(rest) => [
+            "market`",
+            "install_plugin`",
+            "install_server`",
+            "install_skill`",
+            "install_skills`",
+        ]
+        .iter()
+        .any(|k| rest.starts_with(k)),
         None => true,
     }
 }
@@ -285,6 +308,13 @@ impl ExtensionsView {
             self.target_market()
                 .is_some_and(|r| r.servers.iter().any(|s| s == name)),
         )
+    }
+
+    /// Whether the picked server has the skill `skill_id` in its user's
+    /// skills folder. None on this computer.
+    pub(super) fn remote_has_skill(&self, skill_id: &str) -> Option<bool> {
+        self.targets.target.as_ref()?;
+        Some(self.target_market().is_some_and(|r| r.has_skill(skill_id)))
     }
 
     /// Browse installs on this computer (None) or on a paired server.
@@ -533,6 +563,9 @@ mod tests {
         assert!(about_market(&old(
             "bad message: unknown variant `install_server`, expected one of `open`"
         )));
+        assert!(about_market(&old(
+            "bad message: unknown variant `install_skill`, expected one of `open`"
+        )));
         assert!(about_market(&old("bad message: missing field `id`")));
         // Errors about sessions, starts and other requests are the shell's.
         assert!(!about_market(&old("no such session")));
@@ -564,6 +597,20 @@ mod tests {
         // The one still there keeps waiting for its answer.
         assert!(t.remote["b"].pending.is_some());
         assert_eq!(t.retire(&[target("b")]), None);
+    }
+
+    #[test]
+    fn a_server_says_which_skills_it_has() {
+        let r = RemoteMarket::answered(&json!({
+            "type": "market", "plugins": [], "servers": [], "skills": ["Pdf", "docx"],
+        }));
+        assert!(r.has_skill("pdf"));
+        assert!(r.has_skill("docx"));
+        assert!(!r.has_skill("xlsx"));
+        // One from before skills could be installed there lists none.
+        let old =
+            RemoteMarket::answered(&json!({ "type": "market", "plugins": [], "servers": [] }));
+        assert!(old.skills.is_none() && !old.has_skill("pdf"));
     }
 
     #[test]
