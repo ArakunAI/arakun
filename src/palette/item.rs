@@ -26,6 +26,7 @@ pub enum Target {
     AddProject,
     /// The setup from first launch, again.
     Onboarding,
+    MoreAgents,
     ToggleDock,
     ToggleSidebar,
     TogglePanel,

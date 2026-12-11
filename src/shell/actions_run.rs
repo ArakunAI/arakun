@@ -181,6 +181,7 @@ impl Shell {
             Act::NewEnvOptions => self.open_create_env(self.active_project, window, cx),
             Act::AddProject => self.open_picker(window, cx),
             Act::Onboarding => self.start_onboarding(window, cx),
+            Act::MoreAgents => self.open_agent_picker(window, cx),
             // The person is offered a folder to add; a command has nobody to pick one.
             Act::Ask { .. } | Act::RunInTerminal(_) if command && !self.has_projects() => {
                 return Err(no_project());

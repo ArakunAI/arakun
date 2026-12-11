@@ -224,6 +224,8 @@ enum PanelTab {
 
 enum Modal {
     Picker(Entity<FolderPicker>),
+    /// "More agents": the ACP registry's agents, from the model menu.
+    Agents(Entity<crate::agent_picker::AgentPicker>),
     CreateEnv(Entity<CreateEnvDialog>),
     DeleteEnv(Entity<DeleteEnvDialog>),
     Command(Entity<crate::dialogs::CommandDialog>),
@@ -4953,6 +4955,7 @@ impl Modal {
     fn view(&self) -> gpui::AnyView {
         match self {
             Modal::Picker(e) => e.clone().into(),
+            Modal::Agents(e) => e.clone().into(),
             Modal::CreateEnv(e) => e.clone().into(),
             Modal::DeleteEnv(e) => e.clone().into(),
             Modal::Command(e) => e.clone().into(),
@@ -5109,7 +5112,10 @@ impl Render for Shell {
         // as you type stay near the top, so they don't jump as their height changes.
         let center_modal = !matches!(
             self.modal,
-            Some((Modal::Palette(_) | Modal::Picker(_) | Modal::New(_), _))
+            Some((
+                Modal::Palette(_) | Modal::Picker(_) | Modal::Agents(_) | Modal::New(_),
+                _
+            ))
         );
         let shown_modal = self.modal.as_ref().map(|(m, _)| ShownModal {
             view: m.view(),
