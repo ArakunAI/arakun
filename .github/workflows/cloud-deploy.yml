@@ -241,7 +241,7 @@ jobs:
           fi
           echo "id=$id" >> "$GITHUB_OUTPUT"
 
-      - run: npx tsc --noEmit
+      - run: npm run check
       - run: npx vitest run
 
       # As in ci.yml: the committed mobile/dist, which the Worker serves,
