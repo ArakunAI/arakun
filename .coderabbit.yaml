@@ -97,8 +97,8 @@ reviews:
   auto_assign_reviewers: false
   auto_review:
     enabled: true
-    # Agents push to a draft while CI runs; the review starts once it is
-    # marked ready, after the required checks pass (tools/wait-checks.sh).
+    # A person may push to a draft while CI runs; the review starts once it
+    # is marked ready. Agents open pull requests ready, after the user asks.
     # Comment `@coderabbitai review` to review a draft.
     drafts: false
     # Stacked pull requests target the branch below them, not main.

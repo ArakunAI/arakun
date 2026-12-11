@@ -8,8 +8,10 @@ disagree it is right, and you update this file to match. `mobile/` and
 ## Never
 
 - **Merge.** Merging is a person's job: no `gh pr merge`, no `gh stack merge`. You
-  open the draft, make the checks pass and mark it ready.
-- **Mark a pull request ready before its required checks pass.**
+  open the pull request once the user says so, and make its checks pass.
+- **Open a pull request the user has not asked for or approved.** Commit the work,
+  tell the user it is ready, and ask; push and open it only after a yes.
+- **Open a draft.** Open the pull request ready for review, not as a draft.
 - **Resolve a CodeRabbit thread you did not fix.** Resolve the ones a pushed commit fixes;
   leave a declined one open, with your reason, for the reviewer.
 - **Touch code behind the private `team` or `coderlabs` features.**
@@ -37,14 +39,17 @@ disagree it is right, and you update this file to match. `mobile/` and
    `revert`; pick the one that matches the effect for the user. Scopes and breaking
    changes: [Pull requests](CONTRIBUTING.md#pull-requests). One logical change per
    commit, one fix or feature per pull request.
-5. **Open a draft**: `gh pr create --draft --body-file -` with
+5. **Ask, then open the pull request.** When the work is committed and the checks
+   below pass, tell the user what it does and ask whether to open the pull request.
+   Only after they ask for it or approve it: push, then
+   `gh pr create --body-file -` (never `--draft`) with
    [the template](.github/pull_request_template.md) filled in, `Closes #<number>` (or
    `Refs #`) using the GitHub number of the issue, and under "How did you test this?"
    only the commands you ran. The title is the squash commit on `main`; check it with
    `tools/conventional-commits.sh title "<title>"`.
-6. **Wait, then mark ready**: `tools/wait-checks.sh`, then `gh pr ready`. It waits for
-   the required checks only; the **Human approval** status is a merge gate that a
-   person resolves after you mark ready.
+6. **Make the checks pass**: `tools/wait-checks.sh` waits for the required checks
+   only; fix any that fail. The **Human approval** status is a merge gate that a
+   person resolves.
 7. **Answer every CodeRabbit comment**: fix and push, or reply why not. Resolve the
    threads you fixed right after the push.
 8. **Stopping before it is done**: comment where you stopped and what is left, unassign
@@ -96,7 +101,7 @@ changed (`--run` runs them).
 
 CI is the gate: run the quick checks for what you changed, fix every warning, and
 leave the full suite, `cargo deny`, `zizmor` and the other platforms to CI on the
-draft. Build as CI does, without the browser: `--no-default-features --features extras`.
+pull request. Build as CI does, without the browser: `--no-default-features --features extras`.
 
 ```sh
 # Rust changed

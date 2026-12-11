@@ -7,7 +7,7 @@
 #   sh .claude/skills/lfg/checks.sh --run    # run them
 #
 # "Changed" is everything since the branch left origin/main, committed or not, plus
-# untracked files. CI runs the full suite on the draft; these are the quick ones.
+# untracked files. CI runs the full suite on the pull request; these are the quick ones.
 root=$(git rev-parse --show-toplevel) || exit 1
 cd "$root" || exit 1
 

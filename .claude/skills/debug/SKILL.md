@@ -10,7 +10,8 @@ the symptom go away hides the cause and comes back. A skill pack of your own for
 systematic debugging still applies; this skill adds Arakun's tools for each step.
 
 Outside `lfg`, AGENTS.md "Every task" still applies: find or open the issue and
-claim it, branch from `origin/main`, and open a draft at the end.
+claim it, branch from `origin/main`, and at the end ask the user before you open
+the pull request.
 
 ## Steps
 

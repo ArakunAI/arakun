@@ -10,7 +10,8 @@ then write only enough code to pass it. A skill pack of your own for TDD discipl
 still applies; this skill adds where tests live here and how to run them.
 
 Outside `lfg`, AGENTS.md "Every task" still applies: find or open the issue and
-claim it, branch from `origin/main`, and open a draft at the end.
+claim it, branch from `origin/main`, and at the end ask the user before you open
+the pull request.
 
 ## Where the test goes
 
