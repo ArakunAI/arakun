@@ -3,12 +3,14 @@
 // or the database's object restarting under a deploy or a storage reset. This
 // wraps a binding so a read that meets one is tried again.
 //
-// Only reads are retried. A lost connection can come after a write committed,
-// and not every write here is safe to run twice. "Overloaded" is not retried
-// either: more tries would only add to the queue that caused it.
+// Only reads are retried, and the writes a caller marks `idempotent`. A lost
+// connection can come after a write committed, and not every write here is
+// safe to run twice. "Overloaded" is not retried either: more tries would only
+// add to the queue that caused it.
 
-/// Messages D1 gives for a failure that a new try may not meet.
-const TRANSIENT = ["Network connection lost", "storage caused object to be reset", "reset because its code was updated"];
+/// Messages D1 gives for a failure that a new try may not meet. "internal
+/// error;" is the one it gives, with a reference, when it says nothing more.
+const TRANSIENT = ["Network connection lost", "storage caused object to be reset", "reset because its code was updated", "internal error;"];
 
 /// Tries in all, the first included.
 const TRIES = 3;
@@ -26,17 +28,20 @@ const sleep: Wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 /// takes only statements the binding made.
 const natives = new WeakMap<object, D1PreparedStatement>();
 
-/// Whether each wrapped statement only reads.
-const readsOf = new WeakMap<object, boolean>();
+/// Whether each wrapped statement may be tried again.
+const retriesOf = new WeakMap<object, boolean>();
+
+/// Each wrapped statement, made again as one that is retried.
+const retriedOf = new WeakMap<object, () => D1PreparedStatement>();
 
 /// `db`, with its reads retried. `wait` and `random` are for the tests.
 export function retrying(db: D1Database, wait: Wait = sleep, random: () => number = Math.random): D1Database {
-  const again = <T>(reads: boolean, run: () => Promise<T>) => (reads ? withRetries(run, wait, random) : run());
+  const again = <T>(retries: boolean, run: () => Promise<T>) => (retries ? withRetries(run, wait, random) : run());
   const wrap = (target: Pick<D1Database, "prepare" | "batch">) => ({
     prepare: (query: string) => statement(target.prepare(query), reads(query), again),
     batch: <T>(stmts: D1PreparedStatement[]) =>
       again(
-        stmts.every((s) => readsOf.get(s) === true),
+        stmts.every((s) => retriesOf.get(s) === true),
         () => target.batch<T>(stmts.map((s) => natives.get(s) ?? s)),
       ),
   });
@@ -51,20 +56,28 @@ export function retrying(db: D1Database, wait: Wait = sleep, random: () => numbe
   } as D1Database;
 }
 
+/// `stmt`, retried like a read: for a write that does the same when it runs
+/// twice, such as an insert with ON CONFLICT DO NOTHING whose caller looks the
+/// row up when nothing changed.
+export function idempotent(stmt: D1PreparedStatement): D1PreparedStatement {
+  return retriedOf.get(stmt)?.() ?? stmt;
+}
+
 function statement(
   native: D1PreparedStatement,
-  isRead: boolean,
-  again: <T>(reads: boolean, run: () => Promise<T>) => Promise<T>,
+  retries: boolean,
+  again: <T>(retries: boolean, run: () => Promise<T>) => Promise<T>,
 ): D1PreparedStatement {
   const wrapped = {
-    bind: (...values: unknown[]) => statement(native.bind(...values), isRead, again),
-    first: (column?: string) => again(isRead, () => (column === undefined ? native.first() : native.first(column))),
-    run: () => again(isRead, () => native.run()),
-    all: () => again(isRead, () => native.all()),
-    raw: (options?: { columnNames?: boolean }) => again(isRead, () => native.raw(options as { columnNames?: false })),
+    bind: (...values: unknown[]) => statement(native.bind(...values), retries, again),
+    first: (column?: string) => again(retries, () => (column === undefined ? native.first() : native.first(column))),
+    run: () => again(retries, () => native.run()),
+    all: () => again(retries, () => native.all()),
+    raw: (options?: { columnNames?: boolean }) => again(retries, () => native.raw(options as { columnNames?: false })),
   } as unknown as D1PreparedStatement;
   natives.set(wrapped, native);
-  readsOf.set(wrapped, isRead);
+  retriesOf.set(wrapped, retries);
+  retriedOf.set(wrapped, () => statement(native, true, again));
   return wrapped;
 }
 
