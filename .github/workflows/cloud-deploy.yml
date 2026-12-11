@@ -29,7 +29,7 @@ name: Cloud deploy
 #     git push origin cloud-hotfix/v1.2.3
 #     gh workflow run cloud-deploy.yml --ref cloud-hotfix/v1.2.3
 #
-#   The branch may only change cloud/, mobile/ and phone/, so what runs is the release
+#   The branch may only change cloud/ and mobile/, so what runs is the release
 #   plus the fix; the admin Worker is under cloud/, so a hotfix can change it too.
 #   A second hotfix for the same release goes on the same branch.
 #   A commit that is not on main gets a warning: the next release deploys
@@ -184,10 +184,10 @@ jobs:
             git merge-base --is-ancestor "$tag" HEAD || {
               echo "::error::$REF is not made from $tag"; exit 1
             }
-            other=$(git diff --name-only "$tag" HEAD | grep -Ev '^(cloud|mobile|phone)/' || true)
+            other=$(git diff --name-only "$tag" HEAD | grep -Ev '^(cloud|mobile)/' || true)
             if [ -n "$other" ]; then
               printf '%s\n' "$other"
-              echo "::error::a cloud hotfix may only change cloud/, mobile/ and phone/; the files above differ from $tag"
+              echo "::error::a cloud hotfix may only change cloud/ and mobile/; the files above differ from $tag"
               exit 1
             fi
             # `git cherry` matches by patch, so a cherry-pick of main's commit counts.
@@ -212,7 +212,6 @@ jobs:
             cloud/admin/package-lock.json
             cloud/artifacts/package-lock.json
             mobile/package-lock.json
-            phone/package-lock.json
 
       - run: npm ci
 

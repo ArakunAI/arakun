@@ -37,7 +37,7 @@ Closes #ISSUE_ID
 - Code for one platform: clippy for another target too, such as `--target x86_64-pc-windows-gnu`
 - UI: `tools/layout-audit.sh` (Linux with `Xvfb`)
 - `cloud/`: its `npm` checks
-- `phone/`, `artifacts-kit/`: their `npm` checks, with the rebuilt `dist` committed
+- `mobile/`, `artifacts-kit/`: their `npm` checks, with the rebuilt `dist` committed
 - Dependencies: `cargo deny check`, with `Cargo.lock` committed
 Don't paste pass counts; long output goes in a <details> block. -->
 

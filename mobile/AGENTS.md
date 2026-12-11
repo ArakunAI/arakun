@@ -17,34 +17,26 @@ which the desktop app embeds and the Worker in `cloud/` serves
 - **Add packages with `npx expo install <package>`**, which picks the versions this
   SDK supports, and commit `package-lock.json` with them.
 - **`src/lib` is the phone's protocol and model** (`e2e.js`, `relay.js`, `link.ts`,
-  `model.ts`, `account.ts` and the rest), and the phone page builds it in too: a change
-  there changes the page people use today. Run the phone page's checks as well and
-  commit the rebuilt `phone/dist` (`(cd phone && npm ci && npm test && npm run build)`).
-  Its encryption must match `core/src/phone` byte for byte; the tests read the vectors
-  in `test/vectors`.
-- **The page builds `src/lib` with its own packages**, not these: a package imported
-  there must be in `phone/package.json` too, at the same version, and in the `dedupe`
-  of `phone/vite.config.ts` and the `paths` of `phone/tsconfig.json`. Nothing in
-  `src/lib` imports from `phone/`.
-- **Some of `src/lib` still reads the page's globals** (`localStorage`, `document`,
+  `model.ts`, `account.ts` and the rest). Its encryption must match `core/src/phone`
+  byte for byte; the tests read the vectors in `test/vectors`.
+- **Some of `src/lib` reads a browser's globals** (`localStorage`, `document`,
   `location`, `navigator`, `WebSocket`): `relay.js`, `token.ts`, `drafts.ts`, `link.ts`,
   `sealed.ts`, `pair.ts`, `push.ts`, `account.ts`, `start.ts`, `sessions.ts`,
-  `artifacts.ts`, `beta.ts`. They need a native file each
-  before a native screen calls them. Their tests ask for
+  `artifacts.ts`, `beta.ts`. On the web they run as they are; they need a native
+  file each before a native screen calls them. Their tests ask for
   `@jest-environment ./src/lib/page-environment.js`, which adds those globals to the
   native test environment. The relay link has its native files: `src/account/relay.ts`
   passes `createLink` a `dial` (the socket, with the session in its header) and a
   `visibility` (`AppState`), and `src/account/protocol.ts` gives Hermes
-  `crypto.getRandomValues` before `relay.js` loads. The link's local mode and the
-  rest of `relay.js` are still the page's.
+  `crypto.getRandomValues` before `relay.js` loads. The link's local mode (the page
+  served by the computer itself) is web only.
 - **`src/account` is how the app signs in**: on iOS and Android, GitHub's device flow
   or a mailed code, a session token sent as `Authorization: Bearer` to the account host
   only, kept by `expo-secure-store`. Requests go through `network.ts`, which follows no
   redirect and keeps no cookie or cache; never send the session another way. On the web
   the session is the account host's HttpOnly cookie, which no script reads: the `.web`
   files sign in through the host's own pages, send the cookie to the page's origin only
-  (`network.web.ts`) and ask `/me` whether it stands. The phone page never imports
-  `src/account`, so it may use Expo's packages.
+  (`network.web.ts`) and ask `/me` whether it stands.
 - **Notices** (`src/push`, `modules/push`): iOS opens a notice in the notification
   service extension, which runs no JavaScript, so the Swift in
   `modules/push/ios/Shared` must read a notice and its `ask` as `src/push/notice.ts`

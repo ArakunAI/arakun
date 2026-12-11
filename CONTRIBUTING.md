@@ -148,8 +148,8 @@ the release jobs with their signing environments, and a few GitHub-only triggers
 
 CI runs the checks below that a pull request can affect. A change to docs or
 `tools/` (apart from `tools/rustfmt.sh` and the layout audit) alone skips the Rust
-jobs, the cloud job runs only when `cloud/`, `phone/`, `mobile/`, `artifacts-kit/` or CI itself changes, the Expo app's
-iOS and Android builds only when `mobile/`, `phone/`, the tokens, the mascot's drawing or
+jobs, the cloud job runs only when `cloud/`, `mobile/`, `artifacts-kit/` or CI itself changes, the Expo app's
+iOS and Android builds only when `mobile/`, the tokens, the mascot's drawing or
 the fonts in `assets/`, or CI itself changes (a change to `mobile/` alone skips the Rust
 jobs), cargo-deny runs only
 when `Cargo.toml`, `Cargo.lock` or `deny.toml` changes, and zizmor runs only when
@@ -207,20 +207,19 @@ cargo test --locked --no-default-features --features canvas --bin arakun canvas
 # Cargo.toml, Cargo.lock or deny.toml changed (tools/setup-dev.sh --ci-tools)
 cargo deny check
 
-# cloud/ or phone/ changed
+# cloud/ or mobile/dist changed
 (cd cloud && npm ci && npx tsc --noEmit && npx vitest run)
 (cd cloud/admin && npm ci && npm run check && npm test && npm run build)
 (cd cloud/artifacts && npm ci && npm run check && npm test && npm run build)
 (cd cloud/canvas && npm ci && npm run check && npm test)
-(cd phone && npm ci && npm test && tools/check-dist.sh)
 # mobile/ changed
-(cd mobile && npm ci && npm run check && npm test)
+(cd mobile && npm ci && npm run check && npm test && tools/check-dist.sh)
 # assets/icons changed: regenerate the Expo app's icon table (CI runs --check)
 tools/mobile-icons.py
 # artifacts-kit/ changed
 (cd artifacts-kit && npm ci && npm test && npm run check)
-# design/tokens.json changed: regenerate the phone and Expo tokens, then
-# rebuild phone/dist and run the theme test
+# design/tokens.json changed: regenerate the Expo tokens, then rebuild
+# mobile/dist and run the theme test
 tools/design-tokens.py
 cargo test --locked --no-default-features -p arakun-core theme
 
@@ -310,8 +309,8 @@ lefthook install
 
 - **On commit:** a secret scan of the staged changes with gitleaks, every time
   (`tools/setup-dev.sh --hooks` installs it; a fake secret in a test ends its line with
-  `gitleaks:allow`), clippy (also with the `canvas` feature) if Rust files changed, the cloud Worker's types if `cloud/` changed, the phone tests if `phone/` or
-  `core/src/phone/` changed, the Expo app's checks and tests if `mobile/`, the tokens, the
+  `gitleaks:allow`), clippy (also with the `canvas` feature) if Rust files changed, the cloud Worker's types if `cloud/` changed, the Expo app's checks and tests if
+  `mobile/`, `core/src/phone/`, the tokens, the
   vectors or the fonts, icons and mascot it reads from `assets/` changed, `tools/design-tokens.py --check` if the tokens or their
   generated copies changed, and `tools/mobile-icons.py --check` if the icons or the
   Expo app's icon table changed. Apart from the secret scan, they check the files on disk, not only what you staged.
@@ -424,8 +423,8 @@ tools/bench/releases.sh v0.10.0 v0.11.1       # the same on your own Linux machi
   `ARAKUN_BLESS=1 cargo test --no-default-features --features extras --bin arakun design_lint`.
 - **One set of tokens for every surface.** `design/tokens.json` holds the default
   theme's colors, corners, spacing, type and motion. `tools/design-tokens.py` writes
-  it into the phone page (`phone/src/styles/tokens.css`), the Expo app
-  (`mobile/src/theme/tokens.ts`); never edit those by hand, CI runs
+  it into the Expo app (`mobile/src/theme/tokens.ts`), which is the phone page too;
+  never edit it by hand, CI runs
   `tools/design-tokens.py --check`. The desktop derives its colors in `theme.rs`, and
   a test there fails when they no longer match the file: change both together.
 - **Follow the shared patterns.** [docs/design.md](docs/design.md) has one rule each for

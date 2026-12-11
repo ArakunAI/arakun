@@ -5,6 +5,5 @@
 # cmd runs .bat files; leave their CRLF as it is.
 *.bat -text
 
-# The committed build of phone/ (npm run build). GitHub folds it in diffs.
+# The committed web export of mobile/ (npm run build:web). GitHub folds it in diffs.
 mobile/dist/** linguist-generated=true
-phone/dist/** linguist-generated=true

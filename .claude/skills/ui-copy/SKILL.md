@@ -190,9 +190,9 @@ Say what failed, why if you know, and what to do now.
 
 ## The phone page and the Expo app
 
-The same rules hold. The phone page and the Expo app use the same words as
-the desktop app for the same thing: if the desktop says `environment`, so
-does the phone. Check the strings in `phone/` and `mobile/` by eye;
+The same rules hold. The Expo app, on phones and as the phone page, uses the
+same words as the desktop app for the same thing: if the desktop says
+`environment`, so does the phone. Check the strings in `mobile/` by eye;
 `words_lint` only reads the Rust sources.
 
 ## Check your work

@@ -3,7 +3,7 @@
 The iOS and Android app and the phone page at `app.arakun.ai`, written once in
 React Native with [Expo](https://expo.dev) and drawn natively on iOS and Android and
 through react-native-web in the browser. It replaced the native iOS and Android apps on
-2026-12-10, and then the page in `phone/`; see
+2026-12-10, and then the React page in `phone/`; see
 [the decision](../docs/adr/0007-one-expo-app-for-web-ios-and-android.md). For now it
 has the theme, the kit of parts every screen is made of, the protocol and model,
 sign-in at `/signin`, the account's computers at `/computers`, the session list at
