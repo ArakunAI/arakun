@@ -549,8 +549,6 @@ const AGENT_VARS: &[&str] = &[
     "MISTRAL_",
     "DEEPSEEK_",
     "XAI_",
-    "GROK_",
-    "CURSOR_",
     "ARAKUN_",
 ];
 
@@ -558,10 +556,13 @@ const AGENT_VARS: &[&str] = &[
 /// and in the sandbox the address of a host socket too. Outside it the agent can
 /// reach those sockets anyway, and `gh`'s keyring login, `git push` over SSH and
 /// a browser sign-in need them. AWS keys stay for Bedrock, which Claude Code
-/// and OpenCode can use.
+/// and OpenCode can use; Grok and Cursor tokens only for Grok Build.
 fn foreign_secret(name: &str, kind: AgentKind, sandboxed: bool) -> bool {
     let n = name.to_uppercase();
     if AGENT_VARS.iter().any(|p| n.starts_with(p)) {
+        return false;
+    }
+    if kind == AgentKind::GrokBuild && (n.starts_with("GROK_") || n.starts_with("CURSOR_")) {
         return false;
     }
     if n.starts_with("AWS_")
@@ -1674,6 +1675,10 @@ mod tests {
             assert!(gone("SSH_PRIVATE_KEY", AgentKind::Claude));
             assert!(gone("NETRC", AgentKind::Claude));
             assert!(!gone("AWS_SECRET_ACCESS_KEY", AgentKind::OpenCode));
+            assert!(gone("CURSOR_AUTH_TOKEN", AgentKind::Claude));
+            assert!(gone("GROK_CODE_XAI_API_KEY", AgentKind::Codex));
+            assert!(!gone("CURSOR_AUTH_TOKEN", AgentKind::GrokBuild));
+            assert!(!gone("GROK_CODE_XAI_API_KEY", AgentKind::GrokBuild));
             assert!(!gone("ANTHROPIC_API_KEY", AgentKind::Claude));
             assert!(!gone("CLAUDE_CODE_OAUTH_TOKEN", AgentKind::Claude));
             assert!(!gone("OPENAI_API_KEY", AgentKind::Codex));
