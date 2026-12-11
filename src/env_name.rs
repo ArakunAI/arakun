@@ -242,7 +242,7 @@ fn program(agent: AgentKind) -> Result<PathBuf> {
         AgentKind::Droid => agent::droid_bin(),
         AgentKind::OpenCode => agent::opencode_bin(),
         AgentKind::Devin => agent::devin_bin(),
-        AgentKind::Cursor => agent::cursor_bin(),
+        AgentKind::GrokBuild => agent::grok_bin(),
         // agy has no one-shot mode to answer with.
         AgentKind::Antigravity => bail!("Antigravity cannot name branches"),
         AgentKind::WorkersAi => bail!("Workers AI has no CLI to run"),
@@ -266,9 +266,9 @@ struct Plan {
 const OPENCODE_AGENT: &str = "arakun-answer";
 const OPENCODE_CONFIG: &str = r#"{"agent":{"arakun-answer":{"mode":"primary","description":"Answers once, without tools.","tools":{"*":false},"permission":{"*":"deny"}}}}"#;
 
-/// What Cursor reads as its prompt; the real one comes after it on stdin.
+/// What Grok Build reads as its prompt; the real one comes after it on stdin.
 // l10n: the prompt and settings for the agent that names the branch
-const CURSOR_PROMPT: &str = "Do what the text on standard input asks, and reply only as it says.";
+const GROK_PROMPT: &str = "Do what the text on standard input asks, and reply only as it says.";
 
 /// The arguments for `agent` to answer once with as little reach as its CLI allows,
 /// in `dir`. Kept apart from finding the CLI, which reads the user's home folder, so
@@ -279,7 +279,7 @@ const CURSOR_PROMPT: &str = "Do what the text on standard input asks, and reply 
 /// - Codex: a read-only sandbox, no shell, no web search, and none of the user's
 ///   config (MCP servers, rules).
 /// - Droid: `droid exec` without `--auto`, which only reads.
-/// - Cursor: ask mode, which only reads, in its sandbox.
+/// - Grok Build: ask mode, which only reads, in its sandbox.
 /// - Devin: the default permission mode, which lets only reads in `dir` run without
 ///   asking; print mode can't ask, so nothing else runs.
 fn plan(agent: AgentKind, model: &str, dir: &Path) -> Result<Plan> {
@@ -342,7 +342,7 @@ fn plan(agent: AgentKind, model: &str, dir: &Path) -> Result<Plan> {
             plan.args.push("-".into());
             plan.reply_file = Some(reply);
         }
-        AgentKind::Cursor => {
+        AgentKind::GrokBuild => {
             plan.args = strings(&[
                 "--print",
                 "--mode",
@@ -354,7 +354,7 @@ fn plan(agent: AgentKind, model: &str, dir: &Path) -> Result<Plan> {
                 "text",
             ]);
             plan.args.extend(model_flag("--model"));
-            plan.args.push(CURSOR_PROMPT.into());
+            plan.args.push(GROK_PROMPT.into());
         }
         AgentKind::Devin => {
             let prompt = dir.join("prompt.md");
@@ -659,12 +659,12 @@ mod tests {
 
     #[test]
     fn cursor_asks_in_its_sandbox() {
-        let a = plan_of(AgentKind::Cursor, "").args;
+        let a = plan_of(AgentKind::GrokBuild, "").args;
         assert!(a.windows(2).any(|w| w == ["--mode", "ask"]));
         assert!(a.windows(2).any(|w| w == ["--sandbox", "enabled"]));
         assert!(!a.iter().any(|x| x == "--force" || x == "--yolo"));
         // Only a pointer in argv: the prompt itself goes on stdin.
-        assert_eq!(a.last().unwrap(), CURSOR_PROMPT);
+        assert_eq!(a.last().unwrap(), GROK_PROMPT);
     }
 
     #[test]

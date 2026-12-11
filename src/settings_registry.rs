@@ -49,7 +49,7 @@ pub enum Section {
     Droid,
     OpenCode,
     Devin,
-    Cursor,
+    GrokBuild,
     Antigravity,
 }
 
@@ -74,7 +74,7 @@ impl Section {
         Section::Droid,
         Section::OpenCode,
         Section::Devin,
-        Section::Cursor,
+        Section::GrokBuild,
         Section::Antigravity,
     ];
 
@@ -94,7 +94,7 @@ impl Section {
             Section::Droid => Some(AgentKind::Droid),
             Section::OpenCode => Some(AgentKind::OpenCode),
             Section::Devin => Some(AgentKind::Devin),
-            Section::Cursor => Some(AgentKind::Cursor),
+            Section::GrokBuild => Some(AgentKind::GrokBuild),
             Section::Antigravity => Some(AgentKind::Antigravity),
             _ => None,
         }
@@ -127,7 +127,7 @@ impl Section {
             Section::Droid => Plain("Droid"),
             Section::OpenCode => Plain("OpenCode"),
             Section::Devin => Plain("Devin"),
-            Section::Cursor => Plain("Cursor"),
+            Section::GrokBuild => Plain("Grok Build"), // l10n: a product name
             Section::Antigravity => Plain("Antigravity"),
         }
     }
@@ -153,7 +153,7 @@ impl Section {
             | Section::Droid
             | Section::OpenCode
             | Section::Devin
-            | Section::Cursor
+            | Section::GrokBuild
             | Section::Antigravity => "bot",
         }
     }
@@ -181,7 +181,7 @@ impl Section {
             Section::Droid => t!("settings-section-droid-description"),
             Section::OpenCode => t!("settings-section-opencode-description"),
             Section::Devin => t!("settings-section-devin-description"),
-            Section::Cursor => t!("settings-section-cursor-description"),
+            Section::GrokBuild => t!("settings-section-grok-build-description"),
             Section::Antigravity => t!("settings-section-antigravity-description"),
         }
     }
@@ -202,7 +202,7 @@ impl Section {
             Section::Droid => Text::Key("settings-section-droid-keywords"),
             Section::OpenCode => Text::Key("settings-section-opencode-keywords"),
             Section::Devin => Text::Key("settings-section-devin-keywords"),
-            Section::Cursor => Text::Key("settings-section-cursor-keywords"),
+            Section::GrokBuild => Text::Key("settings-section-grok-build-keywords"),
             Section::Antigravity => Text::Key("settings-section-antigravity-keywords"),
             _ => return None,
         })
@@ -240,7 +240,7 @@ fn names_a_connection(query: &str) -> bool {
     crate::connections_view::GROUPS.into_iter().any(|g| {
         registry
             .in_group(g)
-            .any(|c| crate::connections_view::label_matches(&c.label(), query))
+            .any(|c| crate::connections_view::label_matches(&c.search_text(), query))
     })
 }
 
@@ -1121,6 +1121,7 @@ mod tests {
         // A connection's name finds the section, with that row alone.
         assert!(found("cursor").contains(&Section::Connections));
         assert!(!Section::Connections.matches_itself("cursor"));
+        assert!(found("grok").contains(&Section::Connections));
         assert!(!found("zzz-nothing").contains(&Section::Connections));
         assert_eq!(found("").len(), Section::ALL.len());
         assert!(found("zzz-nothing").is_empty());

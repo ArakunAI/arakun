@@ -132,7 +132,7 @@ pub const AGENTS: [AgentKind; 7] = [
     AgentKind::OpenCode,
     AgentKind::Droid,
     AgentKind::Devin,
-    AgentKind::Cursor,
+    AgentKind::GrokBuild,
     AgentKind::Antigravity,
 ];
 
@@ -154,7 +154,7 @@ pub struct AgentRow {
 
 /// Claude Code and Codex run through an adapter that Arakun installs with npm
 /// and that brings the agent's own binary; `has` is that adapter. OpenCode,
-/// Droid, Devin, Cursor and Antigravity are the user's own CLIs; `has` is the CLI.
+/// Droid, Devin, Grok Build and Antigravity are the user's own CLIs; `has` is the CLI.
 fn readiness(agent: AgentKind, has: bool, npm: bool) -> Readiness {
     let through_npm = matches!(agent, AgentKind::Claude | AgentKind::Codex);
     match (has, through_npm && npm) {
@@ -176,7 +176,7 @@ pub fn find_agents() -> Vec<AgentRow> {
                 AgentKind::OpenCode => crate::agent::opencode_bin().is_ok(),
                 AgentKind::Droid => crate::agent::droid_bin().is_ok(),
                 AgentKind::Devin => crate::agent::devin_bin().is_ok(),
-                AgentKind::Cursor => crate::agent::cursor_bin().is_ok(),
+                AgentKind::GrokBuild => crate::agent::grok_bin().is_ok(),
                 AgentKind::Antigravity => crate::agent::agy_bin().is_ok(),
                 AgentKind::WorkersAi => false,
                 AgentKind::Registry(_) => crate::agent::adapter_install(agent).is_none(),
@@ -204,7 +204,7 @@ pub fn install_link(agent: AgentKind) -> (&'static str, &'static str) {
         // l10n: CLI output of `arakun doctor`; the setup shows install_label.
         AgentKind::Devin => ("Get the Devin CLI", AgentKind::Devin.install_url()),
         // l10n: CLI output of `arakun doctor`; the setup shows install_label.
-        AgentKind::Cursor => ("Get the Cursor CLI", AgentKind::Cursor.install_url()),
+        AgentKind::GrokBuild => ("Get the Grok Build CLI", AgentKind::GrokBuild.install_url()),
         AgentKind::Antigravity => (
             // l10n: CLI output of `arakun doctor`; the setup shows install_label.
             "Get the Antigravity CLI",
@@ -223,7 +223,7 @@ pub fn install_label(agent: AgentKind) -> SharedString {
         AgentKind::OpenCode => t!("onboarding-install-opencode"),
         AgentKind::Droid => t!("onboarding-install-droid"),
         AgentKind::Devin => t!("onboarding-install-devin"),
-        AgentKind::Cursor => t!("onboarding-install-cursor"),
+        AgentKind::GrokBuild => t!("onboarding-install-grok-build"),
         AgentKind::Antigravity => t!("onboarding-install-antigravity"),
         AgentKind::WorkersAi => SharedString::default(),
     }
@@ -320,7 +320,7 @@ mod tests {
         assert_eq!(readiness(AgentKind::Droid, false, true), Readiness::Missing);
         assert_eq!(readiness(AgentKind::Devin, false, true), Readiness::Missing);
         assert_eq!(
-            readiness(AgentKind::Cursor, false, true),
+            readiness(AgentKind::GrokBuild, false, true),
             Readiness::Missing
         );
         assert_eq!(

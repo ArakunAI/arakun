@@ -57,8 +57,8 @@ pub use focus::Focus;
 pub use kind::{AgentKind, RegistryId};
 pub use launch::{
     adapter_install, agy_bin, antigravity_env_key, antigravity_signed_in, child_path_env,
-    claude_cli, claude_code_binary, codex_cli, codex_env_key, codex_sign_in, cursor_bin,
-    cursor_env_key, cursor_signed_in, devin_bin, devin_env_key, devin_signed_in, droid_bin,
+    claude_cli, claude_code_binary, codex_cli, codex_env_key, codex_sign_in, devin_bin,
+    devin_env_key, devin_signed_in, droid_bin, grok_bin, grok_env_key, grok_signed_in,
     install_adapter, login_command, login_shell_line, logout_command, opencode_all_models,
     opencode_bin, opencode_go_login_command, opencode_models, opencode_providers, runnable,
     shell_line, which,

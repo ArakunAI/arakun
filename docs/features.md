@@ -273,7 +273,7 @@ copy of it, rename it back, and start a version that can read it.
 | OpenCode | The `opencode` CLI |
 | Codex | Through the ACP adapter `@agentclientprotocol/codex-acp`, which brings its own `codex` |
 | Devin | The `devin` CLI (`devin acp`) |
-| Cursor | The Cursor CLI (`cursor-agent acp`) |
+| Grok Build (formerly Cursor) | The Grok Build CLI (`grok agent stdio`) |
 | Antigravity | Google's `agy` CLI (`agy acp`) |
 | Cloudflare Workers AI | A tool loop Arakun runs itself against the Workers AI API |
 | Agents from the ACP registry | The npm package the [registry](https://agentclientprotocol.com/registry) pins, installed by Arakun |
@@ -400,11 +400,13 @@ agent needs:
   with `devin auth login` (Settings › Connections runs it for you) or `WINDSURF_API_KEY` in
   the environment. Arakun starts `devin acp`; `ARAKUN_DEVIN_BIN` picks another `devin`
   and `ARAKUN_DEVIN_ACP` runs another command instead.
-- Cursor: the [Cursor CLI](https://cursor.com/docs/cli/installation), signed in with
-  `cursor-agent login` (Settings › Connections runs it for you) or `CURSOR_API_KEY` in the
-  environment. Arakun starts `cursor-agent acp`; `ARAKUN_CURSOR_BIN` picks another
-  `cursor-agent` and `ARAKUN_CURSOR_ACP` runs another command instead. Cursor sessions
-  use the MCP servers in `~/.cursor/mcp.json` and the project's `.cursor/mcp.json`.
+- Grok Build (formerly Cursor): xAI's [Grok Build CLI](https://docs.grok.com/build/overview),
+  signed in with `grok login` (Settings › Connections runs it for you) or `XAI_API_KEY` in
+  the environment. Arakun starts `grok agent stdio`, or `cursor-agent acp` when only the
+  old Cursor CLI is installed; `ARAKUN_GROK_BIN` picks another `grok` and
+  `ARAKUN_GROK_ACP` runs another command instead. Grok Build sessions use the MCP servers
+  in `~/.grok/config.toml`, the project's `.grok/config.toml`, and Cursor's
+  `~/.cursor/mcp.json` and `.cursor/mcp.json`.
 - Antigravity: Google's [Antigravity CLI](https://antigravity.google/docs/install?tab=cli)
   1.5 or later, signed in with Google (Settings › Connections runs `agy acp --login`
   for you) or with `GEMINI_API_KEY` set up in agy. Arakun starts `agy acp`; `ARAKUN_AGY_BIN`
@@ -454,7 +456,7 @@ Python package come later.
   commit messages, and the dialog says why. The button names the agent, so you see where
   the diff goes before you click. It answers once, in an empty folder, with as little reach as its CLI allows: Claude Code, OpenCode and
   Workers AI with no tools, Codex in a read-only sandbox without its shell or your Codex
-  config, Droid with `droid exec` (read-only), Cursor in ask mode and Devin in its
+  config, Droid with `droid exec` (read-only), Grok Build in ask mode and Devin in its
   default mode, which only reads.
   Nothing goes to GitHub until you create the pull request.
 - **Queue.** The GitHub tab opens on one line that says how many things need you,

@@ -1,8 +1,8 @@
 //! Finding (and, for Claude and Codex, installing) the entry point of each agent:
 //! ACP adapters for Claude and Codex, Factory's native `stream-jsonrpc` for Droid
-//! unless `ARAKUN_DROID_ACP=1`, and the ACP servers OpenCode, Devin, Cursor and
-//! Antigravity have themselves (`opencode acp`, `devin acp`, `cursor-agent acp`,
-//! `agy acp`).
+//! unless `ARAKUN_DROID_ACP=1`, and the ACP servers OpenCode, Devin, Grok Build
+//! and Antigravity have themselves (`opencode acp`, `devin acp`,
+//! `grok agent stdio`, `agy acp`).
 
 use std::ffi::OsString;
 use std::io::Write as _;
@@ -109,11 +109,15 @@ fn extra_dirs() -> Vec<PathBuf> {
 }
 
 /// Where the CLIs land on Windows when the installer's PATH change has not reached arakun
-/// yet: Factory's installer, `npm install -g`, Claude Code's native installer and
-/// Antigravity's.
+/// yet: Factory's installer, `npm install -g`, Claude Code's native installer,
+/// Grok Build's and Antigravity's.
 #[cfg(windows)]
 fn extra_dirs() -> Vec<PathBuf> {
-    let mut dirs = vec![home().join(".local").join("bin"), home().join("bin")];
+    let mut dirs = vec![
+        home().join(".local").join("bin"),
+        home().join("bin"),
+        home().join(".grok").join("bin"),
+    ];
     if let Some(appdata) = std::env::var_os("APPDATA") {
         dirs.push(PathBuf::from(appdata).join("npm"));
     }
@@ -153,7 +157,7 @@ pub fn cli_bin(kind: AgentKind) -> Option<PathBuf> {
         AgentKind::OpenCode | AgentKind::WorkersAi => opencode_bin().ok(),
         AgentKind::Codex => codex_cli(),
         AgentKind::Devin => devin_bin().ok(),
-        AgentKind::Cursor => cursor_bin().ok(),
+        AgentKind::GrokBuild => grok_bin().ok(),
         AgentKind::Antigravity => agy_bin().ok(),
         AgentKind::Registry(_) => None,
     }
@@ -623,33 +627,80 @@ pub fn devin_env_key() -> Option<&'static str> {
         .then_some(VAR)
 }
 
-/// The user's `cursor-agent`. Arakun does not install it: Cursor's installer
+/// The user's Grok Build CLI: `grok`, else `cursor-agent` from before the
+/// Cursor CLI became Grok Build. Arakun does not install it: its installer
 /// also keeps it up to date. The installer links the same binary as `agent`
-/// too, but that name is too common to trust. `ARAKUN_CURSOR_BIN` picks
+/// too, but that name is too common to trust. `ARAKUN_GROK_BIN` picks
 /// another binary.
-pub fn cursor_bin() -> Result<PathBuf> {
-    let name = std::env::var("ARAKUN_CURSOR_BIN").unwrap_or_else(|_| "cursor-agent".into());
-    which(&name).ok_or_else(|| {
+pub fn grok_bin() -> Result<PathBuf> {
+    let found = match std::env::var("ARAKUN_GROK_BIN") {
+        Ok(name) => which(&name),
+        Err(_) => which("grok").or_else(|| which("cursor-agent")),
+    };
+    found.ok_or_else(|| {
         anyhow!(
-            "`{name}` was not found on PATH or in ~/.local/bin. Install the Cursor CLI first ({}).",
-            AgentKind::Cursor.install_url()
+            "`grok` was not found on PATH or in ~/.local/bin. Install the Grok Build CLI first ({}).",
+            AgentKind::GrokBuild.install_url()
         )
     })
 }
 
-/// Whether `cursor-agent login` has signed in: its `auth.json` exists and
-/// does not say it was signed out. `cursor-agent logout` keeps the file and
-/// marks it, and on macOS the tokens may sit in the keychain with only the
-/// mark in the file. Only that mark is kept from the file; the tokens are
-/// never looked at.
-pub fn cursor_signed_in() -> bool {
-    let path = cursor_auth_file(
+/// The arguments that start `bin` as an ACP server: `grok agent stdio`, or
+/// `acp` for a `cursor-agent` that is still the old Cursor CLI.
+pub fn grok_acp_args(bin: &Path) -> Vec<String> {
+    let legacy = bin
+        .file_stem()
+        .is_some_and(|s| s.to_string_lossy().starts_with("cursor-agent"));
+    let args: &[&str] = if legacy {
+        &["acp"]
+    } else {
+        &["agent", "stdio"]
+    };
+    args.iter().map(|a| a.to_string()).collect()
+}
+
+/// Whether `grok login` has signed in, or the old `cursor-agent login` has.
+/// Only the names of the sign-ins in grok's `auth.json` are read, never the
+/// tokens.
+pub fn grok_signed_in() -> bool {
+    let home = home();
+    let grok = grok_home(std::env::var_os("GROK_HOME"), &home).join("auth.json");
+    let cursor = cursor_auth_file(
         std::env::consts::OS,
         std::env::var_os("XDG_CONFIG_HOME"),
         std::env::var_os("APPDATA"),
-        &home(),
+        &home,
     );
-    std::fs::read(path).is_ok_and(|b| cursor_auth_signed_in(&b))
+    std::fs::read(grok).is_ok_and(|b| grok_auth_signed_in(&b))
+        || std::fs::read(cursor).is_ok_and(|b| cursor_auth_signed_in(&b))
+}
+
+/// Grok's own folder: `$GROK_HOME` when it is an absolute path, else `~/.grok`
+/// on every system.
+pub(crate) fn grok_home(var: Option<OsString>, home: &Path) -> PathBuf {
+    var.map(PathBuf::from)
+        .filter(|p| p.is_absolute())
+        .unwrap_or_else(|| home.join(".grok"))
+}
+
+/// [`grok_home`] when it is a folder of grok's own, which the sandbox hides from
+/// other agents and shows to Grok Build. Not when it holds the home or another
+/// hidden path: hiding it would hide too much, and showing it would show those.
+pub(crate) fn grok_own_home(var: Option<OsString>, home: &Path) -> Option<PathBuf> {
+    let g = grok_home(var, home);
+    let wide = home.starts_with(&g)
+        || crate::headless::sandbox::HIDE
+            .iter()
+            .map(|r| home.join(r))
+            .any(|p| p != g && p.starts_with(&g));
+    (!wide).then_some(g)
+}
+
+/// Whether grok's `auth.json` holds a sign-in: an object with at least one
+/// named session in it.
+pub(crate) fn grok_auth_signed_in(bytes: &[u8]) -> bool {
+    serde_json::from_slice::<std::collections::HashMap<String, serde::de::IgnoredAny>>(bytes)
+        .is_ok_and(|m| !m.is_empty())
 }
 
 pub(crate) fn cursor_auth_signed_in(bytes: &[u8]) -> bool {
@@ -683,10 +734,19 @@ pub(crate) fn cursor_auth_file(
     dir.join("auth.json")
 }
 
-/// The variable with Cursor's API key when the environment has one. Names it,
-/// never reads the key out.
-pub fn cursor_env_key() -> Option<&'static str> {
-    ["CURSOR_API_KEY", "CURSOR_AUTH_TOKEN"]
+/// The variables that hold a Grok Build API key: xAI's, and the old Cursor
+/// CLI's.
+pub(crate) const GROK_KEY_VARS: [&str; 4] = [
+    "XAI_API_KEY",
+    "GROK_CODE_XAI_API_KEY",
+    "CURSOR_API_KEY",
+    "CURSOR_AUTH_TOKEN",
+];
+
+/// The variable with a Grok Build API key when the environment has one.
+/// Names it, never reads the key out.
+pub fn grok_env_key() -> Option<&'static str> {
+    GROK_KEY_VARS
         .into_iter()
         .find(|var| std::env::var_os(var).is_some_and(|v| !v.is_empty()))
 }
@@ -961,7 +1021,7 @@ pub fn adapter_install(kind: AgentKind) -> Option<AdapterInstall> {
 /// Claude or Codex adapter is installed with npm into [`agents_dir`]; without it,
 /// the error is an [`AdapterInstall`] that says what would be. `progress` gets a
 /// short status line. `ARAKUN_DROID`, `ARAKUN_CLAUDE_ACP`, `ARAKUN_OPENCODE_ACP`,
-/// `ARAKUN_CODEX_ACP`, `ARAKUN_DEVIN_ACP` and `ARAKUN_CURSOR_ACP` replace the
+/// `ARAKUN_CODEX_ACP`, `ARAKUN_DEVIN_ACP` and `ARAKUN_GROK_ACP` replace the
 /// command.
 pub fn resolve(
     kind: AgentKind,
@@ -1104,17 +1164,20 @@ pub fn resolve(
                 unset: Vec::new(),
             },
         },
-        // Cursor takes no system prompt over ACP either; it reads AGENTS.md
-        // itself. Arakun never calls `authenticate`: signed in, Cursor takes
-        // `session/new` without it, and signed out it would open a browser.
-        AgentKind::Cursor => match custom {
+        // Grok Build takes no system prompt over ACP either; it reads
+        // AGENTS.md itself. Arakun never calls `authenticate`: signed in, it
+        // takes `session/new` without it, and signed out it would open a browser.
+        AgentKind::GrokBuild => match custom {
             Some(spec) => spec?,
-            None => LaunchSpec {
-                program: cursor_bin()?,
-                args: vec!["acp".into()],
-                env: Vec::new(),
-                unset: Vec::new(),
-            },
+            None => {
+                let program = grok_bin()?;
+                LaunchSpec {
+                    args: grok_acp_args(&program),
+                    program,
+                    env: Vec::new(),
+                    unset: Vec::new(),
+                }
+            }
         },
         // Like Devin, Antigravity takes no system prompt from arakun; it reads
         // the project's AGENTS.md itself.
@@ -1419,7 +1482,7 @@ mod tests {
             .collect();
         assert_eq!(npm, [Claude, Codex, WorkersAi]);
         assert!(could_run(Droid, true, false, false));
-        assert!(could_run(Cursor, false, false, true));
+        assert!(could_run(GrokBuild, false, false, true));
         // A registry agent installs with npm, like an adapter.
         let gemini = Registry(crate::agent::RegistryId::new("arakun-test-agent"));
         assert!(could_run(gemini, false, true, false));
@@ -1549,7 +1612,7 @@ mod tests {
             AgentKind::Droid,
             AgentKind::OpenCode,
             AgentKind::Devin,
-            AgentKind::Cursor,
+            AgentKind::GrokBuild,
             AgentKind::Antigravity,
             AgentKind::WorkersAi,
         ] {
@@ -1754,6 +1817,50 @@ mod tests {
             cursor_auth_file("windows", None, Some("/appdata".into()), home),
             Path::new("/appdata/Cursor/auth.json")
         );
+    }
+
+    #[test]
+    fn grok_starts_over_stdio_and_the_old_cursor_cli_with_acp() {
+        assert_eq!(
+            grok_acp_args(Path::new("/home/u/.local/bin/grok")),
+            ["agent", "stdio"]
+        );
+        assert_eq!(
+            grok_acp_args(Path::new("/home/u/.local/bin/cursor-agent")),
+            ["acp"]
+        );
+        assert_eq!(grok_acp_args(Path::new("C:/bin/cursor-agent.cmd")), ["acp"]);
+    }
+
+    #[test]
+    fn grok_home_is_grok_home_when_absolute() {
+        let home = Path::new("/home/u");
+        // `/g` has no drive, so it is not absolute on Windows.
+        let abs = std::env::temp_dir().join("g");
+        assert_eq!(grok_home(None, home), home.join(".grok"));
+        assert_eq!(grok_home(Some(abs.clone().into()), home), abs);
+        assert_eq!(grok_home(Some("rel".into()), home), home.join(".grok"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn grok_own_home_is_never_wider_than_its_folder() {
+        let home = Path::new("/home/u");
+        assert_eq!(
+            grok_own_home(Some("/data/grok".into()), home),
+            Some("/data/grok".into())
+        );
+        assert_eq!(grok_own_home(None, home), Some("/home/u/.grok".into()));
+        assert_eq!(grok_own_home(Some("/home/u/.config".into()), home), None);
+        assert_eq!(grok_own_home(Some("/home/u".into()), home), None);
+        assert_eq!(grok_own_home(Some("/".into()), home), None);
+    }
+
+    #[test]
+    fn grok_is_signed_in_when_its_auth_file_names_a_session() {
+        assert!(grok_auth_signed_in(br#"{"cursor::session":{"t":"x"}}"#));
+        assert!(!grok_auth_signed_in(b"{}"));
+        assert!(!grok_auth_signed_in(b"not json"));
     }
 
     #[test]
