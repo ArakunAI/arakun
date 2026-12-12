@@ -142,15 +142,15 @@ fn require_public(url: &Url, lookup: Lookup) -> Result<(), String> {
     let addrs = match url.host() {
         Some(Host::Ipv4(ip)) => vec![IpAddr::V4(ip)],
         Some(Host::Ipv6(ip)) => vec![IpAddr::V6(ip)],
-        Some(Host::Domain(d)) => lookup(d, port).map_err(|e| format!("cannot resolve {d}: {e}"))?,
-        None => return Err(format!("no host in {url}")),
+        Some(Host::Domain(d)) => lookup(d, port).map_err(|e| format!("cannot resolve {d}: {e}"))?, // l10n: CLI error text.
+        None => return Err(format!("no host in {url}")), // l10n: CLI error text.
     };
     if addrs.is_empty() {
-        return Err(format!("cannot resolve {}", url.host_str().unwrap_or("")));
+        return Err(format!("cannot resolve {}", url.host_str().unwrap_or(""))); // l10n: CLI error text.
     }
     match addrs.iter().find(|a| !is_public_ip(**a)) {
         Some(a) => Err(format!(
-            "{} is on a private network ({a}); not crawling it",
+            "{} is on a private network ({a}); not crawling it", // l10n: CLI error text.
             url.host_str().unwrap_or("")
         )),
         None => Ok(()),
@@ -213,7 +213,7 @@ fn glob_set(patterns: &[String]) -> Result<Option<GlobSet>, String> {
     }
     let mut b = GlobSetBuilder::new();
     for p in patterns {
-        b.add(Glob::new(p).map_err(|e| format!("bad glob {p:?}: {e}"))?);
+        b.add(Glob::new(p).map_err(|e| format!("bad glob {p:?}: {e}"))?); // l10n: CLI error text.
     }
     b.build().map(Some).map_err(|e| e.to_string())
 }
@@ -459,7 +459,7 @@ impl Robots {
         let asked = self.crawl_delay.unwrap_or_default();
         if asked > MAX_DELAY {
             return Err(format!(
-                "robots.txt asks for a Crawl-delay of {} s, more than the {} s we wait; not crawling it",
+                "robots.txt asks for a Crawl-delay of {} s, more than the {} s we wait; not crawling it", // l10n: CLI error text.
                 asked.as_secs(),
                 MAX_DELAY.as_secs()
             ));
@@ -524,7 +524,7 @@ fn fetch_robots(origin: &Url) -> Result<Robots, String> {
                 }
                 None => {
                     return Err(format!(
-                        "robots.txt redirects ({status}) without a usable target; not crawling"
+                        "robots.txt redirects ({status}) without a usable target; not crawling" // l10n: CLI error text.
                     ));
                 }
             }
@@ -540,7 +540,7 @@ fn fetch_robots(origin: &Url) -> Result<Robots, String> {
             .map_err(|e| format!("robots.txt: {e}"))?;
         return Ok(Robots::parse(&String::from_utf8_lossy(&bytes)));
     }
-    Err("robots.txt redirects too many times; not crawling".into())
+    Err("robots.txt redirects too many times; not crawling".into()) // l10n: CLI error text.
 }
 
 /// What robots.txt's status means: `Ok(true)` read it, `Ok(false)` there is
@@ -549,7 +549,7 @@ fn robots_status_readable(status: u16) -> Result<bool, String> {
     match status {
         200..=299 => Ok(true),
         401 | 403 | 429 | 500..=599 => Err(format!(
-            "robots.txt answered {status}, so the site's rules are unknown; not crawling it"
+            "robots.txt answered {status}, so the site's rules are unknown; not crawling it" // l10n: CLI error text.
         )),
         _ => Ok(false),
     }
@@ -643,14 +643,14 @@ fn get_page(
                 .get("location")
                 .and_then(|v| v.to_str().ok())
                 .and_then(|l| resolve(&url, l))
-                .ok_or_else(|| format!("{url} redirects ({status}) without a usable target"))?;
+                .ok_or_else(|| format!("{url} redirects ({status}) without a usable target"))?; // l10n: CLI error text.
             if !same_site(seed, &next) {
                 return Err(format!(
-                    "{url} redirects to {next}, which is outside the site; crawl that URL instead"
+                    "{url} redirects to {next}, which is outside the site; crawl that URL instead" // l10n: CLI error text.
                 ));
             }
             if !robots.allowed(&path_and_query(&next)) || !filter.allows(&next) {
-                return Err(format!("{url} redirects to {next}, which is not allowed"));
+                return Err(format!("{url} redirects to {next}, which is not allowed")); // l10n: CLI error text.
             }
             url = next;
             continue;
@@ -665,7 +665,7 @@ fn get_page(
             .unwrap_or("")
             .to_ascii_lowercase();
         if !ctype.is_empty() && !ctype.contains("html") {
-            return Err(format!("{url} is not HTML ({ctype})"));
+            return Err(format!("{url} is not HTML ({ctype})")); // l10n: CLI error text.
         }
         let mut bytes = Vec::new();
         resp.body_mut()
@@ -675,29 +675,29 @@ fn get_page(
             .map_err(|e| format!("{url}: {e}"))?;
         return Ok((url, String::from_utf8_lossy(&bytes).into_owned()));
     }
-    Err(format!("{start} redirects too many times"))
+    Err(format!("{start} redirects too many times")) // l10n: CLI error text.
 }
 
 /// Crawls from `o.url` and returns the pages in the order they were reached.
 pub fn crawl(o: &Options) -> Result<Vec<Page>, String> {
     if o.limit > MAX_LIMIT {
         return Err(format!(
-            "--limit {} is more than the {MAX_LIMIT} pages one local crawl may read",
+            "--limit {} is more than the {MAX_LIMIT} pages one local crawl may read", // l10n: CLI error text.
             o.limit
         ));
     }
-    let seed = normalize(&o.url).ok_or_else(|| format!("not an http(s) URL: {}", o.url))?;
+    let seed = normalize(&o.url).ok_or_else(|| format!("not an http(s) URL: {}", o.url))?; // l10n: CLI error text.
     let filter = Filter::new(&o.include, &o.exclude)?;
     require_public_dns(&seed)?;
     let robots = fetch_robots(&seed)?;
     if robots.ai_input_denied() {
         return Err(format!(
-            "{} sets `Content-Signal: ai-input=no` in robots.txt; not crawling it",
-            seed.host_str().unwrap_or("the site")
+            "{} sets `Content-Signal: ai-input=no` in robots.txt; not crawling it", // l10n: CLI error text.
+            seed.host_str().unwrap_or("the site") // l10n: CLI error text.
         ));
     }
     if !robots.allowed(&path_and_query(&seed)) {
-        return Err(format!("robots.txt does not allow crawling {seed}"));
+        return Err(format!("robots.txt does not allow crawling {seed}")); // l10n: CLI error text.
     }
     let limit = o.limit.max(1);
     let max_depth = o.depth.unwrap_or(u64::MAX);
@@ -794,7 +794,7 @@ pub fn crawl(o: &Options) -> Result<Vec<Page>, String> {
         ..
     } = state.into_inner().unwrap();
     if pages.is_empty() {
-        return Err(seed_error.unwrap_or_else(|| format!("no page could be read from {seed}")));
+        return Err(seed_error.unwrap_or_else(|| format!("no page could be read from {seed}"))); // l10n: CLI error text.
     }
     pages.sort_by_key(|(seq, _)| *seq);
     pages.truncate(limit);
