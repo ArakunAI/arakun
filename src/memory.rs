@@ -793,7 +793,10 @@ pub(crate) fn changed_since(top: &Path, since: u64) -> Vec<String> {
                 .and_then(|m| m.modified())
                 .ok()
                 .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
-                .is_some_and(|d| d.as_secs() >= since);
+                // The kernel stamps files from a clock that moves once a tick, so a
+                // file written just after the session started can read up to a
+                // second early.
+                .is_some_and(|d| d.as_secs() + 1 >= since);
             if written {
                 add(path);
             }
@@ -1526,6 +1529,32 @@ mod tests {
         let commits = commits_since(&repo, since);
         assert_eq!(commits.len(), 1, "{commits:?}");
         assert!(commits[0].ends_with(" lib"), "{commits:?}");
+        let _ = std::fs::remove_dir_all(&repo);
+    }
+
+    #[test]
+    fn a_file_stamped_one_second_before_the_start_still_counts() {
+        let repo = tmp("changed-tick");
+        let ok = crate::git::unpinned(&mut std::process::Command::new("sh"))
+            .arg("-c")
+            .arg("git init -q && echo a > edge.txt && echo b > stale.txt")
+            .current_dir(&repo)
+            .status()
+            .unwrap()
+            .success();
+        assert!(ok);
+        let since = 1_000_000_000;
+        let stamp = |name: &str, secs: u64| {
+            std::fs::File::options()
+                .write(true)
+                .open(repo.join(name))
+                .unwrap()
+                .set_modified(UNIX_EPOCH + std::time::Duration::from_secs(secs))
+                .unwrap();
+        };
+        stamp("edge.txt", since - 1);
+        stamp("stale.txt", since - 2);
+        assert_eq!(changed_since(&repo, since), vec!["edge.txt"]);
         let _ = std::fs::remove_dir_all(&repo);
     }
 
