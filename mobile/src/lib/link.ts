@@ -219,9 +219,6 @@ export function createLink(opts: LinkOptions): Link {
     if (!opts.knock || nothingToWake || state.connected || state.waking || state.pcOffline === null) return;
     const knock = ++knocks;
     set({ ...state, waking: true, wakeRefused: "" });
-    // A knock that never answers is given up on, so the next task asks again.
-    clearTimeout(wakeTimer);
-    wakeTimer = setTimeout(() => answered({ failed: true }), KNOCK_GIVE_UP_MS);
     const answered = (k: Knock) => {
       if (ended || knock !== knocks || state.connected) return;
       clearTimeout(wakeTimer);
@@ -251,6 +248,9 @@ export function createLink(opts: LinkOptions): Link {
         }, WAKE_WAIT_MS);
       }
     };
+    // A knock that never answers is given up on, so the next task asks again.
+    clearTimeout(wakeTimer);
+    wakeTimer = setTimeout(() => answered({ failed: true }), KNOCK_GIVE_UP_MS);
     void opts.knock().then(answered, () => answered({ failed: true }));
   }
 
