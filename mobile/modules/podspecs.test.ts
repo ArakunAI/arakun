@@ -16,13 +16,11 @@ const podspecs = fs
       .map((f) => path.join(dir, f)),
   );
 
-const version = (v: string) => v.split(".").map(Number);
-const newer = (a: string, b: string) => {
-  const [x, y] = [version(a), version(b)];
-  for (let i = 0; i < Math.max(x.length, y.length); i++) {
-    if ((x[i] ?? 0) !== (y[i] ?? 0)) return (x[i] ?? 0) > (y[i] ?? 0);
-  }
-  return false;
+/** `"17.0"` as `[17, 0]`, to compare part by part. */
+const version = (v: string | undefined) => (v ?? "").split(".").map(Number);
+const newer = (a: number[], b: number[]) => {
+  const i = a.findIndex((n, j) => n !== (b[j] ?? 0));
+  return i >= 0 && a[i] > (b[i] ?? 0);
 };
 
 describe("the local modules' pods", () => {
@@ -34,12 +32,13 @@ describe("the local modules' pods", () => {
   });
 
   it.each(podspecs)("%s needs no newer iOS than the app", (podspec) => {
-    const needs = /:ios\s*=>\s*'([\d.]+)'/.exec(
-      fs.readFileSync(podspec, "utf8"),
-    )?.[1];
-    const app = config.ios?.deploymentTarget;
-    expect(needs).toBeDefined();
-    expect(app).toBeDefined();
-    expect(newer(needs!, app!)).toBe(false);
+    const needs = version(
+      /:ios\s*=>\s*'([\d.]+)'/.exec(fs.readFileSync(podspec, "utf8"))?.[1],
+    );
+    const app = version(config.ios?.deploymentTarget);
+    // Both read: an unread version is [0] or NaN.
+    expect(needs[0]).toBeGreaterThan(0);
+    expect(app[0]).toBeGreaterThan(0);
+    expect(newer(needs, app)).toBe(false);
   });
 });
