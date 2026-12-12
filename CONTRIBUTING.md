@@ -109,14 +109,14 @@ A part of the app that is not central sits behind a cargo feature, so a build ca
 leave it out. `shipped` turns on the ones a release has besides the browser, and
 `extras` turns on all of them except the browser:
 
-| Feature      | What it adds                                                                        | In a release |
-| ------------ | ----------------------------------------------------------------------------------- | ------------ |
-| `browser`    | Browser tabs and `arakun page`; needs CEF                                           | yes          |
-| `canvas`     | The Canvas tab and `arakun canvas`: design frames drawn natively by `crates/lienzo` | yes          |
-| `cloudflare` | The Cloudflare tab: the account's Workers, tunnels and DNS                          | yes          |
-| `gallery`    | The Design system tab, for work on Arakun's own interface                           | no           |
-| `posthog`    | The PostHog tab: the PostHog project of the open project                            | yes          |
-| `voice`      | Droid's questions read aloud with an ElevenLabs voice                               | yes          |
+| Feature | What it adds | In a release |
+| --- | --- | --- |
+| `browser` | Browser tabs and `arakun page`; needs CEF | yes |
+| `canvas` | The Canvas tab and `arakun canvas`: design frames drawn natively by `crates/lienzo` | yes |
+| `cloudflare` | The Cloudflare tab: the account's Workers, tunnels and DNS | yes |
+| `gallery` | The Design system tab, for work on Arakun's own interface | no |
+| `posthog` | The PostHog tab: the PostHog project of the open project | yes |
+| `voice` | Droid's questions read aloud with an ElevenLabs voice | yes |
 
 `--no-default-features` alone builds none of them. Always add `--features extras`, or
 the code behind a feature is not compiled, linted or tested. CI also runs Clippy once
@@ -393,7 +393,7 @@ tools/bench/releases.sh v0.10.0 v0.11.1       # the same on your own Linux machi
   change it, run `ARAKUN_BLESS=1 cargo test -p arakun-core paths`. The shortcuts in
   docs/shortcuts.md and the commands in docs/cli.md come from `src/keymap.rs` and the
   help in `src/control.rs` the same way (`ARAKUN_BLESS=1 cargo test
---no-default-features --features extras keymap control`).
+  --no-default-features --features extras keymap control`).
 
 ### The iOS and Android app
 
@@ -466,7 +466,6 @@ tools/bench/releases.sh v0.10.0 v0.11.1       # the same on your own Linux machi
   so it opens with sessions already there. Each start clears the files of the last one. `tools/product-shots-seed.py` makes such a folder: a demo
   project with history, uncommitted edits and a finished Claude Code session that made
   them. `tools/product-shots.sh` uses it for the README screenshots.
-
 - **Check the drawn layout.** `tools/layout-audit.sh` opens the main screens in a test
   Arakun (as above, so Linux with `Xvfb`) with `GPUI_LAYOUT_AUDIT` set, and
   `tools/layout_audit.py` checks the boxes GPUI drew: corners that don't nest, uneven
@@ -478,11 +477,10 @@ tools/bench/releases.sh v0.10.0 v0.11.1       # the same on your own Linux machi
   cargo build --locked --no-default-features --features extras
   tools/layout-audit.sh
   ```
-
 - **Add a screenshot** to the pull request, before and after if something changed.
   Drag it into the description. With write access to
   [ArakunAI/pr-assets](https://github.com/ArakunAI/pr-assets), `tools/pr-assets.sh
-<file>...` uploads it there instead and prints the Markdown to paste; agents do
+  <file>...` uploads it there instead and prints the Markdown to paste; agents do
   this, since GitHub has no API to upload images. That repository is public: no
   real accounts, tokens, email addresses or home-directory paths in the picture.
 
@@ -495,17 +493,16 @@ moves one way and Reduce motion reaches all of it.
   `Animation::new(Duration::from_millis(…))` and other literal durations outside
   `ui::motion`.
 
-  | Duration             | For                                                                      |
-  | -------------------- | ------------------------------------------------------------------------ |
-  | `FAST` (140 ms)      | Tooltips, small menus, a tab's page coming in, anything leaving          |
-  | `BASE` (220 ms)      | Dialogs and their backdrops, the sidebar and the Workspace panel sliding |
-  | `SLOW` (280 ms)      | Things that travel, such as a row sliding to its new place               |
-  | `HOVER`, `HOVER_OUT` | A hover color coming in and going back; `ui::hover_fill` uses them       |
+  | Duration | For |
+  | --- | --- |
+  | `FAST` (140 ms) | Tooltips, small menus, a tab's page coming in, anything leaving |
+  | `BASE` (220 ms) | Dialogs and their backdrops, the sidebar and the Workspace panel sliding |
+  | `SLOW` (280 ms) | Things that travel, such as a row sliding to its new place |
+  | `HOVER`, `HOVER_OUT` | A hover color coming in and going back; `ui::hover_fill` uses them |
 
   Ease with `ease_out` for anything that arrives or moves, and `ease_in_out` for
   something that crosses and leaves again. The enter helpers land with
   `ease_out_back`, a hair past the end. A switch's knob springs with `SNAP`.
-
 - **Enter with a helper.** `motion::enter` fades a surface in as it slides a few
   pixels into place: `From::Above` for a menu that opens below its anchor,
   `From::Below` for dialogs. `rise` is for something pinned to a bottom edge,
@@ -538,25 +535,25 @@ moves one way and Reduce motion reaches all of it.
 One thing has one name in everything a person reads: labels, tooltips, messages,
 the README. Use these:
 
-| Say                 | For                                                                                                                                                  | Not                                                                                                                |
-| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| **environment**     | a checkout to work in: the main one or a git worktree, on a branch, with its own sessions, terminals and browser tabs                                | worktree. Say "git worktree" only to explain what an environment is on disk.                                       |
-| **space**           | a plain folder kept like a project, without git, for work that is not code. **Chats** is the name of the built-in one, the only place "chat" is said | workspace, folder project                                                                                          |
-| **focus**           | what a session is for: Code, Talk, Research, Write or Plan                                                                                           | mode, which is the agent's permission level                                                                        |
-| **session**         | one talk with an agent, and what is in it                                                                                                            | chat, conversation (GitHub's own Conversation tab keeps its name)                                                  |
-| **palette**         | what `Ctrl+K` opens                                                                                                                                  | Go to, Find anything. The sidebar's Search button opens it.                                                        |
-| **color scheme**    | a set of colors in Customize                                                                                                                         | palette, which is the above                                                                                        |
-| **Workspace panel** | the panel on the right of a session                                                                                                                  | workspace on its own                                                                                               |
-| **notice**          | something Arakun tells you, on the island and in the Inbox                                                                                           | notification, alert. A notice can also show as a desktop notification, and GitHub's notifications keep their name. |
-| **check**           | the project's check command, run after a turn that edits files                                                                                       |                                                                                                                    |
-| **checks**          | GitHub's checks on a pull request                                                                                                                    | CI, when you mean the checks                                                                                       |
-| **Computers**       | the tab that lists this computer and your servers                                                                                                    | Servers tab. A machine running `arakun server` is still a server, and the program keeps its name.                  |
-| **Remove**          | taking a server out of the Computers tab, and off your account when it is on it                                                                      | Forget or Disconnect, for a server                                                                                 |
-| **Marketplace**     | the tab with the MCP servers, plugins, skills and widgets your agents get; its two sections are **Installed** and **Browse**                         | Extensions, Toolkit, Discover, Add                                                                                 |
-| **item**            | one MCP server, plugin, skill or widget, the four kinds the Marketplace holds                                                                        | extension, tool (a tool is what an MCP server gives an agent)                                                      |
-| **Set for**         | who gets an item: everyone in the project, or just you                                                                                               | scope, on its own                                                                                                  |
-| **place**           | where your agents run: this computer, a Computer, Cloud                                                                                              | target, host                                                                                                       |
-| **Tabs**            | Arakun's own optional tabs, turned on in Settings › Tabs                                                                                             | extensions                                                                                                         |
+| Say | For | Not |
+|---|---|---|
+| **environment** | a checkout to work in: the main one or a git worktree, on a branch, with its own sessions, terminals and browser tabs | worktree. Say "git worktree" only to explain what an environment is on disk. |
+| **space** | a plain folder kept like a project, without git, for work that is not code. **Chats** is the name of the built-in one, the only place "chat" is said | workspace, folder project |
+| **focus** | what a session is for: Code, Talk, Research, Write or Plan | mode, which is the agent's permission level |
+| **session** | one talk with an agent, and what is in it | chat, conversation (GitHub's own Conversation tab keeps its name) |
+| **palette** | what `Ctrl+K` opens | Go to, Find anything. The sidebar's Search button opens it. |
+| **color scheme** | a set of colors in Customize | palette, which is the above |
+| **Workspace panel** | the panel on the right of a session | workspace on its own |
+| **notice** | something Arakun tells you, on the island and in the Inbox | notification, alert. A notice can also show as a desktop notification, and GitHub's notifications keep their name. |
+| **check** | the project's check command, run after a turn that edits files | |
+| **checks** | GitHub's checks on a pull request | CI, when you mean the checks |
+| **Computers** | the tab that lists this computer and your servers | Servers tab. A machine running `arakun server` is still a server, and the program keeps its name. |
+| **Remove** | taking a server out of the Computers tab, and off your account when it is on it | Forget or Disconnect, for a server |
+| **Marketplace** | the tab with the MCP servers, plugins, skills and widgets your agents get; its two sections are **Installed** and **Browse** | Extensions, Toolkit, Discover, Add |
+| **item** | one MCP server, plugin, skill or widget, the four kinds the Marketplace holds | extension, tool (a tool is what an MCP server gives an agent) |
+| **Set for** | who gets an item: everyone in the project, or just you | scope, on its own |
+| **place** | where your agents run: this computer, a Computer, Cloud | target, host |
+| **Tabs** | Arakun's own optional tabs, turned on in Settings › Tabs | extensions |
 
 Stored names stay as they are (`palettes.json`, `extensions.json`, `arakun notices`,
 `~/arakun-workspaces`).
@@ -644,7 +641,6 @@ as the project's description says. Only proofread text ships, and a language shi
 
   Commits inside the pull request are not checked, because they do not reach `main`. To
   check them as you write them, turn on the [Git hooks](#git-hooks).
-
 - **Open it as a draft** (`gh pr create --draft`, or "Create draft pull request" on
   GitHub). Coding agents work differently; see "Coding agents are welcome" below. Nobody is asked to review a draft, so you can push while CI runs. Once the required checks pass, mark it ready with `gh pr ready` or the
   button on GitHub. `tools/wait-checks.sh` waits for them, for the macOS job only
@@ -721,7 +717,6 @@ merges, GitHub moves the next one to `main` and rebases the rest for you.
    ```
 
    `gh stack init pr/refactor pr/feature` adopts branches you already have, bottom first.
-
 2. Push and open each pull request as a draft against the branch below, with a full
    title and the filled-in template. End Changes with `Stacked on #<number>.`, for
    readers outside the stack view. Then link them into a stack on GitHub:
@@ -737,7 +732,6 @@ merges, GitHub moves the next one to `main` and rebases the rest for you.
    Don't let `gh stack submit` open the pull requests: its editor creates them ready
    for review, and `--auto` gives them generated titles that fail the title check.
    Don't pass `--open` either; mark each one ready on its own once its checks pass.
-
 3. To change a lower pull request, commit on its branch (`gh stack down`, or
    `git switch pr/refactor`), then rebase every branch above it and push them all:
 
@@ -748,7 +742,6 @@ merges, GitHub moves the next one to `main` and rebases the rest for you.
 
    If the rebase stops on a conflict, fix it, `git add` the files and run
    `gh stack rebase --continue`, or `gh stack rebase --abort` to restore every branch.
-
 4. Merge from the bottom, always into `main`. Merging a pull request in a stack on
    GitHub (or with `gh stack merge`) merges every one below it too, each squashed into
    its own commit on `main`. Don't merge a pull request into the branch below it: its
