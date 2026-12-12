@@ -32,7 +32,7 @@ import { removeMachine } from "./cloud_machines";
 import { recheckMachine } from "./machines";
 import { methods } from "./sign_in_methods";
 import { log, report } from "./telemetry";
-import { GITHUB_ID_OF, error, flagList, flagsQuery, jsonBody, isObject, now, type Env } from "./util";
+import { GITHUB_ID_OF, error, flagsQuery, jsonBody, isObject, now, type Env } from "./util";
 
 const MAX_BODY = 4096;
 
@@ -45,7 +45,7 @@ export interface BlockingTeam {
 }
 
 /// The answer for /me/export and DELETE /me, or null for any other route.
-export async function account(request: Request, env: Env, url: URL): Promise<Response | null> {
+export function account(request: Request, env: Env, url: URL): Promise<Response> | null {
   const route = `${request.method} ${url.pathname}`;
   if (route === "GET /me/export") return exportAccount(request, env);
   if (route === "DELETE /me") return deleteMe(request, env);
@@ -53,16 +53,16 @@ export async function account(request: Request, env: Env, url: URL): Promise<Res
 }
 
 async function deleteMe(request: Request, env: Env): Promise<Response> {
-  const s = await session(request, env, { renew: false });
-  if (!s) return error(401, "not signed in");
+  const me = await session(request, env, { renew: false });
+  if (!me) return error(401, "not signed in");
   // A blocked account could otherwise start again under a new sign-in.
-  if (s.blocked) return error(403, "the account is blocked: write to us to have it deleted");
+  if (me.blocked) return error(403, "the account is blocked: write to us to have it deleted");
   const body = await jsonBody(request, MAX_BODY);
   const typed = isObject(body) ? body["confirm"] : undefined;
   if (typeof typed !== "string") return error(400, 'expected {"confirm": "<your login or address>"}');
-  const names = (await methods(env, s.accountId)).map((m) => m.name.toLowerCase());
+  const names = (await methods(env, me.accountId)).map((m) => m.name.toLowerCase());
   if (!names.includes(typed.trim().toLowerCase())) return error(400, "that is not the login or address of this account");
-  const gone = await deleteAccount(env, s.accountId);
+  const gone = await deleteAccount(env, me.accountId);
   if (gone !== "deleted") return refused(gone);
   log.info("account deleted", { by: "owner" });
   // The cookie goes with the account.
@@ -84,6 +84,11 @@ function refused(teams: BlockingTeam[]): Response {
     { error: "the account is in teams with other members: leave them, hand them over or delete them first", teams },
     { status: 409 },
   );
+}
+
+/// The rows of one statement in a batch; none for a statement it lacks.
+function rowsOf<T>(result: D1Result | undefined): T[] {
+  return (result?.results ?? []) as T[];
 }
 
 /// The teams with other members that the account is in.
@@ -118,11 +123,11 @@ export async function deleteAccount(env: Env, accountId: number): Promise<"delet
   ]);
 
   const ns = env.CLOUD_MACHINE;
-  for (const { label } of cloud!.results as { label: string }[]) {
+  for (const { label } of rowsOf<{ label: string }>(cloud)) {
     if (ns) await removeMachine(env, ns, label, accountId);
   }
   const bucket = env.ARTIFACTS;
-  for (const { id } of shares!.results as { id: string }[]) {
+  for (const { id } of rowsOf<{ id: string }>(shares)) {
     if (bucket) await drop(bucket, env, id);
   }
   // Every change holds only while the account is in no team with others,
@@ -179,19 +184,19 @@ export async function deleteAccount(env: Env, accountId: number): Promise<"delet
     db.prepare(`DELETE FROM accounts WHERE id = ?1 AND ${free}`).bind(accountId),
     blockingTeams(db, accountId),
   ]);
-  if (results[results.length - 2]!.meta.changes === 0) {
-    const still = results[results.length - 1]!.results as unknown as BlockingTeam[];
+  if ((results.at(-2)?.meta.changes ?? 0) === 0) {
+    const still = rowsOf<BlockingTeam>(results.at(-1));
     // Gone meanwhile, by another delete: what was asked for is done.
     if (still.length === 0) return "deleted";
     return still;
   }
   // The relay closes the sockets of machines with no row, now rather than at
   // its alarm, and forgets them.
-  await Promise.all((labels!.results as { label: string }[]).map((r) => recheckMachine(env, r.label)));
+  await Promise.all(rowsOf<{ label: string }>(labels).map((r) => recheckMachine(env, r.label)));
   // No row points at these objects any more, so a wipe that fails is not
   // tried again; what they keep is sealed with keys the server never had,
   // or is when the account's phones last heard of a channel.
-  const solo = results[0]!.results as { team_id: string; channel_id: string | null }[];
+  const solo = rowsOf<{ team_id: string; channel_id: string | null }>(results[0]);
   const objects = [
     ...solo.flatMap((r) => (r.channel_id ? [env.CHANNEL.get(env.CHANNEL.idFromName(`${r.team_id}/${r.channel_id}`))] : [])),
     ...[...new Set(solo.map((r) => r.team_id))].map((team) => eventsStub(env, `team:${team}`)),
@@ -212,48 +217,48 @@ function eventsStub(env: Env, name: string) {
 /// server holds them sealed with team keys it does not have, and the app
 /// shows them.
 async function exportAccount(request: Request, env: Env): Promise<Response> {
-  const s = await session(request, env, { renew: false });
-  if (!s) return error(401, "not signed in");
+  const me = await session(request, env, { renew: false });
+  if (!me) return error(401, "not signed in");
   const db = env.DB;
-  const id = s.accountId;
-  const q = (sql: string) => db.prepare(sql).bind(id);
+  const id = me.accountId;
+  const query = (sql: string) => db.prepare(sql).bind(id);
   const results = await db.batch([
-    q("SELECT id, login, email, plan, created_at, last_seen_at, blocked_at, blocked_reason FROM accounts WHERE id = ?1"),
+    query("SELECT id, login, email, plan, created_at, last_seen_at, blocked_at, blocked_reason FROM accounts WHERE id = ?1"),
     flagsQuery(db, id),
-    q("SELECT at, action, provider, subject FROM sign_in_changes WHERE account_id = ?1 ORDER BY id"),
-    q("SELECT id, name, kind, machine_label, created_at, last_used_at, expires_at FROM sessions WHERE account_id = ?1 ORDER BY created_at, id"),
-    q("SELECT device_id, name, sig_pub, enc_pub, endorsed_by, created_at FROM devices WHERE account_id = ?1 ORDER BY created_at, device_id"),
-    q(
+    query("SELECT at, action, provider, subject FROM sign_in_changes WHERE account_id = ?1 ORDER BY id"),
+    query("SELECT id, name, kind, machine_label, created_at, last_used_at, expires_at FROM sessions WHERE account_id = ?1 ORDER BY created_at, id"),
+    query("SELECT device_id, name, sig_pub, enc_pub, endorsed_by, created_at FROM devices WHERE account_id = ?1 ORDER BY created_at, device_id"),
+    query(
       `SELECT m.team_id, t.name, m.role, m.joined_at, t.created_by = ?1 AS created_by_you
        FROM members m JOIN teams t ON t.team_id = m.team_id WHERE m.account_id = ?1 ORDER BY m.joined_at, m.team_id`,
     ),
-    q("SELECT team_id, requested_at FROM pending WHERE account_id = ?1 ORDER BY requested_at"),
-    q(`SELECT invite_id, team_id, login, created_at, expires_at FROM invites WHERE github_id = ${GITHUB_ID_OF("?1")} ORDER BY created_at`),
-    q(`SELECT team_id, declined_at, muted FROM invite_refusals WHERE github_id = ${GITHUB_ID_OF("?1")} ORDER BY declined_at`),
-    q("SELECT label, name, kind, created_at, last_seen_at FROM machines WHERE account_id = ?1 ORDER BY created_at, label"),
-    q("SELECT label, name, created_at FROM cloud_machines WHERE account_id = ?1 ORDER BY created_at, label"),
-    q("SELECT month, awake_ms FROM cloud_usage WHERE account_id = ?1 ORDER BY month"),
-    q("SELECT reason, held_at FROM cloud_holds WHERE account_id = ?1"),
-    q("SELECT status, requested_at, decided_at, reason, gh_login FROM cloud_access_requests WHERE account_id = ?1"),
-    q("SELECT status, requested_at, decided_at, reason, gh_login FROM teams_access_requests WHERE account_id = ?1"),
-    q("SELECT status, requested_at, decided_at, reason, gh_login FROM artifact_access_requests WHERE account_id = ?1"),
-    q("SELECT platform, email, status, requested_at, decided_at FROM beta_signups WHERE account_id = ?1 ORDER BY platform"),
-    q("SELECT id, title, size, created_at FROM artifact_shares WHERE account_id = ?1 ORDER BY created_at, id"),
-    q("SELECT id, text, url, created_at, expires_at FROM notices WHERE account_id = ?1 ORDER BY created_at, id"),
-    q("SELECT notice_id FROM notice_reads WHERE account_id = ?1 ORDER BY notice_id"),
-    q("SELECT service, created_at FROM phone_push WHERE account_id = ?1 ORDER BY created_at"),
-    q("SELECT organization_id, linear_user_id, linked_at FROM linear_links WHERE account_id = ?1 ORDER BY linked_at"),
-    q("SELECT organization_id, name, installed_at FROM linear_workspaces WHERE installed_by = ?1 ORDER BY installed_at"),
-    q("SELECT label, organization_id, kind, target_id, updated_at FROM linear_routes WHERE account_id = ?1 ORDER BY updated_at"),
-    q("SELECT label, organization_id, repository, updated_at FROM linear_repositories WHERE account_id = ?1 ORDER BY updated_at"),
-    q("SELECT organization_id, issue_id, kind, label, repository, created_at FROM linear_deliveries WHERE account_id = ?1 ORDER BY created_at"),
-    q("SELECT at, action, detail FROM admin_log WHERE account_id = ?1 ORDER BY id"),
+    query("SELECT team_id, requested_at FROM pending WHERE account_id = ?1 ORDER BY requested_at"),
+    query(`SELECT invite_id, team_id, login, created_at, expires_at FROM invites WHERE github_id = ${GITHUB_ID_OF("?1")} ORDER BY created_at`),
+    query(`SELECT team_id, declined_at, muted FROM invite_refusals WHERE github_id = ${GITHUB_ID_OF("?1")} ORDER BY declined_at`),
+    query("SELECT label, name, kind, created_at, last_seen_at FROM machines WHERE account_id = ?1 ORDER BY created_at, label"),
+    query("SELECT label, name, created_at FROM cloud_machines WHERE account_id = ?1 ORDER BY created_at, label"),
+    query("SELECT month, awake_ms FROM cloud_usage WHERE account_id = ?1 ORDER BY month"),
+    query("SELECT reason, held_at FROM cloud_holds WHERE account_id = ?1"),
+    query("SELECT status, requested_at, decided_at, reason, gh_login FROM cloud_access_requests WHERE account_id = ?1"),
+    query("SELECT status, requested_at, decided_at, reason, gh_login FROM teams_access_requests WHERE account_id = ?1"),
+    query("SELECT status, requested_at, decided_at, reason, gh_login FROM artifact_access_requests WHERE account_id = ?1"),
+    query("SELECT platform, email, status, requested_at, decided_at FROM beta_signups WHERE account_id = ?1 ORDER BY platform"),
+    query("SELECT id, title, size, created_at FROM artifact_shares WHERE account_id = ?1 ORDER BY created_at, id"),
+    query("SELECT id, text, url, created_at, expires_at FROM notices WHERE account_id = ?1 ORDER BY created_at, id"),
+    query("SELECT notice_id FROM notice_reads WHERE account_id = ?1 ORDER BY notice_id"),
+    query("SELECT service, created_at FROM phone_push WHERE account_id = ?1 ORDER BY created_at"),
+    query("SELECT organization_id, linear_user_id, linked_at FROM linear_links WHERE account_id = ?1 ORDER BY linked_at"),
+    query("SELECT organization_id, name, installed_at FROM linear_workspaces WHERE installed_by = ?1 ORDER BY installed_at"),
+    query("SELECT label, organization_id, kind, target_id, updated_at FROM linear_routes WHERE account_id = ?1 ORDER BY updated_at"),
+    query("SELECT label, organization_id, repository, updated_at FROM linear_repositories WHERE account_id = ?1 ORDER BY updated_at"),
+    query("SELECT organization_id, issue_id, kind, label, repository, created_at FROM linear_deliveries WHERE account_id = ?1 ORDER BY created_at"),
+    query("SELECT at, action, detail FROM admin_log WHERE account_id = ?1 ORDER BY id"),
   ]);
-  const rows = (i: number) => results[i]!.results as Record<string, unknown>[];
+  const rows = (i: number) => rowsOf<Record<string, unknown>>(results[i]);
   const body = {
     exported_at: now(),
     account: rows(0)[0] ?? null,
-    flags: flagList(results[1]!),
+    flags: rows(1).map((r) => r["flag"]),
     sign_in_methods: await methods(env, id),
     sign_in_changes: rows(2),
     sessions: rows(3),

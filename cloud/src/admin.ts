@@ -93,7 +93,7 @@ export async function admin(request: Request, env: Env, url: URL, ctx: Execution
   const user = /^\/admin\/users\/([^/]+)$/.exec(path);
   if (user && request.method === "GET") return getUser(env, user[1]!);
   if (user && request.method === "DELETE") {
-    const id = numericId(user[1]!);
+    const id = numericId(user[1] ?? "");
     return id === null ? error(400, NO_ID) : adminDeleteAccount(env, ctx, op, id);
   }
   if (path === "/admin/machines" && request.method === "GET") return listMachines(env);

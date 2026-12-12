@@ -14,7 +14,22 @@ async function count(table: string, where: string, ...binds: unknown[]): Promise
   const row = await env.DB.prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE ${where}`)
     .bind(...binds)
     .first<{ n: number }>();
-  return row!.n;
+  return row?.n ?? 0;
+}
+
+/// The parts of GET /me/export these tests read.
+interface Export {
+  account: { id: number; login: string } | null;
+  flags: string[];
+  sign_in_methods: { provider: string; name: string; linked_at: number }[];
+  sessions: { id: string; name: string; kind: string }[];
+  operator_changes: { at: number; action: string; detail: unknown }[];
+}
+
+/// A binding the test Worker always has.
+function bound<T>(binding: T | undefined): T {
+  if (!binding) throw new Error("the test Worker lacks a binding");
+  return binding;
 }
 
 describe("exporting an account", () => {
@@ -24,7 +39,7 @@ describe("exporting an account", () => {
     const res = await call("GET", "/me/export", as(me.session));
     expect(res.status).toBe(200);
     expect(res.headers.get("Content-Disposition")).toBe(`attachment; filename="arakun-account-${me.account_id}.json"`);
-    const body = await res.json<Record<string, any>>();
+    const body = await res.json<Export>();
     expect(body.account).toMatchObject({ id: me.account_id, login: "octocat" });
     expect(body.flags).toEqual(["teams"]);
     expect(body.sign_in_methods).toEqual([{ provider: "github", name: "octocat", linked_at: expect.any(Number) }]);
@@ -71,38 +86,38 @@ describe("deleting an account", () => {
   });
 
   it("deletes a team where the account is the only member", async () => {
-    const t = await team();
-    const res = await deleteMe(t.owner.user.session, t.owner.user.login);
+    const setup = await team();
+    const res = await deleteMe(setup.owner.user.session, setup.owner.user.login);
     expect(res.status).toBe(204);
-    expect(await count("teams", "team_id = ?", t.teamId)).toBe(0);
-    expect(await count("channels", "team_id = ?", t.teamId)).toBe(0);
-    expect(await count("devices", "account_id = ?", t.owner.user.id)).toBe(0);
+    expect(await count("teams", "team_id = ?", setup.teamId)).toBe(0);
+    expect(await count("channels", "team_id = ?", setup.teamId)).toBe(0);
+    expect(await count("devices", "account_id = ?", setup.owner.user.id)).toBe(0);
     // The channel's object kept nothing: not even its tables.
-    const channel = env.CHANNEL.get(env.CHANNEL.idFromName(`${t.teamId}/${t.channelId}`));
+    const channel = env.CHANNEL.get(env.CHANNEL.idFromName(`${setup.teamId}/${setup.channelId}`));
     expect(await runInDurableObject(channel, (_, state) => state.storage.sql.exec("SELECT name FROM sqlite_master WHERE type = 'table'").toArray())).toEqual([]);
   });
 
   it("is refused while a team has other members, and names the team", async () => {
-    const t = await team();
-    const m = await join(t);
-    for (const who of [t.owner.user, m.user]) {
+    const setup = await team();
+    const member = await join(setup);
+    for (const who of [setup.owner.user, member.user]) {
       const res = await deleteMe(who.session, who.login);
       expect(res.status).toBe(409);
       const body = await res.json<{ teams: unknown[] }>();
-      expect(body.teams).toEqual([{ team_id: t.teamId, name: "Arakun", role: who === m.user ? "member" : "owner", members: 2 }]);
+      expect(body.teams).toEqual([{ team_id: setup.teamId, name: "Arakun", role: who === member.user ? "member" : "owner", members: 2 }]);
     }
-    expect(await count("accounts", "id IN (?, ?)", t.owner.user.id, m.user.id)).toBe(2);
-    expect(await count("members", "team_id = ?", t.teamId)).toBe(2);
+    expect(await count("accounts", "id IN (?, ?)", setup.owner.user.id, member.user.id)).toBe(2);
+    expect(await count("members", "team_id = ?", setup.teamId)).toBe(2);
   });
 
   it("goes once the account left, and the team it made names its owner now", async () => {
-    const t = await team();
-    const m = await join(t);
-    await expectJson(api(t.owner.user, "PUT", `/teams/${t.teamId}/members/${m.user.id}`, { body: { role: "owner" } }), 200);
-    await expectJson(api(t.owner.user, "DELETE", `/teams/${t.teamId}/members/${t.owner.user.id}`), 200);
-    expect((await deleteMe(t.owner.user.session, t.owner.user.login)).status).toBe(204);
-    expect(await env.DB.prepare("SELECT created_by FROM teams WHERE team_id = ?").bind(t.teamId).first()).toEqual({ created_by: m.user.id });
-    expect(await count("members", "team_id = ?", t.teamId)).toBe(1);
+    const setup = await team();
+    const member = await join(setup);
+    await expectJson(api(setup.owner.user, "PUT", `/teams/${setup.teamId}/members/${member.user.id}`, { body: { role: "owner" } }), 200);
+    await expectJson(api(setup.owner.user, "DELETE", `/teams/${setup.teamId}/members/${setup.owner.user.id}`), 200);
+    expect((await deleteMe(setup.owner.user.session, setup.owner.user.login)).status).toBe(204);
+    expect(await env.DB.prepare("SELECT created_by FROM teams WHERE team_id = ?").bind(setup.teamId).first()).toEqual({ created_by: member.user.id });
+    expect(await count("members", "team_id = ?", setup.teamId)).toBe(1);
   });
 
   it("removes the account's shared artifacts with their pages", async () => {
@@ -113,7 +128,7 @@ describe("deleting an account", () => {
     const { id } = await shared.json<{ id: string }>();
     expect((await deleteMe(me.session, "maker")).status).toBe(204);
     expect(await count("artifact_shares", "id = ?", id)).toBe(0);
-    expect(await env.ARTIFACTS!.get(id)).toBeNull();
+    expect(await bound(env.ARTIFACTS).get(id)).toBeNull();
   });
 
   it("removes the account's cloud environments", async () => {
@@ -124,7 +139,8 @@ describe("deleting an account", () => {
     const { label } = await made.json<{ label: string }>();
     expect((await deleteMe(me.session, "cloudy")).status).toBe(204);
     expect(await count("cloud_machines", "label = ?", label)).toBe(0);
-    expect(await env.CLOUD_MACHINE!.get(env.CLOUD_MACHINE!.idFromName(label)).state()).toBeNull();
+    const machines = bound(env.CLOUD_MACHINE);
+    expect(await machines.get(machines.idFromName(label)).state()).toBeNull();
   });
 
   it("is refused to a blocked account", async () => {
@@ -145,9 +161,9 @@ describe("the operator deleting an account", () => {
   });
 
   it("is refused for an account in a team with others", async () => {
-    const t = await team();
-    await join(t);
-    const res = await call("DELETE", `/admin/users/${t.owner.user.id}`, ADMIN);
+    const setup = await team();
+    await join(setup);
+    const res = await call("DELETE", `/admin/users/${setup.owner.user.id}`, ADMIN);
     expect(res.status).toBe(409);
     expect(await count("admin_log", "action = 'account.delete'")).toBe(0);
   });
