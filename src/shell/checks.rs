@@ -140,7 +140,10 @@ impl Shell {
             return;
         };
         let Some(since) = due.shell_since else {
-            return self.start_check(env_path, id, thread, due.command, window, cx);
+            if !self.start_check(env_path, id, thread, due.command, window, cx) {
+                self.finish_turn(env_path, id, thread, stop_reason, window, cx);
+            }
+            return;
         };
         // Only shell commands ran: the check is due if they changed files of
         // the checkout. Counted as running meanwhile so the agent stays up.
@@ -161,17 +164,32 @@ impl Shell {
                 if let Some(lp) = this.checks.get_mut(id.as_ref()) {
                     lp.running = lp.running.saturating_sub(1);
                 }
-                if changed {
-                    return this.start_check(&env_path, &id, &thread, due.command, window, cx);
+                if changed && this.start_check(&env_path, &id, &thread, due.command, window, cx) {
+                    return;
                 }
-                // The turn's own notice waited for this.
-                let done = ThreadEvent::Finished { stop_reason };
-                this.notify_desktop(&env_path, &id, &thread, &done, window, cx);
-                this.linear_thread_event(&id, &thread, &done, window, cx);
-                this.retire_if_hidden(&env_path, &id, cx);
+                this.finish_turn(&env_path, &id, &thread, &stop_reason, window, cx);
             });
         })
         .detach();
+    }
+
+    /// Forwards what the turn's own notice and Linear reply waited for, when
+    /// no check will run after all.
+    fn finish_turn(
+        &mut self,
+        env_path: &Path,
+        id: &SharedString,
+        thread: &Entity<Thread>,
+        stop_reason: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let done = ThreadEvent::Finished {
+            stop_reason: stop_reason.to_string(),
+        };
+        self.notify_desktop(env_path, id, thread, &done, window, cx);
+        self.linear_thread_event(id, thread, &done, window, cx);
+        self.retire_if_hidden(env_path, id, cx);
     }
 
     /// After a turn that edited a project with no check, offers the one its
@@ -226,7 +244,7 @@ impl Shell {
                 self.projects[pi].check = Some(command.clone());
                 self.save(cx);
                 // The turn that prompted the offer gets checked too.
-                self.start_check(env_path, id, thread, command, window, cx);
+                let _ = self.start_check(env_path, id, thread, command, window, cx);
             }
             CheckAnswer::Edit => self.open_project_command(pi, true, Some(command), window, cx),
             CheckAnswer::Never => {
@@ -244,7 +262,7 @@ impl Shell {
         command: String,
         window: &mut Window,
         cx: &mut Context<Self>,
-    ) {
+    ) -> bool {
         // The agent can edit what the check runs, so in a sandboxed project the
         // check runs in the agent's sandbox, or not at all.
         let sandbox = thread.read(cx).sandbox();
@@ -256,7 +274,7 @@ impl Shell {
                     cx,
                 )
             });
-            return;
+            return false;
         }
         let lp = self.checks.entry(id.to_string()).or_default();
         lp.generation += 1;
@@ -292,6 +310,7 @@ impl Shell {
             });
         })
         .detach();
+        true
     }
 
     #[allow(clippy::too_many_arguments)]
