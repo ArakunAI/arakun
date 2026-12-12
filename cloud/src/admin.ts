@@ -73,6 +73,8 @@ const MAX_REASON = 500;
 const MAX_BODY = 4096;
 const REQUESTS = new RegExp(`^/admin/(${KIND_KEYS})/requests$`);
 const DECIDE = new RegExp(`^/admin/(${KIND_KEYS})/requests/([^/]+)/(grant|decline)$`);
+const NO_ID = "the account ID must be a positive integer";
+const NO_ACCOUNT = "no such account";
 
 export async function admin(request: Request, env: Env, url: URL, ctx: ExecutionContext): Promise<Response> {
   const path = url.pathname;
@@ -134,9 +136,6 @@ function numericId(text: string): number | null {
   const id = NUMERIC_ID.test(text) ? Number(text) : NaN;
   return Number.isSafeInteger(id) ? id : null;
 }
-
-const NO_ID = "the account ID must be a positive integer";
-const NO_ACCOUNT = "no such account";
 
 /// Whether an account has this ID.
 async function exists(env: Env, id: number): Promise<boolean> {
