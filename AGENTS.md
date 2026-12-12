@@ -67,32 +67,32 @@ Code a hook picks it for you from each message (`.claude/hooks/route-mode.sh`, r
 `routes.tsv`); other agents find the same skills in `.agents/skills`. A message that
 starts with `mode: <name>` forces a mode, and `mode: none` turns routing off.
 
-| The task | Mode |
-| --- | --- |
-| From issue to ready pull request, without check-ins | `lfg` |
-| New behavior, or a bug fix, test first | `tdd` |
-| Something broken: find the cause before the fix | `debug` |
-| Large or unclear work: design and plan first | `plan` |
-| A throwaway experiment | `spike` |
-| A question about the code, no change | `explore` |
-| New structure, same behavior | `refactor` |
-| Review a diff or a pull request | `review` |
-| Review comments to answer | `pr-feedback` |
-| A failed check | `ci-red` |
-| Build on a pull request that is not merged yet | `stack` |
-| Add or update a dependency | `deps` |
-| `mobile/`, `cloud/`, one operating system | `platform` |
-| Docs, agent rules, generated tables | `docs` |
-| Stop before the work is done | `handoff` |
-| Sort and label issues | `triage` |
-| Design a new screen, dialog or flow before building it | `design-ui` |
-| A new design token or reusable component | `design-system` |
-| Look over a UI change: visual QA and polish | `design-review` |
-| Build the interface, and the words in it | `ui-change`, `ui-copy` |
-| Cut filler from code and text before it ships (before every pull request) | `anti-slop` |
-| Speed, memory or agent quality | `bench` |
-| A version bump | `release-notes` |
-| A diagram, report or deck; the brand | `arakun-artifacts`, `arakun-brand` |
+| The task                                                                  | Mode                               |
+| ------------------------------------------------------------------------- | ---------------------------------- |
+| From issue to ready pull request, without check-ins                       | `lfg`                              |
+| New behavior, or a bug fix, test first                                    | `tdd`                              |
+| Something broken: find the cause before the fix                           | `debug`                            |
+| Large or unclear work: design and plan first                              | `plan`                             |
+| A throwaway experiment                                                    | `spike`                            |
+| A question about the code, no change                                      | `explore`                          |
+| New structure, same behavior                                              | `refactor`                         |
+| Review a diff or a pull request                                           | `review`                           |
+| Review comments to answer                                                 | `pr-feedback`                      |
+| A failed check                                                            | `ci-red`                           |
+| Build on a pull request that is not merged yet                            | `stack`                            |
+| Add or update a dependency                                                | `deps`                             |
+| `mobile/`, `cloud/`, one operating system                                 | `platform`                         |
+| Docs, agent rules, generated tables                                       | `docs`                             |
+| Stop before the work is done                                              | `handoff`                          |
+| Sort and label issues                                                     | `triage`                           |
+| Design a new screen, dialog or flow before building it                    | `design-ui`                        |
+| A new design token or reusable component                                  | `design-system`                    |
+| Look over a UI change: visual QA and polish                               | `design-review`                    |
+| Build the interface, and the words in it                                  | `ui-change`, `ui-copy`             |
+| Cut filler from code and text before it ships (before every pull request) | `anti-slop`                        |
+| Speed, memory or agent quality                                            | `bench`                            |
+| A version bump                                                            | `release-notes`                    |
+| A diagram, report or deck; the brand                                      | `arakun-artifacts`, `arakun-brand` |
 
 `sh .claude/skills/lfg/checks.sh` prints the checks below that apply to what your branch
 changed (`--run` runs them).

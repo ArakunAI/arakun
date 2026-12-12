@@ -10,18 +10,18 @@ description: Make GPUI visual changes in src/ using theme/ui design tokens (desi
 Colors, grays, text sizes, radii and fonts come from `core/src/theme.rs` and
 `core/src/ui.rs`. Never write a value by hand where the system has a name.
 
-| Need | Use |
-| --- | --- |
-| Text color | `theme::text()`, `text_muted()`, `text_subtle()`, `text_faint()` |
-| Border | `theme::border_subtle()`, `border()`, `border_strong()` |
-| Background | `theme::fill_raised()`, `fill_hover()`, `fill_selected()`, `surface(..)` |
-| Status | `theme::success()`, `error()`, `attention()`, `link()`, `accent()`, `danger()` |
-| Text | `.ty(Type::…)` or `ui::text(Type::…, color, text)`: `Body`, `Label`, `Caption`, `Heading`, `Title`, `Mono` (the roles in `core/src/ui/kit.rs`) |
-| Radius, heights | `ui::RADIUS_*`, `BUTTON_H`, `INPUT_H`, `CONTROL_H`, `TOOLBAR_H`, `PAGE_PAD` |
-| Padding, gaps | `ui::sp(n)` with `n` a step of `ui::space`: 2, 4, 6, 8, 12, 16, 24, 32 |
-| Font | `theme::FONT_SANS`, `theme::FONT_MONO` |
+| Need            | Use                                                                                                                                              |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Text color      | `theme::text()`, `text_muted()`, `text_subtle()`, `text_faint()`                                                                                 |
+| Border          | `theme::border_subtle()`, `border()`, `border_strong()`                                                                                          |
+| Background      | `theme::fill_raised()`, `fill_hover()`, `fill_selected()`, `surface(..)`                                                                         |
+| Status          | `theme::success()`, `error()`, `attention()`, `link()`, `accent()`, `danger()`                                                                   |
+| Text            | `.ty(Type::…)` or `ui::text(Type::…, color, text)`: `Body`, `Label`, `Caption`, `Heading`, `Title`, `Mono` (the roles in `core/src/ui/kit.rs`)   |
+| Radius, heights | `ui::RADIUS_*`, `BUTTON_H`, `INPUT_H`, `CONTROL_H`, `TOOLBAR_H`, `PAGE_PAD`                                                                      |
+| Padding, gaps   | `ui::sp(n)` with `n` a step of `ui::space`: 2, 4, 6, 8, 12, 16, 24, 32                                                                           |
+| Font            | `theme::FONT_SANS`, `theme::FONT_MONO`                                                                                                           |
 | Building blocks | `ui::button`, `icon_button`, `card`, `field`, `tabs` and `tab`, `segmented` and `segment`, `modal_panel`, `page_title`, and `core/src/ui/kit.rs` |
-| Labels and keys | `ui::tag` (a `Tone` or any color), `state_pill`, `keycap`, `shortcut`, `key_hint` |
+| Labels and keys | `ui::tag` (a `Tone` or any color), `state_pill`, `keycap`, `shortcut`, `key_hint`                                                                |
 
 A page header, an empty, loading, error or offline state, a status mark, a
 permission card or the composer follows its rule in
@@ -129,6 +129,7 @@ first edit, and save it as `before.png` the same way.
   bar shows the project's path; the test Arakun can show your GitHub
   notifications). Without push access the script says so: give the user the
   paths and say they need to be dragged into the pull request.
+
 - Changed a shortcut, a setting or a command? Update its page in `docs/`
   (`docs/features.md` for settings), and `docs/windows.md` if Windows differs.
 - Code for one platform goes behind `cfg(...)`. Say in the pull request which
