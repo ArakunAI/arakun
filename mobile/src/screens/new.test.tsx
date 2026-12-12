@@ -249,6 +249,16 @@ describe("the + over the list", () => {
     expect(screen.getByLabelText("First message").props.value).toBe("Go");
   });
 
+  it("can press Start again when the wake takes too long", async () => {
+    const link = heldLink({ places, connected: false, pcOffline: 5, wakes: true });
+    link.wake = jest.fn(() => true);
+    await show(link, "/new");
+    await fireEvent.changeText(screen.getByLabelText("First message"), "Go");
+    await press("Start session");
+    await act(async () => link.emit({ type: "wake-late" }));
+    expect(screen.getByRole("button", { name: "Start session" })).not.toBeDisabled();
+  });
+
   it("offers + on a cloud environment asleep, which wakes for the start", async () => {
     await show(heldLink({ places, connected: false, pcOffline: 5, wakes: true }));
     expect(screen.getByRole("button", { name: "New session" })).not.toBeDisabled();

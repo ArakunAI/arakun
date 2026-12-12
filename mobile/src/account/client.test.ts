@@ -284,7 +284,8 @@ describe("cloud environments", () => {
     expect(await host.client.wakeCloud(token, "abcdefghijklmnop")).toEqual({ woke: true });
     expect(host.requests.map((r) => `${r.method} ${new URL(r.url).pathname}`)).toEqual(["POST /cloud/machines/abcdefghijklmnop/wake"]);
     expect(await fakeHost(404, JSON.stringify({ error: "no such cloud machine" })).client.wakeCloud(token, "abcdefghijklmnop")).toEqual({ none: true });
-    expect(await fakeHost(503).client.wakeCloud(token, "abcdefghijklmnop")).toEqual({ none: true });
+    const busy = "Could not check how often this account starts cloud environments. Try again.";
+    expect(await fakeHost(503, JSON.stringify({ error: busy })).client.wakeCloud(token, "abcdefghijklmnop")).toEqual({ refused: busy });
     const used = "This month's 20 cloud hours are used up.";
     expect(await fakeHost(403, JSON.stringify({ error: used, limit: "month" })).client.wakeCloud(token, "abcdefghijklmnop")).toEqual({ refused: used });
     expect(await fakeHost(429).client.wakeCloud(token, "abcdefghijklmnop")).toEqual({ refused: "Could not wake it. Try again." });

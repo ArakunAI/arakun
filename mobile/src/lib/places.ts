@@ -130,6 +130,7 @@ export function useStartForm(init: StartForm, { needLink = false } = {}) {
           setSent(false);
           toast(e.message);
         }
+        if (e.type === "wake-late") setSent(false);
       }),
     [link],
   );

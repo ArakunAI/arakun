@@ -382,13 +382,14 @@ export class AccountClient {
 
   /**
    * Asks `label` to wake for a task, if it is a cloud environment that sleeps.
-   * `none` when it is not one, or there are none on this host; a refusal
-   * carries the service's sentence, such as the month's allowance used up.
+   * `none` when it is not one; a refusal carries the service's sentence,
+   * such as the month's allowance used up. A 503 is a refusal too: the
+   * service also says it when it could not count the account's starts.
    */
   async wakeCloud(session: SessionToken, label: string): Promise<WakeAnswer> {
     const { status, text } = await this.#call("POST", `/cloud/machines/${pathPart(label)}/wake`, { session });
     if (status === 401) throw new AccountError("signedOut");
-    if (status === 404 || status === 503) return { none: true };
+    if (status === 404) return { none: true };
     if (status >= 200 && status <= 299) return { woke: true };
     const said = parse(text)?.error;
     return { refused: said === GITHUB_REQUIRED ? GITHUB_TEXT : typeof said === "string" && said ? said : "Could not wake it. Try again." };

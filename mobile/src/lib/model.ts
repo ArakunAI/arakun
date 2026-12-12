@@ -213,6 +213,8 @@ export interface LinkState {
  *   `untrusted`); `detail` is its reason.
  * - `wake-refused`: the cloud environment would not wake (`message` says why);
  *   what waited for it goes back to the person.
+ * - `wake-late`: the cloud environment was asked to wake and is not back yet;
+ *   what waits for it still goes once it is, and a new start replaces it.
  */
 export type LinkEvent =
   | { type: "toast"; text: string }
@@ -224,7 +226,8 @@ export type LinkEvent =
   | { type: "answered"; id: string; tool_call_id: string; ok: boolean }
   | { type: "unpaired"; message: string }
   | { type: "closed"; kind: string; detail: string }
-  | { type: "wake-refused"; message: string };
+  | { type: "wake-refused"; message: string }
+  | { type: "wake-late" };
 
 export function emptyLink(): LinkState {
   return {

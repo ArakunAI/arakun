@@ -507,15 +507,42 @@ describe("waking a cloud environment", () => {
     expect(wake).toHaveBeenCalledTimes(1);
   });
 
-  it("a wake whose server never comes back is given up on, so the next prompt asks again", async () => {
-    const { l, wake } = await away(async () => ({ woke: true }));
-    l.wake();
+  it("a wake whose server never comes back is given up on, so the next press asks again and replaces the start", async () => {
+    const { l, wake, events } = await away(async () => ({ woke: true }));
+    l.wake(start);
     await flush();
     await jest.advanceTimersByTimeAsync(WAKE_MS);
     expect(l.getState().waking).toBe(false);
-    l.wake();
+    expect(events).toContainEqual({ type: "wake-late" });
+    const again = { ...start, text: "hi again" };
+    l.wake(again);
     await flush();
     expect(wake).toHaveBeenCalledTimes(2);
+    handlers.onstatus!({ pc: true });
+    handlers.onopen({});
+    await flush();
+    const starts = relayLink.send.mock.calls.map((c: unknown[]) => c[0]).filter((m: { type: string }) => m.type === "start");
+    expect(starts).toEqual([again]);
+  });
+
+  it("holds one start: a second press while it wakes replaces the first", async () => {
+    const { l } = await away(async () => ({ woke: true }));
+    l.wake(start);
+    l.wake({ ...start, text: "from the full form" });
+    await flush();
+    handlers.onstatus!({ pc: true });
+    handlers.onopen({});
+    await flush();
+    const starts = relayLink.send.mock.calls.map((c: unknown[]) => c[0]).filter((m: { type: string }) => m.type === "start");
+    expect(starts).toEqual([{ ...start, text: "from the full form" }]);
+  });
+
+  it("a wake the account turns down as signed out ends the link as the relay's would", async () => {
+    const { l, events } = await away(async () => ({ signedOut: true }));
+    l.wake(start);
+    await flush();
+    expect(l.getState().waking).toBe(false);
+    expect(events).toContainEqual({ type: "closed", kind: "signed_out", detail: "" });
   });
 });
 

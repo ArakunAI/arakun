@@ -40,8 +40,11 @@ const RETRY_MOST_MS = 8000;
 // about a minute.
 export const WAKE_MS = 180_000;
 
-/** What the account host said to a wake: started, nothing to wake there (not a cloud environment), or refused and why. */
-export type WakeAnswer = { woke: true } | { none: true } | { refused: string };
+/**
+ * What the account host said to a wake: started, nothing to wake there (not a
+ * cloud environment), refused and why, or the session is over.
+ */
+export type WakeAnswer = { woke: true } | { none: true } | { refused: string } | { signedOut: true };
 
 // Relay endings that another try would not change.
 const FINAL = new Set(["signed_out", "refused", "untrusted"]);
@@ -109,8 +112,9 @@ export interface Link {
   setMe(patch: Partial<Me>): void;
   /**
    * The computer is away and a task is asked of it: a cloud environment is
-   * asked to wake, once, and `held` goes out when it is back. False when there
-   * is nothing to ask: it is not away, or this link cannot wake it.
+   * asked to wake, once, and `held` goes out when it is back. A start held
+   * replaces the one held before, so one press sends one. False when there is
+   * nothing to ask: it is not away, or this link cannot wake it.
    */
   wake(held?: ClientMessage): boolean;
   close(): void;
@@ -211,7 +215,7 @@ export function createLink(opts: LinkOptions): Link {
   function wake(msg?: ClientMessage): boolean {
     const knock = opts.wake;
     if (!knock || !state.wakes || ended || state.connected || state.pcOffline === null) return false;
-    if (msg) held.push(msg);
+    if (msg) held = [...held.filter((m) => m.type !== msg.type), msg];
     if (knocking) return true;
     knocking = true;
     set({ ...state, waking: true, wakeRefused: "" });
@@ -219,15 +223,23 @@ export function createLink(opts: LinkOptions): Link {
       if (ended || !knocking) return;
       if ("woke" in a) {
         clearTimeout(wakeTimer);
+        // Not back in time: the next press asks again, and replaces what is held.
         wakeTimer = setTimeout(() => {
           knocking = false;
           set({ ...state, waking: false });
+          emit({ type: "wake-late" });
         }, WAKE_MS);
         return;
       }
       knocking = false;
       const dropped = held;
       held = [];
+      if ("signedOut" in a) {
+        set({ ...state, waking: false });
+        // As when the relay turns the session down: the account is asked, and signs out.
+        emit({ type: "closed", kind: "signed_out", detail: "" });
+        return;
+      }
       if ("none" in a) {
         // Not a cloud environment: what waited is dropped as it was before.
         set({ ...state, wakes: false, waking: false });
