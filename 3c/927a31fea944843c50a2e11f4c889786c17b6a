@@ -1,0 +1,43 @@
+cloud/src/artifact_shares.ts
+  s_160091c3c768de::t_c6252733da0886 186
+cloud/src/account.ts
+  s_160091c3c768de::t_241696f1653ce8 1-29,31-68,70-289
+  s_160091c3c768de::t_2705ebb2555978 30,69
+cloud/src/admin.ts
+  s_160091c3c768de::t_2705ebb2555978 13,56,95-98
+cloud/src/admin_log.ts
+  s_160091c3c768de::t_2705ebb2555978 19,150-151
+cloud/src/channel.ts
+  s_160091c3c768de::t_c6252733da0886 290-297
+cloud/src/events.ts
+  s_160091c3c768de::t_c6252733da0886 204-211
+cloud/src/teams-router.ts
+  s_160091c3c768de::t_2705ebb2555978 8,170-171
+cloud/src/cloud_machines.ts
+  s_160091c3c768de::t_c6252733da0886 312
+cloud/README.md
+  s_160091c3c768de::t_264993c44693b4 49-50,274-297,2092-2094
+cloud/admin/src/types.ts
+  s_160091c3c768de::t_2705ebb2555978 185
+cloud/test/account.test.ts
+  s_160091c3c768de::t_f73b7d06e6003c 1-4,6-113,125-151
+  s_160091c3c768de::t_21d309b2618010 5,114-124
+cloud/admin/src/components/ActivityList.tsx
+  s_160091c3c768de::t_2705ebb2555978 17-18
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3c927a31fea944843c50a2e11f4c889786c17b6a",
+  "prompts": {},
+  "sessions": {
+    "s_160091c3c768de": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a75d0740-cc91-4067-939f-961dd2a59577",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rik Visser <rik@arakun.ai>"
+    }
+  }
+}
