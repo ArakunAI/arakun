@@ -1054,6 +1054,11 @@ pub struct Thread {
     /// A subagent's latest step, from the transcript Claude Code writes for
     /// it (see `subagent_trail.rs`); set on its read-only thread.
     trail: Option<super::subagent_trail::Activity>,
+    /// Where the next read of a resumed subagent's transcript starts; `None`
+    /// until its first read.
+    trail_from: Option<u64>,
+    /// The calls taken from that transcript that are still open.
+    trail_calls: Vec<String>,
     /// Reads the transcripts of the running subagents while any runs.
     _trail_watch: Option<Task<()>>,
     /// Counts ACP prompts; a response to an older one than the last is stale.
@@ -1603,6 +1608,8 @@ impl Thread {
             subagents: Vec::new(),
             parent: None,
             trail: None,
+            trail_from: None,
+            trail_calls: Vec::new(),
             _trail_watch: None,
             prompt_seq: 0,
             prompting: false,
