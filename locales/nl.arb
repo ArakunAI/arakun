@@ -26600,5 +26600,380 @@
   "extensions-widgets-allow-update": "Toestaan en bijwerken",
   "@extensions-widgets-allow-update": {
     "description": "Marketplace › Widgets › details: allows what a waiting update asks for, and runs the new version."
+  },
+  "agent-kind-formerly": "Voorheen {name}",
+  "@agent-kind-formerly": {
+    "description": "Under an agent's name, the name it had before it was renamed, so people still find it. {name} is a product name, such as Cursor.",
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "agent-kind-login-hint-grok-build": "Voer `grok login` uit in een terminal en meld je aan in de browser (of stel XAI_API_KEY in), en probeer het daarna opnieuw.",
+  "@agent-kind-login-hint-grok-build": {
+    "description": "Session › notice: after \"Grok Build is not signed in.\", what to do. Keep the command and the variable name."
+  },
+  "agent-kind-sign-in-notice-grok-build": "Arakun heeft geen eigen account en vraagt nooit om toestemming voor toegang. Aanmelden voert de eigen login van de grok-CLI uit. Arakun controleert alleen of Grok Build een aanmelding heeft en leest de tokens nooit.",
+  "@agent-kind-sign-in-notice-grok-build": {
+    "description": "Settings › Agents › Grok Build: the hint of the \"No Arakun account\" row, under the Sign in button. grok is a command; Grok Build is a product name."
+  },
+  "onboarding-install-grok-build": "Haal de Grok Build CLI op",
+  "@onboarding-install-grok-build": {
+    "description": "Onboarding › Agents: the link to get the Grok Build CLI, an agent. Grok Build is a product name."
+  },
+  "palette-cmd-more-agents": "Meer agents…",
+  "@palette-cmd-more-agents": {
+    "description": "Command palette: the command that opens the list of agents from the ACP registry."
+  },
+  "palette-cmd-more-agents-blurb": "Zoek de agents in het ACP-register en kies er een voor de composer.",
+  "@palette-cmd-more-agents-blurb": {
+    "description": "Command palette: help text in the preview of \"More agents…\"."
+  },
+  "palette-cmd-signin-grok-build": "Meld je aan bij Grok Build",
+  "@palette-cmd-signin-grok-build": {
+    "description": "Command palette: the command that signs in to Grok Build. \"Grok Build\" is a product name."
+  },
+  "palette-cmd-signin-grok-build-blurb": "Opent een terminal met de login van Grok Build.",
+  "@palette-cmd-signin-grok-build-blurb": {
+    "description": "Command palette: help text in the preview of \"Sign in to Grok Build\"."
+  },
+  "settings-grok-build-signed-in-hint": "Dezelfde aanmelding die de grok-CLI gebruikt. Arakun controleert alleen of die aanwezig is.",
+  "@settings-grok-build-signed-in-hint": {
+    "description": "Settings › Grok Build › Account, when signed in. Keep grok: it is a command."
+  },
+  "settings-grok-build-env-hint": "Sessies gebruiken de API-sleutel in de omgeving. Meld je aan om in plaats daarvan je Grok Build-account te gebruiken.",
+  "@settings-grok-build-env-hint": {
+    "description": "Settings › Grok Build › Account, when only an API key in the environment is set."
+  },
+  "settings-grok-build-sign-in-hint": "Voert grok login uit in een terminal; keur de aanmelding goed in de browser. XAI_API_KEY werkt ook.",
+  "@settings-grok-build-sign-in-hint": {
+    "description": "Settings › Grok Build › Account, when not signed in. Keep grok login (a command) and XAI_API_KEY."
+  },
+  "settings-section-grok-build-description": "Voorheen Cursor. De aanmelding: je Grok Build-account of een xAI API-sleutel.",
+  "@settings-section-grok-build-description": {
+    "description": "Settings › Grok Build: the line under the heading of the agent's section. Grok Build, Cursor and xAI are product names and stay as they are."
+  },
+  "settings-section-grok-build-keywords": "grok grok-build xai cursor cursor-agent api key aanmelden afmelden sign in logout",
+  "@settings-section-grok-build-keywords": {
+    "description": "Settings search: words that find the Grok Build section (formerly Cursor), such as its sign-in. Space-separated search words in lower case: keep them short, and add the words a reader of your language would type. English still finds it. Product names stay as they are."
+  },
+  "cloudflare-connect-grok-build": "Verbind Cloudflare met Grok Build",
+  "@cloudflare-connect-grok-build": {
+    "description": "Cloudflare tab › notice title: connecting Cloudflare's MCP server to Grok Build."
+  },
+  "cloudflare-connect-grok-build-unsupported": "Arakun kan de MCP-server van Cloudflare nog niet met Grok Build verbinden. Voeg hem toe met grok mcp add.",
+  "@cloudflare-connect-grok-build-unsupported": {
+    "description": "Cloudflare tab › notice: Arakun cannot connect the MCP server to Grok Build; grok mcp add is a command."
+  },
+  "menu-model-more": "Meer agents…",
+  "@menu-model-more": {
+    "description": "Composer › model menu: the button at the end of the agent strip that opens the list of agents from the ACP registry."
+  },
+  "agents-more-title": "Meer agents",
+  "@agents-more-title": {
+    "description": "More agents dialog: its title. It lists the agents from the ACP registry."
+  },
+  "agents-more-description": "Agents uit het ACP-register. Arakun installeert er een de eerste keer dat je er een sessie mee start.",
+  "@agents-more-description": {
+    "description": "More agents dialog: the line under the title."
+  },
+  "agents-more-search": "Zoek agents",
+  "@agents-more-search": {
+    "description": "More agents dialog: the placeholder of the search field."
+  },
+  "agents-more-section": "ACP-register",
+  "@agents-more-section": {
+    "description": "More agents dialog: the heading over the list."
+  },
+  "agents-more-count": "{count, plural, =1{1 agent} other{{count} agents}}",
+  "@agents-more-count": {
+    "description": "More agents dialog: how many agents the list shows. $count is the number."
+  },
+  "agents-more-current": "In gebruik",
+  "@agents-more-current": {
+    "description": "More agents dialog: the mark beside the agent the composer uses now."
+  },
+  "agents-more-no-license": "Geen licentie vermeld",
+  "@agents-more-no-license": {
+    "description": "More agents dialog: in place of the license, for an agent the registry lists none for."
+  },
+  "agents-more-npx": "npx {package}",
+  "@agents-more-npx": {
+    "description": "More agents dialog: how the agent installs, under its license. $package is the npm package and its version, like @google/gemini-cli@0.72.0; npx is the command, not translated."
+  },
+  "agents-more-empty": "Het ACP-register is nog niet geladen. Arakun haalt het op zodra cdn.agentclientprotocol.com bereikbaar is.",
+  "@agents-more-empty": {
+    "description": "More agents dialog: shown in place of the list before the registry was ever fetched, for example offline."
+  },
+  "agents-more-no-match": "Geen agents gevonden. Probeer een korter woord.",
+  "@agents-more-no-match": {
+    "description": "More agents dialog: shown in place of the list when the search matches none."
+  },
+  "agents-more-hint-use": "Gebruiken",
+  "@agents-more-hint-use": {
+    "description": "More agents dialog: the label after the Enter key in the bottom bar."
+  },
+  "panel-tab-widgets": "Widgets",
+  "@panel-tab-widgets": {
+    "description": "Workspace panel: the tab with the community widgets placed there, shown as an icon; screen readers and its tooltip say this name."
+  },
+  "widget-load-title": "Laad een widget uit een map",
+  "@widget-load-title": {
+    "description": "Load a widget from a folder dialog: its title, first step."
+  },
+  "widget-load-needs-title": "Wat het kan gebruiken",
+  "@widget-load-needs-title": {
+    "description": "Load a widget from a folder dialog: its title on the step that lists what the widget may use."
+  },
+  "widget-load-type-folder": "Typ de map van een widget.",
+  "@widget-load-type-folder": {
+    "description": "Load a widget from a folder dialog: Check was pressed with an empty field."
+  },
+  "widget-load-pick": "Widget laden",
+  "@widget-load-pick": {
+    "description": "Load a widget from a folder dialog › Choose…: the button of the system's folder picker."
+  },
+  "widget-load-about": "Een widget is een map met widget.toml, main.rhai en sample.json, en daarnaast hooguit README.md, LICENSE en icon.svg, samen maximaal 512 KB. Arakun controleert hem, toont wat hij kan gebruiken en tekent hem daarna als Lokaal.",
+  "@widget-load-about": {
+    "description": "Load a widget from a folder dialog: what a widget folder holds. Keep the file names as written; Local is the tag widget-local."
+  },
+  "widget-load-folder": "Map",
+  "@widget-load-folder": {
+    "description": "Load a widget from a folder dialog: the label above the folder field."
+  },
+  "widget-load-choose": "Kies…",
+  "@widget-load-choose": {
+    "description": "Load a widget from a folder dialog: opens the system's folder picker."
+  },
+  "widget-load-cancel": "Annuleren",
+  "@widget-load-cancel": {
+    "description": "Load a widget from a folder dialog: closes it."
+  },
+  "widget-load-check": "Controleren",
+  "@widget-load-check": {
+    "description": "Load a widget from a folder dialog: reads and checks the folder in the field."
+  },
+  "widget-load-back": "Terug",
+  "@widget-load-back": {
+    "description": "Load a widget from a folder dialog: back to the folder field from the step that lists what it may use."
+  },
+  "widget-load-can-nothing": "Teken alleen wat je krijgt",
+  "@widget-load-can-nothing": {
+    "description": "Load a widget from a folder dialog › It can: the widget asks for nothing."
+  },
+  "widget-local": "Lokaal",
+  "@widget-local": {
+    "description": "Tag on a widget loaded from a folder on this computer rather than the Marketplace."
+  },
+  "widget-load-by": "door {author} · {version}",
+  "@widget-load-by": {
+    "description": "Load a widget from a folder dialog: under the widget's name. $author is its author, $version its version."
+  },
+  "widget-load-unreviewed": "Geladen vanaf je computer, dus Arakun heeft hem niet beoordeeld. Hij kan nog steeds alleen doen wat hier staat.",
+  "@widget-load-unreviewed": {
+    "description": "Load a widget from a folder dialog: under the folder's path."
+  },
+  "widget-load-new": "Nieuw sinds je hem toestond",
+  "@widget-load-new": {
+    "description": "Load a widget from a folder dialog: heading over what the widget's files ask for beyond what was allowed before."
+  },
+  "widget-load-allow-load": "Toestaan en laden",
+  "@widget-load-allow-load": {
+    "description": "Load a widget from a folder dialog: loads a widget again that was loaded before."
+  },
+  "widget-load-not-folder": "{path} is geen map",
+  "@widget-load-not-folder": {
+    "description": "Load a widget from a folder dialog: the path in the field is not a folder."
+  },
+  "widget-load-not-utf8": "{name} is geen UTF-8",
+  "@widget-load-not-utf8": {
+    "description": "Load a widget from a folder dialog: a file of the widget is not text. $name is the file's name."
+  },
+  "widget-remove-title": "{name} verwijderen?",
+  "@widget-remove-title": {
+    "description": "A widget's ⋯ menu › Remove: the confirm's title. $name is the widget's name."
+  },
+  "widget-remove-body": "Hij stopt en zijn bestanden verdwijnen van deze computer. Je kunt hem opnieuw toevoegen.",
+  "@widget-remove-body": {
+    "description": "A widget's ⋯ menu › Remove: the confirm's text."
+  },
+  "widget-menu-remove": "Verwijderen",
+  "@widget-menu-remove": {
+    "description": "A widget's ⋯ menu, and its confirm's button: removes the widget and its files."
+  },
+  "widget-reload-new-id": "Zijn id is nu {id}. Laad de map opnieuw om hem als nieuwe widget toe te voegen.",
+  "@widget-reload-new-id": {
+    "description": "A widget loaded from a folder: its files changed its id, so it was not loaded again. $id is the new id, such as mrvn/deploy-board."
+  },
+  "widget-reload-asks": "Zijn bestanden vragen nu om meer: {asks}. Kies Opnieuw laden in zijn menu om het te zien en toe te staan.",
+  "@widget-reload-asks": {
+    "description": "A widget loaded from a folder: its edited files ask for more than was allowed. $asks lists what, joined with commas."
+  },
+  "widget-act-open-title": "Dit adres openen?",
+  "@widget-act-open-title": {
+    "description": "A widget's link or button was clicked: the confirm's title. The address shows under it."
+  },
+  "widget-act-open-body": "{name} wil het openen.",
+  "@widget-act-open-body": {
+    "description": "A widget's link or button was clicked: the confirm's text. $name is the widget's name."
+  },
+  "widget-act-open": "Open",
+  "@widget-act-open": {
+    "description": "A widget's link or button was clicked: the confirm's button, opens the address."
+  },
+  "widget-act-session-title": "Een sessie starten?",
+  "@widget-act-session-title": {
+    "description": "A widget's Start session button was clicked: the confirm's title. The prompt shows under it."
+  },
+  "widget-act-session-body": "{name} wil een sessie starten in {folder} met deze prompt.",
+  "@widget-act-session-body": {
+    "description": "A widget's Start session button was clicked: the confirm's text. $name is the widget's name, $folder the folder it was added to."
+  },
+  "widget-act-session": "Sessie starten",
+  "@widget-act-session": {
+    "description": "A widget's Start session button was clicked: the confirm's button."
+  },
+  "widgets-segment-about": "Kleine live weergaven, getekend door Arakun",
+  "@widgets-segment-about": {
+    "description": "Workspace panel › Widgets: the line at the top when no widget is here."
+  },
+  "widgets-segment-count": "{count, plural, one {# widget in dit project} other {# widgets in dit project}}",
+  "@widgets-segment-count": {
+    "description": "Workspace panel › Widgets: the line at the top, how many widgets this project has."
+  },
+  "widgets-segment-menu": "Widgetmenu",
+  "@widgets-segment-menu": {
+    "description": "Workspace panel › Widgets: the name of the ⋯ button at the top."
+  },
+  "widgets-unreadable": "Arakun kon je widgets niet lezen: {error}",
+  "@widgets-unreadable": {
+    "description": "Workspace panel › Widgets: widgets.toml could not be read. $error says why."
+  },
+  "widgets-empty": "Nog geen widgets hier",
+  "@widgets-empty": {
+    "description": "Workspace panel › Widgets: the empty state's title."
+  },
+  "widgets-empty-body": "Zoek er een in de Widgets van de Marketplace, of laad er een die je zelf maakt uit een map.",
+  "@widgets-empty-body": {
+    "description": "Workspace panel › Widgets: the empty state's text."
+  },
+  "widgets-find": "Zoek widgets",
+  "@widgets-find": {
+    "description": "Workspace panel › Widgets: opens the Marketplace on its Widgets page."
+  },
+  "widgets-in-tabs": "In hun eigen tabbladen",
+  "@widgets-in-tabs": {
+    "description": "Workspace panel › Widgets: heading over this project's widgets that show in a tab of their own."
+  },
+  "widgets-elsewhere": "Elders",
+  "@widgets-elsewhere": {
+    "description": "Workspace panel › Widgets: heading over this project's widgets that show in another place than this panel."
+  },
+  "widget-menu-name": "Menu van {name}",
+  "@widget-menu-name": {
+    "description": "A widget's ⋯ button: its name for screen readers and its tooltip. $name is the widget's name."
+  },
+  "widget-paused": "Gepauzeerd. Hij wordt niet ververst tot je hem weer aanzet.",
+  "@widget-paused": {
+    "description": "A paused widget, in its place."
+  },
+  "widget-in-bar": "Geplaatst in een balk, die deze Arakun nog niet tekent.",
+  "@widget-in-bar": {
+    "description": "A widget placed in a bar, which is not drawn yet."
+  },
+  "widget-starting": "Starten…",
+  "@widget-starting": {
+    "description": "A widget while it starts, before it drew."
+  },
+  "widget-refresh-failed": "Kon niet verversen: {error}. Dit is zijn laatste goede status.",
+  "@widget-refresh-failed": {
+    "description": "A widget whose refresh failed, under what it drew last. $error says why."
+  },
+  "widget-stopped": "Gestopt. {why}",
+  "@widget-stopped": {
+    "description": "A widget that stopped. $why says why, such as a missing token."
+  },
+  "widget-name-place": "{name} · {place}",
+  "@widget-name-place": {
+    "description": "Workspace panel › Widgets › Elsewhere: a widget's name and where it shows."
+  },
+  "widget-open": "Open",
+  "@widget-open": {
+    "description": "Workspace panel › Widgets › In their own tabs: opens the widget's tab."
+  },
+  "widget-tab-removed": "Deze widget is verwijderd.",
+  "@widget-tab-removed": {
+    "description": "A widget's tab after the widget was removed."
+  },
+  "widget-tab-moved": "Hij staat nu in de {place}.",
+  "@widget-tab-moved": {
+    "description": "A widget's tab after the widget moved to another place. $place is the place, such as Workspace panel."
+  },
+  "widgets-load": "Laad een widget uit een map…",
+  "@widgets-load": {
+    "description": "Workspace panel › Widgets › ⋯ menu: opens the dialog that loads a widget from a folder."
+  },
+  "widget-menu-refresh": "Vernieuwen",
+  "@widget-menu-refresh": {
+    "description": "A widget's ⋯ menu: runs it again now."
+  },
+  "widget-menu-wide": "Toon breed",
+  "@widget-menu-wide": {
+    "description": "A widget's ⋯ menu: draws it at the panel's full width."
+  },
+  "widget-menu-small": "Toon klein",
+  "@widget-menu-small": {
+    "description": "A widget's ⋯ menu: draws it at half the panel's width."
+  },
+  "widget-menu-to-tab": "Verplaats naar eigen tabblad",
+  "@widget-menu-to-tab": {
+    "description": "A widget's ⋯ menu: moves it from the Workspace panel to a tab of its own."
+  },
+  "widget-menu-open-tab": "Open zijn tabblad",
+  "@widget-menu-open-tab": {
+    "description": "A widget's ⋯ menu: opens the tab it shows in."
+  },
+  "widget-menu-to-panel": "Verplaats naar het Werkruimtepaneel",
+  "@widget-menu-to-panel": {
+    "description": "A widget's ⋯ menu: moves it from its tab to the Workspace panel."
+  },
+  "widget-menu-reload": "Herlaad vanuit zijn map…",
+  "@widget-menu-reload": {
+    "description": "A widget's ⋯ menu, for one loaded from a folder: reads its folder again."
+  },
+  "extensions-widgets-load": "Laad vanuit een map…",
+  "@extensions-widgets-load": {
+    "description": "Marketplace › Widgets: opens the dialog that loads a widget from a folder on this computer."
+  },
+  "extensions-widgets-load-tip": "Probeer een widget die je zelf maakt: widget.toml, main.rhai en sample.json",
+  "@extensions-widgets-load-tip": {
+    "description": "Marketplace › Widgets › Load from a folder…: its tooltip. Keep the file names as written."
+  },
+  "widget-no-thread": "Hij kon niet starten: {error}",
+  "@widget-no-thread": {
+    "description": "A widget whose thread could not start. $error says why."
+  },
+  "widget-updated-now": "zojuist bijgewerkt",
+  "@widget-updated-now": {
+    "description": "Under a widget: it refreshed less than 10 seconds ago."
+  },
+  "widget-updated-secs": "{count, plural, one {bijgewerkt # s geleden} other {bijgewerkt # s geleden}}",
+  "@widget-updated-secs": {
+    "description": "Under a widget: how many seconds ago it refreshed."
+  },
+  "widget-updated-mins": "{count, plural, one {bijgewerkt # min geleden} other {bijgewerkt # min geleden}}",
+  "@widget-updated-mins": {
+    "description": "Under a widget: how many minutes ago it refreshed."
+  },
+  "widget-updated-hours": "{count, plural, one {bijgewerkt # u geleden} other {bijgewerkt # u geleden}}",
+  "@widget-updated-hours": {
+    "description": "Under a widget: how many hours ago it refreshed."
+  },
+  "widget-store-cant-size": "{name} kan hier geen {size} tekenen",
+  "@widget-store-cant-size": {
+    "description": "A widget's ⋯ menu › Show small or Show wide failed: the widget or its place has no such size. {size} is the size's id (small, wide), kept as written."
+  },
+  "widget-store-from-marketplace": "{name} is geïnstalleerd via de Marketplace. Verwijder het eerst om je eigen versie te laden.",
+  "@widget-store-from-marketplace": {
+    "description": "Loading a widget from a folder failed: a widget with the same id came from the Marketplace."
   }
 }
