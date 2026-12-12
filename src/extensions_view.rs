@@ -1196,34 +1196,20 @@ impl ExtensionsView {
             self.arrange_rows(&mut merged, |costs, (c, _)| costs.skill(&c.as_ref()?.name));
             let by_cost = self.cs.by_cost;
             if !merged.is_empty() || !filtering {
-                // Sorted by cost, one list: the largest first, whatever their source.
-                let source =
-                    |c: Option<&claude_ext::Skill>, d: Option<&extensions::Skill>| match (c, d) {
-                        _ if by_cost => t!("extensions-cost-sort-by-cost").to_string(),
-                        (Some(s), _) => s.source.clone(),
-                        (None, Some(s)) if !s.location.is_empty() => s.location.clone(),
-                        _ => "other".to_string(),
-                    };
                 let mut rows: Vec<AnyElement> = Vec::new();
-                let mut sources: Vec<String> = Vec::new();
-                for (c, d) in &merged {
-                    let s = source(*c, *d);
-                    if !sources.contains(&s) {
-                        sources.push(s);
-                    }
-                }
                 let mut n = 0;
-                for src in sources {
-                    let group: Vec<_> = merged
-                        .iter()
-                        .filter(|(c, d)| source(*c, *d) == src)
-                        .collect();
+                for (src, group) in skill_groups(&merged, by_cost) {
                     let key = format!("skills:{src}");
                     let all = filtering || self.unfolded.contains(&key);
                     let fold = FOLD * 2;
+                    let header = if by_cost {
+                        t!("extensions-cost-sort-by-cost").to_string()
+                    } else {
+                        src.clone()
+                    };
                     rows.push(
                         group_row(
-                            format!("{src} · {}", group.len()),
+                            format!("{header} · {}", group.len()),
                             (!all && group.len() > fold).then(|| {
                                 self.show_all(key.clone(), group.len(), cx)
                                     .into_any_element()
@@ -1232,7 +1218,9 @@ impl ExtensionsView {
                         .into_any_element(),
                     );
                     for (c, d) in group.iter().take(if all { usize::MAX } else { fold }) {
-                        rows.push(self.skill_row(n, &src, *c, *d, cx).into_any_element());
+                        // Each row keeps its own source, even when the list is one group.
+                        let own = skill_source(*c, *d);
+                        rows.push(self.skill_row(n, &own, *c, *d, cx).into_any_element());
                         let cost = c.and_then(|s| self.cs.get()?.skill(&s.name));
                         if self.cost_open(cost) {
                             rows.push(
@@ -2853,7 +2841,9 @@ fn row_base(id: SharedString, height: f32) -> Stateful<Div> {
         .flex()
         .items_center()
         .gap(crate::ui::sp(16.))
-        .h(px(height))
+        // A row grows when its cost line wraps in a narrow Name column.
+        .min_h(px(height))
+        .py(crate::ui::sp(6.))
         .px(crate::ui::sp(16.))
         .border_t_1()
         .border_color(theme::border_subtle())
@@ -2866,6 +2856,37 @@ fn name_cell(mark: logos::Mark, size: f32, title: String, subtitle: String, dim:
 }
 
 /// [`name_cell`] with a quiet third line: what the item costs in tokens.
+/// Where a skill comes from, as its row and group say.
+fn skill_source(c: Option<&claude_ext::Skill>, d: Option<&extensions::Skill>) -> String {
+    match (c, d) {
+        (Some(s), _) => s.source.clone(),
+        (None, Some(s)) if !s.location.is_empty() => s.location.clone(),
+        _ => "other".to_string(),
+    }
+}
+
+type SkillPair<'a> = (Option<&'a claude_ext::Skill>, Option<&'a extensions::Skill>);
+
+/// The skills in the groups the list shows. Sorted by cost it is one group in
+/// the order given, so the sort only reorders rows.
+fn skill_groups<'a, 'b>(
+    merged: &'b [SkillPair<'a>],
+    by_cost: bool,
+) -> Vec<(String, Vec<&'b SkillPair<'a>>)> {
+    if by_cost {
+        return vec![(String::new(), merged.iter().collect())];
+    }
+    let mut groups: Vec<(String, Vec<&SkillPair>)> = Vec::new();
+    for pair in merged {
+        let src = skill_source(pair.0, pair.1);
+        match groups.iter_mut().find(|(g, _)| *g == src) {
+            Some((_, rows)) => rows.push(pair),
+            None => groups.push((src, vec![pair])),
+        }
+    }
+    groups
+}
+
 fn name_cell_with(
     mark: logos::Mark,
     size: f32,
@@ -2907,7 +2928,6 @@ fn name_cell_with(
                 .when_some(cost, |d, cost| {
                     d.child(
                         div()
-                            .truncate()
                             .ty(Type::Caption)
                             .text_color(theme::text_faint())
                             .child(cost),
@@ -3635,6 +3655,32 @@ mod tests {
         );
         p.python = false;
         assert_eq!(seo_state(&p).1, None);
+    }
+
+    #[test]
+    fn cost_sort_only_reorders_skills() {
+        let mk = |n: &str, src: &str| claude_ext::Skill {
+            name: n.into(),
+            description: String::new(),
+            source: src.into(),
+            path: PathBuf::new(),
+        };
+        let (a, b, c) = (mk("a", "personal"), mk("b", "project"), mk("c", "personal"));
+        let merged: Vec<SkillPair> = vec![(Some(&a), None), (Some(&b), None), (Some(&c), None)];
+        let by_source = skill_groups(&merged, false);
+        assert_eq!(by_source.len(), 2);
+        assert_eq!(by_source[0].0, "personal");
+        assert_eq!(by_source[0].1.len(), 2);
+        let by_cost = skill_groups(&merged, true);
+        assert_eq!(by_cost.len(), 1);
+        let names: Vec<_> = by_cost[0]
+            .1
+            .iter()
+            .map(|p| p.0.unwrap().name.clone())
+            .collect();
+        assert_eq!(names, ["a", "b", "c"]);
+        // Each row still reads its own source.
+        assert_eq!(skill_source(by_cost[0].1[1].0, None), "project");
     }
 
     #[test]
