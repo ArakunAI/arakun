@@ -1,4 +1,5 @@
-import { clean, onlyCrashes, scrub } from "./crashReports";
+import pkg from "../../package.json";
+import { autocapture, clean, onlyCrashes, scrub } from "./crashReports";
 
 describe("a crash report", () => {
   it("keeps only the crash and where it ran", () => {
@@ -30,5 +31,14 @@ describe("a crash report", () => {
     expect(onlyCrashes({ event: "Application Opened", properties: {} })).toBeNull();
     expect(onlyCrashes({ event: "$screen", properties: { $screen_name: "x" } })).toBeNull();
     expect(onlyCrashes({ event: "$exception", properties: { $locale: "nl", $os_name: "iOS" } })).toEqual({ event: "$exception", properties: { $os_name: "iOS" } });
+  });
+});
+
+describe("native crashes", () => {
+  // They skip `before_send`: only modules/crash cleans them, where it is built in.
+  it("are caught only where the crash filter is built in", () => {
+    const leftOut = (pkg.expo?.autolinking?.apple?.exclude ?? []) as string[];
+    expect(autocapture("ios").nativeCrashes).toBe(!leftOut.includes("crash"));
+    expect(autocapture("android").nativeCrashes).toBe(true);
   });
 });

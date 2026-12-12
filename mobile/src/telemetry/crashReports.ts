@@ -9,6 +9,7 @@
 // Settings. Development builds send nothing.
 import { PostHog } from "posthog-react-native";
 import { useSyncExternalStore } from "react";
+import { Platform } from "react-native";
 
 import { crashConsentStore } from "../account/store";
 
@@ -73,6 +74,16 @@ export function onlyCrashes<E extends { event: string; properties?: Record<strin
   return { ...event, properties: clean(event.properties ?? {}) };
 }
 
+/**
+ * What the SDK catches itself. Native crashes come through
+ * @posthog/react-native-plugin and skip `before_send`: only modules/crash
+ * filters them, natively. iOS leaves that module out until it builds
+ * (ARAKUN-1311, `expo.autolinking.apple.exclude`), so iOS sends none.
+ */
+export function autocapture(os: string) {
+  return { uncaughtExceptions: true, unhandledRejections: true, console: false, nativeCrashes: os !== "ios", androidNdkCrashes: true };
+}
+
 type Consent = boolean | null | undefined;
 let consent: Consent;
 let client: { optIn(): void; optOut(): void } | null = null;
@@ -88,9 +99,7 @@ function apply(): void {
   // Made only once the person agreed: nothing of the SDK runs before.
   const ph = new PostHog(KEY, {
     host: HOST,
-    // Native crashes come through @posthog/react-native-plugin and skip
-    // `before_send`: modules/crash filters them the same way, natively.
-    errorTracking: { autocapture: { uncaughtExceptions: true, unhandledRejections: true, console: false, nativeCrashes: true, androidNdkCrashes: true } },
+    errorTracking: { autocapture: autocapture(Platform.OS) },
     captureAppLifecycleEvents: false,
     // With the native plugin in, the SDK would also hand PostHog this phone's
     // push token and its notice taps.
