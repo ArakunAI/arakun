@@ -3335,6 +3335,42 @@
   "@onboarding-reports-off": {
     "description": "Onboarding › Connect › Crash reports: the switch is off."
   },
+  "onboarding-heard-title": "Where did you hear about Arakun?",
+  "@onboarding-heard-title": {
+    "description": "Onboarding \u203a Connect: an optional question with a few answers to pick from, shown on the first launch when the download doesn't say."
+  },
+  "onboarding-heard-about": "Optional. Sent with usage counts, if they're on.",
+  "@onboarding-heard-about": {
+    "description": "Onboarding \u203a Connect: under the question about where the person heard about Arakun."
+  },
+  "onboarding-heard-x": "X",
+  "@onboarding-heard-x": {
+    "description": "Onboarding \u203a Connect \u203a Where did you hear about Arakun: the social network X, formerly Twitter."
+  },
+  "onboarding-heard-github": "GitHub",
+  "@onboarding-heard-github": {
+    "description": "Onboarding \u203a Connect \u203a Where did you hear about Arakun: an answer."
+  },
+  "onboarding-heard-search": "Search",
+  "@onboarding-heard-search": {
+    "description": "Onboarding \u203a Connect \u203a Where did you hear about Arakun: a search engine."
+  },
+  "onboarding-heard-youtube": "YouTube",
+  "@onboarding-heard-youtube": {
+    "description": "Onboarding \u203a Connect \u203a Where did you hear about Arakun: an answer."
+  },
+  "onboarding-heard-forum": "Reddit or Hacker News",
+  "@onboarding-heard-forum": {
+    "description": "Onboarding \u203a Connect \u203a Where did you hear about Arakun: an online forum."
+  },
+  "onboarding-heard-friend": "A friend or colleague",
+  "@onboarding-heard-friend": {
+    "description": "Onboarding \u203a Connect \u203a Where did you hear about Arakun: an answer."
+  },
+  "onboarding-heard-other": "Somewhere else",
+  "@onboarding-heard-other": {
+    "description": "Onboarding \u203a Connect \u203a Where did you hear about Arakun: any other place."
+  },
   "onboarding-reports-holds": "What a crash report holds",
   "@onboarding-reports-holds": {
     "description": "Onboarding › Connect: the caption above what a crash report holds."

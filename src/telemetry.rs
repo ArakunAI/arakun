@@ -697,6 +697,8 @@ pub mod events {
     pub const UPDATE_ASKED: &str = "update asked";
     // l10n: a PostHog event name
     pub const SURVEY_SENT: &str = "survey sent";
+    // l10n: a PostHog event name
+    pub const INSTALL_SOURCE: &str = "install source";
 }
 
 // ---- events -----------------------------------------------------------------
