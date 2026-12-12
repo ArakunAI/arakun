@@ -9,7 +9,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
 
-import { keepWaiting, loadWaiting, sendWaiting } from "../../lib/drafts";
+import { claimWaiting, keepWaiting, loadWaiting, sendWaiting } from "../../lib/drafts";
 import type { Link } from "../../lib/link";
 import type { Entry, Session } from "../../lib/model";
 import { useTheme } from "../../theme";
@@ -110,7 +110,16 @@ export function usePending(link: Link, s: Session) {
     if (p) setPending((all) => all.filter((m) => m.sent !== sent));
     return p;
   };
-  return { pending, add, drop, take };
+  // Not sent yet, and not to be: taken off the list and the phone, for the box.
+  const takeQueued = () => {
+    const out = now.current.filter((p) => p.queued);
+    if (!out.length) return [];
+    claimWaiting(id);
+    now.current = now.current.filter((p) => !p.queued);
+    setPending((all) => all.filter((p) => !p.queued));
+    return out.map((p) => p.text);
+  };
+  return { pending, add, drop, take, takeQueued };
 }
 
 export interface PendingProps {

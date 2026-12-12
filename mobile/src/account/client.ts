@@ -4,6 +4,7 @@
 // header, never in an address, and only to the host that gave it.
 import type { Access, CloudMachine, Usage } from "../lib/cloud";
 import { GITHUB_REQUIRED, GITHUB_TEXT } from "../lib/cloud";
+import type { WakeAnswer } from "../lib/link";
 import { accountBase } from "./base";
 import { ACCOUNT_HOST, carriesSessions, GITHUB_CLIENT_ID, sameServer } from "./host";
 
@@ -377,6 +378,21 @@ export class AccountClient {
     const path = `/cloud/machines/${pathPart(label)}`;
     if (action === "remove") await this.#cloudSend("DELETE", path, session, "Could not remove it. Try again.");
     else await this.#cloudSend("POST", `${path}/${action}`, session, action === "wake" ? "Could not wake it. Try again." : "Could not stop it. Try again.");
+  }
+
+  /**
+   * Asks `label` to wake for a task, if it is a cloud environment that sleeps.
+   * `none` when it is not one; a refusal carries the service's sentence,
+   * such as the month's allowance used up. A 503 is a refusal too: the
+   * service also says it when it could not count the account's starts.
+   */
+  async wakeCloud(session: SessionToken, label: string): Promise<WakeAnswer> {
+    const { status, text } = await this.#call("POST", `/cloud/machines/${pathPart(label)}/wake`, { session });
+    if (status === 401) throw new AccountError("signedOut");
+    if (status === 404) return { none: true };
+    if (status >= 200 && status <= 299) return { woke: true };
+    const said = parse(text)?.error;
+    return { refused: said === GITHUB_REQUIRED ? GITHUB_TEXT : typeof said === "string" && said ? said : "Could not wake it. Try again." };
   }
 
   async #cloudGet<T>(path: string, session: SessionToken): Promise<T | null> {

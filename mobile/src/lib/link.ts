@@ -35,9 +35,21 @@ export const LOCAL_SILENT_MS = 40_000;
 export const LOCAL_OPEN_MS = 15_000;
 const RETRY_FIRST_MS = 500;
 const RETRY_MOST_MS = 8000;
+// A wake the service took but whose server has not dialed in by then is given
+// up on, so the next prompt asks again. A start that restores a disk takes
+// about a minute.
+export const WAKE_MS = 180_000;
+
+/**
+ * What the account host said to a wake: started, nothing to wake there (not a
+ * cloud environment), refused and why, or the session is over.
+ */
+export type WakeAnswer = { woke: true } | { none: true } | { refused: string } | { signedOut: true };
 
 // Relay endings that another try would not change.
 const FINAL = new Set(["signed_out", "refused", "untrusted"]);
+
+const NOT_CONNECTED = "Not connected. Try again once it reconnects.";
 
 export interface LinkOptions {
   mode: "local" | "relay";
@@ -50,6 +62,11 @@ export interface LinkOptions {
   dial?: Dial;
   /** Whether the app is on screen, and when that changes; the page's document by default. */
   visibility?: Visibility;
+  /**
+   * Asks the account host to wake the computer, for a link whose connecting
+   * does not keep a cloud environment awake (`?wake=` on its socket).
+   */
+  wake?: () => Promise<WakeAnswer>;
 }
 
 export interface Visibility {
@@ -93,6 +110,13 @@ export interface Link {
   watchNotice(id: string): void;
   /** Keeps what the computer just said about this phone, such as the muted list. */
   setMe(patch: Partial<Me>): void;
+  /**
+   * The computer is away and a task is asked of it: a cloud environment is
+   * asked to wake, once, and `held` goes out when it is back. A start held
+   * replaces the one held before, so one press sends one. False when there is
+   * nothing to ask: it is not away, or this link cannot wake it.
+   */
+  wake(held?: ClientMessage): boolean;
   close(): void;
 }
 
@@ -101,7 +125,7 @@ type Channel = SealedLink | RelayLink;
 export function createLink(opts: LinkOptions): Link {
   const sealed = opts.openSealedImpl ?? openSealed;
   const visibility = opts.visibility ?? pageVisibility;
-  let state = emptyLink();
+  let state: LinkState = { ...emptyLink(), wakes: !!opts.wake };
   const listeners = new Set<() => void>();
   const eventListeners = new Set<(e: LinkEvent) => void>();
   let channel: Channel | null = null;
@@ -112,6 +136,10 @@ export function createLink(opts: LinkOptions): Link {
   let ended = false;
   // The number of the last artifact page asked for.
   let artifactAsks = 0;
+  // What waits for a wake, and whether one is asked for.
+  let held: ClientMessage[] = [];
+  let knocking = false;
+  let wakeTimer: ReturnType<typeof setTimeout> | undefined;
 
   const set = (next: LinkState) => {
     if (next === state) return;
@@ -163,7 +191,9 @@ export function createLink(opts: LinkOptions): Link {
 
   // The computer is there and knows us: pick up where it was.
   function linked() {
-    set({ ...state, connected: true, pcOffline: null });
+    knocking = false;
+    clearTimeout(wakeTimer);
+    set({ ...state, connected: true, pcOffline: null, waking: false, wakeRefused: "" });
     retry = RETRY_FIRST_MS;
     if (state.session) raw({ type: "open", session: state.session.id });
     // A new connection watches no subagent: the open one is asked for again.
@@ -176,7 +206,54 @@ export function createLink(opts: LinkOptions): Link {
     // The socket stays up in the background; the computer must know, or it
     // would skip the push for the session shown here.
     if (!visibility.visible()) raw({ type: "visible", visible: false });
+    const out = held;
+    held = [];
+    for (const m of out) raw(m);
     emit({ type: "linked" });
+  }
+
+  function wake(msg?: ClientMessage): boolean {
+    const knock = opts.wake;
+    if (!knock || !state.wakes || ended || state.connected || state.pcOffline === null) return false;
+    if (msg) held = [...held.filter((m) => m.type !== msg.type), msg];
+    if (knocking) return true;
+    knocking = true;
+    set({ ...state, waking: true, wakeRefused: "" });
+    const answered = (a: WakeAnswer) => {
+      if (ended || !knocking) return;
+      if ("woke" in a) {
+        clearTimeout(wakeTimer);
+        // Not back in time: the next press asks again, and replaces what is held.
+        wakeTimer = setTimeout(() => {
+          knocking = false;
+          set({ ...state, waking: false });
+          emit({ type: "wake-late" });
+        }, WAKE_MS);
+        return;
+      }
+      knocking = false;
+      const dropped = held;
+      held = [];
+      if ("signedOut" in a) {
+        set({ ...state, waking: false });
+        // As when the relay turns the session down: the account is asked, and signs out.
+        emit({ type: "closed", kind: "signed_out", detail: "" });
+        return;
+      }
+      if ("none" in a) {
+        // Not a cloud environment: what waited is dropped as it was before.
+        set({ ...state, wakes: false, waking: false });
+        if (dropped.length) {
+          emit({ type: "error", message: NOT_CONNECTED });
+          emit({ type: "toast", text: NOT_CONNECTED });
+        }
+        return;
+      }
+      set({ ...state, waking: false, wakeRefused: a.refused });
+      emit({ type: "wake-refused", message: a.refused });
+    };
+    knock().then(answered, () => answered({ refused: "Could not wake it. Try again." }));
+    return true;
   }
 
   // The computer is not there: try again, waiting a little longer each time.
@@ -357,6 +434,7 @@ export function createLink(opts: LinkOptions): Link {
       if (state.me) set({ ...state, me: { ...state.me, ...patch } });
     },
     reconnectNow,
+    wake,
     retryNow() {
       channel?.close();
       channel = null;
@@ -369,7 +447,9 @@ export function createLink(opts: LinkOptions): Link {
     },
     close() {
       ended = true;
+      held = [];
       clearTimeout(retryTimer);
+      clearTimeout(wakeTimer);
       channel?.close();
       channel = null;
       unwatch();

@@ -15,7 +15,7 @@ import { carriedForm, Choices, useReplaceOnStarted } from "./start";
 function Form({ init }: { init: StartForm }) {
   const theme = useTheme();
   const places = useLink((s) => s.places);
-  const { form, options, agents, sent, canSend, setPlace, setAgent, setText, pick, start } = useStartForm(init);
+  const { form, options, agents, sent, waking, canSend, setPlace, setAgent, setText, pick, start } = useStartForm(init);
   useReplaceOnStarted();
   return (
     <View style={{ gap: theme.space.xxl }}>
@@ -57,7 +57,7 @@ function Form({ init }: { init: StartForm }) {
           ]}
         />
       </View>
-      <Button label={sent ? "Starting…" : "Start session"} disabled={!canSend} onPress={start} />
+      <Button label={waking ? "Waking…" : sent ? "Starting…" : "Start session"} disabled={!canSend} onPress={start} />
     </View>
   );
 }

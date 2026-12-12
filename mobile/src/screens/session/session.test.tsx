@@ -249,6 +249,30 @@ describe("waiting messages", () => {
     expect(screen.getByText("Sending…")).toBeTruthy();
   });
 
+  it("asks a sleeping cloud environment to wake, and puts the message back in the box when it will not", async () => {
+    const link = heldLink({ connected: false, pcOffline: 5, session: session() });
+    const wake = jest.fn(() => true);
+    link.wake = wake;
+    await waitOffline(link);
+    expect(wake).toHaveBeenCalledTimes(1);
+    await act(async () => link.set({ waking: true }));
+    expect(screen.getByText("Waking the cloud environment…")).toBeTruthy();
+    const said = "This month's 20 cloud hours are used up.";
+    await act(async () => {
+      link.set({ waking: false, wakeRefused: said });
+      link.emit({ type: "wake-refused", message: said });
+    });
+    expect(screen.getByText(said)).toBeTruthy();
+    expect(screen.queryByText("Waiting to send · sends when reconnected")).toBeNull();
+    expect(box().props.value).toBe("later");
+    // Nothing is left on the phone to go out later.
+    await act(async () => {
+      link.set({ connected: true });
+      link.emit({ type: "linked" });
+    });
+    expect(sends(link)).toEqual([]);
+  });
+
   it("keeps waiting messages apart per session", async () => {
     await (await waitOffline(heldLink({ connected: false, session: session() }))).unmount();
     await show(heldLink({ connected: false, session: session({ id: "b" }) }), "/s/b");

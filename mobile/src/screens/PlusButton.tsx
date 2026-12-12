@@ -64,7 +64,7 @@ function Menu({ onQuick, onFull }: { onQuick: (p: Place) => void; onFull: () => 
 function Quick({ init, onProjects, onMore }: { init: StartForm; onProjects: () => void; onMore: (f: StartForm) => void }) {
   const theme = useTheme();
   const places = useLink((s) => s.places);
-  const { form, options, agents, sent, canSend, setPlace, setAgent, setText, pick, start } = useStartForm(init, { needLink: true });
+  const { form, options, agents, sent, waking, canSend, setPlace, setAgent, setText, pick, start } = useStartForm(init, { needLink: true });
   const [open, setOpen] = useState<"place" | "agent" | null>(null);
   const place = places.find((p) => p.path === form.path);
   const branches = place ? places.filter((p) => p.project === place.project) : [];
@@ -131,21 +131,22 @@ function Quick({ init, onProjects, onMore }: { init: StartForm; onProjects: () =
       <View style={[styles.bar, { gap: theme.space.md }]}>
         <Button label="More options" kind="ghost" onPress={() => onMore(form)} />
         <View style={styles.grow} />
-        <Button label="Start" busy={sent} disabled={!canSend} onPress={start} />
+        <Button label={waking ? "Waking…" : "Start"} busy={sent} disabled={!canSend} onPress={start} />
       </View>
     </>
   );
 }
 
-/** The floating + at the bottom right of the list, off while no computer is connected. */
+/** The floating + at the bottom right of the list, off while no computer is connected or can be woken. */
 export function PlusButton() {
   const router = useRouter();
   const places = useLink((s) => s.places);
   const inbox = useLink((s) => s.inbox);
-  const connected = useLink((s) => s.connected);
+  // A cloud environment asleep wakes for the start.
+  const reachable = useLink((s) => s.connected || (s.wakes && s.pcOffline !== null));
   const [layer, setLayer] = useState<Layer>(null);
   const count = useRef(0);
-  const canStart = connected && places.length > 0;
+  const canStart = reachable && places.length > 0;
 
   const close = useCallback(() => setLayer(null), []);
   // The quick sheet's start began: the session shows over the list.
@@ -160,7 +161,7 @@ export function PlusButton() {
 
   const quick = (place?: Place) => {
     const p = place || lastPlace(places);
-    if (p && connected) setLayer({ kind: "quick", form: formAt(p), n: ++count.current });
+    if (p && reachable) setLayer({ kind: "quick", form: formAt(p), n: ++count.current });
   };
   const pickProject = () => {
     if (!canStart) return;

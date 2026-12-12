@@ -5,18 +5,23 @@
 // account host, never in the address.
 import { AppState } from "react-native";
 
-import { createLink, type Link, type Visibility } from "../lib/link";
+import { createLink, type Link, type Visibility, type WakeAnswer } from "../lib/link";
 import { carriesSessions } from "./host";
 import type { Computer } from "./picked";
 import type { SessionToken } from "./client";
 
-/** The computer `label`'s socket on the relay at `base`, as the page named `page`; null when the session may not go there. */
+/**
+ * The computer `label`'s socket on the relay at `base`, as the page named
+ * `page`; null when the session may not go there. `wake=1`: opening it wakes
+ * a cloud environment the person picked, but staying connected keeps it awake
+ * no longer; a prompt or a start asks for a wake itself (`Link.wake`).
+ */
 export function socketAddress(base: string, label: string, page: string): string | null {
   if (!carriesSessions(base) || !/^[a-z2-7]{16}$/.test(label) || !/^[0-9a-f]{1,64}$/.test(page)) return null;
   const u = new URL(base);
   // Plain `ws` only ever reaches a relay run by hand (`wrangler dev`).
   const scheme = u.protocol === "https:" ? "wss:" : "ws:";
-  return `${scheme}//${u.host}/machines/${label}/ws?page=${page}`;
+  return `${scheme}//${u.host}/machines/${label}/ws?page=${page}&wake=1`;
 }
 
 /** React Native's WebSocket, which takes headers as its third argument; the browser's takes none. */
@@ -49,8 +54,8 @@ export const appVisibility: Visibility = {
   },
 };
 
-/** The link to `computer`, through the relay at `base`. */
-export function relayLink(computer: Computer, base: string, token: () => SessionToken | null): Link {
+/** The link to `computer`, through the relay at `base`; `wake` asks the account host to wake it. */
+export function relayLink(computer: Computer, base: string, token: () => SessionToken | null, wake?: () => Promise<WakeAnswer>): Link {
   const machine = { label: computer.label, name: computer.name, pub: computer.pub };
-  return createLink({ mode: "relay", machine, dial: dialWith(base, token), visibility: appVisibility });
+  return createLink({ mode: "relay", machine, dial: dialWith(base, token), visibility: appVisibility, wake });
 }
