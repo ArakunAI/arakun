@@ -32,6 +32,9 @@ const config: ExpoConfig = {
   ios: {
     bundleIdentifier: "com.arakun.ios",
     buildNumber: env.ARAKUN_BUILD ?? "1",
+    // What modules/push and modules/crash need, as the SwiftUI app did.
+    // Below it, CocoaPods leaves them out without a word.
+    deploymentTarget: "17.0",
     // Xcode signs with this team.
     appleTeamId: "V9JGU28UV7",
     supportsTablet: true,
