@@ -612,6 +612,9 @@ fn cli_with(args: Vec<String>, send: Sender) -> Cli {
     if first == "github" {
         return Cli::Exit(crate::github::cli(&args[1..]));
     }
+    if first == "linear" {
+        return Cli::Exit(crate::linear::cli::run(&args[1..]));
+    }
     if first == "notices" {
         return Cli::Exit(crate::notices::cli(&args[1..]));
     }

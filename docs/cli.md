@@ -290,6 +290,22 @@ Usage:
                                connect arakun-pilot, the pull request agent:
                                checks the Worker, then saves its settings (also
                                status, disconnect; arakun github pilot help)
+  arakun linear show <ID>… [--json]
+                               one line per Linear issue: id, state, assignee
+                               and title, then its open children and attachments
+                               (ID like ARAKUN-32)
+  arakun linear list [--state <name>] [--assignee me|<name>] [--team <KEY>]
+                     [-n N] [--json]
+                               Linear issues, newest updated first (30 by
+                               default)
+  arakun linear state <ID> <state name…>
+                               move an issue to a state of its team's workflow
+                               (any case); an unknown name lists the valid ones
+  arakun linear assign <ID> <me|none|name>
+                               assign an issue to you, to a user by name, or to
+                               nobody
+  arakun linear comment <ID> <text…|->
+                               comment on an issue; - reads the text from stdin
   arakun server …              arakun without a window, for a machine nobody
                                sits at: it runs agent sessions there, and paired
                                devices follow and answer them (arakun server
