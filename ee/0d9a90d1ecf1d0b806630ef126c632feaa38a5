@@ -1,0 +1,19 @@
+docs/privacy.md
+  s_160091c3c768de::t_788388188c3f8d 194-202
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ee0d9a90d1ecf1d0b806630ef126c632feaa38a5",
+  "prompts": {},
+  "sessions": {
+    "s_160091c3c768de": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a75d0740-cc91-4067-939f-961dd2a59577",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rik Visser <rik@arakun.ai>"
+    }
+  }
+}
