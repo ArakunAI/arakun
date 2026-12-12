@@ -1431,14 +1431,6 @@
   "@agent-markdown-copy-secret-too": {
     "description": "Chat › copy button: after a first click on copying text that holds a secret, the button asks this; a second click copies it."
   },
-  "agent-markdown-preview-zoom-hint": "Scroll to zoom, drag to move",
-  "@agent-markdown-preview-zoom-hint": {
-    "description": "Chat › image preview: the hint under an image opened full size."
-  },
-  "agent-markdown-preview-esc-hint": "Esc to close",
-  "@agent-markdown-preview-esc-hint": {
-    "description": "Chat › image preview: the hint under an image opened full size. Esc is the key."
-  },
   "agent-mirror-where-shared": "Everyone in {project}",
   "@agent-mirror-where-shared": {
     "description": "Extensions › Discover › install where: the choice that commits the item to the repository. {project} is the project's name."
