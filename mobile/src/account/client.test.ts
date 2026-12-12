@@ -279,6 +279,19 @@ describe("cloud environments", () => {
     await expect(fakeHost(500).client.cloudAction(token, "abcdefghijklmnop", "wake")).rejects.toThrow(/^Could not wake it\. Try again\.$/);
   });
 
+  it("knock on a sleeping environment and say what came of it, never throwing", async () => {
+    const host = fakeHost(200, "{}");
+    expect(await host.client.knock(token, "abcdefghijklmnop")).toEqual({ up: true });
+    expect(host.requests.map((r) => `${r.method} ${new URL(r.url).pathname}`)).toEqual(["POST /cloud/machines/abcdefghijklmnop/wake"]);
+    expect(await fakeHost(403, JSON.stringify({ error: "Used up.", limit: "allowance_used" })).client.knock(token, "abcdefghijklmnop")).toEqual({ refused: "Used up." });
+    expect(await fakeHost(404).client.knock(token, "abcdefghijklmnop")).toEqual({ none: true });
+    expect(await fakeHost(200).client.knock(token, "../me")).toEqual({ none: true });
+    const silent = new AccountClient(ACCOUNT_HOST, async () => {
+      throw new Error("no answer in 30 seconds");
+    });
+    expect(await silent.knock(token, "abcdefghijklmnop")).toEqual({ failed: true });
+  });
+
   it("send each change where the service takes it", async () => {
     const host = fakeHost(204);
     await host.client.cloudAction(token, "abcdefghijklmnop", "sleep");
