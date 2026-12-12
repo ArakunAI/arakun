@@ -1,0 +1,23 @@
+mobile/src/lib/link.ts
+  s_d93640a8bf854a::t_ae26286a279c21 251-253
+mobile/dist/_expo/static/js/web/__common-de4cd0a8c9910e8d92bc8a4a3bd62926.js
+  s_d93640a8bf854a::t_46c561c1a8c275 5
+mobile/dist/index.html
+  s_d93640a8bf854a::t_457d23779d11cd 37
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "51690537ec3026c28d1c406e038f4f5693a46343",
+  "prompts": {},
+  "sessions": {
+    "s_d93640a8bf854a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6f284c7d-2c04-4160-8e54-318e6b96c948",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rik Visser <rik@arakun.ai>"
+    }
+  }
+}
