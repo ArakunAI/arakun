@@ -46,6 +46,8 @@ cloud/
   src/sign_in_methods.ts  GET /me/sign-in, POST /me/sign-in/github, /me/sign-in/email
                         and /me/sign-in/email/verify, DELETE /me/sign-in/<provider>:
                         the account's sign-in methods, added and removed while signed in
+  src/account.ts        GET /me/export and DELETE /me: a copy of the account's data,
+                        and its deletion; DELETE /admin/users/<account_id> for the operator
   src/disposable.ts     the throwaway mail domains that get no code
   src/admin.ts          PUT /admin/github/<github_id>,
                         PUT|DELETE /admin/users/<account_id>/flags/<flag>,
@@ -268,6 +270,30 @@ each.
 Each change answers the new list, is a row in `sign_in_changes` with the session that
 made it, and is mailed to every address the account had before or has after it: the
 linked address and GitHub's verified one. A blocked account gets a `403`.
+
+### Deleting an account and exporting its data
+
+`GET /me/export` answers, as a JSON file, everything the server keeps about the
+account: the account, its sign-in methods and their changes, sessions, flags,
+devices, teams, invites and requests, machines and cloud environments, cloud use,
+access requests, shared artifacts, notices, Linear links and what the operator
+changed on it. Tokens and other people's details stay out. Team messages are not in
+it: the server holds them sealed with keys it does not have.
+
+`DELETE /me` with `{"confirm": "<login or address>"}` deletes the account at once,
+with no way back. `confirm` is the GitHub login or an address the account signs in
+with, in any case. With the account go its cloud environments (a snapshot at
+Cloudflare cannot be deleted and expires within 30 days), its shared artifacts, every
+team where it is the only member, and every row about it. A team with other members
+stays, and so does the account: the answer is
+`409 {error, teams: [{team_id, name, role, members}]}` until the person has left each
+of those teams, handed it over, or deleted it. Leaving is signed in the team's log by
+the person's own device, so the server cannot do it for them. A team the account made
+and has left names its oldest owner as its maker from then on, and a Linear install
+the account made passes to another person linked in that workspace, or goes. A blocked
+account gets a `403`; the operator deletes it with `DELETE /admin/users/<account_id>`,
+which answers the same `409` and writes `account.delete` to the log. The log itself
+keeps its rows about the account.
 
 An account has an ID of its own, a number. GitHub is one identity linked to it, by the
 numeric GitHub ID, which stays when the person renames their GitHub account: a sign-in
@@ -2065,6 +2091,9 @@ the checks on them, are in [PROTOCOL.md](PROTOCOL.md).
 | `GET /auth/github/callback?code&state` | `302` to `/` with the session in the cookie `__Host-arakun_session`. `302` to `/?sign_in=failed` for a `state` that is not the cookie's, a refusal by GitHub, the sign-in rate limit or any other failure. Clears the state cookie either way. |
 | `GET /me` with the session | `200 {account_id, github_id, login, flags}`, with `blocked: true` for a blocked account, or `401`. |
 | `POST /auth/logout` with the session | `204`, and the session is gone. `401` if it was not valid. |
+| `GET /me/export` with the session | `200`, the account's data as a JSON file (see [Deleting an account](#deleting-an-account-and-exporting-its-data)). `401` without a session. |
+| `DELETE /me` with the session, `{"confirm": "<login or address>"}` | Deletes the account and all it has: `204`, and the cookie is cleared. `400` when `confirm` is missing or is not the account's, `401` without a session, `403` for a blocked account, `409 {error, teams}` while it is in a team with other members. |
+| `DELETE /admin/users/<account_id>` with `ADMIN_SECRET` | The same for the operator, without `confirm`: `204`, `account.delete` in the log. `404` without such an account, `409 {error, teams}` as above. |
 | `PUT /admin/github/<github_id>` with `ADMIN_SECRET` | The account of a GitHub user, made if it has none: `200 {account_id, github_id, created}`. |
 | `PUT /admin/users/<account_id>/flags/<flag>` with `ADMIN_SECRET` | Grants the flag: `200 {account_id, flags}`. `404` without such an account, as for block and plan. |
 | `DELETE /admin/users/<account_id>/flags/<flag>` with `ADMIN_SECRET` | Takes it away: `200 {account_id, flags}`. |

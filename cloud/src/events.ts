@@ -201,6 +201,14 @@ export class Events extends DurableObject<Env> {
     if (what.length > 0) await this.broadcast({ type: "changed", what });
   }
 
+  /// Closes every socket and forgets what the object keeps, for an account
+  /// or a team that is deleted.
+  async wipe(): Promise<void> {
+    for (const ws of this.ctx.getWebSockets()) this.close(ws, CLOSE_FORBIDDEN, "deleted");
+    await this.ctx.storage.deleteAlarm();
+    await this.ctx.storage.deleteAll();
+  }
+
   /// Closes a removed member's sockets on a team's stream; answers how many
   /// there were.
   kick(accountId: number): number {

@@ -14,6 +14,8 @@ import { Time } from "./Time";
 function words({ action, detail }: LogEntry): string {
   const has = (key: string) => detail?.[key] !== undefined && detail[key] !== null;
   switch (action) {
+    case "account.delete":
+      return "deleted the account";
     case "flag.grant":
       if (has("flag")) return `granted the flag ${detail!.flag}`;
       break;

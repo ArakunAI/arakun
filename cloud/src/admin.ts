@@ -10,6 +10,7 @@
 //   PUT    /admin/users/<account_id>/plan          → puts it on a plan, { plan }
 //   GET    /admin/users                           → accounts, last seen first (admin_lists.ts)
 //   GET    /admin/users/<account_id>               → one account in full (admin_lists.ts)
+//   DELETE /admin/users/<account_id>               → deletes it and all it has, as DELETE /me does (account.ts)
 //   PUT    /admin/github/<github_id>              → the account of a GitHub user, made if it has none: { account_id, github_id, created }
 //   GET    /admin/notices                         → every notice with its read count, newest first (admin_lists.ts)
 //   GET    /admin/plans                           → the plan names, built-in and from KV, free first (admin_lists.ts)
@@ -52,6 +53,7 @@
 // Every route that changes something writes one row to the log, with the
 // operator named by the X-Arakun-Operator-* headers (null for curl).
 
+import { adminDeleteAccount } from "./account";
 import { listLog, operator, record, type Operator } from "./admin_log";
 import { getUser, listNotices, listPlans, listUsers } from "./admin_lists";
 import { decideSignup, listSignups } from "./beta";
@@ -90,6 +92,10 @@ export async function admin(request: Request, env: Env, url: URL, ctx: Execution
   if (github && request.method === "PUT") return githubAccount(env, ctx, op, github[1]!);
   const user = /^\/admin\/users\/([^/]+)$/.exec(path);
   if (user && request.method === "GET") return getUser(env, user[1]!);
+  if (user && request.method === "DELETE") {
+    const id = numericId(user[1] ?? "");
+    return id === null ? error(400, NO_ID) : adminDeleteAccount(env, ctx, op, id);
+  }
   if (path === "/admin/machines" && request.method === "GET") return listMachines(env);
   if (path === "/admin/notices" && request.method === "POST") return createNotice(request, env, ctx, op);
   const notice = /^\/admin\/notices\/([^/]+)$/.exec(path);

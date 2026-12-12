@@ -5,6 +5,7 @@
 // There is no CORS: the app and the page on this same host call it. Every
 // error is JSON: { "error": "..." }. A GET outside the API is the phone page.
 
+import { account } from "./account";
 import { admin } from "./admin";
 import { beta } from "./beta";
 import { accessRequests } from "./access_requests";
@@ -166,6 +167,8 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
     if (emailed) return emailed;
     const methods = await signInMethods(request, env, url);
     if (methods) return methods;
+    const own = await account(request, env, url);
+    if (own) return own;
     switch (`${request.method} ${pathname}`) {
       case "GET /healthz":
         return await health(env);

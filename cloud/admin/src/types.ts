@@ -182,6 +182,7 @@ export interface NoticeRow {
 
 export type LogAction =
   | "account.create"
+  | "account.delete"
   | "flag.grant"
   | "flag.revoke"
   | "sessions.close"

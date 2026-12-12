@@ -191,5 +191,12 @@ its model credentials at once. Its last snapshot stays at Cloudflare for up to
 to it after the removal, and the plan sign-in in it stays encrypted under a key
 that is gone.
 
-**Deleting your account** is coming (#897). Until then, write to
-**[To fill in: the support address]** and we delete it by hand.
+**Deleting your account** removes it at once, with no way back: its sign-in
+methods, sessions, devices, computers, cloud environments, shared artifacts, every
+team where you are the only member, and every record about it. A snapshot of a cloud
+environment stays at Cloudflare for up to 30 days, as above. A team with other
+members stays, so you leave it, hand it over or delete it first. Our record of what
+we changed on the account stays. **A copy of your data** is everything above that
+Arakun keeps about the account, as one file; team messages are not in it, because
+Arakun cannot read them. Until the app has both (#897), write to
+**[To fill in: the support address]** and we do it for you.
