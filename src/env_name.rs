@@ -21,15 +21,219 @@ const ADJECTIVES: &[&str] = &[
     "fair", "fancy", "gentle", "glad", "golden", "grand", "happy", "humble", "jolly", "keen",
     "kind", "lively", "lucky", "merry", "mild", "misty", "neat", "nimble", "noble", "proud",
     "quick", "quiet", "rapid", "shiny", "silent", "silver", "sleek", "snowy", "sunny", "swift",
-    "tidy", "warm", "wild", "wise", "witty", "young", "zesty", "plucky",
+    "tidy", "warm", "wild", "wise", "witty", "young", "zesty", "plucky", "agile", "airy", "alpine",
+    "ancient", "apt", "arctic", "ardent", "autumn", "azure", "balmy", "blithe", "breezy", "brisk",
+    "bubbly", "candid", "casual", "chilly", "civil", "classic", "cloudy", "coastal", "cobalt",
+    "copper", "cordial", "country", "covert", "cuddly", "dainty", "dapper", "dashing", "dazzling",
+    "deft", "dewy", "distant", "dusky", "dusty", "earnest", "easy", "elegant", "emerald", "epic",
+    "even", "fabled", "faint", "fearless", "feisty", "fiery", "fleet", "floral", "fluffy", "foggy",
+    "fond", "frank", "fresh", "frosty", "fuzzy", "gallant", "giddy", "glassy", "gleeful", "glossy",
+    "graceful", "hardy", "hazy", "hearty", "hidden", "honest", "hushed", "icy", "idle", "indigo",
+    "inky", "ivory", "jaunty", "jovial", "lavish", "leafy", "light", "lilac", "limber", "linen",
+    "lithe", "lone", "lunar", "lush", "magic", "mellow", "mighty", "minty", "modest", "mossy",
+    "mystic", "nifty", "oaken", "olive", "opal", "pastel", "patient", "peppy", "placid", "polite",
+    "pretty", "prime", "pure", "rosy", "royal", "rugged", "rustic", "sandy", "savvy", "scarlet",
+    "serene", "sharp", "shady", "sincere", "sly", "smart", "smooth", "snug", "solar", "sonic",
+    "spry", "steady", "stellar", "stoic", "stormy", "sturdy", "subtle", "sweet", "tame", "teal",
+    "tender", "thrifty", "timely", "tough", "trusty", "upbeat", "urban", "velvet", "vivid", "wavy",
+    "windy", "winter", "woolly", "zen", "zippy",
 ];
 
 const NOUNS: &[&str] = &[
-    "badger", "beaver", "birch", "brook", "canyon", "cedar", "comet", "coral", "crane", "dune",
-    "falcon", "fern", "finch", "fjord", "fox", "glade", "harbor", "hare", "heron", "lark", "lynx",
-    "maple", "meadow", "moose", "moss", "orca", "otter", "owl", "panda", "pebble", "pine",
-    "plover", "puffin", "quail", "raven", "reef", "river", "robin", "sparrow", "spruce", "summit",
-    "swan", "tiger", "trout", "tundra", "valley", "walrus", "willow",
+    "badger",
+    "beaver",
+    "birch",
+    "brook",
+    "canyon",
+    "cedar",
+    "comet",
+    "coral",
+    "crane",
+    "dune",
+    "falcon",
+    "fern",
+    "finch",
+    "fjord",
+    "fox",
+    "glade",
+    "harbor",
+    "hare",
+    "heron",
+    "lark",
+    "lynx",
+    "maple",
+    "meadow",
+    "moose",
+    "moss",
+    "orca",
+    "otter",
+    "owl",
+    "panda",
+    "pebble",
+    "pine",
+    "plover",
+    "puffin",
+    "quail",
+    "raven",
+    "reef",
+    "river",
+    "robin",
+    "sparrow",
+    "spruce",
+    "summit",
+    "swan",
+    "tiger",
+    "trout",
+    "tundra",
+    "valley",
+    "walrus",
+    "willow",
+    "acorn",
+    "alder",
+    "anchor",
+    "aspen",
+    "atoll",
+    "aurora",
+    "basin",
+    "bay",
+    "bison",
+    "bluff",
+    "bobcat",
+    "bramble",
+    "breeze",
+    "bridge",
+    "buffalo",
+    "butte",
+    "cactus",
+    "camel",
+    "canal",
+    "cardinal",
+    "caribou",
+    "cave",
+    "cliff",
+    "clover",
+    "cove",
+    "coyote",
+    "creek",
+    "cricket",
+    "crow",
+    "cypress",
+    "daisy",
+    "delta",
+    "desert",
+    "dingo",
+    "dolphin",
+    "dove",
+    "dragonfly",
+    "eagle",
+    "elk",
+    "elm",
+    "ember",
+    "fawn",
+    "ferret",
+    "firefly",
+    "flint",
+    "forest",
+    "gazelle",
+    "geyser",
+    "gecko",
+    "ginkgo",
+    "glacier",
+    "gopher",
+    "grove",
+    "gull",
+    "hawk",
+    "hazel",
+    "heath",
+    "hill",
+    "hollow",
+    "ibis",
+    "iris",
+    "island",
+    "ivy",
+    "jaguar",
+    "jay",
+    "juniper",
+    "kestrel",
+    "kite",
+    "koala",
+    "lagoon",
+    "lake",
+    "lemur",
+    "lichen",
+    "lily",
+    "llama",
+    "lotus",
+    "magpie",
+    "mango",
+    "mantis",
+    "marsh",
+    "marten",
+    "mesa",
+    "mink",
+    "mist",
+    "newt",
+    "oak",
+    "oasis",
+    "ocelot",
+    "orchid",
+    "osprey",
+    "oyster",
+    "pelican",
+    "pheasant",
+    "pike",
+    "pond",
+    "poplar",
+    "prairie",
+    "quartz",
+    "rapids",
+    "redwood",
+    "ridge",
+    "rook",
+    "sage",
+    "salmon",
+    "savanna",
+    "seal",
+    "shore",
+    "skylark",
+    "sloth",
+    "snipe",
+    "sorrel",
+    "squirrel",
+    "starling",
+    "stoat",
+    "stream",
+    "swallow",
+    "thicket",
+    "thistle",
+    "thrush",
+    "tulip",
+    "turtle",
+    "vale",
+    "violet",
+    "vole",
+    "wallaby",
+    "warbler",
+    "wasp",
+    "wren",
+    "yak",
+    "zebra",
+    "antelope",
+    "arrow",
+    "bamboo",
+    "beacon",
+    "bell",
+    "candle",
+    "cloud",
+    "compass",
+    "dawn",
+    "dusk",
+    "feather",
+    "garden",
+    "lantern",
+    "meteor",
+    "moon",
+    "nest",
 ];
 
 /// The kinds of change a branch name may start with, as in Conventional Commits.
@@ -53,7 +257,7 @@ pub fn random(taken: impl Fn(&str) -> bool) -> String {
             return name;
         }
     }
-    // 2304 pairs times 90 numbers all taken: only the clock is left.
+    // Every pair (tens of thousands) times 90 numbers all taken: only the clock is left.
     let nanos = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| d.subsec_nanos());
@@ -71,6 +275,60 @@ fn random_numbers() -> [u32; 3] {
     }
     let word = |i: usize| u32::from_le_bytes([bytes[i], bytes[i + 1], bytes[i + 2], bytes[i + 3]]);
     [word(0), word(4), word(8)]
+}
+
+/// What already uses a name, from data the app has loaded: no disk or network read.
+/// A folder on disk that is not an environment yet is `dialogs::folder_taken`'s job.
+#[derive(Clone, Debug, Default)]
+pub struct Used {
+    /// Branch names: local ones, the branches of every known environment (on a
+    /// server too), and remote-tracking ones with the remote's name taken off.
+    branches: Vec<String>,
+    /// Folders of known environments, relative to the project's folder in the
+    /// workspaces root, with `/` between parts.
+    folders: Vec<String>,
+}
+
+impl Used {
+    pub fn add_branches(&mut self, local: &[String]) {
+        self.branches.extend(local.iter().cloned());
+    }
+
+    /// `origin/env/brave-otter` uses `env/brave-otter`.
+    pub fn add_remote_branches(&mut self, remote: &[String]) {
+        self.branches.extend(
+            remote
+                .iter()
+                .filter_map(|r| r.split_once('/'))
+                .map(|(_, b)| b.to_string()),
+        );
+    }
+
+    /// A known environment. Its folder keeps the name it was made with after the
+    /// branch is renamed, so both count.
+    pub fn add_environment(&mut self, branch: &str, folder: Option<&Path>, project_dir: &Path) {
+        if !branch.is_empty() {
+            self.branches.push(branch.to_string());
+        }
+        let relative = folder.and_then(|f| f.strip_prefix(project_dir).ok());
+        if let Some(rel) = relative {
+            let parts: Vec<_> = rel.iter().map(|p| p.to_string_lossy()).collect();
+            if !parts.is_empty() {
+                self.folders.push(parts.join("/"));
+            }
+        }
+    }
+
+    /// Whether a branch, or the folder of a known environment in either layout
+    /// (`env-brave-otter` or `env/brave-otter`), already has `name`.
+    pub fn is_taken(&self, name: &str) -> bool {
+        let flat = name.replace('/', "-");
+        self.branches.iter().any(|b| b == name)
+            || self
+                .folders
+                .iter()
+                .any(|f| f.eq_ignore_ascii_case(&flat) || f.eq_ignore_ascii_case(name))
+    }
 }
 
 /// Whether `name` is one [`random`] could have made.
@@ -462,6 +720,79 @@ fn clean(line: &str) -> Option<String> {
 mod tests {
     use super::*;
     use crate::settings::NAMER_AGENTS as AGENTS;
+
+    #[test]
+    fn the_word_lists_are_branch_safe_and_have_no_repeats() {
+        for list in [ADJECTIVES, NOUNS] {
+            assert!(list.len() >= 190);
+            let mut seen = std::collections::HashSet::new();
+            for w in list {
+                assert!(
+                    !w.is_empty() && w.bytes().all(|b| b.is_ascii_lowercase()),
+                    "{w}"
+                );
+                assert!(seen.insert(*w), "{w} twice");
+            }
+        }
+    }
+
+    fn used() -> Used {
+        let dir = Path::new("/w/proj");
+        let mut u = Used::default();
+        u.add_branches(&["env/local-fox".into()]);
+        u.add_remote_branches(&["origin/env/remote-owl".into(), "origin/main".into()]);
+        // Renamed: the branch is new, the folder keeps the old name.
+        u.add_environment("fix/thing", Some(&dir.join("env-old-hare")), dir);
+        u.add_environment(
+            "env/nested-lynx",
+            Some(&dir.join("env").join("nested-lynx")),
+            dir,
+        );
+        // On a server: no folder here.
+        u.add_environment("env/server-wren", None, dir);
+        u
+    }
+
+    #[test]
+    fn a_name_is_taken_by_any_branch_or_environment() {
+        let u = used();
+        assert!(u.is_taken("env/local-fox"));
+        assert!(u.is_taken("env/remote-owl"));
+        assert!(u.is_taken("env/server-wren"));
+        assert!(u.is_taken("env/nested-lynx"));
+        assert!(!u.is_taken("env/free-otter"));
+    }
+
+    #[test]
+    fn a_renamed_environment_keeps_its_folder_name_taken() {
+        assert!(used().is_taken("env/old-hare"));
+    }
+
+    #[test]
+    fn both_folder_layouts_are_seen() {
+        let mut u = Used::default();
+        let dir = Path::new("/w/proj");
+        u.add_environment("x", Some(&dir.join("env-flat-fox")), dir);
+        u.add_environment("y", Some(&dir.join("env").join("deep-owl")), dir);
+        assert!(u.is_taken("env/flat-fox"));
+        assert!(u.is_taken("env/deep-owl"));
+        assert!(!u.is_taken("env/other-owl"));
+    }
+
+    #[test]
+    fn a_name_nothing_has_is_free() {
+        assert!(!used().is_taken("env/free-otter"));
+        // A deleted environment leaves nothing behind.
+        assert!(!Used::default().is_taken("env/brave-otter"));
+    }
+
+    #[test]
+    fn random_skips_names_used_by_environments() {
+        let u = used();
+        for _ in 0..200 {
+            assert!(!u.is_taken(&random(|n| u.is_taken(n))));
+        }
+    }
 
     #[test]
     fn the_branch_namer_never_reads_a_secret() {

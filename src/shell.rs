@@ -2243,8 +2243,10 @@ impl Shell {
             .map_or(open_pick, |i| order[i]);
         let (repo, name) = (project.path.clone(), project.name.clone());
         let (setup, start) = (project.setup.clone(), project.base.clone());
+        let used = crate::dialogs::used_by(project);
         let dialog = cx.new(|cx| {
-            CreateEnvDialog::new(repo, name, setup, start, window, cx).with_machines(machines, pick)
+            CreateEnvDialog::new(repo, name, setup, start, used, window, cx)
+                .with_machines(machines, pick)
         });
         let sub = cx.subscribe_in(
             &dialog,
@@ -2401,8 +2403,11 @@ impl Shell {
             .filter(|p| p.repo == repo)
             .map(|p| p.name.clone())
             .collect();
+        let used = crate::dialogs::used_by(project);
         let name = crate::env_name::random(|n| {
-            pending.iter().any(|p| p == n) || crate::dialogs::folder_taken(&project_name, n)
+            pending.iter().any(|p| p == n)
+                || used.is_taken(n)
+                || crate::dialogs::folder_taken(&project_name, n)
         });
         self.pending_envs.push(PendingEnv {
             repo: repo.clone(),
@@ -2416,14 +2421,22 @@ impl Shell {
                     // A branch can already have the random name; git would
                     // check it out instead. Pick another then, and once more
                     // if git refuses the first.
-                    let local = git::branches(&repo).map(|b| b.local).unwrap_or_default();
+                    let mut used = used;
+                    let local = match git::branches(&repo) {
+                        Ok(b) => {
+                            used.add_branches(&b.local);
+                            used.add_remote_branches(&b.remote);
+                            b.local
+                        }
+                        Err(_) => Vec::new(),
+                    };
                     let taken = |n: &str, also: &str| {
                         n == also
-                            || local.iter().any(|b| b == n)
+                            || used.is_taken(n)
                             || crate::dialogs::folder_taken(&project_name, n)
                     };
                     let mut name = name;
-                    if local.contains(&name) {
+                    if local.contains(&name) || used.is_taken(&name) {
                         name = crate::env_name::random(|n| taken(n, ""));
                     }
                     // Before the first commit there is nothing to branch from:
