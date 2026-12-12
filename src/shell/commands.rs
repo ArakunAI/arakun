@@ -70,6 +70,13 @@ impl Shell {
                     });
                     continue;
                 }
+                // It waits for the person's answer, so it replies on its own.
+                if req.cmd == "marketplace" {
+                    let _ = this.update_in(cx, |this, window, cx| {
+                        this.marketplace_command(req, done, window, cx)
+                    });
+                    continue;
+                }
                 if req.cmd == "page" {
                     let _ = this.update_in(cx, |this, window, cx| {
                         this.page_command(req, done, window, cx)
@@ -1106,6 +1113,7 @@ fn act_from(
         "new-env-options" => Act::NewEnvOptions,
         "add-project" => Act::AddProject,
         "onboarding" => Act::Onboarding,
+        "more-agents" => Act::MoreAgents,
         "ask" => Act::Ask {
             prompt: text("prompt"),
             model: optional("model"),
@@ -1504,7 +1512,7 @@ fn switch_named(value: &str) -> Result<Setting, Refusal> {
 
 fn agent_named(value: &str) -> Result<AgentKind, Refusal> {
     AgentKind::parse(value.trim()).ok_or_else(|| {
-        let known: Vec<&str> = AgentKind::ALL.iter().map(|k| k.id()).collect();
+        let known: Vec<&str> = AgentKind::all().iter().map(|k| k.id()).collect();
         Refusal::NotFound(format!(
             // l10n: CLI reply to `arakun action`, printed in a terminal.
             "no agent {value}; Arakun knows {}",
@@ -1579,18 +1587,26 @@ mod tests {
         Listing {
             projects: vec![ListedProject {
                 name: "arakun".into(),
-                path: "/w/arakun".into(),
+                path: CHECKOUT.into(),
                 environments: vec![
-                    env("/w/arakun", "arakun", true, &["s1"]),
-                    env("/w/envs/keen-coral", "arakun / keen-coral", false, &["s2"]),
+                    env(CHECKOUT, "arakun", true, &["s1"]),
+                    env(WORKTREE, "arakun / keen-coral", false, &["s2"]),
                 ],
                 runs: vec![77],
             }],
         }
     }
 
+    // Absolute on each system: a folder name is looked up as a path only
+    // when it is absolute, and `/w` is not on Windows.
+    #[cfg(unix)]
     const CHECKOUT: &str = "/w/arakun";
+    #[cfg(unix)]
     const WORKTREE: &str = "/w/envs/keen-coral";
+    #[cfg(windows)]
+    const CHECKOUT: &str = "C:/w/arakun";
+    #[cfg(windows)]
+    const WORKTREE: &str = "C:/w/envs/keen-coral";
 
     fn build_in(window: &Listing, name: &str, args: &[(&str, &str)]) -> Result<Act, Refusal> {
         super::act_from(
@@ -1868,10 +1884,10 @@ mod tests {
             serde_json::to_value(&w).unwrap(),
             serde_json::json!({"projects": [{
                 "name": "arakun",
-                "path": "/w/arakun",
+                "path": CHECKOUT,
                 "environments": [
                     {
-                        "path": "/w/arakun",
+                        "path": CHECKOUT,
                         "label": "arakun",
                         "branch": "main",
                         "shown": true,
@@ -1883,7 +1899,7 @@ mod tests {
                         "sessions": [{"id": "s1", "status": "idle", "title": "session s1"}],
                     },
                     {
-                        "path": "/w/envs/keen-coral",
+                        "path": WORKTREE,
                         "label": "arakun / keen-coral",
                         "branch": "main",
                         "shown": false,

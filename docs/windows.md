@@ -25,13 +25,14 @@ screenshot` read and showed it. Typing, clicking, downloads and DevTools were no
 
 Release builds for Windows (from GitHub Releases) include the browser: `arakun.exe`,
 `arakun-helper.exe`, `arakun.pdb` (function names for crash reports) and the CEF
-runtime next to them. Links you click open in a browser
+runtime next to them. They link the C runtime in, so a new Windows needs no Visual C++
+Redistributable. Links you click open in a browser
 tab; Settings › General › Open links in Arakun sends them to your own browser instead.
 To install the latest release, run this in PowerShell; it puts them in
 `%LOCALAPPDATA%\Programs\Arakun` and adds that folder to your user `PATH`:
 
 ```powershell
-irm https://arakun.dev/install.ps1 | iex
+irm https://arakun.ai/install.ps1 | iex
 ```
 
 Windows has no built-in way to check the signature of the release's `SHA256SUMS`, so
@@ -49,9 +50,9 @@ always checks the signature.
   `GPUI_FXC_PATH` at `C:\Program Files (x86)\Windows Kits\10\bin\<version>\x64\fxc.exe`.
 - **Git for Windows**: the Changes panel, worktrees and the CI graph use `git`.
 - For the agents: **Node.js** (with `npm`) for the Claude Code and Codex adapters, Factory's
-  `droid` CLI for Droid, the Devin CLI for Devin, the Cursor CLI (`cursor-agent`) for
-  Cursor, and the Antigravity CLI (`agy`, found in `%LOCALAPPDATA%\agy\bin` too) for
-  Antigravity. `gh` if you want the CI panel.
+  `droid` CLI for Droid, the Devin CLI for Devin, the Grok Build CLI (`grok`, found in
+  `~\.grok\bin` too) for Grok Build, and the Antigravity CLI (`agy`, found in
+  `%LOCALAPPDATA%\agy\bin` too) for Antigravity. `gh` if you want the CI panel.
 - For browser tabs: **CMake** and **Ninja**. They come with the *C++ CMake tools for
   Windows* component of Visual Studio Build Tools (selected by default in *Desktop
   development with C++*) and are on the `PATH` of the Developer PowerShell.
@@ -168,6 +169,7 @@ With `ARAKUN_STATE` set, these are in the folder of that file instead.
 | `Ctrl+K` rules | `%LOCALAPPDATA%\arakun\rules.json` |
 | Pins: rows of the palette (`Alt+P`), and links, commands and files from Customize › Sidebar | `%LOCALAPPDATA%\arakun\pins.json` |
 | Your to-dos, added from the palette | `%LOCALAPPDATA%\arakun\todos.json` |
+| The tasks checked off in plans an agent drew in a session | `%LOCALAPPDATA%\arakun\plans.json` |
 | What the palette ranks first | `%LOCALAPPDATA%\arakun\palette-frecency.json` |
 | Voice settings | `%LOCALAPPDATA%\arakun\voice.json` |
 | The Phone tab's settings and pairings (the private keys are in the keyring) | `%LOCALAPPDATA%\arakun\phone.json` |
@@ -193,6 +195,9 @@ These stay in `%LOCALAPPDATA%\arakun\` whatever `ARAKUN_STATE` says.
 | Surveys from the last fetch | `%LOCALAPPDATA%\arakun\surveys.json` |
 | The surveys you saw | `%LOCALAPPDATA%\arakun\surveys-seen.json` |
 | Agent adapters (npm), and each agent's log `<agent>.log` with one older copy `<agent>.old.log` | `%LOCALAPPDATA%\arakun\agents\` |
+| The ACP registry from the last fetch, refreshed once a day | `%LOCALAPPDATA%\arakun\agents\registry.json` |
+| The packages of agents from the ACP registry, one folder each | `%LOCALAPPDATA%\arakun\agents\registry\` |
+| The home folder each agent from the ACP registry runs with, where it keeps its sign-in and settings | `%LOCALAPPDATA%\arakun\agent-homes\` |
 | The usage log and its older copy `usage.old.jsonl` (or the file `ARAKUN_USAGE_LOG` names) | `%LOCALAPPDATA%\arakun\usage.jsonl` |
 | Claude seats (`arakun seat add`), one empty file per seat; their tokens are in the keyring | `%LOCALAPPDATA%\arakun\seats\` |
 | The Claude seats' last limits | `%LOCALAPPDATA%\arakun\claude-seats.json` |
@@ -400,9 +405,11 @@ starts without the island. `arakun dev text` and clicking by text need tesseract
   name.
 - **Primary selection** (select to copy, middle click to paste) does not exist on Windows;
   in the terminal use `Ctrl+Shift+C`/`Ctrl+Shift+V`.
-- **No tests run on Windows in CI.** Every pull request that changes Rust code runs
-  Clippy on Windows, so it must compile there, but the tests run only on Linux and macOS.
-  Only the release workflow makes a release build, which also compiles the shaders.
+- **CI runs Clippy and the tests on Windows, but only Clippy is a required check.**
+  Every pull request that changes Rust code runs both, without the browser. Tests that
+  cannot pass on Windows yet are ignored there with their issue
+  (`#[cfg_attr(windows, ignore = "... #N")]`). Only the release workflow makes a release
+  build, which also compiles the shaders.
 
 ## If something fails
 

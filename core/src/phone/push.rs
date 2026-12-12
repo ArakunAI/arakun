@@ -17,7 +17,7 @@ const TTL_SECS: u32 = 60 * 60;
 /// How long a signed request stays good (the services allow a day).
 const TOKEN_FOR: u64 = 12 * 60 * 60;
 /// Who to write to about this sender, as VAPID asks.
-const CONTACT: &str = "https://arakun.dev";
+const CONTACT: &str = "https://arakun.ai";
 /// One record carries the whole message; the services take up to 4 KB.
 const RECORD_SIZE: u32 = 4096;
 const MAX_PAYLOAD: usize = 3800;

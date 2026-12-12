@@ -81,13 +81,17 @@ def snap(argv):
     a.add_argument('--timeout',type=float,default=5)
     o=a.parse_args(argv)
     mark=os.stat(o.newer_than).st_mtime_ns
-    prev=open(o.differs_from,'rb').read() if o.differs_from else None
+    prev=None
+    if o.differs_from:
+        with open(o.differs_from,'rb') as f:
+            prev=f.read()
     why=f"{o.frame} was never written"
     end=time.monotonic()+o.timeout
     while True:
         try:
             st=os.stat(o.frame)
-            buf=open(o.frame,'rb').read()
+            with open(o.frame,'rb') as f:
+                buf=f.read()
         except OSError: buf=None
         if buf is not None:
             # Strictly newer: the mark and a frame from the same clock tick
@@ -97,7 +101,8 @@ def snap(argv):
             else:
                 _,why=load(buf,o.frame)
                 if why is None:
-                    open(o.copy,'wb').write(buf)
+                    with open(o.copy,'wb') as f:
+                        f.write(buf)
                     return 0
         if time.monotonic()>=end:
             print(f"layout audit: {why}",file=sys.stderr)
@@ -111,7 +116,9 @@ if not FILES:
     print("usage: layout_audit.py <dump> [<dump>...]",file=sys.stderr); sys.exit(2)
 out=collections.OrderedDict()
 for _f in FILES:
-    try: d,why=load(open(_f,'rb').read(),_f)
+    try:
+        with open(_f,'rb') as _file:
+            d,why=load(_file.read(),_f)
     except OSError as e: d,why=None,f"can't read {_f}: {e.strerror}"
     if why: print(f"layout audit: {why}",file=sys.stderr); sys.exit(2)
     def vis(r): return r['bg'] or sum(1 for x in r['border'] if x>0)>=3

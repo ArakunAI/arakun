@@ -39,6 +39,11 @@ pub struct Zoom {
     natural: Option<(f32, f32)>,
     /// Set once the first layout has placed the image (see `place`).
     placed: bool,
+    /// Open fit whole and never above its own size (the chat viewer), instead
+    /// of `place`'s own-size-from-the-top for the tab.
+    contain: bool,
+    /// The window's scale, for turning pixels into points.
+    scale_factor: f32,
 }
 
 impl Zoom {
@@ -53,6 +58,24 @@ impl Zoom {
             note: None,
             natural: None,
             placed: false,
+            contain: false,
+            scale_factor: 1.,
+        }
+    }
+
+    /// Size in points the image shows at when not zoomed: the viewer itself, or
+    /// with `contain`, the image fit inside it and no bigger than its own size.
+    fn base(&self) -> (f32, f32) {
+        let (bw, bh) = (
+            f32::from(self.bounds.size.width),
+            f32::from(self.bounds.size.height),
+        );
+        match self
+            .natural
+            .filter(|(w, h)| self.contain && *w > 0. && *h > 0.)
+        {
+            Some((nw, nh)) => contain_size((nw, nh), self.scale_factor, (bw, bh)),
+            None => (bw, bh),
         }
     }
 
@@ -60,6 +83,10 @@ impl Zoom {
     /// top, for the wheel to scroll down; fitting it whole would leave it tiny.
     fn place(&mut self, scale_factor: f32) {
         self.placed = true;
+        if self.contain {
+            self.clamp();
+            return;
+        }
         let Some((nw, nh)) = self.natural.filter(|(w, h)| *w > 0. && *h > 0.) else {
             return;
         };
@@ -88,7 +115,11 @@ impl Zoom {
             f32::from(self.bounds.size.width),
             f32::from(self.bounds.size.height),
         );
-        let fit_h = bh.min(bw * nh / nw);
+        let fit_h = if self.contain {
+            self.base().1
+        } else {
+            bh.min(bw * nh / nw)
+        };
         (fit_h > 0.).then(|| fit_h * self.scale / (nh / scale_factor) * 100.)
     }
 
@@ -123,19 +154,38 @@ impl Zoom {
 
     fn reset(&mut self) {
         self.scale = 1.;
-        self.offset = (0., 0.);
+        self.clamp();
     }
 
+    /// Keeps the image inside the viewer, or centered on an axis where it is smaller.
     fn clamp(&mut self) {
-        if !self.zoomed() {
-            self.reset();
-            return;
-        }
-        let w = f32::from(self.bounds.size.width);
-        let h = f32::from(self.bounds.size.height);
-        self.offset.0 = self.offset.0.clamp(w * (1. - self.scale), 0.);
-        self.offset.1 = self.offset.1.clamp(h * (1. - self.scale), 0.);
+        let (bw, bh) = (
+            f32::from(self.bounds.size.width),
+            f32::from(self.bounds.size.height),
+        );
+        let (iw, ih) = self.base();
+        let (iw, ih) = (iw * self.scale, ih * self.scale);
+        let axis = |view: f32, img: f32, off: f32| {
+            if img <= view {
+                (view - img) / 2.
+            } else {
+                off.clamp(view - img, 0.)
+            }
+        };
+        self.offset = (axis(bw, iw, self.offset.0), axis(bh, ih, self.offset.1));
     }
+}
+
+/// The size in points an image of `natural` pixels opens at inside `view`: fit
+/// whole, and never above its own size (pixels over the screen's scale).
+fn contain_size(natural: (f32, f32), scale_factor: f32, view: (f32, f32)) -> (f32, f32) {
+    let sf = scale_factor.max(0.01);
+    let (w, h) = (natural.0 / sf, natural.1 / sf);
+    if w <= 0. || h <= 0. || view.0 <= 0. || view.1 <= 0. {
+        return view;
+    }
+    let k = (view.0 / w).min(view.1 / h).min(1.);
+    (w * k, h * k)
 }
 
 type ClickHandler = Rc<dyn Fn(&mut Window, &mut App)>;
@@ -197,7 +247,38 @@ pub fn zoom_image(
     window: &mut Window,
     cx: &mut App,
 ) -> AnyElement {
-    build(id.into(), source.into(), file, on_click, false, window, cx)
+    build(
+        id.into(),
+        source.into(),
+        file,
+        on_click,
+        false,
+        false,
+        window,
+        cx,
+    )
+}
+
+/// Like `zoom_image`, but it opens fit whole and no bigger than its own size;
+/// the wheel then pans once it is zoomed, and Ctrl+wheel zooms.
+pub fn zoom_image_contained(
+    id: impl Into<ElementId>,
+    source: impl Into<ImageSource>,
+    file: Option<PathBuf>,
+    on_click: Option<ClickHandler>,
+    window: &mut Window,
+    cx: &mut App,
+) -> AnyElement {
+    build(
+        id.into(),
+        source.into(),
+        file,
+        on_click,
+        false,
+        true,
+        window,
+        cx,
+    )
 }
 
 /// For an image inside scrolling content: Ctrl+wheel zooms (the plain wheel
@@ -210,7 +291,16 @@ pub fn zoom_image_inline(
     window: &mut Window,
     cx: &mut App,
 ) -> AnyElement {
-    build(id.into(), source.into(), file, on_click, true, window, cx)
+    build(
+        id.into(),
+        source.into(),
+        file,
+        on_click,
+        true,
+        false,
+        window,
+        cx,
+    )
 }
 
 fn build(
@@ -219,12 +309,14 @@ fn build(
     file: Option<PathBuf>,
     on_click: Option<ClickHandler>,
     inline: bool,
+    contain: bool,
     window: &mut Window,
     cx: &mut App,
 ) -> AnyElement {
     let state = window.use_keyed_state(id.clone(), cx, |_, cx| {
         let mut z = Zoom::new();
         z.focus = Some(cx.focus_handle());
+        z.contain = contain;
         z.natural = file
             .as_ref()
             .filter(|_| !inline)
@@ -257,13 +349,14 @@ fn build(
                 .child(crate::t!("zoom-image-not-loaded"))
                 .into_any_element()
         });
-    let image = if zoomed {
+    let (base_w, base_h) = z.base();
+    let image = if zoomed || (contain && size.width > px(0.)) {
         image
             .absolute()
             .left(px(ox))
             .top(px(oy))
-            .w(size.width * scale)
-            .h(size.height * scale)
+            .w(px(base_w * scale))
+            .h(px(base_h * scale))
     } else {
         image.size_full()
     };
@@ -322,6 +415,7 @@ fn build(
                         let scale_factor = window.scale_factor();
                         let placed = state.update(cx, |z, _| {
                             z.bounds = bounds;
+                            z.scale_factor = scale_factor;
                             let first = !z.placed && bounds.size.height > px(0.);
                             if first {
                                 z.place(scale_factor);
@@ -564,6 +658,40 @@ mod tests {
         assert_eq!(z.offset, (0., 0.));
         z.pan(-5000., -5000.);
         assert_eq!(z.offset, (-400., -300.));
+    }
+
+    #[test]
+    fn opens_fit_whole() {
+        // 1840x1774 at scale 2 is 920x887 points: fits a big viewer at its own size.
+        assert_eq!(
+            contain_size((1840., 1774.), 2., (1200., 900.)),
+            (920., 887.)
+        );
+        // A smaller viewer shrinks it to fit, keeping the ratio.
+        let (w, h) = contain_size((1840., 1774.), 2., (600., 400.));
+        assert!((h - 400.).abs() < 0.01 && (w / h - 1840. / 1774.).abs() < 1e-4);
+        // At scale 1 the same screenshot is cut to the viewer, not shown at 1840.
+        let (w, h) = contain_size((1840., 1774.), 1., (1000., 700.));
+        assert!(w <= 1000. && h <= 700. && (h - 700.).abs() < 0.01);
+        // A tiny image is never blown up.
+        assert_eq!(contain_size((100., 50.), 1., (800., 600.)), (100., 50.));
+    }
+
+    #[test]
+    fn contained_image_is_centered_and_scrolls_once_zoomed() {
+        let mut z = zoom(1000., 700.);
+        z.contain = true;
+        z.natural = Some((1840., 1774.));
+        z.scale_factor = 2.;
+        z.clamp();
+        assert!((z.base().1 - 700.).abs() < 0.01);
+        assert!(z.offset.0 > 0. && z.offset.1 == 0.);
+        z.zoom_at(3., point(px(600.), px(400.)));
+        z.pan(5000., 5000.);
+        assert_eq!(z.offset, (0., 0.));
+        z.pan(-9000., -9000.);
+        let (w, h) = z.base();
+        assert_eq!(z.offset, (1000. - w * 3., 700. - h * 3.));
     }
 
     #[test]

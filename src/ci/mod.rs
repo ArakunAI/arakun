@@ -686,16 +686,16 @@ fn gh_json<T: serde::de::DeserializeOwned>(dir: &Path, args: &[&str]) -> Result<
 }
 
 /// What a failed list read means for the project.
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, PartialEq)]
 pub enum ListError {
     /// No GitHub remote: nothing to poll.
     NotGitHub,
-    Other(String),
+    Other(crate::github::Error),
 }
 
 impl From<crate::guard::Panicked> for ListError {
     fn from(panicked: crate::guard::Panicked) -> Self {
-        ListError::Other(panicked.to_string())
+        ListError::Other(panicked.into())
     }
 }
 
@@ -705,10 +705,9 @@ pub fn list_runs(dir: &Path) -> std::result::Result<Vec<Run>, ListError> {
     crate::github::gh_json(dir, &args, GIT_REMOTE).map_err(list_error)
 }
 
-/// Matches on the problem, not its text: the text for a missing `gh` names
-/// `gh auth login` too, and read as signed out.
-fn list_error(problem: crate::github::Problem) -> ListError {
-    if let crate::github::Problem::Other(msg) = &problem {
+/// A missing or signed-out `gh` keeps its problem, so Runs shows its fix.
+fn list_error(problem: crate::github::Error) -> ListError {
+    if let crate::github::Error::Other(msg) = &problem {
         let lower = msg.to_lowercase();
         if lower.contains("no git remotes")
             || lower.contains("known github host")
@@ -717,7 +716,7 @@ fn list_error(problem: crate::github::Problem) -> ListError {
             return ListError::NotGitHub;
         }
     }
-    ListError::Other(problem.text())
+    ListError::Other(problem)
 }
 
 #[derive(Deserialize)]
@@ -1014,7 +1013,7 @@ pub struct Repo {
     pub runs: Vec<Run>,
     pub loaded: bool,
     pub busy: bool,
-    pub error: Option<SharedString>,
+    pub error: Option<crate::github::Error>,
     pub not_github: bool,
     last_fetch: Option<Instant>,
     /// Run id → the `updated_at` it was read at, and the read.
@@ -1379,7 +1378,7 @@ impl Ci {
                         repo.not_github = true;
                         repo.loaded = true;
                     }
-                    Err(ListError::Other(e)) => repo.error = Some(e.into()),
+                    Err(ListError::Other(e)) => repo.error = Some(e),
                 }
                 cx.notify();
             });
@@ -1640,7 +1639,7 @@ impl Ci {
                 if let Some(repo) = this.repos.get_mut(&root) {
                     repo.acting.remove(&id);
                     if let Err(e) = result {
-                        repo.error = Some(e.to_string().into());
+                        repo.error = Some(crate::github::Error::Other(e.to_string()));
                     }
                 }
                 this.refresh(&root, cx);
@@ -1656,19 +1655,26 @@ mod tests {
 
     #[test]
     fn a_missing_gh_does_not_read_as_signed_out() {
-        use crate::github::{Problem, no_gh, signed_out};
-        assert_eq!(list_error(Problem::NoGh), ListError::Other(no_gh()));
+        use crate::connection::Status;
+        use crate::connection::github::GitHubCli;
+        use crate::github::{Error, gh_failed};
+        let status = |e: ListError| match e {
+            ListError::Other(e) => e.problem().map(|p| p.status.clone()),
+            ListError::NotGitHub => None,
+        };
+        let missing = list_error(Error::Connection(GitHubCli::new().missing()));
+        assert!(matches!(status(missing), Some(Status::Missing { .. })));
         assert_eq!(
-            list_error(Problem::SignedOut),
-            ListError::Other(signed_out())
+            status(list_error(gh_failed(b"gh auth login", 1))),
+            Some(Status::NeedsSignIn)
         );
         assert_eq!(
-            list_error(Problem::Other("no git remotes found".into())),
+            list_error(Error::Other("no git remotes found".into())),
             ListError::NotGitHub
         );
         assert_eq!(
-            list_error(Problem::Other("HTTP 502".into())),
-            ListError::Other("HTTP 502".into())
+            list_error(Error::Other("HTTP 502".into())),
+            ListError::Other(Error::Other("HTTP 502".into()))
         );
     }
 

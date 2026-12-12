@@ -67,16 +67,16 @@ impl Shell {
                     );
                     return;
                 }
-                // The card is hidden for Devin, Cursor and Antigravity; this
+                // The card is hidden for Devin, Grok Build and Antigravity; this
                 // covers a state from before.
                 let unsupported = match agent {
                     AgentKind::Devin => Some((
                         t!("cloudflare-connect-devin"),
                         t!("cloudflare-connect-devin-unsupported"),
                     )),
-                    AgentKind::Cursor => Some((
-                        t!("cloudflare-connect-cursor"),
-                        t!("cloudflare-connect-cursor-unsupported"),
+                    AgentKind::GrokBuild => Some((
+                        t!("cloudflare-connect-grok-build"),
+                        t!("cloudflare-connect-grok-build-unsupported"),
                     )),
                     AgentKind::Antigravity => Some((
                         t!("cloudflare-connect-antigravity"),

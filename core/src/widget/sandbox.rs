@@ -195,6 +195,12 @@ impl Widget {
         })
     }
 
+    /// The state a widget's first refresh gets: an empty map. Callers
+    /// without `rhai` of their own start from it.
+    pub fn first_state() -> Dynamic {
+        Map::new().into()
+    }
+
     /// Runs `refresh(state)` and returns the new state.
     pub fn refresh(&mut self, state: &Dynamic) -> Result<Dynamic, Failure> {
         {

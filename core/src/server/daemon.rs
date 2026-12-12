@@ -1260,6 +1260,7 @@ impl Daemon {
         // An agent that is not installed here has nothing to say, and would
         // only put its absence in the log.
         tasks.push(cx.background_spawn(crate::guard::task(async {
+            agent::registry::refresh();
             if catalog::droid_native() && agent::droid_bin().is_ok() {
                 catalog::refresh();
             }
@@ -1271,7 +1272,7 @@ impl Daemon {
             }
             catalog::refresh_codex();
             catalog::refresh_devin();
-            catalog::refresh_cursor();
+            catalog::refresh_grok_build();
             catalog::refresh_antigravity();
         })));
         // A device unpaired while the server was stopped left its sign-ins behind.
@@ -3440,6 +3441,12 @@ impl Daemon {
                     cx,
                 );
             }
+            ClientMsg::InstallSkill { entry } => {
+                self.answer_off_thread(client, move || marketplace::serve_skill(&entry), cx);
+            }
+            ClientMsg::InstallSkills { source } => {
+                self.answer_off_thread(client, move || marketplace::serve_skills(&source), cx);
+            }
             ClientMsg::Mirror(snapshot) => {
                 let places: Vec<PathBuf> =
                     self.store.places.iter().map(|p| p.path.clone()).collect();
@@ -5586,13 +5593,13 @@ fn draft_choices(
         | AgentKind::OpenCode
         | AgentKind::Codex
         | AgentKind::Devin
-        | AgentKind::Cursor
+        | AgentKind::GrokBuild
         | AgentKind::Antigravity => {
             let options = match agent {
                 AgentKind::Claude => catalog::claude_options(),
                 AgentKind::Codex => catalog::codex_options(),
                 AgentKind::Devin => catalog::devin_options(),
-                AgentKind::Cursor => catalog::cursor_options(),
+                AgentKind::GrokBuild => catalog::grok_build_options(),
                 AgentKind::Antigravity => catalog::antigravity_options(),
                 _ => catalog::opencode_options(),
             };
@@ -5616,6 +5623,8 @@ fn draft_choices(
             let options = workers_ai::draft_options(&picked);
             agent::acp_option(&options, s).map(|o| agent::acp_setting_options(o, s))
         }
+        // Nothing is cached for it: its options come from its first session.
+        AgentKind::Registry(_) => None,
     }
 }
 
@@ -7624,6 +7633,9 @@ hB4c5Ctl3gH87t2sYgahkwsrsgaPmTiVB9bYTD52y70dAtxVNNOhFsNf\n\
         use rustls::pki_types::{CertificateDer, PrivateKeyDer, pem::PemObject as _};
         use std::io::{Read as _, Write as _};
         use std::sync::{Arc, atomic::AtomicUsize, atomic::Ordering};
+        // rustls 0.23.48 deprecates ring for lacking post-quantum key exchange,
+        // which a loopback test server does not need.
+        #[allow(deprecated)]
         let provider = Arc::new(rustls::crypto::ring::default_provider());
         let config = rustls::ServerConfig::builder_with_provider(provider)
             .with_safe_default_protocol_versions()

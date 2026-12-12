@@ -110,6 +110,30 @@ impl Resources for Based {
     }
 }
 
+/// The `file://` URL of an absolute path: `file:///home/me/a.html`, and on Windows
+/// `file:///C:/Users/me/a.html`, so `resolve` finds the path after the empty host.
+pub fn file_url(abs: &Path) -> String {
+    let path = abs.display().to_string().replace('\\', "/");
+    if path.starts_with('/') {
+        format!("file://{path}")
+    } else {
+        format!("file:///{path}")
+    }
+}
+
+/// The path a `file://` URL names, without its query or fragment. On Windows
+/// `file:///C:/x` is `C:/x`.
+pub fn file_path(url: &str) -> Option<PathBuf> {
+    let rest = url.strip_prefix("file://")?;
+    let path = rest.split(['?', '#']).next().unwrap_or(rest);
+    #[cfg(windows)]
+    let path = match path.as_bytes() {
+        [b'/', drive, b':', ..] if drive.is_ascii_alphabetic() => &path[1..],
+        _ => path,
+    };
+    Some(PathBuf::from(path))
+}
+
 /// `url` against `base` when it is relative (no scheme); None when it already is absolute.
 /// RFC 3986 §5.2: a query-only reference keeps the base path, a fragment-only one the
 /// base path and query.
@@ -702,6 +726,23 @@ mod tests {
         assert_eq!(resolve(b, "https://a/b.png"), None);
         assert_eq!(resolve(b, "data:image/png;base64,AA"), None);
         assert_eq!(resolve(None, "x.png"), None);
+    }
+
+    #[test]
+    fn file_urls_resolve_and_read_back_on_each_system() {
+        let dir = std::env::temp_dir().join("lienzo-file-url");
+        let page = file_url(&dir.join("frames").join("a.html"));
+        assert!(
+            page.starts_with("file:///") && !page.contains('\\'),
+            "{page}"
+        );
+        let img = resolve(Some(&page), "../assets/x.png").unwrap();
+        assert_eq!(img, file_url(&dir.join("assets").join("x.png")));
+        assert_eq!(
+            file_path(&format!("{img}?v=2")),
+            Some(dir.join("assets").join("x.png"))
+        );
+        assert_eq!(file_path("https://a/b.png"), None);
     }
 
     #[test]

@@ -1,6 +1,6 @@
 name: Cloud check
 
-# Runs cloud/scripts/machine-check.mjs against the hosted cloud Worker: it
+# Runs cloud/scripts/machine-check.ts against the hosted cloud Worker: it
 # makes, wakes, sleeps, wakes and removes a real cloud machine. Once a day, by
 # hand, and after each production deploy (cloud-deploy.yml starts it). Every
 # failure goes to the staff's phones through Arakun's ntfy server (cloud/ntfy,
@@ -41,7 +41,7 @@ jobs:
 
       # The script imports .ts files, which Node runs from 24 on. It needs no
       # packages.
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
 
@@ -54,7 +54,7 @@ jobs:
         run: |
           set -o pipefail
           status=0
-          node scripts/machine-check.mjs 2>&1 | tee check.log || status=$?
+          node scripts/machine-check.ts 2>&1 | tee check.log || status=$?
           # On a failure the last line names the step: "the check failed at: <step>".
           step=$(tail -n 1 check.log | sed -n 's/^the check failed at: //p')
           echo "detail=${step:+It failed at: $step.}" >> "$GITHUB_OUTPUT"

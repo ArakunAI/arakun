@@ -14,6 +14,7 @@ import { session } from "./auth";
 import { deliver, endpointOf, pushSetUp, type Service } from "./push";
 import { error, fromB64url, hex, isObject, jsonBody, now, b64url, sha256, utf8, type Env } from "./util";
 import { sealPush } from "./webpush";
+import { report } from "./telemetry";
 
 const ROUTE = "/push/subscription";
 const MAX_BODY = 8192;
@@ -116,7 +117,7 @@ export async function tellPhones(env: Env, phones: Phone[], teamId: string, chan
         sealed = await sealPush(fromB64url(p.p256dh)!, fromB64url(p.auth)!, notice);
       } catch (e) {
         // Checked when it was stored, so this should not happen.
-        console.error("phone push: could not seal:", e);
+        report("phone push: could not seal", e);
         return;
       }
       // Normal urgency: Apple and Google may hold it a little to save the

@@ -10,7 +10,8 @@ the symptom go away hides the cause and comes back. A skill pack of your own for
 systematic debugging still applies; this skill adds Arakun's tools for each step.
 
 Outside `lfg`, AGENTS.md "Every task" still applies: find or open the issue and
-claim it, branch from `origin/main`, and open a draft at the end.
+claim it, branch from `origin/main`, and at the end ask the user before you open
+the pull request.
 
 ## Steps
 
@@ -25,7 +26,7 @@ claim it, branch from `origin/main`, and open a draft at the end.
      screenshot without touching the user's screen (`docs/cli.md`). It keeps one
      folder per user: check what a test Arakun is running before you use it.
    - **The server:** `arakun-server` (`docs/server.md`).
-   - **A web part:** `npm test` in its folder, or `wrangler dev` for the Worker.
+   - **A web part:** `npm test` in its folder, or `npx cf dev` for a Worker.
 
    Done when you can make it happen on demand, or you have the log line that shows it.
    Can't reproduce? Say so, list what you tried, and ask the reporter (`needs-info`).

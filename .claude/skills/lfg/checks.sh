@@ -7,7 +7,7 @@
 #   sh .claude/skills/lfg/checks.sh --run    # run them
 #
 # "Changed" is everything since the branch left origin/main, committed or not, plus
-# untracked files. CI runs the full suite on the draft; these are the quick ones.
+# untracked files. CI runs the full suite on the pull request; these are the quick ones.
 root=$(git rev-parse --show-toplevel) || exit 1
 cd "$root" || exit 1
 
@@ -67,20 +67,19 @@ for dir in cloud/admin cloud/artifacts cloud/canvas; do
     esac
   fi
 done
-if printf '%s\n' "$files" | grep '^cloud/' | grep -Eqv '^cloud/(admin|artifacts|canvas)/' || has '^phone/'; then
+# The Worker serves mobile/dist, and its tests read it.
+if printf '%s\n' "$files" | grep '^cloud/' | grep -Eqv '^cloud/(admin|artifacts|canvas)/' || has '^mobile/dist/'; then
   add "(cd cloud && npm ci && npm run check)"
 fi
-if has '^phone/' || has '^mobile/src/lib/'; then
-  add "(cd phone && npm ci && npm test && npm run build)"
-  note "phone/ or mobile/src/lib/ changed: commit the rebuilt phone/dist with it."
+if has '^mobile/'; then
+  add "(cd mobile && npm ci && npm run check && npm test && npm run build:web)"
+  note "mobile/ changed: commit the rebuilt mobile/dist with it."
 fi
-has '^mobile/' && add "(cd mobile && npm ci && npm run check && npm test)"
 if has '^artifacts-kit/'; then
   add "(cd artifacts-kit && npm ci && npm test && npm run build)"
   note "artifacts-kit/ changed: commit the rebuilt artifacts-kit/dist with it."
 fi
-has '^ios/' && note "ios/ changed: run the checks in ios/AGENTS.md (they need macOS; on other machines leave them to CI and say so in the pull request)."
-has '^android/' && note "android/ changed: run the checks in android/AGENTS.md."
+has '^mobile/modules/push/ios/' && note "mobile/modules/push/ios changed: run swift test there (macOS only; elsewhere leave it to CI and say so in the pull request)."
 
 # Rules, docs and agent setup.
 has '(^|/)(AGENTS|CLAUDE|CONTRIBUTING)\.md$|^docs/agents/|^\.claude/' && add "python3 tools/check-doc-links.py"
@@ -89,14 +88,14 @@ has '^\.claude/hooks/(block-shared-hazards|routes|route-mode)' && {
   add "sh .claude/hooks/route-mode.test.sh"
 }
 has '^\.claude/skills/[^/]+/SKILL\.md$' && add "sh .claude/hooks/route-mode.test.sh"
-has '^\.github/' && note ".github/ changed: CI runs zizmor; pin every action to a full SHA."
-if has '\.(sh|py|kt|kts|ya?ml)$|Dockerfile|^\.github/workflows/'; then
+has '^\.(github|depot)/' && note ".github/ or .depot/ changed: CI runs zizmor; pin every action to a full SHA."
+if has '\.(sh|py|ya?ml)$|Dockerfile|^\.github/workflows/'; then
   if [ -x "$HOME/.qlty/bin/qlty" ]; then
     add "\"\$HOME/.qlty/bin/qlty\" check"
   elif command -v qlty >/dev/null 2>&1; then
     add "qlty check"
   else
-    note "scripts, workflows or Kotlin changed: install Qlty (curl https://qlty.sh | bash) and run qlty check."
+    note "scripts or workflows changed: install Qlty (curl https://qlty.sh | bash) and run qlty check."
   fi
 fi
 

@@ -17,7 +17,7 @@ export default defineConfig(async () => {
         {
           plugins: [
             cloudflareTest({
-              wrangler: { configPath: "./wrangler.toml" },
+              config: true,
               miniflare: {
                 bindings: {
                   TEST_MIGRATIONS: migrations,

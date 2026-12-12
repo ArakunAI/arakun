@@ -21,6 +21,7 @@ import { notices } from "./notices";
 import { phonePush } from "./phone_push";
 import { push } from "./push";
 import { teams } from "./teams";
+import { log, report, requestFields } from "./telemetry";
 import { webAuthCallback, webAuthStart } from "./web_auth";
 import { widgets } from "./widgets";
 import { STOP_ALL_KEY, stopReason } from "./cloud_meter";
@@ -35,12 +36,16 @@ export async function teamsFetch(request: Request, env: Env, ctx: ExecutionConte
   // own caching stands.
   if (isPage(request)) {
     const url = new URL(request.url);
-    const res = await env.ASSETS.fetch(request);
+    let res = await env.ASSETS.fetch(request);
+    // The page is one HTML file: a reload on one of its addresses
+    // (`/s/<id>`, `/settings`) gets it, and its router shows the screen. Any
+    // other missing path stays a 404, old doors and sockets included.
+    if (res.status === 404 && isPageAddress(url.pathname) && !request.headers.has("Upgrade")) res = await env.ASSETS.fetch(new Request(new URL("/", url), request));
     return url.pathname === FRAME ? withFramePolicy(res) : withPagePolicy(res, url.host);
   }
   // Every query of the request goes through one D1 session, on the nearest
   // read replica (d1_replicas.ts).
-  const replicas = await openReplicas(request, env.DB, bearer(request) ?? cookie(request, SESSION_COOKIE));
+  const replicas = await openReplicas(request, env.DB, bearer(request) ?? cookie(request, SESSION_COOKIE), "cloud");
   const res = replicas.finish(request, await route(request, { ...env, DB: replicas.db }, ctx), ctx);
   // Every answer is about one account (sessions, flags, teams, keys), so no
   // cache, a browser's included, may keep it for the next account. A 101
@@ -112,7 +117,16 @@ export function withPagePolicy(res: Response, host: string): Response {
   return copy;
 }
 
-function isPage(request: Request): boolean {
+/// The first part of each of the page's own addresses: the routes of the
+/// Expo app (mobile/src/app), as the desktop's page server answers them too
+/// (PAGE_ROUTES in core/src/phone/mod.rs, which a test there keeps in step).
+const PAGE_ROUTES = new Set(["", "s", "new", "usage", "settings", "computers", "all", "signin", "pair", "gallery"]);
+
+function isPageAddress(pathname: string): boolean {
+  return PAGE_ROUTES.has(pathname.split("/")[1] ?? "");
+}
+
+export function isPage(request: Request): boolean {
   if (request.method !== "GET" && request.method !== "HEAD") return false;
   const first = new URL(request.url).pathname.split("/")[1] ?? "";
   return !API.has(first);
@@ -177,7 +191,7 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
     }
   } catch (e) {
     if (e instanceof ForeignOrigin) return error(403, "the request comes from another origin");
-    console.error(`${request.method} ${pathname}:`, e);
+    report("request failed", e, requestFields(request), false);
     return error(500, "internal error");
   }
 }
@@ -190,7 +204,7 @@ async function health(env: Env): Promise<Response> {
   const [database, config] = await Promise.allSettled([(async () => env.DB.prepare("SELECT 1").first())(), (async () => env.CONFIG.get(STOP_ALL_KEY))()]);
   const failed = [...(database.status === "rejected" ? ["database"] : []), ...(config.status === "rejected" ? ["config"] : [])];
   if (failed.length > 0) {
-    console.error(`health: ${failed.join(", ")} failed`);
+    log.error("health check failed", { failed: failed.join(", ") });
     return Response.json({ ok: false, failed }, { status: 503 });
   }
   return Response.json({ ok: true, cloud_stopped: stopReason(config.status === "fulfilled" ? config.value : null) !== null });

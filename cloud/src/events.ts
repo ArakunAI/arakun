@@ -15,9 +15,11 @@
 // headers below. Sockets hibernate between events.
 
 import { DurableObject } from "cloudflare:workers";
+import { retryingEnv } from "./d1_retry";
 import { teamPhones, tellPhones } from "./phone_push";
 import { error, now, type Env } from "./util";
 import { transferOp, type TransferOp } from "./transfer";
+import { guardClass, report } from "./telemetry";
 
 /// Headers only the Worker sets, on a request it builds from scratch.
 export const EVENTS_TRUSTED = {
@@ -76,7 +78,7 @@ export class Events extends DurableObject<Env> {
   private kicks = new Map<number, number>();
 
   constructor(ctx: DurableObjectState, env: Env) {
-    super(ctx, env);
+    super(ctx, retryingEnv(env));
     this.sql = ctx.storage.sql;
     // Only a team's object fills it.
     this.sql.exec("CREATE TABLE IF NOT EXISTS heads (channel_id TEXT PRIMARY KEY, seq INTEGER NOT NULL, at INTEGER NOT NULL) WITHOUT ROWID");
@@ -170,7 +172,7 @@ export class Events extends DurableObject<Env> {
       }
     } catch (e) {
       // A lost notice: the phone still reads the channel when it opens.
-      console.error("phone push failed:", e);
+      report("phone push failed", e);
     }
   }
 
@@ -249,7 +251,7 @@ export class Events extends DurableObject<Env> {
       try {
         allowed = await this.allowed(first?.teamId, [...new Set(due.map((ws) => this.who(ws)?.session ?? ""))]);
       } catch (e) {
-        console.error("events check failed:", e);
+        report("events check failed", e);
       }
       const t2 = now();
       for (const ws of due) {
@@ -297,3 +299,5 @@ export class Events extends DurableObject<Env> {
     }
   }
 }
+
+guardClass(Events, "events");

@@ -114,9 +114,7 @@ impl Shell {
                                 pull,
                                 &pr::gh_host(),
                             ))),
-                            Err(
-                                crate::github::Problem::SignedOut | crate::github::Problem::NoGh,
-                            ) => PrRead::SignedOut,
+                            Err(e) if e.needs_person() => PrRead::SignedOut,
                             Err(e) => PrRead::Failed(e.text()),
                         }
                     },

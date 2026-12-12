@@ -9,7 +9,8 @@ Every new dependency is code we ship and must license. Prefer what the workspace
 already has; add a crate only when it saves real work.
 
 Outside `lfg`, AGENTS.md "Every task" still applies: find or open the issue and
-claim it, branch from `origin/main`, and open a draft at the end.
+claim it, branch from `origin/main`, and at the end ask the user before you open
+the pull request.
 
 ## Before adding one
 
@@ -40,7 +41,7 @@ claim it, branch from `origin/main`, and open a draft at the end.
   ```
 
 - **npm.** `npm install <pkg>` in the folder, commit `package-lock.json`, and for
-  `phone/` or `artifacts-kit/` the rebuilt `dist`.
+  `mobile/` or `artifacts-kit/` the rebuilt `dist`.
 - Commits: the dependency alone as `build(deps): add <crate> for <what>` (with
   `Cargo.lock` and any `deny.toml` exception), then the code that uses it as its own
   `feat` or `fix` commit. `cargo deny check` goes under "Ran" if you ran it.

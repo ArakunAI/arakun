@@ -5,6 +5,7 @@
 use std::time::{Duration, Instant};
 
 use crate::agent::claude_ext::{self, Health, Server};
+use crate::connection::{Waited, Watch};
 use crate::t;
 
 /// Where a sign-in stands.
@@ -32,8 +33,7 @@ pub(super) struct SignIn {
     pub server: String,
     /// The host the browser page is on, or the server's name for a command.
     pub site: String,
-    /// When to stop waiting.
-    pub until: Instant,
+    watch: Watch,
     pub state: State,
 }
 
@@ -42,7 +42,7 @@ impl SignIn {
         Self {
             server: server.to_string(),
             site: site(server, target),
-            until: now + wait,
+            watch: Watch::new(now, wait),
             state: State::Waiting,
         }
     }
@@ -53,21 +53,16 @@ impl SignIn {
 
     /// Takes what a read of the servers says. True when the sign-in ended.
     pub fn update(&mut self, servers: &[Server], now: Instant) -> bool {
-        if !self.waiting() {
-            return false;
-        }
         let found = servers.iter().find(|s| s.name == self.server);
-        if found.is_some_and(|s| s.health == Health::Connected) {
-            self.state = State::Done;
-            return true;
-        }
-        if now < self.until {
+        let ready = found.is_some_and(|s| s.health == Health::Connected);
+        if !self.watch.update(ready, now) {
             return false;
         }
-        self.state = State::Failed(match found {
-            None => t!("extensions-signin-gone").to_string(),
-            Some(s) => why_failed(s),
-        });
+        self.state = match (self.watch.state(), found) {
+            (Waited::Done, _) => State::Done,
+            (_, None) => State::Failed(t!("extensions-signin-gone").to_string()),
+            (_, Some(s)) => State::Failed(why_failed(s)),
+        };
         true
     }
 
@@ -77,11 +72,7 @@ impl SignIn {
         let connected = servers
             .iter()
             .any(|s| s.name == self.server && s.health == Health::Connected);
-        match self.state {
-            State::Waiting => false,
-            State::Done => !connected,
-            State::Failed(_) => connected,
-        }
+        self.watch.outdated(connected)
     }
 
     /// The card's three lines, each with its mark.

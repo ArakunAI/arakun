@@ -1,0 +1,222 @@
+name: Reviewers
+
+# Requests reviewers when a pull request is opened or marked ready, and again on
+# each push in case it now touches another platform. Drafts get no reviewers,
+# so people don't review what the author is still fixing. It replaces
+# CODEOWNERS, so the main ruleset no longer has to require a code owner's
+# approval: any approval from someone with write access counts.
+#
+# Each pull request goes to the person who can check it on their own machine:
+# Karlo for Linux and for changes that are not platform specific (Rik if Karlo
+# wrote it), Rik for macOS and Dani for Windows. A pull request that touches a
+# platform gets that platform's reviewer as well. A pull request from outside
+# the team goes to whichever of Karlo and Rik has fewer open review requests,
+# to spread the work. Nobody reviews their own pull request. Someone already
+# requested, or who has already reviewed, is not asked again, so a push
+# doesn't notify everyone again.
+#
+# A platform counts as touched when a file only that platform uses changes, or
+# when a diff hunk mentions it (`cfg(windows)`, `target_os = "macos"`,
+# `runs-on: depot-macos-15`...). An edit deep inside a long cfg block, whose cfg line
+# is not in the hunk, is missed; request the reviewer by hand then.
+#
+# When it runs:
+# - pull_request_target: a pull request was opened, reopened or marked ready,
+#   or got a new commit.
+# - workflow_dispatch: by hand, for a pull request whose reviewers are missing.
+#
+# These events run this file from the default branch with a write token, even
+# for pull requests from forks. That is safe only because no job checks out or
+# runs code from the pull request: the reviewers are in this file, and the
+# changed files and reviews come from the API. Keep it that way. A change to
+# this file takes effect once it is on main.
+
+on:
+  # Safe as the comment above says; zizmor can't see that no job checks out.
+  pull_request_target: # zizmor: ignore[dangerous-triggers]
+    types: [opened, reopened, ready_for_review, synchronize]
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: Pull request number
+        required: true
+
+permissions: {}
+
+env:
+  # The members of the ArakunAI/maintainers team. The workflow's token can't
+  # read team membership, so keep this in step by hand, here and in
+  # human-approval.yml.
+  TEAM: KarloAldrete rikvisser-dev daniektj
+
+jobs:
+  request:
+    name: Request reviewers
+    # Keyed by the pull request, so two runs don't both request the same
+    # reviewer at once (GitHub answers one of them with HTTP 422). A run
+    # handles the pull request's current head, so a cancelled run's work is
+    # done by the one that replaced it.
+    concurrency:
+      group: reviewers-${{ inputs.pr || github.event.pull_request.number }}
+      cancel-in-progress: true
+    runs-on: depot-ubuntu-24.04
+    # A hung API call must not hold the runner for the default six hours.
+    timeout-minutes: 10
+    permissions:
+      pull-requests: write
+    steps:
+      - name: Request reviewers
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR: ${{ inputs.pr || github.event.pull_request.number }}
+          # Every pull request: from the team, the first of these who is not
+          # the author; from outside, the one with the fewest open requests.
+          DEFAULT_REVIEWERS: KarloAldrete rikvisser-dev
+          # Per platform: the reviewer, a whole-line regular expression over
+          # the changed paths, and one over the lines of the diff.
+          WINDOWS_REVIEWER: daniektj
+          WINDOWS_PATHS: docs/windows\.md|src/bin/arakun-helper\.manifest|.*\.ps1
+          WINDOWS_DIFF: (cfg|cfg_attr|cfg!)\(.*\bwindows\b|target_(os|family) *= *"windows"|runs-on:.*windows
+          MACOS_REVIEWER: rikvisser-dev
+          MACOS_PATHS: tools/macos-app\.sh|tools/macos-dmg.*|tools/Arakun\.icon/.*|assets/brand/arakun-macos.*|assets/brand/dmg-background.*
+          MACOS_DIFF: (cfg|cfg_attr|cfg!)\(.*\bunix\b|target_os *= *"macos"|target_family *= *"unix"|runs-on:.*macos
+          LINUX_REVIEWER: KarloAldrete
+          LINUX_PATHS: ""
+          LINUX_DIFF: (cfg|cfg_attr|cfg!)\(.*\bunix\b|target_os *= *"linux"|target_family *= *"unix"
+        run: |
+          set -euo pipefail
+
+          # Retries a call that failed on the network or on GitHub's side
+          # (a timeout, HTTP 5xx or a rate limit), or took over a minute; any
+          # other error fails at once. The output is held until the call succeeds, so a retried
+          # --paginate doesn't print a page twice. Every call here can be
+          # repeated safely. Keep in step with human-approval.yml.
+          gh() {
+            local attempt out err rc
+            err=$(mktemp)
+            for attempt in 1 2 3 4; do
+              # timeout runs the gh program, not this function. A call that
+              # hangs would otherwise use up the job's whole time limit.
+              out=$(timeout 60 gh "$@" 2>"$err") && rc=0 || rc=$?
+              if [ "$rc" = 0 ]; then
+                rm -f "$err"
+                [ -z "$out" ] || printf '%s\n' "$out"
+                return 0
+              fi
+              cat "$err" >&2
+              [ "$rc" != 124 ] || echo "gh took more than 60 seconds." >&2
+              if [ "$attempt" = 4 ] || { [ "$rc" != 124 ] &&
+                ! grep -qiE 'HTTP (5[0-9]{2}|429)|timeout|timed out|connection reset|unexpected EOF|TLS handshake|secondary rate limit|API rate limit exceeded' "$err"; }; then
+                rm -f "$err"
+                return 1
+              fi
+              echo "Retrying in $((attempt * 10)) seconds." >&2
+              sleep $((attempt * 10))
+            done
+          }
+
+          in_team() { grep -qxF "$1" <<<"${TEAM// /$'\n'}"; }
+
+          handle() {
+            local pr=$1
+            local state draft author
+            read -r state draft author < <(gh api "repos/$GH_REPO/pulls/$pr" \
+              --jq '[.state, .draft, .user.login] | @tsv')
+            if [ "$state" != open ] || [ "$draft" = true ]; then
+              echo "It is closed or a draft."
+              return
+            fi
+
+            # Old paths too, so moving a platform's file away still counts.
+            local paths diff requested reviewed asked
+            paths=$(gh api "repos/$GH_REPO/pulls/$pr/files" --paginate \
+              --jq '.[] | .filename, (.previous_filename // empty)')
+            # GitHub leaves the patch out for very large files.
+            diff=$(gh api "repos/$GH_REPO/pulls/$pr/files" --paginate --jq '.[].patch // empty')
+
+            requested=$(gh api "repos/$GH_REPO/pulls/$pr/requested_reviewers" --jq '.users[].login')
+            reviewed=$(gh api "repos/$GH_REPO/pulls/$pr/reviews" --paginate --jq '.[].user.login')
+            asked="$requested"$'\n'"$reviewed"
+
+            local want=() user
+            if in_team "$author"; then
+              for user in $DEFAULT_REVIEWERS; do
+                if [ "$user" != "$author" ]; then
+                  want+=("$user")
+                  break
+                fi
+              done
+            else
+              # Pick once: on a later push the load has changed, and picking
+              # again would ask a second person.
+              local picked="" fewest="" load
+              for user in $DEFAULT_REVIEWERS; do
+                if grep -qxF "$user" <<<"$asked"; then
+                  picked=$user
+                fi
+              done
+              if [ -z "$picked" ]; then
+                for user in $DEFAULT_REVIEWERS; do
+                  load=$(gh api -X GET search/issues --jq .total_count \
+                    -f q="repo:$GH_REPO is:pr is:open review-requested:$user")
+                  echo "$user has $load open review requests."
+                  if [ -z "$fewest" ] || [ "$load" -lt "$fewest" ]; then
+                    fewest=$load
+                    picked=$user
+                  fi
+                done
+                want+=("$picked")
+              fi
+            fi
+            local platform reviewer_var paths_var diff_var
+            for platform in WINDOWS MACOS LINUX; do
+              reviewer_var="${platform}_REVIEWER" paths_var="${platform}_PATHS" diff_var="${platform}_DIFF"
+              if { [ -n "${!paths_var}" ] && grep -qxE "${!paths_var}" <<<"$paths"; } ||
+                grep -qE "${!diff_var}" <<<"$diff"; then
+                echo "Touches ${platform,,}."
+                want+=("${!reviewer_var}")
+              fi
+            done
+
+            local add=()
+            for user in "${want[@]}"; do
+              if [ "$user" = "$author" ] ||
+                grep -qxF "$user" <<<"$asked"$'\n'"$(printf '%s\n' "${add[@]}")"; then
+                continue
+              fi
+              add+=("$user")
+            done
+
+            if [ ${#add[@]} -eq 0 ]; then
+              echo "Everyone who should review is already asked."
+            else
+              local args=()
+              for user in "${add[@]}"; do
+                args+=(-f "reviewers[]=$user")
+              done
+              if gh api -X POST "repos/$GH_REPO/pulls/$pr/requested_reviewers" "${args[@]}" --silent; then
+                echo "Requested: ${add[*]}"
+              else
+                # Another run may have asked them a moment before (HTTP 422).
+                # That is fine as long as everyone is asked, or has reviewed,
+                # now.
+                requested=$(gh api "repos/$GH_REPO/pulls/$pr/requested_reviewers" --jq '.users[].login')
+                reviewed=$(gh api "repos/$GH_REPO/pulls/$pr/reviews" --paginate --jq '.[].user.login')
+                for user in "${add[@]}"; do
+                  if ! grep -qxF "$user" <<<"$requested"$'\n'"$reviewed"; then
+                    echo "::error::Couldn't request $user's review on #$pr."
+                    exit 1
+                  fi
+                done
+                echo "Already requested: ${add[*]}"
+              fi
+            fi
+          }
+
+          PR=${PR// /}
+          if ! [[ "$PR" =~ ^[0-9]+$ ]]; then
+            echo "::error::Not a pull request number: $PR"
+            exit 1
+          fi
+          handle "$PR"

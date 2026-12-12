@@ -156,11 +156,19 @@ fn loaded() -> Arc<Loaded> {
         .clone()
 }
 
-/// The tag to use for a choice: the choice when this build has it, else the
-/// system's language when it has that, else English.
+/// The tag to use for a choice: the choice when this build has it, else
+/// `ARAKUN_LANGUAGE`, else the system's language when it has that, else
+/// English.
 fn resolve(chosen: Option<&str>) -> String {
     let have = languages();
-    if let Some(c) = chosen.filter(|c| have.iter().any(|h| h == c)) {
+    let shipped = |c: &&str| have.iter().any(|h| h == c);
+    if let Some(c) = chosen.filter(shipped) {
+        return c.to_string();
+    }
+    // `.cargo/config.toml` sets it to `en`, so tests, which compare English
+    // text, pass on a machine in another language.
+    let env = std::env::var("ARAKUN_LANGUAGE").ok();
+    if let Some(c) = env.as_deref().filter(shipped) {
         return c.to_string();
     }
     sys_locale::get_locales()

@@ -13,7 +13,7 @@ class PageEnvironment extends NativeEnvironment {
     this.dom = new JSDOM("<!doctype html>", { url: "http://localhost:3000/" });
     const page = this.dom.window;
     const g = this.global;
-    for (const name of ["document", "localStorage", "location", "Event", "Storage"]) g[name] = page[name];
+    for (const name of ["document", "localStorage", "location", "history", "Event", "Storage"]) g[name] = page[name];
     // React Native's setup makes `window` the global object, which has no
     // events of its own in Node: the page's `window` events go to jsdom's.
     for (const name of ["addEventListener", "removeEventListener", "dispatchEvent"]) g[name] = page[name].bind(page);

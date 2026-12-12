@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 (see cloud/LICENSE)
 // Web Push encryption (RFC 8291, aes128gcm from RFC 8188), for the notices
 // the Worker itself sends to a phone. The phone opens them with the same code
-// that opens a computer's (ios/ArakunKit WebPush.swift, android/kit
-// WebPush.kt), so the Worker seals exactly as core/src/phone/push.rs does.
+// that opens a computer's (mobile/src/push), so the Worker seals exactly as
+// core/src/phone/push.rs does.
 
 import { utf8 } from "./util";
 

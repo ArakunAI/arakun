@@ -7,7 +7,7 @@
 
 use crate::ui::{Type, Typography as _};
 use std::cell::{Cell, RefCell};
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -27,6 +27,7 @@ use gpui::{
 
 use super::diff::{self, LineKind};
 use super::markdown::{self, Block, Doc, Fade, MdStyle};
+use super::plan_block::{self, BlockAction, BlockHost};
 use super::search::{self, Find, Spot};
 use super::secret::SecretRequest;
 use super::selection::{SelText, TextMap};
@@ -312,6 +313,16 @@ struct SecretState {
     _subs: Vec<Subscription>,
 }
 
+/// The key a registry agent's sign-in takes, typed in the session footer.
+struct KeyForm {
+    /// Per variable the agent reads: its name, label, input and whether the
+    /// input shows what was typed.
+    fields: Vec<(String, SharedString, Entity<TextInput>, bool)>,
+    /// Why the last Save did not go through.
+    error: Option<SharedString>,
+    _subs: Vec<Subscription>,
+}
+
 /// A selection in one markdown surface, in its [`TextMap`] numbering.
 struct Selection {
     surface: usize,
@@ -349,6 +360,8 @@ pub enum ThreadViewEvent {
     },
     /// An Agent call's subagent was asked for, by its id; `None` asks for the list.
     OpenSubagent(Option<String>),
+    /// Connect on a service's card in a plan or ```connect block.
+    Connect { service: String },
     /// "Tell us what happened" under an agent's error: the report sent for it,
     /// if any, and the agent.
     TellUs {
@@ -399,8 +412,14 @@ pub struct ThreadView {
     can_tell_us: bool,
     ask: Option<AskState>,
     secret: Option<SecretState>,
+    key_form: Option<KeyForm>,
     /// The parsed spec-mode plan on screen, keyed by its text.
     plan_md: RefCell<Option<(String, Rc<Vec<Block>>)>>,
+    /// Per plan block: what was checked off when its change note was written,
+    /// and the note, while no prompt has taken it yet.
+    plan_notes: HashMap<String, (BTreeSet<String>, String)>,
+    /// See [`ThreadView::set_block_scope`]; the agent's session id until set.
+    block_scope: Option<String>,
     /// The title and description of each artifact page a card shows.
     artifact_meta: RefCell<HashMap<PathBuf, PageMeta>>,
     list: ListState,
@@ -511,6 +530,13 @@ impl ThreadView {
         self.can_tell_us = on;
     }
 
+    /// The id Arakun saves the session under, which plan blocks key their
+    /// checkboxes by. The agent's own id can change when a session it can't
+    /// load again starts over.
+    pub fn set_block_scope(&mut self, scope: String) {
+        self.block_scope = Some(scope);
+    }
+
     pub fn new(thread: Entity<Thread>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let turns = turns_of(thread.read(cx).entries());
         let seen = thread.read(cx).entries().len();
@@ -546,7 +572,10 @@ impl ThreadView {
             can_tell_us: true,
             ask: None,
             secret: None,
+            key_form: None,
             plan_md: RefCell::new(None),
+            plan_notes: HashMap::new(),
+            block_scope: None,
             artifact_meta: RefCell::default(),
             list,
             turns,
@@ -1094,8 +1123,57 @@ impl ThreadView {
                 fade,
                 self.find_for(ix).filter(|_| ix != PLAN_SURFACE),
                 true,
+                self.block_host(ix, cx).as_ref(),
             ))
             .into_any_element()
+    }
+
+    /// What a plan block in entry `ix` reports to. The session's id keeps the
+    /// key the same after the session is reopened.
+    fn block_host(&self, ix: usize, cx: &Context<Self>) -> Option<BlockHost> {
+        if ix == PLAN_SURFACE {
+            return None;
+        }
+        let session = match &self.block_scope {
+            Some(s) => s.as_str(),
+            None => self.thread.read(cx).session_id()?,
+        };
+        let weak = cx.weak_entity();
+        Some(BlockHost {
+            scope: format!("{session}/{ix}"),
+            on: Rc::new(move |action, _, cx| {
+                let _ = weak.update(cx, |this, cx| this.block_action(action, cx));
+            }),
+        })
+    }
+
+    fn block_action(&mut self, action: BlockAction, cx: &mut Context<Self>) {
+        match action {
+            BlockAction::Connect { service } => cx.emit(ThreadViewEvent::Connect { service }),
+            BlockAction::Toggled {
+                block,
+                title,
+                before,
+            } => {
+                let after = plan_block::state::done(&block);
+                let pending = self.plan_notes.remove(&block);
+                let note = self.thread.update(cx, |t, _| {
+                    // A note no prompt took yet is replaced, so it says the
+                    // change since the agent last heard, not each click.
+                    let baseline = match pending {
+                        Some((base, note)) if t.remove_note(&note) => base,
+                        _ => before,
+                    };
+                    let note = plan_block::change_note(&title, &baseline, &after)?;
+                    t.add_note(note.clone());
+                    Some((baseline, note))
+                });
+                if let Some(note) = note {
+                    self.plan_notes.insert(block, note);
+                }
+                cx.notify();
+            }
+        }
     }
 
     fn select_start(
@@ -1683,6 +1761,85 @@ impl ThreadView {
         let id = state.id;
         self.thread.update(cx, |t, cx| t.decline_secret(id, cx));
         self.remeasure_last();
+        cx.notify();
+    }
+
+    /// Opens the footer's form for a key method, or signs in with any other.
+    fn choose_sign_in(&mut self, method: &super::auth::Method, cx: &mut Context<Self>) {
+        let super::auth::How::Key { vars } = &method.how else {
+            self.key_form = None;
+            let id = method.id.clone();
+            return self.thread.update(cx, |t, cx| t.sign_in_with(&id, cx));
+        };
+        let fields: Vec<_> = vars
+            .iter()
+            .map(|v| {
+                let input = cx.new(|cx| {
+                    let input = TextInput::new("", cx);
+                    if v.secret { input.secret() } else { input }
+                });
+                let label = v.label.clone().unwrap_or_else(|| v.name.clone());
+                (v.name.clone(), SharedString::from(label), input, !v.secret)
+            })
+            .collect();
+        let subs = fields
+            .iter()
+            .map(|(_, _, input, _)| {
+                cx.subscribe(input, |this, _, ev: &InputEvent, cx| match ev {
+                    InputEvent::Submit => this.save_key(cx),
+                    InputEvent::Changed => cx.notify(),
+                    _ => {}
+                })
+            })
+            .collect();
+        self.key_form = Some(KeyForm {
+            fields,
+            error: None,
+            _subs: subs,
+        });
+        cx.notify();
+    }
+
+    /// Keeps the typed key and signs in with it. The inputs are emptied
+    /// first, and the values put back if keeping them fails.
+    fn save_key(&mut self, cx: &mut Context<Self>) {
+        let Some(form) = self.key_form.as_ref() else {
+            return;
+        };
+        let typed: Vec<(String, String)> = form
+            .fields
+            .iter()
+            .map(|(name, _, input, _)| (name.clone(), input.read(cx).text().to_string()))
+            .collect();
+        for (_, _, input, _) in &form.fields {
+            input.update(cx, |i, cx| i.clear(cx));
+        }
+        let values: Vec<(&str, &str)> = typed
+            .iter()
+            .map(|(k, v)| (k.as_str(), v.as_str()))
+            .collect();
+        match self.thread.update(cx, |t, cx| t.submit_key(&values, cx)) {
+            Ok(()) => self.key_form = None,
+            Err(e) => {
+                if let Some(form) = self.key_form.as_mut() {
+                    form.error = Some(e);
+                    for ((_, _, input, _), (_, value)) in form.fields.iter().zip(typed) {
+                        input.update(cx, |i, cx| i.set_text(value, cx));
+                    }
+                }
+            }
+        }
+        cx.notify();
+    }
+
+    fn toggle_key_reveal(&mut self, field: usize, cx: &mut Context<Self>) {
+        let Some((_, _, input, on)) = self.key_form.as_mut().and_then(|f| f.fields.get_mut(field))
+        else {
+            return;
+        };
+        *on = !*on;
+        let on = *on;
+        input.update(cx, |i, cx| i.set_revealed(on, cx));
         cx.notify();
     }
 

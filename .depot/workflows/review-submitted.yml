@@ -1,0 +1,25 @@
+name: Review submitted
+
+# Only a trigger. When a review is submitted or dismissed, its completion
+# starts the Human approval workflow (workflow_run), which updates the "Human
+# approval" status.
+#
+# The work can't happen here: on a pull request from a fork, Depot CI gives
+# review events a read-only token. The Human approval workflow reads the
+# reviews from the API itself, so it trusts nothing from this run.
+# workflow_run only links workflows on the same system, so both stay on
+# Depot CI together.
+
+on:
+  pull_request_review:
+    types: [submitted, dismissed]
+
+permissions: {}
+
+jobs:
+  trigger:
+    name: Trigger Human approval
+    runs-on: depot-ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - run: echo "Human approval handles the review."

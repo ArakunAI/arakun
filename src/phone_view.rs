@@ -134,7 +134,7 @@ fn platform_name(platform: BetaPlatform) -> &'static str {
 #[derive(Clone, PartialEq, Eq)]
 pub struct RelayInfo {
     /// Where phones find it: the relay's own page, which lists the account's
-    /// computers, such as `https://app.arakun.dev`.
+    /// computers, such as `https://app.arakun.ai`.
     pub url: String,
     pub account: RelayAccount,
 }

@@ -1773,6 +1773,8 @@ impl Shell {
             ClientMsg::Market
             | ClientMsg::InstallPlugin { .. }
             | ClientMsg::InstallServer { .. }
+            | ClientMsg::InstallSkill { .. }
+            | ClientMsg::InstallSkills { .. }
             | ClientMsg::Mirror(_)
             | ClientMsg::ForgetSignIns => {
                 self.phone_send(

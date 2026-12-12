@@ -280,6 +280,18 @@
   "@agent-thread-start-failed": {
     "description": "Chat › error: the start of an error message, followed by a colon and the agent's reason."
   },
+  "agent-thread-sign-in-failed": "Signing in failed",
+  "@agent-thread-sign-in-failed": {
+    "description": "Chat › error, for an agent from the ACP registry: the start of an error message after a sign-in the user chose, followed by a colon and the agent's reason."
+  },
+  "agent-thread-signing-in": "Signing in to {agent}…",
+  "@agent-thread-signing-in": {
+    "description": "Chat › footer while the session starts, for an agent from the ACP registry: the agent is signing in with the way the user chose. {agent} is the agent's name."
+  },
+  "agent-thread-sign-in-terminal-failed": "Could not open the sign-in in a terminal: {why}",
+  "@agent-thread-sign-in-terminal-failed": {
+    "description": "Chat › notice, for an agent from the ACP registry: its terminal sign-in could not start. {why} is the reason."
+  },
   "agent-thread-not-signed-in": "{agent} is not signed in.",
   "@agent-thread-not-signed-in": {
     "description": "Chat › error: the agent needs a sign-in. {agent} is the agent's name, such as Claude. How to sign in follows it."
@@ -576,6 +588,14 @@
   "@agent-view-footer-sign-in-terminal": {
     "description": "Chat › error under a failed turn, and the sign-in card: opens a terminal where the agent's sign-in runs."
   },
+  "agent-view-footer-key-save": "Save and sign in",
+  "@agent-view-footer-key-save": {
+    "description": "Chat › error under a failed start, for an agent from the ACP registry that signs in with a key: keeps the key typed above and starts the agent with it."
+  },
+  "agent-view-footer-key-where": "Kept in your keyring, and given only to this agent.",
+  "@agent-view-footer-key-where": {
+    "description": "Chat › error under a failed start, for an agent from the ACP registry: a hint beside the Save button about where the typed key goes."
+  },
   "agent-view-footer-tell-us": "Tell us what happened",
   "@agent-view-footer-tell-us": {
     "description": "Chat › error under a failed turn: opens a form to send a report about the failure."
@@ -599,6 +619,14 @@
   "agent-view-footer-install-command": "Command",
   "@agent-view-footer-install-command": {
     "description": "Chat › install card: the label of the command that installs the package."
+  },
+  "agent-view-footer-registry-needed": "{agent} is not installed yet. Arakun can install it from the ACP registry with npm:",
+  "@agent-view-footer-registry-needed": {
+    "description": "Chat › install card, for an agent from the ACP registry. {agent} is the agent's name. ACP registry and npm are names; keep them. The package, folder and command follow."
+  },
+  "agent-view-footer-registry-yourself": "To install it yourself, run the command, then Retry.",
+  "@agent-view-footer-registry-yourself": {
+    "description": "Chat › install card, for an agent from the ACP registry: a hint below the command. Retry is the button beside it."
   },
   "agent-view-footer-adapter-yourself": "To install it yourself, run the command, then Retry. {variable} starts another adapter instead.",
   "@agent-view-footer-adapter-yourself": {
@@ -1312,9 +1340,16 @@
   "@agent-kind-login-hint-devin": {
     "description": "Session › notice: after \"Devin is not signed in.\", what to do. Keep the command and the variable name."
   },
-  "agent-kind-login-hint-cursor": "Run `cursor-agent login` in a terminal and sign in in the browser (or set CURSOR_API_KEY), then retry.",
-  "@agent-kind-login-hint-cursor": {
-    "description": "Session › notice: after \"Cursor is not signed in.\", what to do. Keep the command and the variable name."
+  "agent-kind-formerly": "Formerly {name}",
+  "@agent-kind-formerly": {
+    "description": "Under an agent's name, the name it had before it was renamed, so people still find it. {name} is a product name, such as Cursor.",
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "agent-kind-login-hint-grok-build": "Run `grok login` in a terminal and sign in in the browser (or set XAI_API_KEY), then retry.",
+  "@agent-kind-login-hint-grok-build": {
+    "description": "Session › notice: after \"Grok Build is not signed in.\", what to do. Keep the command and the variable name."
   },
   "agent-kind-login-hint-antigravity": "Run `agy acp --login` in a terminal and sign in with Google (or set GEMINI_API_KEY and pick the Gemini API in agy), then retry.",
   "@agent-kind-login-hint-antigravity": {
@@ -1344,9 +1379,17 @@
   "@agent-kind-sign-in-notice-devin": {
     "description": "Settings › Agents › Devin: the hint of the \"No Arakun account\" row, under the Sign in button."
   },
-  "agent-kind-sign-in-notice-cursor": "Arakun has no account of its own and never asks you to approve access. Sign in runs the cursor-agent CLI's own login. Arakun only checks that Cursor has a sign-in and never reads the tokens.",
-  "@agent-kind-sign-in-notice-cursor": {
-    "description": "Settings › Agents › Cursor: the hint of the \"No Arakun account\" row, under the Sign in button."
+  "agent-kind-login-hint-registry": "Choose a way to sign in below. If the agent lists none, set its API key in your environment, restart Arakun and retry.",
+  "@agent-kind-login-hint-registry": {
+    "description": "Session › notice: after \"<agent> is not signed in.\", what to do, for an agent from the ACP registry. \"ACP registry\" is a proper name."
+  },
+  "agent-kind-sign-in-notice-registry": "Arakun has no account of its own. An agent from the ACP registry runs with a home folder of its own, so it keeps its sign-in apart from your other agents.",
+  "@agent-kind-sign-in-notice-registry": {
+    "description": "Settings › Agents: the hint of the \"No Arakun account\" row for an agent from the ACP registry. \"ACP registry\" is a proper name."
+  },
+  "agent-kind-sign-in-notice-grok-build": "Arakun has no account of its own and never asks you to approve access. Sign in runs the grok CLI's own login. Arakun only checks that Grok Build has a sign-in and never reads the tokens.",
+  "@agent-kind-sign-in-notice-grok-build": {
+    "description": "Settings › Agents › Grok Build: the hint of the \"No Arakun account\" row, under the Sign in button. grok is a command; Grok Build is a product name."
   },
   "agent-kind-sign-in-notice-antigravity": "Arakun has no account of its own and never asks you to approve access. Sign in runs the agy CLI's own login. Arakun only checks that agy's sign-in file is there and never reads it.",
   "@agent-kind-sign-in-notice-antigravity": {
@@ -3072,6 +3115,10 @@
   "@onboarding-welcome-github-signed-out": {
     "description": "Onboarding › Welcome › Checking this machine: the GitHub CLI is not signed in."
   },
+  "onboarding-welcome-github-offline": "GitHub did not answer",
+  "@onboarding-welcome-github-offline": {
+    "description": "Onboarding › Welcome › Checking this machine: the GitHub CLI could not reach GitHub, so whether it is signed in is not known."
+  },
   "onboarding-start": "Start",
   "@onboarding-start": {
     "description": "Onboarding › Welcome: the button that starts the setup."
@@ -3176,9 +3223,9 @@
   "@onboarding-install-devin": {
     "description": "Onboarding › Agents: the link to get the Devin CLI, an agent."
   },
-  "onboarding-install-cursor": "Get the Cursor CLI",
-  "@onboarding-install-cursor": {
-    "description": "Onboarding › Agents: the link to get the Cursor CLI, an agent."
+  "onboarding-install-grok-build": "Get the Grok Build CLI",
+  "@onboarding-install-grok-build": {
+    "description": "Onboarding › Agents: the link to get the Grok Build CLI, an agent. Grok Build is a product name."
   },
   "onboarding-install-antigravity": "Get the Antigravity CLI",
   "@onboarding-install-antigravity": {
@@ -3220,17 +3267,21 @@
   "@onboarding-github-connected": {
     "description": "Onboarding › Connect › GitHub: the tag when the GitHub CLI is signed in."
   },
-  "onboarding-github-copy-command": "Copy the command",
-  "@onboarding-github-copy-command": {
-    "description": "Onboarding › Connect › GitHub: the tooltip of the button that copies the sign-in command."
+  "onboarding-github-sign-in": "Sign in",
+  "@onboarding-github-sign-in": {
+    "description": "Onboarding › Connect › GitHub: the button that runs the GitHub CLI's sign-in in a terminal under the row."
+  },
+  "onboarding-github-needs-sign-in": "The GitHub CLI is not signed in",
+  "@onboarding-github-needs-sign-in": {
+    "description": "Onboarding › Connect › GitHub: under the name when the GitHub CLI has no sign-in. \"GitHub CLI\" is a product name."
+  },
+  "onboarding-github-offline": "GitHub did not answer. Check your connection, then check again.",
+  "@onboarding-github-offline": {
+    "description": "Onboarding › Connect › GitHub: under the name when the GitHub CLI could not reach GitHub. \"Check again\" is the button next to it."
   },
   "onboarding-github-get-gh": "Get the GitHub CLI",
   "@onboarding-github-get-gh": {
     "description": "Onboarding › Connect › GitHub: the button that opens the GitHub CLI's page."
-  },
-  "onboarding-github-signed-out": "Signed out. Run this in a terminal:",
-  "@onboarding-github-signed-out": {
-    "description": "Onboarding › Connect › GitHub: under the name when not signed in; the command follows on a button."
   },
   "onboarding-github-no-gh": "The GitHub CLI is not installed",
   "@onboarding-github-no-gh": {
@@ -3736,6 +3787,14 @@
   "@palette-cmd-onboarding-blurb": {
     "description": "Command palette: help text in the preview of \"Show onboarding\"."
   },
+  "palette-cmd-more-agents": "More agents…",
+  "@palette-cmd-more-agents": {
+    "description": "Command palette: the command that opens the list of agents from the ACP registry."
+  },
+  "palette-cmd-more-agents-blurb": "Search the agents in the ACP registry and pick one for the composer.",
+  "@palette-cmd-more-agents-blurb": {
+    "description": "Command palette: help text in the preview of \"More agents…\"."
+  },
   "palette-cmd-canvas-open": "Open canvas folder…",
   "@palette-cmd-canvas-open": {
     "description": "Command palette: the command that opens a canvas saved as a folder. Keep \"canvas.json\" as it is: it is a file name."
@@ -3868,13 +3927,13 @@
   "@palette-cmd-signin-devin-blurb": {
     "description": "Command palette: help text in the preview of \"Sign in to Devin\"."
   },
-  "palette-cmd-signin-cursor": "Sign in to Cursor",
-  "@palette-cmd-signin-cursor": {
-    "description": "Command palette: the command that signs in to Cursor. \"Cursor\" is a product name."
+  "palette-cmd-signin-grok-build": "Sign in to Grok Build",
+  "@palette-cmd-signin-grok-build": {
+    "description": "Command palette: the command that signs in to Grok Build. \"Grok Build\" is a product name."
   },
-  "palette-cmd-signin-cursor-blurb": "Opens a terminal with Cursor's login.",
-  "@palette-cmd-signin-cursor-blurb": {
-    "description": "Command palette: help text in the preview of \"Sign in to Cursor\"."
+  "palette-cmd-signin-grok-build-blurb": "Opens a terminal with Grok Build's login.",
+  "@palette-cmd-signin-grok-build-blurb": {
+    "description": "Command palette: help text in the preview of \"Sign in to Grok Build\"."
   },
   "palette-cmd-signin-antigravity": "Sign in to Antigravity",
   "@palette-cmd-signin-antigravity": {
@@ -5380,6 +5439,94 @@
   "@picker-add-here": {
     "description": "Repository picker: a button in the bottom bar, while browsing folders, that adds the folder shown."
   },
+  "plan-date": "{month, select, jan {Jan {day}} feb {Feb {day}} mar {Mar {day}} apr {Apr {day}} may {May {day}} jun {Jun {day}} jul {Jul {day}} aug {Aug {day}} sep {Sep {day}} oct {Oct {day}} nov {Nov {day}} dec {Dec {day}} other {{day}}}",
+  "@plan-date": {
+    "description": "Chat › a plan the agent drew: a short date, such as Dec 8. $month picks the month and $day is the day of the month."
+  },
+  "plan-weekday-date": "{weekday, select, mon {Mon {day}} tue {Tue {day}} wed {Wed {day}} thu {Thu {day}} fri {Fri {day}} sat {Sat {day}} sun {Sun {day}} other {{day}}}",
+  "@plan-weekday-date": {
+    "description": "Chat › a plan the agent drew: a task's date in the list, such as Wed 9. $weekday picks the day of the week and $day is the day of the month."
+  },
+  "plan-month-year": "{month, select, jan {Jan {year}} feb {Feb {year}} mar {Mar {year}} apr {Apr {year}} may {May {year}} jun {Jun {year}} jul {Jul {year}} aug {Aug {year}} sep {Sep {year}} oct {Oct {year}} nov {Nov {year}} dec {Dec {year}} other {{year}}}",
+  "@plan-month-year": {
+    "description": "Chat › a plan the agent drew: the month over the calendar, such as Dec 2026. Shown in capitals."
+  },
+  "plan-weekday-initial": "{weekday, select, mon {M} tue {T} wed {W} thu {T} fri {F} sat {S} sun {S} other {{weekday}}}",
+  "@plan-weekday-initial": {
+    "description": "Chat › a plan the agent drew: the one-letter day of the week over a calendar column, Monday first."
+  },
+  "plan-today": "Today",
+  "@plan-today": {
+    "description": "Chat › a plan the agent drew: a task's date when it is today."
+  },
+  "plan-range": "{from} → {to} · {count, plural, one {# day} other {# days}}",
+  "@plan-range": {
+    "description": "Chat › a plan the agent drew: the plan's dates next to its title. $from and $to are short dates such as Dec 8; $count is the days between them."
+  },
+  "plan-tag": "Plan",
+  "@plan-tag": {
+    "description": "Chat › a plan the agent drew: the tag in the card's corner that says what it is."
+  },
+  "plan-owner-user": "You",
+  "@plan-owner-user": {
+    "description": "Chat › a plan the agent drew: who does a task: the person reading. A chip on the task and a legend under the calendar."
+  },
+  "plan-owner-agent": "Agent",
+  "@plan-owner-agent": {
+    "description": "Chat › a plan the agent drew: who does a task: the AI agent. A chip on the task and a legend under the calendar."
+  },
+  "plan-earlier-weeks": "Earlier weeks",
+  "@plan-earlier-weeks": {
+    "description": "Chat › a plan the agent drew: the button that pages the calendar back, for screen readers."
+  },
+  "plan-later-weeks": "Later weeks",
+  "@plan-later-weeks": {
+    "description": "Chat › a plan the agent drew: the button that pages the calendar forward, for screen readers."
+  },
+  "plan-day-label": "{date}: {count, plural, =0 {no tasks} one {# task} other {# tasks}}",
+  "@plan-day-label": {
+    "description": "Chat › a plan the agent drew: a calendar day, for screen readers. $date is a short date such as Dec 8."
+  },
+  "plan-group-earlier": "Earlier",
+  "@plan-group-earlier": {
+    "description": "Chat › a plan the agent drew: heading over tasks dated before this week. Shown in capitals."
+  },
+  "plan-group-this-week": "This week",
+  "@plan-group-this-week": {
+    "description": "Chat › a plan the agent drew: heading over this week's tasks. Shown in capitals."
+  },
+  "plan-group-later": "Later",
+  "@plan-group-later": {
+    "description": "Chat › a plan the agent drew: heading over tasks after this week. Shown in capitals."
+  },
+  "plan-day-empty": "Nothing planned this day.",
+  "@plan-day-empty": {
+    "description": "Chat › a plan the agent drew: the list after a calendar day with no tasks was picked."
+  },
+  "plan-show-every-day": "Every day",
+  "@plan-show-every-day": {
+    "description": "Chat › a plan the agent drew: button that undoes picking a day in the calendar, so the list shows every task again."
+  },
+  "plan-done-count": "{done} of {count} done",
+  "@plan-done-count": {
+    "description": "Chat › a plan the agent drew: the footer: how many tasks are checked off of all of them."
+  },
+  "plan-show-all": "Show all {count}",
+  "@plan-show-all": {
+    "description": "Chat › a plan the agent drew: footer button that shows every task when the list is cut short."
+  },
+  "plan-connect": "Connect",
+  "@plan-connect": {
+    "description": "Chat › a plan the agent drew: the button on a service's card that connects Arakun's agents to it (signs in, or installs it from the Marketplace)."
+  },
+  "plan-connect-service": "Connect {service}",
+  "@plan-connect-service": {
+    "description": "Chat › a plan the agent drew: the Connect button for screen readers. $service is a product name such as Stripe."
+  },
+  "plan-connect-ask": "Connect {service}: Arakun has no connector or Marketplace server for it. Ask me for its key with request_secret.",
+  "@plan-connect-ask": {
+    "description": "Chat › a plan the agent drew: the message sent to the agent when Connect finds no way to connect $service. request_secret is the name of a tool: keep it as it is."
+  },
   "posthog-account-no-projects": "no projects read yet",
   "@posthog-account-no-projects": {
     "description": "PostHog tab › accounts: the line under an account whose projects were not read yet."
@@ -6880,13 +7027,9 @@
   "@settings-agent-api-key": {
     "description": "Settings › an agent's section › Account: the agent runs on an API key from the environment. $var is the variable's name, such as OPENAI_API_KEY."
   },
-  "settings-agent-sign-in": "Sign in",
-  "@settings-agent-sign-in": {
-    "description": "Settings › an agent's section › Account: the button that runs the agent's sign-in in a terminal."
-  },
-  "settings-agent-sign-out": "Sign out",
-  "@settings-agent-sign-out": {
-    "description": "Settings › an agent's section › Account: the button that signs the agent's command line tool out."
+  "settings-agent-open-connections": "Open Connections",
+  "@settings-agent-open-connections": {
+    "description": "Settings › an agent's section › Account: the button that opens Settings › Connections, where the agent signs in and out."
   },
   "settings-agent-open-usage": "Open Usage",
   "@settings-agent-open-usage": {
@@ -6944,17 +7087,17 @@
   "@settings-devin-sign-in-hint": {
     "description": "Settings › Devin › Account, when not signed in. Keep devin auth login (a command) and WINDSURF_API_KEY."
   },
-  "settings-cursor-signed-in-hint": "The same sign-in the cursor-agent CLI uses. Arakun only checks that it is there.",
-  "@settings-cursor-signed-in-hint": {
-    "description": "Settings › Cursor › Account, when signed in. Keep cursor-agent: it is a command."
+  "settings-grok-build-signed-in-hint": "The same sign-in the grok CLI uses. Arakun only checks that it is there.",
+  "@settings-grok-build-signed-in-hint": {
+    "description": "Settings › Grok Build › Account, when signed in. Keep grok: it is a command."
   },
-  "settings-cursor-env-hint": "Sessions use the API key in the environment. Sign in to use your Cursor account instead.",
-  "@settings-cursor-env-hint": {
-    "description": "Settings › Cursor › Account, when only an API key in the environment is set."
+  "settings-grok-build-env-hint": "Sessions use the API key in the environment. Sign in to use your Grok Build account instead.",
+  "@settings-grok-build-env-hint": {
+    "description": "Settings › Grok Build › Account, when only an API key in the environment is set."
   },
-  "settings-cursor-sign-in-hint": "Runs cursor-agent login in a terminal; approve the sign-in in the browser. CURSOR_API_KEY works too.",
-  "@settings-cursor-sign-in-hint": {
-    "description": "Settings › Cursor › Account, when not signed in. Keep cursor-agent login (a command) and CURSOR_API_KEY."
+  "settings-grok-build-sign-in-hint": "Runs grok login in a terminal; approve the sign-in in the browser. XAI_API_KEY works too.",
+  "@settings-grok-build-sign-in-hint": {
+    "description": "Settings › Grok Build › Account, when not signed in. Keep grok login (a command) and XAI_API_KEY."
   },
   "settings-antigravity-signed-in-hint": "The same sign-in the agy CLI uses. Arakun only checks that it is there.",
   "@settings-antigravity-signed-in-hint": {
@@ -7204,7 +7347,7 @@
   "@keymap-workspace-session-tab": {
     "description": "Settings › Keyboard shortcuts: what a shortcut does, beside its keys."
   },
-  "keymap-search-session": "Search the session",
+  "keymap-search-session": "Search the session, or the Marketplace",
   "@keymap-search-session": {
     "description": "Settings › Keyboard shortcuts: what a shortcut does, beside its keys."
   },
@@ -7516,6 +7659,18 @@
   "@settings-section-account-keywords": {
     "description": "Settings search: words that find the Account section as a whole. Space-separated search words in lower case: keep them short, and add the words a reader of your language would type. English still finds it."
   },
+  "settings-section-connections": "Connections",
+  "@settings-section-connections": {
+    "description": "Settings: the name of the section that lists every agent, tool and service Arakun signs in to or sets up."
+  },
+  "settings-section-connections-description": "Everything Arakun signs in to or sets up, and how each one stands.",
+  "@settings-section-connections-description": {
+    "description": "Settings › Connections: the line under the section's title."
+  },
+  "settings-section-connections-keywords": "connection sign in sign out sign-in login logout install set up token key agents git github cli services",
+  "@settings-section-connections-keywords": {
+    "description": "Settings search: words that find the Connections section as a whole. Space-separated search words in lower case: keep them short, and add the words a reader of your language would type. English still finds it."
+  },
   "settings-section-shortcuts": "Keyboard shortcuts",
   "@settings-section-shortcuts": {
     "description": "Settings: the name of a section in the list on the left, and the heading of its page."
@@ -7572,13 +7727,13 @@
   "@settings-section-devin-keywords": {
     "description": "Settings search: words that find the Devin section, such as its sign-in. Space-separated search words in lower case: keep them short, and add the words a reader of your language would type. English still finds it. Product names stay as they are."
   },
-  "settings-section-cursor-description": "Cursor's sign-in: your Cursor account or a Cursor API key.",
-  "@settings-section-cursor-description": {
-    "description": "Settings › Cursor: the line under the heading of the agent's section. Cursor and the other product names stay as they are."
+  "settings-section-grok-build-description": "Formerly Cursor. Its sign-in: your Grok Build account or an xAI API key.",
+  "@settings-section-grok-build-description": {
+    "description": "Settings › Grok Build: the line under the heading of the agent's section. Grok Build, Cursor and xAI are product names and stay as they are."
   },
-  "settings-section-cursor-keywords": "cursor cursor-agent api key sign in logout",
-  "@settings-section-cursor-keywords": {
-    "description": "Settings search: words that find the Cursor section, such as its sign-in. Space-separated search words in lower case: keep them short, and add the words a reader of your language would type. English still finds it. Product names stay as they are."
+  "settings-section-grok-build-keywords": "grok grok-build xai cursor cursor-agent api key sign in logout",
+  "@settings-section-grok-build-keywords": {
+    "description": "Settings search: words that find the Grok Build section (formerly Cursor), such as its sign-in. Space-separated search words in lower case: keep them short, and add the words a reader of your language would type. English still finds it. Product names stay as they are."
   },
   "settings-section-antigravity-description": "Antigravity's sign-in: your Google account or a Gemini API key.",
   "@settings-section-antigravity-description": {
@@ -10696,13 +10851,13 @@
   "@cloudflare-connect-devin-unsupported": {
     "description": "Cloudflare tab › notice: Arakun cannot connect the MCP server to Devin; \"devin mcp\" is a command."
   },
-  "cloudflare-connect-cursor": "Connect Cloudflare to Cursor",
-  "@cloudflare-connect-cursor": {
-    "description": "Cloudflare tab › notice title: connecting Cloudflare's MCP server to Cursor."
+  "cloudflare-connect-grok-build": "Connect Cloudflare to Grok Build",
+  "@cloudflare-connect-grok-build": {
+    "description": "Cloudflare tab › notice title: connecting Cloudflare's MCP server to Grok Build."
   },
-  "cloudflare-connect-cursor-unsupported": "Arakun can't connect Cloudflare's MCP server to Cursor yet. Add it to ~/.cursor/mcp.json.",
-  "@cloudflare-connect-cursor-unsupported": {
-    "description": "Cloudflare tab › notice: Arakun cannot connect the MCP server to Cursor; the path is Cursor's config file."
+  "cloudflare-connect-grok-build-unsupported": "Arakun can't connect Cloudflare's MCP server to Grok Build yet. Add it with grok mcp add.",
+  "@cloudflare-connect-grok-build-unsupported": {
+    "description": "Cloudflare tab › notice: Arakun cannot connect the MCP server to Grok Build; grok mcp add is a command."
   },
   "cloudflare-connect-antigravity": "Connect Cloudflare to Antigravity",
   "@cloudflare-connect-antigravity": {
@@ -14952,6 +15107,54 @@
   "@menu-model-switches": {
     "description": "Composer › model menu: note beside the heading when it shows another agent's models."
   },
+  "menu-model-more": "More agents…",
+  "@menu-model-more": {
+    "description": "Composer › model menu: the button at the end of the agent strip that opens the list of agents from the ACP registry."
+  },
+  "agents-more-title": "More agents",
+  "@agents-more-title": {
+    "description": "More agents dialog: its title. It lists the agents from the ACP registry."
+  },
+  "agents-more-description": "Agents from the ACP registry. Arakun installs one the first time you start a session with it.",
+  "@agents-more-description": {
+    "description": "More agents dialog: the line under the title."
+  },
+  "agents-more-search": "Search agents",
+  "@agents-more-search": {
+    "description": "More agents dialog: the placeholder of the search field."
+  },
+  "agents-more-section": "ACP registry",
+  "@agents-more-section": {
+    "description": "More agents dialog: the heading over the list."
+  },
+  "agents-more-count": "{count, plural, =1{1 agent} other{{count} agents}}",
+  "@agents-more-count": {
+    "description": "More agents dialog: how many agents the list shows. $count is the number."
+  },
+  "agents-more-current": "In use",
+  "@agents-more-current": {
+    "description": "More agents dialog: the mark beside the agent the composer uses now."
+  },
+  "agents-more-no-license": "No license listed",
+  "@agents-more-no-license": {
+    "description": "More agents dialog: in place of the license, for an agent the registry lists none for."
+  },
+  "agents-more-npx": "npx {package}",
+  "@agents-more-npx": {
+    "description": "More agents dialog: how the agent installs, under its license. $package is the npm package and its version, like @google/gemini-cli@0.72.0; npx is the command, not translated."
+  },
+  "agents-more-empty": "The ACP registry has not loaded yet. Arakun fetches it once it can reach cdn.agentclientprotocol.com.",
+  "@agents-more-empty": {
+    "description": "More agents dialog: shown in place of the list before the registry was ever fetched, for example offline."
+  },
+  "agents-more-no-match": "No agents match. Try a shorter word.",
+  "@agents-more-no-match": {
+    "description": "More agents dialog: shown in place of the list when the search matches none."
+  },
+  "agents-more-hint-use": "use",
+  "@agents-more-hint-use": {
+    "description": "More agents dialog: the label after the Enter key in the bottom bar."
+  },
   "menu-model-empty": "{agent}'s models show here after its first session.",
   "@menu-model-empty": {
     "description": "Composer › model menu: shown when the agent has not listed its models yet. {agent} is the agent's name."
@@ -16136,6 +16339,10 @@
   "@needs-you-red-branch-tip": {
     "description": "Sidebar › Needs you: tooltip of a row for a project whose default branch failed its checks."
   },
+  "needs-you-dismiss": "Dismiss",
+  "@needs-you-dismiss": {
+    "description": "Sidebar › Needs you: button on a row under the pointer that takes the row out of Needs you until it changes (new activity, a newer failed run)."
+  },
   "needs-you-review-failed": "Couldn’t open the pull request",
   "@needs-you-review-failed": {
     "description": "Notice title when reading a pull request to review failed."
@@ -16491,6 +16698,10 @@
   "panel-tab-changes": "Changes",
   "@panel-tab-changes": {
     "description": "Workspace panel: the tab with the environment's uncommitted changes."
+  },
+  "panel-tab-widgets": "Widgets",
+  "@panel-tab-widgets": {
+    "description": "Workspace panel: the tab with the community widgets placed there, shown as an icon; screen readers and its tooltip say this name."
   },
   "panel-tab-session": "Session",
   "@panel-tab-session": {
@@ -17736,9 +17947,85 @@
   "@extensions-done-turned-on": {
     "description": "Marketplace › Installed › MCP server: a notice after Turn back on. {name} is the server's name."
   },
+  "approval-title": "Allow this change?",
+  "@approval-title": {
+    "description": "Title of the dialog that asks the person to allow a change an arakun command asked for, such as removing a plugin."
+  },
+  "approval-from": "Asked by a command in {env}. Keep it unless you or your agent asked for this.",
+  "@approval-from": {
+    "description": "Approval dialog: where the command ran. {env} is the environment, like 'arakun / neat-lark'.",
+    "placeholders": {
+      "env": {}
+    }
+  },
+  "approval-keep": "Keep",
+  "@approval-keep": {
+    "description": "Approval dialog: the button that refuses the change and keeps things as they are."
+  },
+  "marketplace-cli-asks-plugin": "Remove the plugin {name} from Claude Code ({scope})?",
+  "@marketplace-cli-asks-plugin": {
+    "description": "Approval dialog for arakun marketplace remove. {name} is the plugin's id, {scope} where it is installed: user, project or local (Claude Code's words, not translated).",
+    "placeholders": {
+      "name": {},
+      "scope": {}
+    }
+  },
+  "marketplace-cli-asks-skill": "Delete the skill {name} and its folder ({scope})?",
+  "@marketplace-cli-asks-skill": {
+    "description": "Approval dialog for arakun marketplace remove. {name} is the skill's name, {scope} user or project (not translated).",
+    "placeholders": {
+      "name": {},
+      "scope": {}
+    }
+  },
+  "marketplace-cli-asks-server": "Remove the MCP server {name} from Claude Code ({scope})?",
+  "@marketplace-cli-asks-server": {
+    "description": "Approval dialog for arakun marketplace remove. {name} is the server's name, {scope} user, project or local (not translated).",
+    "placeholders": {
+      "name": {},
+      "scope": {}
+    }
+  },
+  "marketplace-cli-asks-widget": "Remove the widget {name}, its files and the tokens you gave it?",
+  "@marketplace-cli-asks-widget": {
+    "description": "Approval dialog for arakun marketplace remove. {name} is the widget's name.",
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "extensions-skill-remove": "Remove {name}",
+  "@extensions-skill-remove": {
+    "description": "Marketplace › Installed › Skills: the trash button on a skill row. Click it twice to delete the skill's folder. {name} is the skill's name.",
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "extensions-done-plugin-updated": "{name} was updated. Claude Code uses the new version from its next session.",
+  "@extensions-done-plugin-updated": {
+    "description": "Marketplace notice after a plugin was updated. {name} is the plugin's name.",
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "extensions-update": "Update",
+  "@extensions-update": {
+    "description": "Marketplace button on an installed plugin: gets the latest version from its marketplace."
+  },
+  "extensions-update-tip": "Get the latest version from its marketplace",
+  "@extensions-update-tip": {
+    "description": "Tooltip of the Update button on an installed plugin in the Marketplace."
+  },
+  "extensions-updating": "Updating…",
+  "@extensions-updating": {
+    "description": "Marketplace: shown with a spinner while a plugin updates."
+  },
+  "extensions-removing": "Removing…",
+  "@extensions-removing": {
+    "description": "Marketplace: shown with a spinner while a plugin, skill or widget is removed."
+  },
   "extensions-done-removed": "{name} was removed.",
   "@extensions-done-removed": {
-    "description": "Marketplace › Installed › MCP server: a notice after Remove. {name} is the server's name."
+    "description": "Marketplace: a notice after Remove on an MCP server, plugin, skill or widget. {name} is its name."
   },
   "extensions-done-token": "{name} has its new token.",
   "@extensions-done-token": {
@@ -18008,6 +18295,234 @@
   "@extensions-nav-installed": {
     "description": "Marketplace: the heading over the pages of what the agents have."
   },
+  "extensions-tab-discover": "Discover",
+  "@extensions-tab-discover": {
+    "description": "Marketplace: the header switch's first segment, the page to find things to add."
+  },
+  "extensions-tab-community": "Community",
+  "@extensions-tab-community": {
+    "description": "Marketplace: the header switch's segment for widgets other people made."
+  },
+  "extensions-tab-count": "{tab}, {count}",
+  "@extensions-tab-count": {
+    "description": "Marketplace: what a screen reader says for a header segment with a count. {tab} is the segment's name, {count} how many items it has."
+  },
+  "extensions-agents-picker": "Show for: {agent}",
+  "@extensions-agents-picker": {
+    "description": "Marketplace: what a screen reader says for the agent picker at the top right. {agent} is All agents or an agent's name."
+  },
+  "extensions-search-widgets": "Search widgets…",
+  "@extensions-search-widgets": {
+    "description": "Marketplace › Community: the search box's placeholder."
+  },
+  "extensions-search-discover": "Search plugins, MCP servers, skills and widgets…",
+  "@extensions-search-discover": {
+    "description": "Marketplace › Discover: the search box's placeholder."
+  },
+  "extensions-cat-code": "Code and review",
+  "@extensions-cat-code": {
+    "description": "Marketplace › Home: a category of plugins and MCP servers."
+  },
+  "extensions-cat-issues": "Issues and planning",
+  "@extensions-cat-issues": {
+    "description": "Marketplace › Home: a category of plugins and MCP servers."
+  },
+  "extensions-cat-deploys": "Deploys and cloud",
+  "@extensions-cat-deploys": {
+    "description": "Marketplace › Home: a category of plugins and MCP servers."
+  },
+  "extensions-cat-errors": "Errors and monitoring",
+  "@extensions-cat-errors": {
+    "description": "Marketplace › Home: a category of plugins and MCP servers."
+  },
+  "extensions-cat-databases": "Databases",
+  "@extensions-cat-databases": {
+    "description": "Marketplace › Home: a category of plugins and MCP servers."
+  },
+  "extensions-cat-testing": "Testing and browsers",
+  "@extensions-cat-testing": {
+    "description": "Marketplace › Home: a category of plugins and MCP servers."
+  },
+  "extensions-cat-design": "Design",
+  "@extensions-cat-design": {
+    "description": "Marketplace › Home: a category of plugins and MCP servers."
+  },
+  "extensions-cat-docs": "Docs and context",
+  "@extensions-cat-docs": {
+    "description": "Marketplace › Home: a category of plugins and MCP servers."
+  },
+  "extensions-cat-security": "Security",
+  "@extensions-cat-security": {
+    "description": "Marketplace › Home: a category of plugins and MCP servers."
+  },
+  "extensions-home-pick-ci-title": "See CI before you ask the agent",
+  "@extensions-home-pick-ci-title": {
+    "description": "Marketplace › Home: the headline of the carousel slide for the CI status widget."
+  },
+  "extensions-home-pick-ci-pitch": "Every check on your open pull requests, live in the Workspace panel.",
+  "@extensions-home-pick-ci-pitch": {
+    "description": "Marketplace › Home: the line under the CI status widget's headline in the carousel."
+  },
+  "extensions-home-pick-cycle-title": "Your cycle, beside the session",
+  "@extensions-home-pick-cycle-title": {
+    "description": "Marketplace › Home: the headline of the carousel slide for the Linear cycle widget."
+  },
+  "extensions-home-pick-cycle-pitch": "What is left in the current Linear cycle, and how fast it goes.",
+  "@extensions-home-pick-cycle-pitch": {
+    "description": "Marketplace › Home: the line under the Linear cycle widget's headline in the carousel."
+  },
+  "extensions-home-pick-design-title": "Interfaces with a point of view",
+  "@extensions-home-pick-design-title": {
+    "description": "Marketplace › Home: the headline of the carousel slide for the frontend-design plugin."
+  },
+  "extensions-home-pick-design-pitch": "Teaches the agent to design real interfaces, not the generic look.",
+  "@extensions-home-pick-design-pitch": {
+    "description": "Marketplace › Home: the line under the frontend-design plugin's headline in the carousel."
+  },
+  "extensions-home-pick-docs-title": "Current docs, in the prompt",
+  "@extensions-home-pick-docs-title": {
+    "description": "Marketplace › Home: the headline of the carousel slide for the Context7 plugin."
+  },
+  "extensions-home-pick-docs-pitch": "Up-to-date docs for the library you use, so the agent stops guessing.",
+  "@extensions-home-pick-docs-pitch": {
+    "description": "Marketplace › Home: the line under the Context7 plugin's headline in the carousel."
+  },
+  "extensions-home-approve": "Approve",
+  "@extensions-home-approve": {
+    "description": "Marketplace › Home: what an installed MCP server waits for in the Installed strip: the user's OK."
+  },
+  "extensions-home-kind-widget": "Widget",
+  "@extensions-home-kind-widget": {
+    "description": "Marketplace › Home: the kind of item, over a carousel slide."
+  },
+  "extensions-home-by": "by {author}",
+  "@extensions-home-by": {
+    "description": "Marketplace › Home: who made an item, over a carousel slide. {author} is a company or GitHub name."
+  },
+  "extensions-home-verified": "Verified",
+  "@extensions-home-verified": {
+    "description": "Marketplace › Home: the item's maker is checked, over a carousel slide."
+  },
+  "extensions-home-not-verified": "Not verified",
+  "@extensions-home-not-verified": {
+    "description": "Marketplace › Home: the widget's maker is not checked, over a carousel slide."
+  },
+  "extensions-home-added": "Added",
+  "@extensions-home-added": {
+    "description": "Marketplace › Home: an item that is installed already, in place of Add."
+  },
+  "extensions-home-add": "Add",
+  "@extensions-home-add": {
+    "description": "Marketplace › Home: the button on a card that installs the item."
+  },
+  "extensions-home-add-name": "Add {name}",
+  "@extensions-home-add-name": {
+    "description": "Marketplace › Home: the carousel's main button. {name} is the plugin or widget."
+  },
+  "extensions-home-not-for-droid": "Not for Droid",
+  "@extensions-home-not-for-droid": {
+    "description": "Marketplace › Home: the carousel's main button when the agent picker shows Droid, which cannot use what it installs."
+  },
+  "extensions-home-how-widgets": "How widgets work",
+  "@extensions-home-how-widgets": {
+    "description": "Marketplace › Home: the carousel's second button on a widget slide; opens Community."
+  },
+  "extensions-home-see-details": "See details",
+  "@extensions-home-see-details": {
+    "description": "Marketplace › Home: the carousel's second button on a plugin slide."
+  },
+  "extensions-home-slides": "Slides",
+  "@extensions-home-slides": {
+    "description": "Marketplace › Home: what a screen reader says for the row of dots under the carousel."
+  },
+  "extensions-home-slide": "Slide {index} of {count}",
+  "@extensions-home-slide": {
+    "description": "Marketplace › Home: what a screen reader says for one dot under the carousel."
+  },
+  "extensions-home-prev": "Previous slide",
+  "@extensions-home-prev": {
+    "description": "Marketplace › Home: the carousel's left arrow."
+  },
+  "extensions-home-next": "Next slide",
+  "@extensions-home-next": {
+    "description": "Marketplace › Home: the carousel's right arrow."
+  },
+  "extensions-home-chip-waiting": "{name}, {waiting}",
+  "@extensions-home-chip-waiting": {
+    "description": "Marketplace › Home: what a screen reader says for an item in the Installed strip that needs the user. {waiting} is what it needs, like Sign in."
+  },
+  "extensions-home-chip-installed": "{name}, installed",
+  "@extensions-home-chip-installed": {
+    "description": "Marketplace › Home: what a screen reader says for an item in the Installed strip."
+  },
+  "extensions-home-more": "+{count}",
+  "@extensions-home-more": {
+    "description": "Marketplace › Home: how many installed items the strip has no room for."
+  },
+  "extensions-home-manage": "Manage",
+  "@extensions-home-manage": {
+    "description": "Marketplace › Home: the link at the end of the Installed strip; opens Installed."
+  },
+  "extensions-home-popular": "Popular",
+  "@extensions-home-popular": {
+    "description": "Marketplace › Home: the heading over the most installed plugins."
+  },
+  "extensions-home-popular-about": "most installed",
+  "@extensions-home-popular-about": {
+    "description": "Marketplace › Home: the quiet line beside Popular."
+  },
+  "extensions-home-see-all": "See all",
+  "@extensions-home-see-all": {
+    "description": "Marketplace › Home: the link at the end of Popular; opens the full list."
+  },
+  "extensions-home-works-with": "Works with Claude Code",
+  "@extensions-home-works-with": {
+    "description": "Marketplace › Home: on a Popular card, which agent the Add button installs for."
+  },
+  "extensions-home-card-name": "{name}, {kind}",
+  "@extensions-home-card-name": {
+    "description": "Marketplace › Home: what a screen reader says for a Popular card. {kind} is Plugin, MCP server or Skill."
+  },
+  "extensions-home-widgets-about": "small live views for your window",
+  "@extensions-home-widgets-about": {
+    "description": "Marketplace › Home: the quiet line beside the Widgets heading."
+  },
+  "extensions-home-widgets-all": "All {count}",
+  "@extensions-home-widgets-all": {
+    "description": "Marketplace › Home: the link at the end of the Widgets row; opens Community. {count} is how many widgets there are."
+  },
+  "extensions-home-update": "Update available",
+  "@extensions-home-update": {
+    "description": "Marketplace › Home: a widget card whose installed version is older than the index's."
+  },
+  "extensions-home-widget-name": "{name}, widget",
+  "@extensions-home-widget-name": {
+    "description": "Marketplace › Home: what a screen reader says for a widget card."
+  },
+  "extensions-home-categories": "Categories",
+  "@extensions-home-categories": {
+    "description": "Marketplace › Home: the heading over the categories."
+  },
+  "extensions-home-items": "{count, plural, one {# item} other {# items}}",
+  "@extensions-home-items": {
+    "description": "Marketplace › Home: how many plugins and MCP servers a category or publisher has."
+  },
+  "extensions-home-category-name": "{category}, {items}",
+  "@extensions-home-category-name": {
+    "description": "Marketplace › Home: what a screen reader says for a category. {items} is how many items it has, like 3 items."
+  },
+  "extensions-home-publisher-name": "{name}, verified, {items}",
+  "@extensions-home-publisher-name": {
+    "description": "Marketplace › Home: what a screen reader says for a publisher card. {items} is how many items it makes, like 3 items."
+  },
+  "extensions-home-publishers": "Publishers",
+  "@extensions-home-publishers": {
+    "description": "Marketplace › Home: the heading over the companies that make the items."
+  },
+  "extensions-home-publishers-about": "companies that make them",
+  "@extensions-home-publishers-about": {
+    "description": "Marketplace › Home: the quiet line beside Publishers."
+  },
   "extensions-nav-permissions": "Permissions",
   "@extensions-nav-permissions": {
     "description": "Marketplace › Installed: the page of permission rules."
@@ -18015,10 +18530,6 @@
   "extensions-loading": "Reading Claude Code and Droid, and checking their MCP servers…",
   "@extensions-loading": {
     "description": "Marketplace › Installed: shown while the lists are read."
-  },
-  "extensions-header-about": "Plugins, MCP servers and skills for your agents in {place}",
-  "@extensions-header-about": {
-    "description": "Marketplace: the line under the title. {place} is the project folder's name."
   },
   "extensions-ago-now": "just now",
   "@extensions-ago-now": {
@@ -18291,10 +18802,6 @@
   "extensions-market-done-where-server": "on {server}, for every project there",
   "@extensions-market-done-where-server": {
     "description": "Marketplace › Browse: where an install goes on a paired Computer, put into a notice such as \"github was added …\". {server} is the Computer's name."
-  },
-  "extensions-market-skills-here-only": "Skills install on this computer only, not on {server} yet. Pick This computer under Install on.",
-  "@extensions-market-skills-here-only": {
-    "description": "Marketplace › Browse › a skill: why it cannot be installed on a paired Computer. {server} is its name; This computer and Install on are names in the view."
   },
   "extensions-market-install-on": "Install on {server}",
   "@extensions-market-install-on": {
@@ -18580,6 +19087,242 @@
   "@extensions-signin-gone": {
     "description": "Marketplace › an MCP server's sign-in card: the sign-in ended because the server was removed."
   },
+  "connection-no-form": "There is nothing to type in for this.",
+  "@connection-no-form": {
+    "description": "Settings › Connections: shown if values were sent to a connection that takes none. A fallback that should not appear."
+  },
+  "connection-arakun-account": "Arakun account",
+  "@connection-arakun-account": {
+    "description": "Settings › Connections: the row of the account people sign in to with GitHub or a mailed code, for Teams, the relay, cloud environments and the phone."
+  },
+  "connection-github-other-user-cli": "{who}, not {other} as in the GitHub CLI",
+  "@connection-github-other-user-cli": {
+    "description": "Settings › Connections › Arakun account: who it is signed in as, when the GitHub CLI is signed in as someone else. {who} and {other} are GitHub logins, such as octocat."
+  },
+  "connection-github-other-user-account": "{who}, not {other} as in your Arakun account",
+  "@connection-github-other-user-account": {
+    "description": "Settings › Connections › GitHub CLI: who it is signed in as, when the Arakun account is signed in with another GitHub user. {who} and {other} are GitHub logins, such as octocat."
+  },
+  "connection-git": "git",
+  "@connection-git": {
+    "description": "Settings › Connections: the name of the git row. Lower case, as the program is named."
+  },
+  "connection-git-name": "Name",
+  "@connection-git-name": {
+    "description": "The git identity form: the label of the name commits are made with (git's user.name)."
+  },
+  "connection-git-email": "Email",
+  "@connection-git-email": {
+    "description": "The git identity form: the label of the email commits are made with (git's user.email)."
+  },
+  "connection-git-identity": "Add the name and email your commits are made with.",
+  "@connection-git-identity": {
+    "description": "The git row, or a failed git command: git has no name or email to commit with yet."
+  },
+  "connection-git-identity-empty": "Type a name and an email.",
+  "@connection-git-identity-empty": {
+    "description": "The git identity form: shown when the name or the email was left empty."
+  },
+  "connection-git-host-key": "git doesn't know {host} yet. Connect to it once in a terminal to trust it.",
+  "@connection-git-host-key": {
+    "description": "A push or pull over SSH stopped because the server's host key is not known yet. {host} is the server, such as github.com."
+  },
+  "connection-git-host-key-unnamed": "git doesn't know this server yet. Connect to it once in a terminal to trust it.",
+  "@connection-git-host-key-unnamed": {
+    "description": "A push or pull over SSH stopped because the server's host key is not known yet, and git didn't say which server."
+  },
+  "connection-git-ssh-agent-windows": "The server turned down your SSH key. If the OpenSSH Authentication Agent service is off, start it in Services, then try again.",
+  "@connection-git-ssh-agent-windows": {
+    "description": "Windows only: a push or pull over SSH was refused. Windows' OpenSSH Authentication Agent is a service that is often off, and then git has no key to offer."
+  },
+  "git-fix": "Fix in terminal",
+  "@git-fix": {
+    "description": "Changes panel, under a failed push or pull: runs the command that fixes it (such as gh auth setup-git or ssh -T) in a terminal."
+  },
+  "git-fix-page": "How to fix",
+  "@git-fix-page": {
+    "description": "Changes panel, under a failed push or pull: opens the page that explains the fix, such as how git keeps a password."
+  },
+  "connection-agent-unseen": "{agent} keeps its sign-in to itself, so Arakun can't see whether it is signed in.",
+  "@connection-agent-unseen": {
+    "description": "Settings › Connections › Agents and arakun doctor: why an agent's sign-in shows as unknown. {agent} is its name, such as Droid."
+  },
+  "connection-agent-in-keyring": "{agent} may keep its sign-in in the system keyring, which Arakun doesn't read.",
+  "@connection-agent-in-keyring": {
+    "description": "Settings › Connections › Agents: why Antigravity's sign-in shows as unknown when no sign-in file was found. {agent} is its name."
+  },
+  "connection-agent-token-unchecked": "A token is set. Whether it works shows when a session uses it.",
+  "@connection-agent-token-unchecked": {
+    "description": "Settings › Connections › Workers AI: a Cloudflare API token was found, but Arakun can't check it without starting a session."
+  },
+  "connection-workers-ai-account": "Account ID",
+  "@connection-workers-ai-account": {
+    "description": "Settings › Connections › Workers AI: the label of the field for the Cloudflare account ID."
+  },
+  "connection-workers-ai-token": "API token",
+  "@connection-workers-ai-token": {
+    "description": "Settings › Connections › Workers AI: the label of the field for a Cloudflare API token with Workers AI access."
+  },
+  "connection-workers-ai-empty": "Enter both the account ID and the API token.",
+  "@connection-workers-ai-empty": {
+    "description": "Settings › Connections › Workers AI: shown when one of the two fields was left empty."
+  },
+  "connections-group-agents": "Agents",
+  "@connections-group-agents": {
+    "description": "Settings › Connections: the caption of the card with the coding agents."
+  },
+  "connections-group-code": "Code",
+  "@connections-group-code": {
+    "description": "Settings › Connections: the caption of the card with git, the GitHub CLI and the Arakun account."
+  },
+  "connections-group-services": "Services",
+  "@connections-group-services": {
+    "description": "Settings › Connections: the caption of the card with services such as Linear and PostHog."
+  },
+  "connections-ready": "Ready",
+  "@connections-ready": {
+    "description": "Settings › Connections: a connection's status line when it works and can't say who is signed in."
+  },
+  "connections-signed-in-as": "Signed in as {who}",
+  "@connections-signed-in-as": {
+    "description": "Settings › Connections: a connection's status line when it works. $who is the account, such as an email address or a GitHub user name."
+  },
+  "connections-not-signed-in": "Not signed in",
+  "@connections-not-signed-in": {
+    "description": "Settings › Connections: a connection's status line when it needs a sign-in."
+  },
+  "connections-expired": "The sign-in expired",
+  "@connections-expired": {
+    "description": "Settings › Connections: a connection's status line when it was signed in and the sign-in ran out or was taken back."
+  },
+  "connections-missing": "Not installed",
+  "@connections-missing": {
+    "description": "Settings › Connections: a connection's status line when its program is not on this computer."
+  },
+  "connections-offline": "Could not check: no answer in time",
+  "@connections-offline": {
+    "description": "Settings › Connections: a connection's status line when its check took too long, for example with no network. A Try again button sits beside it."
+  },
+  "connections-off": "Not used",
+  "@connections-off": {
+    "description": "Settings › Connections: a connection's status line when the person does not use it."
+  },
+  "connections-checking": "Checking…",
+  "@connections-checking": {
+    "description": "Settings › Connections: a connection's status line while its first check runs."
+  },
+  "connections-waiting": "Waiting for the sign-in to finish…",
+  "@connections-waiting": {
+    "description": "Settings › Connections: a connection's status line after a sign-in started in a terminal or the browser. It changes by itself when the sign-in is done."
+  },
+  "connections-timed-out": "{minutes, plural, one {The sign-in did not finish within # minute.} other {The sign-in did not finish within # minutes.}}",
+  "@connections-timed-out": {
+    "description": "Settings › Connections: a connection's status line when Arakun waited for a sign-in and it never finished. $minutes is how long it waited."
+  },
+  "connections-sign-in": "Sign in",
+  "@connections-sign-in": {
+    "description": "Settings › Connections: the button that starts a connection's sign-in."
+  },
+  "connections-set-up": "Set up",
+  "@connections-set-up": {
+    "description": "Settings › Connections: the button that starts what a connection still needs, such as typing a token."
+  },
+  "connections-install": "Install",
+  "@connections-install": {
+    "description": "Settings › Connections: the button that opens how to install a connection's program, or installs it in a terminal."
+  },
+  "connections-try-again": "Try again",
+  "@connections-try-again": {
+    "description": "Settings › Connections: the button beside a check or a sign-in that did not work."
+  },
+  "connections-sign-out": "Sign out",
+  "@connections-sign-out": {
+    "description": "Settings › Connections: the button that signs a connection out."
+  },
+  "connections-cancel": "Cancel",
+  "@connections-cancel": {
+    "description": "Settings › Connections: the button that stops waiting for a sign-in, or closes a connection's fields without saving."
+  },
+  "connections-save": "Save",
+  "@connections-save": {
+    "description": "Settings › Connections: the button under a connection's fields that keeps what was typed."
+  },
+  "connections-save-failed": "Could not save what you typed.",
+  "@connections-save-failed": {
+    "description": "Settings › Connections: shown under a connection's fields when saving them failed with no reason given."
+  },
+  "connections-action-name": "{action}: {connection}",
+  "@connections-action-name": {
+    "description": "Settings › Connections: what a screen reader says for a row's button. $action is the button's word, such as Sign in. $connection is the connection, such as Claude Code."
+  },
+  "connections-not-used": "{count, plural, one {# connection not used or not checked} other {# connections not used or not checked}}",
+  "@connections-not-used": {
+    "description": "Settings › Connections: the fold under the cards that opens the connections the person does not use, and those Arakun can't check that offer nothing to do. $count is how many."
+  },
+  "connection-agent-key-empty": "Enter the key.",
+  "@connection-agent-key-empty": {
+    "description": "Settings › Connections, and the sign-in in a chat, for an agent from the ACP registry: shown when the key field was left empty."
+  },
+  "agent-workers-ai-needs-token": "Workers AI needs a Cloudflare API token with Workers AI access and the account ID. Set CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID, or run `opencode auth login`, pick Cloudflare Workers AI and paste the token (it goes to {auth}); the account ID can also go in {account}.",
+  "@agent-workers-ai-needs-token": {
+    "description": "Session › error and arakun doctor: Workers AI has no Cloudflare credentials. Keep the variable names and the command. {auth} and {account} are file paths."
+  },
+  "connection-linear": "Linear",
+  "@connection-linear": {
+    "description": "Settings › Connections: the Linear row's name."
+  },
+  "connection-linear-key": "Personal API key",
+  "@connection-linear-key": {
+    "description": "Settings › Connections › Linear sign-in: the field the person pastes a Linear personal API key into."
+  },
+  "connection-posthog": "PostHog",
+  "@connection-posthog": {
+    "description": "Settings › Connections: the PostHog row's name."
+  },
+  "connection-posthog-key": "Personal API key",
+  "@connection-posthog-key": {
+    "description": "Settings › Connections › PostHog sign-in: the field the person pastes a PostHog personal API key into."
+  },
+  "connection-posthog-region": "Region: US or EU, or empty to try both",
+  "@connection-posthog-region": {
+    "description": "Settings › Connections › PostHog sign-in: the field for the PostHog Cloud region. US and EU stay as they are."
+  },
+  "connection-posthog-region-unknown": "Type US or EU as the region, or leave it empty to try both.",
+  "@connection-posthog-region-unknown": {
+    "description": "Settings › Connections › PostHog sign-in: the region typed is neither US nor EU. US and EU stay as they are."
+  },
+  "connection-doop": "Doop",
+  "@connection-doop": {
+    "description": "Settings › Connections: the Doop row's name."
+  },
+  "connection-doop-host": "Instance address",
+  "@connection-doop-host": {
+    "description": "Settings › Connections › Doop sign-in: the field for the Doop instance's address, such as https://doop.design."
+  },
+  "connection-doop-no-key": "Paste an agent key.",
+  "@connection-doop-no-key": {
+    "description": "Settings › Connections › Doop sign-in: the agent key field was left empty."
+  },
+  "connection-cloudflare": "Cloudflare",
+  "@connection-cloudflare": {
+    "description": "Settings › Connections: the Cloudflare row's name."
+  },
+  "connection-mcp": "MCP servers",
+  "@connection-mcp": {
+    "description": "Settings › Connections: the row for the MCP servers Claude Code uses."
+  },
+  "connection-pilot": "arakun-pilot",
+  "@connection-pilot": {
+    "description": "Settings › Connections: the row for arakun-pilot, the person's pull request agent on Cloudflare. Not translated."
+  },
+  "connection-pilot-token": "Read token",
+  "@connection-pilot-token": {
+    "description": "Settings › Connections › arakun-pilot sign-in: the field for the Worker's read token."
+  },
+  "cloudflare-view-waiting-sign-in": "Waiting for you to sign in in the terminal…",
+  "@cloudflare-view-waiting-sign-in": {
+    "description": "Cloudflare tab: shown after the person opened cf's sign-in in a terminal, until cf has a sign-in."
+  },
   "extensions-signin-opened": "Opened {site} in your browser",
   "@extensions-signin-opened": {
     "description": "Marketplace › an MCP server's sign-in card: the first step. {site} is the sign-in page's host, such as mcp.sentry.dev."
@@ -18863,6 +19606,39 @@
   "extensions-widgets-downloading": "Downloading and checking the files…",
   "@extensions-widgets-downloading": {
     "description": "Marketplace › Widgets › a widget's details: the footer while it is installed."
+  },
+  "extensions-widgets-update-to": "Update to {version}",
+  "@extensions-widgets-update-to": {
+    "description": "Marketplace › Widgets › details of an installed widget: installs the newer version the index lists. {version} is that version, like 0.5.0.",
+    "placeholders": {
+      "version": {}
+    }
+  },
+  "extensions-widgets-updated": "{name} was updated to {version}.",
+  "@extensions-widgets-updated": {
+    "description": "Marketplace › Widgets: a notice after a widget was updated. {name} is the widget's name, {version} its new version.",
+    "placeholders": {
+      "name": {},
+      "version": {}
+    }
+  },
+  "extensions-widgets-update-waits": "The new version of {name} asks for more than you allowed. It runs once you allow it.",
+  "@extensions-widgets-update-waits": {
+    "description": "Marketplace › Widgets: a notice after Update when the new version needs more permissions. The old version keeps running. {name} is the widget's name.",
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "extensions-widgets-update-asks-more": "Version {version} also asks to:",
+  "@extensions-widgets-update-asks-more": {
+    "description": "Marketplace › Widgets › details: heads the list of what a waiting update asks for that the running version was not given, such as 'Reach api.sentry.io'. {version} is the new version.",
+    "placeholders": {
+      "version": {}
+    }
+  },
+  "extensions-widgets-allow-update": "Allow and update",
+  "@extensions-widgets-allow-update": {
+    "description": "Marketplace › Widgets › details: allows what a waiting update asks for, and runs the new version."
   },
   "extensions-widgets-update-asks": "An update that asks for more asks you again.",
   "@extensions-widgets-update-asks": {
@@ -22368,9 +23144,269 @@
   "@widget-files-large": {
     "description": "Marketplace › install a widget: its files are too big together."
   },
+  "widget-load-title": "Load a widget from a folder",
+  "@widget-load-title": {
+    "description": "Load a widget from a folder dialog: its title, first step."
+  },
+  "widget-load-needs-title": "What it can use",
+  "@widget-load-needs-title": {
+    "description": "Load a widget from a folder dialog: its title on the step that lists what the widget may use."
+  },
+  "widget-load-type-folder": "Type the folder of a widget.",
+  "@widget-load-type-folder": {
+    "description": "Load a widget from a folder dialog: Check was pressed with an empty field."
+  },
+  "widget-load-pick": "Load widget",
+  "@widget-load-pick": {
+    "description": "Load a widget from a folder dialog › Choose…: the button of the system's folder picker."
+  },
+  "widget-load-about": "A widget is a folder with widget.toml, main.rhai and sample.json, and at most README.md, LICENSE and icon.svg besides, 512 KB in all. Arakun checks it, shows what it can use, then draws it as Local.",
+  "@widget-load-about": {
+    "description": "Load a widget from a folder dialog: what a widget folder holds. Keep the file names as written; Local is the tag widget-local."
+  },
+  "widget-load-folder": "Folder",
+  "@widget-load-folder": {
+    "description": "Load a widget from a folder dialog: the label above the folder field."
+  },
+  "widget-load-choose": "Choose…",
+  "@widget-load-choose": {
+    "description": "Load a widget from a folder dialog: opens the system's folder picker."
+  },
+  "widget-load-cancel": "Cancel",
+  "@widget-load-cancel": {
+    "description": "Load a widget from a folder dialog: closes it."
+  },
+  "widget-load-check": "Check",
+  "@widget-load-check": {
+    "description": "Load a widget from a folder dialog: reads and checks the folder in the field."
+  },
+  "widget-load-back": "Back",
+  "@widget-load-back": {
+    "description": "Load a widget from a folder dialog: back to the folder field from the step that lists what it may use."
+  },
+  "widget-load-can-nothing": "Only draw what it is given",
+  "@widget-load-can-nothing": {
+    "description": "Load a widget from a folder dialog › It can: the widget asks for nothing."
+  },
+  "widget-local": "Local",
+  "@widget-local": {
+    "description": "Tag on a widget loaded from a folder on this computer rather than the Marketplace."
+  },
+  "widget-load-by": "by {author} · {version}",
+  "@widget-load-by": {
+    "description": "Load a widget from a folder dialog: under the widget's name. $author is its author, $version its version."
+  },
+  "widget-load-unreviewed": "Loaded from your computer, so Arakun has not reviewed it. It still can only do what is listed here.",
+  "@widget-load-unreviewed": {
+    "description": "Load a widget from a folder dialog: under the folder's path."
+  },
+  "widget-load-new": "New since you allowed it",
+  "@widget-load-new": {
+    "description": "Load a widget from a folder dialog: heading over what the widget's files ask for beyond what was allowed before."
+  },
+  "widget-load-allow-load": "Allow and load",
+  "@widget-load-allow-load": {
+    "description": "Load a widget from a folder dialog: loads a widget again that was loaded before."
+  },
+  "widget-load-not-folder": "{path} is not a folder",
+  "@widget-load-not-folder": {
+    "description": "Load a widget from a folder dialog: the path in the field is not a folder."
+  },
+  "widget-load-not-utf8": "{name} is not UTF-8",
+  "@widget-load-not-utf8": {
+    "description": "Load a widget from a folder dialog: a file of the widget is not text. $name is the file's name."
+  },
+  "widget-remove-title": "Remove {name}?",
+  "@widget-remove-title": {
+    "description": "A widget's ⋯ menu › Remove: the confirm's title. $name is the widget's name."
+  },
+  "widget-remove-body": "It stops, and its files go from this computer. You can add it again.",
+  "@widget-remove-body": {
+    "description": "A widget's ⋯ menu › Remove: the confirm's text."
+  },
+  "widget-menu-remove": "Remove",
+  "@widget-menu-remove": {
+    "description": "A widget's ⋯ menu, and its confirm's button: removes the widget and its files."
+  },
+  "widget-reload-new-id": "Its id is now {id}. Load the folder again to add it as a new widget.",
+  "@widget-reload-new-id": {
+    "description": "A widget loaded from a folder: its files changed its id, so it was not loaded again. $id is the new id, such as mrvn/deploy-board."
+  },
+  "widget-reload-asks": "Its files now ask for more: {asks}. Choose Reload in its menu to see and allow it.",
+  "@widget-reload-asks": {
+    "description": "A widget loaded from a folder: its edited files ask for more than was allowed. $asks lists what, joined with commas."
+  },
+  "widget-act-open-title": "Open this address?",
+  "@widget-act-open-title": {
+    "description": "A widget's link or button was clicked: the confirm's title. The address shows under it."
+  },
+  "widget-act-open-body": "{name} wants to open it.",
+  "@widget-act-open-body": {
+    "description": "A widget's link or button was clicked: the confirm's text. $name is the widget's name."
+  },
+  "widget-act-open": "Open",
+  "@widget-act-open": {
+    "description": "A widget's link or button was clicked: the confirm's button, opens the address."
+  },
+  "widget-act-session-title": "Start a session?",
+  "@widget-act-session-title": {
+    "description": "A widget's Start session button was clicked: the confirm's title. The prompt shows under it."
+  },
+  "widget-act-session-body": "{name} wants to start a session in {folder} with this prompt.",
+  "@widget-act-session-body": {
+    "description": "A widget's Start session button was clicked: the confirm's text. $name is the widget's name, $folder the folder it was added to."
+  },
+  "widget-act-session": "Start session",
+  "@widget-act-session": {
+    "description": "A widget's Start session button was clicked: the confirm's button."
+  },
+  "widgets-segment-about": "Small live views, drawn by Arakun",
+  "@widgets-segment-about": {
+    "description": "Workspace panel › Widgets: the line at the top when no widget is here."
+  },
+  "widgets-segment-count": "{count, plural, one {# widget in this project} other {# widgets in this project}}",
+  "@widgets-segment-count": {
+    "description": "Workspace panel › Widgets: the line at the top, how many widgets this project has."
+  },
+  "widgets-segment-menu": "Widgets menu",
+  "@widgets-segment-menu": {
+    "description": "Workspace panel › Widgets: the name of the ⋯ button at the top."
+  },
+  "widgets-unreadable": "Arakun could not read your widgets: {error}",
+  "@widgets-unreadable": {
+    "description": "Workspace panel › Widgets: widgets.toml could not be read. $error says why."
+  },
+  "widgets-empty": "No widgets here yet",
+  "@widgets-empty": {
+    "description": "Workspace panel › Widgets: the empty state's title."
+  },
+  "widgets-empty-body": "Find one in the Marketplace's Widgets, or load one you are making from a folder.",
+  "@widgets-empty-body": {
+    "description": "Workspace panel › Widgets: the empty state's text."
+  },
+  "widgets-find": "Find widgets",
+  "@widgets-find": {
+    "description": "Workspace panel › Widgets: opens the Marketplace on its Widgets page."
+  },
+  "widgets-in-tabs": "In their own tabs",
+  "@widgets-in-tabs": {
+    "description": "Workspace panel › Widgets: heading over this project's widgets that show in a tab of their own."
+  },
+  "widgets-elsewhere": "Elsewhere",
+  "@widgets-elsewhere": {
+    "description": "Workspace panel › Widgets: heading over this project's widgets that show in another place than this panel."
+  },
+  "widget-menu-name": "{name} menu",
+  "@widget-menu-name": {
+    "description": "A widget's ⋯ button: its name for screen readers and its tooltip. $name is the widget's name."
+  },
+  "widget-paused": "Paused. It doesn't refresh until you turn it on.",
+  "@widget-paused": {
+    "description": "A paused widget, in its place."
+  },
+  "widget-in-bar": "Placed in a bar, which this Arakun doesn't draw yet.",
+  "@widget-in-bar": {
+    "description": "A widget placed in a bar, which is not drawn yet."
+  },
+  "widget-starting": "Starting…",
+  "@widget-starting": {
+    "description": "A widget while it starts, before it drew."
+  },
+  "widget-refresh-failed": "Couldn't refresh: {error}. This is its last good state.",
+  "@widget-refresh-failed": {
+    "description": "A widget whose refresh failed, under what it drew last. $error says why."
+  },
+  "widget-stopped": "Stopped. {why}",
+  "@widget-stopped": {
+    "description": "A widget that stopped. $why says why, such as a missing token."
+  },
+  "widget-name-place": "{name} · {place}",
+  "@widget-name-place": {
+    "description": "Workspace panel › Widgets › Elsewhere: a widget's name and where it shows."
+  },
+  "widget-open": "Open",
+  "@widget-open": {
+    "description": "Workspace panel › Widgets › In their own tabs: opens the widget's tab."
+  },
+  "widget-tab-removed": "This widget was removed.",
+  "@widget-tab-removed": {
+    "description": "A widget's tab after the widget was removed."
+  },
+  "widget-tab-moved": "It shows in the {place} now.",
+  "@widget-tab-moved": {
+    "description": "A widget's tab after the widget moved to another place. $place is the place, such as Workspace panel."
+  },
+  "widgets-load": "Load a widget from a folder…",
+  "@widgets-load": {
+    "description": "Workspace panel › Widgets › ⋯ menu: opens the dialog that loads a widget from a folder."
+  },
+  "widget-menu-refresh": "Refresh",
+  "@widget-menu-refresh": {
+    "description": "A widget's ⋯ menu: runs it again now."
+  },
+  "widget-menu-wide": "Show wide",
+  "@widget-menu-wide": {
+    "description": "A widget's ⋯ menu: draws it at the panel's full width."
+  },
+  "widget-menu-small": "Show small",
+  "@widget-menu-small": {
+    "description": "A widget's ⋯ menu: draws it at half the panel's width."
+  },
+  "widget-menu-to-tab": "Move to its own tab",
+  "@widget-menu-to-tab": {
+    "description": "A widget's ⋯ menu: moves it from the Workspace panel to a tab of its own."
+  },
+  "widget-menu-open-tab": "Open its tab",
+  "@widget-menu-open-tab": {
+    "description": "A widget's ⋯ menu: opens the tab it shows in."
+  },
+  "widget-menu-to-panel": "Move to the Workspace panel",
+  "@widget-menu-to-panel": {
+    "description": "A widget's ⋯ menu: moves it from its tab to the Workspace panel."
+  },
+  "widget-menu-reload": "Reload from its folder…",
+  "@widget-menu-reload": {
+    "description": "A widget's ⋯ menu, for one loaded from a folder: reads its folder again."
+  },
+  "extensions-widgets-load": "Load from a folder…",
+  "@extensions-widgets-load": {
+    "description": "Marketplace › Widgets: opens the dialog that loads a widget from a folder on this computer."
+  },
+  "extensions-widgets-load-tip": "Try a widget you are making: widget.toml, main.rhai and sample.json",
+  "@extensions-widgets-load-tip": {
+    "description": "Marketplace › Widgets › Load from a folder…: its tooltip. Keep the file names as written."
+  },
+  "widget-no-thread": "It could not start: {error}",
+  "@widget-no-thread": {
+    "description": "A widget whose thread could not start. $error says why."
+  },
+  "widget-updated-now": "updated just now",
+  "@widget-updated-now": {
+    "description": "Under a widget: it refreshed less than 10 seconds ago."
+  },
+  "widget-updated-secs": "{count, plural, one {updated # s ago} other {updated # s ago}}",
+  "@widget-updated-secs": {
+    "description": "Under a widget: how many seconds ago it refreshed."
+  },
+  "widget-updated-mins": "{count, plural, one {updated # min ago} other {updated # min ago}}",
+  "@widget-updated-mins": {
+    "description": "Under a widget: how many minutes ago it refreshed."
+  },
+  "widget-updated-hours": "{count, plural, one {updated # h ago} other {updated # h ago}}",
+  "@widget-updated-hours": {
+    "description": "Under a widget: how many hours ago it refreshed."
+  },
   "widget-store-not-installed": "{id} is not installed",
   "@widget-store-not-installed": {
     "description": "Marketplace › a widget's actions: the widget is not on this computer. $id is its id, such as mrvn/deploy-board."
+  },
+  "widget-store-cant-size": "{name} can't draw {size} here",
+  "@widget-store-cant-size": {
+    "description": "A widget's ⋯ menu › Show small or Show wide failed: the widget or its place has no such size. {size} is the size's id (small, wide), kept as written."
+  },
+  "widget-store-from-marketplace": "{name} is installed from the Marketplace. Remove it first to load your own.",
+  "@widget-store-from-marketplace": {
+    "description": "Loading a widget from a folder failed: a widget with the same id came from the Marketplace."
   },
   "widget-store-installed": "{name} is already installed",
   "@widget-store-installed": {

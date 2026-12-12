@@ -1,4 +1,4 @@
-// The account host (app.arakun.dev): who is signed in, their computers, the
+// The account host (app.arakun.ai): who is signed in, their computers, the
 // one picked, and the other devices signed in. The requests go through the
 // functions relay.js has; Query keeps their answers under "me", "machines"
 // and "sessions". Signing out drops those and "artifact-shares".
@@ -6,6 +6,7 @@
 import { type QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useSyncExternalStore } from "react";
 import { activeLink, setActiveLink } from "./api";
+import { knockHere } from "./cloud";
 import { type ActResult, type BootResult, type Machine, type MachinesResult, RELAY } from "./globals";
 import { createLink } from "./link";
 import { toast } from "./toast";
@@ -70,7 +71,7 @@ export function pick(machine: Machine): void {
   picked = machine;
   setSaid("");
   localStorage.setItem(LAST_MACHINE, machine.label);
-  setActiveLink(createLink({ mode: "relay", machine }));
+  setActiveLink(createLink({ mode: "relay", machine, knock: () => knockHere(machine.label) }));
 }
 
 /** Lets go of the computer picked, and of the link to it. */

@@ -390,18 +390,25 @@ fn own_frozen(kind: AgentKind, home: &Path) -> Vec<PathBuf> {
             home.join(".factory/hooks"),
         ],
         AgentKind::Devin => vec![home.join(".config/devin")],
-        // MCP servers and hooks, which run commands.
-        AgentKind::Cursor => vec![
-            home.join(".cursor/mcp.json"),
-            home.join(".cursor/hooks.json"),
-            home.join(".cursor/hooks"),
-        ],
+        // MCP servers and hooks, which run commands: grok's own, and the
+        // Cursor files it still reads.
+        AgentKind::GrokBuild => {
+            let grok = super::launch::grok_home(std::env::var_os("GROK_HOME"), home);
+            vec![
+                grok.join("config.toml"),
+                grok.join("hooks"),
+                home.join(".cursor/mcp.json"),
+                home.join(".cursor/hooks.json"),
+                home.join(".cursor/hooks"),
+            ]
+        }
         // MCP servers: agy's own file, and the Gemini settings it shares.
         AgentKind::Antigravity => vec![
             home.join(".gemini/config/mcp_config.json"),
             home.join(".gemini/settings.json"),
         ],
-        AgentKind::WorkersAi => Vec::new(),
+        // Its home is shown writable in `Session::new`.
+        AgentKind::WorkersAi | AgentKind::Registry(_) => Vec::new(),
     }
 }
 
@@ -489,16 +496,30 @@ fn own(kind: AgentKind, home: &Path) -> Vec<PathBuf> {
         ],
         AgentKind::Droid => &[".factory"],
         AgentKind::Devin => &[".devin", ".config/devin", ".local/share/devin"],
-        // Its sign-in is in ~/.cursor on macOS, ~/.config/cursor elsewhere.
-        AgentKind::Cursor => &[".cursor", ".config/cursor", ".local/share/cursor-agent"],
+        // grok keeps everything in ~/.grok (or $GROK_HOME, below). The old
+        // Cursor CLI's sign-in is in ~/.cursor on macOS, ~/.config/cursor elsewhere.
+        AgentKind::GrokBuild => &[
+            ".grok",
+            ".cursor",
+            ".config/cursor",
+            ".local/share/cursor-agent",
+        ],
         // agy keeps its sign-in, settings and conversations under ~/.gemini.
         AgentKind::Antigravity => &[".gemini"],
-        AgentKind::WorkersAi => &[],
+        // Its home is in arakun's own folder, which stays hidden: `Session::new`
+        // shows it again.
+        AgentKind::WorkersAi | AgentKind::Registry(_) => &[],
     };
     let mut out: Vec<PathBuf> = rel.iter().map(|r| home.join(r)).collect();
     match kind {
         AgentKind::Claude => out.push(claude_dir(home)),
         AgentKind::Codex => out.push(codex_dir(home)),
+        AgentKind::GrokBuild => {
+            out.extend(super::launch::grok_own_home(
+                std::env::var_os("GROK_HOME"),
+                home,
+            ));
+        }
         _ => {}
     }
     if kind == AgentKind::Devin
@@ -537,10 +558,13 @@ const AGENT_VARS: &[&str] = &[
 /// and in the sandbox the address of a host socket too. Outside it the agent can
 /// reach those sockets anyway, and `gh`'s keyring login, `git push` over SSH and
 /// a browser sign-in need them. AWS keys stay for Bedrock, which Claude Code
-/// and OpenCode can use.
+/// and OpenCode can use; Grok and Cursor tokens only for Grok Build.
 fn foreign_secret(name: &str, kind: AgentKind, sandboxed: bool) -> bool {
     let n = name.to_uppercase();
     if AGENT_VARS.iter().any(|p| n.starts_with(p)) {
+        return false;
+    }
+    if kind == AgentKind::GrokBuild && (n.starts_with("GROK_") || n.starts_with("CURSOR_")) {
         return false;
     }
     if n.starts_with("AWS_")
@@ -706,7 +730,7 @@ impl Session {
         // Not under the control socket's folder, which a sandbox is shown.
         let dir = sandboxes().join(format!(
             "{}-{}-{}",
-            kind.id(),
+            kind.file_stem(),
             std::process::id(),
             SESSIONS.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
         ));
@@ -756,9 +780,15 @@ impl Session {
             .collect();
         let memory = (crate::host::get().memory_root)();
         let _ = std::fs::create_dir_all(&memory);
-        // Both sit in arakun's own folder, which the hide list has.
+        // A registry agent's home, and no other agent's.
+        let registry_home = kind.registry_id().map(super::registry::home);
+        if let Some(h) = &registry_home {
+            let _ = std::fs::create_dir_all(h);
+        }
+        // All sit in arakun's own folder, which the hide list has.
         let shown_rw = [real(memory), tmp.clone()]
             .into_iter()
+            .chain(registry_home.map(real))
             .filter(|p| reachable(p))
             .collect();
         let mut extra_ro = Vec::new();
@@ -1098,7 +1128,8 @@ fn folder_pid(name: &str) -> Option<u32> {
     let mut parts = name.rsplitn(3, '-');
     let (n, pid, agent) = (parts.next()?, parts.next()?, parts.next()?);
     let digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
-    if !digits(n) || !digits(pid) || !AgentKind::ALL.iter().any(|k| k.id() == agent) {
+    let known = agent.starts_with("registry-") || AgentKind::ALL.iter().any(|k| k.id() == agent);
+    if !digits(n) || !digits(pid) || !known {
         return None;
     }
     pid.parse().ok()
@@ -1193,6 +1224,7 @@ mod tests {
     fn session_folders_are_told_by_their_name() {
         assert_eq!(folder_pid("claude-123-0"), Some(123));
         assert_eq!(folder_pid("workers-ai-9-12"), Some(9));
+        assert_eq!(folder_pid("registry-gemini-cli-7-1"), Some(7));
         assert_eq!(folder_pid("claude-123"), None);
         assert_eq!(folder_pid("nobody-123-0"), None);
         assert_eq!(folder_pid("claude-12a-0"), None);
@@ -1559,10 +1591,13 @@ mod tests {
         let default = crate::paths::shared(crate::paths::SANDBOXES);
         assert_eq!(sandboxes_from(None), default);
         assert_eq!(sandboxes_from(Some("relative".into())), default);
-        assert_eq!(
-            sandboxes_from(Some("/var/lib/arakun-sandboxes".into())),
-            PathBuf::from("/var/lib/arakun-sandboxes")
-        );
+        // A full path on each system: `/var/lib` is not one on Windows.
+        let full = if cfg!(windows) {
+            "C:/arakun-sandboxes"
+        } else {
+            "/var/lib/arakun-sandboxes"
+        };
+        assert_eq!(sandboxes_from(Some(full.into())), PathBuf::from(full));
     }
 
     // An agent of another user gets no control socket: no bind for its folder,
@@ -1642,6 +1677,10 @@ mod tests {
             assert!(gone("SSH_PRIVATE_KEY", AgentKind::Claude));
             assert!(gone("NETRC", AgentKind::Claude));
             assert!(!gone("AWS_SECRET_ACCESS_KEY", AgentKind::OpenCode));
+            assert!(gone("CURSOR_AUTH_TOKEN", AgentKind::Claude));
+            assert!(gone("GROK_CODE_XAI_API_KEY", AgentKind::Codex));
+            assert!(!gone("CURSOR_AUTH_TOKEN", AgentKind::GrokBuild));
+            assert!(!gone("GROK_CODE_XAI_API_KEY", AgentKind::GrokBuild));
             assert!(!gone("ANTHROPIC_API_KEY", AgentKind::Claude));
             assert!(!gone("CLAUDE_CODE_OAUTH_TOKEN", AgentKind::Claude));
             assert!(!gone("OPENAI_API_KEY", AgentKind::Codex));

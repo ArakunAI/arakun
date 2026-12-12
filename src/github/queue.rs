@@ -12,7 +12,7 @@ use gpui::SharedString;
 use serde::Deserialize;
 
 use super::pr::{self, ItemKind, ItemRef, WaitingOn};
-use super::{Kind, Notification, Problem};
+use super::{Error, Kind, Notification};
 use crate::t;
 
 // ---------------------------------------------------------------------------
@@ -164,7 +164,7 @@ pub fn search_args(why: Why, today: &str, since: &str) -> Vec<String> {
     all
 }
 
-pub fn parse_found(bytes: &[u8]) -> Result<Vec<Found>, Problem> {
+pub fn parse_found(bytes: &[u8]) -> Result<Vec<Found>, Error> {
     let value: serde_json::Value =
         serde_json::from_slice(bytes).map_err(|e| super::unexpected(&e))?;
     serde_json::from_value(strip_nulls(value)).map_err(|e| super::unexpected(&e))
@@ -192,10 +192,10 @@ fn strip_nulls(value: serde_json::Value) -> serde_json::Value {
 /// Every search, at once. What failed is left out, and the first failure is
 /// returned with the rest, so one bad search doesn't empty the queue.
 /// What every search found, which ones failed, and the first failure.
-pub type Searches = (Vec<(Why, Found)>, Vec<Why>, Option<Problem>);
+pub type Searches = (Vec<(Why, Found)>, Vec<Why>, Option<Error>);
 
 pub fn search_all(today: &str, since: &str) -> Searches {
-    let results: Vec<(Why, Result<Vec<Found>, Problem>)> = std::thread::scope(|s| {
+    let results: Vec<(Why, Result<Vec<Found>, Error>)> = std::thread::scope(|s| {
         let handles: Vec<_> = Why::ALL
             .into_iter()
             .map(|why| {
@@ -215,7 +215,7 @@ pub fn search_all(today: &str, since: &str) -> Searches {
                 (
                     why,
                     h.join().unwrap_or_else(|_| {
-                        Err(Problem::Other(t!("github-queue-search-failed").to_string()))
+                        Err(Error::Other(t!("github-queue-search-failed").to_string()))
                     }),
                 )
             })

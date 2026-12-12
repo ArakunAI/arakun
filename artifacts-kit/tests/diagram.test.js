@@ -219,8 +219,7 @@ test("comments and styling lines are read and dropped, except the accent class",
   );
   assert.equal(g.direction, "TB");
   // Nothing of a click survives: no link, no handler, no extra node.
-  assert.ok(!JSON.stringify(g).includes("example.com"));
-  assert.ok(!JSON.stringify(g).includes("alert"));
+  assert.doesNotMatch(JSON.stringify(g), /example\.com|alert/);
 });
 
 test("front matter is skipped", () => {

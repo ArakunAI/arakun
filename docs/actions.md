@@ -51,7 +51,7 @@ agent asks for. `arakun quit` and `arakun restart` are not actions and still wor
 | `toggle-sidebar` | Shows or hides the sidebar. The workspace panel has its own toggle | — | plain | `Ctrl+B` |
 | `toggle-panel` | Hide or show the Workspace panel | — | plain | `Ctrl+Alt+B` |
 | `toggle-subagents` | Switch the Workspace panel to its Session tab and back | — | plain | `Ctrl+Alt+S` |
-| `search-session` | Search the session | — | plain | `Ctrl+F` |
+| `search-session` | Search the session, or the Marketplace | — | plain | `Ctrl+F` |
 | `pinned` | Open pin 1–9, from anywhere | `--n` 1–9 | plain | `Ctrl+Alt+1` … `Ctrl+Alt+9` |
 | `settings` | Agents, the island, shortcuts and more | — | plain | `Ctrl+,` |
 | `open-setting` | Opens Settings at one of its rows | `--setting` | plain | — |
@@ -65,6 +65,7 @@ agent asks for. `arakun quit` and `arakun restart` are not actions and still wor
 | `new-env-options` | New environment, asking for the branch and options first | — | plain | `Ctrl+Alt+N` |
 | `add-project` | Open a folder as a project | — | plain | `Ctrl+O` |
 | `onboarding` | The setup from first launch: agents, look, connections and a project | — | plain | — |
+| `more-agents` | Search the agents in the ACP registry and pick one for the composer | — | plain | — |
 | `ask` | Starts an agent session on a prompt, with a model or on a branch when given | `--prompt`, `--model` (optional), `--branch` (optional) | plain | — |
 | `send` | Send, or queue while the agent works | — | plain | `Enter` in the composer |
 | `send-now` | Stop the turn and send now | — | plain | `Ctrl+Enter` in the composer |

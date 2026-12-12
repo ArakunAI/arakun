@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 (see cloud/LICENSE)
-// The bindings wrangler.toml gives the Worker, in the shape the test runner's
+// The bindings cloudflare.config.ts gives the Worker, in the shape the test runner's
 // `env` is typed with.
 declare namespace Cloudflare {
   interface Env {
@@ -14,6 +14,10 @@ declare namespace Cloudflare {
     DEV_OPERATOR_EMAIL?: string;
     // A secret: unset in a fresh deploy, and /api/* refuses.
     ADMIN_SECRET?: string;
+    // The PostHog project errors are reported to (../../src/telemetry.ts).
+    // Unset outside production: errors are only logged.
+    POSTHOG_TOKEN?: string;
+    POSTHOG_HOST?: string;
   }
 }
 

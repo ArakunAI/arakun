@@ -194,7 +194,7 @@ pub fn init() {
     let _ = LAUNCHED.set(std::time::Instant::now());
     // Read now, so the panic hook takes no lock for them.
     let _ = SYSTEM.set(SystemInfo {
-        os_version: sysinfo::System::os_version(),
+        os_version: sysinfo::System::os_version().ok(),
         language: crate::l10n::active(),
     });
     HOLDING.store(should_ask(), Ordering::Relaxed);
@@ -604,7 +604,7 @@ fn current() -> Consent {
 pub(crate) fn category(message: &str) -> &'static str {
     let m = message.to_ascii_lowercase();
     let has = |words: &[&str]| words.iter().any(|w| m.contains(w));
-    if crate::agent::cli_login::says_not_signed_in(message) {
+    if crate::connection::agents::said(message).is_some() {
         // l10n: a label sent to PostHog, or an agent's English error it matches
         "not signed in"
     // l10n: a label sent to PostHog, or an agent's English error it matches
