@@ -173,6 +173,10 @@ export interface LinkState {
   me: Me | null;
   /** Through the relay: since when (unix) the computer has been away, while it is. */
   pcOffline: number | null;
+  /** A cloud environment asked to wake for a task, until it is back. */
+  waking: boolean;
+  /** Why the service would not wake it, until it is back; "" when it did not refuse. */
+  wakeRefused: string;
   // The rest belongs to the open session and goes when it closes.
   commands: unknown[];
   /** The files `@` completes in the open session's folder, once asked for. */
@@ -213,6 +217,7 @@ export type LinkEvent =
   | { type: "error"; message: string }
   | { type: "unsent"; session: string; sent: string; message: string }
   | { type: "linked" }
+  | { type: "wake-refused"; message: string }
   | { type: "answered"; id: string; tool_call_id: string; ok: boolean }
   | { type: "unpaired"; message: string }
   | { type: "closed"; kind: string; detail: string };
@@ -228,6 +233,8 @@ export function emptyLink(): LinkState {
     pushKey: "",
     me: null,
     pcOffline: null,
+    waking: false,
+    wakeRefused: "",
     options: null,
     ...sessionParts(),
   };

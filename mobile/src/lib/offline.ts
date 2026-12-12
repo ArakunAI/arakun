@@ -17,8 +17,13 @@ export function offlineSince(link: Link | null, connected: boolean): number | nu
   return connected ? null : (lost.get(link)?.at ?? null);
 }
 
-/** What the banner says, or "" while connected or before the first connection. */
-export function offlineLine(s: { pcOffline: number | null; host: string }, since: number | null): string {
+/**
+ * What the banner says, or "" while connected or before the first connection.
+ * A cloud environment asked to wake says so, or why the service would not.
+ */
+export function offlineLine(s: { pcOffline: number | null; host: string; waking?: boolean; wakeRefused?: string }, since: number | null): string {
+  if (s.wakeRefused) return s.wakeRefused;
+  if (s.waking) return `Waking ${s.host || "the cloud environment"}…`;
   if (s.pcOffline) return `Arakun on ${s.host || "the computer"} is away since ${clock(s.pcOffline)}`;
   return since ? `Offline since ${clock(since)}` : "";
 }

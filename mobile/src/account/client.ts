@@ -2,8 +2,8 @@
 // flow or a code mailed to the address, then the account host, which turns
 // either into a session, and the account's routes. The session goes in a
 // header, never in an address, and only to the host that gave it.
-import type { Access, CloudMachine, Usage } from "../lib/cloud";
-import { GITHUB_REQUIRED, GITHUB_TEXT } from "../lib/cloud";
+import type { Access, CloudMachine, Knock, Usage } from "../lib/cloud";
+import { GITHUB_REQUIRED, GITHUB_TEXT, knockAnswer, WAKE_FAILED } from "../lib/cloud";
 import { accountBase } from "./base";
 import { ACCOUNT_HOST, carriesSessions, GITHUB_CLIENT_ID, sameServer } from "./host";
 
@@ -377,6 +377,17 @@ export class AccountClient {
     const path = `/cloud/machines/${pathPart(label)}`;
     if (action === "remove") await this.#cloudSend("DELETE", path, session, "Could not remove it. Try again.");
     else await this.#cloudSend("POST", `${path}/${action}`, session, action === "wake" ? "Could not wake it. Try again." : "Could not stop it. Try again.");
+  }
+
+  /** Wakes `label` for a task the person starts on it; never throws. */
+  async knock(session: SessionToken, label: string): Promise<Knock> {
+    if (!/^[a-z2-7]{16}$/.test(label)) return { none: true };
+    try {
+      const { status, text } = await this.#call("POST", `/cloud/machines/${label}/wake`, { session });
+      return knockAnswer(status, parse(text));
+    } catch {
+      return { refused: WAKE_FAILED };
+    }
   }
 
   async #cloudGet<T>(path: string, session: SessionToken): Promise<T | null> {

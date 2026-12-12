@@ -1,4 +1,4 @@
-import { type Access, accessLine, canAsk, canMake, type CloudMachine, diskLine, hours, isStarting, limitLabel, machineLine, makeLine, type Usage, usageLine } from "./cloud";
+import { type Access, accessLine, canAsk, canMake, type CloudMachine, diskLine, hours, isStarting, knockAnswer, limitLabel, machineLine, makeLine, type Usage, usageLine, WAKE_FAILED } from "./cloud";
 
 const access = (status: Access["status"], retry_at: number | null = null): Access => ({ status, requested_at: 1, decided_at: null, retry_at });
 const machine = (over: Partial<CloudMachine> = {}): CloudMachine => ({
@@ -95,5 +95,13 @@ describe("cloud", () => {
   it("labels run limits", () => {
     expect([60, 120, 240, 480, null].map(limitLabel)).toEqual(["1 h", "2 h", "4 h", "8 h", "No limit"]);
     expect(limitLabel(45)).toBe("45 min");
+  });
+
+  it("reads the answer to a wake: up, nothing to wake, or the service's sentence", () => {
+    expect(knockAnswer(200, { running: true })).toEqual({ up: true });
+    expect(knockAnswer(404, { error: "no such cloud machine" })).toEqual({ none: true });
+    expect(knockAnswer(403, { error: "This month's hours are used.", limit: "allowance_used" })).toEqual({ refused: "This month's hours are used." });
+    expect(knockAnswer(500, null)).toEqual({ refused: WAKE_FAILED });
+    expect(knockAnswer(401, { error: "not signed in" })).toEqual({ refused: WAKE_FAILED });
   });
 });

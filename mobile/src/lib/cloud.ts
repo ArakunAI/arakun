@@ -291,3 +291,41 @@ export function useMachineAction() {
     },
   });
 }
+
+/**
+ * What asking a sleeping environment to wake came to: `up` once it runs,
+ * `none` when the computer is no cloud environment and has nothing to wake,
+ * or the sentence to show when the service refused, such as the month's
+ * allowance used.
+ */
+export type Knock = { up: true } | { none: true } | { refused: string };
+
+export const WAKE_FAILED = "Could not wake it. Try again.";
+
+/** POST /cloud/machines/<label>/wake's answer, from its status and body. */
+export function knockAnswer(status: number, body: unknown): Knock {
+  if (status >= 200 && status <= 299) return { up: true };
+  // Not one of the account's cloud environments: a computer of its own.
+  if (status === 404) return { none: true };
+  const said = body && typeof body === "object" ? (body as { error?: unknown }).error : undefined;
+  if (said === GITHUB_REQUIRED) return { refused: GITHUB_TEXT };
+  return { refused: status !== 401 && typeof said === "string" && said ? said : WAKE_FAILED };
+}
+
+/** Asks the account host that served this page to wake `label`; the session cookie rides along. */
+export async function knockHere(label: string): Promise<Knock> {
+  if (!/^[a-z2-7]{16}$/.test(label)) return { none: true };
+  let res: Response;
+  try {
+    res = await fetch(`/cloud/machines/${label}/wake`, { method: "POST", cache: "no-store", credentials: "same-origin" });
+  } catch {
+    return { refused: WAKE_FAILED };
+  }
+  let body: unknown = null;
+  try {
+    body = await res.json();
+  } catch {
+    // No body, or not JSON.
+  }
+  return knockAnswer(res.status, body);
+}

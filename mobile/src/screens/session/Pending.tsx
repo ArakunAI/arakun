@@ -9,7 +9,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
 
-import { keepWaiting, loadWaiting, sendWaiting } from "../../lib/drafts";
+import { claimWaiting, keepWaiting, loadWaiting, sendWaiting } from "../../lib/drafts";
 import type { Link } from "../../lib/link";
 import type { Entry, Session } from "../../lib/model";
 import { useTheme } from "../../theme";
@@ -88,6 +88,15 @@ export function usePending(link: Link, s: Session) {
       if (e.type === "unsent") {
         if (e.session !== id) return;
         setPending((all) => all.map((p) => (p.sent === e.sent ? { ...p, failed: e.message || "Not sent" } : p)));
+        return;
+      }
+      if (e.type === "wake-refused") {
+        // The environment will not wake: what waited is marked, with the
+        // service's reason, to send again or take back into the box.
+        claimWaiting(id);
+        const failed = (p: PendingMessage) => (p.queued ? { ...p, queued: false, kept: false, sent: p.sent ?? sentId(), failed: e.message } : p);
+        now.current = now.current.map(failed);
+        setPending((all) => all.map(failed));
         return;
       }
       if (e.type === "linked") flush();

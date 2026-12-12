@@ -5,6 +5,7 @@
 // computer is not there.
 
 import { createContext, useContext, useSyncExternalStore } from "react";
+import type { Knock } from "./cloud";
 import { type Dial, type Machine, RELAY, type RelayLink } from "./globals";
 import {
   type ClientMessage,
@@ -35,6 +36,11 @@ export const LOCAL_SILENT_MS = 40_000;
 export const LOCAL_OPEN_MS = 15_000;
 const RETRY_FIRST_MS = 500;
 const RETRY_MOST_MS = 8000;
+/**
+ * How long after the service said a cloud environment is up the link waits
+ * for it before it stops saying it wakes; the next task asks again.
+ */
+export const WAKE_WAIT_MS = 60_000;
 
 // Relay endings that another try would not change.
 const FINAL = new Set(["signed_out", "refused", "untrusted"]);
@@ -50,6 +56,13 @@ export interface LinkOptions {
   dial?: Dial;
   /** Whether the app is on screen, and when that changes; the page's document by default. */
   visibility?: Visibility;
+  /**
+   * Asks the account host to wake the computer (POST
+   * /cloud/machines/<label>/wake). The relay link opens with `wake=1`, which
+   * keeps a cloud environment awake no longer than its last use, so a task
+   * started while it sleeps asks for the wake itself.
+   */
+  knock?: () => Promise<Knock>;
 }
 
 export interface Visibility {
@@ -81,8 +94,14 @@ export interface Link {
   subscribe(fn: () => void): () => void;
   subscribeEvents(fn: (e: LinkEvent) => void): () => void;
   getState(): LinkState;
-  /** Sends when the link is up, drops it otherwise. `open` and `close` also open and close the session in the state. */
+  /**
+   * Sends when the link is up, drops it otherwise; a `start` waits for the
+   * computer instead, and asks it to wake. `open` and `close` also open and
+   * close the session in the state.
+   */
   send(msg: ClientMessage): void;
+  /** A task starts while the computer is away: a sleeping cloud environment is asked to wake, once. */
+  wake(): void;
   /** What would be an HTTP request to the computer. */
   fetch(path: string, init?: RequestInit): Promise<Response>;
   /** Back on screen or back online: an attempt that was waiting goes now. */
@@ -112,6 +131,13 @@ export function createLink(opts: LinkOptions): Link {
   let ended = false;
   // The number of the last artifact page asked for.
   let artifactAsks = 0;
+  // A session started while the computer was away, sent once it is back.
+  let heldStart: ClientMessage | null = null;
+  // The service said there is nothing to wake: a computer of the person's own.
+  let nothingToWake = false;
+  // The number of the last knock, so a late answer to an earlier one is not taken.
+  let knocks = 0;
+  let wakeTimer: ReturnType<typeof setTimeout> | undefined;
 
   const set = (next: LinkState) => {
     if (next === state) return;
@@ -163,7 +189,9 @@ export function createLink(opts: LinkOptions): Link {
 
   // The computer is there and knows us: pick up where it was.
   function linked() {
-    set({ ...state, connected: true, pcOffline: null });
+    clearTimeout(wakeTimer);
+    knocks++;
+    set({ ...state, connected: true, pcOffline: null, waking: false, wakeRefused: "" });
     retry = RETRY_FIRST_MS;
     if (state.session) raw({ type: "open", session: state.session.id });
     // A new connection watches no subagent: the open one is asked for again.
@@ -176,7 +204,41 @@ export function createLink(opts: LinkOptions): Link {
     // The socket stays up in the background; the computer must know, or it
     // would skip the push for the session shown here.
     if (!visibility.visible()) raw({ type: "visible", visible: false });
+    if (heldStart) {
+      raw(heldStart);
+      heldStart = null;
+    }
     emit({ type: "linked" });
+  }
+
+  // Asks once for the computer the relay says is away; a computer of the
+  // person's own has nothing to wake, and its link just waits.
+  function wake() {
+    if (!opts.knock || nothingToWake || state.connected || state.waking || state.pcOffline === null) return;
+    const knock = ++knocks;
+    set({ ...state, waking: true, wakeRefused: "" });
+    void opts.knock().then((k) => {
+      if (ended || knock !== knocks || state.connected) return;
+      if ("none" in k) {
+        nothingToWake = true;
+        set({ ...state, waking: false });
+      } else if ("refused" in k) {
+        set({ ...state, waking: false, wakeRefused: k.refused });
+        emit({ type: "wake-refused", message: k.refused });
+        emit({ type: "toast", text: k.refused });
+        // The start form keeps what was written and can send again.
+        if (heldStart) {
+          heldStart = null;
+          emit({ type: "error", message: k.refused });
+        }
+      } else {
+        // Up: the relay says so next, and `linked` ends the waking.
+        clearTimeout(wakeTimer);
+        wakeTimer = setTimeout(() => {
+          if (knock === knocks && !state.connected) set({ ...state, waking: false });
+        }, WAKE_WAIT_MS);
+      }
+    });
   }
 
   // The computer is not there: try again, waiting a little longer each time.
@@ -283,7 +345,12 @@ export function createLink(opts: LinkOptions): Link {
         if (channel !== rl) return;
         channel = null;
         set({ ...state, connected: false, pcOffline: null });
-        if (FINAL.has(kind)) return emit({ type: "closed", kind, detail });
+        if (FINAL.has(kind)) {
+          clearTimeout(wakeTimer);
+          knocks++;
+          set({ ...state, waking: false });
+          return emit({ type: "closed", kind, detail });
+        }
         if (kind === "limit") emit({ type: "toast", text: `The relay is busy (${detail}). Trying again in a moment.` });
         lost();
       },
@@ -343,6 +410,10 @@ export function createLink(opts: LinkOptions): Link {
         set(closeSession(state));
       } else if (msg.type === "subagent") {
         set(watchSubagent(state, typeof msg.subagent === "string" ? msg.subagent : null));
+      } else if (msg.type === "start" && !state.connected) {
+        heldStart = msg;
+        wake();
+        return;
       } else if (msg.type === "artifact_page" && typeof msg.place === "string" && typeof msg.name === "string") {
         // Numbered, so a late answer to an earlier ask of the same page is not taken for this one.
         const id = ++artifactAsks;
@@ -353,6 +424,7 @@ export function createLink(opts: LinkOptions): Link {
       raw(msg);
     },
     fetch: api,
+    wake,
     setMe(patch) {
       if (state.me) set({ ...state, me: { ...state.me, ...patch } });
     },
@@ -370,6 +442,7 @@ export function createLink(opts: LinkOptions): Link {
     close() {
       ended = true;
       clearTimeout(retryTimer);
+      clearTimeout(wakeTimer);
       channel?.close();
       channel = null;
       unwatch();
