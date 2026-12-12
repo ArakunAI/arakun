@@ -183,7 +183,7 @@ async function remove(request: Request, env: Env, id: string): Promise<Response>
 /// second try then finds the row and finishes. The page once more after the
 /// row: an upload still on its way may have written it in between, and saw
 /// the row there when it checked.
-async function drop(bucket: R2Bucket, env: Env, id: string): Promise<void> {
+export async function drop(bucket: R2Bucket, env: Env, id: string): Promise<void> {
   await bucket.delete(id);
   await env.DB.prepare("DELETE FROM artifact_shares WHERE id = ?").bind(id).run();
   await bucket.delete(id);

@@ -16,6 +16,7 @@ import { NUMERIC_ID, GITHUB_LOGIN, error, now, type Env } from "./util";
 
 export type LogAction =
   | "account.create"
+  | "account.delete"
   | "flag.grant"
   | "flag.revoke"
   | "sessions.close"
@@ -146,6 +147,8 @@ export function staffMessage(op: Operator, action: LogAction, accountId: number 
     switch (action) {
       case "account.create":
         return `made an account for GitHub ID ${count("github_id")}`;
+      case "account.delete":
+        return `deleted ${account} and all it had`;
       case "flag.grant":
         return `granted the ${name("flag")} flag to ${account}`;
       case "flag.revoke":

@@ -309,7 +309,7 @@ async function usage(env: Env, accountId: number): Promise<Response> {
 
 /// Stops the machine and forgets it: its object's key and snapshot, its row,
 /// its registration on the relay and its cloud session.
-async function removeMachine(env: Env, ns: DurableObjectNamespace<import("./cloud_machine").CloudMachine>, label: string, accountId: number): Promise<void> {
+export async function removeMachine(env: Env, ns: DurableObjectNamespace<import("./cloud_machine").CloudMachine>, label: string, accountId: number): Promise<void> {
   await ns.get(ns.idFromName(label)).remove();
   await env.DB.batch([
     env.DB.prepare("DELETE FROM cloud_machines WHERE label = ? AND account_id = ?").bind(label, accountId),

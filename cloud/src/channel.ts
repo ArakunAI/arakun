@@ -287,6 +287,14 @@ export class Channel extends DurableObject<Env> {
     return this.sql.exec("SELECT 1 FROM messages WHERE device_id = ? LIMIT 1", deviceId).toArray().length > 0;
   }
 
+  /// Closes every socket and forgets the channel: its messages, the IDs it
+  /// took and its alarm. For a team that goes with its last member's account.
+  async wipe(): Promise<void> {
+    for (const ws of this.ctx.getWebSockets()) this.close(ws, CLOSE_FORBIDDEN, "the team was deleted");
+    await this.ctx.storage.deleteAlarm();
+    await this.ctx.storage.deleteAll();
+  }
+
   /// Closes a removed member's sockets; answers how many there were.
   kick(accountId: number): number {
     this.kicks.set(accountId, (this.kicks.get(accountId) ?? 0) + 1);
