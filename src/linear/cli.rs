@@ -191,6 +191,10 @@ fn issue_line(issue: &Value) -> String {
 /// The issue's line, then its children and attachments, indented.
 fn show_text(issue: &Value) -> String {
     let mut out = issue_line(issue);
+    if let Some(meta) = meta_line(issue) {
+        out.push_str("\n  ");
+        out.push_str(&plain(&meta));
+    }
     let children = issue["children"]["nodes"].as_array();
     if let Some(children) = children.filter(|c| !c.is_empty()) {
         let open: Vec<&str> = children
@@ -216,6 +220,34 @@ fn show_text(issue: &Value) -> String {
         out.push_str(&plain(&attachment_line(a)));
     }
     out
+}
+
+/// `project: Cloud · priority: Urgent · estimate: 3 · labels: Bug, area: app`,
+/// with only the parts the issue has: what an agent needs to weigh it.
+fn meta_line(issue: &Value) -> Option<String> {
+    let mut parts = Vec::new();
+    if let Some(p) = issue["project"]["name"].as_str() {
+        parts.push(format!("project: {p}"));
+    }
+    if let Some(p) = issue["priorityLabel"]
+        .as_str()
+        .filter(|p| *p != "No priority")
+    {
+        parts.push(format!("priority: {p}"));
+    }
+    if let Some(e) = issue["estimate"].as_f64() {
+        parts.push(format!("estimate: {e}"));
+    }
+    let labels: Vec<&str> = issue["labels"]["nodes"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|l| l["name"].as_str())
+        .collect();
+    if !labels.is_empty() {
+        parts.push(format!("labels: {}", labels.join(", ")));
+    }
+    (!parts.is_empty()).then(|| parts.join(" · "))
 }
 
 /// One attachment, saying what it is: a GitHub link becomes `pr` or `issue`
@@ -318,6 +350,7 @@ fn show_query(n: usize) -> String {
         .collect();
     format!(
         "query({}) {{ {} }} fragment F on Issue {{ {FIELDS} \
+         priorityLabel estimate project {{ name }} labels(first: 20) {{ nodes {{ name }} }} \
          children(first: 50) {{ nodes {{ identifier state {{ type }} }} }} \
          attachments(first: 20) {{ nodes {{ title url }} }} }}",
         params.join(", "),
@@ -710,6 +743,20 @@ mod tests {
              pr ArakunAI/arakun.ai#7: fix: the thing\n  \
              link https://x"
         );
+    }
+
+    #[test]
+    fn show_says_project_priority_estimate_and_labels_when_set() {
+        let issue = json!({"identifier": "A-1", "title": "t", "state": {"name": "Todo"},
+            "assignee": null, "children": {"nodes": []}, "attachments": {"nodes": []},
+            "project": {"name": "Cloud"}, "priorityLabel": "Urgent", "estimate": 3.0,
+            "labels": {"nodes": [{"name": "Bug"}, {"name": "area: app"}]}});
+        assert_eq!(
+            show_text(&issue),
+            "A-1 [Todo] unassigned: t\n  project: Cloud · priority: Urgent · estimate: 3 · labels: Bug, area: app"
+        );
+        let none = json!({"priorityLabel": "No priority", "labels": {"nodes": []}});
+        assert_eq!(meta_line(&none), None);
     }
 
     #[test]
