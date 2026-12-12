@@ -7,18 +7,21 @@
 
 use std::collections::{HashSet, VecDeque};
 use std::io::Read as _;
+use std::net::{IpAddr, Ipv4Addr, ToSocketAddrs};
 use std::sync::{Condvar, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use globset::{Glob, GlobSet, GlobSetBuilder};
-use url::Url;
+use url::{Host, Url};
 
 /// Requests in flight at once to one host.
 const HOST_CONCURRENCY: usize = 4;
 /// Least time between two requests starting on a host.
 const MIN_DELAY: Duration = Duration::from_millis(100);
-/// The longest `Crawl-delay` that is waited out.
-const MAX_DELAY: Duration = Duration::from_secs(10);
+/// The longest `Crawl-delay` that is waited out; a site that asks for more is not crawled.
+const MAX_DELAY: Duration = Duration::from_secs(60);
+/// The most pages one crawl may ask for.
+pub const MAX_LIMIT: usize = 500;
 const PAGE_TIMEOUT: Duration = Duration::from_secs(15);
 const MAX_PAGE_BYTES: u64 = 2 << 20;
 const MAX_ROBOTS_BYTES: u64 = 512 * 1024;
@@ -34,6 +37,7 @@ pub struct Options {
     pub exclude: Vec<String>,
 }
 
+#[derive(Debug)]
 pub struct Page {
     pub url: String,
     pub text: String,
@@ -73,9 +77,90 @@ fn resolve(base: &Url, href: &str) -> Option<Url> {
     normalize(base.join(href).ok()?.as_str())
 }
 
-/// The same site: same scheme family is not enough, host and port must match.
-fn same_site(a: &Url, b: &Url) -> bool {
-    a.host_str() == b.host_str() && a.port_or_known_default() == b.port_or_known_default()
+/// Whether `other` is on the seed's site: the same host and port, or the
+/// same host moved from http to https (the usual upgrade).
+fn same_site(seed: &Url, other: &Url) -> bool {
+    seed.host_str() == other.host_str()
+        && (seed.port_or_known_default() == other.port_or_known_default()
+            || (seed.scheme() == "http"
+                && other.scheme() == "https"
+                && seed.port().is_none()
+                && other.port().is_none()))
+}
+
+// ---- private networks ---------------------------------------------------
+
+fn public_v4(ip: Ipv4Addr) -> bool {
+    let o = ip.octets();
+    !(ip.is_unspecified()
+        || ip.is_loopback()
+        || ip.is_private()
+        || ip.is_link_local()
+        || ip.is_broadcast()
+        || ip.is_multicast()
+        || ip.is_documentation()
+        || o[0] == 0
+        // 100.64.0.0/10, carrier-grade NAT
+        || (o[0] == 100 && (o[1] & 0xc0) == 64)
+        // 192.0.0.0/24, 198.18.0.0/15, and 240.0.0.0/4
+        || (o[0] == 192 && o[1] == 0 && o[2] == 0)
+        || (o[0] == 198 && (o[1] & 0xfe) == 18)
+        || o[0] >= 240)
+}
+
+/// Whether an address is on the public internet. Addresses that carry an
+/// IPv4 address (mapped, compatible, NAT64, 6to4) are judged by it.
+fn is_public_ip(ip: IpAddr) -> bool {
+    let v6 = match ip {
+        IpAddr::V4(v4) => return public_v4(v4),
+        IpAddr::V6(v6) => v6,
+    };
+    let s = v6.segments();
+    let v4 = |hi: u16, lo: u16| Ipv4Addr::new((hi >> 8) as u8, hi as u8, (lo >> 8) as u8, lo as u8);
+    if s[..5] == [0; 5] && (s[5] == 0xffff || s[5] == 0) {
+        return public_v4(v4(s[6], s[7]));
+    }
+    if s[0] == 0x64 && s[1] == 0xff9b && s[2..6] == [0; 4] {
+        return public_v4(v4(s[6], s[7]));
+    }
+    if s[0] == 0x2002 {
+        return public_v4(v4(s[1], s[2]));
+    }
+    !(v6.is_unspecified()
+        || v6.is_loopback()
+        || v6.is_multicast()
+        || (s[0] & 0xfe00) == 0xfc00
+        || (s[0] & 0xffc0) == 0xfe80)
+}
+
+type Lookup<'a> = &'a dyn Fn(&str, u16) -> std::io::Result<Vec<IpAddr>>;
+
+/// Fails if the URL's host is, or resolves to, a non-public address, so a
+/// crawl can't be pointed at the machine's own network.
+fn require_public(url: &Url, lookup: Lookup) -> Result<(), String> {
+    let port = url.port_or_known_default().unwrap_or(80);
+    let addrs = match url.host() {
+        Some(Host::Ipv4(ip)) => vec![IpAddr::V4(ip)],
+        Some(Host::Ipv6(ip)) => vec![IpAddr::V6(ip)],
+        Some(Host::Domain(d)) => lookup(d, port).map_err(|e| format!("cannot resolve {d}: {e}"))?,
+        None => return Err(format!("no host in {url}")),
+    };
+    if addrs.is_empty() {
+        return Err(format!("cannot resolve {}", url.host_str().unwrap_or("")));
+    }
+    match addrs.iter().find(|a| !is_public_ip(**a)) {
+        Some(a) => Err(format!(
+            "{} is on a private network ({a}); not crawling it",
+            url.host_str().unwrap_or("")
+        )),
+        None => Ok(()),
+    }
+}
+
+fn require_public_dns(url: &Url) -> Result<(), String> {
+    require_public(url, &|host, port| {
+        Ok((host, port).to_socket_addrs()?.map(|a| a.ip()).collect())
+    })
 }
 
 /// Files that are not pages, which are not worth a request.
@@ -227,18 +312,46 @@ pub struct Robots {
     crawl_delay: Option<Duration>,
     /// `Content-Signal: ai-input=no` for this crawler.
     ai_input_denied: bool,
-    /// The whole site is closed (robots.txt answered with a server error).
-    closed: bool,
+}
+
+/// Percent-encoding in one form, so `/caf%c3%a9`, `/café` and `/%7Euser`
+/// match `/~user`: unreserved characters decoded, other bytes as `%XX`.
+fn normalize_pct(s: &str) -> String {
+    let bytes = s.as_bytes();
+    let mut out = String::with_capacity(s.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        let b = bytes[i];
+        let hex = (b == b'%'
+            && i + 2 < bytes.len()
+            && bytes[i + 1].is_ascii_hexdigit()
+            && bytes[i + 2].is_ascii_hexdigit())
+        .then(|| std::str::from_utf8(&bytes[i + 1..i + 3]).ok())
+        .flatten()
+        .and_then(|h| u8::from_str_radix(h, 16).ok());
+        match hex {
+            Some(v) if v.is_ascii_alphanumeric() || matches!(v, b'-' | b'.' | b'_' | b'~') => {
+                out.push(v as char);
+                i += 3;
+            }
+            Some(v) => {
+                out.push_str(&format!("%{v:02X}"));
+                i += 3;
+            }
+            None if b >= 0x80 => {
+                out.push_str(&format!("%{b:02X}"));
+                i += 1;
+            }
+            None => {
+                out.push(b as char);
+                i += 1;
+            }
+        }
+    }
+    out
 }
 
 impl Robots {
-    pub fn closed() -> Self {
-        Robots {
-            closed: true,
-            ..Robots::default()
-        }
-    }
-
     /// Reads the groups for our agent names; if there are none, those for `*`.
     pub fn parse(text: &str) -> Self {
         #[derive(Default)]
@@ -248,8 +361,12 @@ impl Robots {
             delay: Option<Duration>,
             ai_input: Option<bool>,
         }
+        // A byte order mark would hide the first `User-agent`.
+        let text = text.trim_start_matches('\u{feff}');
         let mut groups: Vec<Group> = Vec::new();
         let mut in_agents = false;
+        // `Content-Signal` lines before any `User-agent` are for the whole site.
+        let mut site_ai_input: Option<bool> = None;
         for raw in text.lines() {
             let line = raw.split('#').next().unwrap_or("").trim();
             let Some((key, val)) = line.split_once(':') else {
@@ -269,25 +386,32 @@ impl Robots {
                 continue;
             }
             in_agents = false;
+            if key == "content-signal" {
+                // "no" beats "yes", wherever they come from.
+                let slot = match groups.last_mut() {
+                    Some(g) => &mut g.ai_input,
+                    None => &mut site_ai_input,
+                };
+                for part in val.split(',') {
+                    if let Some((k, v)) = part.split_once('=')
+                        && k.trim().eq_ignore_ascii_case("ai-input")
+                    {
+                        let yes = v.trim().eq_ignore_ascii_case("yes");
+                        *slot = Some(slot.unwrap_or(true) && yes);
+                    }
+                }
+                continue;
+            }
             let Some(g) = groups.last_mut() else { continue };
             match key.as_str() {
-                "allow" if !val.is_empty() => g.rules.push((true, val.to_string())),
-                "disallow" if !val.is_empty() => g.rules.push((false, val.to_string())),
+                "allow" if !val.is_empty() => g.rules.push((true, normalize_pct(val))),
+                "disallow" if !val.is_empty() => g.rules.push((false, normalize_pct(val))),
                 "crawl-delay" => {
                     g.delay = val
                         .parse::<f64>()
                         .ok()
                         .filter(|s| s.is_finite() && *s >= 0.0)
-                        .map(|s| Duration::from_secs_f64(s.min(MAX_DELAY.as_secs_f64())));
-                }
-                "content-signal" => {
-                    for part in val.split(',') {
-                        if let Some((k, v)) = part.split_once('=')
-                            && k.trim().eq_ignore_ascii_case("ai-input")
-                        {
-                            g.ai_input = Some(v.trim().eq_ignore_ascii_case("yes"));
-                        }
-                    }
+                        .map(|s| Duration::from_secs_f64(s.min(1e6)));
                 }
                 _ => {}
             }
@@ -300,14 +424,15 @@ impl Robots {
                 .filter(|g| g.agents.iter().any(|a| a == "*"))
                 .collect();
         }
-        let mut r = Robots::default();
+        let mut r = Robots {
+            ai_input_denied: site_ai_input == Some(false),
+            ..Robots::default()
+        };
         for g in chosen {
             r.rules.extend(g.rules.iter().cloned());
             r.crawl_delay = g.delay.or(r.crawl_delay);
-            if let Some(v) = g.ai_input {
-                // A "no" in any matching group wins.
-                r.ai_input_denied |= !v;
-            }
+            // A "no" in any matching group wins.
+            r.ai_input_denied |= g.ai_input == Some(false);
         }
         r
     }
@@ -315,13 +440,11 @@ impl Robots {
     /// Whether `path_and_query` may be fetched: the longest matching rule
     /// wins, and `Allow` wins a tie.
     pub fn allowed(&self, path_and_query: &str) -> bool {
-        if self.closed {
-            return false;
-        }
+        let path = normalize_pct(path_and_query);
         let best = self
             .rules
             .iter()
-            .filter(|(_, p)| pattern_matches(p, path_and_query))
+            .filter(|(_, p)| pattern_matches(p, &path))
             .max_by_key(|(allow, p)| (p.len(), *allow));
         best.is_none_or(|(allow, _)| *allow)
     }
@@ -330,9 +453,18 @@ impl Robots {
         self.ai_input_denied
     }
 
-    /// The pause between requests: the site's, but never below ours.
-    pub fn delay(&self) -> Duration {
-        self.crawl_delay.unwrap_or_default().max(MIN_DELAY)
+    /// The pause between requests: the site's, but never below ours. A site
+    /// that asks for more than we wait is not crawled, rather than crawled faster.
+    pub fn delay(&self) -> Result<Duration, String> {
+        let asked = self.crawl_delay.unwrap_or_default();
+        if asked > MAX_DELAY {
+            return Err(format!(
+                "robots.txt asks for a Crawl-delay of {} s, more than the {} s we wait; not crawling it",
+                asked.as_secs(),
+                MAX_DELAY.as_secs()
+            ));
+        }
+        Ok(asked.max(MIN_DELAY))
     }
 }
 
@@ -373,6 +505,7 @@ fn fetch_robots(origin: &Url) -> Result<Robots, String> {
     let url = origin.join("/robots.txt").map_err(|e| e.to_string())?;
     let mut target = url;
     for _ in 0..=MAX_REDIRECTS {
+        require_public_dns(&target)?;
         let mut resp = agent()
             .get(target.as_str())
             .call()
@@ -383,31 +516,43 @@ fn fetch_robots(origin: &Url) -> Result<Robots, String> {
                 .headers()
                 .get("location")
                 .and_then(|v| v.to_str().ok())
-                .and_then(|l| target.join(l).ok());
+                .and_then(|l| normalize(target.join(l).ok()?.as_str()));
             match next {
                 Some(n) => {
                     target = n;
                     continue;
                 }
-                None => return Ok(Robots::default()),
+                None => {
+                    return Err(format!(
+                        "robots.txt redirects ({status}) without a usable target; not crawling"
+                    ));
+                }
             }
         }
-        return match status {
-            200..=299 => {
-                let mut text = String::new();
-                let _ = resp
-                    .body_mut()
-                    .as_reader()
-                    .take(MAX_ROBOTS_BYTES)
-                    .read_to_string(&mut text);
-                Ok(Robots::parse(&text))
-            }
-            // RFC 9309: a server error means "do not crawl"; no file means "all allowed".
-            500..=599 => Ok(Robots::closed()),
-            _ => Ok(Robots::default()),
-        };
+        if !robots_status_readable(status)? {
+            return Ok(Robots::default());
+        }
+        let mut bytes = Vec::new();
+        resp.body_mut()
+            .as_reader()
+            .take(MAX_ROBOTS_BYTES)
+            .read_to_end(&mut bytes)
+            .map_err(|e| format!("robots.txt: {e}"))?;
+        return Ok(Robots::parse(&String::from_utf8_lossy(&bytes)));
     }
-    Ok(Robots::default())
+    Err("robots.txt redirects too many times; not crawling".into())
+}
+
+/// What robots.txt's status means: `Ok(true)` read it, `Ok(false)` there is
+/// none (everything is allowed), `Err` the site does not say, so we don't crawl.
+fn robots_status_readable(status: u16) -> Result<bool, String> {
+    match status {
+        200..=299 => Ok(true),
+        401 | 403 | 429 | 500..=599 => Err(format!(
+            "robots.txt answered {status}, so the site's rules are unknown; not crawling it"
+        )),
+        _ => Ok(false),
+    }
 }
 
 // ---- pacing and scheduling ----------------------------------------------
@@ -449,6 +594,8 @@ struct State {
     in_flight: usize,
     next_seq: usize,
     attempts: usize,
+    /// Why the first URL could not be read, to say so if nothing else was.
+    seed_error: Option<String>,
 }
 
 fn agent() -> &'static ureq::Agent {
@@ -469,34 +616,47 @@ fn agent() -> &'static ureq::Agent {
     })
 }
 
-/// One page: its HTML and the URL it ended up at, or `None` if it is not
-/// a page we may keep (error status, not HTML, out of scope, disallowed).
-fn get_page(start: &Url, seed: &Url, robots: &Robots, filter: &Filter) -> Option<(Url, String)> {
+/// One page: its HTML and the URL it ended up at, or why it is not a page
+/// we may keep (error status, not HTML, out of scope, disallowed, private).
+/// Every request, redirect hops included, waits for its turn in `pacer`.
+fn get_page(
+    start: &Url,
+    seed: &Url,
+    robots: &Robots,
+    filter: &Filter,
+    pacer: &Mutex<Pacer>,
+) -> Result<(Url, String), String> {
     let mut url = start.clone();
     for _ in 0..=MAX_REDIRECTS {
+        require_public_dns(&url)?;
+        let wait = pacer.lock().unwrap().reserve(Instant::now());
+        std::thread::sleep(wait);
         let mut resp = agent()
             .get(url.as_str())
             .header("Accept", "text/html,application/xhtml+xml")
             .call()
-            .ok()?;
+            .map_err(|e| format!("{url}: {e}"))?;
         let status = resp.status().as_u16();
         if (300..400).contains(&status) {
             let next = resp
                 .headers()
                 .get("location")
                 .and_then(|v| v.to_str().ok())
-                .and_then(|l| resolve(&url, l))?;
-            if !same_site(&next, seed)
-                || !robots.allowed(&path_and_query(&next))
-                || !filter.allows(&next)
-            {
-                return None;
+                .and_then(|l| resolve(&url, l))
+                .ok_or_else(|| format!("{url} redirects ({status}) without a usable target"))?;
+            if !same_site(seed, &next) {
+                return Err(format!(
+                    "{url} redirects to {next}, which is outside the site; crawl that URL instead"
+                ));
+            }
+            if !robots.allowed(&path_and_query(&next)) || !filter.allows(&next) {
+                return Err(format!("{url} redirects to {next}, which is not allowed"));
             }
             url = next;
             continue;
         }
         if !(200..300).contains(&status) {
-            return None;
+            return Err(format!("{url} answered {status}"));
         }
         let ctype = resp
             .headers()
@@ -505,23 +665,30 @@ fn get_page(start: &Url, seed: &Url, robots: &Robots, filter: &Filter) -> Option
             .unwrap_or("")
             .to_ascii_lowercase();
         if !ctype.is_empty() && !ctype.contains("html") {
-            return None;
+            return Err(format!("{url} is not HTML ({ctype})"));
         }
         let mut bytes = Vec::new();
         resp.body_mut()
             .as_reader()
             .take(MAX_PAGE_BYTES)
             .read_to_end(&mut bytes)
-            .ok()?;
-        return Some((url, String::from_utf8_lossy(&bytes).into_owned()));
+            .map_err(|e| format!("{url}: {e}"))?;
+        return Ok((url, String::from_utf8_lossy(&bytes).into_owned()));
     }
-    None
+    Err(format!("{start} redirects too many times"))
 }
 
 /// Crawls from `o.url` and returns the pages in the order they were reached.
 pub fn crawl(o: &Options) -> Result<Vec<Page>, String> {
+    if o.limit > MAX_LIMIT {
+        return Err(format!(
+            "--limit {} is more than the {MAX_LIMIT} pages one local crawl may read",
+            o.limit
+        ));
+    }
     let seed = normalize(&o.url).ok_or_else(|| format!("not an http(s) URL: {}", o.url))?;
     let filter = Filter::new(&o.include, &o.exclude)?;
+    require_public_dns(&seed)?;
     let robots = fetch_robots(&seed)?;
     if robots.ai_input_denied() {
         return Err(format!(
@@ -534,7 +701,7 @@ pub fn crawl(o: &Options) -> Result<Vec<Page>, String> {
     }
     let limit = o.limit.max(1);
     let max_depth = o.depth.unwrap_or(u64::MAX);
-    let pacer = Mutex::new(Pacer::new(robots.delay(), Instant::now()));
+    let pacer = Mutex::new(Pacer::new(robots.delay()?, Instant::now()));
 
     let mut seen = HashSet::new();
     seen.insert(seed.to_string());
@@ -545,6 +712,7 @@ pub fn crawl(o: &Options) -> Result<Vec<Page>, String> {
         in_flight: 0,
         next_seq: 1,
         attempts: 0,
+        seed_error: None,
     });
     let wake = Condvar::new();
     // Failed URLs free their slot, so bound the total work for sites of dead links.
@@ -573,13 +741,16 @@ pub fn crawl(o: &Options) -> Result<Vec<Page>, String> {
                             st = wake.wait(st).unwrap();
                         }
                     };
-                    let wait = pacer.lock().unwrap().reserve(Instant::now());
-                    std::thread::sleep(wait);
-                    let got = get_page(&url, &seed, &robots, &filter);
+                    let got = get_page(&url, &seed, &robots, &filter, &pacer);
 
                     let mut st = state.lock().unwrap();
                     st.in_flight -= 1;
-                    if let Some((final_url, html)) = got {
+                    if let Err(why) = &got
+                        && seq == 0
+                    {
+                        st.seed_error = Some(why.clone());
+                    }
+                    if let Ok((final_url, html)) = got {
                         // A redirect's target counts as seen, so a link to it is not read twice.
                         let fresh = st.seen.insert(final_url.to_string()) || final_url == url;
                         if !fresh {
@@ -591,7 +762,7 @@ pub fn crawl(o: &Options) -> Result<Vec<Page>, String> {
                                 let Some(next) = resolve(&final_url, &href) else {
                                     continue;
                                 };
-                                if same_site(&next, &seed)
+                                if same_site(&seed, &next)
                                     && !is_asset(&next)
                                     && robots.allowed(&path_and_query(&next))
                                     && filter.allows(&next)
@@ -617,7 +788,14 @@ pub fn crawl(o: &Options) -> Result<Vec<Page>, String> {
             });
         }
     });
-    let mut pages = state.into_inner().unwrap().pages;
+    let State {
+        mut pages,
+        seed_error,
+        ..
+    } = state.into_inner().unwrap();
+    if pages.is_empty() {
+        return Err(seed_error.unwrap_or_else(|| format!("no page could be read from {seed}")));
+    }
     pages.sort_by_key(|(seq, _)| *seq);
     pages.truncate(limit);
     Ok(pages.into_iter().map(|(_, p)| p).collect())
@@ -730,7 +908,7 @@ Disallow: /
         assert!(!r.allowed("/files/a.pdf"));
         assert!(r.allowed("/files/a.pdf?x=1"));
         assert!(!r.ai_input_denied());
-        assert_eq!(r.delay(), Duration::from_secs(2));
+        assert_eq!(r.delay(), Ok(Duration::from_secs(2)));
     }
 
     #[test]
@@ -748,7 +926,7 @@ Disallow: /
         assert!(r.allowed("/a"));
         let r = Robots::parse("User-agent: *\nDisallow:\n");
         assert!(r.allowed("/anything"));
-        assert_eq!(r.delay(), MIN_DELAY);
+        assert_eq!(r.delay(), Ok(MIN_DELAY));
     }
 
     #[test]
@@ -765,10 +943,144 @@ Disallow: /
     }
 
     #[test]
-    fn robots_closed_site_allows_nothing_and_crawl_delay_is_capped() {
-        assert!(!Robots::closed().allowed("/"));
-        let r = Robots::parse("User-agent: *\nCrawl-delay: 9999\n");
-        assert_eq!(r.delay(), MAX_DELAY);
+    fn robots_site_wide_signal_and_no_beats_yes() {
+        let r = Robots::parse("Content-Signal: ai-input=no\nUser-agent: *\nAllow: /\n");
+        assert!(r.ai_input_denied());
+        let r = Robots::parse("User-agent: *\nContent-Signal: ai-input=yes, ai-input=no\n");
+        assert!(r.ai_input_denied());
+        let r = Robots::parse(
+            "User-agent: *\nContent-Signal: ai-input=no\nContent-Signal: ai-input=yes\n",
+        );
+        assert!(r.ai_input_denied());
+        let r = Robots::parse("Content-Signal: ai-input=yes\nUser-agent: *\n");
+        assert!(!r.ai_input_denied());
+    }
+
+    #[test]
+    fn robots_byte_order_mark_keeps_the_first_group() {
+        let r = Robots::parse("\u{feff}User-agent: *\nDisallow: /secret\n");
+        assert!(!r.allowed("/secret"));
+    }
+
+    #[test]
+    fn robots_percent_encoding_is_compared_in_one_form() {
+        let r =
+            Robots::parse("User-agent: *\nDisallow: /café\nDisallow: /%7Euser\nDisallow: /a%2fb\n");
+        assert!(!r.allowed("/caf%C3%A9"));
+        assert!(!r.allowed("/caf%c3%a9/x"));
+        assert!(!r.allowed("/~user/x"));
+        assert!(!r.allowed("/a%2Fb"));
+        assert!(r.allowed("/a/b"));
+        assert_eq!(normalize_pct("/%7euser%zz%4"), "/~user%zz%4");
+    }
+
+    #[test]
+    fn crawl_delay_up_to_the_cap_is_kept_and_above_is_refused() {
+        let r = Robots::parse("User-agent: *\nCrawl-delay: 60\n");
+        assert_eq!(r.delay(), Ok(MAX_DELAY));
+        let r = Robots::parse("User-agent: *\nCrawl-delay: 61\n");
+        assert!(r.delay().is_err());
+        let r = Robots::parse("User-agent: *\nCrawl-delay: 1e300\n");
+        assert!(r.delay().is_err());
+    }
+
+    #[test]
+    fn robots_status_decides_whether_to_crawl() {
+        assert_eq!(robots_status_readable(200), Ok(true));
+        assert_eq!(robots_status_readable(404), Ok(false));
+        assert_eq!(robots_status_readable(410), Ok(false));
+        for s in [401, 403, 429, 500, 503] {
+            assert!(robots_status_readable(s).is_err(), "{s}");
+        }
+    }
+
+    #[test]
+    fn private_addresses_are_not_public() {
+        let ip = |s: &str| is_public_ip(s.parse().unwrap());
+        for bad in [
+            "127.0.0.1",
+            "10.1.2.3",
+            "172.16.0.1",
+            "172.31.255.255",
+            "192.168.1.1",
+            "169.254.169.254",
+            "100.64.0.1",
+            "100.127.255.255",
+            "0.0.0.0",
+            "224.0.0.1",
+            "255.255.255.255",
+            "::1",
+            "::",
+            "fe80::1",
+            "fd00::1",
+            "fc00::1",
+            "ff02::1",
+            "::ffff:127.0.0.1",
+            "::ffff:10.0.0.1",
+            "::ffff:169.254.169.254",
+            "64:ff9b::7f00:1",
+            "2002:7f00:1::",
+        ] {
+            assert!(!ip(bad), "{bad}");
+        }
+        for good in [
+            "1.1.1.1",
+            "8.8.8.8",
+            "172.32.0.1",
+            "100.128.0.1",
+            "2606:4700::1111",
+            "::ffff:8.8.8.8",
+        ] {
+            assert!(ip(good), "{good}");
+        }
+    }
+
+    #[test]
+    fn hosts_are_resolved_and_refused_if_any_address_is_private() {
+        let lookup = |host: &str, _| -> std::io::Result<Vec<IpAddr>> {
+            match host {
+                "public.test" => Ok(vec!["8.8.8.8".parse().unwrap()]),
+                "mixed.test" => Ok(vec![
+                    "8.8.8.8".parse().unwrap(),
+                    "10.0.0.5".parse().unwrap(),
+                ]),
+                "local.test" => Ok(vec!["127.0.0.1".parse().unwrap()]),
+                "empty.test" => Ok(vec![]),
+                _ => Err(std::io::Error::other("nxdomain")),
+            }
+        };
+        let ok = |s: &str| require_public(&u(s), &lookup);
+        assert!(ok("https://public.test/").is_ok());
+        assert!(ok("https://mixed.test/").is_err());
+        assert!(ok("https://local.test/").is_err());
+        assert!(ok("https://empty.test/").is_err());
+        assert!(ok("https://nope.test/").is_err());
+        assert!(ok("http://127.0.0.1:8080/").is_err());
+        assert!(ok("http://[::1]/").is_err());
+        assert!(ok("http://[::ffff:192.168.0.1]/").is_err());
+        assert!(ok("http://169.254.169.254/latest").is_err());
+        assert!(ok("http://8.8.8.8/").is_ok());
+    }
+
+    #[test]
+    fn http_may_upgrade_to_https_on_the_same_host_only() {
+        let seed = u("http://x.dev/");
+        assert!(same_site(&seed, &u("https://x.dev/a")));
+        assert!(!same_site(&seed, &u("https://www.x.dev/")));
+        assert!(!same_site(&u("https://x.dev/"), &u("http://x.dev/")));
+        assert!(!same_site(&u("http://x.dev:8080/"), &u("https://x.dev/")));
+    }
+
+    #[test]
+    fn limit_is_capped() {
+        let r = crawl(&Options {
+            url: "https://x.dev/".into(),
+            limit: MAX_LIMIT + 1,
+            depth: None,
+            include: vec![],
+            exclude: vec![],
+        });
+        assert!(r.unwrap_err().contains("--limit"));
     }
 
     #[test]
