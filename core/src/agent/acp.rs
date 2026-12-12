@@ -409,7 +409,7 @@ impl Thread {
 /// The files `entries` (a prompt and what came after it) changed, as they
 /// were before: `{filePath, content}` to write back, and `{filePath}` for
 /// files that did not exist yet. The first change of a file tells how it was.
-fn rewind_files(entries: &[Arc<Entry>], cwd: &Path) -> (Vec<Value>, Vec<Value>) {
+pub(super) fn rewind_files(entries: &[Arc<Entry>], cwd: &Path) -> (Vec<Value>, Vec<Value>) {
     let mut seen = HashSet::new();
     let (mut restore, mut delete) = (Vec::new(), Vec::new());
     let mut note = |path: PathBuf, old: Option<&String>| {

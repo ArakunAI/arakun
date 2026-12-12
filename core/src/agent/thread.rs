@@ -31,6 +31,8 @@ use crate::t;
 // Children of this module so they can reach the private state of `Thread`.
 #[path = "acp.rs"]
 mod acp;
+#[path = "diff_pack.rs"]
+mod diff_pack;
 #[path = "native.rs"]
 mod native;
 #[path = "secret_card.rs"]
@@ -802,6 +804,7 @@ pub enum CheckAnswer {
 pub struct Transcript {
     pub version: u32,
     pub meta: SessionMeta,
+    #[serde(with = "diff_pack")]
     pub entries: Vec<Arc<Entry>>,
     /// What the session used so far, for agents that do not report totals
     /// again when a session is reopened (Claude Code).
