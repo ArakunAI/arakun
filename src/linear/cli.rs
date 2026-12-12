@@ -168,15 +168,24 @@ fn is_closed(state: &Value) -> bool {
     matches!(state["type"].as_str(), Some("completed" | "canceled"))
 }
 
+/// Text from Linear made safe for a terminal: titles and links can come from
+/// anyone who opens a GitHub issue, so control characters (escape sequences,
+/// carriage returns, newlines that would fake extra lines) become spaces.
+fn plain(text: &str) -> String {
+    text.chars()
+        .map(|c| if c.is_control() { ' ' } else { c })
+        .collect()
+}
+
 /// `ARAKUN-32 [In Progress] Rik Visser: title`.
 fn issue_line(issue: &Value) -> String {
-    format!(
+    plain(&format!(
         "{} [{}] {}: {}",
         issue["identifier"].as_str().unwrap_or("?"),
         issue["state"]["name"].as_str().unwrap_or("?"),
         issue["assignee"]["name"].as_str().unwrap_or("unassigned"),
         issue["title"].as_str().unwrap_or_default().trim(),
-    )
+    ))
 }
 
 /// The issue's line, then its children and attachments, indented.
@@ -195,7 +204,7 @@ fn show_text(issue: &Value) -> String {
             children.len()
         ));
         if !open.is_empty() {
-            out.push_str(&format!(": {}", open.join(",")));
+            out.push_str(&plain(&format!(": {}", open.join(","))));
         }
     }
     for a in issue["attachments"]["nodes"]
@@ -204,7 +213,7 @@ fn show_text(issue: &Value) -> String {
         .flatten()
     {
         out.push_str("\n  ");
-        out.push_str(&attachment_line(a));
+        out.push_str(&plain(&attachment_line(a)));
     }
     out
 }
@@ -701,6 +710,16 @@ mod tests {
              pr ArakunAI/arakun.ai#7: fix: the thing\n  \
              link https://x"
         );
+    }
+
+    #[test]
+    fn linear_text_cannot_inject_terminal_codes_or_lines() {
+        let issue = json!({"identifier": "A-1", "title": "ok\u{1b}[2J\nARAKUN-9 [Done] fake",
+            "state": {"name": "Todo"}, "assignee": null, "children": {"nodes": []},
+            "attachments": {"nodes": [{"title": "t\r\u{7}", "url": "https://x"}]}});
+        let out = show_text(&issue);
+        assert!(!out.chars().any(|c| c.is_control() && c != '\n'));
+        assert_eq!(out.lines().count(), 2);
     }
 
     #[test]
