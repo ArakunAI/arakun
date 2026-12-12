@@ -639,8 +639,7 @@ as the project's description says. Only proofread text ships, and a language shi
   Commits inside the pull request are not checked, because they do not reach `main`. To
   check them as you write them, turn on the [Git hooks](#git-hooks).
 - **Open it as a draft** (`gh pr create --draft`, or "Create draft pull request" on
-  GitHub). Coding agents work differently; see "Coding agents are welcome" below. Nobody is asked to review a draft, so you can push while CI runs. CodeRabbit (the
-  review bot) skips drafts: it reviews once you mark the pull request ready. Once the required checks pass, mark it ready with `gh pr ready` or the
+  GitHub). Coding agents work differently; see "Coding agents are welcome" below. Nobody is asked to review a draft, so you can push while CI runs. Once the required checks pass, mark it ready with `gh pr ready` or the
   button on GitHub. `tools/wait-checks.sh` waits for them, for the macOS job only
   when the diff touches macOS code, and for the iOS or Android job only when the diff
   touches what that job builds (the paths under "Checks"). Don't wait for the other checks
@@ -648,24 +647,12 @@ as the project's description says. Only proofread text ships, and a language shi
   status either: for a pull request from outside the team it is required, but it only
   resolves after a person approves, and marking ready is what asks for the review. It
   stays a merge gate, not a pre-ready one. The Reviewers workflow asks people to review
-  only once the pull request is ready, CodeRabbit has finished and you have resolved or
-  answered every CodeRabbit comment, and not at all if CodeRabbit approved and every review thread
-  is resolved. A maintainer who runs it by hand skips the wait for CodeRabbit and for its
-  comments. A pull request from outside the team always needs a
-  maintainer's approval: a workflow dismisses CodeRabbit's, and the **Human approval**
-  status waits for a person.
-- **Answer every CodeRabbit comment.** Fix it and push, or reply with the reason you
-  won't. Once the pull request is ready, CodeRabbit reviews each push. It requests
-  changes on major and critical findings and approves once they are resolved and the
-  latest commit is reviewed, but never a pull request that touches the paths a person
-  must approve. Each comment has a prompt you can hand to your coding agent to fix it. When a commit you pushed fixes a comment, resolve
-  that thread yourself, right after the push. Only resolve what you fixed: leave a
-  comment you declined open for the reviewer. If CodeRabbit approves with comments still
-  open, a workflow dismisses its approval and asks a person, who resolves them and
-  approves. To have CodeRabbit review again, comment `@coderabbitai review`. Replying
-  to a comment with why it is wrong teaches it what matters here. Its review rules
-  are in [.coderabbit.yaml](.coderabbit.yaml). If you change a rule in this guide,
-  check the rules there too.
+  once the pull request is ready. A pull request from outside the team always needs a
+  maintainer's approval: the **Human approval** status waits for a person.
+- **Answer every review comment.** Fix it and push, or reply with the reason you
+  won't. When a commit you pushed fixes a comment, resolve that thread yourself, right
+  after the push. Only resolve what you fixed: leave a comment you declined open for
+  the reviewer.
 - **Keep the branch up to date** with `main`, and make sure the required checks pass before you
   ask for a review. If a check fails and you think it is not your change, say so in the pull
   request.
@@ -679,7 +666,7 @@ as the project's description says. Only proofread text ships, and a language shi
   are still responsible for the change: read the diff, run the checks, and make sure you
   can explain it. An agent opens a pull request only when the person running it asks
   for one or approves it, never on its own, and opens it ready for review rather than
-  as a draft: the person has already looked at the work, so CodeRabbit can start
+  as a draft: the person has already looked at the work, so reviewers are asked
   while CI runs. [AGENTS.md](AGENTS.md) gives agents the rules from this guide
   (`CLAUDE.md` loads it for Claude Code, and a hook in `.claude/hooks/` stops Claude Code
   from running the commands it bans). Its [Work modes](AGENTS.md#work-modes) give agents
