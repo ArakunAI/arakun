@@ -11,6 +11,7 @@ use crate::github::pilot::{self, PilotEvent};
 use crate::github::{self, GitHubEvent, Notification};
 use crate::github_view::GitHubViewEvent;
 use crate::island::AlertKind;
+use crate::t;
 
 /// More new notifications than this at once (the computer woke up, say) get one
 /// notice for all of them.
@@ -76,10 +77,11 @@ impl Shell {
         let item = github::pr::ItemRef::from_url_on(url, &github::pr::gh_host())?;
         // The inbox's problem is only known once the tab has polled; before
         // that, `gh_ready` looks for `gh` and a sign-in itself.
-        let cant_read = matches!(
-            self.github.read(cx).problem(),
-            Some(github::Problem::NoGh | github::Problem::SignedOut)
-        );
+        let cant_read = self
+            .github
+            .read(cx)
+            .problem()
+            .is_some_and(github::Error::needs_person);
         (!cant_read && github::pr::gh_ready()).then_some(item)
     }
 
@@ -121,8 +123,8 @@ impl Shell {
         if new.len() > NOTICES_AT_ONCE {
             self.notify_from(
                 AlertKind::Info,
-                "Your agent",
-                &format!("{} things wait for you on GitHub", new.len()),
+                &t!("github-your-agent"),
+                &t!("github-pilot-many", count = new.len()),
                 Some(Open::GitHub(None)),
                 None,
                 "github",
@@ -180,6 +182,23 @@ impl Shell {
         cx.notify();
     }
 
+    /// A pull request or issue in its sheet: over the window, or in the
+    /// GitHub tab when that is in front.
+    pub(super) fn float_github_item(
+        &mut self,
+        item: &crate::github::pr::ItemRef,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.github_in_front() {
+            self.views.github.update(cx, |v, cx| v.reveal(item, cx));
+        } else {
+            self.views.github.update(cx, |v, cx| v.float_item(item, cx));
+        }
+        self.views.github.update(cx, |v, cx| v.focus(window, cx));
+        cx.notify();
+    }
+
     /// The sheet the island opened, over the window: None unless it is up.
     pub(super) fn render_floating_sheet(&self, cx: &App) -> Option<gpui::AnyElement> {
         use gpui::{IntoElement as _, ParentElement as _, Styled as _};
@@ -195,25 +214,35 @@ impl Shell {
         })
     }
 
-    /// Runs `gh auth login` in a terminal: the fix the views that read
-    /// through `gh` offer when it has no session.
+    /// Runs the GitHub CLI's sign-in in a terminal: the fix the views that
+    /// read through `gh` offer when it has no session.
     pub(super) fn sign_in_to_github(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        // A remote environment's terminals run there, and `gh` reads here.
+        if let Some(cmd) = self.github_sign_in(cx) {
+            self.spawn_terminal_command(Some(cmd), true, window, cx);
+        }
+    }
+
+    /// The command that signs the GitHub CLI in, to run in a terminal here.
+    /// None in a remote environment, after a notice: its terminals run there,
+    /// and `gh` reads here.
+    pub(super) fn github_sign_in(&mut self, cx: &mut Context<Self>) -> Option<Vec<String>> {
+        use crate::connection::{Connection as _, SignIn, github::GitHubCli};
         if self.has_projects() && self.env().remote.is_some() {
             self.notify(
                 crate::island::AlertKind::Info,
-                "Sign in to GitHub",
-                "Run `gh auth login` in a terminal on this computer, then refresh.",
+                &t!("github-sign-in"),
+                &t!("github-sign-in-remote"),
                 None,
                 cx,
             );
-            return;
+            return None;
         }
-        let cmd = crate::onboarding::GH_LOGIN
-            .split(' ')
-            .map(String::from)
-            .collect();
-        self.spawn_terminal_command(Some(cmd), true, window, cx);
+        match GitHubCli::new().sign_in()? {
+            SignIn::Terminal { program, args } => {
+                Some(std::iter::once(program).chain(args).collect())
+            }
+            _ => None,
+        }
     }
 
     pub(super) fn on_github_view_event(
@@ -275,7 +304,7 @@ impl Shell {
     /// would take its branch from the sessions working there, and git refuses
     /// a branch another worktree has. With no project of that repository
     /// here, the environment in front, whose agent then says so.
-    fn ask_on_pull(
+    pub(super) fn ask_on_pull(
         &mut self,
         on: github::pr::PullTarget,
         title: String,
@@ -325,7 +354,7 @@ impl Shell {
                 Ok(None) => this.ask_here(title, prompt, window, cx),
                 Err(e) => this.notify(
                     AlertKind::Failure,
-                    &format!("Couldn't check out {}", on.branch),
+                    &t!("github-checkout-failed", branch = &on.branch),
                     &format!("{e}"),
                     None,
                     cx,
@@ -384,7 +413,7 @@ impl Shell {
             let repos = repo_names(&alerting);
             self.notify_from(
                 AlertKind::Info,
-                &format!("{} new on GitHub", alerting.len()),
+                &t!("github-new-many", count = alerting.len()),
                 &repos,
                 Some(Open::GitHub(None)),
                 None,
@@ -424,10 +453,7 @@ impl Shell {
         };
         self.github.update(cx, |g, cx| g.mark_read(&n.id, cx));
         match crate::github::pr::ItemRef::from_notification(&n) {
-            Some(item) => {
-                self.open_github_tab(window, cx);
-                self.views.github.update(cx, |v, cx| v.reveal(&item, cx));
-            }
+            Some(item) => self.float_github_item(&item, window, cx),
             None => self.open_page(n.web_url(), window, cx),
         }
     }
@@ -476,7 +502,7 @@ fn pull_env(
     Ok(None)
 }
 
-/// The repositories of `list`, each once: "ArakunHQ/arakun, k/app".
+/// The repositories of `list`, each once: "ArakunAI/arakun, k/app".
 fn repo_names(list: &[&Notification]) -> String {
     let mut names: Vec<&str> = Vec::new();
     for n in list {

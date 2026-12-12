@@ -1,6 +1,7 @@
 //! Dialogs of the Changes panel: writing a commit, and confirming a destructive or
 //! far-reaching git action (discarding a file, merging into the main checkout).
 
+use crate::ui::{Type, Typography as _};
 use anyhow::Result;
 use gpui::prelude::FluentBuilder as _;
 use gpui::{
@@ -14,6 +15,7 @@ use crate::git;
 use crate::git_call::NewPr;
 use crate::input::{InputEvent, TextInput};
 use crate::servers::git::GitAt;
+use crate::t;
 use crate::theme;
 use crate::ui::{self, ButtonKind, icon};
 
@@ -27,10 +29,10 @@ fn error_box(e: SharedString) -> impl IntoElement {
         .id("git-dialog-error")
         .max_h(px(160.))
         .overflow_y_scroll()
-        .p(crate::ui::sp(10.))
+        .p(crate::ui::sp(8.))
         .rounded(crate::ui::rad(12.))
         .bg(gpui::rgba(0xef44441a))
-        .text_size(px(ui::TEXT_SM))
+        .ty(Type::Mono)
         .line_height(px(17.))
         .font_family(theme::FONT_MONO)
         .text_color(theme::error())
@@ -79,7 +81,7 @@ impl CommitDialog {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let input = cx.new(|cx| TextInput::new("Describe what changed", cx));
+        let input = cx.new(|cx| TextInput::new(t!("git-commit-placeholder"), cx));
         // Finding an agent's CLI reads the disk: off the main thread.
         cx.spawn(async move |this, cx| {
             let writer = cx
@@ -161,14 +163,19 @@ impl CommitDialog {
                     // A message typed meanwhile is the user's; what the agent
                     // wrote shows under it, to copy from.
                     Ok(message) if this.input.read(cx).text() != typed => {
-                        this.kept = Some(
-                            format!("Kept your message. {} wrote: {message}", agent.label()).into(),
-                        )
+                        this.kept = Some(t!(
+                            "git-write-kept",
+                            agent = agent.label(),
+                            message = message
+                        ))
                     }
                     Ok(message) => this.input.update(cx, |i, cx| i.set_text(message, cx)),
                     Err(e) => {
-                        this.error =
-                            Some(format!("{} couldn't write it: {e}", agent.label()).into())
+                        this.error = Some(t!(
+                            "git-write-failed",
+                            agent = agent.label(),
+                            error = e.to_string()
+                        ))
                     }
                 }
                 cx.notify();
@@ -182,21 +189,16 @@ impl CommitDialog {
         let can = self.writer.is_some() && !self.writing && self.busy.is_none();
         // Its name says where the diff goes before the click sends it.
         let label: SharedString = match (self.writing, self.writer) {
-            (true, _) => "Writing…".into(),
-            (false, Some(agent)) => format!("Write with {}", agent.label()).into(),
-            (false, None) => "Write with AI".into(),
+            (true, _) => t!("git-writing"),
+            (false, Some(agent)) => t!("git-write-with", agent = agent.label()),
+            (false, None) => t!("git-write-with-ai"),
         };
-        let what = if self.takes_all() {
-            "every change"
-        } else {
-            "the staged changes"
-        };
-        let tip = match self.writer {
-            Some(agent) => format!(
-                "Sends the diff of {what} to {}, which writes the message",
-                agent.label()
-            ),
-            None => crate::pr_writer::no_writer(self.session),
+        let tip: SharedString = match self.writer {
+            Some(agent) if self.takes_all() => {
+                t!("git-commit-write-tip-all", agent = agent.label())
+            }
+            Some(agent) => t!("git-commit-write-tip-staged", agent = agent.label()),
+            None => crate::pr_writer::no_writer(self.session).into(),
         };
         ui::button_with(
             "commit-write",
@@ -256,21 +258,25 @@ impl Render for CommitDialog {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let ready = !self.message(cx).is_empty() && self.busy.is_none() && !self.writing;
         let has_staged = self.staged > 0;
-        let files = if self.files == 1 {
-            "1 file".to_string()
-        } else {
-            format!("{} files", self.files)
-        };
         let what = if has_staged {
-            format!("{} of {files} staged", self.staged)
+            t!(
+                "git-commit-staged-on",
+                staged = self.staged,
+                files = self.files,
+                branch = &*self.branch
+            )
         } else {
-            format!("{files} changed")
+            t!(
+                "git-commit-changed-on",
+                files = self.files,
+                branch = &*self.branch
+            )
         };
-        let label = |all: bool, busy: Option<bool>| -> &'static str {
+        let label = |all: bool, busy: Option<bool>| -> SharedString {
             match (all, busy) {
-                (true, Some(true)) | (false, Some(false)) => "Committing…",
-                (true, _) => "Commit all",
-                (false, _) => "Commit staged",
+                (true, Some(true)) | (false, Some(false)) => t!("git-committing"),
+                (true, _) => t!("git-commit-all"),
+                (false, _) => t!("git-commit-staged"),
             }
         };
         let busy = self.busy;
@@ -288,10 +294,10 @@ impl Render for CommitDialog {
                     .on_click(cx.listener(move |this, _, _, cx| this.submit(all, cx)))
             };
 
-        ui::modal_panel("commit", 440., "Commit changes")
+        ui::modal_panel("commit", 440., t!("git-commit-title"))
             .child(ui::modal_header(
-                "Commit changes",
-                Some(format!("{what} on {}", self.branch).into()),
+                t!("git-commit-title"),
+                Some(what),
                 ui::close_button("commit-close").on_click(cx.listener(|this, _, _, cx| {
                     if this.busy.is_none() {
                         cx.emit(GitDialogEvent::Dismissed)
@@ -317,9 +323,9 @@ impl Render for CommitDialog {
                                     .child(
                                         div()
                                             .flex_1()
-                                            .text_size(px(ui::TEXT_SM))
+                                            .ty(Type::Caption)
                                             .text_color(theme::text_muted())
-                                            .child("Message"),
+                                            .child(t!("git-commit-message")),
                                     )
                                     .child(self.write_button(cx)),
                             )
@@ -328,12 +334,12 @@ impl Render for CommitDialog {
                                     .flex()
                                     .items_center()
                                     .h(px(ui::INPUT_H))
-                                    .px(crate::ui::sp(10.))
+                                    .px(crate::ui::sp(8.))
                                     .rounded(crate::ui::rad(ui::RADIUS))
                                     .border_1()
                                     .border_color(theme::border_strong())
                                     .bg(theme::background())
-                                    .text_size(px(ui::TEXT_MD))
+                                    .ty(Type::Body)
                                     .line_height(px(20.))
                                     .child(self.input.clone()),
                             ),
@@ -357,7 +363,7 @@ impl Render for CommitDialog {
                             .child(
                                 ui::button(
                                     "commit-cancel",
-                                    "Cancel",
+                                    t!("git-cancel"),
                                     ButtonKind::Ghost,
                                     self.busy.is_none(),
                                 )
@@ -457,7 +463,7 @@ impl PullRequestDialog {
         cx: &mut Context<Self>,
     ) -> Self {
         let title = cx.new(|cx| {
-            let mut input = TextInput::new("What the pull request does", cx);
+            let mut input = TextInput::new(t!("git-pr-title-placeholder"), cx);
             input.set_text(plan.title.clone(), cx);
             input
         });
@@ -594,16 +600,12 @@ impl PullRequestDialog {
         // The description shown is still the one of the base before: it
         // would go out with this pull request.
         if !web && self.planning.is_some() {
-            self.error = Some(
-                format!("Still reading the commits for {base}. Try again in a moment.").into(),
-            );
+            self.error = Some(t!("git-pr-still-reading", base = &base));
             cx.notify();
             return;
         }
         if !web && self.unread.as_deref() == Some(base.as_str()) {
-            self.error = Some(
-                format!("Reading the commits for {base} again. Try again in a moment.").into(),
-            );
+            self.error = Some(t!("git-pr-reading-again", base = &base));
             self.refresh_plan(cx);
             cx.notify();
             return;
@@ -612,31 +614,18 @@ impl PullRequestDialog {
         // fetched, or misspelled), so the description shown is another
         // base's. GitHub's own form reads it there.
         if !web && base != self.plan.base {
-            let or = if self.at.on_server() {
-                "Fetch it there"
+            self.error = Some(if self.at.on_server() {
+                t!("git-pr-no-base-server", remote = &self.remote, base = &base)
             } else {
-                "Fetch it, or open GitHub's form"
-            };
-            self.error = Some(
-                format!(
-                    "This clone has no {}/{base} to read the commits from. {or}.",
-                    self.remote
-                )
-                .into(),
-            );
+                t!("git-pr-no-base", remote = &self.remote, base = &base)
+            });
             cx.notify();
             return;
         }
         // Reads and the agent finish in any order: whatever the order, a
         // description of another base's commits doesn't go out.
         if !web && !self.desc.describes(&base) {
-            self.error = Some(
-                format!(
-                    "The description is still the one for {}. Try again in a moment.",
-                    self.desc.base
-                )
-                .into(),
-            );
+            self.error = Some(t!("git-pr-stale-description", base = &self.desc.base));
             cx.notify();
             return;
         }
@@ -761,14 +750,11 @@ impl PullRequestDialog {
                     // It describes the commits of another base than the one
                     // the pull request would now merge into.
                     Ok(_) if !written_for(&for_base, &now.0) => {
-                        this.error = Some(
-                            format!(
-                                "\"Merge into\" changed while {} wrote. Write it again for {}.",
-                                agent.label(),
-                                now.0
-                            )
-                            .into(),
-                        )
+                        this.error = Some(t!(
+                            "git-pr-base-changed",
+                            agent = agent.label(),
+                            base = &now.0
+                        ))
                     }
                     Ok((title, body)) => {
                         // A title typed meanwhile is the user's.
@@ -778,7 +764,11 @@ impl PullRequestDialog {
                         this.desc.wrote(&for_base, agent, body);
                     }
                     Err(e) => {
-                        this.error = Some(format!("{} couldn't write it: {e}", agent.label()).into())
+                        this.error = Some(t!(
+                            "git-write-failed",
+                            agent = agent.label(),
+                            error = e.to_string()
+                        ))
                     }
                 }
                 cx.notify();
@@ -792,17 +782,14 @@ impl PullRequestDialog {
         let can = self.writer.is_some() && !self.writing && self.busy.is_none();
         // Its name says where the diff goes before the click sends it.
         let label: SharedString = match (self.writing, self.desc.written_by, self.writer) {
-            (true, _, _) => "Writing…".into(),
-            (false, Some(_), _) => "Write again".into(),
-            (false, None, Some(agent)) => format!("Write with {}", agent.label()).into(),
-            (false, None, None) => "Write with AI".into(),
+            (true, _, _) => t!("git-writing"),
+            (false, Some(_), _) => t!("git-write-again"),
+            (false, None, Some(agent)) => t!("git-write-with", agent = agent.label()),
+            (false, None, None) => t!("git-write-with-ai"),
         };
-        let tip = match self.writer {
-            Some(agent) => format!(
-                "Sends the branch's commits and diff to {}, which writes the title and description",
-                agent.label()
-            ),
-            None => crate::pr_writer::no_writer(self.session),
+        let tip: SharedString = match self.writer {
+            Some(agent) => t!("git-pr-write-tip", agent = agent.label()),
+            None => crate::pr_writer::no_writer(self.session).into(),
         };
         ui::button_with(
             "pull-request-write",
@@ -828,7 +815,7 @@ impl Focusable for PullRequestDialog {
 }
 
 /// A labeled text box of a dialog.
-fn labeled(label: &'static str, input: &Entity<TextInput>) -> gpui::Div {
+fn labeled(label: SharedString, input: &Entity<TextInput>) -> gpui::Div {
     div()
         .flex()
         .flex_col()
@@ -851,9 +838,9 @@ impl Render for PullRequestDialog {
             ui::button(
                 "pull-request-web",
                 if self.busy == Some(true) {
-                    "Opening…"
+                    t!("git-pr-opening")
                 } else {
-                    "Open GitHub's form"
+                    t!("git-pr-open-form")
                 },
                 ButtonKind::Ghost,
                 // Nothing opens while the agent writes.
@@ -865,30 +852,22 @@ impl Render for PullRequestDialog {
             && !self.writing
             && !self.title.read(cx).text().trim().is_empty()
             && !self.base.read(cx).text().trim().is_empty();
-        let commits = match self.plan.commits {
-            0 => String::new(),
-            1 => "1 commit · ".into(),
-            n => format!("{n} commits · "),
-        };
-        let about = format!(
-            "{commits}{}{}",
-            self.branch,
-            if self.needs_push {
-                " is pushed first"
-            } else {
-                ""
-            }
+        let about = t!(
+            "git-pr-about",
+            commits = self.plan.commits,
+            branch = &self.branch,
+            push = if self.needs_push { "yes" } else { "no" }
         );
         let body_label = match self.desc.written_by {
-            Some(agent) => format!("Description (written by {})", agent.label()),
-            None if self.plan.template => "Description (the repository's template)".to_string(),
-            None => "Description (from the commits)".to_string(),
+            Some(agent) => t!("git-pr-body-written-by", agent = agent.label()),
+            None if self.plan.template => t!("git-pr-body-template"),
+            None => t!("git-pr-body-commits"),
         };
         let body = if self.desc.body.trim().is_empty() {
             ui::text(
                 ui::Type::Caption,
                 theme::text_subtle(),
-                "Empty. Write it on GitHub once the pull request is open.",
+                t!("git-pr-body-empty"),
             )
         } else {
             div()
@@ -897,14 +876,14 @@ impl Render for PullRequestDialog {
                 .child(self.desc.body.clone())
         };
         let create = if self.draft {
-            "Create draft"
+            t!("git-pr-create-draft")
         } else {
-            "Create pull request"
+            t!("git-pr-create")
         };
-        ui::modal_panel("pull-request", 520., "Create pull request")
+        ui::modal_panel("pull-request", 520., t!("git-pr-dialog-title"))
             .child(ui::modal_header(
-                "Create pull request",
-                Some(about.into()),
+                t!("git-pr-dialog-title"),
+                Some(about),
                 ui::close_button("pull-request-close").on_click(cx.listener(|this, _, _, cx| {
                     if this.busy.is_none() {
                         cx.emit(PullRequestEvent::Dismissed)
@@ -917,8 +896,8 @@ impl Render for PullRequestDialog {
                     .flex_col()
                     .gap(crate::ui::sp(16.))
                     .p(crate::ui::sp(16.))
-                    .child(labeled("Title", &self.title))
-                    .child(labeled("Merge into", &self.base))
+                    .child(labeled(t!("git-pr-field-title"), &self.title))
+                    .child(labeled(t!("git-pr-merge-into"), &self.base))
                     .child(
                         div()
                             .flex()
@@ -942,7 +921,7 @@ impl Render for PullRequestDialog {
                                     .id("pull-request-body")
                                     .max_h(px(180.))
                                     .overflow_y_scroll()
-                                    .px(crate::ui::sp(10.))
+                                    .px(crate::ui::sp(8.))
                                     .py(crate::ui::sp(8.))
                                     .rounded(crate::ui::rad(ui::RADIUS))
                                     .border_1()
@@ -963,14 +942,14 @@ impl Render for PullRequestDialog {
                                 ui::Type::Caption,
                                 theme::text_faint(),
                                 if self.at.on_server() {
-                                    "Edit it on GitHub afterwards."
+                                    t!("git-pr-edit-later")
                                 } else {
-                                    "Edit it on GitHub afterwards, or open GitHub's form to write it first."
+                                    t!("git-pr-edit-later-or-form")
                                 },
                             )),
                     )
                     .child(
-                        ui::switch_row("pull-request-draft", "Open as a draft", self.draft)
+                        ui::switch_row("pull-request-draft", &t!("git-pr-draft"), self.draft)
                             .cursor_pointer()
                             .on_click(cx.listener(|this, _, _, cx| {
                                 if this.busy.is_none() {
@@ -989,18 +968,25 @@ impl Render for PullRequestDialog {
                             .children(web)
                             .child(div().flex_1())
                             .child(
-                                ui::button("pull-request-cancel", "Cancel", ButtonKind::Ghost, free)
-                                    .on_click(cx.listener(|this, _, _, cx| {
+                                ui::button(
+                                    "pull-request-cancel",
+                                    t!("git-cancel"),
+                                    ButtonKind::Ghost,
+                                    free,
+                                )
+                                .on_click(cx.listener(
+                                    |this, _, _, cx| {
                                         if this.busy.is_none() {
                                             cx.emit(PullRequestEvent::Dismissed)
                                         }
-                                    })),
+                                    },
+                                )),
                             )
                             .child(
                                 ui::button(
                                     "pull-request-create",
                                     if self.busy == Some(false) {
-                                        "Creating…"
+                                        t!("git-pr-creating")
                                     } else {
                                         create
                                     },
@@ -1008,9 +994,7 @@ impl Render for PullRequestDialog {
                                     ready,
                                 )
                                 .when(self.busy == Some(false), |d| {
-                                    d.child(ui::spinner(12.,
-                                        theme::background(),
-                                    ))
+                                    d.child(ui::spinner(12., theme::background()))
                                 })
                                 .on_click(cx.listener(|this, _, _, cx| this.submit(false, cx))),
                             ),
@@ -1163,7 +1147,7 @@ impl Render for ConfirmDialog {
                     .min_h_0()
                     .gap(crate::ui::sp(16.))
                     .p(crate::ui::sp(16.))
-                    .text_size(px(ui::TEXT_MD))
+                    .ty(Type::Body)
                     .line_height(px(19.))
                     .child(
                         div()
@@ -1185,14 +1169,14 @@ impl Render for ConfirmDialog {
                                 .border_1()
                                 .border_color(theme::border())
                                 .bg(theme::fill_hover())
-                                .text_size(px(ui::TEXT_SM))
+                                .ty(Type::Caption)
                                 .text_color(theme::text_muted())
                                 .children(self.details.iter().map(|(name, color, text)| {
                                     div()
                                         .flex()
                                         .flex_none()
                                         .items_start()
-                                        .gap(crate::ui::sp(10.))
+                                        .gap(crate::ui::sp(8.))
                                         .child(
                                             div()
                                                 .pt(crate::ui::sp(2.))
@@ -1208,8 +1192,8 @@ impl Render for ConfirmDialog {
                                 .flex()
                                 .flex_none()
                                 .items_start()
-                                .gap(crate::ui::sp(10.))
-                                .text_size(px(ui::TEXT_SM))
+                                .gap(crate::ui::sp(8.))
+                                .ty(Type::Label)
                                 .text_color(theme::warn())
                                 .child(
                                     div()
@@ -1230,9 +1214,9 @@ impl Render for ConfirmDialog {
                                 ui::button(
                                     "git-confirm-cancel",
                                     if self.action.is_none() && !self.busy {
-                                        "Close"
+                                        t!("git-close")
                                     } else {
-                                        "Cancel"
+                                        t!("git-cancel")
                                     },
                                     ButtonKind::Ghost,
                                     !self.busy,

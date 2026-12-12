@@ -32,6 +32,7 @@ impl Panicked {
             .downcast_ref::<&str>()
             .map(|s| s.to_string())
             .or_else(|| payload.downcast_ref::<String>().cloned())
+            // l10n: stands in for a panic's own message, which is English too.
             .unwrap_or_else(|| "panic occurred".into());
         Panicked { message }
     }
@@ -40,7 +41,7 @@ impl Panicked {
 /// Shown to the user where the work's own errors are shown.
 impl fmt::Display for Panicked {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "Arakun hit an internal error ({})", self.message)
+        f.write_str(&crate::t!("app-internal-error", error = &self.message))
     }
 }
 

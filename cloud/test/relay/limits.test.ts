@@ -2,7 +2,7 @@
 import { SELF, env, runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { beforeEach, describe, expect, it } from "vitest";
 import { DATA, pcFrame, phoneFrame } from "../../src/relay/frames";
-import { FREE, INTERNAL, disabledReason, planFor } from "../../src/relay/limits";
+import { FREE, INTERNAL, disabledReason, planFor, plansFor } from "../../src/relay/limits";
 import { ADMIN, as, call } from "../helpers";
 import { HOST, account, claim, computer, computerAndPhone, connectedComputer, device, openPc, openPhone, opened, stored } from "./helpers";
 
@@ -46,6 +46,16 @@ describe("what KV says", () => {
     expect(await planFor(env.CONFIG, "internal")).toEqual({ ...INTERNAL, phones: 20 });
     // A name that only Object.prototype has is not a plan.
     expect(await planFor(env.CONFIG, "constructor")).toEqual(FREE);
+  });
+
+  it("reads several plans at once", async () => {
+    await env.CONFIG.put("plans", JSON.stringify({ free: { teamMembers: 3 }, pro: { teamMembers: 40 } }));
+    expect(await plansFor(env.CONFIG, ["pro", "free", "internal", "gold"])).toEqual([
+      { ...FREE, teamMembers: 40 },
+      { ...FREE, teamMembers: 3 },
+      INTERNAL,
+      { ...FREE, teamMembers: 3 },
+    ]);
   });
 
   it("reads the switch", async () => {

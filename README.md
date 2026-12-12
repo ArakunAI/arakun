@@ -9,14 +9,14 @@
 Projects, git worktrees, agent sessions, terminals, a browser and GitHub, side by side.<br>
 Written in Rust with [GPUI](https://github.com/zed-industries/zed/tree/main/crates/gpui).
 
-[![CI](https://img.shields.io/github/actions/workflow/status/ArakunHQ/arakun/ci.yml?branch=main&style=flat-square&label=CI&labelColor=151515)](https://github.com/ArakunHQ/arakun/actions/workflows/ci.yml?query=branch%3Amain)
-[![Release](https://img.shields.io/github/v/release/ArakunHQ/arakun?style=flat-square&labelColor=151515&color=ffb647)](https://github.com/ArakunHQ/arakun/releases/latest)
+[![CI](https://img.shields.io/github/actions/workflow/status/ArakunAI/arakun/ci.yml?branch=main&style=flat-square&label=CI&labelColor=151515)](https://github.com/ArakunAI/arakun/actions/workflows/ci.yml?query=branch%3Amain)
+[![Release](https://img.shields.io/github/v/release/ArakunAI/arakun?style=flat-square&labelColor=151515&color=ffb647)](https://github.com/ArakunAI/arakun/releases/latest)
 [![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-ffb647?style=flat-square&labelColor=151515)](LICENSE)
 [![Rust 1.100](https://img.shields.io/badge/rust-1.100-ffb647?style=flat-square&labelColor=151515&logo=rust&logoColor=f1efe8)](rust-toolchain.toml)
 <br>
 [![Linux](https://img.shields.io/badge/Linux-supported-ffb647?style=flat-square&labelColor=151515&logo=linux&logoColor=f1efe8)](#platforms)
 [![Windows](https://img.shields.io/badge/Windows-beta-ffb647?style=flat-square&labelColor=151515&logo=windows&logoColor=f1efe8)](docs/windows.md)
-[![macOS](https://img.shields.io/badge/macOS-experimental-ffb647?style=flat-square&labelColor=151515&logo=apple&logoColor=f1efe8)](#platforms)
+[![macOS](https://img.shields.io/badge/macOS-supported-ffb647?style=flat-square&labelColor=151515&logo=apple&logoColor=f1efe8)](#platforms)
 [![Conventional Commits](https://img.shields.io/badge/commits-conventional-ffb647?style=flat-square&labelColor=151515&logo=conventionalcommits&logoColor=f1efe8)](https://www.conventionalcommits.org)
 
 [**Install**](#install) ·
@@ -35,7 +35,7 @@ Written in Rust with [GPUI](https://github.com/zed-industries/zed/tree/main/crat
 
 ## Why Arakun
 
-- **Many agents, one place.** Claude Code, Droid, OpenCode, Codex, Devin, Cursor, Antigravity and Workers AI
+- **Many agents, one place.** Claude Code, Droid, OpenCode, Codex, Devin, Grok Build, Antigravity and Workers AI
   sessions side by side. Give each task its own git worktree so the agents don't step on each
   other.
 - **The agents can use the app.** The `arakun` command line lets an agent open pages,
@@ -46,7 +46,7 @@ Written in Rust with [GPUI](https://github.com/zed-industries/zed/tree/main/crat
   palette for everything.
 
 ```sh
-curl -fsSL https://arakun.dev/install | sh      # macOS (Apple silicon) and Linux
+curl -fsSL https://arakun.ai/install | sh      # macOS (Apple silicon) and Linux
 ```
 
 Windows and other options: see [Install](#install).
@@ -56,13 +56,13 @@ Windows and other options: see [Install](#install).
 **macOS (Apple silicon) and Linux (x86_64 and arm64):**
 
 ```sh
-curl -fsSL https://arakun.dev/install | sh
+curl -fsSL https://arakun.ai/install | sh
 ```
 
 **Windows (PowerShell):**
 
 ```powershell
-irm https://arakun.dev/install.ps1 | iex
+irm https://arakun.ai/install.ps1 | iex
 ```
 
 The scripts ([tools/install-release.sh](tools/install-release.sh) and
@@ -76,7 +76,7 @@ check it against `SHA256SUMS` (and its signature, when a verifier is installed; 
 | Linux | `~/.local/bin/arakun`, the browser's runtime in `~/.local/share/arakun/cef`, and the app launcher's entry and icon in `~/.local/share/applications/arakun.desktop` and `~/.local/share/icons/hicolor/*/apps/arakun.*` (under `$XDG_DATA_HOME` if set) | `rm -rf ~/.local/bin/arakun ~/.local/share/arakun/cef ~/.local/share/applications/arakun.desktop ~/.local/share/icons/hicolor/*/apps/arakun.*` |
 | Windows | `%LOCALAPPDATA%\Programs\Arakun`, added to your user `PATH`, and a Start menu shortcut | delete that folder and the shortcut, and remove it from `PATH` |
 
-To install a given version, run `curl -fsSL https://arakun.dev/install | sh -s -- --version v0.2.1`,
+To install a given version, run `curl -fsSL https://arakun.ai/install | sh -s -- --version v0.2.1`,
 or set `ARAKUN_VERSION=v0.2.1` (on Windows, `$env:ARAKUN_VERSION = "v0.2.1"`). There is
 no build for Intel Macs yet; [build from source](docs/building.md) there. `v0.1.0` has no macOS build; on
 macOS, install a later version. Linux on arm64 has release builds from the release after
@@ -85,7 +85,7 @@ installs the newest [nightly build](docs/updates-and-verification.md#nightly-bui
 nightly's tag, such as `0.5.1-nightly.202611180300`.
 
 **The server alone (Linux):** on a machine with no display, such as a VPS,
-`curl -fsSL https://arakun.dev/install-server | sh` installs only the server. See
+`curl -fsSL https://arakun.ai/install-server | sh` installs only the server. See
 [Server](docs/server.md#install-on-a-machine-without-a-display).
 
 A release build updates itself, and installs the update when you quit Arakun. Settings ›
@@ -106,7 +106,7 @@ graphics driver) and prints the command that fixes each thing that is missing.
 | Linux (x86_64) | Supported | Main platform. Wayland and X11. The Dynamic Island needs Wayland with wlr-layer-shell. |
 | Linux (arm64) | Beta | The same build as x86_64, for ARM machines such as Snapdragon laptops, Ampere and Graviton servers. Less tested. |
 | Windows 10/11 (x86_64) | Beta | Browser tabs are barely tested. See [docs/windows.md](docs/windows.md). |
-| macOS | Experimental | Release builds for Apple silicon. Little tested, browser tabs least of all. The Dynamic Island's shape around a notch and around the MacBook Pro's own Dynamic Island is not tested on those screens yet. |
+| macOS | Supported | Release builds for Apple silicon. The Dynamic Island's shape around a notch and around the MacBook Pro's own Dynamic Island is not tested on those screens yet. |
 
 ### On Linux
 
@@ -130,9 +130,10 @@ Arakun does not bundle the agents. Install the ones you want to use:
 | Droid | Factory's `droid` CLI |
 | OpenCode | The `opencode` CLI, signed in with `opencode auth login` |
 | Devin | The [Devin CLI](https://docs.devin.ai/work-with-devin/devin-cli), signed in with `devin auth login` |
-| Cursor | The [Cursor CLI](https://cursor.com/docs/cli/installation), signed in with `cursor-agent login` |
+| Grok Build (formerly Cursor) | The [Grok Build CLI](https://docs.grok.com/build/overview), signed in with `grok login` |
 | Antigravity | Google's [Antigravity CLI](https://antigravity.google/docs/install?tab=cli) 1.5 or later, signed in with Google |
 | Cloudflare Workers AI | A Cloudflare API token with Workers AI access |
+| Agents from the [ACP registry](https://agentclientprotocol.com/registry) | Node.js with `npm`; for now, only the ones that install with `npx` |
 
 For Claude Code and Codex, the first session asks before it installs the ACP adapter
 with `npm`. Settings has a page per agent that signs it in. See
@@ -161,8 +162,12 @@ and `cf` (Cloudflare tab).
 See [Features](docs/features.md) for all of it.
 
 - **Sessions in the sidebar**, each in its own git worktree, with its state as a mark. The ones that need you go to the top, and finished ones fold away.
-- **Eight agents**: Claude Code, Droid, OpenCode, Codex, Devin, Cursor, Antigravity and Workers AI.
+- **Spaces** for work that is not code: add a plain folder, and its sessions run there without git. **New chat** (`Ctrl+Shift+J`) starts one in Chats, a space that needs no folder or project.
+- **Focus**: tell a session it is for code, talk, research, writing or planning, and the agent works that way.
+- **Eight agents built in**: Claude Code, Droid, OpenCode, Codex, Devin, Grok Build, Antigravity and Workers AI, plus Gemini CLI, GitHub Copilot, Qwen Code and the other agents in the ACP registry that install with `npx`.
 - **Project check**: your tests run after each turn that edits files, and failures go back to the agent.
+- **Saved prompts**: `Ctrl+S` in the composer saves the draft; type `!` to pick a saved one.
+- **Pins**: `Alt+P` in the palette pins a row to the top of the sidebar, and `Ctrl+Alt+1`…`9` opens it.
 - **Memory**: agents keep what they learn about a project across sessions.
 - **Secrets on a card**: an agent asks for a token or password, and never sees the value.
 - **Terminals** per environment, which agents can read with `arakun logs`.
@@ -170,7 +175,7 @@ See [Features](docs/features.md) for all of it.
 - **GitHub tab**: CI, pull requests, reviews and issues, with agents that fix conflicts, checks and comments.
 - **Pull request agent**: connect [arakun-pilot](docs/github-pilot.md) and its board fills the GitHub tab.
 - **Dynamic Island**: a small overlay that shows what every agent is doing.
-- **Phone remote**: follow and answer sessions from your phone, end-to-end encrypted.
+- **Phone remote**: follow and answer sessions from your phone, in the browser or the iOS and Android app, end-to-end encrypted.
 - **Headless and sandboxed agents** that keep going with the app closed ([details](docs/headless.md)).
 - **Server**: run sessions on another machine and reach them from anywhere ([Server](docs/server.md)).
 - **Linear, PostHog, Cloudflare and Doop tabs**, and a Usage tab for tokens and plan limits.
@@ -208,10 +213,11 @@ arakun server serve               # run sessions on this machine without the win
 | [Headless and sandboxed agents](docs/headless.md) | Agents without the window, and what the sandbox hides |
 | [arakun-pilot](docs/github-pilot.md) | The pull request agent in the GitHub tab |
 | [Browser tabs](docs/browser.md) | CEF, driving pages, AppArmor on Ubuntu |
-| [Privacy](docs/privacy.md) | Hidden secrets, redacted mode, crash reports and usage counts |
+| [Privacy](docs/privacy.md) | Hidden secrets, redacted mode, crash reports and usage counts, what the cloud keeps |
+| [Terms for cloud environments](docs/cloud-terms.md) | What a cloud environment may be used for, and what happens when the rules are broken |
 | [Updates and verification](docs/updates-and-verification.md) | The updater, nightly builds, signatures |
 | [Storage and environment variables](docs/storage-and-env.md) | Every file Arakun keeps, and every variable it reads |
-| [Build from source](docs/building.md) | Building the app, the server and the phone page |
+| [Build from source](docs/building.md) | Building the app, the server, the phone page and the iOS and Android app |
 | [Windows](docs/windows.md) | What is different on Windows |
 
 ## Contributing
@@ -224,20 +230,36 @@ Please follow the [Code of Conduct](CODE_OF_CONDUCT.md). Report security issues 
 
 ## License
 
-Arakun is free software under the [GNU Affero General Public License v3.0](LICENSE)
-(AGPL-3.0-only). Commercial licenses are available from the copyright holder
-(Karlo Aldrete). Contributions require signing the [CLA](CLA.md); see
-[CONTRIBUTING.md](CONTRIBUTING.md). Third-party notices are in [NOTICE](NOTICE).
+Arakun comes under two licenses. Everything outside `cloud/` is open source; Arakun's
+cloud in `cloud/` is source-available, not open source.
 
-Arakun's cloud in [`cloud/`](cloud/) (the cloud Worker with the relay and sign-in,
-the admin panel and the cloud machine container image) has its own license, the
-[PolyForm Noncommercial License 1.0.0](cloud/LICENSE): you may use, change and share
-it for noncommercial purposes, and only Arakun may sell it or offer it as a paid or
-hosted service. The app, `arakun-server` and the phone page stay AGPL-3.0.
+| Part | Where | License |
+|---|---|---|
+| The app, `arakun-server`, the phone page, the iOS and Android app (`mobile/`), the artifact kit, the docs and tools | everything outside `cloud/` | [AGPL-3.0-only](LICENSE), open source |
+| Arakun's cloud: the cloud Worker (relay, sign-in, teams, cloud machines), the admin panel, the artifact share server and the cloud machine image | [`cloud/`](cloud/) | [PolyForm Noncommercial 1.0.0](cloud/LICENSE), source-available |
+
+What that means for you:
+
+- **The app** you may use, change and share for any purpose, commercial ones too. If
+  you share a build, changed or not, you must offer its source under AGPL-3.0. If you
+  change it and let people use it over a network, you must offer them your changed
+  source.
+- **The cloud** you may read, run, change and share for noncommercial purposes only.
+  Selling it, or offering it as a paid or hosted service, needs a commercial license
+  from Arakun.
+- **The two don't mix:** code is not copied between `cloud/` and the rest of the
+  repository. The source files in `cloud/` start with an SPDX line that names
+  their license.
+- **Third-party code, icons and fonts** keep their own licenses; they are listed in
+  [NOTICE](NOTICE).
+
+Arakun holds the copyright and offers commercial licenses for both parts.
+Contributors sign the [CLA](CLA.md) on their first pull request; see
+[CONTRIBUTING.md](CONTRIBUTING.md).
 
 <div align="center">
 <br>
 <img src="assets/brand/raccoon.svg" alt="" width="48">
 <br>
-<sub>Made with Rust and a raccoon. <a href="https://arakun.dev">arakun.dev</a></sub>
+<sub>Made with Rust and a raccoon. <a href="https://arakun.ai">arakun.ai</a></sub>
 </div>

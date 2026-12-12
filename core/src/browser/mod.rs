@@ -15,6 +15,14 @@
     )),
     allow(dead_code)
 )]
+mod a11y;
+#[cfg_attr(
+    not(all(
+        feature = "browser",
+        any(target_os = "linux", target_os = "macos", windows)
+    )),
+    allow(dead_code)
+)]
 mod chrome;
 pub mod favicons;
 #[cfg_attr(
@@ -202,6 +210,7 @@ pub fn health() -> Health {
         #[cfg(target_os = "linux")]
         let lib = loader::runtime_dir().join("libcef.so");
         #[cfg(target_os = "macos")]
+        // l10n: a file's name
         let lib = loader::framework_dir().join("Chromium Embedded Framework");
         #[cfg(windows)]
         let lib = loader::runtime_dir().join("libcef.dll");

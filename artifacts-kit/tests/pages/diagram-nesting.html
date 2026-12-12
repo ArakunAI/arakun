@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Deep nesting</title>
+<meta name="description" content="A stress page: groups inside groups, and edges that cross their borders.">
+<script src="/_kit/kit.js"></script>
+<script type="text/plain" id="graph">
+flowchart TD
+  user((User)) --> lb[Load balancer]
+  subgraph cloud [Cloud]
+    lb --> api1[API 1] & api2[API 2]
+    subgraph region [Region eu-west]
+      subgraph az1 [Zone A]
+        api1 --> db1[(Primary)]
+        subgraph pod [Pod]
+          sidecar[Sidecar]
+          app[App]
+        end
+      end
+      subgraph az2 [Zone B]
+        api2 --> db2[(Replica)]
+      end
+      db1 -. replicates .-> db2
+      api1 --> app
+      app --> sidecar
+    end
+    subgraph empty [Reserved]
+    end
+  end
+  sidecar --> logs[Log store]
+  db2 --> backup[(Backup)]
+</script>
+<script type="module">
+arakun.diagram("#graph");
+</script>

@@ -18,6 +18,7 @@ use ureq::unversioned::transport::{DefaultConnector, NextTimeout};
 use super::sandbox::{
     GitInfo, Host, MAX_ANSWER, MAX_READ, Request, Response, SessionInfo, Token, https_host,
 };
+use crate::t;
 
 const TIMEOUT: Duration = Duration::from_secs(10);
 const REDIRECTS: usize = 3;
@@ -97,26 +98,28 @@ fn owner_repo(url: &str) -> Option<(String, String)> {
 /// 256 KB at most.
 pub fn read_in(project: &Path, rel: &str) -> Result<String, String> {
     super::manifest::check_file(rel)?;
-    let root = dunce::canonicalize(project).map_err(|e| format!("The project: {e}"))?;
-    let path = dunce::canonicalize(root.join(rel)).map_err(|_| format!("{rel} is not there"))?;
+    let root = dunce::canonicalize(project)
+        .map_err(|e| t!("widget-read-project", error = e.to_string()).to_string())?;
+    let path = dunce::canonicalize(root.join(rel))
+        .map_err(|_| t!("widget-read-missing", path = rel.to_string()).to_string())?;
     let inside = path
         .strip_prefix(&root)
-        .map_err(|_| format!("{rel} leads out of the project"))?;
+        .map_err(|_| t!("widget-read-outside", path = rel.to_string()).to_string())?;
     if crate::secrets::secret_path(inside) {
-        return Err(format!("{rel} leads to a secret file"));
+        return Err(t!("widget-read-secret", path = rel.to_string()).into());
     }
     let file = std::fs::File::open(&path).map_err(|e| format!("{rel}: {e}"))?;
     if !file.metadata().map_err(|e| e.to_string())?.is_file() {
-        return Err(format!("{rel} is not a file"));
+        return Err(t!("widget-read-not-file", path = rel.to_string()).into());
     }
     let mut bytes = Vec::new();
     file.take(MAX_READ + 1)
         .read_to_end(&mut bytes)
         .map_err(|e| format!("{rel}: {e}"))?;
     if bytes.len() as u64 > MAX_READ {
-        return Err(format!("{rel} is larger than 256 KB"));
+        return Err(t!("widget-read-large", path = rel.to_string()).into());
     }
-    String::from_utf8(bytes).map_err(|_| format!("{rel} is not text"))
+    String::from_utf8(bytes).map_err(|_| t!("widget-read-not-text", path = rel.to_string()).into())
 }
 
 /// Resolves as the default resolver does, then refuses any name with an
@@ -142,10 +145,14 @@ impl Resolver for PublicOnly {
             return Err(ureq::Error::HostNotFound);
         }
         if let Some(a) = addrs.iter().find(|a| !public(a.ip())) {
-            return Err(ureq::Error::Io(std::io::Error::other(format!(
-                "{host} points at {}, which is not on the public internet",
-                a.ip()
-            ))));
+            return Err(ureq::Error::Io(std::io::Error::other(
+                t!(
+                    "widget-fetch-private",
+                    host = host.to_string(),
+                    address = a.ip().to_string()
+                )
+                .to_string(),
+            )));
         }
         let mut out = self.empty();
         for a in addrs.into_iter().take(16) {
@@ -209,7 +216,7 @@ fn agent() -> ureq::Agent {
         .user_agent(concat!(
             "Arakun-Widget/",
             env!("ARAKUN_VERSION"),
-            " (+https://github.com/ArakunHQ/arakun)"
+            " (+https://github.com/ArakunAI/arakun)"
         ))
         .build();
     ureq::Agent::with_parts(config, DefaultConnector::new(), PublicOnly)
@@ -227,14 +234,16 @@ pub fn fetch(req: &Request) -> Result<Response, String> {
                 .headers()
                 .get("location")
                 .and_then(|v| v.to_str().ok())
-                .ok_or_else(|| format!("{} redirected nowhere", req.host))?;
+                .ok_or_else(|| {
+                    t!("widget-fetch-redirect-nowhere", host = req.host.clone()).to_string()
+                })?;
             let next = if location.starts_with('/') && !location.starts_with("//") {
                 format!("https://{}{location}", req.host)
             } else {
                 location.to_string()
             };
             if https_host(&next).ok().as_deref() != Some(&req.host) {
-                return Err(format!("{} redirected to another host", req.host));
+                return Err(t!("widget-fetch-redirect-host", host = req.host.clone()).into());
             }
             url = next;
             continue;
@@ -247,7 +256,7 @@ pub fn fetch(req: &Request) -> Result<Response, String> {
             .map_err(|e| format!("{}: {e}", req.host))?;
         return Ok(Response { status, body });
     }
-    Err(format!("{} redirected too many times", req.host))
+    Err(t!("widget-fetch-redirect-many", host = req.host.clone()).into())
 }
 
 fn send(
@@ -346,13 +355,13 @@ mod tests {
     #[test]
     fn remotes_give_owner_and_repo() {
         for url in [
-            "git@github.com:ArakunHQ/arakun.git",
-            "https://github.com/ArakunHQ/arakun",
-            "https://github.com/ArakunHQ/arakun.git/",
+            "git@github.com:ArakunAI/arakun.git",
+            "https://github.com/ArakunAI/arakun",
+            "https://github.com/ArakunAI/arakun.git/",
         ] {
             assert_eq!(
                 owner_repo(url),
-                Some(("ArakunHQ".into(), "arakun".into())),
+                Some(("ArakunAI".into(), "arakun".into())),
                 "{url}"
             );
         }

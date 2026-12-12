@@ -158,6 +158,7 @@ pub fn load() -> Plugins {
 }
 
 // Both CLIs exit 0 when an install fails, so each step is checked with `list`.
+// l10n: a shell script for the terminal
 const DROID_STEPS: &str = r#"set -e
 # setup rebuilds the environment every time; skip it while doctor is happy.
 seo_setup() {
@@ -184,6 +185,7 @@ for f in glob.glob(os.path.expanduser("~/.factory/plugins/installed_plugins/*.js
 seo_setup "$root"
 "#;
 
+// l10n: a shell script for the terminal
 const CLAUDE_STEPS: &str = r#"echo
 echo '== Claude SEO for Claude Code'
 claude plugin marketplace list | grep -q 'agricidaniel-claude-seo' || claude plugin marketplace add AgriciDaniel/claude-seo
@@ -206,6 +208,7 @@ pub fn seo_script(claude: bool) -> String {
     if claude {
         s.push_str(CLAUDE_STEPS);
     }
+    // l10n: a shell script for the terminal
     s.push_str("echo\necho 'Claude SEO is ready. Start a new session and try: /seo audit https://example.com'\n");
     s
 }

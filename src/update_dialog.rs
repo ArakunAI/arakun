@@ -3,12 +3,14 @@
 //! it, stays until they do. It shows the updater's status while the release
 //! downloads, so it can open before the download is done.
 
+use crate::ui::{Type, Typography as _};
 use gpui::{
     App, Context, EventEmitter, FocusHandle, Focusable, InteractiveElement as _, IntoElement,
     ParentElement as _, Render, SharedString, StatefulInteractiveElement as _, Styled as _, Window,
     div, prelude::FluentBuilder as _, px,
 };
 
+use crate::t;
 use crate::theme;
 use crate::ui::{self, ButtonKind};
 use crate::update::{self, Policy, Push, Status};
@@ -89,25 +91,27 @@ impl Render for UpdateDialog {
         let forced = self.forced();
         let status = update::status();
         let title = if forced {
-            "Update Arakun to keep using it"
+            t!("update-dialog-forced-title")
         } else {
-            "A new version of Arakun is ready"
+            t!("update-dialog-title")
         };
         let why = if forced {
-            "This version has a problem serious enough that it should not be used."
+            t!("update-dialog-forced-why")
         } else {
-            "We ask everyone on this version to update."
+            t!("update-dialog-why")
         };
         let (label, enabled, event) = match &status {
             // Downloaded for the nightly channel the user has left since: it
             // would not be installed at quit (`update::will_install`).
             Status::Ready(tag) if !update::will_install(tag) => {
-                ("Try again", true, UpdateEvent::Retry)
+                (t!("update-dialog-retry"), true, UpdateEvent::Retry)
             }
-            Status::Ready(_) if CAN_RESTART => ("Restart now", true, UpdateEvent::Restart),
-            Status::Ready(_) => ("Quit and update", true, UpdateEvent::Restart),
-            Status::Failed(_) => ("Try again", true, UpdateEvent::Retry),
-            _ => ("Downloading…", false, UpdateEvent::Restart),
+            Status::Ready(_) if CAN_RESTART => {
+                (t!("update-dialog-restart"), true, UpdateEvent::Restart)
+            }
+            Status::Ready(_) => (t!("update-dialog-quit-update"), true, UpdateEvent::Restart),
+            Status::Failed(_) => (t!("update-dialog-retry"), true, UpdateEvent::Retry),
+            _ => (t!("update-dialog-downloading"), false, UpdateEvent::Restart),
         };
         let event = std::cell::Cell::new(Some(event));
         let main = ui::button("update-main", label, ButtonKind::Primary, enabled).on_click(
@@ -118,11 +122,21 @@ impl Render for UpdateDialog {
             }),
         );
         let secondary = if forced {
-            ui::button("update-quit", "Quit Arakun", ButtonKind::Ghost, true)
-                .on_click(cx.listener(|_, _, _, cx| cx.emit(UpdateEvent::Quit)))
+            ui::button(
+                "update-quit",
+                t!("update-dialog-quit"),
+                ButtonKind::Ghost,
+                true,
+            )
+            .on_click(cx.listener(|_, _, _, cx| cx.emit(UpdateEvent::Quit)))
         } else {
-            ui::button("update-later", "Later", ButtonKind::Ghost, true)
-                .on_click(cx.listener(|_, _, _, cx| cx.emit(UpdateEvent::Later)))
+            ui::button(
+                "update-later",
+                t!("update-dialog-later"),
+                ButtonKind::Ghost,
+                true,
+            )
+            .on_click(cx.listener(|_, _, _, cx| cx.emit(UpdateEvent::Later)))
         };
         let close: gpui::AnyElement = if forced {
             div().into_any_element()
@@ -132,27 +146,27 @@ impl Render for UpdateDialog {
                 .into_any_element()
         };
         let message: Option<SharedString> = self.policy.message.clone().map(Into::into);
-        ui::modal_panel("update-policy", 420., title)
+        ui::modal_panel("update-policy", 420., title.clone())
             .track_focus(&self.focus)
             .on_key_down(cx.listener(move |_, ev: &gpui::KeyDownEvent, _, cx| {
                 if ev.keystroke.key == "escape" && !forced {
                     cx.emit(UpdateEvent::Later);
                 }
             }))
-            .child(ui::modal_header(title, Some(why.into()), close))
+            .child(ui::modal_header(title, Some(why), close))
             .child(
                 div()
                     .flex()
                     .flex_col()
                     .gap(ui::sp(12.))
                     .p(ui::sp(16.))
-                    .text_size(px(ui::TEXT_SM))
+                    .ty(Type::Caption)
                     .line_height(px(18.))
                     .text_color(theme::text_muted())
                     .when_some(message, |d, m| d.child(m))
                     .child(
                         div()
-                            .text_size(px(ui::TEXT_XS))
+                            .ty(Type::Caption)
                             .text_color(match status {
                                 Status::Failed(_) => theme::danger().into(),
                                 _ => theme::text_subtle(),

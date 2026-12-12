@@ -1,6 +1,7 @@
 //! Diffs in the transcript: the cards edit tools get, and a turn's changes behind its "N files" chip.
 
 use super::*;
+use crate::ui::Type;
 
 impl ThreadView {
     pub(super) fn toggle_changes(&mut self, turn_start: usize, cx: &mut Context<Self>) {
@@ -187,7 +188,7 @@ pub(super) fn diff_counts(added: u32, removed: u32) -> gpui::Div {
         .flex()
         .flex_none()
         .gap(crate::ui::sp(4.))
-        .text_size(px(crate::ui::TEXT_XS))
+        .ty(Type::Caption)
         .font_weight(FontWeight::SEMIBOLD)
         .when(added > 0, |d| {
             d.child(
@@ -364,7 +365,7 @@ pub(super) fn diff_card(
                         .min_w_0()
                         .truncate()
                         .font_family(theme::FONT_MONO)
-                        .text_size(px(crate::ui::TEXT_SM))
+                        .ty(Type::Mono)
                         .font_weight(FontWeight::MEDIUM)
                         .text_color(theme::text_muted())
                         .child(name),
@@ -373,7 +374,7 @@ pub(super) fn diff_card(
                     div()
                         .flex()
                         .gap(crate::ui::sp(4.))
-                        .text_size(px(crate::ui::TEXT_XS))
+                        .ty(Type::Caption)
                         .font_weight(FontWeight::SEMIBOLD)
                         .when(added > 0, |d| {
                             d.child(
@@ -412,7 +413,7 @@ pub(super) fn diff_card(
                                             .h(px(18.))
                                             .pl(crate::ui::sp(28.))
                                             .font_family(theme::FONT_MONO)
-                                            .text_size(px(crate::ui::TEXT_XS))
+                                            .ty(Type::Caption)
                                             .text_color(theme::text_faint())
                                             .child("⋯"),
                                         Some((kind, number)) => {
@@ -456,7 +457,7 @@ pub(super) fn diff_card(
                                                         .flex()
                                                         .justify_end()
                                                         .font_family(theme::FONT_MONO)
-                                                        .text_size(px(crate::ui::TEXT_XS))
+                                                        .ty(Type::Caption)
                                                         .text_color(theme::text_faint())
                                                         .child(number.map_or(String::new(), |n| {
                                                             n.to_string()
@@ -469,7 +470,7 @@ pub(super) fn diff_card(
                                                         .flex()
                                                         .justify_center()
                                                         .font_family(theme::FONT_MONO)
-                                                        .text_size(px(crate::ui::TEXT_XS))
+                                                        .ty(Type::Caption)
                                                         .font_weight(FontWeight::MEDIUM)
                                                         .text_color(mark_color)
                                                         .child(mark),
@@ -499,7 +500,7 @@ pub(super) fn diff_card(
                                                                 .pr(crate::ui::sp(8.))
                                                                 .whitespace_nowrap()
                                                                 .font_family(theme::FONT_MONO)
-                                                                .text_size(px(crate::ui::TEXT_XS)),
+                                                                .ty(Type::Caption),
                                                             hidden,
                                                         )
                                                         .child(line)
@@ -514,9 +515,12 @@ pub(super) fn diff_card(
                         div()
                             .px(crate::ui::sp(10.))
                             .py(crate::ui::sp(4.))
-                            .text_size(px(crate::ui::TEXT_XS))
+                            .ty(Type::Caption)
                             .text_color(theme::text_faint())
-                            .child(format!("… {} more lines", total - PREVIEW_LINES)),
+                            .child(t!(
+                                "agent-view-diffs-more-lines",
+                                count = total - PREVIEW_LINES
+                            )),
                     )
                 })
         })

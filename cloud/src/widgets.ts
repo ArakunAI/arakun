@@ -17,6 +17,7 @@
 
 import { record, type Operator } from "./admin_log";
 import { error, isObject, jsonBody, now, type Env } from "./util";
+import { report as reportError } from "./telemetry";
 
 /// `<author>/<name>`, as `manifest::check_id` in the app takes it.
 export const WIDGET_ID = /^[a-z0-9][a-z0-9-]{0,38}\/[a-z0-9][a-z0-9-]{0,63}$/;
@@ -117,7 +118,7 @@ async function limited(request: Request, env: Env, what: string): Promise<Respon
   try {
     if ((await env.FEEDBACK_LIMIT.limit({ key: `${what}:${ip}` })).success) return null;
   } catch (e) {
-    console.error(`${what} limit failed:`, e);
+    reportError("widget limit failed", e, { limit: what });
     return error(503, "the server could not check the request: try again");
   }
   return error(429, "too many requests, try again in a minute");
@@ -159,7 +160,7 @@ async function installed(request: Request, env: Env): Promise<Response> {
 //   PUT    /admin/widgets/<author>/<name>/<version>       → lists a version, { name, about, license, repository, commit, hash, files, signature? }
 //   PUT    /admin/widgets/<author>/<name>[/<version>]/pull → pulls it, { reason }
 //   DELETE /admin/widgets/<author>/<name>[/<version>]/pull → lists it again
-//   GET    /admin/widgets/reports                         → reports, open ones first
+//   GET    /admin/widgets/reports                         → reports, open ones first, each with why its version and widget are pulled
 //   PUT    /admin/widgets/reports/<id>/close              → marks one decided
 
 const VERSION_PATH = /^\/admin\/widgets\/([^/]+\/[^/]+)\/([^/]+)$/;
@@ -168,18 +169,18 @@ const CLOSE_PATH = /^\/admin\/widgets\/reports\/([1-9][0-9]{0,15})\/close$/;
 
 /// The answer for an /admin/widgets route, or null when the path is not one.
 /// The caller has checked the admin secret.
-export async function adminWidgets(request: Request, env: Env, url: URL, op: Operator): Promise<Response | null> {
+export async function adminWidgets(request: Request, env: Env, url: URL, ctx: ExecutionContext, op: Operator): Promise<Response | null> {
   const path = url.pathname;
   if (!path.startsWith("/admin/widgets/")) return null;
   if (path === "/admin/widgets/reports" && request.method === "GET") return listReports(env);
   const close = CLOSE_PATH.exec(path);
-  if (close && request.method === "PUT") return closeReport(env, op, Number(close[1]));
+  if (close && request.method === "PUT") return closeReport(env, ctx, op, Number(close[1]));
   const pull = PULL_PATH.exec(path);
   if (pull && (request.method === "PUT" || request.method === "DELETE")) {
-    return setPulled(request, env, op, pull[1]!, pull[2] ?? null);
+    return setPulled(request, env, ctx, op, pull[1]!, pull[2] ?? null);
   }
   const version = VERSION_PATH.exec(path);
-  if (version && request.method === "PUT") return listVersion(request, env, op, version[1]!, version[2]!);
+  if (version && request.method === "PUT") return listVersion(request, env, ctx, op, version[1]!, version[2]!);
   return error(404, "not found");
 }
 
@@ -191,7 +192,7 @@ function text(v: unknown, max: number): string | null {
 
 /// Adds a version, or replaces one, as when it is signed after review. The
 /// listing takes the newest name, about, license and repository.
-async function listVersion(request: Request, env: Env, op: Operator, id: string, version: string): Promise<Response> {
+async function listVersion(request: Request, env: Env, ctx: ExecutionContext, op: Operator, id: string, version: string): Promise<Response> {
   if (!WIDGET_ID.test(id)) return error(400, "the id must be <author>/<name>");
   if (!VERSION.test(version)) return error(400, "the version must be semver, such as 0.4.1");
   const body = await jsonBody(request, MAX_LISTING);
@@ -237,11 +238,11 @@ async function listVersion(request: Request, env: Env, op: Operator, id: string,
       )
       .bind(id, version, commit, t, hash, JSON.stringify(kept), signature),
   ]);
-  await record(env, op, "widget.list", null, { id, version, signed: signature === null ? 0 : 1 });
+  await record(env, ctx, op, "widget.list", null, { id, version, signed: signature === null ? 0 : 1 });
   return Response.json({ id, version, verified: signature !== null });
 }
 
-async function setPulled(request: Request, env: Env, op: Operator, id: string, version: string | null): Promise<Response> {
+async function setPulled(request: Request, env: Env, ctx: ExecutionContext, op: Operator, id: string, version: string | null): Promise<Response> {
   if (!WIDGET_ID.test(id)) return error(400, "the id must be <author>/<name>");
   let reason: string | null = null;
   if (request.method === "PUT") {
@@ -253,22 +254,29 @@ async function setPulled(request: Request, env: Env, op: Operator, id: string, v
     ? await env.DB.prepare("UPDATE widget_versions SET pulled_reason = ? WHERE widget_id = ? AND version = ?").bind(reason, id, version).run()
     : await env.DB.prepare("UPDATE widgets SET pulled_reason = ? WHERE id = ?").bind(reason, id).run();
   if (result.meta.changes === 0) return error(404, "no such widget");
-  await record(env, op, reason ? "widget.pull" : "widget.unpull", null, { id, version, reason });
+  await record(env, ctx, op, reason ? "widget.pull" : "widget.unpull", null, { id, version, reason });
   return new Response(null, { status: 204 });
 }
 
 async function listReports(env: Env): Promise<Response> {
+  // With why the version and the whole widget are pulled, or null, so the
+  // operator sees what a report already led to and can list it again.
   const { results } = await env.DB.prepare(
-    "SELECT id, widget_id, version, reason, created_at, closed_at, closed_by FROM widget_reports ORDER BY closed_at IS NOT NULL, created_at DESC LIMIT 200",
+    `SELECT r.id, r.widget_id, r.version, r.reason, r.created_at, r.closed_at, r.closed_by,
+       (SELECT v.pulled_reason FROM widget_versions v WHERE v.widget_id = r.widget_id AND v.version = r.version) AS version_pulled,
+       (SELECT w.pulled_reason FROM widgets w WHERE w.id = r.widget_id) AS widget_pulled
+     FROM widget_reports r ORDER BY r.closed_at IS NOT NULL, r.created_at DESC LIMIT 200`,
   ).all();
-  return Response.json({ reports: results });
+  // Counted apart: the list stops at 200, and the panel's counts must not.
+  const open = await env.DB.prepare("SELECT COUNT(*) AS n FROM widget_reports WHERE closed_at IS NULL").first<number>("n");
+  return Response.json({ reports: results, open: open ?? 0 });
 }
 
-async function closeReport(env: Env, op: Operator, id: number): Promise<Response> {
+async function closeReport(env: Env, ctx: ExecutionContext, op: Operator, id: number): Promise<Response> {
   const result = await env.DB.prepare("UPDATE widget_reports SET closed_at = ?, closed_by = ? WHERE id = ? AND closed_at IS NULL")
     .bind(now(), op.login, id)
     .run();
   if (result.meta.changes === 0) return error(404, "no such open report");
-  await record(env, op, "widget.report.close", null, { report: id });
+  await record(env, ctx, op, "widget.report.close", null, { report: id });
   return new Response(null, { status: 204 });
 }

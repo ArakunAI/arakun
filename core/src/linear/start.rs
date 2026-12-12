@@ -129,16 +129,16 @@ pub fn first_step(in_flight: bool, handled: bool, gate: bool, signed_in_workspac
 pub fn refusal_line(r: &Refusal, computer: &str) -> String {
     match r {
         Refusal::Off => format!(
-            "{computer} no longer takes work from Linear. Turn it on in Arakun's Linear tab, \
+            "{computer} no longer takes work from Linear. Turn it on in Arakun's Settings › Linear, \
              then delegate again."
         ),
         Refusal::Unmapped => format!(
             "This issue's team and project are not mapped on {computer}. Map one in Arakun's \
-             Linear tab, then delegate again."
+             Settings › Linear, then delegate again."
         ),
         Refusal::ProjectGone => format!(
             "The project this was mapped to is no longer in Arakun on {computer}. Fix the \
-             mapping in Arakun's Linear tab, then delegate again."
+             mapping in Arakun's Settings › Linear, then delegate again."
         ),
     }
 }
@@ -171,7 +171,7 @@ pub fn started_line(
 pub fn picked_here_line(team: &str) -> String {
     format!(
         "This project was picked for this issue only. To use it for every issue of {}, map \
-         the team in Arakun's Linear tab.",
+         the team in Arakun's Settings › Linear.",
         team.trim()
     )
 }
@@ -192,7 +192,7 @@ pub fn waiting_line(computer: &str, running: usize, ahead: usize) -> String {
 
 pub fn no_sign_in_line(computer: &str) -> String {
     format!(
-        "{computer} is not signed in to this Linear workspace. Sign in in Arakun's Linear tab, \
+        "{computer} is not signed in to this Linear workspace. Sign in in Arakun's Settings › Linear, \
          then delegate again."
     )
 }
@@ -301,18 +301,18 @@ mod tests {
     fn each_refusal_has_its_line() {
         assert_eq!(
             refusal_line(&Refusal::Off, "rik-mac"),
-            "rik-mac no longer takes work from Linear. Turn it on in Arakun's Linear tab, \
+            "rik-mac no longer takes work from Linear. Turn it on in Arakun's Settings › Linear, \
              then delegate again."
         );
         assert_eq!(
             refusal_line(&Refusal::Unmapped, "rik-mac"),
             "This issue's team and project are not mapped on rik-mac. Map one in Arakun's \
-             Linear tab, then delegate again."
+             Settings › Linear, then delegate again."
         );
         assert_eq!(
             refusal_line(&Refusal::ProjectGone, "rik-mac"),
             "The project this was mapped to is no longer in Arakun on rik-mac. Fix the \
-             mapping in Arakun's Linear tab, then delegate again."
+             mapping in Arakun's Settings › Linear, then delegate again."
         );
     }
 
@@ -370,8 +370,8 @@ mod tests {
         );
         assert_eq!(
             no_sign_in_line("rik-mac"),
-            "rik-mac is not signed in to this Linear workspace. Sign in in Arakun's Linear \
-             tab, then delegate again."
+            "rik-mac is not signed in to this Linear workspace. Sign in in Arakun's \
+             Settings › Linear, then delegate again."
         );
         assert_eq!(
             unreadable_line("Linear refused the sign-in. Sign in again."),

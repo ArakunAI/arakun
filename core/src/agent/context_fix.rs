@@ -19,6 +19,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use super::claude_ext;
+use crate::t;
 
 /// What a finding or an item suggests doing about it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -40,6 +41,9 @@ pub enum Fix {
     /// Turn personal or project skills off (`ship-pr`). A plugin's skills
     /// can't be turned off one by one; they are never listed here.
     SkillsOff { names: Vec<String> },
+    /// Set `CLAUDE_CODE_SUBAGENT_MODEL` in `~/.claude/settings.json` so
+    /// subagents run on a lighter model instead of inheriting Opus.
+    SubagentModel { model: String },
     /// Nothing Arakun can change; the finding's place says where to look.
     None,
 }
@@ -114,6 +118,16 @@ enum Undo {
     },
     /// Move each folder back: `(where it is now, where it was)`.
     MoveBack { moves: Vec<(PathBuf, PathBuf)> },
+    /// Restore an `env` entry in `~/.claude/settings.json`.
+    SettingsEnv {
+        file: PathBuf,
+        key: String,
+        /// What the fix wrote: undo leaves the entry alone when it has changed since.
+        written: String,
+        previous: Option<String>,
+        created_env: bool,
+        created_file: bool,
+    },
 }
 
 /// One folder's list a fix added a server's name to: the list `key`
@@ -145,6 +159,19 @@ impl std::fmt::Debug for Undo {
                 .field("config", &"[redacted]")
                 .finish_non_exhaustive(),
             Undo::MoveBack { moves } => f.debug_struct("MoveBack").field("moves", moves).finish(),
+            Undo::SettingsEnv {
+                key,
+                previous,
+                created_env,
+                created_file,
+                ..
+            } => f
+                .debug_struct("SettingsEnv")
+                .field("key", key)
+                .field("previous", previous)
+                .field("created_env", created_env)
+                .field("created_file", created_file)
+                .finish_non_exhaustive(),
         }
     }
 }
@@ -158,6 +185,8 @@ pub struct Installed {
     pub plugins: BTreeMap<String, String>,
     /// Personal skills, and the project skills of the folders asked about.
     pub skills: BTreeSet<String>,
+    /// `env.CLAUDE_CODE_SUBAGENT_MODEL` in `~/.claude/settings.json`, if set.
+    pub subagent_model: Option<String>,
 }
 
 impl Installed {
@@ -210,7 +239,7 @@ pub fn project_folders(cwd: &Path, also: &[PathBuf]) -> Vec<PathBuf> {
 /// its git folder, whose `commondir` leads to the main one), or `dir` itself
 /// outside a repository. As a real path, as Claude Code writes it.
 fn claude_project(dir: &Path) -> PathBuf {
-    let real = std::fs::canonicalize(dir).unwrap_or_else(|_| dir.to_path_buf());
+    let real = crate::platform::canonicalize(dir).unwrap_or_else(|_| dir.to_path_buf());
     let Some(top) = real.ancestors().find(|a| a.join(".git").exists()) else {
         return real;
     };
@@ -218,7 +247,7 @@ fn claude_project(dir: &Path) -> PathBuf {
         let text = std::fs::read_to_string(top.join(".git")).ok()?;
         let gitdir = top.join(text.trim().strip_prefix("gitdir:")?.trim());
         let common = std::fs::read_to_string(gitdir.join("commondir")).ok()?;
-        let common = std::fs::canonicalize(gitdir.join(common.trim())).ok()?;
+        let common = crate::platform::canonicalize(gitdir.join(common.trim())).ok()?;
         common.parent().map(Path::to_path_buf)
     })();
     main.unwrap_or_else(|| top.to_path_buf())
@@ -246,6 +275,8 @@ struct Env {
 static LOCK: Mutex<()> = Mutex::new(());
 
 const CONFIG: &str = ".claude.json";
+const SETTINGS: &str = ".claude/settings.json";
+const SUBAGENT_MODEL_VAR: &str = "CLAUDE_CODE_SUBAGENT_MODEL";
 const OFF: &str = "disabledMcpServers";
 
 impl Env {
@@ -351,8 +382,58 @@ impl Env {
                 Vec::new(),
             )),
             Fix::SkillsOff { names } => self.skills_off(cwd, names),
+            Fix::SubagentModel { model } => Ok((self.subagent_model_set(model)?, Vec::new())),
             Fix::None => bail!("there is nothing to change for this one"),
         }
+    }
+
+    fn subagent_model_set(&self, model: &str) -> Result<Undo> {
+        let model = model.trim();
+        if model.is_empty() || model.chars().any(|c| c.is_whitespace() || c.is_control()) {
+            bail!("model name must be non-empty with no spaces");
+        }
+        let file = self.home.join(SETTINGS);
+        let created_file = !file.exists();
+        if created_file {
+            if let Some(parent) = file.parent() {
+                std::fs::create_dir_all(parent)
+                    .with_context(|| format!("could not create {}", parent.display()))?;
+            }
+            crate::durable::replace_private(&file, b"{}\n")
+                .with_context(|| format!("could not create {}", file.display()))?;
+        }
+        let (previous, created_env) = edit_json(&file, |doc| {
+            let root = doc
+                .as_object_mut()
+                .ok_or_else(|| anyhow!("{} must contain a JSON object", file.display()))?;
+            let created_env = !root.contains_key("env") || root["env"].is_null();
+            let env = root
+                .entry("env".to_string())
+                .or_insert_with(|| Value::Object(Map::new()));
+            if env.is_null() {
+                *env = Value::Object(Map::new());
+            }
+            let env_map = env
+                .as_object_mut()
+                .ok_or_else(|| anyhow!("env in {} is not a JSON object", file.display()))?;
+            let previous = env_map
+                .get(SUBAGENT_MODEL_VAR)
+                .and_then(Value::as_str)
+                .map(str::to_string);
+            env_map.insert(
+                SUBAGENT_MODEL_VAR.to_string(),
+                Value::String(model.to_string()),
+            );
+            Ok((previous, created_env))
+        })?;
+        Ok(Undo::SettingsEnv {
+            file,
+            key: SUBAGENT_MODEL_VAR.to_string(),
+            written: model.to_string(),
+            previous,
+            created_env,
+            created_file,
+        })
     }
 
     fn plugin_off(&self, cwd: &Path, id: &str) -> Result<Undo> {
@@ -420,28 +501,30 @@ impl Env {
             if let Some((plugin, _)) = name.split_once(':') {
                 skipped.push((
                     name.clone(),
-                    format!(
-                        "it comes with the {plugin} plugin, whose skills can't be turned off one \
-                         by one: turn the plugin off instead"
-                    ),
+                    t!("agent-context-fix-skip-plugin", plugin = plugin).to_string(),
                 ));
                 continue;
             }
             if !skill_name(name) {
-                skipped.push((name.clone(), "it is not a skill's name".into()));
+                skipped.push((
+                    name.clone(),
+                    t!("agent-context-fix-skip-not-skill").to_string(),
+                ));
                 continue;
             }
             match skill_folder(&self.home, cwd, name) {
                 Some((_, to)) if to.symlink_metadata().is_ok() => skipped.push((
                     name.clone(),
-                    format!("{} is there already: move it away first", to.display()),
+                    t!(
+                        "agent-context-fix-skip-in-the-way",
+                        path = to.display().to_string()
+                    )
+                    .to_string(),
                 )),
                 Some(found) => moves.push(found),
                 None => skipped.push((
                     name.clone(),
-                    "it is built into Claude Code, or not in ~/.claude/skills or this \
-                     folder's .claude/skills"
-                        .into(),
+                    t!("agent-context-fix-skip-not-found").to_string(),
                 )),
             }
         }
@@ -495,8 +578,47 @@ impl Env {
                 }
                 for (now, was) in moves {
                     std::fs::rename(now, was).with_context(|| {
+                        // l10n: an error, like the bail! ones around it.
                         format!("could not move {} back to {}", now.display(), was.display())
                     })?;
+                }
+                Ok(())
+            }
+            Undo::SettingsEnv {
+                file,
+                key,
+                written,
+                previous,
+                created_env,
+                created_file,
+            } => {
+                if !file.exists() {
+                    return Ok(());
+                }
+                let remove_file = edit_json(file, |doc| {
+                    let Some(root) = doc.as_object_mut() else {
+                        return Ok(false);
+                    };
+                    if let Some(env) = root.get_mut("env").and_then(Value::as_object_mut) {
+                        if env.get(key).and_then(Value::as_str) != Some(written.as_str()) {
+                            bail!("{key} has changed since: edit {} by hand", file.display());
+                        }
+                        match previous {
+                            Some(val) => {
+                                env.insert(key.clone(), Value::String(val.clone()));
+                            }
+                            None => {
+                                env.remove(key);
+                            }
+                        }
+                        if *created_env && env.is_empty() {
+                            root.remove("env");
+                        }
+                    }
+                    Ok(*created_file && root.is_empty())
+                })?;
+                if remove_file {
+                    let _ = std::fs::remove_file(file);
                 }
                 Ok(())
             }
@@ -506,6 +628,12 @@ impl Env {
 
 fn installed_in(home: &Path, cwds: &[PathBuf]) -> Installed {
     let mut out = Installed::default();
+    let settings: Value = crate::durable::load_json(home.join(SETTINGS)).unwrap_or(Value::Null);
+    out.subagent_model = settings["env"][SUBAGENT_MODEL_VAR]
+        .as_str()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string);
     let list: Value =
         crate::durable::load_json(home.join(".claude/plugins/installed_plugins.json"))
             .unwrap_or(Value::Null);
@@ -633,7 +761,7 @@ fn scope_of(file: &Path, home: &Path, cwd: &Path, name: &str) -> Option<Where> {
             }
         }
     }
-    let real = std::fs::canonicalize(cwd).unwrap_or_else(|_| cwd.to_path_buf());
+    let real = crate::platform::canonicalize(cwd).unwrap_or_else(|_| cwd.to_path_buf());
     for dir in real.ancestors().chain([home]) {
         let path = dir.join(".mcp.json");
         let mcp_json: Value = crate::durable::load_json(&path).unwrap_or(Value::Null);
@@ -653,23 +781,20 @@ fn scope_of(file: &Path, home: &Path, cwd: &Path, name: &str) -> Option<Where> {
 }
 
 /// The key of `cwd` among `~/.claude.json`'s projects: the one there, as
-/// [`claude_ext`] reads it, or the real path for a new one.
+/// [`claude_ext`] reads it, or the real path as Claude Code writes it for a new one.
 fn project_key(projects: &Map<String, Value>, cwd: &Path) -> String {
-    let plain = cwd.to_string_lossy().trim_end_matches('/').to_string();
-    if projects.contains_key(&plain) {
-        return plain;
-    }
-    match std::fs::canonicalize(cwd) {
-        Ok(real) => real.to_string_lossy().into_owned(),
-        Err(_) => plain,
-    }
+    let keys = super::claude_ext::project_keys(cwd);
+    keys.iter()
+        .find(|k| projects.contains_key(k.as_str()))
+        .cloned()
+        .unwrap_or_else(|| super::claude_ext::claude_key(cwd))
 }
 
 /// Edits a JSON file in place. One that doesn't parse is never written over,
 /// a symlink stays a link, and the last newline stays as it was. The file
 /// stays private: `~/.claude.json` holds keys.
 fn edit_json<T>(file: &Path, edit: impl FnOnce(&mut Value) -> Result<T>) -> Result<T> {
-    let file = std::fs::canonicalize(file).unwrap_or_else(|_| file.to_path_buf());
+    let file = crate::platform::canonicalize(file).unwrap_or_else(|_| file.to_path_buf());
     let bytes =
         std::fs::read(&file).with_context(|| format!("could not read {}", file.display()))?;
     let mut doc: Value = serde_json::from_slice(&bytes)
@@ -727,6 +852,7 @@ fn unlist_add(file: &Path, folders: &[(PathBuf, &str)], name: &str) -> Result<Un
             let new_project = !projects.contains_key(&project);
             let entry = object(
                 projects.entry(project.clone()).or_insert(Value::Null),
+                // l10n: goes into an error.
                 "a folder's entry",
             )?;
             let new_key = !entry.contains_key(*key);
@@ -863,7 +989,7 @@ mod tests {
             let _ = std::fs::remove_dir_all(&root);
             std::fs::create_dir_all(&root).unwrap();
             // As Claude Code writes paths: real ones (`/private/var` on macOS).
-            let root = std::fs::canonicalize(&root).unwrap();
+            let root = crate::platform::canonicalize(&root).unwrap();
             let home = root.join("home");
             let repo = root.join("repo");
             std::fs::create_dir_all(home.join(".claude/plugins")).unwrap();
@@ -876,7 +1002,7 @@ mod tests {
                     "last": {"command": "z"},
                 },
                 "projects": {
-                    repo.to_string_lossy(): {
+                    crate::agent::claude_ext::claude_form(&repo): {
                         "allowedTools": [],
                         "mcpServers": {"local-srv": {"command": "l"}},
                     },
@@ -941,7 +1067,7 @@ mod tests {
         let f = Fixture::new("folder");
         let env = f.env();
         let before = f.config();
-        let key = f.repo.to_string_lossy().into_owned();
+        let key = crate::agent::claude_ext::claude_form(&f.repo);
 
         let r = env
             .apply(&server("user-srv", None), &f.repo, Reach::Folder, &[])
@@ -1081,7 +1207,7 @@ mod tests {
             )
             .unwrap();
         assert_eq!(
-            f.state()["projects"][project.to_string_lossy().as_ref()][OFF],
+            f.state()["projects"][crate::agent::claude_ext::claude_key(&project).as_str()][OFF],
             json!(["davinci-resolve"])
         );
         // Everywhere would mean editing that shared file: refused, naming it.
@@ -1114,7 +1240,7 @@ mod tests {
             )
             .unwrap();
         assert_eq!(
-            f.state()["projects"][f.repo.to_string_lossy().as_ref()][OFF],
+            f.state()["projects"][crate::agent::claude_ext::claude_form(&f.repo).as_str()][OFF],
             json!(["claude.ai Meetings"])
         );
         env.undo(&r.id).unwrap();
@@ -1136,9 +1262,9 @@ mod tests {
                 &[],
             )
             .unwrap();
-        let real = std::fs::canonicalize(&other).unwrap();
+        let key = crate::agent::claude_ext::claude_key(&other);
         assert_eq!(
-            f.state()["projects"][real.to_string_lossy().as_ref()][OFF],
+            f.state()["projects"][key.as_str()][OFF],
             json!(["plugin:linear:linear"])
         );
         env.undo(&r.id).unwrap();
@@ -1159,7 +1285,7 @@ mod tests {
         let s = f.state();
         assert!(s["mcpServers"]["user-srv"].is_null());
         assert!(
-            s["projects"][f.repo.to_string_lossy().as_ref()]["mcpServers"]["local-srv"].is_null()
+            s["projects"][crate::agent::claude_ext::claude_form(&f.repo).as_str()]["mcpServers"]["local-srv"].is_null()
         );
         // Undo survives a restart: a new Env reads the record from disk.
         let restarted = f.env();
@@ -1343,8 +1469,79 @@ mod tests {
             json!({"action": "server_off", "name": "doop", "plugin": null})
         );
         assert_eq!(
+            serde_json::to_value(Fix::SubagentModel {
+                model: "sonnet".into(),
+            })
+            .unwrap(),
+            json!({"action": "subagent_model", "model": "sonnet"})
+        );
+        assert_eq!(
             serde_json::to_value(Fix::None).unwrap(),
             json!({"action": "none"})
         );
+    }
+
+    #[test]
+    fn subagent_model_sets_and_undoes_in_settings_json() {
+        let f = Fixture::new("subagent-model");
+        let env = f.env();
+        let settings = f.home.join(".claude/settings.json");
+
+        // Works when settings.json does not exist yet and removes it on undo.
+        let fix = Fix::SubagentModel {
+            model: "sonnet".into(),
+        };
+        let rec = env.apply(&fix, &f.repo, Reach::Everywhere, &[]).unwrap();
+        let doc: Value =
+            serde_json::from_str(&std::fs::read_to_string(&settings).unwrap()).unwrap();
+        assert_eq!(doc["env"]["CLAUDE_CODE_SUBAGENT_MODEL"], "sonnet");
+        assert_eq!(
+            installed_in(&f.home, &[]).subagent_model.as_deref(),
+            Some("sonnet")
+        );
+        env.undo(&rec.id).unwrap();
+        assert!(!settings.exists());
+
+        // Preserves existing settings and restores previous value on undo.
+        std::fs::create_dir_all(settings.parent().unwrap()).unwrap();
+        std::fs::write(
+            &settings,
+            "{\n  \"model\": \"opus\",\n  \"env\": {\n    \"CLAUDE_CODE_SUBAGENT_MODEL\": \"opus\"\n  }\n}\n",
+        )
+        .unwrap();
+        let rec = env.apply(&fix, &f.repo, Reach::Everywhere, &[]).unwrap();
+        let doc: Value =
+            serde_json::from_str(&std::fs::read_to_string(&settings).unwrap()).unwrap();
+        assert_eq!(doc["model"], "opus");
+        assert_eq!(doc["env"]["CLAUDE_CODE_SUBAGENT_MODEL"], "sonnet");
+        env.undo(&rec.id).unwrap();
+        let doc: Value =
+            serde_json::from_str(&std::fs::read_to_string(&settings).unwrap()).unwrap();
+        assert_eq!(doc["model"], "opus");
+        assert_eq!(doc["env"]["CLAUDE_CODE_SUBAGENT_MODEL"], "opus");
+    }
+
+    #[test]
+    fn subagent_model_undo_leaves_a_changed_value_alone() {
+        let f = Fixture::new("subagent-model-conflict");
+        let env = f.env();
+        let settings = f.home.join(".claude/settings.json");
+        let fix = Fix::SubagentModel {
+            model: "sonnet".into(),
+        };
+        let rec = env.apply(&fix, &f.repo, Reach::Everywhere, &[]).unwrap();
+        let edited = "{\"env\": {\"CLAUDE_CODE_SUBAGENT_MODEL\": \"haiku\"}}\n";
+        std::fs::write(&settings, edited).unwrap();
+        let err = env.undo(&rec.id).unwrap_err().to_string();
+        assert!(err.contains("has changed"), "{err}");
+        assert_eq!(std::fs::read_to_string(&settings).unwrap(), edited);
+
+        // The record stays, so a later undo can still run once the value matches.
+        std::fs::write(
+            &settings,
+            "{\"env\": {\"CLAUDE_CODE_SUBAGENT_MODEL\": \"sonnet\"}}\n",
+        )
+        .unwrap();
+        env.undo(&rec.id).unwrap();
     }
 }

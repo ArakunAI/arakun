@@ -14,6 +14,7 @@ use crate::control::{Reply, Request};
 use crate::env_name;
 use crate::git;
 use crate::island::AlertKind;
+use crate::t;
 
 impl Shell {
     /// After the first prompt in an environment whose branch still has the
@@ -74,8 +75,8 @@ impl Shell {
                     if !this.servers_rename_branch(&dir, &old, &name) {
                         this.notify(
                             AlertKind::Warning,
-                            "Could not name the branch",
-                            &format!("The server is not connected. It stays {old}."),
+                            &t!("naming-failed"),
+                            &t!("naming-failed-offline", branch = &old),
                             None,
                             cx,
                         );
@@ -85,8 +86,12 @@ impl Shell {
                 Ok(None) => {}
                 Err(e) => this.notify(
                     AlertKind::Warning,
-                    "Could not name the branch",
-                    &format!("{e:#}. It stays {old}; `arakun rename <name>` renames it."),
+                    &t!("naming-failed"),
+                    &t!(
+                        "naming-failed-error",
+                        error = format!("{e:#}"),
+                        branch = &old
+                    ),
                     None,
                     cx,
                 ),
@@ -106,17 +111,20 @@ impl Shell {
         // Not the environment on screen: renaming another one by mistake is worse than failing.
         let Some(env_path) = self.env_for(&req.cwd) else {
             let _ = done.send(Reply::err(format!(
+                // l10n: the CLI's reply, printed in the terminal
                 "{} is not in an environment of a project open in arakun",
                 req.cwd.display()
             )));
             return;
         };
         let Some(env) = self.find_env(&env_path) else {
+            // l10n: the CLI's reply, printed in the terminal
             let _ = done.send(Reply::err("no environment here"));
             return;
         };
         if env.is_checkout {
             let _ = done.send(Reply::err(
+                // l10n: the CLI's reply, printed in the terminal
                 "this is the project's main checkout; arakun rename only renames the branch of an environment",
             ));
             return;
@@ -137,6 +145,7 @@ impl Shell {
             let reply = match renamed {
                 Ok((old, name)) => {
                     let message = format!(
+                        // l10n: the CLI's reply, printed in the terminal
                         "renamed {old} to {name}; the folder stays {}",
                         dir.display()
                     );
@@ -160,6 +169,7 @@ impl Shell {
         cx: &mut Context<Self>,
     ) {
         let note = format!(
+            // l10n: a note to the agent
             "(Arakun renamed this environment's branch from `{old}` to `{name}`; \
              use the new name for pushes and pull requests.)"
         );

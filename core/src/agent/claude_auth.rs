@@ -14,6 +14,8 @@ use std::process::Command;
 use serde_json::Value;
 use ureq::http::Uri;
 
+use crate::t;
+
 const API_KEY: &str = "ANTHROPIC_API_KEY";
 const AUTH_TOKEN: &str = "ANTHROPIC_AUTH_TOKEN";
 const BASE_URL: &str = "ANTHROPIC_BASE_URL";
@@ -34,8 +36,12 @@ impl Access {
     /// hidden in redacted mode: a company gateway names the company.
     pub fn label(&self) -> String {
         match self {
-            Access::ApiKey => "API key".into(),
-            Access::Endpoint(host) => format!("Endpoint · {}", crate::redact::value(host)),
+            Access::ApiKey => t!("agent-claude-auth-api-key").to_string(),
+            Access::Endpoint(host) => t!(
+                "agent-claude-auth-endpoint",
+                host = crate::redact::value(host).to_string()
+            )
+            .to_string(),
             Access::Cloud(name) => (*name).into(),
         }
     }
@@ -51,12 +57,12 @@ struct UserSettings {
 }
 
 fn user_settings() -> UserSettings {
-    let path = crate::platform::home()
-        .join(".claude")
-        .join("settings.json");
-    std::fs::read_to_string(path)
-        .ok()
-        .and_then(|s| serde_json::from_str::<Value>(&s).ok())
+    user_settings_at(&super::agent_files::home())
+}
+
+fn user_settings_at(home: &std::path::Path) -> UserSettings {
+    let path = home.join(".claude").join("settings.json");
+    super::agent_files::load_json::<Value>(&path)
         .map(|j| parse_settings(&j))
         .unwrap_or_default()
 }
@@ -100,6 +106,15 @@ pub fn access() -> Option<Access> {
     access
 }
 
+/// [`access`] for the agents' home folder `home` and the environment `var`,
+/// without keeping it as the [`latest`].
+pub(crate) fn access_at(
+    home: &std::path::Path,
+    var: impl Fn(&str) -> Option<String>,
+) -> Option<Access> {
+    access_from(&user_settings_at(home), var)
+}
+
 static LATEST: std::sync::Mutex<Option<Access>> = std::sync::Mutex::new(None);
 
 /// The `ANTHROPIC_BASE_URL` Claude Code runs on, when it is another endpoint
@@ -140,8 +155,11 @@ fn access_from(
     let get = |k: &str| setting(settings, k, &process);
     let on = |k: &str| get(k).is_some_and(|v| !matches!(v.as_str(), "0" | "false"));
     for (flag, name) in [
+        // l10n: a product name.
         ("CLAUDE_CODE_USE_BEDROCK", "Amazon Bedrock"),
+        // l10n: a product name.
         ("CLAUDE_CODE_USE_VERTEX", "Google Vertex AI"),
+        // l10n: a product name.
         ("CLAUDE_CODE_USE_FOUNDRY", "Microsoft Foundry"),
     ] {
         if on(flag) {
@@ -163,7 +181,7 @@ fn custom_host(url: &str) -> Option<String> {
     let uri = url.parse::<Uri>().ok();
     let Some(authority) = uri.as_ref().and_then(Uri::authority) else {
         // An unrecognized destination is not permission to use a saved seat.
-        return Some("unrecognized endpoint".into());
+        return Some(t!("agent-claude-auth-unrecognized").to_string());
     };
     let raw = authority.as_str();
     let name = raw.strip_suffix(":443").unwrap_or(raw);

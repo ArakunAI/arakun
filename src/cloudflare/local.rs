@@ -82,9 +82,11 @@ fn mcp_files(agent: AgentKind) -> Vec<PathBuf> {
             vec![config.join("opencode.json"), config.join("opencode.jsonc")]
         }
         AgentKind::Codex => vec![codex_home().join("config.toml")],
-        AgentKind::WorkersAi | AgentKind::Devin | AgentKind::Cursor | AgentKind::Antigravity => {
-            Vec::new()
-        }
+        AgentKind::WorkersAi
+        | AgentKind::Devin
+        | AgentKind::GrokBuild
+        | AgentKind::Antigravity
+        | AgentKind::Registry(_) => Vec::new(),
     }
 }
 
@@ -113,10 +115,14 @@ fn read_mcp_server(agent: AgentKind) -> Option<String> {
             let toml = std::fs::read_to_string(codex_home().join("config.toml")).ok()?;
             return codex_mcp_server(&toml);
         }
-        // arakun's own agent has no MCP client. Devin, Cursor and Antigravity
+        // arakun's own agent has no MCP client. Devin, Grok Build and Antigravity
         // have one,
         // but Arakun does not read or change their MCP config yet.
-        AgentKind::WorkersAi | AgentKind::Devin | AgentKind::Cursor | AgentKind::Antigravity => {
+        AgentKind::WorkersAi
+        | AgentKind::Devin
+        | AgentKind::GrokBuild
+        | AgentKind::Antigravity
+        | AgentKind::Registry(_) => {
             return None;
         }
     };
@@ -265,7 +271,11 @@ pub fn mcp_status(agent: AgentKind) -> Mcp {
         AgentKind::Claude => "claude",
         AgentKind::OpenCode => "opencode",
         AgentKind::Codex => "codex",
-        AgentKind::WorkersAi | AgentKind::Devin | AgentKind::Cursor | AgentKind::Antigravity => {
+        AgentKind::WorkersAi
+        | AgentKind::Devin
+        | AgentKind::GrokBuild
+        | AgentKind::Antigravity
+        | AgentKind::Registry(_) => {
             return Mcp::Missing;
         }
     };
@@ -291,7 +301,11 @@ pub fn mcp_status(agent: AgentKind) -> Mcp {
         (Ok(o), AgentKind::Codex) => codex_list_status(&String::from_utf8_lossy(&o.stdout), &name),
         (
             Ok(_),
-            AgentKind::WorkersAi | AgentKind::Devin | AgentKind::Cursor | AgentKind::Antigravity,
+            AgentKind::WorkersAi
+            | AgentKind::Devin
+            | AgentKind::GrokBuild
+            | AgentKind::Antigravity
+            | AgentKind::Registry(_),
         ) => Mcp::Missing,
         (Err(_), _) => Mcp::Added,
     }
@@ -385,8 +399,10 @@ fn opencode_line_status(list: &str, name: &str) -> Mcp {
 pub fn mcp_connect_command(agent: AgentKind, state: &Mcp) -> String {
     match agent {
         AgentKind::Droid => {
+            // l10n: a shell command.
             let auth = "droid mcp auth";
             match state {
+                // l10n: a shell command.
                 Mcp::Missing => format!("droid mcp add cloudflare {MCP_URL} --type http; {auth}"),
                 _ => auth.to_string(),
             }
@@ -394,15 +410,17 @@ pub fn mcp_connect_command(agent: AgentKind, state: &Mcp) -> String {
         // Claude Code signs in to HTTP servers from its /mcp menu.
         AgentKind::Claude => match state {
             Mcp::Missing => format!(
+                // l10n: a shell command.
                 "claude mcp add --scope user --transport http cloudflare {MCP_URL} && claude /mcp"
             ),
             _ => "claude /mcp".into(),
         },
         AgentKind::OpenCode => match state {
             Mcp::Missing => format!(
+                // l10n: a shell command.
                 "opencode mcp add cloudflare --url {MCP_URL} && opencode mcp auth cloudflare"
             ),
-            _ => "opencode mcp auth cloudflare".into(),
+            _ => "opencode mcp auth cloudflare".into(), // l10n: a shell command.
         },
         // `codex mcp add` signs in to an OAuth server right away. The server
         // can have another name than `cloudflare`; sign in to the one found.
@@ -411,15 +429,19 @@ pub fn mcp_connect_command(agent: AgentKind, state: &Mcp) -> String {
             codex_connect_command(&codex_program(), state, name.as_deref())
         }
         // Not supported: the shell tells the user instead of running this.
-        AgentKind::WorkersAi | AgentKind::Devin | AgentKind::Cursor | AgentKind::Antigravity => {
-            String::new()
-        }
+        AgentKind::WorkersAi
+        | AgentKind::Devin
+        | AgentKind::GrokBuild
+        | AgentKind::Antigravity
+        | AgentKind::Registry(_) => String::new(),
     }
 }
 
 fn codex_connect_command(codex: &str, state: &Mcp, name: Option<&str>) -> String {
     match (state, name) {
+        // l10n: a shell command.
         (Mcp::Missing, _) | (_, None) => format!("{codex} mcp add cloudflare --url {MCP_URL}"),
+        // l10n: a shell command.
         (_, Some(name)) => format!("{codex} mcp login {}", shell_word(name)),
     }
 }
@@ -563,6 +585,7 @@ pub fn share_emails(s: &str) -> Vec<String> {
 pub fn share_command(port: u16, emails: &[String]) -> String {
     // Quoted so a `*@domain` wildcard isn't expanded by the shell.
     format!(
+        // l10n: a shell command.
         "cloudflared tunnel --url http://localhost:{port} --allowed-mail '{}'",
         emails.join(",")
     )

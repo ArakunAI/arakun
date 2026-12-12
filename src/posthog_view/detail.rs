@@ -11,6 +11,7 @@ pub(super) enum Detail {
 }
 
 /// What the Set up with agent button puts in the composer.
+// l10n: a prompt for the agent, which stays English.
 const SETUP_DRAFT: &str = "Inspect this project for existing PostHog instrumentation. \
     Propose a minimal setup using the project's conventions and environment variables. \
     Do not add credentials or start collecting events without my approval.";
@@ -58,7 +59,7 @@ impl PostHogView {
     pub(super) fn setup_draft(&self, cx: &mut Context<Self>) -> impl IntoElement {
         ui::button(
             "ph-setup-draft",
-            "Set up with agent",
+            t!("posthog-setup-draft"),
             ButtonKind::Outline,
             true,
         )
@@ -96,7 +97,7 @@ impl PostHogView {
             Detail::Flag(id) => {
                 let Some(flag) = overview.flags.iter().find(|f| f.id == *id) else {
                     return body
-                        .child(quiet("This flag is no longer in the list."))
+                        .child(quiet(t!("posthog-detail-flag-gone")))
                         .into_any_element();
                 };
                 body = body
@@ -105,14 +106,18 @@ impl PostHogView {
                         d.child(quiet(flag.name.clone()))
                     })
                     .child(ui::stat(
-                        "Status",
-                        if flag.active { "Enabled" } else { "Disabled" },
-                        "Current flag state",
+                        &t!("posthog-detail-status"),
+                        if flag.active {
+                            t!("posthog-flag-enabled")
+                        } else {
+                            t!("posthog-flag-disabled")
+                        },
+                        t!("posthog-detail-status-note"),
                     ))
                     .child(ui::stat(
-                        "Rollout",
+                        &t!("posthog-detail-rollout"),
                         flag.rollout.clone(),
-                        "Current release conditions",
+                        t!("posthog-detail-rollout-note"),
                     ))
                     .child(self.flag_controls(flag, cx));
                 format!("/feature_flags/{id}")
@@ -120,7 +125,7 @@ impl PostHogView {
             Detail::Issue(id) => {
                 let Some(issue) = overview.issues.iter().find(|i| i.id == *id) else {
                     return body
-                        .child(quiet("This issue is no longer in the list."))
+                        .child(quiet(t!("posthog-detail-issue-gone")))
                         .into_any_element();
                 };
                 let path = format!("/error_tracking/{}", posthog::encode(id));
@@ -132,34 +137,44 @@ impl PostHogView {
                     .map(|p| p.url(&path))
                     .unwrap_or_default();
                 let prompt = format!(
+                    // l10n: a prompt for the agent, which stays English.
                     "Investigate PostHog issue {url} in this project. Identify the cause and \
                      suggest a tested fix. Do not change the issue in PostHog."
                 );
                 body = body
                     .child(ui::heading(if issue.kind.is_empty() {
-                        "Exception".to_string()
+                        t!("posthog-exception")
                     } else {
-                        issue.kind.clone()
+                        issue.kind.clone().into()
                     }))
                     .child(quiet(crate::redact::text(&issue.message).into_owned()))
-                    .child(ui::stat("Occurrences", count(issue.count), "Last 7 days"))
                     .child(ui::stat(
-                        "People",
+                        &t!("posthog-detail-occurrences"),
+                        count(issue.count),
+                        t!("posthog-detail-occurrences-note"),
+                    ))
+                    .child(ui::stat(
+                        &t!("posthog-detail-people"),
                         count(issue.users),
-                        "Affected in the last 7 days",
+                        t!("posthog-detail-people-note"),
                     ))
                     .child(
-                        ui::button("ph-fix-draft", "Fix with agent", ButtonKind::Primary, true)
-                            .on_click(cx.listener(move |_, _, _, cx| {
-                                cx.emit(PostHogEvent::Draft(prompt.clone()))
-                            })),
+                        ui::button(
+                            "ph-fix-draft",
+                            t!("posthog-detail-fix"),
+                            ButtonKind::Primary,
+                            true,
+                        )
+                        .on_click(cx.listener(move |_, _, _, cx| {
+                            cx.emit(PostHogEvent::Draft(prompt.clone()))
+                        })),
                     );
                 path
             }
             Detail::Experiment(id) => {
                 let Some(e) = overview.experiments.iter().find(|e| e.id == *id) else {
                     return body
-                        .child(quiet("This experiment is no longer in the list."))
+                        .child(quiet(t!("posthog-detail-experiment-gone")))
                         .into_any_element();
                 };
                 body = body
@@ -171,9 +186,9 @@ impl PostHogView {
                     )
                     .when_some(e.conclusion.clone(), |d, conclusion| {
                         d.child(ui::stat(
-                            "Recorded conclusion",
+                            &t!("posthog-detail-conclusion"),
                             conclusion,
-                            "Reported by PostHog",
+                            t!("posthog-detail-conclusion-note"),
                         ))
                     });
                 format!("/experiments/{id}")
@@ -181,7 +196,7 @@ impl PostHogView {
         };
         if !matches!(detail, Detail::Flag(_)) {
             match &self.inspection {
-                None => body = body.child(quiet("Reading details…")),
+                None => body = body.child(quiet(t!("posthog-detail-reading"))),
                 Some(Err(e)) => {
                     body = body.child(notice("alert-circle", Tone::Warning, e.message()))
                 }
@@ -199,7 +214,7 @@ impl PostHogView {
                         body = body.child(
                             ui::button(
                                 "ph-replay",
-                                "Open session replay",
+                                t!("posthog-detail-replay"),
                                 ButtonKind::Outline,
                                 true,
                             )
@@ -212,7 +227,7 @@ impl PostHogView {
         body.child(
             ui::button(
                 "ph-detail-open",
-                "Open in PostHog",
+                t!("posthog-open-in-posthog"),
                 ButtonKind::Outline,
                 true,
             )

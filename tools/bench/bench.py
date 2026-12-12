@@ -11,7 +11,7 @@ perf starts a test Arakun (`arakun dev start`) on a fixed scratch project with
 ZED_MEASUREMENTS=1, so GPUI logs how long each frame took to draw. It then plays
 scenarios through `arakun dev` (palette, sidebar, zoom, dialogs, the Workspace
 panel and tabs coming and going, a terminal flood, a long file scrolled,
-untracked files, the Isometric tab, a fake agent's long transcript)
+untracked files, the Artifacts tab, a fake agent's long transcript)
 and reads, per scenario, the frames from the log and the CPU time and memory of
 the process. `large` starts it again from a large saved state. --all adds the
 long scenarios (the mascot asleep, a soak). Linux runs it on Xvfb; macOS in an
@@ -378,10 +378,12 @@ def remove_untracked(dev):
     shutil.rmtree(Path(dev.cwd) / "untracked", ignore_errors=True)
 
 
-def scenario_iso(dev):
-    # The Isometric tab with its first scene playing (#609).
+def scenario_artifacts(dev):
+    # The Artifacts tab showing its first page. Named for the tab, not `iso`
+    # as the Isometric tab's scenario was: that one measured the app drawing
+    # scenes itself, so the two must not be compared across versions.
     dev.run("key", "ctrl-k")
-    dev.run("type", "Isometric")
+    dev.run("type", "Artifacts")
     time.sleep(0.3)
     dev.run("key", "enter")
     time.sleep(1.0)
@@ -454,7 +456,7 @@ SCENARIOS = {
     "scroll": scenario_scroll,
     "terminal": scenario_terminal,
     "changes": scenario_changes,
-    "iso": scenario_iso,
+    "artifacts": scenario_artifacts,
     # Only Linux can give the test window the focus (focus_window); on macOS the
     # session would still its loops and the numbers would mean nothing.
     **({
@@ -469,7 +471,7 @@ SCENARIOS = {
 }
 # Run before and after a scenario, outside the time it is measured.
 SETUP = {"transitions": open_tabs, "changes": make_untracked, "asleep": wait_for_sleep}
-TEARDOWN = {"transitions": close_tabs, "changes": remove_untracked, "iso": close_tab}
+TEARDOWN = {"transitions": close_tabs, "changes": remove_untracked, "artifacts": close_tab}
 # Minutes each: they run only when --only names them, or with --all.
 LONG = {"asleep", "soak"}
 
@@ -727,7 +729,9 @@ def check_task(task_dir, spec, work):
     shutil.rmtree(hidden, ignore_errors=True)
     shutil.copytree(task_dir / "check", hidden)
     try:
-        p = subprocess.run(spec["check"], shell=True, cwd=work, capture_output=True, text=True, timeout=300)
+        # The check is a shell line from the task's own task.json in this repository.
+        p = subprocess.run(spec["check"], shell=True,  # nosec B602
+                           cwd=work, capture_output=True, text=True, timeout=300)
     except subprocess.TimeoutExpired:
         return False, "the check ran past 300 s", ""
     diff = subprocess.run(["git", "diff", "--stat", "HEAD"], cwd=work, capture_output=True, text=True).stdout
@@ -756,7 +760,7 @@ def run_in_arakun(binary, model, prompt, work, timeout, out_dir):
         dev.run("shot", out_dir / "end.png", check=False)
     finally:
         dev.stop()
-    turns = [json.loads(l) for l in usage.read_text().splitlines() if l.strip()] if usage.exists() else []
+    turns = [json.loads(line) for line in usage.read_text().splitlines() if line.strip()] if usage.exists() else []
     return {
         "status": status,
         "detail": detail,
@@ -906,7 +910,9 @@ def cmd_compare(args):
                 flag = "better"
             rows.append((group, metric, old, new, change, flag))
     # A label names the build that ran; the commit is only the checkout bench.py ran from.
-    name = lambda r: r.get("label") or r.get("commit", "?")
+    def name(r):
+        return r.get("label") or r.get("commit", "?")
+
     # As a list in Markdown, where two plain lines would run into one.
     dash = "- " if args.markdown else ""
     print(f"{dash}before: {name(a)} ({a.get('time')})\n{dash}after:  {name(b)} ({b.get('time')})\n")
@@ -941,7 +947,7 @@ def resolve_bin(path):
     else:
         b = next((p for p in [ROOT / "target/release/arakun", ROOT / "target/debug/arakun"] if p.exists()), None)
     if not b or not b.exists():
-        sys.exit("no arakun build; run `cargo build --release --locked --no-default-features` or pass --bin")
+        sys.exit("no arakun build; run `cargo build --release --locked --no-default-features --features shipped` or pass --bin")
     if "debug" in b.parts:
         log("note: a debug build; perf numbers from it don't say much about a release")
     return b
@@ -952,7 +958,9 @@ def now():
 
 
 def meta(kind, binary):
-    git = lambda *a: subprocess.run(["git", *a], cwd=ROOT, capture_output=True, text=True).stdout.strip()
+    def git(*a):
+        return subprocess.run(["git", *a], cwd=ROOT, capture_output=True, text=True).stdout.strip()
+
     return {
         "kind": kind,
         "time": datetime.datetime.now().isoformat(timespec="seconds"),

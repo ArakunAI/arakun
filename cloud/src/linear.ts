@@ -27,7 +27,7 @@
 // bytes of base64url, every /linear path is a 404. All routes
 // but the webhook and the OAuth callback (which Linear calls) need a session
 // with the `linear` flag. Linking a Linear account also needs a GitHub
-// account linked to the Arakun account (cloud_access.ts says why); without
+// account linked to the Arakun account (access_requests.ts says why); without
 // one it is a 403 whose `error` is GITHUB_REQUIRED. The webhook hands nothing
 // to an account without one.
 //
@@ -39,12 +39,13 @@
 // owner's computer off.
 
 import { cookie, session, type Session } from "./auth";
-import { githubRequired, hasGitHub } from "./cloud_access";
+import { githubRequired, hasGitHub } from "./access_requests";
 import { addLinks, exchangeCode, LinearRefused, postAction, postActivity, saveWorkspace, setPlan, startIssue, UUID, viewer, type PlanItem } from "./linear_api";
 import { keyUsable } from "./linear_seal";
 import { webhook } from "./linear_webhook";
 import { dropDelivery } from "./machines";
 import { b64url, error, isObject, jsonBody, now, sha256, type Env } from "./util";
+import { log, report } from "./telemetry";
 
 export const FLAG = "linear";
 export { UUID };
@@ -358,7 +359,7 @@ async function overLimit(env: Env, who: Session): Promise<Response | null> {
   try {
     limited = !(await env.LINEAR_LIMIT.limit({ key: String(who.accountId) })).success;
   } catch (e) {
-    console.error("linear limit failed:", e);
+    report("linear limit failed", e);
     return error(503, "the server could not check the request: try again");
   }
   return limited ? error(429, "too many requests") : null;
@@ -510,7 +511,7 @@ async function markStarted(env: Env, organizationId: string, issueId: string): P
   } catch (e) {
     // The status or the error's name only: a message could quote Linear.
     const why = e instanceof LinearRefused ? e.status : e instanceof Error ? e.name : "unknown";
-    console.error(`linear start issue: ${why}`);
+    log.error("linear start issue failed", { reason: String(why) });
   }
 }
 

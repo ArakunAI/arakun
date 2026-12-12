@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hello, artifact</title>
+<meta name="description" content="What an artifact is, as an artifact: one HTML file that runs on its own.">
+<style>
+  :root {
+    --ground: #0b0b0b; --ink: #ffffff; --mute: #9a9a9a; --line: #2a2a2a; --accent: #ffb547; --on-accent: #151515;
+    color-scheme: dark;
+  }
+  @media (prefers-color-scheme: light) {
+    :root { --ground: #ffffff; --ink: #0b0b0b; --mute: #5c5c5c; --line: #e3e3e3; --accent: #ffb547; color-scheme: light; }
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    display: grid; place-items: center; padding: 32px;
+    background: var(--ground); color: var(--ink);
+    font: 16px/1.5 Geist, system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  main { width: min(560px, 100%); }
+  .eyebrow { font: 500 12px/1 "Geist Mono", ui-monospace, monospace; letter-spacing: 0.08em; text-transform: uppercase; color: var(--mute); }
+  h1 { margin: 12px 0 8px; font-size: 40px; line-height: 1.1; font-weight: 600; letter-spacing: -0.03em; }
+  p { margin: 0 0 24px; color: var(--mute); }
+  ol { margin: 0 0 28px; padding: 0; list-style: none; border-top: 1px solid var(--line); }
+  li { display: flex; gap: 16px; padding: 14px 0; border-bottom: 1px solid var(--line); }
+  li span:first-child { font: 500 12px/24px "Geist Mono", ui-monospace, monospace; color: var(--mute); }
+  .row { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+  button {
+    font: inherit; font-weight: 500; padding: 8px 14px; border: 0; border-radius: 8px;
+    background: var(--accent); color: var(--on-accent); cursor: pointer;
+  }
+  button:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+  canvas { flex: 1; min-width: 200px; height: 40px; }
+  output { font: 500 12px/1 "Geist Mono", ui-monospace, monospace; color: var(--mute); }
+</style>
+<main>
+  <div class="eyebrow">Artifact</div>
+  <h1>One file that runs on its own</h1>
+  <p>An agent wrote this page. Ask for a new artifact, or change this one, with the buttons above it.</p>
+  <ol>
+    <li><span>01</span><span>It is plain HTML in <code>artifacts/</code>, so it lives in your repository with the code.</span></li>
+    <li><span>02</span><span>It can be anything a page can be: a diagram, a chart, a small tool, a report.</span></li>
+    <li><span>03</span><span>Export it as one file and it opens in any browser, with nothing beside it.</span></li>
+  </ol>
+  <div class="row">
+    <button id="add" type="button">Add a point</button>
+    <canvas id="plot" role="img" aria-label="A line through the points added so far"></canvas>
+    <output id="count" for="add">3 points</output>
+  </div>
+</main>
+<script>
+  // A page that only showed text would not say much about what a page can do:
+  // the button adds a point and the line redraws.
+  const plot = document.getElementById("plot");
+  const count = document.getElementById("count");
+  const points = [0.3, 0.7, 0.45];
+  function draw() {
+    const scale = window.devicePixelRatio || 1;
+    const w = plot.clientWidth, h = plot.clientHeight;
+    plot.width = w * scale; plot.height = h * scale;
+    const g = plot.getContext("2d");
+    g.scale(scale, scale);
+    const style = getComputedStyle(document.documentElement);
+    const x = i => points.length < 2 ? w / 2 : 6 + (i * (w - 12)) / (points.length - 1);
+    const y = v => 6 + (1 - v) * (h - 12);
+    g.lineWidth = 1.5; g.lineJoin = "round";
+    g.strokeStyle = style.getPropertyValue("--mute");
+    g.beginPath();
+    points.forEach((v, i) => (i ? g.lineTo(x(i), y(v)) : g.moveTo(x(i), y(v))));
+    g.stroke();
+    g.fillStyle = style.getPropertyValue("--accent");
+    const last = points.length - 1;
+    g.beginPath(); g.arc(x(last), y(points[last]), 4, 0, Math.PI * 2); g.fill();
+    count.textContent = points.length + " points";
+  }
+  document.getElementById("add").addEventListener("click", () => {
+    points.push(Math.random());
+    if (points.length > 40) points.shift();
+    draw();
+  });
+  addEventListener("resize", draw);
+  matchMedia("(prefers-color-scheme: light)").addEventListener("change", draw);
+  draw();
+</script>
+</html>

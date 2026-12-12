@@ -86,24 +86,29 @@ files! {
     own folder SESSIONS = "sessions", "Sessions and their transcripts";
     own folder LINKED = "linked", "Sessions written out as Markdown for another agent to read";
     own folder PASTES = "pastes", "Images pasted into the composer, sent from the phone, or returned by a tool";
+    own folder PROJECT_ICONS = "project-icons", "Images picked as project icons";
     own folder HEADLESS = "headless", "Sessions that run without a window";
+    own folder CHATS = "chats", "The Chats space: the folder its sessions work in, and what they write there";
     own folder MEMORY = "memory", "Memory (or the folder `ARAKUN_MEMORY_DIR` names)";
     own file SETTINGS = "settings.json", "Your settings from Settings › General, Privacy and Branches";
     own file SIDEBAR = "sidebar.json", "The sidebar's layout";
     own file EXTENSIONS = "extensions.json", "The optional tabs turned on in Settings › Tabs";
+    own file RETIRED_TABS = "retired-tabs.json", "Which of the GitHub, Linear and Artifacts tabs you had on, until the notice that says where they went is closed";
     own file HISTORY = "history.json", "Prompts sent from the composer, for ↑ and ↓";
     own file PROMPTS = "prompts.json", "Saved prompts";
     own file NOTICES = "notices.json", "Notice history";
     own file PALETTES = "palettes.json", "Saved palettes";
     own folder WIDGETS = "widgets", "Community widgets: each version's files under `<author>/<name>/<version>`, and `widgets.toml` with where each shows and what you allowed it (its tokens are in the keyring)";
     own file RULES = "rules.json", "`Ctrl+K` rules";
-    own file PINS = "pins.json", "What you pinned from the palette (`Alt+P`)";
+    own file PINS = "pins.json", "Pins: rows of the palette (`Alt+P`), and links, commands and files from Customize › Sidebar";
     own file TODOS = "todos.json", "Your to-dos, added from the palette";
+    own file PLANS = "plans.json", "The tasks checked off in plans an agent drew in a session";
     own file FRECENCY = "palette-frecency.json", "What the palette ranks first";
     own file VOICE = "voice.json", "Voice settings";
     own file PHONE = "phone.json", "The Phone tab's settings and pairings (the private keys are in the keyring)";
     own file SERVERS = "servers.json", "Servers the app is paired with or reaches through your account (Computers tab)";
     own file SERVERS_INBOX = "servers-inbox.json", "What each paired server listed last";
+    own folder SERVER_ARTIFACTS = "server-artifacts", "Copies of the `artifacts/` folders of servers' environments, for the Artifacts tab";
     own file GITHUB = "github.json", "GitHub tab settings";
     own folder GITHUB_DRAFTS = "github/drafts", "Review drafts (GitHub tab)";
     own file PILOT = "pilot.json", "The PR agent's cards you saw and dealt with (arakun-pilot)";
@@ -116,6 +121,9 @@ files! {
     shared file SURVEYS = "surveys.json", "Surveys from the last fetch";
     shared file SURVEYS_SEEN = "surveys-seen.json", "The surveys you saw";
     shared folder AGENTS = "agents", "Agent adapters (npm), and each agent's log `<agent>.log` with one older copy `<agent>.old.log`";
+    shared file AGENT_REGISTRY = "agents/registry.json", "The ACP registry from the last fetch, refreshed once a day";
+    shared folder AGENT_REGISTRY_AGENTS = "agents/registry", "The packages of agents from the ACP registry, one folder each";
+    shared folder AGENT_HOMES = "agent-homes", "The home folder each agent from the ACP registry runs with, where it keeps its sign-in and settings";
     shared file USAGE = "usage.jsonl", "The usage log and its older copy `usage.old.jsonl` (or the file `ARAKUN_USAGE_LOG` names)";
     shared folder SEATS = "seats", "Claude seats (`arakun seat add`), one empty file per seat; their tokens are in the keyring";
     shared file CLAUDE_SEATS = "claude-seats.json", "The Claude seats' last limits";
@@ -140,7 +148,7 @@ files! {
     shared file LINEAR_RUNS = "linear/runs.json", "Linear: the sessions started from Linear (deliveries handled, runs, reports not yet sent)";
     shared folder DOOP = "doop", "Doop sign-ins (`sessions.json`; their keys and tokens are in the keyring) and canvases added by link (`pins.json`)";
     shared folder POSTHOG = "posthog", "PostHog sign-ins (`sessions.json`; the keys are in the keyring) and links (`links.json`)";
-    shared folder CACHE = "cache", "Caches: Doop renders, PostHog answers, favicons, marketplaces, Marketplace items";
+    shared folder CACHE = "cache", "Caches: Doop renders, PostHog answers, smaller copies of images, favicons, marketplaces, Marketplace items";
     shared folder SERVER = "server", "`arakun server`: its settings, sign-in, Linear settings and runs, sessions and socket (or the folder `ARAKUN_SERVER_DIR` names)";
     shared file UPDATE = "update.json", "Updates: the version waiting";
     shared file UPDATE_LOCK = "update.lock", "Held while an update downloads";
@@ -280,7 +288,10 @@ mod tests {
     /// with `ARAKUN_BLESS=1`.
     fn check_tables(doc: &str, want: String) {
         let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join(doc);
-        let text = std::fs::read_to_string(&path).unwrap();
+        // A Windows checkout has CRLF (Git's core.autocrlf); the tables are LF.
+        let text = std::fs::read_to_string(&path)
+            .unwrap()
+            .replace("\r\n", "\n");
         let start = text
             .find(BEGIN)
             .unwrap_or_else(|| panic!("{doc} has no paths: begin marker"));
@@ -292,7 +303,7 @@ mod tests {
         if text[start..end] == want {
             return;
         }
-        if std::env::var_os("ARAKUN_BLESS").is_some() {
+        if crate::env_flag::on("ARAKUN_BLESS") {
             std::fs::write(&path, format!("{}{want}{}", &text[..start], &text[end..])).unwrap();
             return;
         }

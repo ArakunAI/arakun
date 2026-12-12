@@ -160,6 +160,18 @@ pub fn follow_up(
     }
 }
 
+/// Whether a reply's text is read, after a first look without it gave
+/// `decided`. `has_run`: the reply names a run of its workspace. A run whose
+/// session is gone, or whose issue another run works on now, still takes
+/// `ready`, which needs no session, so its text is read to see.
+pub fn reads_text(decided: FollowUp, has_run: bool) -> bool {
+    match decided {
+        FollowUp::Unreadable => true,
+        FollowUp::NoRun | FollowUp::Busy => has_run,
+        _ => false,
+    }
+}
+
 /// The state a run takes once a reply from Linear is passed on to its
 /// session. An asked run stays asked: the message waits in the session's
 /// queue behind the question or permission. A running one is unchanged.
@@ -294,14 +306,14 @@ pub fn unread_line(computer: &str) -> String {
 pub fn reply_off_line(computer: &str) -> String {
     format!(
         "{computer} no longer takes work from Linear, so your message was not passed on. Turn \
-         it on in Arakun's Linear tab, then send it again."
+         it on in Arakun's Settings › Linear, then send it again."
     )
 }
 
 pub fn reply_no_sign_in_line(computer: &str) -> String {
     format!(
         "{computer} is not signed in to this Linear workspace, so it could not read your \
-         message. Sign in in Arakun's Linear tab, then send it again."
+         message. Sign in in Arakun's Settings › Linear, then send it again."
     )
 }
 
@@ -407,7 +419,7 @@ pub fn remember_answer(text: Option<&str>, team: &str) -> Option<bool> {
 
 pub fn remembered_line(team: &str, project: &str, computer: &str) -> String {
     format!(
-        "Saved: issues of {} now go to {project} on {computer}. Change it in Arakun's Linear tab.",
+        "Saved: issues of {} now go to {project} on {computer}. Change it in Arakun's Settings › Linear.",
         team.trim()
     )
 }
@@ -415,7 +427,7 @@ pub fn remembered_line(team: &str, project: &str, computer: &str) -> String {
 /// The team was mapped meanwhile, to this project or another: that stays.
 pub fn already_mapped_line(team: &str, computer: &str) -> String {
     format!(
-        "{} is already mapped on {computer}. Change it in Arakun's Linear tab.",
+        "{} is already mapped on {computer}. Change it in Arakun's Settings › Linear.",
         team.trim()
     )
 }
@@ -857,6 +869,7 @@ mod tests {
             guidance: Vec::new(),
             picked: None,
             remember: None,
+            reviewed_head: None,
         };
         assert_eq!(run_state(Some(&run), "w1"), Some(RunState::Running));
         assert_eq!(run_state(Some(&run), "w2"), None);
@@ -946,12 +959,12 @@ mod tests {
         assert_eq!(
             reply_off_line("rik-mac"),
             "rik-mac no longer takes work from Linear, so your message was not passed on. Turn \
-             it on in Arakun's Linear tab, then send it again."
+             it on in Arakun's Settings › Linear, then send it again."
         );
         assert_eq!(
             reply_no_sign_in_line("rik-mac"),
             "rik-mac is not signed in to this Linear workspace, so it could not read your \
-             message. Sign in in Arakun's Linear tab, then send it again."
+             message. Sign in in Arakun's Settings › Linear, then send it again."
         );
         assert_eq!(
             interrupted_line("rik-mac"),
@@ -1006,5 +1019,14 @@ mod tests {
             None
         );
         assert_eq!(remember_answer(None, "Engineering"), None);
+    }
+
+    #[test]
+    fn a_reply_to_an_ended_run_is_read_for_ready() {
+        assert!(reads_text(FollowUp::Unreadable, true));
+        assert!(reads_text(FollowUp::NoRun, true));
+        assert!(reads_text(FollowUp::Busy, true));
+        assert!(!reads_text(FollowUp::NoRun, false));
+        assert!(!reads_text(FollowUp::NotStarted, true));
     }
 }

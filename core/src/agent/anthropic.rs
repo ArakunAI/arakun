@@ -13,6 +13,7 @@ use std::path::PathBuf;
 use serde_json::{Map, Value, json};
 
 use super::launch;
+use crate::t;
 
 const API: &str = "https://api.anthropic.com";
 pub const VERSION: &str = "2026-10-21";
@@ -46,14 +47,19 @@ pub fn endpoint() -> Result<(String, String), String> {
     };
     let base = env("ARAKUN_ANTHROPIC_URL");
     let key = env("ARAKUN_ANTHROPIC_KEY")
-        .or_else(|| std::fs::read_to_string(key_path()).ok().map(|s| s.trim().to_string()).filter(|s| !s.is_empty()))
+        .or_else(|| {
+            std::fs::read_to_string(key_path())
+                .ok()
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty())
+        })
         .or_else(|| base.as_ref().map(|_| "arakun".to_string()))
         .ok_or_else(|| {
-            format!(
-                "Claude models in this loop need an Anthropic API key (pay per use). Put it in {} (one line, \
-                 chmod 600) or set ARAKUN_ANTHROPIC_KEY.",
-                key_path().display()
+            t!(
+                "agent-anthropic-key-missing",
+                path = key_path().display().to_string()
             )
+            .to_string()
         })?;
     let base = base.unwrap_or_else(|| API.to_string());
     Ok((
@@ -153,6 +159,7 @@ pub fn request(body: &Value) -> Value {
             let block = json!({
                 "type": "tool_result",
                 "tool_use_id": m["tool_call_id"].as_str().unwrap_or(""),
+                // l10n: a tool result the model reads.
                 "content": or_text(text_of(&m["content"]), "(no output)"),
             });
             match results {
@@ -374,6 +381,7 @@ impl Stream {
                     self.declined = Some(
                         ev["delta"]["stop_details"]["category"]
                             .as_str()
+                            // l10n: stays in the transcript the model reads back.
                             .unwrap_or("no category")
                             .to_string(),
                     );
@@ -383,6 +391,7 @@ impl Stream {
                 self.ended = true;
                 if let Some(why) = &self.declined {
                     out.push(chunk(
+                        // l10n: the model's own reply, which it reads back on the next call.
                         json!({"content": format!("(Claude declined to answer: {why})")}),
                         None,
                     ));

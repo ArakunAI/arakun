@@ -35,11 +35,11 @@ impl DiffPalette {
         }
     }
 
-    pub fn label(self) -> &'static str {
+    pub fn label(self) -> gpui::SharedString {
         match self {
-            DiffPalette::Default => "Default",
-            DiffPalette::Colorblind => "Colorblind",
-            DiffPalette::HighContrast => "High contrast",
+            DiffPalette::Default => crate::t!("customize-diff-default"),
+            DiffPalette::Colorblind => crate::t!("customize-diff-colorblind"),
+            DiffPalette::HighContrast => crate::t!("customize-diff-high-contrast"),
         }
     }
 
@@ -51,13 +51,11 @@ impl DiffPalette {
     }
 
     /// What the choice is for, said under it in Customize.
-    pub fn note(self) -> &'static str {
+    pub fn note(self) -> gpui::SharedString {
         match self {
-            DiffPalette::Default => "Green and red.",
-            DiffPalette::Colorblind => {
-                "Blue and orange, which red-green colorblindness keeps apart."
-            }
-            DiffPalette::HighContrast => "Brighter text and stronger line backgrounds.",
+            DiffPalette::Default => crate::t!("customize-diff-default-note"),
+            DiffPalette::Colorblind => crate::t!("customize-diff-colorblind-note"),
+            DiffPalette::HighContrast => crate::t!("customize-diff-high-contrast-note"),
         }
     }
 
@@ -362,8 +360,10 @@ impl Palette {
     /// The palettes Arakun ships, the default first.
     pub fn built_in() -> Vec<Palette> {
         vec![
+            // l10n: the palettes' names are names, the same in every language.
             Palette::new("black", "Arakun Black", 0., 0., 0.043, AMBER),
             Palette::new("calma", "Calma", 240., 0.06, CALMA_BG, AMBER),
+            // l10n: a name, see above.
             Palette::new("night", "Arakun Night", 226., 0.28, 0.085, AMBER),
             Palette::new("graphite", "Graphite", 230., 0.06, 0.075, AMBER),
             Palette::new("midnight", "Midnight", 250., 0.45, 0.07, 0x8b9dff),
@@ -949,6 +949,8 @@ pub fn fill_selected() -> Hsla {
     mix(ramp().fill_selected)
 }
 
+// The old names of three roles. Code behind the private `team` feature and
+// src/arakun_teams still calls them; `design_lint` fails on them anywhere else.
 pub fn stroke() -> Hsla {
     border_subtle()
 }
@@ -1208,19 +1210,122 @@ pub const CATEGORY: [u32; 8] = [
 /// and 600 and Geist Mono at 400 and 500, so only those weights are bundled; a
 /// heavier weight resolves to the nearest one.
 pub const FONT_SANS: &str = "Geist";
-pub const FONT_MONO: &str = "Geist Mono";
+pub const FONT_MONO: &str = "Geist Mono"; // l10n: a font's name.
+
+/// Where UI text finds the Han characters of the interface's language, which
+/// Geist lacks. The system falls back on its own for every script Geist lacks,
+/// but it draws Han in the system language's shapes: Japanese read in Chinese
+/// shapes looks foreign. So with Chinese, Japanese or Korean in use, their
+/// fonts come first; with any other language there is no list and the system
+/// decides. A family that isn't installed is skipped. Each one has Latin, since
+/// GPUI drops a font without an 'm'.
+pub fn sans_fallbacks() -> Option<gpui::FontFallbacks> {
+    use crate::l10n::Han;
+    use std::sync::LazyLock;
+    fn list(han: Han) -> gpui::FontFallbacks {
+        gpui::FontFallbacks::from_fonts(han_families(han).iter().map(|f| f.to_string()).collect())
+    }
+    // Built once each: a root asks every frame, and clones only bump an Arc.
+    static SIMPLIFIED: LazyLock<gpui::FontFallbacks> = LazyLock::new(|| list(Han::Simplified));
+    static TRADITIONAL: LazyLock<gpui::FontFallbacks> = LazyLock::new(|| list(Han::Traditional));
+    static JAPANESE: LazyLock<gpui::FontFallbacks> = LazyLock::new(|| list(Han::Japanese));
+    static KOREAN: LazyLock<gpui::FontFallbacks> = LazyLock::new(|| list(Han::Korean));
+    let list = match crate::l10n::han()? {
+        Han::Simplified => &SIMPLIFIED,
+        Han::Traditional => &TRADITIONAL,
+        Han::Japanese => &JAPANESE,
+        Han::Korean => &KOREAN,
+    };
+    Some(LazyLock::force(list).clone())
+}
+
+/// The system fonts for `han`, best first: the ones the system ships for UI
+/// text in that language. Font names are the same in every language.
+#[cfg(target_os = "macos")]
+fn han_families(han: crate::l10n::Han) -> &'static [&'static str] {
+    use crate::l10n::Han;
+    match han {
+        // l10n: font names
+        Han::Simplified => &["PingFang SC", "Hiragino Sans GB"],
+        // l10n: font names
+        Han::Traditional => &["PingFang TC"],
+        // l10n: font names
+        Han::Japanese => &["Hiragino Sans", "Hiragino Kaku Gothic ProN"],
+        // l10n: font names
+        Han::Korean => &["Apple SD Gothic Neo"],
+    }
+}
+
+/// The system fonts for `han`, best first: the UI faces Windows ships for
+/// that language, then their document faces.
+#[cfg(target_os = "windows")]
+fn han_families(han: crate::l10n::Han) -> &'static [&'static str] {
+    use crate::l10n::Han;
+    match han {
+        // l10n: font names
+        Han::Simplified => &["Microsoft YaHei UI", "Microsoft YaHei"],
+        // l10n: font names
+        Han::Traditional => &["Microsoft JhengHei UI", "Microsoft JhengHei"],
+        // l10n: font names
+        Han::Japanese => &["Yu Gothic UI", "Meiryo UI", "Meiryo"],
+        // l10n: font names
+        Han::Korean => &["Malgun Gothic"],
+    }
+}
+
+/// The fonts for `han`, best first: Noto Sans CJK, which most distributions
+/// ship (Source Han Sans is the same design), then the families some install
+/// instead.
+#[cfg(not(any(target_os = "macos", target_os = "windows")))]
+fn han_families(han: crate::l10n::Han) -> &'static [&'static str] {
+    use crate::l10n::Han;
+    match han {
+        // l10n: font names
+        Han::Simplified => &["Noto Sans CJK SC", "WenQuanYi Zen Hei"],
+        // l10n: font names
+        Han::Traditional => &["Noto Sans CJK TC"],
+        // l10n: font names
+        Han::Japanese => &["Noto Sans CJK JP", "IPAexGothic", "IPAGothic"],
+        // l10n: font names
+        Han::Korean => &["Noto Sans CJK KR", "NanumGothic"],
+    }
+}
+
+/// [`FONT_SANS`] as a whole font, for text laid out by hand.
+pub fn sans() -> gpui::Font {
+    gpui::Font {
+        fallbacks: sans_fallbacks(),
+        ..gpui::font(FONT_SANS)
+    }
+}
+
+/// Sets UI text in [`FONT_SANS`] with [`sans_fallbacks`]. Fallbacks cascade
+/// like the family does, so a window's root is enough; a view sets it too
+/// where it may draw outside one, as a drag preview does.
+pub trait FontSans: gpui::Styled + Sized {
+    fn font_sans(mut self) -> Self {
+        let text = self.text_style();
+        text.font_family = Some(FONT_SANS.into());
+        if let Some(fallbacks) = sans_fallbacks() {
+            text.font_fallbacks = Some(fallbacks);
+        }
+        self
+    }
+}
+
+impl<E: gpui::Styled> FontSans for E {}
 
 /// Where the terminal finds what Geist Mono lacks: the Nerd Font and powerline
 /// symbols that prompts like starship draw. Patched families only, the ones
 /// people install for those prompts: GPUI drops a font without an 'm', so a
 /// symbols-only font can't serve. A family that isn't installed is skipped.
 pub const MONO_SYMBOL_FALLBACKS: [&str; 6] = [
-    "JetBrainsMono NFM",
-    "JetBrainsMono Nerd Font Mono",
-    "MesloLGS NF",
-    "MesloLGS Nerd Font Mono",
-    "FiraCode Nerd Font Mono",
-    "Hack Nerd Font Mono",
+    "JetBrainsMono NFM",            // l10n: a font's name.
+    "JetBrainsMono Nerd Font Mono", // l10n: a font's name.
+    "MesloLGS NF",                  // l10n: a font's name.
+    "MesloLGS Nerd Font Mono",      // l10n: a font's name.
+    "FiraCode Nerd Font Mono",      // l10n: a font's name.
+    "Hack Nerd Font Mono",          // l10n: a font's name.
 ];
 
 #[cfg(test)]
@@ -1600,5 +1705,202 @@ mod tests {
                 p.name
             );
         }
+    }
+
+    /// design/tokens.json is what the phone page, iOS and Android are
+    /// generated from (tools/design-tokens.py). The desktop derives its
+    /// colors instead of listing them, so this checks the derived default
+    /// against the file: change one, change the other.
+    #[test]
+    fn matches_the_shared_tokens() {
+        use crate::ui::{self, Type, motion};
+        use serde_json::Value;
+
+        let tokens: Value = serde_json::from_str(include_str!("../../design/tokens.json"))
+            .expect("design/tokens.json parses");
+        let num = |path: &str| -> f64 {
+            tokens
+                .pointer(path)
+                .and_then(Value::as_f64)
+                .unwrap_or_else(|| panic!("design/tokens.json has no number at {path}"))
+        };
+        // A color is "#rrggbb", or ["#rrggbb", alpha].
+        let color_in = |group: &str, mode: &str, name: &str| -> (u32, f32) {
+            let v = tokens
+                .pointer(&format!("/{group}/{mode}/{name}"))
+                .unwrap_or_else(|| panic!("design/tokens.json has no {group}.{mode}.{name}"));
+            let (hex, alpha) = match v {
+                Value::Array(a) => (&a[0], a[1].as_f64().unwrap_or(1.) as f32),
+                one => (one, 1.),
+            };
+            let hex = hex.as_str().and_then(|h| h.strip_prefix('#')).unwrap_or("");
+            let hex = u32::from_str_radix(hex, 16)
+                .unwrap_or_else(|_| panic!("{group}.{mode}.{name} is not #rrggbb"));
+            (hex, alpha)
+        };
+        let color = |mode: &str, name: &str| color_in("color", mode, name);
+
+        // The default palette, read directly: the current one, the mode and
+        // the grays are global, and tests run in parallel.
+        let p = Palette::black();
+        let light_text = hsla(
+            p.hue / 360.,
+            (p.tint * 0.8).min(CONTENT_S_MAX),
+            LIGHT_CONTENT_L,
+            1.,
+        );
+        let surface = |light: bool, lift: f32, drop: f32| -> Hsla {
+            let l = layer_l(light, lift, drop);
+            if light {
+                light_tinted(p.hue, p.tint, l)
+            } else {
+                p.surface(l)
+            }
+        };
+        for light in [false, true] {
+            let mode = if light { "light" } else { "dark" };
+            let text: Hsla = if light { light_text } else { p.content() };
+            let by_mode = |dark: u32, light_hex: u32| rgb(if light { light_hex } else { dark });
+            let solid: [(&str, Rgba); 11] = [
+                ("background", surface(light, 0., 0.).into()),
+                ("sheet", surface(light, SHEET_LIFT, 0.).into()),
+                (
+                    "raised",
+                    surface(light, RAISED_LIFT, LIGHT_RAISED_DROP).into(),
+                ),
+                ("sunk", surface(light, SUNK_LIFT, LIGHT_SUNK_DROP).into()),
+                ("text", text.into()),
+                (
+                    "accent",
+                    rgb(if light {
+                        p.readable_light_accent()
+                    } else {
+                        p.readable_accent()
+                    }),
+                ),
+                (
+                    "on-accent",
+                    if light { text } else { surface(false, 0., 0.) }.into(),
+                ),
+                ("success", by_mode(SUCCESS, SUCCESS_LIGHT)),
+                ("error", by_mode(ERROR, ERROR_LIGHT)),
+                ("attention", by_mode(ATTENTION, ATTENTION_LIGHT)),
+                ("link", by_mode(LINK, LINK_LIGHT)),
+            ];
+            for (name, got) in solid {
+                let (want, _) = color(mode, name);
+                assert!(
+                    near(got, want),
+                    "color.{mode}.{name}: the theme draws {:06x}, design/tokens.json says {want:06x}",
+                    hex(got)
+                );
+            }
+
+            let lift = |a: f32| {
+                if light {
+                    (a * LIGHT_TEXT_LIFT).min(1.)
+                } else {
+                    a
+                }
+            };
+            // The default grays, and the ones high contrast draws instead.
+            for (group, r) in [
+                ("color", Grays::Crisp.ramp()),
+                ("high-contrast", HIGH_CONTRAST_RAMP),
+            ] {
+                let grays = [
+                    ("text-muted", lift(r.text_muted)),
+                    ("text-subtle", lift(r.text_subtle)),
+                    ("text-faint", lift(r.text_faint)),
+                    ("border-subtle", r.border_subtle),
+                    ("border", r.border),
+                    ("border-strong", r.border_strong),
+                    ("fill-raised", r.fill_raised),
+                    ("fill-hover", r.fill_hover),
+                    ("fill-selected", r.fill_selected),
+                ];
+                for (name, alpha) in grays {
+                    let (base, want) = color_in(group, mode, name);
+                    assert!(near(text, base), "{group}.{mode}.{name} is drawn over text");
+                    assert!(
+                        (alpha - want).abs() < 0.006,
+                        "{group}.{mode}.{name}: the theme draws alpha {alpha}, design/tokens.json says {want}"
+                    );
+                }
+            }
+        }
+
+        let radii = [
+            ("sm", ui::RADIUS_SM),
+            ("md", ui::RADIUS),
+            ("lg", ui::RADIUS_LG),
+            ("xl", ui::RADIUS_XL),
+        ];
+        let text = [
+            ("xs", ui::TEXT_XS),
+            ("sm", ui::TEXT_SM),
+            ("md", ui::TEXT_MD),
+            ("lg", ui::TEXT_LG),
+            ("title", ui::TEXT_TITLE),
+        ];
+        let sizes = [
+            ("icon-button", ui::ICON_BUTTON),
+            ("control", ui::CONTROL_H),
+            ("button", ui::BUTTON_H),
+            ("menu-row", ui::MENU_ROW_H),
+            ("input", ui::INPUT_H),
+            ("toolbar", ui::TOOLBAR_H),
+            ("bar", ui::BAR_H),
+        ];
+        for (group, list) in [
+            ("radius", &radii[..]),
+            ("space", &ui::space::STEPS[..]),
+            ("text", &text[..]),
+            ("size", &sizes[..]),
+        ] {
+            for (name, got) in list {
+                assert_eq!(
+                    num(&format!("/{group}/{name}")) as f32,
+                    *got,
+                    "{group}.{name}"
+                );
+            }
+        }
+        // A step added to the file and not to `ui::space` would pass the
+        // loop above, and design_lint would still fail views that use it.
+        assert_eq!(
+            tokens["space"].as_object().map(|o| o.len()),
+            Some(ui::space::STEPS.len()),
+            "design/tokens.json and ui::space list different spacing steps"
+        );
+        for t in Type::ALL {
+            let (size, line, weight) = t.metrics_at(false);
+            let at = format!("/type/{}", t.name().to_lowercase());
+            assert_eq!(num(&format!("{at}/size")) as f32, size, "{at} size");
+            assert_eq!(num(&format!("{at}/line")) as f32, line, "{at} line");
+            assert_eq!(num(&format!("{at}/weight")) as f32, weight.0, "{at} weight");
+        }
+        let motion = [
+            ("hover", motion::HOVER),
+            ("fast", motion::FAST),
+            ("hover-out", motion::HOVER_OUT),
+            ("base", motion::BASE),
+            ("slow", motion::SLOW),
+        ];
+        for (name, d) in motion {
+            assert_eq!(
+                num(&format!("/motion/{name}")) as u128,
+                d.as_millis(),
+                "motion.{name}"
+            );
+        }
+        assert_eq!(
+            tokens.pointer("/font/sans").and_then(Value::as_str),
+            Some(FONT_SANS)
+        );
+        assert_eq!(
+            tokens.pointer("/font/mono").and_then(Value::as_str),
+            Some(FONT_MONO)
+        );
     }
 }

@@ -373,9 +373,10 @@ pub fn scan_changed(seen: Option<u64>) -> (u64, Option<Vec<Record>>) {
             | AgentKind::OpenCode
             | AgentKind::Codex
             | AgentKind::Devin
-            | AgentKind::Cursor
+            | AgentKind::GrokBuild
             | AgentKind::Antigravity
-            | AgentKind::WorkersAi => modified,
+            | AgentKind::WorkersAi
+            | AgentKind::Registry(_) => modified,
         };
         let wal = (*agent == AgentKind::Devin)
             .then(|| std::fs::metadata(file.with_extension("db-wal")).ok())
@@ -425,13 +426,14 @@ pub fn scan_changed(seen: Option<u64>) -> (u64, Option<Vec<Record>>) {
                 }
             },
             // OpenCode keeps its history in a database arakun does not read, and
-            // Codex's rollouts, Cursor's chats and Antigravity's conversations
-            // are not read yet.
+            // Codex's rollouts, Grok Build's chats and Antigravity's conversations
+            // are not read yet. Registry agents keep theirs in their own format.
             AgentKind::OpenCode
             | AgentKind::Codex
-            | AgentKind::Cursor
+            | AgentKind::GrokBuild
             | AgentKind::Antigravity
-            | AgentKind::WorkersAi => (Vec::new(), Vec::new()),
+            | AgentKind::WorkersAi
+            | AgentKind::Registry(_) => (Vec::new(), Vec::new()),
         };
         changed = true;
         cache.insert(
@@ -486,6 +488,7 @@ fn read_devin(path: &Path) -> rusqlite::Result<Vec<Record>> {
 
 fn read_devin_db(db: &rusqlite::Connection) -> rusqlite::Result<Vec<Record>> {
     let mut query = db.prepare(
+        // l10n: SQL for Devin's database.
         "WITH messages AS (
             SELECT session_id, node_id, created_at,
                 CASE WHEN json_valid(chat_message) THEN chat_message ELSE '{}' END AS message

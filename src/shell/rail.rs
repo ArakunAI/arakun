@@ -1,15 +1,14 @@
 //! The project rail on the far left: search, views and projects with their environments.
 
 use super::*;
+use crate::l10n::Text;
 use crate::servers_view::Reach;
+use crate::t;
+use crate::ui::Type;
 
 /// Height of an environment row under its project, and the space between rows.
 const ENV_ROW_H: f32 = 28.;
 const ENV_GAP: f32 = 2.;
-
-const NEW_SESSION_TIP: &str = "A session in its own environment. Alt+click to pick the branch";
-const NEW_ENV_TIP: &str =
-    "New session in its own environment (Ctrl+Shift+N). Alt+click for options";
 
 /// The rail's own state: whether it is open, its width, the rows picked in
 /// it and the session tree's folds, hover and search.
@@ -36,6 +35,12 @@ pub(super) struct Rail {
     /// The sessions Needs you listed when the pointer came over the sidebar,
     /// in its order. It lists them, and only them, until the pointer leaves.
     pub needs_held: Option<Vec<SharedString>>,
+    /// Needs you rows the user dismissed, as they were then. Kept while the
+    /// row stays as it was, and never past a quit.
+    pub needs_dismissed: std::collections::HashSet<super::needs_extras::Dismissal>,
+    /// The Needs you row of a review request or red branch under the
+    /// pointer, which shows its dismiss button.
+    pub extra_hover: Option<super::needs_extras::Extra>,
     /// The tree menu's Applies to is on Select projects: the order picked
     /// goes to the projects ticked in the list beside it.
     pub tree_sort_select: bool,
@@ -46,6 +51,12 @@ pub(super) struct Rail {
     pub flyout: session_tree::folded::Flyout,
     /// The row Alt+1 to Alt+9 put the keys on, in the flyout or the tree.
     pub keys: Option<session_tree::keys::KeyCursor>,
+    /// The Chats tab of the Work and Chats tabs is picked: the projects
+    /// piece lists the sessions of the Chats space.
+    pub chats_tab: bool,
+    /// Where the Work and Chats tabs' fill was drawn, and its slide. Noted
+    /// while drawing, which only borrows the shell.
+    pub chats_fill: std::cell::Cell<session_tree::TabsFill>,
     /// The search of the Sessions menu.
     pub tree_filter: Entity<TextInput>,
     _tree_filter: Subscription,
@@ -55,7 +66,7 @@ pub(super) struct Rail {
 
 impl Rail {
     pub fn new(layout: &state::Layout, cx: &mut Context<Shell>) -> Self {
-        let tree_filter = cx.new(|cx| TextInput::new("Find a session", cx));
+        let tree_filter = cx.new(|cx| TextInput::new(t!("sidebar-find-session"), cx));
         let sub = cx.subscribe(&tree_filter, |this, _, ev: &InputEvent, cx| {
             match ev {
                 InputEvent::Cancel => this.menu = None,
@@ -75,10 +86,14 @@ impl Rail {
             tree_hover: None,
             tree_held: None,
             needs_held: None,
+            needs_dismissed: Default::default(),
+            extra_hover: None,
             tree_sort_select: false,
             active_hover: None,
             flyout: Default::default(),
             keys: None,
+            chats_tab: false,
+            chats_fill: Default::default(),
             slide: Default::default(),
             tree_filter,
             _tree_filter: sub,
@@ -92,7 +107,7 @@ pub(super) enum EnvSignal {
     NeedsYou,
     CiFailed,
     /// The pull request wants changes: what it says.
-    Review(&'static str),
+    Review(Text),
     /// Lines added and removed.
     Changes(u32, u32),
     Nothing,
@@ -106,7 +121,7 @@ pub(super) struct GitHubState {
     /// CI on the branch is still going.
     pub ci_running: bool,
     /// The pull request needs changes: what it says, and its address.
-    pub review: Option<(&'static str, String)>,
+    pub review: Option<(Text, String)>,
     /// The branch's open pull request.
     pub pr: Option<PrLink>,
 }
@@ -122,13 +137,13 @@ pub(super) struct PrLink {
 
 impl PrLink {
     /// The chip's tooltip: what the pull request is, and that a click opens it.
-    fn tip(&self) -> String {
-        let draft = if self.draft {
-            "Draft pull request"
+    fn tip(&self) -> SharedString {
+        let (number, title) = (self.number.to_string(), self.title.clone());
+        if self.draft {
+            t!("sidebar-pr-draft-tip", number = number, title = title)
         } else {
-            "Pull request"
-        };
-        format!("{draft} #{}: {}", self.number, self.title)
+            t!("sidebar-pr-tip", number = number, title = title)
+        }
     }
 }
 
@@ -141,9 +156,9 @@ impl GitHubState {
     fn of(ci: Option<ci::State>, failed_run: Option<u64>, pr: Option<&crate::ci::Pr>) -> Self {
         let review = pr.and_then(|pr| {
             let what = if pr.review() == crate::ci::Review::ChangesRequested {
-                "Changes requested"
+                Text::Key("sidebar-review-changes-requested")
             } else if pr.conflicts() {
-                "Conflicts"
+                Text::Key("sidebar-review-conflicts")
             } else {
                 return None;
             };
@@ -189,7 +204,7 @@ pub(super) fn env_signal(
     } else if github.failed_run.is_some() {
         EnvSignal::CiFailed
     } else if let Some((what, _)) = &github.review {
-        EnvSignal::Review(what)
+        EnvSignal::Review(*what)
     } else {
         match changes {
             Some((a, r)) if a + r > 0 => EnvSignal::Changes(a, r),
@@ -203,7 +218,7 @@ fn diff_label(a: u32, r: u32) -> gpui::Div {
     div()
         .flex()
         .gap(crate::ui::sp(3.))
-        .text_size(px(ui::TEXT_XS))
+        .ty(Type::Caption)
         .font_family(theme::FONT_MONO)
         .child(div().text_color(theme::diff_add()).child(format!("+{a}")))
         .when(r > 0, |d| {
@@ -215,7 +230,7 @@ fn diff_label(a: u32, r: u32) -> gpui::Div {
 /// a column of headings doesn't read as a column of buttons.
 pub(super) fn heading_button(
     id: impl Into<gpui::ElementId>,
-    tip: &'static str,
+    tip: impl Into<SharedString>,
 ) -> gpui::Stateful<gpui::Div> {
     heading_icon_button(id, "add01", tip)
 }
@@ -261,7 +276,7 @@ fn pending_env_row(id: usize, name: String) -> gpui::Stateful<gpui::Div> {
         .h(px(ENV_ROW_H))
         .px(crate::ui::sp(8.))
         .rounded(crate::ui::rad(8.))
-        .text_size(px(ui::TEXT_MD))
+        .ty(Type::Body)
         .text_color(theme::text_muted())
         .child(
             div()
@@ -276,9 +291,9 @@ fn pending_env_row(id: usize, name: String) -> gpui::Stateful<gpui::Div> {
         .child(
             div()
                 .flex_none()
-                .text_size(px(ui::TEXT_XS))
+                .ty(Type::Caption)
                 .text_color(theme::text_faint())
-                .child("Making environment"),
+                .child(t!("sidebar-env-making")),
         )
 }
 
@@ -315,11 +330,11 @@ impl Activity {
     }
 
     /// "Needs you" beats a count of what runs; nothing when all is idle.
-    pub(super) fn label(self) -> Option<String> {
+    pub(super) fn label(self) -> Option<SharedString> {
         if self.needs_you > 0 {
-            Some("Needs you".into())
+            Some(t!("sidebar-needs-you"))
         } else if self.working > 0 {
-            Some(format!("{} running", self.working))
+            Some(t!("sidebar-running-count", count = self.working))
         } else {
             None
         }
@@ -440,12 +455,12 @@ fn mark(shape: Shape, color: Hsla) -> gpui::Div {
 }
 
 /// What a status dot says, for screen readers: nothing when idle.
-fn status_words(status: Status) -> Option<&'static str> {
+fn status_words(status: Status) -> Option<SharedString> {
     match status {
         Status::Idle => None,
-        Status::Working => Some("Working"),
-        Status::NeedsInput => Some("Needs you"),
-        Status::Error => Some("Failed"),
+        Status::Working => Some(t!("sidebar-status-working")),
+        Status::NeedsInput => Some(t!("sidebar-needs-you")),
+        Status::Error => Some(t!("sidebar-status-failed")),
     }
 }
 
@@ -554,10 +569,11 @@ impl Shell {
             if section.mode != crate::sidebar::Mode::Strip {
                 continue;
             }
+            // Usage, Settings and the account sit at the strip's foot.
+            let foot = section.items.iter().position(|i| i.piece.at_foot());
             for (ii, item) in section.items.iter().enumerate() {
-                if item.piece == crate::sidebar::Piece::Spacer {
+                if Some(ii) == foot {
                     col = col.child(div().flex_1().min_h(px(8.)));
-                    continue;
                 }
                 col = col.children(self.render_item((si, ii), item, true, cx));
             }
@@ -624,9 +640,9 @@ impl Shell {
                             name,
                             14.,
                             if go_back {
-                                "Back (Alt+Left)"
+                                t!("sidebar-back")
                             } else {
-                                "Forward (Alt+Right)"
+                                t!("sidebar-forward")
                             },
                         )
                         .on_click(cx.listener(move |this, _, window, cx| {
@@ -648,30 +664,41 @@ impl Shell {
             )
             .when(self.has_projects(), |d| {
                 d.child(
-                    icon_button("rail-hide", "sidebar-left", 14., "Hide sidebar (Ctrl+B)")
-                        .on_click(cx.listener(|this, _, _, cx| this.toggle_rail(cx))),
+                    icon_button("rail-hide", "sidebar-left", 14., t!("sidebar-hide")).on_click(
+                        cx.listener(|this, _, window, cx| {
+                            let _ = this.run_action(
+                                Act::ToggleSidebar,
+                                Caller::Person,
+                                None,
+                                window,
+                                cx,
+                            );
+                        }),
+                    ),
                 )
             })
             .child(
                 div()
                     .id("panel-toggle")
-                    .map(|d| ui::labelled(d, gpui::Role::Button, "Workspace panel"))
+                    .map(|d| ui::labelled(d, gpui::Role::Button, t!("sidebar-workspace-panel")))
                     .flex()
                     .items_center()
                     .justify_center()
                     .size(px(24.))
                     .rounded(crate::ui::rad(8.))
                     .cursor_pointer()
-                    .tooltip(ui::tip("Workspace panel"))
+                    .tooltip(ui::tip_text(t!("sidebar-workspace-panel")))
                     .hover(|s| s.bg(theme::fill_selected()))
                     .child(
                         icon("layout-align-right", 14.).text_color(if self.panel_shown() {
                             theme::content()
                         } else {
-                            theme::mix(0.45)
+                            theme::text_subtle()
                         }),
                     )
-                    .on_click(cx.listener(|this, _, _, cx| this.toggle_panel(cx))),
+                    .on_click(cx.listener(|this, _, window, cx| {
+                        let _ = this.run_action(Act::TogglePanel, Caller::Person, None, window, cx);
+                    })),
             );
 
         let narrow = self.rail_narrow();
@@ -729,17 +756,17 @@ impl Shell {
         }
         let (title, body, yes, no) = if trying {
             (
-                "This is the new sidebar",
-                "Change it any time in Customize sidebar.",
-                "Keep it",
-                "Go back",
+                t!("sidebar-switcher-trying-title"),
+                t!("sidebar-switcher-trying-body"),
+                t!("sidebar-switcher-keep"),
+                t!("sidebar-switcher-go-back"),
             )
         } else {
             (
-                "Try the new sidebar",
-                "One project at a time with its environments, and the views as icons.",
-                "Try it",
-                "No thanks",
+                t!("sidebar-switcher-offer-title"),
+                t!("sidebar-switcher-offer-body"),
+                t!("sidebar-switcher-try"),
+                t!("sidebar-switcher-no-thanks"),
             )
         };
         let yes = ui::button("switcher-yes", yes, ui::ButtonKind::Primary, true).on_click(
@@ -768,7 +795,7 @@ impl Shell {
                 .p(crate::ui::sp(12.))
                 .rounded(crate::ui::rad(10.))
                 .border_1()
-                .border_color(theme::stroke())
+                .border_color(theme::border_subtle())
                 .child(
                     div()
                         .flex()
@@ -776,14 +803,14 @@ impl Shell {
                         .gap(crate::ui::sp(2.))
                         .child(
                             div()
-                                .text_size(px(ui::TEXT_MD))
+                                .ty(Type::Body)
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .text_color(theme::text())
                                 .child(title),
                         )
                         .child(
                             div()
-                                .text_size(px(ui::TEXT_SM))
+                                .ty(Type::Caption)
                                 .text_color(theme::text_subtle())
                                 .child(body),
                         ),
@@ -827,13 +854,18 @@ impl Shell {
                         .flex_1()
                         .min_w_0()
                         .truncate()
-                        .text_size(px(ui::TEXT_SM))
+                        .ty(Type::Caption)
                         .text_color(theme::text_muted())
                         .child(what),
                 )
                 .child(
-                    ui::button("rail-removed-undo", "Undo", ui::ButtonKind::Ghost, true)
-                        .on_click(cx.listener(|this, _, _, cx| this.undo_sidebar(false, cx))),
+                    ui::button(
+                        "rail-removed-undo",
+                        t!("sidebar-undo"),
+                        ui::ButtonKind::Ghost,
+                        true,
+                    )
+                    .on_click(cx.listener(|this, _, _, cx| this.undo_sidebar(false, cx))),
                 )
                 .map(|d| {
                     // Keyed by the removal, so a new one arrives again.
@@ -876,8 +908,12 @@ impl Shell {
                     }),
             )
             .child(
-                icon_button("rail-widen", "sidebar-left", 14., "Show sidebar (Ctrl+B)")
-                    .on_click(cx.listener(|this, _, _, cx| this.toggle_rail(cx))),
+                icon_button("rail-widen", "sidebar-left", 14., t!("sidebar-show")).on_click(
+                    cx.listener(|this, _, window, cx| {
+                        let _ =
+                            this.run_action(Act::ToggleSidebar, Caller::Person, None, window, cx);
+                    }),
+                ),
             )
     }
 
@@ -891,9 +927,18 @@ impl Shell {
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         let mut projects = div().flex().flex_col().gap(crate::ui::sp(4.));
+        // Listed in the Chats tab instead (`render_chats`).
+        let chats = self.chats_apart();
+        // With Chats open, the first work project stands in for the open
+        // one, so its row still opens the project switcher.
+        let shown = if chats == Some(self.active_project) {
+            (0..self.projects.len()).find(|pi| Some(*pi) != chats)
+        } else {
+            Some(self.active_project)
+        };
         for (pi, project) in self.projects.iter().enumerate() {
             let selected = pi == self.active_project;
-            if only_open && !selected {
+            if (only_open && Some(pi) != shown) || chats == Some(pi) {
                 continue;
             }
             let (added, removed) = project
@@ -920,14 +965,14 @@ impl Shell {
                     .px(crate::ui::sp(8.))
                     .rounded(crate::ui::rad(8.))
                     .cursor_pointer()
-                    .text_size(px(ui::TEXT_LG))
+                    .ty(Type::Body)
                     .font_weight(FontWeight::MEDIUM)
                     .when(selected, |d| {
                         d.bg(theme::selection_strong()).text_color(theme::content())
                     })
                     .when(!selected, |d| {
                         d.text_color(theme::text_muted())
-                            .hover(|s| s.bg(theme::hover()).text_color(theme::content()))
+                            .hover(|s| s.bg(theme::fill_hover()).text_color(theme::content()))
                     })
                     .child(
                         div()
@@ -935,7 +980,12 @@ impl Shell {
                             .items_center()
                             .justify_center()
                             .size(px(16.))
-                            .child(ui::project_icon(project.icon, 1.5, logo)),
+                            .child(ui::project_badge(
+                                project.icon_file(),
+                                project.icon,
+                                1.5,
+                                logo,
+                            )),
                     )
                     .child(
                         div()
@@ -955,7 +1005,7 @@ impl Shell {
                             div()
                                 .flex()
                                 .gap(crate::ui::sp(4.))
-                                .text_size(px(ui::TEXT_XS))
+                                .ty(Type::Caption)
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .child(
                                     div()
@@ -993,7 +1043,8 @@ impl Shell {
                             });
                             cx.notify();
                         }),
-                    ),
+                    )
+                    .when(!only_open, |d| self.project_drag(d, pi, cx)),
             );
             if selected && show_envs {
                 // The open project alone: its environments get a heading
@@ -1049,7 +1100,7 @@ impl Shell {
                     envs = envs.child(
                         div()
                             .id(("env-add-row", pi))
-                            .map(|d| ui::labelled(d, gpui::Role::Button, NEW_ENV_TIP))
+                            .map(|d| ui::labelled(d, gpui::Role::Button, t!("sidebar-new-env-tip")))
                             .group("env-add-row")
                             .flex()
                             .items_center()
@@ -1059,10 +1110,12 @@ impl Shell {
                             .pr(crate::ui::sp(8.))
                             .rounded(crate::ui::rad(8.))
                             .cursor_pointer()
-                            .text_size(px(ui::TEXT_MD))
+                            .ty(Type::Body)
                             .text_color(theme::text_faint())
-                            .hover(|s| s.bg(theme::hover()).text_color(theme::text_muted()))
-                            .tooltip(ui::tip(NEW_ENV_TIP))
+                            .hover(|s| s.bg(theme::fill_hover()).text_color(theme::text_muted()))
+                            .tooltip(ui::tip_text(crate::platform::shortcut_label(&t!(
+                                "sidebar-new-env-tip"
+                            ))))
                             .child(hover_icon(
                                 "add01",
                                 14.,
@@ -1070,7 +1123,7 @@ impl Shell {
                                 theme::mix(0.7),
                                 "env-add-row",
                             ))
-                            .child("New session")
+                            .child(t!("sidebar-piece-new-session"))
                             .on_click(cx.listener(
                                 move |this, ev: &gpui::ClickEvent, window, cx| {
                                     this.new_env_click(pi, ev, window, cx)
@@ -1089,7 +1142,7 @@ impl Shell {
             projects = projects.child(
                 div()
                     .id("project-add-empty")
-                    .map(|d| ui::labelled(d, gpui::Role::Button, "Add project"))
+                    .map(|d| ui::labelled(d, gpui::Role::Button, t!("sidebar-add-project")))
                     .group("project-add-empty")
                     .flex()
                     .items_center()
@@ -1101,7 +1154,7 @@ impl Shell {
                     .border_dashed()
                     .border_color(theme::border_strong())
                     .cursor_pointer()
-                    .text_size(px(ui::TEXT_SM))
+                    .ty(Type::Label)
                     .text_color(theme::text_subtle())
                     .hover(|s| s.bg(theme::fill_hover()).text_color(theme::content()))
                     .child(hover_icon(
@@ -1111,7 +1164,7 @@ impl Shell {
                         theme::content(),
                         "project-add-empty",
                     ))
-                    .child("Add project")
+                    .child(t!("sidebar-add-project"))
                     .on_click(cx.listener(|this, _, window, cx| this.open_picker(window, cx))),
             );
         }
@@ -1149,16 +1202,21 @@ impl Shell {
                     .px(crate::ui::sp(8.))
                     .rounded(crate::ui::rad(6.))
                     .cursor_pointer()
-                    .text_size(px(ui::TEXT_MD))
-                    .when(selected, |d| d.bg(theme::selection()))
-                    .hover(|s| s.bg(theme::hover()))
+                    .ty(Type::Body)
+                    .when(selected, |d| d.bg(theme::fill_selected()))
+                    .hover(|s| s.bg(theme::fill_hover()))
                     .child(
                         div()
                             .flex()
                             .items_center()
                             .justify_center()
                             .size(px(16.))
-                            .child(ui::project_icon(project.icon, 1.5, logo)),
+                            .child(ui::project_badge(
+                                project.icon_file(),
+                                project.icon,
+                                1.5,
+                                logo,
+                            )),
                     )
                     .child(
                         div()
@@ -1173,7 +1231,7 @@ impl Shell {
                                 .flex()
                                 .items_center()
                                 .gap(crate::ui::sp(6.))
-                                .text_size(px(ui::TEXT_XS))
+                                .ty(Type::Caption)
                                 .text_color(if a.needs_you > 0 {
                                     theme::needs_you()
                                 } else {
@@ -1189,7 +1247,7 @@ impl Shell {
                             div()
                                 .flex()
                                 .gap(crate::ui::sp(4.))
-                                .text_size(px(ui::TEXT_XS))
+                                .ty(Type::Caption)
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .child(
                                     div()
@@ -1215,12 +1273,17 @@ impl Shell {
         panel
             .child(ui::menu_divider())
             .child(
-                ui::menu_item("project-switch-add", "add01", "Add project…", false, true).on_click(
-                    cx.listener(|this, _, window, cx| {
-                        this.menu = None;
-                        this.open_picker(window, cx)
-                    }),
-                ),
+                ui::menu_item(
+                    "project-switch-add",
+                    "add01",
+                    t!("sidebar-add-project-menu"),
+                    false,
+                    true,
+                )
+                .on_click(cx.listener(|this, _, window, cx| {
+                    this.menu = None;
+                    this.open_picker(window, cx)
+                })),
             )
             .into_any_element()
     }
@@ -1268,9 +1331,9 @@ impl Shell {
                 .h(px(28.))
                 .mt(crate::ui::sp(6.))
                 .pl(crate::ui::sp(8.))
-                .text_size(px(ui::TEXT_SM))
+                .ty(Type::Caption)
                 .text_color(theme::text_subtle())
-                .child("Other projects"),
+                .child(t!("sidebar-other-projects")),
         );
         for (pi, ei, status) in away {
             let project = &self.projects[pi];
@@ -1295,13 +1358,13 @@ impl Shell {
                     .px(crate::ui::sp(8.))
                     .rounded(crate::ui::rad(8.))
                     .cursor_pointer()
-                    .text_size(px(ui::TEXT_MD))
+                    .ty(Type::Body)
                     .text_color(if needs_you {
                         theme::content()
                     } else {
                         theme::text_muted()
                     })
-                    .hover(|s| s.bg(theme::hover()).text_color(theme::content()))
+                    .hover(|s| s.bg(theme::fill_hover()).text_color(theme::content()))
                     .tooltip(ui::tip_text(format!("{}/{}", project.name, env.name)))
                     .child(
                         div()
@@ -1310,7 +1373,12 @@ impl Shell {
                             .items_center()
                             .justify_center()
                             .size(px(14.))
-                            .child(ui::project_icon(project.icon, 1., logo)),
+                            .child(ui::project_badge(
+                                project.icon_file(),
+                                project.icon,
+                                1.,
+                                logo,
+                            )),
                     )
                     .child(
                         div()
@@ -1339,9 +1407,9 @@ impl Shell {
                             .flex()
                             .items_center()
                             .when(needs_you, |d| {
-                                d.text_size(px(ui::TEXT_XS))
+                                d.ty(Type::Caption)
                                     .text_color(theme::needs_you())
-                                    .child("Needs you")
+                                    .child(t!("sidebar-needs-you"))
                             })
                             .when(!needs_you, |d| d.child(status_dot(status))),
                     )
@@ -1368,7 +1436,7 @@ impl Shell {
         let note = match &reach {
             Some(Reach::Connected) => None,
             Some(Reach::Away(why) | Reach::Refused(why)) => Some(why.clone()),
-            Some(Reach::Connecting) | None => Some("Connecting…".to_string()),
+            Some(Reach::Connecting) | None => Some(t!("sidebar-machine-connecting").to_string()),
         };
         let machine = crate::redact::text(&remote.machine).into_owned();
         Some(
@@ -1379,12 +1447,16 @@ impl Shell {
                 .items_center()
                 .gap(crate::ui::sp(4.))
                 .max_w(px(96.))
-                .text_size(px(ui::TEXT_XS))
+                .ty(Type::Caption)
                 .text_color(theme::text_faint())
                 .when(note.is_some(), |d| d.opacity(0.6))
                 .tooltip(ui::tip_text(match note {
-                    Some(why) => format!("On {machine}: {why}"),
-                    None => format!("On {machine}"),
+                    Some(why) => t!(
+                        "sidebar-machine-on-why",
+                        machine = machine.clone(),
+                        why = why
+                    ),
+                    None => t!("sidebar-machine-on", machine = machine.clone()),
                 }))
                 .child(icon("computer", 12.).text_color(theme::text_faint()))
                 .child(div().min_w_0().truncate().child(machine))
@@ -1405,15 +1477,21 @@ impl Shell {
                     .h(px(28.))
                     .mt(crate::ui::sp(6.))
                     .pl(crate::ui::sp(8.))
-                    .text_size(px(ui::TEXT_SM))
+                    .ty(Type::Caption)
                     .text_color(theme::text_subtle())
-                    .child(div().flex_1().min_w_0().truncate().child("Sessions")),
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .truncate()
+                            .child(t!("sidebar-segment-sessions")),
+                    ),
             )
             .child(
                 div()
                     .id(("env-add", pi))
-                    .map(|d| ui::labelled(d, gpui::Role::Button, "New session"))
-                    .aria_description(NEW_SESSION_TIP)
+                    .map(|d| ui::labelled(d, gpui::Role::Button, t!("sidebar-piece-new-session")))
+                    .aria_description(t!("sidebar-new-session-tip"))
                     .group("env-add")
                     .flex()
                     .items_center()
@@ -1424,10 +1502,12 @@ impl Shell {
                     .cursor_pointer()
                     .border_1()
                     .border_color(theme::border())
-                    .text_size(px(ui::TEXT_MD))
+                    .ty(Type::Body)
                     .text_color(theme::text_muted())
-                    .hover(|s| s.bg(theme::hover()).text_color(theme::content()))
-                    .tooltip(ui::tip(NEW_SESSION_TIP))
+                    .hover(|s| s.bg(theme::fill_hover()).text_color(theme::content()))
+                    .tooltip(ui::tip_text(crate::platform::shortcut_label(&t!(
+                        "sidebar-new-session-tip"
+                    ))))
                     .child(hover_icon(
                         "add01",
                         14.,
@@ -1435,11 +1515,17 @@ impl Shell {
                         theme::content(),
                         "env-add",
                     ))
-                    .child(div().flex_1().min_w_0().truncate().child("New session"))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .truncate()
+                            .child(t!("sidebar-piece-new-session")),
+                    )
                     .child(
                         div()
                             .flex_none()
-                            .text_size(px(ui::TEXT_XS))
+                            .ty(Type::Caption)
                             .text_color(theme::text_faint())
                             .child(crate::platform::shortcut_label("Ctrl+T")),
                     )
@@ -1514,23 +1600,23 @@ impl Shell {
         let end: Option<AnyElement> = match signal {
             EnvSignal::NeedsYou => Some(
                 div()
-                    .text_size(px(ui::TEXT_XS))
+                    .ty(Type::Caption)
                     .text_color(theme::needs_you())
-                    .child("Needs you")
+                    .child(t!("sidebar-needs-you"))
                     .into_any_element(),
             ),
             EnvSignal::CiFailed => github.failed_run.map(|id| {
                 div()
                     .id(("env-ci", pi * 1000 + ei))
-                    .map(|d| ui::labelled(d, gpui::Role::Link, "CI failed"))
-                    .aria_description("Open the failed run")
+                    .map(|d| ui::labelled(d, gpui::Role::Link, t!("sidebar-ci-failed")))
+                    .aria_description(t!("sidebar-ci-failed-open"))
                     .px(crate::ui::sp(4.))
                     .rounded(crate::ui::rad(4.))
-                    .text_size(px(ui::TEXT_XS))
+                    .ty(Type::Caption)
                     .text_color(theme::error())
                     .hover(|s| s.bg(theme::fill_selected()))
-                    .tooltip(ui::tip("Open the failed run"))
-                    .child("CI failed")
+                    .tooltip(ui::tip_text(t!("sidebar-ci-failed-open")))
+                    .child(t!("sidebar-ci-failed"))
                     .on_click(cx.listener(move |this, _, window, cx| {
                         cx.stop_propagation();
                         this.select_env(pi, ei, window, cx);
@@ -1541,15 +1627,15 @@ impl Shell {
             EnvSignal::Review(what) => github.review.clone().map(|(_, url)| {
                 div()
                     .id(("env-review", pi * 1000 + ei))
-                    .map(|d| ui::labelled(d, gpui::Role::Link, what.to_string()))
-                    .aria_description("Open the pull request")
+                    .map(|d| ui::labelled(d, gpui::Role::Link, what.get()))
+                    .aria_description(t!("sidebar-review-open"))
                     .px(crate::ui::sp(4.))
                     .rounded(crate::ui::rad(4.))
-                    .text_size(px(ui::TEXT_XS))
+                    .ty(Type::Caption)
                     .text_color(theme::needs_you())
                     .hover(|s| s.bg(theme::fill_selected()))
-                    .tooltip(ui::tip("Open the pull request"))
-                    .child(what)
+                    .tooltip(ui::tip_text(t!("sidebar-review-open")))
+                    .child(what.get())
                     .on_click(cx.listener(move |this, _, window, cx| {
                         cx.stop_propagation();
                         this.select_env(pi, ei, window, cx);
@@ -1571,12 +1657,18 @@ impl Shell {
             let url = pr.url.clone();
             div()
                 .id(("env-pr", pi * 1000 + ei))
-                .map(|d| ui::labelled(d, gpui::Role::Link, format!("Pull request #{}", pr.number)))
+                .map(|d| {
+                    ui::labelled(
+                        d,
+                        gpui::Role::Link,
+                        t!("sidebar-pr-name", number = pr.number.to_string()),
+                    )
+                })
                 .aria_description(pr.tip())
                 .flex_none()
                 .px(crate::ui::sp(4.))
                 .rounded(crate::ui::rad(4.))
-                .text_size(px(ui::TEXT_XS))
+                .ty(Type::Caption)
                 .text_color(theme::text_faint())
                 .hover(|s| s.bg(theme::fill_selected()).text_color(theme::content()))
                 .tooltip(ui::tip_text(pr.tip()))
@@ -1590,7 +1682,9 @@ impl Shell {
         // What screen readers call the row: what it shows as its title.
         let spoken = match &label {
             Some((title, _, _)) => title.to_string(),
-            None if env.placeholder.is_some() && env.sessions.is_empty() => "New session".into(),
+            None if env.placeholder.is_some() && env.sessions.is_empty() => {
+                t!("sidebar-piece-new-session").to_string()
+            }
             None => env.name.to_string(),
         };
         div()
@@ -1613,19 +1707,19 @@ impl Shell {
             .px(crate::ui::sp(8.))
             .rounded(crate::ui::rad(8.))
             .cursor_pointer()
-            .text_size(px(ui::TEXT_MD))
+            .ty(Type::Body)
             .text_color(if active || status == Status::NeedsInput {
                 theme::content()
             } else {
                 theme::text_muted()
             })
             // Picked rows are set apart from the open one, which may not be picked.
-            .when(active && !picked, |d| d.bg(theme::selection()))
+            .when(active && !picked, |d| d.bg(theme::fill_selected()))
             .when(picked, |d| {
                 d.bg(theme::selection_strong()).text_color(theme::content())
             })
             .when(!active && !picked, |d| {
-                d.hover(|s| s.bg(theme::hover()).text_color(theme::content()))
+                d.hover(|s| s.bg(theme::fill_hover()).text_color(theme::content()))
             })
             .child(lead)
             .when_some(label.clone(), |d, (title, more, _)| {
@@ -1639,7 +1733,7 @@ impl Shell {
                         d.child(
                             div()
                                 .flex_none()
-                                .text_size(px(ui::TEXT_XS))
+                                .ty(Type::Caption)
                                 .text_color(theme::text_faint())
                                 .child(format!("+{more}")),
                         )
@@ -1650,8 +1744,13 @@ impl Shell {
                 // the first prompt names both.
                 let fresh = env.placeholder.is_some() && env.sessions.is_empty();
                 d.when(fresh, |d| {
-                    d.tooltip(ui::tip_text(env.branch.clone()))
-                        .child(div().flex_1().min_w_0().truncate().child("New session"))
+                    d.tooltip(ui::tip_text(env.branch.clone())).child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .truncate()
+                            .child(t!("sidebar-piece-new-session")),
+                    )
                 })
                 .when(!fresh, |d| {
                     d.child(div().flex_1().min_w_0().truncate().child(env.name.clone()))
@@ -1745,6 +1844,7 @@ mod tests {
     }
 
     fn wants(what: &'static str) -> GitHubState {
+        let what = Text::Key(what);
         GitHubState {
             review: Some((what, "https://github.com/o/r/pull/1".into())),
             ..Default::default()
@@ -1764,8 +1864,12 @@ mod tests {
             EnvSignal::CiFailed
         );
         assert_eq!(
-            env_signal(Status::Working, &wants("Changes requested"), diff),
-            EnvSignal::Review("Changes requested")
+            env_signal(
+                Status::Working,
+                &wants("sidebar-review-changes-requested"),
+                diff
+            ),
+            EnvSignal::Review(Text::Key("sidebar-review-changes-requested"))
         );
         assert_eq!(
             env_signal(Status::Working, &quiet, diff),
@@ -1788,7 +1892,7 @@ mod tests {
         assert_eq!(env_status(Status::Idle, &running), Status::Working);
         assert_eq!(env_status(Status::Idle, &failing()), Status::NeedsInput);
         assert_eq!(
-            env_status(Status::Working, &wants("Conflicts")),
+            env_status(Status::Working, &wants("sidebar-review-conflicts")),
             Status::NeedsInput
         );
         assert_eq!(
@@ -1815,9 +1919,12 @@ mod tests {
         let of = |p| GitHubState::of(None, None, Some(&p)).review.map(|(w, _)| w);
         assert_eq!(
             of(pr("CHANGES_REQUESTED", "MERGEABLE")),
-            Some("Changes requested")
+            Some(Text::Key("sidebar-review-changes-requested"))
         );
-        assert_eq!(of(pr("APPROVED", "CONFLICTING")), Some("Conflicts"));
+        assert_eq!(
+            of(pr("APPROVED", "CONFLICTING")),
+            Some(Text::Key("sidebar-review-conflicts"))
+        );
         assert_eq!(of(pr("APPROVED", "MERGEABLE")), None);
         // A failed run counts only while the branch's state is failed.
         let passed = GitHubState::of(Some(ci::State::Passed), Some(3), None);

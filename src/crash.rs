@@ -68,7 +68,7 @@ fn enabled() -> bool {
         cfg!(test),
         cfg!(debug_assertions),
         crate::dev::size().is_some(),
-        std::env::var_os("ARAKUN_CRASH_MARKER").is_some(),
+        crate::env_flag::on("ARAKUN_CRASH_MARKER"),
     )
 }
 
@@ -150,10 +150,13 @@ fn entry(props: &Map<String, Value>, when: &str, fatal: bool) -> String {
         None => String::new(),
     };
     let after = if fatal {
+        // l10n: the crash log, which stays English
         "Arakun closed"
     } else {
+        // l10n: the crash log, which stays English
         "Arakun carried on"
     };
+    // l10n: the crash log, which stays English
     out.push_str(&format!("Thread {thread} panicked{at}. {after}.\n"));
     let exception = &props["$exception_list"][0];
     if let Some(message) = exception["value"].as_str() {

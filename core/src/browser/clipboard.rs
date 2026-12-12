@@ -14,6 +14,7 @@ pub const COPY_TAG: &str = "\u{2063}arakun-clipboard\u{2063}";
 pub fn watch_script() -> String {
     let tag = serde_json::to_string(COPY_TAG).unwrap_or_default();
     format!(
+        // l10n: JavaScript for the page
         r#"(() => {{
   if (window.__arakunClipboard) return;
   Object.defineProperty(window, "__arakunClipboard", {{ value: true }});
@@ -71,6 +72,7 @@ pub fn watch_script() -> String {
 pub fn paste_script(text: &str) -> String {
     let text = serde_json::to_string(text).unwrap_or_else(|_| "\"\"".into());
     format!(
+        // l10n: JavaScript for the page
         r#"((t) => {{
   let el = document.activeElement;
   while (el && el.shadowRoot && el.shadowRoot.activeElement) el = el.shadowRoot.activeElement;

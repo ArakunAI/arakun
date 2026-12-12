@@ -6,6 +6,7 @@
 //! blocks earlier in the message keep their syntax colors without redoing them.
 //! Every text piece registers in the surface's [`TextMap`] so it can be selected.
 
+use crate::ui::{Type, Typography as _};
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::hash::{Hash, Hasher};
@@ -24,10 +25,12 @@ use gpui::{
 use pulldown_cmark::{Alignment, CodeBlockKind, Event, HeadingLevel, Options, Parser, Tag, TagEnd};
 
 use super::chart::{self, Diagram};
+use super::plan_block::BlockHost;
 use super::search::{self, Find};
 use super::selection::{Chip, Seg, SelText, TextMap};
 use crate::highlight::{self, LineSpans};
-use crate::theme;
+use crate::t;
+use crate::theme::{self, FontSans as _};
 use crate::ui::{hover_icon, icon};
 
 /// Padding around inline code, as text so the chip wraps with its words. A
@@ -933,6 +936,9 @@ pub fn file_line(s: &str) -> Option<usize> {
         .filter(|&n| n > 0)
 }
 
+/// A code block's line height, shared by the code and its line numbers.
+const CODE_LINE_H: f32 = 20.;
+
 /// Text sizes and colors for one markdown surface (a reply, a thought, ...).
 #[derive(Clone, Copy)]
 pub struct MdStyle {
@@ -942,31 +948,37 @@ pub struct MdStyle {
     /// Bold, italic and inline code.
     pub strong: Hsla,
     pub heading: Hsla,
+    /// Quotes, list markers and image captions: a gray role, usually a step
+    /// below `color`.
+    pub quiet: Hsla,
     /// Space between blocks.
     pub gap: f32,
 }
 
 impl MdStyle {
-    /// Paragraphs at 78% of the content color, emphasis at full.
+    /// Paragraphs in muted text, emphasis in full text.
     pub fn reply() -> Self {
         MdStyle {
             size: 14.,
             line_height: 24.,
-            color: theme::mix(0.78),
-            strong: theme::content(),
-            heading: theme::content(),
+            color: theme::text_muted(),
+            strong: theme::text(),
+            heading: theme::text(),
+            quiet: theme::text_subtle(),
             gap: 14.,
         }
     }
 
-    /// Reasoning: 48% text, 62% emphasis.
+    /// Reasoning: a step below a reply. Nothing in it goes down to faint, which
+    /// is too low in contrast to read, so quotes keep the paragraph gray.
     pub fn muted() -> Self {
         MdStyle {
             size: 14.,
             line_height: 22.,
-            color: theme::mix(0.48),
-            strong: theme::mix(0.62),
-            heading: theme::mix(0.62),
+            color: theme::text_subtle(),
+            strong: theme::text_muted(),
+            heading: theme::text_muted(),
+            quiet: theme::text_subtle(),
             gap: 10.,
         }
     }
@@ -1056,23 +1068,27 @@ pub fn copy_button_sized(
     let text = text.into();
     let copied = was_copied(&text);
     if is_asking(&text) {
-        return crate::ui::labelled(div().id(id), gpui::Role::Button, "Copy the secret too?")
-            .h(px(box_size))
-            .flex()
-            .flex_none()
-            .items_center()
-            .gap(crate::ui::sp(4.))
-            .px(crate::ui::sp(6.))
-            .rounded(crate::ui::rad(if box_size < 24. { 4. } else { 6. }))
-            .cursor_pointer()
-            .bg(theme::fill_selected())
-            .hover(|s| s.bg(theme::mix(0.18)))
-            .text_size(px(crate::ui::TEXT_XS))
-            .text_color(theme::content())
-            .child(icon("shield-alert", icon_size - 2.).text_color(theme::needs_you()))
-            .child("Copy the secret too?")
-            .on_click(move |_, window, cx| copy_or_ask(&text, window, cx))
-            .into_any_element();
+        return crate::ui::labelled(
+            div().id(id),
+            gpui::Role::Button,
+            t!("agent-markdown-copy-secret-too"),
+        )
+        .h(px(box_size))
+        .flex()
+        .flex_none()
+        .items_center()
+        .gap(crate::ui::sp(4.))
+        .px(crate::ui::sp(6.))
+        .rounded(crate::ui::rad(if box_size < 24. { 4. } else { 6. }))
+        .cursor_pointer()
+        .bg(theme::fill_selected())
+        .hover(|s| s.bg(theme::mix(0.18)))
+        .ty(Type::Caption)
+        .text_color(theme::content())
+        .child(icon("shield-alert", icon_size - 2.).text_color(theme::needs_you()))
+        .child(t!("agent-markdown-copy-secret-too"))
+        .on_click(move |_, window, cx| copy_or_ask(&text, window, cx))
+        .into_any_element();
     }
     div()
         .id(id)
@@ -1203,6 +1219,8 @@ fn fade_runs(runs: Vec<TextRun>, text: &str, fade: &Fade) -> Vec<TextRun> {
 
 struct Ctx<'a> {
     map: &'a TextMap,
+    /// The chat a plan's checkboxes and Connect buttons report to.
+    host: Option<&'a BlockHost>,
     /// The fade, and the inline it applies to.
     fade: Option<(&'a Fade, *const Inline)>,
     /// The folder relative image paths start from.
@@ -1353,11 +1371,11 @@ impl Ctx<'_> {
         let mut runs = Vec::with_capacity(inline.spans.len());
         let mut links: Vec<(Range<usize>, SharedString)> = Vec::new();
         for span in &inline.spans {
-            let mut f = font(if span.style.code {
-                theme::FONT_MONO
+            let mut f = if span.style.code {
+                font(theme::FONT_MONO)
             } else {
-                theme::FONT_SANS
-            });
+                theme::sans()
+            };
             f.weight = if span.style.bold {
                 FontWeight::SEMIBOLD
             } else {
@@ -1447,7 +1465,7 @@ impl Ctx<'_> {
                 diagram: Some(d),
                 text,
                 ..
-            } => chart::render(ix, d, text.clone()),
+            } => chart::render(ix, d, text.clone(), self.host),
             Block::Code {
                 lang,
                 text,
@@ -1485,7 +1503,7 @@ impl Ctx<'_> {
                                 .pr(crate::ui::sp(8.))
                                 .flex()
                                 .justify_end()
-                                .text_color(st.color.opacity(0.7))
+                                .text_color(st.quiet)
                                 .child(marker),
                         )
                         .child(
@@ -1502,7 +1520,7 @@ impl Ctx<'_> {
                 .into_any_element(),
             Block::Quote(blocks) => {
                 let inner = MdStyle {
-                    color: st.color.opacity(0.8),
+                    color: st.quiet,
                     ..st
                 };
                 div()
@@ -1510,7 +1528,7 @@ impl Ctx<'_> {
                     .flex()
                     .flex_col()
                     .gap(crate::ui::sp(8.))
-                    .pl(crate::ui::sp(14.))
+                    .pl(crate::ui::sp(12.))
                     .border_l_2()
                     .border_color(theme::border_strong())
                     .children(self.blocks(blocks, inner))
@@ -1593,9 +1611,9 @@ impl Ctx<'_> {
             .when(!alt.trim().is_empty(), |d| {
                 d.child(
                     div()
-                        .text_size(px(crate::ui::TEXT_SM))
+                        .ty(Type::Label)
                         .line_height(px(16.))
-                        .text_color(st.color.opacity(0.7))
+                        .text_color(st.quiet)
                         .child(label),
                 )
             })
@@ -1637,7 +1655,7 @@ impl Ctx<'_> {
             .border_1()
             .border_color(theme::border())
             .overflow_x_scroll()
-            .text_size(px(crate::ui::TEXT_MD))
+            .ty(Type::Body)
             .line_height(px(20.))
             .child(
                 div()
@@ -1714,8 +1732,8 @@ impl Ctx<'_> {
         // follows the Spacing setting: a fixed width would squeeze the
         // numbers at a roomier spacing.
         let gutter =
-            (px(count.to_string().len() as f32 * 6.5 + 4.) + crate::ui::sp(10.)).max(px(24.));
-        let base = theme::mix(0.85);
+            (px(count.to_string().len() as f32 * 6.5 + 4.) + crate::ui::sp(8.)).max(px(24.));
+        let base = theme::text_muted();
         let runs = code_runs(shown, spans, base);
         div()
             .id(("code", ix))
@@ -1751,7 +1769,7 @@ impl Ctx<'_> {
                             .min_w_0()
                             .truncate()
                             .font_family(theme::FONT_MONO)
-                            .text_size(px(crate::ui::TEXT_SM))
+                            .ty(Type::Mono)
                             .font_weight(FontWeight::MEDIUM)
                             .text_color(theme::text_muted())
                             .child(label),
@@ -1762,17 +1780,19 @@ impl Ctx<'_> {
                 div()
                     .flex()
                     .min_w_0()
-                    .py(crate::ui::sp(10.))
+                    .py(crate::ui::sp(8.))
                     .font_family(theme::FONT_MONO)
-                    .line_height(px(20.))
                     .when(count > 1, |d| {
                         d.child(
                             div()
                                 .flex_none()
                                 .w(gutter)
-                                .pr(crate::ui::sp(10.))
+                                .pr(crate::ui::sp(8.))
                                 .text_right()
-                                .text_size(px(crate::ui::TEXT_XS))
+                                .ty(Type::Caption)
+                                // The code's line height, so each number stays
+                                // beside its line.
+                                .line_height(px(CODE_LINE_H))
                                 .text_color(theme::text_faint())
                                 .child(numbers.clone()),
                         )
@@ -1790,7 +1810,8 @@ impl Ctx<'_> {
                                     .flex_none()
                                     .pr(crate::ui::sp(12.))
                                     .whitespace_nowrap()
-                                    .text_size(px(crate::ui::TEXT_MD))
+                                    .ty(Type::Body)
+                                    .line_height(px(CODE_LINE_H))
                                     .text_color(base)
                                     .child(self.piece(
                                         ("code-text", ix).into(),
@@ -1867,6 +1888,7 @@ pub fn render(
     fade: Option<&Fade>,
     find: Option<Find>,
     chat: bool,
+    host: Option<&BlockHost>,
 ) -> AnyElement {
     map.clear();
     lay_out(
@@ -1878,6 +1900,7 @@ pub fn render(
             find: find.filter(|f| !f.query.is_empty()),
             found: Cell::new(0),
             map,
+            host,
             fade: fade
                 .filter(|f| !f.0.is_empty())
                 .and_then(|f| Some((f, last_inline(blocks)? as *const Inline))),
@@ -1905,6 +1928,7 @@ pub fn render_untrusted(id: impl Into<ElementId>, blocks: &[Block], st: MdStyle)
             find: None,
             found: Cell::new(0),
             map: &TextMap::default(),
+            host: None,
             fade: None,
             base: None,
             fetched: None,
@@ -1926,7 +1950,7 @@ fn lay_out(id: ElementId, blocks: &[Block], st: MdStyle, ctx: Ctx) -> AnyElement
         .text_size(px(st.size))
         .line_height(px(st.line_height))
         .text_color(st.color)
-        .font_family(theme::FONT_SANS)
+        .font_sans()
         .children(ctx.blocks(blocks, st))
         .into_any_element()
 }
@@ -2066,7 +2090,7 @@ fn image_link(url: &str, label: &str, untrusted: bool) -> gpui::Div {
             .py(crate::ui::sp(4.))
             .rounded(crate::ui::rad(8.))
             .bg(theme::fill_hover())
-            .text_size(px(crate::ui::TEXT_MD))
+            .ty(Type::Body)
             .text_color(link_color())
             .cursor_pointer()
             .hover(|s| s.bg(theme::fill_selected()))
@@ -2124,7 +2148,7 @@ pub fn render_preview(image: ImageRef, window: &mut Window, cx: &mut App) -> Any
         .flex_col()
         .items_center()
         .justify_center()
-        .gap(crate::ui::sp(10.))
+        .gap(crate::ui::sp(8.))
         .p(crate::ui::sp(32.))
         .bg(gpui::black().opacity(0.82))
         .occlude()
@@ -2137,7 +2161,7 @@ pub fn render_preview(image: ImageRef, window: &mut Window, cx: &mut App) -> Any
                 .flex_1()
                 .min_h_0()
                 .w_full()
-                .child(crate::zoom::zoom_image(
+                .child(crate::zoom::zoom_image_contained(
                     SharedString::from(format!("zoom-preview-{name}")),
                     image.clone(),
                     match &image {
@@ -2156,13 +2180,13 @@ pub fn render_preview(image: ImageRef, window: &mut Window, cx: &mut App) -> Any
                 .flex()
                 .items_center()
                 .gap(crate::ui::sp(8.))
-                .text_size(px(crate::ui::TEXT_SM))
+                .ty(Type::Label)
                 .text_color(gpui::white().opacity(0.6))
                 .child(div().max_w(px(600.)).truncate().child(name))
                 .child("·")
-                .child("Scroll to zoom, drag to move")
+                .child(t!("agent-markdown-preview-zoom-hint"))
                 .child("·")
-                .child("Esc to close"),
+                .child(t!("agent-markdown-preview-esc-hint")),
         )
         .map(|d| crate::ui::motion::fade_in(d, "image-preview-in", crate::ui::motion::FAST))
         .into_any_element()

@@ -11,7 +11,7 @@ use serde::Deserialize;
 
 use crate::secret::Secret;
 
-pub const DEFAULT_URL: &str = "https://app.arakun.dev";
+pub const DEFAULT_URL: &str = "https://app.arakun.ai";
 /// Arakun's OAuth App, which [`DEFAULT_URL`] checks tokens against. Public:
 /// the device flow has no client secret, and the server checks with GitHub
 /// that this app issued the token.
@@ -44,9 +44,7 @@ fn base_url_from(var: Option<String>) -> Result<String, String> {
     if url.starts_with("https://") || local_http(&url) {
         Ok(url)
     } else {
-        Err(format!(
-            "{URL_ENV} must start with https:// (http:// only for localhost)."
-        ))
+        Err(crate::t!("cloud-url-env-not-https", name = URL_ENV).to_string())
     }
 }
 
@@ -107,7 +105,70 @@ pub fn origin(url: &str) -> Option<String> {
 /// Whether two addresses are the same server. A session goes only to the
 /// server that issued it, so this is asked before one is sent.
 pub fn same_origin(a: &str, b: &str) -> bool {
-    matches!((origin(a), origin(b)), (Some(x), Some(y)) if x == y)
+    let (a, b) = (canonical_origin(a), canonical_origin(b));
+    matches!((origin(&a), origin(&b)), (Some(x), Some(y)) if x == y)
+}
+
+/// The `arakun.dev` hosts that are the same servers as their `arakun.ai`
+/// names (ADR 0008). Old relay hosts, `<label>.arakun.dev`, are not.
+const ALIASED: [&str; 7] = [
+    "arakun.dev",
+    "www.arakun.dev",
+    "app.arakun.dev",
+    "artifacts.arakun.dev",
+    "canvas.arakun.dev",
+    "teams.arakun.dev",
+    "doop.arakun.dev",
+];
+
+/// An address as it is compared, stored and looked up: lower-case scheme and
+/// host, no default port or trailing slash, and an Arakun host by its
+/// `arakun.ai` name, so a stored `arakun.dev` address still matches.
+pub fn canonical_origin(url: &str) -> String {
+    with_host(url, |host| {
+        ALIASED
+            .contains(&host)
+            .then(|| format!("{}.ai", host.trim_end_matches(".dev")))
+    })
+}
+
+/// The `arakun.dev` name of an aliased Arakun address, as [`canonical_origin`]
+/// writes it otherwise: what an older build stored it under.
+pub fn former_origin(url: &str) -> Option<String> {
+    let canonical = canonical_origin(url);
+    let former = with_host(&canonical, |host| {
+        let dev = format!("{}.dev", host.strip_suffix(".ai")?);
+        ALIASED.contains(&dev.as_str()).then_some(dev)
+    });
+    (former != canonical).then_some(former)
+}
+
+/// `url` trimmed, its scheme and host lower case and the default port gone,
+/// with the host `rename` gives. An address with a user part is left as it
+/// is: it is never a server a session goes to.
+fn with_host(url: &str, rename: impl Fn(&str) -> Option<String>) -> String {
+    let url = url.trim().trim_end_matches('/');
+    let (scheme, rest) = match url.split_once("://") {
+        Some((scheme, rest)) => (Some(scheme.to_ascii_lowercase()), rest),
+        None => (None, url),
+    };
+    let end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
+    let (authority, path) = rest.split_at(end);
+    if authority.contains('@') {
+        return url.to_string();
+    }
+    let authority = authority.to_ascii_lowercase();
+    let port = if scheme.as_deref() == Some("http") {
+        ":80"
+    } else {
+        ":443"
+    };
+    let host = authority.strip_suffix(port).unwrap_or(&authority);
+    let host = rename(host).unwrap_or_else(|| host.to_string());
+    match scheme {
+        Some(scheme) => format!("{scheme}://{host}{path}"),
+        None => format!("{host}{path}"),
+    }
 }
 
 /// GitHub's answer to the first step of the device flow. The device code is
@@ -221,27 +282,28 @@ pub enum Error {
 
 /// The `error` of the service's 403 for an account without a linked GitHub
 /// account.
-const GITHUB_REQUIRED: &str = "github required";
+const GITHUB_REQUIRED: &str = "github required"; // l10n: the service's word.
 
 impl std::fmt::Display for Error {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Error::SignedOut => write!(f, "The sign-in is no longer valid."),
-            Error::Blocked(reason) if reason.is_empty() => write!(f, "This account is blocked."),
-            Error::Blocked(reason) => write!(f, "This account is blocked: {reason}."),
-            Error::Unreachable(e) => write!(f, "Could not reach the server ({e})."),
-            Error::Refused(m) if m.is_empty() => write!(f, "The server refused the request."),
-            Error::Refused(m) => write!(f, "The server answered: {}.", m.trim_end_matches('.')),
+            Error::SignedOut => f.write_str(&crate::t!("cloud-signed-out")),
+            Error::Blocked(reason) if reason.is_empty() => f.write_str(&crate::t!("cloud-blocked")),
+            Error::Blocked(reason) => f.write_str(&crate::t!("cloud-blocked-why", reason = reason)),
+            Error::Unreachable(e) => f.write_str(&crate::t!("cloud-unreachable", error = e)),
+            Error::Refused(m) if m.is_empty() => f.write_str(&crate::t!("cloud-refused")),
+            Error::Refused(m) => f.write_str(&crate::t!(
+                "cloud-answered",
+                answer = m.trim_end_matches('.')
+            )),
             Error::Status { message, .. } if message.is_empty() => {
-                write!(f, "The server refused the request.")
+                f.write_str(&crate::t!("cloud-refused"))
             }
-            Error::Status { message, .. } => {
-                write!(f, "The server answered: {}.", message.trim_end_matches('.'))
-            }
-            Error::NeedsGitHub => write!(
-                f,
-                "This needs a GitHub account linked to your Arakun account. Link one in Settings › Account."
-            ),
+            Error::Status { message, .. } => f.write_str(&crate::t!(
+                "cloud-answered",
+                answer = message.trim_end_matches('.')
+            )),
+            Error::NeedsGitHub => f.write_str(&crate::t!("cloud-needs-github")),
         }
     }
 }
@@ -260,14 +322,14 @@ pub fn client_id(base: &str) -> Result<String, Error> {
     config
         .github_client_id
         .filter(|id| !id.is_empty())
-        .ok_or_else(|| Error::Refused("sign-in is not set up on this server".into()))
+        .ok_or_else(|| Error::Refused(crate::t!("cloud-sign-in-not-set-up").to_string()))
 }
 
 /// The OAuth App to run the device flow with for the server at `base`:
 /// Arakun's own for the default server, without asking it; a server of one's
 /// own names its own app.
 pub fn github_client_id(base: &str) -> Result<String, Error> {
-    if base == DEFAULT_URL {
+    if same_origin(base, DEFAULT_URL) {
         Ok(CLIENT_ID.into())
     } else {
         client_id(base)
@@ -340,11 +402,9 @@ pub fn poll_device_flow(client_id: &str, code: &DeviceCode) -> Result<Option<Sec
         }
         Poll::Token(token) => Ok(Some(token)),
         Poll::Expired => Err(Error::Refused(
-            "the code ran out before it was entered on GitHub".into(),
+            crate::t!("cloud-github-code-expired").to_string(),
         )),
-        Poll::Denied => Err(Error::Refused(
-            "the sign-in was turned down on GitHub".into(),
-        )),
+        Poll::Denied => Err(Error::Refused(crate::t!("cloud-github-denied").to_string())),
         Poll::Failed(e) => Err(Error::Refused(e)),
     }
 }
@@ -363,7 +423,7 @@ pub fn sign_in(base: &str, github_token: &str, name: &str, kind: &str) -> Result
     match json(status, &body) {
         // No session yet, so a 401 is about the GitHub token, not a stale sign-in.
         Err(Error::SignedOut) => Err(Error::Refused(
-            "GitHub did not accept the sign-in. Try again.".into(),
+            crate::t!("cloud-github-not-accepted").to_string(),
         )),
         answer => answer,
     }
@@ -544,6 +604,7 @@ fn methods_answer((status, body): (u16, String)) -> Result<Vec<SignInMethod>, Er
 fn link_refusal(status: u16, body: &str) -> Error {
     let v: serde_json::Value = serde_json::from_str(body).unwrap_or_default();
     match v["error"].as_str() {
+        // l10n: the service's words.
         Some(said) if status == 401 && said != "not signed in" && !said.is_empty() => {
             Error::Refused(said.to_string())
         }
@@ -628,7 +689,7 @@ pub fn join_beta(
 /// Where the account stands with access to cloud environments, as
 /// `GET /cloud/access` answers. `status` is "none", "pending", "granted" or
 /// "declined"; a declined account may ask again from `retry_at`.
-#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 pub struct CloudAccess {
     pub status: String,
     #[serde(default)]
@@ -641,7 +702,19 @@ pub struct CloudAccess {
     /// from before the rule leaves it out: it asks for nothing.
     #[serde(default = "linked")]
     pub github: bool,
+    /// The version of the terms for cloud environments that asking agrees
+    /// to, sent back with the request. `None` from a service without terms,
+    /// and for Teams and artifact sharing.
+    #[serde(default)]
+    pub terms: Option<String>,
 }
+
+/// The terms for cloud environments, and what the cloud keeps for one. The
+/// request for access links to both; the service keeps the version agreed to.
+pub const CLOUD_TERMS_URL: &str =
+    "https://github.com/ArakunAI/arakun/blob/main/docs/cloud-terms.md";
+pub const CLOUD_PRIVACY_URL: &str =
+    "https://github.com/ArakunAI/arakun/blob/main/docs/privacy.md#cloud-environments";
 
 fn linked() -> bool {
     true
@@ -658,6 +731,10 @@ pub struct CloudMachine {
     /// A snapshot to wake from.
     #[serde(default)]
     pub snapshot: bool,
+    /// It slept past the 30 days its disk is kept, so its next start is
+    /// clean. False from a service that does not say.
+    #[serde(default)]
+    pub disk_gone: bool,
     #[serde(default)]
     pub stopped: Option<String>,
     /// How long one task may run before it sleeps, in minutes: `Some(None)`
@@ -668,6 +745,31 @@ pub struct CloudMachine {
     /// The run limit is the plan's, because the owner has not chosen one.
     #[serde(default)]
     pub run_limit_default: bool,
+    /// Why the update at its last start failed, in the service's words.
+    /// Read once its server answers, so on a first start it is the
+    /// install's result. `None` when it did not, or from a service that
+    /// does not say.
+    #[serde(default)]
+    pub update_error: Option<String>,
+    /// Where the last start its owner asked for failed, until the next
+    /// start. `None` when it did not, or from a service that does not say.
+    #[serde(default)]
+    pub start_failed: Option<StartFailed>,
+    /// A start from the image whose install result the service has not
+    /// read yet, so `update_error` does not say yet whether it failed.
+    /// False from a service that does not say.
+    #[serde(default)]
+    pub installing: bool,
+}
+
+/// Where a cloud environment's start failed: `step` is "start", before the
+/// container came up, or "install", after. `reason` is a short code:
+/// "not_up", "exited", "error", or why the start was refused, such as
+/// "allowance_used".
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub struct StartFailed {
+    pub step: String,
+    pub reason: String,
 }
 
 /// The run limits an owner may choose for a cloud environment, in minutes,
@@ -684,13 +786,17 @@ where
 }
 
 /// This UTC month's awake time of the account's cloud environments, as
-/// `GET /cloud/usage` answers, in milliseconds. `message` says why they are
-/// stopped when an account-wide limit stops them.
+/// `GET /cloud/usage` answers, in milliseconds. They share it. `message` says
+/// why they are stopped when an account-wide limit stops them.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 pub struct CloudUsage {
     pub allowance_ms: u64,
     pub left_ms: u64,
     pub task_cap_ms: u64,
+    /// How many cloud environments the plan gives. `None` from a service from
+    /// before the count, which allowed one.
+    #[serde(default)]
+    pub max_machines: Option<u32>,
     #[serde(default)]
     pub stopped: Option<String>,
     #[serde(default)]
@@ -710,19 +816,169 @@ pub fn cloud_access(base: &str, session: &str) -> Result<CloudAccess, Error> {
 }
 
 /// Asks the operator for access, with what the account would use it for
-/// (left out when empty). The operator grants the `cloud` flag by hand.
-pub fn ask_cloud_access(base: &str, session: &str, reason: &str) -> Result<CloudAccess, Error> {
+/// (left out when empty), agreeing to the version of the terms that
+/// `GET /cloud/access` named. The operator grants the `cloud` flag by hand.
+pub fn ask_cloud_access(
+    base: &str,
+    session: &str,
+    reason: &str,
+    terms: Option<&str>,
+) -> Result<CloudAccess, Error> {
+    ask_access(base, session, "/cloud/access", reason, terms)
+}
+
+/// Where the account stands with Teams, as `GET /teams/access` answers, in
+/// the shape of cloud access. "granted" also for an account a team took in.
+pub fn teams_access(base: &str, session: &str) -> Result<CloudAccess, Error> {
+    get(base, session, "/teams/access", SMALL_LIMIT)
+}
+
+/// Asks the operator for Teams, as `ask_cloud_access` asks for cloud
+/// environments. The operator grants the `teams` flag by hand.
+pub fn ask_teams_access(base: &str, session: &str, reason: &str) -> Result<CloudAccess, Error> {
+    ask_access(base, session, "/teams/access", reason, None)
+}
+
+fn ask_access(
+    base: &str,
+    session: &str,
+    path: &str,
+    reason: &str,
+    terms: Option<&str>,
+) -> Result<CloudAccess, Error> {
     let reason = reason.trim();
-    let body = (!reason.is_empty()).then(|| serde_json::json!({ "reason": reason }));
-    let (status, answer) = send(
-        base,
-        "POST",
-        "/cloud/access",
-        Some(session),
-        body,
-        SMALL_LIMIT,
-    )?;
+    let mut body = serde_json::Map::new();
+    if !reason.is_empty() {
+        body.insert("reason".into(), reason.into());
+    }
+    if let Some(terms) = terms {
+        body.insert("terms".into(), terms.into());
+    }
+    let body = (!body.is_empty()).then_some(serde_json::Value::Object(body));
+    let (status, answer) = send(base, "POST", path, Some(session), body, SMALL_LIMIT)?;
     json(status, &answer)
+}
+
+/// Where the account stands with sharing artifacts by link, as
+/// `GET /artifacts/access` answers, in the shape of cloud access.
+pub fn artifacts_access(base: &str, session: &str) -> Result<CloudAccess, Error> {
+    get(base, session, "/artifacts/access", SMALL_LIMIT)
+}
+
+/// Asks the operator for sharing artifacts, as `ask_cloud_access` asks for
+/// cloud environments. The operator grants the `artifacts` flag by hand.
+pub fn ask_artifacts_access(base: &str, session: &str, reason: &str) -> Result<CloudAccess, Error> {
+    ask_access(base, session, "/artifacts/access", reason, None)
+}
+
+/// An artifact shared by link, as `POST /artifacts/shares` answers. Anyone
+/// with `url` can open it.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub struct ArtifactShare {
+    pub id: String,
+    pub url: String,
+    pub title: String,
+    #[serde(default)]
+    pub size: u64,
+    #[serde(default)]
+    pub created_at: u64,
+}
+
+/// The largest page the service takes.
+pub const ARTIFACT_SHARE_MAX: usize = 10 * 1024 * 1024;
+
+/// The `error` of the service's 403 for an account that may not share
+/// artifacts yet.
+pub const ARTIFACTS_ACCESS_REQUIRED: &str = "access required"; // l10n: the service's word.
+
+/// Whether sharing was refused because the account has not been given it,
+/// so the caller can offer to ask.
+pub fn needs_artifacts_access(e: &Error) -> bool {
+    matches!(e, Error::Refused(said) if said == ARTIFACTS_ACCESS_REQUIRED)
+}
+
+/// Shares `page`, an artifact exported as one file, under `title`. The
+/// answer has the link.
+pub fn share_artifact(
+    base: &str,
+    session: &str,
+    title: &str,
+    page: Vec<u8>,
+) -> Result<ArtifactShare, Error> {
+    if page.len() > ARTIFACT_SHARE_MAX {
+        return Err(Error::Refused(
+            crate::t!(
+                "cloud-artifact-too-large",
+                megabytes = ARTIFACT_SHARE_MAX / (1024 * 1024)
+            )
+            .to_string(),
+        ));
+    }
+    let path = format!("/artifacts/shares?title={}", query_value(title));
+    let req = request(base, "POST", &path, Some(session))?
+        .header("Content-Type", "text/html; charset=utf-8") // l10n: HTTP.
+        .body(page)
+        .map_err(|e| Error::Unreachable(e.to_string()))?;
+    let (status, body) = read(http_for(base).run(req), SMALL_LIMIT)?;
+    json(status, &body)
+}
+
+/// The artifacts the account shared by link, newest first.
+pub fn artifact_shares(base: &str, session: &str) -> Result<Vec<ArtifactShare>, Error> {
+    #[derive(Deserialize)]
+    struct Shares {
+        shares: Vec<ArtifactShare>,
+    }
+    let list: Shares = get(base, session, "/artifacts/shares", LIST_LIMIT)?;
+    Ok(list.shares)
+}
+
+/// Whether an upload failed in a way that leaves it unknown if the service
+/// took the page: no answer came, or one that could not be read. The page
+/// may be up, open to anyone with a link nobody here has.
+pub fn share_answer_lost(e: &Error) -> bool {
+    matches!(e, Error::Unreachable(_)) || *e == unreadable()
+}
+
+/// How far the service's clock may differ from this computer's and an upload
+/// still be found by its time.
+const SHARE_CLOCK_SLACK: u64 = 300;
+
+/// The share an upload of `size` bytes started at `since` made, when its
+/// answer was lost: the newest one of that size made since then.
+pub fn find_share(shares: &[ArtifactShare], size: u64, since: u64) -> Option<&ArtifactShare> {
+    shares
+        .iter()
+        .filter(|s| s.size == size && s.created_at + SHARE_CLOCK_SLACK >= since)
+        .max_by_key(|s| s.created_at)
+}
+
+/// Removes a shared artifact: its link stops working.
+pub fn unshare_artifact(base: &str, session: &str, id: &str) -> Result<(), Error> {
+    // The ID goes into the path: only the service's own shape may.
+    if id.is_empty()
+        || !id
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
+    {
+        return Err(Error::Refused(
+            crate::t!("cloud-not-a-shared-artifact").to_string(),
+        ));
+    }
+    act(base, session, "DELETE", &format!("/artifacts/shares/{id}"))
+}
+
+/// `text` as the value of a query parameter.
+fn query_value(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for b in text.bytes() {
+        if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'.' | b'_' | b'~') {
+            out.push(b as char);
+        } else {
+            out.push_str(&format!("%{b:02X}"));
+        }
+    }
+    out
 }
 
 /// The account's cloud environments, or `None` where the service has none
@@ -747,8 +1003,9 @@ pub fn cloud_usage(base: &str, session: &str) -> Result<CloudUsage, Error> {
     get(base, session, "/cloud/usage", SMALL_LIMIT)
 }
 
-/// Makes the account's cloud environment, which starts in the background:
-/// the first start takes a few minutes.
+/// Makes another cloud environment, which starts in the background: the
+/// first start takes a few minutes. The service names it, and refuses one
+/// past the plan's count with the sentence to show.
 pub fn make_cloud_machine(base: &str, session: &str) -> Result<CloudMachine, Error> {
     let (status, body) = send(
         base,
@@ -770,10 +1027,36 @@ pub fn cloud_machine_act(
     act_on: CloudAct,
 ) -> Result<(), Error> {
     let path = format!("/cloud/machines/{}", path_part(label)?);
+    let (method, path) = match act_on {
+        CloudAct::Wake => ("POST", format!("{path}/wake")),
+        CloudAct::Sleep => ("POST", format!("{path}/sleep")),
+        CloudAct::Remove => ("DELETE", path),
+    };
+    let (status, body) = send_within(
+        base,
+        method,
+        &path,
+        Some(session),
+        None,
+        SMALL_LIMIT,
+        act_wait(act_on),
+    )?;
+    match status {
+        200..=299 => Ok(()),
+        _ => Err(refusal(status, &body)),
+    }
+}
+
+/// How long a wake or a sleep may take to answer. The service answers a
+/// wake once the container is up (a snapshot restored, then an update of up
+/// to two minutes) and a sleep once the disk is saved, so the usual 20 s
+/// gives up on one that works. A removal answers at once.
+pub const CLOUD_ACT_WAIT: Duration = Duration::from_secs(5 * 60);
+
+fn act_wait(act_on: CloudAct) -> Option<Duration> {
     match act_on {
-        CloudAct::Wake => act(base, session, "POST", &format!("{path}/wake")),
-        CloudAct::Sleep => act(base, session, "POST", &format!("{path}/sleep")),
-        CloudAct::Remove => act(base, session, "DELETE", &path),
+        CloudAct::Wake | CloudAct::Sleep => Some(CLOUD_ACT_WAIT),
+        CloudAct::Remove => None,
     }
 }
 
@@ -1026,9 +1309,7 @@ fn path_id(id: &str) -> Result<&str, Error> {
     if ok {
         Ok(id)
     } else {
-        Err(Error::Refused(
-            "an id that is not letters, digits and dashes".into(),
-        ))
+        Err(Error::Refused(crate::t!("cloud-bad-id").to_string()))
     }
 }
 
@@ -1058,7 +1339,7 @@ fn linear_refusal(status: u16, body: &str) -> Error {
         // The app tells a limit apart from a failure, so it keeps its status.
         429 => Error::Status {
             status,
-            message: "too many requests; try again in a minute".into(),
+            message: crate::t!("cloud-too-many-requests").to_string(),
         },
         _ => Error::Status {
             status,
@@ -1131,9 +1412,9 @@ pub fn next_poll(answer: &TokenAnswer, interval: Duration) -> Poll {
                 .error_description
                 .clone()
                 .filter(|d| !d.is_empty())
-                .unwrap_or_else(|| format!("GitHub answered {code}.")),
+                .unwrap_or_else(|| crate::t!("cloud-github-answered", code = code).to_string()),
         ),
-        None => Poll::Failed("GitHub sent neither a token nor an error.".into()),
+        None => Poll::Failed(crate::t!("cloud-github-no-answer").to_string()),
     }
 }
 
@@ -1163,7 +1444,9 @@ fn path_part(part: &str) -> Result<&str, Error> {
     if ok {
         Ok(part)
     } else {
-        Err(Error::Refused(format!("{part:?} is not a valid name")))
+        Err(Error::Refused(
+            crate::t!("cloud-bad-name", name = format!("{part:?}")).to_string(),
+        ))
     }
 }
 
@@ -1190,8 +1473,29 @@ fn act(base: &str, session: &str, method: &str, path: &str) -> Result<(), Error>
     }
 }
 
-/// Sends one request to the server. Sessions and GitHub tokens go in it, so
-/// plain `http://` is refused unless the server is on this machine.
+/// A request to the server, with the session. Sessions and GitHub tokens go
+/// in it, so plain `http://` is refused unless the server is on this machine.
+fn request(
+    base: &str,
+    method: &str,
+    path: &str,
+    session: Option<&str>,
+) -> Result<ureq::http::request::Builder, Error> {
+    if !(base.starts_with("https://") || local_http(base)) {
+        return Err(Error::Refused(
+            crate::t!("cloud-url-not-https", url = base).to_string(),
+        ));
+    }
+    let mut req = ureq::http::Request::builder()
+        .method(method)
+        .uri(format!("{base}{path}"));
+    if let Some(session) = session {
+        req = req.header("Authorization", format!("Bearer {session}"));
+    }
+    Ok(req)
+}
+
+/// Sends one request to the server, with a JSON body or none.
 fn send(
     base: &str,
     method: &str,
@@ -1200,33 +1504,55 @@ fn send(
     body: Option<serde_json::Value>,
     limit: u64,
 ) -> Result<(u16, String), Error> {
-    if !(base.starts_with("https://") || local_http(base)) {
-        return Err(Error::Refused(format!(
-            "{base} must start with https:// (http:// only for localhost)"
-        )));
-    }
-    let mut req = ureq::http::Request::builder()
-        .method(method)
-        .uri(format!("{base}{path}"));
-    if let Some(session) = session {
-        req = req.header("Authorization", format!("Bearer {session}"));
-    }
+    send_within(base, method, path, session, body, limit, None)
+}
+
+/// [`send`], giving up after `wait` instead of the agent's 20 s.
+fn send_within(
+    base: &str,
+    method: &str,
+    path: &str,
+    session: Option<&str>,
+    body: Option<serde_json::Value>,
+    limit: u64,
+    wait: Option<Duration>,
+) -> Result<(u16, String), Error> {
+    let req = request(base, method, path, session)?;
     let built = |e: ureq::http::Error| Error::Unreachable(e.to_string());
+    let agent = http_for(base);
     let sent = match body {
-        Some(body) => http_for(base).run(
+        Some(body) => run_within(
+            agent,
             req.header("Content-Type", "application/json")
                 .body(body.to_string())
                 .map_err(built)?,
+            wait,
         ),
         // ureq sends `()` on a POST as a chunked body, and a server that answers before
         // reading its end marker resets the connection. An empty slice sends
         // `Content-Length: 0` instead; GET and DELETE carry no length at all.
         None if matches!(method, "POST" | "PUT" | "PATCH") => {
-            http_for(base).run(req.body(&[][..]).map_err(built)?)
+            run_within(agent, req.body(&[][..]).map_err(built)?, wait)
         }
-        None => http_for(base).run(req.body(()).map_err(built)?),
+        None => run_within(agent, req.body(()).map_err(built)?, wait),
     };
     read(sent, limit)
+}
+
+fn run_within(
+    agent: &ureq::Agent,
+    req: ureq::http::Request<impl ureq::AsSendBody>,
+    wait: Option<Duration>,
+) -> Result<ureq::http::Response<ureq::Body>, ureq::Error> {
+    match wait {
+        Some(wait) => agent.run(
+            agent
+                .configure_request(req)
+                .timeout_global(Some(wait))
+                .build(),
+        ),
+        None => agent.run(req),
+    }
 }
 
 fn read(
@@ -1252,7 +1578,7 @@ fn json<T: serde::de::DeserializeOwned>(status: u16, body: &str) -> Result<T, Er
 }
 
 fn unreadable() -> Error {
-    Error::Refused("an answer that could not be read".into())
+    Error::Refused(crate::t!("cloud-unreadable").to_string())
 }
 
 /// The server's errors are `{"error": "..."}`; a blocked account's also
@@ -1266,7 +1592,7 @@ fn refusal(status: u16, body: &str) -> Error {
             Error::Blocked(v["reason"].as_str().unwrap_or_default().to_string())
         }
         403 if said == GITHUB_REQUIRED => Error::NeedsGitHub,
-        429 => Error::Refused("too many requests; try again in a minute".into()),
+        429 => Error::Refused(crate::t!("cloud-too-many-requests").to_string()),
         _ if said.is_empty() => Error::Refused(format!("HTTP {status}")),
         _ => Error::Refused(said.to_string()),
     }
@@ -1378,6 +1704,93 @@ mod tests {
         ));
         assert!(!same_origin("app.arakun.dev", "app.arakun.dev"));
     }
+
+    #[test]
+    fn an_arakun_dev_host_is_its_arakun_ai_host() {
+        assert_eq!(
+            canonical_origin(" HTTPS://App.Arakun.dev:443/ "),
+            "https://app.arakun.ai"
+        );
+        for host in [
+            "",
+            "www.",
+            "app.",
+            "artifacts.",
+            "canvas.",
+            "teams.",
+            "doop.",
+        ] {
+            assert_eq!(
+                canonical_origin(&format!("https://{host}arakun.dev")),
+                format!("https://{host}arakun.ai")
+            );
+        }
+        assert_eq!(
+            canonical_origin("https://artifacts.arakun.dev/abc"),
+            "https://artifacts.arakun.ai/abc"
+        );
+        assert_eq!(canonical_origin("app.arakun.dev/"), "app.arakun.ai");
+        assert_eq!(
+            canonical_origin("http://app.arakun.dev"),
+            "http://app.arakun.ai"
+        );
+        // Old relay hosts and anything else stay as they are.
+        for kept in [
+            "https://abcdefghij234567.arakun.dev",
+            "https://app.arakun.dev:8443",
+            "https://app.arakun.dev.evil.com",
+            "https://evil@app.arakun.dev",
+            "https://relay.example",
+        ] {
+            assert_eq!(canonical_origin(kept), kept);
+        }
+    }
+
+    #[test]
+    fn the_former_name_of_an_arakun_ai_host_is_its_arakun_dev_one() {
+        assert_eq!(
+            former_origin("https://app.arakun.ai/").as_deref(),
+            Some("https://app.arakun.dev")
+        );
+        assert_eq!(
+            former_origin("https://app.arakun.dev").as_deref(),
+            Some("https://app.arakun.dev")
+        );
+        assert_eq!(former_origin("https://workspace.arakun.ai"), None);
+        assert_eq!(former_origin("https://relay.example"), None);
+    }
+
+    #[test]
+    fn arakun_dev_and_arakun_ai_are_one_server() {
+        assert!(same_origin(
+            "https://app.arakun.dev",
+            "https://app.arakun.ai/"
+        ));
+        assert!(same_origin(
+            "https://app.arakun.ai",
+            "https://APP.arakun.dev"
+        ));
+        assert!(!same_origin(
+            "https://abcdefghij234567.arakun.dev",
+            "https://abcdefghij234567.arakun.ai"
+        ));
+        assert!(!same_origin(
+            "https://app.arakun.dev.evil.com",
+            "https://app.arakun.ai"
+        ));
+        assert!(!same_origin(
+            "https://evil@app.arakun.dev",
+            "https://app.arakun.ai"
+        ));
+        assert!(!same_origin(
+            "http://app.arakun.dev",
+            "https://app.arakun.ai"
+        ));
+        assert_eq!(
+            github_client_id("https://app.arakun.ai"),
+            Ok(CLIENT_ID.into())
+        );
+    }
     use std::io::{Read as _, Write as _};
     use std::sync::mpsc::Receiver;
 
@@ -1425,7 +1838,13 @@ mod tests {
     #[test]
     fn the_default_server_signs_in_with_arakuns_own_app() {
         // No request: nothing listens at the default address in a test.
+        assert_eq!(DEFAULT_URL, "https://app.arakun.ai");
         assert_eq!(github_client_id(DEFAULT_URL), Ok(CLIENT_ID.to_string()));
+        // An account stored under the default's former name too.
+        assert_eq!(
+            github_client_id("https://app.arakun.dev"),
+            Ok(CLIENT_ID.to_string())
+        );
         let (base, _rx) = serve(200, r#"{"github_client_id": "Iv1.own"}"#);
         assert_eq!(github_client_id(&base), Ok("Iv1.own".to_string()));
     }
@@ -1753,7 +2172,7 @@ mod tests {
         let answer =
             r#"{"status": "pending", "requested_at": 5, "decided_at": null, "retry_at": null}"#;
         let (base, rx) = serve(201, answer);
-        let access = ask_cloud_access(&base, "s", " long refactors ").unwrap();
+        let access = ask_cloud_access(&base, "s", " long refactors ", None).unwrap();
         assert_eq!(access.status, "pending");
         assert_eq!(access.requested_at, Some(5));
         let req = rx.recv().unwrap();
@@ -1763,8 +2182,122 @@ mod tests {
         assert_eq!(body, serde_json::json!({ "reason": "long refactors" }));
 
         let (base, rx) = serve(201, answer);
-        ask_cloud_access(&base, "s", "").unwrap();
+        ask_cloud_access(&base, "s", "", None).unwrap();
         assert!(rx.recv().unwrap().contains("content-length: 0\r\n"));
+    }
+
+    #[test]
+    fn asking_for_cloud_access_agrees_to_the_terms_the_service_named() {
+        let access: CloudAccess = serde_json::from_str(
+            r#"{"status": "none", "requested_at": null, "decided_at": null, "retry_at": null, "github": true, "terms": "2026-12-03"}"#,
+        )
+        .unwrap();
+        assert_eq!(access.terms.as_deref(), Some("2026-12-03"));
+        let answer = r#"{"status": "pending", "requested_at": 5, "terms": "2026-12-03"}"#;
+        let (base, rx) = serve(201, answer);
+        ask_cloud_access(&base, "s", "", access.terms.as_deref()).unwrap();
+        let req = rx.recv().unwrap();
+        let body: serde_json::Value =
+            serde_json::from_str(req.split("\r\n\r\n").nth(1).unwrap()).unwrap();
+        assert_eq!(body, serde_json::json!({ "terms": "2026-12-03" }));
+    }
+
+    #[test]
+    fn teams_access_is_asked_on_its_own_path() {
+        let answer = r#"{"status": "pending", "requested_at": 5, "decided_at": null, "retry_at": null, "github": true}"#;
+        let (base, rx) = serve(201, answer);
+        assert_eq!(ask_teams_access(&base, "s", "").unwrap().status, "pending");
+        assert!(
+            rx.recv()
+                .unwrap()
+                .starts_with("POST /teams/access HTTP/1.1\r\n")
+        );
+        let (base, rx) = serve(200, answer);
+        assert_eq!(teams_access(&base, "s").unwrap().requested_at, Some(5));
+        assert!(
+            rx.recv()
+                .unwrap()
+                .starts_with("GET /teams/access HTTP/1.1\r\n")
+        );
+    }
+
+    #[test]
+    fn sharing_an_artifact_sends_the_page_and_its_title() {
+        let answer = r#"{"id": "abcdefghijklmnopqrstuvwx", "url": "https://artifacts.arakun.dev/abcdefghijklmnopqrstuvwx", "title": "Café plan", "size": 9, "created_at": 5}"#;
+        let (base, rx) = serve(201, answer);
+        let share = share_artifact(&base, "s", "Café plan", b"<h1>x</h1>".to_vec()).unwrap();
+        assert_eq!(
+            share.url,
+            "https://artifacts.arakun.dev/abcdefghijklmnopqrstuvwx"
+        );
+        let req = rx.recv().unwrap();
+        assert!(
+            req.starts_with("POST /artifacts/shares?title=Caf%C3%A9%20plan HTTP/1.1\r\n"),
+            "{req}"
+        );
+        assert!(
+            req.to_ascii_lowercase()
+                .contains("authorization: bearer s\r\n")
+        );
+        assert!(req.ends_with("\r\n\r\n<h1>x</h1>"), "{req}");
+    }
+
+    #[test]
+    fn sharing_without_access_says_so_and_a_large_page_is_not_sent() {
+        let (base, _rx) = serve(403, r#"{"error": "access required"}"#);
+        let refused = share_artifact(&base, "s", "x", b"x".to_vec()).unwrap_err();
+        assert!(needs_artifacts_access(&refused));
+        assert!(!needs_artifacts_access(&Error::Refused("other".into())));
+
+        // No server at this address: a call would be Unreachable.
+        let big = vec![b'x'; ARTIFACT_SHARE_MAX + 1];
+        let e = share_artifact("http://127.0.0.1:9", "s", "x", big).unwrap_err();
+        assert!(matches!(e, Error::Refused(m) if m.contains("10 MB")));
+    }
+
+    #[test]
+    fn a_lost_answer_is_told_from_a_refusal_and_its_share_is_found() {
+        assert!(share_answer_lost(&Error::Unreachable("timed out".into())));
+        assert!(share_answer_lost(&unreadable()));
+        assert!(!share_answer_lost(&Error::Refused("internal error".into())));
+        assert!(!share_answer_lost(&Error::SignedOut));
+
+        let answer = r#"{"shares": [
+            {"id": "old", "url": "https://a/old", "title": "x", "size": 10, "created_at": 100},
+            {"id": "new", "url": "https://a/new", "title": "x", "size": 10, "created_at": 5000},
+            {"id": "big", "url": "https://a/big", "title": "x", "size": 99, "created_at": 5001}
+        ], "limit": 100}"#;
+        let (base, rx) = serve(200, answer);
+        let shares = artifact_shares(&base, "s").unwrap();
+        assert!(rx.recv().unwrap().starts_with("GET /artifacts/shares "));
+        assert_eq!(shares.len(), 3);
+        // The one of this size made since the upload began, clocks apart or not.
+        assert_eq!(
+            find_share(&shares, 10, 5100).map(|s| s.id.as_str()),
+            Some("new")
+        );
+        assert_eq!(
+            find_share(&shares, 10, 400).map(|s| s.id.as_str()),
+            Some("new")
+        );
+        // An older share of the same size is not this upload.
+        assert!(find_share(&shares, 10, 6000).is_none());
+        assert!(find_share(&shares, 11, 5000).is_none());
+    }
+
+    #[test]
+    fn unsharing_names_the_share_in_the_path() {
+        let (base, rx) = serve(204, "");
+        unshare_artifact(&base, "s", "abcdefghijklmnopqrstuvwx").unwrap();
+        assert!(
+            rx.recv()
+                .unwrap()
+                .starts_with("DELETE /artifacts/shares/abcdefghijklmnopqrstuvwx HTTP/1.1\r\n")
+        );
+        assert!(unshare_artifact("http://127.0.0.1:9", "s", "../me").is_err());
+        let (base, rx) = serve(200, r#"{"status": "none"}"#);
+        assert_eq!(artifacts_access(&base, "s").unwrap().status, "none");
+        assert!(rx.recv().unwrap().starts_with("GET /artifacts/access "));
     }
 
     #[test]
@@ -1780,7 +2313,10 @@ mod tests {
 
         let refused = r#"{"error": "github required"}"#;
         let (base, _rx) = serve(403, refused);
-        assert_eq!(ask_cloud_access(&base, "s", ""), Err(Error::NeedsGitHub));
+        assert_eq!(
+            ask_cloud_access(&base, "s", "", None),
+            Err(Error::NeedsGitHub)
+        );
         let (base, _rx) = serve(403, refused);
         assert_eq!(make_cloud_machine(&base, "s"), Err(Error::NeedsGitHub));
         let (base, _rx) = serve(403, refused);
@@ -1847,6 +2383,76 @@ mod tests {
     }
 
     #[test]
+    fn a_wake_or_a_sleep_waits_for_the_service_longer_than_other_calls() {
+        // The service answers a wake once the container is up, which takes
+        // minutes: the agent's 20 s gave up on a wake that worked.
+        assert_eq!(act_wait(CloudAct::Wake), Some(CLOUD_ACT_WAIT));
+        assert_eq!(act_wait(CloudAct::Sleep), Some(CLOUD_ACT_WAIT));
+        assert!(CLOUD_ACT_WAIT >= Duration::from_secs(120));
+        assert_eq!(act_wait(CloudAct::Remove), None);
+
+        // The longer wait is the request's own: an answer still comes back.
+        let (base, rx) = serve(204, "");
+        let sent = send_within(
+            &base,
+            "POST",
+            "/x",
+            Some("s"),
+            None,
+            SMALL_LIMIT,
+            Some(Duration::from_secs(1)),
+        );
+        assert_eq!(sent, Ok((204, String::new())));
+        assert!(rx.recv().unwrap().starts_with("POST /x "));
+        // A wait shorter than the answer gives up.
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        let silent = std::thread::spawn(move || {
+            let (s, _) = listener.accept().unwrap();
+            std::thread::sleep(Duration::from_secs(2));
+            drop(s);
+        });
+        let started = Instant::now();
+        let sent = send_within(
+            &base,
+            "POST",
+            "/x",
+            Some("s"),
+            None,
+            SMALL_LIMIT,
+            Some(Duration::from_millis(300)),
+        );
+        assert!(matches!(sent, Err(Error::Unreachable(_))), "{sent:?}");
+        assert!(started.elapsed() < Duration::from_secs(2));
+        silent.join().unwrap();
+    }
+
+    #[test]
+    fn the_cloud_usage_says_how_many_environments_the_plan_gives() {
+        let usage = |extra: &str| -> CloudUsage {
+            serde_json::from_str(&format!(
+                r#"{{"allowance_ms": 72000000, "left_ms": 0, "task_cap_ms": 7200000{extra}}}"#
+            ))
+            .unwrap()
+        };
+        assert_eq!(usage("").max_machines, None);
+        assert_eq!(usage(r#", "max_machines": 3"#).max_machines, Some(3));
+    }
+
+    #[test]
+    fn making_a_cloud_machine_past_the_plans_count_says_why() {
+        let said = "This account has 3 cloud environments, the most it may have. Remove one to make another.";
+        let (base, _rx) = serve(
+            403,
+            format!(r#"{{"error": "{said}", "max_machines": 3}}"#).leak(),
+        );
+        assert_eq!(
+            make_cloud_machine(&base, "s"),
+            Err(Error::Refused(said.into()))
+        );
+    }
+
+    #[test]
     fn a_cloud_machine_tells_no_run_limit_from_one_not_said() {
         let machine = |extra: &str| -> CloudMachine {
             serde_json::from_str(&format!(
@@ -1862,6 +2468,41 @@ mod tests {
         let plan = machine(r#", "run_limit_minutes": 120, "run_limit_default": true"#);
         assert_eq!(plan.run_limit_minutes, Some(Some(120)));
         assert!(plan.run_limit_default);
+        // A service from before the 30 days were told has lost no disk.
+        assert!(!old.disk_gone);
+        assert!(machine(r#", "snapshot": false, "disk_gone": true"#).disk_gone);
+    }
+
+    #[test]
+    fn a_cloud_machine_says_where_its_start_failed_and_why_its_install_did() {
+        let machine = |extra: &str| -> CloudMachine {
+            serde_json::from_str(&format!(
+                r#"{{"label": "abcdefghijklmnop", "name": "Cloud", "running": false{extra}}}"#
+            ))
+            .unwrap()
+        };
+        // A service from before says neither.
+        let old = machine("");
+        assert_eq!(old.start_failed, None);
+        assert_eq!(old.update_error, None);
+        assert!(!old.installing);
+        assert!(machine(r#", "installing": true"#).installing);
+        let none = machine(r#", "start_failed": null, "update_error": null"#);
+        assert_eq!(none.start_failed, None);
+        let failed = machine(
+            r#", "start_failed": {"step": "install", "reason": "exited", "at": 1800000000000}, "update_error": "could not download arakun-server v1.2.3""#,
+        );
+        assert_eq!(
+            failed.start_failed,
+            Some(StartFailed {
+                step: "install".into(),
+                reason: "exited".into(),
+            })
+        );
+        assert_eq!(
+            failed.update_error.as_deref(),
+            Some("could not download arakun-server v1.2.3")
+        );
     }
 
     #[test]

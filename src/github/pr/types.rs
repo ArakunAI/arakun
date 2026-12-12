@@ -499,8 +499,8 @@ mod tests {
             })
         };
         assert_eq!(
-            ItemRef::from_url("https://github.com/ArakunHQ/arakun/pull/34"),
-            pull("ArakunHQ/arakun", 34)
+            ItemRef::from_url("https://github.com/ArakunAI/arakun/pull/34"),
+            pull("ArakunAI/arakun", 34)
         );
         assert_eq!(
             ItemRef::from_url(" github.com/o/r/pull/7/files?diff=split#diff-abc "),
@@ -560,8 +560,8 @@ mod tests {
         }
 
         assert_eq!(
-            ItemRef::parse("ArakunHQ/arakun#34"),
-            pull("ArakunHQ/arakun", 34)
+            ItemRef::parse("ArakunAI/arakun#34"),
+            pull("ArakunAI/arakun", 34)
         );
         for bad in [
             "arakun#34",
@@ -580,18 +580,18 @@ mod tests {
         assert_eq!(
             (it.label().as_str(), it.url_on("github.com").as_str()),
             (
-                "ArakunHQ/arakun#41",
-                "https://github.com/ArakunHQ/arakun/pull/41"
+                "ArakunAI/arakun#41",
+                "https://github.com/ArakunAI/arakun/pull/41"
             )
         );
         assert_eq!(
             item(ItemKind::Issue).url_on("github.com"),
-            "https://github.com/ArakunHQ/arakun/issues/41"
+            "https://github.com/ArakunAI/arakun/issues/41"
         );
         // With GH_HOST on GitHub Enterprise, the address names that host.
         assert_eq!(
             it.url_on("ghe.corp"),
-            "https://ghe.corp/ArakunHQ/arakun/pull/41"
+            "https://ghe.corp/ArakunAI/arakun/pull/41"
         );
         assert_eq!(ItemRef::from_url(&it.url_on("github.com")), Some(it));
     }
@@ -607,10 +607,10 @@ mod tests {
                 kind: kind.into(),
             },
             repository: Repository {
-                full_name: "ArakunHQ/arakun".into(),
-                html_url: "https://github.com/ArakunHQ/arakun".into(),
+                full_name: "ArakunAI/arakun".into(),
+                html_url: "https://github.com/ArakunAI/arakun".into(),
                 owner: Owner {
-                    login: "ArakunHQ".into(),
+                    login: "ArakunAI".into(),
                 },
             },
             ..Default::default()
@@ -619,10 +619,10 @@ mod tests {
         assert_eq!(
             from(
                 "PullRequest",
-                Some("https://api.github.com/repos/arakunhq/arakun/pulls/39")
+                Some("https://api.github.com/repos/arakunai/arakun/pulls/39")
             ),
             Some(ItemRef {
-                repo: "ArakunHQ/arakun".into(),
+                repo: "ArakunAI/arakun".into(),
                 number: 39,
                 kind: ItemKind::Pull
             })
@@ -630,10 +630,10 @@ mod tests {
         assert_eq!(
             from(
                 "Issue",
-                Some("https://api.github.com/repos/ArakunHQ/arakun/issues/33")
+                Some("https://api.github.com/repos/ArakunAI/arakun/issues/33")
             ),
             Some(ItemRef {
-                repo: "ArakunHQ/arakun".into(),
+                repo: "ArakunAI/arakun".into(),
                 number: 33,
                 kind: ItemKind::Issue
             })
@@ -644,14 +644,14 @@ mod tests {
         assert_eq!(
             from(
                 "Commit",
-                Some("https://api.github.com/repos/ArakunHQ/arakun/commits/2af8316")
+                Some("https://api.github.com/repos/ArakunAI/arakun/commits/2af8316")
             ),
             None
         );
         assert_eq!(
             from(
                 "Release",
-                Some("https://api.github.com/repos/ArakunHQ/arakun/releases/9911")
+                Some("https://api.github.com/repos/ArakunAI/arakun/releases/9911")
             ),
             None
         );

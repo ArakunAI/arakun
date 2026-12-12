@@ -10,7 +10,7 @@ use gpui::{Hsla, Role};
 use super::widget_index::{self, Card, REASONS, WIDGET_KEYS};
 use super::*;
 use crate::agent::marketplace;
-use crate::widget::manifest::{CANT, Manifest};
+use crate::widget::manifest::cant;
 use crate::widget::store::{self, Place, Source, Store};
 use crate::widget_blocks;
 
@@ -27,6 +27,12 @@ pub(super) struct WidgetState {
     pub(super) cards: Loadable<Vec<Card>, SharedString>,
     /// Installed widgets by id, with their version, as `widgets.toml` says.
     pub(super) installed: HashMap<String, String>,
+    /// An update waiting for the user to allow what it asks, by id.
+    pub(super) waiting: HashMap<String, WaitingUpdate>,
+    /// The widget being updated or removed, by id, and what it says meanwhile.
+    pub(super) changing: Option<(String, SharedString)>,
+    /// How the last update or remove went: the id, and a notice or an error.
+    pub(super) changed: Option<(String, Result<SharedString, SharedString>)>,
     /// The widget being added, by id.
     pub(super) adding: Option<String>,
     /// Why the last add failed, by id.
@@ -35,6 +41,15 @@ pub(super) struct WidgetState {
     pub(super) reporting: Option<String>,
     /// How the last report went, by id: Ok, or why it failed.
     pub(super) reported: Option<(String, Result<(), SharedString>)>,
+}
+
+/// A newer version installed but not running yet: it asks for more than the
+/// one running was given.
+#[derive(Clone)]
+pub(super) struct WaitingUpdate {
+    version: String,
+    asks: Vec<String>,
+    moves: bool,
 }
 
 impl ExtensionsView {
@@ -62,10 +77,134 @@ impl ExtensionsView {
         );
     }
 
-    fn read_installed_widgets(&mut self) {
-        self.ws.installed = Store::open(&Store::dir())
-            .map(|s| s.widgets.into_iter().map(|r| (r.id, r.version)).collect())
+    pub(super) fn read_installed_widgets(&mut self) {
+        let widgets = Store::open(&Store::dir())
+            .map(|s| s.widgets)
             .unwrap_or_default();
+        self.ws.waiting = widgets
+            .iter()
+            .filter_map(|r| {
+                let w = r.waiting.as_ref()?;
+                let update = WaitingUpdate {
+                    version: w.version.clone(),
+                    asks: r.asks(),
+                    moves: w.moves,
+                };
+                Some((r.id.clone(), update))
+            })
+            .collect();
+        self.ws.installed = widgets.into_iter().map(|r| (r.id, r.version)).collect();
+    }
+
+    /// Whether no add, update or removal is running: each saves the whole
+    /// store, so two at once can undo each other.
+    fn widgets_free(&self) -> bool {
+        self.ws.changing.is_none() && self.ws.adding.is_none()
+    }
+
+    /// Runs `job` on widget `id` off the main thread, saying `doing` until it
+    /// ends, then rereads what is installed.
+    fn change_widget(
+        &mut self,
+        id: &str,
+        doing: SharedString,
+        job: impl FnOnce() -> Result<SharedString, String> + Send + 'static,
+        cx: &mut Context<Self>,
+    ) {
+        if !self.widgets_free() {
+            return;
+        }
+        self.ws.changing = Some((id.to_string(), doing));
+        self.ws.changed = None;
+        self.confirm_remove = None;
+        let id = id.to_string();
+        let task = cx.background_spawn(async move { job() });
+        cx.spawn(async move |this, cx| {
+            let result = task.await;
+            let _ = this.update(cx, |this, cx| {
+                this.ws.changing = None;
+                this.ws.changed = Some((id, result.map_err(SharedString::from)));
+                this.read_installed_widgets();
+                cx.notify();
+            });
+        })
+        .detach();
+        cx.notify();
+    }
+
+    /// Downloads the index's version and offers it to the store: it runs at
+    /// once, or waits for Allow when it asks for more.
+    fn update_widget(&mut self, card: &Card, cx: &mut Context<Self>) {
+        let card = card.clone();
+        self.change_widget(
+            &card.id.clone(),
+            t!("extensions-updating"),
+            move || match update(&card)? {
+                store::Updated::Installed | store::Updated::Same => Ok(t!(
+                    "extensions-widgets-updated",
+                    name = &card.name,
+                    version = &card.version.version
+                )),
+                store::Updated::Waiting(_) => {
+                    Ok(t!("extensions-widgets-update-waits", name = &card.name))
+                }
+            },
+            cx,
+        );
+    }
+
+    /// The user allowed what the waiting update asks for.
+    fn allow_widget_update(&mut self, card: &Card, moves: bool, cx: &mut Context<Self>) {
+        let (id, name) = (card.id.clone(), card.name.clone());
+        let place = if moves {
+            crate::widget_runs::place_for(&card.manifest)
+        } else {
+            None
+        };
+        let version = card.version.version.clone();
+        self.change_widget(
+            &card.id,
+            t!("extensions-updating"),
+            move || {
+                Store::edit(&Store::dir(), |s| s.allow_update(&id, place))?;
+                Ok(t!(
+                    "extensions-widgets-updated",
+                    name = &name,
+                    version = &version
+                ))
+            },
+            cx,
+        );
+    }
+
+    /// Removes widget `id` with its files and the tokens it was given.
+    fn remove_widget(&mut self, card: &Card, cx: &mut Context<Self>) {
+        let key = manage::remove_key("widget", &card.id);
+        if self.ws.changing.is_some() || !self.second_click(&key, cx) {
+            return;
+        }
+        let (id, name) = (card.id.clone(), card.name.clone());
+        self.change_widget(
+            &card.id,
+            t!("extensions-removing"),
+            move || {
+                let secrets = Store::edit(&Store::dir(), |s| s.remove(&id))?;
+                for secret in secrets {
+                    crate::secret_store::forget(&crate::secret_store::account(
+                        &store::token_account(&id, &secret),
+                    ));
+                }
+                Ok(t!("extensions-done-removed", name = &name))
+            },
+            cx,
+        );
+    }
+
+    /// A widget was added, moved or removed elsewhere (the Workspace panel):
+    /// the cards say Installed or Add again.
+    pub fn widgets_changed(&mut self, cx: &mut Context<Self>) {
+        self.read_installed_widgets();
+        cx.notify();
     }
 
     /// The widgets the search box matches, in the index's order.
@@ -95,10 +234,10 @@ impl ExtensionsView {
             .as_ref()
             .and_then(|d| d.file_name())
             .map(|f| f.to_string_lossy().into_owned())
-            .unwrap_or_else(|| "this project".into())
+            .unwrap_or_else(|| t!("extensions-widgets-this-project").to_string())
     }
 
-    fn pick_widget(&mut self, id: &str, cx: &mut Context<Self>) {
+    pub(super) fn pick_widget(&mut self, id: &str, cx: &mut Context<Self>) {
         self.ms.selected = Some(id.to_string());
         self.ws.reporting = None;
         cx.notify();
@@ -107,11 +246,11 @@ impl ExtensionsView {
     /// Downloads the version at its pinned commit, checks it against what
     /// the user was shown, and installs it with exactly those needs.
     fn add_widget(&mut self, card: &Card, cx: &mut Context<Self>) {
-        if self.ws.adding.is_some() {
+        if !self.widgets_free() {
             return;
         }
         let Some(project) = self.cwd.clone() else {
-            self.ws.add_error = Some((card.id.clone(), "Open a project first.".into()));
+            self.ws.add_error = Some((card.id.clone(), t!("extensions-widgets-no-project")));
             cx.notify();
             return;
         };
@@ -125,7 +264,12 @@ impl ExtensionsView {
             let _ = this.update(cx, |this, cx| {
                 let id = this.ws.adding.take().unwrap_or_default();
                 match result {
-                    Ok(()) => this.read_installed_widgets(),
+                    Ok(place) => {
+                        this.read_installed_widgets();
+                        // The window draws it now: in the Workspace panel, or
+                        // its tab opens.
+                        cx.emit(ExtensionsEvent::WidgetAdded(id, place));
+                    }
                     Err(e) => this.ws.add_error = Some((id, e.into())),
                 }
                 cx.notify();
@@ -156,27 +300,27 @@ impl ExtensionsView {
     fn widget_action(&self, card: &Card, cx: &mut Context<Self>) -> AnyElement {
         if let Some(v) = self.ws.installed.get(&card.id) {
             let word = if *v == card.version.version {
-                "Installed"
+                t!("extensions-widgets-installed")
             } else {
-                "Update available"
+                t!("extensions-widgets-update")
             };
             return ui::status_dot(word, Tone::Success)
                 .flex_none()
                 .into_any_element();
         }
         if self.ws.adding.as_deref() == Some(card.id.as_str()) {
-            return busy_line("Adding…").into_any_element();
+            return busy_line(&t!("extensions-widgets-adding")).into_any_element();
         }
         // Add opens the details: a widget never installs before its needs
         // were shown.
         let id = card.id.clone();
         ui::button(
             SharedString::from(format!("widget-add-{}", card.id)),
-            "Add",
+            t!("extensions-widgets-add"),
             ButtonKind::Outline,
-            self.ws.adding.is_none(),
+            self.widgets_free(),
         )
-        .tooltip(ui::tip_text("See what it can use, then add it"))
+        .tooltip(ui::tip_text(t!("extensions-widgets-add-tip")))
         .on_click(cx.listener(move |this, _, _, cx| {
             cx.stop_propagation();
             this.pick_widget(&id, cx);
@@ -192,14 +336,14 @@ impl ExtensionsView {
         ui::labelled(
             div().id(SharedString::from(format!("widget-card-{}", card.id))),
             Role::Button,
-            format!("{}, widget", card.name),
+            t!("extensions-widgets-card-name", name = &card.name),
         )
         .flex()
         .flex_col()
         .min_w_0()
         .overflow_hidden()
-        .gap(ui::sp(10.))
-        .p(ui::sp(10.))
+        .gap(ui::sp(8.))
+        .p(ui::sp(8.))
         .rounded(ui::rad(ui::RADIUS_LG))
         .border_1()
         .cursor_pointer()
@@ -219,7 +363,7 @@ impl ExtensionsView {
             div()
                 .flex()
                 .items_center()
-                .gap(ui::sp(10.))
+                .gap(ui::sp(8.))
                 .px(ui::sp(4.))
                 .child(logos::tile(mark(card), 28.))
                 .child(
@@ -289,20 +433,20 @@ impl ExtensionsView {
                 .w_full()
                 .gap(ui::sp(12.))
                 .px(ui::sp(ui::PAGE_PAD))
-                .pt(ui::sp(20.))
+                .pt(ui::sp(16.))
                 .child(section_head(
-                    "Community widgets",
-                    "Small live views anyone can make. Arakun draws them, and they only reach what you approve.",
+                    &t!("extensions-widgets-title"),
+                    &t!("extensions-widgets-shelf-about"),
                     Some(
                         ui::button(
                             "widget-shelf-all",
-                            format!("All {all}"),
+                            t!("extensions-widgets-shelf-all", count = all),
                             ButtonKind::Ghost,
                             true,
                         )
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            this.show_market(Market::Widgets, cx)
-                        }))
+                        .on_click(
+                            cx.listener(|this, _, _, cx| this.show_market(Market::Widgets, cx)),
+                        )
                         .into_any_element(),
                     ),
                 ))
@@ -327,36 +471,36 @@ impl ExtensionsView {
         let project = self.project_name();
         let body: AnyElement = match (&self.ws.cards.data, &self.ws.cards.error) {
             (None, Some(e)) => note(e.clone(), Tone::Danger).into_any_element(),
-            (None, None) => ui::loading("Reading Arakun's widget index…").into_any_element(),
+            (None, None) => ui::loading(t!("extensions-widgets-loading")).into_any_element(),
             (Some(all), _) if all.is_empty() => ui::empty_state(
                 "dashboard-square01",
-                "No widgets yet",
-                "Nobody has published a widget yet. A widget is a Git repository with widget.toml, main.rhai and sample.json.",
+                &t!("extensions-widgets-empty"),
+                &t!("extensions-widgets-empty-body"),
                 None,
             )
             .into_any_element(),
             (Some(_), _) if cards.is_empty() => ui::empty_state(
                 "search01",
-                "Nothing matches",
-                "Try other words: a widget's name, what it shows or who made it.",
+                &t!("extensions-widgets-no-match"),
+                &t!("extensions-widgets-no-match-body"),
                 None,
             )
             .into_any_element(),
             (Some(_), _) => div()
                 .flex()
                 .flex_col()
-                .gap(ui::sp(20.))
+                .gap(ui::sp(16.))
                 .when(!fit.is_empty(), |d| {
                     d.child(section_head(
-                        &format!("Suggested for {project}"),
-                        "It reads a file this project has.",
+                        &t!("extensions-widgets-suggested", project = &project),
+                        &t!("extensions-widgets-suggested-about"),
                         None,
                     ))
                     .child(self.widget_grid(&fit, per, cx))
                 })
                 .when(!rest.is_empty(), |d| {
                     d.when(!fit.is_empty(), |d| {
-                        d.child(section_head("More widgets", "", None))
+                        d.child(section_head(&t!("extensions-widgets-more"), "", None))
                     })
                     .child(self.widget_grid(&rest, per, cx))
                 })
@@ -389,7 +533,7 @@ impl ExtensionsView {
                                 div()
                                     .ty(Type::Heading)
                                     .text_color(theme::text())
-                                    .child("Community widgets"),
+                                    .child(t!("extensions-widgets-title")),
                             )
                             .children(self.widget_count().map(|n| {
                                 div()
@@ -399,15 +543,28 @@ impl ExtensionsView {
                             }))
                             .when(self.ws.cards.loading(), |d| {
                                 d.child(ui::spinner(13., theme::text_faint()))
-                            }),
+                            })
+                            .child(div().flex_1())
+                            .child(
+                                ui::button_with(
+                                    "widget-load-folder",
+                                    Some("folder-open"),
+                                    t!("extensions-widgets-load"),
+                                    ButtonKind::Ghost,
+                                    true,
+                                )
+                                .tooltip(ui::tip_text(t!("extensions-widgets-load-tip")))
+                                // action: none, the window opens its Load dialog.
+                                .on_click(
+                                    cx.listener(|_, _, _, cx| cx.emit(ExtensionsEvent::LoadWidget)),
+                                ),
+                            ),
                     )
                     .child(
                         div()
                             .ty(Type::Body)
                             .text_color(theme::text_subtle())
-                            .child(format!(
-                                "Small live views anyone can make, the ones that fit {project} first. Arakun draws them, and they only reach what you approve."
-                            )),
+                            .child(t!("extensions-widgets-page-about", project = &project)),
                     )
                     .child(body),
             )
@@ -428,17 +585,27 @@ impl ExtensionsView {
             .clone();
         let installed = self.ws.installed.get(&card.id).cloned();
         let m = &card.manifest;
-        let place = place_for(m);
+        let place = crate::widget_runs::place_for(m);
         let adding = self.ws.adding.as_deref() == Some(card.id.as_str());
 
         let mut facts = vec![
-            "Widget".to_string(),
-            format!("by {}", card.author),
+            t!("extensions-widgets-kind").to_string(),
+            t!("extensions-widgets-by", author = &card.author).to_string(),
             match when(card.version.date) {
-                Some(w) => format!("{}, {w}", card.version.version),
+                Some(w) => t!(
+                    "extensions-widgets-version-when",
+                    version = &card.version.version,
+                    when = w
+                )
+                .to_string(),
                 None => card.version.version.clone(),
             },
-            format!("{} installs", marketplace::short_count(card.installs)),
+            t!(
+                "extensions-widgets-installs",
+                count = card.installs,
+                shown = marketplace::short_count(card.installs)
+            )
+            .to_string(),
         ];
         if !card.license.is_empty() {
             facts.push(card.license.clone());
@@ -478,13 +645,22 @@ impl ExtensionsView {
                                             .child(card.name.clone()),
                                     )
                                     .child(if card.verified {
-                                        ui::badge("Verified", Tone::Success)
+                                        ui::tag(t!("extensions-widgets-verified"), Tone::Success)
                                     } else {
-                                        ui::badge("Not verified", Tone::Warning)
+                                        ui::tag(
+                                            t!("extensions-widgets-not-verified"),
+                                            Tone::Warning,
+                                        )
                                     })
                                     .child(match &installed {
-                                        Some(_) => ui::status_dot("Installed", Tone::Success),
-                                        None => ui::status_dot("Not installed", Tone::Neutral),
+                                        Some(_) => ui::status_dot(
+                                            t!("extensions-widgets-installed"),
+                                            Tone::Success,
+                                        ),
+                                        None => ui::status_dot(
+                                            t!("extensions-widgets-not-installed"),
+                                            Tone::Neutral,
+                                        ),
                                     }),
                             )
                             .child(
@@ -495,13 +671,17 @@ impl ExtensionsView {
                             ),
                     )
                     .child(
-                        ui::icon_button("widget-detail-close", "cancel01", 14., "Close").on_click(
-                            cx.listener(|this, _, _, cx| {
-                                this.ms.selected = None;
-                                this.ws.reporting = None;
-                                cx.notify();
-                            }),
-                        ),
+                        ui::icon_button(
+                            "widget-detail-close",
+                            "cancel01",
+                            14.,
+                            t!("extensions-widgets-close"),
+                        )
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.ms.selected = None;
+                            this.ws.reporting = None;
+                            cx.notify();
+                        })),
                     ),
             )
             .child(
@@ -523,13 +703,11 @@ impl ExtensionsView {
                         ui::button_with(
                             "widget-source",
                             Some("link-square02"),
-                            "Read the source",
+                            t!("extensions-widgets-source"),
                             ButtonKind::Ghost,
                             true,
                         )
-                        .tooltip(ui::tip_text(
-                            "The files at the commit this version is pinned to",
-                        ))
+                        .tooltip(ui::tip_text(t!("extensions-widgets-source-tip")))
                         .on_click(move |_, _, cx| cx.open_url(&source)),
                     )
                     .child({
@@ -537,13 +715,11 @@ impl ExtensionsView {
                         ui::button_with(
                             "widget-report",
                             Some("alert-circle"),
-                            "Report",
+                            t!("extensions-widgets-report"),
                             ButtonKind::Ghost,
                             true,
                         )
-                        .tooltip(ui::tip_text(
-                            "Tell Arakun something is wrong with this widget",
-                        ))
+                        .tooltip(ui::tip_text(t!("extensions-widgets-report-tip")))
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.ws.reporting = if this.ws.reporting.as_deref() == Some(&id) {
                                 None
@@ -558,27 +734,28 @@ impl ExtensionsView {
 
         let can = m.needs.lines();
         let needs_count = match (can.len(), m.needs.secret.len()) {
-            (0, _) => "Nothing beyond drawing".to_string(),
-            (n, 0) => format!("{n} {}", plural(n, "thing", "things")),
-            (n, t) => format!(
-                "{n} {} · {t} {}",
-                plural(n, "thing", "things"),
-                plural(t, "token", "tokens")
-            ),
+            (0, _) => t!("extensions-widgets-needs-nothing").to_string(),
+            (n, 0) => t!("extensions-widgets-needs-things", count = n).to_string(),
+            (n, tokens) => t!(
+                "extensions-widgets-needs-things-tokens",
+                count = n,
+                tokens = tokens
+            )
+            .to_string(),
         };
         let mut can_col = div()
             .flex()
             .flex_col()
             .flex_1()
             .min_w_0()
-            .gap(ui::sp(10.))
-            .child(ui::overline("It can"));
+            .gap(ui::sp(8.))
+            .child(ui::overline(&t!("extensions-widgets-can")));
         if can.is_empty() {
             can_col = can_col.child(need_line(
                 "checkmark-circle02",
                 theme::text_faint(),
-                "Only draw its sample and what it is given",
-                "It asks for nothing else.",
+                &t!("extensions-widgets-can-nothing"),
+                &t!("extensions-widgets-can-nothing-why"),
             ));
         }
         for (what, why) in can {
@@ -589,20 +766,20 @@ impl ExtensionsView {
                 &why,
             ));
         }
-        let cant_col = CANT.iter().fold(
+        let cant_col = cant().iter().fold(
             div()
                 .flex()
                 .flex_col()
                 .flex_1()
                 .min_w_0()
-                .gap(ui::sp(10.))
-                .child(ui::overline("It can't")),
+                .gap(ui::sp(8.))
+                .child(ui::overline(&t!("extensions-widgets-cant"))),
             |d, c| {
                 d.child(need_line(
                     "minus-sign",
                     theme::text_faint(),
                     c,
-                    "No widget can, verified or not.",
+                    &t!("extensions-widgets-cant-why"),
                 ))
             },
         );
@@ -612,7 +789,7 @@ impl ExtensionsView {
             .flex()
             .flex_col()
             .gap(ui::sp(16.))
-            .p(ui::sp(20.))
+            .p(ui::sp(16.))
             .size_full()
             .overflow_y_scroll()
             .child(header)
@@ -624,7 +801,11 @@ impl ExtensionsView {
             )
             .children(card.fits.clone().map(|why| {
                 note(
-                    format!("Suggested for {}: {why}.", self.project_name()),
+                    t!(
+                        "extensions-widgets-suggested-why",
+                        project = self.project_name(),
+                        why = why
+                    ),
                     Tone::Info,
                 )
             }))
@@ -633,7 +814,7 @@ impl ExtensionsView {
                     .flex()
                     .flex_col()
                     .gap(ui::sp(8.))
-                    .child(ui::overline("Preview · sample data"))
+                    .child(ui::overline(&t!("extensions-widgets-preview")))
                     .child(preview_box(&card, DETAIL_W - 64.)),
             );
         if !card.verified {
@@ -656,26 +837,29 @@ impl ExtensionsView {
                                 div()
                                     .ty(Type::Label)
                                     .text_color(theme::text())
-                                    .child("Arakun has not reviewed this version"),
+                                    .child(t!("extensions-widgets-unreviewed")),
                             ),
                     )
                     .child(
                         div()
                             .ty(Type::Body)
                             .text_color(theme::text_subtle())
-                            .child("It still can only do what is listed below: Arakun draws the widget and lends it each thing it uses. Verified means Arakun checked this exact version and its author."),
+                            .child(t!("extensions-widgets-unreviewed-body")),
                     ),
             );
         }
         panel = panel
             .child(step(
-                "Where",
+                &t!("extensions-widgets-where"),
                 &match place {
-                    Some(p) => format!("Just me · {} · this computer", p.label()),
-                    None => "It draws in no place this Arakun has".into(),
+                    Some(p) => t!(
+                        "extensions-widgets-where-place",
+                        place = p.label().to_string()
+                    ),
+                    None => t!("extensions-widgets-where-none"),
                 },
             ))
-            .child(step("Needs", &needs_count))
+            .child(step(&t!("extensions-widgets-needs"), &needs_count))
             .child(div().flex().gap(ui::sp(16.)).child(can_col).child(cant_col));
         for s in &m.needs.secret {
             panel = panel.child(
@@ -691,16 +875,13 @@ impl ExtensionsView {
                         div()
                             .ty(Type::Label)
                             .text_color(theme::text())
-                            .child(format!("It needs a {}", s.label)),
+                            .child(t!("extensions-widgets-secret", name = &s.label)),
                     )
                     .child(
                         div()
                             .ty(Type::Caption)
                             .text_color(theme::text_subtle())
-                            .child(format!(
-                                "Kept in your keychain. Sent only to {}. You add it once the widget is placed.",
-                                s.host
-                            )),
+                            .child(t!("extensions-widgets-secret-about", host = &s.host)),
                     ),
             );
         }
@@ -708,20 +889,18 @@ impl ExtensionsView {
             Some((id, e)) if *id == card.id => Some(e.clone()),
             _ => None,
         };
+        let changed = match &self.ws.changed {
+            Some((id, result)) if *id == card.id => Some(match result {
+                Ok(n) => note(n.clone(), Tone::Success),
+                Err(e) => note(e.clone(), Tone::Danger),
+            }),
+            _ => None,
+        };
         let footer: AnyElement = if let Some(v) = &installed {
-            div()
-                .ty(Type::Body)
-                .text_color(theme::text_subtle())
-                .child(if *v == card.version.version {
-                    format!("Installed for you in {}.", self.project_name())
-                } else {
-                    format!(
-                        "Version {v} is installed. An update that asks for more asks you again."
-                    )
-                })
+            self.render_installed_widget(&card, v, cx)
                 .into_any_element()
         } else if adding {
-            busy_line("Downloading and checking the files…").into_any_element()
+            busy_line(&t!("extensions-widgets-downloading")).into_any_element()
         } else {
             let target = card.clone();
             div()
@@ -733,14 +912,14 @@ impl ExtensionsView {
                         .flex_1()
                         .ty(Type::Caption)
                         .text_color(theme::text_faint())
-                        .child("An update that asks for more asks you again."),
+                        .child(t!("extensions-widgets-update-asks")),
                 )
                 .child(
                     ui::button(
                         "widget-allow-add",
-                        "Allow and add",
+                        t!("extensions-widgets-allow-add"),
                         ButtonKind::Primary,
-                        place.is_some() && self.ws.adding.is_none(),
+                        place.is_some() && self.widgets_free(),
                     )
                     .on_click(cx.listener(move |this, _, _, cx| this.add_widget(&target, cx))),
                 )
@@ -748,6 +927,7 @@ impl ExtensionsView {
         };
         panel = panel
             .children(error.map(|e| note(e, Tone::Danger)))
+            .children(changed)
             .child(div().flex_1())
             .child(footer);
         Some(
@@ -763,6 +943,100 @@ impl ExtensionsView {
         )
     }
 
+    /// An installed widget's footer: its version, what a waiting update asks
+    /// for, and Update, Allow and update, and Remove.
+    fn render_installed_widget(&self, card: &Card, version: &str, cx: &mut Context<Self>) -> Div {
+        let latest = &card.version.version;
+        let waiting = self
+            .ws
+            .waiting
+            .get(&card.id)
+            .filter(|w| w.version == *latest);
+        let mut footer = div().flex().flex_col().gap(ui::sp(12.)).child(
+            div()
+                .ty(Type::Body)
+                .text_color(theme::text_subtle())
+                .child(if version == latest {
+                    t!(
+                        "extensions-widgets-installed-in",
+                        project = self.project_name()
+                    )
+                } else {
+                    t!("extensions-widgets-installed-version", version = version)
+                }),
+        );
+        if let Some(w) = waiting {
+            footer = footer.child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(ui::sp(4.))
+                    .child(div().ty(Type::Label).text_color(theme::text()).child(t!(
+                        "extensions-widgets-update-asks-more",
+                        version = &w.version
+                    )))
+                    .children(w.asks.iter().map(|a| {
+                        div()
+                            .ty(Type::Body)
+                            .text_color(theme::text_muted())
+                            .child(format!("• {a}"))
+                    })),
+            );
+        }
+        if let Some((_, doing)) = self.ws.changing.as_ref().filter(|(id, _)| *id == card.id) {
+            return footer.child(busy_line(doing));
+        }
+        let free = self.widgets_free();
+        let mut buttons = div().flex().flex_wrap().items_center().gap(ui::sp(8.));
+        if let Some(w) = waiting {
+            let (target, moves) = (card.clone(), w.moves);
+            buttons = buttons.child(
+                ui::button(
+                    "widget-allow-update",
+                    t!("extensions-widgets-allow-update"),
+                    ButtonKind::Primary,
+                    free,
+                )
+                // action: none, acts on the installed item this tab shows.
+                .on_click(
+                    cx.listener(move |this, _, _, cx| this.allow_widget_update(&target, moves, cx)),
+                ),
+            );
+        } else if version != latest {
+            let target = card.clone();
+            buttons = buttons.child(
+                ui::button_with(
+                    "widget-update",
+                    Some("refresh01"),
+                    t!("extensions-widgets-update-to", version = latest),
+                    ButtonKind::Primary,
+                    free,
+                )
+                // action: none, acts on the installed item this tab shows.
+                .on_click(cx.listener(move |this, _, _, cx| this.update_widget(&target, cx))),
+            );
+        }
+        let confirming =
+            self.confirm_remove.as_deref() == Some(manage::remove_key("widget", &card.id).as_str());
+        let target = card.clone();
+        buttons = buttons.child(
+            ui::button_with(
+                "widget-remove",
+                Some("delete02"),
+                if confirming {
+                    t!("extensions-fix-remove-confirm")
+                } else {
+                    t!("extensions-fix-remove")
+                },
+                ButtonKind::Danger,
+                free,
+            )
+            // action: none, acts on the installed item this tab shows.
+            .on_click(cx.listener(move |this, _, _, cx| this.remove_widget(&target, cx))),
+        );
+        footer.child(buttons)
+    }
+
     /// Report's reasons, or how the report went.
     fn render_report(&self, card: &Card, cx: &mut Context<Self>) -> Option<Div> {
         if let Some((id, result)) = &self.ws.reported
@@ -770,10 +1044,7 @@ impl ExtensionsView {
             && self.ws.reporting.as_deref() != Some(card.id.as_str())
         {
             return Some(match result {
-                Ok(()) => note(
-                    "Thanks. A person at Arakun reads each report and can pull a widget from every computer.",
-                    Tone::Success,
-                ),
+                Ok(()) => note(t!("extensions-widgets-reported"), Tone::Success),
                 Err(e) => note(e.clone(), Tone::Danger),
             });
         }
@@ -794,15 +1065,22 @@ impl ExtensionsView {
                     .px(ui::sp(4.))
                     .ty(Type::Caption)
                     .text_color(theme::text_subtle())
-                    .child(format!(
-                        "What is wrong with {} {}?",
-                        card.name, card.version.version
+                    .child(t!(
+                        "extensions-widgets-report-what",
+                        name = &card.name,
+                        version = &card.version.version
                     )),
             );
         for (i, (reason, words)) in REASONS.into_iter().enumerate() {
             let target = card.clone();
             menu = menu.child(
-                ui::button(("widget-report-reason", i), words, ButtonKind::Ghost, true).on_click(
+                ui::button(
+                    ("widget-report-reason", i),
+                    words.get(),
+                    ButtonKind::Ghost,
+                    true,
+                )
+                .on_click(
                     cx.listener(move |this, _, _, cx| this.report_widget(&target, reason, cx)),
                 ),
             );
@@ -816,47 +1094,47 @@ const GRID_GAP: f32 = 12.;
 
 /// Off the main thread: the files at the pinned commit, checked against the
 /// index's hash (by the store) and against the manifest the user was shown.
-fn install(card: &Card, project: PathBuf) -> Result<(), String> {
-    let place = place_for(&card.manifest)
-        .ok_or_else(|| format!("{} draws in no place this Arakun has", card.name))?;
+fn install(card: &Card, project: PathBuf) -> Result<Place, String> {
+    let place = crate::widget_runs::place_for(&card.manifest)
+        .ok_or_else(|| t!("extensions-widgets-no-place", name = &card.name).to_string())?;
     let files = store::download(&card.repository, &card.version.commit)?;
     let shown = card.manifest_text.as_bytes();
     if files.get("widget.toml").map(Vec::as_slice) != Some(shown) {
-        return Err(format!(
-            "{}'s files don't match what the Marketplace showed. Nothing was installed; you can report it.",
-            card.name
-        ));
+        return Err(t!("extensions-widgets-mismatch", name = &card.name).to_string());
     }
-    let mut s = Store::open(&Store::dir())?;
-    s.install(
-        Source {
-            repo: card.repository.clone(),
-            commit: card.version.commit.clone(),
-            hash: card.version.hash.clone(),
-            verified: card.verified,
-        },
-        &files,
-        place,
-        project,
-    )?;
+    Store::edit(&Store::dir(), |s| {
+        s.install(source_of(card), &files, place, project).map(drop)
+    })?;
     widget_index::count_install(&card.id);
-    Ok(())
+    Ok(place)
 }
 
-/// Where a widget goes when added: the Workspace panel when it draws there,
-/// else its own tab, else a bar.
-fn place_for(m: &Manifest) -> Option<Place> {
-    [Place::Workspace, Place::Tab, Place::Bar]
-        .into_iter()
-        .find(|p| p.size_for(m).is_some())
+/// Off the main thread: the index's version at its pinned commit, checked
+/// as [`install`] checks it, offered to the store as an update.
+fn update(card: &Card) -> Result<store::Updated, String> {
+    let files = store::download(&card.repository, &card.version.commit)?;
+    if files.get("widget.toml").map(Vec::as_slice) != Some(card.manifest_text.as_bytes()) {
+        return Err(t!("extensions-widgets-mismatch", name = &card.name).to_string());
+    }
+    Store::edit(&Store::dir(), |s| s.update(source_of(card), &files))
 }
 
-fn mark(card: &Card) -> logos::Mark {
+fn source_of(card: &Card) -> Source {
+    Source {
+        repo: card.repository.clone(),
+        commit: card.version.commit.clone(),
+        hash: card.version.hash.clone(),
+        verified: card.verified,
+        folder: None,
+    }
+}
+
+pub(super) fn mark(card: &Card) -> logos::Mark {
     logos::mark(&card.author, "")
 }
 
 /// "mrvn · Verified · 2.1k installs".
-fn byline(card: &Card, installs: bool) -> Div {
+pub(super) fn byline(card: &Card, installs: bool) -> Div {
     let tone: Hsla = if card.verified {
         theme::text_subtle()
     } else {
@@ -876,7 +1154,7 @@ fn byline(card: &Card, installs: bool) -> Div {
                 .flex()
                 .flex_none()
                 .items_center()
-                .gap(ui::sp(3.))
+                .gap(ui::sp(4.))
                 .text_color(tone)
                 .child(
                     icon(
@@ -890,27 +1168,28 @@ fn byline(card: &Card, installs: bool) -> Div {
                     .text_color(tone),
                 )
                 .child(if card.verified {
-                    "Verified"
+                    t!("extensions-widgets-verified")
                 } else {
-                    "Not verified"
+                    t!("extensions-widgets-not-verified")
                 }),
         )
         .when(installs, |d| {
-            d.child("·").child(div().truncate().child(format!(
-                "{} installs",
-                marketplace::short_count(card.installs)
+            d.child("·").child(div().truncate().child(t!(
+                "extensions-widgets-installs",
+                count = card.installs,
+                shown = marketplace::short_count(card.installs)
             )))
         })
 }
 
 /// The preview on sample data, or why it can't draw.
-fn preview_box(card: &Card, width: f32) -> Div {
+pub(super) fn preview_box(card: &Card, width: f32) -> Div {
     div()
         .flex()
         .flex_col()
         .justify_center()
         .overflow_hidden()
-        .p(ui::sp(14.))
+        .p(ui::sp(12.))
         .rounded(ui::rad(ui::RADIUS))
         .bg(theme::sunk())
         .border_1()
@@ -920,7 +1199,10 @@ fn preview_box(card: &Card, width: f32) -> Div {
             Err(e) => div()
                 .ty(Type::Caption)
                 .text_color(theme::text_faint())
-                .child(format!("The preview can't draw: {e}"))
+                .child(t!(
+                    "extensions-widgets-preview-failed",
+                    error = e.to_string()
+                ))
                 .into_any_element(),
         })
 }
@@ -929,7 +1211,7 @@ fn section_head(title: &str, sub: &str, end: Option<AnyElement>) -> Div {
     div()
         .flex()
         .items_center()
-        .gap(ui::sp(10.))
+        .gap(ui::sp(8.))
         .child(
             div()
                 .flex_none()
@@ -954,7 +1236,7 @@ fn step(name: &str, value: &str) -> Div {
     div()
         .flex()
         .items_center()
-        .gap(ui::sp(10.))
+        .gap(ui::sp(8.))
         .pt(ui::sp(12.))
         .border_t_1()
         .border_color(theme::border_subtle())
@@ -1016,10 +1298,6 @@ fn busy_line(text: &str) -> Div {
         .child(text.to_string())
 }
 
-fn plural<'a>(n: usize, one: &'a str, many: &'a str) -> &'a str {
-    if n == 1 { one } else { many }
-}
-
 /// "6 days ago", for a date in seconds since 1970.
 fn when(date: u64) -> Option<String> {
     if date == 0 {
@@ -1028,9 +1306,9 @@ fn when(date: u64) -> Option<String> {
     let at = SystemTime::UNIX_EPOCH + Duration::from_secs(date);
     let days = SystemTime::now().duration_since(at).ok()?.as_secs() / 86_400;
     Some(match days {
-        0 => "today".into(),
-        1 => "yesterday".into(),
-        2..=59 => format!("{days} days ago"),
-        _ => format!("{} months ago", days / 30),
+        0 => t!("extensions-widgets-today").to_string(),
+        1 => t!("extensions-widgets-yesterday").to_string(),
+        2..=59 => t!("extensions-widgets-days-ago", count = days).to_string(),
+        _ => t!("extensions-widgets-months-ago", count = days / 30).to_string(),
     })
 }

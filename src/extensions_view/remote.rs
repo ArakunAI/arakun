@@ -29,6 +29,12 @@ pub(super) struct RemoteMarket {
     pub(super) catalog: Option<Vec<PluginEntry>>,
     /// The names of the MCP servers Claude has there.
     servers: Vec<String>,
+    /// The folders in the user's skills folder there; None from a server
+    /// too old to send them.
+    skills: Option<Vec<String>>,
+    /// Their health when last checked there; None from a server too old to
+    /// send it.
+    health: Option<Vec<Server>>,
     /// A `market` was asked for and has not come back.
     loading: bool,
     /// Something was installed while that `market` was on the way, so its
@@ -57,7 +63,7 @@ impl RemoteMarket {
         self.at = Some(Instant::now());
         match serde_json::from_value::<Vec<PluginEntry>>(msg["plugins"].clone()) {
             Ok(list) => self.catalog = Some(list),
-            Err(e) => self.error = Some(format!("Could not read its answer: {e}").into()),
+            Err(e) => self.error = Some(t!("extensions-remote-unreadable", error = e.to_string())),
         }
         self.servers = msg["servers"]
             .as_array()
@@ -65,6 +71,16 @@ impl RemoteMarket {
             .flatten()
             .filter_map(|s| s.as_str().map(str::to_string))
             .collect();
+        self.skills = msg["skills"].as_array().map(|list| {
+            list.iter()
+                .filter_map(|s| s.as_str().map(str::to_string))
+                .collect()
+        });
+        self.health = msg["health"].as_array().map(|list| {
+            list.iter()
+                .filter_map(claude_ext::read_health_report)
+                .collect()
+        });
         if let Some(e) = msg["error"].as_str() {
             self.error = Some(e.to_string().into());
         }
@@ -73,6 +89,42 @@ impl RemoteMarket {
             return false;
         }
         true
+    }
+}
+
+impl RemoteMarket {
+    /// Whether it has answered at least once.
+    pub(super) fn read_once(&self) -> bool {
+        self.at.is_some() || self.catalog.is_some()
+    }
+
+    pub(super) fn names(&self) -> &[String] {
+        &self.servers
+    }
+
+    pub(super) fn health(&self) -> Option<&[Server]> {
+        self.health.as_deref()
+    }
+
+    pub(super) fn refused(&self) -> Option<&SharedString> {
+        self.refused.as_ref()
+    }
+
+    /// Whether its user's skills folder holds `skill_id`, as Install names
+    /// the folder.
+    fn has_skill(&self, skill_id: &str) -> bool {
+        self.skills
+            .iter()
+            .flatten()
+            .any(|s| s.eq_ignore_ascii_case(skill_id))
+    }
+
+    /// One that has read `msg`, for tests elsewhere.
+    #[cfg(test)]
+    pub(super) fn answered(msg: &Value) -> Self {
+        let mut r = Self::default();
+        r.read(msg);
+        r
     }
 }
 
@@ -109,11 +161,10 @@ impl Targets {
         let mut lost = None;
         for id in gone {
             if let Some(p) = self.remote.remove(&id).and_then(|r| r.pending) {
-                let name = self
-                    .servers
-                    .iter()
-                    .find(|s| s.id == id)
-                    .map_or_else(|| "the server".to_string(), |s| s.name.clone());
+                let name = self.servers.iter().find(|s| s.id == id).map_or_else(
+                    || t!("extensions-remote-the-server").to_string(),
+                    |s| s.name.clone(),
+                );
                 lost = Some((name, p.name));
             }
         }
@@ -131,9 +182,15 @@ fn about_market(msg: &Value) -> bool {
         return false;
     }
     match message.strip_prefix("bad message: unknown variant `") {
-        Some(rest) => ["market`", "install_plugin`", "install_server`"]
-            .iter()
-            .any(|k| rest.starts_with(k)),
+        Some(rest) => [
+            "market`",
+            "install_plugin`",
+            "install_server`",
+            "install_skill`",
+            "install_skills`",
+        ]
+        .iter()
+        .any(|k| rest.starts_with(k)),
         None => true,
     }
 }
@@ -152,13 +209,11 @@ impl ExtensionsView {
         // A server forgotten while it installs: its answer will not come.
         if let Some((server, name)) = self.targets.retire(&servers) {
             self.op = None;
-            self.error = Some(
-                format!(
-                    "{server} was removed while installing {}. Whether it was installed there is not known.",
-                    display_name(&name)
-                )
-                .into(),
-            );
+            self.error = Some(t!(
+                "extensions-remote-removed",
+                server = server,
+                name = display_name(&name)
+            ));
         }
         for s in servers.iter().filter(|s| s.reach != Reach::Connected) {
             let Some(r) = self.targets.remote.get_mut(&s.id) else {
@@ -168,18 +223,16 @@ impl ExtensionsView {
             r.loading = false;
             if let Some(p) = r.pending.take() {
                 self.op = None;
-                self.error = Some(
-                    format!(
-                        "Lost {} while installing {}. Look again once it is back.",
-                        s.name,
-                        display_name(&p.name)
-                    )
-                    .into(),
-                );
+                self.error = Some(t!(
+                    "extensions-remote-lost",
+                    server = &s.name,
+                    name = display_name(&p.name)
+                ));
             }
         }
         self.targets.servers = servers;
         self.ask_remote(false, cx);
+        self.ask_places(cx);
         cx.notify();
     }
 
@@ -191,13 +244,6 @@ impl ExtensionsView {
 
     fn target_market(&self) -> Option<&RemoteMarket> {
         self.targets.remote.get(self.targets.target.as_ref()?)
-    }
-
-    /// Where Install goes, for the words around it: "on <server>" or "".
-    pub(super) fn on_target(&self) -> String {
-        self.target_server()
-            .map(|s| format!(" on {}", s.name))
-            .unwrap_or_default()
     }
 
     /// The plugins Browse lists: this computer's, or the picked server's.
@@ -235,9 +281,11 @@ impl ExtensionsView {
     fn reach_error(&self) -> Option<SharedString> {
         let server = self.target_server()?;
         match &server.reach {
-            Reach::Away(why) | Reach::Refused(why) => {
-                Some(format!("{} cannot be reached: {why}", server.name).into())
-            }
+            Reach::Away(why) | Reach::Refused(why) => Some(t!(
+                "extensions-remote-unreachable",
+                server = &server.name,
+                why = why
+            )),
             _ => None,
         }
     }
@@ -245,11 +293,11 @@ impl ExtensionsView {
     /// What the list says while the plugins are on their way.
     pub(super) fn catalog_wait(&self) -> String {
         match self.target_server() {
-            None => "Reading the plugin marketplaces…".into(),
+            None => t!("extensions-remote-reading").to_string(),
             Some(s) if s.reach == Reach::Connected => {
-                format!("Reading the plugin marketplaces on {}…", s.name)
+                t!("extensions-remote-reading-on", server = &s.name).to_string()
             }
-            Some(s) => format!("Connecting to {}…", s.name),
+            Some(s) => t!("extensions-remote-connecting", server = &s.name).to_string(),
         }
     }
 
@@ -260,6 +308,13 @@ impl ExtensionsView {
             self.target_market()
                 .is_some_and(|r| r.servers.iter().any(|s| s == name)),
         )
+    }
+
+    /// Whether the picked server has the skill `skill_id` in its user's
+    /// skills folder. None on this computer.
+    pub(super) fn remote_has_skill(&self, skill_id: &str) -> Option<bool> {
+        self.targets.target.as_ref()?;
+        Some(self.target_market().is_some_and(|r| r.has_skill(skill_id)))
     }
 
     /// Browse installs on this computer (None) or on a paired server.
@@ -306,6 +361,36 @@ impl ExtensionsView {
         cx.notify();
     }
 
+    /// While an MCP server's details are open here: asks each connected
+    /// paired server how it does there, for "Where your agents run". It
+    /// never connects one; a server that is not connected says so.
+    pub(super) fn ask_places(&mut self, cx: &mut Context<Self>) {
+        if self.targets.target.is_some() || !self.server_details_open() {
+            return;
+        }
+        let mut asked = false;
+        for s in &self.targets.servers {
+            if s.reach != Reach::Connected {
+                continue;
+            }
+            let r = self.targets.remote.entry(s.id.clone()).or_default();
+            if r.loading || r.at.is_some_and(|t| t.elapsed() <= STALE) {
+                continue;
+            }
+            r.loading = true;
+            r.error = None;
+            r.refused = None;
+            cx.emit(ExtensionsEvent::Server(
+                s.id.clone(),
+                json!({ "type": "market" }),
+            ));
+            asked = true;
+        }
+        if asked {
+            cx.notify();
+        }
+    }
+
     /// Sends an install to the picked server. `key` is what its answer names.
     /// False when it was not sent.
     pub(super) fn install_remote(
@@ -324,7 +409,7 @@ impl ExtensionsView {
         };
         (self.error, self.notice) = (None, None);
         if server.reach != Reach::Connected {
-            self.error = Some(format!("{} is not connected right now.", server.name).into());
+            self.error = Some(t!("extensions-remote-not-connected", server = &server.name));
             cx.notify();
             return false;
         }
@@ -358,7 +443,7 @@ impl ExtensionsView {
                 match msg["error"].as_str() {
                     Some(e) => self.error = Some(format!("{}: {e}", display_name(&p.name)).into()),
                     None => {
-                        self.notice = Some(format!("{} {}", display_name(&p.name), p.done).into());
+                        self.notice = Some(p.done.into());
                         // What that server said is old now, even when another is
                         // picked or a `market` is already on the way.
                         r.changed();
@@ -394,7 +479,10 @@ impl ExtensionsView {
             .servers
             .iter()
             .find(|s| s.id == server)
-            .map_or("The server".to_string(), |s| s.name.clone());
+            .map_or_else(
+                || t!("extensions-remote-the-server").to_string(),
+                |s| s.name.clone(),
+            );
         let Some(r) = self.targets.remote.get_mut(server) else {
             return false;
         };
@@ -403,10 +491,7 @@ impl ExtensionsView {
         }
         // A server from before this message existed does not know it.
         let why: SharedString = if message.starts_with("bad message") {
-            format!(
-                "{name} runs an older arakun server, which cannot install from here. Update it there."
-            )
-            .into()
+            t!("extensions-remote-old-server", server = name)
         } else {
             message.to_string().into()
         };
@@ -430,10 +515,14 @@ impl ExtensionsView {
             return Vec::new();
         }
         let mut out = vec![
-            Line::Heading("Install on".into()),
+            Line::Heading(t!("extensions-remote-install-on")),
             Line::Entry(
-                Entry::new("target:", Lead::Icon("home01"), "This computer")
-                    .on(self.targets.target.is_none()),
+                Entry::new(
+                    "target:",
+                    Lead::Icon("home01"),
+                    t!("extensions-remote-this-computer"),
+                )
+                .on(self.targets.target.is_none()),
             ),
         ];
         for s in &self.targets.servers {
@@ -474,6 +563,9 @@ mod tests {
         assert!(about_market(&old(
             "bad message: unknown variant `install_server`, expected one of `open`"
         )));
+        assert!(about_market(&old(
+            "bad message: unknown variant `install_skill`, expected one of `open`"
+        )));
         assert!(about_market(&old("bad message: missing field `id`")));
         // Errors about sessions, starts and other requests are the shell's.
         assert!(!about_market(&old("no such session")));
@@ -505,6 +597,20 @@ mod tests {
         // The one still there keeps waiting for its answer.
         assert!(t.remote["b"].pending.is_some());
         assert_eq!(t.retire(&[target("b")]), None);
+    }
+
+    #[test]
+    fn a_server_says_which_skills_it_has() {
+        let r = RemoteMarket::answered(&json!({
+            "type": "market", "plugins": [], "servers": [], "skills": ["Pdf", "docx"],
+        }));
+        assert!(r.has_skill("pdf"));
+        assert!(r.has_skill("docx"));
+        assert!(!r.has_skill("xlsx"));
+        // One from before skills could be installed there lists none.
+        let old =
+            RemoteMarket::answered(&json!({ "type": "market", "plugins": [], "servers": [] }));
+        assert!(old.skills.is_none() && !old.has_skill("pdf"));
     }
 
     #[test]

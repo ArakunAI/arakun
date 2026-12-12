@@ -5,6 +5,8 @@ use super::{ApiError, Project, Session};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+use crate::t;
+
 #[derive(Clone, Serialize, Deserialize, PartialEq)]
 pub struct Answer {
     pub question: String,
@@ -44,9 +46,7 @@ fn parse(question: &str, v: &Value) -> Result<Answer, ApiError> {
         }
     }
     if text.is_empty() && sql.is_empty() {
-        return Err(ApiError::Failed(
-            "PostHog AI did not return an answer or a SQL query.".into(),
-        ));
+        return Err(ApiError::Failed(t!("posthog-ask-no-answer").to_string()));
     }
     Ok(Answer {
         question: question.to_owned(),
@@ -63,9 +63,7 @@ pub(super) const PATH: &str = "/max_tools/create_and_query_insight/";
 fn request(question: &str) -> Result<Value, ApiError> {
     let question = question.trim();
     if question.is_empty() || question.chars().count() > 1000 {
-        return Err(ApiError::Failed(
-            "Ask a question of up to 1,000 characters.".into(),
-        ));
+        return Err(ApiError::Failed(t!("posthog-ask-too-long").to_string()));
     }
     Ok(json!({ "query": question, "insight_type": "sql" }))
 }

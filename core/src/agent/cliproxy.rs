@@ -23,6 +23,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use super::plan::{self, PlanUsage, Window};
+use crate::connection::credentials::move_to_keyring;
+use crate::t;
 
 /// Refetch at most this often; `refresh` serves the cache in between.
 const STALE: u64 = 5 * 60;
@@ -194,16 +196,29 @@ pub fn summary(accounts: &[Account], provider: Provider, now: u64) -> Option<Str
     let room = mine.iter().filter(|a| a.has_room(now)).count();
     let name = provider.name();
     if room == total {
-        return Some(format!("All {total} {name} accounts have room"));
+        return Some(
+            t!(
+                "agent-cliproxy-all-have-room",
+                count = total,
+                provider = name
+            )
+            .to_string(),
+        );
     }
-    let mut text = format!("{room} of {total} {name} accounts have room");
+    let mut text = t!(
+        "agent-cliproxy-some-have-room",
+        room = room,
+        count = total,
+        provider = name
+    )
+    .to_string();
     if let Some(when) = mine
         .iter()
         .filter_map(|a| a.back_at(now))
         .min()
         .and_then(|at| plan::when_text(at, now))
     {
-        text.push_str(&format!(" · one is back {when}"));
+        text.push_str(&t!("agent-cliproxy-one-back", when = when));
     }
     Some(text)
 }
@@ -239,6 +254,7 @@ fn key_path() -> PathBuf {
 
 /// The keyring entry of the key. Not per test Arakun: its file is shared too.
 const KEY_ACCOUNT: &str = "cliproxy-management-key";
+// l10n: the keyring entry's name, which other apps show.
 const KEY_LABEL: &str = "arakun: CLIProxyAPI management key";
 
 fn cache_path() -> PathBuf {
@@ -308,8 +324,17 @@ fn key_for(
         // A keyring that refused it is asked again only on Refresh, not
         // with each poll's prompt.
         if force || !matches!(held, Some(Err(_))) {
-            *held =
-                Some(move_to_keyring(&saved.base, &key, file, keep).map(|()| Some(key.clone())));
+            let moved = move_to_keyring(
+                // l10n: names the secret in the log, which is in English.
+                "the CLIProxyAPI management key",
+                || keep.set(&key),
+                || {
+                    if let Err(e) = write_base(file, &saved.base) {
+                        eprintln!("arakun: {e:#}");
+                    }
+                },
+            );
+            *held = Some(moved.map(|()| Some(key.clone())));
         }
         return Ok((saved.base == base).then_some(key));
     }
@@ -324,19 +349,6 @@ fn key_for(
             .map(|k| k.map(|k| k.trim().to_string()).filter(|k| !k.is_empty()))
     })
     .clone()
-}
-
-/// Moves the key from the file to the keyring and rewrites the file without
-/// it. When the keyring can't take it, it stays in the file and is still used.
-fn move_to_keyring(base: &str, key: &str, file: &Path, keep: &impl Keep) -> Result<(), String> {
-    if let Err(e) = keep.set(key) {
-        eprintln!("arakun: could not move the CLIProxyAPI management key to the keyring: {e}");
-        return Err(e);
-    }
-    if let Err(e) = write_base(file, base) {
-        eprintln!("arakun: {e:#}");
-    }
-    Ok(())
 }
 
 /// Writes the file that says which proxy the key is for, without the key.
@@ -560,9 +572,7 @@ fn keyring_failed(base: String, cache: Option<Proxy>, why: &str) -> Proxy {
         ..Proxy::default()
     });
     out.has_key = true;
-    out.error = Some(format!(
-        "The keyring could not give the management key: {why}"
-    ));
+    out.error = Some(t!("agent-cliproxy-keyring-failed", why = why).to_string());
     out
 }
 
@@ -585,10 +595,7 @@ fn decide(
         return (out, false);
     };
     if !safe_to_send(&base) {
-        out.error = Some(
-            "The management key is only sent over https or to this machine; use an https address for the proxy."
-                .into(),
-        );
+        out.error = Some(t!("agent-cliproxy-key-needs-https").to_string());
         return (out, false);
     }
     let print = fingerprint(key);
@@ -710,9 +717,7 @@ fn failure(base: &str, status: u32, msg: &str, body: &str) -> Option<Failure> {
     let lower = msg.to_lowercase();
     Some(match status {
         200..=299 => return None,
-        401 => Failure::Refused(
-            "CLIProxyAPI refused the management key. Check it and save it again.".into(),
-        ),
+        401 => Failure::Refused(t!("agent-cliproxy-key-refused").to_string()),
         403 if lower.contains("banned") => Failure::Other(anyhow!(
             "CLIProxyAPI blocked this address after too many wrong keys. {}",
             msg.split_once(". ").map_or("", |(_, rest)| rest)
@@ -888,8 +893,11 @@ fn window_name(secs: u64) -> String {
     const HOUR: u64 = 3600;
     match secs {
         18_000 => plan::FIVE_HOUR.into(),
+        // l10n: a window's name is data that the plan rows match on.
         604_800 => "Weekly limit".into(),
+        // l10n: a window's name is data, as above.
         86_400 => "Daily limit".into(),
+        // l10n: a window's name is data, as above.
         s if s >= 2_419_200 => "Monthly limit".into(),
         s if s > 0 && s % 86_400 == 0 => format!("{}-day limit", s / 86_400),
         s if s > 0 && s % HOUR == 0 => format!("{}-hour limit", s / HOUR),

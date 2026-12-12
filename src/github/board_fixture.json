@@ -7,11 +7,11 @@
   },
   "prs": [
     {
-      "repo": "ArakunHQ/arakun",
+      "repo": "ArakunAI/arakun",
       "number": 151,
       "title": "fix(windows): copy the cef runtime next to arakun.exe",
       "author": "daniektj",
-      "url": "https://github.com/ArakunHQ/arakun/pull/151",
+      "url": "https://github.com/ArakunAI/arakun/pull/151",
       "head": "9f1c2ab7e0d4c3b2a1908f7e6d5c4b3a2f1e0d9c",
       "branch": "fix/windows-cef-runtime",
       "base": "main",
@@ -82,11 +82,11 @@
       ]
     },
     {
-      "repo": "ArakunHQ/arakun",
+      "repo": "ArakunAI/arakun",
       "number": 120,
       "title": "feat(ui): keep the amber for what needs you",
       "author": "KarloAldrete",
-      "url": "https://github.com/ArakunHQ/arakun/pull/120",
+      "url": "https://github.com/ArakunAI/arakun/pull/120",
       "head": "a3e91c2",
       "branch": "pr/calma-color",
       "base": "pr/calma-surfaces",
@@ -142,11 +142,11 @@
       ]
     },
     {
-      "repo": "ArakunHQ/arakun",
+      "repo": "ArakunAI/arakun",
       "number": 121,
       "title": "feat(agent): give each part of the chat its own shape",
       "author": "KarloAldrete",
-      "url": "https://github.com/ArakunHQ/arakun/pull/121",
+      "url": "https://github.com/ArakunAI/arakun/pull/121",
       "head": "c71d0e4",
       "branch": "pr/calma-shapes",
       "base": "pr/calma-color",
@@ -182,11 +182,11 @@
       ]
     },
     {
-      "repo": "ArakunHQ/arakun",
+      "repo": "ArakunAI/arakun",
       "number": 119,
       "title": "feat(ui): make the center the only sheet and quiet the chrome",
       "author": "KarloAldrete",
-      "url": "https://github.com/ArakunHQ/arakun/pull/119",
+      "url": "https://github.com/ArakunAI/arakun/pull/119",
       "head": "5b2e8f1",
       "branch": "pr/calma-surfaces",
       "base": "main",
@@ -222,11 +222,11 @@
       ]
     },
     {
-      "repo": "ArakunHQ/arakun",
+      "repo": "ArakunAI/arakun",
       "number": 182,
       "title": "feat(agent): ask before installing an agent's adapter",
       "author": "KarloAldrete",
-      "url": "https://github.com/ArakunHQ/arakun/pull/182",
+      "url": "https://github.com/ArakunAI/arakun/pull/182",
       "head": "e0a41f9",
       "branch": "fix/issue-172",
       "base": "main",
@@ -262,11 +262,11 @@
       ]
     },
     {
-      "repo": "ArakunHQ/arakun",
+      "repo": "ArakunAI/arakun",
       "number": 179,
       "title": "feat: send crash reports and usage counts to posthog",
       "author": "KarloAldrete",
-      "url": "https://github.com/ArakunHQ/arakun/pull/179",
+      "url": "https://github.com/ArakunAI/arakun/pull/179",
       "head": "77aa01c",
       "branch": "feat/add-posthog-analytics",
       "base": "main",
@@ -306,19 +306,19 @@
   ],
   "hecho_hoy": [
     {
-      "repo": "ArakunHQ/arakun",
+      "repo": "ArakunAI/arakun",
       "number": 183,
       "title": "fix(github): read HTML lists, headings and block ends as markdown",
       "merged_at": "2026-11-16T21:00:00Z"
     },
     {
-      "repo": "ArakunHQ/arakun",
+      "repo": "ArakunAI/arakun",
       "number": 181,
       "title": "fix(agent): save sessions and transcripts so only the owner can read them",
       "merged_at": "2026-11-16T19:40:00Z"
     },
     {
-      "repo": "ArakunHQ/arakun",
+      "repo": "ArakunAI/arakun",
       "number": 180,
       "title": "fix(durable): keep the file name out of the temp-name error",
       "merged_at": "2026-11-16T18:40:00Z"

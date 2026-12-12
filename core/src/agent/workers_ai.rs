@@ -191,46 +191,103 @@ pub struct Credentials {
     pub token: Secret,
 }
 
-fn xdg(var: &str, fallback: &str) -> PathBuf {
-    std::env::var_os(var)
-        .map(PathBuf::from)
-        .filter(|p| p.is_absolute())
-        .unwrap_or_else(|| launch::home().join(fallback))
-}
-
-fn auth_path() -> PathBuf {
-    xdg("XDG_DATA_HOME", ".local/share")
+fn auth_path(var: &dyn Fn(&str) -> Option<String>, home: &Path) -> PathBuf {
+    launch::xdg_dir(var("XDG_DATA_HOME").map(Into::into), home, ".local/share")
         .join("opencode")
         .join("auth.json")
 }
 
-fn account_path() -> PathBuf {
-    xdg("XDG_CONFIG_HOME", ".config")
+fn account_path(var: &dyn Fn(&str) -> Option<String>, home: &Path) -> PathBuf {
+    launch::xdg_dir(var("XDG_CONFIG_HOME").map(Into::into), home, ".config")
         .join("opencode")
         .join("cf-account-id")
 }
 
-/// `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` first; else the Workers AI
-/// key `opencode auth login` keeps, with the account saved beside it or in
-/// opencode's `cf-account-id`. The error says how to set it up.
+/// The secret store's account that holds the token and account id typed into
+/// Settings.
+const KEPT: &str = "workers-ai";
+
+/// What [`keep`] stores: the account id is not secret, but one entry keeps
+/// the two together.
+#[derive(Serialize, Deserialize)]
+struct Kept {
+    account: String,
+    token: Secret,
+}
+
+/// The token and account id typed into Settings, if any.
+pub fn kept() -> Option<Credentials> {
+    let json = crate::secret_store::get(&crate::secret_store::account(KEPT))
+        .ok()
+        .flatten()?;
+    let k: Kept = serde_json::from_str(&json).ok()?;
+    Some(Credentials {
+        account: k.account,
+        token: k.token,
+    })
+}
+
+/// Keeps a token and account id typed into Settings, in the secret store.
+pub fn keep(account: &str, token: &str) -> Result<(), String> {
+    let json = serde_json::to_string(&Kept {
+        account: account.trim().into(),
+        token: token.trim().into(),
+    })
+    .map_err(|e| e.to_string())?;
+    crate::secret_store::set(
+        &crate::secret_store::account(KEPT),
+        "arakun: Workers AI",
+        &json,
+    )
+}
+
+/// Forgets what [`keep`] stored.
+pub fn forget() {
+    crate::secret_store::forget(&crate::secret_store::account(KEPT));
+}
+
+/// `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` first; then the token
+/// and account id typed into Settings; else the Workers AI key `opencode auth
+/// login` keeps, with the account saved beside it or in opencode's
+/// `cf-account-id`. The error says how to set it up.
 pub fn credentials() -> Result<Credentials, String> {
+    credentials_in(&|k| std::env::var(k).ok(), &launch::home(), kept).map_err(|e| e.to_string())
+}
+
+/// [`credentials`] from the environment `var`, the home folder `home` and
+/// what was typed into Settings (`kept`, asked only when the environment
+/// has no token).
+pub(crate) fn credentials_in(
+    var: &dyn Fn(&str) -> Option<String>,
+    home: &Path,
+    kept: impl FnOnce() -> Option<Credentials>,
+) -> Result<Credentials, gpui::SharedString> {
     let env = |k: &str| {
-        std::env::var(k)
-            .ok()
+        var(k)
             .map(|v| v.trim().to_string())
             .filter(|v| !v.is_empty())
     };
-    let auth = std::fs::read(auth_path())
+    let token = env("CLOUDFLARE_API_TOKEN");
+    if token.is_none()
+        && let Some(k) = kept()
+    {
+        return Ok(k);
+    }
+    let auth = std::fs::read(auth_path(var, home))
         .ok()
         .and_then(|b| serde_json::from_slice::<Value>(&b).ok());
-    let file = std::fs::read_to_string(account_path()).ok();
-    pick_credentials(env("CLOUDFLARE_API_TOKEN"), env("CLOUDFLARE_ACCOUNT_ID"), auth.as_ref(), file.as_deref()).ok_or_else(|| {
-        format!(
-            "Workers AI needs a Cloudflare API token with Workers AI access and the account id. Set \
-             CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID, or run `opencode auth login`, pick Cloudflare \
-             Workers AI and paste the token (it goes to {}); the account id can also go in {}.",
-            auth_path().display(),
-            account_path().display()
+    let file = std::fs::read_to_string(account_path(var, home)).ok();
+    pick_credentials(
+        token,
+        env("CLOUDFLARE_ACCOUNT_ID"),
+        auth.as_ref(),
+        file.as_deref(),
+    )
+    .ok_or_else(|| {
+        crate::t!(
+            "agent-workers-ai-needs-token",
+            auth = auth_path(var, home).display().to_string(),
+            account = account_path(var, home).display().to_string()
         )
     })
 }
@@ -644,10 +701,10 @@ fn sessions_dir() -> PathBuf {
 }
 
 impl Session {
-    fn new(cwd: PathBuf) -> Self {
+    fn new(cwd: PathBuf, focus: super::Focus) -> Self {
         Session {
             id: uuid_v4(),
-            messages: vec![json!({"role": "system", "content": system_prompt(&cwd)})],
+            messages: vec![json!({"role": "system", "content": system_prompt(&cwd, focus)})],
             cwd,
             model: MODELS[0].id.into(),
             effort: MODELS[0].default_effort.into(),
@@ -789,25 +846,48 @@ fn repair(messages: &mut Vec<Value>) {
     }
 }
 
-fn system_prompt(cwd: &Path) -> String {
+/// The focus Arakun put in `session/new`'s `_meta`; Code without one.
+fn focus_in(params: &Value) -> super::Focus {
+    params["_meta"]["arakun"]["focus"]
+        .as_str()
+        .map(super::Focus::from_id)
+        .unwrap_or_default()
+}
+
+fn system_prompt(cwd: &Path, focus: super::Focus) -> String {
     let date = crate::platform::local_time(unix_now())
         .map(|t| format!("{}-{:02}-{:02}", t.year, t.month + 1, t.day))
         .unwrap_or_default();
-    let mut s = format!(
-        "You are a coding agent working on the user's machine in {cwd}. Today is {date}.\n\
-         - Do the task with your tools: read the code, change it, run commands. Relative paths are \
-         relative to {cwd}; each bash call starts there in a fresh shell.\n\
-         - Read a file before you edit it. Use read_file, grep and list to read and search files instead of \
-         sed, cat, head, tail or nl in bash; read_file reads up to 2000 lines in one call. edit_file needs \
-         old_string exactly as the file has it.\n\
-         - Batch independent tool calls (reads, searches, or focused edits) in a single reply.\n\
-         - Existing tests and public signatures are behavior to keep: do not alter an existing test's inputs \
-         or expected values unless the request asks for that behavior to change.\n\
-         - Verify before you claim: build, run the tests or the program, and look at the result. If you \
-         could not verify something, say so.\n\
-         - Keep replies short and plain; the user sees your tool calls and their output.",
-        cwd = cwd.display()
-    );
+    let mut s = if focus == super::Focus::Code {
+        format!(
+            "You are a coding agent working on the user's machine in {cwd}. Today is {date}.\n\
+             - Do the task with your tools: read the code, change it, run commands. Relative paths are \
+             relative to {cwd}; each bash call starts there in a fresh shell.\n\
+             - Read a file before you edit it. Use read_file, grep and list to read and search files instead of \
+             sed, cat, head, tail or nl in bash; read_file reads up to 2000 lines in one call. edit_file needs \
+             old_string exactly as the file has it.\n\
+             - Batch independent tool calls (reads, searches, or focused edits) in a single reply.\n\
+             - Existing tests and public signatures are behavior to keep: do not alter an existing test's inputs \
+             or expected values unless the request asks for that behavior to change.\n\
+             - Verify before you claim: build, run the tests or the program, and look at the result. If you \
+             could not verify something, say so.\n\
+             - Keep replies short and plain; the user sees your tool calls and their output.",
+            cwd = cwd.display()
+        )
+    } else {
+        // The session says what it is for in its first prompt; the coding rules would fight it.
+        format!(
+            "You are {role} working on the user's machine in {cwd}. Today is {date}.\n\
+             - Relative paths are relative to {cwd}; each bash call starts there in a fresh shell.\n\
+             - Read a file before you edit it. Use read_file, grep and list to read and search files instead of \
+             sed, cat, head, tail or nl in bash; read_file reads up to 2000 lines in one call. edit_file needs \
+             old_string exactly as the file has it.\n\
+             - Batch independent tool calls in a single reply.\n\
+             - Keep replies short and plain; the user sees your tool calls and their output.",
+            role = focus.role(),
+            cwd = cwd.display()
+        )
+    };
     if let Some(hint) = launch::agent_hint(super::AgentKind::WorkersAi, Some(cwd)) {
         s.push_str("\n\n");
         s.push_str(&hint);
@@ -1924,7 +2004,7 @@ pub fn keep_warm(on: bool) {
 }
 
 fn keep_warm_on() -> bool {
-    KEEP_WARM.load(Ordering::SeqCst) && std::env::var("ARAKUN_KEEP_WARM").map_or(true, |v| v != "0")
+    KEEP_WARM.load(Ordering::SeqCst) && !crate::env_flag::off("ARAKUN_KEEP_WARM")
 }
 
 /// The model that reads attached photos: the ones the session runs on are
@@ -1967,6 +2047,86 @@ pub(crate) enum Net {
     Chunk(Vec<u8>),
     End,
     Failed(Failed),
+}
+
+/// What a turn watches in the working tree between tool calls.
+struct Watch {
+    budget: knobs::ReadBudget,
+    tree: Option<u64>,
+    /// Whether a rule that needs the tree comparison is on.
+    on: bool,
+}
+
+/// Applies the knobs to one tool result, counts it and stores it in the history. Returns
+/// whether a shell command changed the working tree.
+fn store_result(
+    session: &Mutex<Session>,
+    cwd: &Path,
+    call: &Call,
+    mut content: String,
+    ran: bool,
+    watch: &mut Watch,
+    used: &mut Used,
+) -> bool {
+    let knobs = knobs::get();
+    let mut shell_edit = false;
+    if watch.on && ran && matches!(call.name.as_str(), "bash" | "edit_file" | "write_file") {
+        let now = knobs::tree_mark(cwd);
+        if call.name == "bash" && now != watch.tree {
+            watch.budget.note_edit();
+            shell_edit = true;
+        }
+        watch.tree = now;
+    }
+    let cmd = (call.name == "bash")
+        .then(|| serde_json::from_str::<Value>(&call.arguments).ok())
+        .flatten();
+    let cmd = cmd.as_ref().and_then(|v| v["command"].as_str());
+    if knobs.read_budget && ran && watch.budget.note_call(&call.name, cmd, content.len()) {
+        content.push_str("\n\n");
+        content.push_str(knobs::BUDGET_REMINDER);
+    }
+    if knobs.stop_on_green
+        && ran
+        && let Some(rem) = watch
+            .budget
+            .note_green_test_with_clef(cwd, &call.name, cmd, &content)
+    {
+        content.push_str("\n\n");
+        content.push_str(&rem);
+    }
+    used.tools
+        .entry(ledger::tool_key(&call.name, cmd))
+        .or_default()
+        .add(ledger::ToolUse {
+            calls: 1,
+            bytes: content.len() as u64,
+        });
+    let mut s = lock(session);
+    s.messages
+        .push(json!({"role": "tool", "tool_call_id": call.id, "content": content}));
+    s.save();
+    shell_edit
+}
+
+/// Shows the progress tracker what the calls just returned.
+fn note_progress(
+    session: &Mutex<Session>,
+    calls: &[&Call],
+    shell_edit: bool,
+    progress: &mut knobs::Progress,
+) {
+    let s = lock(session);
+    let tail = s.messages.len().saturating_sub(calls.len());
+    let results: Vec<(&str, &str)> = calls
+        .iter()
+        .zip(&s.messages[tail..])
+        .map(|(c, m)| (c.name.as_str(), m["content"].as_str().unwrap_or("")))
+        .collect();
+    progress.results(results);
+    if shell_edit {
+        progress.tree_changed();
+    }
 }
 
 #[derive(Default)]
@@ -2168,7 +2328,7 @@ impl Agent {
                     .as_str()
                     .map(PathBuf::from)
                     .unwrap_or_else(launch::home);
-                let s = Session::new(cwd);
+                let s = Session::new(cwd, focus_in(params));
                 s.save();
                 let (sid, cwd) = (s.id.clone(), s.cwd.clone());
                 let result = json!({"sessionId": s.id, "configOptions": s.config()});
@@ -2456,7 +2616,7 @@ impl Agent {
     fn turn(
         &self,
         session: &Mutex<Session>,
-        mut text: String,
+        text: String,
         images: Vec<(String, String)>,
     ) -> Result<Value, (i64, String)> {
         let (sid, cwd) = {
@@ -2470,173 +2630,40 @@ impl Agent {
                 "Workers AI sessions are not compacted; the models hold 1M tokens".into(),
             ));
         }
-        let no_key = |how: String, m: &Model| {
-            self.notice(&sid, &how, true);
-            Err((
-                RpcError::AUTH_REQUIRED,
-                format!("{} has no API key", m.api.name()),
-            ))
-        };
         let first = lock(session).model();
         if let Err(how) = endpoint_for(first) {
-            return no_key(how, first);
+            return self.no_key(&sid, how, first);
         }
-        // A Claude model sees the photos itself: they travel in the message as images. For the
-        // other models (text-only), and for a photo Claude's API would not take, a vision model
-        // on Workers AI reads each one and its description travels in the message, where later
-        // turns still see it.
-        let mut seen: Vec<Value> = Vec::new();
-        let mut vision: Option<Result<Endpoint, String>> = None;
-        for (n, (mime, data)) in images.iter().enumerate() {
-            if first.api == Api::Anthropic
-                && CLAUDE_SEES.contains(&mime.as_str())
-                && data.len() <= CLAUDE_PHOTO_CHARS
-            {
-                seen.push(json!({"type": "image_url", "image_url": {"url": format!("data:{mime};base64,{data}")}}));
-                continue;
-            }
-            let read = match vision.get_or_insert_with(endpoint) {
-                Ok(creds) => self.describe(creds, &sid, mime, data),
-                Err(how) => Err(how.clone()),
-            };
-            let what = match read {
-                Ok(words) => words,
-                Err(e) => {
-                    self.notice(
-                        &sid,
-                        &format!("Photo {} could not be read: {e}", n + 1),
-                        false,
-                    );
-                    format!("(unreadable photo: {e})")
-                }
-            };
-            text.push_str(&format!(
-                "\n\n[photo {} — what the vision model sees: {}]",
-                n + 1,
-                what.trim()
-            ));
-        }
-        {
-            let mut s = lock(session);
-            // A retried prompt is already there, unanswered.
-            let prompt = if seen.is_empty() {
-                json!({"role": "user", "content": text})
-            } else {
-                if !text.trim().is_empty() {
-                    seen.push(json!({"type": "text", "text": text}));
-                }
-                json!({"role": "user", "content": seen})
-            };
-            if s.messages.last() != Some(&prompt) {
-                s.messages.push(prompt);
-                s.save();
-            }
-        }
+        self.add_prompt(session, &sid, first, text, &images);
         let knobs = knobs::get();
-        let mut budget = knobs::ReadBudget::default();
         let mut progress = knobs::Progress::default();
         // The rules that wait for an edit also see the ones made from the shell: the working
         // tree is compared before and after each command (only when such a rule is on).
-        let watch_tree =
+        let on =
             knobs.adaptive_effort || knobs.self_test || knobs.stop_on_green || knobs.read_budget;
-        let mut tree = if watch_tree {
-            knobs::tree_mark(&cwd)
-        } else {
-            None
+        let mut watch = Watch {
+            budget: knobs::ReadBudget::default(),
+            tree: if on { knobs::tree_mark(&cwd) } else { None },
+            on,
         };
         for _ in 0..MAX_STEPS {
             if self.cancelled() {
                 return Ok(Self::done("cancelled", &used));
             }
-            let (body, model) = {
-                let mut s = lock(session);
-                if let Some(p) = &knobs.prune
-                    && knobs::prune(&mut s.messages, p) > 0
-                {
-                    s.save();
-                }
-                let m = s.model();
-                if s.estimate() + max_output() > m.context {
-                    drop(s);
-                    self.notice(
-                        &sid,
-                        &format!("Stopped: the next request would not fit in {}'s context. Start a new session to go on.", m.name),
-                        true,
-                    );
-                    return Ok(Self::done("end_turn", &used));
-                }
-                let effort = match knobs.reasoning_effort.as_deref() {
-                    Some(e) => m.effort(Some(e)),
-                    None if knobs.adaptive_effort => m.effort(Some(progress.effort())),
-                    None => s.effort(),
-                };
-                progress.called();
-                s.efforts.push(effort.to_string());
-                (request_body(m, effort, &s.messages), m)
+            let (body, model) = match self.next_request(session, &sid, knobs, &mut progress) {
+                Ok(next) => next,
+                Err(stop) => return Ok(Self::done(stop, &used)),
             };
             // Per call: the session's model can change between two of them.
             let creds = match endpoint_for(model) {
                 Ok(c) => c,
-                Err(how) => return no_key(how, model),
+                Err(how) => return self.no_key(&sid, how, model),
             };
-            let mut reply = match self.call(&sid, &creds, &body) {
+            let mut reply = match self.stream_reply(session, &sid, &creds, &body, &used) {
                 Ok(r) => r,
-                Err(Failed::Cancelled(partial)) => {
-                    if !partial.content.is_empty() {
-                        let mut s = lock(session);
-                        s.messages
-                            .push(json!({"role": "assistant", "content": partial.content}));
-                        s.save();
-                    }
-                    return Ok(Self::done("cancelled", &used));
-                }
-                Err(Failed::Fatal(code, msg)) => return Err((code, msg)),
-                Err(Failed::Retry(msg, _)) => return Err((-32603, msg)),
+                Err(end) => return end,
             };
-            reply.settle();
-            let n = |k: &str| {
-                reply
-                    .usage
-                    .as_ref()
-                    .and_then(|u| u[k].as_u64())
-                    .unwrap_or(0)
-            };
-            let (prompt, output) = (n("prompt_tokens"), n("completion_tokens"));
-            let cached = reply
-                .usage
-                .as_ref()
-                .and_then(|u| u["prompt_tokens_details"]["cached_tokens"].as_u64())
-                .unwrap_or(0)
-                .min(prompt);
-            let written = n("cache_creation_input_tokens").min(prompt - cached);
-            used.input += prompt - cached;
-            used.cached += cached;
-            used.output += output;
-            used.reasoning += reply
-                .usage
-                .as_ref()
-                .and_then(|u| u["completion_tokens_details"]["reasoning_tokens"].as_u64())
-                .unwrap_or(0);
-            let cost = {
-                let mut s = lock(session);
-                s.cost += model.cost(prompt - cached - written, cached, written, output);
-                if prompt > 0 {
-                    s.context = prompt + output;
-                }
-                s.messages.push(reply.message());
-                s.save();
-                s.cost
-            };
-            self.update(
-                &sid,
-                json!({
-                    "sessionUpdate": "usage_update",
-                    "used": prompt + output,
-                    "size": model.context,
-                    "cost": {"amount": cost, "currency": "USD"},
-                    "_meta": {"model": model.id},
-                }),
-            );
+            self.record_reply(session, &sid, model, &mut reply, &mut used);
             if reply.calls.is_empty() {
                 let stop = if reply.finish.as_deref() == Some("length") {
                     "max_tokens"
@@ -2652,101 +2679,11 @@ impl Agent {
                 }
                 return Ok(Self::done(stop, &used));
             }
-            let mut halt: Option<&str> = None;
-            let mut shell_edit = false;
             let calls: Vec<&Call> = reply.calls.values().collect();
-            let mut i = 0;
-            while i < calls.len() {
-                // A run of read-only calls goes at once when the knob says; results keep their order.
-                let n = if knobs.parallel_tools && halt.is_none() {
-                    calls[i..]
-                        .iter()
-                        .take_while(|c| read_only(&c.name))
-                        .count()
-                        .max(1)
-                } else {
-                    1
-                };
-                let group = &calls[i..i + n];
-                i += n;
-                let results: Vec<(String, Option<&'static str>)> = match halt {
-                    Some(why) => group
-                        .iter()
-                        .map(|_| (format!("(not run: {why})"), None))
-                        .collect(),
-                    None if n == 1 => vec![self.run_call(&sid, session, &cwd, group[0])],
-                    None => std::thread::scope(|scope| {
-                        let handles: Vec<_> = group
-                            .iter()
-                            .map(|c| scope.spawn(|| self.run_call(&sid, session, &cwd, c)))
-                            .collect();
-                        handles
-                            .into_iter()
-                            .map(|h| {
-                                h.join()
-                                    .unwrap_or_else(|_| ("Error: the tool panicked".into(), None))
-                            })
-                            .collect()
-                    }),
-                };
-                for (call, (content, why)) in group.iter().zip(results) {
-                    let ran = halt.is_none() && why.is_none();
-                    let mut content = content;
-                    if watch_tree
-                        && ran
-                        && matches!(call.name.as_str(), "bash" | "edit_file" | "write_file")
-                    {
-                        let now = knobs::tree_mark(&cwd);
-                        if call.name == "bash" && now != tree {
-                            budget.note_edit();
-                            shell_edit = true;
-                        }
-                        tree = now;
-                    }
-                    let cmd = (call.name == "bash")
-                        .then(|| serde_json::from_str::<Value>(&call.arguments).ok())
-                        .flatten();
-                    let cmd = cmd.as_ref().and_then(|v| v["command"].as_str());
-                    if knobs.read_budget && ran && budget.note_call(&call.name, cmd, content.len())
-                    {
-                        content.push_str("\n\n");
-                        content.push_str(knobs::BUDGET_REMINDER);
-                    }
-                    if knobs.stop_on_green
-                        && ran
-                        && let Some(rem) =
-                            budget.note_green_test_with_clef(&cwd, &call.name, cmd, &content)
-                    {
-                        content.push_str("\n\n");
-                        content.push_str(&rem);
-                    }
-                    used.tools
-                        .entry(ledger::tool_key(&call.name, cmd))
-                        .or_default()
-                        .add(ledger::ToolUse {
-                            calls: 1,
-                            bytes: content.len() as u64,
-                        });
-                    let mut s = lock(session);
-                    s.messages
-                        .push(json!({"role": "tool", "tool_call_id": call.id, "content": content}));
-                    s.save();
-                    drop(s);
-                    halt = halt.or(why);
-                }
-            }
+            let (halt, shell_edit) =
+                self.run_calls(&sid, session, &cwd, &calls, &mut watch, &mut used);
             if knobs.adaptive_effort || knobs.self_test {
-                let s = lock(session);
-                let tail = s.messages.len().saturating_sub(calls.len());
-                let results: Vec<(&str, &str)> = calls
-                    .iter()
-                    .zip(&s.messages[tail..])
-                    .map(|(c, m)| (c.name.as_str(), m["content"].as_str().unwrap_or("")))
-                    .collect();
-                progress.results(results);
-                if shell_edit {
-                    progress.tree_changed();
-                }
+                note_progress(session, &calls, shell_edit, &mut progress);
             }
             match halt {
                 Some("the user denied an earlier call") => {
@@ -2758,6 +2695,259 @@ impl Agent {
             }
         }
         Ok(Self::done("max_turn_requests", &used))
+    }
+
+    fn no_key(&self, sid: &str, how: String, m: &Model) -> Result<Value, (i64, String)> {
+        self.notice(sid, &how, true);
+        Err((
+            RpcError::AUTH_REQUIRED,
+            format!("{} has no API key", m.api.name()),
+        ))
+    }
+
+    /// Puts the user's prompt, with its photos, into the history.
+    fn add_prompt(
+        &self,
+        session: &Mutex<Session>,
+        sid: &str,
+        first: &Model,
+        mut text: String,
+        images: &[(String, String)],
+    ) {
+        // A Claude model sees the photos itself: they travel in the message as images. For the
+        // other models (text-only), and for a photo Claude's API would not take, a vision model
+        // on Workers AI reads each one and its description travels in the message, where later
+        // turns still see it.
+        let mut seen: Vec<Value> = Vec::new();
+        let mut vision: Option<Result<Endpoint, String>> = None;
+        for (n, (mime, data)) in images.iter().enumerate() {
+            if first.api == Api::Anthropic
+                && CLAUDE_SEES.contains(&mime.as_str())
+                && data.len() <= CLAUDE_PHOTO_CHARS
+            {
+                seen.push(json!({"type": "image_url", "image_url": {"url": format!("data:{mime};base64,{data}")}}));
+                continue;
+            }
+            let read = match vision.get_or_insert_with(endpoint) {
+                Ok(creds) => self.describe(creds, sid, mime, data),
+                Err(how) => Err(how.clone()),
+            };
+            let what = match read {
+                Ok(words) => words,
+                Err(e) => {
+                    self.notice(
+                        sid,
+                        &format!("Photo {} could not be read: {e}", n + 1),
+                        false,
+                    );
+                    format!("(unreadable photo: {e})")
+                }
+            };
+            text.push_str(&format!(
+                "\n\n[photo {} — what the vision model sees: {}]",
+                n + 1,
+                what.trim()
+            ));
+        }
+        let mut s = lock(session);
+        // A retried prompt is already there, unanswered.
+        let prompt = if seen.is_empty() {
+            json!({"role": "user", "content": text})
+        } else {
+            if !text.trim().is_empty() {
+                seen.push(json!({"type": "text", "text": text}));
+            }
+            json!({"role": "user", "content": seen})
+        };
+        if s.messages.last() != Some(&prompt) {
+            s.messages.push(prompt);
+            s.save();
+        }
+    }
+
+    /// Builds the next request from the history. `Err` holds the stop reason when the
+    /// request would not fit in the model's context.
+    fn next_request(
+        &self,
+        session: &Mutex<Session>,
+        sid: &str,
+        knobs: &knobs::Knobs,
+        progress: &mut knobs::Progress,
+    ) -> Result<(Value, &'static Model), &'static str> {
+        let mut s = lock(session);
+        if let Some(p) = &knobs.prune
+            && knobs::prune(&mut s.messages, p) > 0
+        {
+            s.save();
+        }
+        let m = s.model();
+        if s.estimate() + max_output() > m.context {
+            drop(s);
+            self.notice(
+                sid,
+                &format!("Stopped: the next request would not fit in {}'s context. Start a new session to go on.", m.name),
+                true,
+            );
+            return Err("end_turn");
+        }
+        let effort = match knobs.reasoning_effort.as_deref() {
+            Some(e) => m.effort(Some(e)),
+            None if knobs.adaptive_effort => m.effort(Some(progress.effort())),
+            None => s.effort(),
+        };
+        progress.called();
+        s.efforts.push(effort.to_string());
+        Ok((request_body(m, effort, &s.messages), m))
+    }
+
+    /// Sends the request and reads the streamed answer. `Err` is how the whole turn ends.
+    fn stream_reply(
+        &self,
+        session: &Mutex<Session>,
+        sid: &str,
+        creds: &Endpoint,
+        body: &Value,
+        used: &Used,
+    ) -> Result<Reply, Result<Value, (i64, String)>> {
+        match self.call(sid, creds, body) {
+            Ok(r) => Ok(r),
+            Err(Failed::Cancelled(partial)) => {
+                if !partial.content.is_empty() {
+                    let mut s = lock(session);
+                    s.messages
+                        .push(json!({"role": "assistant", "content": partial.content}));
+                    s.save();
+                }
+                Err(Ok(Self::done("cancelled", used)))
+            }
+            Err(Failed::Fatal(code, msg)) => Err(Err((code, msg))),
+            Err(Failed::Retry(msg, _)) => Err(Err((-32603, msg))),
+        }
+    }
+
+    /// Adds the reply's token counts and cost to the totals, stores it in the history and
+    /// tells the client about the usage.
+    fn record_reply(
+        &self,
+        session: &Mutex<Session>,
+        sid: &str,
+        model: &Model,
+        reply: &mut Reply,
+        used: &mut Used,
+    ) {
+        reply.settle();
+        let n = |k: &str| {
+            reply
+                .usage
+                .as_ref()
+                .and_then(|u| u[k].as_u64())
+                .unwrap_or(0)
+        };
+        let (prompt, output) = (n("prompt_tokens"), n("completion_tokens"));
+        let cached = reply
+            .usage
+            .as_ref()
+            .and_then(|u| u["prompt_tokens_details"]["cached_tokens"].as_u64())
+            .unwrap_or(0)
+            .min(prompt);
+        let written = n("cache_creation_input_tokens").min(prompt - cached);
+        used.input += prompt - cached;
+        used.cached += cached;
+        used.output += output;
+        used.reasoning += reply
+            .usage
+            .as_ref()
+            .and_then(|u| u["completion_tokens_details"]["reasoning_tokens"].as_u64())
+            .unwrap_or(0);
+        let cost = {
+            let mut s = lock(session);
+            s.cost += model.cost(prompt - cached - written, cached, written, output);
+            if prompt > 0 {
+                s.context = prompt + output;
+            }
+            s.messages.push(reply.message());
+            s.save();
+            s.cost
+        };
+        self.update(
+            sid,
+            json!({
+                "sessionUpdate": "usage_update",
+                "used": prompt + output,
+                "size": model.context,
+                "cost": {"amount": cost, "currency": "USD"},
+                "_meta": {"model": model.id},
+            }),
+        );
+    }
+
+    /// Runs the reply's tool calls and stores their results in the history. Returns why
+    /// the rest were not run, if one stopped them, and whether the shell changed files.
+    fn run_calls(
+        &self,
+        sid: &str,
+        session: &Mutex<Session>,
+        cwd: &Path,
+        calls: &[&Call],
+        watch: &mut Watch,
+        used: &mut Used,
+    ) -> (Option<&'static str>, bool) {
+        let knobs = knobs::get();
+        let mut halt: Option<&'static str> = None;
+        let mut shell_edit = false;
+        let mut i = 0;
+        while i < calls.len() {
+            // A run of read-only calls goes at once when the knob says; results keep their order.
+            let n = if knobs.parallel_tools && halt.is_none() {
+                calls[i..]
+                    .iter()
+                    .take_while(|c| read_only(&c.name))
+                    .count()
+                    .max(1)
+            } else {
+                1
+            };
+            let group = &calls[i..i + n];
+            i += n;
+            let results = self.run_group(sid, session, cwd, group, halt);
+            for (call, (content, why)) in group.iter().zip(results) {
+                let ran = halt.is_none() && why.is_none();
+                shell_edit |= store_result(session, cwd, call, content, ran, watch, used);
+                halt = halt.or(why);
+            }
+        }
+        (halt, shell_edit)
+    }
+
+    /// Runs a group of calls, side by side when it holds more than one.
+    fn run_group(
+        &self,
+        sid: &str,
+        session: &Mutex<Session>,
+        cwd: &Path,
+        group: &[&Call],
+        halt: Option<&str>,
+    ) -> Vec<(String, Option<&'static str>)> {
+        match halt {
+            Some(why) => group
+                .iter()
+                .map(|_| (format!("(not run: {why})"), None))
+                .collect(),
+            None if group.len() == 1 => vec![self.run_call(sid, session, cwd, group[0])],
+            None => std::thread::scope(|scope| {
+                let handles: Vec<_> = group
+                    .iter()
+                    .map(|c| scope.spawn(|| self.run_call(sid, session, cwd, c)))
+                    .collect();
+                handles
+                    .into_iter()
+                    .map(|h| {
+                        h.join()
+                            .unwrap_or_else(|_| ("Error: the tool panicked".into(), None))
+                    })
+                    .collect()
+            }),
+        }
     }
 
     /// Runs one tool call, asking first when it needs to; returns what the model
@@ -3642,7 +3832,7 @@ mod tests {
             "[a photo was attached here; this model cannot see it]\n\nwhat is this?"
         );
         // the estimate counts the photo as a photo, not as its text
-        let mut s = Session::new(PathBuf::from("/tmp"));
+        let mut s = Session::new(PathBuf::from("/tmp"), crate::agent::Focus::Code);
         let before = s.estimate();
         s.messages.push(json!({"role": "user", "content": [{"type": "image_url", "image_url": {"url": "x".repeat(3_000_000)}}]}));
         assert_eq!(s.estimate() - before, 1_600);
@@ -3772,7 +3962,7 @@ mod tests {
 
     #[test]
     fn sessions_round_trip_through_their_file() {
-        let mut s = Session::new(PathBuf::from("/tmp"));
+        let mut s = Session::new(PathBuf::from("/tmp"), crate::agent::Focus::Code);
         s.messages.push(json!({"role": "user", "content": "hi"}));
         s.effort = "max".into();
         let back: Session = serde_json::from_slice(&serde_json::to_vec(&s).unwrap()).unwrap();
@@ -3896,7 +4086,10 @@ mod tests {
         let (name, text) = project_instructions(&dir).unwrap();
         assert_eq!(name, "AGENTS.md");
         assert!(text.len() < INSTRUCTIONS_BYTES + 100 && text.ends_with("cut off here]"));
-        assert!(system_prompt(&dir).contains("# Project instructions (AGENTS.md)"));
+        assert!(
+            system_prompt(&dir, crate::agent::Focus::Code)
+                .contains("# Project instructions (AGENTS.md)")
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -3922,7 +4115,7 @@ mod tests {
             "\n- {name}: {}…",
             "d".repeat(SKILL_DESCRIPTION_BYTES)
         )));
-        assert!(system_prompt(&dir).contains(&format!("- {name}: ")));
+        assert!(system_prompt(&dir, crate::agent::Focus::Code).contains(&format!("- {name}: ")));
 
         let loaded = load_skill_in(&found, &dir, &json!({"name": format!("/{name}")})).unwrap();
         assert!(loaded.starts_with(&format!("Skill {name}, from {}.", folder.display())));
@@ -4147,7 +4340,7 @@ mod tests {
         ]);
         let b2 = json!([{"type": "thinking", "thinking": "done", "signature": "sig2"}, {"type": "text", "text": "All good."}]);
         let messages = vec![
-            json!({"role": "system", "content": system_prompt(Path::new("/app"))}),
+            json!({"role": "system", "content": system_prompt(Path::new("/app"), crate::agent::Focus::Code)}),
             json!({"role": "user", "content": "Fix the bug.\n\nDetails: ñandú"}),
             json!({"role": "assistant", "content": "Let me look.", "reasoning_content": "look first", "tool_calls": [call("toolu_a", "ls"), call("toolu_b", "git status")], anthropic::NATIVE: b1}),
             json!({"role": "tool", "tool_call_id": "toolu_a", "content": "a.py\nb.py"}),
@@ -4312,7 +4505,7 @@ mod tests {
         let mode = |p: &Path| std::fs::metadata(p).unwrap().permissions().mode() & 0o777;
         let dir = std::env::temp_dir().join(format!("arakun-wai-private-{}", uuid_v4()));
         let path = dir.join("workers-ai").join("s.json");
-        let session = Session::new(dir.clone());
+        let session = Session::new(dir.clone(), crate::agent::Focus::Code);
         session.save_to(&path).unwrap();
         assert_eq!(mode(&path), 0o600);
         assert_eq!(mode(&dir.join("workers-ai")), 0o700);
@@ -4321,5 +4514,28 @@ mod tests {
         session.save_to(&path).unwrap();
         assert_eq!(mode(&path), 0o600);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_session_for_something_else_than_code_is_not_told_it_codes() {
+        use crate::agent::Focus;
+        let dir = Path::new("/notes");
+        let code = system_prompt(dir, Focus::Code);
+        assert!(code.starts_with("You are a coding agent"));
+        assert!(code.contains("Existing tests"));
+        let talk = system_prompt(dir, Focus::Talk);
+        assert!(talk.starts_with("You are an assistant the user talks things through with"));
+        assert!(!talk.contains("Existing tests") && !talk.contains("read the code"));
+        assert!(talk.contains("read_file"));
+    }
+
+    #[test]
+    fn the_focus_comes_from_the_new_sessions_meta() {
+        use crate::agent::Focus;
+        assert_eq!(focus_in(&json!({"cwd": "/p"})), Focus::Code);
+        let p = json!({"cwd": "/p", "_meta": {"arakun": {"focus": "research"}}});
+        assert_eq!(focus_in(&p), Focus::Research);
+        let odd = json!({"_meta": {"arakun": {"focus": 3}}});
+        assert_eq!(focus_in(&odd), Focus::Code);
     }
 }

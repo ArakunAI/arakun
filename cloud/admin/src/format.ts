@@ -66,3 +66,19 @@ export function parseId(text: string): number | null {
 export function platformName(platform: unknown): string {
   return platform === "ios" ? "iOS" : platform === "android" ? "Android" : String(platform);
 }
+
+/// A length of time in milliseconds as "3 h 20 min", for a month's awake time.
+export function duration(ms: number): string {
+  const minutes = Math.max(0, Math.floor(ms / 60000));
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
+  if (h === 0) return `${m} min`;
+  return m === 0 ? `${h} h` : `${h} h ${m} min`;
+}
+
+/// A size in bytes as "812 B", "12 kB" or "3.4 MB".
+export function bytes(n: number): string {
+  if (n < 1000) return `${n} B`;
+  if (n < 1_000_000) return `${Math.round(n / 1000)} kB`;
+  return `${(n / 1_000_000).toFixed(1)} MB`;
+}

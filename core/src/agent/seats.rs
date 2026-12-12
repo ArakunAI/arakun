@@ -33,7 +33,9 @@ use sha2::{Digest as _, Sha256};
 
 use super::claude_auth;
 use super::plan::{self, PlanUsage, Seats};
+use crate::connection::credentials::move_to_keyring;
 use crate::secret::Secret;
+use crate::t;
 
 /// The machine's own claude.ai sign-in: no token in the environment.
 pub const OWN: &str = "own";
@@ -69,8 +71,8 @@ pub fn fingerprint(token: &str) -> String {
 /// The seat's name as people read it.
 pub fn label(id: &str) -> String {
     match id {
-        OWN => "Sign-in".into(),
-        BORROWED => "Borrowed token".into(),
+        OWN => t!("agent-seats-sign-in").into(),
+        BORROWED => t!("agent-seats-borrowed").into(),
         name => name.into(),
     }
 }
@@ -78,9 +80,9 @@ pub fn label(id: &str) -> String {
 /// The seat as a notice names it, mid-sentence.
 fn called(id: &str) -> String {
     match id {
-        OWN => "the sign-in".into(),
-        BORROWED => "the borrowed token".into(),
-        name => format!("seat {name}"),
+        OWN => t!("agent-seats-called-sign-in").into(),
+        BORROWED => t!("agent-seats-called-borrowed").into(),
+        name => t!("agent-seats-called-named", name = name).into(),
     }
 }
 
@@ -205,11 +207,12 @@ impl Store {
         let in_file = in_file.trim();
         if !in_file.is_empty() {
             if !lock(&self.failed).contains(name) {
-                self.move_to_keyring(name, in_file, &path);
+                self.move_token(name, in_file, &path);
             }
             return Ok(Some(in_file.to_string()));
         }
         if lock(&self.failed).contains(name) {
+            // l10n: a keyring error, for the log and `arakun seat add`.
             return Err("it did not answer before".into());
         }
         match self.keep.get(&account(name)) {
@@ -224,21 +227,26 @@ impl Store {
     /// Moves seat `name`'s token from its file to the keyring, and empties
     /// the file. When the keyring can't take it, it stays in the file and is
     /// still used.
-    fn move_to_keyring(&self, name: &str, token: &str, path: &Path) {
-        if let Err(e) = self.keep.set(&account(name), token) {
-            eprintln!("arakun: could not move seat {name}'s token to the keyring: {e}");
+    fn move_token(&self, name: &str, token: &str, path: &Path) {
+        let moved = move_to_keyring(
+            // l10n: names the secret in the log, which is in English.
+            &format!("seat {name}'s token"),
+            || self.keep.set(&account(name), token),
+            || {
+                // Emptied in place, not written anew: a seat removed
+                // meanwhile must not come back.
+                if let Err(e) = std::fs::OpenOptions::new()
+                    .write(true)
+                    .truncate(true)
+                    .open(path)
+                    && e.kind() != std::io::ErrorKind::NotFound
+                {
+                    eprintln!("arakun: could not empty {}: {e}", path.display());
+                }
+            },
+        );
+        if moved.is_err() {
             lock(&self.failed).insert(name.to_string());
-            return;
-        }
-        // Emptied in place, not written anew: a seat removed meanwhile must
-        // not come back.
-        if let Err(e) = std::fs::OpenOptions::new()
-            .write(true)
-            .truncate(true)
-            .open(path)
-            && e.kind() != std::io::ErrorKind::NotFound
-        {
-            eprintln!("arakun: could not empty {}: {e}", path.display());
         }
     }
 
@@ -385,15 +393,8 @@ pub enum Blocked {
 impl Blocked {
     pub fn notice(&self) -> String {
         match self {
-            Blocked::SettingsToken => format!(
-                "Seats are off: ~/.claude/settings.json sets {TOKEN_VAR} in its env block, and \
-                 Claude Code applies that over each session's own environment, so every session \
-                 runs on that one token. Remove it there (save it with `arakun seat add` instead) \
-                 to give each session its own seat."
-            ),
-            Blocked::Access(label) => format!(
-                "Seats are off: Claude Code runs on {label}, which wins over a seat's token."
-            ),
+            Blocked::SettingsToken => t!("agent-seats-off-settings-token", var = TOKEN_VAR).into(),
+            Blocked::Access(label) => t!("agent-seats-off-access", label = label.as_str()).into(),
         }
     }
 }
@@ -569,22 +570,18 @@ pub fn assign(pinned: Option<&str>, key: Option<&str>, sandboxed: bool) -> Seati
     // or a cloud provider.
     let moved = |p: &str| p != OWN || plan::active_is_borrowed() || claude_auth::access().is_some();
     if sandboxed {
-        return Seating::Off(pinned.filter(|p| moved(p)).map(|p| {
-            format!(
-                "This session runs in the sandbox, which does not use seats, so it runs on \
-                 Claude Code's default account instead of {}.",
-                called(p)
-            )
-        }));
+        return Seating::Off(
+            pinned
+                .filter(|p| moved(p))
+                .map(|p| t!("agent-seats-sandboxed", seat = called(p)).to_string()),
+        );
     }
     if let Some(b) = blocked() {
-        return Seating::Off(pinned.filter(|p| moved(p)).map(|p| {
-            format!(
-                "{} This session runs on Claude Code's default account instead of {}.",
-                b.notice(),
-                called(p)
-            )
-        }));
+        return Seating::Off(
+            pinned
+                .filter(|p| moved(p))
+                .map(|p| t!("agent-seats-blocked", why = b.notice(), seat = called(p)).to_string()),
+        );
     }
     let store = Store::open();
     settle(
@@ -626,23 +623,19 @@ fn settle(
                 }
             }
             Err(e) => {
-                a.add_notice(format!(
-                    "{}'s token could not be checked before this session started ({}), so a \
-                     problem with it shows only once the session runs.",
-                    upper(&called(&a.seat)),
-                    plan::hide_token(&e, &token)
-                ));
+                a.add_notice(
+                    t!(
+                        "agent-seats-unchecked",
+                        seat = upper(&called(&a.seat)),
+                        error = plan::hide_token(&e, &token)
+                    )
+                    .to_string(),
+                );
                 return Seating::On(with_skipped(a, &skipped));
             }
         }
     }
-    let why = pinned.map(|p| {
-        format!(
-            "No Claude seat can take this session: {} can't be used and no other seat \
-             works, so it starts as it would without seats.",
-            called(p)
-        )
-    });
+    let why = pinned.map(|p| t!("agent-seats-none-works", seat = called(p)).to_string());
     Seating::Off(why.or_else(|| skipped_notice(&skipped)))
 }
 
@@ -663,11 +656,7 @@ fn skipped_notice(skipped: &[String]) -> Option<String> {
     let names = rest
         .iter()
         .fold(first.clone(), |all, n| format!("{all}, {n}"));
-    Some(format!(
-        "Skipped {} {names}: the token was refused. Run `arakun seat rm <name>` and add it again \
-         with a new token from `claude setup-token`.",
-        if rest.is_empty() { "seat" } else { "seats" },
-    ))
+    Some(t!("agent-seats-skipped", count = skipped.len(), names = names).to_string())
 }
 
 fn upper(text: &str) -> String {
@@ -689,8 +678,9 @@ fn check(seat: &str, token: &str) -> std::result::Result<(), String> {
             let _ = tx.send(got.map(|_| ()).map_err(|e| format!("{e:#}")));
         })
         .map_err(|e| e.to_string())?;
-    rx.recv_timeout(CHECK_WAIT)
-        .unwrap_or_else(|_| Err(format!("no answer within {} seconds", CHECK_WAIT.as_secs())))
+    rx.recv_timeout(CHECK_WAIT).unwrap_or_else(|_| {
+        Err(t!("agent-seats-check-timeout", seconds = CHECK_WAIT.as_secs()).to_string())
+    })
 }
 
 /// [`assign`]'s choice before the check. Only a pick reads windows, and only
@@ -787,13 +777,8 @@ fn decide(
         let now_key = t.as_deref().map(fingerprint);
         // Sessions saved before fingerprints have none, and take this one.
         let swapped = key.is_some() && now_key.is_some() && key != now_key.as_deref();
-        let notice = swapped.then(|| {
-            format!(
-                "The token of {} changed since this session last ran, so the session may be \
-                 on another Claude account now. It goes on with the new token.",
-                called(seat)
-            )
-        });
+        let notice =
+            swapped.then(|| t!("agent-seats-token-changed", seat = called(seat)).to_string());
         return Some(Assignment {
             seat: seat.to_string(),
             key: now_key,
@@ -811,22 +796,13 @@ fn decide(
     let on = label(&picked.id);
     let mut notice = pinned.map(|p| {
         if refused(seats, p) {
-            format!(
-                "Seat {p}'s token was refused, so this session now runs on {on}. \
-                 Run `arakun seat rm {p}` and add it again with a new token from \
-                 `claude setup-token`."
-            )
+            t!("agent-seats-refused", seat = p, on = on.as_str()).to_string()
         } else {
-            format!(
-                "Seat {} is gone, so this session now runs on {on}.",
-                label(p)
-            )
+            t!("agent-seats-gone", seat = label(p), on = on.as_str()).to_string()
         }
     });
     if picked.crowded {
-        let full = format!(
-            "Every Claude seat is near its limit; this session runs on {on}, which has the most room."
-        );
+        let full = t!("agent-seats-crowded", on = on.as_str()).to_string();
         notice = Some(match notice {
             Some(n) => format!("{n} {full}"),
             None => full,
@@ -843,6 +819,7 @@ fn decide(
 
 // ---- command line --------------------------------------------------------
 
+// l10n: the command line stays English.
 const USAGE: &str = "usage: arakun seat add <name>   (the token from `claude setup-token` on stdin)
        arakun seat ls
        arakun seat rm <name>";
@@ -889,6 +866,7 @@ pub fn cli(args: &[String]) -> i32 {
         [cmd, name] if cmd == "rm" => match store.remove(name) {
             Ok(true) => writeln!(
                 out,
+                // l10n: the command line stays English.
                 "Removed seat {name}. Sessions on it move to another seat when they start again."
             )
             .map_err(Into::into),
@@ -938,6 +916,7 @@ fn add(
         )
     })?;
     store.add(name, &token)?;
+    // l10n: the command line stays English.
     writeln!(out, "Added seat {name}: {}.", summary(Some(&usage)))?;
     Ok(usage)
 }
@@ -981,6 +960,7 @@ fn list(seats: &Seats, own: bool, borrowed: bool, names: &[String], now: u64) ->
         rows.push(format!("{:<20} {text}", id));
     };
     if own {
+        // l10n: the command line stays English.
         row(OWN, seats.own.as_ref(), Some("the claude.ai sign-in"));
     }
     if borrowed {
@@ -1000,6 +980,7 @@ fn list(seats: &Seats, own: bool, borrowed: bool, names: &[String], now: u64) ->
     }
     if names.is_empty() {
         rows.push(
+            // l10n: the command line stays English.
             "No named seats: sessions start as before. Add one with `arakun seat add <name>`."
                 .into(),
         );
@@ -1010,6 +991,7 @@ fn list(seats: &Seats, own: bool, borrowed: bool, names: &[String], now: u64) ->
 /// "5h 12% · week 40%", or "not read yet".
 fn summary(usage: Option<&PlanUsage>) -> String {
     let Some(u) = usage else {
+        // l10n: the command line stays English.
         return "not read yet".into();
     };
     let pct = |w: Option<&plan::Window>| w.map_or("?".to_string(), |w| format!("{}%", w.percent));
@@ -1790,7 +1772,7 @@ mod tests {
     fn a_seat_removed_while_its_token_moves_stays_removed() {
         let dir = scratch("removed");
         let (store, _ring) = store_in(&dir);
-        store.move_to_keyring("work", SECRET, &dir.join("work"));
+        store.move_token("work", SECRET, &dir.join("work"));
         assert!(store.names().is_empty());
         let _ = std::fs::remove_dir_all(&dir);
     }

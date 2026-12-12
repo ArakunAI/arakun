@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 (see cloud/LICENSE)
 import { env, SELF } from "cloudflare:test";
 import { describe, expect, it, vi } from "vitest";
-import { MIN_NEW_ACCOUNT_ID, session, signIn as signInHandler } from "../src/auth";
+import { MIN_NEW_ACCOUNT_ID, newAccountId, session, signIn as signInHandler } from "../src/auth";
 import { ADMIN, as, call, freshIp, github, nowSeconds, roomInWindow, signIn, signInRequest } from "./helpers";
 
 const DAY = 24 * 60 * 60;
@@ -146,8 +146,8 @@ describe("sign-in with GitHub", () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     expect((await signInRequest("gho_unknown_value")).status).toBe(401);
     expect(warn).toHaveBeenCalledTimes(1);
-    expect(String(warn.mock.calls[0])).toMatch(/404/);
-    expect(String(warn.mock.calls[0])).not.toContain("gho_unknown_value");
+    expect(JSON.stringify(warn.mock.calls[0])).toMatch(/404/);
+    expect(JSON.stringify(warn.mock.calls[0])).not.toContain("gho_unknown_value");
   });
 
   it("logs a wrong client secret, and answers 502", async () => {
@@ -161,7 +161,7 @@ describe("sign-in with GitHub", () => {
       body: JSON.stringify({ access_token: "gho_ok" }),
     });
     expect((await signInHandler(req, wrong)).status).toBe(502);
-    expect(error).toHaveBeenCalledWith("GitHub refused the app's client credentials");
+    expect(error).toHaveBeenCalledWith({ message: "GitHub refused the app's client credentials" });
   });
 
   it("answers 401 for a token another app issued, even one GitHub would accept elsewhere", async () => {
@@ -409,7 +409,7 @@ describe("routes", () => {
   it("answers /healthz", async () => {
     const res = await call("GET", "/healthz");
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ ok: true });
+    expect(await res.json()).toEqual({ ok: true, cloud_stopped: false });
   });
 
   it("answers 404 in JSON for anything else, without CORS", async () => {
@@ -661,5 +661,15 @@ describe("email and config", () => {
     const res = await call("GET", "/auth/config");
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ github_client_id: "Iv-test" });
+  });
+});
+
+describe("newAccountId", () => {
+  it("is a whole number from MIN_NEW_ACCOUNT_ID up to 2^53", () => {
+    for (let i = 0; i < 1000; i++) {
+      const id = newAccountId();
+      expect(Number.isSafeInteger(id)).toBe(true);
+      expect(id).toBeGreaterThanOrEqual(MIN_NEW_ACCOUNT_ID);
+    }
   });
 });

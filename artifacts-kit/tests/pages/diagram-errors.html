@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lines that cannot be read</title>
+<meta name="description" content="A stress page: two bad lines among good ones.">
+<script src="/_kit/kit.js"></script>
+<script type="text/plain" id="graph">
+flowchart TD
+  a[Good] --> b[Also good]
+  b --> c[Unclosed
+  b ==> d{Fine}
+  d -->> e
+  d --> f[Still drawn]
+</script>
+<script type="module">
+arakun.diagram("#graph");
+</script>

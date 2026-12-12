@@ -442,6 +442,18 @@ pub fn run(opts: Options) -> i32 {
             return 1;
         }
     };
+    // Before any session can start; the repositories come once the daemon reads them.
+    store::sandbox_places(store::sandbox_folders(
+        &store,
+        |_| None,
+        store::sandbox_by_default(),
+    ));
+    // A sandboxed agent reads the files its prompts name from these, as they are.
+    let shown = [store.uploads_dir(), store.linked_dir()];
+    for dir in &shown {
+        let _ = std::fs::create_dir_all(dir);
+    }
+    crate::agent::sandbox::set_shown(shown.to_vec());
     phone::use_settings_file(dir.join("phone.json"));
     // No file is a first run. A file that cannot be read is not: starting on
     // the defaults would listen on the plain network and forget the devices.
@@ -799,10 +811,10 @@ fn relay_change(
 fn server_words(status: relay::Status) -> relay::Status {
     let name = super::name();
     match status {
-        relay::Status::Rejected(why) if why == relay::REMOVED => relay::Status::Rejected(format!(
-            "This server was removed from your account. `{name} login` adds it back."
-        )),
-        relay::Status::Rejected(why) if why == relay::MACHINES_FULL => {
+        relay::Status::Rejected(why) if why == relay::removed() => relay::Status::Rejected(
+            format!("This server was removed from your account. `{name} login` adds it back."),
+        ),
+        relay::Status::Rejected(why) if why == relay::machines_full() => {
             relay::Status::Rejected(format!(
                 "Your account has as many computers on the relay as its plan allows. Remove one with `{name} forget <label>`, then run `{name} login`."
             ))
@@ -926,6 +938,32 @@ fn listed_status(t: &Thread) -> Status {
     status_of(t).listed(t.in_background())
 }
 
+/// One open turn in `status --json`.
+struct TurnActivity<'a> {
+    session: &'a str,
+    started: Option<Instant>,
+    last_event: Option<Instant>,
+    waiting_on_you: bool,
+    /// The ACP kind of the tool call that has run longest, and its start.
+    tool: Option<(&'a str, Instant)>,
+    cpu_seconds: Option<f64>,
+}
+
+impl TurnActivity<'_> {
+    /// Times as Unix seconds, so a reader in another process can use them.
+    fn json(&self, now: Instant, unix: u64) -> serde_json::Value {
+        let at = |i: Instant| unix.saturating_sub(now.saturating_duration_since(i).as_secs());
+        json!({
+            "session": self.session,
+            "started": self.started.map(at),
+            "last_event": self.last_event.map(at),
+            "waiting_on_you": self.waiting_on_you,
+            "tool": self.tool.map(|(kind, since)| json!({"kind": kind, "since": at(since)})),
+            "cpu_seconds": self.cpu_seconds.map(|s| (s * 100.0).round() / 100.0),
+        })
+    }
+}
+
 /// What a session is doing. A prompt still waiting for the agent to connect
 /// already counts as work: nobody is looking at a window here to see that it
 /// is on its way, and an agent that reads as idle is let go.
@@ -958,9 +996,12 @@ fn stop_turn(thread: &Entity<Thread>, cx: &mut App) -> usize {
     })
 }
 
-/// The first line of a prompt, cut to a title's length.
+/// The first line of a prompt, cut to a title's length. Notes for the agent
+/// are not the user's words.
 fn summary(text: &str) -> String {
-    agent::attach::title(text, 80)
+    let mut text = text.to_string();
+    agent::chart::strip_hint(&mut text);
+    agent::attach::title(&text, 80)
 }
 
 /// The notice a phone gets. Only a finished turn says how long it took.
@@ -971,11 +1012,12 @@ fn notice_payload(
     env: &str,
     body: &str,
     entries: &[Arc<Entry>],
+    ask: Option<&serde_json::Value>,
 ) -> String {
     let secs = (kind == notify::Kind::Done)
         .then(|| notify::turn_secs(entries))
         .flatten();
-    push::notice(kind.as_str(), id, title, body, env, secs)
+    push::notice(kind.as_str(), id, title, body, env, secs, ask)
 }
 
 /// How long an idle time an app told is trusted: it tells at least every 30 s.
@@ -1218,6 +1260,7 @@ impl Daemon {
         // An agent that is not installed here has nothing to say, and would
         // only put its absence in the log.
         tasks.push(cx.background_spawn(crate::guard::task(async {
+            agent::registry::refresh();
             if catalog::droid_native() && agent::droid_bin().is_ok() {
                 catalog::refresh();
             }
@@ -1229,7 +1272,7 @@ impl Daemon {
             }
             catalog::refresh_codex();
             catalog::refresh_devin();
-            catalog::refresh_cursor();
+            catalog::refresh_grok_build();
             catalog::refresh_antigravity();
         })));
         // A device unpaired while the server was stopped left its sign-ins behind.
@@ -1389,7 +1432,8 @@ impl Daemon {
     }
 
     /// The tick's part: once at start and then once a day, removes old
-    /// uploads, unlisted transcripts and dead temp files, off this thread.
+    /// uploads, unlisted transcripts, dead temp files and the sandbox folders
+    /// of a server that crashed, off this thread.
     fn housekeep_tick(&mut self, cx: &mut Context<Self>) {
         if self
             .housekept_at
@@ -1401,7 +1445,7 @@ impl Daemon {
         self.remove_idle_sessions(cx);
         let job = self.store.housekeeping(self.live.keys());
         cx.background_spawn(crate::guard::task(async move {
-            let removed = job.run();
+            let removed = job.run() + crate::agent::sandbox::remove_leftovers();
             if removed > 0 {
                 eprintln!("arakun server: removed {removed} files no session needs");
             }
@@ -1427,7 +1471,7 @@ impl Daemon {
                 self.thread(id).is_none_or(|t| {
                     let t = t.read(cx);
                     !matches!(status_of(t), Status::Working | Status::NeedsInput)
-                        && !t.in_background()
+                        && !t.keeps_agent()
                 })
             })
             .collect();
@@ -1638,6 +1682,8 @@ impl Daemon {
         text: String,
         cx: &mut Context<Self>,
     ) -> String {
+        // A place the CLI's `new` added a moment ago is not saved yet.
+        self.sandbox_places();
         let id = store::new_id();
         let now = unix_now();
         let named = title.filter(|t| !t.trim().is_empty());
@@ -1655,6 +1701,9 @@ impl Daemon {
                 meta: None,
                 failed: false,
                 settled: false,
+                // What the sandbox now says for its folder, kept should the
+                // folder stop being a place.
+                sandbox: crate::agent::sandbox::wanted(path).ok(),
                 status: Status::Working,
             },
         );
@@ -1861,6 +1910,8 @@ impl Daemon {
                 transcript.display()
             ));
         }
+        // Its agent starts in its folder as the sandbox is now told.
+        self.sandbox_places();
         // A transcript that is there and cannot be read is an error too. A new
         // session in its place would lose the agent's own session to resume,
         // and its saves would end up over the file that could not be read.
@@ -2096,7 +2147,7 @@ impl Daemon {
         let Some(parent) = self.store.session(from) else {
             return;
         };
-        let (place, agent) = (parent.place.clone(), parent.agent);
+        let (place, agent, sandbox) = (parent.place.clone(), parent.agent, parent.sandbox);
         let id = store::new_id();
         let now = unix_now();
         self.store.sessions.insert(
@@ -2113,6 +2164,7 @@ impl Daemon {
                 meta: Some(meta),
                 failed: false,
                 settled: false,
+                sandbox,
                 status: Status::Idle,
             },
         );
@@ -2177,12 +2229,14 @@ impl Daemon {
                 &linked.to_string_lossy(),
                 agent::notes::HANDOFF_BUDGET,
             );
+            // A server's sessions have no focus yet: they all code.
             Thread::continued(
                 agent,
                 old.place.clone(),
                 old.title.clone(),
                 entries,
                 handoff,
+                agent::Focus::Code,
                 cx,
             )
         } else {
@@ -2253,6 +2307,7 @@ impl Daemon {
                     meta: None,
                     failed: false,
                     settled: false,
+                    sandbox: old.sandbox,
                     status: Status::Idle,
                 };
                 if let Err(e) = this.store.save() {
@@ -2395,10 +2450,21 @@ impl Daemon {
         .detach();
     }
 
+    /// Saves the store, and tells the sandbox about its places as they now are.
     fn save_store(&mut self) {
+        self.sandbox_places();
         if let Err(e) = self.store.save() {
             eprintln!("arakun server: could not save its state: {e}");
         }
+    }
+
+    fn sandbox_places(&self) {
+        let repo_of = |p: &Path| self.meta_of(p).repo.map(|(root, _)| root);
+        store::sandbox_places(store::sandbox_folders(
+            &self.store,
+            repo_of,
+            store::sandbox_by_default(),
+        ));
     }
 
     fn save_transcript(&mut self, id: &str, cx: &App) {
@@ -2420,8 +2486,15 @@ impl Daemon {
             return;
         };
         let t = live.thread.read(cx);
-        let busy =
-            matches!(status_of(t), Status::Working | Status::NeedsInput) || t.in_background();
+        // A command left in the background keeps it too, as its end may wake
+        // the agent, unless the session was archived: then it goes with it.
+        let archived = self.store.session(id).is_some_and(|s| s.settled);
+        let busy = matches!(status_of(t), Status::Working | Status::NeedsInput)
+            || if archived {
+                t.in_background()
+            } else {
+                t.keeps_agent()
+            };
         if busy || self.watched(id) {
             return;
         }
@@ -2483,7 +2556,7 @@ impl Daemon {
         cx.spawn(async move |this, cx| {
             let skills = cx
                 .background_spawn(crate::guard::task(async move {
-                    agent::claude_ext::skill_choices(&cwd)
+                    agent::claude_ext::skill_choices_in(&agent::agent_files::home(), &cwd)
                 }))
                 .await;
             let _ = this.update(cx, |this, cx| {
@@ -2734,6 +2807,8 @@ impl Daemon {
                     .collect();
                 if meta != this.meta {
                     this.meta = meta;
+                    // An environment's choice follows its repository's.
+                    this.sandbox_places();
                     this.sync_inbox(cx);
                 }
                 let mut forgot = false;
@@ -2793,6 +2868,9 @@ impl Daemon {
 
     /// Every session, newest first, with what a waiting one asks, and the places.
     fn inbox(&self, cx: &App) -> String {
+        let repo_of = |p: &Path| self.meta_of(p).repo.map(|(root, _)| root);
+        // As the sandbox was told: an environment may follow its project.
+        let sandboxed = store::sandbox_folders(&self.store, repo_of, store::sandbox_by_default());
         let places = self
             .store
             .places
@@ -2817,6 +2895,9 @@ impl Daemon {
                         .and_then(|(_, o)| o.as_deref())
                         .map(without_login)
                         .as_deref(),
+                    // Windows has no sandbox: no switch is offered for one.
+                    sandbox: (!cfg!(windows))
+                        .then(|| sandboxed.iter().any(|(f, on)| *on && *f == p.path)),
                 })
             })
             .collect();
@@ -3131,7 +3212,6 @@ impl Daemon {
     }
 
     fn message(&mut self, client: ClientId, msg: ClientMsg, cx: &mut Context<Self>) {
-        let gone = |session: &str| session_error(session, "that session is gone");
         self.desktops.heard(client, &msg);
         let Some(msg) = host::dispatch(self, client, msg, cx) else {
             return;
@@ -3141,68 +3221,7 @@ impl Daemon {
                 session,
                 keep,
                 append,
-            } => {
-                let Some(record) = self.store.session(&session) else {
-                    self.transport.send(client, gone(&session));
-                    return;
-                };
-                let place = self.place_label(&record.place);
-                let head = wire::SessionHead {
-                    id: &record.id,
-                    title: &record.title,
-                    agent: record.agent.label(),
-                    status: record.status,
-                    place: &place,
-                };
-                // Empty but known still goes: the app may hold an older list.
-                let commands = self
-                    .known_commands(&session, cx)
-                    .map(|c| wire::commands_message(&session, c));
-                let reply = match self.live.get(&session) {
-                    Some(live) => {
-                        let t = live.thread.read(cx);
-                        let private = self.transport.private();
-                        wire::session_live(&head, t, status_of(t), &self.scope(t.cwd()), private)
-                    }
-                    None => self.with_entries(&session, cx, |all, cwd| {
-                        // The read just made, kept: not read again.
-                        let queue = self.last_read.queue(&self.store.transcript_path(&session));
-                        wire::session_saved(&head, all, &queue, &self.scope(cwd))
-                    }),
-                };
-                let watched = self.watching.entry(client).or_default();
-                if keep {
-                    if !watched.contains(&session) {
-                        watched.push(session.clone());
-                    }
-                } else {
-                    // The sessions it looked at before have one watcher fewer.
-                    let before = std::mem::replace(watched, vec![session.clone()]);
-                    for b in before.iter().filter(|b| **b != session) {
-                        self.retire_if_unwatched(b, cx);
-                    }
-                }
-                self.entry_stream.opened(client, &session, append);
-                self.transport.send(client, reply);
-                match commands {
-                    Some(commands) => self.transport.send(client, commands),
-                    None => self.send_folder_skills(client, &session, cx),
-                }
-                // An app asks for them whole with the transcript.
-                if !keep && self.is_phone(client) {
-                    let brief = self.brief_subagents(&session, cx);
-                    self.transport.send(client, brief.clone());
-                    self.last_brief.retain(|(c, _), _| *c != client);
-                    self.last_brief.insert((client, session.clone()), brief);
-                    if self
-                        .subagent_open
-                        .get(&client)
-                        .is_some_and(|(s, _)| *s != session)
-                    {
-                        self.subagent_open.remove(&client);
-                    }
-                }
-            }
+            } => self.open_session(client, session, keep, append, cx),
             ClientMsg::Close { session: None } => self.stop_watching(client, cx),
             ClientMsg::Close {
                 session: Some(session),
@@ -3212,25 +3231,7 @@ impl Daemon {
                 from,
                 to,
                 subagent: Some(sub),
-            } => {
-                if self.store.session(&session).is_none() {
-                    return;
-                }
-                let reply = self.with_subagent(&session, &sub, cx, |all, cwd| {
-                    let to = to.max(from);
-                    wire::subagent_entries_message(
-                        &session,
-                        &sub,
-                        all,
-                        from,
-                        Some(to),
-                        &self.scope(cwd),
-                    )
-                });
-                if let Some(reply) = reply {
-                    self.transport.send(client, reply);
-                }
-            }
+            } => self.send_subagent_entries(client, &session, &sub, (from, to), cx),
             ClientMsg::Subagent {
                 session,
                 subagent: None,
@@ -3246,56 +3247,13 @@ impl Daemon {
             ClientMsg::Subagent {
                 session,
                 subagent: Some(sub),
-            } => {
-                if self.store.session(&session).is_none() {
-                    self.transport.send(client, gone(&session));
-                    return;
-                }
-                let reply = self.with_subagent(&session, &sub, cx, |all, cwd| {
-                    let from = all.len().saturating_sub(wire::TAIL);
-                    wire::subagent_entries_message(
-                        &session,
-                        &sub,
-                        all,
-                        from,
-                        None,
-                        &self.scope(cwd),
-                    )
-                });
-                match reply {
-                    Some(reply) => {
-                        self.subagent_open.insert(client, (session, sub));
-                        self.transport.send(client, reply);
-                    }
-                    None => {
-                        self.subagent_open.remove(&client);
-                        self.transport
-                            .send(client, session_error(&session, "that subagent is gone"));
-                    }
-                }
-            }
+            } => self.open_subagent(client, session, sub, cx),
             ClientMsg::Entries {
                 session,
                 from,
                 to,
                 subagent: None,
-            } => {
-                if self.store.session(&session).is_none() {
-                    return;
-                }
-                let (entries, count) = self.with_entries(&session, cx, |all, cwd| {
-                    let to = to.max(from).min(all.len());
-                    let from = from.min(to);
-                    let scope = self.scope(cwd);
-                    let entries: Vec<serde_json::Value> = all[from..to]
-                        .iter()
-                        .map(|e| wire::entry(e, &scope))
-                        .collect();
-                    (entries, all.len())
-                });
-                let reply = json!({ "type": "entries", "id": session, "from": from, "count": count, "entries": entries, "older": true });
-                self.transport.send(client, reply.to_string());
-            }
+            } => self.send_entries(client, &session, (from, to), cx),
             ClientMsg::Send {
                 session,
                 text,
@@ -3317,73 +3275,10 @@ impl Daemon {
                 uploads,
             } => {
                 let path = PathBuf::from(env);
-                if let Err(e) = self.admit(&path) {
-                    self.transport.send(client, error_about("start", &e));
-                    return;
-                }
-                // A first prompt written in the main folder and started in a
-                // new worktree: a file it names that git did not check out
-                // there (untracked, ignored) is still found where it was
-                // written, as the app does with its own worktrees. Only from
-                // one of this server's folders.
-                let text = match mentions_from.map(PathBuf::from) {
-                    Some(from)
-                        if self.admit(&from).is_ok() && self.store.place(&from).is_some() =>
-                    {
-                        agent::attach::move_mentions(&text, &from, &path)
-                    }
-                    _ => text,
-                };
-                // After the move: the photos are named by absolute path.
-                let text = self.uploads.attach(text, &uploads);
-                let Some(place) = self.store.place_mut(&path) else {
-                    // Said to be about the start: the app waits for its answer.
-                    self.transport
-                        .send(client, error_about("start", "that project is gone"));
-                    return;
-                };
-                let agent = agent
-                    .as_deref()
-                    .and_then(AgentKind::parse)
-                    .unwrap_or(place.agent);
-                let text = text.trim().to_string();
-                if text.is_empty() {
-                    // Answered all the same: the app pairs each answer with
-                    // its oldest start, so a silent one would shift the rest.
-                    self.transport
-                        .send(client, error_about("start", "the prompt is empty"));
-                    return;
-                }
-                // The place remembers them, as it does on the desktop: the
-                // model and the reasoning, and no other setting. A device that
-                // could keep a permission mode for a folder would turn the
-                // asking off there for every session after it.
-                for (key, value) in &settings {
-                    if let Some(s) = device_setting(key) {
-                        place.pick(agent, s, value);
-                    }
-                }
-                let id = self.start_session(&path, agent, None, text, cx);
-                self.sync_inbox(cx);
-                self.transport
-                    .send(client, json!({ "type": "started", "id": id }).to_string());
+                let prompt = (text, mentions_from, uploads);
+                self.start_from_device(client, &path, agent, prompt, &settings, cx);
             }
-            ClientMsg::Options { env, agent } => {
-                let kind = AgentKind::parse(&agent);
-                let list = match (self.store.place(Path::new(&env)), kind) {
-                    (Some(place), Some(kind)) => DEVICE_SETTINGS
-                        .into_iter()
-                        .filter_map(|s| Some((s, draft_choices(place, kind, s)?)))
-                        .collect(),
-                    _ => Vec::new(),
-                };
-                let reply = json!({
-                    "type": "options", "env": env,
-                    "agent": kind.map_or(agent.as_str(), |k| k.id()),
-                    "settings": wire::settings(list),
-                });
-                self.transport.send(client, reply.to_string());
-            }
+            ClientMsg::Options { env, agent } => self.send_options(client, env, &agent),
             ClientMsg::Fork { session } => match self.thread_to_change(&session, cx) {
                 Ok(thread) => {
                     self.asked.insert(session.clone(), client);
@@ -3437,76 +3332,17 @@ impl Daemon {
                 }
             }
             ClientMsg::Stage { session } => self.stage(client, session, cx),
-            ClientMsg::Changes { session } => {
-                if self.store.session(&session).is_none() {
-                    self.transport.send(client, gone(&session));
-                    return;
-                }
-                let mut msg = self.with_entries(&session, cx, wire::changes);
-                msg["id"] = json!(session);
-                self.transport.send(client, msg.to_string());
-            }
+            ClientMsg::Changes { session } => self.send_changes(client, &session, cx),
             ClientMsg::Diff {
                 session,
                 entry,
                 index,
-            } => {
-                if self.store.session(&session).is_none() {
-                    self.transport.send(client, gone(&session));
-                    return;
-                }
-                let diff = self.with_entries(&session, cx, |all, cwd| {
-                    wire::diff_message(all, entry, index, cwd)
-                });
-                let reply = match diff {
-                    Some(mut msg) => {
-                        msg["id"] = json!(session);
-                        msg.to_string()
-                    }
-                    None => session_error(&session, "that change is gone"),
-                };
-                self.transport.send(client, reply);
-            }
+            } => self.send_diff(client, &session, entry, index, cx),
             ClientMsg::Image { session, path, at } => {
-                if self.store.session(&session).is_none() {
-                    self.transport.send(client, gone(&session));
-                    return;
-                }
-                let file =
-                    self.with_entries(&session, cx, |all, cwd| wire::named_image(all, cwd, &path));
-                // A slow disk or mount holds up this answer only.
-                cx.spawn(async move |this, cx| {
-                    let reply = cx
-                        .background_spawn(crate::guard::task(async move {
-                            wire::image_message(&session, &path, at, file.as_deref()).to_string()
-                        }))
-                        .await;
-                    // Empty when reading it panicked: there is nothing to say.
-                    if !reply.is_empty() {
-                        let _ = this.update(cx, |this, _| this.transport.send(client, reply));
-                    }
-                })
-                .detach();
+                self.send_image(client, session, path, at, cx)
             }
             ClientMsg::Transcript { session, from } => {
-                let Some(record) = self.store.session(&session) else {
-                    self.transport.send(client, gone(&session));
-                    return;
-                };
-                let (agent, place) = (record.agent.id(), record.place.clone());
-                let frames = self.with_entries(&session, cx, |all, _| {
-                    wire::transcript_message(&session, agent, &place, all, from)
-                });
-                for frame in frames {
-                    self.transport.send(client, frame);
-                }
-                // Reading from the start: on opening it, and after a reconnect.
-                if from == 0 {
-                    self.readers.insert(client);
-                    for frame in self.subagents_message(&session, cx) {
-                        self.transport.send(client, frame);
-                    }
-                }
+                self.send_transcript(client, &session, from, cx)
             }
             ClientMsg::TermOpen {
                 term,
@@ -3515,23 +3351,7 @@ impl Daemon {
                 cols,
                 rows,
             } => self.term_open(client, term, PathBuf::from(place), run, (cols, rows)),
-            ClientMsg::TermAttach { term, from } => {
-                let Some(t) = self.terms.get_mut(&term) else {
-                    // The server started again since, or it was hung up.
-                    self.transport.send(client, term_exit(&term, None));
-                    return;
-                };
-                t.alone_since = None;
-                t.following.insert(
-                    client,
-                    Follower {
-                        sent: from,
-                        seen: from,
-                        told_exit: false,
-                    },
-                );
-                self.term_flush(&term);
-            }
+            ClientMsg::TermAttach { term, from } => self.term_attach(client, &term, from),
             ClientMsg::TermInput { term, data } => {
                 use base64::Engine as _;
                 let bytes = base64::engine::general_purpose::STANDARD.decode(data);
@@ -3558,62 +3378,52 @@ impl Daemon {
                 self.terms.remove(&term);
             }
             ClientMsg::ListDir { place, dir } => {
-                let place = PathBuf::from(place);
-                match self.place_to_read(&place) {
-                    Ok(()) => {
-                        self.answer_off_thread(client, move || files::list_dir(&place, &dir), cx)
-                    }
-                    Err(e) => {
-                        let msg = json!({ "type": "dir", "place": place, "dir": dir, "error": e });
-                        self.transport.send(client, msg.to_string());
-                    }
-                }
+                let refused = json!({ "type": "dir", "place": place, "dir": dir });
+                let job = move |p: &Path| files::list_dir(p, &dir);
+                self.answer_in_place(client, place.into(), refused, job, cx);
             }
             ClientMsg::ReadFile { place, path } => {
-                let place = PathBuf::from(place);
-                match self.place_to_read(&place) {
-                    Ok(()) => {
-                        self.answer_off_thread(client, move || files::read_file(&place, &path), cx)
-                    }
-                    Err(e) => {
-                        let msg =
-                            json!({ "type": "file", "place": place, "path": path, "error": e });
-                        self.transport.send(client, msg.to_string());
-                    }
-                }
+                let refused = json!({ "type": "file", "place": place, "path": path });
+                let job = move |p: &Path| files::read_file(p, &path);
+                self.answer_in_place(client, place.into(), refused, job, cx);
             }
-            ClientMsg::ListFiles { place } => {
+            ClientMsg::ReadImage { place, path } => {
+                let refused = json!({ "type": "image_file", "place": place, "path": path });
+                let job = move |p: &Path| files::read_image(p, &path);
+                self.answer_in_place(client, place.into(), refused, job, cx);
+            }
+            ClientMsg::ListArtifacts { place } => {
+                let refused = json!({ "type": "artifacts", "place": place });
+                self.answer_in_place(client, place.into(), refused, files::list_artifacts, cx);
+            }
+            ClientMsg::ReadArtifact { place, path } => {
+                let refused = json!({ "type": "artifact_file", "place": place, "path": path });
+                let job = move |p: &Path| files::read_artifact(p, &path);
+                self.answer_in_place(client, place.into(), refused, job, cx);
+            }
+            ClientMsg::ArtifactPage { place, name, id } => {
+                let refused = json!({
+                    "type": "artifact_page", "place": place, "name": name, "id": id,
+                });
+                let job = move |p: &Path| files::artifact_page(p, &name, id);
+                self.answer_in_place(client, place.into(), refused, job, cx);
+            }
+            ClientMsg::ListFiles { place } => self.list_files(client, PathBuf::from(place), cx),
+            ClientMsg::ListSkills { place } => {
                 let place = PathBuf::from(place);
                 match self.place_to_read(&place) {
-                    Ok(()) => self.answer_off_thread(client, move || files::list_files(&place), cx),
+                    Ok(()) => self.answer_off_thread(
+                        client,
+                        move || files::list_skills(&agent::agent_files::home(), &place),
+                        cx,
+                    ),
                     Err(_) => {
-                        let msg = json!({ "type": "files", "place": place, "files": [] });
+                        let msg = json!({ "type": "skills", "place": place, "commands": [] });
                         self.transport.send(client, msg.to_string());
                     }
                 }
             }
-            ClientMsg::Usage => {
-                // Fresh numbers follow through `usage_changed` once the reads land.
-                // Claude's and the other plans are read here, off the main thread:
-                // there is no Usage tab on a server to have read them already.
-                self.account
-                    .update(cx, |a, cx| a.refresh_if_stale(Duration::from_secs(60), cx));
-                cx.spawn(async move |this, cx| {
-                    cx.background_executor()
-                        .spawn(async {
-                            agent::plan::refresh();
-                            // How Claude Code is signed in on this machine: a
-                            // key or an endpoint has no plan limits to show.
-                            agent::claude_auth::access();
-                            wire::OtherPlans::refresh();
-                        })
-                        .await;
-                    let _ = this.update(cx, |this, cx| this.usage_changed(cx));
-                })
-                .detach();
-                let usage = self.usage(cx);
-                self.transport.send(client, usage);
-            }
+            ClientMsg::Usage => self.send_usage(client, cx),
             ClientMsg::Market => {
                 self.answer_off_thread(client, marketplace::report, cx);
             }
@@ -3630,6 +3440,12 @@ impl Daemon {
                     move || marketplace::serve_server(&name, &install, &values),
                     cx,
                 );
+            }
+            ClientMsg::InstallSkill { entry } => {
+                self.answer_off_thread(client, move || marketplace::serve_skill(&entry), cx);
+            }
+            ClientMsg::InstallSkills { source } => {
+                self.answer_off_thread(client, move || marketplace::serve_skills(&source), cx);
             }
             ClientMsg::Mirror(snapshot) => {
                 let places: Vec<PathBuf> =
@@ -3653,250 +3469,57 @@ impl Daemon {
             // Only the desktop app says this; phones have no idle time to tell.
             ClientMsg::Idle { secs } => self.heard_idle.heard(client, secs, Instant::now()),
             ClientMsg::AddPlace { path } => self.add_device_place(client, path, cx),
-            ClientMsg::Clone { url } => {
-                let Some(source) = clone_source::parse_clone_source(&url) else {
-                    self.transport.send(
-                        client,
-                        place_failed(
-                            "That is not a repository to clone: give its URL or owner/repo.",
-                        ),
-                    );
-                    return;
-                };
-                // Git would send this machine's logins for the host in the clear.
-                if source.url.starts_with("http://") {
-                    self.transport.send(
-                        client,
-                        place_failed(
-                            "Give an https:// or ssh address: plain http is not encrypted.",
-                        ),
-                    );
-                    return;
-                }
-                let home = crate::platform::home();
-                let parent = clone_source::clone_parent(
-                    self.store.places.iter().map(|p| p.path.as_path()),
-                    &home,
-                );
-                let dest = parent.join(&source.name);
-                // A clone takes as long as the network: the server answers
-                // everyone else meanwhile.
-                cx.spawn(async move |this, cx| {
-                    // Reserved by its real path, which is the one a folder
-                    // added meanwhile is known by, whatever path it was given.
-                    let dest = cx
-                        .background_executor()
-                        .spawn(async move { real_dest(&dest) })
-                        .await;
-                    // A second clone there would find the first one half done.
-                    let reserved = this.update(cx, |this, _| {
-                        if this.stopping {
-                            return None;
-                        }
-                        let run = this.cloning.start(&dest);
-                        if run.is_none() {
-                            this.transport.send(
-                                client,
-                                place_failed(&format!(
-                                    "{} is being cloned already.",
-                                    dest.display()
-                                )),
-                            );
-                        }
-                        run
-                    });
-                    let Ok(Some(run)) = reserved else {
-                        return;
-                    };
-                    let into = dest.clone();
-                    let done = cx
-                        .background_executor()
-                        .spawn(async move {
-                            // Busy first: a stop asked from now on is seen.
-                            run.busy.store(true, Ordering::SeqCst);
-                            let cloned = clone_into(&source, &into, &run.stop);
-                            run.busy.store(false, Ordering::SeqCst);
-                            let path = cloned.and_then(|()| real_dir(&into))?;
-                            let meta = PlaceMeta::read(&path);
-                            Ok((path, meta))
-                        })
-                        .await;
-                    let _ = this.update(cx, |this, cx| {
-                        this.cloning.end(&dest);
-                        this.place_added(client, done, AgentKind::Claude, cx);
-                    });
-                })
-                .detach();
-            }
-            ClientMsg::LinearSettings(settings) => self.linear_settings(client, settings, cx),
-            ClientMsg::NewEnv { from, branch } => {
-                let from = PathBuf::from(from);
-                let Some(agent) = self.store.place(&from).map(|p| p.agent) else {
-                    self.transport
-                        .send(client, place_failed("that project is gone"));
-                    return;
-                };
-                cx.spawn(async move |this, cx| {
-                    let made = cx
-                        .background_executor()
-                        .spawn(async move {
-                            // Git makes no worktree of a repository with no
-                            // commits yet. None says so.
-                            if !has_commits(&from) {
-                                return None;
-                            }
-                            Some(add_worktree(&from, &branch).map(|path| {
-                                let meta = PlaceMeta::read(&path);
-                                (path, meta)
-                            }))
-                        })
-                        .await;
-                    // The new folder starts with the agent of the one it came from.
-                    let _ = this.update(cx, |this, cx| match made {
-                        Some(made) => this.place_added_with(client, made, agent, true, cx),
-                        // The app starts its first prompt in that folder then.
-                        None => this.transport.send(client, no_commits()),
-                    });
-                })
-                .detach();
-            }
-            ClientMsg::RenameBranch { place, from, to } => {
+            ClientMsg::PlaceSandbox { place, on } => {
                 let place = PathBuf::from(place);
-                if self.store.place(&place).is_none() {
-                    self.transport.send(
-                        client,
-                        error_about("rename_branch", "that folder is not one of this server's"),
-                    );
-                    return;
+                if self.own_place(client, &place) {
+                    self.set_place_sandbox(client, &place, on, cx);
                 }
-                cx.spawn(async move |this, cx| {
-                    let done = cx
-                        .background_executor()
-                        .spawn({
-                            let (place, from, to) = (place.clone(), from.clone(), to.clone());
-                            async move { rename_branch(&place, &from, &to) }
-                        })
-                        .await;
-                    let _ = this.update(cx, |this, cx| match done {
-                        // The app shows the new name, and tells the agent, once it is so.
-                        Ok(Some(to)) => {
-                            this.inbox_dirty = true;
-                            this.sync_inbox(cx);
-                            let renamed = json!({
-                                "type": "branch_renamed", "place": place, "from": from, "to": to,
-                            });
-                            this.transport.send(client, renamed.to_string());
-                        }
-                        // Renamed by hand meanwhile: that name stays, and nothing changed.
-                        Ok(None) => {}
-                        Err(e) => this
-                            .transport
-                            .send(client, error_about("rename_branch", &e)),
-                    });
-                })
-                .detach();
+            }
+            ClientMsg::Clone { url } => self.clone_place(client, &url, cx),
+            ClientMsg::LinearSettings(settings) => self.linear_settings(client, settings, cx),
+            ClientMsg::NewEnv { from, branch } => self.new_env(client, from.into(), branch, cx),
+            ClientMsg::RenameBranch { place, from, to } => {
+                self.branch_rename(client, place.into(), from, to, cx)
             }
             ClientMsg::SettleEnv { place } => {
                 let place = PathBuf::from(place);
-                if self.store.place(&place).is_none() {
-                    self.transport.send(
-                        client,
-                        wire::error("that folder is not one of this server's"),
-                    );
-                    return;
+                if self.own_place(client, &place) {
+                    self.settle_place(&place, cx);
+                    self.sync_inbox(cx);
                 }
-                self.settle_place(&place, cx);
-                self.sync_inbox(cx);
             }
             ClientMsg::ArchiveSessions { place, ids } => {
                 let place = PathBuf::from(place);
-                if self.store.place(&place).is_none() {
-                    self.transport.send(
-                        client,
-                        wire::error("that folder is not one of this server's"),
-                    );
-                    return;
+                if self.own_place(client, &place) {
+                    self.settle_sessions(&place, &ids, cx);
+                    self.sync_inbox(cx);
                 }
-                self.settle_sessions(&place, &ids, cx);
-                self.sync_inbox(cx);
             }
             ClientMsg::RestoreSessions { place, ids } => {
                 let place = PathBuf::from(place);
-                if self.store.place(&place).is_none() {
-                    self.transport.send(
-                        client,
-                        wire::error("that folder is not one of this server's"),
-                    );
-                    return;
+                if self.own_place(client, &place) {
+                    self.restore_sessions(&place, &ids);
+                    self.sync_inbox(cx);
                 }
-                self.restore_sessions(&place, &ids);
-                self.sync_inbox(cx);
             }
             ClientMsg::DeleteEnv {
                 place,
                 delete_branch,
-                branch: confirmed,
-            } => {
-                let path = PathBuf::from(&place);
-                if let Err(e) = self.deletable(&path, cx) {
-                    self.transport
-                        .send(client, env_deleted(&place, false, Some(&e)));
-                    return;
-                }
-                // Until it is gone, or stays: no session starts there meanwhile.
-                self.deleting.insert(path.clone());
-                cx.spawn(async move |this, cx| {
-                    let p = path.clone();
-                    // Git's files are read to the side, as every place's are.
-                    let checked = cx
-                        .background_executor()
-                        .spawn(async move {
-                            let repo = removable(&p)?;
-                            let branch = delete_branch.then(|| store::branch(&p)).flatten();
-                            branch_agreed(branch.as_deref(), confirmed.as_deref())?;
-                            Ok::<_, String>(Deletion {
-                                place: p,
-                                repo,
-                                branch,
-                            })
-                        })
-                        .await;
-                    let done = match checked {
-                        Ok(deletion) => {
-                            // Written down before git starts: a server stopped
-                            // part way finishes it at its next start. A shell
-                            // there would hold the folder open. Only now: a
-                            // refused deletion keeps its terminals.
-                            let begun = this.update(cx, |this, _| {
-                                this.begin_deletion(deletion.clone())?;
-                                this.hang_up_terms_in(&path);
-                                Ok::<_, String>(())
-                            });
-                            match begun {
-                                Ok(Ok(())) => {
-                                    cx.background_executor()
-                                        .spawn(async move { finish_deletion(&deletion) })
-                                        .await
-                                }
-                                Ok(Err(e)) => Err(e),
-                                Err(_) => return,
-                            }
-                        }
-                        Err(e) => Err(e),
-                    };
-                    let _ = this.update(cx, |this, cx| {
-                        let (deleted, error) = this.deletion_done(&path, done, cx);
-                        this.transport
-                            .send(client, env_deleted(&place, deleted, error.as_deref()));
-                    });
-                })
-                .detach();
-            }
+                branch,
+            } => self.delete_env(client, place, delete_branch, branch, cx),
             ClientMsg::Git {
                 reference,
                 place,
                 call,
             } => self.git(client, reference, place, call, cx),
+            // Teams keys live on the app's devices only.
+            ClientMsg::TeamsList | ClientMsg::TeamsOpen { .. } | ClientMsg::TeamsSend { .. } => {
+                self.transport.send(
+                    client,
+                    wire::error("Teams opens through Arakun on a computer, not a server"),
+                );
+            }
+            ClientMsg::TeamsClose => {}
             // Handled by `host::dispatch`.
             ClientMsg::Upload { .. }
             | ClientMsg::Settings { .. }
@@ -3911,6 +3534,667 @@ impl Daemon {
             | ClientMsg::Visible { .. }
             | ClientMsg::Ping => {}
         }
+    }
+
+    /// Sends a session, whole or the tail of it, to a device that opens it, and
+    /// keeps the device as one of its watchers.
+    fn open_session(
+        &mut self,
+        client: ClientId,
+        session: String,
+        keep: bool,
+        append: bool,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(record) = self.store.session(&session) else {
+            self.transport.send(client, session_gone(&session));
+            return;
+        };
+        let place = self.place_label(&record.place);
+        let head = wire::SessionHead {
+            id: &record.id,
+            title: &record.title,
+            agent: record.agent.label(),
+            status: record.status,
+            place: &place,
+        };
+        // Empty but known still goes: the app may hold an older list.
+        let commands = self
+            .known_commands(&session, cx)
+            .map(|c| wire::commands_message(&session, c));
+        let reply = match self.live.get(&session) {
+            Some(live) => {
+                let t = live.thread.read(cx);
+                let private = self.transport.private();
+                wire::session_live(&head, t, status_of(t), &self.scope(t.cwd()), private)
+            }
+            None => self.with_entries(&session, cx, |all, cwd| {
+                // The read just made, kept: not read again.
+                let queue = self.last_read.queue(&self.store.transcript_path(&session));
+                wire::session_saved(&head, all, &queue, &self.scope(cwd))
+            }),
+        };
+        let watched = self.watching.entry(client).or_default();
+        if keep {
+            if !watched.contains(&session) {
+                watched.push(session.clone());
+            }
+        } else {
+            // The sessions it looked at before have one watcher fewer.
+            let before = std::mem::replace(watched, vec![session.clone()]);
+            for b in before.iter().filter(|b| **b != session) {
+                self.retire_if_unwatched(b, cx);
+            }
+        }
+        self.entry_stream.opened(client, &session, append);
+        self.transport.send(client, reply);
+        match commands {
+            Some(commands) => self.transport.send(client, commands),
+            None => self.send_folder_skills(client, &session, cx),
+        }
+        // An app asks for them whole with the transcript.
+        if !keep && self.is_phone(client) {
+            let brief = self.brief_subagents(&session, cx);
+            self.transport.send(client, brief.clone());
+            self.last_brief.retain(|(c, _), _| *c != client);
+            self.last_brief.insert((client, session.clone()), brief);
+            if self
+                .subagent_open
+                .get(&client)
+                .is_some_and(|(s, _)| *s != session)
+            {
+                self.subagent_open.remove(&client);
+            }
+        }
+    }
+
+    fn send_subagent_entries(
+        &self,
+        client: ClientId,
+        session: &str,
+        sub: &str,
+        (from, to): (usize, usize),
+        cx: &mut Context<Self>,
+    ) {
+        if self.store.session(session).is_none() {
+            return;
+        }
+        let reply = self.with_subagent(session, sub, cx, |all, cwd| {
+            let to = to.max(from);
+            wire::subagent_entries_message(session, sub, all, from, Some(to), &self.scope(cwd))
+        });
+        if let Some(reply) = reply {
+            self.transport.send(client, reply);
+        }
+    }
+
+    /// Sends the tail of a subagent's transcript and follows it for the device.
+    fn open_subagent(
+        &mut self,
+        client: ClientId,
+        session: String,
+        sub: String,
+        cx: &mut Context<Self>,
+    ) {
+        if self.store.session(&session).is_none() {
+            self.transport.send(client, session_gone(&session));
+            return;
+        }
+        let reply = self.with_subagent(&session, &sub, cx, |all, cwd| {
+            let from = all.len().saturating_sub(wire::TAIL);
+            wire::subagent_entries_message(&session, &sub, all, from, None, &self.scope(cwd))
+        });
+        match reply {
+            Some(reply) => {
+                self.subagent_open.insert(client, (session, sub));
+                self.transport.send(client, reply);
+            }
+            None => {
+                self.subagent_open.remove(&client);
+                self.transport
+                    .send(client, session_error(&session, "that subagent is gone"));
+            }
+        }
+    }
+
+    fn send_entries(
+        &self,
+        client: ClientId,
+        session: &str,
+        (from, to): (usize, usize),
+        cx: &mut Context<Self>,
+    ) {
+        if self.store.session(session).is_none() {
+            return;
+        }
+        let (entries, count) = self.with_entries(session, cx, |all, cwd| {
+            let to = to.max(from).min(all.len());
+            let from = from.min(to);
+            let scope = self.scope(cwd);
+            let entries: Vec<serde_json::Value> = all[from..to]
+                .iter()
+                .map(|e| wire::entry(e, &scope))
+                .collect();
+            (entries, all.len())
+        });
+        let reply = json!({ "type": "entries", "id": session, "from": from, "count": count, "entries": entries, "older": true });
+        self.transport.send(client, reply.to_string());
+    }
+
+    /// Starts a session a device asked for. The prompt is its text, the folder
+    /// it was written in and the photos it names.
+    fn start_from_device(
+        &mut self,
+        client: ClientId,
+        path: &Path,
+        agent: Option<String>,
+        (text, mentions_from, uploads): (String, Option<String>, Vec<String>),
+        settings: &[(String, String)],
+        cx: &mut Context<Self>,
+    ) {
+        if let Err(e) = self.admit(path) {
+            self.transport.send(client, error_about("start", &e));
+            return;
+        }
+        // A first prompt written in the main folder and started in a
+        // new worktree: a file it names that git did not check out
+        // there (untracked, ignored) is still found where it was
+        // written, as the app does with its own worktrees. Only from
+        // one of this server's folders.
+        let text = match mentions_from.map(PathBuf::from) {
+            Some(from) if self.admit(&from).is_ok() && self.store.place(&from).is_some() => {
+                agent::attach::move_mentions(&text, &from, path)
+            }
+            _ => text,
+        };
+        // After the move: the photos are named by absolute path.
+        let text = self.uploads.attach(text, &uploads);
+        let Some(place) = self.store.place_mut(path) else {
+            // Said to be about the start: the app waits for its answer.
+            self.transport
+                .send(client, error_about("start", "that project is gone"));
+            return;
+        };
+        let agent = agent
+            .as_deref()
+            .and_then(AgentKind::parse)
+            .unwrap_or(place.agent);
+        let text = text.trim().to_string();
+        if text.is_empty() {
+            // Answered all the same: the app pairs each answer with
+            // its oldest start, so a silent one would shift the rest.
+            self.transport
+                .send(client, error_about("start", "the prompt is empty"));
+            return;
+        }
+        // The place remembers them, as it does on the desktop: the
+        // model and the reasoning, and no other setting. A device that
+        // could keep a permission mode for a folder would turn the
+        // asking off there for every session after it.
+        for (key, value) in settings {
+            if let Some(s) = device_setting(key) {
+                place.pick(agent, s, value);
+            }
+        }
+        let id = self.start_session(path, agent, None, text, cx);
+        self.sync_inbox(cx);
+        self.transport
+            .send(client, json!({ "type": "started", "id": id }).to_string());
+    }
+
+    /// The settings a device may pick for a new session with `agent` in `env`.
+    fn send_options(&self, client: ClientId, env: String, agent: &str) {
+        let kind = AgentKind::parse(agent);
+        let list = match (self.store.place(Path::new(&env)), kind) {
+            (Some(place), Some(kind)) => DEVICE_SETTINGS
+                .into_iter()
+                .filter_map(|s| Some((s, draft_choices(place, kind, s)?)))
+                .collect(),
+            _ => Vec::new(),
+        };
+        let reply = json!({
+            "type": "options", "env": env,
+            "agent": kind.map_or(agent, |k| k.id()),
+            "settings": wire::settings(list),
+            "agents": wire::agents(&crate::agent::runnable()),
+        });
+        self.transport.send(client, reply.to_string());
+    }
+
+    fn send_changes(&self, client: ClientId, session: &str, cx: &mut Context<Self>) {
+        if self.store.session(session).is_none() {
+            self.transport.send(client, session_gone(session));
+            return;
+        }
+        let mut msg = self.with_entries(session, cx, wire::changes);
+        msg["id"] = json!(session);
+        self.transport.send(client, msg.to_string());
+    }
+
+    fn send_diff(
+        &self,
+        client: ClientId,
+        session: &str,
+        entry: usize,
+        index: usize,
+        cx: &mut Context<Self>,
+    ) {
+        if self.store.session(session).is_none() {
+            self.transport.send(client, session_gone(session));
+            return;
+        }
+        let diff = self.with_entries(session, cx, |all, cwd| {
+            wire::diff_message(all, entry, index, cwd)
+        });
+        let reply = match diff {
+            Some(mut msg) => {
+                msg["id"] = json!(session);
+                msg.to_string()
+            }
+            None => session_error(session, "that change is gone"),
+        };
+        self.transport.send(client, reply);
+    }
+
+    fn send_image(
+        &self,
+        client: ClientId,
+        session: String,
+        path: String,
+        at: usize,
+        cx: &mut Context<Self>,
+    ) {
+        if self.store.session(&session).is_none() {
+            self.transport.send(client, session_gone(&session));
+            return;
+        }
+        let file = self.with_entries(&session, cx, |all, cwd| wire::named_image(all, cwd, &path));
+        // A slow disk or mount holds up this answer only.
+        cx.spawn(async move |this, cx| {
+            let reply = cx
+                .background_spawn(crate::guard::task(async move {
+                    wire::image_message(&session, &path, at, file.as_deref()).to_string()
+                }))
+                .await;
+            // Empty when reading it panicked: there is nothing to say.
+            if !reply.is_empty() {
+                let _ = this.update(cx, |this, _| this.transport.send(client, reply));
+            }
+        })
+        .detach();
+    }
+
+    fn send_transcript(
+        &mut self,
+        client: ClientId,
+        session: &str,
+        from: usize,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(record) = self.store.session(session) else {
+            self.transport.send(client, session_gone(session));
+            return;
+        };
+        let (agent, place) = (record.agent.id(), record.place.clone());
+        let frames = self.with_entries(session, cx, |all, _| {
+            wire::transcript_message(session, agent, &place, all, from)
+        });
+        for frame in frames {
+            self.transport.send(client, frame);
+        }
+        // Reading from the start: on opening it, and after a reconnect.
+        if from == 0 {
+            self.readers.insert(client);
+            for frame in self.subagents_message(session, cx) {
+                self.transport.send(client, frame);
+            }
+        }
+    }
+
+    fn term_attach(&mut self, client: ClientId, term: &str, from: u64) {
+        let Some(t) = self.terms.get_mut(term) else {
+            // The server started again since, or it was hung up.
+            self.transport.send(client, term_exit(term, None));
+            return;
+        };
+        t.alone_since = None;
+        t.following.insert(
+            client,
+            Follower {
+                sent: from,
+                seen: from,
+                told_exit: false,
+            },
+        );
+        self.term_flush(term);
+    }
+
+    /// Runs `job` on a place off the main thread, or answers with `refused` and
+    /// the reason when the place is not one to read.
+    fn answer_in_place(
+        &self,
+        client: ClientId,
+        place: PathBuf,
+        mut refused: serde_json::Value,
+        job: impl FnOnce(&Path) -> serde_json::Value + Send + 'static,
+        cx: &mut Context<Self>,
+    ) {
+        match self.place_to_read(&place) {
+            Ok(()) => self.answer_off_thread(client, move || job(&place), cx),
+            Err(e) => {
+                refused["error"] = json!(e);
+                self.transport.send(client, refused.to_string());
+            }
+        }
+    }
+
+    fn list_files(&self, client: ClientId, place: PathBuf, cx: &mut Context<Self>) {
+        match self.place_to_read(&place) {
+            // A phone takes no `part`s: its list fits one frame.
+            Ok(()) if self.is_phone(client) => {
+                cx.spawn(async move |this, cx| {
+                    let p = place.clone();
+                    let files = cx
+                        .background_executor()
+                        .spawn(async move { crate::git::ls_all_files(&p).unwrap_or_default() })
+                        .await;
+                    let msg = wire::phone_files_message(&place, files);
+                    let _ = this.update(cx, |this, _| this.transport.send(client, msg));
+                })
+                .detach();
+            }
+            Ok(()) => self.answer_off_thread(client, move || files::list_files(&place), cx),
+            Err(_) => {
+                let msg = json!({ "type": "files", "place": place, "files": [] });
+                self.transport.send(client, msg.to_string());
+            }
+        }
+    }
+
+    fn send_usage(&mut self, client: ClientId, cx: &mut Context<Self>) {
+        // Fresh numbers follow through `usage_changed` once the reads land.
+        // Claude's and the other plans are read here, off the main thread:
+        // there is no Usage tab on a server to have read them already.
+        self.account
+            .update(cx, |a, cx| a.refresh_if_stale(Duration::from_secs(60), cx));
+        cx.spawn(async move |this, cx| {
+            cx.background_executor()
+                .spawn(async {
+                    agent::plan::refresh();
+                    // How Claude Code is signed in on this machine: a
+                    // key or an endpoint has no plan limits to show.
+                    agent::claude_auth::access();
+                    wire::OtherPlans::refresh();
+                })
+                .await;
+            let _ = this.update(cx, |this, cx| this.usage_changed(cx));
+        })
+        .detach();
+        let usage = self.usage(cx);
+        self.transport.send(client, usage);
+    }
+
+    /// Clones a repository next to this server's other folders and adds it.
+    fn clone_place(&self, client: ClientId, url: &str, cx: &mut Context<Self>) {
+        let Some(source) = clone_source::parse_clone_source(url) else {
+            self.transport.send(
+                client,
+                place_failed("That is not a repository to clone: give its URL or owner/repo."),
+            );
+            return;
+        };
+        // Git would send this machine's logins for the host in the clear.
+        if source.url.starts_with("http://") {
+            self.transport.send(
+                client,
+                place_failed("Give an https:// or ssh address: plain http is not encrypted."),
+            );
+            return;
+        }
+        let home = crate::platform::home();
+        let parent =
+            clone_source::clone_parent(self.store.places.iter().map(|p| p.path.as_path()), &home);
+        let dest = parent.join(&source.name);
+        // A clone takes as long as the network: the server answers
+        // everyone else meanwhile.
+        cx.spawn(async move |this, cx| {
+            // Reserved by its real path, which is the one a folder
+            // added meanwhile is known by, whatever path it was given.
+            let dest = cx
+                .background_executor()
+                .spawn(async move { real_dest(&dest) })
+                .await;
+            // A second clone there would find the first one half done.
+            let reserved = this.update(cx, |this, _| {
+                if this.stopping {
+                    return None;
+                }
+                let run = this.cloning.start(&dest);
+                if run.is_none() {
+                    this.transport.send(
+                        client,
+                        place_failed(&format!("{} is being cloned already.", dest.display())),
+                    );
+                }
+                run
+            });
+            let Ok(Some(run)) = reserved else {
+                return;
+            };
+            let into = dest.clone();
+            let done = cx
+                .background_executor()
+                .spawn(async move {
+                    // Busy first: a stop asked from now on is seen.
+                    run.busy.store(true, Ordering::SeqCst);
+                    let cloned = clone_into(&source, &into, &run.stop);
+                    run.busy.store(false, Ordering::SeqCst);
+                    let path = cloned.and_then(|()| real_dir(&into))?;
+                    let meta = PlaceMeta::read(&path);
+                    Ok((path, meta))
+                })
+                .await;
+            let _ = this.update(cx, |this, cx| {
+                this.cloning.end(&dest);
+                this.place_added(client, done, AgentKind::Claude, cx);
+            });
+        })
+        .detach();
+    }
+
+    /// Makes a worktree of `from` on a new branch and adds it as a folder.
+    fn new_env(&self, client: ClientId, from: PathBuf, branch: String, cx: &mut Context<Self>) {
+        let Some(agent) = self.store.place(&from).map(|p| p.agent) else {
+            self.transport
+                .send(client, place_failed("that project is gone"));
+            return;
+        };
+        cx.spawn(async move |this, cx| {
+            let made = cx
+                .background_executor()
+                .spawn(async move {
+                    // Git makes no worktree of a repository with no
+                    // commits yet. None says so.
+                    if !has_commits(&from) {
+                        return None;
+                    }
+                    Some(add_worktree(&from, &branch).map(|path| {
+                        let meta = PlaceMeta::read(&path);
+                        (path, meta)
+                    }))
+                })
+                .await;
+            // The new folder starts with the agent of the one it came from.
+            let _ = this.update(cx, |this, cx| match made {
+                Some(made) => this.place_added_with(client, made, agent, true, cx),
+                // The app starts its first prompt in that folder then.
+                None => this.transport.send(client, no_commits()),
+            });
+        })
+        .detach();
+    }
+
+    fn branch_rename(
+        &self,
+        client: ClientId,
+        place: PathBuf,
+        from: String,
+        to: String,
+        cx: &mut Context<Self>,
+    ) {
+        if self.store.place(&place).is_none() {
+            self.transport.send(
+                client,
+                error_about("rename_branch", "that folder is not one of this server's"),
+            );
+            return;
+        }
+        cx.spawn(async move |this, cx| {
+            let done = cx
+                .background_executor()
+                .spawn({
+                    let (place, from, to) = (place.clone(), from.clone(), to.clone());
+                    async move { rename_branch(&place, &from, &to) }
+                })
+                .await;
+            let _ = this.update(cx, |this, cx| match done {
+                // The app shows the new name, and tells the agent, once it is so.
+                Ok(Some(to)) => {
+                    this.inbox_dirty = true;
+                    this.sync_inbox(cx);
+                    let renamed = json!({
+                        "type": "branch_renamed", "place": place, "from": from, "to": to,
+                    });
+                    this.transport.send(client, renamed.to_string());
+                }
+                // Renamed by hand meanwhile: that name stays, and nothing changed.
+                Ok(None) => {}
+                Err(e) => this
+                    .transport
+                    .send(client, error_about("rename_branch", &e)),
+            });
+        })
+        .detach();
+    }
+
+    /// Whether `place` is one of this server's folders; tells the device when not.
+    /// Whether the agents of `place` run sandboxed, for sessions started
+    /// from now on. A choice that can't be saved is undone, and `client` told.
+    fn set_place_sandbox(
+        &mut self,
+        client: ClientId,
+        place: &Path,
+        on: bool,
+        cx: &mut Context<Self>,
+    ) {
+        // Every agent there would then fail to start: Windows has no sandbox.
+        if on && cfg!(windows) {
+            self.transport.send(
+                client,
+                // l10n: to the device, which shows it as is
+                wire::error("Windows has no agent sandbox, so it can't be turned on here"),
+            );
+            return;
+        }
+        let Some(p) = self.store.place_mut(place) else {
+            return;
+        };
+        let before = p.sandbox.replace(on);
+        let saved = self.store.save();
+        if saved.is_err()
+            && let Some(p) = self.store.place_mut(place)
+        {
+            p.sandbox = before;
+        }
+        self.sandbox_places();
+        self.inbox_dirty = true;
+        self.sync_inbox(cx);
+        if let Err(e) = saved {
+            // It showed the change at once; an inbox like the last one would
+            // not be sent, so it gets its own to take it back.
+            self.transport.send(client, self.inbox(cx));
+            self.transport.send(
+                client,
+                // l10n: to the device, which shows it as is
+                wire::error(&format!("could not save the sandbox choice: {e}")),
+            );
+        }
+    }
+
+    fn own_place(&self, client: ClientId, place: &Path) -> bool {
+        let own = self.store.place(place).is_some();
+        if !own {
+            self.transport.send(
+                client,
+                wire::error("that folder is not one of this server's"),
+            );
+        }
+        own
+    }
+
+    /// Deletes a worktree folder, and its branch if the device confirmed it.
+    fn delete_env(
+        &mut self,
+        client: ClientId,
+        place: String,
+        delete_branch: bool,
+        confirmed: Option<String>,
+        cx: &mut Context<Self>,
+    ) {
+        let path = PathBuf::from(&place);
+        if let Err(e) = self.deletable(&path, cx) {
+            self.transport
+                .send(client, env_deleted(&place, false, Some(&e)));
+            return;
+        }
+        // Until it is gone, or stays: no session starts there meanwhile.
+        self.deleting.insert(path.clone());
+        cx.spawn(async move |this, cx| {
+            let p = path.clone();
+            // Git's files are read to the side, as every place's are.
+            let checked = cx
+                .background_executor()
+                .spawn(async move {
+                    let repo = removable(&p)?;
+                    let branch = delete_branch.then(|| store::branch(&p)).flatten();
+                    branch_agreed(branch.as_deref(), confirmed.as_deref())?;
+                    Ok::<_, String>(Deletion {
+                        place: p,
+                        repo,
+                        branch,
+                    })
+                })
+                .await;
+            let done = match checked {
+                Ok(deletion) => {
+                    // Written down before git starts: a server stopped
+                    // part way finishes it at its next start. A shell
+                    // there would hold the folder open. Only now: a
+                    // refused deletion keeps its terminals.
+                    let begun = this.update(cx, |this, _| {
+                        this.begin_deletion(deletion.clone())?;
+                        this.hang_up_terms_in(&path);
+                        Ok::<_, String>(())
+                    });
+                    match begun {
+                        Ok(Ok(())) => {
+                            cx.background_executor()
+                                .spawn(async move { finish_deletion(&deletion) })
+                                .await
+                        }
+                        Ok(Err(e)) => Err(e),
+                        Err(_) => return,
+                    }
+                }
+                Err(e) => Err(e),
+            };
+            let _ = this.update(cx, |this, cx| {
+                let (deleted, error) = this.deletion_done(&path, done, cx);
+                this.transport
+                    .send(client, env_deleted(&place, deleted, error.as_deref()));
+            });
+        })
+        .detach();
     }
 
     /// Runs git in one of the places for a device, off the main thread: a
@@ -4283,6 +4567,8 @@ impl Daemon {
                 }
             })?;
             self.meta.insert(p.clone(), meta);
+            // A new environment follows its repository's choice from the start.
+            self.sandbox_places();
             Ok(p)
         }) {
             Ok(path) => {
@@ -4317,7 +4603,9 @@ impl Daemon {
         if self.being_deleted(path) {
             return Err(format!("{} is being deleted.", path.display()));
         }
-        offer(&mut self.store, path, agent)
+        let offered = offer(&mut self.store, path, agent);
+        self.sandbox_places();
+        offered
     }
 
     /// The thread whose queue a device acts on. A session let go while its
@@ -4462,8 +4750,11 @@ impl Daemon {
             ThreadEvent::Finished { stop_reason } => match stop_reason.as_str() {
                 "cancelled" => return,
                 "error" => (notify::Kind::Error, error_text(t)),
+                // Work left running past the turn: done once it settles.
+                _ if !ev.is_done(t.in_background()) => return,
                 _ => (notify::Kind::Done, notify::finished_body(t.entries())),
             },
+            ThreadEvent::Settled => (notify::Kind::Done, notify::finished_body(t.entries())),
             ThreadEvent::NeedsPermission => (
                 notify::Kind::Input,
                 notify::input_body(t.entries(), t.pending_permission(), t.pending_question()),
@@ -4484,6 +4775,9 @@ impl Daemon {
         if self.notified.insert(id.to_string(), kind) == Some(kind) {
             return;
         }
+        let reply = matches!(ev, ThreadEvent::NeedsPermission)
+            .then(|| notify::reply(t.pending_permission(), t.pending_question()))
+            .flatten();
         let title = self
             .store
             .session(id)
@@ -4508,11 +4802,18 @@ impl Daemon {
         let secs = (kind == notify::Kind::Done)
             .then(|| notify::turn_secs(t.entries()))
             .flatten();
+        // What the phone may answer from the notice, without opening the session.
+        let ask = matches!(ev, ThreadEvent::NeedsPermission)
+            .then(|| notify::ask(t.pending_permission(), t.pending_question()))
+            .flatten();
         let c = notify::Candidate {
             session: id.to_string(),
             kind,
             turn_secs: secs,
-            payload: notice_payload(kind, id, &title, &env, &body, t.entries()),
+            payload: push::with_reply(
+                notice_payload(kind, id, &title, &env, &body, t.entries(), ask.as_ref()),
+                reply,
+            ),
         };
         let now = offer_notice(
             &mut self.notifier,
@@ -4618,6 +4919,7 @@ impl Daemon {
         }
         let arg = |i: usize| req.args.get(i).map_or("", String::as_str);
         match req.cmd.as_str() {
+            "status" if arg(0) == super::JSON_FLAG => Reply::ok(self.status_json(cx)),
             "status" => Reply::ok(self.status_text(cx)),
             "pair" => self.pair().into(),
             login::CHANGED => self.account_changed(cx),
@@ -4727,6 +5029,50 @@ impl Daemon {
             count(Status::NeedsInput),
             agents,
         )
+    }
+
+    /// `status --json`: what a cloud machine needs to tell work from a stuck
+    /// agent, as counts, times and CPU seconds. Nothing a session says: no
+    /// text, no tool titles, no paths.
+    fn status_json(&self, cx: &App) -> String {
+        let (now, unix) = (Instant::now(), unix_now());
+        let mut turns: Vec<serde_json::Value> = self
+            .live
+            .iter()
+            .filter_map(|(id, live)| {
+                let t = live.thread.read(cx);
+                let open = t.is_busy()
+                    || t.in_background()
+                    || matches!(status_of(t), Status::Working | Status::NeedsInput);
+                if !open {
+                    return None;
+                }
+                // A subagent's news is its parent turn's too.
+                let last_event = t
+                    .subagents()
+                    .iter()
+                    .filter_map(|s| s.thread.read(cx).last_event())
+                    .chain(t.last_event())
+                    .max();
+                Some(
+                    TurnActivity {
+                        session: id,
+                        started: t.turn_elapsed().map(|e| now - e),
+                        last_event,
+                        waiting_on_you: t.status() == ThreadStatus::NeedsInput,
+                        tool: t.longest_tool(),
+                        cpu_seconds: t.agent_cpu_seconds(),
+                    }
+                    .json(now, unix),
+                )
+            })
+            .collect();
+        turns.sort_by(|a, b| a["session"].as_str().cmp(&b["session"].as_str()));
+        json!({
+            "devices_connected": self.transport.connected_devices().len(),
+            "turns": turns,
+        })
+        .to_string()
     }
 
     /// Opens a pairing: the link a device opens (and its code, on the network),
@@ -5247,13 +5593,13 @@ fn draft_choices(
         | AgentKind::OpenCode
         | AgentKind::Codex
         | AgentKind::Devin
-        | AgentKind::Cursor
+        | AgentKind::GrokBuild
         | AgentKind::Antigravity => {
             let options = match agent {
                 AgentKind::Claude => catalog::claude_options(),
                 AgentKind::Codex => catalog::codex_options(),
                 AgentKind::Devin => catalog::devin_options(),
-                AgentKind::Cursor => catalog::cursor_options(),
+                AgentKind::GrokBuild => catalog::grok_build_options(),
                 AgentKind::Antigravity => catalog::antigravity_options(),
                 _ => catalog::opencode_options(),
             };
@@ -5277,7 +5623,13 @@ fn draft_choices(
             let options = workers_ai::draft_options(&picked);
             agent::acp_option(&options, s).map(|o| agent::acp_setting_options(o, s))
         }
+        // Nothing is cached for it: its options come from its first session.
+        AgentKind::Registry(_) => None,
     }
+}
+
+fn session_gone(session: &str) -> String {
+    session_error(session, "that session is gone")
 }
 
 /// A failed folder request: its own reply, so the app does not take it for
@@ -5461,7 +5813,7 @@ fn real_dest(dest: &Path) -> PathBuf {
     let mut rest = Vec::new();
     let mut at = dest;
     loop {
-        if let Ok(real) = std::fs::canonicalize(at) {
+        if let Ok(real) = crate::platform::canonicalize(at) {
             return rest.iter().rev().fold(real, |p, part| p.join(part));
         }
         match (at.parent(), at.file_name()) {
@@ -5492,9 +5844,8 @@ fn device_path(typed: &str, home: &Path) -> Result<PathBuf, String> {
 /// `path` with its links followed. Devices get places as JSON text, which a
 /// name that is not UTF-8 cannot be.
 fn real_dir(path: &Path) -> Result<PathBuf, String> {
-    let real = path
-        .canonicalize()
-        .map_err(|e| format!("{}: {e}", path.display()))?;
+    let real =
+        crate::platform::canonicalize(path).map_err(|e| format!("{}: {e}", path.display()))?;
     if real.to_str().is_none() {
         return Err(format!("{}: the name is not UTF-8", path.display()));
     }
@@ -5626,13 +5977,10 @@ fn error_about(about: &str, message: &str) -> String {
 }
 
 /// A worktree of the repository `from` is a checkout of, on a new `branch`,
-/// where the app makes its own: `~/arakun-workspaces/<project>/<branch>`.
+/// where the app makes its own: `~/arakun-workspaces/<project>/<branch>`, or
+/// under the folder `ARAKUN_WORKSPACES` names.
 fn add_worktree(from: &Path, branch: &str) -> Result<PathBuf, String> {
-    worktree_in(
-        &crate::platform::home().join("arakun-workspaces"),
-        from,
-        branch,
-    )
+    worktree_in(&crate::model::workspaces_root(), from, branch)
 }
 
 /// `add_worktree`, under `base`.
@@ -5677,7 +6025,7 @@ fn worktree_within(
         None,
     );
     match made {
-        Ok(()) => dest.canonicalize().map_err(|e| e.to_string()),
+        Ok(()) => crate::platform::canonicalize(&dest).map_err(|e| e.to_string()),
         // Stopped part way, maybe in the checkout itself: what is there may
         // be half a worktree, not one to add.
         Err(e) if dest.exists() && e == took_too_long(limit) => Err(format!(
@@ -5812,8 +6160,8 @@ fn git_dirs(place: &Path) -> Option<(PathBuf, PathBuf)> {
     .filter(|o| o.status.success())?;
     let (own, common) = two_paths(&String::from_utf8_lossy(&out.stdout))?;
     Some((
-        own.canonicalize().unwrap_or(own),
-        common.canonicalize().unwrap_or(common),
+        crate::platform::canonicalize(&own).unwrap_or(own),
+        crate::platform::canonicalize(&common).unwrap_or(common),
     ))
 }
 
@@ -6106,7 +6454,7 @@ fn checkout_origin(dir: &Path) -> Option<clone_source::CloneSource> {
             .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
     };
     let top = git(&["rev-parse", "--show-toplevel"])?;
-    if Path::new(&top).canonicalize().ok()? != dir.canonicalize().ok()? {
+    if crate::platform::canonicalize(&top).ok()? != crate::platform::canonicalize(dir).ok()? {
         return None;
     }
     clone_source::parse_clone_source(&git(&["remote", "get-url", "origin"])?)
@@ -6114,6 +6462,44 @@ fn checkout_origin(dir: &Path) -> Option<clone_source::CloneSource> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn turn_activity_is_unix_seconds_and_no_content() {
+        let now = Instant::now();
+        let ago = |s| now - Duration::from_secs(s);
+        let turn = TurnActivity {
+            session: "s1",
+            started: Some(ago(600)),
+            last_event: Some(ago(30)),
+            waiting_on_you: false,
+            tool: Some(("execute", ago(90))),
+            cpu_seconds: Some(12.3456),
+        };
+        assert_eq!(
+            turn.json(now, 1_000_000),
+            json!({
+                "session": "s1", "started": 999_400, "last_event": 999_970,
+                "waiting_on_you": false,
+                "tool": {"kind": "execute", "since": 999_910},
+                "cpu_seconds": 12.35,
+            })
+        );
+        let quiet = TurnActivity {
+            session: "s2",
+            started: None,
+            last_event: None,
+            waiting_on_you: true,
+            tool: None,
+            cpu_seconds: None,
+        };
+        assert_eq!(
+            quiet.json(now, 1_000_000),
+            json!({
+                "session": "s2", "started": null, "last_event": null,
+                "waiting_on_you": true, "tool": null, "cpu_seconds": null,
+            })
+        );
+    }
+
     #[test]
     fn a_turn_during_a_handover_shows_in_the_conversation() {
         let user = |text: &str| {
@@ -6203,7 +6589,9 @@ mod tests {
         std::fs::remove_dir(dir.join("state.json")).unwrap();
         assert_eq!(offer(&mut store, &app, AgentKind::Claude), Ok(()));
         let saved = std::fs::read_to_string(dir.join("state.json")).unwrap();
-        assert!(saved.contains(app.to_str().unwrap()));
+        // As JSON writes it: a Windows path's backslashes come doubled.
+        let json = serde_json::to_string(app.to_str().unwrap()).unwrap();
+        assert!(saved.contains(json.trim_matches('"')));
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -6365,9 +6753,9 @@ mod tests {
         assert_eq!(reserved, real.join("new/app"));
         // The folder appears, and is added by another path while the clone runs.
         std::fs::create_dir_all(real.join("new/app")).unwrap();
-        let added = std::fs::canonicalize(link.join("new/app")).unwrap();
+        let added = crate::platform::canonicalize(link.join("new/app")).unwrap();
         assert!(super::being_cloned(&added, std::slice::from_ref(&reserved)));
-        let app = std::fs::canonicalize(real.join("app")).unwrap();
+        let app = crate::platform::canonicalize(real.join("app")).unwrap();
         assert!(!super::being_cloned(&app, &[reserved]));
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -6420,9 +6808,8 @@ mod tests {
     #[test]
     fn a_server_removed_from_the_account_is_told_login_adds_it_back() {
         let login = format!("`{} login`", super::super::name());
-        for app_words in [relay::REMOVED, relay::MACHINES_FULL] {
-            let relay::Status::Rejected(why) =
-                server_words(relay::Status::Rejected(app_words.into()))
+        for app_words in [relay::removed(), relay::machines_full()] {
+            let relay::Status::Rejected(why) = server_words(relay::Status::Rejected(app_words))
             else {
                 panic!("still turned away");
             };
@@ -6430,8 +6817,7 @@ mod tests {
             // A server has no relay switch.
             assert!(!why.contains("off and on"), "{why}");
         }
-        let relay::Status::Rejected(why) =
-            server_words(relay::Status::Rejected(relay::REMOVED.into()))
+        let relay::Status::Rejected(why) = server_words(relay::Status::Rejected(relay::removed()))
         else {
             panic!("still turned away");
         };
@@ -6651,7 +7037,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("arakun-daemon-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
-        dir.canonicalize().unwrap()
+        crate::platform::canonicalize(&dir).unwrap()
     }
 
     #[test]
@@ -6906,7 +7292,7 @@ mod tests {
         };
         git_ok(&main, &["init", "-q", "-b", "main"]);
         git_ok(&main, &["commit", "-q", "--allow-empty", "-m", "first"]);
-        let main = main.canonicalize().unwrap();
+        let main = crate::platform::canonicalize(&main).unwrap();
         for b in ["keep", "drop"] {
             git_ok(
                 &main,
@@ -6914,8 +7300,8 @@ mod tests {
             );
         }
         let (keep, drop) = (
-            dir.join("keep").canonicalize().unwrap(),
-            dir.join("drop").canonicalize().unwrap(),
+            crate::platform::canonicalize(dir.join("keep")).unwrap(),
+            crate::platform::canonicalize(dir.join("drop")).unwrap(),
         );
         // Only worktrees go, never the folder every one of them shares.
         assert!(removable(&main).unwrap_err().contains("main folder"));
@@ -7247,6 +7633,9 @@ hB4c5Ctl3gH87t2sYgahkwsrsgaPmTiVB9bYTD52y70dAtxVNNOhFsNf\n\
         use rustls::pki_types::{CertificateDer, PrivateKeyDer, pem::PemObject as _};
         use std::io::{Read as _, Write as _};
         use std::sync::{Arc, atomic::AtomicUsize, atomic::Ordering};
+        // rustls 0.23.48 deprecates ring for lacking post-quantum key exchange,
+        // which a loopback test server does not need.
+        #[allow(deprecated)]
         let provider = Arc::new(rustls::crypto::ring::default_provider());
         let config = rustls::ServerConfig::builder_with_provider(provider)
             .with_safe_default_protocol_versions()
@@ -7549,6 +7938,7 @@ hB4c5Ctl3gH87t2sYgahkwsrsgaPmTiVB9bYTD52y70dAtxVNNOhFsNf\n\
             "app",
             &body,
             &entries,
+            None,
         ))
         .unwrap();
         assert_eq!(n["body"], "Done: 3 files");
@@ -7562,6 +7952,7 @@ hB4c5Ctl3gH87t2sYgahkwsrsgaPmTiVB9bYTD52y70dAtxVNNOhFsNf\n\
             "app",
             "x",
             &entries,
+            None,
         ))
         .unwrap();
         assert!(n.get("secs").is_none());
@@ -7751,6 +8142,8 @@ hB4c5Ctl3gH87t2sYgahkwsrsgaPmTiVB9bYTD52y70dAtxVNNOhFsNf\n\
         );
         let long = "x".repeat(100);
         assert_eq!(summary(&long), format!("{}…", "x".repeat(80)));
+        let hinted = format!("continue{}", agent::chart::hint("(renamed from a to b)"));
+        assert_eq!(summary(&hinted), "continue");
         assert_eq!(
             summary("ghp_abcdefghijklmnopqrstuvwxyz0123456789\nrotate the key"),
             "rotate the key"
@@ -7826,14 +8219,17 @@ hB4c5Ctl3gH87t2sYgahkwsrsgaPmTiVB9bYTD52y70dAtxVNNOhFsNf\n\
                 pr: None,
                 seat: None,
                 seat_key: None,
+                focus: agent::Focus::Code,
             },
             entries: vec![Arc::new(Entry::Agent { text: text.into() })],
             usage: agent::Usage::default(),
             fork_point: None,
             interrupted: false,
             resume: false,
+            restart_note: None,
             queue: Vec::new(),
             handoff: None,
+            notes: Vec::new(),
             subagents: Vec::new(),
         }
     }

@@ -27,6 +27,7 @@ use serde_json::Value;
 pub use crate::agent::context_fix::Fix;
 use crate::agent::context_fix::Installed;
 use crate::agent::ledger::{ToolUse, tool_key};
+use crate::t;
 
 /// About four bytes a token, as `arakun usage tools` counts.
 fn tokens(bytes: u64) -> u64 {
@@ -63,12 +64,16 @@ struct Session {
     peak: u64,
     /// Context tokens of every response together.
     context: u64,
+    /// Context tokens of each response, in order, thinned to [`CURVE`] points.
+    curve: Vec<u64>,
     /// Bytes of each piece of setup that loaded, keyed by kind and name.
     loaded: BTreeMap<(Kind, String), u64>,
     /// Calls to each skill or server.
     used: BTreeMap<(Kind, String), u64>,
     /// Bytes each tool's results put in the context, by [`tool_key`].
     tools: BTreeMap<String, ToolUse>,
+    /// Token use of subagents spawned by this session.
+    subagents: Subagents,
 }
 
 impl Session {
@@ -139,6 +144,48 @@ fn listed_skills(listing: &str) -> Vec<(String, u64)> {
     out
 }
 
+/// Replaces multi-kilobyte base64 `"data":"..."` payloads inside image tool
+/// results with `""` before JSON parsing: `result_bytes` scores every image as
+/// a fixed 6,000 bytes, so decoding megabytes of base64 wastes CPU and RAM.
+fn strip_base64_data(line: &str) -> std::borrow::Cow<'_, str> {
+    if line.len() <= 32_768 || !line.contains("\"type\":\"image\"") {
+        return std::borrow::Cow::Borrowed(line);
+    }
+    let needle = "\"data\":\"";
+    let mut out = String::with_capacity(4096);
+    let mut rest = line;
+    while let Some(at) = rest.find(needle) {
+        let value_start = at + needle.len();
+        out.push_str(&rest[..value_start]);
+        let after = &rest[value_start..];
+        let mut end = None;
+        let bytes = after.as_bytes();
+        let mut i = 0;
+        while i < bytes.len() {
+            if bytes[i] == b'\\' {
+                i += 2;
+                continue;
+            }
+            if bytes[i] == b'"' {
+                end = Some(i);
+                break;
+            }
+            i += 1;
+        }
+        let Some(end) = end else {
+            out.push_str(after);
+            return std::borrow::Cow::Owned(out);
+        };
+        if end < 1024 {
+            out.push_str(&after[..end]);
+        }
+        out.push('"');
+        rest = &after[end + 1..];
+    }
+    out.push_str(rest);
+    std::borrow::Cow::Owned(out)
+}
+
 /// The bytes a tool result puts in the context. An image costs about what
 /// 1500 tokens of text do.
 fn result_bytes(content: &Value) -> u64 {
@@ -196,7 +243,8 @@ fn read_session(path: &Path) -> Option<Session> {
         if !wanted {
             continue;
         }
-        let Ok(v) = serde_json::from_str::<Value>(line) else {
+        let cleaned = strip_base64_data(line);
+        let Ok(v) = serde_json::from_str::<Value>(&cleaned) else {
             continue;
         };
         if s.id.is_empty()
@@ -276,6 +324,7 @@ fn read_session(path: &Path) -> Option<Session> {
                 s.responses += 1;
                 s.peak = s.peak.max(context);
                 s.context += context;
+                s.curve.push(context);
                 s.model = model.to_string();
             }
             "user" => {
@@ -302,7 +351,25 @@ fn read_session(path: &Path) -> Option<Session> {
         return None;
     }
     s.title = custom.or(ai).unwrap_or_default();
+    s.curve = thin(&s.curve, CURVE);
     Some(s)
+}
+
+/// Points a session's context curve keeps: enough for a sparkline.
+const CURVE: usize = 64;
+
+/// `v` in at most `n` points, each the largest of its stretch, so a peak
+/// stays in.
+fn thin(v: &[u64], n: usize) -> Vec<u64> {
+    if v.len() <= n || n == 0 {
+        return v.to_vec();
+    }
+    (0..n)
+        .map(|i| {
+            let (from, to) = (i * v.len() / n, (i + 1) * v.len() / n);
+            v[from..to.max(from + 1)].iter().copied().max().unwrap_or(0)
+        })
+        .collect()
 }
 
 /// A skill run as a slash command (`/ship-pr`) is a use too.
@@ -492,6 +559,31 @@ pub struct Tool {
     pub tokens: u64,
 }
 
+/// Token use of subagents spawned by one or more sessions.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
+pub struct Subagents {
+    /// Subagent transcripts spawned.
+    pub count: u64,
+    /// Assistant responses across those subagents.
+    pub messages: u64,
+    /// Total input context tokens across those subagents.
+    pub context: u64,
+    /// Subagent responses that ran on an Opus model.
+    pub opus_messages: u64,
+    /// Input context tokens of subagent responses that ran on Opus.
+    pub opus_context: u64,
+}
+
+impl Subagents {
+    fn add(&mut self, other: &Subagents) {
+        self.count += other.count;
+        self.messages += other.messages;
+        self.context += other.context;
+        self.opus_messages += other.opus_messages;
+        self.opus_context += other.opus_context;
+    }
+}
+
 /// What a finding suggests opening. Arakun opens the place; the person
 /// makes the change.
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -536,6 +628,7 @@ pub struct Report {
     /// Sessions whose context passed half its window.
     pub past_half: u64,
     pub tools: Vec<Tool>,
+    pub subagents: Subagents,
     pub findings: Vec<Finding>,
     /// What was installed when it was made, so fixes name what can change.
     #[serde(skip)]
@@ -571,10 +664,110 @@ struct Cached {
     session: Option<Session>,
 }
 
-static CACHE: Mutex<Option<HashMap<PathBuf, Cached>>> = Mutex::new(None);
+struct CachedSubagent {
+    modified: Option<SystemTime>,
+    len: u64,
+    usage: Option<Subagents>,
+}
 
-/// The sessions of Claude Code's transcripts. Subagents' transcripts are left
-/// out: they run on their own context and repeat their parent's session id.
+static CACHE: Mutex<Option<HashMap<PathBuf, Cached>>> = Mutex::new(None);
+static SUBAGENT_CACHE: Mutex<Option<HashMap<PathBuf, CachedSubagent>>> = Mutex::new(None);
+
+/// Reads usage totals from one subagent transcript. Only lines carrying
+/// assistant usage are parsed.
+fn read_subagent(path: &Path) -> Option<Subagents> {
+    let file = std::fs::File::open(path).ok()?;
+    let mut sub = Subagents::default();
+    let mut seen: HashSet<String> = HashSet::new();
+    let mut buf = Vec::new();
+    let mut reader = BufReader::new(file);
+    loop {
+        buf.clear();
+        match reader.read_until(b'\n', &mut buf) {
+            Ok(0) | Err(_) => break,
+            Ok(_) => {}
+        }
+        let Ok(line) = std::str::from_utf8(&buf) else {
+            continue;
+        };
+        if !line.contains("\"usage\"") {
+            continue;
+        }
+        let Ok(v) = serde_json::from_str::<Value>(line.trim_end()) else {
+            continue;
+        };
+        if v["type"].as_str() != Some("assistant") {
+            continue;
+        }
+        let m = &v["message"];
+        let u = &m["usage"];
+        let model = m["model"].as_str().unwrap_or_default();
+        if !u.is_object() || model.is_empty() || model.starts_with('<') {
+            continue;
+        }
+        let key = format!(
+            "{}:{}",
+            m["id"].as_str().unwrap_or_default(),
+            v["requestId"].as_str().unwrap_or_default()
+        );
+        if !seen.insert(key) {
+            continue;
+        }
+        let n = |k: &str| u[k].as_u64().unwrap_or(0);
+        let context =
+            n("input_tokens") + n("cache_read_input_tokens") + n("cache_creation_input_tokens");
+        sub.messages += 1;
+        sub.context += context;
+        if model.to_ascii_lowercase().contains("opus") {
+            sub.opus_messages += 1;
+            sub.opus_context += context;
+        }
+    }
+    if sub.messages == 0 {
+        return None;
+    }
+    sub.count = 1;
+    Some(sub)
+}
+
+/// Runs `f` over `items` across worker threads (capped by available cores).
+fn par_map<T: Send + Sync, R: Send>(items: &[T], f: impl Fn(&T) -> R + Sync) -> Vec<R> {
+    if items.len() <= 2 {
+        return items.iter().map(&f).collect();
+    }
+    let workers = std::thread::available_parallelism()
+        .map(usize::from)
+        .unwrap_or(4)
+        .min(items.len());
+    let chunk = items.len().div_ceil(workers);
+    std::thread::scope(|s| {
+        let handles: Vec<_> = items
+            .chunks(chunk)
+            .map(|part| s.spawn(|| part.iter().map(&f).collect::<Vec<R>>()))
+            .collect();
+        let mut out = Vec::with_capacity(items.len());
+        for h in handles {
+            out.extend(h.join().unwrap_or_default());
+        }
+        out
+    })
+}
+
+/// Lists subagent `.jsonl` files under `<session_stem>/subagents/`.
+fn subagent_files(session_path: &Path) -> Vec<PathBuf> {
+    let dir = session_path.with_extension("").join("subagents");
+    std::fs::read_dir(&dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.extension().is_some_and(|x| x == "jsonl"))
+        .collect()
+}
+
+/// The sessions of Claude Code's transcripts. Subagents' transcripts are
+/// rolled up under their parent session so they don't duplicate its id or
+/// distort its setup counts.
 fn sessions(root: &Path) -> Vec<Session> {
     cached(root, |cache| {
         cache.values().filter_map(|c| c.session.clone()).collect()
@@ -582,7 +775,7 @@ fn sessions(root: &Path) -> Vec<Session> {
 }
 
 /// Brings the cache up to date with the transcripts in `root`, and hands it
-/// to `f`: only the transcripts that changed are read again.
+/// to `f`: only the transcripts that changed are read again, in parallel.
 fn cached<T>(root: &Path, f: impl FnOnce(&HashMap<PathBuf, Cached>) -> T) -> T {
     let mut files: Vec<PathBuf> = Vec::new();
     for dir in std::fs::read_dir(root).into_iter().flatten().flatten() {
@@ -599,31 +792,96 @@ fn cached<T>(root: &Path, f: impl FnOnce(&HashMap<PathBuf, Cached>) -> T) -> T {
     }
     let mut slot = CACHE.lock().unwrap();
     let cache = slot.get_or_insert_with(HashMap::new);
+    let mut sub_slot = SUBAGENT_CACHE.lock().unwrap();
+    let sub_cache = sub_slot.get_or_insert_with(HashMap::new);
     let present: HashSet<&PathBuf> = files.iter().collect();
     cache.retain(|p, _| present.contains(p));
+
+    let mut dirty_parents: Vec<(PathBuf, Option<SystemTime>, u64)> = Vec::new();
+    let mut subs_by_parent: Vec<(PathBuf, Vec<PathBuf>)> = Vec::new();
+    let mut present_subs: HashSet<PathBuf> = HashSet::new();
+    let mut dirty_subs: Vec<(PathBuf, Option<SystemTime>, u64)> = Vec::new();
+
     for file in &files {
         let Ok(meta) = std::fs::metadata(file) else {
             continue;
         };
         let modified = meta.modified().ok();
-        if cache
+        let unchanged = cache
             .get(file)
-            .is_some_and(|c| c.modified == modified && c.len == meta.len())
-        {
-            continue;
+            .is_some_and(|c| c.modified == modified && c.len == meta.len());
+        if !unchanged {
+            dirty_parents.push((file.clone(), modified, meta.len()));
         }
+        let sfiles = subagent_files(file);
+        for sf in &sfiles {
+            if !present_subs.insert(sf.clone()) {
+                continue;
+            }
+            let Ok(smeta) = std::fs::metadata(sf) else {
+                continue;
+            };
+            let smod = smeta.modified().ok();
+            let s_unchanged = sub_cache
+                .get(sf)
+                .is_some_and(|c| c.modified == smod && c.len == smeta.len());
+            if !s_unchanged {
+                dirty_subs.push((sf.clone(), smod, smeta.len()));
+            }
+        }
+        if !sfiles.is_empty() {
+            subs_by_parent.push((file.clone(), sfiles));
+        }
+    }
+
+    let parsed_parents = par_map(&dirty_parents, |(file, modified, len)| {
         let session = read_session(file).map(|mut s| {
             fold_servers(&mut s);
             s
         });
-        cache.insert(
+        (
             file.clone(),
             Cached {
-                modified,
-                len: meta.len(),
+                modified: *modified,
+                len: *len,
                 session,
             },
-        );
+        )
+    });
+    for (file, entry) in parsed_parents {
+        cache.insert(file, entry);
+    }
+
+    let parsed_subs = par_map(&dirty_subs, |(sf, modified, len)| {
+        (
+            sf.clone(),
+            CachedSubagent {
+                modified: *modified,
+                len: *len,
+                usage: read_subagent(sf),
+            },
+        )
+    });
+    for (sf, entry) in parsed_subs {
+        sub_cache.insert(sf, entry);
+    }
+    sub_cache.retain(|p, _| present_subs.contains(p));
+
+    for entry in cache.values_mut() {
+        if let Some(s) = &mut entry.session {
+            s.subagents = Subagents::default();
+        }
+    }
+    for (parent, sfiles) in subs_by_parent {
+        if let Some(Some(s)) = cache.get_mut(&parent).map(|c| &mut c.session) {
+            let mut total = Subagents::default();
+            for sf in sfiles {
+                if let Some(u) = sub_cache.get(&sf).and_then(|c| c.usage.as_ref()) {
+                    total.add(u);
+                }
+            }
+            s.subagents = total;
+        }
     }
     f(cache)
 }
@@ -754,6 +1012,7 @@ fn report<'a>(
         r.sessions += 1;
         r.messages += s.responses;
         r.context += s.context;
+        r.subagents.add(&s.subagents);
         let project = repos.root(&s.cwd).unwrap_or_else(|| s.cwd.clone());
         let f = firsts.entry(project.clone()).or_default();
         f.0.push(s.first);
@@ -853,11 +1112,13 @@ fn findings(r: &Report, worth: u64) -> Vec<Finding> {
     for (plugin, (total, calls, per, projects)) in &plugins {
         if *calls == 0 {
             out.push(Finding {
-                title: format!(
-                    "The {plugin} plugin was never used (~{} tokens a message)",
-                    count(*per)
-                ),
-                suggestion: format!("Turn off the {plugin} plugin if you don't need it."),
+                title: t!(
+                    "usage-finding-plugin-unused",
+                    plugin = *plugin,
+                    tokens = count(*per)
+                )
+                .to_string(),
+                suggestion: t!("usage-finding-plugin-unused-fix", plugin = *plugin).to_string(),
                 place: Place::Plugins,
                 tokens: *total,
                 fix: Fix::PluginOff {
@@ -875,12 +1136,13 @@ fn findings(r: &Report, worth: u64) -> Vec<Finding> {
             .is_some_and(|p| plugins.get(p).is_some_and(|e| e.1 == 0));
         if s.kind == Kind::Server && s.unused() && !plugin_unused {
             out.push(Finding {
-                title: format!(
-                    "The {} server was never called (~{} tokens a message)",
-                    s.name,
-                    count(s.tokens)
-                ),
-                suggestion: format!("Turn off the {} server if you don't need it.", s.name),
+                title: t!(
+                    "usage-finding-server-unused",
+                    server = &s.name,
+                    tokens = count(s.tokens)
+                )
+                .to_string(),
+                suggestion: t!("usage-finding-server-unused-fix", server = &s.name).to_string(),
                 place: Place::Servers,
                 tokens: s.total,
                 fix: server_fix(r, s),
@@ -905,20 +1167,22 @@ fn findings(r: &Report, worth: u64) -> Vec<Finding> {
         let names: Vec<&str> = skills.iter().take(5).map(|s| s.name.as_str()).collect();
         let more = skills.len().saturating_sub(names.len());
         out.push(Finding {
-            title: format!(
-                "{} skills were never called (~{} tokens a message)",
-                skills.len(),
-                count(skills.iter().map(|s| s.tokens).sum())
-            ),
-            suggestion: format!(
-                "Remove the ones you don't need: {}{}.",
-                names.join(", "),
-                if more > 0 {
-                    format!(" and {more} more")
-                } else {
-                    String::new()
-                }
-            ),
+            title: t!(
+                "usage-finding-skills-unused",
+                count = skills.len(),
+                tokens = count(skills.iter().map(|s| s.tokens).sum())
+            )
+            .to_string(),
+            suggestion: if more > 0 {
+                t!(
+                    "usage-finding-skills-unused-fix-more",
+                    names = names.join(", "),
+                    count = more
+                )
+            } else {
+                t!("usage-finding-skills-unused-fix", names = names.join(", "))
+            }
+            .to_string(),
             place: Place::Skills,
             tokens: skills.iter().map(|s| s.total).sum(),
             fix: skills_fix(r, skills.iter().map(|s| s.name.as_str())),
@@ -931,27 +1195,21 @@ fn findings(r: &Report, worth: u64) -> Vec<Finding> {
     for s in &r.setup {
         match s.kind {
             Kind::File if s.tokens >= LARGE_FILE => out.push(Finding {
-                title: format!(
-                    "{} is ~{} tokens, sent with every message",
-                    s.name,
-                    count(s.tokens)
-                ),
-                suggestion: "Split it: keep what every task needs, and move the rest to files \
-                             the agent reads when it needs them."
-                    .into(),
+                title: t!(
+                    "usage-finding-file-large",
+                    file = &s.name,
+                    tokens = count(s.tokens)
+                )
+                .to_string(),
+                suggestion: t!("usage-finding-file-large-fix").to_string(),
                 place: Place::File(PathBuf::from(&s.name)),
                 tokens: s.total,
                 fix: Fix::None,
                 projects: s.projects.clone(),
             }),
             Kind::Hook => out.push(Finding {
-                title: format!(
-                    "Hooks add ~{} tokens to each session's context",
-                    count(s.tokens)
-                ),
-                suggestion: "Check which plugin's hook adds it, and turn that plugin off if \
-                             you don't need it."
-                    .into(),
+                title: t!("usage-finding-hooks", tokens = count(s.tokens)).to_string(),
+                suggestion: t!("usage-finding-hooks-fix").to_string(),
                 place: Place::Plugins,
                 tokens: s.total,
                 fix: Fix::None,
@@ -964,17 +1222,19 @@ fn findings(r: &Report, worth: u64) -> Vec<Finding> {
     for t in r.tools.iter().take(3) {
         if t.tokens * 5 >= results {
             out.push(Finding {
-                title: format!(
-                    "{} results put ~{} tokens in the context ({} calls)",
-                    t.tool,
-                    count(t.tokens),
-                    t.calls
-                ),
+                title: t!(
+                    "usage-finding-tool-noisy",
+                    tool = &t.tool,
+                    tokens = count(t.tokens),
+                    count = t.calls
+                )
+                .to_string(),
                 suggestion: if t.tool.starts_with("bash") {
-                    "Ask for less output: quieter flags, a filter, or arakun shrink.".into()
+                    t!("usage-finding-tool-noisy-fix-bash")
                 } else {
-                    "Ask for less at a time: a narrower search or a range of lines.".into()
-                },
+                    t!("usage-finding-tool-noisy-fix")
+                }
+                .to_string(),
                 place: Place::Nothing,
                 tokens: t.tokens,
                 fix: Fix::None,
@@ -982,15 +1242,52 @@ fn findings(r: &Report, worth: u64) -> Vec<Finding> {
             });
         }
     }
+    if r.subagents.opus_messages > 0 && r.subagents.opus_context >= worth {
+        let current = r.installed.subagent_model.as_deref().map(str::trim);
+        let already_lighter = current.is_some_and(|m| {
+            let lower = m.to_ascii_lowercase();
+            !lower.is_empty() && lower != "inherit" && !lower.contains("opus")
+        });
+        let (suggestion, fix) = if already_lighter {
+            (
+                crate::t!(
+                    "usage-where-subagents-opus-already",
+                    model = current.unwrap_or_default()
+                )
+                .to_string(),
+                Fix::None,
+            )
+        } else {
+            (
+                crate::t!("usage-where-subagents-opus-set").to_string(),
+                Fix::SubagentModel {
+                    model: "sonnet".into(),
+                },
+            )
+        };
+        out.push(Finding {
+            title: crate::t!(
+                "usage-where-subagents-opus-title",
+                count = r.subagents.opus_messages,
+                tokens = count(r.subagents.opus_context)
+            )
+            .to_string(),
+            suggestion,
+            place: Place::Nothing,
+            tokens: r.subagents.opus_context,
+            fix,
+            projects: Vec::new(),
+        });
+    }
     if r.sessions > 0 && r.past_half * 5 >= r.sessions && r.past_half > 0 {
         out.push(Finding {
-            title: format!(
-                "{} of {} sessions used more than half their context",
-                r.past_half, r.sessions
-            ),
-            suggestion: "Start a new session for a new task: every message reads the whole \
-                         context again."
-                .into(),
+            title: t!(
+                "usage-finding-past-half",
+                past = r.past_half,
+                count = r.sessions
+            )
+            .to_string(),
+            suggestion: t!("usage-finding-past-half-fix").to_string(),
             place: Place::Nothing,
             tokens: r
                 .peaks
@@ -1169,6 +1466,13 @@ pub struct SessionReport {
     pub window: u64,
     /// The tool results that filled its context, largest first.
     pub tools: Vec<Tool>,
+    /// Tokens of all its tool results, listed in `tools` or not.
+    pub tools_total: u64,
+    /// Context tokens of its responses in order, thinned to a few dozen
+    /// points: how it grew.
+    pub curve: Vec<u64>,
+    /// Token use of subagents spawned by this session.
+    pub subagents: Subagents,
 }
 
 /// Tool results a session report lists.
@@ -1189,6 +1493,7 @@ fn session_of(s: &Session, installed: Installed) -> SessionReport {
     }
     let r = report([s], installed, SESSION_WORTH);
     let mut tools = r.tools;
+    let tools_total = tools.iter().map(|t| t.tokens).sum();
     tools.truncate(SESSION_TOOLS);
     SessionReport {
         session: s.id.clone(),
@@ -1204,6 +1509,9 @@ fn session_of(s: &Session, installed: Installed) -> SessionReport {
         peak: s.peak,
         window: window(&s.model, s.peak),
         tools,
+        tools_total,
+        curve: s.curve.clone(),
+        subagents: s.subagents.clone(),
     }
 }
 
@@ -1237,8 +1545,10 @@ pub fn scan_sessions(since: u64) -> Vec<SessionReport> {
         .collect()
 }
 
+// l10n: the command line, which stays English.
 pub const USAGE: &str = "arakun usage where [--days N] [--json]";
 
+// l10n: the command line, which stays English.
 const HELP: &str = "\
 Where the tokens of Claude Code sessions go, from their transcripts on this
 computer: what to fix first, then each project's first-message size, how full
@@ -1300,25 +1610,47 @@ fn text(r: &Report, days: u64) -> String {
     let span = if days == 0 {
         String::new()
     } else {
+        // l10n: `arakun usage where` output, which stays English.
         format!(" in the last {days} days")
     };
     if r.sessions == 0 {
+        // l10n: `arakun usage where` output, which stays English.
         return format!("No Claude Code sessions{span}.\n");
     }
     let _ = writeln!(
         out,
+        // l10n: `arakun usage where` output, which stays English.
         "{} Claude Code sessions{span}, {} messages, ~{} input tokens. All numbers are estimates.\n",
         r.sessions,
         r.messages,
         count(r.context)
     );
+    if r.subagents.count > 0 {
+        let opus = if r.subagents.opus_messages > 0 {
+            // l10n: CLI output stays English.
+            format!(" ({} on Opus)", r.subagents.opus_messages)
+        } else {
+            String::new()
+        };
+        let _ = writeln!(
+            out,
+            // l10n: CLI output stays English.
+            "Subagents: {} spawned, {} messages, ~{} input tokens{opus}.\n",
+            r.subagents.count,
+            r.subagents.messages,
+            count(r.subagents.context)
+        );
+    }
     if r.findings.is_empty() {
+        // l10n: `arakun usage where` output, which stays English.
         out.push_str("Nothing stands out to fix.\n");
     } else {
+        // l10n: `arakun usage where` output, which stays English.
         out.push_str("Fix first\n");
         for (i, f) in r.findings.iter().take(SHOWN).enumerate() {
             let _ = writeln!(
                 out,
+                // l10n: `arakun usage where` output, which stays English.
                 "{:>2}. {}\n    ~{} tokens across these sessions. {}",
                 i + 1,
                 f.title,
@@ -1329,11 +1661,13 @@ fn text(r: &Report, days: u64) -> String {
         if r.findings.len() > SHOWN {
             let _ = writeln!(
                 out,
+                // l10n: `arakun usage where` output, which stays English.
                 "    and {} smaller ones (--json lists them all)",
                 r.findings.len() - SHOWN
             );
         }
     }
+    // l10n: `arakun usage where` output, which stays English.
     out.push_str("\nFirst message, median by project\n");
     for p in r.projects.iter().take(5) {
         let _ = writeln!(
@@ -1346,6 +1680,7 @@ fn text(r: &Report, days: u64) -> String {
     }
     let _ = writeln!(
         out,
+        // l10n: `arakun usage where` output, which stays English.
         "\nHow full sessions got: {} of {} passed half their context window",
         r.past_half, r.sessions
     );
@@ -1364,6 +1699,7 @@ fn text(r: &Report, days: u64) -> String {
         );
     }
     if !r.tools.is_empty() {
+        // l10n: `arakun usage where` output, which stays English.
         out.push_str("\nNoisiest tool results\n");
         for t in r.tools.iter().take(8) {
             let _ = writeln!(
@@ -1522,7 +1858,7 @@ mod tests {
             "{titles:?}"
         );
         assert!(
-            titles.iter().any(|t| t.starts_with("1 of 1 sessions")),
+            titles.iter().any(|t| t.starts_with("1 of 1 session used")),
             "{titles:?}"
         );
         // superpowers was used through one skill: its plugin stays.
@@ -1544,6 +1880,7 @@ mod tests {
             ]
             .into(),
             skills: ["loop".to_string(), "ship-pr".to_string()].into(),
+            subagent_model: None,
         }
     }
 
@@ -1573,7 +1910,7 @@ mod tests {
                 names: vec!["loop".into()]
             }
         );
-        assert_eq!(fix("1 of 1 sessions"), Fix::None);
+        assert_eq!(fix("1 of 1 session used"), Fix::None);
         assert_eq!(fix("Hooks add"), Fix::None);
 
         let mut p = Session {
@@ -1702,6 +2039,21 @@ mod tests {
             "{:?}",
             r.findings
         );
+        // Its context per response, in order, ending at the peak.
+        assert_eq!(r.curve, vec![30_010, 600_105]);
+        assert_eq!(r.tools_total, r.tools.iter().map(|t| t.tokens).sum::<u64>());
+    }
+
+    #[test]
+    fn a_long_curve_is_thinned_and_keeps_its_peaks() {
+        let v: Vec<u64> = (0..200).collect();
+        let t = thin(&v, 50);
+        assert_eq!(t.len(), 50);
+        assert_eq!((t[0], t[49]), (3, 199));
+        assert_eq!(thin(&[5, 9], 64), vec![5, 9]);
+        let mut spike = vec![1; 100];
+        spike[42] = 900;
+        assert!(thin(&spike, 10).contains(&900));
     }
 
     #[test]
@@ -1802,6 +2154,90 @@ mod tests {
         let items = item_costs(&r);
         assert_eq!(items[0].projects, std::slice::from_ref(&main));
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn subagents_are_rolled_up_and_opus_burn_offers_a_fix() {
+        let dir =
+            std::env::temp_dir().join(format!("arakun-where-subagents-{}", std::process::id()));
+        let proj = dir.join("proj");
+        let subs = proj.join("s1/subagents");
+        std::fs::create_dir_all(&subs).unwrap();
+        std::fs::write(proj.join("s1.jsonl"), fixture()).unwrap();
+        let sub_opus = [
+            r#"{"type":"assistant","timestamp":"2026-11-20T10:02:00Z","sessionId":"s1","requestId":"sr1","message":{"id":"sm1","model":"claude-opus-5-5","usage":{"input_tokens":10,"cache_creation_input_tokens":50000,"cache_read_input_tokens":150000,"output_tokens":40}}}"#,
+            r#"{"type":"assistant","timestamp":"2026-11-20T10:02:00Z","sessionId":"s1","requestId":"sr1","message":{"id":"sm1","model":"claude-opus-5-5","usage":{"input_tokens":10,"cache_creation_input_tokens":50000,"cache_read_input_tokens":150000,"output_tokens":40}}}"#,
+        ]
+        .join("\n")
+            + "\n";
+        let sub_sonnet = r#"{"type":"assistant","timestamp":"2026-11-20T10:03:00Z","sessionId":"s1","requestId":"sr2","message":{"id":"sm2","model":"claude-sonnet-5-5","usage":{"input_tokens":5,"cache_creation_input_tokens":1000,"cache_read_input_tokens":20000,"output_tokens":30}}}"#;
+        std::fs::write(subs.join("agent-a1.jsonl"), sub_opus).unwrap();
+        std::fs::write(subs.join("agent-a2.jsonl"), format!("{sub_sonnet}\n")).unwrap();
+
+        let all = sessions(&dir);
+        assert_eq!(all.len(), 1);
+        assert_eq!(
+            all[0].subagents,
+            Subagents {
+                count: 2,
+                messages: 2,
+                context: 221_015,
+                opus_messages: 1,
+                opus_context: 200_010,
+            }
+        );
+
+        let r = report([&all[0]], Installed::default(), WORTH);
+        let finding = r
+            .findings
+            .iter()
+            .find(|f| f.title.contains("ran on Opus"))
+            .unwrap();
+        assert_eq!(finding.tokens, 200_010);
+        assert_eq!(
+            finding.fix,
+            Fix::SubagentModel {
+                model: "sonnet".into(),
+            }
+        );
+        let rendered = text(&r, 7);
+        assert!(
+            rendered.contains("Subagents: 2 spawned, 2 messages, ~221k input tokens (1 on Opus)."),
+            "{rendered}"
+        );
+
+        // When CLAUDE_CODE_SUBAGENT_MODEL is already set to a lighter model,
+        // the finding stays informational with Fix::None.
+        let already = Installed {
+            subagent_model: Some("sonnet".into()),
+            ..Default::default()
+        };
+        let r2 = report([&all[0]], already, WORTH);
+        let f2 = r2
+            .findings
+            .iter()
+            .find(|f| f.title.contains("ran on Opus"))
+            .unwrap();
+        assert_eq!(f2.fix, Fix::None);
+        assert!(
+            f2.suggestion.contains("already set to sonnet"),
+            "{}",
+            f2.suggestion
+        );
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn strip_base64_data_shrinks_huge_image_lines_without_losing_structure() {
+        let b64 = "A".repeat(80_000);
+        let line = format!(
+            r#"{{"type":"user","message":{{"content":[{{"type":"tool_result","tool_use_id":"t1","content":[{{"type":"text","text":"ok"}},{{"type":"image","source":{{"type":"base64","data":"{b64}"}}}}]}}]}}}}"#
+        );
+        let cleaned = strip_base64_data(&line);
+        assert!(cleaned.len() < 512, "len={}", cleaned.len());
+        let v: Value = serde_json::from_str(&cleaned).unwrap();
+        assert_eq!(result_bytes(&v["message"]["content"][0]["content"]), 6002);
     }
 
     #[test]

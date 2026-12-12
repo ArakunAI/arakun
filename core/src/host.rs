@@ -32,6 +32,7 @@ impl Default for Host {
             memory_root: || crate::paths::store(crate::paths::MEMORY),
             sandbox_socket: || crate::paths::shared(crate::paths::SANDBOX_SOCKET),
             shim_dir: || None,
+            // l10n: arakun-server's, whose text goes to the terminal and to phones.
             github_read_only: "GitHub is read-only here (ARAKUN_GITHUB=readonly): nothing was sent.",
             idle_for: || None,
             secret_mcp: || None,

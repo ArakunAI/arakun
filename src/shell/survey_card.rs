@@ -2,6 +2,7 @@
 //! decides when it may appear. `store::eligible` holds the rules; this side
 //! only reports the moment accurately.
 
+use crate::ui::Type;
 use std::collections::HashSet;
 use std::time::{Duration, Instant};
 
@@ -15,7 +16,7 @@ const CHECK_EVERY: Duration = Duration::from_secs(30);
 /// A debug build can skip the waits and the consent check with
 /// `ARAKUN_SURVEY_NOW=1`, to see the card (`arakun dev` never has consent).
 fn debug_skip() -> bool {
-    cfg!(debug_assertions) && std::env::var_os("ARAKUN_SURVEY_NOW").is_some()
+    cfg!(debug_assertions) && crate::env_flag::on("ARAKUN_SURVEY_NOW")
 }
 
 /// What the card's clock knows.
@@ -232,7 +233,7 @@ impl Shell {
                                     div()
                                         .flex_1()
                                         .min_w_0()
-                                        .text_size(px(ui::TEXT_MD))
+                                        .ty(Type::Body)
                                         .text_color(theme::content())
                                         .child(text.to_string()),
                                 )

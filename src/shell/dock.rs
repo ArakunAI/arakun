@@ -1,6 +1,8 @@
 //! The terminal dock: opening, focusing and closing terminals, and drawing it.
 
 use super::*;
+use crate::t;
+use crate::ui::Type;
 
 impl Shell {
     pub(super) fn toggle_dock(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -79,10 +81,19 @@ impl Shell {
             return;
         }
         let cwd = self.env().path.clone();
-        if self.env().remote.is_some() {
+        if let Some(machine) = self.env().remote.as_ref().map(|r| r.machine.clone()) {
             // A command is this machine's (a sign-in): it does not run there.
             if command.is_none() {
                 self.spawn_server_terminal(&cwd, None, focus, window, cx);
+            } else {
+                let body = t!("dock-command-not-on-server", machine = &*machine);
+                self.notify(
+                    crate::island::AlertKind::Warning,
+                    &t!("servers-term-failed"),
+                    &body,
+                    None,
+                    cx,
+                );
             }
             return;
         }
@@ -99,7 +110,7 @@ impl Shell {
         cx: &mut Context<Self>,
     ) {
         use crate::island::AlertKind;
-        let title = format!("Sign in to {}", kind.label());
+        let title = t!("dock-sign-in", agent = kind.label());
         let cmd = crate::agent::login_command(kind);
         let installs = matches!(
             kind,
@@ -110,15 +121,12 @@ impl Shell {
             return;
         }
         let what = match crate::agent::adapter_install(kind) {
-            Some(plan) => format!(
-                "Installing {} into {} with npm first; the sign-in opens when it is done.",
-                plan.package,
-                plan.dir.display()
+            Some(plan) => t!(
+                "dock-installing-npm",
+                package = plan.package.to_string(),
+                dir = plan.dir.display().to_string()
             ),
-            None => format!(
-                "Installing {} first; the sign-in opens when it is done.",
-                kind.label()
-            ),
+            None => t!("dock-installing", agent = kind.label()),
         };
         self.notify(AlertKind::Info, &title, &what, None, cx);
         cx.spawn_in(window, async move |this, cx| {
@@ -140,7 +148,11 @@ impl Shell {
                     Err(e) => this.notify(
                         AlertKind::Failure,
                         &title,
-                        &format!("Installing {} failed: {e:#}", kind.label()),
+                        &t!(
+                            "dock-install-failed",
+                            agent = kind.label(),
+                            error = format!("{e:#}")
+                        ),
                         None,
                         cx,
                     ),
@@ -150,6 +162,67 @@ impl Shell {
         .detach();
     }
 
+    /// The connections, made the first time they are asked for.
+    pub(super) fn connections(
+        &mut self,
+        cx: &mut Context<Self>,
+    ) -> Entity<crate::connections_view::Connections> {
+        self.connections
+            .get_or_insert_with(|| {
+                cx.new(
+                    |_| crate::connections_view::Connections::new(crate::connections::registry()),
+                )
+            })
+            .clone()
+    }
+
+    /// Runs a connection's sign-in, sign-out or install in a terminal. An
+    /// agent's goes through `sign_in` and `sign_out`, which install its
+    /// adapter first when they need to.
+    pub(super) fn connection_command(
+        &mut self,
+        id: &str,
+        action: crate::settings_view::AccountAction,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        use crate::connection::{Install, SignIn, SignOut, Status};
+        use crate::settings_view::AccountAction;
+        if let Some(kind) = crate::connection::agents::kind(id) {
+            match action {
+                AccountAction::SignIn => return self.sign_in(kind, window, cx),
+                AccountAction::SignOut => return self.sign_out(kind, window, cx),
+                AccountAction::Install => {}
+            }
+        }
+        let connections = self.connections(cx);
+        let connections = connections.read(cx);
+        let Some(c) = connections.registry().get(id) else {
+            return;
+        };
+        let command = match action {
+            AccountAction::SignIn => match c.sign_in() {
+                Some(SignIn::Terminal { program, args }) => Some((program, args)),
+                Some(SignIn::DeviceCode) => return self.open_account_sign_in(window, cx),
+                _ => None,
+            },
+            AccountAction::SignOut => match c.sign_out() {
+                Some(SignOut::Terminal { program, args }) => Some((program, args)),
+                _ => None,
+            },
+            AccountAction::Install => match connections.status(id) {
+                Some(Status::Missing {
+                    install: Install::Command { program, args },
+                }) => Some((program.clone(), args.clone())),
+                _ => None,
+            },
+        };
+        if let Some((program, args)) = command {
+            let cmd = std::iter::once(program).chain(args).collect();
+            self.spawn_terminal_command(Some(cmd), true, window, cx);
+        }
+    }
+
     /// Opens `kind`'s sign-out in a terminal, or says why it can't.
     pub(super) fn sign_out(
         &mut self,
@@ -157,7 +230,7 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let title = format!("Sign out of {}", kind.label());
+        let title = t!("dock-sign-out", agent = kind.label());
         let cmd = crate::agent::logout_command(kind);
         self.run_account_command(&title, kind, cmd, window, cx);
     }
@@ -352,10 +425,24 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<usize> {
+        self.spawn_terminal_with_env(env_path, command, Vec::new(), focus, window, cx)
+    }
+
+    /// [`Self::spawn_terminal_in`] with `env` set for `command` only, such as
+    /// a registry agent's private home for its sign-in.
+    pub(super) fn spawn_terminal_with_env(
+        &mut self,
+        env_path: &std::path::Path,
+        command: Option<Vec<String>>,
+        env: Vec<(String, String)>,
+        focus: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<usize> {
         if crate::model::Remote::is_path(env_path) {
             return None;
         }
-        let terminal = match Terminal::spawn(env_path.to_path_buf(), command, cx) {
+        let terminal = match Terminal::spawn_with_env(env_path.to_path_buf(), command, env, cx) {
             Ok(t) => t,
             Err(e) => {
                 eprintln!(
@@ -385,6 +472,12 @@ impl Shell {
             &terminal,
             window,
             move |this, terminal, ev: &TerminalEvent, window, cx| match ev {
+                // One that ended before anything was typed in it could not
+                // start, or ran by itself: it stays to show what it printed.
+                TerminalEvent::Exited if !terminal.read(cx).typed() => {
+                    this.reload_file_tabs(&cwd, cx);
+                    cx.notify();
+                }
                 TerminalEvent::Exited => {
                     let id = terminal.entity_id();
                     this.close_terminal(&cwd, id, window, cx);
@@ -537,18 +630,19 @@ impl Shell {
             tabs = tabs.child(
                 ui::tab(("term", i), title.clone(), active)
                     .w(px(DOCK_TAB_W))
+                    .min_w(px(ui::TAB_MIN_W))
                     .h(px(ui::DOCK_TAB_H))
                     .group(group.clone())
                     .pr(crate::ui::sp(4.) + px(ui::TAB_CLOSE_ROOM))
                     .child(icon("computer-terminal01", 14.).text_color(if active {
                         theme::content()
                     } else {
-                        theme::mix(0.5)
+                        theme::text_subtle()
                     }))
                     .child(
                         div()
                             .flex_none()
-                            .text_size(px(ui::TEXT_XS))
+                            .ty(Type::Caption)
                             .text_color(theme::text_faint())
                             .child(tab.number.to_string()),
                     )
@@ -566,7 +660,13 @@ impl Shell {
                     .child(
                         div()
                             .id(("term-close", i))
-                            .map(|d| ui::labelled(d, gpui::Role::Button, format!("Close {title}")))
+                            .map(|d| {
+                                ui::labelled(
+                                    d,
+                                    gpui::Role::Button,
+                                    t!("dock-close-terminal", title = title.to_string()),
+                                )
+                            })
                             .absolute()
                             .right(px(4.))
                             .top(px(DOCK_TAB_CLOSE_TOP))
@@ -605,7 +705,7 @@ impl Shell {
             .pl(ui::dock_inset())
             .pr(ui::dock_inset())
             .gap(crate::ui::sp(6.))
-            .text_size(px(ui::TEXT_XS))
+            .ty(Type::Caption)
             .text_color(theme::text_subtle())
             // A folder outside a repository has no branch and nothing to show changed.
             .when(!env.branch.is_empty(), |d| {
@@ -654,7 +754,7 @@ impl Shell {
                             .rounded(ui::nested(ui::RADIUS_XL, ui::DOCK_INSET))
                             .cursor_pointer()
                             .hover(|s| s.bg(theme::fill_selected()).text_color(theme::content()))
-                            .tooltip(ui::tip("Show in Branches"))
+                            .tooltip(ui::tip_text(t!("dock-show-in-branches")))
                             .when(ahead > 0, |d| d.child(format!("↑{ahead}")))
                             .when(behind > 0, |d| d.child(format!("↓{behind}")))
                             .when_some(pr, |d, pr| {
@@ -690,7 +790,7 @@ impl Shell {
                         let full = path.display().to_string();
                         if crate::agent::was_copied(&full) {
                             d.child(icon("tick02", 12.).text_color(theme::content()))
-                                .child("Copied path")
+                                .child(t!("dock-copied-path"))
                         } else {
                             d.child(pretty_path(&path))
                         }
@@ -742,7 +842,7 @@ impl Shell {
                             .cursor_pointer()
                             .hover(|s| s.bg(theme::fill_selected()).text_color(theme::content()))
                             .child(icon("cloud-upload", 12.).text_color(theme::text_subtle()))
-                            .child(format!("Production {}", run.head_branch))
+                            .child(t!("dock-production", branch = run.head_branch.to_string()))
                             .child(ci_mark(state))
                             .on_click(cx.listener(move |this, _, window, cx| {
                                 this.open_runs_tab(Some(id), window, cx)
@@ -762,7 +862,9 @@ impl Shell {
                         .rounded(ui::nested(ui::RADIUS_XL, ui::DOCK_INSET))
                         .cursor_pointer()
                         .hover(|s| s.bg(theme::fill_selected()).text_color(theme::content()))
-                        .tooltip(ui::tip("Reset zoom (Ctrl+0)"))
+                        .tooltip(ui::tip_text(crate::platform::shortcut_label(&t!(
+                            "dock-reset-zoom"
+                        ))))
                         .child(icon("search01", 12.).text_color(theme::text_subtle()))
                         .child(format!("{}%", crate::ui_zoom::pct()))
                         .on_click(cx.listener(|this, _, window, cx| this.zoom_to(100, window, cx))),
@@ -774,7 +876,7 @@ impl Shell {
                         .flex()
                         .gap(crate::ui::sp(2.))
                         .child(
-                            icon_button("term-add", "add01", 14., "New terminal (Ctrl+Shift+T)")
+                            icon_button("term-add", "add01", 14., t!("dock-new-terminal"))
                                 .on_click(
                                     cx.listener(|this, _, window, cx| {
                                         this.new_terminal(window, cx)
@@ -782,7 +884,7 @@ impl Shell {
                                 ),
                         )
                         .child(
-                            icon_button("term-hide", "arrow-down01", 14., "Hide terminal (Ctrl+J)")
+                            icon_button("term-hide", "arrow-down01", 14., t!("dock-hide-terminal"))
                                 .on_click(cx.listener(|this, _, window, cx| {
                                     this.set_dock(false, window, cx)
                                 })),
@@ -803,7 +905,7 @@ impl Shell {
                         .text_color(theme::text_faint())
                         .hover(|s| s.bg(theme::fill_selected()).text_color(theme::content()))
                         .child(icon("computer-terminal01", 14.).text_color(theme::text_faint()))
-                        .child("Terminal")
+                        .child(t!("dock-terminal"))
                         .on_click(
                             cx.listener(|this, _, window, cx| this.set_dock(true, window, cx)),
                         ),
@@ -823,7 +925,7 @@ impl Shell {
                         .cached(gpui::StyleRefinement::default().size_full()),
                 )
                 .into_any_element(),
-            None => panel_empty("No terminals in this environment yet.").into_any_element(),
+            None => panel_empty(&t!("dock-no-terminals")).into_any_element(),
         };
 
         let handle = div()

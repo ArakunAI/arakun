@@ -16,18 +16,21 @@ use serde_json::{Value, json};
 use super::client::Sender;
 use crate::git;
 use crate::git_call::{Call, CommitSource, DiffText, NewPr, PrSource, Status};
+use crate::t;
 
 /// How much longer than the server's own limit the app waits for an answer:
 /// the way there and back.
 const TRAVEL: Duration = Duration::from_secs(30);
 
 /// Said when a server knows `git` requests, but not this one yet.
-pub const TOO_OLD_FOR: &str =
-    "This server runs an older Arakun that can't do this. Update it first.";
+pub fn too_old_for() -> String {
+    t!("servers-git-too-old-for").to_string()
+}
 
 /// Said when a server does not know the `git` request yet.
-pub const OLDER: &str =
-    "This server runs an older Arakun. Update it to see and commit its changes from here.";
+pub fn older() -> String {
+    t!("servers-git-older").to_string()
+}
 
 /// Where git runs for an environment. Each method blocks: call it off the
 /// main thread, as the local git calls are.
@@ -221,9 +224,9 @@ impl ServerGit {
                 self.asks.forget(reference);
                 // The server may still finish a change it is slow to answer.
                 Err(late(if reads(&msg["call"]) {
-                    "The server did not answer in time.".into()
+                    t!("servers-git-late-read").to_string()
                 } else {
-                    "The server did not answer in time, and may still finish. Check its changes before you try again.".into()
+                    t!("servers-git-late-change").to_string()
                 }))
             }
         }
@@ -279,7 +282,7 @@ impl Asks {
     fn open(&self, server: &str, op: &str) -> Result<(u64, mpsc::Receiver<Answer>)> {
         let mut w = self.lock();
         if w.older.contains(server) {
-            return Err(anyhow!(OLDER));
+            return Err(anyhow!(older()));
         }
         w.next += 1;
         let reference = w.next;
@@ -351,7 +354,7 @@ impl Asks {
     /// sent there until it connects again.
     pub fn older(&self, server: &str) {
         self.lock().older.insert(server.to_string());
-        self.fail(server, OLDER);
+        self.fail(server, &older());
     }
 
     /// Whether `message` is `server` refusing a request it is too old to
@@ -374,7 +377,7 @@ impl Asks {
             .collect();
         for reference in &ended {
             if let Some((_, _, tx)) = w.out.remove(reference) {
-                let _ = tx.send(Err(TOO_OLD_FOR.into()));
+                let _ = tx.send(Err(too_old_for().as_str().into()));
             }
         }
         !ended.is_empty()
@@ -390,9 +393,9 @@ impl Asks {
 /// changes something may have run all the same.
 fn dropped(call: &Value) -> String {
     if reads(call) {
-        "The server could not be reached.".into()
+        t!("servers-git-dropped-read").to_string()
     } else {
-        "The connection to the server dropped. Check its changes before you try again.".into()
+        t!("servers-git-dropped-change").to_string()
     }
 }
 
@@ -452,7 +455,7 @@ mod tests {
         let asks = Asks::default();
         let (_, r) = asks.open("s1", "status").unwrap();
         asks.older("s1");
-        assert_eq!(r.try_recv().unwrap(), Err(OLDER.into()));
+        assert_eq!(r.try_recv().unwrap(), Err(older().as_str().into()));
         assert!(asks.open("s1", "status").is_err());
         assert!(asks.open("s2", "status").is_ok());
         asks.back("s1");
@@ -522,7 +525,10 @@ mod tests {
         let (_, elsewhere) = asks.open("s2", "commit_source").unwrap();
         let refusal = "bad message: unknown variant `commit_source`, expected one of `status`";
         assert!(asks.refused("s1", refusal));
-        assert_eq!(write.try_recv().unwrap(), Err(TOO_OLD_FOR.into()));
+        assert_eq!(
+            write.try_recv().unwrap(),
+            Err(too_old_for().as_str().into())
+        );
         assert!(status.try_recv().is_err() && elsewhere.try_recv().is_err());
         // The server still takes the requests it knows.
         assert!(asks.open("s1", "status").is_ok());

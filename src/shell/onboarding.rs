@@ -5,9 +5,11 @@
 //! (`crate::onboarding` holds the steps and what they look for).
 
 use super::*;
-use crate::onboarding::{self, AgentRow, GitHub, Readiness, Step};
+use crate::connection::{Install, Status};
+use crate::onboarding::{self, AgentRow, Readiness, Step};
 use crate::sidebar::Preset;
-use crate::ui::{ButtonKind, Typography as _};
+use crate::t;
+use crate::ui::ButtonKind;
 use gpui::ElementId;
 
 /// How wide the questions are: a column to read, not a page.
@@ -28,6 +30,9 @@ const BAR_ANSWER_MAX_W: f32 = 160.;
 /// Palettes and sidebar layouts per row on the Look step.
 const PALETTES_PER_ROW: usize = 4;
 const PRESETS_PER_ROW: usize = 3;
+/// The height of the GitHub CLI's sign-in on Connect: its questions and the
+/// one-time code fit without scrolling.
+const GH_SIGN_IN_H: f32 = 220.;
 
 pub(super) struct Onboarding {
     steps: Vec<Step>,
@@ -38,7 +43,9 @@ pub(super) struct Onboarding {
     /// None while the disk is searched.
     agents: Option<Vec<AgentRow>>,
     /// None while `gh` is asked.
-    github: Option<GitHub>,
+    github: Option<Status>,
+    /// The GitHub CLI's sign-in, running in a terminal on Connect.
+    gh_sign_in: Option<(Entity<TerminalView>, Subscription)>,
     /// Open the Phone tab once there is a project to hold it.
     pair_phone: bool,
     /// The crash reports switch on Connect.
@@ -98,6 +105,7 @@ impl Shell {
             fresh,
             agents: None,
             github: None,
+            gh_sign_in: None,
             pair_phone,
             reports,
             look: crate::palettes::load(),
@@ -160,8 +168,10 @@ impl Shell {
             let found = cx
                 .background_spawn(crate::guard::task_or(
                     async { onboarding::find_github() },
-                    // The step then offers to install it, which also checks again.
-                    |_| onboarding::GitHub::NoGh,
+                    // The step then offers the sign-in and Check again.
+                    |e| Status::Unknown {
+                        why: e.to_string().into(),
+                    },
                 ))
                 .await;
             let _ = this.update(cx, |this, cx| {
@@ -172,6 +182,39 @@ impl Shell {
             });
         })
         .detach();
+        cx.notify();
+    }
+
+    /// Runs the GitHub CLI's sign-in in a terminal on Connect, the way the
+    /// GitHub tab does, and asks `gh` again when it ends.
+    fn onboarding_sign_in_github(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(cmd) = self.github_sign_in(cx) else {
+            return;
+        };
+        let home = crate::platform::home();
+        let terminal = match Terminal::spawn(home.clone(), Some(cmd), cx) {
+            Ok(t) => t,
+            Err(e) => {
+                eprintln!(
+                    "arakun: could not start a shell in {}: {e:#}",
+                    home.display()
+                );
+                return;
+            }
+        };
+        let view = cx.new(|cx| TerminalView::new(terminal.clone(), window, cx));
+        let events = cx.subscribe_in(&terminal, window, |this, _, ev: &TerminalEvent, _, cx| {
+            if matches!(ev, TerminalEvent::Exited) {
+                if let Some(o) = this.onboarding.as_mut() {
+                    o.gh_sign_in = None;
+                }
+                this.onboarding_check_github(cx);
+            }
+        });
+        window.focus(&view.focus_handle(cx), cx);
+        if let Some(o) = self.onboarding.as_mut() {
+            o.gh_sign_in = Some((view, events));
+        }
         cx.notify();
     }
 
@@ -206,7 +249,9 @@ impl Shell {
                     &picker,
                     window,
                     |this, _, ev: &PickerEvent, window, cx| match ev {
-                        PickerEvent::Picked(path) => this.add_project(path.clone(), window, cx),
+                        PickerEvent::Picked(path, kind) => {
+                            this.add_folder(path.clone(), *kind, window, cx)
+                        }
                         // Esc in its field steps back, as it does on the other steps.
                         PickerEvent::Dismissed => this.onboarding_back(window, cx),
                         // The setup's picker is given no servers to offer.
@@ -315,6 +360,7 @@ impl Shell {
         };
         let outcome = match (o.fresh, self.has_projects()) {
             (false, _) => "reopened",
+            // l10n: a telemetry value, not shown.
             (true, true) => "project added",
             (true, false) => "skipped",
         };
@@ -331,7 +377,7 @@ impl Shell {
         }
         cx.background_spawn(crate::guard::task(async { onboarding::set_done() }))
             .detach();
-        for view in onboarding::views_set_up(o.fresh, o.github, o.pair_phone) {
+        for view in onboarding::views_set_up(o.fresh, o.github.as_ref(), o.pair_phone) {
             self.views
                 .extensions
                 .update(cx, |v, cx| v.set_view(view, true, cx));
@@ -414,7 +460,11 @@ impl Shell {
     ) -> gpui::Div {
         let leave = ui::button(
             "onboarding-skip",
-            if o.fresh { "Skip setup" } else { "Close" },
+            if o.fresh {
+                t!("onboarding-skip")
+            } else {
+                t!("onboarding-close")
+            },
             ButtonKind::Ghost,
             true,
         )
@@ -439,7 +489,7 @@ impl Shell {
             .when_some(steps, |d, steps| {
                 d.when(window.viewport_size().width >= px(BAR_TITLE_MIN_W), |d| {
                     d.child(
-                        ui::text(ui::Type::Label, theme::text(), "Set up Arakun")
+                        ui::text(ui::Type::Label, theme::text(), t!("onboarding-bar-title"))
                             .font_weight(FontWeight::SEMIBOLD)
                             .flex_none(),
                     )
@@ -536,7 +586,7 @@ impl Shell {
                             }))
                     })
                     .child(mark)
-                    .child(step.label())
+                    .child(step.name())
                     .when_some(value, |d, v| {
                         d.child(
                             ui::text(ui::Type::Caption, theme::text_faint(), v)
@@ -557,13 +607,17 @@ impl Shell {
             Step::Project => Some(if self.has_projects() {
                 self.project().name.clone()
             } else {
-                "Later".into()
+                t!("onboarding-answer-project-later")
             }),
             Step::Look => {
                 let palette = o.look.active().name;
                 let palette = palette.trim_start_matches("Arakun ").to_string();
                 Some(match self.sidebar_preset() {
-                    Some(p) => format!("{palette}, {}", p.label()).into(),
+                    Some(p) => t!(
+                        "onboarding-answer-look",
+                        palette = palette,
+                        layout = p.label().to_string()
+                    ),
                     None => palette.into(),
                 })
             }
@@ -581,15 +635,21 @@ impl Shell {
         let mut found = ui::surface_card()
             .gap(ui::sp(2.))
             .p(ui::sp(12.))
-            .child(ui::overline("Checking this machine").pb(ui::sp(8.)));
+            .child(ui::overline(&t!("onboarding-welcome-checking")).pb(ui::sp(8.)));
         match &o.agents {
-            None => found = found.child(scan_row(None, "Agents", "Looking")),
+            None => {
+                found = found.child(scan_row(
+                    None,
+                    t!("onboarding-welcome-agents"),
+                    t!("onboarding-welcome-looking"),
+                ))
+            }
             Some(rows) => {
                 for row in rows {
                     let says = match row.state {
-                        Readiness::Ready => "Ready",
-                        Readiness::OnFirstUse => "Set up at its first session",
-                        Readiness::Missing => "Not installed",
+                        Readiness::Ready => t!("onboarding-welcome-agent-ready"),
+                        Readiness::OnFirstUse => t!("onboarding-welcome-agent-first-use"),
+                        Readiness::Missing => t!("onboarding-welcome-agent-missing"),
                     };
                     found = found.child(scan_row(
                         Some(row.state != Readiness::Missing),
@@ -599,15 +659,21 @@ impl Shell {
                 }
             }
         }
-        let (gh_found, gh_says) = match o.github {
-            None => (None, "Asking the GitHub CLI"),
-            Some(GitHub::Connected) => (Some(true), "Signed in"),
-            Some(GitHub::SignedOut) => (Some(false), "Signed out"),
-            Some(GitHub::NoGh) => (Some(false), "The GitHub CLI is not installed"),
+        let (gh_found, gh_says) = match o.github.as_ref().map(gh_state) {
+            None => (None, t!("onboarding-welcome-github-asking")),
+            Some(Gh::Ready) => (Some(true), t!("onboarding-welcome-github-signed-in")),
+            Some(Gh::SignIn) => (Some(false), t!("onboarding-welcome-github-signed-out")),
+            Some(Gh::Missing(_)) => (Some(false), t!("onboarding-github-no-gh")),
+            Some(Gh::Offline) => (Some(false), t!("onboarding-welcome-github-offline")),
         };
         found = found.child(scan_row(gh_found, "GitHub", gh_says));
-        let start = ui::button("onboarding-start", "Start", ButtonKind::Primary, true)
-            .on_click(cx.listener(|this, _, window, cx| this.onboarding_move(1, window, cx)));
+        let start = ui::button(
+            "onboarding-start",
+            t!("onboarding-start"),
+            ButtonKind::Primary,
+            true,
+        )
+        .on_click(cx.listener(|this, _, window, cx| this.onboarding_move(1, window, cx)));
         div()
             .flex()
             .flex_col()
@@ -635,20 +701,26 @@ impl Shell {
                         ui::text(
                             ui::Type::Body,
                             theme::text_subtle(),
-                            "One window for the coding agents you already have. Four short questions, and most answers are already filled in.",
+                            t!("onboarding-welcome-intro"),
                         )
                         .mt(ui::sp(8.))
                         .max_w(px(WELCOME_W))
                         .text_center(),
                     )
-                    .child(div().flex_none().w(px(WELCOME_W)).mt(ui::sp(32.)).child(found))
+                    .child(
+                        div()
+                            .flex_none()
+                            .w(px(WELCOME_W))
+                            .mt(ui::sp(32.))
+                            .child(found),
+                    )
                     .child(
                         div()
                             .flex()
                             .items_center()
                             .gap(ui::sp(16.))
                             .mt(ui::sp(24.))
-                            .child(keys_hint(&["Enter"], "start, even before the check is done"))
+                            .child(keys_hint(&["Enter"], t!("onboarding-welcome-enter-hint")))
                             .child(start),
                     ),
             )
@@ -664,7 +736,7 @@ impl Shell {
     ) -> AnyElement {
         let step = o.step();
         let title = match step {
-            Step::Project if !o.fresh => "Add another project",
+            Step::Project if !o.fresh => t!("onboarding-project-title-again"),
             step => step.title(),
         };
         let body = match step {
@@ -696,7 +768,17 @@ impl Shell {
                     .px(ui::sp(40.))
                     .pt(ui::sp(48.))
                     .pb(ui::sp(24.))
-                    .child(ui::page_title(title, Some(step.blurb().into_any_element())))
+                    // Not `ui::page_title`, which cuts a long title: a translated
+                    // question can be longer than the English and has to wrap.
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .min_w_0()
+                            .gap(ui::sp(4.))
+                            .child(ui::text(ui::Type::Title, theme::content(), title))
+                            .child(ui::text(ui::Type::Body, theme::text_subtle(), step.blurb())),
+                    )
                     .child(body),
             )
             .child(self.onboarding_footer(o, cx));
@@ -727,25 +809,30 @@ impl Shell {
         let agent = crate::model::default_agent();
         let project = self.has_projects().then(|| self.project().name.clone());
         let note: SharedString = match o.step() {
-            Step::Welcome | Step::Agents => format!("{} starts new sessions", agent.label()).into(),
+            Step::Welcome | Step::Agents => {
+                t!("onboarding-preview-agent", agent = agent.label())
+            }
             Step::Project => match &project {
-                Some(name) => format!("{name}, ready for a session").into(),
-                None => "no project yet".into(),
+                Some(name) => t!("onboarding-preview-project", project = name.to_string()),
+                None => t!("onboarding-preview-no-project"),
             },
             Step::Look => self.onboarding_answer(o, Step::Look).unwrap_or_default(),
-            Step::Connect => match o.github {
-                Some(GitHub::Connected) => "GitHub joins the sidebar when you finish".into(),
-                _ => "nothing connected yet".into(),
+            Step::Connect => match &o.github {
+                Some(s) if s.is_ready() => t!("onboarding-preview-github"),
+                _ => t!("onboarding-preview-nothing-connected"),
             },
         };
         let heading = match &project {
-            Some(name) => format!("What should we work on in {name}?"),
-            None => "What should we work on?".to_string(),
+            Some(name) => t!(
+                "onboarding-preview-heading-project",
+                project = name.to_string()
+            ),
+            None => t!("onboarding-preview-heading"),
         };
         let composer = div()
             .flex()
             .flex_col()
-            .gap(ui::sp(10.))
+            .gap(ui::sp(8.))
             .p(ui::sp(12.))
             .rounded(ui::rad(ui::RADIUS_LG))
             .border_1()
@@ -754,7 +841,7 @@ impl Shell {
             .child(ui::text(
                 ui::Type::Body,
                 theme::text_faint(),
-                super::composer::PLACEHOLDER,
+                super::composer::placeholder(agent, false),
             ))
             .child(
                 div()
@@ -771,12 +858,12 @@ impl Shell {
             .items_center()
             .gap(ui::sp(6.))
             .h(px(ui::BUTTON_H))
-            .px(ui::sp(10.))
+            .px(ui::sp(8.))
             .rounded(ui::rad(ui::RADIUS))
             .bg(theme::fill_selected())
             .ty(ui::Type::Label)
             .child(agent.icon(14.))
-            .child("New session");
+            .child(t!("onboarding-preview-new-session"));
         let main = div()
             .flex()
             .flex_col()
@@ -802,7 +889,7 @@ impl Shell {
                     .bg(theme::sheet())
                     .child(
                         ui::text(ui::Type::Title, theme::text(), heading)
-                            .px(ui::sp(10.))
+                            .px(ui::sp(8.))
                             .mb(ui::sp(12.)),
                     )
                     .child(composer),
@@ -844,7 +931,7 @@ impl Shell {
                     .child(ui::text(
                         ui::Type::Overline,
                         theme::text_subtle(),
-                        format!("YOUR ARAKUN · {}", note.to_uppercase()),
+                        t!("onboarding-preview-caption", note = note.to_string()).to_uppercase(),
                     )),
             )
             .child(app)
@@ -867,16 +954,17 @@ impl Shell {
         let mut actions = div().flex().items_center().gap(ui::sp(8.));
         if o.at > 0 && o.steps[o.at - 1] != Step::Welcome {
             actions = actions.child(
-                ui::button("onboarding-back", "Back", ButtonKind::Ghost, true).on_click(
-                    cx.listener(|this, _, window, cx| this.onboarding_move(-1, window, cx)),
-                ),
+                ui::button(
+                    "onboarding-back",
+                    t!("onboarding-back"),
+                    ButtonKind::Ghost,
+                    true,
+                )
+                .on_click(cx.listener(|this, _, window, cx| this.onboarding_move(-1, window, cx))),
             );
         }
-        let next_label = o
-            .steps
-            .get(o.at + 1)
-            .map(|next| format!("Next: {}", next.label()));
-        let next = |label: String, kind: ButtonKind| {
+        let next_label = o.steps.get(o.at + 1).map(|next| next.next());
+        let next = |label: SharedString, kind: ButtonKind| {
             ui::button("onboarding-next", label, kind, true)
                 .on_click(cx.listener(|this, _, window, cx| this.onboarding_move(1, window, cx)))
         };
@@ -887,8 +975,8 @@ impl Shell {
                     .as_ref()
                     .and_then(|(p, _)| p.read(cx).target_name());
                 let label = match &target {
-                    Some(name) => format!("Add {name}"),
-                    None => "Add project".to_string(),
+                    Some(name) => t!("onboarding-add-named", project = name.to_string()),
+                    None => t!("onboarding-add-project"),
                 };
                 let can = target.is_some();
                 let add = ui::button_with(
@@ -905,15 +993,18 @@ impl Shell {
                 let skip = if self.has_projects() {
                     next_label
                 } else {
-                    "Not now".to_string()
+                    t!("onboarding-not-now")
                 };
                 actions.child(next(skip, ButtonKind::Ghost)).child(add)
             }
             (_, Some(next_label)) => actions.child(next(next_label, ButtonKind::Primary)),
             (_, None) => {
                 let label = match (o.fresh, self.has_projects()) {
-                    (true, true) => format!("Open {}", self.project().name),
-                    _ => "Done".to_string(),
+                    (true, true) => t!(
+                        "onboarding-open-project",
+                        project = self.project().name.to_string()
+                    ),
+                    _ => t!("onboarding-done"),
                 };
                 actions.child(
                     ui::button("onboarding-done", label, ButtonKind::Primary, true)
@@ -933,12 +1024,12 @@ impl Shell {
                 .child(keys_hint(
                     &["Enter"],
                     match (o.at + 1 == o.steps.len(), o.fresh && self.has_projects()) {
-                        (true, true) => "open",
-                        (true, false) => "done",
-                        (false, _) => "next",
+                        (true, true) => t!("onboarding-hint-open"),
+                        (true, false) => t!("onboarding-hint-done"),
+                        (false, _) => t!("onboarding-hint-next"),
                     },
                 ))
-                .child(keys_hint(&["Esc"], "back")),
+                .child(keys_hint(&["Esc"], t!("onboarding-hint-back"))),
         };
         div()
             .flex()
@@ -955,7 +1046,7 @@ impl Shell {
 
     fn onboarding_agents(&self, o: &Onboarding, cx: &mut Context<Self>) -> AnyElement {
         let Some(rows) = &o.agents else {
-            return ui::loading("Looking for agents").into_any_element();
+            return ui::loading(t!("onboarding-agents-looking")).into_any_element();
         };
         let picked = crate::model::default_agent();
         let usable = rows
@@ -971,17 +1062,19 @@ impl Shell {
                 ui::text(
                     ui::Type::Mono,
                     theme::text_faint(),
-                    format!(
-                        "Checked this machine · {usable} of {} agents found",
-                        rows.len()
+                    t!(
+                        "onboarding-agents-found",
+                        found = usable,
+                        total = rows.len()
                     ),
                 )
-                .flex_1(),
+                .flex_1()
+                .min_w_0(),
             )
             .child(
                 ui::button(
                     "onboarding-agents-again",
-                    "Check again",
+                    t!("onboarding-check-again"),
                     ButtonKind::Ghost,
                     true,
                 )
@@ -993,9 +1086,13 @@ impl Shell {
             let usable = row.state != Readiness::Missing;
             let on = usable && picked == agent;
             let says = match row.state {
-                Readiness::Ready => "Ready to start a session",
-                Readiness::OnFirstUse => "Installed with npm at the first session, after asking",
-                Readiness::Missing => "Not found on this machine",
+                Readiness::Ready => t!("onboarding-agent-ready"),
+                Readiness::OnFirstUse => t!("onboarding-agent-first-use"),
+                Readiness::Missing => t!("onboarding-agent-missing"),
+            };
+            let says = match agent.formerly() {
+                Some(formerly) => format!("{says} · {formerly}").into(),
+                None => says,
             };
             let line = pick_row(
                 ("onboarding-agent", i),
@@ -1006,7 +1103,7 @@ impl Shell {
             );
             list = list.child(if usable {
                 let tag = (row.state == Readiness::OnFirstUse)
-                    .then(|| ui::badge("Set up at first session", ui::Tone::Neutral));
+                    .then(|| ui::tag(t!("onboarding-agent-first-use-badge"), ui::Tone::Neutral));
                 line.cursor_pointer()
                     .when(!on, |d| d.hover(|s| s.bg(theme::fill_hover())))
                     .on_click(
@@ -1016,24 +1113,22 @@ impl Shell {
                     .child(ui::radio(on))
             } else {
                 // Nothing to pick, only where to get it.
-                let (label, url) = onboarding::install_link(agent);
+                let (_, url) = onboarding::install_link(agent);
+                let label = onboarding::install_label(agent);
                 line.text_color(theme::text_subtle()).child(
                     link(("onboarding-agent-get", i), label).on_click(|_, _, cx| cx.open_url(url)),
                 )
             });
         }
-        let also = (o.github == Some(GitHub::Connected)).then(|| {
+        let also = o.github.as_ref().is_some_and(Status::is_ready).then(|| {
             div()
                 .flex()
                 .flex_col()
                 .gap(ui::sp(8.))
                 .ty(ui::Type::Body)
                 .text_color(theme::text_muted())
-                .child(ui::overline("Also found").pl(ui::sp(4.)))
-                .child(crate::telemetry_dialog::point(
-                    "github",
-                    "GitHub, signed in through the GitHub CLI. Connect has it already.",
-                ))
+                .child(ui::overline(&t!("onboarding-agents-also-found")).pl(ui::sp(4.)))
+                .child(found_point("github", t!("onboarding-agents-also-github")))
         });
         div()
             .flex()
@@ -1042,23 +1137,21 @@ impl Shell {
             .child(summary)
             .child(list)
             .when_some(also, |d, also| d.child(also))
-            .child(note(
-                "An agent that is not signed in says how when you start a session with it.",
-            ))
+            .child(note(t!("onboarding-agents-sign-in-note")))
             .into_any_element()
     }
 
     fn onboarding_look(&self, o: &Onboarding, cx: &mut Context<Self>) -> AnyElement {
         let light = theme::mode() == theme::Mode::Light;
         let mode =
-            |id: &'static str, label: &'static str, on: bool| {
+            |id: &'static str, label: SharedString, on: bool| {
                 ui::segment(id, None, label, on == light).on_click(cx.listener(
                     move |this, _, _, cx| this.onboarding_change_look(|s| s.light = on, cx),
                 ))
             };
         let scheme = ui::segmented()
-            .child(mode("onboarding-dark", "Dark", false))
-            .child(mode("onboarding-light", "Light", true))
+            .child(mode("onboarding-dark", t!("onboarding-look-dark"), false))
+            .child(mode("onboarding-light", t!("onboarding-look-light"), true))
             .into_any_element();
         let active = o.look.active().id;
         let palettes: Vec<AnyElement> = theme::Palette::built_in()
@@ -1080,13 +1173,13 @@ impl Shell {
                     .flex_col()
                     .gap(ui::sp(2.))
                     .py(ui::sp(8.))
-                    .px(ui::sp(10.))
+                    .px(ui::sp(8.))
                     .rounded(ui::rad(ui::RADIUS_LG))
                     .border_1()
                     .border_color(if on {
                         theme::active().opacity(0.55)
                     } else {
-                        theme::stroke()
+                        theme::border_subtle()
                     })
                     .cursor_pointer()
                     .hover(|s| s.bg(theme::fill_hover()))
@@ -1113,7 +1206,7 @@ impl Shell {
                     .into_any_element()
             })
             .collect();
-        let group = |name: &'static str, end: AnyElement, rows: gpui::Div| {
+        let group = |name: SharedString, end: AnyElement, rows: gpui::Div| {
             div()
                 .flex()
                 .flex_col()
@@ -1124,7 +1217,7 @@ impl Shell {
                         .items_center()
                         .justify_between()
                         .min_h(px(ui::BUTTON_H))
-                        .child(ui::overline(name).pl(ui::sp(4.)))
+                        .child(ui::overline(&name).pl(ui::sp(4.)))
                         .child(end),
                 )
                 .child(rows)
@@ -1134,16 +1227,16 @@ impl Shell {
             .flex_col()
             .gap(ui::sp(24.))
             .child(group(
-                "Color scheme",
+                t!("onboarding-look-color-scheme"),
                 scheme,
                 grid(palettes, PALETTES_PER_ROW),
             ))
             .child(group(
-                "Sidebar",
+                t!("onboarding-look-sidebar"),
                 ui::text(
                     ui::Type::Caption,
                     theme::text_faint(),
-                    "Arrange it piece by piece in Settings",
+                    t!("onboarding-look-sidebar-hint"),
                 )
                 .into_any_element(),
                 grid(presets, PRESETS_PER_ROW),
@@ -1153,58 +1246,80 @@ impl Shell {
 
     fn onboarding_connect(&self, o: &Onboarding, cx: &mut Context<Self>) -> AnyElement {
         use crate::telemetry_dialog::{DETAILS_URL, POINTS, point};
-        let github = match o.github {
+        let gh = o.github.as_ref().map(gh_state);
+        let github = match &gh {
             None => ui::spinner(14., theme::text_faint()).into_any_element(),
-            Some(GitHub::Connected) => ui::badge("Connected", ui::Tone::Success).into_any_element(),
+            Some(Gh::Ready) => {
+                ui::tag(t!("onboarding-github-connected"), ui::Tone::Success).into_any_element()
+            }
             Some(found) => {
                 let again = ui::button(
                     "onboarding-gh-again",
-                    "Check again",
+                    t!("onboarding-check-again"),
                     ButtonKind::Ghost,
                     true,
                 )
                 .on_click(cx.listener(|this, _, _, cx| this.onboarding_check_github(cx)));
-                let fix = if found == GitHub::SignedOut {
-                    let copied = crate::agent::was_copied(onboarding::GH_LOGIN);
-                    ui::button_with(
-                        "onboarding-gh-copy",
-                        Some(if copied { "tick02" } else { "copy01" }),
-                        onboarding::GH_LOGIN,
-                        ButtonKind::Outline,
-                        true,
-                    )
-                    .tooltip(ui::tip("Copy the command"))
-                    .on_click(|_, window, cx| {
-                        crate::agent::copy_with_feedback(onboarding::GH_LOGIN, window, cx)
-                    })
-                } else {
-                    ui::button_with(
-                        "onboarding-gh-get",
-                        Some("link-square02"),
-                        "Get the GitHub CLI",
-                        ButtonKind::Outline,
-                        true,
-                    )
-                    .on_click(|_, _, cx| cx.open_url(onboarding::GH_URL))
+                let fix = match found {
+                    // Its terminal shows below while it runs.
+                    _ if o.gh_sign_in.is_some() => None,
+                    Gh::SignIn => Some(
+                        ui::button_with(
+                            "onboarding-gh-sign-in",
+                            Some("github"),
+                            t!("onboarding-github-sign-in"),
+                            ButtonKind::Outline,
+                            true,
+                        )
+                        .on_click(cx.listener(|this, _, window, cx| {
+                            this.onboarding_sign_in_github(window, cx)
+                        })),
+                    ),
+                    Gh::Missing(url) => {
+                        let url = url.clone();
+                        Some(
+                            ui::button_with(
+                                "onboarding-gh-get",
+                                Some("link-square02"),
+                                t!("onboarding-github-get-gh"),
+                                ButtonKind::Outline,
+                                true,
+                            )
+                            .on_click(move |_, _, cx| cx.open_url(&url)),
+                        )
+                    }
+                    Gh::Offline | Gh::Ready => None,
                 };
                 div()
                     .flex()
                     .items_center()
                     .gap(ui::sp(8.))
                     .child(again)
-                    .child(fix)
+                    .children(fix)
                     .into_any_element()
             }
         };
-        let github_says = match o.github {
-            Some(GitHub::SignedOut) => "Signed out. Run this in a terminal:",
-            Some(GitHub::NoGh) => "The GitHub CLI is not installed",
-            _ => "Reviews and checks in the sidebar, through the GitHub CLI's sign-in",
+        let github_says = match &gh {
+            Some(Gh::SignIn) => t!("onboarding-github-needs-sign-in"),
+            Some(Gh::Missing(_)) => t!("onboarding-github-no-gh"),
+            Some(Gh::Offline) => t!("onboarding-github-offline"),
+            _ => t!("onboarding-github-about"),
         };
+        let gh_terminal = o.gh_sign_in.as_ref().map(|(view, _)| {
+            div()
+                .h(px(GH_SIGN_IN_H))
+                .mx(ui::sp(8.))
+                .mb(ui::sp(8.))
+                .overflow_hidden()
+                .rounded(ui::rad(ui::RADIUS))
+                .border_1()
+                .border_color(theme::border_subtle())
+                .child(view.clone())
+        });
         let phone = if o.fresh {
             div()
                 .id("onboarding-phone")
-                .map(|d| ui::as_switch(d, "Pair after setup", o.pair_phone))
+                .map(|d| ui::as_switch(d, t!("onboarding-phone-pair-later"), o.pair_phone))
                 .flex()
                 .items_center()
                 .gap(ui::sp(8.))
@@ -1212,7 +1327,7 @@ impl Shell {
                 .child(ui::text(
                     ui::Type::Label,
                     theme::text_muted(),
-                    "Pair after setup",
+                    t!("onboarding-phone-pair-later"),
                 ))
                 .child(ui::switch(o.pair_phone))
                 .on_click(cx.listener(|this, _, _, cx| {
@@ -1225,7 +1340,7 @@ impl Shell {
         } else {
             ui::button(
                 "onboarding-phone",
-                "Open the Phone tab",
+                t!("onboarding-phone-open-tab"),
                 ButtonKind::Outline,
                 true,
             )
@@ -1248,16 +1363,11 @@ impl Shell {
         });
         let reports_says: SharedString = match (forced, o.reports) {
             // The variable wins over the saved answer, split or not.
-            (Some(var), _) => format!(
-                "{} while {var} is set.",
-                if forced_on { "On" } else { "Off" }
-            )
-            .into(),
-            (None, _) if split => "Partly on, as chosen in Settings › Privacy.".into(),
-            (None, true) => "On. They tell us what breaks and what gets used.".into(),
-            (None, false) => {
-                "Off until you turn them on. They tell us what breaks and what gets used.".into()
-            }
+            (Some(var), _) if forced_on => t!("onboarding-reports-forced-on", variable = var),
+            (Some(var), _) => t!("onboarding-reports-forced-off", variable = var),
+            (None, _) if split => t!("onboarding-reports-split"),
+            (None, true) => t!("onboarding-reports-on"),
+            (None, false) => t!("onboarding-reports-off"),
         };
         let fixed = forced.is_some() || split;
         let shown_on = if forced.is_some() {
@@ -1269,7 +1379,7 @@ impl Shell {
         };
         let reports = div()
             .id("onboarding-reports")
-            .map(|d| ui::as_switch(d, "Crash reports and usage counts", shown_on))
+            .map(|d| ui::as_switch(d, t!("onboarding-reports-title"), shown_on))
             .flex()
             .child(ui::switch(shown_on))
             .when(fixed, |d| d.opacity(0.5))
@@ -1280,7 +1390,7 @@ impl Shell {
             .into_any_element();
         let row = |id: &'static str,
                    icon_name: &'static str,
-                   name,
+                   name: SharedString,
                    says: SharedString,
                    end: AnyElement| {
             let lead = ui::icon(icon_name, 16.).text_color(theme::text_muted());
@@ -1297,26 +1407,26 @@ impl Shell {
                     .child(row(
                         "onboarding-gh",
                         "github",
-                        "GitHub",
-                        github_says.into(),
+                        "GitHub".into(),
+                        github_says,
                         github,
                     ))
+                    .children(gh_terminal)
                     .child(row(
                         "onboarding-phone-row",
                         "signal-full02",
-                        "Phone remote",
+                        t!("onboarding-phone-title"),
                         if o.fresh && !self.has_projects() {
-                            "Follow sessions and answer agents from your phone. The Phone tab opens once you have a project."
+                            t!("onboarding-phone-about-later")
                         } else {
-                            "Follow sessions and answer agents from your phone"
-                        }
-                        .into(),
+                            t!("onboarding-phone-about")
+                        },
                         phone,
                     ))
                     .child(row(
                         "onboarding-reports-row",
                         "shield-alert",
-                        "Crash reports and usage counts",
+                        t!("onboarding-reports-title"),
                         reports_says,
                         reports,
                     )),
@@ -1325,20 +1435,48 @@ impl Shell {
                 div()
                     .flex()
                     .flex_col()
-                    .gap(ui::sp(10.))
+                    .gap(ui::sp(8.))
                     .ty(ui::Type::Body)
                     .text_color(theme::text_muted())
-                    .child(ui::overline("What a crash report holds").pl(ui::sp(4.)))
-                    .children(POINTS.map(|(icon_name, text)| point(icon_name, text)))
+                    .child(ui::overline(&t!("onboarding-reports-holds")).pl(ui::sp(4.)))
+                    .children(POINTS.map(|(icon_name, text)| point(icon_name, text.get())))
                     .child(
                         // In line with the sentences, past their icons.
                         div().flex().pl(ui::sp(24.)).child(
-                            link("onboarding-reports-details", "What is sent")
-                                .on_click(|_, _, cx| cx.open_url(DETAILS_URL)),
+                            link(
+                                "onboarding-reports-details",
+                                t!("onboarding-reports-details"),
+                            )
+                            .on_click(|_, _, cx| cx.open_url(DETAILS_URL)),
                         ),
                     ),
             )
             .into_any_element()
+    }
+}
+
+/// What the GitHub CLI's status asks of the person during setup.
+#[derive(Clone, Debug, PartialEq)]
+enum Gh {
+    Ready,
+    /// Not installed: the page that says how.
+    Missing(String),
+    /// GitHub did not answer: signing in again would not help.
+    Offline,
+    SignIn,
+}
+
+fn gh_state(status: &Status) -> Gh {
+    match status {
+        Status::Ready { .. } => Gh::Ready,
+        Status::Missing {
+            install: Install::Page(url),
+        } => Gh::Missing(url.clone()),
+        Status::Missing { .. } => Gh::Missing(crate::connection::github::INSTALL_URL.into()),
+        Status::Offline => Gh::Offline,
+        // Signed out, expired, or a status `gh` gave that it can't tell from
+        // one: its sign-in is what the person can try.
+        _ => Gh::SignIn,
     }
 }
 
@@ -1352,16 +1490,11 @@ fn set_reports(yes: bool) {
 }
 
 /// A layout in a few words, for its tile.
-fn preset_blurb(p: Preset) -> &'static str {
+fn preset_blurb(p: Preset) -> SharedString {
     match p {
-        Preset::NeedsYou => "What needs you on top",
-        Preset::Switcher => "One project at a time",
-        Preset::Focused => "Inbox and projects",
-        Preset::Developer => "Git in its own group",
-        Preset::Notion => "Your pins up top",
-        Preset::Compact => "Icons, names on hover",
-        Preset::Everything => "Every view, listed",
-        Preset::ViewStrip => "Views in a strip",
+        Preset::NeedsYou => t!("onboarding-preset-needs-you"),
+        Preset::Switcher => t!("onboarding-preset-switcher"),
+        Preset::ViewStrip => t!("onboarding-preset-view-strip"),
     }
 }
 
@@ -1400,7 +1533,7 @@ fn palette_tile(i: usize, p: &theme::Palette, on: bool, cx: &mut Context<Shell>)
                 .flex()
                 .flex_col()
                 .gap(ui::sp(4.))
-                .p(ui::sp(5.))
+                .p(ui::sp(6.))
                 .bg(p.surface(0.07))
                 .child(bar(0.7, p.accent()))
                 .child(bar(0.9, p.content().opacity(0.22))),
@@ -1423,14 +1556,14 @@ fn palette_tile(i: usize, p: &theme::Palette, on: bool, cx: &mut Context<Shell>)
         .min_w_0()
         .flex()
         .flex_col()
-        .gap(ui::sp(5.))
+        .gap(ui::sp(6.))
         .p(ui::sp(4.))
         .rounded(ui::rad(ui::RADIUS_LG))
         .border_1()
         .border_color(if on {
             theme::active().opacity(0.55)
         } else {
-            theme::stroke()
+            theme::border_subtle()
         })
         .cursor_pointer()
         .hover(|s| s.bg(theme::fill_hover()))
@@ -1469,7 +1602,11 @@ fn palette_tile(i: usize, p: &theme::Palette, on: bool, cx: &mut Context<Shell>)
 
 /// One line of the welcome's check: a tick, a spinner or an empty ring,
 /// what was looked for, and what was found.
-fn scan_row(found: Option<bool>, name: &'static str, says: &'static str) -> gpui::Div {
+fn scan_row(
+    found: Option<bool>,
+    name: impl Into<SharedString>,
+    says: impl Into<SharedString>,
+) -> gpui::Div {
     let mark = match found {
         None => ui::spinner(14., theme::text_faint()).into_any_element(),
         Some(true) => ui::icon("checkmark-circle02", 14.)
@@ -1482,7 +1619,7 @@ fn scan_row(found: Option<bool>, name: &'static str, says: &'static str) -> gpui
     div()
         .flex()
         .items_center()
-        .gap(ui::sp(10.))
+        .gap(ui::sp(8.))
         .min_h(px(28.))
         .px(ui::sp(4.))
         .child(div().flex().flex_none().child(mark))
@@ -1502,7 +1639,7 @@ fn scan_row(found: Option<bool>, name: &'static str, says: &'static str) -> gpui
 }
 
 /// Keys and what they do, for a footer.
-fn keys_hint(keys: &[&str], what: &'static str) -> gpui::Div {
+fn keys_hint(keys: &[&str], what: impl Into<SharedString>) -> gpui::Div {
     div()
         .flex()
         .items_center()
@@ -1512,13 +1649,13 @@ fn keys_hint(keys: &[&str], what: &'static str) -> gpui::Div {
 }
 
 /// A name with a line under it, at the start of a row.
-fn titled(name: &'static str, says: impl Into<SharedString>) -> gpui::Div {
+fn titled(name: impl Into<SharedString>, says: impl Into<SharedString>) -> gpui::Div {
     div()
         .flex()
         .flex_col()
         .flex_1()
         .min_w_0()
-        .gap(ui::sp(3.))
+        .gap(ui::sp(4.))
         .child(
             ui::text(ui::Type::Body, theme::text(), name)
                 .font_weight(FontWeight::MEDIUM)
@@ -1533,7 +1670,7 @@ fn titled(name: &'static str, says: impl Into<SharedString>) -> gpui::Div {
 fn pick_row(
     id: impl Into<ElementId>,
     lead: AnyElement,
-    name: &'static str,
+    name: impl Into<SharedString>,
     says: impl Into<SharedString>,
     on: bool,
 ) -> gpui::Stateful<gpui::Div> {
@@ -1544,7 +1681,7 @@ fn pick_row(
         .gap(ui::sp(12.))
         .min_h(px(48.))
         .py(ui::sp(6.))
-        .px(ui::sp(10.))
+        .px(ui::sp(8.))
         .rounded(ui::nested(ui::RADIUS_XL, 5.))
         .when(on, |d| d.bg(theme::fill_selected()))
         .child(
@@ -1567,7 +1704,7 @@ fn note(content: impl Into<SharedString>) -> gpui::Div {
 }
 
 /// Text that opens a page outside the app.
-fn link(id: impl Into<ElementId>, label: &'static str) -> gpui::Stateful<gpui::Div> {
+fn link(id: impl Into<ElementId>, label: impl Into<SharedString>) -> gpui::Stateful<gpui::Div> {
     div()
         .id(id)
         .flex()
@@ -1578,6 +1715,41 @@ fn link(id: impl Into<ElementId>, label: &'static str) -> gpui::Stateful<gpui::D
         .text_color(theme::accent())
         .cursor_pointer()
         .hover(|s| s.underline())
-        .child(label)
+        .child(label.into())
         .child(ui::icon("link-square02", 12.).text_color(theme::accent()))
+}
+
+/// An icon and a sentence, as the crash report points are drawn
+/// (`telemetry_dialog::point`), for text that is looked up.
+fn found_point(icon_name: &str, text: SharedString) -> gpui::Div {
+    div()
+        .flex()
+        .items_start()
+        .gap(ui::sp(8.))
+        .child(
+            div()
+                .pt(ui::sp(2.))
+                .child(ui::icon(icon_name, 14.).text_color(theme::text_subtle())),
+        )
+        .child(div().flex_1().min_w_0().child(text))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn offline_is_not_signed_out() {
+        assert_eq!(gh_state(&Status::Offline), Gh::Offline);
+        assert_eq!(gh_state(&Status::NeedsSignIn), Gh::SignIn);
+        assert_eq!(gh_state(&Status::Expired), Gh::SignIn);
+        assert_eq!(gh_state(&Status::Ready { who: None }), Gh::Ready);
+        let missing = Status::Missing {
+            install: Install::Page("https://cli.github.com".into()),
+        };
+        assert_eq!(
+            gh_state(&missing),
+            Gh::Missing("https://cli.github.com".into())
+        );
+    }
 }

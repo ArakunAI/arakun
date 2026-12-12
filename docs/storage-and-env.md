@@ -21,8 +21,8 @@ starts that part fresh. See [First launch](features.md#first-launch) for how to 
 What you pick in Settings › General, Privacy and Branches is kept in one file,
 `settings.json` in the same folder, with one section per page. You can back it up, copy
 it to another computer or edit it by hand; a setting it leaves out keeps its default.
-A running Arakun reads it again when it changes, except for the two Privacy switches,
-which a hand edit changes at the next start. Older versions kept each of these
+A running Arakun reads it again when it changes, except for the two Privacy switches
+and the language, which a hand edit changes at the next start. Older versions kept each of these
 settings in a file of its own (`redacted`, `show-secrets`, `drive-any-page`, `no-auto-update`,
 `open-links`, `update-channel`, `settle-after-merge`, `env-cleanup` and
 `branch-namer.json`); the first start moves them into `settings.json` and removes them.
@@ -48,24 +48,29 @@ With `ARAKUN_STATE` set, these are in the folder of that file instead.
 | Sessions and their transcripts | `~/.local/share/arakun/sessions/` |
 | Sessions written out as Markdown for another agent to read | `~/.local/share/arakun/linked/` |
 | Images pasted into the composer, sent from the phone, or returned by a tool | `~/.local/share/arakun/pastes/` |
+| Images picked as project icons | `~/.local/share/arakun/project-icons/` |
 | Sessions that run without a window | `~/.local/share/arakun/headless/` |
+| The Chats space: the folder its sessions work in, and what they write there | `~/.local/share/arakun/chats/` |
 | Memory (or the folder `ARAKUN_MEMORY_DIR` names) | `~/.local/share/arakun/memory/` |
 | Your settings from Settings › General, Privacy and Branches | `~/.local/share/arakun/settings.json` |
 | The sidebar's layout | `~/.local/share/arakun/sidebar.json` |
 | The optional tabs turned on in Settings › Tabs | `~/.local/share/arakun/extensions.json` |
+| Which of the GitHub, Linear and Artifacts tabs you had on, until the notice that says where they went is closed | `~/.local/share/arakun/retired-tabs.json` |
 | Prompts sent from the composer, for ↑ and ↓ | `~/.local/share/arakun/history.json` |
 | Saved prompts | `~/.local/share/arakun/prompts.json` |
 | Notice history | `~/.local/share/arakun/notices.json` |
 | Saved palettes | `~/.local/share/arakun/palettes.json` |
 | Community widgets: each version's files under `<author>/<name>/<version>`, and `widgets.toml` with where each shows and what you allowed it (its tokens are in the keyring) | `~/.local/share/arakun/widgets/` |
 | `Ctrl+K` rules | `~/.local/share/arakun/rules.json` |
-| What you pinned from the palette (`Alt+P`) | `~/.local/share/arakun/pins.json` |
+| Pins: rows of the palette (`Alt+P`), and links, commands and files from Customize › Sidebar | `~/.local/share/arakun/pins.json` |
 | Your to-dos, added from the palette | `~/.local/share/arakun/todos.json` |
+| The tasks checked off in plans an agent drew in a session | `~/.local/share/arakun/plans.json` |
 | What the palette ranks first | `~/.local/share/arakun/palette-frecency.json` |
 | Voice settings | `~/.local/share/arakun/voice.json` |
 | The Phone tab's settings and pairings (the private keys are in the keyring) | `~/.local/share/arakun/phone.json` |
 | Servers the app is paired with or reaches through your account (Computers tab) | `~/.local/share/arakun/servers.json` |
 | What each paired server listed last | `~/.local/share/arakun/servers-inbox.json` |
+| Copies of the `artifacts/` folders of servers' environments, for the Artifacts tab | `~/.local/share/arakun/server-artifacts/` |
 | GitHub tab settings | `~/.local/share/arakun/github.json` |
 | Review drafts (GitHub tab) | `~/.local/share/arakun/github/drafts/` |
 | The PR agent's cards you saw and dealt with (arakun-pilot) | `~/.local/share/arakun/pilot.json` |
@@ -85,6 +90,9 @@ These stay in `~/.local/share/arakun/` whatever `ARAKUN_STATE` says.
 | Surveys from the last fetch | `~/.local/share/arakun/surveys.json` |
 | The surveys you saw | `~/.local/share/arakun/surveys-seen.json` |
 | Agent adapters (npm), and each agent's log `<agent>.log` with one older copy `<agent>.old.log` | `~/.local/share/arakun/agents/` |
+| The ACP registry from the last fetch, refreshed once a day | `~/.local/share/arakun/agents/registry.json` |
+| The packages of agents from the ACP registry, one folder each | `~/.local/share/arakun/agents/registry/` |
+| The home folder each agent from the ACP registry runs with, where it keeps its sign-in and settings | `~/.local/share/arakun/agent-homes/` |
 | The usage log and its older copy `usage.old.jsonl` (or the file `ARAKUN_USAGE_LOG` names) | `~/.local/share/arakun/usage.jsonl` |
 | Claude seats (`arakun seat add`), one empty file per seat; their tokens are in the keyring | `~/.local/share/arakun/seats/` |
 | The Claude seats' last limits | `~/.local/share/arakun/claude-seats.json` |
@@ -109,7 +117,7 @@ These stay in `~/.local/share/arakun/` whatever `ARAKUN_STATE` says.
 | Linear: the sessions started from Linear (deliveries handled, runs, reports not yet sent) | `~/.local/share/arakun/linear/runs.json` |
 | Doop sign-ins (`sessions.json`; their keys and tokens are in the keyring) and canvases added by link (`pins.json`) | `~/.local/share/arakun/doop/` |
 | PostHog sign-ins (`sessions.json`; the keys are in the keyring) and links (`links.json`) | `~/.local/share/arakun/posthog/` |
-| Caches: Doop renders, PostHog answers, favicons, marketplaces, Marketplace items | `~/.local/share/arakun/cache/` |
+| Caches: Doop renders, PostHog answers, smaller copies of images, favicons, marketplaces, Marketplace items | `~/.local/share/arakun/cache/` |
 | `arakun server`: its settings, sign-in, Linear settings and runs, sessions and socket (or the folder `ARAKUN_SERVER_DIR` names) | `~/.local/share/arakun/server/` |
 | Updates: the version waiting | `~/.local/share/arakun/update.json` |
 | Held while an update downloads | `~/.local/share/arakun/update.lock` |
@@ -153,16 +161,32 @@ treat it like the files the agent worked on before you share it.
 
 ## Environment variables
 
+A variable that turns something on or off takes `1`, `on`, `true` or `yes` for on and
+`0`, `off`, `false` or `no` for off, in any case. Any other value is the same as not
+setting it. The tables below say `1` and `0` (or `off` where that reads better).
+`ARAKUN_NOTIFY`, `ARAKUN_AGENT_HINT`, `ARAKUN_UPDATES`, `ARAKUN_CI`, `ARAKUN_GITHUB`,
+`ARAKUN_NOTICES` and `ARAKUN_KEEP_WARM` only turn something off: an on word does
+nothing, and Settings or the default decides.
+A test fails when the code reads an `ARAKUN_` variable these tables leave out.
+
 ### Settings
 
 | Variable | What it does |
 |---|---|
 | `ARAKUN_STATE` | Another state file. That Arakun keeps its own files, socket and sign-ins next to it. `arakun dev` sets it. |
+| `ARAKUN_LANGUAGE` | The interface language when Settings › General › Language is Same as the system: a tag this build ships, such as `en` or `es`. `.cargo/config.toml` sets it to `en` for tests and `cargo run`. |
 | `ARAKUN_MEMORY` | `off` keeps memory out of prompts and stops recording sessions in it, whatever Settings › General › Agents › Memory says. `on` keeps it in prompts even with Notes to agents off. |
 | `ARAKUN_MEMORY_DIR` | Another folder for memory. Default: `memory` in the data folder. |
 | `ARAKUN_USAGE_LOG` | Another file for the usage log. Default: `usage.jsonl` in the data folder. |
 | `ARAKUN_SERVER_DIR` | Another folder for `arakun server` (an absolute path), to run a second server. Default: `server` in the data folder. |
-| `ARAKUN_TEAMS_URL` | Another Arakun cloud server for the relay and sign-in. Default: `https://app.arakun.dev`. It must be `https://`, except for localhost. |
+| `ARAKUN_SERVER_TERMINAL` | A program `arakun server` starts its terminals through, with the terminal's command as its arguments. A cloud machine sets it to run them as its agents' user. |
+| `ARAKUN_AGENT_HOME` | The home folder of the agents' user (an absolute path), when Claude Code and Codex run as another user than `arakun server`. The server looks there for their sign-ins, plugins and skills, and reads or writes the files it may not open itself through `ARAKUN_SERVER_TERMINAL`. A sandboxed agent gets that home's folders, and the files the sandbox keeps read-only there are made as that user. A cloud machine sets it to `/home/agent`. |
+| `ARAKUN_SERVER_SANDBOX` | On (`1`, `true`, `on` or `yes`) makes `arakun server` run each folder's agents sandboxed unless the folder's choice says otherwise. A cloud machine sets it. |
+| `ARAKUN_SANDBOXES` | The folder each sandboxed agent's folder and `/tmp` go in (an absolute path), when the agents' user can't enter Arakun's own data folder. Default: `sandboxes` in Arakun's data folder. A cloud machine sets it to `/var/lib/arakun-sandboxes`. |
+| `ARAKUN_WORKSPACES` | Another folder for the worktrees Arakun and `arakun server` make (an absolute path). Default: `~/arakun-workspaces`. A cloud machine sets it to `/work/arakun-workspaces`, a folder its agents' user can enter. |
+| `ARAKUN_TEAMS_URL` | Another Arakun cloud server for the relay and sign-in. Default: `https://app.arakun.ai`. It must be `https://`, except for localhost. |
+| `ARAKUN_CANVAS_URL` | Another canvas server for the Canvas tab and `arakun canvas`. Default: `https://canvas.arakun.ai`. |
+| `ARAKUN_CANVAS_SESSION_FILE` | A file that holds the Arakun session for the Canvas tab and `arakun canvas`, read instead of the keyring. |
 | `ARAKUN_TELEMETRY` | `0` turns crash reports, usage counts and feedback off and skips the question. `1` turns crash reports and usage counts on. `DO_NOT_TRACK=1` wins over it. |
 | `ARAKUN_UPDATES` | `0` turns update checks off for one run. Settings › General › Updates says so and doesn't change. |
 | `ARAKUN_REDACTED` | `1` turns redacted mode on for one run. |
@@ -182,16 +206,16 @@ treat it like the files the agent worked on before you share it.
 | `ARAKUN_CLAUDE_ACP` | A command that starts another Claude Code adapter instead of the one installed with npm. |
 | `ARAKUN_CODEX_ACP` | A command that starts another Codex adapter instead of the one installed with npm. |
 | `ARAKUN_DROID_BIN` | Another `droid` binary. |
-| `ARAKUN_DROID_ACP` | Any value but empty or `0` runs Droid over ACP instead of its own protocol. |
+| `ARAKUN_DROID_ACP` | `1` runs Droid over ACP instead of its own protocol. |
 | `ARAKUN_DROID` | With `ARAKUN_DROID_ACP`, a command that starts Droid instead. |
 | `ARAKUN_OPENCODE_BIN` | Another `opencode` binary. |
 | `ARAKUN_OPENCODE_ACP` | A command that starts OpenCode instead. |
-| `ARAKUN_OPENCODE_ALL_MODELS` | Any value but empty or `0` lists every OpenCode provider and model, not only the pinned few. |
+| `ARAKUN_OPENCODE_ALL_MODELS` | `1` lists every OpenCode provider and model, not only the pinned few. |
 | `ARAKUN_OPENCODE_AUTH` | OpenCode's credentials file (an absolute path), when it is not in the usual place. |
 | `ARAKUN_DEVIN_BIN` | Another `devin` binary. |
 | `ARAKUN_DEVIN_ACP` | A command that starts Devin instead of `devin acp`. |
-| `ARAKUN_CURSOR_BIN` | Another `cursor-agent` binary. |
-| `ARAKUN_CURSOR_ACP` | A command that starts Cursor instead of `cursor-agent acp`. |
+| `ARAKUN_GROK_BIN` | Another `grok` binary. |
+| `ARAKUN_GROK_ACP` | A command that starts Grok Build instead of `grok agent stdio`. |
 | `ARAKUN_AGY_BIN` | Another `agy` binary (Antigravity). |
 | `ARAKUN_ANTIGRAVITY_ACP` | A command that starts Antigravity instead of `agy acp`. |
 | `ARAKUN_ANTHROPIC_KEY` | An Anthropic API key for Claude models in Arakun's own agent loop. Default: the key in `~/.config/arakun/anthropic-key`. |
@@ -215,7 +239,7 @@ These need the default `browser` cargo feature.
 | `ARAKUN_BROWSER_FPS` | Frames per second for pages, 1 to 360. Default: the display's refresh rate. |
 | `ARAKUN_BROWSER_GPU` | Linux: `1` hands page frames over on the GPU (DMA-BUF). |
 | `ARAKUN_BROWSER_IDLE_MS` | How often a visible page is polled, in milliseconds. Default: 33. |
-| `ARAKUN_BROWSER_DEBUG` | Logs CEF's message pump to stderr. |
+| `ARAKUN_BROWSER_DEBUG` | `1` logs CEF's message pump to stderr. |
 
 ### Install scripts
 
@@ -227,15 +251,16 @@ These need the default `browser` cargo feature.
 
 | Variable | What it does |
 |---|---|
-| `ARAKUN_ACP_TRACE` | Prints every message between Arakun and its agents to stderr (see [Logs](#logs)). |
-| `ARAKUN_TIMING` | Prints startup and browser timings to stderr. |
-| `ARAKUN_CRASH_MARKER` | Lets a debug build leave the crash marker, to try the crash notice. |
-| `ARAKUN_SURVEY_NOW` | Debug builds: shows the survey card at once. |
+| `ARAKUN_ACP_TRACE` | `1` prints every message between Arakun and its agents to stderr (see [Logs](#logs)). |
+| `ARAKUN_TIMING` | `1` prints startup and browser timings to stderr. |
+| `ARAKUN_CANVAS_TRACE` | `1` prints every Canvas scroll event and the zoom it made to stderr. |
+| `ARAKUN_CRASH_MARKER` | `1` lets a debug build leave the crash marker, to try the crash notice. |
+| `ARAKUN_SURVEY_NOW` | Debug builds: `1` shows the survey card at once. |
 | `ARAKUN_ISLAND_SOCKET` | Another island socket, for a test island. |
 | `ARAKUN_ISLAND_PASSTHROUGH` | `1` lets clicks pass through a test island. |
-| `ARAKUN_DEMO_EVENTS` | Prints browser events in the `browser_demo` example. |
+| `ARAKUN_DEMO_EVENTS` | `1` prints browser events in the `browser_demo` example. |
 | `ARAKUN_TERM_CMD` | The command the `terminal_demo` example runs instead of the shell. |
-| `ARAKUN_TERM_DOCK` | Shows the `terminal_demo` example as a dock. |
+| `ARAKUN_TERM_DOCK` | `1` shows the `terminal_demo` example as a dock. |
 
 ### Set when Arakun is built
 
@@ -267,12 +292,14 @@ Arakun sets these for what it starts. You don't set them yourself.
 
 | Variable | What it does |
 |---|---|
-| `ARAKUN_BLESS` | Makes tests write the generated tables in the docs (files, shortcuts, commands) and the accessibility baseline instead of failing. |
+| `ARAKUN_BLESS` | `1` makes tests write the generated tables in the docs (files, shortcuts, commands) and the accessibility baseline instead of failing. |
 | `ARAKUN_LINEAR_FIXTURE`, `ARAKUN_POSTHOG_FIXTURE`, `ARAKUN_DOOP_FIXTURE` | A JSON file of made-up answers for that tab, read only by a test Arakun. |
 | `ARAKUN_USAGE_FIXTURE` | A JSON file that stands in for Factory's usage API. |
 | `ARAKUN_PILOT_BOARD` | A board file to read instead of the arakun-pilot Worker. |
 | `ARAKUN_TEAMS_FIXTURE` | A stand-in Teams account, to see the Teams views offline. |
 | `ARAKUN_TEAMS_FIXTURE_SIGN_IN` | With the fixture, starts signed out and plays the sign-in to `ok`, `expired` or `denied`. |
 | `ARAKUN_TEAMS_E2E` | The account and sessions for the Teams end-to-end test. |
+| `ARAKUN_CANVAS_E2E` | The canvas the `arakun canvas` end-to-end test uses against the real canvas server. |
+| `ARAKUN_CANVAS_TAB_E2E` | `1` runs the Canvas tab's end-to-end test against the real canvas server. |
 | `ARAKUN_ISLAND_TEST_CHILD` | Marks a test's child process, which gets its own data folder. |
 | `ARAKUN_EQ_OUT` | Where an ignored agent-loop test writes its request, for the bench. |

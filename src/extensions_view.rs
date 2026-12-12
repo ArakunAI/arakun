@@ -29,20 +29,26 @@ use crate::loadable::Loadable;
 use crate::logos;
 use crate::sidebar::{self, View};
 use crate::subnav::{Entry, Lead, Line};
-use crate::theme;
+use crate::t;
+use crate::theme::{self, FontSans as _};
 use crate::ui::Typography as _;
 use crate::ui::{self, ButtonKind, Tone, Type, icon};
 
 mod agents;
+pub mod connection;
 mod cost;
+mod manage;
 mod market;
 mod remote;
+mod signin;
+mod v5;
 mod widget_index;
 mod widgets;
 
 use agents::{Agent, Show, Use, Uses};
 use market::{Market, MarketState};
 pub use remote::ServerTarget;
+use v5::{Page, PageState};
 
 /// Reopening the tab rereads what is older than this.
 const STALE: Duration = Duration::from_secs(5 * 60);
@@ -67,10 +73,14 @@ pub enum ExtensionsEvent {
     Server(String, serde_json::Value),
     /// Something changed on this computer: the paired servers get what they lack.
     Mirror,
+    /// A community widget was added, by id, and where it shows.
+    WidgetAdded(String, crate::widget::store::Place),
+    /// Load a widget from a folder: the window asks which.
+    LoadWidget,
 }
 
 /// What the page lists.
-#[derive(Clone, Copy, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 enum Kind {
     Servers,
     Plugins,
@@ -88,6 +98,8 @@ enum Fix {
     /// Drop the rejected token and sign in with OAuth.
     UseSignIn,
     ReplaceToken,
+    /// Take it off the folder's list of turned-off servers.
+    TurnOn,
     Approve,
     RunCommand,
     Retry,
@@ -95,16 +107,17 @@ enum Fix {
 }
 
 impl Fix {
-    fn label(self) -> &'static str {
+    fn label(self) -> SharedString {
         match self {
-            Fix::SignIn => "Sign in",
-            Fix::Connect => "Connect",
-            Fix::UseSignIn => "Sign in with your account",
-            Fix::ReplaceToken => "Replace token",
-            Fix::Approve => "Approve in Claude",
-            Fix::RunCommand => "Run in terminal",
-            Fix::Retry => "Check again",
-            Fix::Remove => "Remove",
+            Fix::SignIn => t!("extensions-fix-sign-in"),
+            Fix::Connect => t!("extensions-fix-connect"),
+            Fix::UseSignIn => t!("extensions-fix-use-sign-in"),
+            Fix::ReplaceToken => t!("extensions-fix-replace-token"),
+            Fix::TurnOn => t!("extensions-fix-turn-on"),
+            Fix::Approve => t!("extensions-fix-approve"),
+            Fix::RunCommand => t!("extensions-fix-run-command"),
+            Fix::Retry => t!("extensions-fix-retry"),
+            Fix::Remove => t!("extensions-fix-remove"),
         }
     }
 
@@ -114,7 +127,7 @@ impl Fix {
             Fix::ReplaceToken => "square-lock02",
             Fix::Approve => "checkmark-circle02",
             Fix::RunCommand => "computer-terminal01",
-            Fix::Retry => "refresh01",
+            Fix::Retry | Fix::TurnOn => "refresh01",
             Fix::Remove => "delete02",
         }
     }
@@ -136,9 +149,8 @@ fn diagnose(s: &Server) -> Option<(String, Vec<Fix>)> {
                 }
                 let mut why = d.explain(true);
                 if d.oauth {
-                    why.push_str(
-                        " It also supports signing in with your account, which renews itself.",
-                    );
+                    why.push(' ');
+                    why.push_str(&t!("extensions-why-oauth-too"));
                 }
                 why
             }
@@ -155,34 +167,33 @@ fn diagnose(s: &Server) -> Option<(String, Vec<Fix>)> {
                     fixes.push(Fix::RunCommand);
                 }
                 fixes.push(Fix::Retry);
-                format!(
-                    "{state}: its command exits before Claude can talk to it. Run it in a terminal to see its error."
-                )
+                t!("extensions-why-command-exits", state = state.as_str()).to_string()
             }
             None => {
                 fixes.push(Fix::SignIn);
                 fixes.push(Fix::Retry);
-                format!("{state}. Check the URL, or sign in again.")
+                t!("extensions-why-failed", state = state.as_str()).to_string()
             }
         },
         Health::NeedsAuth if s.unused_connector() => {
             fixes.push(Fix::Connect);
-            "A connector of your claude.ai account. Connect it to give Claude its tools in every project.".into()
+            t!("extensions-why-connector").to_string()
         }
         Health::NeedsAuth => {
             fixes.push(Fix::SignIn);
-            "Its sign-in is missing or expired. Sign in once and Claude keeps it fresh.".into()
+            t!("extensions-why-needs-auth").to_string()
         }
         Health::Pending => {
             fixes.push(Fix::Approve);
-            "The repo's .mcp.json shares it and nobody approved it yet. Claude asks when it starts in this folder.".into()
+            t!("extensions-why-pending").to_string()
         }
         Health::Off => {
-            "Turned off in this folder. Turn it back on from /mcp in Claude Code.".into()
+            fixes.push(Fix::TurnOn);
+            t!("extensions-why-off").to_string()
         }
         Health::Unknown => {
             fixes.push(Fix::Retry);
-            "Not checked: claude mcp list did not answer in time.".into()
+            t!("extensions-why-unknown").to_string()
         }
     };
     if s.editable() && !matches!(s.health, Health::Off | Health::Unknown) {
@@ -226,11 +237,16 @@ pub struct ExtensionsView {
     /// The server whose new token is being typed.
     token_for: Option<String>,
     token: Entity<TextInput>,
-    /// The server whose Remove was clicked once.
+    /// The server, or `plugin:<id>`, `skill:<path>` or `widget:<id>`, whose
+    /// Remove was clicked once.
     confirm_remove: Option<String>,
+    /// What the job in `op` does, when it removes or updates.
+    op_doing: Option<SharedString>,
     notice: Option<SharedString>,
     /// Until when to reread now and then: a sign-in runs in a terminal.
     watch_until: Option<Instant>,
+    /// The last sign-in started here, until it is dismissed.
+    sign_in: Option<signin::SignIn>,
     _token: Subscription,
     _poll: Task<()>,
 
@@ -249,22 +265,25 @@ pub struct ExtensionsView {
     views: sidebar::OptionalTabs,
     /// Where Browse installs, and what the paired servers said they hold.
     targets: remote::Targets,
+    /// The page shown, and what the pages keep (`v5`).
+    pages: PageState,
 }
 
 impl EventEmitter<ExtensionsEvent> for ExtensionsView {}
 
 impl ExtensionsView {
     pub fn new(views: sidebar::OptionalTabs, cx: &mut Context<Self>) -> Self {
-        let query = cx.new(|cx| TextInput::new("Search plugins, MCP servers and skills…", cx));
+        let query = cx.new(|cx| TextInput::new(t!("extensions-search-all"), cx));
         let sub = cx.subscribe(&query, |this, input, ev: &InputEvent, cx| match ev {
             InputEvent::Changed => {
+                this.page_query_changed(cx);
                 this.query_changed(cx);
                 cx.notify()
             }
             InputEvent::Cancel => input.update(cx, |i, cx| i.set_text("", cx)),
             _ => {}
         });
-        let token = cx.new(|cx| TextInput::new("Paste the new token…", cx).secret());
+        let token = cx.new(|cx| TextInput::new(t!("extensions-token-placeholder"), cx).secret());
         let token_sub = cx.subscribe(&token, |this, _, ev: &InputEvent, cx| match ev {
             InputEvent::Submit => this.save_token(cx),
             InputEvent::Cancel => {
@@ -277,6 +296,11 @@ impl ExtensionsView {
             let watching = this.watch_until.is_some_and(|t| Instant::now() < t);
             if watching && !this.claude.loading() && this.op.is_none() {
                 this.load_claude(cx);
+            }
+            // The wait ran out with no read since: say so, with the last read.
+            if !watching && this.sign_in.as_ref().is_some_and(|s| s.waiting()) {
+                this.update_sign_in();
+                cx.notify();
             }
         });
         Self {
@@ -299,8 +323,10 @@ impl ExtensionsView {
             token_for: None,
             token,
             confirm_remove: None,
+            op_doing: None,
             notice: None,
             watch_until: None,
+            sign_in: None,
             _token: token_sub,
             _poll: poll,
             droid: None,
@@ -314,6 +340,7 @@ impl ExtensionsView {
             _query: sub,
             views,
             targets: remote::Targets::default(),
+            pages: PageState::default(),
         }
     }
 
@@ -337,6 +364,21 @@ impl ExtensionsView {
             self.show = Show::Only(Agent::Claude);
         }
         self.set_kind(kind, cx);
+    }
+
+    /// Opens an installed MCP server's row, and starts its sign-in when it
+    /// needs one: what Connect on a plan's card does for a server Claude Code
+    /// already has.
+    pub fn show_server(&mut self, name: &str, sign_in: bool, cx: &mut Context<Self>) {
+        if self.show != Show::All {
+            self.show = Show::Only(Agent::Claude);
+        }
+        self.set_kind(Kind::Servers, cx);
+        self.open = Some(format!("mcp:{name}"));
+        if sign_in {
+            self.start_sign_in(name, cx);
+        }
+        cx.notify();
     }
 
     /// Turns an optional tab on or off, as its switch in Settings › Tabs does.
@@ -369,6 +411,9 @@ impl ExtensionsView {
         self.droid_at = None;
         self.open = None;
         self.error = None;
+        // A sign-in belongs to the folder it started in.
+        self.sign_in = None;
+        self.watch_until = None;
         cx.notify();
     }
 
@@ -378,6 +423,15 @@ impl ExtensionsView {
             .data
             .as_ref()
             .map_or(0, ClaudeExtensions::problems)
+    }
+
+    /// Something was removed outside the tab (`arakun marketplace remove`):
+    /// read what is installed again.
+    pub fn removed_elsewhere(&mut self, cx: &mut Context<Self>) {
+        self.load_claude(cx);
+        self.load_repo_has(cx);
+        self.read_installed_widgets();
+        cx.notify();
     }
 
     pub fn refresh_if_stale(&mut self, cx: &mut Context<Self>) {
@@ -397,14 +451,15 @@ impl ExtensionsView {
     }
 
     fn refresh(&mut self, cx: &mut Context<Self>) {
+        // Refresh is on Installed now: a failed widget index read is asked
+        // again when Home or Community shows next.
+        self.ws.cards.error = None;
         if self.kind == Kind::Marketplace {
             self.ask_remote(true, cx);
             // Asked for, a failed load is tried again at once.
             self.ms.failed_at = None;
             // A failed skills.sh search too, for the same words.
             self.ms.skills.error = None;
-            // And the widget index.
-            self.ws.cards.error = None;
             self.open_market(cx);
         }
         self.load_claude(cx);
@@ -458,6 +513,7 @@ impl ExtensionsView {
                 };
                 let signed_in = this.claude.data.as_ref().map(waiting) > Some(waiting(&found));
                 this.claude.data = Some(found);
+                this.update_sign_in();
                 if signed_in {
                     cx.emit(ExtensionsEvent::Mirror);
                 }
@@ -507,7 +563,8 @@ impl ExtensionsView {
                     // A plugin's switch is in the files: no need to check every server again.
                     Ok(()) => this.reload_files(cx),
                     Err(e) => {
-                        this.error = Some(format!("Could not change the plugin: {e:#}").into())
+                        let error = format!("{e:#}");
+                        this.error = Some(t!("extensions-plugin-change-failed", error = error))
                     }
                 }
                 cx.notify();
@@ -517,11 +574,12 @@ impl ExtensionsView {
         cx.notify();
     }
 
-    /// Runs a fix on `name` in the background, rereads, then runs `then` in a terminal.
+    /// Runs a fix on `name` in the background, rereads, then runs `then` in a
+    /// terminal. `done` is the whole notice once it worked.
     fn run_op(
         &mut self,
         name: String,
-        done: impl Into<String>,
+        done: impl Into<SharedString>,
         job: impl FnOnce() -> anyhow::Result<()> + Send + 'static,
         then: Option<String>,
         cx: &mut Context<Self>,
@@ -540,9 +598,10 @@ impl ExtensionsView {
                 .await;
             let _ = this.update(cx, |this, cx| {
                 this.op = None;
+                this.op_doing = None;
                 match result {
                     Ok(()) => {
-                        this.notice = Some(format!("{} {done}.", display_name(&name)).into());
+                        this.notice = Some(done);
                         this.token_for = None;
                         if let Some(command) = then {
                             this.watch();
@@ -554,6 +613,11 @@ impl ExtensionsView {
                     }
                     Err(e) => {
                         this.error = Some(format!("{}: {e:#}", display_name(&name)).into());
+                        // The sign-in that was to follow never started.
+                        if this.signing_in(&name) {
+                            this.sign_in = None;
+                            this.watch_until = None;
+                        }
                         // A job that did part of its work (a package with one
                         // skill that failed) still changed what is installed.
                         this.load_claude(cx);
@@ -572,6 +636,80 @@ impl ExtensionsView {
         self.watch_until = Some(Instant::now() + WATCH_FOR);
     }
 
+    /// Follows a sign-in to `name`, whose URL or command is `target`, from
+    /// its terminal opening to Claude connecting.
+    fn track_sign_in(&mut self, name: &str, target: &str) {
+        self.sign_in = Some(signin::SignIn::new(name, target, Instant::now(), WATCH_FOR));
+        self.watch();
+    }
+
+    /// Runs the sign-in to `name` in a terminal and follows it.
+    fn start_sign_in(&mut self, name: &str, cx: &mut Context<Self>) {
+        let target = self
+            .claude
+            .data
+            .as_ref()
+            .and_then(|x| x.servers.iter().find(|s| s.name == name))
+            .map(|s| s.target.clone())
+            .unwrap_or_default();
+        self.track_sign_in(name, &target);
+        cx.emit(ExtensionsEvent::Run(claude_ext::login_command(name)));
+        cx.notify();
+    }
+
+    /// Checks the sign-in against the last read; an ended one stops the rereads.
+    fn update_sign_in(&mut self) {
+        let Some(sign_in) = &mut self.sign_in else {
+            return;
+        };
+        let servers = self
+            .claude
+            .data
+            .as_ref()
+            .map_or(&[][..], |x| x.servers.as_slice());
+        if sign_in.update(servers, Instant::now()) {
+            self.watch_until = None;
+        } else if sign_in.outdated(servers) {
+            // What it ended as is no longer true: the server's own state shows.
+            self.sign_in = None;
+        }
+    }
+
+    /// Stops following the sign-in. Its terminal stays open.
+    fn drop_sign_in(&mut self, cx: &mut Context<Self>) {
+        if self.sign_in.take().is_some_and(|s| s.waiting()) {
+            self.watch_until = None;
+        }
+        cx.notify();
+    }
+
+    /// The sign-in `name` is in now, if one was started here.
+    fn sign_in_of(&self, name: &str) -> Option<&signin::SignIn> {
+        self.sign_in.as_ref().filter(|s| s.server == name)
+    }
+
+    /// Whether `name`'s sign-in runs now.
+    fn signing_in(&self, name: &str) -> bool {
+        self.sign_in_of(name).is_some_and(signin::SignIn::waiting)
+    }
+
+    /// A server's state in a word, a sign-in running here first.
+    fn server_badge(&self, s: &Server) -> (SharedString, Tone) {
+        if self.signing_in(&s.name) {
+            return (t!("extensions-state-signing-in"), Tone::Info);
+        }
+        match (&s.health, &s.diagnosis) {
+            (Health::Failed(_), Some(d)) if matches!(d.status, 401 | 403) && d.oauth => {
+                if s.token_header().is_some() {
+                    (t!("extensions-state-token-rejected"), Tone::Danger)
+                } else {
+                    (t!("extensions-state-sign-in-expired"), Tone::Warning)
+                }
+            }
+            _ => health_badge(&s.health),
+        }
+    }
+
     /// Runs a command in a terminal that may change what Claude reaches.
     fn run_and_watch(&mut self, command: String, cx: &mut Context<Self>) {
         self.watch();
@@ -582,7 +720,7 @@ impl ExtensionsView {
         let Some(cwd) = self.cwd.clone() else { return };
         let (name, scope) = (s.name.clone(), s.scope.clone());
         match action {
-            Fix::SignIn | Fix::Connect => self.run_and_watch(claude_ext::login_command(&name), cx),
+            Fix::SignIn | Fix::Connect => self.start_sign_in(&name, cx),
             Fix::Approve => self.run_and_watch("claude".into(), cx),
             Fix::RunCommand => cx.emit(ExtensionsEvent::Run(s.target.clone())),
             Fix::Retry => self.load_claude(cx),
@@ -590,13 +728,23 @@ impl ExtensionsView {
                 let header = s.token_header().unwrap_or("Authorization").to_string();
                 let login = claude_ext::login_command(&name);
                 let n = name.clone();
+                // A busy job means this one won't start.
+                if self.op.is_none() {
+                    self.track_sign_in(&name, &s.target);
+                }
+                let done = t!("extensions-done-use-sign-in", name = display_name(&name));
                 self.run_op(
                     name,
-                    "now signs in with your account",
+                    done,
                     move || claude_ext::use_sign_in(&cwd, &n, &scope, &header),
                     Some(login),
                     cx,
                 );
+            }
+            Fix::TurnOn => {
+                let n = name.clone();
+                let done = t!("extensions-done-turned-on", name = display_name(&name));
+                self.run_op(name, done, move || claude_ext::turn_on(&cwd, &n), None, cx);
             }
             Fix::ReplaceToken => {
                 self.token_for = Some(name);
@@ -611,9 +759,10 @@ impl ExtensionsView {
                     return;
                 }
                 let n = name.clone();
+                let done = t!("extensions-done-removed", name = display_name(&name));
                 self.run_op(
                     name,
-                    "was removed",
+                    done,
                     move || claude_ext::remove(&cwd, &n, &scope),
                     None,
                     cx,
@@ -641,9 +790,10 @@ impl ExtensionsView {
         let token = self.token.read(cx).text().to_string();
         self.token.update(cx, |i, cx| i.set_text("", cx));
         let n = name.clone();
+        let done = t!("extensions-done-token", name = display_name(&name));
         self.run_op(
             name,
-            "has its new token",
+            done,
             move || claude_ext::replace_token(&cwd, &n, &scope, &header, &token),
             None,
             cx,
@@ -731,10 +881,7 @@ impl ExtensionsView {
 
     fn install_seo(&mut self, cx: &mut Context<Self>) {
         if cfg!(windows) {
-            self.error = Some(
-                "Arakun installs Claude SEO with a POSIX shell script; on Windows follow the plugin's README (github.com/AgriciDaniel/claude-seo)."
-                    .into(),
-            );
+            self.error = Some(t!("extensions-seo-windows"));
             cx.notify();
             return;
         }
@@ -742,7 +889,7 @@ impl ExtensionsView {
         match plugins::write_seo_script(&crate::state::data_dir(), claude) {
             Ok(command) => cx.emit(ExtensionsEvent::Run(command)),
             Err(e) => {
-                self.error = Some(format!("Could not write the install script: {e}").into());
+                self.error = Some(t!("extensions-seo-script-failed", error = e.to_string()));
                 cx.notify();
             }
         }
@@ -783,24 +930,18 @@ impl ExtensionsView {
         let wants = |k: Kind| kind == k;
         let mut body = div().flex().flex_col().gap(crate::ui::sp(28.));
         if !x.cli {
-            body = body.child(note(
-                "The claude command is not on your PATH, so this shows the config files only: no health, no plugins.",
-                Tone::Warning,
-            ));
+            body = body.child(note(t!("extensions-no-claude-cli"), Tone::Warning));
         }
         if let Some(e) = &self.droid_error {
             body = body.child(note(format!("Droid: {e}"), Tone::Danger));
         }
         if self.droid_absent && self.show == Show::Only(Agent::Droid) {
-            body = body.child(note(
-                "Droid's CLI is not installed, so nothing here is in Droid yet.",
-                Tone::Info,
-            ));
+            body = body.child(note(t!("extensions-no-droid-cli"), Tone::Info));
         }
         let droid = self.droid.as_ref();
         let droid_servers: &[McpServer] = droid.map_or(&[], |d| &d.servers);
         let droid_skills: &[extensions::Skill] = droid.map_or(&[], |d| &d.skills);
-        // Until Droid answers, its column would say "Not in Droid" for all.
+        // Until Droid answers, no row would show its mark.
         let asking = (self.droid.is_none() || self._droid_task.is_some()) && !self.droid_absent;
         let asking_aside = || {
             asking.then(|| {
@@ -811,7 +952,7 @@ impl ExtensionsView {
                     .ty(Type::Caption)
                     .text_color(theme::text_subtle())
                     .child(ui::spinner(12., theme::text_faint()))
-                    .child("Asking Droid…")
+                    .child(t!("extensions-asking-droid"))
             })
         };
 
@@ -869,10 +1010,7 @@ impl ExtensionsView {
                     let all = filtering || self.unfolded.contains("connectors");
                     rows.push(
                         group_row(
-                            format!(
-                                "claude.ai connectors you haven't connected · {}",
-                                offered.len()
-                            ),
+                            t!("extensions-connectors-offered", count = offered.len()).to_string(),
                             (!all).then(|| {
                                 self.show_all("connectors".into(), offered.len(), cx)
                                     .into_any_element()
@@ -889,9 +1027,9 @@ impl ExtensionsView {
                     }
                 }
                 if rows.is_empty() {
-                    let empty = self.unused_empty().unwrap_or_else(|| {
-                        "No MCP servers. Add one with `claude mcp add` or `droid mcp add`.".into()
-                    });
+                    let empty = self
+                        .unused_empty()
+                        .unwrap_or_else(|| t!("extensions-servers-empty").to_string());
                     rows.push(empty_row(&empty).into_any_element());
                 }
                 let healthy = x
@@ -909,35 +1047,43 @@ impl ExtensionsView {
                         .ty(Type::Caption)
                         .text_color(theme::text_subtle())
                         .child(ui::spinner(12., theme::text_faint()))
-                        .child("Checking connections…")
+                        .child(t!("extensions-servers-checking"))
                         .into_any_element()
                 } else if let Some(a) = asking_aside() {
                     a.into_any_element()
                 } else if self.show == Show::Only(Agent::Droid) {
                     let on = droid_servers.iter().filter(|s| s.enabled()).count();
                     ui::status_dot(
-                        format!("{on} of {} on for Droid", droid_servers.len()),
+                        t!(
+                            "extensions-servers-on-for-droid",
+                            on = on,
+                            count = droid_servers.len()
+                        ),
                         Tone::Success,
                     )
                     .into_any_element()
                 } else if problems > 0 {
                     ui::status_dot(
-                        format!(
-                            "{problems} need{} you",
-                            if problems == 1 { "s" } else { "" }
-                        ),
+                        t!("extensions-servers-need-you", count = problems),
                         Tone::Warning,
                     )
                     .into_any_element()
                 } else {
-                    ui::status_dot(format!("{healthy} of {mine} connected"), Tone::Success)
-                        .into_any_element()
+                    ui::status_dot(
+                        t!(
+                            "extensions-servers-connected",
+                            healthy = healthy,
+                            count = mine
+                        ),
+                        Tone::Success,
+                    )
+                    .into_any_element()
                 };
                 for w in &x.warnings {
                     rows.push(
                         div()
                             .px(crate::ui::sp(16.))
-                            .py(crate::ui::sp(10.))
+                            .py(crate::ui::sp(8.))
                             .border_t_1()
                             .border_color(theme::border_subtle())
                             .child(note(w.clone(), Tone::Warning))
@@ -945,8 +1091,8 @@ impl ExtensionsView {
                     );
                 }
                 body = body.child(section(
-                    "MCP servers",
-                    "Tools your agents can call, and whether they reach them",
+                    t!("extensions-servers-title"),
+                    t!("extensions-servers-about"),
                     Some(aside),
                     table(&SERVER_COLS, rows),
                 ));
@@ -990,7 +1136,7 @@ impl ExtensionsView {
                 if rows.is_empty() {
                     let empty = self
                         .unused_empty()
-                        .unwrap_or_else(|| "No plugins installed. Find them under Browse.".into());
+                        .unwrap_or_else(|| t!("extensions-plugins-empty").to_string());
                     rows.push(empty_row(&empty).into_any_element());
                 }
                 let aside = match asking_aside().filter(|_| self.plugins.is_none()) {
@@ -1006,17 +1152,21 @@ impl ExtensionsView {
                                 x.plugins.len(),
                             ),
                         };
-                        let whose = match self.show {
-                            Show::All => String::new(),
-                            Show::Only(a) => format!(" for {}", a.name()),
+                        let text = match self.show {
+                            Show::All => t!("extensions-plugins-on", on = on, count = all),
+                            Show::Only(a) => t!(
+                                "extensions-plugins-on-for",
+                                on = on,
+                                count = all,
+                                agent = a.name()
+                            ),
                         };
-                        ui::status_dot(format!("{on} of {all} on{whose}"), Tone::Success)
-                            .into_any_element()
+                        ui::status_dot(text, Tone::Success).into_any_element()
                     }
                 };
                 body = body.child(section(
-                    "Plugins",
-                    "Bundles of skills, agents, commands and servers",
+                    t!("extensions-plugins-title"),
+                    t!("extensions-plugins-about"),
                     Some(aside),
                     table(&PLUGIN_COLS, rows),
                 ));
@@ -1049,7 +1199,7 @@ impl ExtensionsView {
                 // Sorted by cost, one list: the largest first, whatever their source.
                 let source =
                     |c: Option<&claude_ext::Skill>, d: Option<&extensions::Skill>| match (c, d) {
-                        _ if by_cost => "by cost".to_string(),
+                        _ if by_cost => t!("extensions-cost-sort-by-cost").to_string(),
                         (Some(s), _) => s.source.clone(),
                         (None, Some(s)) if !s.location.is_empty() => s.location.clone(),
                         _ => "other".to_string(),
@@ -1095,7 +1245,9 @@ impl ExtensionsView {
                     }
                 }
                 if rows.is_empty() {
-                    let empty = self.unused_empty().unwrap_or_else(|| "No skills. Personal ones live in ~/.claude/skills, project ones in .claude/skills.".into());
+                    let empty = self
+                        .unused_empty()
+                        .unwrap_or_else(|| t!("extensions-skills-empty").to_string());
                     rows.push(empty_row(&empty).into_any_element());
                 }
                 let aside = match asking_aside() {
@@ -1106,22 +1258,23 @@ impl ExtensionsView {
                             .ty(Type::Caption)
                             .text_color(theme::text_subtle())
                             .child(match self.show {
-                                Show::Only(Agent::Droid) => format!(
-                                    "{} of {} on for Droid",
-                                    droid_skills.iter().filter(|s| s.enabled).count(),
-                                    droid_skills.len()
+                                Show::Only(Agent::Droid) => t!(
+                                    "extensions-skills-on-for-droid",
+                                    on = droid_skills.iter().filter(|s| s.enabled).count(),
+                                    count = droid_skills.len()
                                 ),
-                                _ => format!(
-                                    "{personal} personal · {} from plugins",
-                                    x.skills.len() - personal
+                                _ => t!(
+                                    "extensions-skills-count",
+                                    personal = personal,
+                                    plugins = x.skills.len() - personal
                                 ),
                             })
                             .into_any_element()
                     }
                 };
                 body = body.child(section(
-                    "Skills",
-                    "Know-how your agents load when a task calls for it",
+                    t!("extensions-skills-title"),
+                    t!("extensions-skills-about"),
                     Some(aside),
                     table(&SKILL_COLS, rows),
                 ));
@@ -1143,10 +1296,10 @@ impl ExtensionsView {
     }
 
     /// The Status cell: the picked agent's state, or the item's own.
-    fn status_cell(&self, uses: &Uses, own: (&str, Tone)) -> Div {
+    fn status_cell(&self, uses: &Uses, own: (SharedString, Tone)) -> Div {
         match agents::state_for(self.show, uses) {
             Some(words) => agents::pill(words, Tone::Neutral, true),
-            None => agents::pill(own.0.to_string(), own.1, false),
+            None => agents::pill(own.0, own.1, false),
         }
     }
 
@@ -1223,7 +1376,7 @@ impl ExtensionsView {
         let spinning = self.droid_busy == Some(Busy::Server(name.clone()));
         let switch = self.agent_switch(
             format!("droid-server-switch-{name}"),
-            format!("{name} for Droid"),
+            t!("extensions-for-droid", name = name.as_str()).to_string(),
             on,
             spinning,
             s.managed,
@@ -1242,7 +1395,7 @@ impl ExtensionsView {
             ))
             .child(cell(Some(STATUS_W)).child(self.status_cell(&uses, droid_server_state(s))))
             .child(cell(Some(AGENTS_W)).child(agents::cell(self.show, &uses)))
-            .child(cell(Some(SOURCE_W)).child(ui::badge(s.source.clone(), Tone::Neutral)))
+            .child(cell(Some(SOURCE_W)).child(ui::tag(s.source.clone(), Tone::Neutral)))
             .child(cell(Some(TAGS_W)).child(tag_list(&tags, 3)))
             .child(
                 cell(Some(ACTIONS_W))
@@ -1272,9 +1425,13 @@ impl ExtensionsView {
             detail_panel()
                 .child(agents::card(&key, lines))
                 .child(facts_grid(vec![
-                    ("Transport", s.server_type.clone(), false),
-                    ("Status", s.status.clone(), false),
-                    ("Tools", s.tools.to_string(), false),
+                    (
+                        t!("extensions-fact-transport"),
+                        s.server_type.clone(),
+                        false,
+                    ),
+                    (t!("extensions-fact-status"), s.status.clone(), false),
+                    (t!("extensions-fact-tools"), s.tools.to_string(), false),
                 ]))
         });
         div().flex().flex_col().child(header).children(detail)
@@ -1288,8 +1445,10 @@ impl ExtensionsView {
         let (word, tone) = match droid {
             // Droid picked: its state, not Claude Code's health.
             Some(d) if self.show == Show::Only(Agent::Droid) => droid_server_state(d),
-            _ if checking && s.health == Health::Unknown => ("Checking…", Tone::Neutral),
-            _ => health_badge(&s.health),
+            _ if checking && s.health == Health::Unknown => {
+                (t!("extensions-state-checking"), Tone::Neutral)
+            }
+            _ => self.server_badge(s),
         };
         let mut tags: Vec<(String, u32)> = vec![(s.transport.to_uppercase(), CAT_BLUE)];
         if s.scope == Scope::ClaudeAi {
@@ -1360,7 +1519,7 @@ impl ExtensionsView {
             ))
             .child(cell(Some(STATUS_W)).child(self.status_cell(&uses, (word, tone))))
             .child(cell(Some(AGENTS_W)).child(agents::cell(self.show, &uses)))
-            .child(cell(Some(SOURCE_W)).child(ui::badge(s.scope.label(), Tone::Neutral)))
+            .child(cell(Some(SOURCE_W)).child(ui::tag(s.scope.label(), Tone::Neutral)))
             .child(cell(Some(TAGS_W)).child(tag_list(&tags, 3)))
             .child(
                 cell(Some(ACTIONS_W))
@@ -1386,7 +1545,7 @@ impl ExtensionsView {
         let droid_line = match &uses[Agent::Droid.index()] {
             Use::Cannot(why) => agents::Line {
                 agent: Agent::Droid,
-                uses: Use::Cannot(why),
+                uses: Use::Cannot(*why),
                 file: String::new(),
                 toggle: None,
                 busy: false,
@@ -1405,39 +1564,50 @@ impl ExtensionsView {
             droid_line,
         ];
         let mut facts = vec![
-            ("Where", s.scope.about().to_string(), false),
-            ("Transport", s.transport.clone(), false),
+            (
+                t!("extensions-fact-where"),
+                s.scope.about().to_string(),
+                false,
+            ),
+            (t!("extensions-fact-transport"), s.transport.clone(), false),
         ];
         facts.push((
             if s.transport == "stdio" {
-                "Command"
+                t!("extensions-fact-command")
             } else {
-                "URL"
+                t!("extensions-fact-url")
             },
             s.target.clone(),
             true,
         ));
         if !s.headers.is_empty() {
             facts.push((
-                "Headers",
-                format!("{} · values hidden", s.headers.join(", ")),
+                t!("extensions-fact-headers"),
+                t!(
+                    "extensions-fact-values-hidden",
+                    names = s.headers.join(", ")
+                )
+                .to_string(),
                 false,
             ));
         }
         if !s.env.is_empty() {
             facts.push((
-                "Environment",
-                format!("{} · values hidden", s.env.join(", ")),
+                t!("extensions-fact-environment"),
+                t!("extensions-fact-values-hidden", names = s.env.join(", ")).to_string(),
                 false,
             ));
         }
         facts.push((
-            "Tools are named",
+            t!("extensions-fact-tool-names"),
             format!("{}__<tool>", s.tool_prefix()),
             true,
         ));
         let rules = if s.rules.is_empty() {
-            div().ty(Type::Caption).text_color(theme::text_subtle()).child("No rules name its tools: Claude asks before each call unless the permission mode says otherwise.")
+            div()
+                .ty(Type::Caption)
+                .text_color(theme::text_subtle())
+                .child(t!("extensions-server-no-rules"))
         } else {
             div()
                 .flex()
@@ -1456,13 +1626,207 @@ impl ExtensionsView {
                     .flex()
                     .flex_col()
                     .gap(crate::ui::sp(8.))
-                    .child(ui::overline("Permissions"))
+                    .child(ui::overline(&t!("extensions-server-permissions")))
                     .child(rules),
+            )
+    }
+
+    /// A sign-in as it goes: three steps that fill in, and Cancel. Once it
+    /// ended, Ready or why it failed, with Try again.
+    fn sign_in_card(&self, sign_in: &signin::SignIn, cx: &mut Context<Self>) -> Div {
+        use signin::{Mark, State};
+        let name = display_name(&sign_in.server);
+        let (title, tone, mark) = match &sign_in.state {
+            State::Waiting => (
+                t!("extensions-sign-in-waiting", name = name.as_str()),
+                Tone::Info,
+                "user",
+            ),
+            State::Done => (
+                t!("extensions-sign-in-done", name = name.as_str()),
+                Tone::Success,
+                "checkmark-circle02",
+            ),
+            State::Failed(_) => (
+                t!("extensions-sign-in-failed", name = name.as_str()),
+                Tone::Danger,
+                "alert-circle",
+            ),
+        };
+        let id = |what: &str| SharedString::from(format!("ext-sign-in-{what}-{}", sign_in.server));
+        let mut steps = div().flex().flex_col().gap(crate::ui::sp(6.));
+        for (i, (text, m)) in sign_in.steps().into_iter().enumerate() {
+            let (mark_el, color, word) = match m {
+                Mark::Done => (
+                    icon("checkmark-circle02", 14.)
+                        .text_color(Tone::Success.color())
+                        .into_any_element(),
+                    theme::text(),
+                    t!("extensions-sign-in-step-done"),
+                ),
+                Mark::Running => (
+                    ui::spinner(14., Tone::Info.color()).into_any_element(),
+                    theme::text(),
+                    t!("extensions-sign-in-step-running"),
+                ),
+                Mark::Failed => (
+                    icon("alert-circle", 14.)
+                        .text_color(Tone::Danger.color())
+                        .into_any_element(),
+                    theme::text(),
+                    t!("extensions-sign-in-step-failed"),
+                ),
+                Mark::Waiting => (
+                    div()
+                        .size(px(12.))
+                        .m(px(1.))
+                        .rounded_full()
+                        .border_1()
+                        .border_color(theme::border())
+                        .into_any_element(),
+                    theme::text_subtle(),
+                    t!("extensions-sign-in-step-waiting"),
+                ),
+            };
+            let again = i == 1 && m == Mark::Running;
+            steps = steps.child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(crate::ui::sp(8.))
+                    .min_h(px(24.))
+                    .child(
+                        div()
+                            .flex()
+                            .flex_none()
+                            .items_center()
+                            .justify_center()
+                            .size(px(14.))
+                            .child(mark_el),
+                    )
+                    .child(
+                        div()
+                            .id(id(&format!("step{i}")))
+                            .flex_1()
+                            .min_w_0()
+                            .ty(Type::Body)
+                            .text_color(color)
+                            .aria_label(SharedString::from(format!("{text}: {word}")))
+                            .child(text),
+                    )
+                    .when(again, |d| {
+                        let server = sign_in.server.clone();
+                        d.child(
+                            ui::button_with(
+                                id("again"),
+                                Some("link-square02"),
+                                t!("extensions-sign-in-open-again"),
+                                ButtonKind::Ghost,
+                                true,
+                            )
+                            .on_click(cx.listener(
+                                move |this, _, _, cx| {
+                                    cx.stop_propagation();
+                                    this.start_sign_in(&server, cx);
+                                },
+                            )),
+                        )
+                    }),
+            );
+        }
+        let mut buttons = div()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap(crate::ui::sp(8.));
+        if let State::Failed(_) = sign_in.state {
+            let server = sign_in.server.clone();
+            buttons = buttons.child(
+                ui::button_with(
+                    id("retry"),
+                    Some("user"),
+                    t!("extensions-sign-in-retry"),
+                    ButtonKind::Primary,
+                    true,
+                )
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    cx.stop_propagation();
+                    this.start_sign_in(&server, cx);
+                })),
+            );
+        }
+        let (close, close_icon) = if sign_in.waiting() {
+            (t!("extensions-sign-in-cancel"), "cancel01")
+        } else {
+            (t!("extensions-sign-in-close"), "checkmark-circle02")
+        };
+        buttons = buttons.child(
+            ui::button_with(
+                id("close"),
+                Some(close_icon),
+                close,
+                ButtonKind::Outline,
+                true,
+            )
+            .when(sign_in.waiting(), |b| {
+                b.tooltip(ui::tip_text(t!("extensions-sign-in-cancel-tip")))
+            })
+            .on_click(cx.listener(|this, _, _, cx| {
+                cx.stop_propagation();
+                this.drop_sign_in(cx);
+            })),
+        );
+        div()
+            .flex()
+            .gap(crate::ui::sp(12.))
+            .p(crate::ui::sp(12.))
+            .rounded(crate::ui::rad(ui::RADIUS_LG))
+            .border_1()
+            .border_color(tone.color().opacity(0.35))
+            .bg(tone.color().opacity(0.06))
+            .child(
+                div()
+                    .flex()
+                    .flex_none()
+                    .items_center()
+                    .justify_center()
+                    .size(px(28.))
+                    .rounded(crate::ui::rad(ui::RADIUS))
+                    .bg(tone.color().opacity(0.16))
+                    .child(icon(mark, 15.).text_color(tone.color())),
+            )
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .flex_1()
+                    .min_w_0()
+                    .gap(crate::ui::sp(8.))
+                    .child(div().ty(Type::Body).text_color(theme::text()).child(title))
+                    .child(steps)
+                    .when_some(
+                        match &sign_in.state {
+                            State::Failed(why) => Some(why.clone()),
+                            _ => None,
+                        },
+                        |d, why| {
+                            d.child(
+                                div()
+                                    .ty(Type::Body)
+                                    .text_color(theme::text_muted())
+                                    .child(why),
+                            )
+                        },
+                    )
+                    .child(buttons),
             )
     }
 
     /// Why the server needs you and the buttons that fix it; none when it's fine.
     fn fix_box(&self, s: &Server, cx: &mut Context<Self>) -> Option<Div> {
+        if let Some(sign_in) = self.sign_in_of(&s.name) {
+            return Some(self.sign_in_card(sign_in, cx));
+        }
         let (why, fixes) = diagnose(s)?;
         let (_, tone) = health_badge(&s.health);
         let busy = self.op.as_ref() == Some(&s.name);
@@ -1475,7 +1839,7 @@ impl ExtensionsView {
             .gap(crate::ui::sp(8.));
         for (i, fix) in fixes.iter().copied().enumerate() {
             let label = if fix == Fix::Remove && confirming {
-                "Click again to remove"
+                t!("extensions-fix-remove-confirm")
             } else {
                 fix.label()
             };
@@ -1508,22 +1872,27 @@ impl ExtensionsView {
         // A project server lives in the repo's `.mcp.json`, which is shared and
         // often committed: say so before the token goes in.
         let shared = s.scope == Scope::Project;
-        let save_label = if shared { "Save in .mcp.json" } else { "Save" };
+        let save_label = if shared {
+            t!("extensions-token-save-shared")
+        } else {
+            t!("extensions-token-save")
+        };
         let token_note = if shared {
             note(
-                "This server is in the project's .mcp.json, so the token is saved in the repo and a commit can share it. To keep it out, type ${NAME} to read it from an environment variable instead.",
+                t!("extensions-token-shared-note", example = "${NAME}"),
                 Tone::Warning,
             )
         } else {
-            div().ty(Type::Caption).text_color(theme::text_subtle()).child(
-                "Stays in Claude's config (~/.claude.json) like the old one; Arakun never shows it.",
-            )
+            div()
+                .ty(Type::Caption)
+                .text_color(theme::text_subtle())
+                .child(t!("extensions-token-private-note"))
         };
         Some(
             div()
                 .flex()
                 .gap(crate::ui::sp(12.))
-                .p(crate::ui::sp(14.))
+                .p(crate::ui::sp(12.))
                 .rounded(crate::ui::rad(ui::RADIUS_LG))
                 .border_1()
                 .border_color(tone.color().opacity(0.35))
@@ -1555,7 +1924,7 @@ impl ExtensionsView {
                         .flex_col()
                         .flex_1()
                         .min_w_0()
-                        .gap(crate::ui::sp(10.))
+                        .gap(crate::ui::sp(8.))
                         .child(div().ty(Type::Body).text_color(theme::text()).child(why))
                         .when(typing, |d| {
                             d.child(
@@ -1570,7 +1939,7 @@ impl ExtensionsView {
                                             .items_center()
                                             .gap(crate::ui::sp(8.))
                                             .h(px(ui::BUTTON_H))
-                                            .px(crate::ui::sp(10.))
+                                            .px(crate::ui::sp(8.))
                                             .rounded(crate::ui::rad(ui::RADIUS))
                                             .border_1()
                                             .border_color(theme::border_strong())
@@ -1632,14 +2001,16 @@ impl ExtensionsView {
             .filter(|s| {
                 matches!(s.health, Health::Failed(_) | Health::Pending)
                     || (s.health == Health::NeedsAuth && !s.unused_connector())
+                    // Its sign-in card stays until dismissed, even once it worked.
+                    || self.sign_in_of(&s.name).is_some()
             })
             .collect();
         if needy.is_empty() {
             return None;
         }
-        let mut cards = div().flex().flex_col().gap(crate::ui::sp(10.));
+        let mut cards = div().flex().flex_col().gap(crate::ui::sp(8.));
         for (i, s) in needy.into_iter().enumerate() {
-            let (word, tone) = health_badge(&s.health);
+            let (word, tone) = self.server_badge(s);
             cards = cards.child(
                 div()
                     .id(("ext-needy", i))
@@ -1675,7 +2046,7 @@ impl ExtensionsView {
                                                     .child(display_name(&s.name)),
                                             )
                                             .child(status_pill(word, tone))
-                                            .child(ui::badge(s.scope.label(), Tone::Neutral)),
+                                            .child(ui::tag(s.scope.label(), Tone::Neutral)),
                                     )
                                     .child(
                                         div()
@@ -1690,8 +2061,8 @@ impl ExtensionsView {
             );
         }
         Some(section(
-            "Needs your attention",
-            "Servers Claude can't use right now, and how to fix them",
+            t!("extensions-attention-title"),
+            t!("extensions-attention-about"),
             None,
             cards,
         ))
@@ -1718,22 +2089,25 @@ impl ExtensionsView {
         let mut tags: Vec<(String, u32)> = Vec::new();
         if let Some(p) = c {
             if p.skills > 0 {
-                tags.push((plural(p.skills, "skill"), CAT_BLUE));
+                let n = t!("extensions-tag-skills", count = p.skills);
+                tags.push((n.to_string(), CAT_BLUE));
             }
             if p.agents > 0 {
-                tags.push((plural(p.agents, "agent"), CAT_VIOLET));
+                let n = t!("extensions-tag-agents", count = p.agents);
+                tags.push((n.to_string(), CAT_VIOLET));
             }
             if p.commands > 0 {
-                tags.push((plural(p.commands, "command"), CAT_CYAN));
+                let n = t!("extensions-tag-commands", count = p.commands);
+                tags.push((n.to_string(), CAT_CYAN));
             }
             if !p.servers.is_empty() {
                 tags.push(("MCP".into(), CAT_CORAL));
             }
             if p.hooks {
-                tags.push(("hooks".into(), CAT_AMBER));
+                tags.push((t!("extensions-tag-hooks").to_string(), CAT_AMBER));
             }
             if p.short().ends_with("-lsp") {
-                tags.push(("language server".into(), CAT_SAND));
+                tags.push((t!("extensions-tag-language-server").to_string(), CAT_SAND));
             }
         }
         // The picked agent's switch; with every agent, Claude Code's (Droid's
@@ -1784,13 +2158,16 @@ impl ExtensionsView {
             .child(cell(Some(STATUS_W)).child(self.status_cell(
                 &uses,
                 if on {
-                    ("On", Tone::Success)
+                    (t!("extensions-state-on"), Tone::Success)
                 } else {
-                    ("Off", Tone::Neutral)
+                    (t!("extensions-state-off"), Tone::Neutral)
                 },
             )))
             .child(cell(Some(AGENTS_W)).child(agents::cell(self.show, &uses)))
-            .child(cell(Some(SOURCE_W)).child(ui::badge("user", Tone::Neutral)))
+            .child(cell(Some(SOURCE_W)).child(ui::tag(
+                c.map_or("user", |p| p.scope.as_str()).to_string(),
+                Tone::Neutral,
+            )))
             .child(cell(Some(TAGS_W)).child(tag_list(&tags, 2)))
             .child(
                 cell(Some(ACTIONS_W))
@@ -1830,21 +2207,41 @@ impl ExtensionsView {
             ];
             let mut facts = Vec::new();
             if let Some(p) = c {
-                facts.push(("Id", p.id.clone(), true));
+                facts.push((t!("extensions-fact-id"), p.id.clone(), true));
                 if !p.servers.is_empty() {
-                    facts.push(("MCP servers", p.servers.join(", "), false));
+                    facts.push((t!("extensions-fact-servers"), p.servers.join(", "), false));
                 }
-                facts.push(("Installed in", short_path(&p.path), true));
+                facts.push((
+                    t!("extensions-fact-installed-in"),
+                    short_path(&p.path),
+                    true,
+                ));
             } else if let Some(i) = d {
-                facts.push(("Id", i.id.clone(), true));
+                facts.push((t!("extensions-fact-id"), i.id.clone(), true));
             }
             if seo && let Some(p) = &self.plugins {
-                facts.push(("Claude SEO", seo_state(p).0, false));
+                // l10n: a plugin's name.
+                facts.push(("Claude SEO".into(), seo_state(p).0, false));
             }
+            let manage = c.filter(|p| p.from_marketplace()).map(|p| {
+                let (id, scope) = (p.id.clone(), p.scope.clone());
+                let (up_id, up_scope) = (id.clone(), scope.clone());
+                self.manage_buttons(
+                    &format!("ext-{key}"),
+                    &manage::plugin_name(&p.id),
+                    &manage::remove_key("plugin", &p.id),
+                    Some(Box::new(move |this, cx| {
+                        this.update_plugin(up_id.clone(), up_scope.clone(), cx)
+                    })),
+                    Box::new(move |this, cx| this.remove_plugin(id.clone(), scope.clone(), cx)),
+                    cx,
+                )
+            });
             detail_panel()
                 .children(self.render_cost(cost, c.is_none_or(|p| !p.enabled), cx))
                 .child(agents::card(&key, lines))
                 .child(facts_grid(facts))
+                .children(manage)
         });
         div().flex().flex_col().child(header).children(detail)
     }
@@ -1857,17 +2254,16 @@ impl ExtensionsView {
                 logos::mark("seo", ""),
                 32.,
                 "claude-seo".into(),
-                "Site audits, schema, Core Web Vitals, AI search and local SEO".into(),
+                t!("extensions-seo-about").to_string(),
                 true,
             ))
-            .child(
-                cell(Some(STATUS_W))
-                    .child(self.status_cell(&uses, ("Not installed", Tone::Neutral))),
-            )
+            .child(cell(Some(STATUS_W)).child(
+                self.status_cell(&uses, (t!("extensions-seo-not-installed"), Tone::Neutral)),
+            ))
             .child(cell(Some(AGENTS_W)).child(agents::cell(self.show, &uses)))
-            .child(cell(Some(SOURCE_W)).child(ui::badge("user", Tone::Neutral)))
+            .child(cell(Some(SOURCE_W)).child(ui::tag("user", Tone::Neutral)))
             .child(cell(Some(TAGS_W)).child(tag_list(
-                &[("Claude Code and Droid".to_string(), CAT_GREEN)],
+                &[(t!("extensions-seo-agents").to_string(), CAT_GREEN)],
                 1,
             )))
             .child(
@@ -1881,18 +2277,16 @@ impl ExtensionsView {
     fn seo_button(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let p = self.plugins.as_ref()?;
         let (status, action) = seo_state(p);
-        let label = action?;
+        let action = action?;
         let enabled = self.cwd.is_some();
-        let kind = if matches!(label, "Install" | "Set up") {
+        let kind = if matches!(action, SeoAction::Install | SeoAction::SetUp) {
             ButtonKind::Primary
         } else {
             ButtonKind::Outline
         };
         Some(
-            ui::button("seo-install", label, kind, enabled)
-                .tooltip(ui::tip_text(format!(
-                    "Claude SEO for Droid and Claude Code · {status}"
-                )))
+            ui::button("seo-install", action.label(), kind, enabled)
+                .tooltip(ui::tip_text(t!("extensions-seo-tip", status = status)))
                 .when(enabled, |b| {
                     b.on_click(cx.listener(|this, _, _, cx| {
                         cx.stop_propagation();
@@ -1938,9 +2332,9 @@ impl ExtensionsView {
                 SharedString::from(format!("skill-open-{source}-{i}")),
                 "file01",
                 14.,
-                "Open SKILL.md",
+                t!("extensions-skill-open-file"),
             )
-            .aria_label(format!("Open SKILL.md of {short}"))
+            .aria_label(t!("extensions-skill-open-file-of", name = short.as_str()))
             .on_click(cx.listener(move |_, _, _, cx| {
                 cx.stop_propagation();
                 cx.emit(ExtensionsEvent::Open(open_path.clone()))
@@ -1953,7 +2347,7 @@ impl ExtensionsView {
                 let n = d.name.clone();
                 self.agent_switch(
                     format!("droid-skill-switch-{source}-{i}"),
-                    format!("{} for Droid", d.name),
+                    t!("extensions-for-droid", name = d.name.as_str()).to_string(),
                     d.enabled,
                     self.droid_busy == Some(Busy::Skill(d.name.clone())),
                     false,
@@ -1969,6 +2363,32 @@ impl ExtensionsView {
         );
         let cost_line = self.cost_text(cost);
         let height = if cost_line.is_some() { ROW_H } else { 52. };
+        // A plugin's skill goes with its plugin.
+        let remove_button = c
+            .filter(|_| matches!(source, "personal" | "project"))
+            .map(|s| {
+                let key = manage::remove_key("skill", &s.path.to_string_lossy());
+                let confirming = self.confirm_remove.as_deref() == Some(key.as_str());
+                let label = if confirming {
+                    t!("extensions-fix-remove-confirm")
+                } else {
+                    t!("extensions-skill-remove", name = short.as_str())
+                };
+                let (name, path) = (short.clone(), s.path.clone());
+                ui::icon_button(
+                    SharedString::from(format!("skill-remove-{source}-{i}")),
+                    "delete02",
+                    14.,
+                    label,
+                )
+                .when(confirming, |b| b.text_color(theme::error()))
+                // action: none, acts on the installed item this tab shows.
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    cx.stop_propagation();
+                    this.remove_skill(name.clone(), path.clone(), cx)
+                }))
+            });
+        let busy = c.is_some() && self.doing(&short).is_some();
         let row = row_base(SharedString::from(format!("skill-{source}-{i}")), height)
             .child(name_cell_with(
                 mark,
@@ -1979,24 +2399,32 @@ impl ExtensionsView {
                 cost_line,
             ))
             .child(cell(Some(AGENTS_W)).child(agents::cell(self.show, &uses)))
-            .child(cell(Some(SOURCE_W)).child(ui::badge(source.to_string(), Tone::Neutral)))
+            .child(cell(Some(SOURCE_W)).child(ui::tag(source.to_string(), Tone::Neutral)))
             .child(
                 cell(Some(SKILL_ACTIONS_W))
                     .justify_end()
                     .gap(crate::ui::sp(8.))
                     .children(off_button)
                     .children(switch)
+                    .when(busy, |d| d.child(ui::spinner(14., theme::text_faint())))
+                    .when(!busy, |d| d.children(remove_button))
                     .children(open_button),
             );
         match (path, d) {
             (Some(path), _) => row
-                .map(|r| ui::labelled(r, gpui::Role::Button, format!("Open {short}")))
+                .map(|r| {
+                    ui::labelled(
+                        r,
+                        gpui::Role::Button,
+                        t!("extensions-skill-open", name = short.as_str()),
+                    )
+                })
                 .on_click(
                     cx.listener(move |_, _, _, cx| cx.emit(ExtensionsEvent::Open(path.clone()))),
                 ),
             (None, Some(d)) => {
                 let (n, on) = (d.name.clone(), d.enabled);
-                row.map(|r| ui::as_switch(r, format!("{short} for Droid"), on))
+                row.map(|r| ui::as_switch(r, t!("extensions-for-droid", name = short.as_str()), on))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.toggle_droid_skill(n.clone(), !on, cx)
                     }))
@@ -2014,11 +2442,17 @@ impl ExtensionsView {
     ) -> Div {
         let p = &x.permissions;
         let (mode, about) = match &p.mode {
-            Some((m, source)) => (m.clone(), format!("Set in your {source} settings.")),
+            Some((m, source)) => (
+                m.clone(),
+                t!(
+                    "extensions-permissions-mode-set",
+                    source = source.to_string()
+                ),
+            ),
+            // l10n: Claude Code's name for the mode.
             None => (
                 "default".to_string(),
-                "Claude asks before edits, commands and tools the rules don't already allow."
-                    .to_string(),
+                t!("extensions-permissions-mode-default"),
             ),
         };
         let mut files = div().flex().flex_wrap().gap(crate::ui::sp(6.));
@@ -2032,7 +2466,7 @@ impl ExtensionsView {
                         .items_center()
                         .gap(crate::ui::sp(6.))
                         .h(px(ui::BUTTON_H))
-                        .px(crate::ui::sp(10.))
+                        .px(crate::ui::sp(8.))
                         .rounded(crate::ui::rad(ui::RADIUS))
                         .border_1()
                         .border_color(theme::border())
@@ -2052,9 +2486,9 @@ impl ExtensionsView {
         let banner = div()
             .flex()
             .items_center()
-            .gap(crate::ui::sp(14.))
+            .gap(crate::ui::sp(12.))
             .px(crate::ui::sp(16.))
-            .py(crate::ui::sp(14.))
+            .py(crate::ui::sp(12.))
             .rounded(crate::ui::rad(ui::RADIUS_LG))
             .border_1()
             .border_color(theme::border())
@@ -2086,9 +2520,9 @@ impl ExtensionsView {
                                 div()
                                     .ty(Type::Body)
                                     .font_weight(FontWeight::MEDIUM)
-                                    .child("Mode"),
+                                    .child(t!("extensions-permissions-mode")),
                             )
-                            .child(ui::badge(mode, Tone::Accent)),
+                            .child(ui::tag(mode, Tone::Accent)),
                     )
                     .child(
                         div()
@@ -2147,7 +2581,7 @@ impl ExtensionsView {
                     .border_color(theme::border_subtle())
                     .child(
                         cell(None)
-                            .gap(crate::ui::sp(10.))
+                            .gap(crate::ui::sp(8.))
                             .child(lead)
                             .child(
                                 div()
@@ -2165,11 +2599,9 @@ impl ExtensionsView {
                                     .child(target.to_string()),
                             ),
                     )
-                    .child(
-                        cell(Some(STATUS_W)).child(status_pill(capitalize(r.kind.label()), tone)),
-                    )
+                    .child(cell(Some(STATUS_W)).child(status_pill(rule_word(r.kind), tone)))
                     .child(cell(Some(AGENTS_W)).child(agents::cell(self.show, &RULE_USES)))
-                    .child(cell(Some(SOURCE_W)).child(ui::badge(r.source, Tone::Neutral)))
+                    .child(cell(Some(SOURCE_W)).child(ui::tag(r.source, Tone::Neutral)))
                     .into_any_element(),
             );
         }
@@ -2186,24 +2618,21 @@ impl ExtensionsView {
             );
         }
         if ordered.is_empty() {
-            rows.push(
-                empty_row("No allow, ask or deny rules: Claude asks every time.")
-                    .into_any_element(),
-            );
+            rows.push(empty_row(&t!("extensions-permissions-empty")).into_any_element());
         }
         let n = |k: RuleKind| p.rules.iter().filter(|r| r.kind == k).count();
         let aside = div()
             .ty(Type::Caption)
             .text_color(theme::text_subtle())
-            .child(format!(
-                "{} allow · {} ask · {} deny",
-                n(RuleKind::Allow),
-                n(RuleKind::Ask),
-                n(RuleKind::Deny)
+            .child(t!(
+                "extensions-permissions-count",
+                allow = n(RuleKind::Allow),
+                ask = n(RuleKind::Ask),
+                deny = n(RuleKind::Deny)
             ));
         section(
-            "Permissions",
-            "What Claude may do without asking, and what it never may",
+            t!("extensions-permissions-title"),
+            t!("extensions-permissions-about"),
             Some(aside.into_any_element()),
             div()
                 .flex()
@@ -2227,7 +2656,7 @@ impl ExtensionsView {
             .ty(Type::Label)
             .text_color(theme::text_muted())
             .hover(|d| d.bg(theme::fill_selected()).text_color(theme::text()))
-            .child(format!("Show all {n}"))
+            .child(t!("extensions-show-all", count = n))
             .child(icon("arrow-down01", 12.).text_color(theme::text_subtle()))
             .on_click(cx.listener(move |this, _, _, cx| {
                 this.unfolded.insert(key.clone());
@@ -2519,7 +2948,7 @@ fn tag_list(tags: &[(String, u32)], max: usize) -> Div {
                 .map(|(t, c)| ui::tag(t.clone(), rgb(*c))),
         )
         .when(tags.len() > max, |d| {
-            d.child(ui::badge(format!("+{}", tags.len() - max), Tone::Neutral))
+            d.child(ui::tag(format!("+{}", tags.len() - max), Tone::Neutral))
         })
 }
 
@@ -2541,7 +2970,7 @@ fn group_row(label: String, action: Option<AnyElement>) -> Div {
 fn empty_row(text: &str) -> Div {
     div()
         .px(crate::ui::sp(16.))
-        .py(crate::ui::sp(18.))
+        .py(crate::ui::sp(16.))
         .border_t_1()
         .border_color(theme::border_subtle())
         .ty(Type::Body)
@@ -2563,16 +2992,16 @@ fn detail_panel() -> Div {
 }
 
 /// Label over value, two to a line.
-fn facts_grid(facts: Vec<(&'static str, String, bool)>) -> Div {
+fn facts_grid(facts: Vec<(SharedString, String, bool)>) -> Div {
     div()
         .flex()
         .flex_wrap()
-        .gap_y(crate::ui::sp(14.))
+        .gap_y(crate::ui::sp(12.))
         .children(facts.into_iter().map(|(label, value, mono)| {
             div()
                 .flex()
                 .flex_col()
-                .gap(crate::ui::sp(3.))
+                .gap(crate::ui::sp(4.))
                 .w(relative(0.5))
                 .pr(crate::ui::sp(16.))
                 .child(
@@ -2592,8 +3021,8 @@ fn facts_grid(facts: Vec<(&'static str, String, bool)>) -> Div {
 }
 
 fn section(
-    title: &'static str,
-    about: &'static str,
+    title: SharedString,
+    about: SharedString,
     aside: Option<AnyElement>,
     content: impl IntoElement,
 ) -> Div {
@@ -2648,23 +3077,26 @@ const CLAUDE_SETTINGS: &str = "~/.claude/settings.json";
 const DROID_MCP: &str = "~/.factory/mcp.json";
 const DROID_PLUGINS: &str = "~/.factory/plugins";
 
-/// Why Droid can't use an item Claude Code has.
-const CONNECTOR_NOT_FOR_DROID: &str = "A claude.ai connector: only Claude Code signs in to it";
-const RULES_NOT_FOR_DROID: &str = "Droid keeps its own allow and deny lists";
+/// Why Droid can't use an item Claude Code has: keys in `locales/en.arb`,
+/// which `agents` looks up when it shows them.
+const CONNECTOR_NOT_FOR_DROID: crate::l10n::Text =
+    crate::l10n::Text::Key("extensions-cannot-connector");
+const RULES_NOT_FOR_DROID: crate::l10n::Text = crate::l10n::Text::Key("extensions-cannot-rules");
 
 /// A permission rule is Claude Code's alone.
 const RULE_USES: Uses = [Use::On, Use::Cannot(RULES_NOT_FOR_DROID)];
 
 /// What a search for Claude SEO's row matches.
 const SEO_WORDS: &str =
+    // l10n: search words for a plugin with an English name and README.
     "claude-seo Claude SEO audits schema core web vitals geo sitemap backlinks local";
 
 fn claude_server_file(scope: &Scope) -> String {
     match scope {
         Scope::User | Scope::Local => "~/.claude.json".into(),
         Scope::Project => ".mcp.json".into(),
-        Scope::Plugin(p) => format!("the {p} plugin"),
-        Scope::ClaudeAi => "your claude.ai account".into(),
+        Scope::Plugin(p) => t!("extensions-file-plugin", plugin = p.as_str()).to_string(),
+        Scope::ClaudeAi => t!("extensions-file-claude-ai").to_string(),
     }
 }
 
@@ -2687,13 +3119,13 @@ fn server_uses(s: &Server, droid: Option<&McpServer>) -> Uses {
     [claude, droid]
 }
 
-fn droid_server_state(s: &McpServer) -> (&'static str, Tone) {
+fn droid_server_state(s: &McpServer) -> (SharedString, Tone) {
     match s.status.as_str() {
-        "disabled" => ("Off", Tone::Neutral),
-        "failed" => ("Failing", Tone::Danger),
-        "connected" | "running" | "ready" => ("Connected", Tone::Success),
-        _ if s.tools > 0 => ("Connected", Tone::Success),
-        _ => ("On", Tone::Info),
+        "disabled" => (t!("extensions-state-off"), Tone::Neutral),
+        "failed" => (t!("extensions-state-failing"), Tone::Danger),
+        "connected" | "running" | "ready" => (t!("extensions-state-connected"), Tone::Success),
+        _ if s.tools > 0 => (t!("extensions-state-connected"), Tone::Success),
+        _ => (t!("extensions-state-on"), Tone::Info),
     }
 }
 
@@ -2716,46 +3148,77 @@ fn is_seo_droid(i: &Installed) -> bool {
     i.id == plugins::SEO_DROID
 }
 
-/// Claude SEO's status line and button label (none when it can't run).
-fn seo_state(p: &Plugins) -> (String, Option<&'static str>) {
+/// What Claude SEO's button does.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum SeoAction {
+    Install,
+    SetUp,
+    Update,
+}
+
+impl SeoAction {
+    fn label(self) -> SharedString {
+        match self {
+            SeoAction::Install => t!("extensions-seo-install"),
+            SeoAction::SetUp => t!("extensions-seo-set-up"),
+            SeoAction::Update => t!("extensions-seo-update"),
+        }
+    }
+}
+
+/// Claude SEO's status line and button (none when it can't run).
+fn seo_state(p: &Plugins) -> (String, Option<SeoAction>) {
     if !p.python {
-        return ("Needs Python 3.10 or newer".into(), None);
+        return (t!("extensions-seo-needs-python").to_string(), None);
     }
     let Some((droid, droid_rt)) = &p.seo_droid else {
-        return ("Not installed".into(), Some("Install"));
+        return (
+            t!("extensions-seo-not-installed").to_string(),
+            Some(SeoAction::Install),
+        );
     };
     let ready = |rt: &Option<Runtime>| rt.as_ref().is_some_and(|r| r.ready && r.browser);
     if !ready(droid_rt) || p.seo_claude.as_ref().is_some_and(|(_, rt)| !ready(rt)) {
-        return ("Installed · runtime needs setup".into(), Some("Set up"));
+        return (
+            t!("extensions-seo-needs-setup").to_string(),
+            Some(SeoAction::SetUp),
+        );
     }
-    let mut status = format!("Ready · Droid {}", droid.version);
-    match &p.seo_claude {
-        Some((c, _)) => status.push_str(&format!(" · Claude Code {}", c.version)),
-        None if p.claude_cli => status.push_str(" · not in Claude Code"),
-        None => {}
-    }
-    (status, Some("Update"))
+    let status = match &p.seo_claude {
+        Some((c, _)) => t!(
+            "extensions-seo-ready-both",
+            droid = droid.version.as_str(),
+            claude = c.version.as_str()
+        ),
+        None if p.claude_cli => t!(
+            "extensions-seo-ready-not-claude",
+            droid = droid.version.as_str()
+        ),
+        None => t!("extensions-seo-ready", droid = droid.version.as_str()),
+    };
+    (status.to_string(), Some(SeoAction::Update))
 }
 
-fn health_label(h: &Health) -> &str {
+/// A server's state in lower case, for a search and a line of text.
+fn health_label(h: &Health) -> SharedString {
     match h {
-        Health::Connected => "connected",
-        Health::NeedsAuth => "needs sign-in",
-        Health::Pending => "pending approval",
-        Health::Failed(_) => "failing",
-        Health::Off => "off",
-        Health::Unknown => "unknown",
+        Health::Connected => t!("extensions-health-connected"),
+        Health::NeedsAuth => t!("extensions-health-needs-auth"),
+        Health::Pending => t!("extensions-health-pending"),
+        Health::Failed(_) => t!("extensions-health-failing"),
+        Health::Off => t!("extensions-health-off"),
+        Health::Unknown => t!("extensions-health-unknown"),
     }
 }
 
-fn health_badge(h: &Health) -> (&'static str, Tone) {
+fn health_badge(h: &Health) -> (SharedString, Tone) {
     match h {
-        Health::Connected => ("Connected", Tone::Success),
-        Health::NeedsAuth => ("Needs sign-in", Tone::Warning),
-        Health::Pending => ("Pending approval", Tone::Info),
-        Health::Failed(_) => ("Failing", Tone::Danger),
-        Health::Off => ("Off here", Tone::Neutral),
-        Health::Unknown => ("Not checked", Tone::Neutral),
+        Health::Connected => (t!("extensions-state-connected"), Tone::Success),
+        Health::NeedsAuth => (t!("extensions-state-needs-auth"), Tone::Warning),
+        Health::Pending => (t!("extensions-state-pending"), Tone::Info),
+        Health::Failed(_) => (t!("extensions-state-failing"), Tone::Danger),
+        Health::Off => (t!("extensions-state-turned-off"), Tone::Neutral),
+        Health::Unknown => (t!("extensions-state-no-answer"), Tone::Neutral),
     }
 }
 
@@ -2829,11 +3292,11 @@ fn tool_icon(tool: &str) -> &'static str {
     }
 }
 
-fn plural(n: usize, one: &str) -> String {
-    if n == 1 {
-        format!("1 {one}")
-    } else {
-        format!("{n} {one}s")
+fn rule_word(kind: RuleKind) -> SharedString {
+    match kind {
+        RuleKind::Allow => t!("extensions-rule-allow"),
+        RuleKind::Ask => t!("extensions-rule-ask"),
+        RuleKind::Deny => t!("extensions-rule-deny"),
     }
 }
 
@@ -2847,7 +3310,7 @@ fn capitalize(s: &str) -> String {
 fn note(text: impl Into<SharedString>, tone: Tone) -> Div {
     div()
         .px(crate::ui::sp(12.))
-        .py(crate::ui::sp(10.))
+        .py(crate::ui::sp(8.))
         .rounded(crate::ui::rad(ui::RADIUS))
         .bg(tone.color().opacity(0.1))
         .ty(Type::Body)
@@ -2872,39 +3335,19 @@ impl ExtensionsView {
         cx.notify();
     }
 
-    /// Show for, in the header: All agents, then one segment per agent.
-    fn render_show_for(&self, cx: &mut Context<Self>) -> Div {
-        let mut seg = ui::segmented();
-        for (i, show) in Show::every().enumerate() {
-            seg = seg.child(
-                ui::segment(("ext-show", i), None, show.label(), self.show == show)
-                    .on_click(cx.listener(move |this, _, _, cx| this.set_show(show, cx))),
-            );
-        }
-        div()
-            .flex()
-            .flex_none()
-            .items_center()
-            .gap(crate::ui::sp(8.))
-            .child(
-                div()
-                    .ty(Type::Caption)
-                    .text_color(theme::text_subtle())
-                    .child("Show for"),
-            )
-            .child(seg)
-    }
-
     /// Shows one list of Installed, or Browse, with the search box worded for it.
     fn set_kind(&mut self, kind: Kind, cx: &mut Context<Self>) {
         self.kind = kind;
+        if kind != Kind::Marketplace {
+            self.pages.page = Page::Installed;
+        }
         self.open = None;
         let hint = match kind {
-            Kind::Marketplace => "Search plugins, MCP servers and skills…",
-            Kind::Servers => "Filter MCP servers…",
-            Kind::Plugins => "Filter plugins…",
-            Kind::Skills => "Filter skills…",
-            Kind::Permissions => "Filter permission rules…",
+            Kind::Marketplace => t!("extensions-search-all"),
+            Kind::Servers => t!("extensions-filter-servers"),
+            Kind::Plugins => t!("extensions-filter-plugins"),
+            Kind::Skills => t!("extensions-filter-skills"),
+            Kind::Permissions => t!("extensions-filter-rules"),
         };
         self.query.update(cx, |q, cx| q.set_placeholder(hint, cx));
         cx.notify();
@@ -2914,15 +3357,41 @@ impl ExtensionsView {
     /// add, then what is installed. Where to install and the categories are
     /// `filters`.
     pub fn nav(&self) -> Vec<Line> {
-        let mut out = vec![Line::Heading("Browse".into())];
+        // Home and Community have no tabs over them; the pages that still
+        // draw Browse's lists or Installed's have theirs.
+        let installed_page = self.pages.page == Page::Installed;
+        if !installed_page && !self.pages.page.browses() {
+            return Vec::new();
+        }
+        let mut out = Vec::new();
+        if installed_page {
+            self.installed_nav(&mut out);
+            return out;
+        }
+        out.push(Line::Heading(t!("extensions-nav-browse")));
         for (m, key, label, icon_name) in [
-            (Market::Plugins, "market:plugins", "Plugins", "cube"),
-            (Market::Registry, "market:registry", "MCP servers", "link01"),
-            (Market::Skills, "market:skills", "Skills", "sparkles"),
+            (
+                Market::Plugins,
+                "market:plugins",
+                t!("extensions-nav-plugins"),
+                "cube",
+            ),
+            (
+                Market::Registry,
+                "market:registry",
+                t!("extensions-nav-servers"),
+                "link01",
+            ),
+            (
+                Market::Skills,
+                "market:skills",
+                t!("extensions-nav-skills"),
+                "sparkles",
+            ),
             (
                 Market::Widgets,
                 "market:widgets",
-                "Widgets",
+                t!("extensions-nav-widgets"),
                 "dashboard-square01",
             ),
         ] {
@@ -2934,18 +3403,38 @@ impl ExtensionsView {
             ));
         }
 
+        out
+    }
+
+    /// Installed's lists, as tabs over its page.
+    fn installed_nav(&self, out: &mut Vec<Line>) {
         // The same pages for every agent: Show for changes the words only.
-        out.push(Line::Heading("Installed".into()));
+        out.push(Line::Heading(t!("extensions-nav-installed")));
         let problems = match self.show {
             Show::Only(Agent::Droid) => 0,
             _ => self.problems(),
         };
         let [servers, plugins, skills, rules] = self.installed_counts();
-        let rows: [(Kind, &str, &str, Option<usize>); 4] = [
-            (Kind::Servers, "MCP servers", "link01", servers),
-            (Kind::Plugins, "Plugins", "cube", plugins),
-            (Kind::Skills, "Skills", "sparkles", skills),
-            (Kind::Permissions, "Permissions", "shield-alert", rules),
+        let rows: [(Kind, SharedString, &str, Option<usize>); 4] = [
+            (
+                Kind::Servers,
+                t!("extensions-nav-servers"),
+                "link01",
+                servers,
+            ),
+            (Kind::Plugins, t!("extensions-nav-plugins"), "cube", plugins),
+            (
+                Kind::Skills,
+                t!("extensions-nav-skills"),
+                "sparkles",
+                skills,
+            ),
+            (
+                Kind::Permissions,
+                t!("extensions-nav-permissions"),
+                "shield-alert",
+                rules,
+            ),
         ];
         for (k, label, icon_name, n) in rows {
             let entry = Entry::new(kind_key(k), Lead::Icon(icon_name), label).on(self.kind == k);
@@ -2957,8 +3446,6 @@ impl ExtensionsView {
             };
             out.push(Line::Entry(entry));
         }
-
-        out
     }
 
     /// How many rows each Installed page has, every agent's items once.
@@ -3064,148 +3551,28 @@ fn kind_key(k: Kind) -> &'static str {
 
 impl Render for ExtensionsView {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let busy = self.claude.loading()
-            || self.plugin_busy.is_some()
-            || self._droid_task.is_some()
-            || self.plugins.is_none() && self.droid_at.is_some();
-        // The older of the two reads: what the page says is no newer than that.
-        let updated = match (self.claude_at, self.droid_at) {
-            (Some(a), Some(b)) => Some(a.min(b)),
-            (a, b) => a.or(b),
-        }
-        .map(|t| ago(t.elapsed()));
-        let place = self
-            .cwd
-            .as_ref()
-            .and_then(|p| p.file_name())
-            .map(|n| n.to_string_lossy().to_string())
-            .unwrap_or_default();
-
-        let market = self.kind == Kind::Marketplace;
-        let body: AnyElement = match &self.claude.data {
-            _ if market => div().into_any_element(),
-            Some(x) => self.render_installed(x, cx).into_any_element(),
-            None => ui::loading("Reading Claude Code and Droid, and checking their MCP servers…")
-                .into_any_element(),
-        };
-
-        let header = div()
-            .flex()
-            .flex_none()
-            .items_center()
-            .gap(crate::ui::sp(12.))
-            .h(px(64.))
-            .px(crate::ui::sp(ui::PAGE_PAD))
-            .border_b_1()
-            .border_color(theme::border_subtle())
-            .child(
-                div()
-                    .flex()
-                    .flex_none()
-                    .items_center()
-                    .justify_center()
-                    .size(px(32.))
-                    .rounded(crate::ui::rad(ui::RADIUS))
-                    .border_1()
-                    .border_color(theme::border())
-                    .bg(theme::fill_raised())
-                    .child(icon("store01", 16.).text_color(theme::text())),
-            )
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .flex_1()
-                    .min_w_0()
-                    .child(
-                        div()
-                            .truncate()
-                            .ty(Type::Subtitle)
-                            .text_color(theme::text())
-                            .child("Marketplace"),
-                    )
-                    .child(
-                        div()
-                            .truncate()
-                            .ty(Type::Caption)
-                            .text_color(theme::text_subtle())
-                            .child(format!(
-                                "Plugins, MCP servers and skills for your agents in {place}"
-                            )),
-                    ),
-            )
-            .child(self.render_show_for(cx))
-            .child(
-                div()
-                    .flex()
-                    .flex_shrink(1.)
-                    .w(px(300.))
-                    .min_w(px(160.))
-                    .items_center()
-                    .gap(crate::ui::sp(8.))
-                    .h(px(ui::BUTTON_H + 4.))
-                    .px(crate::ui::sp(10.))
-                    .rounded(crate::ui::rad(ui::RADIUS))
-                    .border_1()
-                    .border_color(theme::border())
-                    .bg(theme::fill_raised())
-                    .ty(Type::Body)
-                    .child(icon("search01", 14.).text_color(theme::text_faint()))
-                    .child(div().flex_1().min_w_0().child(self.query.clone())),
-            )
-            .child(ui::refresh_control(
-                "ext-refresh",
-                busy,
-                updated,
-                cx.listener(|this, _, _, cx| this.refresh(cx)),
-            ));
-
-        let notes = self.render_notes();
-
-        // The Marketplace scrolls its own virtual list and fills the height.
-        let content: AnyElement = if market {
-            self.render_market(cx).into_any_element()
-        } else {
-            div()
-                .id("extensions-list")
-                .track_scroll(&self.scroll)
-                .flex()
-                .flex_col()
-                .flex_1()
-                .min_w_0()
-                .min_h_0()
-                .overflow_y_scroll()
-                .px(crate::ui::sp(ui::PAGE_PAD))
-                .pt(crate::ui::sp(20.))
-                .pb(crate::ui::sp(32.))
-                .gap(crate::ui::sp(16.))
-                .children(notes)
-                .children(self.render_undo(cx))
-                .children(self.render_cost_bar(cx))
-                .child(body)
-                .into_any_element()
-        };
-
+        let header = self.render_header(cx);
+        let page = self.render_page(cx);
         div()
             .flex()
             .flex_col()
             .size_full()
             .bg(theme::background())
-            .font_family(theme::FONT_SANS)
+            .font_sans()
             .text_color(theme::content())
             .child(header)
-            .child(div().flex().flex_1().min_h_0().child(content))
+            .child(div().flex().flex_1().min_h_0().child(page))
     }
 }
 
 fn ago(d: Duration) -> String {
     let s = d.as_secs();
     if s < 60 {
-        "just now".into()
+        t!("extensions-ago-now").to_string()
     } else if s < 3600 {
-        format!("{}m ago", s / 60)
+        t!("extensions-ago-minutes", count = s / 60).to_string()
     } else {
-        format!("{}h ago", s / 3600)
+        t!("extensions-ago-hours", count = s / 3600).to_string()
     }
 }
 
@@ -3238,26 +3605,32 @@ mod tests {
             claude_cli: true,
             ..Default::default()
         };
-        assert_eq!(seo_state(&p), ("Not installed".into(), Some("Install")));
+        assert_eq!(
+            seo_state(&p),
+            ("Not installed".into(), Some(SeoAction::Install))
+        );
         p.seo_droid = Some(seo("4b99de2", true));
         assert_eq!(
             seo_state(&p),
             (
                 "Ready · Droid 4b99de2 · not in Claude Code".into(),
-                Some("Update")
+                Some(SeoAction::Update)
             )
         );
         p.seo_claude = Some(seo("2.4.2", false));
         assert_eq!(
             seo_state(&p),
-            ("Installed · runtime needs setup".into(), Some("Set up"))
+            (
+                "Installed · runtime needs setup".into(),
+                Some(SeoAction::SetUp)
+            )
         );
         p.seo_claude = Some(seo("2.4.2", true));
         assert_eq!(
             seo_state(&p),
             (
                 "Ready · Droid 4b99de2 · Claude Code 2.4.2".into(),
-                Some("Update")
+                Some(SeoAction::Update)
             )
         );
         p.python = false;

@@ -9,6 +9,8 @@ use super::{
 };
 use serde_json::{Value, json};
 
+use crate::t;
+
 #[derive(Default)]
 pub struct Inspection {
     pub sections: Vec<(String, Vec<String>)>,
@@ -19,10 +21,12 @@ pub struct Inspection {
 
 pub fn issue(s: &Session, p: u64, id: &str) -> Result<Inspection, ApiError> {
     let mut q = Hogql::new(
+        // l10n: a HogQL query
         "SELECT properties.$exception_list, properties.$session_id, properties.$browser, properties.$os, properties.$app_version FROM events WHERE event = '$exception' AND timestamp > now() - INTERVAL 7 DAY AND properties.$exception_issue_id = ",
     );
     let bound = q.bind(id);
     q.push(&bound);
+    // l10n: HogQL
     q.push(" ORDER BY timestamp DESC LIMIT 1");
     let rows = query::run(s, p, &q, query::FRESH)?.rows;
     let mut out = Inspection::default();
@@ -41,8 +45,13 @@ pub fn issue(s: &Session, p: u64, id: &str) -> Result<Inspection, ApiError> {
         .flatten()
         .take(24)
         .map(|f| {
-            let name = f["function"].as_str().unwrap_or("(anonymous)");
-            let file = f["filename"].as_str().unwrap_or("(unknown file)");
+            let name = f["function"]
+                .as_str()
+                .map_or_else(|| t!("posthog-inspect-anonymous"), |s| s.to_string().into());
+            let file = f["filename"].as_str().map_or_else(
+                || t!("posthog-inspect-unknown-file"),
+                |s| s.to_string().into(),
+            );
             match f["lineno"].as_u64() {
                 Some(n) => format!("{name}   {file}:{n}"),
                 None => format!("{name}   {file}"),
@@ -50,14 +59,20 @@ pub fn issue(s: &Session, p: u64, id: &str) -> Result<Inspection, ApiError> {
         })
         .collect::<Vec<_>>();
     if !frames.is_empty() {
-        out.sections.push(("Stack trace".into(), frames));
+        out.sections
+            .push((t!("posthog-inspect-stack-trace").to_string(), frames));
     }
-    let props = [("Browser", 2), ("OS", 3), ("Release", 4)]
-        .into_iter()
-        .filter_map(|(k, i)| row[i].as_str().map(|v| format!("{k}: {v}")))
-        .collect::<Vec<_>>();
+    let props = [
+        (t!("posthog-inspect-browser"), 2),
+        (t!("posthog-inspect-os"), 3),
+        (t!("posthog-inspect-release"), 4),
+    ]
+    .into_iter()
+    .filter_map(|(k, i)| row[i].as_str().map(|v| format!("{k}: {v}")))
+    .collect::<Vec<_>>();
     if !props.is_empty() {
-        out.sections.push(("Latest occurrence".into(), props));
+        out.sections
+            .push((t!("posthog-inspect-latest").to_string(), props));
     }
     out.replay = row[1]
         .as_str()
@@ -77,42 +92,50 @@ fn variants(v: &Value) -> Vec<String> {
     let baseline = &v["baseline"];
     let mut lines = vec![];
     if let Some(n) = baseline["number_of_samples"].as_u64() {
-        lines.push(format!(
-            "{} · {n} samples",
-            baseline["key"].as_str().unwrap_or("Control")
-        ));
+        let key = baseline["key"]
+            .as_str()
+            .map_or_else(|| t!("posthog-inspect-control"), |s| s.to_string().into());
+        lines.push(t!("posthog-inspect-baseline", key = key.to_string(), count = n).to_string());
     }
     for variant in v["variant_results"].as_array().into_iter().flatten() {
-        let key = variant["key"].as_str().unwrap_or("Variant");
+        let key = variant["key"]
+            .as_str()
+            .map_or_else(|| t!("posthog-inspect-variant"), |s| s.to_string().into());
         let samples = variant["number_of_samples"].as_u64().unwrap_or(0);
         let status = if !valid(baseline) || !valid(variant) {
-            "Not enough data".into()
+            t!("posthog-inspect-not-enough-data")
         } else if let Some(chance) = variant["chance_to_win"]
             .as_f64()
             .filter(|c| (0.0..=1.).contains(c))
         {
-            let lead = if variant["significant"] == true && chance > 0.5 {
-                "Winning"
+            let percent = format!("{:.1}", chance * 100.);
+            if variant["significant"] == true && chance > 0.5 {
+                t!("posthog-inspect-winning", percent = percent)
             } else {
-                "Chance to win"
-            };
-            format!("{lead}: {:.1}%", chance * 100.)
+                t!("posthog-inspect-chance", percent = percent)
+            }
         } else if let Some(p) = variant["p_value"].as_f64() {
-            format!(
-                "p = {p:.4} · {}",
-                if variant["significant"] == true {
-                    "significant difference"
-                } else {
-                    "no significant difference"
-                }
-            )
+            let p = format!("{p:.4}");
+            if variant["significant"] == true {
+                t!("posthog-inspect-significant", p = p)
+            } else {
+                t!("posthog-inspect-not-significant", p = p)
+            }
         } else {
-            "No statistical result yet".into()
+            t!("posthog-inspect-no-result")
         };
-        lines.push(format!("{key} · {samples} samples · {status}"));
+        lines.push(
+            t!(
+                "posthog-inspect-variant-line",
+                key = key.to_string(),
+                count = samples,
+                status = status.to_string()
+            )
+            .to_string(),
+        );
     }
     if v["variant_results"].as_array().is_none_or(Vec::is_empty) {
-        lines.push("Not enough data for a variant result.".into());
+        lines.push(t!("posthog-inspect-no-variant-result").to_string());
     }
     lines
 }
@@ -206,8 +229,8 @@ pub fn experiment(s: &Session, p: u64, id: u64) -> Result<Inspection, ApiError> 
     };
     if !e["start_date"].is_string() {
         out.sections.push((
-            "Results".into(),
-            vec!["The experiment has not started.".into()],
+            t!("posthog-inspect-results").to_string(),
+            vec![t!("posthog-inspect-not-started").to_string()],
         ));
         return Ok(out);
     }
@@ -215,15 +238,15 @@ pub fn experiment(s: &Session, p: u64, id: u64) -> Result<Inspection, ApiError> 
         for (i, m) in metrics(&e, slot).into_iter().enumerate() {
             if i >= 4 {
                 out.sections.push((
-                    format!("More {slot} metrics"),
-                    vec!["Open in PostHog to see the remaining metrics.".into()],
+                    t!("posthog-inspect-more-metrics", slot = slot.to_lowercase()).to_string(),
+                    vec![t!("posthog-inspect-more-metrics-note").to_string()],
                 ));
                 break;
             }
             let label = m["name"]
                 .as_str()
                 .or(m["metric_type"].as_str())
-                .unwrap_or("metric");
+                .map_or_else(|| t!("posthog-inspect-metric"), |s| s.to_string().into());
             let lines = result(s, p, id, m)
                 .map(|v| {
                     if slot == "Primary" && sole_primary(&e).is_some() {
@@ -232,7 +255,15 @@ pub fn experiment(s: &Session, p: u64, id: u64) -> Result<Inspection, ApiError> 
                     variants(&v)
                 })
                 .unwrap_or_else(|e| vec![e.message()]);
-            out.sections.push((format!("{slot} · {label}"), lines));
+            out.sections.push((
+                t!(
+                    "posthog-inspect-metric-heading",
+                    slot = slot.to_lowercase(),
+                    label = label.to_string()
+                )
+                .to_string(),
+                lines,
+            ));
         }
     }
     Ok(out)

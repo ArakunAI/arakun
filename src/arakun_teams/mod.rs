@@ -11,11 +11,14 @@
 pub mod api;
 pub mod bot;
 pub mod bot_guard;
+pub mod connection;
 mod coord;
 pub mod crypto;
 pub mod decisions;
 pub mod hub;
+mod log;
 pub mod methods;
+pub mod request;
 pub mod sign_in;
 pub mod socket;
 pub mod store;
@@ -29,6 +32,7 @@ use gpui::{AppContext as _, AsyncApp, Context, SharedString, Task, WeakEntity};
 
 use crate::cloud::{self, Poll};
 use crate::platform::keyring;
+use crate::t;
 use api::{ApiError, Me};
 
 /// The keyring entry of the session. A server other than the default keeps
@@ -39,10 +43,12 @@ fn keyring_account() -> String {
 }
 
 /// Keyed by the address as given, not as checked, so a session stored for a
-/// server whose address is now wrong can still be found and cleared.
+/// server whose address is now wrong can still be found and cleared. The
+/// default server under either of its names keeps the one entry.
 fn keyring_account_for(url: Option<&str>) -> String {
     let url = url.map_or("", |u| u.trim().trim_end_matches('/'));
-    if url.is_empty() || url == api::DEFAULT_URL {
+    let canonical = cloud::canonical_origin;
+    if url.is_empty() || canonical(url) == canonical(api::DEFAULT_URL) {
         "teams-session".into()
     } else {
         format!("teams-session@{url}")
@@ -66,11 +72,11 @@ pub fn account_name(login: &str) -> String {
 }
 
 /// How the account signs in, for a line under its name.
-pub fn signed_in_with(login: &str) -> &'static str {
+pub fn signed_in_with(login: &str) -> SharedString {
     if login.contains('@') {
-        "Signed in by email"
+        t!("teams-account-signed-in-email")
     } else {
-        "Signed in with GitHub"
+        t!("teams-account-signed-in-github")
     }
 }
 
@@ -166,6 +172,17 @@ fn wants_download(p: Option<&Picture>, now: Instant) -> bool {
     }
 }
 
+/// The account's request for Teams, for an account without it: where it
+/// stands, and the call on its way.
+#[derive(Clone, Default)]
+pub struct TeamsRequest {
+    /// Where it stands, once the server answered.
+    pub access: Option<cloud::CloudAccess>,
+    /// Asking, or reading where it stands after asking.
+    pub busy: bool,
+    pub error: Option<SharedString>,
+}
+
 pub struct Teams {
     base: Result<String, String>,
     session: Option<String>,
@@ -188,6 +205,15 @@ pub struct Teams {
     /// starting offline, so the Teams tab can still show in this run.
     retry: Option<Task<()>>,
     retry_after: Duration,
+    request: TeamsRequest,
+    _request_task: Option<Task<()>>,
+    /// Redraws when a declined account may ask again, so the button comes
+    /// back without anything else happening.
+    _cooldown: Option<Task<()>>,
+    /// Sign-ins finished in this run. A session restored from the keyring at
+    /// launch is not one, so the app can tell someone signing in now apart
+    /// from a start.
+    sign_ins: u64,
 }
 
 /// The first wait before asking `/me` again; it doubles up to `LAST_RETRY`.
@@ -229,6 +255,10 @@ impl Teams {
             asked: None,
             retry: None,
             retry_after: FIRST_RETRY,
+            request: TeamsRequest::default(),
+            _request_task: None,
+            _cooldown: None,
+            sign_ins: 0,
         };
         // The keyring is read even when the server's address is wrong, so a
         // stored session still shows and Sign out can clear it.
@@ -255,6 +285,11 @@ impl Teams {
 
     pub fn signed_in(&self) -> bool {
         self.session.is_some()
+    }
+
+    /// How many sign-ins finished in this run; it goes up with each.
+    pub fn sign_ins(&self) -> u64 {
+        self.sign_ins
     }
 
     pub fn me(&self) -> Option<&Me> {
@@ -429,16 +464,23 @@ impl Teams {
     fn apply_me(&mut self, me: Result<Me, ApiError>, cx: &mut Context<Self>) {
         match me {
             Ok(me) => {
+                let without = !me.has(api::TEAMS_FLAG);
                 self.me = Some(me);
                 self.error = None;
                 self.stop_retrying();
+                if without {
+                    self.read_request(cx);
+                } else {
+                    self.forget_request();
+                }
             }
             // The server ended the session (it expired, or was signed out
             // elsewhere): forget it here too.
             Err(ApiError::Unauthorized) => {
                 self.session = None;
                 self.me = None;
-                self.error = Some("The Teams session ended. Sign in again.".into());
+                self.forget_request();
+                self.error = Some(t!("teams-account-session-ended"));
                 self.stop_retrying();
                 cx.background_spawn(async move { keyring::clear(&session_account()) })
                     .detach();
@@ -450,6 +492,90 @@ impl Teams {
                 self.retry_later(cx);
             }
         }
+    }
+
+    /// The account's request for Teams, for an account without it.
+    pub fn request(&self) -> &TeamsRequest {
+        &self.request
+    }
+
+    fn forget_request(&mut self) {
+        self.request = TeamsRequest::default();
+        self._request_task = None;
+        self._cooldown = None;
+    }
+
+    /// Reads where the account's request stands. The fixture's account never
+    /// asked.
+    fn read_request(&mut self, cx: &mut Context<Self>) {
+        if self.request.busy {
+            return;
+        }
+        self.request_call(false, cx);
+    }
+
+    /// Asks the operator to turn Teams on for this account.
+    pub fn ask_for_teams(&mut self, cx: &mut Context<Self>) {
+        if self.request.busy {
+            return;
+        }
+        self.request.busy = true;
+        self.request.error = None;
+        cx.notify();
+        self.request_call(true, cx);
+    }
+
+    /// GET or, with `ask`, POST /teams/access, then shows the answer. A
+    /// refused ask (already pending, or a team took the account in since)
+    /// reads where it stands instead, so the line is never stale.
+    fn request_call(&mut self, ask: bool, cx: &mut Context<Self>) {
+        let Some((base, session)) = self.session() else {
+            return;
+        };
+        self._request_task = Some(cx.spawn(async move |this, cx| {
+            let answer = cx
+                .background_spawn(async move {
+                    if fixture().is_some() {
+                        return Ok(fixture_request(ask));
+                    }
+                    let asked = if ask {
+                        cloud::ask_teams_access(&base, &session, "")
+                    } else {
+                        cloud::teams_access(&base, &session)
+                    };
+                    match asked {
+                        Err(cloud::Error::Refused(why)) if ask => {
+                            cloud::teams_access(&base, &session)
+                                .map_err(|_| cloud::Error::Refused(why))
+                        }
+                        other => other,
+                    }
+                })
+                .await;
+            let _ = this.update(cx, |this, cx| {
+                this.request.busy = false;
+                match answer {
+                    Ok(access) => {
+                        let granted = access.status == "granted";
+                        this._cooldown = cooldown_ends(&access, cx);
+                        this.request.access = Some(access);
+                        this.request.error = None;
+                        // Granted since: `/me` turns the Team row on.
+                        if granted {
+                            this.ask_me(cx);
+                        }
+                    }
+                    Err(cloud::Error::SignedOut) => {
+                        this.session_ended(cx);
+                        return;
+                    }
+                    // Only an ask the user made says what went wrong.
+                    Err(e) if ask => this.request.error = Some(e.to_string().into()),
+                    Err(_) => {}
+                }
+                cx.notify();
+            });
+        }));
     }
 
     fn retry_later(&mut self, cx: &mut Context<Self>) {
@@ -493,13 +619,13 @@ impl Teams {
                 let code = this.phase.user_code().cloned().unwrap_or_default();
                 this.phase = Phase::Idle;
                 match result {
-                    Ok((signed, saved)) => this.signed_in_as(signed, saved),
+                    Ok((signed, saved)) => this.signed_in_as(signed, saved, cx),
                     Err(Ended::Expired) => {
-                        this.error = Some(EXPIRED.into());
+                        this.error = Some(expired().into());
                         this.phase = Phase::Expired { user_code: code };
                     }
                     Err(Ended::Denied) => {
-                        this.error = Some(DENIED.into());
+                        this.error = Some(t!("teams-account-github-denied"));
                         this.phase = Phase::Denied { user_code: code };
                     }
                     Err(Ended::Failed(e)) => this.error = Some(e.into()),
@@ -581,6 +707,7 @@ impl Teams {
                     // In the fixture, 000000 is the wrong code.
                     if code.trim() == "000000" {
                         Err(email_error(&cloud::Error::Refused(
+                            // l10n: the fixture stands in for the server's words.
                             "the code is wrong or has run out; ask for a new one".into(),
                         )))
                     } else {
@@ -613,7 +740,7 @@ impl Teams {
                 match result {
                     Ok((signed, saved)) => {
                         this.phase = Phase::Idle;
-                        this.signed_in_as(signed, saved);
+                        this.signed_in_as(signed, saved, cx);
                     }
                     Err(e) => {
                         this.phase = Phase::CodeSent { email };
@@ -626,13 +753,25 @@ impl Teams {
     }
 
     /// Takes a session a sign-in got, and says so if the keyring did not keep it.
-    fn signed_in_as(&mut self, signed: api::SignedIn, saved: Result<(), String>) {
+    fn signed_in_as(
+        &mut self,
+        signed: api::SignedIn,
+        saved: Result<(), String>,
+        cx: &mut Context<Self>,
+    ) {
         self.session = Some(signed.session.expose().to_string());
+        self.sign_ins += 1;
+        let without = !signed.me.has(api::TEAMS_FLAG);
         self.me = Some(signed.me);
+        // A request made before, from another device say, shows at once.
+        self.forget_request();
+        if without {
+            self.read_request(cx);
+        }
         self.asked = Some(Instant::now());
-        self.error = saved.err().map(|e| {
-            format!("Signed in for now, but the keyring could not keep the session: {e}").into()
-        });
+        self.error = saved
+            .err()
+            .map(|e| t!("teams-account-keyring-failed", error = e));
     }
 
     /// Stops a sign-in that is waiting on GitHub, or puts away one that
@@ -653,6 +792,7 @@ impl Teams {
             return;
         };
         self.me = None;
+        self.forget_request();
         self.error = None;
         self.phase = Phase::Idle;
         self._task = None;
@@ -672,6 +812,32 @@ impl Teams {
             );
         })
         .detach();
+    }
+}
+
+/// A task that redraws when a declined account may ask again, or none when
+/// it may ask now or was not declined.
+fn cooldown_ends(access: &cloud::CloudAccess, cx: &mut Context<Teams>) -> Option<Task<()>> {
+    let wait = cooldown_left(access, crate::model::unix_now())?;
+    Some(cx.spawn(async move |this, cx| {
+        cx.background_executor().timer(wait).await;
+        let _ = this.update(cx, |_, cx| cx.notify());
+    }))
+}
+
+/// How long until a declined account may ask again.
+fn cooldown_left(access: &cloud::CloudAccess, now: u64) -> Option<Duration> {
+    let at = access.retry_at.filter(|_| access.status == "declined")?;
+    // A second over, so the redraw lands after the time, not on it.
+    (at > now).then(|| Duration::from_secs(at - now + 1))
+}
+
+/// The fixture's request: none yet, and pending once asked.
+fn fixture_request(asked: bool) -> cloud::CloudAccess {
+    cloud::CloudAccess {
+        status: if asked { "pending" } else { "none" }.into(),
+        github: true,
+        ..Default::default()
     }
 }
 
@@ -906,6 +1072,7 @@ async fn device_flow(
 fn keep_session(signed: &api::SignedIn) -> Result<(), String> {
     keyring::store(
         &session_account(),
+        // l10n: the keyring entry's name, the same in every language.
         "arakun: Teams session",
         signed.session.expose(),
     )
@@ -934,8 +1101,10 @@ enum Ended {
     Failed(String),
 }
 
-const EXPIRED: &str = "The code ran out before it was entered on GitHub. Try again.";
-const DENIED: &str = "The sign-in was turned down on GitHub.";
+/// The code GitHub gave ran out before it was entered.
+fn expired() -> String {
+    t!("teams-account-github-expired").to_string()
+}
 
 /// Polls in a row that may get no answer before the sign-in gives up.
 const POLL_DROPS: u32 = 3;
@@ -953,6 +1122,37 @@ fn session_ok(s: &str) -> bool {
     (16..=256).contains(&s.len())
         && s.bytes()
             .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+}
+
+/// The server and the session the app signed in with, for commands that run
+/// without the window, such as `arakun artifact share`.
+pub fn stored_session() -> Result<(String, String), String> {
+    if fixture().is_some() {
+        // l10n: for `arakun artifact share` in a dev build, printed in the terminal.
+        return Err("the Teams fixture has no real session".into());
+    }
+    let base = api::base_url()?;
+    // Read, not looked up: a locked or missing keyring is not "signed out",
+    // and signing in again would not help.
+    let stored = keyring::read(&session_account())
+        // l10n: for commands without the window, printed in the terminal.
+        .map_err(|e| format!("the keyring that keeps the sign-in could not be read: {e}"))?;
+    let session = stored.filter(|s| session_ok(s)).ok_or(
+        // l10n: for commands without the window, printed in the terminal.
+        "not signed in; sign in to your Arakun account in Settings › Account. \
+         Without a keyring, Arakun keeps the sign-in only while it runs",
+    )?;
+    Ok((base, session))
+}
+
+/// The stored session, for commands that run without the window (`arakun canvas`).
+/// Err when the keyring could not say, so a locked keyring is not "signed out".
+#[cfg(feature = "canvas")]
+pub fn canvas_session() -> Result<Option<String>, String> {
+    let found = keyring::read(&session_account()).map_err(String::from)?;
+    Ok(found
+        .map(|s| s.trim().to_string())
+        .filter(|s| session_ok(s)))
 }
 
 fn load_session() -> Option<String> {
@@ -1000,6 +1200,7 @@ async fn fixture_flow(
         "expired" => Err(Ended::Expired),
         "denied" => Err(Ended::Denied),
         _ => {
+            // l10n: the dev fixture only.
             let path = fixture().ok_or_else(|| Ended::Failed("no fixture".into()))?;
             let me = read_fixture(&path).map_err(|e| Ended::Failed(e.to_string()))?;
             Ok((
@@ -1028,6 +1229,23 @@ fn read_fixture(path: &std::path::Path) -> Result<Me, ApiError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_decline_redraws_once_its_wait_is_over() {
+        let access = |status: &str, retry_at| cloud::CloudAccess {
+            status: status.into(),
+            retry_at,
+            github: true,
+            ..Default::default()
+        };
+        assert_eq!(
+            cooldown_left(&access("declined", Some(160)), 100),
+            Some(Duration::from_secs(61))
+        );
+        assert_eq!(cooldown_left(&access("declined", Some(100)), 100), None);
+        assert_eq!(cooldown_left(&access("declined", None), 100), None);
+        assert_eq!(cooldown_left(&access("pending", Some(160)), 100), None);
+    }
 
     #[test]
     fn email_errors_are_the_servers_words_as_a_sentence() {
@@ -1073,6 +1291,14 @@ mod tests {
         assert_eq!(
             keyring_account_for(Some("https://app.arakun.dev/")),
             "teams-session"
+        );
+        assert_eq!(
+            keyring_account_for(Some("https://app.arakun.ai")),
+            "teams-session"
+        );
+        assert_eq!(
+            keyring_account_for(Some("https://app.arakun.dev.evil.com")),
+            "teams-session@https://app.arakun.dev.evil.com"
         );
         assert_eq!(
             keyring_account_for(Some("http://localhost:8787/")),

@@ -1,6 +1,6 @@
 ---
 name: bench
-description: Benchmark Arakun with tools/bench/bench.py - frame times, CPU and memory of a test Arakun across scripted scenarios (perf), and how well Claude Code does coding tasks inside Arakun against bare `claude -p` (agent) - then compare a change against main and report the difference. Use when the user asks to benchmark, profile or measure Arakun, check a perf change for regressions, or see how Claude performs in Arakun.
+description: Benchmark and profile Arakun (perf frame times/CPU/RAM or agent evals) with tools/bench/bench.py and compare changes against main.
 ---
 
 # Benchmark Arakun
@@ -25,7 +25,7 @@ They run in this order, in one test Arakun per run, except `large`.
 | `scroll` | Scrolls a 6,000-line file tab | File view frame time |
 | `terminal` | About 4 MB of output in a dock terminal | Terminal throughput |
 | `changes` | 3,000 untracked files and one of 64 MB in the project, idle for two of the Changes poll's 15 s rounds | The Changes poll (#603); its git runs show as `child_cpu_pct` |
-| `iso` | The Isometric tab playing, 10 s | Rasterizing on the UI thread (#609) |
+| `artifacts` | The Artifacts tab showing its first page, 10 s | What the tab and the page in it cost while open |
 | `working` | A fake agent (`fake_acp.py`) holds a session at work in a focused window | Looping animations (#601) |
 | `transcript` | 40 edits with whole-file diffs, three expanded, while the reply streams | Diff cards redone every frame (#600), streaming cost (#607) |
 | `permission` | The same edits, then an edit of a 3,000-line file waiting for permission | The permission card's diff and beacon (#600, #601) |
@@ -43,11 +43,12 @@ by the app with the fake agent, copied, so the files match the build under test.
 Measure with a release build. Debug builds are several times slower and say
 little about what users see.
 
-1. Build the branch: `cargo build --release --locked --no-default-features`.
+1. Build the branch: `cargo build --release --locked --no-default-features --features shipped`
+   (what a release has, without the browser).
 2. Build main in a worktree of its own, so your checkout stays as it is:
    ```sh
    git worktree add /tmp/arakun-main origin/main
-   (cd /tmp/arakun-main && cargo build --release --locked --no-default-features)
+   (cd /tmp/arakun-main && cargo build --release --locked --no-default-features --features shipped)
    ```
 3. Run both, one after the other on the same machine, never in parallel:
    ```sh

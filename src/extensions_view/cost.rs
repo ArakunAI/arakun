@@ -94,17 +94,19 @@ impl Costs {
 
 fn cost_line(c: &ItemCost, days: u64, now: u64) -> String {
     let used = match c.last_used {
-        None => format!("not used in {days} days"),
+        None => t!("extensions-cost-unused-days", days = days).to_string(),
         Some(at) => match now.saturating_sub(at) / DAY {
-            0 => "used today".to_string(),
-            1 => "used yesterday".to_string(),
-            n => format!("used {n} days ago"),
+            0 => t!("extensions-cost-used-today").to_string(),
+            1 => t!("extensions-cost-used-yesterday").to_string(),
+            n => t!("extensions-cost-used-days", n = n).to_string(),
         },
     };
-    format!(
-        "~{} tokens a message · {used}",
-        usage_where::count(c.tokens_a_message)
+    t!(
+        "extensions-cost-line",
+        tokens = usage_where::count(c.tokens_a_message),
+        used = used
     )
+    .to_string()
 }
 
 /// The project a server's "In this project" covers: its root, the folders
@@ -203,8 +205,14 @@ impl CostState {
 /// What an item is called in the confirm and the notice.
 fn what(c: &ItemCost) -> String {
     match c.kind {
-        CostKind::Plugin => format!("the {} plugin", c.name.split('@').next().unwrap_or(&c.name)),
-        CostKind::Server => format!("the {} server", display_name(&c.name)),
+        CostKind::Plugin => t!(
+            "extensions-cost-what-plugin",
+            name = c.name.split('@').next().unwrap_or(&c.name)
+        )
+        .to_string(),
+        CostKind::Server => {
+            t!("extensions-cost-what-server", name = display_name(&c.name)).to_string()
+        }
         _ => skill_short(&c.name).to_string(),
     }
 }
@@ -212,52 +220,77 @@ fn what(c: &ItemCost) -> String {
 /// What turning `c` off at `reach` does, said before it happens. `scope`
 /// is what it reaches, when known.
 fn confirm_text(c: &ItemCost, reach: Reach, scope: Option<&Scope>) -> String {
-    let saves = format!(
-        "about {} tokens a message",
-        usage_where::count(c.tokens_a_message)
-    );
+    let saves = t!(
+        "extensions-cost-saves",
+        tokens = usage_where::count(c.tokens_a_message)
+    )
+    .to_string();
     let what = what(c);
     let body = match (&c.fix, reach, scope) {
-        (CostFix::ServerOff { .. }, Reach::Folder, Some(Scope::Project(p))) => format!(
-            "Turn off {what} in {} (and all its environments)? Claude Code stops loading it there, which saves {saves}.",
-            p.name
-        ),
-        (CostFix::ServerOff { .. }, Reach::Folder, _) => format!(
-            "Turn off {what} in this project? Claude Code stops loading it there, which saves {saves}."
-        ),
+        (CostFix::ServerOff { .. }, Reach::Folder, Some(Scope::Project(p))) => t!(
+            "extensions-cost-confirm-project",
+            what = what.as_str(),
+            project = p.name.as_str(),
+            saves = saves.as_str()
+        )
+        .to_string(),
+        (CostFix::ServerOff { .. }, Reach::Folder, _) => t!(
+            "extensions-cost-confirm-here",
+            what = what.as_str(),
+            saves = saves.as_str()
+        )
+        .to_string(),
         (
             CostFix::ServerOff {
                 plugin: Some(p), ..
             },
             Reach::Everywhere,
             _,
-        ) => format!(
-            "Turn off {what} everywhere? Claude Code can't drop one server of a plugin, so this turns the {} plugin off, which saves {saves}.",
-            p.split('@').next().unwrap_or(p)
-        ),
-        (CostFix::ServerOff { .. }, Reach::Everywhere, _) => format!(
-            "Turn off {what} everywhere? It leaves ~/.claude.json and Arakun keeps its config, which saves {saves}."
-        ),
+        ) => t!(
+            "extensions-cost-confirm-plugin-all",
+            what = what.as_str(),
+            plugin = p.split('@').next().unwrap_or(p),
+            saves = saves.as_str()
+        )
+        .to_string(),
+        (CostFix::ServerOff { .. }, Reach::Everywhere, _) => t!(
+            "extensions-cost-confirm-all",
+            what = what.as_str(),
+            saves = saves.as_str()
+        )
+        .to_string(),
         (CostFix::SkillsOff { .. }, _, Some(Scope::Skill(SkillScope::Plugin))) => {
-            return format!("{what} comes with a plugin: only turning the plugin off removes it.");
+            return t!("extensions-cost-skill-plugin", what = what.as_str()).to_string();
         }
         (CostFix::SkillsOff { .. }, _, Some(Scope::Skill(SkillScope::Unknown))) => {
-            return format!(
-                "{what} is built into Claude Code or is not in a skills folder, so it can't be turned off here."
-            );
+            return t!("extensions-cost-skill-unknown", what = what.as_str()).to_string();
         }
-        (CostFix::SkillsOff { .. }, _, Some(Scope::Skill(SkillScope::User))) => format!(
-            "Turn off {what}? It is your own skill, in ~/.claude/skills, so it turns off in every project. Its folder moves to skills-off next to skills, which saves {saves}."
-        ),
-        (CostFix::SkillsOff { .. }, _, Some(Scope::Skill(SkillScope::Project))) => format!(
-            "Turn off {what} in this project? It is the project's skill, in .claude/skills. Its folder moves to skills-off next to skills, which saves {saves}."
-        ),
-        (CostFix::SkillsOff { .. }, _, _) => format!(
-            "Turn off {what}? Its folder moves to skills-off next to skills, which saves {saves}."
-        ),
-        _ => format!("Turn off {what}? Claude Code stops loading it, which saves {saves}."),
+        (CostFix::SkillsOff { .. }, _, Some(Scope::Skill(SkillScope::User))) => t!(
+            "extensions-cost-skill-user",
+            what = what.as_str(),
+            saves = saves.as_str()
+        )
+        .to_string(),
+        (CostFix::SkillsOff { .. }, _, Some(Scope::Skill(SkillScope::Project))) => t!(
+            "extensions-cost-skill-project",
+            what = what.as_str(),
+            saves = saves.as_str()
+        )
+        .to_string(),
+        (CostFix::SkillsOff { .. }, _, _) => t!(
+            "extensions-cost-skill-other",
+            what = what.as_str(),
+            saves = saves.as_str()
+        )
+        .to_string(),
+        _ => t!(
+            "extensions-cost-confirm-other",
+            what = what.as_str(),
+            saves = saves.as_str()
+        )
+        .to_string(),
     };
-    format!("{body} New sessions see the change. You can undo it.")
+    t!("extensions-cost-confirm-tail", body = body.as_str()).to_string()
 }
 
 /// Whether a Turn off with this scope can go ahead: a plugin's skill and
@@ -327,11 +360,8 @@ impl ExtensionsView {
     /// What an Installed list says when Unused leaves nothing in it.
     pub(super) fn unused_empty(&self) -> Option<String> {
         self.cs.unused.then(|| match self.cs.get() {
-            Some(c) => format!(
-                "Everything here was used in the last {} days, or Claude Code never loaded it.",
-                c.days
-            ),
-            None => "Reading Claude Code's sessions…".to_string(),
+            Some(c) => t!("extensions-cost-unused-empty", days = c.days).to_string(),
+            None => t!("extensions-cost-reading").to_string(),
         })
     }
 
@@ -354,14 +384,23 @@ impl ExtensionsView {
         let c = c.filter(|c| matches!(c.fix, CostFix::SkillsOff { .. }))?;
         self.cwd.as_ref()?;
         let item = c.clone();
-        let label = format!("Turn off {}", skill_short(&c.name));
+        let label = t!(
+            "extensions-cost-turn-off-named",
+            name = skill_short(&c.name)
+        );
         Some(
-            ui::button(id, "Turn off", ButtonKind::Ghost, self.cs.busy.is_none())
-                .aria_label(label)
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    cx.stop_propagation();
-                    this.ask_turn_off(&item, Reach::Folder, cx);
-                })),
+            ui::button(
+                id,
+                t!("extensions-cost-turn-off"),
+                ButtonKind::Ghost,
+                self.cs.busy.is_none(),
+            )
+            .aria_label(label)
+            // action: none, acts on the installed item this tab shows.
+            .on_click(cx.listener(move |this, _, _, cx| {
+                cx.stop_propagation();
+                this.ask_turn_off(&item, Reach::Folder, cx);
+            })),
         )
     }
 
@@ -377,7 +416,13 @@ impl ExtensionsView {
         }
         let days = self.cs.get().map(|c| c.days);
         let mut sort = ui::segmented();
-        for (i, (by_cost, label)) in [(false, "Default"), (true, "Cost")].into_iter().enumerate() {
+        for (i, (by_cost, label)) in [
+            (false, t!("extensions-cost-sort-default")),
+            (true, t!("extensions-cost-sort-cost")),
+        ]
+        .into_iter()
+        .enumerate()
+        {
             sort = sort.child(
                 ui::segment(
                     ("ext-cost-sort", i),
@@ -385,6 +430,7 @@ impl ExtensionsView {
                     label,
                     self.cs.by_cost == by_cost,
                 )
+                // action: none, acts on the installed item this tab shows.
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.cs.by_cost = by_cost;
                     cx.notify();
@@ -402,15 +448,16 @@ impl ExtensionsView {
                     div()
                         .ty(Type::Caption)
                         .text_color(theme::text_subtle())
-                        .child("Sort"),
+                        .child(t!("extensions-cost-sort")),
                 )
                 .child(sort)
                 .child(
-                    ui::chip("ext-cost-unused", "Unused", unused)
+                    ui::chip("ext-cost-unused", t!("extensions-cost-unused-chip"), unused)
                         .tooltip(ui::tip_text(match days {
-                            Some(d) => format!("Only what no Claude Code session used in {d} days"),
-                            None => "Only what no Claude Code session used lately".to_string(),
+                            Some(d) => t!("extensions-cost-unused-tip", days = d).to_string(),
+                            None => t!("extensions-cost-unused-tip-lately").to_string(),
                         }))
+                        // action: none, acts on the installed item this tab shows.
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.cs.unused = !unused;
                             cx.notify();
@@ -426,7 +473,7 @@ impl ExtensionsView {
                             .ty(Type::Caption)
                             .text_color(theme::text_subtle())
                             .child(ui::spinner(12., theme::text_faint()))
-                            .child("Reading Claude Code's sessions…"),
+                            .child(t!("extensions-cost-reading")),
                     )
                 })
                 .when_some(days, |d, days| {
@@ -434,9 +481,7 @@ impl ExtensionsView {
                         div()
                             .ty(Type::Caption)
                             .text_color(theme::text_faint())
-                            .child(format!(
-                                "Token costs from the last {days} days of Claude Code"
-                            )),
+                            .child(t!("extensions-cost-window", days = days)),
                     )
                 }),
         )
@@ -472,47 +517,58 @@ impl ExtensionsView {
             .items_center()
             .gap(crate::ui::sp(8.));
         if busy {
-            actions = actions.child(busy_line("Turning it off…"));
+            actions = actions.child(busy_line(&t!("extensions-cost-turning-off")));
         } else if let Some(reach) = confirming {
             let item = c.clone();
             let ready = self.cs.busy.is_none() && (!waits || scope.is_some()) && can_go(scope);
             actions = actions
                 .child(
-                    ui::button(id("yes"), "Turn off", ButtonKind::Danger, ready).on_click(
-                        cx.listener(move |this, _, _, cx| {
-                            cx.stop_propagation();
-                            this.turn_off(item.clone(), reach, cx)
-                        }),
-                    ),
+                    ui::button(
+                        id("yes"),
+                        t!("extensions-cost-turn-off"),
+                        ButtonKind::Danger,
+                        ready,
+                    )
+                    // action: none, acts on the installed item this tab shows.
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        cx.stop_propagation();
+                        this.turn_off(item.clone(), reach, cx)
+                    })),
                 )
                 .child(
-                    ui::button(id("no"), "Cancel", ButtonKind::Ghost, true).on_click(cx.listener(
-                        |this, _, _, cx| {
-                            cx.stop_propagation();
-                            this.cs.clear_confirm();
-                            cx.notify();
-                        },
-                    )),
+                    ui::button(
+                        id("no"),
+                        t!("extensions-cost-cancel"),
+                        ButtonKind::Ghost,
+                        true,
+                    )
+                    // action: none, acts on the installed item this tab shows.
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        cx.stop_propagation();
+                        this.cs.clear_confirm();
+                        cx.notify();
+                    })),
                 );
         } else if can {
-            let reaches: &[(Reach, &str)] = match c.fix {
-                CostFix::ServerOff { .. } => &[
-                    (Reach::Folder, "In this project"),
-                    (Reach::Everywhere, "Everywhere"),
+            let reaches: Vec<(Reach, SharedString)> = match c.fix {
+                CostFix::ServerOff { .. } => vec![
+                    (Reach::Folder, t!("extensions-cost-in-project")),
+                    (Reach::Everywhere, t!("extensions-cost-everywhere")),
                 ],
-                _ => &[(Reach::Folder, "Turn off")],
+                _ => vec![(Reach::Folder, t!("extensions-cost-turn-off"))],
             };
             if matches!(c.fix, CostFix::ServerOff { .. }) {
                 actions = actions.child(
                     div()
                         .ty(Type::Caption)
                         .text_color(theme::text_subtle())
-                        .child("Turn off"),
+                        .child(t!("extensions-cost-turn-off")),
                 );
             }
-            for (i, (reach, label)) in reaches.iter().copied().enumerate() {
+            for (i, (reach, label)) in reaches.into_iter().enumerate() {
                 let item = c.clone();
                 actions = actions.child(
+                    // action: none, acts on the installed item this tab shows.
                     ui::button(id(&i.to_string()), label, ButtonKind::Outline, true).on_click(
                         cx.listener(move |this, _, _, cx| {
                             cx.stop_propagation();
@@ -543,7 +599,7 @@ impl ExtensionsView {
                     )
                 })
                 .when(waits && scope.is_none(), |d| {
-                    d.child(busy_line("Finding what it reaches…"))
+                    d.child(busy_line(&t!("extensions-cost-finding")))
                 })
                 .when(busy || confirming.is_some() || can, |d| d.child(actions)),
         )
@@ -584,7 +640,7 @@ impl ExtensionsView {
                 if same && this.cwd.as_ref() == Some(&cwd) {
                     // None: it panicked. The plain wording and fix still work.
                     this.cs.scope = Some(scope.unwrap_or(Scope::Project(Project {
-                        name: "this project".into(),
+                        name: t!("extensions-cost-this-project").to_string(),
                         root: cwd,
                         also: Vec::new(),
                     })));
@@ -661,10 +717,13 @@ impl ExtensionsView {
                 match result {
                     Ok(()) => {
                         this.cs.done = None;
-                        this.notice = Some(format!("Turned {what} back on.").into());
+                        this.notice = Some(t!("extensions-cost-turned-on", what = what.as_str()));
                         this.load_claude(cx);
                     }
-                    Err(e) => this.error = Some(format!("Could not undo: {e:#}").into()),
+                    Err(e) => {
+                        this.error =
+                            Some(t!("extensions-cost-undo-failed", error = format!("{e:#}")))
+                    }
                 }
                 cx.notify();
             });
@@ -697,19 +756,18 @@ impl ExtensionsView {
                         .min_w_0()
                         .ty(Type::Body)
                         .text_color(tone.color())
-                        .child(format!(
-                            "Turned off {}. New sessions of Claude Code no longer load it.",
-                            done.what
-                        )),
+                        .child(t!("extensions-cost-turned-off", what = done.what.as_str())),
                 )
                 .child(if busy {
                     ui::spinner(14., theme::text_faint()).into_any_element()
                 } else {
                     ui::button("ext-cost-undo", "Undo", ButtonKind::Ghost, true)
+                        // action: none, acts on the installed item this tab shows.
                         .on_click(cx.listener(|this, _, _, cx| this.undo_fix(cx)))
                         .into_any_element()
                 })
                 .child(
+                    // action: none, acts on the installed item this tab shows.
                     ui::icon_button("ext-cost-undo-close", "cancel01", 12., "Dismiss").on_click(
                         cx.listener(|this, _, _, cx| {
                             this.cs.done = None;

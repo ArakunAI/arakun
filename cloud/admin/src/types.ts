@@ -1,16 +1,15 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 (see cloud/LICENSE)
 // The JSON the panel reads, field for field as the Workers write it:
 // /api/me from worker/index.ts, the rest from the cloud Worker's
-// src/admin_lists.ts, src/admin_log.ts, src/cloud_access.ts, src/beta.ts and
+// src/admin_lists.ts, src/admin_log.ts, src/access_requests.ts, src/beta.ts and
 // src/admin.ts.
 // Times are Unix seconds.
 
 /// GET /api/me
 export interface Me {
-  /// The operator's GitHub user ID: operators sign in to the panel with GitHub
-  /// and need no account.
-  github_id: number;
-  login: string;
+  /// The email Cloudflare Access signed the operator in with. Operators need
+  /// no account.
+  email: string;
 }
 
 /// A row of GET /admin/users. `login` is empty for an account the operator
@@ -66,13 +65,52 @@ export interface UserDetail {
   user: UserRow & { email: string | null };
   sessions: SessionRow[];
   machines: Omit<MachineRow, "account_id" | "github_id" | "login">[];
-  cloud_request: CloudRequest | null;
+  cloud_request: AccessRequest | null;
+  teams_request: AccessRequest | null;
+  artifacts_request: AccessRequest | null;
+  /// Set while an operator keeps the account's cloud machines stopped.
+  cloud_hold: CloudHold | null;
   notices: NoticeRow[];
 }
 
-/// A row of GET /admin/cloud/requests, and the answer of a grant or a decline:
-/// `requestJson` in cloud/src/cloud_access.ts.
-export interface CloudRequest {
+export interface CloudHold {
+  reason: string | null;
+  held_at: number;
+}
+
+/// A row of GET /admin/cloud/machines: `listAllMachines` in cloud/src/cloud_machines.ts.
+export interface CloudMachineRow {
+  label: string;
+  account_id: number;
+  login: string;
+  name: string;
+  created_at: number;
+  /// How long the owner's cloud machines were awake this UTC month, in milliseconds.
+  month_ms: number;
+  running: boolean;
+  /// Whether its disk is saved, so it can wake where it left off.
+  snapshot: boolean;
+  /// Why it may not run (`held`, `stopped_all`, a budget limit), or null.
+  stopped: string | null;
+}
+
+/// GET /admin/cloud/stop: the switch that stops every cloud machine.
+export interface CloudStop {
+  stopped: boolean;
+  reason: string | null;
+}
+
+/// PUT /admin/cloud/stop and PUT /admin/users/<id>/cloud/stop: how many stopped at once.
+export interface StoppedAnswer {
+  machines: number;
+}
+
+/// What an account can ask for: the first segment of its admin paths.
+export type AccessKind = "cloud" | "teams" | "artifacts";
+
+/// A row of GET /admin/<kind>/requests, and the answer of a grant or a decline:
+/// `requestJson` in cloud/src/access_requests.ts.
+export interface AccessRequest {
   account_id: number;
   github_id: number | null;
   login: string;
@@ -83,7 +121,10 @@ export interface CloudRequest {
   decided_by: string | null;
   /// When a declined account may ask again; null otherwise.
   retry_at: number | null;
+  /// The kind's flag.
   has_flag: boolean;
+  /// The flag, or for Teams a team that took the account in.
+  has_access: boolean;
   blocked: boolean;
   /// What GitHub said about the account when it asked. Null where it did not say.
   github: {
@@ -151,6 +192,11 @@ export type LogAction =
   | "notice.delete"
   | "cloud.grant"
   | "cloud.decline"
+  | "teams.grant"
+  | "teams.decline"
+  | "artifacts.grant"
+  | "artifacts.decline"
+  | "artifacts.share.remove"
   | "cloud.machine.sleep"
   | "cloud.stop_all"
   | "cloud.resume_all"
@@ -220,4 +266,40 @@ export interface NewNotice {
   text: string;
   url?: string;
   expires_at?: number;
+}
+
+/// A row of GET /admin/artifacts/shares[?account_id=]: `listAll` in cloud/src/artifact_shares.ts.
+export interface ShareRow {
+  id: string;
+  /// The public link.
+  url: string;
+  title: string;
+  /// In bytes.
+  size: number;
+  created_at: number;
+  account_id: number;
+  login: string;
+}
+
+/// A row of GET /admin/widgets/reports: `listReports` in cloud/src/widgets.ts.
+export interface WidgetReport {
+  id: number;
+  /// "<author>/<name>".
+  widget_id: string;
+  version: string;
+  /// misleading, harmful, broken, copied or other.
+  reason: string;
+  created_at: number;
+  closed_at: number | null;
+  closed_by: string | null;
+  /// Why the reported version, and the whole widget, are pulled; null while listed.
+  version_pulled: string | null;
+  widget_pulled: string | null;
+}
+
+export interface WidgetReports {
+  /// The newest 200, open ones first.
+  reports: WidgetReport[];
+  /// Every open report, also those past the list.
+  open: number;
 }

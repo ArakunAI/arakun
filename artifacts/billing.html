@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Usage billing</title>
+<meta name="description" content="Usage drops into the meter, stacks up through the month, and the meter prints the invoice.">
+<script src="/_kit/kit.js"></script>
+<script type="module">
+// Usage billing: one loop is a month. A coin of usage drops into the hopper
+// each week, the gauge and the screen's weekly bars climb with them, then the
+// month closes: the coins sink, last month's invoice lifts away and a new one
+// prints out of the slot.
+const { scene, slab, cylinder, tube, plate, disc, line, top, left, right, keyed } = arakun;
+
+const TOP = 68;        // top of the meter's body
+const COIN_H = 4;
+const PAPER_H = 52;
+const HX = 70, HY = 80;   // the hopper's center
+
+scene({ seconds: 3.6 }, ({ t }) => {
+  const n = [];
+
+  // Base and body.
+  n.push(slab([0, 0, 0], [220, 160, 8], 16));
+  n.push(slab([20, 20, 8], [180, 120, TOP - 8], 10));
+  n.push(plate(top(TOP), [27, 27, 193, 133], 6));
+
+  // When each coin starts to fall, when it lands, and how landed it is (0..1),
+  // back to 0 as the month closes.
+  const starts = [], lands = [], landed = [];
+  for (let i = 0; i < 4; i++) {
+    const start = 0.069 + 0.1 * i;
+    const land = start + 0.0945;
+    starts.push(start); lands.push(land);
+    landed.push(keyed(t, [[land - 0.01, 0, "out"], [land + 0.06, 1], [0.5417, 1, "in_out"], [0.6667, 0]]));
+  }
+
+  // Gauge on the left wall: a step per coin.
+  const level = (landed[0] + landed[1] + landed[2] + landed[3]) / 4;
+  n.push(plate(left(140), [36, 20, 112, 56], 6).fill("recess").ink("edge"));
+  const fill_w = 64 * level;
+  if (fill_w >= 6) {
+    n.push(plate(left(140), [42, 30, 42 + fill_w, 42], 3).accent().ink("accent"));
+  }
+  for (let i = 0; i < 5; i++) {
+    const x = 44 + i * 15;
+    n.push(line([[x, 140, 46], [x, 140, 51]]));
+  }
+
+  // Screen on the right wall: a bar per week, raised by that week's coin.
+  n.push(plate(right(200), [34, 22, 104, 58], 6).fill("recess").ink("edge"));
+  n.push(line([[200, 96, 27], [200, 42, 27]]));
+  const heights = [14, 22, 17, 26];
+  for (let i = 0; i < 4; i++) {
+    const y = 94 - i * 14;
+    const h = heights[i] * landed[i];
+    if (h >= 4) {
+      n.push(plate(right(200), [y - 8, 28, y, 28 + h], 2).accent().ink("accent"));
+    }
+  }
+
+  // Print button: flashes when the invoice comes out.
+  const flash = keyed(t, [[0.661, 0, "out"], [0.689, 1, "out"], [0.819, 0]]);
+  n.push(cylinder([178, 42, TOP], 8, 3));
+  n.push(disc(top(TOP + 3), [178, 42], 4).ink("mute"));
+  n.push(disc(top(TOP + 3), [178, 42], 4).accent().ink("none").alpha(flash));
+
+  // Paper slot.
+  n.push(plate(top(TOP), [120, 96, 184, 106], 5).fill("recess").ink("edge"));
+
+  // The hopper and the coins: each rests on the one below and bounces a little
+  // less; the floor swallows them when the month closes. Depth is real, so
+  // one tube stands where the Rhai scene needed a back half and a front half.
+  n.push(tube([HX, HY, TOP], 30, 22, 10));
+  for (let i = 0; i < 4; i++) {
+    const start = starts[i], land = lands[i];
+    const dz = keyed(t, [
+      [start, 56 - 10 * i, "out"],
+      [land, 0, "out"],
+      [land + 0.0194, 2.5 * (1 - 0.25 * i), "in_out"],
+      [land + 0.036, 0],
+      [0.5417, 0, "in_out"],
+      [0.6667, -30],
+    ]);
+    const a = keyed(t, [[start, 0, "out"], [start + 0.056, 1], [0.6722, 1], [0.6778, 0]]);
+    const z = TOP + i * COIN_H + dz;
+    n.push(cylinder([HX, HY, z], 16, COIN_H).accent().side_ink("accent_mute").alpha(a).clip_above(TOP));
+    n.push(disc(top(z + COIN_H), [HX, HY], 11).ink("accent_mute").alpha(a).clip_above(TOP));
+  }
+
+  // The invoices: last month's lifts away, this month's prints, its total
+  // marked once it is all out.
+  const sheets = [[keyed(t, [[0.55, 0, "out"], [0.65, 18]]), keyed(t, [[0.55, 1, "out"], [0.6333, 0]]), 1]];
+  if (t > 0.6) {
+    sheets.push([keyed(t, [[0.6722, -PAPER_H, "in_out"], [0.8472, 0]]), 1, keyed(t, [[0.84, 0, "out"], [0.9, 1]])]);
+  }
+  for (const [dz, a, total] of sheets) {
+    if (a <= 0) continue;
+    const z0 = TOP + dz, y = 101.2;
+    n.push(slab([126, 100, z0], [52, 1.2, PAPER_H]).alpha(a).clip_above(TOP));
+    const lens = [30, 22, 26];
+    for (let i = 0; i < 3; i++) {
+      const z = z0 + PAPER_H - 12 - i * 7;
+      n.push(line([[134, y, z], [134 + lens[i], y, z]]).alpha(a).clip_above(TOP));
+    }
+    n.push(line([[134, y, z0 + 18], [150, y, z0 + 18]]).alpha(a).clip_above(TOP));
+    n.push(line([[134, y, z0 + 12], [170, y, z0 + 12]]).ink("accent").alpha(a * total).clip_above(TOP));
+  }
+
+  return n;
+});
+</script>

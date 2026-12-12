@@ -14,8 +14,6 @@ use std::process::Stdio;
 use anyhow::{Context as _, Result, anyhow, bail};
 use serde_json::Value;
 
-use super::launch;
-
 const SEARCH: &str = "https://skills.sh/api/search";
 /// Results one search asks for.
 const LIMIT: usize = 100;
@@ -443,7 +441,7 @@ pub(crate) fn test_source(dir: &str, files: &[(&str, u64)]) -> SkillSource {
 
 /// Where personal skills go: Claude Code reads them, and so does Workers AI.
 pub fn skills_root() -> PathBuf {
-    launch::home().join(".claude").join("skills")
+    super::agent_files::home().join(".claude").join("skills")
 }
 
 /// Blocking: copies the skill's folder into `root/<skill>`. A folder already there
@@ -527,18 +525,16 @@ fn write_new(to: &Path, bytes: &[u8]) -> Result<()> {
 
 /// Moves the finished copy to `dest`, never over a folder someone made there.
 fn publish(staging: &Path, dest: &Path) -> Result<()> {
-    // On Unix a rename replaces an empty folder, so `dest` is claimed first: making
-    // it fails if it is there, and only this empty folder can then be replaced.
-    #[cfg(unix)]
+    // A rename replaces an empty folder (on Windows too), so `dest` is claimed
+    // first: making it fails if it is there, and only this empty folder can then
+    // be replaced.
     if let Err(e) = std::fs::create_dir(dest) {
         if e.kind() == std::io::ErrorKind::AlreadyExists {
             bail!("{} already exists", dest.display());
         }
         return Err(e).with_context(|| format!("cannot create {}", dest.display()));
     }
-    // Elsewhere a rename onto a folder that is there fails by itself.
     std::fs::rename(staging, dest).map_err(|e| {
-        #[cfg(unix)]
         let _ = std::fs::remove_dir(dest);
         anyhow!(e).context(format!("cannot move it to {}", dest.display()))
     })
@@ -591,7 +587,7 @@ fn safe_relative(path: &str) -> Result<PathBuf> {
 fn head_commit(source: &str) -> Result<String> {
     let sha = github_get(
         &format!("repos/{source}/commits/HEAD"),
-        "Accept: application/vnd.github.sha",
+        "Accept: application/vnd.github.sha", // l10n: an HTTP header
     )?;
     let sha = String::from_utf8_lossy(&sha).trim().to_string();
     if sha.len() != 40 || !sha.chars().all(|c| c.is_ascii_hexdigit()) {
@@ -601,6 +597,7 @@ fn head_commit(source: &str) -> Result<String> {
 }
 
 fn github_json(path: &str) -> Result<Value> {
+    // l10n: an HTTP header
     let body = github_get(path, "Accept: application/vnd.github+json")?;
     let v: Value =
         serde_json::from_slice(&body).context("GitHub answered something that is not JSON")?;
@@ -618,7 +615,7 @@ fn github_get(path: &str, accept: &str) -> Result<Vec<u8>> {
         Some(token) => curl_with(
             &url,
             &[accept],
-            Some(&format!("Authorization: Bearer {token}")),
+            Some(&format!("Authorization: Bearer {token}")), // l10n: an HTTP header
         ),
         None => curl(&url, &[accept]),
     }
@@ -859,9 +856,7 @@ mod tests {
         let dest = dir.join("taken");
         std::fs::create_dir(&dest).unwrap();
         let e = publish(&staging, &dest).unwrap_err();
-        #[cfg(unix)]
         assert!(format!("{e:#}").contains("already exists"), "{e:#}");
-        let _ = e;
         assert!(staging.join("SKILL.md").is_file());
         assert!(!dest.join("SKILL.md").exists());
 

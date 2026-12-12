@@ -13,10 +13,14 @@ use super::chrome::{self, Toolbar};
 use super::text_field::{TextField, TextFieldEvent};
 use super::url;
 use super::{BrowserEvent, ConsoleLine, HomeInfo, PageState};
+use crate::t;
 
+// l10n: an error for the agent or command that asked for a page
 const NOT_BUILT: &str = "browser tabs are not part of this build";
 
 pub struct BrowserView {
+    /// No toolbar: the view that holds this one draws the controls.
+    bare: bool,
     address: Entity<TextField>,
     focus: FocusHandle,
     url: SharedString,
@@ -33,7 +37,17 @@ impl Focusable for BrowserView {
 
 impl BrowserView {
     pub fn new(url: String, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let address = cx.new(|cx| TextField::new("Search or enter address", cx));
+        Self::with_chrome(url, false, window, cx)
+    }
+
+    /// The page alone, for a view that shows a page of its own. Here that is the note
+    /// and a way to open the page in the desktop's browser.
+    pub fn bare(url: String, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        Self::with_chrome(url, true, window, cx)
+    }
+
+    fn with_chrome(url: String, bare: bool, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let address = cx.new(|cx| TextField::new(t!("browser-address-placeholder"), cx));
         let subscription = cx.subscribe_in(&address, window, |this, field, ev, _, cx| {
             if let TextFieldEvent::Submit = ev {
                 let text = field.read(cx).text().to_string();
@@ -41,6 +55,7 @@ impl BrowserView {
             }
         });
         let mut view = Self {
+            bare,
             address,
             focus: cx.focus_handle(),
             url: SharedString::default(),
@@ -123,6 +138,9 @@ impl BrowserView {
     }
 
     pub fn focus_address(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.bare {
+            return;
+        }
         let field = self.address.clone();
         window.focus(&field.focus_handle(cx), cx);
         field.update(cx, |f, cx| f.select_all(cx));
@@ -141,40 +159,48 @@ impl BrowserView {
             .pt(crate::ui::sp(4.))
             .when(!url.is_empty(), |d| {
                 d.child(
-                    chrome::button("browser-open-system", "Open in your browser", true)
+                    chrome::button("browser-open-system", t!("browser-open-system"), true)
                         .on_click(move |_, _, cx| cx.open_url(&url)),
                 )
             })
-            .child(
-                chrome::button("browser-link-settings", "Link settings", false)
-                    .on_click(cx.listener(|_, _, _, cx| cx.emit(BrowserEvent::OpenLinkSettings))),
-            )
+            // Link settings are about links in browser tabs, not a view's own page.
+            .when(!self.bare, |d| {
+                d.child(
+                    chrome::button("browser-link-settings", t!("browser-link-settings"), false)
+                        .on_click(
+                            cx.listener(|_, _, _, cx| cx.emit(BrowserEvent::OpenLinkSettings)),
+                        ),
+                )
+            })
             .into_any_element()
     }
 }
 
 impl Render for BrowserView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.address.update(cx, |f, cx| {
+            f.set_placeholder(t!("browser-address-placeholder"), cx)
+        });
         let address_focused = self.address.read(cx).is_focused(window);
         let why = if cfg!(target_os = "macos") {
-            "tools/install.sh builds Arakun with them."
+            t!("browser-not-built-why-macos")
         } else if cfg!(windows) {
-            "A build with the `browser` cargo feature has them (see docs/windows.md)."
+            t!("browser-not-built-why-windows")
         } else {
-            "Build Arakun with the `browser` cargo feature to get them."
+            t!("browser-not-built-why")
         };
         let links = if super::links_in_arakun() {
-            "Turn off Open links in Arakun to send links to your own browser."
+            t!("browser-not-built-links-here")
         } else {
-            "Links you click open in your own browser."
+            t!("browser-not-built-links-system")
         };
-        div()
-            .key_context("Browser")
-            .flex()
-            .flex_col()
-            .size_full()
-            .track_focus(&self.focus)
-            .child(chrome::toolbar(
+        let (title, detail) = if self.bare {
+            (t!("browser-not-built-pages"), why.to_string())
+        } else {
+            (t!("browser-not-built-tabs"), format!("{why} {links}"))
+        };
+        let toolbar = (!self.bare).then(|| {
+            chrome::toolbar(
                 Toolbar {
                     can_back: false,
                     can_forward: false,
@@ -189,11 +215,19 @@ impl Render for BrowserView {
                     on_reload: Box::new(|_, _, _| {}),
                 },
                 self.address.clone(),
-            ))
+            )
+        });
+        div()
+            .key_context("Browser")
+            .flex()
+            .flex_col()
+            .size_full()
+            .track_focus(&self.focus)
+            .children(toolbar)
             .child(div().relative().flex_1().child(chrome::notice(
                 "globe",
-                "This build has no browser tabs",
-                Some(format!("{why} {links}").into()),
+                &title,
+                Some(detail.into()),
                 Some(self.actions(cx)),
             )))
     }

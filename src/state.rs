@@ -1,6 +1,7 @@
 //! What survives a restart, in `~/.local/share/arakun/state.json`. Worktrees are
 //! remembered too so the first frame shows the real list before git answers.
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
@@ -8,14 +9,17 @@ use serde::{Deserialize, Serialize};
 use crate::agent::AgentKind;
 use crate::agent::{SessionMeta, Setting};
 use crate::model::{
-    Automation, Environment, Project, Session, Snippet, Split, SplitDir, Status, Tab, TabKind,
-    TabStrip,
+    Automation, Environment, Project, Session, Split, SplitDir, Status, Tab, TabKind, TabStrip,
 };
 
 #[derive(Serialize, Deserialize, Default)]
 pub struct State {
     #[serde(default)]
     pub projects: Vec<ProjectState>,
+    /// Every project's path in the order the sidebar shows them, servers'
+    /// projects too, which `projects` leaves out.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub order: Vec<PathBuf>,
     #[serde(default)]
     pub active_project: usize,
     #[serde(default = "yes")]
@@ -35,6 +39,9 @@ pub struct State {
     /// The Changes tab groups files by folder.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub changes_tree: bool,
+    /// The Session tab's sections folded shut, by name.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub session_folded: Vec<String>,
     /// `theme::DiffPalette` id.
     #[serde(default)]
     pub diff_palette: String,
@@ -271,6 +278,8 @@ pub struct Layout {
     pub panel_w: f32,
     pub arcade: bool,
     pub changes_tree: bool,
+    /// The Session tab's sections folded shut, by name.
+    pub session_folded: Vec<String>,
     pub diff_palette: crate::theme::DiffPalette,
     pub glass: bool,
     pub contrast: crate::theme::Contrast,
@@ -280,11 +289,16 @@ pub struct Layout {
     pub rail_usage: [bool; 4],
     pub ui_zoom: u32,
     pub window: Option<WindowState>,
+    /// The projects' order (`State::order`).
+    pub order: Vec<PathBuf>,
 }
 
 #[derive(Serialize, Deserialize)]
 pub struct ProjectState {
     pub path: PathBuf,
+    /// Missing in files from before spaces, which held repositories only.
+    #[serde(default, skip_serializing_if = "is_repo")]
+    pub kind: crate::model::ProjectKind,
     pub logo: u32,
     /// The drawing older versions picked by number. Still written, as 0, so
     /// they can read this file; `icon` replaced it.
@@ -294,6 +308,12 @@ pub struct ProjectState {
     /// from the path.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub icon: Option<u64>,
+    /// An image picked as its icon (`Project::icon_image`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub icon_image: Option<PathBuf>,
+    /// The pixel art was chosen over the folder's favicon.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub icon_pixel: bool,
     /// Shell command run in a terminal when a new environment is created.
     #[serde(default)]
     pub setup: Option<String>,
@@ -317,8 +337,6 @@ pub struct ProjectState {
     pub base: Option<String>,
     #[serde(default)]
     pub notes: Vec<String>,
-    #[serde(default)]
-    pub monos: Vec<Snippet>,
     /// Old files hold only name and body; the rest defaults to a manual command.
     #[serde(default)]
     pub automations: Vec<Automation>,
@@ -358,6 +376,9 @@ pub struct EnvState {
     /// Native Droid settings picked on the New session tab, as (key, value).
     #[serde(default)]
     pub settings: Vec<(String, String)>,
+    /// The focus picked on the New session tab (`Environment::focus`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub focus: Option<crate::agent::Focus>,
     /// Claude Code settings for the next session, as (key, value).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub claude_settings: Vec<(String, String)>,
@@ -370,7 +391,7 @@ pub struct EnvState {
     /// Devin settings for the next session, as (key, value).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub devin_settings: Vec<(String, String)>,
-    /// Cursor settings for the next session, as (key, value).
+    /// Grok Build settings for the next session, as (key, value).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub cursor_settings: Vec<(String, String)>,
     /// Antigravity settings for the next session, as (key, value).
@@ -379,6 +400,9 @@ pub struct EnvState {
     /// Workers AI settings for the next session, as (key, value).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub workers_ai_settings: Vec<(String, String)>,
+    /// Settings for the next session of each agent from the ACP registry.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub registry_settings: BTreeMap<String, Vec<(String, String)>>,
     #[serde(default)]
     pub sessions: Vec<SessionState>,
     /// Ids of the sessions open as tabs, in order.
@@ -405,6 +429,20 @@ pub struct EnvState {
     /// Unix seconds it was last on screen; 0 in files from before it was kept.
     #[serde(default, skip_serializing_if = "is_zero_u64")]
     pub used: u64,
+}
+
+/// A session's issue as saved: the link when there is one, else the Linear
+/// identifier an older version wrote, which it was started from.
+fn loaded_issue(
+    issue: Option<crate::issue_link::IssueLink>,
+    linear: Option<&str>,
+) -> Option<crate::issue_link::IssueLink> {
+    issue.or_else(|| {
+        let id = crate::model::linear_mark(linear?)?;
+        Some(crate::issue_link::IssueLink::start(
+            crate::issue_link::IssueRef::Linear { id: id.to_string() },
+        ))
+    })
 }
 
 fn is_zero_u64(n: &u64) -> bool {
@@ -475,14 +513,23 @@ pub struct SessionState {
     /// The GitHub Actions run it was started to fix.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ci_run: Option<u64>,
-    /// The identifier of the Linear issue it was started for.
+    /// The pull request it opened, while arakun watches it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub watch: Option<crate::github::pr::Watch>,
+    /// The identifier of the Linear issue it was started for. Older
+    /// versions read only this, so a Linear issue is written here too.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub linear: Option<String>,
+    /// The issue it works on and how it got it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub issue: Option<crate::issue_link::IssueLink>,
     /// Started by `arakun agent new`: the model it asked for.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cli_model: Option<String>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub auto_allow: bool,
+    #[serde(default, skip_serializing_if = "is_code")]
+    pub focus: crate::agent::Focus,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub continues: Vec<crate::model::Earlier>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -1188,9 +1235,12 @@ pub fn snapshot_with(
             .filter(saved)
             .map(|p| ProjectState {
                 path: p.path.clone(),
+                kind: p.kind,
                 logo: p.logo,
                 art: 0,
                 icon: Some(p.icon),
+                icon_image: p.icon_image.clone(),
+                icon_pixel: p.icon_pixel,
                 setup: p.setup.clone(),
                 check: p.check.clone(),
                 check_declined: p.check_declined,
@@ -1199,7 +1249,6 @@ pub fn snapshot_with(
                 secrets: p.secrets.clone(),
                 base: p.base.clone(),
                 notes: p.notes.clone(),
-                monos: p.monos.clone(),
                 automations: p.automations.clone(),
                 session_order: session_order(p),
                 sort: p.sort,
@@ -1225,6 +1274,7 @@ pub fn snapshot_with(
                             follow_branch: e.follow_branch,
                             used: e.used,
                             agent: Some(e.agent.id().into()),
+                            focus: e.focus,
                             settings: e
                                 .draft_settings
                                 .iter()
@@ -1265,6 +1315,17 @@ pub fn snapshot_with(
                                 .iter()
                                 .map(|(s, v)| (s.key().to_string(), v.clone()))
                                 .collect(),
+                            registry_settings: e
+                                .registry_settings
+                                .iter()
+                                .map(|(id, picks)| {
+                                    let picks = picks
+                                        .iter()
+                                        .map(|(s, v)| (s.key().to_string(), v.clone()))
+                                        .collect();
+                                    (id.clone(), picks)
+                                })
+                                .collect(),
                             sessions: e
                                 .sessions
                                 .iter()
@@ -1280,9 +1341,17 @@ pub fn snapshot_with(
                                     #[cfg(feature = "coderlabs")]
                                     task: s.task.clone(),
                                     ci_run: s.ci_run,
-                                    linear: s.linear.as_ref().map(|l| l.to_string()),
+                                    watch: s.watch.clone(),
+                                    linear: s
+                                        .issue
+                                        .as_ref()
+                                        .and_then(|l| l.issue())
+                                        .and_then(|i| i.linear_id())
+                                        .map(str::to_string),
+                                    issue: s.issue.clone(),
                                     cli_model: s.cli_model.clone(),
                                     auto_allow: s.auto_allow,
+                                    focus: s.focus,
                                     continues: s.continues.clone(),
                                     settled: s.settled,
                                     settled_at: s.settled_at,
@@ -1324,6 +1393,7 @@ pub fn snapshot_with(
             })
             .collect(),
         active_project: active_saved,
+        order: layout.order,
         dock_open: layout.dock_open,
         dock_height: layout.dock_height,
         rail_open: layout.rail_open,
@@ -1332,6 +1402,7 @@ pub fn snapshot_with(
         panel_w: layout.panel_w,
         arcade: layout.arcade,
         changes_tree: layout.changes_tree,
+        session_folded: layout.session_folded.clone(),
         diff_palette: layout.diff_palette.id().to_string(),
         glass: layout.glass,
         contrast: layout.contrast.id().to_string(),
@@ -1382,6 +1453,7 @@ pub fn restore(state: State) -> (Vec<Project>, usize, Layout, TabStrip, Drafts) 
         .projects
         .into_iter()
         .map(|p| {
+            let space = p.kind == crate::model::ProjectKind::Space;
             let mut environments: Vec<Environment> = p
                 .envs
                 .into_iter()
@@ -1394,10 +1466,16 @@ pub fn restore(state: State) -> (Vec<Project>, usize, Layout, TabStrip, Drafts) 
                     if e.used > 0 {
                         env.used = e.used;
                     }
-                    env.set_branch(e.branch);
+                    // No git refresh relabels a space's folder after this.
+                    if space {
+                        env.set_no_branch();
+                    } else {
+                        env.set_branch(e.branch);
+                    }
                     if let Some(agent) = e.agent {
                         env.agent = AgentKind::from_id(&agent);
                     }
+                    env.focus = e.focus;
                     env.draft_settings = e
                         .settings
                         .into_iter()
@@ -1438,6 +1516,17 @@ pub fn restore(state: State) -> (Vec<Project>, usize, Layout, TabStrip, Drafts) 
                         .into_iter()
                         .filter_map(|(k, v)| Setting::from_key(&k).map(|s| (s, v)))
                         .collect();
+                    env.registry_settings = e
+                        .registry_settings
+                        .into_iter()
+                        .map(|(id, picks)| {
+                            let picks = picks
+                                .into_iter()
+                                .filter_map(|(k, v)| Setting::from_key(&k).map(|s| (s, v)))
+                                .collect();
+                            (id, picks)
+                        })
+                        .collect();
                     let images: Vec<PathBuf> =
                         e.images.into_iter().filter(|p| p.is_file()).collect();
                     if !e.draft.is_empty() || !images.is_empty() {
@@ -1462,10 +1551,11 @@ pub fn restore(state: State) -> (Vec<Project>, usize, Layout, TabStrip, Drafts) 
                                 session.task = s.task;
                             }
                             session.ci_run = s.ci_run;
-                            session.linear =
-                                s.linear.as_deref().and_then(crate::model::linear_mark);
+                            session.watch = s.watch;
+                            session.issue = loaded_issue(s.issue, s.linear.as_deref());
                             session.cli_model = s.cli_model;
                             session.auto_allow = s.auto_allow;
+                            session.focus = s.focus;
                             session.continues = s.continues;
                             session.settled = s.settled;
                             session.settled_at = s.settled_at;
@@ -1494,6 +1584,7 @@ pub fn restore(state: State) -> (Vec<Project>, usize, Layout, TabStrip, Drafts) 
                     let sessions_open = tabs.len();
                     tabs.extend(e.browsers.into_iter().map(|url| {
                         let title = if url.is_empty() {
+                            // l10n: the default title as the tab stores it; the browser view shows its own
                             "New tab".to_string()
                         } else {
                             url.clone()
@@ -1525,8 +1616,12 @@ pub fn restore(state: State) -> (Vec<Project>, usize, Layout, TabStrip, Drafts) 
                 .and_then(|a| environments.iter().position(|e| e.path == a))
                 .unwrap_or(0);
             Project {
-                name: crate::model::dir_name(&p.path).into(),
+                name: crate::model::project_name(&p.path),
+                kind: p.kind,
                 icon: p.icon.unwrap_or_else(|| crate::model::logo_for(&p.path).1),
+                icon_image: p.icon_image,
+                icon_pixel: p.icon_pixel,
+                favicon: crate::model::find_favicon(&p.path),
                 path: p.path,
                 logo: crate::model::current_logo(p.logo),
                 environments,
@@ -1539,7 +1634,6 @@ pub fn restore(state: State) -> (Vec<Project>, usize, Layout, TabStrip, Drafts) 
                 secrets: p.secrets,
                 base: p.base,
                 notes: p.notes,
-                monos: p.monos,
                 automations: p.automations,
                 session_order: p.session_order.into_iter().map(Into::into).collect(),
                 sort: p.sort,
@@ -1609,6 +1703,7 @@ pub fn restore(state: State) -> (Vec<Project>, usize, Layout, TabStrip, Drafts) 
         panel_w: state.panel_w,
         arcade: state.arcade,
         changes_tree: state.changes_tree,
+        session_folded: state.session_folded.clone(),
         diff_palette: crate::theme::DiffPalette::from_id(&state.diff_palette),
         glass: state.glass,
         contrast: crate::theme::Contrast::from_id(&state.contrast),
@@ -1623,6 +1718,7 @@ pub fn restore(state: State) -> (Vec<Project>, usize, Layout, TabStrip, Drafts) 
             state.ui_zoom
         },
         window: state.window,
+        order: state.order,
     };
     // State from before `last_agent` was kept: the agent of the latest session.
     let latest = projects
@@ -1639,13 +1735,35 @@ pub fn restore(state: State) -> (Vec<Project>, usize, Layout, TabStrip, Drafts) 
     (projects, active, layout, strip, drafts)
 }
 
+fn is_code(focus: &crate::agent::Focus) -> bool {
+    *focus == crate::agent::Focus::Code
+}
+
+fn is_repo(kind: &crate::model::ProjectKind) -> bool {
+    *kind == crate::model::ProjectKind::Repo
+}
+
+/// A plain folder kept as a space (`ProjectKind::Space`).
+pub fn new_space(path: &Path) -> Project {
+    let mut space = Project {
+        kind: crate::model::ProjectKind::Space,
+        ..new_project(path)
+    };
+    space.environments[0].set_no_branch();
+    space
+}
+
 pub fn new_project(path: &Path) -> Project {
     let (logo, icon) = crate::model::logo_for(path);
     Project {
-        name: crate::model::dir_name(path).into(),
+        name: crate::model::project_name(path),
+        kind: crate::model::ProjectKind::Repo,
         path: path.to_path_buf(),
         logo,
         icon,
+        icon_image: None,
+        icon_pixel: false,
+        favicon: crate::model::find_favicon(path),
         environments: vec![Environment::new(path.to_path_buf(), None, true)],
         active_env: 0,
         setup: None,
@@ -1656,7 +1774,6 @@ pub fn new_project(path: &Path) -> Project {
         secrets: Vec::new(),
         base: None,
         notes: Vec::new(),
-        monos: Vec::new(),
         automations: Vec::new(),
         session_order: Vec::new(),
         sort: None,
@@ -1769,6 +1886,45 @@ mod tests {
                 .unwrap();
         assert_eq!(old.linear, None, "older state files have no issue");
         assert!(serde_json::to_value(&old).unwrap().get("linear").is_none());
+    }
+
+    #[test]
+    fn an_older_linear_mark_loads_as_a_start_link() {
+        use crate::issue_link::{IssueLink, IssueRef};
+        let json = r#"{"id":"s1","title":"T","agent":"claude","updated":1,"linear":"ENG-412"}"#;
+        let s: SessionState = serde_json::from_str(json).unwrap();
+        let link = loaded_issue(s.issue, s.linear.as_deref());
+        assert_eq!(
+            link,
+            Some(IssueLink::start(IssueRef::Linear {
+                id: "ENG-412".into()
+            }))
+        );
+        assert_eq!(loaded_issue(None, None), None);
+    }
+
+    #[test]
+    fn a_saved_link_wins_over_the_old_mark() {
+        use crate::issue_link::{IssueLink, IssueRef};
+        let picked = IssueLink::manual(IssueRef::GitHub {
+            repo: "o/r".into(),
+            number: 3,
+        });
+        let json = format!(
+            r#"{{"id":"s1","title":"T","agent":"claude","updated":1,"linear":"ENG-1","issue":{}}}"#,
+            serde_json::to_string(&picked).unwrap()
+        );
+        let s: SessionState = serde_json::from_str(&json).unwrap();
+        assert_eq!(loaded_issue(s.issue, s.linear.as_deref()), Some(picked));
+        let unlinked = format!(
+            r#"{{"id":"s1","title":"T","agent":"claude","updated":1,"issue":{}}}"#,
+            serde_json::to_string(&IssueLink::Unlinked).unwrap()
+        );
+        let s: SessionState = serde_json::from_str(&unlinked).unwrap();
+        assert_eq!(
+            loaded_issue(s.issue, s.linear.as_deref()),
+            Some(IssueLink::Unlinked)
+        );
     }
 
     #[test]
@@ -2145,6 +2301,88 @@ mod tests {
         assert_eq!(a.next_run(crate::model::unix_now()), None);
     }
 
+    fn test_layout() -> Layout {
+        Layout {
+            dock_open: false,
+            dock_height: DOCK_HEIGHT,
+            rail_open: true,
+            panel_open: true,
+            rail_w: RAIL_W,
+            panel_w: PANEL_W,
+            arcade: false,
+            changes_tree: false,
+            session_folded: Vec::new(),
+            diff_palette: crate::theme::DiffPalette::Default,
+            glass: false,
+            contrast: crate::theme::Contrast::System,
+            grays: crate::theme::Grays::Crisp,
+            type_scale: crate::ui::TypeScale::Compact,
+            rail_usage: [true, true, true, true],
+            ui_zoom: 100,
+            window: None,
+            order: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn a_project_saved_before_spaces_loads_as_a_repository() {
+        let json = r#"{"path":"/tmp/p","logo":1,"art":0}"#;
+        let p: ProjectState = serde_json::from_str(json).unwrap();
+        assert_eq!(p.kind, crate::model::ProjectKind::Repo);
+        assert!(!serde_json::to_string(&p).unwrap().contains("kind"));
+    }
+
+    #[test]
+    fn a_space_survives_a_restart() {
+        let space = new_space(Path::new("/tmp/arakun-space-test"));
+        assert!(space.is_space());
+        assert_eq!(space.environments.len(), 1);
+        assert!(space.environments[0].is_checkout);
+        assert!(space.environments[0].branch.is_empty());
+        let bytes = snapshot(std::slice::from_ref(&space), 0, test_layout());
+        let (projects, _, _, _, _) = restore(serde_json::from_slice(&bytes).unwrap());
+        assert!(projects[0].is_space());
+        let env = &projects[0].environments[0];
+        assert!(env.branch.is_empty());
+        assert_eq!(env.name, "arakun-space-test");
+    }
+
+    #[test]
+    fn the_chats_space_keeps_its_name_after_a_restart() {
+        let chats = new_space(&crate::model::chats_root());
+        assert_eq!(chats.name, "Chats");
+        let bytes = snapshot(std::slice::from_ref(&chats), 0, test_layout());
+        let (projects, _, _, _, _) = restore(serde_json::from_slice(&bytes).unwrap());
+        assert_eq!(projects[0].name, "Chats");
+        assert!(projects[0].is_space());
+        assert_eq!(new_project(Path::new("/tmp/chats")).name, "chats");
+    }
+
+    #[test]
+    fn a_sessions_focus_and_the_one_picked_for_the_next_survive_a_restart() {
+        use crate::agent::Focus;
+        let mut space = new_space(Path::new("/tmp/arakun-focus-test"));
+        let env = &mut space.environments[0];
+        env.focus = Some(Focus::Write);
+        let mut session = Session::new("s1".into(), "Draft".into(), AgentKind::Claude);
+        session.focus = Focus::Research;
+        env.sessions.push(session);
+        let bytes = snapshot(std::slice::from_ref(&space), 0, test_layout());
+        let (projects, _, _, _, _) = restore(serde_json::from_slice(&bytes).unwrap());
+        let env = &projects[0].environments[0];
+        assert_eq!(env.focus, Some(Focus::Write));
+        assert_eq!(env.sessions[0].focus, Focus::Research);
+    }
+
+    #[test]
+    fn a_project_saved_with_monos_still_loads() {
+        // Arakun once saved canned prompts as `monos`; nothing showed them.
+        let json = r#"{"path":"/tmp/p","logo":1,"art":0,"notes":["n"],"monos":[{"name":"Fix","body":"fix it"}]}"#;
+        let p: ProjectState = serde_json::from_str(json).unwrap();
+        assert_eq!(p.notes, ["n"]);
+        assert!(!serde_json::to_string(&p).unwrap().contains("monos"));
+    }
+
     #[test]
     fn hidden_rail_survives_a_restart() {
         let state: State = serde_json::from_str("{}").unwrap();
@@ -2162,6 +2400,7 @@ mod tests {
             panel_w: PANEL_W,
             arcade: false,
             changes_tree: false,
+            session_folded: Vec::new(),
             diff_palette: crate::theme::DiffPalette::Default,
             glass: false,
             contrast: crate::theme::Contrast::System,
@@ -2170,6 +2409,7 @@ mod tests {
             rail_usage: [true, true, true, true],
             ui_zoom: 100,
             window: None,
+            order: Vec::new(),
         };
         let (_, _, layout, _, _) =
             restore(serde_json::from_slice(&snapshot(&[], 0, layout)).unwrap());
@@ -2197,6 +2437,7 @@ mod tests {
             panel_w: PANEL_W,
             arcade: false,
             changes_tree: false,
+            session_folded: Vec::new(),
             diff_palette: crate::theme::DiffPalette::Default,
             glass: false,
             contrast: crate::theme::Contrast::System,
@@ -2205,6 +2446,7 @@ mod tests {
             rail_usage: [true, true, true, true],
             ui_zoom: 100,
             window: None,
+            order: Vec::new(),
         };
         let state: State = serde_json::from_slice(&snapshot(&projects, 3, layout)).unwrap();
         assert_eq!(state.projects.len(), 3);
@@ -2230,6 +2472,7 @@ mod tests {
             panel_w: PANEL_W,
             arcade: false,
             changes_tree: false,
+            session_folded: Vec::new(),
             diff_palette: crate::theme::DiffPalette::Default,
             glass: false,
             contrast: crate::theme::Contrast::System,
@@ -2238,6 +2481,7 @@ mod tests {
             rail_usage: [true, false, true, false],
             ui_zoom: 100,
             window: None,
+            order: Vec::new(),
         };
         let (_, _, layout, _, _) =
             restore(serde_json::from_slice(&snapshot(&[], 0, layout)).unwrap());
@@ -2246,6 +2490,38 @@ mod tests {
             (layout.grays, layout.type_scale),
             (crate::theme::Grays::Soft, crate::ui::TypeScale::Comfortable)
         );
+    }
+
+    #[test]
+    fn folded_session_sections_survive_a_restart() {
+        let state: State = serde_json::from_str("{}").unwrap();
+        assert!(
+            state.session_folded.is_empty(),
+            "older state files fold nothing"
+        );
+        let layout = Layout {
+            dock_open: false,
+            dock_height: DOCK_HEIGHT,
+            rail_open: true,
+            panel_open: true,
+            rail_w: RAIL_W,
+            panel_w: PANEL_W,
+            arcade: false,
+            changes_tree: false,
+            session_folded: vec!["artifacts".into()],
+            diff_palette: crate::theme::DiffPalette::Default,
+            glass: false,
+            contrast: crate::theme::Contrast::System,
+            grays: crate::theme::Grays::Soft,
+            type_scale: crate::ui::TypeScale::Comfortable,
+            rail_usage: [true; 4],
+            ui_zoom: 100,
+            window: None,
+            order: Vec::new(),
+        };
+        let (_, _, layout, _, _) =
+            restore(serde_json::from_slice(&snapshot(&[], 0, layout)).unwrap());
+        assert_eq!(layout.session_folded, vec!["artifacts".to_string()]);
     }
 
     #[test]
@@ -2261,6 +2537,7 @@ mod tests {
             panel_w: PANEL_W,
             arcade: false,
             changes_tree: true,
+            session_folded: Vec::new(),
             diff_palette: crate::theme::DiffPalette::Default,
             glass: false,
             contrast: crate::theme::Contrast::System,
@@ -2269,6 +2546,7 @@ mod tests {
             rail_usage: [true; 4],
             ui_zoom: 100,
             window: None,
+            order: Vec::new(),
         };
         let (_, _, layout, _, _) =
             restore(serde_json::from_slice(&snapshot(&[], 0, layout)).unwrap());
@@ -2294,6 +2572,7 @@ mod tests {
             panel_w: PANEL_W,
             arcade: false,
             changes_tree: false,
+            session_folded: Vec::new(),
             diff_palette: crate::theme::DiffPalette::Default,
             glass: false,
             contrast: crate::theme::Contrast::System,
@@ -2302,6 +2581,7 @@ mod tests {
             rail_usage: [true, true, true, true],
             ui_zoom: 100,
             window: None,
+            order: Vec::new(),
         };
         let bytes = snapshot(&[project], 0, layout);
         let state: State = serde_json::from_slice(&bytes).unwrap();
@@ -2327,6 +2607,7 @@ mod tests {
             panel_w: PANEL_W,
             arcade: false,
             changes_tree: false,
+            session_folded: Vec::new(),
             diff_palette: crate::theme::DiffPalette::Default,
             glass: false,
             contrast: crate::theme::Contrast::System,
@@ -2335,6 +2616,7 @@ mod tests {
             rail_usage: [true, true, true, true],
             ui_zoom: 100,
             window: None,
+            order: Vec::new(),
         };
         let bytes = snapshot(std::slice::from_ref(&project), 0, layout);
         let (mut projects, _, _, _, _) = restore(serde_json::from_slice(&bytes).unwrap());
@@ -2363,6 +2645,7 @@ mod tests {
             panel_w: PANEL_W,
             arcade: false,
             changes_tree: false,
+            session_folded: Vec::new(),
             diff_palette: crate::theme::DiffPalette::Default,
             glass: false,
             contrast: crate::theme::Contrast::System,
@@ -2371,6 +2654,7 @@ mod tests {
             rail_usage: [true, true, true, true],
             ui_zoom: 100,
             window: None,
+            order: Vec::new(),
         };
         let saved = |env: &Path| {
             (env == here).then(|| ("fix the tests\nplease".to_string(), 3, Vec::new()))
@@ -2447,6 +2731,7 @@ mod tests {
             panel_w: PANEL_W,
             arcade: false,
             changes_tree: false,
+            session_folded: Vec::new(),
             diff_palette: crate::theme::DiffPalette::Default,
             glass: false,
             contrast: crate::theme::Contrast::System,
@@ -2455,6 +2740,7 @@ mod tests {
             rail_usage: [true, true, true, true],
             ui_zoom: 100,
             window: None,
+            order: Vec::new(),
         };
         let bytes = snapshot_with(std::slice::from_ref(&project), &strip, 0, layout, &|_| None);
         let (_, _, _, strip, _) = restore(serde_json::from_slice(&bytes).unwrap());
@@ -2497,6 +2783,7 @@ mod tests {
             panel_w: PANEL_W,
             arcade: false,
             changes_tree: false,
+            session_folded: Vec::new(),
             diff_palette: crate::theme::DiffPalette::Default,
             glass: false,
             contrast: crate::theme::Contrast::System,
@@ -2505,6 +2792,7 @@ mod tests {
             rail_usage: [true, true, true, true],
             ui_zoom: 100,
             window: None,
+            order: Vec::new(),
         };
         let bytes = snapshot(std::slice::from_ref(&project), 0, layout.clone());
         let (projects, _, _, _, _) = restore(serde_json::from_slice(&bytes).unwrap());
@@ -2574,6 +2862,7 @@ mod tests {
             panel_w: PANEL_W,
             arcade: false,
             changes_tree: false,
+            session_folded: Vec::new(),
             diff_palette: crate::theme::DiffPalette::Default,
             glass: false,
             contrast: crate::theme::Contrast::System,
@@ -2582,6 +2871,7 @@ mod tests {
             rail_usage: [true, true, true, true],
             ui_zoom: 100,
             window: None,
+            order: Vec::new(),
         };
         let bytes = snapshot_with(
             std::slice::from_ref(&project),
@@ -2661,6 +2951,7 @@ mod tests {
             panel_w: PANEL_W,
             arcade: false,
             changes_tree: false,
+            session_folded: Vec::new(),
             diff_palette: crate::theme::DiffPalette::Default,
             glass: false,
             contrast: crate::theme::Contrast::System,
@@ -2669,6 +2960,7 @@ mod tests {
             rail_usage: [true, true, true, true],
             ui_zoom: 100,
             window: None,
+            order: Vec::new(),
         };
         let title = |strip: &TabStrip, i: usize| strip.tabs[i].title.to_string();
         let bytes = snapshot_with(
@@ -2715,6 +3007,7 @@ mod tests {
             panel_w: PANEL_W,
             arcade: false,
             changes_tree: false,
+            session_folded: Vec::new(),
             diff_palette: crate::theme::DiffPalette::Default,
             glass: false,
             contrast: crate::theme::Contrast::System,
@@ -2723,6 +3016,7 @@ mod tests {
             rail_usage: [true, true, true, true],
             ui_zoom: 100,
             window: None,
+            order: Vec::new(),
         }
     }
 

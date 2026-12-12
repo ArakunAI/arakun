@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Opens the main screens in a test Arakun with the layout audit on and checks
 # what was drawn (see tools/layout_audit.py). Needs a debug build:
-#   cargo build --locked --no-default-features && tools/layout-audit.sh
+#   cargo build --locked --no-default-features --features extras && tools/layout-audit.sh
 set -euo pipefail
 cd "$(dirname "$0")/.."
 bin=./target/debug/arakun

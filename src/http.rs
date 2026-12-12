@@ -45,6 +45,9 @@ pub fn agent(timeout: Duration) -> &'static ureq::Agent {
 /// What came back: the status, the headers and up to the limit of the body.
 pub struct Reply {
     pub status: u16,
+    // Only the PostHog tab reads a header so far (Retry-After), so a build
+    // without it has no reader.
+    #[cfg_attr(not(feature = "posthog"), allow(dead_code))]
     pub headers: HeaderMap,
     pub bytes: Vec<u8>,
 }
@@ -56,6 +59,7 @@ impl Reply {
     }
 
     /// A header's value, when it is there and is text.
+    #[cfg_attr(not(feature = "posthog"), allow(dead_code))]
     pub fn header(&self, name: &str) -> Option<&str> {
         self.headers.get(name).and_then(|h| h.to_str().ok())
     }
@@ -89,6 +93,7 @@ pub fn run(
         .with_config()
         .limit(limit)
         .read_to_vec()
+        // l10n: an error for the log and the callers' own messages
         .map_err(|e| format!("the answer was cut short: {e}"))?;
     Ok(Reply {
         status: parts.status.as_u16(),

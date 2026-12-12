@@ -1,5 +1,5 @@
 # cargo-deny checks the dependencies in Cargo.lock: known vulnerabilities,
-# licenses, and where crates come from. CI runs it in .github/workflows/deny.yml.
+# licenses, and where crates come from. CI runs it in .depot/workflows/deny.yml.
 # Run it yourself with `cargo deny check` (install: `cargo install --locked cargo-deny`).
 
 [graph]
@@ -18,11 +18,7 @@ targets = [
 [advisories]
 unmaintained = "workspace"
 yanked = "deny"
-ignore = [
-    # gpui (fontdb, rustybuzz) needs ttf-parser too, so moving src/iso/text.rs
-    # to skrifa alone would not drop it.
-    { id = "RUSTSEC-2026-0192", reason = "ttf-parser is unmaintained; gpui uses it as well" },
-]
+ignore = []
 
 # Arakun is AGPL-3.0-only and is also offered under commercial licenses (see
 # the CLA), so every dependency's license must allow both. That rules out GPL,
@@ -55,8 +51,13 @@ exceptions = [
     { allow = ["MPL-2.0"], crate = "dwrote" },
     # Through dirs.
     { allow = ["MPL-2.0"], crate = "option-ext" },
-    # Through rhai (src/iso/script.rs).
+    # Through rhai (core/src/widget).
     { allow = ["MPL-2.0"], crate = "smartstring" },
+    # CSS parsing in crates/lienzo (the canvas renderer), through scraper.
+    { allow = ["MPL-2.0"], crate = "cssparser" },
+    { allow = ["MPL-2.0"], crate = "cssparser-macros" },
+    { allow = ["MPL-2.0"], crate = "selectors" },
+    { allow = ["MPL-2.0"], crate = "dtoa-short" },
 ]
 
 [licenses.private]
@@ -78,7 +79,7 @@ allow-registry = ["https://github.com/rust-lang/crates.io-index"]
 # itself takes: wgpu 30 and Zed's forks. zed-industries/zed is not here: the
 # [patch] replaces every crate Cargo.toml names from it.
 allow-git = [
-    "https://github.com/arakunhq/zed",
+    "https://github.com/arakunai/zed",
     "https://github.com/gfx-rs/wgpu",
     "https://github.com/zed-industries/font-kit",
     "https://github.com/zed-industries/oo7",

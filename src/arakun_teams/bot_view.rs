@@ -15,6 +15,7 @@ use super::super::decisions::{self, Acceptance, Reversal};
 use super::super::hub::{Delivery, Msg};
 use super::{AVATAR, Pane, TeamsView, clock};
 use crate::agent::AgentKind as Agent;
+use crate::t;
 use crate::theme;
 use crate::ui::{self, ButtonKind, Type, Typography as _, icon};
 
@@ -99,7 +100,7 @@ pub(super) fn names(logins: &[String]) -> String {
     match logins {
         [] => String::new(),
         [one] => one.clone(),
-        [rest @ .., last] => format!("{} and {last}", rest.join(", ")),
+        [rest @ .., last] => t!("teams-bot-names", rest = rest.join(", "), last = last).to_string(),
     }
 }
 
@@ -142,28 +143,27 @@ fn failed_text_at(
     now: u64,
 ) -> (String, String) {
     let title = if parts > 0 && done < parts {
-        format!("@bot stopped after {done} of {parts} parts")
+        t!("teams-bot-stopped-after", done = done, parts = parts).to_string()
     } else {
-        "@bot stopped".to_string()
+        t!("teams-bot-stopped-title").to_string()
     };
     let body = match bot::usage_limit(why, started, minute) {
         Some(limit) => {
-            let which = if limit.weekly { "weekly" } else { "5 h" };
+            let which = if limit.weekly { "weekly" } else { "session" };
             let device = crate::redact::value(device);
             match limit.resets_at {
-                Some(at) if at > now => format!(
-                    "Claude Code on {device} hit its {which} limit. It resets {}. Nothing was decided.",
-                    super::until_from(at, now)
-                ),
-                Some(_) => format!(
-                    "Claude Code on {device} hit its {which} limit, which has reset. Nothing was decided."
-                ),
-                None => {
-                    format!("Claude Code on {device} hit its {which} limit. Nothing was decided.")
-                }
+                Some(at) if at > now => t!(
+                    "teams-bot-limit-resets",
+                    device = device,
+                    which = which,
+                    when = super::until_from(at, now)
+                )
+                .to_string(),
+                Some(_) => t!("teams-bot-limit-reset", device = device, which = which).to_string(),
+                None => t!("teams-bot-limit", device = device, which = which).to_string(),
             }
         }
-        None => format!("{} Nothing was decided.", sentence(why)),
+        None => t!("teams-bot-stopped-why", why = sentence(why)).to_string(),
     };
     (title, body)
 }
@@ -171,11 +171,10 @@ fn failed_text_at(
 /// "read 23 messages", "read 214 messages, in 4 parts".
 fn read_note(read: Option<usize>, parts: Option<usize>) -> Option<String> {
     let n = read.filter(|n| *n > 0)?;
-    let mut note = format!("read {n} message{}", if n == 1 { "" } else { "s" });
-    if let Some(p) = parts.filter(|p| *p > 1) {
-        note.push_str(&format!(", in {p} parts"));
-    }
-    Some(note)
+    Some(match parts.filter(|p| *p > 1) {
+        Some(p) => t!("teams-bot-read-parts", count = n, parts = p).to_string(),
+        None => t!("teams-bot-read", count = n).to_string(),
+    })
 }
 
 /// Each message's number in the runs that read it, from the range each run
@@ -206,6 +205,7 @@ fn run_numbers<'a>(ranges: impl IntoIterator<Item = &'a [String]>) -> HashMap<St
 /// finish, or the draft the user was typing, now addressed to @bot.
 fn more_detail_text(draft: &str) -> String {
     if draft.trim().is_empty() {
+        // l10n: the start of a message to the team and a question to @bot.
         "@bot more detail on ".into()
     } else if bot::mentions_bot(draft) {
         draft.to_string()
@@ -329,14 +329,14 @@ impl TeamsView {
     fn bot_hint(range: &Result<Range, RangeError>) -> AnyElement {
         let (bold, rest) = match range {
             Ok(r) if r.len() > 1 => (
-                format!("@bot will read {} messages", r.len()),
-                ", from that one down to here".to_string(),
+                t!("teams-bot-hint-range", count = r.len()),
+                t!("teams-bot-hint-range-rest"),
             ),
-            Ok(_) => (
-                "@bot will read this message only".to_string(),
-                ". Reply to an earlier one to give it a range.".to_string(),
+            Ok(_) => (t!("teams-bot-hint-one"), t!("teams-bot-hint-one-rest")),
+            Err(e) => (
+                t!("teams-bot-hint-unreadable"),
+                t!("teams-bot-hint-unreadable-rest", why = e.to_string()),
             ),
-            Err(e) => ("@bot can't read this range".to_string(), format!(": {e}")),
         };
         Self::above_row()
             .child(Agent::Claude.icon(12.))
@@ -356,11 +356,9 @@ impl TeamsView {
                     .child(div().min_w_0().truncate().child(rest)),
             )
             .child(
-                Self::outline_pill("Runs on your Claude Code, read-only")
+                Self::outline_pill(t!("teams-bot-where"))
                     .id("teams-bot-where")
-                    .tooltip(ui::tip(
-                        "Claude Code runs on this machine and sends these messages, and the code it reads, to its model service to answer. The Teams server sees only sealed messages",
-                    )),
+                    .tooltip(ui::tip_text(t!("teams-bot-where-tip"))),
             )
             .into_any_element()
     }
@@ -381,9 +379,7 @@ impl TeamsView {
             .text_color(theme::text())
             .cursor_pointer()
             .hover(|s| s.bg(theme::fill_hover()))
-            .tooltip(ui::tip(
-                "Ask @bot. Reply to a message first and it reads from there down",
-            ))
+            .tooltip(ui::tip_text(t!("teams-bot-ask-tip")))
             .child(Agent::Claude.icon(12.))
             .child("@bot")
             .on_click(cx.listener(|this, _, window, cx| {
@@ -469,7 +465,7 @@ impl TeamsView {
                 .child(ui::text(
                     Type::Caption,
                     theme::attention().into(),
-                    "Not posted by the member it names as running @bot.",
+                    t!("teams-bot-not-from-runner"),
                 ))
                 .into_any_element(),
             (Some(_), None) => div()
@@ -486,8 +482,8 @@ impl TeamsView {
                     .ty(Type::Body)
                     .text_color(theme::text())
                     .hover(|s| s.text_color(theme::content()))
-                    .tooltip(ui::tip("Show what @bot checked"))
-                    .child(format!("Proposed: {}", a.decision))
+                    .tooltip(ui::tip_text(t!("teams-bot-unfold")))
+                    .child(t!("teams-bot-proposed", decision = &a.decision))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.unfolded.insert(id.clone());
                         cx.notify();
@@ -530,9 +526,11 @@ impl TeamsView {
     /// The verdict a chip shows, and its dot's color.
     fn verdict_chip(v: Verdict) -> gpui::Div {
         let (word, color) = match v {
-            Verdict::Works => ("Works", theme::success()),
-            Verdict::WorksWithConditions => ("Works with conditions", theme::attention()),
-            Verdict::WontWork => ("Won’t work", theme::error()),
+            Verdict::Works => (t!("teams-bot-verdict-works"), theme::success()),
+            Verdict::WorksWithConditions => {
+                (t!("teams-bot-verdict-conditions"), theme::attention())
+            }
+            Verdict::WontWork => (t!("teams-bot-verdict-wont"), theme::error()),
         };
         div()
             .flex()
@@ -615,13 +613,12 @@ impl TeamsView {
                             .text_color(theme::attention()),
                     )
                     .child({
-                        let lead = format!("{read} messages is more than one read.");
+                        let lead = t!("teams-bot-parts-lead", count = read);
                         let bold = 0..lead.len();
                         div().flex_1().min_w_0().child(
                             gpui::StyledText::new(format!(
-                                "{lead} @bot summed them up in {parts} parts first, then judged \
-                                 the summaries. A detail may be missing. Cite numbers still \
-                                 point at the messages."
+                                "{lead} {}",
+                                t!("teams-bot-parts-body", parts = parts)
                             ))
                             .with_highlights([(
                                 bold,
@@ -712,7 +709,7 @@ impl TeamsView {
                         .map(ui::focusable)
                         .cursor_pointer()
                         .hover(|s| s.text_color(theme::link()))
-                        .tooltip(ui::tip("Open the page"))
+                        .tooltip(ui::tip_text(t!("teams-bot-open-page")))
                         .child(line)
                         .on_click(move |_, _, cx| cx.open_url(&url))
                         .into_any_element()
@@ -735,10 +732,10 @@ impl TeamsView {
                 .font_weight(FontWeight::NORMAL)
                 .line_height(px(18.))
                 .text_color(theme::text_subtle())
-                .child(format!("Could not check: {}", a.unchecked.join(" ")))
+                .child(t!("teams-bot-unchecked", items = a.unchecked.join(" ")))
         });
         // What left the machine as web searches, for the team to check.
-        let searched = bot::searches_line(meta).map(|line| {
+        let searched = bot::searches_shown(meta).map(|line| {
             div()
                 .pt(ui::sp(if columns || unchecked.is_some() {
                     0.
@@ -767,14 +764,14 @@ impl TeamsView {
                                     div().flex_1()
                                 } else {
                                     Self::checked_column(
-                                        &format!("Verified on {}'s machine", m.login),
+                                        &t!("teams-bot-verified-on", login = &m.login),
                                         verified,
                                     )
                                 })
                                 .child(if assumed.is_empty() {
                                     div().flex_1()
                                 } else {
-                                    Self::checked_column("Assumed", assumed)
+                                    Self::checked_column(&t!("teams-bot-assumed"), assumed)
                                 }),
                         )
                     })
@@ -852,9 +849,9 @@ impl TeamsView {
                         div()
                             .font_weight(FontWeight::MEDIUM)
                             .text_color(theme::text())
-                            .child("Based on an earlier version."),
+                            .child(t!("teams-bot-stale-lead")),
                     )
-                    .child(format!("{} edited message", st.login))
+                    .child(t!("teams-bot-stale-edited", login = &st.login))
                     .child(
                         ui::text(Type::Caption, theme::text(), st.n.to_string())
                             .px(ui::sp(4.))
@@ -862,12 +859,12 @@ impl TeamsView {
                             .bg(theme::fill_selected())
                             .font_family(theme::FONT_MONO),
                     )
-                    .child("after this answer."),
+                    .child(t!("teams-bot-stale-after")),
             )
             .children(target.map(|row| {
                 ui::button(
                     ("teams-stale-see", index),
-                    "See the edit",
+                    t!("teams-bot-stale-see"),
                     ButtonKind::Ghost,
                     true,
                 )
@@ -876,7 +873,11 @@ impl TeamsView {
             .child(
                 ui::button(
                     ("teams-stale-again", index),
-                    if running { "Asking…" } else { "Ask again" },
+                    if running {
+                        t!("teams-bot-asking")
+                    } else {
+                        t!("teams-bot-ask-again")
+                    },
                     ButtonKind::Outline,
                     !running,
                 )
@@ -923,7 +924,7 @@ impl TeamsView {
         // doesn't have finds no range to read.
         let ask = ui::button(
             ("teams-bot-more", index),
-            "Ask for more detail",
+            t!("teams-bot-more-detail"),
             ButtonKind::Ghost,
             sent,
         )
@@ -953,25 +954,21 @@ impl TeamsView {
                         .child(ui::text(
                             Type::Label,
                             theme::text_muted(),
-                            "You accepted this",
+                            t!("teams-bot-you-accepted"),
                         )),
                 )
             })
             .when(pending, |d| {
                 d.child(
-                    ui::text(
-                        Type::Label,
-                        theme::text_subtle(),
-                        "Sending your acceptance…",
-                    )
-                    .pr(ui::sp(4.)),
+                    ui::text(Type::Label, theme::text_subtle(), t!("teams-bot-accepting"))
+                        .pr(ui::sp(4.)),
                 )
             })
             .when(!mine && !pending, |d| {
                 d.child(
                     ui::button(
                         ("teams-bot-accept", index),
-                        "Accept decision",
+                        t!("teams-bot-accept"),
                         ButtonKind::Primary,
                         sent,
                     )
@@ -986,18 +983,18 @@ impl TeamsView {
                     ui::text(
                         Type::Label,
                         theme::text_subtle(),
-                        "You turned it down on this device",
+                        t!("teams-bot-you-rejected"),
                     )
                     .px(ui::sp(4.))
                     .into_any_element()
                 } else {
                     ui::button(
                         ("teams-bot-reject", index),
-                        "Reject",
+                        t!("teams-bot-reject"),
                         ButtonKind::Outline,
                         true,
                     )
-                    .tooltip(ui::tip("Only on this device: the team is not told"))
+                    .tooltip(ui::tip_text(t!("teams-bot-reject-tip")))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.hub.update(cx, |h, cx| h.reject_decision(&rid, cx));
                     }))
@@ -1019,7 +1016,7 @@ impl TeamsView {
                     .flex()
                     .flex_col()
                     .gap(ui::sp(4.))
-                    .child(ui::overline("Proposed decision"))
+                    .child(ui::overline(&t!("teams-bot-proposed-decision")))
                     .child(
                         div()
                             .ty(Type::Body)
@@ -1052,30 +1049,30 @@ impl TeamsView {
             .unwrap_or_default();
         let (t, id) = (team_id.to_string(), m.id.clone());
         let reversed = bot.reversed.get(&m.id);
-        let (icon_name, color, line) = match reversed {
+        let (icon_name, color, lead, rest) = match reversed {
             Some(r) => {
-                let why = if r.reason.is_empty() {
-                    String::new()
+                let rest = t!("teams-bot-reversed", login = &r.login, title = &title);
+                let rest = if r.reason.is_empty() {
+                    rest.to_string()
                 } else {
-                    format!(" {}", sentence(&r.reason))
+                    format!("{rest} {}", sentence(&r.reason))
                 };
                 (
                     "undo",
                     theme::attention(),
-                    format!("Reversed. {} reversed “{title}”.{why}", r.login),
+                    t!("teams-bot-reversed-lead"),
+                    rest,
                 )
             }
             None => (
                 "tick-double02",
                 theme::success(),
-                format!("Decided. {} accepted “{title}”.", names(&who)),
+                t!("teams-bot-decided-lead"),
+                t!("teams-bot-decided", names = names(&who), title = &title).to_string(),
             ),
         };
-        let lead = if reversed.is_some() {
-            "Reversed.".len()
-        } else {
-            "Decided.".len()
-        };
+        let line = format!("{lead} {rest}");
+        let lead = lead.len();
         div()
             .flex()
             .items_center()
@@ -1108,7 +1105,7 @@ impl TeamsView {
             .child(
                 ui::button(
                     ("teams-open-decision", row),
-                    "Open in Decisions",
+                    t!("teams-bot-open-decision"),
                     ButtonKind::Ghost,
                     true,
                 )
@@ -1169,7 +1166,7 @@ impl TeamsView {
                                     )
                                 })),
                         )
-                        .child(format!("{done} of {} parts", run.parts))
+                        .child(t!("teams-bot-parts-done", done = done, parts = run.parts))
                 });
                 card.child(ui::spinner(14., theme::accent()))
                     .child(
@@ -1182,11 +1179,16 @@ impl TeamsView {
                     )
                     .children(progress)
                     .child(
-                        ui::button(("teams-bot-stop", row), "Stop", ButtonKind::Ghost, true)
-                            .tooltip(ui::tip("Stop @bot. Nothing is posted"))
-                            .on_click(cx.listener(move |this, _, _, cx| {
-                                this.hub.update(cx, |h, cx| h.stop_bot(&ask, cx));
-                            })),
+                        ui::button(
+                            ("teams-bot-stop", row),
+                            t!("teams-bot-stop"),
+                            ButtonKind::Ghost,
+                            true,
+                        )
+                        .tooltip(ui::tip_text(t!("teams-bot-stop-tip")))
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.hub.update(cx, |h, cx| h.stop_bot(&ask, cx));
+                        })),
                     )
             }
             RunState::Failed(why) => {
@@ -1211,7 +1213,7 @@ impl TeamsView {
                     .child(
                         ui::button(
                             ("teams-bot-retry", row),
-                            "Try again",
+                            t!("teams-bot-retry"),
                             ButtonKind::Outline,
                             true,
                         )
@@ -1220,10 +1222,15 @@ impl TeamsView {
                         })),
                     )
                     .child(
-                        ui::icon_button(("teams-bot-dismiss", row), "cancel01", 12., "Dismiss")
-                            .on_click(cx.listener(move |this, _, _, cx| {
-                                this.hub.update(cx, |h, cx| h.stop_bot(&ask, cx));
-                            })),
+                        ui::icon_button(
+                            ("teams-bot-dismiss", row),
+                            "cancel01",
+                            12.,
+                            t!("teams-bot-dismiss"),
+                        )
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.hub.update(cx, |h, cx| h.stop_bot(&ask, cx));
+                        })),
                     )
             }
         };

@@ -9,7 +9,8 @@
 version: 2
 updates:
   # The workflows, and the composite actions in .github/actions, which pin
-  # actions of their own (gpui-libs).
+  # actions of their own (gpui-libs). Dependabot can't read the Depot CI
+  # workflows in .depot/workflows; Renovate updates those (renovate.json).
   - package-ecosystem: github-actions
     directories: ["/", "/.github/actions/*"]
     schedule: { interval: weekly }
@@ -45,3 +46,6 @@ updates:
       - dependency-name: "wgpu*"
       - dependency-name: "naga"
       - dependency-name: "cef*"
+      # zbus is pinned to the version gpui pulls in (ashpd, accesskit,
+      # atspi); a bump on its own builds a second copy. It moves with gpui.
+      - dependency-name: "zbus"

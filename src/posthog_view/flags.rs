@@ -13,13 +13,13 @@ impl PostHogView {
     ) -> AnyElement {
         let shown = limit.unwrap_or(o.flags.len());
         let mut list = section(
-            "Feature flags",
-            Some(format!("{} · live first", o.flags.len())),
+            t!("posthog-flags-title"),
+            Some(t!("posthog-flags-meta", count = o.flags.len())),
             limit.map(|_| (o.flags.len(), Tab::Flags)),
             cx,
         );
         if o.flags.is_empty() {
-            list = list.child(quiet("No feature flags in this project."));
+            list = list.child(quiet(t!("posthog-flags-empty")));
         }
         for (i, f) in o.flags.iter().take(shown).enumerate() {
             let detail = Detail::Flag(f.id);
@@ -27,7 +27,7 @@ impl PostHogView {
                 ui::labelled(
                     div().id(("ph-flag", i)),
                     gpui::Role::Button,
-                    format!("Open flag {}", f.key),
+                    t!("posthog-flags-open", key = &f.key),
                 )
                 .map(ui::focusable)
                 .flex()

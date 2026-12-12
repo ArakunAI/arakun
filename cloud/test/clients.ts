@@ -174,16 +174,19 @@ export class Presence {
 
 /// What a socket said, in order, with a way to wait for the next thing. The
 /// same pattern as cloud/test/relay/helpers.ts, for JSON text frames.
+/// A JSON frame a socket received, or `{ closed }` once it closed.
+export type Frame = Record<string, unknown>;
+
 export class Inbox {
-  private queue: unknown[] = [];
-  private waiting: ((v: unknown) => void)[] = [];
+  private queue: Frame[] = [];
+  private waiting: ((v: Frame) => void)[] = [];
   closed: { code: number; reason: string } | null = null;
   /// Presence frames go here instead, so tests about messages never see them.
   readonly here = new Presence();
 
   constructor(ws: WebSocket) {
     ws.addEventListener("message", (ev) => {
-      const v = JSON.parse(ev.data as string) as { type?: string; here?: number[] };
+      const v = JSON.parse(ev.data as string) as Frame & { type?: string; here?: number[] };
       if (v.type === "presence") this.here.push(v.here);
       else this.push(v);
     });
@@ -193,17 +196,17 @@ export class Inbox {
     });
   }
 
-  private push(v: unknown) {
+  private push(v: Frame) {
     const w = this.waiting.shift();
     if (w) w(v);
     else this.queue.push(v);
   }
 
-  next(ms = 2000): Promise<any> {
+  next(ms = 2000): Promise<Frame> {
     const got = this.queue.shift();
     if (got !== undefined) return Promise.resolve(got);
     return new Promise((resolve, reject) => {
-      const waiter = (v: unknown) => {
+      const waiter = (v: Frame) => {
         clearTimeout(t);
         resolve(v);
       };
@@ -238,6 +241,16 @@ export async function openChannel(u: User, d: Device, teamId: string, channelId:
   const inbox = new Inbox(ws);
   ws.accept();
   return { ws, inbox, send: (m) => ws.send(JSON.stringify({ type: "send", message: m })) };
+}
+
+/// Opens an event socket: `/events` or `/teams/<id>/events`.
+export async function openEvents(u: User, path: string): Promise<Socket> {
+  const res = await api(u, "GET", path, { headers: { Upgrade: "websocket" } });
+  if (res.status !== 101 || !res.webSocket) throw new Error(`no socket: ${res.status} ${await res.text()}`);
+  const ws = res.webSocket;
+  const inbox = new Inbox(ws);
+  ws.accept();
+  return { ws, inbox, send: (m) => ws.send(typeof m === "string" ? m : JSON.stringify(m)) };
 }
 
 export interface Member {

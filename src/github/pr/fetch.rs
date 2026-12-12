@@ -8,8 +8,10 @@ use serde::de::DeserializeOwned;
 use serde_json::Value;
 
 use super::*;
-use crate::github::Problem;
+use crate::github::Error;
+use crate::t;
 
+// l10n: the fields `gh pr view --json` takes.
 const PULL_FIELDS: &str = "number,title,body,state,isDraft,author,baseRefName,headRefName,headRefOid,isCrossRepository,\
 mergeable,mergeStateStatus,reviewDecision,additions,deletions,changedFiles,createdAt,updatedAt,closedAt,mergedAt,url,labels,assignees,\
 reviewRequests,latestReviews,reviews,comments,commits,statusCheckRollup,files";
@@ -44,18 +46,18 @@ fn without_nulls(value: Value) -> Value {
     }
 }
 
-pub(super) fn unexpected(e: impl std::fmt::Display) -> Problem {
-    Problem::Other(format!("unexpected answer from gh: {e}"))
+pub(super) fn unexpected(e: impl std::fmt::Display) -> Error {
+    Error::Other(t!("pr-unexpected-answer", error = e.to_string()).to_string())
 }
 
-pub(super) fn read<T: DeserializeOwned>(bytes: &[u8]) -> Result<T, Problem> {
+pub(super) fn read<T: DeserializeOwned>(bytes: &[u8]) -> Result<T, Error> {
     let value: Value = serde_json::from_slice(bytes).map_err(unexpected)?;
     serde_json::from_value(without_nulls(value)).map_err(unexpected)
 }
 
 /// The items of every page of a `gh api --paginate` answer. gh joins the pages
 /// of a list into one, but older versions wrote one list after the other.
-pub(super) fn read_pages<T: DeserializeOwned>(bytes: &[u8]) -> Result<Vec<T>, Problem> {
+pub(super) fn read_pages<T: DeserializeOwned>(bytes: &[u8]) -> Result<Vec<T>, Error> {
     let mut all = Vec::new();
     for page in serde_json::Deserializer::from_slice(bytes).into_iter::<Value>() {
         let page: Vec<T> =
@@ -114,7 +116,7 @@ fn threads_next_page(answer: &Value) -> Option<String> {
         .flatten()
 }
 
-fn fetch_inline(item: &ItemRef) -> Result<Vec<InlineComment>, Problem> {
+fn fetch_inline(item: &ItemRef) -> Result<Vec<InlineComment>, Error> {
     let path = format!(
         "repos/{}/pulls/{}/comments?per_page=100",
         item.repo, item.number
@@ -122,7 +124,7 @@ fn fetch_inline(item: &ItemRef) -> Result<Vec<InlineComment>, Problem> {
     read_pages(&crate::github::gh_out(&["api", &path, "--paginate"])?)
 }
 
-fn fetch_thread_states(item: &ItemRef) -> Result<HashMap<u64, ThreadState>, Problem> {
+fn fetch_thread_states(item: &ItemRef) -> Result<HashMap<u64, ThreadState>, Error> {
     let (owner, name) = item.repo.split_once('/').unwrap_or((&item.repo, ""));
     let mut states = HashMap::new();
     let mut after: Option<String> = None;
@@ -201,7 +203,7 @@ fn open_thread_ids(answer: &Value) -> (Vec<String>, Option<String>) {
 /// `host` (`github.com`, or an Enterprise host). Returns how many it resolved;
 /// the first failure stops it. Each `gh` call has [`GH_TIMEOUT`], so a hung one
 /// can't hold up the next check.
-pub fn resolve_open_threads(host: &str, item: &ItemRef) -> Result<usize, Problem> {
+pub fn resolve_open_threads(host: &str, item: &ItemRef) -> Result<usize, Error> {
     resolve_open_threads_with(host, item, crate::github::read_only(), |args| {
         crate::github::gh_run(&std::env::temp_dir(), args, None, GH_TIMEOUT)
     })
@@ -217,8 +219,8 @@ fn resolve_open_threads_with(
     host: &str,
     item: &ItemRef,
     read_only: bool,
-    mut run: impl FnMut(&[&str]) -> Result<Vec<u8>, Problem>,
-) -> Result<usize, Problem> {
+    mut run: impl FnMut(&[&str]) -> Result<Vec<u8>, Error>,
+) -> Result<usize, Error> {
     // A test build shares the person's real gh session: it must not change
     // threads on GitHub.
     if read_only {
@@ -268,19 +270,21 @@ fn resolve_open_threads_with(
             None => return Ok(resolved),
         }
     }
-    Err(Problem::Other(format!(
-        "{}#{} has more than {} review threads",
-        item.repo,
-        item.number,
-        THREAD_PAGES_MAX * 100
-    )))
+    Err(Error::Other(
+        t!(
+            "pr-too-many-threads",
+            pr = format!("{}#{}", item.repo, item.number),
+            count = THREAD_PAGES_MAX * 100
+        )
+        .to_string(),
+    ))
 }
 
 /// The pull request with its inline comments. Three reads run at once: the
 /// pull request, its inline comments, and which threads are resolved. The last
 /// one is a help, not a need: when it fails the comments keep `resolved`,
 /// `outdated` and `review` as None and the rest is still returned.
-pub fn fetch_pull(item: &ItemRef) -> Result<Pull, Problem> {
+pub fn fetch_pull(item: &ItemRef) -> Result<Pull, Error> {
     let number = item.number.to_string();
     let (pull, inline, states) = std::thread::scope(|s| {
         let inline = s.spawn(|| fetch_inline(item));
@@ -297,8 +301,7 @@ pub fn fetch_pull(item: &ItemRef) -> Result<Pull, Problem> {
         (pull, inline.join(), states.join())
     });
     let mut pull: Pull = read(&pull?)?;
-    pull.inline =
-        inline.map_err(|_| Problem::Other("reading the review comments failed".into()))??;
+    pull.inline = inline.map_err(|_| Error::Other(t!("pr-read-comments-failed").to_string()))??;
     if let Ok(Ok(states)) = states {
         for comment in &mut pull.inline {
             if let Some(state) = states.get(&comment.id) {
@@ -313,7 +316,7 @@ pub fn fetch_pull(item: &ItemRef) -> Result<Pull, Problem> {
 }
 
 /// The commit at the head of a pull request now: what a draft is written for.
-pub fn head_sha(item: &ItemRef) -> Result<String, Problem> {
+pub fn head_sha(item: &ItemRef) -> Result<String, Error> {
     let number = item.number.to_string();
     let out = crate::github::gh_out(&[
         "pr",
@@ -328,9 +331,7 @@ pub fn head_sha(item: &ItemRef) -> Result<String, Problem> {
     ])?;
     let sha = String::from_utf8_lossy(&out).trim().to_string();
     if sha.is_empty() {
-        Err(Problem::Other(
-            "gh did not say the pull request's head commit".into(),
-        ))
+        Err(Error::Other(t!("pr-no-head").to_string()))
     } else {
         Ok(sha)
     }
@@ -345,7 +346,7 @@ pub struct Tip {
 }
 
 /// The pull request's `Tip` now, read from GitHub.
-pub fn tip(item: &ItemRef) -> Result<Tip, Problem> {
+pub fn tip(item: &ItemRef) -> Result<Tip, Error> {
     let number = item.number.to_string();
     let out = crate::github::gh_out(&[
         "pr",
@@ -357,15 +358,13 @@ pub fn tip(item: &ItemRef) -> Result<Tip, Problem> {
         "headRefOid,baseRefName",
     ])?;
     let v: serde_json::Value = serde_json::from_slice(&out)
-        .map_err(|e| Problem::Other(format!("gh answered something unreadable: {e}")))?;
+        .map_err(|e| Error::Other(t!("pr-unreadable-answer", error = e.to_string()).to_string()))?;
     let tip = Tip {
         head: v["headRefOid"].as_str().unwrap_or("").to_string(),
         base: v["baseRefName"].as_str().unwrap_or("").to_string(),
     };
     if tip.head.is_empty() || tip.base.is_empty() {
-        return Err(Problem::Other(
-            "gh did not say the pull request's head commit and base".into(),
-        ));
+        return Err(Error::Other(t!("pr-no-head-base").to_string()));
     }
     Ok(tip)
 }
@@ -374,19 +373,17 @@ pub fn tip(item: &ItemRef) -> Result<Tip, Problem> {
 /// reads whatever the pull request is at that moment, so the tip is read
 /// before and after it: when they differ (a push or a retarget landed
 /// meanwhile), the diff could be of either and is refused.
-pub fn fetch_diff_at(item: &ItemRef) -> Result<(Diff, Tip), Problem> {
+pub fn fetch_diff_at(item: &ItemRef) -> Result<(Diff, Tip), Error> {
     let before = tip(item)?;
     let diff = fetch_diff(item)?;
     let after = tip(item)?;
     if before != after {
-        return Err(Problem::Other(
-            "the pull request changed while its diff was read; try again".into(),
-        ));
+        return Err(Error::Other(t!("pr-changed-while-read").to_string()));
     }
     Ok((diff, after))
 }
 
-pub fn fetch_issue(item: &ItemRef) -> Result<Issue, Problem> {
+pub fn fetch_issue(item: &ItemRef) -> Result<Issue, Error> {
     let number = item.number.to_string();
     read(&crate::github::gh_out(&[
         "issue",
@@ -437,11 +434,11 @@ fn capped(mut text: String, cap: usize) -> Diff {
 
 /// The diff of a pull request. GitHub refuses the whole diff past 20 000
 /// lines; then it is put together from each file's patch instead.
-pub fn fetch_diff(item: &ItemRef) -> Result<Diff, Problem> {
+pub fn fetch_diff(item: &ItemRef) -> Result<Diff, Error> {
     let number = item.number.to_string();
     match crate::github::gh_out(&["pr", "diff", &number, "-R", &item.repo]) {
         Ok(out) => Ok(capped(String::from_utf8_lossy(&out).into_owned(), DIFF_CAP)),
-        Err(Problem::Other(e)) if too_large(&e) => {
+        Err(Error::Other(e)) if too_large(&e) => {
             let path = format!(
                 "repos/{}/pulls/{}/files?per_page=100",
                 item.repo, item.number
@@ -479,10 +476,14 @@ fn diff_of_patches(files: &[FilePatch]) -> String {
         } else {
             &f.previous_filename
         };
+        // l10n: git's diff format, which the diff reader parses.
         out.push_str(&format!("diff --git a/{old} b/{}\n", f.filename));
         match f.status.as_str() {
+            // l10n: git's diff format.
             "added" => out.push_str("new file mode 100644\n"),
+            // l10n: git's diff format.
             "removed" => out.push_str("deleted file mode 100644\n"),
+            // l10n: git's diff format.
             "renamed" => out.push_str(&format!("rename from {old}\nrename to {}\n", f.filename)),
             _ => {}
         }
@@ -503,7 +504,7 @@ fn diff_of_patches(files: &[FilePatch]) -> String {
 }
 
 /// The login `gh` is signed in as. Asked once per run.
-pub fn me() -> Result<String, Problem> {
+pub fn me() -> Result<String, Error> {
     static ME: OnceLock<String> = OnceLock::new();
     if let Some(login) = ME.get() {
         return Ok(login.clone());
@@ -511,7 +512,7 @@ pub fn me() -> Result<String, Problem> {
     let out = crate::github::gh_out(&["api", "user", "--jq", ".login"])?;
     let login = String::from_utf8_lossy(&out).trim().to_string();
     if login.is_empty() {
-        return Err(Problem::Other("gh did not say who is signed in".into()));
+        return Err(Error::Other(t!("pr-no-login").to_string()));
     }
     Ok(ME.get_or_init(|| login).clone())
 }
@@ -546,7 +547,7 @@ mod tests {
                 .iter()
                 .map(ReviewRequest::who)
                 .collect::<Vec<_>>(),
-            ["ana", "ArakunHQ/core"]
+            ["ana", "ArakunAI/core"]
         );
         // A deleted account and a review with no commit are nulls, not failures.
         assert_eq!(
@@ -569,7 +570,7 @@ mod tests {
         assert_eq!(p.status_check_rollup[6].target_url, "");
         assert_eq!(
             p.comments[0].url,
-            "https://github.com/ArakunHQ/arakun/pull/41#issuecomment-1"
+            "https://github.com/ArakunAI/arakun/pull/41#issuecomment-1"
         );
 
         // Both pages of inline comments, with their nulls.
@@ -601,7 +602,7 @@ mod tests {
             (3, 1, "")
         );
         assert!(
-            matches!(read::<Pull>(b"not json"), Err(Problem::Other(e)) if e.starts_with("unexpected answer from gh"))
+            matches!(read::<Pull>(b"not json"), Err(Error::Other(e)) if e.starts_with("unexpected answer from gh"))
         );
         assert!(read_pages::<InlineComment>(b"").unwrap().is_empty());
     }
@@ -611,7 +612,7 @@ mod tests {
         let issue: Issue = read(
             br#"{"number": 33, "title": "Depot Windows runners never start", "body": "The job stays queued.", "state": "OPEN",
             "author": {"login": "rik"}, "labels": [], "assignees": [{"login": "karlo", "name": "Karlo"}], "milestone": null,
-            "createdAt": "2026-11-14T20:00:00Z", "updatedAt": "2026-11-14T21:30:00Z", "url": "https://github.com/ArakunHQ/arakun/issues/33",
+            "createdAt": "2026-11-14T20:00:00Z", "updatedAt": "2026-11-14T21:30:00Z", "url": "https://github.com/ArakunAI/arakun/issues/33",
             "comments": [
               {"id": "IC_2", "author": {"login": "karlo"}, "body": "Yes, back to windows-latest.", "createdAt": "2026-11-14T21:30:00Z", "url": "u2"},
               {"id": "IC_1", "author": {"login": "rik"}, "body": "Revert for now?", "createdAt": "2026-11-14T21:05:57Z", "url": "u1"}
@@ -807,12 +808,12 @@ mod tests {
     #[test]
     #[ignore]
     fn reads_a_real_pull_request_and_issue() {
-        let fail = |p: Problem| -> ! { panic!("{}", p.text()) };
+        let fail = |p: Error| -> ! { panic!("{}", p.text()) };
         let me = me().unwrap_or_else(|p| fail(p));
         assert_eq!(Ok(&me), super::me().as_ref());
         println!("signed in as {me}");
 
-        let pr = ItemRef::from_url("https://github.com/ArakunHQ/arakun/pull/34").unwrap();
+        let pr = ItemRef::from_url("https://github.com/ArakunAI/arakun/pull/34").unwrap();
         let pull = fetch_pull(&pr).unwrap_or_else(|p| fail(p));
         assert_eq!(pull.number, 34);
         assert!(
@@ -946,7 +947,7 @@ mod tests {
         // A pull request with a comment on its diff: the comment knows its
         // thread's state and sits under the review it came with.
         let with_inline =
-            fetch_pull(&ItemRef::parse("ArakunHQ/arakun#29").unwrap()).unwrap_or_else(|p| fail(p));
+            fetch_pull(&ItemRef::parse("ArakunAI/arakun#29").unwrap()).unwrap_or_else(|p| fail(p));
         assert!(!with_inline.inline.is_empty());
         for c in &with_inline.inline {
             assert!(
@@ -988,7 +989,7 @@ mod tests {
             waiting_on(&with_inline, &me)
         );
 
-        let issue_ref = ItemRef::from_url("https://github.com/ArakunHQ/arakun/issues/33").unwrap();
+        let issue_ref = ItemRef::from_url("https://github.com/ArakunAI/arakun/issues/33").unwrap();
         let issue = fetch_issue(&issue_ref).unwrap_or_else(|p| fail(p));
         assert_eq!(issue.number, 33);
         assert!(

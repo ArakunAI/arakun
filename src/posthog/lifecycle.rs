@@ -6,6 +6,8 @@
 use super::{ApiError, Project, Session};
 use serde_json::{Value, json};
 
+use crate::t;
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum Action {
     End,
@@ -15,25 +17,21 @@ pub enum Action {
 impl Action {
     pub fn label(&self) -> String {
         match self {
-            Self::End => "End experiment".into(),
-            Self::Ship(key) => format!("Ship {key}"),
+            Self::End => t!("posthog-experiment-end").to_string(),
+            Self::Ship(key) => t!("posthog-experiment-ship", key = key).to_string(),
         }
     }
     pub fn effect(&self) -> String {
         match self {
-            Self::End => {
-                "Freeze the results window. Existing flag assignments do not change.".into()
-            }
-            Self::Ship(key) => format!(
-                "End the experiment and give {key} to all users who already match the flag. No new audience is added."
-            ),
+            Self::End => t!("posthog-experiment-end-effect").to_string(),
+            Self::Ship(key) => t!("posthog-experiment-ship-effect", key = key).to_string(),
         }
     }
     /// What the tab says once PostHog took it.
     pub fn done(&self) -> String {
         match self {
-            Self::End => "Ended the experiment.".into(),
-            Self::Ship(key) => format!("Shipped {key} and ended the experiment."),
+            Self::End => t!("posthog-experiment-ended").to_string(),
+            Self::Ship(key) => t!("posthog-experiment-shipped", key = key).to_string(),
         }
     }
     fn request(&self) -> (&'static str, Value) {
@@ -93,14 +91,14 @@ pub fn apply(
 ) -> Result<(), ApiError> {
     if p.session != s.id || p.host != s.host || !review.accepts(action, typed) {
         return Err(ApiError::Failed(
-            "Confirmation does not match this experiment.".into(),
+            t!("posthog-experiment-confirm-mismatch").to_string(),
         ));
     }
     let base = format!("/api/projects/{}/experiments/{}/", p.id, review.id);
     let live = super::call(s, "GET", &base, None)?;
     if ReviewedExperiment::read(&live).as_ref() != Some(review) {
         return Err(ApiError::Failed(
-            "This experiment changed. Reopen it and review the change again.".into(),
+            t!("posthog-experiment-changed").to_string(),
         ));
     }
     // The results on screen can be old: a variant ships only while
@@ -108,9 +106,9 @@ pub fn apply(
     if let Action::Ship(key) = action
         && !super::inspection::winners_now(s, p.id, &live)?.contains(key)
     {
-        return Err(ApiError::Failed(format!(
-            "The results no longer call {key} a winner. Nothing was changed."
-        )));
+        return Err(ApiError::Failed(
+            t!("posthog-experiment-no-winner", key = key).to_string(),
+        ));
     }
     let (path, body) = action.request();
     super::call(s, "POST", &format!("{base}{path}/"), Some(&body))?;

@@ -6,7 +6,7 @@ use std::collections::HashMap;
 
 use gpui::{
     App, AppContext as _, Context, Entity, EventEmitter, FocusHandle, Focusable,
-    InteractiveElement as _, IntoElement, ParentElement as _, Render,
+    InteractiveElement as _, IntoElement, ParentElement as _, Render, SharedString,
     StatefulInteractiveElement as _, Styled as _, Subscription, Window, div,
     prelude::FluentBuilder as _,
 };
@@ -15,16 +15,13 @@ use serde_json::Value;
 use crate::input::{InputEvent, TextInput};
 use crate::surveys::model::{Answer, Body, Question, Survey, next};
 use crate::surveys::send;
+use crate::t;
 use crate::telemetry::{Refused, Source};
 use crate::theme;
 use crate::ui::{self, ButtonKind, Type};
 
-/// Shown before Send on forms a person opened to report something.
-pub const PUBLIC: &str = "Feedback other than support questions may become a public GitHub issue.";
-/// On the error form when no crash report was sent to link the answer to.
-pub const NO_REPORT: &str = "No crash report was sent, so describe what you were doing.";
-pub const THANKS: &str = "Thanks. Sent to the Arakun team.";
 /// What PostHog records when a link question's button is clicked.
+// l10n: an answer sent to PostHog, read by the team in English.
 const LINK_CLICKED: &str = "link clicked";
 /// Rating labels: a 10-point scale runs from 0 (NPS), the others from 1.
 const NUMBERS: [&str; 11] = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10"];
@@ -130,8 +127,8 @@ impl Flow {
     }
 
     /// Tells an error form's reader why there is nothing to link, on its first question.
-    pub fn no_report_note(&self) -> Option<&'static str> {
-        (self.unlinked && !self.sent && self.at == 0).then_some(NO_REPORT)
+    pub fn no_report_note(&self) -> Option<SharedString> {
+        (self.unlinked && !self.sent && self.at == 0).then(|| t!("survey-no-report"))
     }
 
     pub fn survey(&self) -> &Survey {
@@ -316,13 +313,13 @@ impl Flow {
     }
 
     /// The notice before Send, on forms a person opened to report something.
-    pub fn public_notice(&self) -> Option<&'static str> {
+    pub fn public_notice(&self) -> Option<SharedString> {
         (!self.sent && self.is_last() && matches!(self.src, Source::User | Source::Error))
-            .then_some(PUBLIC)
+            .then(|| t!("survey-public"))
     }
 
     pub fn refused(&mut self, why: Refused) {
-        self.error = Some(why.to_string());
+        self.error = Some(why.text());
     }
 
     pub fn error(&self) -> Option<&str> {
@@ -378,7 +375,11 @@ impl SurveyDialog {
             if !open && !other {
                 continue;
             }
-            let placeholder = if open { "Type here" } else { "Say more" };
+            let placeholder = if open {
+                t!("survey-type-here")
+            } else {
+                t!("survey-say-more")
+            };
             // Open answers wrap and grow; the open choice's note stays one line.
             let input = cx.new(|cx| {
                 let input = TextInput::new(placeholder, cx);
@@ -476,7 +477,7 @@ impl SurveyDialog {
             }
             Err(why) => {
                 self.flow.refused(why);
-                cx.emit(SurveyEvent::Failed(why.to_string()));
+                cx.emit(SurveyEvent::Failed(why.text()));
             }
         }
     }
@@ -509,33 +510,35 @@ impl SurveyDialog {
                     .flex()
                     .flex_col()
                     .gap(ui::sp(6.))
-                    .child(ui::toggle_group(
-                        "survey-rating",
-                        &options,
-                        current,
-                        |seg, n| {
-                            // Equal steps across the dialog, under the scale's labels.
-                            let face = labelled.iter().find_map(|(v, l)| match l {
-                                Label::Face(name) if *v == n => Some(*name),
-                                _ => None,
-                            });
-                            let color = if n == current {
-                                theme::text()
-                            } else {
-                                theme::text_subtle()
-                            };
-                            seg.flex_1()
-                                .justify_center()
-                                .when_some(face, |s, name| {
-                                    s.h(gpui::px(28.))
-                                        .child(ui::icon(name, 18.).text_color(color))
-                                })
-                                .on_click(cx.listener(move |this, _, _, cx| {
-                                    this.flow.set(Answer::Rating(n));
-                                    cx.notify();
-                                }))
-                        },
-                    ))
+                    .child(
+                        ui::segmented()
+                            .w_full()
+                            // A face is taller than a number.
+                            .when(*emoji, |d| d.h_auto())
+                            .children(options.iter().enumerate().map(|(i, &(n, text))| {
+                                let face = labelled.iter().find_map(|(v, l)| match l {
+                                    Label::Face(name) if *v == n => Some(*name),
+                                    _ => None,
+                                });
+                                let color = if n == current {
+                                    theme::text()
+                                } else {
+                                    theme::text_subtle()
+                                };
+                                // Equal steps across the dialog, under the scale's labels.
+                                ui::segment(("survey-rating", i), None, text, n == current)
+                                    .flex_1()
+                                    .justify_center()
+                                    .when_some(face, |s, name| {
+                                        s.h(gpui::px(28.))
+                                            .child(ui::icon(name, 18.).text_color(color))
+                                    })
+                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                        this.flow.set(Answer::Rating(n));
+                                        cx.notify();
+                                    }))
+                            })),
+                    )
                     .when(!lower.is_empty() || !upper.is_empty(), |d| {
                         d.child(
                             div()
@@ -611,7 +614,10 @@ impl SurveyDialog {
             }
             Body::Link { url } => {
                 let url = url.clone();
-                let label = q.button_text.clone().unwrap_or_else(|| "Open link".into());
+                let label = q
+                    .button_text
+                    .clone()
+                    .unwrap_or_else(|| t!("survey-open-link").to_string());
                 div()
                     .flex()
                     .child(
@@ -624,12 +630,10 @@ impl SurveyDialog {
                     )
                     .into_any_element()
             }
-            Body::Unsupported => ui::text(
-                Type::Body,
-                theme::text_subtle(),
-                "This version of Arakun can't show this question. Update Arakun to answer it.",
-            )
-            .into_any_element(),
+            Body::Unsupported => {
+                ui::text(Type::Body, theme::text_subtle(), t!("survey-unsupported"))
+                    .into_any_element()
+            }
         }
     }
 
@@ -682,7 +686,7 @@ impl Render for SurveyDialog {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         // Screen readers name the dialog by what it asks right now.
         let title = if self.flow.is_sent() {
-            THANKS.to_string()
+            t!("survey-thanks").to_string()
         } else {
             self.flow
                 .question()
@@ -701,10 +705,10 @@ impl Render for SurveyDialog {
         };
         if self.flow.is_sent() {
             return panel
-                .child(ui::modal_header(THANKS, None, close(cx)))
+                .child(ui::modal_header(t!("survey-thanks"), None, close(cx)))
                 .child(
                     div().flex().justify_end().p(ui::sp(16.)).child(
-                        ui::button("survey-done", "Close", ButtonKind::Primary, true)
+                        ui::button("survey-done", t!("survey-close"), ButtonKind::Primary, true)
                             .on_click(cx.listener(|_, _, _, cx| cx.emit(SurveyEvent::Dismissed))),
                     ),
                 );
@@ -721,8 +725,8 @@ impl Render for SurveyDialog {
         let label = match (&q.button_text, last) {
             // A link question's button text is the link's own.
             (Some(t), _) if !matches!(q.body, Body::Link { .. }) => t.clone(),
-            (_, true) => "Send".to_string(),
-            (_, false) => "Next".to_string(),
+            (_, true) => t!("survey-send").to_string(),
+            (_, false) => t!("survey-next").to_string(),
         };
         let notice = self.flow.public_notice();
         let no_report = self.flow.no_report_note();
@@ -754,10 +758,15 @@ impl Render for SurveyDialog {
                             .pt(ui::sp(4.))
                             .when(self.flow.can_go_back(), |d| {
                                 d.child(
-                                    ui::button("survey-back", "Back", ButtonKind::Ghost, true)
-                                        .on_click(cx.listener(|this, _, window, cx| {
-                                            this.go_back(window, cx)
-                                        })),
+                                    ui::button(
+                                        "survey-back",
+                                        t!("survey-back"),
+                                        ButtonKind::Ghost,
+                                        true,
+                                    )
+                                    .on_click(
+                                        cx.listener(|this, _, window, cx| this.go_back(window, cx)),
+                                    ),
                                 )
                             })
                             .child(
@@ -944,7 +953,7 @@ mod tests {
             assert_eq!(f.public_notice(), None);
             f.set(Answer::Text("x".into()));
             f.advance();
-            assert_eq!(f.public_notice(), Some(PUBLIC));
+            assert_eq!(f.public_notice(), Some(t!("survey-public")));
         }
         for src in [Source::Popover, Source::Agent] {
             let mut f = Flow::new(s.clone(), src);
@@ -963,7 +972,7 @@ mod tests {
         ]);
         let f = Flow::new(s.clone(), Source::Error).unlinked(true);
         assert_eq!(
-            f.no_report_note(),
+            f.no_report_note().as_deref(),
             Some("No crash report was sent, so describe what you were doing.")
         );
         assert_eq!(Flow::new(s.clone(), Source::Error).no_report_note(), None);
@@ -989,7 +998,7 @@ mod tests {
         f.sent();
         assert!(f.is_sent());
         assert_eq!(f.error(), None);
-        assert_eq!(THANKS, "Thanks. Sent to the Arakun team.");
+        assert_eq!(t!("survey-thanks"), "Thanks. Sent to the Arakun team.");
     }
     #[test]
     fn open_choice_sends_typed_text() {

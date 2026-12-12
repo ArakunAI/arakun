@@ -10,6 +10,7 @@ use serde::Deserialize;
 
 use crate::git;
 use crate::github::pr::{Mergeability, PrState, ReviewDecision};
+use crate::t;
 
 /// Commits kept per branch and on the default branch.
 const BRANCH_COMMITS: usize = 20;
@@ -131,16 +132,16 @@ pub enum Status {
 }
 
 impl Status {
-    pub fn label(self) -> &'static str {
+    pub fn label(self) -> gpui::SharedString {
         match self {
-            Status::Conflict => "Conflicts",
-            Status::Failing => "Checks failing",
-            Status::Ready => "Ready to merge",
-            Status::Review => "In review",
-            Status::Working => "Working",
-            Status::Local => "Not pushed",
-            Status::Merged => "Merged",
-            Status::Idle => "Inactive",
+            Status::Conflict => t!("branches-status-conflict"),
+            Status::Failing => t!("branches-status-failing"),
+            Status::Ready => t!("branches-status-ready"),
+            Status::Review => t!("branches-status-review"),
+            Status::Working => t!("branches-status-working"),
+            Status::Local => t!("branches-status-local"),
+            Status::Merged => t!("branches-status-merged"),
+            Status::Idle => t!("branches-status-idle"),
         }
     }
 }
@@ -228,7 +229,7 @@ pub struct Map {
     pub tags: Vec<(String, String)>,
     pub branches: Vec<Branch>,
     /// Why there are no pull requests (no GitHub remote, gh signed out...).
-    pub prs_error: Option<String>,
+    pub prs_error: Option<crate::github::Error>,
     /// The repository pull requests come from when set by hand (`arakun.github`).
     pub github: Option<String>,
     pub fetched: u64,
@@ -455,8 +456,15 @@ fn time_of(s: &Option<String>) -> u64 {
 }
 
 /// What `prs` answers for a repository with no GitHub remote: no pull
-/// requests to show, rather than a failure.
+/// requests to show, rather than a failure. The view matches on it and shows
+/// `branches-no-remote` in its place.
+// l10n: a marker compared by the Branches tab, not shown as is.
 pub const NO_REMOTE: &str = "This repository has no GitHub remote";
+
+/// Whether pull requests can't be read only for want of a GitHub remote.
+pub fn no_remote(e: &crate::github::Error) -> bool {
+    matches!(e, crate::github::Error::Other(t) if t == NO_REMOTE)
+}
 
 /// The git config key naming the GitHub repository to read pull requests
 /// from, for a clone without a GitHub remote (a filtered export, a mirror).
@@ -482,19 +490,21 @@ pub fn set_github_repo(dir: &Path, repo: &str) -> Result<(), String> {
             .chars()
             .all(|c| c.is_ascii_alphanumeric() || "-_./".contains(c));
     if !valid {
-        return Err("Write it as owner/name, like octocat/hello-world".into());
+        return Err(t!("branches-repo-invalid").to_string());
     }
     git::read(dir, &["config", GITHUB_KEY, repo])
         .map(|_| ())
         .map_err(|e| e.to_string())
 }
 
-fn prs(dir: &Path) -> Result<Vec<(String, Pr)>, String> {
-    let mut cmd = git::gh(dir);
-    if let Some(repo) = github_repo(dir) {
-        cmd.args(["-R", &repo]);
+fn prs(dir: &Path) -> Result<Vec<(String, Pr)>, crate::github::Error> {
+    use crate::github::Error;
+    let repo = github_repo(dir);
+    let mut args: Vec<&str> = Vec::new();
+    if let Some(repo) = &repo {
+        args.extend(["-R", repo]);
     }
-    cmd.args([
+    args.extend([
             "pr",
             "list",
             "--state",
@@ -504,29 +514,19 @@ fn prs(dir: &Path) -> Result<Vec<(String, Pr)>, String> {
             "--json",
             "number,title,url,state,isDraft,headRefName,reviewDecision,mergeable,mergedAt,updatedAt,author,statusCheckRollup",
         ]);
-    let out = crate::platform::output_within(&mut cmd, None, crate::platform::GIT_REMOTE).map_err(
-        |e| {
-            if e.kind() == std::io::ErrorKind::NotFound {
-                crate::github::NO_GH.to_string()
-            } else {
-                e.to_string()
+    let out = crate::github::gh_run(dir, &args, None, crate::platform::GIT_REMOTE).map_err(
+        |e| match e {
+            Error::Other(err)
+                if err.contains("no git remotes") || err.contains("none of the git remotes") =>
+            {
+                Error::Other(NO_REMOTE.into())
             }
+            Error::Other(err) => Error::Other(err.lines().next().unwrap_or(&err).to_string()),
+            e => e,
         },
     )?;
-    if !out.status.success() {
-        let err = crate::github::gh_error(&out.stderr, out.status);
-        return Err(
-            if err.contains("no git remotes") || err.contains("none of the git remotes") {
-                NO_REMOTE.into()
-            } else if err.to_lowercase().contains("gh auth login") {
-                crate::github::SIGNED_OUT.into()
-            } else {
-                err.lines().next().unwrap_or(&err).to_string()
-            },
-        );
-    }
-    let list: Vec<GhPr> =
-        serde_json::from_slice(&out.stdout).map_err(|_| "unexpected answer from gh".to_string())?;
+    let list: Vec<GhPr> = serde_json::from_slice(&out)
+        .map_err(|_| Error::Other(t!("branches-gh-bad-answer").to_string()))?;
     Ok(list
         .into_iter()
         .map(|p| {
@@ -635,7 +635,11 @@ pub fn load(dir: &Path) -> Map {
             main_commits,
             parents,
             refs,
-            prs.join().unwrap_or_else(|_| Err("gh crashed".into())),
+            prs.join().unwrap_or_else(|_| {
+                Err(crate::github::Error::Other(
+                    t!("branches-gh-crashed").to_string(),
+                ))
+            }),
         )
     });
     let main_total = git::read(dir, &["rev-list", "--count", "--first-parent", &main_ref])

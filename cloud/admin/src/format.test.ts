@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 (see cloud/LICENSE)
 import { describe, expect, it } from "vitest";
-import { age, githubUrl, parseId, relative } from "./format";
+import { age, bytes, duration, githubUrl, parseId, relative } from "./format";
 
 const DAY = 24 * 60 * 60;
 const now = 1_800_000_000;
@@ -59,5 +59,25 @@ describe("parseId", () => {
   it("accepts the IDs the Worker accepts and nothing else", () => {
     expect(parseId("1002")).toBe(1002);
     for (const bad of ["", "0", "012", "-1", "1e3", "12a", " 1", "99999999999999999", "9007199254740993"]) expect(parseId(bad)).toBeNull();
+  });
+});
+
+describe("duration", () => {
+  it("says hours and minutes, and leaves out a zero part", () => {
+    expect(duration(0)).toBe("0 min");
+    expect(duration(59_999)).toBe("0 min");
+    expect(duration(20 * 60_000)).toBe("20 min");
+    expect(duration(3 * 3_600_000)).toBe("3 h");
+    expect(duration(3 * 3_600_000 + 20 * 60_000)).toBe("3 h 20 min");
+    expect(duration(-5)).toBe("0 min");
+  });
+});
+
+describe("bytes", () => {
+  it("picks the unit a person would", () => {
+    expect(bytes(0)).toBe("0 B");
+    expect(bytes(812)).toBe("812 B");
+    expect(bytes(12_400)).toBe("12 kB");
+    expect(bytes(3_440_000)).toBe("3.4 MB");
   });
 });

@@ -4,6 +4,7 @@
 /cloud/node_modules
 /lefthook-local.yml
 /cloud/.wrangler
+/cloud/.cloudflare
 /cloud/.dev.vars*
 /cloud/.env*
 /cloud/.peers-key.json
@@ -13,3 +14,4 @@ __pycache__/
 /.cef-sdk
 mpv-shot*.jpg
 cloud/wrangler.karlo.toml
+/test-results

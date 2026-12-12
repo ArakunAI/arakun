@@ -15,6 +15,7 @@ import { offeredFor, routeFor, FLAG, UUID } from "./linear";
 import { issuePlace, issueStateType, LinearRefused, postActivity, rankRepositories, TokenUnopened } from "./linear_api";
 import { deliver, QueueFull, type Delivery, type GuidanceRule, type StopReason } from "./machines";
 import { bodyText, error, GITHUB_ID_OF, hex, isObject, now, sha256, type Env } from "./util";
+import { log } from "./telemetry";
 
 const MAX_BODY = 1024 * 1024;
 /// How far Linear's clock may be from ours, so a captured webhook cannot be
@@ -23,7 +24,7 @@ const MAX_SKEW_MS = 60_000;
 const SIGNATURE = /^[0-9a-f]{64}$/i;
 
 const NO_CREATOR = "Arakun starts work only for a person. Delegate this issue yourself.";
-const NO_ISSUE = "Arakun works on issues. Mention it on an issue instead.";
+const NO_ISSUE = "Arakun works on issues, not yet on pull requests. Mention it on the pull request's linked issue instead.";
 const NOT_LINKED =
   'The person who delegated this has not connected Linear in Arakun. In Arakun, open the Linear tab and turn on "Let Linear start sessions on this computer".';
 const NO_GITHUB =
@@ -96,7 +97,7 @@ export async function webhook(request: Request, env: Env, ctx: ExecutionContext)
   } catch (e) {
     // The status or the error's name only: a message could quote Linear.
     const why = e instanceof TokenUnopened ? e.name : e instanceof LinearRefused ? e.status : e instanceof Error ? e.name : "unknown";
-    console.error(`POST /linear/webhook: ${why}`);
+    log.error("the Linear webhook failed", { reason: String(why) });
     // Linear sends a webhook again after a 500, in 1 minute, 1 hour and 6
     // hours, and may turn off one that keeps failing. So a 500 is only for
     // what a retry can mend: a timeout, Linear's 5xx or 429, a D1 error. The
@@ -137,7 +138,37 @@ async function handle(env: Env, ctx: ExecutionContext, event: string | null, par
     issueId: isUuid(session["issueId"]) ? session["issueId"] : null,
     commentId: commentOf(session),
   };
+  if (action === "created" && !hook.issueId) log.info("a Linear session has no issue", shapeOf(session));
   return action === "created" ? await delegated(env, ctx, hook, guidanceOf(parsed)) : await followUp(env, ctx, hook, parsed);
+}
+
+/// A name that is a field name, not text someone wrote.
+const FIELD = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/;
+
+/// What a session with no issue holds, without its values: a mention on a
+/// pull request starts one, and Linear documents nothing of where the pull
+/// request is in it. Its field names, and `sourceMetadata`'s two levels deep
+/// with each value's kind. Only `sourceMetadata.type` is kept as it is, when
+/// it reads as a name.
+export function shapeOf(session: Record<string, unknown>): { fields: string; source: string | null; sourceType: string | null } {
+  const names = (o: Record<string, unknown>) => Object.keys(o).filter((k) => FIELD.test(k)).sort();
+  const kind = (v: unknown) =>
+    v === null ? "null" : Array.isArray(v) ? "array" : isUuid(v) ? "uuid" : typeof v === "string" ? "string" : typeof v;
+  const meta = session["sourceMetadata"];
+  let source: string | null = null;
+  let sourceType: string | null = null;
+  if (isObject(meta)) {
+    const paths: string[] = [];
+    for (const k of names(meta)) {
+      const v = meta[k];
+      if (isObject(v)) for (const j of names(v)) paths.push(`${k}.${j}:${kind(v[j])}`);
+      else paths.push(`${k}:${kind(v)}`);
+    }
+    source = paths.join(",");
+    const type = meta["type"];
+    sourceType = typeof type === "string" && FIELD.test(type) ? type : null;
+  }
+  return { fields: names(session).join(","), source, sourceType };
 }
 
 /// Whether a retry of the webhook would fail the same way.
@@ -321,7 +352,7 @@ function belongs(row: Row, hook: Hook, kind: Row["kind"]): boolean {
 
 /// A retry finds the same row, so a 500 would not help.
 function mismatch(): Response {
-  console.error("POST /linear/webhook: delivery mismatch");
+  log.error("the Linear webhook failed", { reason: "delivery mismatch" });
   return ok();
 }
 
@@ -360,7 +391,7 @@ async function delegated(env: Env, ctx: ExecutionContext, hook: Hook, guidance: 
     .bind(hook.organizationId, hook.creatorId, FLAG)
     .first<{ account_id: number; github: number }>();
   if (!link) return (await say("error", NOT_LINKED), ok());
-  // Like asking for cloud access (cloud_access.ts): an account made with an
+  // Like asking for cloud access (access_requests.ts): an account made with an
   // address alone costs nothing to make again.
   if (link.github !== 1) return (await say("error", NO_GITHUB), ok());
   let place: Awaited<ReturnType<typeof issuePlace>>;
@@ -460,7 +491,7 @@ function wake(env: Env, ctx: ExecutionContext, hook: Hook, label: string, machin
       if (why) await postActivity(env, hook.organizationId, hook.agentSessionId, "thought", wakeRefused(why, machine));
     })().catch((e) => {
       // The error's name only: a message could quote Linear.
-      console.error(`linear wake: ${e instanceof LinearRefused ? e.status : e instanceof Error ? e.name : "unknown"}`);
+      log.error("linear wake failed", { reason: e instanceof LinearRefused ? String(e.status) : e instanceof Error ? e.name : "unknown" });
     }),
   );
 }
@@ -705,7 +736,7 @@ async function stopOne(env: Env, organizationId: string, s: Started, reason: Sto
     if (!(e instanceof QueueFull)) throw e;
     // Nobody to tell: the computer has more waiting than it keeps.
     await env.DB.prepare("DELETE FROM linear_deliveries WHERE id = ?").bind(row.id).run();
-    console.error(`POST /linear/webhook: stop for ${row.label} dropped, queue full`);
+    log.error("the Linear webhook dropped a stop: the queue is full", { label: row.label });
     return;
   }
   await env.DB.prepare("UPDATE linear_deliveries SET announced_at = ? WHERE id = ?").bind(now(), row.id).run();

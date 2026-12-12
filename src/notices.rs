@@ -476,8 +476,10 @@ pub fn cli(args: &[String]) -> i32 {
         println!(
             "{}",
             if unseen_only {
+                // l10n: `arakun notices` output, which stays English.
                 "No unseen notices."
             } else {
+                // l10n: `arakun notices` output, which stays English.
                 "No notices yet."
             }
         );

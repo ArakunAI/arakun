@@ -5,13 +5,14 @@ use gpui::{Context, Window};
 use super::*;
 use crate::doop_view::DoopEvent;
 use crate::island::AlertKind;
+use crate::t;
 
 impl Shell {
     /// Opens (or focuses) the Doop tab of the visible environment.
     pub(super) fn open_doop_tab(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.menu = None;
         if !self.has_projects() {
-            self.pick_project_for("The Doop tab", Self::open_doop_tab, window, cx);
+            self.pick_project_for(&t!("doop-pick-project"), Self::open_doop_tab, window, cx);
             return;
         }
         self.show_view_tab("Doop", TabKind::Doop, |k| matches!(k, TabKind::Doop));
@@ -44,8 +45,8 @@ impl Shell {
                 if crate::model::Remote::is_path(&env_path) {
                     self.notify(
                         AlertKind::Warning,
-                        "Connect Doop to an agent",
-                        "This environment runs on a server. Open one on this computer, then connect again.",
+                        &t!("doop-connect"),
+                        &t!("doop-connect-remote"),
                         None,
                         cx,
                     );

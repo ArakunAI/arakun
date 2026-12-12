@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Product pulse</title>
+<meta name="description" content="September in numbers: who uses the product, what they pay and how fast it answers.">
+<script src="/_kit/kit.js"></script>
+<script type="module">
+// A dashboard: four numbers that matter, then the charts behind them. The
+// data is made up; replace it with your own.
+const { chart, stat, dashboard } = arakun;
+const months = ["Apr", "May", "Jun", "Jul", "Aug", "Sep"];
+const weeks = ["Jul 7", "Jul 14", "Jul 21", "Jul 28", "Aug 4", "Aug 11", "Aug 18", "Aug 25", "Sep 1", "Sep 8", "Sep 15", "Sep 22"];
+
+dashboard({ title: "Product pulse", subtitle: "September 2026, compared with August", columns: 4 }, [
+  stat({ label: "Active teams", value: 4170, delta: { value: 8.4, label: "vs August" }, spark: [3120, 3260, 3390, 3480, 3610, 3700, 3845, 4170] }),
+  stat({ label: "Monthly revenue", value: 312400, unit: "$", delta: { value: 5.1, label: "vs August" }, spark: [228, 241, 255, 263, 281, 297, 312] }),
+  stat({ label: "Median first reply", value: 182, unit: "ms", delta: { value: -12, label: "vs August", good: "down" }, spark: [240, 236, 229, 221, 214, 207, 198, 182] }),
+  stat({ label: "Churned teams", value: 2.3, unit: "%", delta: { value: "+0.4 pts", label: "vs August", good: "down" }, spark: [1.8, 1.7, 2.0, 1.9, 1.9, 2.1, 1.9, 2.3] }),
+
+  chart({
+    type: "line",
+    title: "Weekly active teams",
+    subtitle: "At least one agent session in the week",
+    labels: weeks,
+    series: [
+      { name: "Desktop", data: [1840, 1910, 1985, 2040, 2120, 2090, 2210, 2330, 2395, 2480, 2610, 2745] },
+      { name: "Cloud", data: [420, 465, 520, 610, 690, 760, 815, 930, 1040, 1180, 1290, 1425] },
+    ],
+  }),
+  chart({
+    type: "bar",
+    stacked: true,
+    title: "Revenue by plan",
+    subtitle: "Monthly recurring revenue",
+    unit: "$",
+    labels: months,
+    series: [
+      { name: "Team", data: [118000, 124500, 131000, 139500, 148000, 156400] },
+      { name: "Business", data: [72000, 77000, 84500, 91000, 99500, 108000] },
+      { name: "Enterprise", data: [38000, 39500, 39500, 42500, 49500, 48000] },
+    ],
+  }),
+  chart({
+    type: "bar",
+    horizontal: true,
+    title: "Sessions by feature",
+    subtitle: "Share of September sessions that used it",
+    unit: "%",
+    labels: ["Terminal", "Agent sessions", "Workspace panel", "Artifacts", "Phone relay", "Cloud machines"],
+    series: [{ name: "Sessions", data: [91, 78, 64, 37, 22, 18] }],
+    highlight: "Artifacts",
+  }),
+  chart({
+    type: "donut",
+    title: "New teams by channel",
+    subtitle: "Where September's 612 signups came from",
+    labels: ["Word of mouth", "Search", "GitHub", "Newsletter", "Events"],
+    series: [{ name: "Signups", data: [241, 156, 118, 61, 36] }],
+  }),
+]);
+</script>

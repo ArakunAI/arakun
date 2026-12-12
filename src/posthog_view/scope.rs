@@ -3,11 +3,13 @@
 
 use gpui::prelude::FluentBuilder as _;
 use gpui::{
-    AnyElement, App, ClickEvent, IntoElement, ParentElement as _, StatefulInteractiveElement as _,
-    Styled as _, Window, div, px,
+    AnyElement, App, ClickEvent, IntoElement, ParentElement as _, SharedString,
+    StatefulInteractiveElement as _, Styled as _, Window, div, px,
 };
 
+use super::Tab;
 use crate::posthog::scope;
+use crate::t;
 use crate::theme;
 use crate::ui::{self, ButtonKind, Type, Typography as _, icon};
 
@@ -27,13 +29,13 @@ fn scope_chip(name: &str) -> gpui::Div {
         .child(name.to_string())
 }
 
-fn row(label: &str, chips: Vec<gpui::Div>) -> gpui::Div {
+fn row(label: SharedString, chips: Vec<gpui::Div>) -> gpui::Div {
     div()
         .flex()
         .items_start()
         .gap(ui::sp(12.))
         .child(
-            ui::text(Type::Body, theme::text_muted(), label.to_string())
+            ui::text(Type::Body, theme::text_muted(), label)
                 .w(px(140.))
                 .flex_none()
                 .pt(ui::sp(4.)),
@@ -41,22 +43,19 @@ fn row(label: &str, chips: Vec<gpui::Div>) -> gpui::Div {
         .child(div().flex().flex_wrap().gap(ui::sp(8.)).children(chips))
 }
 
-/// The card for a `tab` ("People") that needs `missing`. `works` names the
-/// scopes calls already succeeded with, and `other_tabs` the tabs that keep
+/// The card for a `tab` (People) that needs `missing`. `works` names the
+/// scopes calls already succeeded with; the text names the tabs that keep
 /// working.
-#[allow(clippy::too_many_arguments)]
 pub fn missing_scope(
-    tab: &str,
+    tab: Tab,
     missing: &str,
     email: &str,
     host: &str,
     works: &[&str],
-    other_tabs: &str,
     on_open: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
     on_retry: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 ) -> AnyElement {
     let url = scope::keys_url(host);
-    let what = tab.to_lowercase();
     div()
         .flex()
         .flex_col()
@@ -87,19 +86,23 @@ pub fn missing_scope(
                 .border_1()
                 .border_color(theme::border_subtle())
                 .bg(theme::fill_raised())
-                .child(ui::heading(format!("{tab} needs one more scope")))
+                .child(ui::heading(t!(
+                    "posthog-scope-title",
+                    tab = tab.label().to_string()
+                )))
                 .child(ui::text(
                     Type::Body,
                     theme::text_muted(),
-                    format!(
-                        "The key for {} can't read {what}. Add this scope to the key, then read again. Nothing else changes.",
-                        crate::redact::value(email)
+                    t!(
+                        "posthog-scope-body",
+                        account = crate::redact::value(email),
+                        tab = tab.select()
                     ),
                 ))
-                .child(row("Add", vec![scope_chip(missing)]))
+                .child(row(t!("posthog-scope-add"), vec![scope_chip(missing)]))
                 .when(!works.is_empty(), |d| {
                     d.child(row(
-                        "Already works with",
+                        t!("posthog-scope-works"),
                         works.iter().map(|s| scope_chip(s)).collect(),
                     ))
                 })
@@ -111,7 +114,7 @@ pub fn missing_scope(
                             ui::button_with(
                                 "ph-scope-open",
                                 Some("link-square02"),
-                                "Open personal API keys",
+                                t!("posthog-scope-open"),
                                 ButtonKind::Primary,
                                 true,
                             )
@@ -121,7 +124,7 @@ pub fn missing_scope(
                             ui::button_with(
                                 "ph-scope-retry",
                                 Some("refresh01"),
-                                "Read again",
+                                t!("posthog-scope-retry"),
                                 ButtonKind::Outline,
                                 true,
                             )
@@ -137,7 +140,7 @@ pub fn missing_scope(
         .child(ui::text(
             Type::Caption,
             theme::text_faint(),
-            format!("Arakun only asks PostHog for what this tab reads. {other_tabs} keep working."),
+            t!("posthog-scope-others", tab = tab.select()),
         ))
         .into_any_element()
 }

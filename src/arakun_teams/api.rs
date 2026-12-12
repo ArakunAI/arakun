@@ -3,11 +3,15 @@
 //! `cloud`. Every call blocks, so callers run them off the UI thread. The types
 //! mirror the server's JSON.
 
+use std::collections::HashMap;
+
 use serde::{Deserialize, Serialize};
 
 use crate::secret::Secret;
+use crate::t;
 
 use super::crypto::{Envelope, Sealed, WireMessage};
+use super::log::{self, Entry};
 
 pub use crate::cloud::{DEFAULT_URL, URL_ENV, base_url};
 /// The flag the server sets on accounts that may use Teams.
@@ -66,19 +70,24 @@ pub enum ApiError {
     Network(String),
     /// An answer that is not the JSON expected.
     Unreadable,
+    /// Refused here before anything was sent, with the reason to show.
+    Local(String),
 }
 
 impl std::fmt::Display for ApiError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            ApiError::Unauthorized => write!(f, "The sign-in is no longer valid."),
-            ApiError::Status(429, _) => write!(f, "Too many sign-ins; try again in a minute."),
+            ApiError::Unauthorized => f.write_str(&t!("teams-api-signed-out")),
+            ApiError::Status(429, _) => f.write_str(&t!("teams-api-too-many")),
             ApiError::Status(code, msg) if msg.is_empty() => {
-                write!(f, "The server answered {code}.")
+                f.write_str(&t!("teams-api-status", code = code))
             }
-            ApiError::Status(code, msg) => write!(f, "The server answered {code}: {msg}."),
-            ApiError::Network(e) => write!(f, "Could not reach the server ({e})."),
-            ApiError::Unreadable => write!(f, "The server's answer could not be read."),
+            ApiError::Status(code, msg) => {
+                f.write_str(&t!("teams-api-status-said", code = code, error = msg))
+            }
+            ApiError::Network(e) => f.write_str(&t!("teams-api-unreachable", error = e)),
+            ApiError::Unreadable => f.write_str(&t!("teams-api-unreadable")),
+            ApiError::Local(why) => write!(f, "{why}"),
         }
     }
 }
@@ -249,6 +258,37 @@ pub struct TeamDetail {
     pub rotation_pending: bool,
     pub members: Vec<MemberRow>,
     pub channels: Vec<ChannelRow>,
+    /// The membership log's newest entry: `Some(None)` for a team made
+    /// before the log, `None` from a Worker that does not keep logs.
+    #[serde(default, deserialize_with = "present")]
+    pub log_head: Option<Option<log::Head>>,
+}
+
+impl TeamDetail {
+    /// The log's head as the server tells it: `None` both for a team without
+    /// a log and from a Worker that keeps none.
+    pub fn told_head(&self) -> Option<&log::Head> {
+        self.log_head.as_ref().and_then(Option::as_ref)
+    }
+}
+
+/// A field that is there, `null` or not: [`TeamDetail::log_head`] tells a
+/// `null` apart from a field the server leaves out.
+fn present<'de, D, T>(d: D) -> Result<Option<T>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: Deserialize<'de>,
+{
+    T::deserialize(d).map(Some)
+}
+
+/// `GET /teams/<id>/log`: entries oldest first, and every device of each
+/// user they name, keyed by `github_id` as text.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub struct LogPage {
+    pub entries: Vec<Entry>,
+    pub devices: HashMap<String, Vec<DeviceRow>>,
+    pub more: bool,
 }
 
 /// One entry of `GET /teams/<id>/envelopes/stale`: a member's device whose
@@ -342,6 +382,14 @@ pub struct PendingRow {
     pub reminded_at: Option<u64>,
 }
 
+/// A channel's newest `seq` (`GET /teams/<id>/unread`, and a team stream's
+/// `head` frame), 0 for a channel without messages.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub struct Head {
+    pub channel_id: String,
+    pub seq: u64,
+}
+
 /// A team this user asked to join, waiting for an admin (`GET /pending`).
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 pub struct WaitingRow {
@@ -404,6 +452,9 @@ const PENDING_LIMIT: u64 = 32 * 1024 * 1024;
 /// `GET /devices` answers for everyone in up to 50 teams of 25, with up to 20
 /// devices each: about 12 MiB at the most.
 const PEOPLE_LIMIT: u64 = 32 * 1024 * 1024;
+/// A log page holds up to 1,000 entries of about 400 bytes, and the devices
+/// of everyone they name: up to 2,000 people with up to 20 devices each.
+const LOG_LIMIT: u64 = 32 * 1024 * 1024;
 
 impl Call<'_> {
     fn send(
@@ -516,13 +567,33 @@ impl Call<'_> {
         sender_answer(status, &body)
     }
 
-    pub fn create_team(&self, name: &str) -> Result<String, ApiError> {
+    /// With `entry`, the log's `create`, whose `team_id` becomes the team's.
+    pub fn create_team(&self, name: &str, entry: Option<&Entry>) -> Result<String, ApiError> {
         #[derive(Deserialize)]
         struct Created {
             team_id: String,
         }
-        self.post::<Created>("POST", "/teams", serde_json::json!({ "name": name }))
-            .map(|c| c.team_id)
+        let body = with_entry(serde_json::json!({ "name": name }), entry);
+        let got = self.post::<Created>("POST", "/teams", body)?.team_id;
+        created(entry.map(|e| e.team_id.as_str()), got)
+    }
+
+    /// `GET /teams/<id>/log`: a page of the membership log, after entry
+    /// `after` or from its start.
+    pub fn log_page(&self, team_id: &str, after: Option<u64>) -> Result<LogPage, ApiError> {
+        let path = match after {
+            Some(seq) => format!("/teams/{team_id}/log?after={seq}"),
+            None => format!("/teams/{team_id}/log"),
+        };
+        let (status, body) = self.send("GET", &path, None, LOG_LIMIT)?;
+        json(status, &body)
+    }
+
+    /// `POST /teams/<id>/log`: moves a team made before the log onto it with
+    /// the entries an owner signed for its members as they are now.
+    pub fn start_log(&self, team_id: &str, entries: &[Entry]) -> Result<log::Head, ApiError> {
+        let path = format!("/teams/{team_id}/log");
+        self.post("POST", &path, serde_json::json!({ "entries": entries }))
     }
 
     pub fn teams(&self) -> Result<Vec<TeamRow>, ApiError> {
@@ -606,9 +677,10 @@ impl Call<'_> {
         devices: &[String],
         keyed_epoch: Option<u64>,
         envelopes: &[Envelope],
+        entry: Option<&Entry>,
     ) -> Result<(), ApiError> {
         let path = format!("/teams/{team_id}/pending/{github_id}/approve");
-        let body = approval(request_id, devices, keyed_epoch, envelopes);
+        let body = with_entry(approval(request_id, devices, keyed_epoch, envelopes), entry);
         self.post::<serde_json::Value>("POST", &path, body)
             .map(|_| ())
     }
@@ -650,16 +722,30 @@ impl Call<'_> {
     }
 
     /// `PUT /teams/<id>/members/<github_id>`: only an owner may.
-    pub fn set_role(&self, team_id: &str, github_id: u64, role: Role) -> Result<(), ApiError> {
+    pub fn set_role(
+        &self,
+        team_id: &str,
+        github_id: u64,
+        role: Role,
+        entry: Option<&Entry>,
+    ) -> Result<(), ApiError> {
         let path = format!("/teams/{team_id}/members/{github_id}");
-        let body = serde_json::json!({ "role": role });
+        let body = with_entry(serde_json::json!({ "role": role }), entry);
         let (status, body) = self.send("PUT", &path, Some(body), SMALL_LIMIT)?;
         nothing(status, &body)
     }
 
-    pub fn remove_member(&self, team_id: &str, github_id: u64) -> Result<(), ApiError> {
+    /// Removes a member, or leaves with the caller's own ID. The entry rides
+    /// in the DELETE's body.
+    pub fn remove_member(
+        &self,
+        team_id: &str,
+        github_id: u64,
+        entry: Option<&Entry>,
+    ) -> Result<(), ApiError> {
         let path = format!("/teams/{team_id}/members/{github_id}");
-        let (status, body) = self.send("DELETE", &path, None, SMALL_LIMIT)?;
+        let body = entry.map(|e| with_entry(serde_json::json!({}), Some(e)));
+        let (status, body) = self.send("DELETE", &path, body, SMALL_LIMIT)?;
         nothing(status, &body)
     }
 
@@ -700,6 +786,12 @@ impl Call<'_> {
         json(status, &body)
     }
 
+    /// The newest `seq` of every channel of the team, in one call. An older
+    /// server answers 404: then ask each channel with [`Call::newest`].
+    pub fn heads(&self, team_id: &str) -> Result<Vec<Head>, ApiError> {
+        self.get(&format!("/teams/{team_id}/unread"))
+    }
+
     /// The `seq` of a channel's newest message, 0 when it has none: one
     /// small read that tells whether anything came since.
     pub fn newest(&self, team_id: &str, channel_id: &str) -> Result<u64, ApiError> {
@@ -724,16 +816,28 @@ fn people_path(users: Option<&[u64]>) -> String {
 /// The header that says which of the user's devices makes a call.
 pub const DEVICE_HEADER: &str = "X-Arakun-Device";
 
-/// The channel's socket, at the server's address with `ws` for `http`.
-pub fn socket_url(base: &str, team_id: &str, channel_id: &str) -> String {
-    let ws = if let Some(rest) = base.strip_prefix("https://") {
+/// The server's address with `ws` for `http`.
+fn ws_base(base: &str) -> String {
+    if let Some(rest) = base.strip_prefix("https://") {
         format!("wss://{rest}")
     } else if let Some(rest) = base.strip_prefix("http://") {
         format!("ws://{rest}")
     } else {
         base.to_string()
-    };
-    format!("{ws}/teams/{team_id}/channels/{channel_id}/ws")
+    }
+}
+
+/// The channel's socket.
+pub fn socket_url(base: &str, team_id: &str, channel_id: &str) -> String {
+    format!("{}/teams/{team_id}/channels/{channel_id}/ws", ws_base(base))
+}
+
+/// An event socket: the user's own stream without a team, else the team's.
+pub fn events_url(base: &str, team_id: Option<&str>) -> String {
+    match team_id {
+        None => format!("{}/events", ws_base(base)),
+        Some(team_id) => format!("{}/teams/{team_id}/events", ws_base(base)),
+    }
 }
 
 fn remind_answer(status: u16, body: &str) -> Result<Remind, ApiError> {
@@ -836,6 +940,27 @@ fn approval(
     body
 }
 
+/// `body` with the membership change's log entry, for a team that keeps a
+/// log. A team made before the log takes the change without one.
+fn with_entry(mut body: serde_json::Value, entry: Option<&Entry>) -> serde_json::Value {
+    if let Some(e) = entry {
+        body["entry"] = serde_json::to_value(e).expect("an entry serializes");
+    }
+    body
+}
+
+/// The ID of a new team, refused when it is not the one its `create` entry
+/// signed: a server from before the log ignores the entry and makes the team
+/// without one, which would leave every later change unsigned.
+fn created(signed: Option<&str>, team_id: String) -> Result<String, ApiError> {
+    match signed {
+        Some(id) if id != team_id => Err(ApiError::Local(
+            t!("teams-api-no-membership-log").to_string(),
+        )),
+        _ => Ok(team_id),
+    }
+}
+
 fn agent() -> &'static ureq::Agent {
     crate::cloud::http()
 }
@@ -850,6 +975,52 @@ pub(super) use crate::cloud::ipv4_first;
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_team_without_a_log_is_told_apart_from_a_server_without_logs() {
+        let detail = |head: &str| {
+            let json = format!(
+                r#"{{"team_id":"T","name":"n","epoch":1,"roster_epoch":null,
+                "rotation_pending":false,"members":[],"channels":[]{head}}}"#
+            );
+            serde_json::from_str::<TeamDetail>(&json).unwrap().log_head
+        };
+        assert_eq!(detail(""), None);
+        assert_eq!(detail(r#","log_head":null"#), Some(None));
+        assert_eq!(
+            detail(r#","log_head":{"seq":3,"hash":"h"}"#),
+            Some(Some(log::Head {
+                seq: 3,
+                hash: "h".into()
+            }))
+        );
+    }
+
+    #[test]
+    fn a_new_team_must_keep_the_id_its_create_entry_signed() {
+        assert_eq!(created(Some("T1"), "T1".into()), Ok("T1".into()));
+        assert!(matches!(
+            created(Some("T1"), "T2".into()),
+            Err(ApiError::Local(_))
+        ));
+        assert_eq!(created(None, "T2".into()), Ok("T2".into()));
+    }
+
+    #[test]
+    fn event_sockets_are_at_the_servers_address() {
+        assert_eq!(
+            events_url("https://teams.arakun.dev", None),
+            "wss://teams.arakun.dev/events"
+        );
+        assert_eq!(
+            events_url("http://localhost:8787", Some("T1")),
+            "ws://localhost:8787/teams/T1/events"
+        );
+        assert_eq!(
+            socket_url("https://teams.arakun.dev", "T1", "C1"),
+            "wss://teams.arakun.dev/teams/T1/channels/C1/ws"
+        );
+    }
 
     #[test]
     fn asks_for_everyone_or_the_users_named() {
@@ -870,7 +1041,7 @@ mod tests {
         );
         // The server invites only what GitHub calls a user.
         for other in [
-            r#"{"login":"ArakunHQ","name":null,"type":"Organization"}"#,
+            r#"{"login":"ArakunAI","name":null,"type":"Organization"}"#,
             r#"{"login":"some-bot","type":"Bot"}"#,
             r#"{"login":"rik"}"#,
         ] {

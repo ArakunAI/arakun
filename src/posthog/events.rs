@@ -5,6 +5,7 @@ use serde_json::{Map, Value};
 
 use super::query::{Hogql, Paging};
 use super::{num, parse_iso};
+use crate::t;
 
 /// How far back the tab looks, and how its chart cuts that into bars.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -29,12 +30,12 @@ impl Range {
     }
 
     /// "last 24 hours", under the chart's total.
-    pub fn span(self) -> &'static str {
+    pub fn span(self) -> gpui::SharedString {
         match self {
-            Range::Hour => "last hour",
-            Range::Day => "last 24 hours",
-            Range::Week => "last 7 days",
-            Range::Month => "last 30 days",
+            Range::Hour => t!("posthog-events-span-hour"),
+            Range::Day => t!("posthog-events-span-day"),
+            Range::Week => t!("posthog-events-span-week"),
+            Range::Month => t!("posthog-events-span-month"),
         }
     }
 
@@ -96,11 +97,13 @@ impl Filter {
             .map(|u| format!("fromUnixTimestamp({u})"))
             .unwrap_or_else(|| "now()".into());
         q.push(&format!(
+            // l10n: HogQL
             " WHERE timestamp > {hi} - INTERVAL {} SECOND AND timestamp <= {hi}",
             self.range.seconds()
         ));
         if let Some(e) = &self.event {
             let p = q.bind(e.as_str());
+            // l10n: HogQL
             q.push(&format!(" AND event = {p}"));
         }
         for f in &self.props {
@@ -112,6 +115,7 @@ impl Filter {
         if !person.is_empty() {
             let p = q.bind(person);
             q.push(&format!(
+                // l10n: HogQL
                 " AND (distinct_id = {p} OR person.properties.email = {p})"
             ));
         }
@@ -124,6 +128,7 @@ impl Filter {
 /// skip a row the way a live OFFSET can.
 pub fn list_query(f: &Filter, page: Paging, after: Option<(&str, &str)>) -> Hogql {
     let mut q = Hogql::new(
+        // l10n: HogQL
         "SELECT uuid, event, timestamp, distinct_id, person_id, person.properties.email, properties, person.properties FROM events",
     );
     f.conditions(&mut q);
@@ -131,10 +136,11 @@ pub fn list_query(f: &Filter, page: Paging, after: Option<(&str, &str)>) -> Hogq
         let t = q.bind(ts);
         let u = q.bind(uuid);
         q.push(&format!(
+            // l10n: HogQL
             " AND (timestamp < {t} OR (timestamp = {t} AND uuid < {u}))"
         ));
     }
-    q.push(" ORDER BY timestamp DESC, uuid DESC");
+    q.push(" ORDER BY timestamp DESC, uuid DESC"); // l10n: HogQL
     q.push(&page.clause());
     q
 }
@@ -142,11 +148,12 @@ pub fn list_query(f: &Filter, page: Paging, after: Option<(&str, &str)>) -> Hogq
 /// How many events of `f` fell in each bar, by bars ago.
 pub fn volume_query(f: &Filter) -> Hogql {
     let mut q = Hogql::new(format!(
+        // l10n: HogQL
         "SELECT intDiv(dateDiff('second', timestamp, now()), {}) AS ago, count() FROM events",
         f.range.bucket_seconds()
     ));
     f.conditions(&mut q);
-    q.push(" GROUP BY ago ORDER BY ago");
+    q.push(" GROUP BY ago ORDER BY ago"); // l10n: HogQL
     q
 }
 

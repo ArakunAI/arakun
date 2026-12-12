@@ -13,6 +13,7 @@ use gpui::{
 
 use super::{DiffState, GitHubView, NEWLINE, Note, body_style};
 use crate::github::pr::{self, LineComment, Thread};
+use crate::t;
 use crate::theme;
 use crate::ui::{self, Type, Typography as _};
 
@@ -41,20 +42,18 @@ pub(super) fn add_pending(
     key: &str,
     head: &str,
     comment: LineComment,
-) -> Result<(), &'static str> {
+) -> Result<(), SharedString> {
     if head.is_empty() {
-        return Err("The diff is still being read: try again in a moment.");
+        return Err(t!("github-threads-diff-loading"));
     }
     if comment.body.trim().is_empty() {
-        return Err("Write a comment first.");
+        return Err(t!("github-threads-empty"));
     }
     let list = pending.entry(key.to_string()).or_default();
     if list.comments.is_empty() {
         list.head = head.to_string();
     } else if list.head != head {
-        return Err(
-            "New commits arrived after your pending comments. Submit or discard those first.",
-        );
+        return Err(t!("github-threads-pending-stale"));
     }
     list.comments.push(comment);
     Ok(())
@@ -63,14 +62,12 @@ pub(super) fn add_pending(
 /// Whether a line comment started on the diff of `started` can go to the
 /// diff shown `now`. After a push the same path and line may be other code:
 /// the first Enter says so and takes the new diff, the next one adds it.
-pub(super) fn same_diff(started: &mut String, now: &str) -> Result<(), &'static str> {
+pub(super) fn same_diff(started: &mut String, now: &str) -> Result<(), SharedString> {
     if started.is_empty() || started == now {
         return Ok(());
     }
     *started = now.to_string();
-    Err(
-        "New commits arrived while you wrote. Check this is still the line you mean, then press Enter again.",
-    )
+    Err(t!("github-threads-line-moved"))
 }
 
 /// Takes the comments that went out as `sent` from the pending ones of
@@ -90,16 +87,12 @@ pub(super) fn forget_sent(pending: &mut HashMap<String, Pending>, key: &str, sen
 }
 
 /// "1 pending comment", "3 pending comments".
-pub(super) fn pending_label(n: usize) -> String {
-    if n == 1 {
-        "1 pending comment".into()
-    } else {
-        format!("{n} pending comments")
-    }
+pub(super) fn pending_label(n: usize) -> SharedString {
+    t!("github-threads-pending", count = n)
 }
 
 /// A quiet word that acts on click: "Reply", "Resolve".
-fn word(id: impl Into<ElementId>, label: &'static str) -> gpui::Stateful<gpui::Div> {
+fn word(id: impl Into<ElementId>, label: SharedString) -> gpui::Stateful<gpui::Div> {
     div()
         .id(id)
         .flex_none()
@@ -154,8 +147,8 @@ impl GitHubView {
     ) {
         if self.writing.as_ref() != Some(&what) {
             let placeholder = match what {
-                Writing::Reply(_) => "Reply to the thread",
-                Writing::Line { .. } => "Comment on this line",
+                Writing::Reply(_) => t!("github-threads-reply-placeholder"),
+                Writing::Line { .. } => t!("github-threads-line-placeholder"),
             };
             // From one line to another the words come along: after a push
             // the line they were started on may be gone from the diff, and
@@ -197,7 +190,7 @@ impl GitHubView {
         };
         let body = self.thread_input.read(cx).text().replace(NEWLINE, "\n");
         if body.trim().is_empty() {
-            self.note = Some(Note::quiet("Write a comment first."));
+            self.note = Some(Note::quiet(t!("github-threads-empty").to_string()));
             cx.notify();
             return;
         }
@@ -212,7 +205,7 @@ impl GitHubView {
                 let sent_from = self.writing_box;
                 self.write(
                     "reply",
-                    "Reply posted.".into(),
+                    t!("github-threads-reply-posted").to_string(),
                     move |item| pr::reply(item, id, &body).map(|_| ()),
                     move |this, cx| {
                         // Another box may be open by now: only this one
@@ -235,7 +228,7 @@ impl GitHubView {
                 };
                 let head = self.shown_head();
                 if let Err(why) = same_diff(&mut self.writing_head, &head) {
-                    self.note = Some(Note::failed(why));
+                    self.note = Some(Note::failed(why.to_string()));
                     cx.notify();
                     return;
                 }
@@ -250,7 +243,7 @@ impl GitHubView {
                         self.note = None;
                         self.stop_writing(cx);
                     }
-                    Err(why) => self.note = Some(Note::failed(why)),
+                    Err(why) => self.note = Some(Note::failed(why.to_string())),
                 }
                 cx.notify();
             }
@@ -259,13 +252,13 @@ impl GitHubView {
 
     fn set_resolved(&mut self, node: String, resolve: bool, cx: &mut Context<Self>) {
         let done = if resolve {
-            "Thread resolved."
+            t!("github-threads-resolved")
         } else {
-            "Thread opened again."
+            t!("github-threads-reopened")
         };
         self.write(
             "resolve",
-            done.into(),
+            done.to_string(),
             move |_| pr::set_thread_resolved(&node, resolve),
             |this, _| this.relayout(),
             cx,
@@ -280,10 +273,7 @@ impl GitHubView {
         let sent = pending.clone();
         self.write(
             "line-review",
-            match pending.comments.len() {
-                1 => "Comment posted.".into(),
-                n => format!("{n} comments posted."),
-            },
+            t!("github-threads-posted", count = pending.comments.len()).to_string(),
             move |item| pr::review_lines(item, &pending.head, &pending.comments),
             move |this, _| {
                 forget_sent(&mut this.pending, &key, &sent);
@@ -316,7 +306,7 @@ impl GitHubView {
     }
 
     /// The thread input in its box, with what Enter does under it.
-    fn render_writing_box(&self, hint: &'static str) -> gpui::Div {
+    fn render_writing_box(&self, hint: SharedString) -> gpui::Div {
         div()
             .flex()
             .flex_col()
@@ -388,16 +378,20 @@ impl GitHubView {
         let id = t.id();
         if self.writing == Some(Writing::Reply(id)) {
             return self.render_writing_box(if self.busy == Some("reply") {
-                "Sending…"
+                t!("github-item-sending")
             } else {
-                "Enter replies · Esc cancels"
+                t!("github-threads-reply-hint")
             });
         }
         let resolved = t.resolved == Some(true);
         let resolve = t.node.clone().map(|node| {
             word(
                 name(key, "resolve"),
-                if resolved { "Reopen" } else { "Resolve" },
+                if resolved {
+                    t!("github-threads-reopen")
+                } else {
+                    t!("github-threads-resolve")
+                },
             )
             .on_click(
                 cx.listener(move |this, _, _, cx| this.set_resolved(node.clone(), !resolved, cx)),
@@ -408,9 +402,11 @@ impl GitHubView {
             .items_center()
             .gap(crate::ui::sp(14.))
             .pl(crate::ui::sp(28.))
-            .child(word(name(key, "reply"), "Reply").on_click(cx.listener(
-                move |this, _, window, cx| this.start_writing(Writing::Reply(id), window, cx),
-            )))
+            .child(
+                word(name(key, "reply"), t!("github-threads-reply")).on_click(cx.listener(
+                    move |this, _, window, cx| this.start_writing(Writing::Reply(id), window, cx),
+                )),
+            )
             .children(resolve)
     }
 
@@ -473,33 +469,38 @@ impl GitHubView {
         }
         for (n, c) in pending.into_iter().enumerate() {
             let gone = c.clone();
-            under = under.child(
-                card()
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap(crate::ui::sp(8.))
-                            .child(ui::tag("Pending", theme::needs_you()))
-                            .child(div().flex_1())
-                            .child(
-                                word(name(key, &format!("p{}-{n}", place.0)), "Remove").on_click(
-                                    cx.listener(move |this, _, _, cx| {
-                                        this.remove_pending(&gone, cx)
-                                    }),
+            under =
+                under.child(
+                    card()
+                        .child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap(crate::ui::sp(8.))
+                                .child(ui::tag(
+                                    t!("github-threads-pending-tag"),
+                                    theme::needs_you(),
+                                ))
+                                .child(div().flex_1())
+                                .child(
+                                    word(
+                                        name(key, &format!("p{}-{n}", place.0)),
+                                        t!("github-threads-remove"),
+                                    )
+                                    .on_click(cx.listener(
+                                        move |this, _, _, cx| this.remove_pending(&gone, cx),
+                                    )),
                                 ),
-                            ),
-                    )
-                    .child(self.markdown(
-                        SharedString::from(format!("{key}-p{}-{n}-md", place.0)),
-                        &c.body,
-                        body_style(),
-                    )),
-            );
+                        )
+                        .child(self.markdown(
+                            SharedString::from(format!("{key}-p{}-{n}-md", place.0)),
+                            &c.body,
+                            body_style(),
+                        )),
+                );
         }
         if writing {
-            under =
-                under.child(self.render_writing_box("Enter adds it to your review · Esc cancels"));
+            under = under.child(self.render_writing_box(t!("github-threads-line-hint")));
         }
         Some(
             div()
@@ -518,7 +519,7 @@ impl GitHubView {
             return div().child(ui::text(
                 Type::Caption,
                 theme::text_faint(),
-                "Click a line to comment on it.",
+                t!("github-threads-click-a-line"),
             ));
         };
         let sending = self.busy == Some("line-review");
@@ -539,23 +540,28 @@ impl GitHubView {
                     .child(pending_label(pending.comments.len())),
             )
             .child(
-                ui::button("gh-pending-discard", "Discard", ui::ButtonKind::Ghost, free)
-                    .when(free, |b| {
-                        b.on_click(cx.listener(|this, _, _, cx| this.discard_pending(cx)))
-                    }),
+                ui::button(
+                    "gh-pending-discard",
+                    t!("github-threads-discard"),
+                    ui::ButtonKind::Ghost,
+                    free,
+                )
+                .when(free, |b| {
+                    b.on_click(cx.listener(|this, _, _, cx| this.discard_pending(cx)))
+                }),
             )
             .child(
                 ui::button(
                     "gh-pending-submit",
                     if sending {
-                        "Sending…"
+                        t!("github-item-sending")
                     } else {
-                        "Submit review"
+                        t!("github-threads-submit")
                     },
                     ui::ButtonKind::Primary,
                     free,
                 )
-                .tooltip(ui::tip("Post them as one review"))
+                .tooltip(ui::tip_text(t!("github-threads-submit-tip")))
                 .when(free, |b| {
                     b.on_click(cx.listener(|this, _, _, cx| this.submit_pending(cx)))
                 }),
@@ -565,13 +571,16 @@ impl GitHubView {
         }
         // Written on an earlier commit: shown here with where they were
         // written, since the lines of the diff below are the new commit's.
-        let mut list = div().flex().flex_col().gap(crate::ui::sp(6.)).child(bar).child(
-            ui::text(
+        let mut list = div()
+            .flex()
+            .flex_col()
+            .gap(crate::ui::sp(6.))
+            .child(bar)
+            .child(ui::text(
                 Type::Caption,
                 theme::text_muted(),
-                "Written before new commits arrived. They go out on the commit they were written on.",
-            ),
-        );
+                t!("github-threads-pending-old"),
+            ));
         for (n, c) in pending.comments.iter().enumerate() {
             let gone = c.clone();
             list = list.child(
@@ -592,7 +601,11 @@ impl GitHubView {
                             .child(c.body.replace('\n', " ")),
                     )
                     .child(
-                        word(name("gh-pending-old", &n.to_string()), "Remove").on_click(
+                        word(
+                            name("gh-pending-old", &n.to_string()),
+                            t!("github-threads-remove"),
+                        )
+                        .on_click(
                             cx.listener(move |this, _, _, cx| this.remove_pending(&gone, cx)),
                         ),
                     ),

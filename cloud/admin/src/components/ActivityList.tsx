@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 (see cloud/LICENSE)
+import { Failure, Loading } from "./ui";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
@@ -37,6 +38,16 @@ function words({ action, detail }: LogEntry): string {
       return "granted cloud access";
     case "cloud.decline":
       return "declined cloud access";
+    case "teams.grant":
+      return "granted Teams access";
+    case "teams.decline":
+      return "declined Teams access";
+    case "artifacts.grant":
+      return "granted artifact sharing";
+    case "artifacts.decline":
+      return "declined artifact sharing";
+    case "artifacts.share.remove":
+      return "removed a shared artifact";
     case "cloud.machine.sleep":
       return "put a cloud environment to sleep";
     case "cloud.stop_all":
@@ -95,12 +106,10 @@ function Entry({ entry }: { entry: LogEntry }) {
 /// One page of the log. Only the last page offers the next one.
 function Page({ accountId, before, last, onMore }: { accountId?: number; before?: number; last: boolean; onMore: (next: number) => void }) {
   const log = useQuery(logQuery({ accountId, before }));
-  if (log.isPending) return <p className="muted">Loading the log…</p>;
+  if (log.isPending) return <Loading>Loading the log…</Loading>;
   if (log.isError) {
     return (
-      <p className="message" data-tone="error" role="alert">
-        {log.error.message}
-      </p>
+      <Failure error={log.error} />
     );
   }
   const { entries, next } = log.data;

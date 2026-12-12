@@ -92,6 +92,7 @@ pub fn pick(views: &[View]) -> Result<Option<OpenPr>, String> {
 
 pub fn fork_line(number: u64) -> String {
     format!(
+        // l10n: posted on the Linear issue.
         "its open pull request #{number} is from a fork, and Arakun can't push to a fork's \
          branch yet"
     )

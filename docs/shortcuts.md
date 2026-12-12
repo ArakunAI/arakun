@@ -5,6 +5,8 @@ On macOS, `Cmd` takes the place of `Ctrl` in the shortcuts below, except for
 forward through tabs, `Ctrl+Cmd+F` toggles full screen, and `Cmd+H`, `Cmd+M` and
 `Cmd+Q` hide, minimize and quit.
 
+Most shortcuts run an action of the window; [actions.md](actions.md) lists every action by name.
+
 <!-- shortcuts: begin; written from src/keymap.rs -->
 
 **Navigate**
@@ -17,7 +19,7 @@ forward through tabs, `Ctrl+Cmd+F` toggles full screen, and `Cmd+H`, `Cmd+M` and
 | `Ctrl+B` | Hide or show the sidebar |
 | `Ctrl+Alt+B` | Hide or show the Workspace panel |
 | `Ctrl+Alt+S` | Switch the Workspace panel to its Session tab and back |
-| `Ctrl+F` | Search the session |
+| `Ctrl+F` | Search the session, or the Marketplace |
 | `Ctrl+Alt+1` … `Ctrl+Alt+9` | Open pin 1–9, from anywhere |
 | `Ctrl+,` | Settings |
 
@@ -26,6 +28,7 @@ forward through tabs, `Ctrl+Cmd+F` toggles full screen, and `Cmd+H`, `Cmd+M` and
 | Keys | What they do |
 | -- | -- |
 | `Ctrl+T` | New session |
+| `Ctrl+Shift+J` | New chat |
 | `Ctrl+Shift+N` | New environment, at once on a random branch |
 | `Ctrl+Alt+N` | New environment, asking for the branch and options first |
 | `Alt+1` … `Alt+9` | Go to the sessions of project 1–9, then ↑ ↓ and Enter |
@@ -151,7 +154,8 @@ More about some of them:
   "timer 10 min" sets a reminder that rings on the island. One that comes due while
   Arakun is closed rings, marked as missed, the next time it opens. "to-do: …" (or a
   reminder with no time) adds a to-do, and typing "to-do" lists them,
-  `Enter` ticking one off. Pins are kept in `pins.json`, rules (reminders too) in
+  `Enter` ticking one off. Pins (with the links, commands and files pinned in Customize ›
+  Sidebar) are kept in `pins.json`, rules (reminders too) in
   `rules.json`, to-dos in `todos.json` and what you open in `palette-frecency.json`,
   next to the state file.
 - `Ctrl+=` / `Ctrl+-` / `Ctrl+0` zoom the whole interface (in a browser tab, the page);

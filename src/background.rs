@@ -56,6 +56,7 @@ fn hide(window: &mut Window) {
                 pid,
             }]
         }),
+        // l10n: a command to the window manager
         Desktop::Sway => queue(move || swaymsg(pid, "move scratchpad")),
         Desktop::Other => window.minimize_window(),
     }
@@ -86,6 +87,7 @@ pub fn show(window: &mut Window) {
                 if in_scratchpad(pid) == Some(false) {
                     swaymsg(pid, "focus");
                 } else {
+                    // l10n: a command to the window manager
                     swaymsg(pid, "scratchpad show, floating disable");
                 }
             }),
@@ -145,8 +147,10 @@ impl Dispatch {
                 follow,
                 pid,
             } => format!(
+                // l10n: a command to the window manager
                 "hl.dsp.window.move({{ workspace = \"{workspace}\", follow = {follow}, window = \"pid:{pid}\" }})"
             ),
+            // l10n: a command to the window manager
             Dispatch::Focus { pid } => format!("hl.dsp.focus({{ window = \"pid:{pid}\" }})"),
         }
     }

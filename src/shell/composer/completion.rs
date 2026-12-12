@@ -2,6 +2,7 @@
 //! after `/`, saved prompts after `!`.
 
 use super::*;
+use crate::t;
 
 /// Rows the composer completion popup shows at most.
 const COMPLETION_ROWS: usize = 8;
@@ -104,49 +105,97 @@ impl Composer {
     }
 
     /// The skills of the visible environment for `/` completion, read in the
-    /// background on the first ask (or once stale). Claude Code and Workers AI
-    /// read them, so they show before a session has said what it offers.
-    /// With `mirrored`, for a server's environment, only what this computer
-    /// mirrors to servers: the rest is not there.
-    fn skill_index(
-        &mut self,
-        mirrored: bool,
-        cx: &mut Context<Self>,
-    ) -> Option<Arc<Vec<crate::agent::Choice>>> {
+    /// background (or by its server) on the first ask, or once stale. Claude
+    /// Code and Workers AI read them, so they show before a session has said
+    /// what it offers.
+    fn skill_index(&mut self, source: SkillSource, cx: &mut Context<Self>) -> Option<SkillIndex> {
         let env_path = self.frame.env.clone();
-        if let Some((path, at, skills)) = &self.skill_index
-            && *path == env_path
-            && at.elapsed() < FILE_INDEX_TTL
+        let cached = self
+            .skill_index
+            .as_ref()
+            .filter(|i| i.env == env_path)
+            .cloned();
+        if cached
+            .as_ref()
+            .is_some_and(|i| i.at.elapsed() < FILE_INDEX_TTL)
         {
-            return Some(skills.clone());
+            return cached;
         }
-        if !self.skill_index_loading {
-            self.skill_index_loading = true;
-            let for_path = env_path.clone();
-            cx.spawn(async move |this, cx| {
-                let p = for_path.clone();
-                let skills = cx
-                    .background_spawn(crate::guard::task(async move {
-                        if mirrored {
-                            crate::agent::mirror::mirrored_commands()
-                        } else {
-                            crate::agent::claude_ext::skill_choices(&p)
-                        }
-                    }))
-                    .await;
-                let _ = this.update(cx, |this, cx| {
-                    this.skill_index_loading = false;
-                    this.skill_index = Some((for_path, Instant::now(), Arc::new(skills)));
-                    this.update_completion(cx);
-                });
-            })
-            .detach();
+        // An answer that never came (the connection went) is asked again.
+        let asked = self
+            .skill_index_loading
+            .as_ref()
+            .is_some_and(|(p, at)| *p == env_path && at.elapsed() < FILE_INDEX_TTL);
+        if !asked {
+            self.skill_index_loading = Some((env_path.clone(), Instant::now()));
+            match source {
+                SkillSource::Server => cx.emit(ComposerEvent::ListSkills(env_path)),
+                SkillSource::Here => {
+                    cx.spawn(async move |this, cx| {
+                        let p = env_path.clone();
+                        let skills = cx
+                            .background_spawn(crate::guard::task(async move {
+                                crate::agent::claude_ext::skill_choices(&p)
+                            }))
+                            .await;
+                        let _ = this.update(cx, |this, cx| {
+                            this.set_skill_index(env_path, skills, false, cx)
+                        });
+                    })
+                    .detach();
+                }
+            }
         }
         // While they are read again, the last ones read for this environment.
-        self.skill_index
+        cached
+    }
+
+    /// The skills of `env` arrived. `mirrored`: only what this computer
+    /// mirrors to servers, as the server could not say.
+    pub fn set_skill_index(
+        &mut self,
+        env: PathBuf,
+        skills: Vec<crate::agent::Choice>,
+        mirrored: bool,
+        cx: &mut Context<Self>,
+    ) {
+        if self
+            .skill_index_loading
             .as_ref()
-            .filter(|(p, ..)| *p == env_path)
-            .map(|(_, _, s)| s.clone())
+            .is_some_and(|(p, _)| *p == env)
+        {
+            self.skill_index_loading = None;
+        }
+        self.skill_index = Some(SkillIndex {
+            env,
+            at: Instant::now(),
+            skills: Arc::new(skills),
+            mirrored,
+        });
+        // The popup may have been waiting for them.
+        self.update_completion(cx);
+    }
+
+    /// The server of `env` can't list its skills (too old, or away): what
+    /// this computer mirrors there stands in, as before servers could.
+    pub fn skill_index_failed(&mut self, env: &Path, cx: &mut Context<Self>) {
+        if !self
+            .skill_index_loading
+            .as_ref()
+            .is_some_and(|(p, _)| p == env)
+        {
+            return;
+        }
+        let env = env.to_path_buf();
+        cx.spawn(async move |this, cx| {
+            let skills = cx
+                .background_spawn(crate::guard::task(async move {
+                    crate::agent::mirror::mirrored_commands()
+                }))
+                .await;
+            let _ = this.update(cx, |this, cx| this.set_skill_index(env, skills, true, cx));
+        })
+        .detach();
     }
 
     pub fn update_completion(&mut self, cx: &mut Context<Self>) {
@@ -228,14 +277,12 @@ impl Composer {
         if items.is_empty() {
             items.push(CompletionItem {
                 label: if self.prompts.is_empty() {
-                    "No saved prompts yet"
+                    t!("composer-prompts-none")
                 } else {
-                    "No prompt matches"
-                }
-                .into(),
+                    t!("composer-prompts-no-match")
+                },
                 detail: Some(
-                    crate::platform::shortcut_label("Write a prompt, then Ctrl+S saves it for !")
-                        .into(),
+                    crate::platform::shortcut_label(&t!("composer-prompts-how-to-save")).into(),
                 ),
                 insert: draft.to_string(),
                 prompt: None,
@@ -254,28 +301,25 @@ impl Composer {
     /// own, and the skills where its agent reads them.
     fn command_items(&mut self, name: &str, cx: &mut Context<Self>) -> Vec<CompletionItem> {
         let thread = self.frame.thread.clone();
-        let skills = self.frame.skills.and_then(|m| self.skill_index(m, cx));
-        let reported: &[crate::agent::Choice] = match &thread {
-            Some(t) => t.read(cx).commands(),
-            None => &[],
+        let skills = self.frame.skills.and_then(|s| self.skill_index(s, cx));
+        let (reported, known): (&[crate::agent::Choice], bool) = match &thread {
+            Some(t) => (t.read(cx).commands(), t.read(cx).commands_known()),
+            None => (&[], false),
         };
         // `/stage` needs a session to know its files; an agent's own `stage` wins.
         let stage = (thread.is_some() && !reported.iter().any(|c| c.name == "stage")).then(|| {
             crate::agent::Choice {
                 id: "stage".into(),
                 name: "stage".into(),
-                description: Some("Stage only the files this session changed".into()),
+                description: Some(t!("composer-command-stage").into()),
             }
         });
-        // A skill the session reported already shows once.
-        let mut seen = std::collections::HashSet::new();
-        stage
-            .iter()
-            .chain(reported)
-            .chain(skills.iter().flat_map(|s| s.iter()))
-            .filter(|c| seen.insert(c.name.to_lowercase()))
-            .filter(|c| name.is_empty() || c.name.to_lowercase().starts_with(name))
-            .take(COMPLETION_ROWS)
+        // What this computer mirrored to a server guesses at what a session
+        // there has: once the session said, its own list counts.
+        let skills = skills.filter(|s| !(s.mirrored && known));
+        let skills = skills.as_ref().map_or(&[][..], |s| s.skills.as_slice());
+        command_choices(stage.as_ref(), skills, reported, name)
+            .into_iter()
             .map(|c| CompletionItem {
                 label: format!("/{}", c.name).into(),
                 detail: c.description.clone().map(SharedString::from),
@@ -344,6 +388,37 @@ fn file_items(files: &[String], prefix: &str) -> Vec<CompletionItem> {
         .collect()
 }
 
+/// The skills an environment's agents read, as `/` completion has them.
+#[derive(Clone)]
+pub(in crate::shell) struct SkillIndex {
+    env: PathBuf,
+    at: Instant,
+    skills: Arc<Vec<crate::agent::Choice>>,
+    /// Only what this computer mirrors to servers: the server could not say.
+    mirrored: bool,
+}
+
+/// The `/` commands matching `name` (lowercase), each name once: `stage`,
+/// then the skills read from the environment's folders, the project's
+/// first, then what the session reported. The session's list is long with
+/// plugins, and a bare `/` would show none of the project's skills.
+fn command_choices<'a>(
+    stage: Option<&'a crate::agent::Choice>,
+    skills: &'a [crate::agent::Choice],
+    reported: &'a [crate::agent::Choice],
+    name: &str,
+) -> Vec<&'a crate::agent::Choice> {
+    let mut seen = std::collections::HashSet::new();
+    stage
+        .into_iter()
+        .chain(skills)
+        .chain(reported)
+        .filter(|c| seen.insert(c.name.to_lowercase()))
+        .filter(|c| name.is_empty() || c.name.to_lowercase().starts_with(name))
+        .take(COMPLETION_ROWS)
+        .collect()
+}
+
 /// Whether the agent of `session` in `env` sees the skills on this computer,
 /// so `/` completion may offer them. A server's environment or project, a
 /// sandbox and a headless session each see other files: there only the
@@ -365,6 +440,32 @@ pub(in crate::shell) fn host_skills_reach(
 mod tests {
     use super::*;
     use crate::model::Remote;
+
+    #[test]
+    fn a_bare_slash_shows_the_folder_skills_before_the_long_session_list() {
+        let choice = |name: &str| crate::agent::Choice {
+            id: name.into(),
+            name: name.into(),
+            description: None,
+        };
+        let stage = choice("stage");
+        let skills = [choice("lfg"), choice("tdd")];
+        // A session with plugins reports many, the project's skills among them.
+        let mut reported: Vec<_> = (0..20).map(|i| choice(&format!("plugin:{i}"))).collect();
+        reported.push(choice("LFG"));
+        let names = |name: &str| -> Vec<String> {
+            command_choices(Some(&stage), &skills, &reported, name)
+                .into_iter()
+                .map(|c| c.name.clone())
+                .collect()
+        };
+        let bare = names("");
+        assert_eq!(bare.len(), COMPLETION_ROWS);
+        assert_eq!(bare[..4], ["stage", "lfg", "tdd", "plugin:0"]);
+        // Each name once, whichever list had it first.
+        assert_eq!(names("lf"), ["lfg"]);
+        assert_eq!(names("plugin:19"), ["plugin:19"]);
+    }
 
     #[test]
     fn host_skills_stay_with_agents_on_this_computer() {

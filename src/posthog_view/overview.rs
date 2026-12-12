@@ -5,8 +5,8 @@ use super::*;
 
 /// A titled block: its name, a note, and "All N" to the tab that lists all.
 pub(super) fn section(
-    title: &str,
-    meta: Option<String>,
+    title: SharedString,
+    meta: Option<SharedString>,
     all: Option<(usize, Tab)>,
     cx: &mut Context<PostHogView>,
 ) -> gpui::Div {
@@ -15,19 +15,19 @@ pub(super) fn section(
             .flex()
             .items_baseline()
             .gap(ui::sp(8.))
-            .child(ui::heading(title.to_string()))
+            .child(ui::heading(title))
             .when_some(meta, |d, m| {
                 d.child(ui::text(Type::Caption, theme::text_faint(), m))
             })
             .when_some(all, |d, (n, tab)| {
                 d.child(div().flex_1()).child(
                     div()
-                        .id(SharedString::from(format!("ph-all-{title}")))
+                        .id(SharedString::from(format!("ph-all-{tab:?}")))
                         .cursor_pointer()
                         .ty(Type::Label)
                         .text_color(theme::text_muted())
                         .hover(|s| s.text_color(theme::text()))
-                        .child(format!("All {n}"))
+                        .child(t!("posthog-section-all", count = n))
                         .on_click(
                             cx.listener(move |this, _, window, cx| this.show_tab(tab, window, cx)),
                         ),
@@ -50,6 +50,7 @@ impl PostHogView {
                 .child(body)
         };
         let live_flags = o.flags.iter().filter(|f| f.active).count();
+        let exceptions: u64 = o.issues.iter().map(|i| i.count).sum();
         div()
             .flex()
             .flex_wrap()
@@ -58,36 +59,41 @@ impl PostHogView {
             .border_color(theme::border_subtle())
             .child(cell(
                 ui::stat(
-                    "Events · 24 h",
+                    &t!("posthog-stat-events"),
                     count(o.events),
-                    format!("{} pageviews", count(o.pageviews)),
-                ),
-                false,
-            ))
-            .child(cell(
-                ui::stat(
-                    "Unique visitors · 24 h",
-                    count(o.visitors),
-                    "people with an event",
-                ),
-                false,
-            ))
-            .child(cell(
-                ui::stat(
-                    "Error issues · 7 days",
-                    o.issues.len().to_string(),
-                    format!(
-                        "{} exceptions",
-                        count(o.issues.iter().map(|i| i.count).sum())
+                    t!(
+                        "posthog-stat-pageviews",
+                        count = o.pageviews,
+                        shown = count(o.pageviews)
                     ),
                 ),
                 false,
             ))
             .child(cell(
                 ui::stat(
-                    "Feature flags",
+                    &t!("posthog-stat-visitors"),
+                    count(o.visitors),
+                    t!("posthog-stat-visitors-note"),
+                ),
+                false,
+            ))
+            .child(cell(
+                ui::stat(
+                    &t!("posthog-stat-issues"),
+                    o.issues.len().to_string(),
+                    t!(
+                        "posthog-stat-exceptions",
+                        count = exceptions,
+                        shown = count(exceptions)
+                    ),
+                ),
+                false,
+            ))
+            .child(cell(
+                ui::stat(
+                    &t!("posthog-flags-title"),
                     o.flags.len().to_string(),
-                    format!("{live_flags} on"),
+                    t!("posthog-stat-flags-on", count = live_flags),
                 ),
                 true,
             ))
@@ -101,10 +107,10 @@ impl PostHogView {
             notes.push(notice(
                 "clock01",
                 Tone::Info,
-                format!(
-                    "PostHog's hourly query budget for this account is spent. These are the numbers from {}; the tab reads again after {}.",
-                    posthog::clock(o.fetched_at),
-                    posthog::clock(until)
+                t!(
+                    "posthog-overview-budget-spent",
+                    from = posthog::clock(o.fetched_at),
+                    until = posthog::clock(until)
                 ),
             ));
         }
@@ -112,17 +118,24 @@ impl PostHogView {
             Some(ApiError::RateLimited(until)) if *until > now => notes.push(notice(
                 "clock01",
                 Tone::Info,
-                format!("PostHog asked to wait for its query budget. Showing the saved numbers; the tab reads again after {}.", posthog::clock(*until)),
+                t!(
+                    "posthog-overview-rate-limited",
+                    until = posthog::clock(*until)
+                ),
             )),
             Some(ApiError::RateLimited(_)) | None => {}
-            Some(e) => notes.push(notice("alert-circle", Tone::Warning, format!("Showing the last answer. {}", e.message()))),
+            Some(e) => notes.push(notice(
+                "alert-circle",
+                Tone::Warning,
+                t!("posthog-overview-last-answer", error = e.message()),
+            )),
         }
         for p in &o.problems {
             notes.push(notice("alert-circle", Tone::Warning, p.clone()));
         }
         let traffic = section(
-            "Traffic",
-            Some("last 24 hours, per hour · one scale per row".into()),
+            t!("posthog-overview-traffic"),
+            Some(t!("posthog-overview-traffic-meta")),
             None,
             cx,
         )
@@ -132,13 +145,16 @@ impl PostHogView {
                 .flex()
                 .flex_col()
                 .gap(ui::sp(8.))
-                .child(ui::legend("Events", Tone::Info.color()))
+                .child(ui::legend(t!("posthog-series-events"), Tone::Info.color()))
                 .child(bars::bars(&events, 82., vec![]))
-                .child(ui::legend("Visitors", gpui::rgb(theme::CATEGORY[5]).into()))
+                .child(ui::legend(
+                    t!("posthog-visitors"),
+                    gpui::rgb(theme::CATEGORY[5]).into(),
+                ))
                 .child(self.chart.clone())
                 .into_any_element()
         } else {
-            quiet("No hourly numbers yet.").into_any_element()
+            quiet(t!("posthog-overview-no-hourly")).into_any_element()
         });
         div()
             .flex()

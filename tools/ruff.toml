@@ -1,0 +1,7 @@
+# ruff, run by `qlty check`.
+[lint.per-file-ignores]
+# Dense geometry scripts written in a compact style on purpose: one-line
+# statements, lambdas as small helpers, and math names such as `l` and `O`.
+"iso-real.py" = ["E701", "E702", "E731", "E741"]
+"iso-mesh.py" = ["E701", "E702", "E731", "E741"]
+"layout_audit.py" = ["E701", "E702", "E731", "E741"]

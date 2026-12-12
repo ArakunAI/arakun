@@ -2,20 +2,13 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Confirm } from "./Confirm";
+import { Failure, Section } from "./ui";
 import { Time } from "./Time";
-import { plansQuery, useAddFlag, useBlock, useCloseSessions, useRemoveFlag, useSetPlan, useUnblock } from "../queries";
+import { plansQuery, useAddFlag, useBlock, useCloseSessions, useHold, useRelease, useRemoveFlag, useSetPlan, useUnblock } from "../queries";
+import type { CloudHold } from "../types";
 
 const FLAG = /^[a-z][a-z0-9_]{0,31}$/;
 const MAX_REASON = 500;
-
-/// The server's error text for a failed call, next to the control that made it.
-export function Failure({ error }: { error: Error | null }) {
-  return error ? (
-    <p className="message" data-tone="error" role="alert">
-      {error.message}
-    </p>
-  ) : null;
-}
 
 export function Flags({ id, flags }: { id: number; flags: string[] }) {
   const add = useAddFlag();
@@ -26,14 +19,13 @@ export function Flags({ id, flags }: { id: number; flags: string[] }) {
   // One error at a time: the one of the call that ran last.
   const error = add.error ?? remove.error;
   return (
-    <section className="section">
-      <h2>Flags</h2>
+    <Section title="Flags">
       {flags.length === 0 ? (
         <p className="muted">No flags.</p>
       ) : (
         <ul className="chips">
           {flags.map((f) => (
-            <li key={f} className="chip" aria-label={f}>
+            <li key={f} className="badge" aria-label={f}>
               {f}
               <Confirm
                 title={`Take away the flag ${f}?`}
@@ -85,7 +77,7 @@ export function Flags({ id, flags }: { id: number; flags: string[] }) {
         </p>
       )}
       <Failure error={error} />
-    </section>
+    </Section>
   );
 }
 
@@ -99,8 +91,7 @@ export function Plan({ id, plan }: { id: number; plan: string | null }) {
   const names = plans.data?.plans ?? [];
   const options = value === "" || names.includes(value) ? names : [value, ...names];
   return (
-    <section className="section">
-      <h2>Plan</h2>
+    <Section title="Plan">
       <div className="form-inline">
         <select className="input" aria-label="Plan" value={value} disabled={plans.isPending || set.isPending} onChange={(e) => setChosen(e.target.value)}>
           {value === "" && (
@@ -124,7 +115,7 @@ export function Plan({ id, plan }: { id: number; plan: string | null }) {
         </button>
       </div>
       <Failure error={plans.error ?? set.error} />
-    </section>
+    </Section>
   );
 }
 
@@ -135,8 +126,7 @@ export function Block({ id, blockedAt, reason }: { id: number; blockedAt: number
   const busy = block.isPending || unblock.isPending;
   const error = block.error ?? unblock.error;
   return (
-    <section className="section">
-      <h2>Block</h2>
+    <Section title="Block">
       {blockedAt !== null ? (
         <>
           <p>
@@ -181,7 +171,64 @@ export function Block({ id, blockedAt, reason }: { id: number; blockedAt: number
         </div>
       )}
       <Failure error={error} />
-    </section>
+    </Section>
+  );
+}
+
+/// The hold on an account's cloud machines: they sleep and do not wake until
+/// it is lifted. The `cloud` flag stays, so lifting it gives everything back.
+export function Hold({ id, hold }: { id: number; hold: CloudHold | null }) {
+  const stop = useHold();
+  const release = useRelease();
+  const [why, setWhy] = useState("");
+  const busy = stop.isPending || release.isPending;
+  return (
+    <Section title="Cloud environments">
+      {hold !== null ? (
+        <>
+          <p>
+            Stopped <Time at={hold.held_at} />
+            {hold.reason ? `: ${hold.reason}` : ""}
+          </p>
+          <button
+            type="button"
+            className="button"
+            disabled={busy}
+            onClick={() => {
+              stop.reset();
+              release.mutate(id);
+            }}
+          >
+            Let them run again
+          </button>
+        </>
+      ) : (
+        <div className="form-inline">
+          <input
+            className="input"
+            aria-label="Reason for stopping"
+            placeholder="Reason (the owner reads it)"
+            maxLength={MAX_REASON}
+            value={why}
+            onChange={(e) => setWhy(e.target.value)}
+          />
+          <Confirm
+            title="Stop this account's cloud environments?"
+            body={<p>They go to sleep now, with their disks saved, and do not wake until you let them run again. The account keeps cloud access.</p>}
+            confirmLabel="Stop"
+            danger
+            disabled={busy}
+            onConfirm={() => {
+              release.reset();
+              stop.mutate({ accountId: id, reason: why.trim() || undefined }, { onSuccess: () => setWhy("") });
+            }}
+          >
+            Stop cloud environments
+          </Confirm>
+        </div>
+      )}
+      <Failure error={stop.error ?? release.error} />
+    </Section>
   );
 }
 
@@ -208,3 +255,5 @@ export function SignOut({ id }: { id: number }) {
     </div>
   );
 }
+
+export { Failure };

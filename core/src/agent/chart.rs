@@ -1,9 +1,12 @@
 //! Diagrams drawn natively from fenced blocks in agent replies:
-//! ```` ```chart ```` (JSON, or `label: value` lines) and ```` ```mermaid ````
-//! (flowcharts and pies). Anything else stays a code block.
+//! ```` ```chart ```` (JSON, or `label: value` lines), ```` ```mermaid ````
+//! (flowcharts and pies), and the plans and connect cards of `plan_block`.
+//! Anything else stays a code block.
 
+use crate::ui::Type;
 use crate::ui::Typography as _;
 use std::collections::HashMap;
+use std::rc::Rc;
 
 use gpui::prelude::FluentBuilder as _;
 use gpui::{
@@ -14,6 +17,7 @@ use gpui::{
 use serde_json::Value;
 
 use super::markdown::copy_button;
+use super::plan_block::{self, BlockHost, Connect, Plan};
 use crate::theme;
 use crate::ui::icon;
 
@@ -127,6 +131,8 @@ pub struct Flow {
 pub enum Diagram {
     Chart(Chart),
     Flow(Flow),
+    Plan(Rc<Plan>),
+    Connect(Vec<Connect>),
 }
 
 /// The diagram a fenced block draws, if its language is one and it parses.
@@ -134,6 +140,8 @@ pub fn parse(lang: &str, text: &str) -> Option<Diagram> {
     match lang.to_ascii_lowercase().as_str() {
         "chart" => parse_chart(text).map(Diagram::Chart),
         "mermaid" => parse_mermaid(text),
+        "plan" => plan_block::parse_plan(text).map(|p| Diagram::Plan(Rc::new(p))),
+        "connect" => plan_block::parse_connect(text).map(Diagram::Connect),
         _ => None,
     }
 }
@@ -1323,7 +1331,7 @@ fn card(
                         .flex_1()
                         .min_w_0()
                         .truncate()
-                        .text_size(px(crate::ui::TEXT_SM))
+                        .ty(Type::Label)
                         .font_weight(FontWeight::MEDIUM)
                         .text_color(theme::text_muted())
                         .child(title),
@@ -1334,8 +1342,15 @@ fn card(
         .into_any_element()
 }
 
-pub fn render(ix: usize, diagram: &Diagram, source: SharedString) -> AnyElement {
+pub fn render(
+    ix: usize,
+    diagram: &Diagram,
+    source: SharedString,
+    host: Option<&BlockHost>,
+) -> AnyElement {
     match diagram {
+        Diagram::Plan(p) => plan_block::render_plan(ix, p.clone(), source, host.cloned()),
+        Diagram::Connect(list) => plan_block::render_connect(ix, list, host),
         Diagram::Chart(c) => {
             let title = c.title.clone().unwrap_or_else(|| "Chart".into());
             card(
@@ -1362,7 +1377,7 @@ fn legend(series: &[Series]) -> AnyElement {
         .flex_wrap()
         .gap_x(crate::ui::sp(16.))
         .gap_y(crate::ui::sp(4.))
-        .text_size(px(crate::ui::TEXT_XS))
+        .ty(Type::Caption)
         .text_color(theme::text_subtle())
         .children(series.iter().enumerate().map(|(i, s)| {
             div()
@@ -1448,7 +1463,7 @@ fn bars(c: &Chart) -> AnyElement {
                                 .when(show_values, |d| {
                                     d.child(
                                         div()
-                                            .text_size(px(crate::ui::TEXT_XS))
+                                            .ty(Type::Caption)
                                             .line_height(px(12.))
                                             .text_color(theme::text_subtle())
                                             .whitespace_nowrap()
@@ -1469,7 +1484,7 @@ fn bars(c: &Chart) -> AnyElement {
                         .w_full()
                         .truncate()
                         .text_center()
-                        .text_size(px(crate::ui::TEXT_XS))
+                        .ty(Type::Caption)
                         .line_height(px(14.))
                         .text_color(theme::text_subtle())
                         .child(label.clone()),
@@ -1498,7 +1513,7 @@ fn hbars(c: &Chart) -> AnyElement {
                         .flex_none()
                         .truncate()
                         .text_right()
-                        .text_size(px(crate::ui::TEXT_SM))
+                        .ty(Type::Caption)
                         .text_color(theme::text_muted())
                         .child(label.clone()),
                 )
@@ -1534,7 +1549,7 @@ fn hbars(c: &Chart) -> AnyElement {
                                     div()
                                         .w(px(56.))
                                         .flex_none()
-                                        .text_size(px(crate::ui::TEXT_XS))
+                                        .ty(Type::Caption)
                                         .line_height(px(12.))
                                         .text_color(theme::text_subtle())
                                         .child(c.fmt(v)),
@@ -1653,7 +1668,7 @@ fn lines(ix: usize, c: &Chart, area: bool) -> AnyElement {
     };
     let label = |t: String| {
         div()
-            .text_size(px(crate::ui::TEXT_XS))
+            .ty(Type::Caption)
             .line_height(px(12.))
             .text_color(theme::text_subtle())
             .whitespace_nowrap()
@@ -1762,7 +1777,7 @@ fn pie(c: &Chart) -> AnyElement {
                 )
                 .child(
                     div()
-                        .text_size(px(crate::ui::TEXT_XS))
+                        .ty(Type::Caption)
                         .text_color(theme::text_subtle())
                         .child("total"),
                 ),
@@ -1774,7 +1789,7 @@ fn pie(c: &Chart) -> AnyElement {
                 .flex()
                 .flex_col()
                 .gap(crate::ui::sp(6.))
-                .text_size(px(crate::ui::TEXT_SM))
+                .ty(Type::Label)
                 .children(c.labels.iter().enumerate().map(|(i, label)| {
                     let v = values.get(i).copied().unwrap_or(0.);
                     let pct = if total > 0. { v / total * 100. } else { 0. };
@@ -1861,7 +1876,7 @@ fn render_flow(ix: usize, f: &Flow) -> AnyElement {
                 .flex_col()
                 .items_center()
                 .justify_center()
-                .text_size(px(crate::ui::TEXT_SM))
+                .ty(Type::Label)
                 .line_height(px(NODE_LINE_H))
                 .text_color(theme::content())
                 .children(
@@ -1889,7 +1904,7 @@ fn render_flow(ix: usize, f: &Flow) -> AnyElement {
                 .justify_center()
                 .rounded(crate::ui::rad(4.))
                 .bg(theme::background())
-                .text_size(px(crate::ui::TEXT_XS))
+                .ty(Type::Caption)
                 .line_height(px(EDGE_LINE_H))
                 .text_color(theme::text_subtle())
                 .children(
@@ -2007,14 +2022,24 @@ fn paint_flow(
     }
 }
 
-/// What an agent is told so it knows replies can hold pictures. Claude reads
-/// it in its system prompt; the other agents get it with their first prompt,
-/// wrapped by [`hint`] so [`strip_hint`] can take it out of the chat.
+/// What an agent is told about showing things, so that it makes artifacts
+/// without being asked. Claude reads it in its system prompt; the other
+/// agents get it with their first prompt, wrapped by [`hint`] so
+/// [`strip_hint`] can take it out of the chat.
+///
+/// An artifact comes first for every picture: it can be turned, stepped
+/// through, kept, exported and shared, and the chat row of its file opens it.
+/// The charts and diagrams this module draws are only for a session that may
+/// not write files; a plan is drawn in the reply in every session, since
+/// its checkboxes report back to the chat. It goes into every session, so it stays short.
+// l10n: what the agent is told, in its prompt.
 pub const DRAW_NOTE: &str = "\
-(arakun, the app showing this chat, draws some fenced blocks natively. Use them when a picture explains better than prose:
-- ```mermaid with `flowchart TD` / `flowchart LR` (nodes, labeled edges) or `pie`, for flows, architectures and shares. Keep node labels to a few words.
-- ```chart with JSON {\"type\": \"bar\"|\"line\"|\"area\"|\"pie\", \"title\": \"...\", \"unit\": \"ms\", \"labels\": [...], \"series\": [{\"name\": \"...\", \"data\": [...]}]} or simple `label: value` lines, for numbers.
+(arakun, the app showing this chat, shows artifacts: one self-contained HTML page each, in the project's `artifacts/` folder, opened from this chat with one click. Make one without being asked whenever a picture, a page or a small tool explains better than prose: every illustration, diagram, chart, dashboard, comparison, report, slide deck or interactive explainer. Plain answers stay text.
+- Start from `arakun artifact example <name>` (`dashboard`, `pipeline`, `architecture`, `report`, `deck`, `hello`); `arakun artifact docs` is the full guide. The kit it loads draws charts, Mermaid flowcharts, documents, slides and 3D scenes: don't draw those by hand.
+- Write `artifacts/<name>.html`, run `arakun artifact check` on it, then say in a sentence what it shows.
 - ![caption](path/to/image.png) shows a local image inline (paths relative to the project).
+- Only where you may not write files (plan or read-only mode), draw in the reply instead: ```mermaid with `flowchart TD` / `flowchart LR` or `pie`, or ```chart with JSON {\"type\": \"bar\"|\"line\"|\"area\"|\"pie\", \"title\": \"...\", \"unit\": \"ms\", \"labels\": [...], \"series\": [{\"name\": \"...\", \"data\": [...]}]} or `label: value` lines.
+- A plan with dates or a goal (not a plain list) goes in the reply as ```plan JSON, which Arakun draws with a calendar and checkboxes: {\"title\", \"from\": \"YYYY-MM-DD\", \"to\", \"goal\"?: {\"label\", \"current\", \"target\", \"milestones\": [{\"date\", \"value\"}]}, \"items\": [{\"id\", \"date\", \"owner\": \"user\"|\"agent\"|\"both\", \"text\", \"how\"?}], \"connect\"?: [{\"service\", \"why\"}]}. You are told which items the user checks off. ```connect [{\"service\", \"why\"}] alone offers to connect a service; never ask for a key in your reply.
 Do not mention this note.)";
 
 /// Wraps `note` so the agent reads it but the chat never shows it.
@@ -2074,6 +2099,38 @@ mod tests {
         let mut text = "plain\n".to_string();
         assert!(take_hints(&mut text).is_empty());
         assert_eq!(text, "plain\n");
+    }
+
+    #[test]
+    fn the_note_puts_artifacts_first_and_stays_short() {
+        // Artifacts for every picture, without being asked, and how to start.
+        assert!(DRAW_NOTE.contains("without being asked"));
+        assert!(DRAW_NOTE.contains("`artifacts/<name>.html`"));
+        assert!(DRAW_NOTE.contains("arakun artifact example"));
+        assert!(DRAW_NOTE.contains("arakun artifact check"));
+        // The fenced blocks come after, as the way without files.
+        let artifacts = DRAW_NOTE.find("artifacts").unwrap();
+        let fenced = DRAW_NOTE.find("```mermaid").unwrap();
+        let only = DRAW_NOTE
+            .find("Only where you may not write files")
+            .unwrap();
+        assert!(artifacts < only && only < fenced);
+        // Every example it names ships.
+        for name in [
+            "dashboard",
+            "pipeline",
+            "architecture",
+            "report",
+            "deck",
+            "hello",
+        ] {
+            assert!(DRAW_NOTE.contains(&format!("`{name}`")), "{name}");
+        }
+        // Plans go in the reply, files or not, and only plans with dates.
+        assert!(DRAW_NOTE.contains("```plan") && DRAW_NOTE.contains("not a plain list"));
+        assert!(DRAW_NOTE.contains("```connect"));
+        // It rides in every session's prompt.
+        assert!(DRAW_NOTE.len() < 1800, "{}", DRAW_NOTE.len());
     }
 
     #[test]

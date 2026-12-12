@@ -1,5 +1,6 @@
 //! The interactive half: focus, keyboard, IME, clipboard, mouse, cursor blink.
 
+use crate::ui::{Type, Typography as _};
 use std::ops::Range;
 use std::time::{Duration, Instant};
 
@@ -214,7 +215,9 @@ impl TerminalView {
 
     fn write(&mut self, bytes: &[u8], cx: &mut Context<Self>) {
         self.input_happened(cx);
-        self.terminal.read(cx).write_input(bytes);
+        let terminal = self.terminal.read(cx);
+        terminal.mark_typed();
+        terminal.write_input(bytes);
         cx.notify();
     }
 
@@ -233,6 +236,7 @@ impl TerminalView {
     fn paste_text(&mut self, text: &str, cx: &mut Context<Self>) {
         self.input_happened(cx);
         let terminal = self.terminal.read(cx);
+        terminal.mark_typed();
         terminal.clear_selection();
         terminal.paste(text);
         cx.notify();
@@ -246,7 +250,7 @@ impl TerminalView {
             window.focus(&focus, cx);
             return;
         }
-        let input = cx.new(|cx| TextInput::new("Find", cx));
+        let input = cx.new(|cx| TextInput::new(crate::t!("terminal-find-placeholder"), cx));
         let sub = cx.subscribe_in(&input, window, |this, _, ev, window, cx| match ev {
             InputEvent::Changed => this.find(None, true, cx),
             InputEvent::Submit | InputEvent::Up => this.find_step(true, cx),
@@ -294,6 +298,10 @@ impl TerminalView {
     }
 
     fn render_search(&self, search: &Search, cx: &mut Context<Self>) -> gpui::AnyElement {
+        // Set when it draws, so a new Language setting reaches an open find bar.
+        search.input.update(cx, |i, cx| {
+            i.set_placeholder(crate::t!("terminal-find-placeholder"), cx)
+        });
         let nav = |id: &'static str, name: &'static str, older: bool| {
             div()
                 .id(id)
@@ -323,10 +331,14 @@ impl TerminalView {
             .border_color(theme::border_strong())
             .bg(theme::dialog())
             .shadow_lg()
-            .text_size(px(crate::ui::TEXT_SM))
+            .ty(Type::Label)
             .child(div().flex_1().min_w_0().child(search.input.clone()))
             .when(search.missing, |d| {
-                d.child(div().text_color(theme::text_subtle()).child("No results"))
+                d.child(
+                    div()
+                        .text_color(theme::text_subtle())
+                        .child(crate::t!("terminal-find-none")),
+                )
             })
             .child(nav("term-find-up", "arrow-up01", true))
             .child(nav("term-find-down", "arrow-down01", false))
@@ -682,7 +694,7 @@ impl Render for TerminalView {
                 div()
                     .id("terminal")
                     .role(gpui::Role::Terminal)
-                    .aria_label("Terminal")
+                    .aria_label(crate::t!("terminal-label"))
                     // The grid is painted cell by cell, so screen readers get
                     // its rows as text. Only built while one listens.
                     .when(window.is_a11y_active(), |d| {

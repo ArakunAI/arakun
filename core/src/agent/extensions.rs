@@ -224,6 +224,7 @@ fn batch(cwd: &Path, calls: &[(&str, Value)]) -> Result<Vec<Result<Value, String
     wrote.context("writing to droid")?;
     Ok(replies
         .into_iter()
+        // l10n: goes into the English anyhow! errors above
         .map(|r| r.unwrap_or_else(|| Err("no answer".into())))
         .collect())
 }

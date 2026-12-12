@@ -1,7 +1,8 @@
 //! The checks of a pull request: counted once each, their logs, and running failed ones again.
 
 use super::*;
-use crate::github::Problem;
+use crate::github::Error;
+use crate::t;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CheckState {
@@ -224,7 +225,7 @@ pub fn rerunnable(sum: &ChecksSummary, repo: &str, host: &str) -> Vec<u64> {
 const CHECK_WAIT: std::time::Duration = std::time::Duration::from_secs(60);
 
 /// Runs `cmd` away from any checkout, killing `gh` after `timeout`.
-pub(super) fn gh_run(cmd: &Cmd, timeout: std::time::Duration) -> Result<Vec<u8>, Problem> {
+pub(super) fn gh_run(cmd: &Cmd, timeout: std::time::Duration) -> Result<Vec<u8>, Error> {
     let stdin = cmd.stdin.as_deref().map(str::as_bytes);
     crate::github::gh_run(&std::env::temp_dir(), &cmd.args, stdin, timeout)
 }
@@ -233,9 +234,9 @@ pub(super) fn gh_run(cmd: &Cmd, timeout: std::time::Duration) -> Result<Vec<u8>,
 const CHECK_LOG_LINES: usize = 60;
 
 /// The end of the failing step's log of one job, as the Runs tab shows it.
-pub fn check_log(item: &ItemRef, job: u64) -> Result<Vec<crate::ci::LogLine>, Problem> {
+pub fn check_log(item: &ItemRef, job: u64) -> Result<Vec<crate::ci::LogLine>, Error> {
     if !valid_repo(&item.repo) {
-        return Err(invalid("Not a repository name."));
+        return Err(invalid(&t!("pr-not-repo")));
     }
     let path = format!("repos/{}/actions/jobs/{job}/logs", item.repo);
     let out = crate::github::gh_run(
@@ -252,10 +253,10 @@ pub fn check_log(item: &ItemRef, job: u64) -> Result<Vec<crate::ci::LogLine>, Pr
     Ok(end)
 }
 
-pub(super) fn rerun_cmd(item: &ItemRef, run: u64) -> Result<Cmd, Problem> {
+pub(super) fn rerun_cmd(item: &ItemRef, run: u64) -> Result<Cmd, Error> {
     pulls_only(item)?;
     if !valid_repo(&item.repo) {
-        return Err(invalid("Not a repository name."));
+        return Err(invalid(&t!("pr-not-repo")));
     }
     Ok(Cmd {
         args: strings(&[
@@ -271,9 +272,9 @@ pub(super) fn rerun_cmd(item: &ItemRef, run: u64) -> Result<Cmd, Problem> {
 }
 
 /// Starts the failed jobs of each of `runs` again (`rerunnable`).
-pub fn rerun_failed(item: &ItemRef, runs: &[u64]) -> Result<(), Problem> {
+pub fn rerun_failed(item: &ItemRef, runs: &[u64]) -> Result<(), Error> {
     if runs.is_empty() {
-        return Err(invalid("No failed run to start again."));
+        return Err(invalid(&t!("pr-no-failed-run")));
     }
     rerun_each(runs, |run| {
         act_with(crate::github::read_only(), rerun_cmd(item, run), |cmd| {
@@ -286,12 +287,9 @@ pub fn rerun_failed(item: &ItemRef, runs: &[u64]) -> Result<(), Problem> {
 /// Tries every run, also after one fails: the runs don't depend on each
 /// other. When none starts, the first problem is the answer (no `gh`, signed
 /// out); when some do, the answer says which started and which didn't.
-fn rerun_each(
-    runs: &[u64],
-    mut start: impl FnMut(u64) -> Result<(), Problem>,
-) -> Result<(), Problem> {
+fn rerun_each(runs: &[u64], mut start: impl FnMut(u64) -> Result<(), Error>) -> Result<(), Error> {
     let mut started: Vec<String> = Vec::new();
-    let mut failed: Vec<(u64, Problem)> = Vec::new();
+    let mut failed: Vec<(u64, Error)> = Vec::new();
     for run in runs {
         match start(*run) {
             Ok(()) => started.push(run.to_string()),
@@ -306,19 +304,29 @@ fn rerun_each(
     }
     let failed: Vec<String> = failed
         .iter()
-        .map(|(run, problem)| format!("run {run} ({})", problem.text()))
+        .map(|(run, problem)| {
+            t!("pr-rerun-failed-run", run = *run, problem = problem.text()).to_string()
+        })
         .collect();
-    Err(Problem::Other(format!(
-        "Started run {} again, but not {}.",
-        started.join(", "),
-        failed.join(", ")
-    )))
+    Err(Error::Other(
+        t!(
+            "pr-rerun-partly",
+            started = started.join(", "),
+            failed = failed.join(", ")
+        )
+        .to_string(),
+    ))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::github::pr::fixtures::*;
+
+    fn missing() -> Error {
+        use crate::connection::github::GitHubCli;
+        Error::Connection(GitHubCli::new().missing())
+    }
 
     #[test]
     fn checks_are_counted_once_each() {
@@ -353,7 +361,7 @@ mod tests {
         );
         assert_eq!(
             sum.checks[0].url,
-            "https://github.com/ArakunHQ/arakun/actions/runs/1/job/2"
+            "https://github.com/ArakunAI/arakun/actions/runs/1/job/2"
         );
         assert_eq!(sum.checks[4].url, "https://cla.example/41");
         assert_eq!(sum.names(CheckState::Running), ["Tests", "deploy/preview"]);
@@ -406,13 +414,13 @@ mod tests {
         let result = rerun_each(&[7, 8, 9], |run| {
             tried.push(run);
             if run == 8 {
-                Err(Problem::Other("it is still running".into()))
+                Err(Error::Other("it is still running".into()))
             } else {
                 Ok(())
             }
         });
         assert_eq!(tried, [7, 8, 9]);
-        let Err(Problem::Other(text)) = result else {
+        let Err(Error::Other(text)) = result else {
             panic!("the failure of run 8 is reported");
         };
         assert_eq!(
@@ -421,8 +429,8 @@ mod tests {
         );
         // Nothing started: the problem itself, such as a missing gh.
         assert!(matches!(
-            rerun_each(&[7, 8], |_| Err(Problem::NoGh)),
-            Err(Problem::NoGh)
+            rerun_each(&[7, 8], |_| Err(missing())),
+            Err(Error::Connection(_))
         ));
         assert!(rerun_each(&[7, 8], |_| Ok(())).is_ok());
     }
@@ -430,17 +438,17 @@ mod tests {
     #[test]
     fn a_check_names_its_actions_job() {
         let a = ActionsJob::from_url(
-            "https://github.com/ArakunHQ/arakun/actions/runs/12/job/34?pr=41#step:3:1",
+            "https://github.com/ArakunAI/arakun/actions/runs/12/job/34?pr=41#step:3:1",
         )
         .unwrap();
         assert_eq!(
             (a.repo.as_str(), a.run, a.job),
-            ("ArakunHQ/arakun", 12, Some(34))
+            ("ArakunAI/arakun", 12, Some(34))
         );
-        assert!(a.in_repo("arakunhq/ARAKUN", "GitHub.com"));
-        assert!(!a.in_repo("ArakunHQ/other", "github.com"));
+        assert!(a.in_repo("arakunai/ARAKUN", "GitHub.com"));
+        assert!(!a.in_repo("ArakunAI/other", "github.com"));
         // The same repository name and ids on another host are another job.
-        assert!(!a.in_repo("ArakunHQ/arakun", "ghe.example"));
+        assert!(!a.in_repo("ArakunAI/arakun", "ghe.example"));
         // A run's own page names no job; another host still names its repository.
         let run = ActionsJob::from_url("https://ghe.example/o/r/actions/runs/7").unwrap();
         assert_eq!((run.repo.as_str(), run.run, run.job), ("o/r", 7, None));
@@ -469,7 +477,7 @@ mod tests {
             workflow_name: "CI".into(),
             ..Default::default()
         };
-        let here = "https://github.com/ArakunHQ/arakun/actions/runs";
+        let here = "https://github.com/ArakunAI/arakun/actions/runs";
         let p = Pull {
             head_ref_name: "pr/resize".into(),
             head_ref_oid: SHA.into(),
@@ -502,14 +510,14 @@ mod tests {
             ..Default::default()
         };
         let sum = checks_summary(&p);
-        assert_eq!(rerunnable(&sum, "arakunhq/arakun", "github.com"), [7]);
-        assert!(rerunnable(&sum, "arakunhq/arakun", "ghe.example").is_empty());
+        assert_eq!(rerunnable(&sum, "arakunai/arakun", "github.com"), [7]);
+        assert!(rerunnable(&sum, "arakunai/arakun", "ghe.example").is_empty());
         let jobs: Vec<(u64, &str)> = sum
             .checks
             .iter()
             .filter_map(|c| {
                 Some((
-                    c.failed_job("ArakunHQ/arakun", "github.com")?,
+                    c.failed_job("ArakunAI/arakun", "github.com")?,
                     c.name.as_str(),
                 ))
             })
@@ -517,12 +525,12 @@ mod tests {
         // Not the job that passed, the one still running or the fork's.
         assert_eq!(jobs, [(70, "Clippy"), (71, "Tests"), (80, "Docs")]);
         // The fixture's only failure isn't an Actions job: nothing to start.
-        assert!(rerunnable(&checks_summary(&pull()), "ArakunHQ/arakun", "github.com").is_empty());
+        assert!(rerunnable(&checks_summary(&pull()), "ArakunAI/arakun", "github.com").is_empty());
 
         let pr = item(ItemKind::Pull);
         assert_eq!(
             rerun_cmd(&pr, 7).unwrap().args.join(" "),
-            "run rerun 7 --failed -R ArakunHQ/arakun"
+            "run rerun 7 --failed -R ArakunAI/arakun"
         );
         assert!(rerun_cmd(&item(ItemKind::Issue), 7).is_err());
         assert!(rerun_failed(&pr, &[]).is_err());
