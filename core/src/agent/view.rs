@@ -2599,7 +2599,7 @@ impl ThreadView {
                                                 crate::ui::labelled(
                                                     div().id(("user-image", ix * 64 + n)),
                                                     gpui::Role::Button,
-                                                    "Open the attached image",
+                                                    crate::t!("agent-view-open-attached-image"),
                                                 )
                                                 .map(|d| {
                                                     match thumb_size(&path, max_w, max_h) {

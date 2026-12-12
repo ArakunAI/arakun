@@ -177,10 +177,10 @@ impl OpenImages {
         }
     }
 
-    pub fn label(self) -> &'static str {
+    pub fn label(self) -> gpui::SharedString {
         match self {
-            OpenImages::Viewer => "In a viewer",
-            OpenImages::Beside => "Beside, as a tab",
+            OpenImages::Viewer => crate::t!("settings-open-images-viewer"),
+            OpenImages::Beside => crate::t!("settings-open-images-beside"),
         }
     }
 }

@@ -19888,6 +19888,90 @@
   "@customize-diff-high-contrast-note": {
     "description": "Customize › Diff colors: under the choices, when High contrast is picked."
   },
+  "image-viewer-saved": "Saved",
+  "@image-viewer-saved": {
+    "description": "The image viewer: a short note after an image was saved to a file."
+  },
+  "image-viewer-not-saved": "Could not save the image",
+  "@image-viewer-not-saved": {
+    "description": "The image viewer: a short note when saving the image to a file failed."
+  },
+  "image-viewer-open-in-browser": "Open in a browser tab",
+  "@image-viewer-open-in-browser": {
+    "description": "The image viewer: tooltip of the toolbar button that opens a web image in a browser tab."
+  },
+  "image-viewer-open-beside": "Open beside (Ctrl+click)",
+  "@image-viewer-open-beside": {
+    "description": "The image viewer: tooltip of the toolbar button that opens the image beside the session as a tab. Keep the shortcut in brackets."
+  },
+  "image-viewer-zoom-out": "Zoom out (-)",
+  "@image-viewer-zoom-out": {
+    "description": "The image viewer: tooltip of the zoom out button. Keep the key in brackets."
+  },
+  "image-viewer-fit": "Fit to the window (0)",
+  "@image-viewer-fit": {
+    "description": "The image viewer: tooltip of the button that fits the image to the window. Keep the key in brackets."
+  },
+  "image-viewer-zoom-in": "Zoom in (+)",
+  "@image-viewer-zoom-in": {
+    "description": "The image viewer: tooltip of the zoom in button. Keep the key in brackets."
+  },
+  "image-viewer-copy": "Copy image (Ctrl+C)",
+  "@image-viewer-copy": {
+    "description": "The image viewer: tooltip of the copy button. Keep the shortcut in brackets."
+  },
+  "image-viewer-save-as": "Save as… (Ctrl+S)",
+  "@image-viewer-save-as": {
+    "description": "The image viewer: tooltip of the button that saves the image to a file. Keep the shortcut in brackets."
+  },
+  "image-viewer-reveal": "Reveal in folder",
+  "@image-viewer-reveal": {
+    "description": "The image viewer: tooltip of the button that shows the image file in the system file manager."
+  },
+  "image-viewer-close": "Close (Esc)",
+  "@image-viewer-close": {
+    "description": "The image viewer: tooltip of the close button. Keep the key in brackets."
+  },
+  "image-viewer-previous": "Previous image (Left)",
+  "@image-viewer-previous": {
+    "description": "The image viewer: tooltip of the arrow that shows the previous image. Keep the key in brackets."
+  },
+  "image-viewer-next": "Next image (Right)",
+  "@image-viewer-next": {
+    "description": "The image viewer: tooltip of the arrow that shows the next image. Keep the key in brackets."
+  },
+  "image-viewer-missing": "This image is no longer there",
+  "@image-viewer-missing": {
+    "description": "The image viewer: shown in place of an image whose file was deleted or moved."
+  },
+  "image-viewer-position": "{n} of {count}",
+  "@image-viewer-position": {
+    "description": "The image viewer: the place of the shown image among a session's images. {n} is its number, {count} how many there are."
+  },
+  "image-viewer-loading": "Loading the image…",
+  "@image-viewer-loading": {
+    "description": "The image viewer: shown in place of the image while it loads."
+  },
+  "image-viewer-default-name": "Image",
+  "@image-viewer-default-name": {
+    "description": "The image viewer: the name of an image that has no file name."
+  },
+  "image-viewer-label-named": "Image viewer: {name}",
+  "@image-viewer-label-named": {
+    "description": "The image viewer: the name a screen reader gives the viewer. {name} is the image's caption or file name."
+  },
+  "agent-view-open-attached-image": "Open the attached image",
+  "@agent-view-open-attached-image": {
+    "description": "A session: the name a screen reader gives an image attached to a message, which opens when clicked."
+  },
+  "settings-open-images-viewer": "In a viewer",
+  "@settings-open-images-viewer": {
+    "description": "Settings › General › Images: a choice of Open images, meaning a viewer over the window."
+  },
+  "settings-open-images-beside": "Beside, as a tab",
+  "@settings-open-images-beside": {
+    "description": "Settings › General › Images: a choice of Open images, meaning beside the session as a tab."
+  },
   "zoom-image-not-loaded": "Could not load the image",
   "@zoom-image-not-loaded": {
     "description": "An image opened full size: in its place when it could not be loaded."

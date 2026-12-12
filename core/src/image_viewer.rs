@@ -267,8 +267,8 @@ impl ImageViewer {
         });
     }
 
-    fn show_note(&mut self, note: &'static str, cx: &mut Context<Self>) {
-        self.note = Some(note.into());
+    fn show_note(&mut self, note: SharedString, cx: &mut Context<Self>) {
+        self.note = Some(note);
         self._note_timer = Some(cx.spawn(async move |this, cx| {
             cx.background_executor()
                 .timer(Duration::from_millis(1500))
@@ -291,9 +291,9 @@ impl ImageViewer {
             let _ = this.update(cx, |v, cx| {
                 v.show_note(
                     if ok {
-                        "Copied"
+                        crate::t!("zoom-image-copied")
                     } else {
-                        "Could not copy the image"
+                        crate::t!("zoom-image-not-copied")
                     },
                     cx,
                 )
@@ -317,9 +317,9 @@ impl ImageViewer {
             let _ = this.update(cx, |v, cx| {
                 v.show_note(
                     if copied.is_ok() {
-                        "Saved"
+                        crate::t!("image-viewer-saved")
                     } else {
-                        "Could not save the image"
+                        crate::t!("image-viewer-not-saved")
                     },
                     cx,
                 )
@@ -384,13 +384,13 @@ impl ImageViewer {
         let file = self.file().is_some();
         let web = matches!(self.current().map(|i| &i.source), Some(ImageRef::Web(_)));
         let count = self.images.len();
-        let button = |id: &'static str, icon: &str, label: &str| {
-            ui::icon_button(id, icon, 14., SharedString::from(label.to_string()))
+        let button = |id: &'static str, icon: &str, label: SharedString| {
+            ui::icon_button(id, icon, 14., label)
         };
         let beside_label = if web {
-            "Open in a browser tab"
+            crate::t!("image-viewer-open-in-browser")
         } else {
-            "Open beside (Ctrl+click)"
+            crate::t!("image-viewer-open-beside")
         };
         let mut bar = div()
             .id("image-viewer-toolbar")
@@ -412,43 +412,78 @@ impl ImageViewer {
                     .px(ui::sp(6.))
                     .ty(ui::Type::Label)
                     .text_color(theme::text_muted())
-                    .child(format!("{} of {count}", self.index + 1)),
+                    .child(crate::t!(
+                        "image-viewer-position",
+                        n = (self.index + 1).to_string(),
+                        count = count.to_string()
+                    )),
             );
         }
         bar = bar
             .child(
-                button("image-viewer-zoom-out", "minus-sign", "Zoom out (-)")
-                    .on_click(cx.listener(|this, _, _, cx| this.zoom_by(0.8, cx))),
+                button(
+                    "image-viewer-zoom-out",
+                    "minus-sign",
+                    crate::t!("image-viewer-zoom-out"),
+                )
+                // action: none, a control of the viewer window.
+                .on_click(cx.listener(|this, _, _, cx| this.zoom_by(0.8, cx))),
             )
             .child(
-                button("image-viewer-fit", "fit-to-screen", "Fit to the window (0)")
-                    .on_click(cx.listener(|this, _, _, cx| this.zoom_by(0., cx))),
+                button(
+                    "image-viewer-fit",
+                    "fit-to-screen",
+                    crate::t!("image-viewer-fit"),
+                )
+                // action: none, a control of the viewer window.
+                .on_click(cx.listener(|this, _, _, cx| this.zoom_by(0., cx))),
             )
             .child(
-                button("image-viewer-zoom-in", "add01", "Zoom in (+)")
-                    .on_click(cx.listener(|this, _, _, cx| this.zoom_by(1.25, cx))),
+                button(
+                    "image-viewer-zoom-in",
+                    "add01",
+                    crate::t!("image-viewer-zoom-in"),
+                )
+                // action: none, a control of the viewer window.
+                .on_click(cx.listener(|this, _, _, cx| this.zoom_by(1.25, cx))),
             );
         if file {
             bar = bar
                 .child(
-                    button("image-viewer-copy", "copy01", "Copy image (Ctrl+C)")
-                        .on_click(cx.listener(|this, _, _, cx| this.copy(cx))),
+                    button(
+                        "image-viewer-copy",
+                        "copy01",
+                        crate::t!("image-viewer-copy"),
+                    )
+                    // action: none, a control of the viewer window.
+                    .on_click(cx.listener(|this, _, _, cx| this.copy(cx))),
                 )
                 .child(
-                    button("image-viewer-save", "download04", "Save as… (Ctrl+S)")
-                        .on_click(cx.listener(|this, _, _, cx| this.save_as(cx))),
+                    button(
+                        "image-viewer-save",
+                        "download04",
+                        crate::t!("image-viewer-save-as"),
+                    )
+                    // action: none, a control of the viewer window.
+                    .on_click(cx.listener(|this, _, _, cx| this.save_as(cx))),
                 );
         }
         if file || web {
             bar = bar.child(
                 button("image-viewer-beside", "layout-two-column", beside_label)
+                    // action: none, a control of the viewer window.
                     .on_click(cx.listener(|this, _, _, cx| this.open_beside(cx))),
             );
         }
         if file {
             bar = bar.child(
-                button("image-viewer-reveal", "folder-open", "Reveal in folder")
-                    .on_click(cx.listener(|this, _, _, cx| this.reveal(cx))),
+                button(
+                    "image-viewer-reveal",
+                    "folder-open",
+                    crate::t!("image-viewer-reveal"),
+                )
+                // action: none, a control of the viewer window.
+                .on_click(cx.listener(|this, _, _, cx| this.reveal(cx))),
             );
         }
         bar.child(
@@ -459,8 +494,13 @@ impl ImageViewer {
                 .bg(theme::border()),
         )
         .child(
-            button("image-viewer-close", "cancel01", "Close (Esc)")
-                .on_click(cx.listener(|_, _, _, cx| cx.emit(ImageViewerEvent::Close))),
+            button(
+                "image-viewer-close",
+                "cancel01",
+                crate::t!("image-viewer-close"),
+            )
+            // action: none, a control of the viewer window.
+            .on_click(cx.listener(|_, _, _, cx| cx.emit(ImageViewerEvent::Close))),
         )
         .into_any_element()
     }
@@ -476,14 +516,14 @@ impl ImageViewer {
             (
                 "image-viewer-prev",
                 "arrow-left01",
-                "Previous image (Left)",
+                crate::t!("image-viewer-previous"),
                 -1,
             )
         } else {
             (
                 "image-viewer-next",
                 "arrow-right01",
-                "Next image (Right)",
+                crate::t!("image-viewer-next"),
                 1,
             )
         };
@@ -502,6 +542,7 @@ impl ImageViewer {
                         .border_color(theme::border_subtle())
                         .bg(theme::dialog())
                         .shadow_lg()
+                        // action: none, a control of the viewer window.
                         .on_click(cx.listener(move |this, _, _, cx| this.step(by, cx))),
                 )
             })
@@ -513,7 +554,7 @@ impl ImageViewer {
             return div().into_any_element();
         };
         if self.about.missing {
-            return notice("This image is no longer there").into_any_element();
+            return notice(crate::t!("image-viewer-missing")).into_any_element();
         }
         let file = match &image.source {
             ImageRef::File(p) => Some(p.clone()),
@@ -536,7 +577,7 @@ impl ImageViewer {
 }
 
 /// A short message where the image would be.
-fn notice(text: &'static str) -> gpui::Div {
+fn notice(text: SharedString) -> gpui::Div {
     div()
         .size_full()
         .flex()
@@ -580,13 +621,13 @@ impl Render for ImageViewer {
         }
         let caption = self.current().and_then(|i| i.caption.clone());
         let name = if self.about.name.is_empty() {
-            "Image".to_string()
+            crate::t!("image-viewer-default-name").to_string()
         } else {
             self.about.name.clone()
         };
         let label = match &caption {
-            Some(c) => format!("Image viewer: {c}"),
-            None => format!("Image viewer: {name}"),
+            Some(c) => crate::t!("image-viewer-label-named", name = c.to_string()),
+            None => crate::t!("image-viewer-label-named", name = name.clone()),
         };
         let line = match &self.about.detail {
             Some(d) => format!("{name} · {d}"),

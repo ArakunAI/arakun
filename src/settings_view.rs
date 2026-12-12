@@ -1723,6 +1723,7 @@ impl SettingsDialog {
                                 choice.label(),
                                 choice == chosen,
                             )
+                            // action: none, a setting of this dialog.
                             .on_click(cx.listener(
                                 move |this, _, _, cx| {
                                     let saving = crate::image_viewer::set_setting(choice);

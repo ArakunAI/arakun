@@ -401,7 +401,7 @@ fn render(
         .object_fit(ObjectFit::Contain)
         .with_fallback(|| message(crate::t!("zoom-image-not-loaded")))
         .when(mode == Mode::Viewer, |i| {
-            i.with_loading(|| message("Loading the image…"))
+            i.with_loading(|| message(crate::t!("image-viewer-loading")))
         });
     let (base_w, base_h) = z.base();
     let image = if zoomed || (contain && size.width > px(0.)) {
