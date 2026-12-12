@@ -524,6 +524,7 @@ impl ChiefView {
         .bg(theme::background())
         .cursor_pointer()
         .hover(|d| d.bg(theme::fill_hover()))
+        // action: none, opens the session in its own tab.
         .on_click(cx.listener(move |_, _, _, cx| {
             cx.emit(ChiefEvent::Open {
                 env: env.clone(),
@@ -643,6 +644,7 @@ impl ChiefView {
         .bg(theme::background())
         .cursor_pointer()
         .hover(|d| d.bg(theme::fill_hover()))
+        // action: none, opens the session in its own tab.
         .on_click(cx.listener(move |_, _, _, cx| {
             cx.emit(ChiefEvent::Open {
                 env: env.clone(),
@@ -887,6 +889,7 @@ impl ChiefView {
                             true,
                         )
                         .flex_1()
+                        // action: none, answers this permission request, as `arakun agent deny` does.
                         .on_click(deny),
                     )
                     .child(
@@ -897,6 +900,7 @@ impl ChiefView {
                             true,
                         )
                         .flex_1()
+                        // action: none, answers this permission request, as `arakun agent approve` does.
                         .on_click(allow),
                     ),
             )
