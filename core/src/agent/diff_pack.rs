@@ -11,7 +11,10 @@
 //!   same file in this list, which is the usual case for a run of edits.
 //!
 //! Reading rebuilds both, so `rewind_files` and the diff cards see complete
-//! files, as before. A packed diff has its own type, `diff_packed`: a build
+//! files, as before. Only the writers of transcript files pack (see
+//! [`to_file_bytes`]); the `Serialize` of a transcript or a subagent, which
+//! the phone wire uses too, stays plain, so an older peer reads it live.
+//! Reading accepts both forms. A packed diff has its own type, `diff_packed`: a build
 //! that does not know it fails to read the transcript instead of rewinding a
 //! file to a slice. Transcripts saved before this have plain `diff` entries
 //! and read as they always did.
@@ -23,9 +26,10 @@ use std::sync::Arc;
 use serde::de::Error as _;
 use serde::ser::{Error as _, SerializeSeq};
 use serde::{Deserialize, Deserializer, Serializer};
-use serde_json::{Value, json, value::RawValue};
+use serde_json::{Value, json};
+use std::cell::Cell;
 
-use super::{Entry, ToolContent};
+use super::{Entry, ToolContent, Transcript};
 
 /// Diffs with less text than this (old and new together) are written as they are.
 const MIN: usize = 16 * 1024;
@@ -64,7 +68,32 @@ fn remember<'a, T: From<&'a str>>(last: &mut HashMap<PathBuf, T>, path: &PathBuf
     }
 }
 
+thread_local! {
+    static FOR_FILE: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Runs `save`, which serializes `t`, with big diffs packed.
+pub fn for_file<R>(t: &Transcript, save: impl FnOnce(&Transcript) -> R) -> R {
+    struct Reset;
+    impl Drop for Reset {
+        fn drop(&mut self) {
+            FOR_FILE.with(|f| f.set(false));
+        }
+    }
+    FOR_FILE.with(|f| f.set(true));
+    let _reset = Reset;
+    save(t)
+}
+
+/// A transcript as its file keeps it.
+pub fn to_file_bytes(t: &Transcript) -> serde_json::Result<Vec<u8>> {
+    for_file(t, serde_json::to_vec)
+}
+
 pub fn serialize<S: Serializer>(entries: &[Arc<Entry>], s: S) -> Result<S::Ok, S::Error> {
+    if !FOR_FILE.with(Cell::get) {
+        return s.collect_seq(entries.iter().map(|e| &**e));
+    }
     let mut seq = s.serialize_seq(Some(entries.len()))?;
     let mut last: HashMap<PathBuf, &str> = HashMap::new();
     for e in entries {
@@ -96,7 +125,7 @@ pub fn serialize<S: Serializer>(entries: &[Arc<Entry>], s: S) -> Result<S::Ok, S
                     let (head, tail) = shared_ends(old, new_text);
                     let mut o = json!({
                         "type": TAG,
-                        "path": path,
+                        "path": serde_json::to_value(path).map_err(S::Error::custom)?,
                         "new_text": &new_text[head..new_text.len() - tail],
                         "head": head,
                         "tail": tail,
@@ -122,12 +151,15 @@ pub fn serialize<S: Serializer>(entries: &[Arc<Entry>], s: S) -> Result<S::Ok, S
 }
 
 pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<Arc<Entry>>, D::Error> {
-    let raw: Vec<Box<RawValue>> = Vec::deserialize(d)?;
+    let raw: Vec<Value> = Vec::deserialize(d)?;
     let mut out = Vec::with_capacity(raw.len());
     let mut last: HashMap<PathBuf, String> = HashMap::new();
     for r in raw {
-        let entry: Entry = if r.get().contains(TAG) {
-            let mut v: Value = serde_json::from_str(r.get()).map_err(D::Error::custom)?;
+        let packed = r["content"]
+            .as_array()
+            .is_some_and(|c| c.iter().any(|c| c["type"] == TAG));
+        let entry: Entry = if packed {
+            let mut v = r;
             if let Some(content) = v.get_mut("content").and_then(Value::as_array_mut) {
                 for c in content {
                     if c["type"] == TAG {
@@ -142,7 +174,7 @@ pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<Arc<Entry>>, D
             }
             serde_json::from_value(v).map_err(D::Error::custom)?
         } else {
-            let entry: Entry = serde_json::from_str(r.get()).map_err(D::Error::custom)?;
+            let entry: Entry = serde_json::from_value(r).map_err(D::Error::custom)?;
             if let Entry::Tool(t) = &entry {
                 for c in &t.content {
                     if let ToolContent::Diff { path, new_text, .. } = c {
@@ -204,14 +236,22 @@ mod tests {
         (0..lines).map(|i| format!("line {i} é\n")).collect()
     }
 
+    fn transcript(entries: &[Arc<Entry>]) -> Transcript {
+        let mut t: Transcript = serde_json::from_value(json!({
+            "version": 1,
+            "meta": {"agent": "claude", "title": "", "cwd": "/p", "created": 1, "updated": 1},
+            "entries": [],
+        }))
+        .unwrap();
+        t.entries = entries.to_vec();
+        t
+    }
+
+    /// The `entries` of the file a transcript is saved to.
     fn write(entries: &[Arc<Entry>]) -> String {
-        struct W<'a>(&'a [Arc<Entry>]);
-        impl serde::Serialize for W<'_> {
-            fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
-                serialize(self.0, s)
-            }
-        }
-        serde_json::to_string(&W(entries)).unwrap()
+        let file = to_file_bytes(&transcript(entries)).unwrap();
+        let v: Value = serde_json::from_slice(&file).unwrap();
+        v["entries"].to_string()
     }
 
     fn read(json: &str) -> Vec<Arc<Entry>> {
@@ -350,6 +390,24 @@ mod tests {
         let v1 = format!("{}ü{}", "é".repeat(10_000), "é".repeat(9_999));
         let entries = vec![tool("1", "/p/a.rs", Some(&v0), &v1)];
         assert_eq!(read(&write(&entries)), entries);
+    }
+
+    #[test]
+    fn only_files_are_packed_and_values_read_both_forms() {
+        let v0 = file(20_000);
+        let v1 = change(&v0, 7, "x\n");
+        let entries = vec![tool("1", "/p/a.rs", Some(&v0), &v1)];
+        let t = transcript(&entries);
+        // The plain Serialize (the phone wire's) never packs.
+        let plain = serde_json::to_value(&t).unwrap();
+        assert!(!plain.to_string().contains(TAG));
+        let back: Transcript = serde_json::from_value(plain).unwrap();
+        assert_eq!(back.entries, entries);
+        // A packed file read through a `Value`, as the wire reads subagents.
+        let packed: Value = serde_json::from_slice(&to_file_bytes(&t).unwrap()).unwrap();
+        assert!(packed.to_string().contains(TAG));
+        let back: Transcript = serde_json::from_value(packed).unwrap();
+        assert_eq!(back.entries, entries);
     }
 
     #[test]
