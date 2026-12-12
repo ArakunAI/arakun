@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 (see cloud/LICENSE)
 // Checks a real cloud machine on a deployed Worker (scripts/machine_check.ts):
-// makes one, wakes it, runs a command on it, puts it to sleep, wakes it from
-// the snapshot, finds the file the command wrote, and removes it.
+// makes one, wakes it, runs a command on it and one in the agents' sandbox,
+// puts it to sleep, wakes it from the snapshot, finds the file the command
+// wrote, and removes it.
 //
 //   ARAKUN_CHECK_BASE=https://<host> ARAKUN_CHECK_SESSION=<token> node scripts/machine-check.ts
 //
