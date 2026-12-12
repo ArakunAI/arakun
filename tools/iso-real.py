@@ -1487,5 +1487,6 @@ def study_swatches():
 if __name__ == "__main__":
     which, dst = sys.argv[1], sys.argv[2]
     s = {"phone": study_phone, "swatches": study_swatches, "flat": study_flat, "macbook": study_macbook, "macbook-back": study_macbook_back, "desk": study_desk, "airpods-max": study_airpods_max}[which]()
-    open(dst, "w").write(s.out(pad=30))
+    with open(dst, "w") as f:
+        f.write(s.out(pad=30))
     print(dst, f"{s.maxx - s.minx:.0f}x{s.maxy - s.miny:.0f}")
