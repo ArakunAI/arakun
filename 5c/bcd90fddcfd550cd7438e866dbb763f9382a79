@@ -1,0 +1,46 @@
+src/shell/sessions.rs
+  s_b8e80a4ea46194::t_506a35489c422a 1200,1214-1223
+src/servers/client.rs
+  s_b8e80a4ea46194::t_3be9216aacf18e 1075-1078,1081,1925,1929
+  s_b8e80a4ea46194::t_76f18ba7e6a6e6 1976
+src/shell/servers/knock.rs
+  s_b8e80a4ea46194::t_0944fa58cf3df6 1-54,56-100,102-133,137-233,243-258,261,268-282,287-292,297-326
+  s_b8e80a4ea46194::t_0c18000e10c47d 101
+  s_b8e80a4ea46194::t_d2d56f80268410 259-260,262-267
+  s_b8e80a4ea46194::t_d40bcbd779a9f4 234,236-242
+  s_b8e80a4ea46194::t_d256cd7befafa7 55,235
+  s_b8e80a4ea46194::t_31ab063a3bc9af 134-136,283-286,293-296
+src/shell/servers.rs
+  s_b8e80a4ea46194::t_d40bcbd779a9f4 3509-3513,3595-3596
+  s_b8e80a4ea46194::t_506a35489c422a 2105-2108
+  s_b8e80a4ea46194::t_0c18000e10c47d 2387-2388
+  s_b8e80a4ea46194::t_c8a8989c675ac0 49,311-312,738-749,1300,2412-2421,2427-2430,2457,2460,2477,2493-2497,2506-2510,2699-2712,2946,3535-3537
+  s_b8e80a4ea46194::t_31ab063a3bc9af 2422-2426,2461-2462
+  s_b8e80a4ea46194::t_7e7e969bf35552 3597
+src/shell/phone.rs
+  s_b8e80a4ea46194::t_506a35489c422a 1652
+src/shell/composer.rs
+  s_b8e80a4ea46194::t_506a35489c422a 923-928
+locales/en.arb
+  s_b8e80a4ea46194::t_575f246ae6fe44 14466-14473
+docs/server.md
+  s_b8e80a4ea46194::t_f90c80796453a2 45-48
+src/shell/servers/terms.rs
+  s_b8e80a4ea46194::t_506a35489c422a 114-118
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "5cbcd90fddcfd550cd7438e866dbb763f9382a79",
+  "prompts": {},
+  "sessions": {
+    "s_b8e80a4ea46194": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "43ed23fe-ef7d-4b60-86f1-0bc1bd202e02",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rik Visser <rik@arakun.ai>"
+    }
+  }
+}
