@@ -14471,6 +14471,18 @@
   "@servers-waking-prompt": {
     "description": "Composer and session notice: the prompt waits while its sleeping cloud environment wakes, and is sent by itself after. {machine} is its name."
   },
+  "servers-wake-failed": "{machine} did not wake",
+  "@servers-wake-failed": {
+    "description": "Notice title: the app asked a sleeping cloud environment to wake, and it did not. {machine} is its name."
+  },
+  "servers-wake-unreachable": "{why} {held, select, yes {Your prompt still waits, and goes out once it is awake.} other {Try again in a moment.}}",
+  "@servers-wake-unreachable": {
+    "description": "Notice: the request to wake a sleeping cloud environment got no answer. {why} is the reason, a sentence; {held} is yes when a prompt waits for it."
+  },
+  "servers-wake-stopped": "Stopped before the server woke.",
+  "@servers-wake-stopped": {
+    "description": "Reason a prompt was not sent: the person pressed Stop while it waited for its sleeping cloud environment to wake."
+  },
   "servers-term-too-old": "This server cannot open terminals yet. Update arakun-server on it and try again.",
   "@servers-term-too-old": {
     "description": "Notice: the server is too old to open terminals."

@@ -1045,9 +1045,11 @@ impl Shell {
                 None => text.clone(),
             };
             // A remote thread hands the prompt on without saying whether it
-            // went: whether it can go is asked first.
+            // went: whether it can go is asked first. One for a sleeping
+            // cloud environment waits for it to wake.
             let reachable = self.env().remote.as_ref().is_some_and(|r| {
                 self.server_reach(&r.server) == Some(crate::servers_view::Reach::Connected)
+                    || self.servers_sleeping(&r.server).is_some()
             });
             let sent = match self.active_session_id() {
                 Some(id) => {

@@ -360,11 +360,12 @@ const PHONE_PROMPT_LOST: &str =
 
 /// What a phone hears when its prompt for session `pid` did not reach the
 /// server: an `unsent` naming the prompt when the phone gave it an id, so it
-/// can mark that message, or a plain error for a phone that did not.
-fn phone_prompt_lost(pid: &str, sent: Option<&str>) -> String {
+/// can mark that message, or a plain error for a phone that did not. `why`
+/// is the reason when it is not that the server was not connected.
+fn phone_prompt_lost(pid: &str, sent: Option<&str>, why: Option<&str>) -> String {
     match sent.filter(|s| !s.is_empty()) {
-        Some(sent) => wire::unsent(pid, sent, PHONE_UNSENT),
-        None => wire::error(PHONE_PROMPT_LOST),
+        Some(sent) => wire::unsent(pid, sent, why.unwrap_or(PHONE_UNSENT)),
+        None => wire::error(why.unwrap_or(PHONE_PROMPT_LOST)),
     }
 }
 
@@ -1720,6 +1721,8 @@ impl Shell {
     /// Forgets a server: it is told to forget this app, and all that waits
     /// on it here is let go.
     fn servers_forget(&mut self, id: &str, window: &mut Window, cx: &mut Context<Self>) {
+        // While its environments are still here to take the prompts back.
+        self.servers_give_back(id, &t!("servers-removed-before-answer"), cx);
         let Some(link) = &mut self.servers else {
             return;
         };
@@ -2387,7 +2390,7 @@ impl Shell {
         // One for a sleeping cloud environment waits for it to wake.
         if !connected && self.servers_sleeping(server).is_none() {
             let pid = phone_session_id(server, id);
-            self.phone_send(client, phone_prompt_lost(&pid, sent.as_deref()));
+            self.phone_send(client, phone_prompt_lost(&pid, sent.as_deref(), None));
         }
         // A photo the phone sent here is a file here: it goes on to the server.
         let (text, uploads) = match &mut self.servers {
@@ -2409,6 +2412,9 @@ impl Shell {
     /// on why it cannot go.
     fn servers_send(&mut self, server: &str, id: &str, mut msg: Value, cx: &mut Context<Self>) {
         msg["session"] = json!(id);
+        if msg["type"] == "cancel" {
+            self.servers_withdraw(server, id, cx);
+        }
         // A prompt for a sleeping cloud environment waits for it to wake.
         if msg["type"] == "send"
             && self.connected(server).is_none()
@@ -2708,6 +2714,7 @@ impl Shell {
         why: Option<&str>,
         cx: &mut Context<Self>,
     ) {
+        let given = why;
         let dropped = t!("servers-dropped-first");
         let why = why.unwrap_or(&dropped).to_string();
         let env_path = match msg["type"].as_str() {
@@ -2764,7 +2771,8 @@ impl Shell {
                 if let Some(client) = msg["phone"].as_u64() {
                     let pid = phone_session_id(server, &session);
                     if self.phone_looks_at(client, &pid) {
-                        self.phone_send(client, phone_prompt_lost(&pid, msg["sent"].as_str()));
+                        let lost = phone_prompt_lost(&pid, msg["sent"].as_str(), given);
+                        self.phone_send(client, lost);
                     }
                     return;
                 }
@@ -3531,12 +3539,6 @@ impl Shell {
                 // Whether those starts got there is not known. One that never
                 // went out is told back after this, by itself: its first
                 // prompt is kept for that until the server is back.
-                if back {
-                    // What waited for a cloud environment to wake goes first,
-                    // so its starts are waited on.
-                    Self::servers_send_held(link, id);
-                    settle_first_prompts(&mut link.first_prompts, &link.starts, id);
-                }
                 let mut lost_delete = Vec::new();
                 if !back {
                     link.deleting.retain(|(server, _, asked)| {
@@ -3582,6 +3584,14 @@ impl Shell {
                             &json!({ "type": "transcript", "session": f.session, "from": 0 }),
                         );
                     }
+                }
+                if back {
+                    // What waited for a cloud environment to wake goes now
+                    // that it is connected, so its files can go ahead of it,
+                    // and its starts are waited on before the first prompts
+                    // are settled.
+                    Self::servers_send_held(link, id);
+                    settle_first_prompts(&mut link.first_prompts, &link.starts, id);
                 }
                 // The server may have started it and lost only the answer: a
                 // phone that asks again could run the prompt twice.
@@ -5237,14 +5247,15 @@ mod tests {
     #[test]
     fn a_lost_prompt_names_the_phones_message() {
         let pid = phone_session_id("srv1", "s1");
-        let named: Value = serde_json::from_str(&phone_prompt_lost(&pid, Some("p7"))).unwrap();
+        let named: Value =
+            serde_json::from_str(&phone_prompt_lost(&pid, Some("p7"), None)).unwrap();
         assert_eq!(named["type"], "unsent");
         assert_eq!(named["id"], "s1@srv1");
         assert_eq!(named["sent"], "p7");
         assert_eq!(named["message"], PHONE_UNSENT);
         // A phone that gave no id hears the error it always did.
         for sent in [None, Some("")] {
-            let plain: Value = serde_json::from_str(&phone_prompt_lost(&pid, sent)).unwrap();
+            let plain: Value = serde_json::from_str(&phone_prompt_lost(&pid, sent, None)).unwrap();
             assert_eq!(plain["type"], "error");
             assert_eq!(plain["message"], PHONE_PROMPT_LOST);
         }
