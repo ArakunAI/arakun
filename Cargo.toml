@@ -1,6 +1,6 @@
 [package]
 name = "arakun"
-version = "0.41.0"
+version = "0.43.1"
 edition = "2024"
 publish = false
 license = "AGPL-3.0-only"
@@ -59,7 +59,7 @@ minisign-verify = "0.3"
 rusqlite = { version = "=0.43.0", default-features = false, features = ["bundled"] }
 # the processes behind the local servers that run (src/running.rs): parent, command line,
 # folder, memory and start; zed-scap already pulls it in
-sysinfo = { version = "0.31.4", default-features = false, features = ["system"] }
+sysinfo = { version = "0.40.5", default-features = false, features = ["system"] }
 # the Changes list reads git status when the work tree, index or HEAD change
 # (src/git_watch.rs): inotify, FSEvents or ReadDirectoryChangesW
 notify = { version = "9", default-features = false, features = ["macos_fsevent"] }
@@ -141,12 +141,12 @@ ring = "0.17"
 # Scripts with f32 numbers: core's widgets and the Canvas tab's scene frames.
 rhai = { version = "1", features = ["f32_float"] }
 # What crates/lienzo draws and reads fonts with; the Canvas tab's scenes use them too.
-tiny-skia = "0.11.4"
-skrifa = "0.49"
+tiny-skia = "0.12.0"
+skrifa = "0.50"
 libc = "0.2"
 cef = { version = "=156.3.0", default-features = false }
 uds_windows = "1.2"
-windows-sys = { version = "0.61", features = [
+windows-sys = { version = "0.101", features = [
     "Win32_Foundation",
     # Windows high contrast's colors: GetSysColor (core/src/ui/contrast.rs)
     "Win32_Graphics_Gdi",

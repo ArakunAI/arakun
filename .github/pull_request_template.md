@@ -32,12 +32,12 @@ Closes #ISSUE_ID
 
 **Ran:**
 
-<!-- Only the commands you ran yourself, one per bullet; CI runs the rest, so leave out what you did not run. Pick from "Before you commit" in AGENTS.md (and ios/ or android/AGENTS.md) for the parts you changed:
+<!-- Only the commands you ran yourself, one per bullet; CI runs the rest, so leave out what you did not run. Pick from "Before you commit" in AGENTS.md (and mobile/ or cloud/AGENTS.md) for the parts you changed:
 - Rust: `tools/rustfmt.sh --check`, `cargo clippy --locked --all-targets --no-default-features --features extras -- -D warnings`, `cargo test --locked --no-default-features --features extras <module>`
 - Code for one platform: clippy for another target too, such as `--target x86_64-pc-windows-gnu`
 - UI: `tools/layout-audit.sh` (Linux with `Xvfb`)
 - `cloud/`: its `npm` checks
-- `phone/`, `artifacts-kit/`: their `npm` checks, with the rebuilt `dist` committed
+- `mobile/`, `artifacts-kit/`: their `npm` checks, with the rebuilt `dist` committed
 - Dependencies: `cargo deny check`, with `Cargo.lock` committed
 Don't paste pass counts; long output goes in a <details> block. -->
 
@@ -83,7 +83,7 @@ Don't paste pass counts; long output goes in a <details> block. -->
   ❌ Fixed some terminal bugs.
 - Voice: the subject of each sentence is the change, not its author. No "I" in the body; authorship is stated once, under Agent context.
 - Body: describe the rationale, not a replay of the session. Pass it straight to `gh pr create --body-file -` on stdin so markdown and newlines survive.
-- Draft first: open with `--draft`, get rustfmt, clippy and the tests of the modules you touched green locally, let CI run the rest, and wait for it to pass, then mark it ready with `gh pr ready`.
+- Ask first: open a pull request only after the user asks for it or approves it, and never with `--draft`. Get rustfmt, clippy and the tests of the modules you touched green locally, let CI run the rest, and wait for it to pass (`tools/wait-checks.sh`).
 - Labels: don't set them; a workflow adds area labels from the changed paths.
 - Split instead of stuffing: if the diff holds separable steps (a rename then a rewrite, a refactor then a feature), open them as separate pull requests. If a later step needs an earlier one, stack them (`--base` the branch below, "Stacked on #N." under Changes); see "Stacked pull requests" in CONTRIBUTING.md.
 - Never write an @mention you have not verified this session (`gh api user`, `gh pr view --json author,assignees`); never guess a handle from a display name.

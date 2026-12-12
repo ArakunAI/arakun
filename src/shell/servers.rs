@@ -2475,6 +2475,7 @@ impl Shell {
         else {
             return;
         };
+        // Registry agents have no cached options there to ask for.
         for agent in AgentKind::ALL {
             conn.client
                 .send(&json!({ "type": "options", "env": remote.place, "agent": agent.id() }));

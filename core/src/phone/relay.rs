@@ -2693,7 +2693,7 @@ mod tests {
     /// What `mobile/src/lib/relay.js` is checked against: `WRITE_VECTORS=1 cargo test
     /// phone::relay::tests::part_vectors` writes it; the plain run checks Rust
     /// still splits the same way, so a change on either side shows up.
-    const PART_VECTORS: &str = "../phone/test/vectors/part.json";
+    const PART_VECTORS: &str = "../mobile/test/vectors/part.json";
 
     #[test]
     fn part_vectors() {

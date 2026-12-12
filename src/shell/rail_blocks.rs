@@ -2,7 +2,6 @@
 //! user arranged it, in full or narrowed to icons.
 
 use crate::ui::Type;
-use std::sync::OnceLock;
 
 use gpui::Point;
 
@@ -147,24 +146,6 @@ pub(super) fn url_title(url: &str) -> String {
     let rest = url.split_once("://").map_or(url, |(_, r)| r);
     let host = rest.split(['/', '?', '#']).next().unwrap_or(rest);
     host.trim_start_matches("www.").to_string()
-}
-
-/// Who commits here, from git's global config: the User piece's name and email.
-pub(super) fn git_identity() -> &'static (String, String) {
-    static ID: OnceLock<(String, String)> = OnceLock::new();
-    ID.get_or_init(|| {
-        let get = |key: &str| {
-            crate::platform::output_within(
-                crate::platform::command("git").args(["config", "--global", key]),
-                None,
-                crate::platform::GIT_LOCAL,
-            )
-            .ok()
-            .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
-            .unwrap_or_default()
-        };
-        (get("user.name"), get("user.email"))
-    })
 }
 
 /// A round avatar with the first letter of the name.
@@ -1100,8 +1081,8 @@ impl Shell {
                     .into_any_element()
             }
             Piece::User => {
-                let (git_name, email) = git_identity();
-                let email = crate::redact::value(email);
+                let git_name = &self.git_identity.name;
+                let email = crate::redact::value(&self.git_identity.email);
                 // The avatar's letter would give the name away too.
                 let shown: String = if crate::redact::on() || git_name.is_empty() {
                     t!("sidebar-you").to_string()

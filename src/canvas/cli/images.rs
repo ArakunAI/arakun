@@ -106,8 +106,8 @@ fn classify(value: &str, cwd: &Path, home: Option<&Path>) -> Kind {
         let end = v.find(['?', '#']).unwrap_or(v.len());
         return Kind::Asset(v[..end].to_string());
     }
-    let path = if let Some(rest) = v.strip_prefix("file://") {
-        PathBuf::from(rest)
+    let path = if let Some(path) = lienzo::embed::file_path(v) {
+        path
     } else if let Some(rest) = v.strip_prefix("~/") {
         match home {
             Some(h) => h.join(rest),
@@ -308,6 +308,11 @@ mod tests {
         assert_eq!(k("~/b.png"), Kind::File(dir.join("b.png")));
         assert_eq!(
             k(&format!("file://{}", dir.join("b.png").display())),
+            Kind::File(dir.join("b.png"))
+        );
+        // file:///C:/... on Windows
+        assert_eq!(
+            k(&lienzo::embed::file_url(&dir.join("b.png"))),
             Kind::File(dir.join("b.png"))
         );
         assert_eq!(

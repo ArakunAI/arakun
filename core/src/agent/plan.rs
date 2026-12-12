@@ -10,7 +10,7 @@
 //! rate-limit headers of a one-token call report.
 
 use std::io::Write as _;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use anyhow::{Context as _, Result, anyhow, bail};
@@ -310,12 +310,6 @@ fn now() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |d| d.as_secs())
-}
-
-fn credentials_path() -> PathBuf {
-    super::agent_files::home()
-        .join(".claude")
-        .join(".credentials.json")
 }
 
 fn seats_path() -> PathBuf {
@@ -648,7 +642,12 @@ struct Oauth {
 /// Claude Code's sign-in, shared with every tool that reads ~/.claude. Read
 /// only: see `cli_login`.
 fn credentials() -> Option<Oauth> {
-    let json: Value = super::agent_files::load_json(&credentials_path())?;
+    credentials_at(&super::agent_files::home())
+}
+
+fn credentials_at(home: &Path) -> Option<Oauth> {
+    let json: Value =
+        super::agent_files::load_json(&home.join(".claude").join(".credentials.json"))?;
     let o = json.get("claudeAiOauth")?;
     Some(Oauth {
         access_token: o["accessToken"].as_str()?.to_string(),
@@ -664,13 +663,22 @@ fn credentials() -> Option<Oauth> {
 /// Whether Claude Code has a claude.ai sign-in or a long-lived token. On macOS
 /// the sign-in sits in the keychain, so the account in ~/.claude.json counts too.
 pub fn has_sign_in() -> bool {
-    own_sign_in() || oauth_token().is_some()
+    has_sign_in_at(&super::agent_files::home(), |k| std::env::var(k).ok())
+}
+
+/// [`has_sign_in`] for the agents' home folder `home` and the environment `var`.
+pub(crate) fn has_sign_in_at(home: &Path, var: impl Fn(&str) -> Option<String>) -> bool {
+    own_sign_in_at(home) || oauth_token_at(home, var).is_some()
 }
 
 /// Whether Claude Code has a claude.ai sign-in of its own (not a token).
 pub fn own_sign_in() -> bool {
-    credentials().is_some()
-        || super::agent_files::load_json::<Value>(&super::agent_files::home().join(".claude.json"))
+    own_sign_in_at(&super::agent_files::home())
+}
+
+fn own_sign_in_at(home: &Path) -> bool {
+    credentials_at(home).is_some()
+        || super::agent_files::load_json::<Value>(&home.join(".claude.json"))
             .is_some_and(|j| j["oauthAccount"].is_object())
 }
 
@@ -678,8 +686,12 @@ pub fn own_sign_in() -> bool {
 /// claude.ai sign-in: from `env` in ~/.claude/settings.json (it wins, Claude
 /// Code applies it over its own environment) or from ours.
 fn oauth_token() -> Option<String> {
-    settings_oauth_token()
-        .or_else(|| std::env::var("CLAUDE_CODE_OAUTH_TOKEN").ok())
+    oauth_token_at(&super::agent_files::home(), |k| std::env::var(k).ok())
+}
+
+fn oauth_token_at(home: &Path, var: impl Fn(&str) -> Option<String>) -> Option<String> {
+    settings_oauth_token_at(home)
+        .or_else(|| var("CLAUDE_CODE_OAUTH_TOKEN"))
         .filter(|t| !t.trim().is_empty())
 }
 
@@ -687,9 +699,11 @@ fn oauth_token() -> Option<String> {
 /// Claude Code assigns that block over its own environment, so while it is
 /// there every session runs on it, whatever token a session is started with.
 fn settings_oauth_token() -> Option<String> {
-    let settings = super::agent_files::home()
-        .join(".claude")
-        .join("settings.json");
+    settings_oauth_token_at(&super::agent_files::home())
+}
+
+fn settings_oauth_token_at(home: &Path) -> Option<String> {
+    let settings = home.join(".claude").join("settings.json");
     super::agent_files::load_json::<Value>(&settings).and_then(|j| settings_token_of(&j))
 }
 

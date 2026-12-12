@@ -4,8 +4,8 @@
 //!
 //! Needs an API token with the "Browser Run - Edit" permission (the `cf`
 //! sign-in doesn't carry it) and the account it belongs to: from
-//! `CLOUDFLARE_BROWSER_RUN_TOKEN` / `CLOUDFLARE_ACCOUNT_ID`, or the keyring
-//! (`arakun fetch --set-token`).
+//! `CLOUDFLARE_BROWSER_RUN_TOKEN` / `CLOUDFLARE_ACCOUNT_ID`, or
+//! [`crate::secret_store`] (`arakun fetch --set-token`).
 
 use std::io::Read as _;
 use std::sync::OnceLock;
@@ -13,7 +13,7 @@ use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 
-use crate::platform::keyring;
+use crate::secret_store;
 
 const TOKEN_KEY: &str = "cloudflare-browser-run";
 const ACCOUNT_KEY: &str = "cloudflare-browser-run-account";
@@ -55,8 +55,8 @@ struct Creds {
 
 fn creds() -> Result<Creds, String> {
     let env = |k: &str| std::env::var(k).ok().filter(|v| !v.is_empty());
-    let token = env("CLOUDFLARE_BROWSER_RUN_TOKEN").or_else(|| keyring::lookup(TOKEN_KEY));
-    let account = env("CLOUDFLARE_ACCOUNT_ID").or_else(|| keyring::lookup(ACCOUNT_KEY));
+    let token = env("CLOUDFLARE_BROWSER_RUN_TOKEN").or_else(|| secret_store::lookup(TOKEN_KEY));
+    let account = env("CLOUDFLARE_ACCOUNT_ID").or_else(|| secret_store::lookup(ACCOUNT_KEY));
     match (token, account) {
         (Some(token), Some(account)) => Ok(Creds { token, account }),
         _ => Err(
@@ -271,13 +271,13 @@ fn set_token(args: &[String]) -> Result<(), String> {
     if token.is_empty() {
         return Err("no token on stdin".into());
     }
-    keyring::store(TOKEN_KEY, "arakun: Cloudflare Browser Run token", token)?;
-    keyring::store(
+    // l10n: the entries' names in the system keyring, which stay the same in every language.
+    secret_store::set(TOKEN_KEY, "arakun: Cloudflare Browser Run token", token)?;
+    secret_store::set(
         ACCOUNT_KEY,
         "arakun: Cloudflare Browser Run account",
         account,
     )
-    .map_err(String::from)
 }
 
 /// `arakun fetch …` (`crawl` true for `arakun crawl …`); the exit code.

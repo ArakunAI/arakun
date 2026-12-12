@@ -1,6 +1,6 @@
 # Installs the latest Arakun release for the current user on Windows.
 #
-#   irm https://arakun.dev/install.ps1 | iex
+#   irm https://arakun.ai/install.ps1 | iex
 #
 # Puts arakun.exe, with arakun-helper.exe and the browser's CEF runtime next to it, in
 # %LOCALAPPDATA%\Programs\Arakun, adds that folder to the user PATH and adds a Start menu

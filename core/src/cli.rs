@@ -185,6 +185,16 @@ pub const COMMANDS: &[Command] = &[
          folder or project/env) or this one; exits 2 for an unknown action or argument and 3 \
          when it needs a person's approval, which only the window gives for now",
     ),
+    agent(
+        "marketplace remove",
+        "marketplace remove <plugin|skill|widget|server> <name> [--scope user|project|local]",
+        "remove a Claude Code plugin, skill or MCP server, or a widget, once a person allows \
+         it in the window, which names the environment you ran it in; --scope picks one when \
+         it is installed in more than one; exits 3 when the person keeps it or does not answer \
+         in 5 minutes",
+        "`arakun marketplace remove <plugin|skill|widget|server> <name>` removes what the \
+         Marketplace installed, once a person allows it in the window.",
+    ),
     user(
         "show",
         "show",

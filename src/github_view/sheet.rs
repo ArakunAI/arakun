@@ -373,7 +373,7 @@ impl GitHubView {
     fn detail_problem(
         &self,
         item: Option<&ItemRef>,
-        p: &crate::github::Problem,
+        p: &crate::github::Error,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         div()

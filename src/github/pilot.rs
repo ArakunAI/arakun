@@ -11,7 +11,7 @@
 //! from before the keyring, may hold `token` and `admin_token`: they move to
 //! the keyring the first time the file is read.
 
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
@@ -20,6 +20,7 @@ use gpui::{AppContext as _, Context, EventEmitter, SharedString, Task};
 use serde::{Deserialize, Deserializer, Serialize};
 
 use super::pr::{ItemKind, ItemRef};
+use crate::connection::credentials::move_to_keyring;
 use crate::secret::Secret;
 use crate::t;
 
@@ -147,7 +148,7 @@ fn read_config_at(
     let in_file = |t: Option<String>| t.map(|t| t.trim().to_string()).filter(|t| !t.is_empty());
     let (file_token, file_admin) = (in_file(stored.token), in_file(stored.admin_token));
     if file_token.is_some() || file_admin.is_some() {
-        move_to_keyring(path, vault, accounts, &file_token, &file_admin);
+        move_tokens(path, vault, accounts, &file_token, &file_admin);
     }
     // `what` is "token" or "admin": which one the keyring failed on.
     let from_ring = |account: &str, what: &'static str| {
@@ -177,7 +178,7 @@ fn read_config_at(
 /// Moves the tokens a file still holds to the keyring, then takes them out
 /// of the file. A token the keyring refuses stays in the file and is still
 /// used.
-fn move_to_keyring(
+fn move_tokens(
     path: &Path,
     vault: &dyn Vault,
     accounts: &Accounts,
@@ -185,20 +186,21 @@ fn move_to_keyring(
     admin: &Option<String>,
 ) {
     let _held = CONFIG_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-    let mut moved = Vec::new();
     for (key, secret, account, label) in [
         ("token", token, &accounts.token, TOKEN_LABEL),
         ("admin_token", admin, &accounts.admin, ADMIN_LABEL),
     ] {
         let Some(secret) = secret else { continue };
-        match vault.set(account, label, secret) {
-            Ok(()) => moved.push((key, secret)),
-            Err(e) => eprintln!("arakun: could not move arakun-pilot's {key} to the keyring: {e}"),
-        }
+        let _ = move_to_keyring(
+            &format!("arakun-pilot's {key}"),
+            || vault.set(account, label, secret),
+            || strip_token(path, key, secret),
+        );
     }
-    if moved.is_empty() {
-        return;
-    }
+}
+
+/// Takes `key` out of the settings file when it still holds `secret`.
+fn strip_token(path: &Path, key: &str, secret: &str) {
     // Read again under the lock: a save may have written new settings since.
     let Ok(bytes) = std::fs::read(path) else {
         return;
@@ -206,15 +208,12 @@ fn move_to_keyring(
     let Ok(serde_json::Value::Object(mut file)) = serde_json::from_slice(&bytes) else {
         return;
     };
-    let mut changed = false;
-    for (key, secret) in moved {
-        // Only the value that was moved: a newer one stays, to move next time.
-        if file.get(key).and_then(|v| v.as_str()).map(str::trim) == Some(secret.as_str()) {
-            file.remove(key);
-            changed = true;
-        }
+    // Only the value that was moved: a newer one stays, to move next time.
+    if file.get(key).and_then(|v| v.as_str()).map(str::trim) != Some(secret) {
+        return;
     }
-    if changed && let Err(e) = write_settings(path, &serde_json::Value::Object(file)) {
+    file.remove(key);
+    if let Err(e) = write_settings(path, &serde_json::Value::Object(file)) {
         eprintln!("arakun: {e}");
     }
 }
@@ -272,9 +271,37 @@ pub(super) trait Vault {
     fn forget(&self, account: &str);
 }
 
+/// The keyring, remembering the tokens it gave.
 pub(super) struct Keyring;
 
+/// The tokens already read from the keyring, by account. The poll reads the
+/// settings every minute, and asking the keyring each time kept it busy for
+/// nothing (#2625). A refused token is read again: it may have changed.
+static KEPT: Mutex<BTreeMap<String, Secret>> = Mutex::new(BTreeMap::new());
+
+/// Forgets the tokens read so far, so the next read asks the keyring.
+fn forget_kept() {
+    KEPT.lock().unwrap_or_else(|e| e.into_inner()).clear();
+}
+
 impl Vault for Keyring {
+    fn get(&self, account: &str) -> Result<Option<String>, String> {
+        Kept(&Os, &KEPT).get(account)
+    }
+
+    fn set(&self, account: &str, label: &str, secret: &str) -> Result<(), String> {
+        Kept(&Os, &KEPT).set(account, label, secret)
+    }
+
+    fn forget(&self, account: &str) {
+        Kept(&Os, &KEPT).forget(account)
+    }
+}
+
+/// The OS keyring itself.
+struct Os;
+
+impl Vault for Os {
     fn get(&self, account: &str) -> Result<Option<String>, String> {
         crate::secret_store::get(account)
     }
@@ -285,6 +312,43 @@ impl Vault for Keyring {
 
     fn forget(&self, account: &str) {
         crate::secret_store::forget(account)
+    }
+}
+
+/// A vault that answers from `.1` what it already read from `.0`. Errors and
+/// missing tokens are not kept.
+struct Kept<'a>(&'a dyn Vault, &'a Mutex<BTreeMap<String, Secret>>);
+
+impl Kept<'_> {
+    fn kept(&self) -> std::sync::MutexGuard<'_, BTreeMap<String, Secret>> {
+        self.1.lock().unwrap_or_else(|e| e.into_inner())
+    }
+}
+
+impl Vault for Kept<'_> {
+    fn get(&self, account: &str) -> Result<Option<String>, String> {
+        if let Some(token) = self.kept().get(account) {
+            return Ok(Some(token.expose().to_string()));
+        }
+        let token = self.0.get(account)?;
+        if let Some(t) = &token {
+            self.kept()
+                .insert(account.to_string(), Secret::from(t.as_str()));
+        }
+        Ok(token)
+    }
+
+    fn set(&self, account: &str, label: &str, secret: &str) -> Result<(), String> {
+        self.kept().remove(account);
+        self.0.set(account, label, secret)?;
+        self.kept()
+            .insert(account.to_string(), Secret::from(secret));
+        Ok(())
+    }
+
+    fn forget(&self, account: &str) {
+        self.kept().remove(account);
+        self.0.forget(account)
     }
 }
 
@@ -741,6 +805,9 @@ fn post_json(
     if reply.ok() {
         Ok(reply.bytes)
     } else {
+        if matches!(reply.status, 401 | 403) {
+            forget_kept();
+        }
         Err(write_problem(reply.status, &reply.bytes, admin))
     }
 }
@@ -767,7 +834,12 @@ pub(super) fn get(cfg: &Config, path: &str, limit: u64) -> Result<(u16, Vec<u8>)
 pub fn fetch(cfg: &Config) -> Result<Vec<Item>, String> {
     match get(cfg, "/items", 8 * 1024 * 1024)? {
         (200, bytes) => parse_items(&bytes),
-        (status, _) => Err(status_problem(status)),
+        (status, _) => {
+            if matches!(status, 401 | 403) {
+                forget_kept();
+            }
+            Err(status_problem(status))
+        }
     }
 }
 
@@ -1865,6 +1937,43 @@ pub(super) mod tests {
         fn forget(&self, account: &str) {
             self.entries.borrow_mut().remove(account);
         }
+    }
+
+    #[test]
+    fn tokens_read_once_are_kept() {
+        let ring = Fake::default();
+        ring.put("arakun-pilot-token", "a");
+        let kept = Mutex::new(BTreeMap::new());
+        let vault = Kept(&ring, &kept);
+        assert_eq!(vault.get("arakun-pilot-token"), Ok(Some("a".into())));
+
+        // Changed behind its back, the keyring is not asked again.
+        ring.put("arakun-pilot-token", "b");
+        assert_eq!(vault.get("arakun-pilot-token"), Ok(Some("a".into())));
+
+        // Saved through it, the new token is what it answers.
+        vault.set("arakun-pilot-token", "label", "c").unwrap();
+        assert_eq!(ring.entries.borrow()["arakun-pilot-token"], "c");
+        assert_eq!(vault.get("arakun-pilot-token"), Ok(Some("c".into())));
+
+        vault.forget("arakun-pilot-token");
+        assert_eq!(vault.get("arakun-pilot-token"), Ok(None));
+    }
+
+    #[test]
+    fn a_keyring_that_says_no_is_asked_again() {
+        let mut ring = Fake {
+            locked: true,
+            ..Fake::default()
+        };
+        ring.put("arakun-pilot-token", "a");
+        let kept = Mutex::new(BTreeMap::new());
+        assert!(Kept(&ring, &kept).get("arakun-pilot-token").is_err());
+        ring.locked = false;
+        assert_eq!(
+            Kept(&ring, &kept).get("arakun-pilot-token"),
+            Ok(Some("a".into()))
+        );
     }
 
     pub(in crate::github) fn accounts() -> Accounts {

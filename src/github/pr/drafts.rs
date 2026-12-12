@@ -6,7 +6,7 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 
 use super::*;
-use crate::github::Problem;
+use crate::github::Error;
 use crate::t;
 
 /// A review an agent wrote and nobody sent: the user reads it in the pull
@@ -298,7 +298,7 @@ pub fn draft_posts_as(draft: &Draft, pull: &Pull) -> Verdict {
 
 /// Posts a draft review as `verdict`. An approval first asks GitHub for the
 /// head again: a push since the last read would otherwise be approved unseen.
-pub fn post_draft(item: &ItemRef, draft: &Draft, verdict: Verdict) -> Result<(), Problem> {
+pub fn post_draft(item: &ItemRef, draft: &Draft, verdict: Verdict) -> Result<(), Error> {
     if verdict == Verdict::Approve {
         let now = head_sha(item)?;
         if now != draft.head_sha {

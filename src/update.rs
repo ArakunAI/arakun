@@ -891,10 +891,10 @@ fn update_runtime(root: &Path, exe_dir: &Path, app_dir: &Path) -> Result<(), Str
              install. Quit Arakun and install it again: {}",
             if cfg!(windows) {
                 // l10n: an error or `arakun update` output, for the CLI and the log
-                "irm https://arakun.dev/install.ps1 | iex"
+                "irm https://arakun.ai/install.ps1 | iex"
             } else {
                 // l10n: an error or `arakun update` output, for the CLI and the log
-                "curl -fsSL https://arakun.dev/install | sh"
+                "curl -fsSL https://arakun.ai/install | sh"
             }
         )),
     }

@@ -242,7 +242,7 @@ fi
 if [ $ci_tools = 1 ]; then
   say "cargo-deny and zizmor"
   zizmor_version=$(sed -n 's/^ *version: *\([0-9][0-9.]*\) *$/\1/p' \
-    "$here/.github/workflows/zizmor.yml" | head -n 1)
+    "$here/.depot/workflows/zizmor.yml" | head -n 1)
   for spec in cargo-deny "zizmor${zizmor_version:+@$zizmor_version}"; do
     tool=${spec%@*}
     want=

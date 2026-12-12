@@ -1,7 +1,7 @@
 # Arakun Individual Contributor License Agreement
 
 Thank you for your interest in contributing to Arakun ("the Project"), maintained
-by Arakun (https://arakun.dev, "Arakun").
+by Arakun (https://arakun.ai, "Arakun").
 
 By signing this Contributor License Agreement (CLA) — via the automated check
 on your pull request — you accept the following terms for your present and

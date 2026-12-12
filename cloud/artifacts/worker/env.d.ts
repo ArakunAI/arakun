@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 (see cloud/LICENSE)
-// The bindings wrangler.toml gives the Worker, in the shape the test runner's
+// The bindings cloudflare.config.ts gives the Worker, in the shape the test runner's
 // `env` is typed with.
 declare namespace Cloudflare {
   interface Env {
@@ -10,6 +10,10 @@ declare namespace Cloudflare {
     /// The host links name, such as `artifacts.arakun.ai`. Another host
     /// answers 301 to it. Unset: every host serves.
     CANONICAL_HOST?: string;
+    /// The PostHog project errors are reported to (../../src/telemetry.ts).
+    /// Unset outside production: errors are only logged.
+    POSTHOG_TOKEN?: string;
+    POSTHOG_HOST?: string;
   }
 }
 

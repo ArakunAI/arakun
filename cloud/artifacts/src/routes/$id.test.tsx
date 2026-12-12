@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 (see cloud/LICENSE)
 import { cleanup, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { SANDBOX as WORKER_SANDBOX } from "../../worker/index";
+import { SANDBOX as WORKER_SANDBOX } from "../../worker/sandbox";
 import { SANDBOX } from "../api";
 import { renderRoute } from "../test-utils";
 

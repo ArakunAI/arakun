@@ -44,6 +44,26 @@ drive any web page lets them click, type and run scripts in any browser tab too,
 accounts you are signed in to there. It is off by default and kept in
 [`settings.json`](storage-and-env.md#the-data-folder).
 
+## The ACP registry
+
+Once a day Arakun fetches the list of agents in the ACP registry from
+`cdn.agentclientprotocol.com`, and once the icon of each agent in it. These are plain
+downloads that send nothing about you beyond what any download does (your IP address
+and Arakun's version in the user agent). When you start a session with a registry agent, npm downloads that
+agent's package from the npm registry.
+
+A key you type to sign in to a registry agent is kept in your system keyring (or,
+with no keyring, the private file Arakun keeps its secrets in), under an entry for
+that agent. Arakun sets it only in that agent's environment when it starts, never in
+another agent's or its own.
+
+## GitHub
+
+Arakun reads GitHub through the GitHub CLI's own sign-in and keeps no token for it.
+To tell you when the GitHub CLI and your Arakun account are signed in as different
+GitHub users, Arakun asks `gh api user` for your login when it checks the GitHub CLI.
+The call goes to GitHub through `gh` only, and the login stays on your computer.
+
 ## Linear
 
 With "Let Linear start sessions on this computer" on, Arakun's server keeps, for each
@@ -78,7 +98,7 @@ one for usage counts, and a button for feedback:
   built-in view opened (with its name) and a browser tab opened.
 - **Feedback:** what you write when you press Send on a feedback form or after an
   agent error or a crash. Help in the sidebar opens the form, set to a bug or a
-  feature request if you pick one, and links to the [docs](https://arakun.dev/docs). It is sent even with crash reports and usage counts off,
+  feature request if you pick one, and links to the [docs](https://arakun.ai/docs). It is sent even with crash reports and usage counts off,
   because pressing Send is your yes. An agent can also send feedback with
   `arakun feedback`, but only with usage counts on, and you get a notice with the
   full text in the Inbox. Surveys made in PostHog show up only with usage counts on,
@@ -109,6 +129,14 @@ happened, the version, the thread, the message (cleaned the same way) and the st
 trace. That file stays on your machine; attach it when you report a crash. It keeps the
 most recent panics, up to about 256 KB. A panic in background work no longer closes
 Arakun: what was running shows an error, and the log says "Arakun carried on".
+
+The iOS and Android app asks once, after you sign in, whether to send crash reports to
+the same PostHog project; Settings in the app changes the answer, which stays on the
+phone. A report has the crash's type, its message without links, paths, emails or
+tokens, the stack trace, the app's version, the system and its version, and the device
+model. The app sends no usage counts, screens, taps or sessions, and never a prompt,
+a message or code. PostHog makes no person profile and no location from it. Development builds
+send nothing.
 
 `DO_NOT_TRACK=1` or `ARAKUN_TELEMETRY=0` turn both off, block all feedback and skip the question;
 `ARAKUN_TELEMETRY=1` turns both on. Debug builds send nothing unless

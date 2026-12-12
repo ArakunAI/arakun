@@ -15,7 +15,6 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::agent::Question;
-use crate::platform::keyring;
 use crate::t;
 
 const KEYRING_ACCOUNT: &str = "elevenlabs-api-key";
@@ -96,16 +95,16 @@ pub fn store(settings: &Settings) {
 }
 
 pub fn api_key() -> Option<String> {
-    keyring::lookup(KEYRING_ACCOUNT)
+    crate::secret_store::lookup(KEYRING_ACCOUNT)
 }
 
 pub fn store_api_key(key: &str) -> Result<(), String> {
     // l10n: the item's name in the system keyring, which stays the same in every language
-    keyring::store(KEYRING_ACCOUNT, "arakun: ElevenLabs API key", key.trim()).map_err(String::from)
+    crate::secret_store::set(KEYRING_ACCOUNT, "arakun: ElevenLabs API key", key.trim())
 }
 
 pub fn clear_api_key() {
-    keyring::clear(KEYRING_ACCOUNT);
+    crate::secret_store::forget(KEYRING_ACCOUNT);
 }
 
 fn last_error_slot() -> &'static Mutex<Option<String>> {

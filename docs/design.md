@@ -1,12 +1,14 @@
 # Design across surfaces
 
-Arakun has four surfaces: the desktop app, the phone page (`phone/`), the iOS app
-(`ios/`) and the Android app (`android/`). They share one set of design tokens and
+Arakun has two surfaces: the desktop app, and the Expo app in `mobile/`, which is the
+iOS and Android app and the phone page browsers open. They share one set of design tokens and
 the patterns below, so the same moment looks and reads the same on each one. The
 brand (black and white, one amber, Geist) is in the brand book. This page is about
 the interface.
 
-Each picture shows the pattern on all four surfaces, in the dark theme.
+Each picture shows the pattern in the dark theme on the desktop, the phone page, iOS
+and Android. The iOS and Android pictures still show the native apps the Expo app replaced on
+2026-12-10, not the Expo app; it follows the same patterns.
 
 ## Tokens
 
@@ -25,14 +27,9 @@ Each picture shows the pattern on all four surfaces, in the dark theme.
 | `size` | Control heights, and `touch` (44), the smallest touch target on mobile |
 | `motion` | Durations in ms: hover 90, fast 140, base 220, slow 280, hold 700, pulse 1200 |
 
-`tools/design-tokens.py` writes the file into each mobile surface:
-
-| Surface | Generated file | Notes |
-| --- | --- | --- |
-| Phone page | `phone/src/styles/tokens.css` | CSS variables. Text sizes are in `rem`, so the browser's text size applies. High contrast applies under `prefers-contrast: more`. |
-| Expo app (`mobile/`, replacing the three below it) | `mobile/src/theme/tokens.ts` | Read by `src/theme/index.ts`. Text sizes are in points, which React Native scales with the system text size. |
-| iOS | `ios/Arakun/Tokens.swift` | Read by `Theme.swift`. Fonts stay `relativeTo:` a text style for Dynamic Type. High contrast follows Increase Contrast. |
-| Android | `android/app/src/main/java/com/arakun/android/ui/Tokens.kt` | Mapped to Material3 roles by `Theme.kt`. Text sizes are in sp. High contrast follows the system's contrast setting, from Android 14. |
+`tools/design-tokens.py` writes the file into the Expo app, as
+`mobile/src/theme/tokens.ts`, which `src/theme/index.ts` reads. Text sizes are in
+points, which React Native scales with the system text size.
 
 Never edit a generated file. CI runs `tools/design-tokens.py --check`, which fails
 when a file differs from what the script would write. The desktop app is not
@@ -46,8 +43,8 @@ To change a token:
 2. Change the desktop to match (`core/src/theme.rs`, `core/src/ui.rs`, `core/src/ui/kit.rs`
    or `core/src/ui/motion.rs`) and run
    `cargo test --locked --no-default-features -p arakun-core theme`.
-3. Run `tools/design-tokens.py`, then rebuild the phone page and commit `phone/dist`:
-   `(cd phone && npm ci && npm test && npm run build)`.
+3. Run `tools/design-tokens.py`, then export the page again and commit `mobile/dist`:
+   `(cd mobile && npm ci && npm test && npm run build:web)`.
 
 `cloud/` gets no generated files. It is under another license, so it copies values by
 hand.
@@ -161,7 +158,6 @@ The phone page, iOS and Android all use one model:
 - **A notification** opens its computer's list with the session over it, so Back lands
   in the list.
 
-This replaces the phone page's four tabs and the ••• menu on iOS and Android. The
-desktop keeps its sidebar.
+The desktop keeps its sidebar.
 
 ![Navigation on each surface](design/navigation.svg)

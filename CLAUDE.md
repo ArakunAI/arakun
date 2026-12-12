@@ -10,7 +10,8 @@
 - **A router hook** (`.claude/hooks/route-mode.sh`) adds a `Route:` line to messages it
   recognizes, and the session starts with the table of modes; invoke the routed skill
   before you start. Its rules are in `.claude/hooks/routes.tsv`; after changing them or
-  adding a skill, run `.claude/hooks/route-mode.test.sh`.
+  adding a skill, run `.claude/hooks/route-mode.test.sh` (CI's Agent hooks workflow
+  runs it too).
 - **On the web**, a new session runs `.claude/hooks/setup-remote.sh`, which runs
   `tools/setup-dev.sh --yes --relay` when `CLAUDE_CODE_REMOTE=true` (a resumed session
   does not); its log is in `$TMPDIR/arakun-setup-dev.log` (`/tmp` if `TMPDIR` is unset).

@@ -7,6 +7,7 @@ export type {
   AccountMe,
   ActResult,
   BootResult,
+  Dial,
   E2eApi,
   E2eHandshake,
   E2eSession,

@@ -5,7 +5,8 @@
 import { act, renderHook } from "@testing-library/react-native";
 import { createElement, type ReactNode } from "react";
 import type { RelayHandlers } from "./globals";
-import { createLink, type Link, LinkContext, type LinkEvent, LOCAL_OPEN_MS, LOCAL_PING_MS, LOCAL_SILENT_MS, useLink } from "./link";
+import { createLink, type Link, LinkContext, type LinkEvent, LOCAL_OPEN_MS, LOCAL_PING_MS, LOCAL_SILENT_MS, useLink, WAKE_WAIT_MS } from "./link";
+import { KNOCK_MS, WAKE_FAILED } from "./cloud";
 import type { SealedHandlers, SealedOptions } from "./sealed";
 import { PIN_KEY, TOKEN_KEY } from "./token";
 
@@ -260,6 +261,14 @@ describe("messages", () => {
     ]);
   });
 
+  it("says whether an answer from a notice reached its request", async () => {
+    const { link: l, ws } = await linkedLocal();
+    const events: LinkEvent[] = [];
+    l.subscribeEvents((e) => events.push(e));
+    ws.say({ type: "answered", id: "s1", tool_call_id: "t1", ok: false });
+    expect(events).toEqual([{ type: "answered", id: "s1", tool_call_id: "t1", ok: false }]);
+  });
+
   it("an error is a toast", async () => {
     const { link: l, ws } = await linkedLocal();
     const events: LinkEvent[] = [];
@@ -316,13 +325,52 @@ describe("relay link", () => {
   it("opens through the relay and asks /me inside it", async () => {
     link = createLink({ mode: "relay", machine });
     await flush();
-    expect((globalThis as any).RELAY.open).toHaveBeenCalledWith(machine, expect.anything());
+    expect((globalThis as any).RELAY.open).toHaveBeenCalledWith(machine, expect.anything(), undefined);
     handlers.onopen({});
     await flush();
     expect(relayLink.fetch).toHaveBeenCalledWith("/me", {});
     expect(link.getState()).toMatchObject({ connected: true, host: "mbp" });
     link.send({ type: "usage" });
     expect(relayLink.send).toHaveBeenCalledWith({ type: "usage" });
+  });
+
+  it("opens the socket the native app's way when given one", async () => {
+    const dial = jest.fn();
+    link = createLink({ mode: "relay", machine, dial });
+    await flush();
+    expect((globalThis as any).RELAY.open).toHaveBeenCalledWith(machine, expect.anything(), dial);
+  });
+
+  it("tells the computer when the app goes off and on screen, and tries again at once when it comes back", async () => {
+    let changed: (visible: boolean) => void = () => {};
+    let back: () => void = () => {};
+    const unwatch = jest.fn();
+    let shown = false;
+    const visibility = {
+      visible: () => shown,
+      watch: (c: (v: boolean) => void, b: () => void) => {
+        changed = c;
+        back = b;
+        return unwatch;
+      },
+    };
+    link = createLink({ mode: "relay", machine, visibility });
+    await flush();
+    handlers.onopen({});
+    await flush();
+    // Linked while off screen: the computer hears so first.
+    expect(relayLink.send).toHaveBeenCalledWith({ type: "visible", visible: false });
+    shown = true;
+    changed(true);
+    expect(relayLink.send).toHaveBeenLastCalledWith({ type: "visible", visible: true });
+    // Dropped and waiting to try again: back online goes now, without a word about being seen.
+    handlers.onclose!({ kind: "gone", detail: "" });
+    const sends = relayLink.send.mock.calls.length;
+    back();
+    expect((globalThis as any).RELAY.open).toHaveBeenCalledTimes(2);
+    expect(relayLink.send.mock.calls.length).toBe(sends);
+    link.close();
+    expect(unwatch).toHaveBeenCalled();
   });
 
   it("an offline computer is marked, and a closed link tries again", async () => {
@@ -344,6 +392,96 @@ describe("relay link", () => {
     await jest.advanceTimersByTimeAsync(10_000);
     expect(events).toContainEqual({ type: "closed", kind: "signed_out", detail: "" });
     expect((globalThis as any).RELAY.open).toHaveBeenCalledTimes(1);
+  });
+
+  it("a start while a cloud environment sleeps asks once for a wake and goes out when it is back", async () => {
+    let answer: (k: { up: true }) => void = () => {};
+    const knock = jest.fn(() => new Promise<{ up: true }>((r) => (answer = r)));
+    link = createLink({ mode: "relay", machine, knock });
+    await flush();
+    handlers.onstatus!({ pc: false, since: 5_000 });
+    const start = { type: "start", env: "/p", agent: "claude", text: "hi", settings: [] };
+    link.send(start);
+    link.wake();
+    expect(knock).toHaveBeenCalledTimes(1);
+    expect(link.getState().waking).toBe(true);
+    expect(relayLink.send).not.toHaveBeenCalledWith(start);
+    answer({ up: true });
+    await flush();
+    expect(link.getState().waking).toBe(true);
+    handlers.onstatus!({ pc: true });
+    handlers.onopen({});
+    await flush();
+    expect(relayLink.send).toHaveBeenCalledWith(start);
+    expect(link.getState()).toMatchObject({ connected: true, waking: false });
+  });
+
+  it("a refused wake says the service's sentence and gives the start back", async () => {
+    const knock = jest.fn(async () => ({ refused: "This month's hours are used." }));
+    link = createLink({ mode: "relay", machine, knock });
+    const events: LinkEvent[] = [];
+    link.subscribeEvents((e) => events.push(e));
+    await flush();
+    handlers.onstatus!({ pc: false, since: 5_000 });
+    link.send({ type: "start", env: "/p", agent: "claude", text: "hi", settings: [] });
+    await flush();
+    expect(link.getState()).toMatchObject({ waking: false, wakeRefused: "This month's hours are used." });
+    expect(events).toEqual([
+      { type: "wake-refused", message: "This month's hours are used." },
+      { type: "toast", text: "This month's hours are used." },
+      { type: "error", message: "This month's hours are used." },
+    ]);
+    // Back by itself later: the start was given back, so nothing goes out.
+    handlers.onopen({});
+    await flush();
+    expect(relayLink.send.mock.calls.some(([m]: [{ type: string }]) => m.type === "start")).toBe(false);
+    expect(link.getState().wakeRefused).toBe("");
+  });
+
+  it("asks nothing of a computer that is not a cloud environment, nor while it is up", async () => {
+    const knock = jest.fn(async () => ({ none: true as const }));
+    link = createLink({ mode: "relay", machine, knock });
+    await flush();
+    // Not yet said to be away: the reconnect itself wakes it.
+    link.wake();
+    expect(knock).not.toHaveBeenCalled();
+    handlers.onstatus!({ pc: false, since: 5_000 });
+    link.wake();
+    await flush();
+    expect(link.getState().waking).toBe(false);
+    link.wake();
+    expect(knock).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps what waits when a knock gets no answer, and asks again at the next task", async () => {
+    const knock = jest.fn(() => new Promise<never>(() => {}));
+    link = createLink({ mode: "relay", machine, knock });
+    const events: LinkEvent[] = [];
+    link.subscribeEvents((e) => events.push(e));
+    await flush();
+    handlers.onstatus!({ pc: false, since: 5_000 });
+    const start = { type: "start", env: "/p", agent: "claude", text: "hi", settings: [] };
+    link.send(start);
+    await jest.advanceTimersByTimeAsync(KNOCK_MS + 5_000);
+    expect(link.getState()).toMatchObject({ waking: false, wakeRefused: "" });
+    expect(events).toEqual([{ type: "toast", text: WAKE_FAILED }]);
+    link.wake();
+    expect(knock).toHaveBeenCalledTimes(2);
+    // The start still goes once the computer is back.
+    handlers.onopen({});
+    await flush();
+    expect(relayLink.send).toHaveBeenCalledWith(start);
+  });
+
+  it("stops saying it wakes when the environment does not come", async () => {
+    link = createLink({ mode: "relay", machine, knock: async () => ({ up: true as const }) });
+    await flush();
+    handlers.onstatus!({ pc: false, since: 5_000 });
+    link.wake();
+    await flush();
+    expect(link.getState().waking).toBe(true);
+    await jest.advanceTimersByTimeAsync(WAKE_WAIT_MS);
+    expect(link.getState().waking).toBe(false);
   });
 
   it("a busy relay is a toast and a retry", async () => {

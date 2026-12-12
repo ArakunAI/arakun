@@ -1,10 +1,10 @@
 // The code shared with `arakun-server` and the examples (core/), named as if it were here.
 use arakun_core::{
-    accept, account, agent, artifact, assets, browser, caret, cli, clone_source, cloud, durable,
-    env_flag, explorer, fetch, frame_timer, git, git_call, guard, highlight, housekeep, input,
-    island, l10n, mascot, password_manager, paths, phone, platform, poll, private_socket, redact,
-    schedule, secret, secret_store, secrets, server, settings, signals, terminal, theme, ui,
-    widget, zoom,
+    accept, account, agent, artifact, assets, browser, caret, cli, clone_source, cloud, connection,
+    durable, env_flag, explorer, fetch, frame_timer, git, git_call, guard, highlight, housekeep,
+    input, island, l10n, logos, mascot, password_manager, paths, phone, platform, poll,
+    private_socket, redact, schedule, secret, secret_store, secrets, server, settings, signals,
+    terminal, theme, ui, widget, zoom,
 };
 // Interface text in the reader's language (core/src/l10n.rs).
 use arakun_core::t;
@@ -17,7 +17,9 @@ mod a11y_lint;
 #[cfg(test)]
 mod action_lint;
 mod actions;
+mod agent_picker;
 mod app_menu;
+mod approval_dialog;
 mod arakun_teams;
 mod artifacts;
 mod artifacts_view;
@@ -39,6 +41,8 @@ mod cloudflare;
 mod cloudflare_view;
 #[cfg(feature = "coderlabs")]
 mod coderspace;
+mod connections;
+mod connections_view;
 mod control;
 mod crash;
 mod customize_view;
@@ -73,7 +77,6 @@ mod lab;
 mod linear;
 mod linear_view;
 mod loadable;
-mod logos;
 mod look;
 #[cfg(all(target_os = "linux", target_env = "gnu"))]
 mod mallinfo;
@@ -137,6 +140,8 @@ mod usage_where;
 #[cfg(feature = "voice")]
 mod voice;
 mod widget_blocks;
+mod widget_dialogs;
+mod widget_runs;
 mod window_error;
 #[cfg(test)]
 mod words_lint;

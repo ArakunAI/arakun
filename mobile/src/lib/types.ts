@@ -19,6 +19,9 @@ export type BootResult = { screen: string; [k: string]: unknown };
 
 export type TapRoute = { go: "stay" | "open" | "list" } | { go: "pick"; machine: Machine };
 
+/** Opens the socket to the computer `label` on the relay, as the page named `page`. */
+export type Dial = (label: string, page: string) => WebSocket;
+
 export interface RelayHandlers {
   onopen: (info: object) => void;
   onmessage: (msg: any) => void;
@@ -55,7 +58,7 @@ export interface RelayApi {
   noticeOutcome(pending: string, msg: { type?: string; id?: string } | null): "elsewhere" | "opened" | "unrelated";
   scoped(key: string, label: string | null): string;
   forgetAccountState(storage: Storage): void;
-  open(machine: Pick<Machine, "label" | "pub">, handlers: RelayHandlers): RelayLink;
+  open(machine: Pick<Machine, "label" | "pub">, handlers: RelayHandlers, dial?: Dial): RelayLink;
   /** Joins the `{part}` pieces of one message; null until its last piece. */
   joiner(): (part: { body?: string; more?: boolean }) => unknown;
 }

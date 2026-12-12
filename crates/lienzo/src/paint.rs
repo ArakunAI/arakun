@@ -253,6 +253,7 @@ fn gradient_shader(
             let t = Transform::from_translate(cx, cy).pre_scale(1., ry / rx);
             RadialGradient::new(
                 Point::from_xy(0., 0.),
+                0.,
                 Point::from_xy(0., 0.),
                 rx,
                 stops(st, rx, alpha),

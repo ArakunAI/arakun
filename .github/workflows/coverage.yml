@@ -1,0 +1,117 @@
+name: Coverage
+
+# Runs the Linux tests under cargo-llvm-cov and sends the line coverage to
+# DeepSource, which shows it on the repository and on each pull request.
+# Not a required check: it builds everything a second time, instrumented, and
+# a coverage number should not block a merge.
+#
+# It stays on GitHub Actions, not Depot CI (ADR 0010): the upload signs in to
+# DeepSource with GitHub's OIDC token, so there is no secret to keep or sync.
+# DeepSource needs its Test Coverage analyzer turned on for the repository
+# (Settings > Code Review); until then the upload step fails.
+
+on:
+  push:
+    branches: [main]
+  # Only what the Rust tests build; a skipped run leaves no pending check, as
+  # this is not a required one.
+  pull_request:
+    paths:
+      - "**.rs"
+      - "**/Cargo.toml"
+      - Cargo.lock
+      - rust-toolchain.toml
+      - .config/nextest.toml
+      - .github/workflows/coverage.yml
+
+# A pull request's new push cancels its old run. Each commit on main keeps its
+# own run, so DeepSource gets the coverage of every commit there.
+concurrency:
+  group: coverage-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: true
+
+permissions: {}
+
+# The same as ci.yml: dependencies stay unoptimized and nothing carries debug
+# info, since they build cold on every cache miss.
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+  CARGO_PROFILE_DEV_DEBUG: 0
+  CI_CARGO_CONFIG: profile.dev.package."*".opt-level=0
+
+jobs:
+  coverage:
+    name: Coverage (Linux, no browser)
+    # A fork's pull request gets no OIDC token, so it could not upload.
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: depot-ubuntu-24.04-4
+    permissions:
+      contents: read
+      # The DeepSource CLI signs in with GitHub's OIDC token.
+      id-token: write
+    steps:
+      # The pull request's own head commit, not the merge commit GitHub checks
+      # out by default: DeepSource maps the lines onto the commit it analyzed.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+
+      # CPU and memory use for the weekly runner-sizing report.
+      - uses: $/.github/actions/runner-usage
+
+      - uses: $/.github/actions/gpui-libs
+
+      # rust-toolchain.toml's version, plus the LLVM tools cargo-llvm-cov reads
+      # the profiles with.
+      - name: Rust toolchain
+        run: |
+          rustup toolchain install --no-self-update
+          rustup component add llvm-tools-preview
+
+      # Its own cache: instrumented builds share nothing with ci.yml's. Only
+      # main saves, as in ci.yml.
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: coverage
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      - uses: taiki-e/install-action@b1bff72f9b577aab3eca17ec2d85fb5926c2c457 # v2.90.19
+        with:
+          tool: cargo-nextest,cargo-llvm-cov
+
+      # The same three runs as ci.yml's Linux tests. Each one only collects;
+      # the report below merges them.
+      - name: cargo llvm-cov nextest
+        run: cargo llvm-cov nextest --no-report --profile ci --locked --no-default-features --features extras --config "$CI_CARGO_CONFIG"
+
+      - name: cargo llvm-cov nextest (lienzo)
+        run: cargo llvm-cov nextest --no-report --profile ci-lienzo --locked -p lienzo --config "$CI_CARGO_CONFIG"
+
+      - name: cargo llvm-cov nextest (canvas)
+        run: cargo llvm-cov nextest --no-report --profile ci-canvas --locked --no-default-features --features canvas --bin arakun --config "$CI_CARGO_CONFIG" canvas
+
+      # --workspace: without it the report keeps only the default members and
+      # drops lienzo.
+      - name: LCOV report
+        run: cargo llvm-cov report --lcov --workspace --output-path "$RUNNER_TEMP/coverage.lcov"
+
+      # A fixed build checked against its SHA-256, not the install script, which
+      # takes whatever version is latest. Newer ones are listed at
+      # https://cli.deepsource.com/manifest.json.
+      - name: DeepSource CLI
+        env:
+          ARCHIVE: deepsource_2.0.57_linux_amd64.tar.gz
+          SHA256: 7a22daa62328fde38e275674ed0b52b780b2ac48f4af8f1b92eff0a347b81ab0
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/$ARCHIVE" "https://cli.deepsource.com/build/$ARCHIVE"
+          echo "$SHA256  $RUNNER_TEMP/$ARCHIVE" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/$ARCHIVE" -C "$RUNNER_TEMP" deepsource
+
+      # From the repository root, so DeepSource can make the report's paths
+      # relative to it.
+      - name: Send to DeepSource
+        run: |
+          "$RUNNER_TEMP/deepsource" report --analyzer test-coverage --key rust \
+            --value-file "$RUNNER_TEMP/coverage.lcov" --use-oidc

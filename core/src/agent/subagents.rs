@@ -13,7 +13,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use gpui::{AppContext as _, Context, Entity};
+use gpui::{App, AppContext as _, Context, Entity};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
@@ -21,7 +21,7 @@ use super::{
     AgentKind, Entry, Thread, ThreadEvent, ThreadStatus, ToolCall, ToolStatus, content_text,
     str_of, unix_now,
 };
-use crate::agent::subagent_trail::{self, Activity};
+use crate::agent::subagent_trail::{self, Activity, Step};
 use crate::t;
 
 /// Where AIR's left-out Agent call is stood in for in the transcript that started the subagent.
@@ -162,6 +162,18 @@ impl SubagentRecord {
     pub fn answers_to(&self, id: &str) -> bool {
         self.id == id || self.call.as_deref() == Some(id) || self.earlier.iter().any(|e| e == id)
     }
+}
+
+/// What a read of a subagent's transcript found: its latest step, and for a
+/// resumed run its new calls and where to read on from.
+type TrailFound = (Option<Activity>, Option<(Vec<Step>, u64)>);
+
+/// What the next read of a running subagent's transcript is for.
+struct TrailRead {
+    thread: Entity<Thread>,
+    path: PathBuf,
+    /// For a resumed run: where to read on from, and when it resumed.
+    steps: Option<(Option<u64>, u64)>,
 }
 
 /// The agent a child session runs: AIR names a resumed one's session
@@ -338,6 +350,7 @@ impl Thread {
             }
             _ => {}
         }
+        self.close_trail_calls(state, cx);
         self.permissions.clear();
         self.native.questions.clear();
         self.trail = None;
@@ -589,6 +602,7 @@ impl Thread {
         s.host = host.clone();
         let (name, thread) = (s.name.clone(), s.thread.clone());
         thread.update(cx, |c, cx| {
+            c.trail_from = None;
             match prompt {
                 Some(p) => c.child_prompt(p, cx),
                 None => c.notice("Resumed", false, cx),
@@ -688,16 +702,19 @@ impl Thread {
     // ---- transcript files ------------------------------------------------
 
     /// Where Claude Code writes the transcript of each running subagent.
-    fn trail_paths(&self) -> Vec<(Entity<Thread>, PathBuf)> {
+    fn trail_paths(&self, cx: &App) -> Vec<TrailRead> {
         let Some(session) = self.session_id.as_deref() else {
             return Vec::new();
         };
         self.subagents
             .iter()
             .filter(|s| s.state.is_running() && !s.mirrored)
-            .map(|s| {
-                let path = subagent_trail::transcript_path(&self.cwd, session, &s.id);
-                (s.thread.clone(), path)
+            .map(|s| TrailRead {
+                path: subagent_trail::transcript_path(&self.cwd, session, &s.id),
+                // The adapter drops a resumed run's updates
+                // (claude-agent-acp#1649), so its calls come from the file.
+                steps: (agent_of(&s.id) != s.id).then(|| (s.thread.read(cx).trail_from, s.started)),
+                thread: s.thread.clone(),
             })
             .collect()
     }
@@ -709,27 +726,45 @@ impl Thread {
             || self.remote
             || self.parent.is_some()
             || self.kind != AgentKind::Claude
-            || self.trail_paths().is_empty()
+            || self.trail_paths(cx).is_empty()
         {
             return;
         }
         self._trail_watch = Some(cx.spawn(async move |this, cx| {
             loop {
-                let Ok(paths) = this.update(cx, |t, _| t.trail_paths()) else {
+                let Ok(reads) = this.update(cx, |t, cx| t.trail_paths(cx)) else {
                     return;
                 };
-                if paths.is_empty() {
+                if reads.is_empty() {
                     let _ = this.update(cx, |t, _| t._trail_watch = None);
                     return;
                 }
-                let (threads, files): (Vec<_>, Vec<_>) = paths.into_iter().unzip();
-                let found: Vec<Option<Activity>> = cx
+                let (threads, asks): (Vec<_>, Vec<_>) = reads
+                    .into_iter()
+                    .map(|r| (r.thread, (r.path, r.steps)))
+                    .unzip();
+                let found: Vec<TrailFound> = cx
                     .background_executor()
-                    .spawn(async move { files.iter().map(|f| subagent_trail::read(f)).collect() })
+                    .spawn(async move {
+                        asks.iter()
+                            .map(|(path, steps)| {
+                                let activity = subagent_trail::read(path);
+                                let steps = steps.and_then(|(from, since)| {
+                                    subagent_trail::read_steps(path, from, since)
+                                });
+                                (activity, steps)
+                            })
+                            .collect()
+                    })
                     .await;
                 let shown = this.update(cx, |_, cx| {
-                    for (thread, activity) in threads.into_iter().zip(found) {
-                        thread.update(cx, |c, cx| c.set_trail(activity, cx));
+                    for (thread, (activity, steps)) in threads.into_iter().zip(found) {
+                        thread.update(cx, |c, cx| {
+                            if let Some((steps, next)) = steps {
+                                c.take_trail_steps(steps, next, cx);
+                            }
+                            c.set_trail(activity, cx);
+                        });
                     }
                 });
                 if shown.is_err() {
@@ -747,6 +782,52 @@ impl Thread {
         }
         self.trail = activity;
         cx.notify();
+    }
+
+    /// Shows the tool calls a resumed subagent's transcript holds, as if they
+    /// had come live. A live update for the same call later lands on it.
+    fn take_trail_steps(&mut self, steps: Vec<Step>, next: u64, cx: &mut Context<Self>) {
+        if !self.is_busy() {
+            return;
+        }
+        self.trail_from = Some(next);
+        for step in steps {
+            let Some(id) = str_of(&step.update, "toolCallId") else {
+                continue;
+            };
+            if step.opens {
+                // A live update showed it already.
+                if self.tool_index.contains_key(&id) {
+                    continue;
+                }
+                self.trail_calls.push(id);
+            } else {
+                let open = self.trail_calls.len();
+                self.trail_calls.retain(|c| *c != id);
+                if self.trail_calls.len() == open {
+                    continue;
+                }
+            }
+            self.upsert_tool(&step.update, cx);
+        }
+    }
+
+    /// Ends the calls from a subagent's transcript whose results it never
+    /// read, as the subagent ended.
+    fn close_trail_calls(&mut self, state: SubagentState, cx: &mut Context<Self>) {
+        let status = match state {
+            SubagentState::Completed => "completed",
+            _ => "failed",
+        };
+        for id in std::mem::take(&mut self.trail_calls) {
+            if let Some(&ix) = self.tool_index.get(&id)
+                && let Some(Entry::Tool(t)) = self.entries.get(ix).map(Arc::as_ref)
+                && matches!(t.status, ToolStatus::Pending | ToolStatus::InProgress)
+            {
+                self.upsert_tool(&json!({ "toolCallId": id, "status": status }), cx);
+            }
+        }
+        self.trail_from = None;
     }
 
     /// Ends every subagent still running: the agent behind them is gone.

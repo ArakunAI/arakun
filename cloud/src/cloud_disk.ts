@@ -28,6 +28,7 @@
 
 import { addNotice } from "./cloud_meter";
 import { DAY, now as nowSeconds, type Env } from "./util";
+import { report } from "./telemetry";
 
 /// How long Cloudflare keeps a snapshot after it was made or last restored.
 export const KEPT_SECONDS = 30 * DAY;
@@ -36,8 +37,8 @@ export const KEPT_SECONDS = 30 * DAY;
 export const MARGIN_SECONDS = 3600;
 /// The first notice comes this long before the disk goes, at the latest.
 export const WEEK_SECONDS = 7 * DAY;
-/// How far ahead one run looks: the day until the next (`crons` in
-/// wrangler.toml), and an hour for a run that comes late.
+/// How far ahead one run looks: the day until the next (the schedules in
+/// cloudflare.config.ts), and an hour for a run that comes late.
 export const RUN_SECONDS = DAY + 3600;
 /// The most machines each step of one run looks at, oldest snapshot first:
 /// each may cost a call to its object. The rest wait for the next run.
@@ -160,6 +161,6 @@ async function step(what: string, body: () => Promise<void>): Promise<void> {
   try {
     await body();
   } catch (e) {
-    console.error(`cloud disk check (${what}):`, e instanceof Error ? e.message : e);
+    report("cloud disk check failed", e, { step: what });
   }
 }

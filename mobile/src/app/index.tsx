@@ -1,19 +1,8 @@
-import { StyleSheet, Text, View } from "react-native";
+import { hasArrived, useWide, WideHome } from "../screens/Sidebar";
+import { SessionList } from "../screens/SessionList";
 
-import { useTheme } from "../theme";
-
-// A placeholder until the session list (ARAKUN-1043) takes this route.
-export default function Home() {
-  const theme = useTheme();
-  return (
-    <View style={styles.page}>
-      <Text accessibilityRole="header" style={[theme.type.title, { color: theme.color.text }]}>
-        Arakun
-      </Text>
-    </View>
-  );
+/** The list of sessions; on a wide window, the way in opens what needs you first. */
+export default function Sessions() {
+  const wide = useWide();
+  return wide && !hasArrived() ? <WideHome /> : <SessionList />;
 }
-
-const styles = StyleSheet.create({
-  page: { flex: 1, alignItems: "center", justifyContent: "center" },
-});

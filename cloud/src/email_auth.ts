@@ -18,6 +18,7 @@ import { endReplacedSession, platform, withSessionCookie } from "./web_auth";
 import { KINDS, MAX_NAME, newSession, signedIn, signInAllowed } from "./auth";
 import { disposable } from "./disposable";
 import { bodyText, error, hex, sha256, now, type Env } from "./util";
+import { log } from "./telemetry";
 
 export const CODE_SECONDS = 600;
 export const MAX_TRIES = 5;
@@ -114,7 +115,7 @@ export async function mailCode(
     await env.EMAIL.send(mail(env.EMAIL_FROM, address, code));
   } catch (e) {
     // The code and the address stay out of the log.
-    console.error("sending a code failed:", (e as { code?: unknown }).code ?? (e as Error).message);
+    log.error("sending a code failed", { reason: String((e as { code?: unknown }).code ?? (e as Error).message) });
     return error(502, "could not send the code, try again");
   }
   return Response.json({ sent: true, expires_in: CODE_SECONDS });

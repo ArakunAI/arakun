@@ -10,7 +10,7 @@ export default defineConfig({
       {
         plugins: [
           cloudflareTest({
-            wrangler: { configPath: "./wrangler.toml" },
+            config: true,
             miniflare: {
               bindings: { ADMIN_SECRET: "test-secret" },
             },

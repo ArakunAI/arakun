@@ -1,6 +1,7 @@
 import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
 
 import { useTheme, type Colors, type Theme } from "../theme";
+import { Glass, useLiquidGlass } from "./Glass";
 import { Icon, type IconName } from "./Icon";
 import { Text } from "./Text";
 
@@ -21,6 +22,8 @@ export interface ButtonProps {
   disabled?: boolean;
   /** Work the button started is under way: a spinner in place of the icon, and no second press. */
   busy?: boolean;
+  /** What a screen reader says in place of `label`, where several buttons have the same words: "Retry: run the tests". */
+  accessibilityLabel?: string;
 }
 
 function look(theme: Theme, kind: ButtonKind): { fill: string; ink: keyof Colors; edge?: string } {
@@ -37,7 +40,7 @@ function look(theme: Theme, kind: ButtonKind): { fill: string; ink: keyof Colors
 }
 
 /** A button with words on it, as the phone page draws `.btn`. */
-export function Button({ label, onPress, kind = "primary", small, icon, disabled, busy }: ButtonProps) {
+export function Button({ label, onPress, kind = "primary", small, icon, disabled, busy, accessibilityLabel }: ButtonProps) {
   const theme = useTheme();
   const { fill, ink, edge } = look(theme, kind);
   const height = small ? theme.size.toolbar : theme.size.touch;
@@ -46,7 +49,7 @@ export function Button({ label, onPress, kind = "primary", small, icon, disabled
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={label}
+      accessibilityLabel={accessibilityLabel ?? label}
       accessibilityState={{ disabled: !!disabled, busy: !!busy }}
       disabled={disabled || busy}
       onPress={onPress}
@@ -85,9 +88,10 @@ export interface IconButtonProps {
   disabled?: boolean;
 }
 
-/** A round button with only an icon, as in a page header. */
+/** A round button with only an icon, as in a page header; glass on iOS, as the system's own. */
 export function IconButton({ icon, label, onPress, disabled }: IconButtonProps) {
   const theme = useTheme();
+  const glass = useLiquidGlass();
   const side = theme.size.bar;
   return (
     <Pressable
@@ -97,19 +101,72 @@ export function IconButton({ icon, label, onPress, disabled }: IconButtonProps) 
       disabled={disabled}
       onPress={onPress}
       hitSlop={(theme.size.touch - side) / 2}
+      style={[{ width: side, height: side }, disabled && styles.faint]}
+    >
+      {({ pressed }) => (
+        <Glass
+          interactive
+          fill={pressed ? theme.color.fillSelected : theme.color.raised}
+          style={[styles.round, styles.face, { borderRadius: side / 2, borderColor: glass ? "transparent" : theme.color.borderSubtle }]}
+        >
+          <Icon name={icon} size={18} />
+        </Glass>
+      )}
+    </Pressable>
+  );
+}
+
+// How long the + is held for its menu, as on the phone page.
+const HOLD_MS = 420;
+
+export interface FabProps {
+  icon: IconName;
+  /** What it does, for screen readers: "New session". */
+  label: string;
+  onPress: () => void;
+  /** A hold, for a menu of shortcuts. */
+  onLongPress?: () => void;
+  disabled?: boolean;
+}
+
+/**
+ * The floating button at the bottom right of a list, within reach of the
+ * thumb (docs/design.md "Navigation on mobile"). Its parent places it.
+ */
+export function Fab({ icon, label, onPress, onLongPress, disabled }: FabProps) {
+  const theme = useTheme();
+  const glass = useLiquidGlass();
+  // 56, the phone page's +.
+  const side = theme.size.touch + theme.space.md + theme.space.xs;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ disabled: !!disabled }}
+      accessibilityActions={onLongPress ? [{ name: "longpress", label: "Show places" }] : undefined}
+      onAccessibilityAction={(e) => e.nativeEvent.actionName === "longpress" && onLongPress?.()}
+      disabled={disabled}
+      onPress={onPress}
+      onLongPress={onLongPress}
+      // Shorter than "Hold to allow": this hold opens a menu, it confirms nothing.
+      delayLongPress={HOLD_MS}
       style={({ pressed }) => [
-        styles.round,
-        {
-          width: side,
-          height: side,
-          borderRadius: side / 2,
-          backgroundColor: pressed ? theme.color.fillSelected : theme.color.raised,
-          borderColor: theme.color.borderSubtle,
-        },
-        disabled && styles.faint,
+        { width: side, height: side, borderRadius: theme.radius.xl },
+        // Glass lifts itself off the content; the solid + needs the shadow.
+        !glass && [styles.lifted, { shadowColor: theme.color.scrim }],
+        pressed && !glass && styles.pressed,
+        disabled && styles.fabOff,
       ]}
     >
-      <Icon name={icon} size={18} />
+      {/* The one main action keeps its amber, as a tint in the glass. */}
+      <Glass
+        interactive
+        fill={theme.color.accent}
+        tint={theme.color.accent}
+        style={[styles.round, styles.face, { borderRadius: theme.radius.xl, borderColor: glass ? "transparent" : theme.color.accent }]}
+      >
+        <Icon name={icon} size={24} tone="onAccent" />
+      </Glass>
     </Pressable>
   );
 }
@@ -132,7 +189,11 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
   },
   round: { alignItems: "center", justifyContent: "center", borderWidth: StyleSheet.hairlineWidth },
+  face: { flex: 1, overflow: "hidden" },
   disabled: { opacity: 0.4 },
   faint: { opacity: 0.25 },
   pressed: { opacity: 0.85 },
+  fabOff: { opacity: 0.35, shadowOpacity: 0, elevation: 0 },
+  // The phone page's shadow: 0 8px 24px in the scrim color.
+  lifted: { shadowOpacity: 1, shadowRadius: 12, shadowOffset: { width: 0, height: 8 }, elevation: 6 },
 });

@@ -1,13 +1,13 @@
 use gpui::{AnyElement, IntoElement, SharedString, Styled as _, img, px};
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use crate::l10n::Text;
 use crate::{t, ui};
 
 /// Which agent backs a session. What Arakun knows about each one is in its
 /// [`AgentSpec`]: read a field of [`AgentKind::spec`] before adding a `match`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
+/// It is stored as its [`AgentKind::id`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum AgentKind {
     Claude,
     Droid,
@@ -16,13 +16,30 @@ pub enum AgentKind {
     Codex,
     /// Cognition's Devin CLI, which speaks ACP itself (`devin acp`).
     Devin,
-    /// The Cursor CLI (`cursor-agent`), which speaks ACP itself (`cursor-agent acp`).
-    Cursor,
+    /// xAI's Grok Build CLI (`grok`), which speaks ACP itself
+    /// (`grok agent stdio`). It took over the Cursor CLI (`cursor-agent`) in
+    /// November 2026, so its id is still `cursor`.
+    GrokBuild,
     /// Google's Antigravity CLI (`agy`), which speaks ACP itself (`agy acp`).
     Antigravity,
     /// Cloudflare Workers AI, run by arakun itself (`workers_ai.rs`).
-    #[serde(rename = "workers-ai")]
     WorkersAi,
+    /// An agent from the ACP registry (`registry.rs`, ADR 0009).
+    Registry(RegistryId),
+}
+
+/// A registry agent's id, interned so [`AgentKind`] stays `Copy`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct RegistryId(&'static str);
+
+impl RegistryId {
+    pub fn new(id: &str) -> Self {
+        RegistryId(super::registry::intern(id))
+    }
+
+    pub fn as_str(self) -> &'static str {
+        self.0
+    }
 }
 
 /// Everything Arakun knows about one agent that is data, not code. Code that
@@ -32,6 +49,9 @@ pub enum AgentKind {
 pub struct AgentSpec {
     /// The name the interface shows.
     pub label: &'static str,
+    /// The name it had before, shown under [`AgentSpec::label`] so people
+    /// still find it.
+    pub formerly: Option<&'static str>,
     /// Stable lowercase id: the serde name, log file names and stored files.
     pub id: &'static str,
     /// Other names [`AgentKind::parse`] takes, lowercase.
@@ -57,12 +77,13 @@ pub struct AgentSpec {
     /// The variable whose command starts the agent instead.
     pub override_var: Option<&'static str>,
     /// Whether the sidebar's usage card can show its plan's limits. Codex,
-    /// Cursor and Antigravity wait until their plans' limits are read.
+    /// Grok Build and Antigravity wait until their plans' limits are read.
     pub plan: bool,
 }
 
 const CLAUDE: AgentSpec = AgentSpec {
     label: "Claude Code", // l10n: a product name
+    formerly: None,
     id: "claude",
     aliases: &["claude-code", "claude code"], // l10n: names a user types
     cli: "Claude Code",                       // l10n: a product name
@@ -79,6 +100,7 @@ const CLAUDE: AgentSpec = AgentSpec {
 
 const DROID: AgentSpec = AgentSpec {
     label: "Droid",
+    formerly: None,
     id: "droid",
     aliases: &["factory"],
     cli: "Droid",
@@ -100,6 +122,7 @@ const OPENCODE_NOTICE: Text = Text::Key("agent-kind-sign-in-notice-opencode");
 
 const OPENCODE: AgentSpec = AgentSpec {
     label: "OpenCode",
+    formerly: None,
     id: "opencode",
     aliases: &["open-code"],
     cli: "OpenCode",
@@ -118,6 +141,7 @@ const OPENCODE: AgentSpec = AgentSpec {
 
 const CODEX: AgentSpec = AgentSpec {
     label: "Codex",
+    formerly: None,
     id: "codex",
     aliases: &["chatgpt", "openai"],
     cli: "Codex",
@@ -136,6 +160,7 @@ const CODEX: AgentSpec = AgentSpec {
 
 const DEVIN: AgentSpec = AgentSpec {
     label: "Devin",
+    formerly: None,
     id: "devin",
     aliases: &["cognition"],
     cli: "Devin",
@@ -151,25 +176,28 @@ const DEVIN: AgentSpec = AgentSpec {
     plan: true,
 };
 
-const CURSOR: AgentSpec = AgentSpec {
-    label: "Cursor",
+const GROK_BUILD: AgentSpec = AgentSpec {
+    label: "Grok Build",      // l10n: a product name
+    formerly: Some("Cursor"), // l10n: a product name
+    // Stored before the Cursor CLI became Grok Build; kept so sessions load.
     id: "cursor",
-    aliases: &["cursor-agent", "cursor agent"], // l10n: names a user types
-    cli: "Cursor",
-    install_url: "https://cursor.com/docs/cli/installation",
+    aliases: &["grok", "grok-build", "cursor-agent", "cursor agent"], // l10n: names a user types
+    cli: "Grok Build",                                                // l10n: a product name
+    install_url: "https://docs.grok.com/build/overview",
     login: Some(&["login"]),
     logout: Some(&["logout"]),
-    login_hint: Text::Key("agent-kind-login-hint-cursor"),
-    // Arakun checks only whether Cursor is signed in.
+    login_hint: Text::Key("agent-kind-login-hint-grok-build"),
+    // Arakun checks only whether Grok Build is signed in.
     sign_in_hosts: &[],
-    sign_in_notice: Text::Key("agent-kind-sign-in-notice-cursor"),
+    sign_in_notice: Text::Key("agent-kind-sign-in-notice-grok-build"),
     adapter: None,
-    override_var: Some("ARAKUN_CURSOR_ACP"),
+    override_var: Some("ARAKUN_GROK_ACP"),
     plan: false,
 };
 
 const ANTIGRAVITY: AgentSpec = AgentSpec {
     label: "Antigravity",
+    formerly: None,
     id: "antigravity",
     aliases: &["agy", "google-antigravity"],
     cli: "Antigravity",
@@ -190,6 +218,7 @@ const ANTIGRAVITY: AgentSpec = AgentSpec {
 
 const WORKERS_AI: AgentSpec = AgentSpec {
     label: "Workers AI", // l10n: a product name
+    formerly: None,
     id: "workers-ai",
     aliases: &["workersai", "workers ai"], // l10n: names a user types
     cli: "OpenCode",
@@ -213,49 +242,61 @@ impl AgentKind {
         AgentKind::OpenCode,
         AgentKind::Codex,
         AgentKind::Devin,
-        AgentKind::Cursor,
+        AgentKind::GrokBuild,
         AgentKind::Antigravity,
         AgentKind::WorkersAi,
     ];
 
     /// The agents whose plans the sidebar's usage card can show ([`AgentSpec::plan`]).
-    pub const WITH_PLAN: [AgentKind; Self::count_with_plan()] = Self::with_plan();
+    pub const WITH_PLAN: [AgentKind; 4] = [
+        AgentKind::Claude,
+        AgentKind::Droid,
+        AgentKind::OpenCode,
+        AgentKind::Devin,
+    ];
 
-    pub const fn spec(self) -> &'static AgentSpec {
+    /// The built-in agents, then the registry's, in the order pickers show them.
+    pub fn all() -> Vec<AgentKind> {
+        Self::ALL
+            .into_iter()
+            .chain(
+                super::registry::current()
+                    .agents
+                    .iter()
+                    .map(|a| AgentKind::Registry(RegistryId::new(&a.id))),
+            )
+            .collect()
+    }
+
+    /// [`AgentKind::id`] as a file name: `registry:` has a colon, which
+    /// Windows does not take, so a registry agent's is `registry-<id>`.
+    pub fn file_stem(self) -> std::borrow::Cow<'static, str> {
+        match self {
+            AgentKind::Registry(id) => format!("registry-{}", id.as_str()).into(),
+            _ => self.id().into(),
+        }
+    }
+
+    /// The registry agent's id, for an agent from the registry.
+    pub fn registry_id(self) -> Option<&'static str> {
+        match self {
+            AgentKind::Registry(id) => Some(id.as_str()),
+            _ => None,
+        }
+    }
+
+    pub fn spec(self) -> &'static AgentSpec {
         match self {
             AgentKind::Claude => &CLAUDE,
             AgentKind::Droid => &DROID,
             AgentKind::OpenCode => &OPENCODE,
             AgentKind::Codex => &CODEX,
             AgentKind::Devin => &DEVIN,
-            AgentKind::Cursor => &CURSOR,
+            AgentKind::GrokBuild => &GROK_BUILD,
             AgentKind::Antigravity => &ANTIGRAVITY,
             AgentKind::WorkersAi => &WORKERS_AI,
+            AgentKind::Registry(id) => registry_spec(id),
         }
-    }
-
-    const fn count_with_plan() -> usize {
-        let (mut n, mut i) = (0, 0);
-        while i < Self::ALL.len() {
-            if Self::ALL[i].spec().plan {
-                n += 1;
-            }
-            i += 1;
-        }
-        n
-    }
-
-    const fn with_plan() -> [AgentKind; Self::count_with_plan()] {
-        let mut out = [AgentKind::Claude; Self::count_with_plan()];
-        let (mut n, mut i) = (0, 0);
-        while i < Self::ALL.len() {
-            if Self::ALL[i].spec().plan {
-                out[n] = Self::ALL[i];
-                n += 1;
-            }
-            i += 1;
-        }
-        out
     }
 
     pub fn label(self) -> &'static str {
@@ -267,21 +308,40 @@ impl AgentKind {
         self.spec().id
     }
 
+    /// The agent a user names: a built-in agent's id, name or alias, or a
+    /// registry agent's id (with or without `registry:`) or name.
     pub fn parse(s: &str) -> Option<Self> {
         let s = s.to_ascii_lowercase();
-        Self::ALL.into_iter().find(|kind| {
+        if let Some(kind) = Self::ALL.into_iter().find(|kind| {
             let spec = kind.spec();
             spec.id == s || spec.label.eq_ignore_ascii_case(&s) || spec.aliases.contains(&&*s)
-        })
+        }) {
+            return Some(kind);
+        }
+        if let Some(kind) = Self::stored(&s) {
+            return Some(kind);
+        }
+        super::registry::current()
+            .agents
+            .iter()
+            .find(|a| a.id == s || a.name.eq_ignore_ascii_case(&s))
+            .map(|a| AgentKind::Registry(RegistryId::new(&a.id)))
+    }
+
+    /// The agent a stored id names exactly. A registry agent's id stays
+    /// valid when the registry no longer lists it, so its sessions keep it.
+    pub(crate) fn stored(id: &str) -> Option<Self> {
+        if let Some(rest) = id.strip_prefix(super::registry::PREFIX) {
+            return super::registry::valid_id(rest)
+                .then(|| AgentKind::Registry(RegistryId::new(rest)));
+        }
+        Self::ALL.into_iter().find(|kind| kind.id() == id)
     }
 
     /// The agent a stored id names. Unknown ids (and old files' missing ones)
     /// read as Droid.
     pub fn from_id(id: &str) -> Self {
-        Self::ALL
-            .into_iter()
-            .find(|kind| kind.id() == id)
-            .unwrap_or(AgentKind::Droid)
+        Self::stored(id).unwrap_or(AgentKind::Droid)
     }
 
     /// Where to get the agent's CLI. Workers AI runs through OpenCode's sign-in.
@@ -301,8 +361,14 @@ impl AgentKind {
         self.spec().login_hint.get()
     }
 
+    /// "Formerly …", for an agent that was renamed: the line under its name.
+    pub fn formerly(self) -> Option<SharedString> {
+        let name = self.spec().formerly?;
+        Some(t!("agent-kind-formerly", name = name))
+    }
+
     /// The same logos the shell draws: Claude's starburst, Factory's mark for Droid,
-    /// OpenCode's, Codex's, Devin's, Cursor's and Antigravity's own; Workers AI gets the Cloudflare tab's globe.
+    /// OpenCode's, Codex's, Devin's, Grok Build's and Antigravity's own; Workers AI gets the Cloudflare tab's globe.
     pub fn icon(self, size: f32) -> AnyElement {
         match self {
             AgentKind::Claude => img("providers/claude.svg")
@@ -313,13 +379,80 @@ impl AgentKind {
             AgentKind::OpenCode => ui::opencode_logo(size).into_any_element(),
             AgentKind::Codex => ui::codex_logo(size).into_any_element(),
             AgentKind::Devin => ui::devin_logo(size).into_any_element(),
-            AgentKind::Cursor => ui::cursor_logo(size).into_any_element(),
+            AgentKind::GrokBuild => ui::grok_build_logo(size).into_any_element(),
             AgentKind::Antigravity => ui::antigravity_logo(size).into_any_element(),
             AgentKind::WorkersAi => ui::icon("internet", size)
                 .text_color(crate::theme::content())
                 .into_any_element(),
+            AgentKind::Registry(id) if super::registry::has_icon(id.as_str()) => gpui::svg()
+                .path(format!(
+                    "{}{}.svg",
+                    super::registry::ICON_ASSETS,
+                    id.as_str()
+                ))
+                .size(px(size))
+                .flex_none()
+                .text_color(crate::theme::content())
+                .into_any_element(),
+            AgentKind::Registry(_) => ui::icon("bot", size)
+                .text_color(crate::theme::content())
+                .into_any_element(),
         }
     }
+}
+
+impl Serialize for AgentKind {
+    fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        s.serialize_str(self.id())
+    }
+}
+
+impl<'de> Deserialize<'de> for AgentKind {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        let id = std::borrow::Cow::<str>::deserialize(d)?;
+        AgentKind::stored(&id).ok_or_else(|| {
+            // l10n: a parse error in a stored file, for the log.
+            serde::de::Error::custom(format_args!("unknown agent `{id}`"))
+        })
+    }
+}
+
+/// The spec of a registry agent, made from its entry once and kept. One made
+/// before the registry was read is made again once it lists the agent.
+fn registry_spec(id: RegistryId) -> &'static AgentSpec {
+    let mut specs = super::registry::specs()
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    if let Some(&(true, spec)) = specs.get(id.as_str()) {
+        return spec;
+    }
+    let entry = super::registry::entry(id.as_str());
+    if let (None, Some(&(false, spec))) = (&entry, specs.get(id.as_str())) {
+        return spec;
+    }
+    let intern = super::registry::intern;
+    let (label, url) = match &entry {
+        Some(e) => (intern(&e.name), intern(e.url())),
+        None => (id.as_str(), "https://agentclientprotocol.com/registry"),
+    };
+    let spec: &'static AgentSpec = Box::leak(Box::new(AgentSpec {
+        label,
+        formerly: None,
+        id: intern(&format!("{}{}", super::registry::PREFIX, id.as_str())),
+        aliases: &[],
+        cli: label,
+        install_url: url,
+        login: None,
+        logout: None,
+        login_hint: Text::Key("agent-kind-login-hint-registry"),
+        sign_in_hosts: &[],
+        sign_in_notice: Text::Key("agent-kind-sign-in-notice-registry"),
+        adapter: None,
+        override_var: None,
+        plan: false,
+    }));
+    specs.insert(id.as_str(), (entry.is_some(), spec));
+    spec
 }
 
 #[cfg(test)]
@@ -339,7 +472,9 @@ mod tests {
             );
         }
         assert_eq!(AgentKind::parse("Devin"), Some(AgentKind::Devin));
-        assert_eq!(AgentKind::parse("cursor-agent"), Some(AgentKind::Cursor));
+        assert_eq!(AgentKind::parse("cursor-agent"), Some(AgentKind::GrokBuild));
+        assert_eq!(AgentKind::parse("grok"), Some(AgentKind::GrokBuild));
+        assert_eq!(AgentKind::parse("Cursor"), Some(AgentKind::GrokBuild));
         assert_eq!(AgentKind::parse("agy"), Some(AgentKind::Antigravity));
         assert_eq!(AgentKind::parse("ChatGPT"), Some(AgentKind::Codex));
         assert_eq!(AgentKind::parse("nobody"), None);
@@ -349,15 +484,32 @@ mod tests {
 
     #[test]
     fn with_plan_follows_the_table() {
+        let with_plan: Vec<AgentKind> = AgentKind::ALL
+            .into_iter()
+            .filter(|k| k.spec().plan)
+            .collect();
+        assert_eq!(AgentKind::WITH_PLAN.as_slice(), with_plan);
+    }
+
+    #[test]
+    fn a_registry_agent_is_stored_under_its_prefixed_id() {
+        let kind = AgentKind::from_id("registry:arakun-test-agent");
         assert_eq!(
-            AgentKind::WITH_PLAN,
-            [
-                AgentKind::Claude,
-                AgentKind::Droid,
-                AgentKind::OpenCode,
-                AgentKind::Devin
-            ]
+            kind,
+            AgentKind::Registry(RegistryId::new("arakun-test-agent"))
         );
+        assert_eq!(kind.id(), "registry:arakun-test-agent");
+        assert_eq!(kind.registry_id(), Some("arakun-test-agent"));
+        assert_eq!(AgentKind::parse("registry:arakun-test-agent"), Some(kind));
+        let json = serde_json::to_value(kind).unwrap();
+        assert_eq!(json, serde_json::json!("registry:arakun-test-agent"));
+        assert_eq!(serde_json::from_value::<AgentKind>(json).unwrap(), kind);
+        // Not listed: named by its id.
+        assert_eq!(kind.label(), "arakun-test-agent");
+        assert_eq!(kind.spec().adapter, None);
+        // A stored id that is not a folder name reads as Droid.
+        assert_eq!(AgentKind::from_id("registry:../x"), AgentKind::Droid);
+        assert!(serde_json::from_value::<AgentKind>(serde_json::json!("nobody")).is_err());
     }
 
     #[test]

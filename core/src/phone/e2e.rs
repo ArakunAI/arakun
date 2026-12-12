@@ -7,7 +7,7 @@
 //! AES-256-GCM keys (one per direction) from the ECDH secret with HKDF-SHA256,
 //! and every `data` frame from then on is numbered and sealed; a frame out of
 //! order or tampered with ends the session. `mobile/src/lib/e2e.js` is the phone's half:
-//! the two must agree byte for byte, which `phone/test/vectors/e2e.json` checks.
+//! the two must agree byte for byte, which `mobile/test/vectors/e2e.json` checks.
 
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD as B64;
@@ -425,7 +425,7 @@ mod tests {
     /// What `mobile/src/lib/e2e.js` is checked against: `WRITE_VECTORS=1 cargo test
     /// phone::e2e::vectors` writes it; the plain run checks Rust still agrees
     /// with it, so a change on either side shows up.
-    const VECTORS: &str = "../phone/test/vectors/e2e.json";
+    const VECTORS: &str = "../mobile/test/vectors/e2e.json";
 
     #[test]
     fn vectors() {
