@@ -1,0 +1,33 @@
+cloud/scripts/machine_check.ts
+  s_5e1a9de5c0fec3::t_93805f4d38ffc1 3
+  s_5e1a9de5c0fec3::t_7473cba70b0e0b 477,479-482,484-485,487-511,513-515
+  s_5e1a9de5c0fec3::t_ae0a05a61b8fa6 486
+  s_5e1a9de5c0fec3::t_b8fe134570d37a 665-671
+  s_5e1a9de5c0fec3::t_61271b2c241d5f 4
+  s_5e1a9de5c0fec3::t_ccda8095272b58 5-6,478,483,512
+cloud/test/machine_check.test.ts
+  s_5e1a9de5c0fec3::t_8a6718ddb97340 3,109,173-176,213,239-241,244-252,337-343,346,371
+  s_5e1a9de5c0fec3::t_ccda8095272b58 242,344-345
+  s_5e1a9de5c0fec3::t_0017e6b7589475 243,347-348
+cloud/scripts/machine-check.ts
+  s_5e1a9de5c0fec3::t_11c690116d3835 4
+  s_5e1a9de5c0fec3::t_61271b2c241d5f 5-6
+cloud/README.md
+  s_5e1a9de5c0fec3::t_11c690116d3835 1566-1569
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "74ba0b693e03ed2eff68ab36a2e614cba7671e44",
+  "prompts": {},
+  "sessions": {
+    "s_5e1a9de5c0fec3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4ea6f567-0f02-414a-84f5-45e3771f2990",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rik Visser <rik@arakun.ai>"
+    }
+  }
+}
