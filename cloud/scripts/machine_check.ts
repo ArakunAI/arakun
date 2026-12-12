@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 (see cloud/LICENSE)
 // The machine check (scripts/machine-check.ts runs it): with an account that
-// may have a cloud machine, make one, wake it, run a command on it, put it to
-// sleep, wake it from the snapshot, find the file the command wrote, and
-// remove it. The machine is removed however the check ends.
+// may have a cloud machine, make one, wake it, run a command on it and one in
+// the agents' sandbox, put it to sleep, wake it from the snapshot, find the
+// file the command wrote, and remove it. The machine is removed however the
+// check ends.
 //
 // Across a deploy, in two runs: `before` stops after the sleep and keeps the
 // machine; `after` wakes it from its snapshot on the new deploy, finds the
@@ -473,6 +474,45 @@ export type Result = { ok: true; kept?: { label: string; nonce: string } } | { o
 const VERSIONS =
   `printf 'server %s\\n' "$(arakun-server --version)"; printf 'update %s\\n' "$(cat /var/opt/arakun/update.json 2>/dev/null || echo none)"; printf '%s-%s\\n' end versions`;
 
+/// The one folder of /work the sandbox step lets bubblewrap write.
+const BOX = `${PLACE}/arakun-check-sandbox`;
+/// Written from inside the sandbox when it leaks; removed after the step.
+const OUTSIDE = "arakun-check-outside";
+
+/// Inside the sandbox: which writes work and how much of /run is left. No
+/// single quotes: SANDBOX puts it in a pair.
+const INSIDE =
+  `w() { if touch "$1" 2>/dev/null; then echo yes; else echo no; fi; }; ` +
+  `printf "%s-%s here=%s tmp=%s work=%s home=%s run=%s\\n" sandbox says "$(w ./x)" "$(w /tmp/x)" "$(w ${PLACE}/${OUTSIDE})" "$(w "$HOME/${OUTSIDE}")" "$(ls -A /run | wc -l | tr -d \" \")"`;
+
+/// bubblewrap as a sandboxed agent gets it: through machine/run as `agent`
+/// (ARAKUN_BWRAP), with the core of the arguments core/src/agent/sandbox.rs
+/// gives it. The end mark comes however bwrap ends, so a failure shows what
+/// it printed rather than a timeout.
+const SANDBOX = [
+  `mkdir -p ${BOX}`,
+  `/opt/arakun/bin/sandbox --die-with-parent --new-session --unshare-pid --unshare-ipc --unshare-uts --unshare-cgroup-try ` +
+    `--ro-bind / / --dev /dev --proc /proc --tmpfs /run --tmpfs /tmp --bind ${BOX} ${BOX} --chdir ${BOX} -- sh -c '${INSIDE}' 2>&1`,
+  `rm -rf ${BOX} ${PLACE}/${OUTSIDE} "$HOME/${OUTSIDE}"`,
+  `printf '%s-%s\\n' sandbox done`,
+].join("; ");
+
+/// What the sandbox must allow and refuse, as INSIDE prints it.
+const CONFINED = { here: "yes", tmp: "yes", work: "no", home: "no", run: "0" };
+
+/// Reads what the sandbox step printed; throws when the sandbox did not run
+/// or let something through.
+export function confined(out: string): string {
+  const said = /sandbox-says (here=\S+ tmp=\S+ work=\S+ home=\S+ run=\S+)/.exec(out);
+  if (!said) throw new Error(`bubblewrap did not run: ${JSON.stringify(out.replace(/\r/g, "").trim().slice(-300))}`);
+  const got = Object.fromEntries(said[1]!.split(" ").map((kv) => kv.split("=") as [string, string]));
+  const wrong = Object.entries(CONFINED)
+    .filter(([k, v]) => got[k] !== v)
+    .map(([k, v]) => `${k}=${got[k]} (want ${v})`);
+  if (wrong.length) throw new Error(`the sandbox is not an agent's: ${wrong.join(", ")}`);
+  return said[1]!;
+}
+
 export interface Deps {
   api: Api;
   /// A link to the machine's server, after the handshake.
@@ -620,6 +660,13 @@ export async function check(deps: Deps): Promise<Result> {
         // command line itself never passes for it.
         const wrote = `wrote ${nonce}`;
         await link.run(place, `printf '%s\\n' ${nonce} > ${FILE} && printf 'wrote %s\\n' "$(cat ${FILE})"`, (out) => out.includes(wrote));
+      }),
+    );
+    // Agents run sandboxed by default here: bubblewrap needs user namespaces,
+    // which a kernel or image change can take away (cloud/README.md, Users).
+    await step("run in the sandbox", () =>
+      linked(l, async (link) => {
+        log(`     ${confined(await link.run(PLACE, SANDBOX, (out) => out.includes("sandbox-done")))}`);
       }),
     );
     // The terminal the app opens: the login shell with no command, typed

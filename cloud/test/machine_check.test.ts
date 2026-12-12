@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 (see cloud/LICENSE)
 import { describe, expect, it } from "vitest";
-import { Answered, check, CHECK_NAME, Handshake, joiner, NoFile, workerApi, type Api, type Link } from "../scripts/machine_check";
+import { Answered, check, CHECK_NAME, confined, Handshake, joiner, NoFile, workerApi, type Api, type Link } from "../scripts/machine_check";
 import { b64url, concat, fromB64url, utf8 } from "../src/relay/frames";
 import { labelOf } from "../src/relay/label";
 
@@ -106,7 +106,7 @@ describe("joining a message sent in pieces", () => {
 
 /// A Worker and a machine that do what they are told, and remember it.
 function fakes(
-  opts: { failAt?: string; leftovers?: string[]; awake?: string; file?: string | null; offlineLooks?: number; onWake?: () => void } = {},
+  opts: { failAt?: string; leftovers?: string[]; awake?: string; file?: string | null; offlineLooks?: number; onWake?: () => void; sandbox?: string } = {},
 ) {
   const calls: string[] = [];
   const machines = [...(opts.leftovers ?? [])];
@@ -170,6 +170,10 @@ function fakes(
           fail("server");
           return 'server arakun-server 0.36.0\nupdate {"server":"v0.36.0","error":null}\nend-versions\n';
         }
+        if (command.includes("/opt/arakun/bin/sandbox")) {
+          fail("sandbox");
+          return opts.sandbox ?? "sandbox-says here=yes tmp=yes work=no home=no run=0\nsandbox-done\n";
+        }
         fail("run");
         const nonce = /arakun-check-[0-9a-f]+/.exec(command)![0];
         wrote = nonce;
@@ -206,6 +210,7 @@ describe("the machine check", () => {
       "ok   wake",
       "ok   the server",
       "ok   run a command",
+      "ok   run in the sandbox",
       "ok   type in a terminal",
       "ok   sleep",
       "ok   wake from the snapshot",
@@ -229,6 +234,20 @@ describe("the machine check", () => {
     const result = await check({ api: f.api, connect: f.connect, log: () => {}, pollMs: 0 });
     expect(result).toEqual({ ok: false, step: "type in a terminal", error: "type broke" });
     expect(f.calls.at(-1)).toBe("remove newlabelnewlabel");
+  });
+
+  it("fails when the sandbox lets an agent write outside its folder", async () => {
+    const f = fakes({ sandbox: "sandbox-says here=yes tmp=yes work=yes home=no run=0\nsandbox-done\n" });
+    const result = await check({ api: f.api, connect: f.connect, log: () => {}, pollMs: 0 });
+    expect(result).toEqual({ ok: false, step: "run in the sandbox", error: "the sandbox is not an agent's: work=yes (want no)" });
+    expect(f.calls.at(-1)).toBe("remove newlabelnewlabel");
+  });
+
+  it("fails with what bwrap printed when the sandbox does not start", async () => {
+    const f = fakes({ sandbox: "bwrap: No permissions to create new namespace\nsandbox-done\n" });
+    const result = await check({ api: f.api, connect: f.connect, log: () => {}, pollMs: 0 });
+    expect(result).toMatchObject({ ok: false, step: "run in the sandbox" });
+    expect((result as { error: string }).error).toContain("No permissions to create new namespace");
   });
 
   it("fails at finding the file when it is not what was written", async () => {
@@ -315,6 +334,18 @@ describe("the machine check", () => {
   });
 });
 
+describe("reading the sandbox step", () => {
+  it("takes the confined answer and ignores the echo of the command", () => {
+    const echo = `$ printf "%s-%s here=%s" sandbox says; printf '%s-%s\\n' sandbox done\r\n`;
+    expect(confined(`${echo}sandbox-says here=yes tmp=yes work=no home=no run=0\r\nsandbox-done\r\n`)).toBe("here=yes tmp=yes work=no home=no run=0");
+    expect(() => confined(`${echo}sandbox-done\r\n`)).toThrow(/did not run/);
+  });
+
+  it("names every answer that is not a sandboxed agent's", () => {
+    expect(() => confined("sandbox-says here=no tmp=yes work=no home=yes run=3\n")).toThrow("the sandbox is not an agent's: here=no (want yes), home=yes (want no), run=3 (want 0)");
+  });
+});
+
 describe("the machine check across a deploy", () => {
   const okSteps = (log: string[]) => log.filter((l) => l.startsWith("ok")).map((l) => l.replace(/  \(\d+ s\)$/, ""));
 
@@ -337,6 +368,7 @@ describe("the machine check across a deploy", () => {
       "ok   wake",
       "ok   the server",
       "ok   run a command",
+      "ok   run in the sandbox",
       "ok   type in a terminal",
       "ok   sleep",
     ]);
