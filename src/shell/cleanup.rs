@@ -13,6 +13,7 @@ use super::island::Open;
 use crate::cleanup::{self, Choice, Seen};
 use crate::island::AlertKind;
 use crate::model::{Status, unix_now};
+use crate::t;
 
 /// Asks git and GitHub about the old environments at most this often.
 const EVERY: Duration = Duration::from_secs(3600);
@@ -130,14 +131,11 @@ impl Shell {
                 }
                 let names: Vec<String> =
                     removed.iter().map(|p| crate::model::dir_name(p)).collect();
-                let title = match removed.len() {
-                    1 => "Removed an old environment".to_string(),
-                    n => format!("Removed {n} old environments"),
-                };
-                let body = format!(
-                    "{}. {}",
-                    names.join(", "),
-                    branches_note(removed.len(), branches_deleted)
+                let title = t!("cleanup-removed-environments", count = removed.len());
+                let body = t!(
+                    "cleanup-removed-environments-body",
+                    names = names.join(", "),
+                    branches = branches_note(removed.len(), branches_deleted)
                 );
                 this.notify(
                     AlertKind::Info,
@@ -188,13 +186,10 @@ impl Shell {
         let n = removed.len();
         self.forget_sessions_keeping(removed, &kept, window, cx);
         self.save(cx);
-        let title = match n {
-            1 => "Removed an archived session".to_string(),
-            n => format!("Removed {n} archived sessions"),
-        };
-        let body = format!(
-            "Archived for more than {}, with their transcripts. Settings > Branches says how long archived sessions stay.",
-            cleanup::session_label(days).to_lowercase()
+        let title = t!("cleanup-removed-sessions", count = n);
+        let body = t!(
+            "cleanup-removed-sessions-body",
+            time = cleanup::session_label(days).to_lowercase()
         );
         self.notify(
             AlertKind::Info,
@@ -298,17 +293,15 @@ impl Shell {
             if choice == Choice::Unset && !found.is_empty() {
                 cleanup::set_suggested();
                 let n = found.len();
-                let title = "Remove old environments by themselves?";
-                let body = format!(
-                    "{n} environment{} {} a finished pull request and sat unused for {} days. \
-                     Settings > Branches can remove such environments for you.",
-                    if n == 1 { "" } else { "s" },
-                    if n == 1 { "has" } else { "have" },
-                    cleanup::SUGGEST_DAYS,
+                let title = t!("cleanup-suggest");
+                let body = t!(
+                    "cleanup-suggest-body",
+                    count = n,
+                    days = cleanup::SUGGEST_DAYS
                 );
                 self.notify(
                     AlertKind::Info,
-                    title,
+                    &title,
                     &body,
                     Some(Open::BranchSettings),
                     cx,
@@ -325,19 +318,13 @@ impl Shell {
 /// them deleted.
 fn branches_note(removed: usize, deleted: usize) -> String {
     match (removed, deleted) {
-        (1, 0) => "Its pull request is done and its branch is kept.".into(),
-        (1, _) => "Its pull request was merged and its branch is deleted.".into(),
-        (_, 0) => "Their pull requests are done and their branches are kept.".into(),
-        (n, d) if d >= n => {
-            "Their pull requests were merged and their branches are deleted.".into()
-        }
-        (_, 1) => {
-            "Their pull requests are done. 1 merged branch is deleted, the others are kept.".into()
-        }
-        (_, d) => format!(
-            "Their pull requests are done. {d} merged branches are deleted, the others are kept."
-        ),
+        (1, 0) => t!("cleanup-branch-kept"),
+        (1, _) => t!("cleanup-branch-deleted"),
+        (_, 0) => t!("cleanup-branches-kept"),
+        (n, d) if d >= n => t!("cleanup-branches-deleted"),
+        (_, d) => t!("cleanup-branches-some-deleted", count = d),
     }
+    .into()
 }
 
 #[cfg(test)]

@@ -16,6 +16,7 @@
 //! tool that lists canvases still works: the user adds a canvas by its link,
 //! and it is kept in `app_dir/doop/pins.json`.
 
+pub mod connection;
 mod fixture;
 pub mod oauth;
 
@@ -30,7 +31,9 @@ use serde_json::{Value, json};
 use sha2::Digest as _;
 
 use crate::agent::AgentKind;
+use crate::connection::credentials::{self, Entry, Sessions};
 use crate::secret::Secret;
+use crate::t;
 
 /// The regular hosted Doop. Any other origin is a self-hosted instance.
 pub const DEFAULT_HOST: &str = "https://doop.design";
@@ -72,14 +75,14 @@ impl Error {
 pub fn normalize_host(input: &str) -> Result<String, String> {
     let s = input.trim();
     if s.is_empty() {
-        return Err("Type the address of the instance (doop.example.com).".into());
+        return Err(t!("doop-host-empty").to_string());
     }
     let (scheme, rest) = match s.split_once("://") {
         Some((scheme, rest)) => (scheme.to_ascii_lowercase(), rest),
         None => ("https".to_string(), s),
     };
     if scheme != "https" && scheme != "http" {
-        return Err("An instance address starts with https://.".into());
+        return Err(t!("doop-host-scheme").to_string());
     }
     let authority = rest
         .split(['/', '?', '#'])
@@ -88,13 +91,10 @@ pub fn normalize_host(input: &str) -> Result<String, String> {
         .to_ascii_lowercase();
     let safe = |c: char| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | ':' | '[' | ']');
     if authority.is_empty() || !authority.chars().all(safe) {
-        return Err("That doesn't look like an instance address (doop.example.com).".into());
+        return Err(t!("doop-host-invalid").to_string());
     }
     if scheme == "http" && !is_local(&authority) {
-        return Err(
-            "Use https:// for this instance. Plain http only works on this machine or network."
-                .into(),
-        );
+        return Err(t!("doop-host-needs-https").to_string());
     }
     Ok(format!("{scheme}://{authority}"))
 }
@@ -209,10 +209,10 @@ impl Credential {
         }
     }
 
-    pub fn label(&self) -> &'static str {
+    pub fn label(&self) -> gpui::SharedString {
         match self {
-            Credential::AgentKey { .. } => "agent key",
-            Credential::OAuth { .. } => "signed in",
+            Credential::AgentKey { .. } => t!("doop-credential-agent-key"),
+            Credential::OAuth { .. } => t!("doop-credential-signed-in"),
         }
     }
 
@@ -241,14 +241,15 @@ impl Credential {
     }
 }
 
-/// The keyring entry of the session `id`. It holds the whole credential as
-/// JSON, so a renewal replaces the access and refresh tokens together. Not
-/// per test Arakun: the sessions file it goes with is shared too.
-fn secret_account(id: &str) -> String {
-    format!("doop:{id}")
-}
-
-const SECRET_LABEL: &str = "arakun: Doop sign-in";
+/// The sign-ins: `doop/sessions.json`, the secrets under `doop:<id>`. The
+/// keyring entry holds the whole credential as JSON, so a renewal replaces
+/// the access and refresh tokens together.
+static SESSIONS: Sessions<Session> = Sessions::new(
+    "doop",
+    // l10n: the keyring entry's label, which names it in the system's keyring
+    "arakun: Doop sign-in",
+    store_file,
+);
 
 type Seen = std::collections::HashMap<String, (Session, Credential)>;
 
@@ -279,24 +280,21 @@ fn full_credential(saved: &Session) -> Result<Credential, Error> {
     if saved.credential.has_secret() {
         // When the keyring refuses, the file's copy is used, and not moved
         // again this run.
-        let file = move_to_keyring(saved);
+        let file = move_secrets(saved);
         seen.insert(saved.id.clone(), (file, saved.credential.clone()));
         return Ok(saved.credential.clone());
     }
-    let c = match crate::secret_store::get(&secret_account(&saved.id)) {
+    let c = match SESSIONS.secret(&saved.id) {
         // The parse error is left out: it may quote the secret.
-        Ok(Some(json)) => serde_json::from_str::<Credential>(&json).map_err(|_| {
-            Error::Failed("The keyring's Doop sign-in could not be read. Sign in again.".into())
-        })?,
+        Ok(Some(json)) => serde_json::from_str::<Credential>(&json)
+            .map_err(|_| Error::Failed(t!("doop-keyring-unreadable").to_string()))?,
         Ok(None) => {
-            return Err(Error::SignedOut(
-                "The keyring has no key for this Doop sign-in. Sign in again.".into(),
-            ));
+            return Err(Error::SignedOut(t!("doop-keyring-missing").to_string()));
         }
         Err(e) => {
-            return Err(Error::Failed(format!(
-                "The keyring could not give the Doop sign-in: {e}"
-            )));
+            return Err(Error::Failed(
+                t!("doop-keyring-get-failed", error = e).to_string(),
+            ));
         }
     };
     seen.insert(saved.id.clone(), (saved.clone(), c.clone()));
@@ -306,12 +304,11 @@ fn full_credential(saved: &Session) -> Result<Credential, Error> {
 /// Moves the secrets of `saved` from the file to the keyring, and returns the
 /// session as the file has it after. When the keyring can't take them, they
 /// stay in the file and are still used.
-fn move_to_keyring(saved: &Session) -> Session {
-    let _g = store_lock();
-    let file = store_file();
-    let mut store = Store::read_from(&file);
+fn move_secrets(saved: &Session) -> Session {
+    let held = SESSIONS.lock();
+    let mut store = held.read();
     // Removed or signed in again since: nothing to move.
-    let Some(s) = store.sessions.iter_mut().find(|o| *o == saved) else {
+    let Some(at) = store.sessions.iter().position(|o| o == saved) else {
         return saved.clone();
     };
     let json = match serde_json::to_string(&saved.credential) {
@@ -321,17 +318,22 @@ fn move_to_keyring(saved: &Session) -> Session {
             return saved.clone();
         }
     };
-    if let Err(e) = crate::secret_store::set(&secret_account(&saved.id), SECRET_LABEL, &json) {
-        eprintln!("arakun: could not move the Doop sign-in to the keyring: {e}");
-        return saved.clone();
-    }
-    *s = saved.without_secrets();
-    let moved = s.clone();
-    if let Err(e) = store.write_to(&file) {
-        eprintln!("arakun: {e}");
-        return saved.clone();
-    }
-    moved
+    credentials::move_to_keyring(
+        // l10n: names the secret in the log, which is in English.
+        "the Doop sign-in",
+        || SESSIONS.keep_secret(&saved.id, &json),
+        || {
+            store.sessions[at] = saved.without_secrets();
+            match held.write(&store) {
+                Ok(()) => store.sessions[at].clone(),
+                Err(e) => {
+                    eprintln!("arakun: {e}");
+                    saved.clone()
+                }
+            }
+        },
+    )
+    .unwrap_or_else(|_| saved.clone())
 }
 
 /// One sign-in on one instance.
@@ -358,8 +360,8 @@ impl Session {
             self.name.clone()
         } else {
             match self.credential {
-                Credential::AgentKey { .. } => "Agent key".into(),
-                Credential::OAuth { .. } => "Signed in".into(),
+                Credential::AgentKey { .. } => t!("doop-account-agent-key").to_string(),
+                Credential::OAuth { .. } => t!("doop-account-signed-in").to_string(),
             }
         }
     }
@@ -376,38 +378,13 @@ impl Session {
     }
 }
 
-/// The saved sessions, as on disk.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-pub struct Store {
-    pub sessions: Vec<Session>,
-}
-
-impl Store {
-    pub fn read_from(file: &Path) -> Store {
-        std::fs::read(file)
-            .ok()
-            .and_then(|b| serde_json::from_slice(&b).ok())
-            .unwrap_or_default()
+impl Entry for Session {
+    fn id(&self) -> &str {
+        &self.id
     }
 
-    pub fn write_to(&self, file: &Path) -> Result<(), String> {
-        let json = serde_json::to_vec_pretty(self).map_err(|e| e.to_string())?;
-        crate::durable::write_private(file, &json)
-            .map_err(|e| format!("Couldn't save the Doop sign-in: {e}"))
-    }
-
-    /// Adds `s`, or replaces the session of the same user and instance.
-    pub fn upsert(&mut self, s: Session) {
-        match self.sessions.iter_mut().find(|o| o.id == s.id) {
-            Some(o) => *o = s,
-            None => self.sessions.push(s),
-        }
-    }
-
-    pub fn remove(&mut self, id: &str) -> bool {
-        let before = self.sessions.len();
-        self.sessions.retain(|s| s.id != id);
-        self.sessions.len() != before
+    fn not_saved(error: String) -> String {
+        t!("doop-save-sign-in-failed", error = error).to_string()
     }
 }
 
@@ -419,52 +396,37 @@ fn store_file() -> PathBuf {
     dir().join("sessions.json")
 }
 
-/// One writer at a time: sign-ins and token refreshes save from background threads.
-fn store_lock() -> std::sync::MutexGuard<'static, ()> {
-    static LOCK: Mutex<()> = Mutex::new(());
-    LOCK.lock().unwrap_or_else(|e| e.into_inner())
-}
-
 pub fn sessions() -> Vec<Session> {
     if let Some(s) = fixture::sessions() {
         return s;
     }
-    Store::read_from(&store_file()).sessions
+    SESSIONS.list()
 }
 
 /// Saves `s`, its key or tokens in the keyring and the rest in the file. Not
 /// on the UI thread: it asks the keyring.
 pub fn save_session(s: Session) -> Result<(), String> {
-    let _g = store_lock();
+    let held = SESSIONS.lock();
     if s.credential.has_secret() {
         let json = serde_json::to_string(&s.credential).map_err(|e| e.to_string())?;
-        crate::secret_store::set(&secret_account(&s.id), SECRET_LABEL, &json)
-            .map_err(|e| format!("The keyring could not keep the Doop sign-in: {e}"))?;
+        SESSIONS
+            .keep_secret(&s.id, &json)
+            .map_err(|e| t!("doop-keyring-set-failed", error = e).to_string())?;
     }
-    let mut store = Store::read_from(&store_file());
+    let mut store = held.read();
     store.upsert(s.without_secrets());
-    store.write_to(&store_file())
+    held.write(&store)
 }
 
 /// Removes the sign-in `id`. Its secrets leave the keyring on a thread of
 /// their own, as the keyring may wait to be unlocked.
 pub fn remove_session(id: &str) -> Result<(), String> {
-    let _g = store_lock();
-    let mut store = Store::read_from(&store_file());
+    let held = SESSIONS.lock();
+    let mut store = held.read();
     store.remove(id);
-    store.write_to(&store_file())?;
-    let id = id.to_string();
-    std::thread::spawn(move || {
-        let _g = store_lock();
-        // Signed in again meanwhile: those secrets are the new ones.
-        if !Store::read_from(&store_file())
-            .sessions
-            .iter()
-            .any(|s| s.id == id)
-        {
-            crate::secret_store::forget(&secret_account(&id));
-        }
-    });
+    held.write(&store)?;
+    drop(held);
+    SESSIONS.forget_when_gone(id);
     Ok(())
 }
 
@@ -510,19 +472,21 @@ pub fn sign_in_with_key(host: &str, key: &str) -> Result<Session, Error> {
 fn check_key(host: &str, status: u16, text: &str) -> Result<(), Error> {
     match answer(host, status, text) {
         Ok(r) if r["tools"].is_array() => Ok(()),
-        Ok(_) => Err(Error::Failed(format!(
-            "{} didn't list its tools. Is this a Doop instance?",
-            host_label(host)
-        ))),
-        Err(Error::SignedOut(_)) => Err(Error::SignedOut(format!(
-            "{} refused this key.",
-            host_label(host)
-        ))),
+        Ok(_) => Err(Error::Failed(
+            t!("doop-key-no-tools", host = host_label(host)).to_string(),
+        )),
+        Err(Error::SignedOut(_)) => Err(Error::SignedOut(
+            t!("doop-key-refused", host = host_label(host)).to_string(),
+        )),
         // The server's own words may echo the key back, so they stay out.
-        Err(Error::Failed(_)) => Err(Error::Failed(format!(
-            "{} didn't take this key (it answered {status}).",
-            host_label(host)
-        ))),
+        Err(Error::Failed(_)) => Err(Error::Failed(
+            t!(
+                "doop-key-not-taken",
+                host = host_label(host),
+                status = status
+            )
+            .to_string(),
+        )),
     }
 }
 
@@ -580,7 +544,7 @@ impl Attempt {
     /// Saves `s` unless the sign-in was canceled first.
     pub fn save(&self, s: Session) -> Result<Session, String> {
         if !self.claim(Self::SAVING) {
-            return Err("The sign-in was canceled.".into());
+            return Err(t!("doop-sign-in-canceled").to_string());
         }
         save_session(s.clone())?;
         Ok(s)
@@ -612,7 +576,7 @@ pub(crate) fn run(
     limit: u64,
 ) -> Result<(u16, Vec<u8>), Error> {
     let reply = crate::http::run(agent(), request, body, limit)
-        .map_err(|e| Error::Failed(format!("Couldn't reach Doop: {e}")))?;
+        .map_err(|e| Error::Failed(t!("doop-unreachable", error = e.to_string()).to_string()))?;
     Ok((reply.status, reply.bytes))
 }
 
@@ -623,7 +587,7 @@ fn request(method: &str, params: Value) -> Value {
 /// One JSON-RPC message to `<host>/mcp`. The token goes in the header only.
 fn post(host: &str, token: &str, message: &Value) -> Result<(u16, String), Error> {
     let builder = crate::http::request("POST", &mcp_url(host), Some(token))
-        .header("Accept", "application/json, text/event-stream");
+        .header("Accept", "application/json, text/event-stream"); // l10n: an HTTP header
     let (status, bytes) = run(builder, Some(message.to_string()), 32 * 1024 * 1024)?;
     Ok((status, String::from_utf8_lossy(&bytes).into_owned()))
 }
@@ -665,21 +629,23 @@ fn answer(host: &str, status: u16, text: &str) -> Result<Value, Error> {
         200..=299 => match said {
             Some(e) => Err(Error::Failed(e)),
             None if v.get("result").is_some() => Ok(v["result"].clone()),
-            None => Err(Error::Failed(format!(
-                "{} didn't answer as an MCP server.",
-                host_label(host)
-            ))),
+            None => Err(Error::Failed(
+                t!("doop-not-mcp", host = host_label(host)).to_string(),
+            )),
         },
-        401 | 403 => Err(Error::SignedOut(format!(
-            "{} no longer takes this sign-in.",
-            host_label(host)
-        ))),
-        404 | 405 => Err(Error::Failed(format!(
-            "{} has no MCP endpoint. Is this a Doop instance?",
-            host_label(host)
-        ))),
+        401 | 403 => Err(Error::SignedOut(
+            t!("doop-sign-in-refused", host = host_label(host)).to_string(),
+        )),
+        404 | 405 => Err(Error::Failed(
+            t!("doop-no-mcp-endpoint", host = host_label(host)).to_string(),
+        )),
         _ => Err(Error::Failed(said.unwrap_or_else(|| {
-            format!("{} answered {status}.", host_label(host))
+            t!(
+                "doop-host-answered",
+                host = host_label(host),
+                status = status
+            )
+            .to_string()
         }))),
     }
 }
@@ -714,8 +680,9 @@ fn plan(saved: Option<&Credential>, refused: Option<&str>, now: u64) -> Plan {
 }
 
 fn saved_session(id: &str) -> Option<Session> {
-    let _g = store_lock();
-    Store::read_from(&store_file())
+    SESSIONS
+        .lock()
+        .read()
         .sessions
         .into_iter()
         .find(|o| o.id == id)
@@ -738,7 +705,7 @@ fn renew_lock(id: &str) -> std::sync::Arc<Mutex<()>> {
 /// The token to send as `s`: the saved one, traded for a new one first when
 /// it ran out or when the instance just refused `refused`.
 fn token(s: &Session, refused: Option<&str>) -> Result<String, Error> {
-    let gone = || Error::SignedOut("This Doop sign-in was removed.".to_string());
+    let gone = || Error::SignedOut(t!("doop-sign-in-removed").to_string());
     let lock = renew_lock(&s.id);
     let _renewing = lock.lock().unwrap_or_else(|e| e.into_inner());
     // Another call may have traded the token since `s` was read.
@@ -753,8 +720,8 @@ fn token(s: &Session, refused: Option<&str>) -> Result<String, Error> {
     let fresh = Credential::OAuth {
         tokens: oauth::refresh(&old)?,
     };
-    let g = store_lock();
-    let mut store = Store::read_from(&store_file());
+    let held = SESSIONS.lock();
+    let mut store = held.read();
     // Removed, or signed in anew, while the instance answered: the new
     // tokens belong to a sign-in that is no longer there.
     let Some(saved) = store.sessions.iter().find(|o| o.id == s.id).cloned() else {
@@ -764,11 +731,11 @@ fn token(s: &Session, refused: Option<&str>) -> Result<String, Error> {
     // without the secrets, as both change what it keeps. Moving the secrets
     // to the keyring does not.
     if saved.without_secrets() != before {
-        drop(g);
+        drop(held);
         return Ok(full_credential(&saved)?.bearer().to_string());
     }
     let json = serde_json::to_string(&fresh).map_err(|e| Error::Failed(e.to_string()))?;
-    let kept = match crate::secret_store::set(&secret_account(&s.id), SECRET_LABEL, &json) {
+    let kept = match SESSIONS.keep_secret(&s.id, &json) {
         Ok(()) => fresh.without_secrets(),
         // The old refresh token may be spent, so the new one must not be
         // lost: the file keeps it until the keyring takes it.
@@ -782,8 +749,8 @@ fn token(s: &Session, refused: Option<&str>) -> Result<String, Error> {
         ..saved
     };
     store.upsert(saved.clone());
-    store.write_to(&store_file()).map_err(Error::Failed)?;
-    drop(g);
+    held.write(&store).map_err(Error::Failed)?;
+    drop(held);
     let access = fresh.bearer().to_string();
     credentials().insert(s.id.clone(), (saved, fresh));
     Ok(access)
@@ -896,7 +863,7 @@ fn tool_answer(r: &Value) -> Result<Answer, Error> {
     let text = texts.join("\n");
     if r["isError"].as_bool() == Some(true) {
         return Err(Error::Failed(if text.is_empty() {
-            "Doop couldn't do that.".into()
+            t!("doop-tool-failed").to_string()
         } else {
             text
         }));
@@ -1177,10 +1144,7 @@ pub fn canvases(s: &Session, tools: &[Tool]) -> Result<Option<Vec<CanvasRef>>, E
 
 pub fn canvas(s: &Session, tools: &[Tool], id: &str) -> Result<Canvas, Error> {
     let tool = find(tools, &["get_canvas", "read_canvas"]).ok_or_else(|| {
-        Error::Failed(format!(
-            "The MCP server of {} has no get_canvas tool.",
-            host_label(&s.host)
-        ))
+        Error::Failed(t!("doop-no-canvas-tool", host = host_label(&s.host)).to_string())
     })?;
     let arg = tool.arg(&["canvas_id", "canvas", "id"]);
     let got = call_tool(s, &tool.name, json!({ arg: id }))?;
@@ -1213,7 +1177,7 @@ pub fn pins(host: &str) -> Vec<CanvasRef> {
 
 /// Adds, renames (`Some`) or removes (`None`) a canvas added by link.
 pub fn set_pin(host: &str, id: &str, pin: Option<CanvasRef>) -> Result<(), String> {
-    let _g = store_lock();
+    let _held = SESSIONS.lock();
     let mut all = read_pins();
     let list = all.entry(host.to_string()).or_default();
     list.retain(|c| c.id != id);
@@ -1223,7 +1187,7 @@ pub fn set_pin(host: &str, id: &str, pin: Option<CanvasRef>) -> Result<(), Strin
     }
     let json = serde_json::to_vec_pretty(&all).map_err(|e| e.to_string())?;
     crate::durable::write(&pins_file(), &json)
-        .map_err(|e| format!("Couldn't save the canvas list: {e}"))
+        .map_err(|e| t!("doop-save-canvases-failed", error = e.to_string()).to_string())
 }
 
 // ---------------------------------------------------------------------------
@@ -1331,6 +1295,7 @@ pub fn download_thumb(s: &Session, tools: &[Tool], frame: &Frame) -> Result<Path
                 .filter(|b| is_image(b))
         })
     };
+    // l10n: the caller drops the error; a missing thumbnail shows nothing
     let bytes = get_image(&url, None).or_else(signed).ok_or("no render")?;
     let path = thumb_path(s, frame);
     crate::durable::write(&path, &shrink(bytes)).map_err(|e| e.to_string())?;
@@ -1408,10 +1373,12 @@ pub fn connect_command(agent: AgentKind, host: &str, added: bool) -> Option<Stri
         // Claude Code signs in to HTTP servers from its /mcp menu.
         AgentKind::Claude if added => Some("claude /mcp".into()),
         AgentKind::Claude => Some(format!(
+            // l10n: a shell command
             "claude mcp add --scope user --transport http {name} {url} && claude /mcp"
         )),
-        AgentKind::Droid if added => Some("droid mcp auth".into()),
+        AgentKind::Droid if added => Some("droid mcp auth".into()), // l10n: a shell command
         AgentKind::Droid => Some(format!(
+            // l10n: a shell command
             "droid mcp add {name} {url} --type http; droid mcp auth"
         )),
         _ => None,
@@ -1421,6 +1388,7 @@ pub fn connect_command(agent: AgentKind, host: &str, added: bool) -> Option<Stri
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::connection::credentials::List;
 
     #[test]
     fn hosts_come_out_as_origins() {
@@ -1781,7 +1749,7 @@ mod tests {
             credential: Credential::AgentKey { key: key.into() },
             added_at: 1,
         };
-        let mut store = Store::default();
+        let mut store = List::<Session>::default();
         store.upsert(s("a", "one"));
         store.upsert(s("b", "two"));
         store.upsert(s("a", "three"));
@@ -1790,8 +1758,35 @@ mod tests {
         assert!(!format!("{:?}", store).contains("three"));
         assert!(store.remove("a"));
         assert!(!store.remove("a"));
-        let back: Store = serde_json::from_str(&serde_json::to_string(&store).unwrap()).unwrap();
+        let back: List<Session> =
+            serde_json::from_str(&serde_json::to_string(&store).unwrap()).unwrap();
         assert_eq!(back, store);
+    }
+
+    #[test]
+    fn a_sessions_file_from_before_loads_and_saves_unchanged() {
+        let dir = std::env::temp_dir().join(format!("arakun-doop-old-{}", std::process::id()));
+        let file = dir.join("sessions.json");
+        let before = json!({"sessions": [
+            {"id": "https://doop.design#a", "host": "https://doop.design",
+             "email": "a@x.dev", "name": "A",
+             "credential": {"kind": "oauth", "tokens": {"client_id": "c1",
+                 "token_endpoint": "https://doop.design/token", "expires_at": 9}},
+             "added_at": 1},
+            {"id": "https://doop.arakun.dev#k", "host": "https://doop.arakun.dev",
+             "email": "", "name": "",
+             "credential": {"kind": "agent_key", "key": "dk_1"}, "added_at": 2}
+        ]});
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(&file, before.to_string()).unwrap();
+        let store = List::<Session>::read_from(&file);
+        assert_eq!(store.sessions.len(), 2);
+        assert!(!store.sessions[0].credential.has_secret());
+        assert_eq!(store.sessions[1].credential.bearer(), "dk_1");
+        store.write_to(&file).unwrap();
+        let after: Value = serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
+        assert_eq!(after, before);
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]

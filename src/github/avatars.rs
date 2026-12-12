@@ -135,6 +135,7 @@ fn address(login: &str) -> String {
 
 /// Downloads a login's picture into `dir`. Blocks: call it off the UI thread.
 pub fn download(dir: &Path, login: &str) -> Result<PathBuf, String> {
+    // l10n: the errors here are never shown; the callers keep the initials.
     let path = path_in(dir, login).ok_or("no login")?;
     let url = sized(&address(login), SIZE);
     let reply = crate::http::run(
@@ -144,11 +145,13 @@ pub fn download(dir: &Path, login: &str) -> Result<PathBuf, String> {
         2 * 1024 * 1024,
     )?;
     if !reply.ok() {
+        // l10n: never shown, as above.
         return Err(format!("the avatar server answered {}", reply.status));
     }
     let bytes = reply.bytes;
     // An error page is not a picture: keep the initials instead.
     if image::guess_format(&bytes).is_err() && !bytes.starts_with(&[0xff, 0xd8]) {
+        // l10n: never shown, as above.
         return Err("not an image".into());
     }
     crate::durable::write(&path, &bytes).map_err(|e| e.to_string())?;

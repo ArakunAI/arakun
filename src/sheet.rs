@@ -7,6 +7,8 @@ use std::path::Path;
 use calamine::{Data, Reader};
 use gpui::SharedString;
 
+use crate::t;
+
 /// More than this is cut, with a note: the grid stays responsive.
 const MAX_ROWS: usize = 200_000;
 const MAX_COLS: usize = 512;
@@ -52,10 +54,11 @@ pub fn read(path: &Path) -> Result<Workbook, String> {
         "csv" | "tsv" => {
             let size = std::fs::metadata(path).map_err(|e| e.to_string())?.len();
             if size > MAX_CSV_BYTES {
-                return Err(format!(
-                    "File is too large to preview ({:.1} MB)",
-                    size as f64 / 1e6
-                ));
+                return Err(t!(
+                    "sheet-too-large",
+                    size = format!("{:.1}", size as f64 / 1e6)
+                )
+                .to_string());
             }
             let bytes = std::fs::read(path).map_err(|e| e.to_string())?;
             let text = String::from_utf8_lossy(&bytes);
@@ -123,7 +126,7 @@ fn read_workbook(path: &Path) -> Result<Workbook, String> {
         sheets.push(sheet(&name, rows));
     }
     if sheets.is_empty() {
-        return Err("The workbook has no sheets".into());
+        return Err(t!("sheet-no-sheets").to_string());
     }
     Ok(Workbook { sheets })
 }

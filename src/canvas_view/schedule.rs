@@ -1,0 +1,257 @@
+//! The render decisions of `CanvasView::pump`, apart from the view so they can be
+//! tested: what a frame needs next, what a failed render leaves of it, and which frames
+//! presenting keeps ready.
+
+/// What a frame's render state calls for.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) enum Need {
+    /// Render at the wanted scale, in this order (lower first, then nearest the middle):
+    /// 0 on screen without a raster, 1 on screen blurrier than the screen, 2 the frames
+    /// presenting keeps ready, 3 off screen, 4 an animated frame far sharper than
+    /// needed (its player keeps one scale, so it renders again smaller).
+    Render(u8),
+    /// Drop the raster's levels sharper than the wanted scale.
+    Trim,
+    Nothing,
+}
+
+/// One frame, as `pump` sees it.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Frame {
+    /// The scale of its raster, if it has one.
+    pub raster: Option<f32>,
+    /// Its content changed since the raster.
+    pub stale: bool,
+    pub on_screen: bool,
+    /// The frame presented, or one presenting keeps ready (the next and the previous):
+    /// it renders at the scale presenting shows it at, at once, and is never trimmed.
+    pub presented: bool,
+    pub animated: bool,
+}
+
+/// What `f` needs when the screen wants scale `want` of it. `settled`: the camera
+/// has held still a moment; `trim`: for long enough to drop what's sharper than needed.
+pub(super) fn need(f: &Frame, want: f32, settled: bool, trim: bool) -> Need {
+    let missing = if f.on_screen {
+        0
+    } else if f.presented {
+        2
+    } else {
+        3
+    };
+    let Some(scale) = f.raster else {
+        return Need::Render(missing);
+    };
+    if f.stale {
+        return Need::Render(missing);
+    }
+    if scale + 1e-3 < want {
+        // presenting jumps between frames instead of gliding: nothing to wait for
+        if f.on_screen && (settled || f.presented) {
+            return Need::Render(1);
+        }
+        if f.presented {
+            return Need::Render(2);
+        }
+    }
+    // on screen, one step sharper is kept (zooming across 100 % doesn't render again
+    // each way); off screen, only what 100 % needs
+    let keep = want * if f.on_screen { 2. } else { 1. };
+    if trim && !f.presented && scale > keep + 1e-3 {
+        return if f.animated {
+            Need::Render(4)
+        } else {
+            Need::Trim
+        };
+    }
+    Need::Nothing
+}
+
+/// The renders of a frame that failed, so one that fails at a high scale falls back to
+/// the highest that works instead of keeping its blurry raster.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(super) struct Fails {
+    /// The scale that failed last, not yet retried.
+    last: Option<f32>,
+    /// The highest scale left to try: higher ones failed twice.
+    pub cap: Option<f32>,
+    /// Failed twice at 1x, the lowest scale: not tried again until the canvas is
+    /// opened again.
+    pub dead: bool,
+}
+
+impl Fails {
+    /// A render at `scale` failed: it is tried once more, and after a second failure
+    /// the frame renders at half that scale at most.
+    pub fn failed(&mut self, scale: f32) {
+        if self.last.is_some_and(|s| (s - scale).abs() < 1e-3) {
+            self.last = None;
+            if scale <= 1. + 1e-3 {
+                self.dead = true;
+            } else {
+                let half = (scale / 2.).max(1.);
+                self.cap = Some(self.cap.map_or(half, |c| c.min(half)));
+            }
+        } else {
+            self.last = Some(scale);
+        }
+    }
+
+    /// A render landed.
+    pub fn rendered(&mut self) {
+        self.last = None;
+    }
+
+    /// The scale to render at when the screen wants `want`.
+    pub fn limit(&self, want: f32) -> f32 {
+        self.cap.map_or(want, |c| want.min(c))
+    }
+
+    /// Whether it failed since its last render or ever stopped at a lower scale.
+    pub fn any(&self) -> bool {
+        self.last.is_some() || self.cap.is_some() || self.dead
+    }
+}
+
+/// The frames presenting keeps rendered at the scale it shows them at: the one shown,
+/// then the next and the previous in reading `order`.
+pub(super) fn present_set(order: &[usize], current: usize) -> Vec<usize> {
+    let mut out = vec![current];
+    if let Some(at) = order.iter().position(|&i| i == current) {
+        for i in [at.checked_add(1), at.checked_sub(1)].into_iter().flatten() {
+            if let Some(&f) = order.get(i)
+                && !out.contains(&f)
+            {
+                out.push(f);
+            }
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn frame(raster: Option<f32>) -> Frame {
+        Frame {
+            raster,
+            stale: false,
+            on_screen: false,
+            presented: false,
+            animated: false,
+        }
+    }
+
+    #[test]
+    fn presenting_keeps_the_next_and_previous_ready() {
+        let order = [4, 0, 2, 1];
+        assert_eq!(present_set(&order, 2), vec![2, 1, 0]);
+        assert_eq!(present_set(&order, 4), vec![4, 0]);
+        assert_eq!(present_set(&order, 1), vec![1, 2]);
+        assert_eq!(present_set(&[3], 3), vec![3]);
+        // a frame missing from the order is still kept
+        assert_eq!(present_set(&order, 9), vec![9]);
+    }
+
+    #[test]
+    fn a_presented_frame_upgrades_without_waiting_for_the_camera() {
+        let shown = Frame {
+            on_screen: true,
+            presented: true,
+            ..frame(Some(1.))
+        };
+        assert_eq!(need(&shown, 2., false, false), Need::Render(1));
+        // on the canvas, the same frame waits for the camera to hold still
+        let canvas = Frame {
+            presented: false,
+            ..shown
+        };
+        assert_eq!(need(&canvas, 2., false, false), Need::Nothing);
+        assert_eq!(need(&canvas, 2., true, false), Need::Render(1));
+    }
+
+    #[test]
+    fn the_next_frame_renders_ahead_at_the_present_scale() {
+        let next = Frame {
+            presented: true,
+            ..frame(None)
+        };
+        assert_eq!(need(&next, 2., false, false), Need::Render(2));
+        let blurry = Frame {
+            presented: true,
+            ..frame(Some(1.))
+        };
+        assert_eq!(need(&blurry, 2., false, false), Need::Render(2));
+        let sharp = Frame {
+            presented: true,
+            ..frame(Some(2.))
+        };
+        assert_eq!(need(&sharp, 2., true, true), Need::Nothing);
+        // the shown frame comes first, then the ones kept ready, then the rest
+        let off = frame(None);
+        assert_eq!(need(&off, 1., true, true), Need::Render(3));
+    }
+
+    #[test]
+    fn frames_presenting_keeps_are_never_trimmed() {
+        let kept = Frame {
+            presented: true,
+            ..frame(Some(4.))
+        };
+        assert_eq!(need(&kept, 1., true, true), Need::Nothing);
+        let off = frame(Some(4.));
+        assert_eq!(need(&off, 1., true, true), Need::Trim);
+        assert_eq!(need(&off, 1., true, false), Need::Nothing);
+        let animated = Frame {
+            animated: true,
+            ..off
+        };
+        assert_eq!(need(&animated, 1., true, true), Need::Render(4));
+        // on screen, one step sharper than the screen stays
+        let on = Frame {
+            on_screen: true,
+            ..frame(Some(2.))
+        };
+        assert_eq!(need(&on, 1., true, true), Need::Nothing);
+    }
+
+    #[test]
+    fn a_failed_render_is_retried_once_then_falls_back_a_scale() {
+        let mut f = Fails::default();
+        assert_eq!(f.limit(4.), 4.);
+        f.failed(4.);
+        // tried once more at the same scale
+        assert_eq!(f.limit(4.), 4.);
+        assert!(!f.dead && f.any());
+        f.failed(4.);
+        assert_eq!(f.limit(4.), 2.);
+        f.failed(2.);
+        f.rendered();
+        // a render in between: the next failure at 2x is a first one again
+        f.failed(2.);
+        assert_eq!(f.limit(4.), 2.);
+        f.failed(2.);
+        assert_eq!(f.limit(4.), 1.);
+        assert_eq!(f.limit(0.5), 0.5);
+        assert!(!f.dead);
+        f.failed(1.);
+        assert!(!f.dead);
+        f.failed(1.);
+        assert!(f.dead);
+    }
+
+    #[test]
+    fn a_failure_at_another_scale_does_not_count_as_the_retry() {
+        let mut f = Fails::default();
+        f.failed(4.);
+        f.failed(2.);
+        assert_eq!(f.cap, None);
+        f.failed(2.);
+        assert_eq!(f.cap, Some(1.));
+        // a later failure higher up never raises the cap
+        f.failed(4.);
+        f.failed(4.);
+        assert_eq!(f.cap, Some(1.));
+    }
+}

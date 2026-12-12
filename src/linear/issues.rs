@@ -20,6 +20,21 @@ pub fn detail(s: &Session, id: &str, mention: Option<&str>) -> Result<Detail, Ap
     shared::detail(|q, v| graphql(s, q, v), id, mention)
 }
 
+/// The keys of the teams the signed-in user can see.
+pub fn team_keys(s: &Session) -> Result<Vec<String>, ApiError> {
+    shared::team_keys(|q, v| graphql(s, q, v))
+}
+
+/// One issue by its identifier, without description or comments.
+pub fn one(s: &Session, id: &str) -> Result<Option<Issue>, ApiError> {
+    shared::one(|q, v| graphql(s, q, v), id)
+}
+
+/// Issues matching `term`, at most 20.
+pub fn search(s: &Session, term: &str) -> Result<Vec<Issue>, ApiError> {
+    shared::search(|q, v| graphql(s, q, v), term)
+}
+
 /// A follow-up's text, read with the person's own key.
 pub fn prompt_text(
     s: &Session,

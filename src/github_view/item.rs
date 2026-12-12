@@ -5,12 +5,13 @@
 use gpui::prelude::FluentBuilder as _;
 use gpui::{
     AnyElement, Context, FontWeight, Hsla, InteractiveElement as _, IntoElement,
-    ParentElement as _, StatefulInteractiveElement as _, Styled as _, div, px,
+    ParentElement as _, SharedString, StatefulInteractiveElement as _, Styled as _, div, px,
 };
 
 use super::{Confirm, GitHubView, Tab};
 use crate::github::pr::{self, CheckState, Pull, WaitingOn};
 use crate::github::queue::Details;
+use crate::t;
 use crate::theme;
 use crate::ui::{self, PillKind, Type, Typography as _, icon};
 
@@ -18,27 +19,47 @@ use crate::ui::{self, PillKind, Type, Typography as _, icon};
 const KEY_W: f32 = 140.;
 
 /// A pull request's state as an icon and a color.
-pub(super) fn pull_look(p: &Pull) -> (&'static str, Hsla, &'static str) {
+pub(super) fn pull_look(p: &Pull) -> (&'static str, Hsla, SharedString) {
     if p.merged() {
-        ("git-merge", theme::pr_merged().into(), "Merged")
+        (
+            "git-merge",
+            theme::pr_merged().into(),
+            t!("github-item-state-merged"),
+        )
     } else if !p.open() {
         (
             "git-pull-request-closed",
             theme::pr_closed().into(),
-            "Closed",
+            t!("github-item-state-closed"),
         )
     } else if p.is_draft {
-        ("git-pull-request-draft", theme::pr_draft().into(), "Draft")
+        (
+            "git-pull-request-draft",
+            theme::pr_draft().into(),
+            t!("github-item-state-draft"),
+        )
     } else {
-        ("git-pull-request", theme::pr_open().into(), "Open")
+        (
+            "git-pull-request",
+            theme::pr_open().into(),
+            t!("github-item-state-open"),
+        )
     }
 }
 
-fn issue_look(i: &pr::Issue) -> (&'static str, Hsla, &'static str) {
+fn issue_look(i: &pr::Issue) -> (&'static str, Hsla, SharedString) {
     if i.open() {
-        ("circle-dot", theme::pr_open().into(), "Open")
+        (
+            "circle-dot",
+            theme::pr_open().into(),
+            t!("github-item-state-open"),
+        )
     } else {
-        ("checkmark-circle02", theme::pr_merged().into(), "Closed")
+        (
+            "checkmark-circle02",
+            theme::pr_merged().into(),
+            t!("github-item-state-closed"),
+        )
     }
 }
 
@@ -59,17 +80,21 @@ fn dot(color: Hsla) -> gpui::Div {
 /// One property of the item: its icon, its name and its value.
 pub(super) struct Prop {
     icon: &'static str,
-    label: &'static str,
+    label: SharedString,
     value: AnyElement,
     /// Shown when the sheet folds its details to one line.
     key: bool,
 }
 
 impl Prop {
-    pub(super) fn new(icon: &'static str, label: &'static str, value: impl IntoElement) -> Self {
+    pub(super) fn new(
+        icon: &'static str,
+        label: impl Into<SharedString>,
+        value: impl IntoElement,
+    ) -> Self {
         Prop {
             icon,
-            label,
+            label: label.into(),
             value: value.into_any_element(),
             key: false,
         }
@@ -88,10 +113,10 @@ pub(super) fn prop_line(props: Vec<Prop>) -> gpui::Div {
         .flex()
         .flex_wrap()
         .items_center()
-        .gap_x(crate::ui::sp(20.))
+        .gap_x(crate::ui::sp(16.))
         .gap_y(crate::ui::sp(8.));
     for p in props.into_iter().filter(|p| p.key) {
-        let first = p.label == "Status";
+        let first = p.label == t!("github-item-status");
         line = line.child(
             div()
                 .flex()
@@ -143,7 +168,7 @@ pub(super) fn prop_row(p: Prop) -> gpui::Div {
 }
 
 /// A label in its own color, lightened enough to read on the dark card.
-fn label_chip(l: &pr::Label) -> gpui::Div {
+fn label_chip(l: &pr::Label) -> gpui::Stateful<gpui::Div> {
     let raw = u32::from_str_radix(l.color.trim_start_matches('#'), 16).unwrap_or(0x8b949e);
     let mut c: Hsla = gpui::rgb(raw).into();
     c.l = c.l.max(0.68);
@@ -160,11 +185,11 @@ impl GitHubView {
                 .flex_none()
                 .flex_wrap()
                 .items_center()
-                .gap(crate::ui::sp(10.))
-                .mx(crate::ui::sp(20.))
+                .gap(crate::ui::sp(8.))
+                .mx(crate::ui::sp(16.))
                 .mb(crate::ui::sp(8.))
-                .px(crate::ui::sp(14.))
-                .py(crate::ui::sp(10.))
+                .px(crate::ui::sp(12.))
+                .py(crate::ui::sp(8.))
                 .rounded(crate::ui::rad(ui::RADIUS_LG))
         };
         if let Some(c) = self.confirm {
@@ -174,32 +199,34 @@ impl GitHubView {
             };
             let (question, verb, needs_body) = match c {
                 Confirm::Approve => (
-                    "Approve this pull request?".to_string(),
-                    "Approve".to_string(),
+                    t!("github-item-approve-question").to_string(),
+                    t!("github-item-approve").to_string(),
                     true,
                 ),
                 Confirm::RequestChanges => (
-                    "Request changes?".to_string(),
-                    "Request changes".to_string(),
+                    t!("github-item-request-changes-question").to_string(),
+                    t!("github-item-request-changes").to_string(),
                     true,
                 ),
                 Confirm::Merge(m) => (
-                    format!(
-                        "{} {} into {base}?",
-                        super::merge_label(m),
-                        crate::github::pr::short_sha(&self.confirm_head)
-                    ),
+                    t!(
+                        "github-item-merge-question",
+                        method = super::merge_label(m).to_string(),
+                        sha = crate::github::pr::short_sha(&self.confirm_head),
+                        base = base.as_str()
+                    )
+                    .to_string(),
                     super::merge_label(m).to_string(),
                     false,
                 ),
                 Confirm::Close => (
-                    "Close this issue?".to_string(),
-                    "Close issue".to_string(),
+                    t!("github-item-close-question").to_string(),
+                    t!("github-item-close").to_string(),
                     false,
                 ),
                 Confirm::Reopen => (
-                    "Open this issue again?".to_string(),
-                    "Reopen issue".to_string(),
+                    t!("github-item-reopen-question").to_string(),
+                    t!("github-item-reopen").to_string(),
                     false,
                 ),
                 Confirm::PostDraft => {
@@ -244,7 +271,11 @@ impl GitHubView {
                         ui::key_pill(
                             "gh-confirm-yes",
                             None,
-                            if busy { "Sending…".to_string() } else { verb },
+                            if busy {
+                                t!("github-item-sending").to_string()
+                            } else {
+                                verb
+                            },
                             None,
                             PillKind::Primary,
                             !busy,
@@ -252,11 +283,18 @@ impl GitHubView {
                         .on_click(cx.listener(move |this, _, _, cx| this.run_confirm(c, cx))),
                     )
                     .child(
-                        ui::key_pill("gh-confirm-no", None, "Cancel", None, PillKind::Quiet, true)
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.confirm = None;
-                                cx.notify();
-                            })),
+                        ui::key_pill(
+                            "gh-confirm-no",
+                            None,
+                            t!("github-item-cancel"),
+                            None,
+                            PillKind::Quiet,
+                            true,
+                        )
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.confirm = None;
+                            cx.notify();
+                        })),
                     )
                     .children(self.note.as_ref().filter(|n| !n.ok).map(|n| {
                         div()
@@ -281,7 +319,7 @@ impl GitHubView {
                 .flex()
                 .flex_none()
                 .items_center()
-                .gap(crate::ui::sp(10.))
+                .gap(crate::ui::sp(8.))
                 .px(crate::ui::sp(6.))
         };
         let note = self.note.as_ref()?;
@@ -307,12 +345,11 @@ impl GitHubView {
                         .child(note.text.clone()),
                 )
                 .child(
-                    ui::icon_button("gh-note-close", "cancel01", 12., "Dismiss").on_click(
-                        cx.listener(|this, _, _, cx| {
+                    ui::icon_button("gh-note-close", "cancel01", 12., t!("github-item-dismiss"))
+                        .on_click(cx.listener(|this, _, _, cx| {
                             this.note = None;
                             cx.notify();
-                        }),
-                    ),
+                        })),
                 )
                 .into_any_element(),
         )
@@ -332,7 +369,7 @@ impl GitHubView {
             .flex()
             .flex_col()
             .gap(crate::ui::sp(12.))
-            .p(crate::ui::sp(18.))
+            .p(crate::ui::sp(16.))
             .child(ui::icon_tile(kind.icon(), 44., theme::text_muted()))
             .child(super::mono(
                 format!(
@@ -346,10 +383,10 @@ impl GitHubView {
             .child(ui::text(
                 Type::Body,
                 theme::text_muted(),
-                format!(
-                    "Updated {} ago in {}.",
-                    super::ago(n.updated()),
-                    n.repository.full_name
+                t!(
+                    "github-item-notice-updated",
+                    ago = super::ago(n.updated()),
+                    repo = n.repository.full_name.as_str()
                 ),
             ))
             .child(
@@ -360,7 +397,7 @@ impl GitHubView {
                         ui::key_pill(
                             "gh-notice-open",
                             Some(("link-square02", None)),
-                            "Open on GitHub",
+                            t!("github-item-open-github"),
                             Some("O"),
                             PillKind::Primary,
                             true,
@@ -371,7 +408,7 @@ impl GitHubView {
                         ui::key_pill(
                             "gh-notice-ask",
                             Some(("sparkles", Some(theme::text_subtle()))),
-                            "Hand to an agent",
+                            t!("github-item-hand-to-agent"),
                             None,
                             PillKind::Normal,
                             true,
@@ -390,7 +427,7 @@ impl GitHubView {
                             ui::key_pill(
                                 "gh-notice-read",
                                 Some(("tick02", None)),
-                                "Mark read",
+                                t!("github-item-mark-read"),
                                 None,
                                 PillKind::Quiet,
                                 true,
@@ -411,13 +448,14 @@ impl GitHubView {
         let blockers = pr::blockers(p);
         let waiting = pr::waiting_on(p, &me);
 
-        let status_v = ui::state_pill(icon_name, status, color);
+        let status_v = ui::state_pill(icon_name, status.clone(), color);
         let waiting_v = match &waiting {
             WaitingOn::You(why) => {
-                let why = if why == "your review is requested" {
-                    "review requested"
+                // l10n: matches the reason `pr::waiting_on` gives, in English.
+                let why: SharedString = if why == "your review is requested" {
+                    t!("github-item-review-requested")
                 } else {
-                    why.as_str()
+                    why.clone().into()
                 };
                 div()
                     .flex()
@@ -426,7 +464,11 @@ impl GitHubView {
                     .min_w_0()
                     .text_color(theme::needs_you())
                     .child(dot(theme::needs_you()))
-                    .child(div().truncate().child(format!("You · {why}")))
+                    .child(
+                        div()
+                            .truncate()
+                            .child(t!("github-item-waiting-you", why = why.as_ref())),
+                    )
             }
             WaitingOn::Author => div()
                 .flex()
@@ -453,10 +495,12 @@ impl GitHubView {
                     |d, who| d.child(self.face(&who, 20., cx)),
                 )
                 .child(div().truncate().child(match other {
-                    WaitingOn::Reviewers(who) if who.is_empty() => "A reviewer".into(),
+                    WaitingOn::Reviewers(who) if who.is_empty() => {
+                        t!("github-item-a-reviewer").to_string()
+                    }
                     WaitingOn::Reviewers(who) => who.join(", "),
-                    WaitingOn::Checks => "Checks".into(),
-                    _ => "Nobody".into(),
+                    WaitingOn::Checks => t!("github-item-checks").to_string(),
+                    _ => t!("github-item-nobody").to_string(),
                 })),
         };
         let author_v = div()
@@ -467,7 +511,9 @@ impl GitHubView {
             .child(self.face(&p.author.login, 20., cx))
             .child(div().truncate().child(p.author.login.clone()));
         let checks_v = if checks.total() == 0 {
-            div().text_color(theme::text_subtle()).child("No checks")
+            div()
+                .text_color(theme::text_subtle())
+                .child(t!("github-item-no-checks"))
         } else {
             let colors: Vec<Hsla> = checks
                 .checks
@@ -476,23 +522,25 @@ impl GitHubView {
                 .map(|c| check_color(c.state))
                 .collect();
             let what = if checks.failed > 0 {
-                format!(
-                    "{} failing",
-                    checks
+                t!(
+                    "github-item-check-failing",
+                    name = checks
                         .names(CheckState::Failed)
                         .first()
                         .cloned()
                         .unwrap_or_default()
                 )
+                .to_string()
             } else if checks.running > 0 {
-                format!(
-                    "{} running",
-                    checks
+                t!(
+                    "github-item-check-running",
+                    name = checks
                         .names(CheckState::Running)
                         .first()
                         .cloned()
                         .unwrap_or_default()
                 )
+                .to_string()
             } else {
                 String::new()
             };
@@ -514,13 +562,13 @@ impl GitHubView {
                 )
         };
         let review_text = match p.review_decision.as_str() {
-            "APPROVED" => "Approved".to_string(),
-            "CHANGES_REQUESTED" => "Changes requested".to_string(),
-            "REVIEW_REQUIRED" => "Approval required".into(),
-            _ => "No review required".into(),
+            "APPROVED" => t!("github-item-review-approved").to_string(),
+            "CHANGES_REQUESTED" => t!("github-item-review-changes-requested").to_string(),
+            "REVIEW_REQUIRED" => t!("github-item-review-required").to_string(),
+            _ => t!("github-item-review-not-required").to_string(),
         };
         let review_text = if pr::my_review_dismissed(p, &me) {
-            format!("{review_text} · yours was dismissed")
+            t!("github-item-review-dismissed", review = review_text).to_string()
         } else {
             review_text
         };
@@ -562,17 +610,19 @@ impl GitHubView {
             list
         };
         let merge_v = if blockers.is_empty() && p.open() {
-            div().text_color(theme::success()).child("Ready to merge")
+            div()
+                .text_color(theme::success())
+                .child(t!("github-item-ready-to-merge"))
         } else if !p.open() {
-            div().text_color(theme::text_muted()).child(status)
+            div().text_color(theme::text_muted()).child(status.clone())
         } else {
             div()
                 .flex_1()
                 .min_w_0()
                 .text_color(theme::text_muted())
-                .child(format!(
-                    "Blocked · {}",
-                    lower_first(&pr::blockers_text(&blockers))
+                .child(t!(
+                    "github-item-blocked",
+                    why = lower_first(&pr::blockers_text(&blockers))
                 ))
         };
         let changes_v = div()
@@ -588,7 +638,7 @@ impl GitHubView {
                 theme::diff_del().into(),
             ))
             .child(super::mono(
-                format!("{} files", p.changed_files),
+                t!("github-item-files", count = p.changed_files),
                 theme::text_subtle(),
             ));
         let commit_v = match p.commits.last() {
@@ -598,41 +648,52 @@ impl GitHubView {
                 .gap(crate::ui::sp(6.))
                 .child(super::mono(c.short_oid().to_string(), theme::text()))
                 .child(super::mono(
-                    format!("· {} ago", super::ago_iso(&c.committed_date)),
+                    t!(
+                        "github-item-commit-ago",
+                        ago = super::ago_iso(&c.committed_date)
+                    ),
                     theme::text_subtle(),
                 )),
             None => div().text_color(theme::text_subtle()).child("—"),
         };
         // A merged or closed one waits on nobody and has nothing left to merge.
         let open = p.open();
-        let mut props = vec![Prop::new(icon_name, "Status", status_v).key()];
+        let mut props = vec![Prop::new(icon_name, t!("github-item-status"), status_v).key()];
         if open {
-            props.push(Prop::new("clock01", "Waiting on", waiting_v));
+            props.push(Prop::new(
+                "clock01",
+                t!("github-item-waiting-on"),
+                waiting_v,
+            ));
         }
-        props.push(Prop::new("user", "Author", author_v));
-        props.push(Prop::new("activity01", "Checks", checks_v).key());
+        props.push(Prop::new("user", t!("github-item-author"), author_v));
+        props.push(Prop::new("activity01", t!("github-item-checks"), checks_v).key());
         if reviewers.is_empty() {
-            props.push(Prop::new("tick02", "Review", reviewers_v).key());
+            props.push(Prop::new("tick02", t!("github-item-review"), reviewers_v).key());
         } else {
-            props.push(Prop::new("tick02", "Reviewers", reviewers_v));
+            props.push(Prop::new(
+                "tick02",
+                t!("github-item-reviewers"),
+                reviewers_v,
+            ));
             props.push(
                 Prop::new(
                     "checkmark-circle02",
-                    "Review",
+                    t!("github-item-review"),
                     div().truncate().child(review_text),
                 )
                 .key(),
             );
         }
         if open {
-            props.push(Prop::new("git-merge", "Merge", merge_v).key());
+            props.push(Prop::new("git-merge", t!("github-item-merge"), merge_v).key());
         }
-        props.push(Prop::new("file01", "Changes", changes_v));
-        props.push(Prop::new("git-commit", "Commit", commit_v));
+        props.push(Prop::new("file01", t!("github-item-changes"), changes_v));
+        props.push(Prop::new("git-commit", t!("github-item-commit"), commit_v));
         if !p.labels.is_empty() {
             props.push(Prop::new(
                 "tag01",
-                "Labels",
+                t!("github-item-labels"),
                 div()
                     .flex()
                     .flex_wrap()
@@ -652,7 +713,9 @@ impl GitHubView {
             .gap(crate::ui::sp(8.))
             .min_w_0();
         if i.assignees.is_empty() {
-            assignees = assignees.text_color(theme::text_subtle()).child("Nobody");
+            assignees = assignees
+                .text_color(theme::text_subtle())
+                .child(t!("github-item-nobody"));
         }
         for a in i.assignees.iter().take(3) {
             assignees = assignees.child(
@@ -667,13 +730,13 @@ impl GitHubView {
         let mut props = vec![
             Prop::new(
                 icon_name,
-                "Status",
+                t!("github-item-status"),
                 ui::state_pill(icon_name, status, color),
             )
             .key(),
             Prop::new(
                 "user",
-                "Author",
+                t!("github-item-author"),
                 div()
                     .flex()
                     .items_center()
@@ -682,17 +745,17 @@ impl GitHubView {
                     .child(self.face(&i.author.login, 20., cx))
                     .child(div().truncate().child(i.author.login.clone())),
             ),
-            Prop::new("user", "Assignees", assignees).key(),
+            Prop::new("user", t!("github-item-assignees"), assignees).key(),
             Prop::new(
                 "comment01",
-                "Comments",
+                t!("github-item-comments"),
                 super::mono(i.comments.len().to_string(), theme::text()),
             ),
             Prop::new(
                 "calendar03",
-                "Opened",
+                t!("github-item-opened"),
                 super::mono(
-                    format!("{} ago", super::ago_iso(&i.created_at)),
+                    t!("github-item-ago", ago = super::ago_iso(&i.created_at)),
                     theme::text(),
                 ),
             ),
@@ -700,7 +763,7 @@ impl GitHubView {
         if !i.labels.is_empty() {
             props.push(Prop::new(
                 "tag01",
-                "Labels",
+                t!("github-item-labels"),
                 div()
                     .flex()
                     .flex_wrap()
@@ -726,14 +789,15 @@ impl GitHubView {
         let why_not = if !p.open() {
             Some(status.to_string())
         } else if no_rights {
-            Some("You can't merge in this repository".to_string())
+            Some(t!("github-item-no-merge-rights").to_string())
         } else if !blockers.is_empty() {
             Some(pr::blockers_text(&blockers))
         } else {
             None
         };
         let can_merge = why_not.is_none() && method.is_some() && self.busy.is_none();
-        let label = method.map_or("Merge", super::merge_label);
+        let label: SharedString =
+            method.map_or_else(|| t!("github-item-merge"), super::merge_label);
         let merge_btn = ui::key_pill(
             "gh-merge",
             Some(("git-merge", None)),
@@ -749,7 +813,7 @@ impl GitHubView {
         let agent = ui::key_pill(
             "gh-agent",
             Some(("sparkles", Some(theme::text_subtle()))),
-            "Review with agent",
+            t!("github-item-review-with-agent"),
             Some("R"),
             PillKind::Normal,
             true,
@@ -760,14 +824,12 @@ impl GitHubView {
             ui::key_pill(
                 "gh-conflicts-agent",
                 Some(("sparkles", Some(theme::text_subtle()))),
-                "Fix conflicts",
+                t!("github-item-fix-conflicts"),
                 None,
                 PillKind::Normal,
                 true,
             )
-            .tooltip(ui::tip(
-                "Start an agent that merges the base branch in and settles the conflicts",
-            ))
+            .tooltip(ui::tip_text(t!("github-item-fix-conflicts-tip")))
             .on_click(cx.listener(|this, _, _, cx| this.resolve_conflicts(cx)))
         });
         let open_threads = if p.open() {
@@ -776,11 +838,7 @@ impl GitHubView {
             0
         };
         let comments = (open_threads > 0).then(|| {
-            let label = if open_threads == 1 {
-                "Address 1 comment".to_string()
-            } else {
-                format!("Address {open_threads} comments")
-            };
+            let label = t!("github-item-address-comments", count = open_threads);
             ui::key_pill(
                 "gh-comments-agent",
                 Some(("sparkles", Some(theme::text_subtle()))),
@@ -789,9 +847,7 @@ impl GitHubView {
                 PillKind::Normal,
                 true,
             )
-            .tooltip(ui::tip(
-                "Start an agent on the open review threads: it fixes them or says why not",
-            ))
+            .tooltip(ui::tip_text(t!("github-item-address-comments-tip")))
             .on_click(cx.listener(|this, _, _, cx| this.address_comments(cx)))
         });
         div()
@@ -813,17 +869,21 @@ impl GitHubView {
         let agent = ui::key_pill(
             "gh-issue-agent",
             Some(("sparkles", Some(theme::text_subtle()))),
-            "Work on it with agent",
+            t!("github-item-work-on-issue"),
             None,
             PillKind::Normal,
             true,
         )
-        .tooltip(ui::tip("Start an agent on this issue in the open project"))
+        .tooltip(ui::tip_text(t!("github-item-work-on-issue-tip")))
         .on_click(cx.listener(|this, _, _, cx| this.work_on_issue(cx)));
         let (label, glyph, ask) = if i.open() {
-            ("Close issue", "checkmark-circle01", Confirm::Close)
+            (
+                t!("github-item-close"),
+                "checkmark-circle01",
+                Confirm::Close,
+            )
         } else {
-            ("Reopen issue", "circle-dot", Confirm::Reopen)
+            (t!("github-item-reopen"), "circle-dot", Confirm::Reopen)
         };
         let state = ui::key_pill(
             "gh-issue-state",
@@ -867,7 +927,7 @@ impl GitHubView {
         }
         let g = self.github.read(cx);
         let Some(details) = g.details(&item) else {
-            return ui::loading("Reading the pull request…").into_any_element();
+            return ui::loading(t!("github-item-loading")).into_any_element();
         };
         let tab = if matches!(details, Details::Issue(_)) {
             Tab::Timeline
@@ -924,12 +984,12 @@ fn reviewer_look(s: pr::ReviewerState) -> (&'static str, Hsla) {
     }
 }
 
-fn reviewer_word(s: pr::ReviewerState) -> &'static str {
+fn reviewer_word(s: pr::ReviewerState) -> SharedString {
     match s {
-        pr::ReviewerState::Approved => "Approved",
-        pr::ReviewerState::ChangesRequested => "Changes",
-        pr::ReviewerState::Commented => "Commented",
-        pr::ReviewerState::Requested => "Pending",
+        pr::ReviewerState::Approved => t!("github-item-reviewer-approved"),
+        pr::ReviewerState::ChangesRequested => t!("github-item-reviewer-changes"),
+        pr::ReviewerState::Commented => t!("github-item-reviewer-commented"),
+        pr::ReviewerState::Requested => t!("github-item-reviewer-pending"),
     }
 }
 

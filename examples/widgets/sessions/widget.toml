@@ -1,0 +1,13 @@
+[widget]
+id = "arakun/sessions"
+name = "Sessions"
+about = "This project's branch and its sessions, and how many need you"
+version = "0.1.0"
+license = "MIT"
+blocks = 1
+sizes = ["wide", "small", "tab"]
+every = "30s"
+
+[needs]
+git = true
+sessions = true

@@ -145,6 +145,8 @@ pub const HIDE: &[&str] = &[
     ".gemini",
     ".cursor",
     ".config/Cursor",
+    ".config/cursor",
+    ".grok",
     ".config/Code",
     ".config/discord",
     ".config/Discord",
@@ -868,6 +870,11 @@ pub fn hidden(home: &Path, caps: &[Cap]) -> Vec<Hidden> {
         config.join("himalaya"),
         config.join("gh"),
     ]);
+    // grok's sign-in, where `$GROK_HOME` puts it.
+    paths.extend(crate::agent::launch::grok_own_home(
+        std::env::var_os("GROK_HOME"),
+        home,
+    ));
     // A test Arakun's own files (`ARAKUN_STATE`) may be outside the data
     // folder. Not that whole folder: it could be the home or a project.
     paths.extend(
@@ -1525,6 +1532,8 @@ mod tests {
         );
     }
 
+    // bubblewrap and Seatbelt, Unix paths: no sandbox on Windows.
+    #[cfg(unix)]
     #[test]
     fn the_seatbelt_profile_says_the_same() {
         let mut b = sb(&[]);
@@ -1569,6 +1578,8 @@ mod tests {
         );
     }
 
+    // bubblewrap and Seatbelt, Unix paths: no sandbox on Windows.
+    #[cfg(unix)]
     #[test]
     fn the_git_metadata_stays_put() {
         let d = std::env::temp_dir().join(format!("arakun-hs-git-{}", std::process::id()));
@@ -1680,6 +1691,8 @@ mod tests {
         );
     }
 
+    // bubblewrap and Seatbelt, Unix paths: no sandbox on Windows.
+    #[cfg(unix)]
     #[test]
     fn reads_refuse_secrets() {
         let d = std::env::temp_dir().join(format!("arakun-sbx-read-{}", std::process::id()));

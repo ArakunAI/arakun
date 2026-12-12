@@ -28,11 +28,13 @@ fi
 desktop='^lib(xkbcommon|xcb|X11|Xcursor|Xi|Xrandr|wayland|fontconfig|freetype|vulkan|EGL|GL|GLX|gbm|drm)([-.]|$)'
 found=$(grep -E "$desktop" <<< "$needed" || true)
 
+indent() { sed 's/^/  /'; }
+
 echo "$bin needs:"
-sed 's/^/  /' <<< "$needed"
+indent <<< "$needed"
 if [[ -n $found ]]; then
   echo "check-server-libs: these are desktop libraries, which a server does not have:" >&2
-  sed 's/^/  /' <<< "$found" >&2
+  indent <<< "$found" >&2
   echo "Something arakun-server depends on links them; see server/Cargo.toml." >&2
   exit 1
 fi

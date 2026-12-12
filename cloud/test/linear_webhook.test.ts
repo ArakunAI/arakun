@@ -281,7 +281,7 @@ describe("Linear's webhook", () => {
     // The relay already has that id: no second frame.
     await expect(pc.inbox.next(200)).rejects.toThrow();
     // One line, with the route and the status only.
-    expect(log.mock.calls).toEqual([["POST /linear/webhook: 500"]]);
+    expect(log.mock.calls).toEqual([[{ message: "the Linear webhook failed", reason: "500" }]]);
     expect(await dump(env.DB)).not.toContain("SECRET-CONTEXT");
     expect(await dump(env.DB)).not.toContain("Make it blue");
   });
@@ -325,7 +325,7 @@ describe("Linear's webhook", () => {
     const res = await send(signedWebhook(body));
     expect(res.status).toBe(500);
     expect(await res.json()).toEqual({ error: "internal error" });
-    expect(log.mock.calls).toEqual([[`POST /linear/webhook: ${why}`]]);
+    expect(log.mock.calls).toEqual([[{ message: "the Linear webhook failed", reason: why }]]);
     await expect(pc.inbox.next(200)).rejects.toThrow();
   });
 
@@ -335,7 +335,7 @@ describe("Linear's webhook", () => {
     const hook = await signedWebhook(body);
     const res = await webhook(new Request("https://teams.test/linear/webhook", { method: "POST", headers: hook.headers, body: hook.text }), broken, createExecutionContext());
     expect(res.status).toBe(500);
-    expect(log.mock.calls).toEqual([["POST /linear/webhook: TypeError"]]);
+    expect(log.mock.calls).toEqual([[{ message: "the Linear webhook failed", reason: "TypeError" }]]);
   });
 
   it.each([
@@ -361,7 +361,7 @@ describe("Linear's webhook", () => {
     await fail();
     const res = await send(signedWebhook(body));
     expect(res.status).toBe(200);
-    expect(log.mock.calls).toEqual([[`POST /linear/webhook: ${why}`]]);
+    expect(log.mock.calls).toEqual([[{ message: "the Linear webhook failed", reason: why }]]);
     await expect(pc.inbox.next(200)).rejects.toThrow();
     expect(await count("linear_deliveries")).toBe(0);
   });
@@ -372,13 +372,17 @@ describe("Linear's webhook", () => {
     await env.DB.prepare("DELETE FROM linear_workspaces").run();
     // A stranger's words: the refusal is said in the session, which needs the workspace.
     expect((await send(signedWebhook(prompted({ userId: OTHER, body: "x", agentSessionId: SESSION })))).status).toBe(200);
-    expect(log.mock.calls).toEqual([["POST /linear/webhook: 404"]]);
+    expect(log.mock.calls).toEqual([[{ message: "the Linear webhook failed", reason: "404" }]]);
     await expect(pc.inbox.next(200)).rejects.toThrow();
   });
 
   it.each([
     ["no creator", created({ creatorId: null, issueId: ISSUE, agentSessionId: SESSION }), "Arakun starts work only for a person. Delegate this issue yourself."],
-    ["no issue", created({ creatorId: LU, issueId: null, agentSessionId: SESSION }), "Arakun works on issues. Mention it on an issue instead."],
+    [
+      "no issue",
+      created({ creatorId: LU, issueId: null, agentSessionId: SESSION }),
+      "Arakun works on issues, not yet on pull requests. Mention it on the pull request's linked issue instead.",
+    ],
     [
       "an unlinked creator",
       created({ creatorId: OTHER, issueId: ISSUE, agentSessionId: SESSION }),
@@ -394,6 +398,32 @@ describe("Linear's webhook", () => {
     expect((await send(signedWebhook(b))).status).toBe(200);
     expect(linearFake.activities()).toEqual([{ agentSessionId: SESSION, type: "error", body: text }]);
     expect(await count("linear_deliveries")).toBe(0);
+  });
+
+  it("logs the shape of a session with no issue, and none of its text", async () => {
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    await linkedComputerWithRoute();
+    const b = created({ creatorId: LU, issueId: null, agentSessionId: SESSION });
+    const session = b["agentSession"] as Record<string, unknown>;
+    session["sourceMetadata"] = {
+      type: "pullRequest",
+      pullRequest: { id: ISSUE, number: 7, title: "Make it blue", draft: false },
+      note: "Make it blue",
+      tags: ["Make it blue"],
+      "Make it blue": null,
+    };
+    expect((await send(signedWebhook(b))).status).toBe(200);
+    expect(log.mock.calls).toEqual([
+      [
+        {
+          message: "a Linear session has no issue",
+          fields: "comment,commentId,creatorId,id,issue,issueId,sourceMetadata",
+          source: "note:string,pullRequest.draft:boolean,pullRequest.id:uuid,pullRequest.number:number,pullRequest.title:string,tags:array,type:string",
+          sourceType: "pullRequest",
+        },
+      ],
+    ]);
+    expect(JSON.stringify(log.mock.calls)).not.toContain("Make it blue");
   });
 
   it("answers no route for an issue the app cannot see", async () => {
@@ -736,7 +766,7 @@ describe("follow-ups from Linear", () => {
       .run();
     expect((await send(signedWebhook(prompted({ userId: LU, body: "make it red", activityId: ACT, agentSessionId: SESSION })))).status).toBe(200);
     await expect(pc.inbox.next(200)).rejects.toThrow();
-    expect(log.mock.calls).toEqual([["POST /linear/webhook: delivery mismatch"]]);
+    expect(log.mock.calls).toEqual([[{ message: "the Linear webhook failed", reason: "delivery mismatch" }]]);
     expect(linearFake.activities()).toEqual([SENT]);
   });
 
@@ -1284,7 +1314,7 @@ describe("what the computer sends back", () => {
       linearFake.refuseOnly = "issueUpdate";
       expect((await activity(owner.session, START)).status).toBe(204);
       expect(linearFake.activities().at(-1)).toEqual({ agentSessionId: SESSION, type: "thought", body: START.body });
-      expect(log.mock.calls).toEqual([["linear start issue: 403"]]);
+      expect(log.mock.calls).toEqual([[{ message: "linear start issue failed", reason: "403" }]]);
       log.mockRestore();
     });
 
@@ -1358,7 +1388,7 @@ describe("a delivery dropped after 7 days", () => {
     linearFake.refuse = 500;
     await expect(expired(env, id)).resolves.toBeUndefined();
     expect(await expiredAt(id)).toBeTypeOf("number");
-    expect(log.mock.calls).toEqual([[`linear expiry of ${id}: 500`]]);
+    expect(log.mock.calls).toEqual([[{ message: "linear expiry failed", delivery: id, reason: "500" }]]);
     linearFake.refuse = null;
     // A machine that is gone.
     const gone = "f".repeat(32);
@@ -1373,7 +1403,7 @@ describe("a delivery dropped after 7 days", () => {
     // The database failing.
     const broken = { ...env, DB: { prepare: () => { throw new TypeError("D1 is down"); } } } as unknown as typeof env;
     await expect(expired(broken, id)).resolves.toBeUndefined();
-    expect(log.mock.calls.at(-1)).toEqual([`linear expiry of ${id}: TypeError`]);
+    expect(log.mock.calls.at(-1)).toEqual([{ message: "linear expiry failed", delivery: id, reason: "TypeError" }]);
   });
 });
 
@@ -1622,7 +1652,7 @@ describe("a cloud machine that takes Linear's work", () => {
     await runInDurableObject(env.CLOUD_MACHINE!.getByName(label), (_o, state) => state.storage.put("task_capped", Date.now()));
     expect((await send(signedWebhook(created({ creatorId: LU, issueId: ISSUE, agentSessionId: SESSION })))).status).toBe(200);
     const said = await afterWake(2);
-    expect(said[1]!.body).toMatch(/^The cloud environment stopped after .*, the most one task may run\. Wake it to go on\. The session starts on Cloud/);
+    expect(said[1]!.body).toMatch(/^Cloud stopped after .*, the most one task may run\. Wake it to go on\. The session starts on Cloud/);
   });
 
   it("is woken for a reply, but not for a stop", async () => {

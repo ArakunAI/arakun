@@ -977,6 +977,8 @@ mod tests {
         assert!(text.contains("Environment=\"A=$B\"\n"), "{text}");
     }
 
+    // systemd and launchd only; Windows has no service.
+    #[cfg(unix)]
     #[test]
     fn the_service_gets_the_path_and_what_its_folder_depends_on() {
         let shell = |key: &str| {
@@ -1032,6 +1034,8 @@ mod tests {
         assert!(text.contains("server.log</string>"));
     }
 
+    // systemd and launchd only; Windows has no service.
+    #[cfg(unix)]
     #[test]
     fn a_second_server_gets_a_service_of_its_own() {
         let base = name_for(None);

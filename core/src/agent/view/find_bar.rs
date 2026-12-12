@@ -1,6 +1,7 @@
 //! Ctrl+F in the conversation: finding matches, revealing folded ones and the bar itself.
 
 use super::*;
+use crate::ui::Type;
 
 impl ThreadView {
     /// Opens the search bar, or focuses it again. A one-line selection is
@@ -12,7 +13,7 @@ impl ThreadView {
         let input = match &self.search {
             Some(s) => s.input.clone(),
             None => {
-                let input = cx.new(|cx| TextInput::new("Find in session", cx));
+                let input = cx.new(|cx| TextInput::new(t!("agent-view-find-bar-placeholder"), cx));
                 let sub = cx.subscribe_in(
                     &input,
                     window,
@@ -308,7 +309,7 @@ impl ThreadView {
         let count = match s.current {
             _ if s.query.is_empty() => String::new(),
             Some(c) => format!("{}/{}", c + 1, s.hits.len()),
-            None => "No results".to_string(),
+            None => t!("agent-view-find-bar-none").to_string(),
         };
         let button = |id: &'static str, name: &'static str| {
             div()
@@ -356,16 +357,16 @@ impl ThreadView {
                     div()
                         .flex_1()
                         .min_w_0()
-                        .text_size(px(crate::ui::TEXT_MD))
+                        .ty(Type::Body)
                         .child(s.input.clone()),
                 )
                 .child(
                     div()
                         .flex_none()
                         .px(crate::ui::sp(4.))
-                        .text_size(px(crate::ui::TEXT_SM))
+                        .ty(Type::Label)
                         .text_color(if found || s.query.is_empty() {
-                            theme::mix(0.5)
+                            theme::text_subtle()
                         } else {
                             red().opacity(0.8)
                         })

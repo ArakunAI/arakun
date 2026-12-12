@@ -81,5 +81,47 @@
         "sig": "7A-T2HNm1C_rC5F2MDYjbF5eHBt6qWNMMuLOQmdY1vOJFlEhFPXoKQv0ZMsC0EiqMU95g_RKnd5MX5NhaACHTQ"
       }
     }
+  },
+  "log": {
+    "entries": [
+      {
+        "v": 1,
+        "team_id": "01JD0000000000000000000000",
+        "seq": 0,
+        "prev": "",
+        "at": 1795000000,
+        "by": 9001,
+        "device": "5aGHOa1mWiRjRcHwVBGPDw",
+        "kind": "create",
+        "subject": 9001,
+        "role": "owner",
+        "first_device": "5aGHOa1mWiRjRcHwVBGPDw",
+        "first_enc_pub": "BCOC1vtN8YI-PCo21juuxVD8KsbmP5HV3tHqjmMKazHAyVtmrIOj5teh4A_OWSYe21rm26ueL7HA-QDKpPY3KlQ",
+        "sig": "2yhy0OPWlhix2Xlig6w_5yH_Ix94DOEctmlRDfNRtOrJUBi0ipC8UOvrHMUiC5sE-O-eeoodz9ynkRRm9OGMUw"
+      },
+      {
+        "v": 1,
+        "team_id": "01JD0000000000000000000000",
+        "seq": 1,
+        "prev": "_k1q4I35Gd5BoVnr5nzY6Mr7V2nuTd9KU7WLkTka9oM",
+        "at": 1795000001,
+        "by": 9001,
+        "device": "5aGHOa1mWiRjRcHwVBGPDw",
+        "kind": "add",
+        "subject": 9002,
+        "role": "member",
+        "first_device": "yExR7tq5SCrBfKOYa3So7A",
+        "first_enc_pub": "BGBLTf6ZvNCsu8Sfx4yEsIDVpaMIQjXraoEtG9iLp2Vl0OY_lsp0ad78NVTDOptPENZUECcBRudzHcgWIQ7LzpU",
+        "sig": "pNmtA_Wig_C1OesQR0HUH1M0IZyqPGfFEfsweZB9ufb-LDbwpml6YEFvH57-4wVJiQ8w8nHHdsx7E0AxozGU0w"
+      }
+    ],
+    "signed": [
+      "arakun-teams/v1/log|01JD0000000000000000000000|0||1795000000|9001|5aGHOa1mWiRjRcHwVBGPDw|create|9001|owner|5aGHOa1mWiRjRcHwVBGPDw|BCOC1vtN8YI-PCo21juuxVD8KsbmP5HV3tHqjmMKazHAyVtmrIOj5teh4A_OWSYe21rm26ueL7HA-QDKpPY3KlQ",
+      "arakun-teams/v1/log|01JD0000000000000000000000|1|_k1q4I35Gd5BoVnr5nzY6Mr7V2nuTd9KU7WLkTka9oM|1795000001|9001|5aGHOa1mWiRjRcHwVBGPDw|add|9002|member|yExR7tq5SCrBfKOYa3So7A|BGBLTf6ZvNCsu8Sfx4yEsIDVpaMIQjXraoEtG9iLp2Vl0OY_lsp0ad78NVTDOptPENZUECcBRudzHcgWIQ7LzpU"
+    ],
+    "hashes": [
+      "_k1q4I35Gd5BoVnr5nzY6Mr7V2nuTd9KU7WLkTka9oM",
+      "VNrcoYL-L5nPc0M-WDJj9ztwDZNXo94sf6geckR7vWI"
+    ]
   }
 }

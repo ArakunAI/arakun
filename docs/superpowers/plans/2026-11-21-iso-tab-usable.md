@@ -1,5 +1,8 @@
 # Usable Isometric tab: implementation plan
 
+> History. The Isometric tab, `src/iso`, `iso/*.rhai` and `arakun iso` are gone:
+> the Artifacts tab replaced them (`docs/superpowers/specs/2026-11-28-artifacts-tab-design.md`).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** The Isometric tab can create scenes (New scene) and change them

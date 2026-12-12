@@ -11,12 +11,13 @@ use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use gpui::{AppContext as _, Context};
+use gpui::{AppContext as _, Context, Window};
 
 use super::Shell;
 use crate::github::{pr, queue};
 use crate::model::{Status, unix_now};
 use crate::settle::{self, Book, Merged};
+use crate::t;
 
 /// Each check asks GitHub once per project: not more often than this.
 const EVERY: Duration = Duration::from_secs(180);
@@ -276,6 +277,47 @@ impl Shell {
         cx.notify();
     }
 
+    /// Archives the session `id` from its row's hover button. When it is on
+    /// screen its tab closes, as an archived session left open would keep its
+    /// agent running: in the focused pane a New session takes its place, in
+    /// another pane of a split that pane closes.
+    pub(super) fn archive_from_row(
+        &mut self,
+        path: &Path,
+        id: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let focused = self.active_session_id().is_some_and(|open| *open == *id);
+        let in_other_pane = self
+            .strip
+            .session_tab(id)
+            .is_some_and(|i| self.strip.split_others().contains(&i));
+        // A server only hears the archive while it is connected; otherwise
+        // the tab stays, next to the warning that says it didn't go through.
+        let reached = self.find_env(path).is_some_and(|e| {
+            e.remote
+                .as_ref()
+                .is_none_or(|r| self.server_connected(&r.server))
+        });
+        self.archive_sessions(path, &[id.to_string()], cx);
+        let archived = self
+            .find_env(path)
+            .and_then(|e| e.session_index(id).map(|i| e.sessions[i].settled))
+            .unwrap_or(false);
+        if !(focused || in_other_pane) || !archived || !reached {
+            return;
+        }
+        // The New session first, so closing the tab doesn't land on a
+        // neighbour or put a blank tab in the archived session's worktree.
+        if focused {
+            self.new_session(window, cx);
+        }
+        if let Some(index) = self.strip.session_tab(id) {
+            self.remove_tab(index, false, window, cx);
+        }
+    }
+
     /// Brings the archived sessions of the environment at `path` back into
     /// the lists; with `id`, only that one.
     pub(super) fn restore_sessions(
@@ -323,8 +365,8 @@ impl Shell {
                 if let Err(e) = done {
                     this.notify(
                         crate::island::AlertKind::Warning,
-                        "Could not resolve the review threads",
-                        &format!("Pull request #{number}: {e}"),
+                        &t!("session-settle-failed"),
+                        &t!("session-settle-failed-body", number = number, error = e),
                         None,
                         cx,
                     );

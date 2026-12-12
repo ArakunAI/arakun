@@ -10,6 +10,7 @@ use super::{Modal, Shell};
 use crate::automations_view::{AutomationsDialog, AutomationsEvent};
 use crate::island::AlertKind;
 use crate::model::{self, Automation, GRACE_SECS, unix_now};
+use crate::t;
 
 /// How often the schedules are checked; runs start at most this late.
 const TICK: Duration = Duration::from_secs(20);
@@ -136,7 +137,7 @@ impl Shell {
         let project_path = project.path.clone();
         let mut envs: Vec<(PathBuf, SharedString)> = Vec::new();
         if let Some(main) = main_env(project) {
-            envs.push((main.clone(), "Main checkout".into()));
+            envs.push((main.clone(), t!("automations-main-checkout")));
         }
         envs.extend(
             project
@@ -208,10 +209,8 @@ impl Shell {
                             // rule check saves again.
                             this.notify_from(
                                 AlertKind::Failure,
-                                "Cancel not saved yet",
-                                &format!(
-                                    "The automation won't run now, but if Arakun closes before it saves, it comes back. Arakun keeps trying. {why}"
-                                ),
+                                &t!("automations-cancel-unsaved"),
+                                &t!("automations-cancel-unsaved-body", why = why.to_string()),
                                 None,
                                 None,
                                 "arakun",

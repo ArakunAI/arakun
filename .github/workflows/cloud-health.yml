@@ -1,0 +1,75 @@
+name: Cloud health
+
+# Asks the hosted cloud Worker's /healthz, which reads the database and KV,
+# every 15 minutes, and tells the staff's phones through Arakun's ntfy server
+# (cloud/ntfy, topic arakun-alerts) when it fails and when it works again
+# (.github/scripts/cloud-watch-post.sh). Three tries a minute apart, so one
+# slow answer is not an alert. The Worker's own alerts (cloud/src/alerts.ts)
+# cannot say that the Worker is down; if ntfy is down too, GitHub's own email
+# about a failed scheduled run is what is left.
+#
+# A workflow of its own, apart from cloud-check.yml, so the last finished run
+# is always the last health check. GitHub may start a scheduled run several
+# minutes late; that is accepted.
+#
+# The `cloud-watch` environment holds NTFY_TOKEN, a token of an ntfy user that
+# may write arakun-alerts. Not `production`: that one waits for a reviewer, and
+# these runs must not. Its deployment branch rule allows main only.
+
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  health:
+    name: Health
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: cloud-watch
+    permissions:
+      actions: read # the last run's result, for cloud-watch-post.sh
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+
+      - name: Ask /healthz
+        id: health
+        env:
+          BASE: https://app.arakun.dev
+        run: |
+          for try in 1 2 3; do
+            status=$(curl -sS --max-time 20 -o body.json -w '%{http_code}' "$BASE/healthz" 2>/dev/null) || status=000
+            if [ "$status" = 200 ]; then
+              echo "try $try: 200 $(cat body.json)"
+              exit 0
+            fi
+            echo "try $try: $status"
+            [ "$try" = 3 ] || sleep 60
+          done
+          # Only the names the Worker gives (database, config), never its whole answer.
+          failed=$(python3 -I -c 'import json, sys; print(", ".join(str(f) for f in json.load(open(sys.argv[1])).get("failed", [])))' body.json 2>/dev/null || true)
+          echo "detail=It answered $status${failed:+; $failed did not answer}." >> "$GITHUB_OUTPUT"
+          exit 1
+
+      - name: Tell the staff's phones
+        if: always() && steps.health.outcome != 'skipped'
+        env:
+          NTFY_TOKEN: ${{ secrets.NTFY_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          WORKFLOW: cloud-health.yml
+          CHECK_STEP: Ask /healthz
+          STEP: Tell the staff's phones
+          OUTCOME: ${{ steps.health.outcome }}
+          DETAIL: ${{ steps.health.outputs.detail }}
+          # Max: the Worker is down for everyone.
+          FAILURE_PRIORITY: "5"
+        run: .github/scripts/cloud-watch-post.sh "$OUTCOME" "The cloud Worker's health check" "$DETAIL"

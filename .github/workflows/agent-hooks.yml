@@ -1,0 +1,31 @@
+name: Agent hooks
+
+# The Claude Code hooks in .claude/hooks route each message to a skill and block
+# the commands AGENTS.md bans for the shared checkout. Their tests only ran when
+# someone remembered to; a broken rule would silently stop routing or blocking.
+# Runs on every change, not on a paths filter: a new or renamed skill changes
+# what route-mode.test.sh expects, and the job takes seconds.
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: agent-hooks-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Agent hook tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Route mode
+        run: sh .claude/hooks/route-mode.test.sh
+      - name: Shared-checkout hazards
+        run: sh .claude/hooks/block-shared-hazards.test.sh

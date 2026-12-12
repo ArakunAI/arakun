@@ -10,6 +10,7 @@
 use std::collections::HashMap;
 
 use crate::branches::{Branch, Commit, Map};
+use crate::t;
 
 /// Lanes beside the default branch's line, and colors for them.
 pub const LANES: usize = 3;
@@ -304,30 +305,32 @@ pub fn without_type(title: &str) -> &str {
 
 /// "now", "4m", "3h", "2d", "5w", "3mo", "2y": the age column.
 pub fn short_ago(t: u64, now: u64) -> String {
-    match now.saturating_sub(t) {
-        0..60 => "now".into(),
-        s @ 60..3600 => format!("{}m", s / 60),
-        s @ 3600..86_400 => format!("{}h", s / 3600),
-        s @ 86_400..1_209_600 => format!("{}d", s / 86_400),
-        s @ 1_209_600..5_184_000 => format!("{}w", s / 604_800),
-        s @ 5_184_000..31_536_000 => format!("{}mo", s / 2_592_000),
-        s => format!("{}y", s / 31_536_000),
+    let s = now.saturating_sub(t);
+    match s {
+        0..60 => t!("branch-history-short-now"),
+        60..3600 => t!("branch-history-short-minutes", count = s / 60),
+        3600..86_400 => t!("branch-history-short-hours", count = s / 3600),
+        86_400..1_209_600 => t!("branch-history-short-days", count = s / 86_400),
+        1_209_600..5_184_000 => t!("branch-history-short-weeks", count = s / 604_800),
+        5_184_000..31_536_000 => t!("branch-history-short-months", count = s / 2_592_000),
+        _ => t!("branch-history-short-years", count = s / 31_536_000),
     }
+    .to_string()
 }
 
 /// "just now", "1 minute ago", "49 minutes ago", "3 days ago": the card.
 pub fn long_ago(t: u64, now: u64) -> String {
     let s = now.saturating_sub(t);
-    let (n, unit) = match s {
-        0..60 => return "just now".into(),
-        60..3600 => (s / 60, "minute"),
-        3600..86_400 => (s / 3600, "hour"),
-        86_400..1_209_600 => (s / 86_400, "day"),
-        1_209_600..5_184_000 => (s / 604_800, "week"),
-        5_184_000..31_536_000 => (s / 2_592_000, "month"),
-        _ => (s / 31_536_000, "year"),
-    };
-    format!("{n} {unit}{} ago", if n == 1 { "" } else { "s" })
+    match s {
+        0..60 => t!("branch-history-just-now"),
+        60..3600 => t!("branch-history-minutes-ago", count = s / 60),
+        3600..86_400 => t!("branch-history-hours-ago", count = s / 3600),
+        86_400..1_209_600 => t!("branch-history-days-ago", count = s / 86_400),
+        1_209_600..5_184_000 => t!("branch-history-weeks-ago", count = s / 604_800),
+        5_184_000..31_536_000 => t!("branch-history-months-ago", count = s / 2_592_000),
+        _ => t!("branch-history-years-ago", count = s / 31_536_000),
+    }
+    .to_string()
 }
 
 /// One person behind several author names and emails.

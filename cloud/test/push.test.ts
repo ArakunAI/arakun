@@ -114,7 +114,7 @@ describe("push to iOS", () => {
     };
     expect((await deliver(`/push/v1/apns/${APNS_TOKEN}`)).status).toBe(502);
     // The log says what failed, never the token or the message.
-    for (const args of logged.mock.calls) expect(String(args)).not.toContain(APNS_TOKEN);
+    for (const args of logged.mock.calls) expect(JSON.stringify(args)).not.toContain(APNS_TOKEN);
   });
 
   it("answers 429 when Apple is busy", async () => {

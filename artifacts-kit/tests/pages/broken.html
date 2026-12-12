@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Broken on purpose</title>
+<meta name="description" content="A scene whose frame function throws half-way, to see the error panel.">
+<script src="/_kit/kit.js"></script>
+<script type="module">
+const { scene, slab } = arakun;
+scene({ seconds: 2 }, ({ t }) => {
+  if (t > 0.5) return [slab([0, 0, 0], [40, 40], 4)];
+  return [slab([0, 0, 0], [40, 40, 10 + 20 * t], 4).accent()];
+});
+</script>

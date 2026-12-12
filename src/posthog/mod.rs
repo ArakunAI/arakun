@@ -20,6 +20,7 @@
 //! names the missing scope (`scope`) so only the tab that needs it stops.
 
 pub mod ask;
+pub mod connection;
 pub mod defs;
 pub mod events;
 mod fixture;
@@ -40,7 +41,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
+use crate::connection::credentials::{self, Entry, Sessions};
 use crate::secret::Secret;
+use crate::t;
 
 /// Where an account lives: PostHog Cloud US or EU.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -99,13 +102,13 @@ impl Credential {
     }
 }
 
-/// The keyring entry of the session `id`. Not per test Arakun: the sessions
-/// file it goes with is shared too.
-fn secret_account(id: &str) -> String {
-    format!("posthog:{id}")
-}
-
-const SECRET_LABEL: &str = "arakun: PostHog personal API key";
+/// The sign-ins: `posthog/sessions.json`, the keys under `posthog:<id>`.
+static SESSIONS: Sessions<Session> = Sessions::new(
+    "posthog",
+    // l10n: the name of the keyring entry, which stays the same in every language
+    "arakun: PostHog personal API key",
+    store_file,
+);
 
 /// The keys read from the keyring this run, by session. The tab makes many
 /// calls at once, and each would ask the keyring again otherwise.
@@ -125,7 +128,7 @@ fn key_for(s: &Session) -> Result<String, ApiError> {
         return Ok(String::new());
     }
     if let Some(key) = s.credential.in_file() {
-        move_to_keyring(&s.id, key);
+        move_key(&s.id, key);
         return Ok(key.to_string());
     }
     // Held while the keyring is asked, so calls that start together wait for
@@ -134,45 +137,47 @@ fn key_for(s: &Session) -> Result<String, ApiError> {
     if let Some(key) = keys.get(&s.id) {
         return Ok(key.clone());
     }
-    match crate::secret_store::get(&secret_account(&s.id)) {
+    match SESSIONS.secret(&s.id) {
         Ok(Some(key)) => {
             keys.insert(s.id.clone(), key.clone());
             Ok(key)
         }
         Ok(None) => Err(ApiError::SignedOut(
-            "The keyring has no key for this sign-in. Sign in again.".into(),
+            t!("posthog-error-keyring-empty").to_string(),
         )),
-        Err(e) => Err(ApiError::Failed(format!(
-            "The keyring could not give the PostHog key: {e}"
-        ))),
+        Err(e) => Err(ApiError::Failed(
+            t!("posthog-error-keyring-read", error = e.to_string()).to_string(),
+        )),
     }
 }
 
 /// Moves the key of session `id` from the file to the keyring. When the
 /// keyring can't take it, it stays in the file and is still used.
-fn move_to_keyring(id: &str, key: &str) {
-    let _g = store_lock();
-    let file = store_file();
-    let mut store = Store::read_from(&file);
+fn move_key(id: &str, key: &str) {
+    let held = SESSIONS.lock();
+    let mut store = held.read();
     // Removed or signed in again since `key` was read: nothing to move.
-    let Some(s) = store
+    let Some(at) = store
         .sessions
-        .iter_mut()
-        .find(|s| s.id == id && s.credential.in_file() == Some(key))
+        .iter()
+        .position(|s| s.id == id && s.credential.in_file() == Some(key))
     else {
         return;
     };
-    if let Err(e) = crate::secret_store::set(&secret_account(id), SECRET_LABEL, key) {
-        eprintln!("arakun: could not move the PostHog key to the keyring: {e}");
-        return;
-    }
-    s.credential = Credential::ApiKey {
-        key: Secret::default(),
-    };
-    if let Err(e) = store.write_to(&file) {
-        eprintln!("arakun: {e}");
-    }
-    keys().insert(id.to_string(), key.to_string());
+    let _ = credentials::move_to_keyring(
+        // l10n: names the secret in the log, which is in English.
+        "the PostHog key",
+        || SESSIONS.keep_secret(id, key),
+        || {
+            store.sessions[at].credential = Credential::ApiKey {
+                key: Secret::default(),
+            };
+            if let Err(e) = held.write(&store) {
+                eprintln!("arakun: {e}");
+            }
+            keys().insert(id.to_string(), key.to_string());
+        },
+    );
 }
 
 /// One signed-in PostHog user on one region.
@@ -204,35 +209,13 @@ impl Session {
     }
 }
 
-/// The saved sessions, as on disk.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-pub struct Store {
-    pub sessions: Vec<Session>,
-}
-
-impl Store {
-    pub fn read_from(file: &Path) -> Store {
-        crate::durable::load_json(file).unwrap_or_default()
+impl Entry for Session {
+    fn id(&self) -> &str {
+        &self.id
     }
 
-    pub fn write_to(&self, file: &Path) -> Result<(), String> {
-        let json = serde_json::to_vec_pretty(self).map_err(|e| e.to_string())?;
-        crate::durable::write_private(file, &json)
-            .map_err(|e| format!("Couldn't save the PostHog sign-in: {e}"))
-    }
-
-    /// Adds `s`, or replaces the session of the same user and region.
-    pub fn upsert(&mut self, s: Session) {
-        match self.sessions.iter_mut().find(|o| o.id == s.id) {
-            Some(o) => *o = s,
-            None => self.sessions.push(s),
-        }
-    }
-
-    pub fn remove(&mut self, id: &str) -> bool {
-        let before = self.sessions.len();
-        self.sessions.retain(|s| s.id != id);
-        self.sessions.len() != before
+    fn not_saved(error: String) -> String {
+        t!("posthog-error-save-sign-in", error = error).to_string()
     }
 }
 
@@ -248,25 +231,19 @@ fn store_file() -> PathBuf {
     dir().join("sessions.json")
 }
 
-/// One writer at a time: sign-ins save from background threads.
-fn store_lock() -> std::sync::MutexGuard<'static, ()> {
-    static LOCK: Mutex<()> = Mutex::new(());
-    LOCK.lock().unwrap_or_else(|e| e.into_inner())
-}
-
 pub fn sessions() -> Vec<Session> {
     forget_shared_cache();
     if let Some(s) = fixture::sessions() {
         return s;
     }
-    Store::read_from(&store_file()).sessions
+    SESSIONS.list()
 }
 
 /// Saves `s`, its key in the keyring and the rest in the file. Not on the UI
 /// thread: it asks the keyring.
 pub fn save_session(mut s: Session) -> Result<(), String> {
-    let _g = store_lock();
-    let mut store = Store::read_from(&store_file());
+    let held = SESSIONS.lock();
+    let mut store = held.read();
     let key = s.credential.bearer().to_string();
     // The key saved before, to tell whether this is the same one again.
     let before =
@@ -276,13 +253,12 @@ pub fn save_session(mut s: Session) -> Result<(), String> {
             .find(|o| o.id == s.id)
             .map(|o| match o.credential.in_file() {
                 Some(k) => Some(k.to_string()),
-                None => crate::secret_store::get(&secret_account(&o.id))
-                    .ok()
-                    .flatten(),
+                None => SESSIONS.secret(&o.id).ok().flatten(),
             });
     if !key.is_empty() {
-        crate::secret_store::set(&secret_account(&s.id), SECRET_LABEL, &key)
-            .map_err(|e| format!("The keyring could not keep the PostHog key: {e}"))?;
+        SESSIONS
+            .keep_secret(&s.id, &key)
+            .map_err(|e| t!("posthog-error-keyring-write", error = e.to_string()).to_string())?;
         s.credential = Credential::ApiKey {
             key: Secret::default(),
         };
@@ -294,31 +270,21 @@ pub fn save_session(mut s: Session) -> Result<(), String> {
         clear_answers(&s.id)?;
     }
     store.upsert(s);
-    store.write_to(&store_file())
+    held.write(&store)
 }
 
 /// Removes the sign-in `id`. Its key leaves the keyring on a thread of its
 /// own, as the keyring may wait to be unlocked.
 pub fn remove_session(id: &str) -> Result<(), String> {
-    let _g = store_lock();
-    let mut store = Store::read_from(&store_file());
+    let held = SESSIONS.lock();
+    let mut store = held.read();
     invalidate_directory()?;
     clear_answers(id)?;
     store.remove(id);
-    store.write_to(&store_file())?;
+    held.write(&store)?;
     keys().remove(id);
-    let id = id.to_string();
-    std::thread::spawn(move || {
-        let _g = store_lock();
-        // Signed in again meanwhile: that key is the new one.
-        if !Store::read_from(&store_file())
-            .sessions
-            .iter()
-            .any(|s| s.id == id)
-        {
-            crate::secret_store::forget(&secret_account(&id));
-        }
-    });
+    drop(held);
+    SESSIONS.forget_when_gone(id);
     Ok(())
 }
 
@@ -338,9 +304,7 @@ fn clear_answers(id: &str) -> Result<(), String> {
     match std::fs::remove_dir_all(answers_dir(id)) {
         Ok(()) => Ok(()),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
-        Err(e) => Err(format!(
-            "Could not clear this account's cached answers: {e}"
-        )),
+        Err(e) => Err(t!("posthog-error-clear-cache", error = e.to_string()).to_string()),
     }
 }
 
@@ -348,9 +312,11 @@ fn clear_answers(id: &str) -> Result<(), String> {
 /// when the sign-in was removed or its key replaced while the request ran, so
 /// a late answer can't come back after its cache was cleared.
 fn cache_answer(s: &Session, file: &Path, value: &impl Serialize) -> std::io::Result<()> {
-    let _guard = store_lock();
+    let _held = SESSIONS.lock();
     if !sessions().iter().any(|o| o.same_sign_in(s)) {
-        return Err(std::io::Error::other("The sign-in changed."));
+        return Err(std::io::Error::other(
+            t!("posthog-error-sign-in-changed").to_string(),
+        ));
     }
     crate::durable::write_private(file, &serde_json::to_vec(value)?)
 }
@@ -390,9 +356,11 @@ impl ApiError {
         match self {
             ApiError::SignedOut(m) | ApiError::Failed(m) => m.clone(),
             ApiError::RateLimited(until) => {
-                format!("PostHog asked to wait until {}.", clock(*until))
+                t!("posthog-error-rate-limited", time = clock(*until)).to_string()
             }
-            ApiError::MissingScope(scope) => format!("The key lacks the {scope} scope."),
+            ApiError::MissingScope(scope) => {
+                t!("posthog-error-missing-scope", scope = scope.clone()).to_string()
+            }
         }
     }
 }
@@ -461,7 +429,9 @@ fn fetch(
         body.map(Value::to_string),
         16 * 1024 * 1024,
     )
-    .map_err(|e| ApiError::Failed(format!("Couldn't reach PostHog: {e}")))?;
+    .map_err(|e| {
+        ApiError::Failed(t!("posthog-error-unreachable", error = e.to_string()).to_string())
+    })?;
     let number = |names: &[&str]| {
         names
             .iter()
@@ -509,14 +479,16 @@ fn answer(status: u16, retry: Option<&str>, text: &str, now: u64) -> Result<Valu
         200..=299 => Ok(v),
         429 => Err(ApiError::RateLimited(retry_after(retry, now))),
         401 => Err(ApiError::SignedOut(
-            detail.unwrap_or_else(|| "PostHog refused the sign-in.".into()),
+            detail.unwrap_or_else(|| t!("posthog-error-refused").to_string()),
         )),
-        403 => Err(ApiError::SignedOut(detail.unwrap_or_else(|| {
-            "This sign-in can't read that (a missing scope?).".into()
+        403 => {
+            Err(ApiError::SignedOut(detail.unwrap_or_else(|| {
+                t!("posthog-error-forbidden").to_string()
+            })))
+        }
+        _ => Err(ApiError::Failed(detail.unwrap_or_else(|| {
+            t!("posthog-error-status", status = status).to_string()
         }))),
-        _ => Err(ApiError::Failed(
-            detail.unwrap_or_else(|| format!("PostHog answered {status}.")),
-        )),
     }
 }
 
@@ -538,9 +510,9 @@ pub(crate) fn call(
         query::reserve(&s.id, now)?;
     }
     let reply = match fetch(&s.host, &key, method, path, body) {
-        Err(ApiError::Failed(e)) if writes(method, path) => Err(ApiError::Failed(format!(
-            "{e} The change may still have been saved. Reload before trying again."
-        ))),
+        Err(ApiError::Failed(e)) if writes(method, path) => Err(ApiError::Failed(
+            t!("posthog-error-write-unsure", error = e).to_string(),
+        )),
         other => other,
     };
     if bucket(path) == "query" {
@@ -559,11 +531,14 @@ pub(crate) fn call(
         // A refused change is not a missing read scope: the tab keeps
         // working, and the person needs PostHog's reason.
         Err(ApiError::SignedOut(detail)) if reply.status == 403 && writes(method, path) => {
-            Err(ApiError::Failed(format!(
-                "PostHog refused this change. The key needs {}, and the project may \
-                 require approval for it. PostHog said: {detail}",
-                write_scope(path)
-            )))
+            Err(ApiError::Failed(
+                t!(
+                    "posthog-error-write-refused",
+                    scope = write_scope(path),
+                    detail = detail
+                )
+                .to_string(),
+            ))
         }
         Err(ApiError::SignedOut(detail)) if reply.status == 403 => {
             Err(scope::forbidden(path, &detail)
@@ -613,9 +588,7 @@ pub fn identify(host: &str, credential: Credential) -> Result<Session, ApiError>
         .unwrap_or_default();
     let email = me["email"].as_str().unwrap_or_default().to_string();
     if uuid.is_empty() && email.is_empty() {
-        return Err(ApiError::Failed(
-            "PostHog didn't say who this sign-in belongs to.".into(),
-        ));
+        return Err(ApiError::Failed(t!("posthog-error-no-user").to_string()));
     }
     let name = [me["first_name"].as_str(), me["last_name"].as_str()]
         .into_iter()
@@ -645,14 +618,16 @@ pub fn identify(host: &str, credential: Credential) -> Result<Session, ApiError>
 pub fn sign_in_with_key(key: &str, region: Option<Region>) -> Result<Session, ApiError> {
     let key = key.trim();
     if key.starts_with("phc_") {
-        return Err(ApiError::Failed("That's a project key (phc_), which only sends events. Paste a personal API key (phx_).".into()));
+        return Err(ApiError::Failed(
+            t!("posthog-error-project-key").to_string(),
+        ));
     }
     let credential = Credential::ApiKey { key: key.into() };
     let tries: Vec<Region> = match region {
         Some(r) => vec![r],
         None => Region::ALL.to_vec(),
     };
-    let mut last = ApiError::Failed("No region to try.".into());
+    let mut last = ApiError::Failed(t!("posthog-error-no-region").to_string());
     for r in tries {
         match identify(r.host(), credential.clone()) {
             Ok(s) => return Ok(s),
@@ -708,7 +683,7 @@ fn invalidate_directory() -> Result<(), String> {
     match std::fs::remove_file(directory_file()) {
         Ok(()) => Ok(()),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
-        Err(e) => Err(format!("Could not clear the saved project directory: {e}")),
+        Err(e) => Err(t!("posthog-error-clear-directory", error = e.to_string()).to_string()),
     }
 }
 
@@ -839,7 +814,7 @@ pub fn load_directory(sessions: &[Session]) -> Directory {
     }
     // Same as `cache_answer`: a directory read with a sign-in that changed
     // since is not saved.
-    let _guard = store_lock();
+    let _held = SESSIONS.lock();
     let now = self::sessions();
     if sessions.len() == now.len()
         && sessions.iter().zip(&now).all(|(a, b)| a.same_sign_in(b))
@@ -1024,10 +999,13 @@ pub struct Overview {
 
 pub const HOURS: usize = 24;
 
+// l10n: HogQL queries for PostHog
 const TOTALS: &str = "SELECT count(), countIf(event = '$pageview'), uniq(person_id) FROM events \
     WHERE timestamp > now() - INTERVAL 24 HOUR";
+// l10n: a HogQL query
 const HOURLY: &str = "SELECT intDiv(dateDiff('second', timestamp, now()), 3600) AS ago, count(), uniq(person_id) FROM events \
     WHERE timestamp > now() - INTERVAL 24 HOUR GROUP BY ago ORDER BY ago";
+// l10n: a HogQL query
 const ISSUES: &str = "SELECT properties.$exception_issue_id AS issue, any(properties.$exception_types), \
     any(properties.$exception_values), count(), uniq(person_id), max(timestamp) AS last FROM events \
     WHERE event = '$exception' AND timestamp > now() - INTERVAL 7 DAY AND issue IS NOT NULL \
@@ -1121,20 +1099,24 @@ fn parse_flags(v: &Value) -> Vec<Flag> {
                 .cloned()
                 .unwrap_or_default();
             let rollout = if f["filters"]["multivariate"].is_object() {
-                "multivariate".to_string()
+                t!("posthog-flag-rollout-multivariate").to_string()
             } else if groups.len() == 1 {
                 let g = &groups[0];
                 let pct = g["rollout_percentage"].as_f64().unwrap_or(100.);
                 let props = g["properties"].as_array().is_some_and(|p| !p.is_empty());
                 if props {
-                    format!("{pct:.0}% of a condition")
+                    t!(
+                        "posthog-flag-rollout-condition",
+                        percent = format!("{pct:.0}")
+                    )
+                    .to_string()
                 } else {
                     format!("{pct:.0}%")
                 }
             } else if groups.is_empty() {
                 "0%".to_string()
             } else {
-                format!("{} conditions", groups.len())
+                t!("posthog-flag-rollout-conditions", count = groups.len()).to_string()
             };
             Some(Flag {
                 id: f["id"].as_u64()?,
@@ -1156,8 +1138,11 @@ fn parse_flags(v: &Value) -> Vec<Flag> {
 pub(crate) fn joined<T>(
     h: std::thread::ScopedJoinHandle<'_, Result<T, ApiError>>,
 ) -> Result<T, ApiError> {
-    h.join()
-        .unwrap_or_else(|_| Err(ApiError::Failed("The read crashed.".into())))
+    h.join().unwrap_or_else(|_| {
+        Err(ApiError::Failed(
+            t!("posthog-error-read-crashed").to_string(),
+        ))
+    })
 }
 
 /// Reads the overview of `p` as `s`: three HogQL queries and the flags list,
@@ -1189,7 +1174,7 @@ pub fn load_overview(
                 None,
             )?;
             let items: Vec<Experiment> = serde_json::from_value(value["results"].clone())
-                .map_err(|_| ApiError::Failed("Could not read the experiments list.".into()))?;
+                .map_err(|_| ApiError::Failed(t!("posthog-error-experiments-list").to_string()))?;
             Ok((items, value["next"].is_string()))
         });
         (joined(t), joined(h), joined(i), joined(f), joined(e))
@@ -1246,19 +1231,19 @@ pub fn load_overview(
             o.pageviews = num(&r[1]);
             o.visitors = num(&r[2]);
         }
-        Err(e) => problem("Events", e),
+        Err(e) => problem(&t!("posthog-overview-part-events"), e),
     }
     match &hourly {
         Ok(rows) => o.hourly = parse_hourly(rows),
-        Err(e) => problem("Hourly events", e),
+        Err(e) => problem(&t!("posthog-overview-part-hourly"), e),
     }
     match &issues {
         Ok(rows) => o.issues = parse_issues(rows),
-        Err(e) => problem("Error tracking", e),
+        Err(e) => problem(&t!("posthog-overview-part-errors"), e),
     }
     match &flags {
         Ok(v) => o.flags = parse_flags(v),
-        Err(e) => problem("Feature flags", e),
+        Err(e) => problem(&t!("posthog-overview-part-flags"), e),
     }
     o.experiment_error = None;
     match experiments {
@@ -1279,6 +1264,7 @@ pub fn load_overview(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::connection::credentials::List;
 
     fn project(session: &str, id: u64, token: &str) -> Project {
         Project {
@@ -1334,13 +1320,13 @@ mod tests {
             credential: Credential::ApiKey { key: key.into() },
             added_at: 1,
         };
-        let mut store = Store::default();
+        let mut store = List::<Session>::default();
         store.upsert(s("us#a", "alice@example.com", "phx_1"));
         store.upsert(s("us#b", "bob@example.org", "phx_2"));
         // The same user again replaces only its own session.
         store.upsert(s("us#a", "alice@example.com", "phx_3"));
         store.write_to(&file).unwrap();
-        let back = Store::read_from(&file);
+        let back = List::<Session>::read_from(&file);
         assert_eq!(back, store);
         assert_eq!(back.sessions.len(), 2);
         assert_eq!(
@@ -1360,6 +1346,30 @@ mod tests {
         let mut store = back;
         assert!(store.remove("us#b"));
         assert!(!store.remove("us#b"));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_sessions_file_from_before_loads_and_saves_unchanged() {
+        let dir = std::env::temp_dir().join(format!("arakun-ph-old-{}", std::process::id()));
+        let file = dir.join("sessions.json");
+        let before = json!({"sessions": [
+            {"id": "https://us.posthog.com#a", "host": "https://us.posthog.com",
+             "email": "alice@example.com", "name": "Alice",
+             "credential": {"kind": "api_key"}, "added_at": 1},
+            {"id": "https://eu.posthog.com#b", "host": "https://eu.posthog.com",
+             "email": "bob@example.org", "name": "",
+             "credential": {"kind": "api_key", "key": "phx_1"}, "added_at": 2}
+        ]});
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(&file, before.to_string()).unwrap();
+        let store = List::<Session>::read_from(&file);
+        assert_eq!(store.sessions.len(), 2);
+        assert_eq!(store.sessions[0].credential.in_file(), None);
+        assert_eq!(store.sessions[1].credential.in_file(), Some("phx_1"));
+        store.write_to(&file).unwrap();
+        let after: Value = serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
+        assert_eq!(after, before);
         let _ = std::fs::remove_dir_all(dir);
     }
 

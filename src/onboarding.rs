@@ -2,10 +2,14 @@
 //! what it finds on the machine, and the note that it was done. The shell
 //! shows it (`shell::onboarding`); nothing here draws.
 
+use gpui::SharedString;
 use serde::{Deserialize, Serialize};
 
 use crate::agent::AgentKind;
+use crate::connection::github::GitHubCli;
+use crate::connection::{Connection as _, Status};
 use crate::sidebar::View;
+use crate::t;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Step {
@@ -19,7 +23,7 @@ pub enum Step {
 }
 
 impl Step {
-    /// Its name in the step bar and in telemetry.
+    /// Its name in telemetry. The step bar shows `name`.
     pub fn label(self) -> &'static str {
         match self {
             Step::Welcome => "Welcome",
@@ -30,31 +34,46 @@ impl Step {
         }
     }
 
-    pub fn title(self) -> &'static str {
+    /// Its name in the step bar.
+    pub fn name(self) -> SharedString {
         match self {
-            Step::Welcome => "Welcome to Arakun",
-            Step::Agents => "Which agent starts new sessions?",
-            Step::Project => "Where do you work?",
-            Step::Look => "Make it yours",
-            Step::Connect => "Anything outside this machine?",
+            Step::Welcome => t!("onboarding-step-welcome"),
+            Step::Agents => t!("onboarding-step-agents"),
+            Step::Project => t!("onboarding-step-project"),
+            Step::Look => t!("onboarding-step-look"),
+            Step::Connect => t!("onboarding-step-connect"),
         }
     }
 
-    pub fn blurb(self) -> &'static str {
+    /// The label of the button that goes on to this step.
+    pub fn next(self) -> SharedString {
         match self {
-            Step::Welcome => "One window for the coding agents you already have.",
-            Step::Agents => {
-                "Arakun runs the agents you already have. You can switch for any session later."
-            }
-            Step::Project => {
-                "Pick a git repository. Every branch you work on gets its own environment, with its own agents, terminals and browser."
-            }
-            Step::Look => {
-                "The window changes as you pick. Corners, spacing and the rest are in Settings."
-            }
-            Step::Connect => {
-                "All three are optional. Each one can wait, and each one is in Settings later."
-            }
+            // Nothing comes before the welcome, so no button leads to it.
+            Step::Welcome => t!("onboarding-start"),
+            Step::Agents => t!("onboarding-next-agents"),
+            Step::Project => t!("onboarding-next-project"),
+            Step::Look => t!("onboarding-next-look"),
+            Step::Connect => t!("onboarding-next-connect"),
+        }
+    }
+
+    pub fn title(self) -> SharedString {
+        match self {
+            Step::Welcome => t!("onboarding-welcome-title"),
+            Step::Agents => t!("onboarding-agents-title"),
+            Step::Project => t!("onboarding-project-title"),
+            Step::Look => t!("onboarding-look-title"),
+            Step::Connect => t!("onboarding-connect-title"),
+        }
+    }
+
+    pub fn blurb(self) -> SharedString {
+        match self {
+            Step::Welcome => t!("onboarding-welcome-intro"),
+            Step::Agents => t!("onboarding-agents-blurb"),
+            Step::Project => t!("onboarding-project-blurb"),
+            Step::Look => t!("onboarding-look-blurb"),
+            Step::Connect => t!("onboarding-connect-blurb"),
         }
     }
 }
@@ -113,7 +132,7 @@ pub const AGENTS: [AgentKind; 7] = [
     AgentKind::OpenCode,
     AgentKind::Droid,
     AgentKind::Devin,
-    AgentKind::Cursor,
+    AgentKind::GrokBuild,
     AgentKind::Antigravity,
 ];
 
@@ -135,7 +154,7 @@ pub struct AgentRow {
 
 /// Claude Code and Codex run through an adapter that Arakun installs with npm
 /// and that brings the agent's own binary; `has` is that adapter. OpenCode,
-/// Droid, Devin, Cursor and Antigravity are the user's own CLIs; `has` is the CLI.
+/// Droid, Devin, Grok Build and Antigravity are the user's own CLIs; `has` is the CLI.
 fn readiness(agent: AgentKind, has: bool, npm: bool) -> Readiness {
     let through_npm = matches!(agent, AgentKind::Claude | AgentKind::Codex);
     match (has, through_npm && npm) {
@@ -157,9 +176,10 @@ pub fn find_agents() -> Vec<AgentRow> {
                 AgentKind::OpenCode => crate::agent::opencode_bin().is_ok(),
                 AgentKind::Droid => crate::agent::droid_bin().is_ok(),
                 AgentKind::Devin => crate::agent::devin_bin().is_ok(),
-                AgentKind::Cursor => crate::agent::cursor_bin().is_ok(),
+                AgentKind::GrokBuild => crate::agent::grok_bin().is_ok(),
                 AgentKind::Antigravity => crate::agent::agy_bin().is_ok(),
                 AgentKind::WorkersAi => false,
+                AgentKind::Registry(_) => crate::agent::adapter_install(agent).is_none(),
             };
             AgentRow {
                 agent,
@@ -169,19 +189,43 @@ pub fn find_agents() -> Vec<AgentRow> {
         .collect()
 }
 
-/// Where to get what a missing agent needs, and what the link says.
+/// Where to get what a missing agent needs, and what the link says, in
+/// English: `arakun doctor` prints it. The setup shows `install_label`.
 pub fn install_link(agent: AgentKind) -> (&'static str, &'static str) {
     match agent {
-        AgentKind::Claude | AgentKind::Codex => ("Needs Node.js for npm", "https://nodejs.org"),
+        AgentKind::Claude | AgentKind::Codex | AgentKind::Registry(_) => {
+            // l10n: CLI output of `arakun doctor`; the setup shows install_label.
+            ("Needs Node.js for npm", "https://nodejs.org")
+        }
+        // l10n: CLI output of `arakun doctor`; the setup shows install_label.
         AgentKind::OpenCode => ("Get OpenCode", AgentKind::OpenCode.install_url()),
+        // l10n: CLI output of `arakun doctor`; the setup shows install_label.
         AgentKind::Droid => ("Get Droid", AgentKind::Droid.install_url()),
+        // l10n: CLI output of `arakun doctor`; the setup shows install_label.
         AgentKind::Devin => ("Get the Devin CLI", AgentKind::Devin.install_url()),
-        AgentKind::Cursor => ("Get the Cursor CLI", AgentKind::Cursor.install_url()),
+        // l10n: CLI output of `arakun doctor`; the setup shows install_label.
+        AgentKind::GrokBuild => ("Get the Grok Build CLI", AgentKind::GrokBuild.install_url()),
         AgentKind::Antigravity => (
+            // l10n: CLI output of `arakun doctor`; the setup shows install_label.
             "Get the Antigravity CLI",
             AgentKind::Antigravity.install_url(),
         ),
         AgentKind::WorkersAi => ("", ""),
+    }
+}
+
+/// What the setup's link to `install_link` says.
+pub fn install_label(agent: AgentKind) -> SharedString {
+    match agent {
+        AgentKind::Claude | AgentKind::Codex | AgentKind::Registry(_) => {
+            t!("onboarding-install-node")
+        }
+        AgentKind::OpenCode => t!("onboarding-install-opencode"),
+        AgentKind::Droid => t!("onboarding-install-droid"),
+        AgentKind::Devin => t!("onboarding-install-devin"),
+        AgentKind::GrokBuild => t!("onboarding-install-grok-build"),
+        AgentKind::Antigravity => t!("onboarding-install-antigravity"),
+        AgentKind::WorkersAi => SharedString::default(),
     }
 }
 
@@ -204,34 +248,10 @@ pub fn pick(rows: &[AgentRow], current: AgentKind) -> Option<AgentKind> {
 // ---------------------------------------------------------------------------
 // GitHub
 
-/// The GitHub tab reads through the GitHub CLI's own sign-in.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum GitHub {
-    Connected,
-    SignedOut,
-    NoGh,
-}
-
-pub const GH_LOGIN: &str = "gh auth login";
-pub const GH_URL: &str = "https://cli.github.com";
-
-/// Asks `gh` whether it is signed in. Starts a process; call it off the UI
-/// thread.
-pub fn find_github() -> GitHub {
-    // It checks the token with GitHub, so a stalled network would hold it.
-    let status = crate::platform::output_within(
-        crate::platform::command("gh").args(["auth", "status"]),
-        None,
-        crate::platform::GIT_REMOTE,
-    )
-    .map(|o| o.status);
-    match status {
-        Ok(s) if s.success() => GitHub::Connected,
-        // Offline it fails; one that hangs is taken the same way.
-        Ok(_) => GitHub::SignedOut,
-        Err(e) if e.kind() == std::io::ErrorKind::TimedOut => GitHub::SignedOut,
-        Err(_) => GitHub::NoGh,
-    }
+/// Asks the GitHub CLI whether it is signed in. The GitHub tab reads through
+/// its sign-in. Starts processes; call it off the UI thread.
+pub fn find_github() -> Status {
+    GitHubCli::new().check()
 }
 
 /// The sidebar tabs a finished setup turns on, for what the user set up in
@@ -239,9 +259,9 @@ pub fn find_github() -> GitHub {
 /// without this the GitHub they just connected and the phone they chose to
 /// pair have no row in the sidebar. A setup opened again leaves GitHub as it
 /// is: a returning user may have turned it off on purpose.
-pub fn views_set_up(fresh: bool, github: Option<GitHub>, pair_phone: bool) -> Vec<View> {
+pub fn views_set_up(fresh: bool, github: Option<&Status>, pair_phone: bool) -> Vec<View> {
     let mut on = Vec::new();
-    if fresh && github == Some(GitHub::Connected) {
+    if fresh && github.is_some_and(Status::is_ready) {
         on.push(View::GitHub);
     }
     if pair_phone {
@@ -300,7 +320,7 @@ mod tests {
         assert_eq!(readiness(AgentKind::Droid, false, true), Readiness::Missing);
         assert_eq!(readiness(AgentKind::Devin, false, true), Readiness::Missing);
         assert_eq!(
-            readiness(AgentKind::Cursor, false, true),
+            readiness(AgentKind::GrokBuild, false, true),
             Readiness::Missing
         );
         assert_eq!(
@@ -334,14 +354,16 @@ mod tests {
 
     #[test]
     fn the_setup_turns_on_the_tabs_it_set_up() {
-        let connected = Some(GitHub::Connected);
+        let ready = Status::Ready { who: None };
+        let connected = Some(&ready);
         assert_eq!(views_set_up(true, connected, false), [View::GitHub]);
         assert_eq!(
             views_set_up(true, connected, true),
             [View::GitHub, View::Phone]
         );
         // GitHub not signed in, or still being asked.
-        assert!(views_set_up(true, Some(GitHub::SignedOut), false).is_empty());
+        assert!(views_set_up(true, Some(&Status::NeedsSignIn), false).is_empty());
+        assert!(views_set_up(true, Some(&Status::Offline), false).is_empty());
         assert!(views_set_up(true, None, false).is_empty());
         // Opened again: only what was asked for there.
         assert!(views_set_up(false, connected, false).is_empty());

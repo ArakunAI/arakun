@@ -60,6 +60,7 @@ fn render_entry(e: &Entry) -> Option<String> {
             if *error { "error" } else { "notice" },
             text.trim()
         ),
+        // l10n: arakun agent log output, for the terminal
         Entry::Compacted { .. } => "(context compacted)".into(),
         _ => return None,
     })

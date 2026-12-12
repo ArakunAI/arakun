@@ -1,4 +1,4 @@
-# The repository's labels. `.github/workflows/labels.yml` creates and updates
+# The repository's labels. `.depot/workflows/labels.yml` creates and updates
 # them from this file on pushes to main, and dry-runs a change on its pull request.
 #
 # - Labels are matched by name. To rename one, change `name` and set `from_name`
@@ -55,9 +55,10 @@
 - name: "area: phone"
   color: "#fbca04"
   description: The phone page and remote (phone/, core/src/phone/)
-- name: "area: iso"
+- name: "area: artifacts"
+  from_name: "area: iso"
   color: "#0e8a16"
-  description: Isometric scenes
+  description: Artifacts and their scenes
 - name: "area: ci"
   color: "#bfdadc"
   description: Workflows and releases

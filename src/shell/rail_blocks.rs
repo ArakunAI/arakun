@@ -1,13 +1,13 @@
 //! The rail's segments and pieces (`crate::sidebar`): drawing each one as the
 //! user arranged it, in full or narrowed to icons.
 
-use std::sync::OnceLock;
+use crate::ui::Type;
 
 use gpui::Point;
 
-use super::sidebar_builder::BuilderSel;
 use super::*;
-use crate::sidebar::{BadgeMode, Collapse, Item, Mode, Piece, Pin, Section, TitleAction, View};
+use crate::sidebar::{Collapse, Item, Mode, Piece, Section, View};
+use crate::t;
 
 /// A count on a rail row. Most counts are plain gray numbers; a failure or
 /// something waiting on the user keeps its color, with a dot.
@@ -35,38 +35,32 @@ pub(super) const RAIL_STRIP_W: f32 = 40.;
 /// What a tile's tooltip says under its name about sessions: how many need
 /// the user, failed and work, leaving out what is zero.
 fn sessions_line(waiting: usize, failed: usize, working: usize, notices: usize) -> Option<String> {
+    // Each count is a whole phrase, so a translation orders its own words.
     let parts: Vec<String> = [
-        (waiting, "need you"),
-        (failed, "failed"),
-        (working, "working"),
-        (notices, if notices == 1 { "notice" } else { "notices" }),
+        (waiting > 0).then(|| t!("sidebar-tile-need-you", count = waiting)),
+        (failed > 0).then(|| t!("sidebar-tile-failed", count = failed)),
+        (working > 0).then(|| t!("sidebar-tile-working", count = working)),
+        (notices > 0).then(|| t!("sidebar-tile-notices", count = notices)),
     ]
     .into_iter()
-    .filter(|(n, _)| *n > 0)
-    .map(|(n, what)| format!("{n} {what}"))
+    .flatten()
+    .map(|p| p.to_string())
     .collect();
     (!parts.is_empty()).then(|| parts.join(" · "))
 }
 
-fn badge_pill(b: Badge, mode: BadgeMode) -> Option<gpui::Div> {
+fn badge_pill(b: Badge) -> gpui::Div {
     let dot = || div().flex_none().size(px(6.)).rounded_full().bg(b.color());
-    match mode {
-        BadgeMode::Off => None,
-        BadgeMode::Urgent if !b.urgent => None,
-        BadgeMode::Dot => Some(dot()),
-        _ => Some(
-            div()
-                .flex()
-                .flex_none()
-                .items_center()
-                .gap(crate::ui::sp(5.))
-                .when(b.color.is_some(), |d| d.child(dot()))
-                .font_family(theme::FONT_MONO)
-                .text_size(px(ui::TEXT_XS))
-                .text_color(b.color())
-                .child(b.count.to_string()),
-        ),
-    }
+    div()
+        .flex()
+        .flex_none()
+        .items_center()
+        .gap(crate::ui::sp(5.))
+        .when(b.color.is_some(), |d| d.child(dot()))
+        .font_family(theme::FONT_MONO)
+        .ty(Type::Caption)
+        .text_color(b.color())
+        .child(b.count.to_string())
 }
 
 /// The number on the Inbox button. Two characters at most fit its corner.
@@ -89,7 +83,7 @@ fn running_mark(count: usize) -> gpui::Div {
         .rounded_full()
         .bg(theme::accent())
         .font_family(theme::FONT_MONO)
-        .text_size(px(ui::TEXT_XS))
+        .ty(Type::Caption)
         .font_weight(FontWeight::SEMIBOLD)
         .text_color(theme::on_accent())
         .child(inbox_count_label(count))
@@ -107,14 +101,16 @@ pub(super) fn view_id(view: View) -> &'static str {
         View::Memory => "nav-memory",
         View::Usage => "nav-usage",
         View::Marketplace => "nav-extensions",
+        #[cfg(feature = "cloudflare")]
         View::Cloudflare => "nav-cloudflare",
+        #[cfg(feature = "posthog")]
         View::PostHog => "nav-posthog",
         View::Linear => "nav-linear",
         View::Doop => "nav-doop",
         #[cfg(feature = "coderlabs")]
         View::Site => "nav-site",
-        View::Isometric => "nav-isometric",
-        #[cfg(feature = "coderlabs")]
+        View::Artifacts => "nav-artifacts",
+        #[cfg(feature = "canvas")]
         View::Canvas => "nav-canvas",
         View::Phone => "nav-phone",
         View::Servers => "nav-servers",
@@ -127,6 +123,10 @@ pub(super) fn view_id(view: View) -> &'static str {
 
 /// How wide the rail must be to show a row's shortcut beside its label.
 const RAIL_SHORTCUT_MIN_W: f32 = 200.;
+/// The longest label that fits beside its shortcut at `RAIL_SHORTCUT_MIN_W`,
+/// and the room each letter past it takes.
+const RAIL_SHORTCUT_LABEL_CHARS: usize = 8;
+const RAIL_SHORTCUT_CHAR_W: f32 = 7.;
 
 /// The least a run of scrolling sections (the projects and environments)
 /// keeps on a short window: the rest of the rail scrolls instead.
@@ -148,24 +148,6 @@ pub(super) fn url_title(url: &str) -> String {
     host.trim_start_matches("www.").to_string()
 }
 
-/// Who commits here, from git's global config: the User piece's name and email.
-pub(super) fn git_identity() -> &'static (String, String) {
-    static ID: OnceLock<(String, String)> = OnceLock::new();
-    ID.get_or_init(|| {
-        let get = |key: &str| {
-            crate::platform::output_within(
-                crate::platform::command("git").args(["config", "--global", key]),
-                None,
-                crate::platform::GIT_LOCAL,
-            )
-            .ok()
-            .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
-            .unwrap_or_default()
-        };
-        (get("user.name"), get("user.email"))
-    })
-}
-
 /// A round avatar with the first letter of the name.
 pub(super) fn avatar(name: &str, size: f32) -> gpui::Div {
     let letter = name
@@ -185,15 +167,6 @@ pub(super) fn avatar(name: &str, size: f32) -> gpui::Div {
         .font_weight(FontWeight::SEMIBOLD)
         .text_color(theme::text())
         .child(letter)
-}
-
-/// What the rail says when a segment went: "Tools removed", or "Segment
-/// removed" for one with no name. Short, to fit beside Undo in a narrow rail.
-fn section_gone(section: &Section, how: &str) -> String {
-    match section.title.trim() {
-        "" => format!("Segment {how}"),
-        title => format!("{title} {how}"),
-    }
 }
 
 impl Shell {
@@ -220,7 +193,7 @@ impl Shell {
         let line = match piece {
             Piece::Usage { .. } | Piece::View { view: View::Usage } => {
                 let seats = crate::agent::plan::latest_seats();
-                account_view::usage_summary(
+                usage_card::usage_summary(
                     self.account.read(cx),
                     seats.as_ref(),
                     crate::agent::opencode_plan::latest().as_ref(),
@@ -337,7 +310,9 @@ impl Shell {
             View::Memory => self.open_memory_tab(window, cx),
             View::Usage => self.open_usage_tab(window, cx),
             View::Marketplace => self.open_extensions_tab(window, cx),
+            #[cfg(feature = "cloudflare")]
             View::Cloudflare => self.open_cloudflare_tab(window, cx),
+            #[cfg(feature = "posthog")]
             View::PostHog => self.open_posthog_tab(window, cx),
             View::Linear => self.open_linear_tab(window, cx),
             View::Doop => self.open_doop_tab(window, cx),
@@ -345,8 +320,8 @@ impl Shell {
             View::Site => self.open_site_tab(window, cx),
             #[cfg(feature = "team")]
             View::Team => self.open_team_tab(window, cx),
-            View::Isometric => self.open_iso_tab(window, cx),
-            #[cfg(feature = "coderlabs")]
+            View::Artifacts => self.open_artifacts_tab(window, cx),
+            #[cfg(feature = "canvas")]
             View::Canvas => self.open_canvas_tab(None, window, cx),
             View::Phone => self.open_phone_tab(window, cx),
             View::Servers => self.open_servers_tab(window, cx),
@@ -363,45 +338,6 @@ impl Shell {
                 cx.notify();
             }
         }
-    }
-
-    pub(super) fn open_pin(&mut self, pin: Pin, window: &mut Window, cx: &mut Context<Self>) {
-        if !self.has_projects() {
-            self.open_picker(window, cx);
-            return;
-        }
-        match pin {
-            // An edited pin keeps its text as typed: give it a scheme as the
-            // address bar would, for the desktop's browser.
-            Pin::Url { url, .. } => {
-                self.open_url(crate::browser::url::from_input(&url), window, cx)
-            }
-            Pin::File { path, .. } => self.open_doc_tab(TabKind::File { path }, window, cx),
-            Pin::Command { command, .. } => self.spawn_terminal_command(
-                Some(crate::platform::run_then_shell(&command)),
-                true,
-                window,
-                cx,
-            ),
-        }
-    }
-
-    fn run_title_action(&mut self, a: TitleAction, window: &mut Window, cx: &mut Context<Self>) {
-        match a {
-            TitleAction::New => self.open_new_dialog(window, cx),
-            TitleAction::NewSession => window.dispatch_action(Box::new(NewSession), cx),
-            TitleAction::NewTerminal => window.dispatch_action(Box::new(NewTerminal), cx),
-        }
-    }
-
-    /// A change from the rail itself (folding a segment, hiding a row): it
-    /// can be undone in the builder like any other.
-    pub(super) fn edit_sidebar(
-        &mut self,
-        cx: &mut Context<Self>,
-        f: impl FnOnce(&mut crate::sidebar::Sidebar),
-    ) {
-        self.change_sidebar(cx, f);
     }
 
     /// Whether the rail draws a piece: a view that is an extension only once
@@ -435,15 +371,16 @@ impl Shell {
             return false;
         };
         let section = &self.sidebar.sections[s];
-        !self.rail_narrow() && !section.row && !(section.collapsible && section.collapsed)
+        !self.rail_narrow() && !(section.collapsible && section.collapsed)
     }
 
+    /// Nothing in it to draw. A segment emptied by hand hides too: segments
+    /// come from the preset, so there is no taking it out.
     pub(super) fn rail_section_hidden(&self, section: &Section, cx: &App) -> bool {
-        !section.items.is_empty()
-            && section
-                .items
-                .iter()
-                .all(|i| !self.rail_shows(&i.piece, cx) || self.folded_away(&i.piece))
+        section
+            .items
+            .iter()
+            .all(|i| !self.rail_shows(&i.piece, cx) || self.folded_away(&i.piece))
     }
 
     /// Whether `piece` waits in More views while the rail is folded to icons.
@@ -454,7 +391,10 @@ impl Shell {
     pub(super) fn hide_rail_item(&mut self, path: crate::sidebar::Path, cx: &mut Context<Self>) {
         self.menu = None;
         self.remove_from_rail(
-            |s| s.get(path).map(|i| format!("{} hidden", i.name())),
+            |s| {
+                s.get(path)
+                    .map(|i| t!("sidebar-removed-hidden", name = i.name()).to_string())
+            },
             cx,
             |s| {
                 s.remove(path);
@@ -467,7 +407,6 @@ impl Shell {
     /// The segments in the user's order. Fixed ones stay put; scrolling ones
     /// next to each other share one scroll between them.
     pub(super) fn render_rail_sections(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
-        let narrow = self.rail_narrow();
         let mut out: Vec<AnyElement> = Vec::new();
         let mut run: Vec<AnyElement> = Vec::new();
         let flush = |run: &mut Vec<AnyElement>, out: &mut Vec<AnyElement>| {
@@ -488,9 +427,7 @@ impl Shell {
         };
         for (si, section) in self.sidebar.sections.iter().enumerate() {
             // Arranging, no segment hides: its title is how it is reached.
-            if (narrow && section.hide_in_icons)
-                || (!self.arranging() && self.rail_section_hidden(section, cx))
-            {
+            if !self.arranging() && self.rail_section_hidden(section, cx) {
                 continue;
             }
             // The strip is drawn beside the rest (`render_rail_strip`).
@@ -498,18 +435,17 @@ impl Shell {
                 continue;
             }
             let el = self.render_section(si, section, cx);
-            match section.mode {
-                Mode::Scroll => run.push(el),
-                Mode::Fixed | Mode::Strip => {
-                    flush(&mut run, &mut out);
-                    out.push(div().flex_none().child(el).into_any_element());
-                }
+            if section.scrolls() {
+                run.push(el);
+            } else {
+                flush(&mut run, &mut out);
+                out.push(div().flex_none().child(el).into_any_element());
             }
         }
         flush(&mut run, &mut out);
         // Nothing scrolls: the fixed segments still split top from bottom at
         // the first one past the middle, so the last sits at the bottom.
-        if !self.sidebar.sections.iter().any(|s| s.mode == Mode::Scroll) && out.len() > 1 {
+        if !self.sidebar.sections.iter().any(Section::scrolls) && out.len() > 1 {
             let last = out.pop().expect("len > 1");
             out.push(div().flex_1().into_any_element());
             out.push(last);
@@ -534,7 +470,7 @@ impl Shell {
         let badges: Vec<Badge> = shown
             .iter()
             .filter_map(|i| match i.piece {
-                Piece::View { view } if i.badge != BadgeMode::Off => self.view_badge(view, cx),
+                Piece::View { view } => self.view_badge(view, cx),
                 _ => None,
             })
             .filter(|b| b.count > 0)
@@ -558,18 +494,14 @@ impl Shell {
         let narrow = self.rail_narrow();
         let arranging = self.arranging();
         let folded = section.collapsible && section.collapsed && !narrow && !arranging;
-        // Narrowed, the rail is a column of icons already.
-        // Arranging, a row of icons is a list too: every piece can be reached.
-        let in_row = section.row && !narrow && !arranging;
         let mut body = div()
             .flex()
-            .when(in_row, |d| d.flex_row().flex_wrap().items_center())
-            .when(!in_row, |d| d.flex_col())
+            .flex_col()
             .gap(crate::ui::sp(1.))
             .px(crate::ui::sp(8.));
         if !folded {
-            // Narrowed or in a row, every piece is one icon, so Inbox keeps its own.
-            let pair = if narrow || in_row || arranging {
+            // Narrowed, every piece is one icon, so Inbox keeps its own.
+            let pair = if narrow || arranging {
                 None
             } else {
                 section.inbox_by_search()
@@ -587,7 +519,7 @@ impl Shell {
                             )
                         })
                     }
-                    _ => self.render_item((si, ii), item, in_row, cx),
+                    _ => self.render_item((si, ii), item, false, cx),
                 };
                 // Arranging, a piece that draws nothing now (empty, quiet)
                 // still gets a row, so it can be selected and moved.
@@ -597,7 +529,7 @@ impl Shell {
                 });
                 if let Some(el) = el {
                     body = body.child(if arranging {
-                        self.arrange_target(BuilderSel::Item((si, ii)), el, narrow || in_row, cx)
+                        self.arrange_target((si, ii), el, narrow, cx)
                     } else {
                         el
                     });
@@ -614,14 +546,21 @@ impl Shell {
                 .items
                 .iter()
                 .any(|i| matches!(i.piece, Piece::Projects { .. }));
-        // Arranging, every segment shows its title so it can be selected.
-        let title = ((section.show_title || arranging) && !narrow).then(|| {
+        let new_button = section.has_new_button();
+        // In the Chats tab the projects' segment holds the chats instead.
+        let chats_here = new_button && self.chats_tab_shown();
+        let holds_tree = holds_tree && !chats_here;
+        let shown_title = if chats_here {
+            t!("sidebar-tab-chats")
+        } else {
+            crate::sidebar::shown_title(&section.title)
+        };
+        let title = (section.show_title && !narrow).then(|| {
             let collapsible = section.collapsible;
             div()
                 .id(("rail-section", si))
                 .when(collapsible, |d| {
-                    ui::labelled(d, gpui::Role::Button, section.title.clone())
-                        .aria_expanded(!folded)
+                    ui::labelled(d, gpui::Role::Button, shown_title.clone()).aria_expanded(!folded)
                 })
                 .group("rail-section")
                 .flex()
@@ -630,19 +569,15 @@ impl Shell {
                 .h(px(28.))
                 .mx(px(8.))
                 .pl(crate::ui::sp(8.))
-                .pr(crate::ui::sp(if section.action.is_some() {
-                    3.
-                } else {
-                    8.
-                }))
+                .pr(crate::ui::sp(if new_button { 3. } else { 8. }))
                 .rounded(crate::ui::rad(8.))
-                .text_size(px(ui::TEXT_SM))
+                .ty(Type::Caption)
                 .text_color(theme::text_subtle())
                 .when(collapsible, |d| {
                     d.cursor_pointer()
                         .hover(|s| s.text_color(theme::content()))
                         .child(ui::hover_fill(
-                            ui::motion::Fills::hover(theme::hover()),
+                            ui::motion::Fills::hover(theme::fill_hover()),
                             crate::ui::rad(8.),
                         ))
                         // Saved, so it opens folded next time, but not a step
@@ -660,7 +595,7 @@ impl Shell {
                         .flex_1()
                         .min_w_0()
                         .truncate()
-                        .child(section.title.clone()),
+                        .child(shown_title.clone()),
                 )
                 .when_some(peek, |d, (pieces, dot)| {
                     d.when(pieces > 0, |d| {
@@ -668,7 +603,7 @@ impl Shell {
                             div()
                                 .flex_none()
                                 .font_family(theme::FONT_MONO)
-                                .text_size(px(ui::TEXT_XS))
+                                .ty(Type::Caption)
                                 .text_color(theme::text_faint())
                                 .child(pieces.to_string()),
                         )
@@ -695,13 +630,30 @@ impl Shell {
                 .when(holds_tree, |d| {
                     d.child(self.tree_sort_button("rail-section-sort", cx))
                 })
-                .when_some(section.action, |d, a| {
+                .when(new_button && !chats_here, |d| {
                     d.child(
-                        super::rail::heading_button(("rail-section-action", si), a.label())
-                            .on_click(cx.listener(move |this, _, window, cx| {
+                        super::rail::heading_button(
+                            ("rail-section-action", si),
+                            t!("sidebar-new-session-or-project"),
+                        )
+                        .on_click(cx.listener(
+                            move |this, _, window, cx| {
                                 cx.stop_propagation();
-                                this.run_title_action(a, window, cx)
-                            })),
+                                this.open_new_dialog(window, cx)
+                            },
+                        )),
+                    )
+                })
+                .when(chats_here, |d| {
+                    d.child(
+                        super::rail::heading_button(
+                            ("rail-section-new-chat", si),
+                            t!("sidebar-new-chat"),
+                        )
+                        .on_click(cx.listener(|this, _, window, cx| {
+                            cx.stop_propagation();
+                            let _ = this.run_action(Act::NewChat, Caller::Person, None, window, cx);
+                        })),
                     )
                 })
                 .on_mouse_down(
@@ -709,28 +661,18 @@ impl Shell {
                     cx.listener(move |this, ev: &gpui::MouseDownEvent, _, cx| {
                         cx.stop_propagation();
                         this.menu = Some(ContextMenu {
-                            target: MenuTarget::RailSection(si),
+                            target: MenuTarget::RailSection,
                             at: ev.position,
                         });
                         cx.notify();
                     }),
                 )
         });
-        let title = title.map(|t| {
-            if arranging {
-                self.arrange_target(BuilderSel::Section(si), t.into_any_element(), false, cx)
-            } else {
-                t.into_any_element()
-            }
-        });
         let end = (arranging && !folded).then(|| self.arrange_end(si, section.items.len(), cx));
-        let selected = arranging && self.builder.sel == Some(BuilderSel::Section(si));
         div()
             .flex()
             .flex_col()
             .py(crate::ui::sp(4.))
-            // Space, not a line, between sections.
-            .when(section.line_above, |d| d.mt(crate::ui::sp(10.)))
             // Arranging, each segment shows where it starts and ends.
             .when(arranging, |d| {
                 d.mx(crate::ui::sp(4.))
@@ -746,11 +688,7 @@ impl Shell {
             .children(end)
             .when(arranging, |d| {
                 d.child(super::arrange::dashed_outline(
-                    if selected {
-                        theme::active()
-                    } else {
-                        theme::text_faint()
-                    },
+                    theme::text_faint(),
                     crate::ui::rad(10.),
                 ))
             })
@@ -769,8 +707,8 @@ impl Shell {
 
     /// The Help menu's button at the end of the Settings row.
     fn help_button(&self, cx: &mut Context<Self>) -> gpui::Stateful<gpui::Div> {
-        icon_button("rail-help", "help-circle", 14., "Help").on_click(cx.listener(
-            |this, ev: &gpui::ClickEvent, _, cx| {
+        icon_button("rail-help", "help-circle", 14., t!("sidebar-piece-help")).on_click(
+            cx.listener(|this, ev: &gpui::ClickEvent, _, cx| {
                 // The Settings row under it must not open too.
                 cx.stop_propagation();
                 this.menu = Some(ContextMenu {
@@ -778,8 +716,8 @@ impl Shell {
                     at: ev.position(),
                 });
                 cx.notify();
-            },
-        ))
+            }),
+        )
     }
 
     pub(super) fn render_item(
@@ -804,28 +742,9 @@ impl Shell {
             Piece::View { view } => self.subnav_view() == Some(view),
             _ => false,
         };
-        // Arranging, a quiet piece still shows, so it can be selected and
-        // moved; open, it shows too.
-        if item.only_when_busy
-            && badge.is_none()
-            && matches!(item.piece, Piece::View { .. })
-            && !self.arranging()
-            && !open
-        {
-            return None;
-        }
         let name = item.name();
-        let lead: AnyElement = match &item.emoji {
-            Some(e) => div()
-                .w(px(16.))
-                .text_size(px(ui::TEXT_MD))
-                .child(e.clone())
-                .into_any_element(),
-            // The chrome stays a step under the content: small, faint icons.
-            None => icon(item.piece.icon(), 15.)
-                .text_color(theme::text_faint())
-                .into_any_element(),
-        };
+        // The chrome stays a step under the content: small, faint icons.
+        let lead = icon(item.piece.icon(), 15.).text_color(theme::text_faint());
         let row_id = SharedString::from(match &item.piece {
             Piece::View { view } => view_id(*view).to_string(),
             _ => format!("rail-item-{}-{}", path.0, path.1),
@@ -868,7 +787,7 @@ impl Shell {
                 .rounded(crate::ui::rad(8.))
                 .w_full()
                 .when(in_row, |d| d.w(px(style.density.row_h())).flex_none())
-                .text_size(px(ui::TEXT_MD))
+                .ty(Type::Body)
                 .text_color(theme::text_subtle())
                 .cursor_pointer()
                 .hover(|s| s.text_color(theme::content()))
@@ -899,14 +818,19 @@ impl Shell {
                 )
         };
         // A rail squeezed by a small window keeps the label and drops the key:
-        // the tooltip still names it.
-        let roomy = self.rail_width() >= RAIL_SHORTCUT_MIN_W;
+        // the tooltip still names it. A label longer than the English
+        // "Settings", as in many languages, needs the room too.
+        let longer = name
+            .chars()
+            .count()
+            .saturating_sub(RAIL_SHORTCUT_LABEL_CHARS) as f32;
+        let roomy = self.rail_width() >= RAIL_SHORTCUT_MIN_W + longer * RAIL_SHORTCUT_CHAR_W;
         let shortcut = |p: &Piece| {
             piece_shortcut(p)
                 .filter(|_| style.shortcuts && roomy)
                 .map(|s| {
                     div()
-                        .text_size(px(ui::TEXT_XS))
+                        .ty(Type::Caption)
                         .font_weight(FontWeight::NORMAL)
                         .text_color(theme::text_faint())
                         .child(crate::platform::shortcut_label(s))
@@ -916,7 +840,7 @@ impl Shell {
         let el = match &item.piece {
             Piece::View { view } => {
                 let view = *view;
-                let pill = badge.and_then(|b| badge_pill(b, item.badge));
+                let pill = badge.map(badge_pill);
                 let row = row(pill.map(|p| p.into_any_element()))
                     // Narrowed, a count shows as a dot on the icon.
                     .when(narrow && badge.is_some(), |d| {
@@ -937,14 +861,6 @@ impl Shell {
                         this.open_view(view, ev.position(), window, cx)
                     }));
                 row.into_any_element()
-            }
-            Piece::Pin { pin } => {
-                let open = pin.clone();
-                row(None)
-                    .on_click(cx.listener(move |this, _, window, cx| {
-                        this.open_pin(open.clone(), window, cx)
-                    }))
-                    .into_any_element()
             }
             // A menu button: named for screen readers, which never see the
             // icon-only rail's text, and reached with Tab.
@@ -1010,13 +926,14 @@ impl Shell {
                     .on_click(cx.listener(|this, _, _, cx| this.toggle_rail(cx)))
                     .into_any_element()
             }
-            Piece::NewSession => {
-                row(None)
-                    .on_click(cx.listener(|_, _, window, cx| {
-                        window.dispatch_action(Box::new(NewSession), cx)
-                    }))
-                    .into_any_element()
-            }
+            Piece::NewSession => row(None)
+                .on_click(cx.listener(|this, _, window, cx| {
+                    let _ = this.run_action(Act::NewSession, Caller::Person, None, window, cx);
+                }))
+                .into_any_element(),
+            // Narrowed, Chats stays among the project tiles.
+            Piece::WorkChats if narrow => return None,
+            Piece::WorkChats => self.render_work_chats_tabs(cx),
             Piece::Search => {
                 if narrow {
                     row(None)
@@ -1026,7 +943,9 @@ impl Shell {
                     row(shortcut(&item.piece))
                         .bg(theme::fill_hover())
                         .my(px(2.))
-                        .tooltip(ui::tip("Search in the palette (Ctrl+K)"))
+                        .tooltip(ui::tip_text(crate::platform::shortcut_label(&t!(
+                            "sidebar-search-tip"
+                        ))))
                         .on_click(cx.listener(|this, _, window, cx| this.open_switcher(window, cx)))
                         .into_any_element()
                 }
@@ -1034,7 +953,7 @@ impl Shell {
             // Signed out of GitHub: the row signs in, as Teams needs.
             Piece::User if self.teams.read(cx).ready() && !self.teams.read(cx).signed_in() => div()
                 .id(gpui::ElementId::Name(row_id.clone()))
-                .map(|d| ui::labelled(d, gpui::Role::Button, "Sign in"))
+                .map(|d| ui::labelled(d, gpui::Role::Button, t!("sidebar-sign-in")))
                 .group("rail-row")
                 .flex()
                 .items_center()
@@ -1043,7 +962,7 @@ impl Shell {
                 .px(crate::ui::sp(8.))
                 .rounded(crate::ui::rad(8.))
                 .w_full()
-                .text_size(px(ui::TEXT_MD))
+                .ty(Type::Body)
                 .text_color(theme::text())
                 .cursor_pointer()
                 .hover(|s| s.text_color(theme::content()))
@@ -1061,11 +980,17 @@ impl Shell {
                 .when(narrow, |d| {
                     d.justify_center()
                         .px(crate::ui::sp(0.))
-                        .tooltip(ui::tip("Sign in"))
+                        .tooltip(ui::tip_text(t!("sidebar-sign-in")))
                 })
                 .child(icon("user", 15.).text_color(theme::text_muted()))
                 .when(!narrow, |d| {
-                    d.child(div().flex_1().min_w_0().truncate().child("Sign in"))
+                    d.child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .truncate()
+                            .child(t!("sidebar-sign-in")),
+                    )
                 })
                 .on_click(cx.listener(|this, _, window, cx| this.open_teams_sign_in(window, cx)))
                 // As on every rail row: hide it or edit it from Customize.
@@ -1091,14 +1016,10 @@ impl Shell {
                     .picture(&login)
                     .filter(|_| !redacted)
                     .map(|p| p.to_path_buf());
-                // A name set in Customize wins over the login, as over the git name.
                 let shown = if redacted {
-                    "You".to_string()
+                    t!("sidebar-you").to_string()
                 } else {
-                    item.label
-                        .clone()
-                        .filter(|l| !l.is_empty())
-                        .unwrap_or(login)
+                    login
                 };
                 div()
                     .id(gpui::ElementId::Name(row_id.clone()))
@@ -1131,26 +1052,21 @@ impl Shell {
                                 .child(
                                     div()
                                         .truncate()
-                                        .text_size(px(ui::TEXT_MD))
+                                        .ty(Type::Body)
                                         .font_weight(FontWeight::MEDIUM)
                                         .child(shown.clone()),
                                 )
                                 .child(
                                     div()
                                         .truncate()
-                                        .text_size(px(ui::TEXT_XS))
+                                        .ty(Type::Caption)
                                         .text_color(theme::text_faint())
                                         .child(via),
                                 ),
                         )
                         .child(icon("unfold-more", 12.).text_color(theme::text_subtle()))
                     })
-                    .on_click({
-                        let label = item.label.clone();
-                        cx.listener(move |this, _, window, cx| {
-                            this.open_profile(label.clone(), window, cx)
-                        })
-                    })
+                    .on_click(cx.listener(|this, _, window, cx| this.open_profile(window, cx)))
                     .on_mouse_down(
                         MouseButton::Right,
                         cx.listener(move |this, ev: &gpui::MouseDownEvent, _, cx| {
@@ -1165,22 +1081,13 @@ impl Shell {
                     .into_any_element()
             }
             Piece::User => {
-                let (git_name, email) = git_identity();
-                let email = crate::redact::value(email);
+                let git_name = &self.git_identity.name;
+                let email = crate::redact::value(&self.git_identity.email);
                 // The avatar's letter would give the name away too.
-                let shown: String = if crate::redact::on() {
-                    "You".into()
+                let shown: String = if crate::redact::on() || git_name.is_empty() {
+                    t!("sidebar-you").to_string()
                 } else {
-                    item.label
-                        .clone()
-                        .filter(|l| !l.is_empty())
-                        .unwrap_or_else(|| {
-                            if git_name.is_empty() {
-                                "You".into()
-                            } else {
-                                git_name.clone()
-                            }
-                        })
+                    git_name.clone()
                 };
                 div()
                     .id(gpui::ElementId::Name(row_id.clone()))
@@ -1209,7 +1116,7 @@ impl Shell {
                                 .child(
                                     div()
                                         .truncate()
-                                        .text_size(px(ui::TEXT_MD))
+                                        .ty(Type::Body)
                                         .font_weight(FontWeight::MEDIUM)
                                         .child(shown.clone()),
                                 )
@@ -1217,19 +1124,14 @@ impl Shell {
                                     d.child(
                                         div()
                                             .truncate()
-                                            .text_size(px(ui::TEXT_XS))
+                                            .ty(Type::Caption)
                                             .text_color(theme::text_faint())
                                             .child(email.clone()),
                                     )
                                 }),
                         )
                     })
-                    .on_click({
-                        let label = item.label.clone();
-                        cx.listener(move |this, _, window, cx| {
-                            this.open_profile(label.clone(), window, cx)
-                        })
-                    })
+                    .on_click(cx.listener(|this, _, window, cx| this.open_profile(window, cx)))
                     .on_mouse_down(
                         MouseButton::Right,
                         cx.listener(move |this, ev: &gpui::MouseDownEvent, _, cx| {
@@ -1299,6 +1201,28 @@ impl Shell {
             } => {
                 if narrow {
                     self.render_project_tiles(cx)
+                } else if self.work_chats_tabs_drawn() {
+                    let titled = self
+                        .sidebar
+                        .sections
+                        .get(path.0)
+                        .is_some_and(|s| s.show_title || self.arranging());
+                    // The list of the tab picked comes in from its side.
+                    let (list, key, index) = if self.rail.chats_tab {
+                        (self.render_chats(!titled, cx), "chats", 1)
+                    } else if crate::tab_layout::current().tree() {
+                        (self.render_session_tree(false, !titled, cx), "work", 0)
+                    } else {
+                        let list = self.render_projects_block(*envs, *changes, *only_open, cx);
+                        (list.into_any_element(), "work", 0)
+                    };
+                    crate::subnav::page(
+                        div().min_w_0().child(list),
+                        "rail-work-chats",
+                        key,
+                        index,
+                        crate::subnav::Run::Across,
+                    )
                 } else if crate::tab_layout::current().tree() {
                     // A segment that shows its title heads the tree already.
                     let titled = self
@@ -1337,29 +1261,6 @@ impl Shell {
                     d.child(self.rail_mascot.clone())
                 })
                 .into_any_element(),
-            Piece::Separator => div()
-                .my(px(5.))
-                .mx(px(8.))
-                .h(px(1.))
-                .bg(theme::stroke())
-                .into_any_element(),
-            Piece::Title { text } => {
-                if narrow {
-                    return None;
-                }
-                div()
-                    .px(crate::ui::sp(8.))
-                    .pt(crate::ui::sp(6.))
-                    .pb(crate::ui::sp(2.))
-                    .text_size(px(ui::TEXT_XS))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(theme::text_faint())
-                    .child(text.to_uppercase())
-                    .into_any_element()
-            }
-            // In a row it pushes what follows to the end.
-            Piece::Spacer if in_row => div().flex_1().into_any_element(),
-            Piece::Spacer => div().h(px(16.)).into_any_element(),
         };
         Some(el)
     }
@@ -1396,9 +1297,6 @@ impl Shell {
         } else {
             None
         };
-        if item.only_when_busy && badge.is_none() && !self.arranging() {
-            return None;
-        }
         let open = matches!(
             self.menu,
             Some(ContextMenu {
@@ -1406,20 +1304,12 @@ impl Shell {
                 ..
             })
         );
-        let lead: AnyElement = match &item.emoji {
-            Some(e) => div()
-                .text_size(px(ui::TEXT_MD))
-                .child(e.clone())
-                .into_any_element(),
-            None => icon(item.piece.icon(), 15.)
-                .text_color(if open {
-                    theme::content()
-                } else {
-                    theme::text_subtle()
-                })
-                .into_any_element(),
-        };
-        let mark = badge.and_then(|b| self.inbox_mark(b, item.badge));
+        let lead = icon(item.piece.icon(), 15.).text_color(if open {
+            theme::content()
+        } else {
+            theme::text_subtle()
+        });
+        let mark = badge.map(|b| self.inbox_mark(b));
         Some(
             div()
                 .id(view_id(View::Inbox))
@@ -1463,7 +1353,7 @@ impl Shell {
 
     /// The Inbox button's badge: a filled count on its top-right corner,
     /// ringed in the rail's ground so it stands off the button.
-    fn inbox_mark(&self, b: Badge, mode: BadgeMode) -> Option<gpui::Div> {
+    fn inbox_mark(&self, b: Badge) -> gpui::Div {
         let ground = self.rail_ground();
         let mark = div()
             .absolute()
@@ -1471,30 +1361,23 @@ impl Shell {
             .border_2()
             .border_color(ground)
             .bg(b.color());
-        match mode {
-            BadgeMode::Off => None,
-            BadgeMode::Urgent if !b.urgent => None,
-            BadgeMode::Dot => Some(mark.top(px(-2.)).right(px(-2.)).size(px(10.))),
-            _ => Some(
-                mark.top(px(-5.))
-                    .right(px(-5.))
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .h(px(17.))
-                    .min_w(px(17.))
-                    .px(crate::ui::sp(3.))
-                    .font_family(theme::FONT_MONO)
-                    .text_size(px(ui::TEXT_XS))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(if b.color == Some(theme::needs_you()) {
-                        theme::on_accent()
-                    } else {
-                        theme::background()
-                    })
-                    .child(inbox_count_label(b.count)),
-            ),
-        }
+        mark.top(px(-5.))
+            .right(px(-5.))
+            .flex()
+            .items_center()
+            .justify_center()
+            .h(px(17.))
+            .min_w(px(17.))
+            .px(crate::ui::sp(3.))
+            .font_family(theme::FONT_MONO)
+            .ty(Type::Caption)
+            .font_weight(FontWeight::SEMIBOLD)
+            .text_color(if b.color == Some(theme::needs_you()) {
+                theme::on_accent()
+            } else {
+                theme::background()
+            })
+            .child(inbox_count_label(b.count))
     }
 
     /// The rail's own color, which a mark on a corner is ringed in.
@@ -1507,7 +1390,7 @@ impl Shell {
 
     pub(super) fn render_usage_block(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let seats = crate::agent::plan::latest_seats();
-        account_view::rail_card(
+        usage_card::rail_card(
             self.account.read(cx),
             seats.as_ref(),
             crate::agent::opencode_plan::latest().as_ref(),
@@ -1527,7 +1410,7 @@ impl Shell {
     /// Plan usage as one row, for beside Settings.
     fn render_usage_line(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let seats = crate::agent::plan::latest_seats();
-        account_view::rail_line(
+        usage_card::rail_line(
             self.account.read(cx),
             seats.as_ref(),
             crate::agent::opencode_plan::latest().as_ref(),
@@ -1565,7 +1448,7 @@ impl Shell {
             let pill = self
                 .view_badge(view, cx)
                 .filter(|_| self.sidebar.style.badges)
-                .and_then(|b| badge_pill(b, BadgeMode::Count));
+                .map(badge_pill);
             panel = panel.child(
                 ui::menu_item(
                     SharedString::from(format!("more-{}", view_id(view))),
@@ -1596,7 +1479,7 @@ impl Shell {
         let mut panel = ui::menu_panel("rail-block-menu", 220.);
         if let Some(i) = i {
             panel = panel.child(
-                ui::menu_item("rbm-hide", "view-off", "Hide from sidebar", false, true)
+                ui::menu_item("rbm-hide", "view-off", t!("sidebar-menu-hide"), false, true)
                     .on_click(cx.listener(move |this, _, _, cx| this.hide_rail_item((s, i), cx))),
             );
         }
@@ -1606,7 +1489,7 @@ impl Shell {
                 ui::menu_item(
                     "rbm-customize",
                     "paint-board",
-                    "Customize sidebar…",
+                    t!("sidebar-menu-customize"),
                     false,
                     true,
                 )
@@ -1619,71 +1502,13 @@ impl Shell {
     }
 
     /// The right-click menu of a segment's title.
-    pub(super) fn render_rail_section_menu(&self, s: usize, cx: &mut Context<Self>) -> AnyElement {
-        let collapsible = self
-            .sidebar
-            .sections
-            .get(s)
-            .is_some_and(|sec| sec.collapsible);
+    pub(super) fn render_rail_section_menu(&self, cx: &mut Context<Self>) -> AnyElement {
         ui::menu_panel("rail-section-menu", 220.)
-            .child(
-                ui::menu_item(
-                    "rsm-fold",
-                    "arrow-down01",
-                    if collapsible {
-                        "Always open"
-                    } else {
-                        "Make collapsible"
-                    },
-                    false,
-                    true,
-                )
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    this.menu = None;
-                    this.edit_sidebar(cx, |sb| {
-                        if let Some(sec) = sb.sections.get_mut(s) {
-                            sec.collapsible = !sec.collapsible;
-                            sec.collapsed = false;
-                        }
-                    })
-                })),
-            )
-            .when(self.sidebar.sections.len() > 1, |d| {
-                d.child(
-                    ui::menu_item("rsm-ungroup", "ungroup-items", "Ungroup", false, true).on_click(
-                        cx.listener(move |this, _, _, cx| {
-                            this.menu = None;
-                            this.remove_from_rail(
-                                |sb| Some(section_gone(sb.sections.get(s)?, "ungrouped")),
-                                cx,
-                                |sb| {
-                                    sb.ungroup_section(s);
-                                },
-                            )
-                        }),
-                    ),
-                )
-            })
-            .child(
-                ui::menu_item("rsm-hide", "view-off", "Remove segment", true, true).on_click(
-                    cx.listener(move |this, _, _, cx| {
-                        this.menu = None;
-                        this.remove_from_rail(
-                            |sb| Some(section_gone(sb.sections.get(s)?, "removed")),
-                            cx,
-                            |sb| {
-                                sb.remove_section(s);
-                            },
-                        )
-                    }),
-                ),
-            )
-            .child(ui::menu_divider())
             .child(
                 ui::menu_item(
                     "rsm-customize",
                     "paint-board",
-                    "Customize sidebar…",
+                    t!("sidebar-menu-customize"),
                     false,
                     true,
                 )
@@ -1699,14 +1524,6 @@ impl Shell {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn a_segment_that_went_is_called_by_its_title() {
-        let mut s = Section::new("Tools", Mode::Scroll, vec![]);
-        assert_eq!(section_gone(&s, "removed"), "Tools removed");
-        s.title = " ".into();
-        assert_eq!(section_gone(&s, "ungrouped"), "Segment ungrouped");
-    }
 
     #[test]
     fn a_tile_says_what_its_sessions_do_and_skips_zeros() {

@@ -3,7 +3,7 @@
 #
 # Bump it on purpose, in its own pull request that also fixes the new warnings
 # and lints: clippy runs with -D warnings. The weekly Rust stable workflow
-# (.github/workflows/rust-stable.yml) opens an issue when the latest
+# (.depot/workflows/rust-stable.yml) opens an issue when the latest
 # stable needs that.
 [toolchain]
 channel = "1.100.0"

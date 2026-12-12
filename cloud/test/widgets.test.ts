@@ -102,13 +102,24 @@ describe("widget index", () => {
     const unknown = await call("POST", "/widgets/report", from("10.1.0.1"), JSON.stringify({ id: "mrvn/other", version: "0.4.1", reason: "broken" }));
     expect(unknown.status).toBe(404);
     const res = await call("GET", "/admin/widgets/reports", ADMIN);
-    const { reports } = (await res.json()) as { reports: { id: number; widget_id: string; reason: string; closed_at: number | null }[] };
+    const { reports, open } = (await res.json()) as { reports: { id: number; widget_id: string; reason: string; closed_at: number | null }[]; open: number };
     expect(reports).toHaveLength(1);
+    expect(open).toBe(1);
     expect(reports[0]).toMatchObject({ widget_id: "mrvn/deploy-board", reason: "misleading", closed_at: null });
+    // A report says what is pulled already: nothing, then the version, then the widget too.
+    expect(reports[0]).toMatchObject({ version_pulled: null, widget_pulled: null });
+    const pull = (path: string, reason: string) => call("PUT", `/admin/widgets/${path}/pull`, { ...ADMIN, "Content-Type": "application/json" }, JSON.stringify({ reason }));
+    expect((await pull("mrvn/deploy-board/0.4.1", "misleads about what it reads")).status).toBe(204);
+    expect((await pull("mrvn/deploy-board", "the author asked")).status).toBe(204);
+    const after = (await (await call("GET", "/admin/widgets/reports", ADMIN)).json()) as { reports: Record<string, unknown>[] };
+    expect(after.reports[0]).toMatchObject({ version_pulled: "misleads about what it reads", widget_pulled: "the author asked" });
+    expect((await call("DELETE", "/admin/widgets/mrvn/deploy-board/0.4.1/pull", ADMIN)).status).toBe(204);
+    expect((await call("DELETE", "/admin/widgets/mrvn/deploy-board/pull", ADMIN)).status).toBe(204);
     expect((await call("PUT", `/admin/widgets/reports/${reports[0]!.id}/close`, ADMIN)).status).toBe(204);
     expect((await call("PUT", `/admin/widgets/reports/${reports[0]!.id}/close`, ADMIN)).status).toBe(404);
+    expect(((await (await call("GET", "/admin/widgets/reports", ADMIN)).json()) as { open: number }).open).toBe(0);
     const log = await env.DB.prepare("SELECT action FROM admin_log ORDER BY id").all<{ action: string }>();
-    expect(log.results.map((r) => r.action)).toEqual(["widget.list", "widget.report.close"]);
+    expect(log.results.map((r) => r.action)).toEqual(["widget.list", "widget.pull", "widget.pull", "widget.unpull", "widget.unpull", "widget.report.close"]);
   });
 
   it("counts an install of a listed widget only", async () => {

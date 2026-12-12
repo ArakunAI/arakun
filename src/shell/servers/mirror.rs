@@ -8,6 +8,7 @@
 use super::*;
 use crate::agent::mirror;
 use crate::island::AlertKind;
+use crate::t;
 
 impl Shell {
     /// Mirrors onto every connected server.
@@ -68,8 +69,8 @@ impl Shell {
                 let machine = this.server_name_of(&server);
                 this.notify(
                     AlertKind::Error,
-                    &format!("Could not mirror to {machine}"),
-                    "What this computer has installed is too big to send in one message. Install the rest there from the Marketplace.",
+                    &t!("servers-mirror-failed", machine = &machine),
+                    &t!("servers-mirror-too-big"),
                     None,
                     cx,
                 );
@@ -82,7 +83,7 @@ impl Shell {
         self.server_targets()
             .into_iter()
             .find(|t| t.id == server)
-            .map_or_else(|| "the server".to_string(), |t| t.name)
+            .map_or_else(|| t!("servers-the-server").to_string(), |t| t.name)
     }
 
     /// Copies the MCP sign-ins to `server` from now on, or takes them off it.
@@ -130,7 +131,7 @@ impl Shell {
             eprintln!("arakun: removing the MCP sign-ins from {server}: {e}");
             self.notify(
                 AlertKind::Error,
-                &format!("Could not remove the MCP sign-ins from {machine}"),
+                &t!("servers-mirror-forget-failed", machine = &machine),
                 e,
                 None,
                 cx,
@@ -147,8 +148,8 @@ impl Shell {
         if !removed.is_empty() {
             self.notify(
                 AlertKind::Info,
-                &format!("Removed the MCP sign-ins from {machine}"),
-                &format!("Removed the sign-ins for {}.", removed.join(", ")),
+                &t!("servers-mirror-forgot", machine = &machine),
+                &t!("servers-mirror-forgot-body", names = removed.join(", ")),
                 None,
                 cx,
             );
@@ -187,8 +188,8 @@ impl Shell {
                 .update(cx, |v, cx| v.server_changed(server, cx));
             self.notify(
                 AlertKind::Info,
-                &format!("Mirrored to {machine}"),
-                &format!("Added {}.", added.join(", ")),
+                &t!("servers-mirrored", machine = &machine),
+                &t!("servers-mirrored-body", names = added.join(", ")),
                 None,
                 cx,
             );
@@ -197,7 +198,7 @@ impl Shell {
             eprintln!("arakun: mirroring to {server}: {}", failed.join("; "));
             self.notify(
                 AlertKind::Error,
-                &format!("Could not mirror everything to {machine}"),
+                &t!("servers-mirror-partial", machine = &machine),
                 &failed.join("\n"),
                 None,
                 cx,

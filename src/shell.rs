@@ -1,6 +1,7 @@
 //! The main window: project rail, workspace panel, title bar with environment
 //! tabs, main pane, terminal dock and status bar.
 
+use crate::ui::{Type, Typography as _};
 use std::cell::{Cell, RefCell};
 use std::ops::Range;
 use std::rc::Rc;
@@ -19,6 +20,7 @@ use gpui::{
     div, fill, img, point, px, relative, size, uniform_list,
 };
 
+mod actions_run;
 mod active;
 pub(crate) mod agent_cli;
 mod arrange;
@@ -26,11 +28,15 @@ mod automations;
 mod beta_card;
 mod branches;
 mod browsers;
+#[cfg(feature = "canvas")]
+mod canvas_ask;
 mod checks;
 mod cleanup;
+#[cfg(feature = "cloudflare")]
 mod cloudflare;
 mod commands;
 mod composer;
+mod connect;
 mod dock;
 mod documents;
 mod drag;
@@ -41,6 +47,7 @@ pub use github::open_terminal_link;
 mod doop;
 mod headless;
 mod home;
+mod home_work;
 mod housekeep;
 mod hover;
 mod inbox;
@@ -51,26 +58,38 @@ mod linear_env;
 mod linear_events;
 mod linear_follow;
 mod linear_outbox;
+mod linear_review;
 mod linear_run;
 mod linear_servers;
 mod linear_sync;
+mod marketplace_cli;
 mod menus;
 mod naming;
+mod needs_extras;
 mod new_dialog;
+mod next_step;
 mod notes;
 mod onboarding;
 pub(crate) mod pages;
 mod palette;
 mod panel;
+mod panel_artifacts;
+mod panel_issue;
+mod panel_pr;
 mod panes;
 mod parts;
 mod phone;
+mod phone_teams;
 mod pinned;
+#[cfg(feature = "posthog")]
 mod posthog;
+mod pr_watch;
 mod project_icon;
+mod project_order;
 mod rail;
 mod rail_blocks;
 mod rail_pick;
+mod restart;
 mod running;
 mod runs;
 mod servers;
@@ -93,6 +112,7 @@ mod tasks;
 mod team;
 mod titlebar;
 mod updates;
+mod widgets;
 
 // Free helpers the split-out parts of the window share.
 use documents::*;
@@ -101,7 +121,7 @@ use rail::*;
 use titlebar::*;
 
 use crate::account::Account;
-use crate::account_view::{self, AccountDialog, AccountDialogEvent};
+use crate::actions::{Act, Caller};
 use crate::agent::AgentKind;
 use crate::ci::{self, Ci};
 #[cfg(feature = "coderlabs")]
@@ -110,6 +130,7 @@ use crate::customize_view::{CustomizeEvent, CustomizeTab, CustomizeView};
 use crate::dialogs::{CreateEnvDialog, DeleteEnvDialog, DialogEvent};
 use crate::explorer;
 use crate::git;
+use crate::git_watch;
 use crate::github::GitHub;
 use crate::highlight;
 use crate::input::{InputEvent, TextInput};
@@ -121,13 +142,16 @@ use crate::settings_view::{SettingsDialog, SettingsEvent};
 #[cfg(feature = "coderlabs")]
 use crate::site_view::SiteView;
 use crate::state;
+use crate::t;
 #[cfg(feature = "coderlabs")]
 use crate::tasks_view::TasksView;
 #[cfg(feature = "team")]
 use crate::team_view::{TeamEvent, TeamView};
 use crate::terminal::{Terminal, TerminalEvent, TerminalView};
-use crate::theme;
+use crate::theme::{self, FontSans as _};
 use crate::ui::{self, hover_icon, icon, icon_button};
+use crate::usage_card;
+use subagents::SessionSection;
 
 gpui::actions!(
     arakun,
@@ -136,6 +160,7 @@ gpui::actions!(
         NextEnvironment,
         PrevEnvironment,
         NewSession,
+        NewChat,
         AddProject,
         NewEnvironment,
         NewEnvironmentWithOptions,
@@ -196,14 +221,19 @@ enum PanelTab {
     Changes,
     /// The session's pull request and subagents, or the transcript of one.
     Session,
+    /// The community widgets placed in the Workspace panel (`widgets`).
+    Widgets,
 }
 
 enum Modal {
+    /// Load a community widget from a folder (`widget_dialogs`).
+    LoadWidget(Entity<crate::widget_dialogs::LoadWidgetDialog>),
     Picker(Entity<FolderPicker>),
+    /// "More agents": the ACP registry's agents, from the model menu.
+    Agents(Entity<crate::agent_picker::AgentPicker>),
     CreateEnv(Entity<CreateEnvDialog>),
     DeleteEnv(Entity<DeleteEnvDialog>),
     Command(Entity<crate::dialogs::CommandDialog>),
-    Account(Entity<AccountDialog>),
     /// The rail's User row: the GitHub sign-in and Teams.
     Profile(Entity<crate::profile_dialog::ProfileDialog>),
     Commit(Entity<crate::git_dialogs::CommitDialog>),
@@ -226,6 +256,10 @@ enum Modal {
     Survey(Entity<crate::survey_dialog::SurveyDialog>),
     /// A session's images, one at a time (`image_viewer`).
     Image(Entity<crate::image_viewer::ImageViewer>),
+    /// Where the composer's session's context goes, from its "N% context".
+    Context(Entity<composer::ContextDialog>),
+    /// A command asks the person to allow a change (`arakun marketplace remove`).
+    Approval(Entity<crate::approval_dialog::ApprovalDialog>),
 }
 
 /// A dialog as it was last drawn, so it can be drawn again on its way out.
@@ -263,6 +297,8 @@ enum MenuTarget {
     ModelMenu,
     /// The composer's permissions chip: Claude's mode, Droid's mode and autonomy.
     PermissionMenu,
+    /// The composer's focus chip: what the next session is for.
+    FocusMenu,
     /// Which providers the rail's usage card shows.
     RailUsage,
     /// Sessions across all projects that want attention, and past notices.
@@ -282,7 +318,7 @@ enum MenuTarget {
     /// An item of the rail by its segment and place, or the segment itself.
     RailBlock(usize, Option<usize>),
     /// A segment of the rail, from its title.
-    RailSection(usize),
+    RailSection,
     /// Every project, to switch to, from the rail's open project.
     ProjectSwitch,
     /// A session of the sidebar's tree: project, environment, session.
@@ -304,6 +340,12 @@ enum MenuTarget {
     Running,
     /// The views without a row of their own, from the rail's More views.
     MoreViews,
+    /// A pin of the sidebar's Pinned block, by its place in `pins.json`.
+    Pin(usize),
+    /// A community widget's ⋯ menu, by its place in `widgets.records`.
+    Widget(usize),
+    /// The ⋯ menu of the Workspace panel's Widgets segment.
+    WidgetsSegment,
 }
 
 /// An environment made with one click, shown while its worktree is made.
@@ -343,12 +385,18 @@ enum MenuKey {
     TreeGroup,
     /// Whether the tree lists archived sessions too.
     TreeArchived,
+    /// What the next session in the open environment is for.
+    Focus(crate::agent::Focus),
 }
 
 /// Opens a view, once what it needs is there (`Shell::pick_project_for`).
 type OpenView = fn(&mut Shell, &mut Window, &mut Context<Shell>);
 
 pub struct Shell {
+    /// The installed community widgets and their threads (`shell::widgets`).
+    widgets: crate::widget_runs::Runs,
+    /// Takes in what the widgets' threads send.
+    _widget_events: Task<()>,
     projects: Vec<Project>,
     /// The one row of tabs, for every project and environment.
     strip: model::TabStrip,
@@ -383,6 +431,8 @@ pub struct Shell {
     env_menu_open: bool,
     /// Environments made with one click whose worktree is not there yet.
     pending_envs: Vec<PendingEnv>,
+    /// Sessions queued by `arakun agent start --after <id>` (or held by the 5-hour quota guard).
+    pending_chains: Vec<agent_cli::PendingChain>,
     /// Environments made for a named branch, still being made (`linear_env`).
     linear_envs: linear_env::InFlight<linear_env::Waiter>,
     /// Where the environment menu was opened from below (the composer); `None`
@@ -396,6 +446,8 @@ pub struct Shell {
     /// A check is queued for keyboard focus that went nowhere (see `render`).
     refocus_queued: bool,
     modal: Option<(Modal, Subscription)>,
+    /// Approvals asked for while another dialog was open, oldest first.
+    approvals: Vec<(Entity<crate::approval_dialog::ApprovalDialog>, Subscription)>,
     /// The popover survey card and what its clock knows (`shell::survey_card`).
     survey: survey_card::CardState,
     /// Refreshes the open palette when GitHub brings in more.
@@ -409,6 +461,12 @@ pub struct Shell {
     menu: Option<ContextMenu>,
     /// Polls `git status` of the visible environment while the window is active.
     poll: Option<Task<()>>,
+    /// Where the visible environment's watch sends its changes; set while `poll` runs.
+    git_watch_tx: Option<futures::channel::mpsc::UnboundedSender<git_watch::Signal>>,
+    /// Watches the visible environment, so `poll` reads its status only when it changed.
+    git_watch: Option<git_watch::GitWatch>,
+    /// The watch being set up in the background, and for which folder.
+    git_watch_start: Option<(std::path::PathBuf, Task<()>)>,
     /// When the last background `git fetch` ended, so the network is asked rarely.
     last_fetch: Option<Instant>,
     /// A background `git fetch` is running; one at a time.
@@ -438,6 +496,10 @@ pub struct Shell {
     _quit: [Subscription; 2],
     /// `arakun restart` asked to quit: save for the next arakun and launch it.
     restarting: bool,
+    /// `arakun restart` waiting for other sessions' turns to finish.
+    pending_restart: Option<restart::Pending>,
+    /// Why the restart cut off turns still running, told to the sessions it resumes.
+    restart_cut: Option<restart::Cut>,
     /// The `update-policy` feature flag's dialog (`shell::updates`), over
     /// everything else, dialogs included.
     update_dialog: Option<(Entity<crate::update_dialog::UpdateDialog>, Subscription)>,
@@ -452,6 +514,8 @@ pub struct Shell {
     _control: Option<Task<()>>,
     /// Runs scheduled automations while the window is open.
     _scheduler: Option<Task<()>>,
+    /// Reads the pull requests sessions watch (`pr_watch`).
+    pr_watch: Option<Task<()>>,
     /// Merges seen and settled (`settle`).
     settle: settle::Watch,
     cleanup: cleanup::Watch,
@@ -468,7 +532,10 @@ pub struct Shell {
     /// The Teams sign-in, and whether the server lets this account in.
     teams: Entity<crate::arakun_teams::Teams>,
     teams_view: Entity<crate::arakun_teams::view::TeamsView>,
-    _teams: [Subscription; 2],
+    _teams: [Subscription; 3],
+    /// Who commits here, read again each time the window comes back, so a
+    /// name set in a terminal shows.
+    git_identity: crate::connection::git::Identity,
     /// The project rail on the left: open, width, picks and the session tree.
     rail: rail::Rail,
     /// The Workspace panel on the right: open, width, tab and Customize.
@@ -488,6 +555,17 @@ pub struct Shell {
     side_crowded: Cell<bool>,
     /// The Session tab's subagent state: the one open, its redraw, dismissal.
     subagents: subagents::Subagents,
+    issues: panel_issue::Issues,
+    pr_reads: panel_pr::PrReads,
+    home_work: home_work::HomeWork,
+    /// Every connection's last check and the sign-ins being waited for, made
+    /// when Settings first opens. It outlives the dialog, which closes for a
+    /// terminal sign-in.
+    connections: Option<Entity<crate::connections_view::Connections>>,
+    /// The Linear view Settings shows while it is open.
+    settings_linear: Option<gpui::WeakEntity<crate::linear_view::LinearView>>,
+    /// Its events, which go where the Linear tab's do.
+    settings_linear_events: Option<Subscription>,
     /// The session on screen when its branch's pull request was last looked
     /// at, and whether it had one: a read that finds one counts as connecting
     /// it, a switch to a session that already has one does not.
@@ -550,6 +628,9 @@ pub struct Shell {
     phone: Option<phone::PhoneLink>,
     /// The phone's keys on their way from the keyring.
     phone_keys: phone::PhoneKeys,
+    /// Sign-ins seen so far (`Teams::sign_ins`): one past it turns phone
+    /// access on through the relay.
+    phone_sign_ins: u64,
     /// The account's signed-in devices, for the Phone tab's relay section.
     signed_in: phone::SignedIn,
     beta_card: beta_card::BetaCard,
@@ -558,8 +639,11 @@ pub struct Shell {
     /// The connections to the machines running `arakun server`, once the
     /// Computers tab was opened.
     servers: Option<servers::ServersLink>,
-    #[cfg(feature = "coderlabs")]
+    #[cfg(feature = "canvas")]
     canvas_view: Entity<crate::canvas_view::CanvasView>,
+    /// Its requests: an agent turn about an element.
+    #[cfg(feature = "canvas")]
+    _canvas_view: Subscription,
     /// (project root, branch) → the fix session whose push CI is judging.
     fix_loops: std::collections::HashMap<(std::path::PathBuf, String), runs::FixLoop>,
     /// The project check's state per session id.
@@ -567,6 +651,11 @@ pub struct Shell {
     review_draft: Option<notes::ReviewDraft>,
     /// The session card being dragged.
     lifted: Option<SharedString>,
+    /// The project being dragged in the sidebar (`project_order`).
+    lifted_project: Option<std::path::PathBuf>,
+    /// Every project's path in the order the person put them, servers' too
+    /// (`project_order`).
+    project_order: Vec<std::path::PathBuf>,
     /// The tab being dragged onto a pane, while a drag is on.
     lifted_tab: Option<u64>,
     /// The gap in the tab bar a dragged tab would drop into: before the tab
@@ -594,6 +683,8 @@ pub struct Shell {
     dropping: std::collections::HashMap<std::path::PathBuf, usize>,
     /// The agent whose models the model menu shows; `None` is the composer's.
     menu_agent: Option<AgentKind>,
+    /// Where the composer's session's context goes, as read last.
+    coach: composer::Coach,
     /// The row the arrow keys are on, in `menu_keys` order.
     menu_cursor: Option<usize>,
     /// The reasoning level under the pointer, by its id: the meter shows it
@@ -763,6 +854,14 @@ enum SideDrag {
 }
 const POLL: Duration = Duration::from_secs(3);
 const POLL_IDLE: Duration = Duration::from_secs(15);
+/// With a working watch, the status is still read this often: it misses a chmod,
+/// and a filesystem may drop events.
+const POLL_WATCHED: Duration = Duration::from_secs(30);
+/// Changes come in bursts (a save, a checkout): read the status once they settle.
+const WATCH_SETTLE: Duration = Duration::from_millis(250);
+/// The least time between two status reads that the watch asks for, so an agent
+/// writing all the time does not keep git running.
+const WATCH_GAP: Duration = Duration::from_secs(1);
 /// A `git fetch` of the visible environment at most this often while the window is
 /// active, so the pull count notices commits pushed elsewhere.
 const FETCH_EVERY: Duration = Duration::from_secs(120);
@@ -774,6 +873,7 @@ impl Shell {
             let active = window.is_window_active();
             if active {
                 this.refresh_visible(cx);
+                this.refresh_git_identity(cx);
                 // Back at the window: what it shows was seen, so a notice
                 // waiting for the person to leave would come too late.
                 this.phone_seen_on_screen();
@@ -823,10 +923,10 @@ impl Shell {
         theme::set_contrast(layout.contrast);
         theme::set_grays(layout.grays);
         crate::palettes::apply_saved();
-        account_view::set_rail_shows(AgentKind::Claude, layout.rail_usage[0]);
-        account_view::set_rail_shows(AgentKind::Droid, layout.rail_usage[1]);
-        account_view::set_rail_shows(AgentKind::OpenCode, layout.rail_usage[2]);
-        account_view::set_rail_shows(AgentKind::Devin, layout.rail_usage[3]);
+        usage_card::set_rail_shows(AgentKind::Claude, layout.rail_usage[0]);
+        usage_card::set_rail_shows(AgentKind::Droid, layout.rail_usage[1]);
+        usage_card::set_rail_shows(AgentKind::OpenCode, layout.rail_usage[2]);
+        usage_card::set_rail_shows(AgentKind::Devin, layout.rail_usage[3]);
         crate::ui::set_type_scale(layout.type_scale);
         if layout.ui_zoom != crate::ui_zoom::pct() {
             crate::ui_zoom::set_pct(layout.ui_zoom);
@@ -842,7 +942,9 @@ impl Shell {
         });
         let teams = cx.new(crate::arakun_teams::Teams::new);
         let teams_view = cx.new(|cx| crate::arakun_teams::view::TeamsView::new(teams.clone(), cx));
+        let teams_hub = teams_view.read(cx).hub();
         let teams_subs = [
+            cx.observe(&teams_hub, |this, _, cx| this.phone_teams_changed(cx)),
             cx.observe_in(&teams, window, |this, _, window, cx| {
                 this.teams_changed(cx);
                 this.account_changed(window, cx);
@@ -853,12 +955,12 @@ impl Shell {
                 window,
                 |this, _, ev: &crate::arakun_teams::view::TeamsViewEvent, window, cx| match ev {
                     crate::arakun_teams::view::TeamsViewEvent::OpenProfile => {
-                        this.open_profile(None, window, cx);
+                        this.open_profile(window, cx);
                     }
                 },
             ),
         ];
-        let session_query = cx.new(|cx| TextInput::new("Search sessions...", cx));
+        let session_query = cx.new(|cx| TextInput::new(t!("shell-search-sessions"), cx));
         let session_query_sub =
             cx.subscribe(&session_query, |_, input, ev: &InputEvent, cx| match ev {
                 InputEvent::Changed => cx.notify(),
@@ -867,7 +969,7 @@ impl Shell {
             });
         let rail = rail::Rail::new(&layout, cx);
         let panel = panel::Panel::new(&layout, cx.focus_handle());
-        let notes_input = cx.new(|cx| TextInput::new("Add a note and press Enter...", cx));
+        let notes_input = cx.new(|cx| TextInput::new(t!("notes-placeholder"), cx));
         let notes_input_sub = cx.subscribe(&notes_input, |this, input, ev: &InputEvent, cx| {
             if let InputEvent::Submit = ev {
                 let text = input.read(cx).text().trim().to_string();
@@ -905,8 +1007,12 @@ impl Shell {
                 this.on_ci_event(ev, window, cx)
             }),
         ];
-        #[cfg(feature = "coderlabs")]
+        #[cfg(feature = "canvas")]
         let canvas_view = cx.new(crate::canvas_view::CanvasView::new);
+        #[cfg(feature = "canvas")]
+        let canvas_sub = cx.subscribe_in(&canvas_view, window, |this, _, ev, window, cx| {
+            this.on_canvas_event(ev, window, cx)
+        });
         #[cfg(feature = "coderlabs")]
         let site_view = cx.new(SiteView::new);
         #[cfg(feature = "coderlabs")]
@@ -925,10 +1031,24 @@ impl Shell {
             },
         );
         let sidebar = crate::sidebar::Sidebar::load();
+        // Pins an older Arakun kept in the layout move to `pins.json`, where
+        // the palette's are: saving the layout, which loaded without them,
+        // ends that.
+        let mut pins = crate::palette::pins::Pins::load();
+        let moved = crate::sidebar::Sidebar::saved_pins();
+        if !moved.is_empty() {
+            if pins.adopt(moved) {
+                pins.save();
+            }
+            sidebar.save();
+        }
         let views = crate::sidebar::OptionalTabs::load(&sidebar);
+        // Before the tabs leave, so the notice that says where they went
+        // knows who had them on.
+        let _ = crate::sidebar::RetiredTabs::remember();
         let github = cx.new(GitHub::new);
         let pilot = cx.new(crate::github::pilot::Pilot::new);
-        let tab_views = tab_views::TabViews::new(&ci, &github, &pilot, views, window, cx);
+        let tab_views = tab_views::TabViews::new(&ci, &github, &pilot, views, &teams, window, cx);
         let github_subs = [
             cx.observe(&pilot, |_, _, cx| cx.notify()),
             cx.subscribe_in(&pilot, window, |this, _, ev, window, cx| {
@@ -955,7 +1075,10 @@ impl Shell {
                 cx.notify();
             }
         });
+        let (widgets, widget_events) = widgets::start(cx);
         let mut this = Self {
+            widgets,
+            _widget_events: widget_events,
             projects,
             strip,
             env_followed: false,
@@ -973,6 +1096,7 @@ impl Shell {
             side_drag: None,
             env_menu_open: false,
             pending_envs: Vec::new(),
+            pending_chains: Vec::new(),
             linear_envs: Default::default(),
             env_menu_at: None,
             tab_scroll: ScrollHandle::new(),
@@ -981,11 +1105,15 @@ impl Shell {
             refocus_queued: false,
             modal: None,
             survey: survey_card::CardState::new(Instant::now()),
+            approvals: Vec::new(),
             palette_watch: None,
             repo_slugs: Default::default(),
             repo_slugs_read: None,
             menu: None,
             poll: None,
+            git_watch_tx: None,
+            git_watch: None,
+            git_watch_start: None,
             last_fetch: None,
             fetching: false,
             git_reads: Default::default(),
@@ -1004,6 +1132,7 @@ impl Shell {
             shown_browsers: Vec::new(),
             _control: None,
             _scheduler: None,
+            pr_watch: None,
             settle: settle::Watch::default(),
             cleanup: cleanup::Watch::default(),
             housekept_at: None,
@@ -1015,6 +1144,7 @@ impl Shell {
             teams,
             teams_view,
             _teams: teams_subs,
+            git_identity: Default::default(),
             rail,
             panel,
             sidebar,
@@ -1022,9 +1152,15 @@ impl Shell {
             side_fit: Cell::new([layout.rail_w, layout.panel_w]),
             side_crowded: Cell::new(false),
             subagents: Default::default(),
+            issues: Default::default(),
+            pr_reads: Default::default(),
+            home_work: Default::default(),
+            connections: None,
+            settings_linear: None,
+            settings_linear_events: None,
             branch_pr_seen: None,
             arcade: layout.arcade,
-            pins: crate::palette::pins::Pins::load(),
+            pins,
             rules: crate::palette::rules::Rules::load(),
             session_query,
             session_filter: None,
@@ -1064,16 +1200,21 @@ impl Shell {
             _github: github_subs,
             phone: None,
             phone_keys: Default::default(),
+            phone_sign_ins: 0,
             signed_in: Default::default(),
             beta_card: beta_card::BetaCard::new(cx),
             relay_owner_seen: None,
             servers: None,
-            #[cfg(feature = "coderlabs")]
+            #[cfg(feature = "canvas")]
             canvas_view,
+            #[cfg(feature = "canvas")]
+            _canvas_view: canvas_sub,
             fix_loops: std::collections::HashMap::new(),
             checks: std::collections::HashMap::new(),
             review_draft: None,
             lifted: None,
+            lifted_project: None,
+            project_order: layout.order.clone(),
             lifted_tab: None,
             tab_drop: None,
             tab_drop_over: None,
@@ -1089,6 +1230,7 @@ impl Shell {
             drop_menu: None,
             dropping: std::collections::HashMap::new(),
             menu_agent: None,
+            coach: composer::Coach::default(),
             menu_cursor: None,
             effort_hover: None,
             menu_scroll: ScrollHandle::new(),
@@ -1108,6 +1250,8 @@ impl Shell {
             inbox_shown: Cell::new(0),
             clear_armed: false,
             restarting: false,
+            pending_restart: None,
+            restart_cut: None,
             update_dialog: None,
             leaving: LeavingSurfaces::default(),
             feedback_limits: Default::default(),
@@ -1172,12 +1316,14 @@ impl Shell {
         window.on_window_should_close(cx, crate::background::should_close);
         this.watch_headless(window, cx);
         this.start_scheduler(window, cx);
+        this.start_pr_watch(window, cx);
         this.start_rule_ticker(window, cx);
         this.restore_phone(window, cx);
         this.restore_servers(window, cx);
         this.start_updates(window, cx);
         this.report_unreadable(cx);
         this.watch_secret_store(cx);
+        this.refresh_git_identity(cx);
         this
     }
 
@@ -1333,12 +1479,7 @@ impl Shell {
         if self.env().path == path {
             return;
         }
-        let Some((pi, ei)) = self
-            .projects
-            .iter()
-            .enumerate()
-            .find_map(|(pi, p)| Some((pi, p.env_index(&path)?)))
-        else {
+        let Some((pi, ei)) = self.env_position(&path) else {
             return;
         };
         self.active_project = pi;
@@ -1403,19 +1544,24 @@ impl Shell {
                 .file_name()
                 .map(|n| n.to_string_lossy().into_owned())
                 .unwrap_or_else(|| r.path.display().to_string());
-            let title = format!("Could not read {name}");
+            let title = t!("shell-unreadable-title", name = name.as_str());
             let body = match &r.kept {
                 // The copy's name first: a long body is cut short on the island.
-                Some(kept) => format!(
-                    "Kept as {}, in {}. Arakun went on without it.",
-                    kept.file_name()
+                Some(kept) => t!(
+                    "shell-unreadable-kept",
+                    copy = kept
+                        .file_name()
                         .map(|n| n.to_string_lossy().into_owned())
                         .unwrap_or_default(),
-                    kept.parent().unwrap_or(std::path::Path::new("")).display()
+                    folder = kept
+                        .parent()
+                        .unwrap_or(std::path::Path::new(""))
+                        .display()
+                        .to_string()
                 ),
-                None => format!(
-                    "It could not be moved aside either, so Arakun won't save over {}.",
-                    r.path.display()
+                None => t!(
+                    "shell-unreadable-not-moved",
+                    path = r.path.display().to_string()
                 ),
             };
             self.notify(crate::island::AlertKind::Warning, &title, &body, None, cx);
@@ -1436,8 +1582,8 @@ impl Shell {
                     continue;
                 };
                 let _ = this.update(cx, |this, cx| {
-                    let title = "Keys are kept in a private file";
-                    this.notify(crate::island::AlertKind::Warning, title, body, None, cx);
+                    let title = t!("shell-secret-file-title");
+                    this.notify(crate::island::AlertKind::Warning, &title, &body, None, cx);
                 });
                 break;
             }
@@ -1470,19 +1616,21 @@ impl Shell {
             panel_w: self.panel.width,
             arcade: self.arcade,
             changes_tree: self.panel.changes_tree,
+            session_folded: self.panel.session_folded_names(),
             diff_palette: theme::diff_palette(),
             glass: theme::glass_chosen(),
             contrast: theme::contrast_setting(),
             grays: theme::grays(),
             type_scale: crate::ui::type_scale(),
             rail_usage: [
-                account_view::rail_shows(AgentKind::Claude),
-                account_view::rail_shows(AgentKind::Droid),
-                account_view::rail_shows(AgentKind::OpenCode),
-                account_view::rail_shows(AgentKind::Devin),
+                usage_card::rail_shows(AgentKind::Claude),
+                usage_card::rail_shows(AgentKind::Droid),
+                usage_card::rail_shows(AgentKind::OpenCode),
+                usage_card::rail_shows(AgentKind::Devin),
             ],
             ui_zoom: crate::ui_zoom::pct(),
             window: self.window_state.clone(),
+            order: self.project_order_to_save(),
         };
         let composer = self.composer.read(cx);
         state::snapshot_with(
@@ -1501,6 +1649,10 @@ impl Shell {
         };
         // Only servers have it: there is no folder here to ask git about.
         if crate::model::Remote::is_path(&root) {
+            return;
+        }
+        // Inside a repository, git would answer for that repository instead.
+        if self.projects[pi].is_space() {
             return;
         }
         let gen_ = self.refresh_gen.entry(root.clone()).or_default();
@@ -1542,6 +1694,9 @@ impl Shell {
     }
 
     fn refresh_status(&mut self, env_path: &std::path::Path, cx: &mut Context<Self>) {
+        if self.project_of_env(env_path).is_some_and(|p| p.is_space()) {
+            return;
+        }
         if !self.git_reads.start(env_path, git_actions::GitRead::Status) {
             return;
         }
@@ -1567,16 +1722,16 @@ impl Shell {
                         }
                     }
                     if let Some(e) = timed_out {
-                        env.git_error = Some(
-                            format!(
-                                "{e}. Arakun looks again in {} minutes.",
-                                git_actions::STATUS_PAUSE.as_secs() / 60
-                            )
-                            .into(),
-                        );
+                        env.git_problem = None;
+                        env.git_error = Some(t!(
+                            "shell-git-status-paused",
+                            error = e.to_string(),
+                            minutes = git_actions::STATUS_PAUSE.as_secs() / 60
+                        ));
                         cx.notify();
                     } else if recovered && env.git_error.is_some() {
                         env.git_error = None;
+                        env.git_problem = None;
                         cx.notify();
                     }
                 }
@@ -1645,11 +1800,32 @@ impl Shell {
         .detach();
     }
 
+    /// Reads git's name and email off the main thread; the rail and the
+    /// Profile dialog show them.
+    fn refresh_git_identity(&mut self, cx: &mut Context<Self>) {
+        cx.spawn(async move |this, cx| {
+            let id = cx
+                .background_spawn(crate::guard::task(async {
+                    Some(crate::connection::git::identity())
+                }))
+                .await;
+            let Some(id) = id else { return };
+            let _ = this.update(cx, |this, cx| {
+                if this.git_identity != id {
+                    this.git_identity = id;
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
+    }
+
     /// Status (and open folders) of what is on screen right now.
     fn refresh_visible(&mut self, cx: &mut Context<Self>) {
         if !self.has_projects() {
             return;
         }
+        self.sync_git_watch(cx);
         let path = self.env().path.clone();
         self.refresh_status(&path, cx);
         if self.panel.tab == PanelTab::Explorer {
@@ -1661,6 +1837,8 @@ impl Shell {
     fn sync_poll(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if !window.is_window_active() || !self.has_projects() {
             self.poll = None;
+            self.git_watch_tx = None;
+            self.sync_git_watch(cx);
             return;
         }
         if self.poll.is_some() {
@@ -1668,7 +1846,13 @@ impl Shell {
         }
         self.maybe_fetch(cx);
         self.refresh_running(false, cx);
+        let (tx, mut changed) = futures::channel::mpsc::unbounded();
+        self.git_watch_tx = Some(tx);
+        self.sync_git_watch(cx);
         self.poll = Some(cx.spawn(async move |this, cx| {
+            use futures::StreamExt as _;
+            use futures::future::Either;
+            let mut last_status = Instant::now();
             loop {
                 let wait = this
                     .update(cx, |this, _| {
@@ -1680,7 +1864,38 @@ impl Shell {
                         if busy { POLL } else { POLL_IDLE }
                     })
                     .unwrap_or(POLL_IDLE);
-                cx.background_executor().timer(wait).await;
+                let timer = cx.background_executor().timer(wait);
+                match futures::future::select(timer, changed.next()).await {
+                    Either::Left(_) => {}
+                    Either::Right((None, _)) => break,
+                    Either::Right((Some(first), _)) => {
+                        cx.background_executor().timer(WATCH_SETTLE).await;
+                        let gap = WATCH_GAP.saturating_sub(last_status.elapsed());
+                        if !gap.is_zero() {
+                            cx.background_executor().timer(gap).await;
+                        }
+                        let mut rescan = first == git_watch::Signal::Rescan;
+                        while let Ok(s) = changed.try_recv() {
+                            rescan |= s == git_watch::Signal::Rescan;
+                        }
+                        last_status = Instant::now();
+                        let alive = this.update(cx, |this, cx| {
+                            if rescan {
+                                this.git_watch = None;
+                                this.git_watch_start = None;
+                                this.sync_git_watch(cx);
+                            }
+                            if this.has_projects() {
+                                let path = this.env().path.clone();
+                                this.refresh_status(&path, cx);
+                            }
+                        });
+                        if alive.is_err() {
+                            break;
+                        }
+                        continue;
+                    }
+                }
                 let Some(path) = this
                     .update(cx, |this, _| {
                         this.has_projects().then(|| this.env().path.clone())
@@ -1691,7 +1906,16 @@ impl Shell {
                 };
                 if let Some(path) = path {
                     let _ = this.update(cx, |this, cx| {
-                        this.refresh_status(&path, cx);
+                        // In case the visible environment changed some other way.
+                        this.sync_git_watch(cx);
+                        let watched = this
+                            .git_watch
+                            .as_ref()
+                            .is_some_and(|w| w.dir == path && w.healthy());
+                        if !watched || last_status.elapsed() >= POLL_WATCHED {
+                            last_status = Instant::now();
+                            this.refresh_status(&path, cx);
+                        }
                         this.maybe_fetch(cx);
                         this.refresh_home(cx);
                         this.refresh_running(false, cx);
@@ -1699,6 +1923,49 @@ impl Shell {
                 }
             }
         }));
+    }
+
+    /// Points the watch at the visible environment, or stops it when the poll
+    /// is off or the environment is on a server, which watches nothing here.
+    fn sync_git_watch(&mut self, cx: &mut Context<Self>) {
+        let want = self
+            .git_watch_tx
+            .as_ref()
+            .filter(|_| self.has_projects())
+            .map(|_| self.env())
+            .filter(|e| e.remote.is_none() && !crate::model::Remote::is_path(&e.path))
+            .map(|e| e.path.clone());
+        if self.git_watch.as_ref().map(|w| &w.dir) == want.as_ref()
+            && self.git_watch_start.is_none()
+        {
+            return;
+        }
+        if want.is_some() && self.git_watch_start.as_ref().map(|(p, _)| p) == want.as_ref() {
+            return;
+        }
+        self.git_watch = None;
+        self.git_watch_start = None;
+        let (Some(dir), Some(tx)) = (want, self.git_watch_tx.clone()) else {
+            return;
+        };
+        let d = dir.clone();
+        let at = dir.clone();
+        let task = cx.spawn(async move |this, cx| {
+            let watch = cx
+                .background_spawn(crate::guard::task(async move {
+                    git_watch::GitWatch::start(&d, tx)
+                }))
+                .await;
+            let _ = this.update(cx, |this, cx| {
+                this.git_watch_start = None;
+                // Without one (a network share, too many folders) the poll
+                // keeps its old pace.
+                this.git_watch = watch.ok();
+                // What changed while the watch was set up.
+                this.refresh_status(&at, cx);
+            });
+        });
+        self.git_watch_start = Some((dir, task));
     }
 
     /// Fetches the visible environment's remotes in the background when the last
@@ -1753,7 +2020,7 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let why = format!("{what} works in a project. Pick a git repository to open it in.");
+        let why = t!("shell-pick-project-for", what = what).to_string();
         self.open_picker_then(Some((why, then)), window, cx);
     }
 
@@ -1784,10 +2051,10 @@ impl Shell {
             &picker,
             window,
             move |this, _, ev: &PickerEvent, window, cx| match ev {
-                PickerEvent::Picked(path) => {
-                    let path = path.clone();
+                PickerEvent::Picked(path, kind) => {
+                    let (path, kind) = (path.clone(), *kind);
                     this.close_modal(window, cx);
-                    this.add_project(path, window, cx);
+                    this.add_folder(path, kind, window, cx);
                     if let Some(then) = then
                         && this.has_projects()
                     {
@@ -1812,11 +2079,25 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        self.add_folder(path, model::ProjectKind::Repo, window, cx);
+    }
+
+    /// Adds `path` as a project or a space, or opens it when it is there already.
+    fn add_folder(
+        &mut self,
+        path: std::path::PathBuf,
+        kind: model::ProjectKind,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let known = self.projects.iter().position(|p| p.path == path);
         let index = match known {
             Some(i) => i,
             None => {
-                let mut project = state::new_project(&path);
+                let mut project = match kind {
+                    model::ProjectKind::Repo => state::new_project(&path),
+                    model::ProjectKind::Space => state::new_space(&path),
+                };
                 project.icon = model::unique_icon(project.icon, |icon| {
                     self.projects.iter().any(|p| p.icon == icon)
                 });
@@ -1857,6 +2138,7 @@ impl Shell {
             return;
         }
         let project = self.projects.remove(pi);
+        self.forget_project_place(&project.path);
         let pids: Vec<String> = project
             .environments
             .iter()
@@ -1895,13 +2177,16 @@ impl Shell {
         let Some(project) = self.projects.get(pi) else {
             return;
         };
+        if project.is_space() {
+            return;
+        }
         // This computer, unless only servers have the project, and each
         // connected server with it; the open environment's machine first picked.
         let mut machines = Vec::new();
         if !project.is_remote() {
             machines.push(crate::dialogs::Machine {
                 server: None,
-                label: "This computer".into(),
+                label: t!("dialog-env-this-computer"),
                 folder: None,
             });
         }
@@ -1929,8 +2214,8 @@ impl Shell {
         if machines.is_empty() {
             self.notify(
                 crate::island::AlertKind::Warning,
-                "No server is connected",
-                "This project is only on servers, and none of them is connected right now.",
+                &t!("shell-no-server-title"),
+                &t!("shell-no-server-body"),
                 None,
                 cx,
             );
@@ -1960,8 +2245,10 @@ impl Shell {
             .map_or(open_pick, |i| order[i]);
         let (repo, name) = (project.path.clone(), project.name.clone());
         let (setup, start) = (project.setup.clone(), project.base.clone());
+        let used = crate::dialogs::used_by(project);
         let dialog = cx.new(|cx| {
-            CreateEnvDialog::new(repo, name, setup, start, window, cx).with_machines(machines, pick)
+            CreateEnvDialog::new(repo, name, setup, start, used, window, cx)
+                .with_machines(machines, pick)
         });
         let sub = cx.subscribe_in(
             &dialog,
@@ -2057,6 +2344,10 @@ impl Shell {
         let Some(project) = self.projects.get(pi) else {
             return;
         };
+        // A space has no git worktrees; its sessions start in the folder.
+        if project.is_space() {
+            return;
+        }
         // Spread across machines, one made without a prompt goes where
         // `spread_target` says. A prompt stays on the machine it was written
         // on: what it mentions and the settings picked with it are there.
@@ -2096,8 +2387,8 @@ impl Shell {
                 }
                 self.notify(
                     crate::island::AlertKind::Warning,
-                    "Could not make the environment",
-                    "The server no longer offers this folder, nor another of this project.",
+                    &t!("shell-env-folder-gone-title"),
+                    &t!("shell-env-folder-gone-body"),
                     None,
                     cx,
                 );
@@ -2114,8 +2405,11 @@ impl Shell {
             .filter(|p| p.repo == repo)
             .map(|p| p.name.clone())
             .collect();
+        let used = crate::dialogs::used_by(project);
         let name = crate::env_name::random(|n| {
-            pending.iter().any(|p| p == n) || crate::dialogs::folder_taken(&project_name, n)
+            pending.iter().any(|p| p == n)
+                || used.is_taken(n)
+                || crate::dialogs::folder_taken(&project_name, n)
         });
         self.pending_envs.push(PendingEnv {
             repo: repo.clone(),
@@ -2129,14 +2423,22 @@ impl Shell {
                     // A branch can already have the random name; git would
                     // check it out instead. Pick another then, and once more
                     // if git refuses the first.
-                    let local = git::branches(&repo).map(|b| b.local).unwrap_or_default();
+                    let mut used = used;
+                    let local = match git::branches(&repo) {
+                        Ok(b) => {
+                            used.add_branches(&b.local);
+                            used.add_remote_branches(&b.remote);
+                            b.local
+                        }
+                        Err(_) => Vec::new(),
+                    };
                     let taken = |n: &str, also: &str| {
                         n == also
-                            || local.iter().any(|b| b == n)
+                            || used.is_taken(n)
                             || crate::dialogs::folder_taken(&project_name, n)
                     };
                     let mut name = name;
-                    if local.contains(&name) {
+                    if local.contains(&name) || used.is_taken(&name) {
                         name = crate::env_name::random(|n| taken(n, ""));
                     }
                     // Before the first commit there is nothing to branch from:
@@ -2178,7 +2480,7 @@ impl Shell {
                         }
                         this.notify(
                             crate::island::AlertKind::Failure,
-                            "Could not create the environment",
+                            &t!("shell-env-create-failed"),
                             &e.to_string(),
                             None,
                             cx,
@@ -2354,7 +2656,7 @@ impl Shell {
     /// Opens (or focuses) the Notes tab of the visible environment.
     fn open_notes_tab(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if !self.has_projects() {
-            self.pick_project_for("The Notes tab", Self::open_notes_tab, window, cx);
+            self.pick_project_for(&t!("shell-pick-notes"), Self::open_notes_tab, window, cx);
             return;
         }
         self.show_view_tab("Notes", TabKind::Notes, |k| matches!(k, TabKind::Notes));
@@ -2367,7 +2669,7 @@ impl Shell {
     /// Opens (or focuses) the Memory tab of the visible environment.
     fn open_memory_tab(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if !self.has_projects() {
-            self.pick_project_for("The Memory tab", Self::open_memory_tab, window, cx);
+            self.pick_project_for(&t!("shell-pick-memory"), Self::open_memory_tab, window, cx);
             return;
         }
         self.show_view_tab("Memory", TabKind::Memory, |k| matches!(k, TabKind::Memory));
@@ -2421,8 +2723,13 @@ impl Shell {
             && (at(self.strip.active_tab) || self.strip.split_others().into_iter().any(at))
     }
 
+    #[cfg(feature = "cloudflare")]
     fn cloudflare_shown(&self, window: &Window) -> bool {
         self.tab_shown(window, |k| matches!(k, TabKind::Cloudflare))
+    }
+
+    fn artifacts_shown(&self, window: &Window) -> bool {
+        self.tab_shown(window, |k| matches!(k, TabKind::Artifacts))
     }
 
     fn memory_shown(&self, window: &Window) -> bool {
@@ -2443,16 +2750,24 @@ impl Shell {
     /// Tells the tabs that poll files whether they are on screen: they only
     /// poll then.
     fn sync_polled_shown(&mut self, window: &Window, cx: &mut Context<Self>) {
-        let cloudflare = self.cloudflare_shown(window);
+        #[cfg(feature = "cloudflare")]
+        {
+            let cloudflare = self.cloudflare_shown(window);
+            self.views
+                .cloudflare
+                .update(cx, |v, _| v.set_shown(cloudflare));
+        }
         let memory = self.memory_shown(window);
         let usage = self.usage_shown(window);
-        self.views
-            .cloudflare
-            .update(cx, |v, _| v.set_shown(cloudflare));
         self.views
             .memory
             .update(cx, |v, cx| v.set_shown(memory, cx));
         self.views.usage.update(cx, |v, cx| v.set_shown(usage, cx));
+        // Its page stops drawing while it is out of sight.
+        let artifacts = self.artifacts_shown(window);
+        self.views
+            .artifacts
+            .update(cx, |v, cx| v.set_shown(artifacts, cx));
     }
 
     /// Tells the Teams tab whether it is on screen: only then does a message
@@ -2564,11 +2879,14 @@ impl Shell {
     }
 
     /// Opens (or focuses) the Design system tab of the visible environment.
+    #[cfg(feature = "gallery")]
     fn open_gallery_tab(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if !self.has_projects() {
-            self.pick_project_for("The Design system tab", Self::open_gallery_tab, window, cx);
+            let what = t!("shell-pick-gallery");
+            self.pick_project_for(&what, Self::open_gallery_tab, window, cx);
             return;
         }
+        // l10n: the tab's stored title, like the other views' names
         self.show_view_tab("Design system", TabKind::Gallery, |k| {
             matches!(k, TabKind::Gallery)
         });
@@ -2577,19 +2895,24 @@ impl Shell {
         cx.notify();
     }
 
-    /// Opens (or focuses) the Isometric tab of the visible environment.
-    fn open_iso_tab(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    /// Opens (or focuses) the Artifacts tab of the visible environment.
+    fn open_artifacts_tab(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if !self.has_projects() {
-            self.pick_project_for("The Isometric tab", Self::open_iso_tab, window, cx);
+            self.pick_project_for(
+                &t!("shell-pick-artifacts"),
+                Self::open_artifacts_tab,
+                window,
+                cx,
+            );
             return;
         }
-        self.show_view_tab("Isometric", TabKind::Isometric, |k| {
-            matches!(k, TabKind::Isometric)
+        self.show_view_tab("Artifacts", TabKind::Artifacts, |k| {
+            matches!(k, TabKind::Artifacts)
         });
         self.note_active_tab(cx);
-        let root = self.env().path.clone();
-        self.views.iso.update(cx, |v, cx| {
-            v.set_root(root, cx);
+        let (root, on_server) = self.artifacts_root(&self.env().path);
+        self.views.artifacts.update(cx, |v, cx| {
+            v.set_root(root, on_server, cx);
             v.focus(window, cx);
         });
         cx.notify();
@@ -2597,7 +2920,7 @@ impl Shell {
 
     /// Opens (or focuses) the Canvas tab of the visible environment, reading `source`
     /// (a canvas JSON, a folder or a Doop URL) when given.
-    #[cfg(feature = "coderlabs")]
+    #[cfg(feature = "canvas")]
     pub(super) fn open_canvas_tab(
         &mut self,
         source: Option<String>,
@@ -2771,14 +3094,8 @@ impl Shell {
         cx.notify();
     }
 
-    /// The Profile dialog, with the name the rail's User row shows when
-    /// Customize set one.
-    pub(super) fn open_profile(
-        &mut self,
-        label: Option<String>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
+    /// The Profile dialog.
+    pub(super) fn open_profile(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         use crate::profile_dialog::{ProfileDialog, ProfileEvent};
         if self.modal_busy(cx) {
             return;
@@ -2786,8 +3103,9 @@ impl Shell {
         self.menu = None;
         self.env_menu_open = false;
         let teams = self.teams.clone();
-        let git = rail_blocks::git_identity().clone();
-        let dialog = cx.new(|cx| ProfileDialog::new(teams, label, git, window, cx));
+        let id = &self.git_identity;
+        let git = (id.name.clone(), id.email.clone());
+        let dialog = cx.new(|cx| ProfileDialog::new(teams, git, window, cx));
         let sub = cx.subscribe_in(
             &dialog,
             window,
@@ -2807,33 +3125,11 @@ impl Shell {
         cx.notify();
     }
 
-    fn open_account(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.menu = None;
-        self.env_menu_open = false;
-        let account = self.account.clone();
-        let dialog = cx.new(|cx| AccountDialog::new(account, window, cx));
-        let sub = cx.subscribe_in(
-            &dialog,
-            window,
-            |this, _, ev: &AccountDialogEvent, window, cx| match ev {
-                AccountDialogEvent::OpenUrl(url) => {
-                    let url = url.clone();
-                    this.close_modal(window, cx);
-                    this.open_url(url, window, cx);
-                }
-                AccountDialogEvent::Dismissed => this.close_modal(window, cx),
-            },
-        );
-        self.modal = Some((Modal::Account(dialog), sub));
-        cx.notify();
-    }
-
     /// A pull request or issue in the GitHub tab when `gh` can read it, else
     /// the page as `open_page` opens it.
     fn open_url(&mut self, url: String, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(item) = self.github_item(&url, cx) {
-            self.open_github_tab(window, cx);
-            self.views.github.update(cx, |v, cx| v.reveal(&item, cx));
+            self.float_github_item(&item, window, cx);
         } else {
             self.open_page(url, window, cx);
         }
@@ -2865,7 +3161,7 @@ impl Shell {
         };
         self.notify(
             crate::island::AlertKind::Warning,
-            "Arakun quit unexpectedly. Tell us what happened?",
+            &t!("shell-crashed-title"),
             "",
             Some(open),
             cx,
@@ -2994,7 +3290,7 @@ impl Shell {
         }
     }
 
-    fn open_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn open_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         // Replacing a dialog that is still saving would lose its result.
         if self.modal_busy(cx) {
             return;
@@ -3038,6 +3334,8 @@ impl Shell {
                 pass_env: p.pass_env.join(" "),
                 secrets: p.secrets.clone(),
                 remote: p.is_remote(),
+                space: p.is_space(),
+                servers: self.server_sandboxes(p),
             }
         });
         let look = crate::customize_view::Summary::of(
@@ -3066,17 +3364,27 @@ impl Shell {
             )
         });
         let rail_w = self.rail.width;
-        dialog.update(cx, |d, _| d.rail_w = rail_w);
+        let linear = cx.new(|cx| crate::linear_view::LinearView::for_settings(window, cx));
+        let linear_events = cx.subscribe_in(&linear, window, |this, _, ev, window, cx| {
+            this.on_linear_event(ev, window, cx)
+        });
+        self.settings_linear = Some(linear.downgrade());
+        self.settings_linear_events = Some(linear_events);
+        let github = self.github.clone();
+        let connections = self.connections(cx);
+        let page = cx.new(|cx| crate::connections_view::Page::new(connections, window, cx));
+        dialog.update(cx, |d, cx| {
+            d.rail_w = rail_w;
+            d.linear = Some(linear.clone());
+            d.github = Some(github);
+            d.set_connections(page, cx);
+        });
+        self.push_linear_host(cx);
         let sub = cx.subscribe_in(
             &dialog,
             window,
             |this, _, ev: &SettingsEvent, window, cx| match ev {
                 SettingsEvent::Switched(id) => this.after_setting(*id, window, cx),
-                SettingsEvent::RailUsage(agent, on) => {
-                    account_view::set_rail_shows(*agent, *on);
-                    this.save(cx);
-                    cx.notify();
-                }
                 SettingsEvent::ReduceMotion(r) => {
                     crate::ui::motion::set_choice(*r, cx);
                     this.save(cx);
@@ -3118,6 +3426,9 @@ impl Shell {
                         p.sandbox = *on;
                         this.save(cx);
                     }
+                }
+                SettingsEvent::ServerSandbox { server, places, on } => {
+                    this.servers_set_sandbox(server, places, *on, cx)
                 }
                 SettingsEvent::ProjectPassEnv { project, names } => {
                     if let Some(p) = this.projects.iter_mut().find(|p| p.path == *project) {
@@ -3178,10 +3489,6 @@ impl Shell {
                     this.restarting = true;
                     cx.quit();
                 }
-                SettingsEvent::OpenAccount => {
-                    this.close_modal(window, cx);
-                    this.open_account(window, cx);
-                }
                 SettingsEvent::SendFeedback => {
                     // Their own choice goes first, not a notice's earlier request.
                     this.survey.pending = None;
@@ -3195,7 +3502,7 @@ impl Shell {
                 }
                 SettingsEvent::OpenProfile => {
                     this.close_modal(window, cx);
-                    this.open_profile(None, window, cx);
+                    this.open_profile(window, cx);
                 }
                 SettingsEvent::OpenPilot => {
                     this.close_modal(window, cx);
@@ -3209,55 +3516,16 @@ impl Shell {
                     this.close_modal(window, cx);
                     this.open_customize(CustomizeTab::Colors, window, cx);
                 }
-                SettingsEvent::ClaudeSignIn => {
+                SettingsEvent::Account(id, action) => {
                     this.close_modal(window, cx);
-                    this.sign_in(AgentKind::Claude, window, cx);
-                }
-                SettingsEvent::ClaudeSignOut => {
-                    this.close_modal(window, cx);
-                    this.sign_out(AgentKind::Claude, window, cx);
-                }
-                SettingsEvent::CodexSignIn => {
-                    this.close_modal(window, cx);
-                    this.sign_in(AgentKind::Codex, window, cx);
-                }
-                SettingsEvent::CodexSignOut => {
-                    this.close_modal(window, cx);
-                    this.sign_out(AgentKind::Codex, window, cx);
-                }
-                SettingsEvent::DevinSignIn => {
-                    this.close_modal(window, cx);
-                    this.sign_in(AgentKind::Devin, window, cx);
-                }
-                SettingsEvent::DevinSignOut => {
-                    this.close_modal(window, cx);
-                    this.sign_out(AgentKind::Devin, window, cx);
-                }
-                SettingsEvent::CursorSignIn => {
-                    this.close_modal(window, cx);
-                    this.sign_in(AgentKind::Cursor, window, cx);
-                }
-                SettingsEvent::CursorSignOut => {
-                    this.close_modal(window, cx);
-                    this.sign_out(AgentKind::Cursor, window, cx);
-                }
-                SettingsEvent::AntigravitySignIn => {
-                    this.close_modal(window, cx);
-                    this.sign_in(crate::agent::AgentKind::Antigravity, window, cx);
-                }
-                SettingsEvent::OpenCodeSignIn => {
-                    this.close_modal(window, cx);
-                    this.sign_in(AgentKind::OpenCode, window, cx);
+                    this.connection_command(id, *action, window, cx);
                 }
                 SettingsEvent::OpenCodeGoSignIn => {
                     this.close_modal(window, cx);
                     let cmd = crate::agent::opencode_go_login_command();
                     let kind = AgentKind::OpenCode;
-                    this.run_account_command("Sign in to OpenCode Go", kind, cmd, window, cx);
-                }
-                SettingsEvent::OpenCodeSignOut => {
-                    this.close_modal(window, cx);
-                    this.sign_out(AgentKind::OpenCode, window, cx);
+                    let title = t!("shell-signin-opencode-go");
+                    this.run_account_command(&title, kind, cmd, window, cx);
                 }
                 #[cfg(feature = "coderlabs")]
                 SettingsEvent::DisconnectCoderSpace => {
@@ -3281,6 +3549,17 @@ impl Shell {
                 self.save(cx);
             }
             cx.notify();
+            return;
+        }
+        // Stepped aside on a tab that is not a session: the toggle shows the
+        // panel at its Sessions tab instead of flipping a panel nobody sees,
+        // open or closed, so one press is enough.
+        if self.session_tab_elsewhere() {
+            if !self.panel.open {
+                self.panel.open = true;
+                self.save(cx);
+            }
+            self.set_panel_tab(PanelTab::Sessions, cx);
             return;
         }
         self.panel.open = !self.panel.open;
@@ -3312,10 +3591,11 @@ impl Shell {
                     window,
                     |this, _, ev: &CustomizeEvent, window, cx| match ev {
                         CustomizeEvent::Close => this.close_customize(cx),
-                    CustomizeEvent::Tab(tab) => {
-                        this.panel.customize_tab = *tab;
-                        cx.notify();
-                    }
+                        CustomizeEvent::Tab(tab) => {
+                            this.panel.customize_tab = *tab;
+                            cx.notify();
+                        }
+                        #[cfg(feature = "gallery")]
                         CustomizeEvent::OpenGallery => this.open_gallery_tab(window, cx),
                         CustomizeEvent::Grays(g) => {
                             theme::set_grays(*g);
@@ -3374,24 +3654,23 @@ impl Shell {
                         }
                         CustomizeEvent::ImportLayout(layout) => {
                             match crate::sidebar::Sidebar::parse(layout.to_string().as_bytes()) {
-                                Some(mut s) => {
-                                    // A command pin runs on a click and shows only its
-                                    // title, so one from a pasted layout is left out.
-                                    let dropped = s.drop_commands();
+                                Some(s) => {
+                                    // Pins are the person's own, in `pins.json`: one
+                                    // in a layout from an older Arakun is left out,
+                                    // as a command there would run on a click.
+                                    let dropped =
+                                        crate::sidebar::old_pins(layout.to_string().as_bytes())
+                                            .len();
                                     this.change_sidebar(cx, |cur| *cur = s);
                                     this.clear_builder_selection();
                                     this.builder.flash = Some(if dropped == 0 {
-                                        "Sidebar layout imported".into()
+                                        t!("shell-sidebar-imported")
                                     } else {
-                                        format!(
-                                            "Sidebar layout imported without its {dropped} command{}; add commands with Command…",
-                                            if dropped == 1 { "" } else { "s" }
-                                        )
-                                        .into()
+                                        t!("shell-sidebar-imported-without-pins", count = dropped)
                                     });
                                 }
                                 None => {
-                                    this.builder.flash = Some("That sidebar layout could not be read".into())
+                                    this.builder.flash = Some(t!("shell-sidebar-import-unreadable"))
                                 }
                             }
                             cx.notify();
@@ -3437,10 +3716,7 @@ impl Shell {
     fn toggle_rail(&mut self, cx: &mut Context<Self>) {
         if self.sidebar.style.collapse == crate::sidebar::Collapse::Never {
             // Otherwise the key looks broken.
-            self.flash(
-                "The sidebar always shows: Customize sidebar → When hidden.",
-                cx,
-            );
+            self.flash(t!("shell-sidebar-always-shows"), cx);
             return;
         }
         self.rail.open = !self.rail.open;
@@ -3602,7 +3878,22 @@ impl Shell {
     /// Something should sit in the workspace panel's place: the panel of a
     /// project, or Customize, which also shows without one.
     fn panel_wanted(&self) -> bool {
-        self.panel.customize.is_some() || (self.has_projects() && self.panel.open)
+        self.panel.customize.is_some()
+            || (self.has_projects() && self.panel.open && !self.session_tab_elsewhere())
+    }
+
+    /// The panel is on its Session tab (a session's subagents and pull request)
+    /// while the tab in front is not the session it was opened for: a browser,
+    /// a file, an image or another session. The panel steps aside there and
+    /// comes back with that session.
+    fn session_tab_elsewhere(&self) -> bool {
+        if self.panel.tab != PanelTab::Session {
+            return false;
+        }
+        match (self.active_session_id(), &self.subagents.home) {
+            (Some(front), Some(home)) => front != *home,
+            (front, _) => front.is_none(),
+        }
     }
 
     /// The panel's dragged width, or wider while Customize is in it (its
@@ -3753,10 +4044,27 @@ impl Shell {
             Some((Modal::Image(v), _)) => v.read(cx).restore_focus(),
             _ => None,
         };
-        self.modal = None;
+        // Closed by the backdrop: the command hears Keep.
+        if let Some((Modal::Approval(dialog), _)) = self.modal.take() {
+            dialog.update(cx, |d, cx| {
+                d.answer(crate::approval_dialog::Answer::Keep, cx)
+            });
+        }
+        if self.show_next_approval(window, cx) {
+            return;
+        }
         if let Some(focus) = restore {
             window.focus(&focus, cx);
-        } else if let Some(focus) = self.onboarding_focus() {
+            self.open_pending_survey(window, cx);
+            cx.notify();
+            return;
+        }
+        self.focus_after_modal(window, cx);
+    }
+
+    /// Where the focus goes back to once no dialog is open.
+    fn focus_after_modal(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(focus) = self.onboarding_focus() {
             window.focus(focus, cx);
         } else if self.has_projects() {
             self.focus_composer(window, cx);
@@ -3803,6 +4111,49 @@ impl Shell {
         window.focus(&viewer.focus_handle(cx), cx);
         self.modal = Some((Modal::Image(viewer), sub));
         cx.notify();
+    }
+
+    /// Shows `dialog` now, or after the dialog that is open closes, and
+    /// answers for the person when they leave it for [`approval_dialog::WAIT`].
+    ///
+    /// [`approval_dialog::WAIT`]: crate::approval_dialog::WAIT
+    pub(super) fn ask_approval(
+        &mut self,
+        dialog: Entity<crate::approval_dialog::ApprovalDialog>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        use crate::approval_dialog::{Answer, Answered, WAIT};
+        let sub = cx.subscribe_in(&dialog, window, |this, dialog, _: &Answered, window, cx| {
+            this.approvals.retain(|(d, _)| d != dialog);
+            if matches!(&this.modal, Some((Modal::Approval(open), _)) if open == dialog) {
+                this.close_modal(window, cx);
+            }
+        });
+        let weak = dialog.downgrade();
+        cx.spawn(async move |_, cx| {
+            cx.background_executor().timer(WAIT).await;
+            let _ = weak.update(cx, |d, cx| d.answer(Answer::TimedOut, cx));
+        })
+        .detach();
+        self.approvals.push((dialog, sub));
+        if self.modal.is_none() {
+            self.show_next_approval(window, cx);
+        }
+    }
+
+    /// Opens the oldest approval still waiting; false when none is. It stays
+    /// in the queue until answered, so a dialog opened over it can't lose it.
+    fn show_next_approval(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        self.approvals.retain(|(d, _)| !d.read(cx).answered());
+        let Some(dialog) = self.approvals.first().map(|(d, _)| d.clone()) else {
+            return false;
+        };
+        window.focus(&dialog.focus_handle(cx), cx);
+        // Its subscription stays with the queue.
+        self.modal = Some((Modal::Approval(dialog), Subscription::new(|| {})));
+        cx.notify();
+        true
     }
 
     /// A project about to show would show the environment it was left on.
@@ -4083,6 +4434,27 @@ impl Shell {
         cx.notify();
     }
 
+    /// A new session in the built-in Chats space, which needs no project:
+    /// the space is made the first time and opened after that.
+    fn new_chat(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let root = model::chats_root();
+        // What its sessions write there is as private as their transcripts.
+        if let Err(e) = crate::durable::create_private_dir(&root) {
+            self.notify(
+                crate::island::AlertKind::Warning,
+                &t!("chats-folder-failed"),
+                &e.to_string(),
+                None,
+                cx,
+            );
+            return;
+        }
+        self.add_folder(root, model::ProjectKind::Space, window, cx);
+        // The new chat's row is in the Chats tab.
+        self.pick_chats_tab(true, cx);
+        self.new_session(window, cx);
+    }
+
     /// One thread per worktree: a new session gets a worktree of its own,
     /// unless the open one is a worktree with no thread yet. The main
     /// checkout takes none.
@@ -4125,11 +4497,12 @@ impl Shell {
         // Spread across machines, the balancer says where it goes, not the
         // open environment: a prompt written in the draft would stay on this
         // computer, so a server's pick is made at once there.
-        let here = match self.spread_target(pi) {
-            Some(Some(_)) => false,
-            Some(None) => true,
-            None => !on_server,
-        };
+        let here = project.is_space()
+            || match self.spread_target(pi) {
+                Some(Some(_)) => false,
+                Some(None) => true,
+                None => !on_server,
+            };
         match checkout {
             Some(ei) if here => {
                 self.select_env(pi, ei, window, cx);
@@ -4315,7 +4688,7 @@ impl Shell {
             }
             Some(TabKind::Browser { .. }) => match tab.and_then(|t| t.browser.as_ref()) {
                 Some(b) => b.view.clone().into_any_element(),
-                None => panel_empty("Opening page…").into_any_element(),
+                None => panel_empty(&t!("shell-opening-page")).into_any_element(),
             },
             Some(TabKind::File { .. }) | Some(TabKind::Diff { .. }) => {
                 self.render_document(&self.strip.tabs[index], window, cx)
@@ -4336,6 +4709,7 @@ impl Shell {
                 self.views.memory.update(cx, |v, cx| v.set_dir(&dir, cx));
                 self.views.memory.clone().into_any_element()
             }
+            #[cfg(feature = "cloudflare")]
             Some(TabKind::Cloudflare) => {
                 self.with_subnav(index, self.views.cloudflare.clone().into_any_element(), cx)
             }
@@ -4343,6 +4717,7 @@ impl Shell {
             Some(TabKind::Site) => self.site_view.clone().into_any_element(),
             #[cfg(feature = "team")]
             Some(TabKind::Team) => self.team_view.clone().into_any_element(),
+            #[cfg(feature = "posthog")]
             Some(TabKind::PostHog) => {
                 // Follows the visible project, also when it changes under an open tab.
                 let root = self.project().path.clone();
@@ -4386,20 +4761,28 @@ impl Shell {
                 self.teams_view.update(cx, |v, cx| v.set_project(dir, cx));
                 self.teams_view.clone().into_any_element()
             }
+            #[cfg(feature = "gallery")]
             Some(TabKind::Gallery) => self.views.gallery.clone().into_any_element(),
-            Some(TabKind::Isometric) => {
+            Some(TabKind::Artifacts) => {
                 // Follows the visible environment, also for a tab restored at
                 // launch that was never opened from the rail.
-                let root = self.env().path.clone();
-                self.views.iso.update(cx, |v, cx| v.set_root(root, cx));
-                self.views.iso.clone().into_any_element()
+                let (root, on_server) = self.artifacts_root(&self.env().path);
+                self.views
+                    .artifacts
+                    .update(cx, |v, cx| v.set_root(root, on_server, cx));
+                self.views.artifacts.clone().into_any_element()
             }
-            #[cfg(feature = "coderlabs")]
+            #[cfg(feature = "canvas")]
             Some(TabKind::Canvas) => self.canvas_view.clone().into_any_element(),
             Some(TabKind::Usage) => {
                 self.sync_usage_view(cx);
-                self.views.usage.clone().into_any_element()
+                // Cached: the tab draws again only when it notifies, not on every
+                // frame a terminal or spinner elsewhere in the window draws.
+                gpui::AnyView::from(self.views.usage.clone())
+                    .cached(gpui::StyleRefinement::default().size_full())
+                    .into_any_element()
             }
+            Some(TabKind::Widget { id }) => self.render_widget_tab(&id.clone(), cx),
             _ if focused => self.render_home(cx).into_any_element(),
             _ => div()
                 .flex()
@@ -4408,15 +4791,15 @@ impl Shell {
                 .items_center()
                 .justify_center()
                 .gap(crate::ui::sp(10.))
-                .text_size(px(ui::TEXT_MD))
+                .ty(Type::Body)
                 .text_color(theme::text_subtle())
                 .child(env.agent.icon(22.))
-                .child("New session")
+                .child(t!("shell-pane-new-session"))
                 .child(
                     div()
-                        .text_size(px(ui::TEXT_SM))
+                        .ty(Type::Caption)
                         .text_color(theme::text_faint())
-                        .child("Click to write the first prompt here"),
+                        .child(t!("shell-pane-new-session-hint")),
                 )
                 .into_any_element(),
         }
@@ -4653,13 +5036,14 @@ impl Modal {
     fn view(&self) -> gpui::AnyView {
         match self {
             Modal::Picker(e) => e.clone().into(),
+            Modal::Agents(e) => e.clone().into(),
             Modal::CreateEnv(e) => e.clone().into(),
             Modal::DeleteEnv(e) => e.clone().into(),
             Modal::Command(e) => e.clone().into(),
-            Modal::Account(e) => e.clone().into(),
             Modal::Profile(e) => e.clone().into(),
             Modal::Commit(e) => e.clone().into(),
             Modal::GitConfirm(e) => e.clone().into(),
+            Modal::LoadWidget(e) => e.clone().into(),
             Modal::PullRequest(e) => e.clone().into(),
             Modal::Palette(e) => e.clone().into(),
             Modal::Settings(e) => e.clone().into(),
@@ -4671,6 +5055,8 @@ impl Modal {
             Modal::New(e) => e.clone().into(),
             Modal::Survey(e) => e.clone().into(),
             Modal::Image(e) => e.clone().into(),
+            Modal::Context(e) => e.clone().into(),
+            Modal::Approval(e) => e.clone().into(),
         }
     }
 }
@@ -4678,6 +5064,8 @@ impl Modal {
 impl Render for Shell {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.sync_inbox_seen();
+        self.sync_widgets();
+        self.prune_needs_dismissed(cx);
         // X11 can enter or leave full screen without moving the window, which
         // tells no bounds observer; the frame drawn for it notices. So does the
         // first frame of a window that has never been saved.
@@ -4736,9 +5124,15 @@ impl Render for Shell {
         if self.teams_view.read(cx).is_shown() != self.teams_shown(window) {
             cx.defer_in(window, |this, window, cx| this.sync_teams_shown(window, cx));
         }
-        if self.views.cloudflare.read(cx).is_shown() != self.cloudflare_shown(window)
+        #[cfg(feature = "cloudflare")]
+        let cloudflare_moved =
+            self.views.cloudflare.read(cx).is_shown() != self.cloudflare_shown(window);
+        #[cfg(not(feature = "cloudflare"))]
+        let cloudflare_moved = false;
+        if cloudflare_moved
             || self.views.memory.read(cx).is_shown() != self.memory_shown(window)
             || self.views.usage.read(cx).is_shown() != self.usage_shown(window)
+            || self.views.artifacts.read(cx).is_shown() != self.artifacts_shown(window)
         {
             cx.defer_in(window, |this, window, cx| {
                 this.sync_polled_shown(window, cx)
@@ -4803,7 +5197,10 @@ impl Render for Shell {
         // as you type stay near the top, so they don't jump as their height changes.
         let center_modal = !matches!(
             self.modal,
-            Some((Modal::Palette(_) | Modal::Picker(_) | Modal::New(_), _))
+            Some((
+                Modal::Palette(_) | Modal::Picker(_) | Modal::Agents(_) | Modal::New(_),
+                _
+            ))
         );
         let shown_modal = self.modal.as_ref().map(|(m, _)| ShownModal {
             view: m.view(),
@@ -4899,33 +5296,36 @@ impl Render for Shell {
             .on_mouse_down(MouseButton::Left, |ev, window, _| {
                 crate::ui::drag_window(ev, window)
             })
-            .on_action(cx.listener(|this, _: &ToggleDock, window, cx| this.toggle_dock(window, cx)))
+            .on_action(cx.listener(|this, _: &ToggleDock, window, cx| {
+                let _ = this.run_action(Act::ToggleDock, Caller::Person, None, window, cx);
+            }))
             .on_action(
                 cx.listener(|this, _: &crate::github_view::SignInToGitHub, window, cx| {
                     this.sign_in_to_github(window, cx)
                 }),
             )
             .on_action(cx.listener(|this, _: &CustomizeSidebar, window, cx| {
-                this.open_customize(CustomizeTab::Sidebar, window, cx)
+                let _ = this.run_action(Act::CustomizeSidebar, Caller::Person, None, window, cx);
             }))
             .on_action(cx.listener(|this, _: &OpenCustomize, window, cx| {
-                this.open_customize(CustomizeTab::Colors, window, cx)
+                let _ = this.run_action(Act::Customize, Caller::Person, None, window, cx);
             }))
             .on_action(cx.listener(|this, _: &ZoomIn, window, cx| {
-                this.zoom_to(crate::ui_zoom::next(crate::ui_zoom::pct(), 1), window, cx)
+                let _ = this.run_action(Act::ZoomIn, Caller::Person, None, window, cx);
             }))
             .on_action(cx.listener(|this, _: &ZoomOut, window, cx| {
-                this.zoom_to(crate::ui_zoom::next(crate::ui_zoom::pct(), -1), window, cx)
+                let _ = this.run_action(Act::ZoomOut, Caller::Person, None, window, cx);
             }))
-            .on_action(cx.listener(|this, _: &ZoomReset, window, cx| this.zoom_to(100, window, cx)))
+            .on_action(cx.listener(|this, _: &ZoomReset, window, cx| {
+                let _ = this.run_action(Act::ZoomReset, Caller::Person, None, window, cx);
+            }))
             .on_action(cx.listener(|this, _: &FindInChat, window, cx| {
-                if let Some(view) = this.active_thread_view() {
-                    view.update(cx, |v, cx| v.open_search(window, cx));
-                }
+                let _ = this.run_action(Act::SearchSession, Caller::Person, None, window, cx);
             }))
             .on_action(cx.listener(
                 |this, link: &crate::agent::markdown::OpenLink, window, cx| {
-                    this.open_url(link.url.clone(), window, cx)
+                    let act = Act::OpenUrl(link.url.clone());
+                    let _ = this.run_action(act, Caller::Person, None, window, cx);
                 },
             ))
             .on_action(
@@ -4933,86 +5333,110 @@ impl Render for Shell {
                     this.open_image_viewer(open, window, cx)
                 }),
             )
-            .on_action(
-                cx.listener(|this, _: &NewTerminal, window, cx| this.new_terminal(window, cx)),
-            )
-            .on_action(cx.listener(|this, _: &NewBrowserTab, window, cx| {
-                this.open_browser_tab(String::new(), window, cx)
+            .on_action(cx.listener(|this, _: &NewTerminal, window, cx| {
+                let _ = this.run_action(Act::NewTerminal, Caller::Person, None, window, cx);
             }))
-            .on_action(cx.listener(|this, _: &AddProject, window, cx| this.open_picker(window, cx)))
+            .on_action(cx.listener(|this, _: &NewBrowserTab, window, cx| {
+                let _ = this.run_action(Act::NewBrowser, Caller::Person, None, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &AddProject, window, cx| {
+                let _ = this.run_action(Act::AddProject, Caller::Person, None, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &QuickSwitch, window, cx| {
+                let _ = this.run_action(Act::OpenPalette, Caller::Person, None, window, cx);
+            }))
             .on_action(
-                cx.listener(|this, _: &QuickSwitch, window, cx| this.open_switcher(window, cx)),
+                cx.listener(|this, _: &crate::palette::Pinned1, window, cx| {
+                    let _ = this.run_action(Act::Pinned(1), Caller::Person, None, window, cx);
+                }),
             )
             .on_action(
-                cx.listener(|this, _: &crate::palette::Pinned1, w, cx| this.open_pinned(0, w, cx)),
+                cx.listener(|this, _: &crate::palette::Pinned2, window, cx| {
+                    let _ = this.run_action(Act::Pinned(2), Caller::Person, None, window, cx);
+                }),
             )
             .on_action(
-                cx.listener(|this, _: &crate::palette::Pinned2, w, cx| this.open_pinned(1, w, cx)),
+                cx.listener(|this, _: &crate::palette::Pinned3, window, cx| {
+                    let _ = this.run_action(Act::Pinned(3), Caller::Person, None, window, cx);
+                }),
             )
             .on_action(
-                cx.listener(|this, _: &crate::palette::Pinned3, w, cx| this.open_pinned(2, w, cx)),
+                cx.listener(|this, _: &crate::palette::Pinned4, window, cx| {
+                    let _ = this.run_action(Act::Pinned(4), Caller::Person, None, window, cx);
+                }),
             )
             .on_action(
-                cx.listener(|this, _: &crate::palette::Pinned4, w, cx| this.open_pinned(3, w, cx)),
+                cx.listener(|this, _: &crate::palette::Pinned5, window, cx| {
+                    let _ = this.run_action(Act::Pinned(5), Caller::Person, None, window, cx);
+                }),
             )
             .on_action(
-                cx.listener(|this, _: &crate::palette::Pinned5, w, cx| this.open_pinned(4, w, cx)),
+                cx.listener(|this, _: &crate::palette::Pinned6, window, cx| {
+                    let _ = this.run_action(Act::Pinned(6), Caller::Person, None, window, cx);
+                }),
             )
             .on_action(
-                cx.listener(|this, _: &crate::palette::Pinned6, w, cx| this.open_pinned(5, w, cx)),
+                cx.listener(|this, _: &crate::palette::Pinned7, window, cx| {
+                    let _ = this.run_action(Act::Pinned(7), Caller::Person, None, window, cx);
+                }),
             )
             .on_action(
-                cx.listener(|this, _: &crate::palette::Pinned7, w, cx| this.open_pinned(6, w, cx)),
+                cx.listener(|this, _: &crate::palette::Pinned8, window, cx| {
+                    let _ = this.run_action(Act::Pinned(8), Caller::Person, None, window, cx);
+                }),
             )
             .on_action(
-                cx.listener(|this, _: &crate::palette::Pinned8, w, cx| this.open_pinned(7, w, cx)),
+                cx.listener(|this, _: &crate::palette::Pinned9, window, cx| {
+                    let _ = this.run_action(Act::Pinned(9), Caller::Person, None, window, cx);
+                }),
             )
-            .on_action(
-                cx.listener(|this, _: &crate::palette::Pinned9, w, cx| this.open_pinned(8, w, cx)),
-            )
-            .on_action(cx.listener(|this, _: &ToggleSidebar, _, cx| this.toggle_rail(cx)))
-            .on_action(cx.listener(|this, _: &TogglePanel, _, cx| this.toggle_panel(cx)))
-            .on_action(cx.listener(|this, _: &ToggleSubagents, _, cx| this.toggle_subagents(cx)))
-            .on_action(
-                cx.listener(|this, _: &OpenSettings, window, cx| this.open_settings(window, cx)),
-            )
-            .on_action(
-                cx.listener(|this, _: &SendFeedback, window, cx| this.send_feedback(window, cx)),
-            )
-            .on_action(cx.listener(|this, _: &ToggleRedacted, _, cx| this.toggle_redacted(cx)))
+            .on_action(cx.listener(|this, _: &ToggleSidebar, window, cx| {
+                let _ = this.run_action(Act::ToggleSidebar, Caller::Person, None, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &TogglePanel, window, cx| {
+                let _ = this.run_action(Act::TogglePanel, Caller::Person, None, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &ToggleSubagents, window, cx| {
+                let _ = this.run_action(Act::ToggleSubagents, Caller::Person, None, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &OpenSettings, window, cx| {
+                let _ = this.run_action(Act::Settings, Caller::Person, None, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &SendFeedback, window, cx| {
+                let _ = this.run_action(Act::SendFeedback, Caller::Person, None, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &ToggleRedacted, window, cx| {
+                let _ = this.run_action(Act::ToggleRedacted, Caller::Person, None, window, cx);
+            }))
             .on_action(cx.listener(|this, _: &NewEnvironment, window, cx| {
-                if this.has_projects() {
-                    this.quick_create_env(this.active_project, window, cx)
-                }
+                let _ = this.run_action(Act::NewEnv, Caller::Person, None, window, cx);
             }))
             .on_action(
                 cx.listener(|this, _: &NewEnvironmentWithOptions, window, cx| {
-                    if this.has_projects() {
-                        this.open_create_env(this.active_project, window, cx)
-                    }
+                    let _ = this.run_action(Act::NewEnvOptions, Caller::Person, None, window, cx);
                 }),
             )
             .on_action(cx.listener(|this, _: &CloseTab, window, cx| {
-                if this.has_projects() {
-                    let i = this.strip.active_tab;
-                    this.close_tab(i, window, cx)
-                }
+                let _ = this.run_action(Act::CloseTab, Caller::Person, None, window, cx);
             }))
-            .on_action(
-                cx.listener(|this, _: &NextEnvironment, window, cx| this.cycle_env(1, window, cx)),
-            )
-            .on_action(
-                cx.listener(|this, _: &PrevEnvironment, window, cx| this.cycle_env(-1, window, cx)),
-            )
-            .on_action(cx.listener(|this, _: &NewSession, window, cx| this.new_session(window, cx)))
-            .on_action(
-                cx.listener(|this, _: &GoBackTab, window, cx| this.tab_history(true, window, cx)),
-            )
-            .on_action(
-                cx.listener(|this, _: &GoForwardTab, window, cx| {
-                    this.tab_history(false, window, cx)
-                }),
-            )
+            .on_action(cx.listener(|this, _: &NextEnvironment, window, cx| {
+                let _ = this.run_action(Act::NextEnv, Caller::Person, None, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &PrevEnvironment, window, cx| {
+                let _ = this.run_action(Act::PrevEnv, Caller::Person, None, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &NewSession, window, cx| {
+                let _ = this.run_action(Act::NewSession, Caller::Person, None, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &NewChat, window, cx| {
+                let _ = this.run_action(Act::NewChat, Caller::Person, None, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &GoBackTab, window, cx| {
+                let _ = this.run_action(Act::TabBack, Caller::Person, None, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &GoForwardTab, window, cx| {
+                let _ = this.run_action(Act::TabForward, Caller::Person, None, window, cx);
+            }))
             .map(|d| self.pane_handlers(d, cx))
             .map(|d| self.project_key_handlers(d, cx))
             .on_key_down(cx.listener(Self::tab_key))
@@ -5062,7 +5486,7 @@ impl Render for Shell {
             .p(crate::ui::window_gap_px())
             .gap(crate::ui::window_gap_px())
             .text_color(theme::content())
-            .font_family(theme::FONT_SANS)
+            .font_sans()
             .child(
                 div()
                     .flex()
@@ -5186,14 +5610,6 @@ impl Render for Shell {
 // ---------------------------------------------------------------------------
 // Pieces
 
-fn plural(n: usize, word: &str) -> String {
-    if n == 1 {
-        format!("1 {word}")
-    } else {
-        format!("{n} {word}s")
-    }
-}
-
 impl Shell {
     /// The Notes tab: the active project's scratch list.
     fn render_notes(&self, cx: &mut Context<Self>) -> impl IntoElement {
@@ -5211,15 +5627,15 @@ impl Shell {
         if remote {
             list = list.child(ui::empty_state(
                 "note01",
-                "No notes here",
-                "This project is only on your servers, and Arakun does not save it. Add notes in a project on this machine.",
+                &t!("notes-remote-title"),
+                &t!("notes-remote-body"),
                 None,
             ));
         } else if notes.is_empty() {
             list = list.child(ui::empty_state(
                 "note01",
-                "No notes yet",
-                "Ideas, links, things to check later. Type one above and press Enter.",
+                &t!("notes-empty-title"),
+                &t!("notes-empty-body"),
                 None,
             ));
         }
@@ -5238,7 +5654,7 @@ impl Shell {
                         div()
                             .flex_1()
                             .min_w_0()
-                            .text_size(px(ui::TEXT_MD))
+                            .ty(Type::Body)
                             .line_height(px(19.))
                             .child(note.clone()),
                     )
@@ -5274,8 +5690,8 @@ impl Shell {
                     .h(px(36.))
                     .px(crate::ui::sp(14.))
                     .border_b_1()
-                    .border_color(theme::stroke())
-                    .text_size(px(ui::TEXT_SM))
+                    .border_color(theme::border_subtle())
+                    .ty(Type::Caption)
                     .text_color(theme::text_subtle())
                     .child(icon("file01", 14.).text_color(theme::text_subtle()))
                     .child("Notes")
@@ -5292,7 +5708,7 @@ impl Shell {
                         .flex_none()
                         .p(crate::ui::sp(10.))
                         .border_b_1()
-                        .border_color(theme::stroke())
+                        .border_color(theme::border_subtle())
                         .child(
                             div()
                                 .flex()
@@ -5303,7 +5719,7 @@ impl Shell {
                                 .border_1()
                                 .border_color(theme::border())
                                 .bg(theme::background())
-                                .text_size(px(ui::TEXT_MD))
+                                .ty(Type::Body)
                                 .child(self.notes_input.clone()),
                         ),
                 )
@@ -5331,7 +5747,7 @@ fn chip(
         .h(px(ui::CONTROL_H))
         .px(crate::ui::sp(7.))
         .rounded(crate::ui::rad(ui::RADIUS))
-        .text_size(px(ui::TEXT_SM))
+        .ty(Type::Caption)
         .text_color(theme::text_muted())
         .when(enabled, |d| {
             d.cursor_pointer()

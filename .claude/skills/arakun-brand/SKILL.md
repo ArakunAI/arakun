@@ -1,6 +1,6 @@
 ---
 name: arakun-brand
-description: Apply Arakun's brand book (black and white with one amber accent, the raccoon logo and mascot, Geist type, the plain voice) to anything people see outside the app's own UI code - the README, docs, the site, social cards, release notes, notifications, store pages, Doop frames and marketing images - and to user-facing copy anywhere. Use when the user asks for something "on brand", mentions the logo, mascot, raccoon, brand colors or the brand book, or when you write or review text or visuals that represent Arakun.
+description: Apply Arakun's brand book (B&W + amber, raccoon logo/mascot, Geist, plain voice) to docs, README, site, release notes, marketing visuals, and user-facing copy.
 ---
 
 # The Arakun brand
@@ -77,7 +77,7 @@ Use the URLs above for new work. Don't change `assets/brand/` or
   (the `AppWindow` component on the canvas). Never mock the UI.
 - Illustrations are line-iso drawings: thin ink outlines, three flat tones per
   solid, one amber part for what moves. No gradients, shadows or glows. Use the
-  `arakun-iso` skill to make them.
+  `arakun-artifacts` skill to make them: its `scenes.md` has the style.
 
 ## Type
 
@@ -119,7 +119,8 @@ The same rules cover the app, the docs, notifications and the site.
 | Open pull request | Let's ship it! |
 
 A button label names the action it does. A notification says agent, place and
-what it needs.
+what it needs. For the words in the app itself (labels, tooltips, errors, empty
+states, notices), follow the `ui-copy` skill.
 
 ## Applications
 
@@ -130,7 +131,7 @@ Every one comes in dark and light.
   cropped at the right edge. Nothing else.
 - **README header.** Centred icon, the name, the one line. Nothing else.
 - **Install line.** Mono, a faint `$` prompt, the URL in amber, one copyable
-  line: `curl -fsSL https://arakun.dev/install | sh`.
+  line: `curl -fsSL https://arakun.ai/install | sh`.
 - **Phone notification.** The icon carries the brand; the text follows the
   voice: "Opus 5.5 needs an answer in env/brave-otter."
 - **Favicon and tab.** The below-48 px icon: wider eyes, chunkier parts.

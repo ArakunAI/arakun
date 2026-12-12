@@ -9,11 +9,13 @@
 
 use std::time::{Duration, Instant, SystemTime};
 
-use rhai::{Dynamic, Map};
+use gpui::SharedString;
+use rhai::Dynamic;
 
 use super::blocks::Block;
 use super::sandbox::{Failure, Stop, Widget};
 use super::store::Record;
+use crate::t;
 
 /// The longest wait after failures.
 const MAX_BACKOFF: Duration = Duration::from_secs(15 * 60);
@@ -21,9 +23,14 @@ const MAX_BACKOFF: Duration = Duration::from_secs(15 * 60);
 const LIMIT_HITS: u32 = 3;
 
 /// What the Agents cell says for every widget.
-pub const AGENTS: &str = "Runs in Arakun, for any agent";
+pub fn agents() -> SharedString {
+    t!("widget-agents")
+}
+
 /// What the Cloud column says: a widget runs where the app runs.
-pub const NOT_IN_CLOUD: &str = "Does not run in Cloud";
+pub fn not_in_cloud() -> SharedString {
+    t!("widget-not-in-cloud")
+}
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Status {
@@ -55,7 +62,7 @@ impl Runner {
         let every = Duration::from_secs(widget.manifest.every());
         Runner {
             widget,
-            state: Map::new().into(),
+            state: Widget::first_state(),
             status: Status::Starting,
             every,
             next: now,
@@ -68,6 +75,20 @@ impl Runner {
     /// When `refresh` runs next; None once stopped.
     pub fn next(&self) -> Option<Instant> {
         (!matches!(self.status, Status::Stopped(_))).then_some(self.next)
+    }
+
+    /// When the last refresh ended well.
+    pub fn last_ok(&self) -> Option<SystemTime> {
+        self.last_ok
+    }
+
+    /// Refresh from the ⋯ menu: due now, unless it was stopped. The per-host
+    /// request windows still hold, so asking again and again gets nothing
+    /// more from a host than waiting would.
+    pub fn refresh_now(&mut self, now: Instant) {
+        if self.next().is_some() {
+            self.next = now;
+        }
     }
 
     /// Runs `refresh` if it is due. True when the status or state changed.
@@ -88,7 +109,8 @@ impl Runner {
             Err(Failure::Limit(why)) => {
                 self.limit_hits += 1;
                 if self.limit_hits >= LIMIT_HITS {
-                    self.status = Status::Stopped(Stop::Limit(format!("Stopped: {why}")));
+                    self.status =
+                        Status::Stopped(Stop::Limit(t!("widget-stopped-limit", why = why).into()));
                 } else {
                     self.fail(why, now);
                 }
@@ -159,12 +181,12 @@ pub enum Cell {
 impl Cell {
     pub fn label(&self) -> String {
         match self {
-            Cell::Ready => "Ready".into(),
+            Cell::Ready => t!("widget-cell-ready").into(),
             Cell::Broken(why) | Cell::Waiting(why) => why.clone(),
-            Cell::Update(v) => format!("Update {v}"),
-            Cell::NotInstalled => "Not installed".into(),
-            Cell::Paused => "Paused".into(),
-            Cell::DoesNotRun => NOT_IN_CLOUD.into(),
+            Cell::Update(v) => t!("widget-cell-update", version = v.clone()).into(),
+            Cell::NotInstalled => t!("widget-cell-not-installed").into(),
+            Cell::Paused => t!("widget-cell-paused").into(),
+            Cell::DoesNotRun => not_in_cloud().into(),
         }
     }
 }
@@ -178,7 +200,7 @@ pub fn cell(rec: &Record, column: Column, live: Option<&Status>) -> Cell {
         Column::ThisComputer => {}
     }
     if let Some(why) = &rec.pulled {
-        return Cell::Broken(format!("Pulled: {why}"));
+        return Cell::Broken(t!("widget-cell-pulled", why = why.clone()).into());
     }
     if rec.paused {
         return Cell::Paused;
@@ -199,22 +221,28 @@ pub fn cell(rec: &Record, column: Column, live: Option<&Status>) -> Cell {
 
 /// The second line under its name: "Widget · by mrvn · Not verified".
 pub fn kind_line(rec: &Record) -> String {
-    let verified = if rec.source.verified {
-        "Verified"
+    if rec.source.verified {
+        t!("widget-kind-verified", author = rec.author().to_string())
     } else {
-        "Not verified"
-    };
-    format!("Widget · by {} · {verified}", rec.author())
+        t!(
+            "widget-kind-not-verified",
+            author = rec.author().to_string()
+        )
+    }
+    .into()
 }
 
 /// The Set for cell: who it is for and the place.
-pub fn set_for(rec: &Record) -> (String, &'static str) {
+pub fn set_for(rec: &Record) -> (String, SharedString) {
     let project = rec
         .project
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_default();
-    (format!("Just you, in {project}"), rec.place.label())
+    (
+        t!("widget-set-for", project = project).into(),
+        rec.place.label(),
+    )
 }
 
 #[cfg(test)]
@@ -313,7 +341,10 @@ mod tests {
         let ready = Some(&Status::Ready);
         assert_eq!(cell(&rec, Column::ThisComputer, ready), Cell::Ready);
         assert_eq!(cell(&rec, Column::Paired, ready), Cell::NotInstalled);
-        assert_eq!(cell(&rec, Column::Cloud, ready).label(), NOT_IN_CLOUD);
+        assert_eq!(
+            cell(&rec, Column::Cloud, ready).label(),
+            "Does not run in Cloud"
+        );
         let token = Status::Stopped(Stop::NeedsToken("Needs your Vercel token".into()));
         assert_eq!(
             cell(&rec, Column::ThisComputer, Some(&token)),
@@ -323,7 +354,7 @@ mod tests {
             version: "0.5.0".into(),
             source: Source::default(),
             grant: Grant::default(),
-            asks: vec![],
+            moves: false,
         });
         assert_eq!(
             cell(&rec, Column::ThisComputer, ready).label(),
@@ -339,7 +370,7 @@ mod tests {
         assert_eq!(kind_line(&rec), "Widget · by mrvn · Not verified");
         assert_eq!(
             set_for(&rec),
-            ("Just you, in arakun".into(), "Workspace panel")
+            ("Just you, in arakun".into(), "Workspace panel".into())
         );
     }
 }

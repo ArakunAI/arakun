@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cycles and loops</title>
+<meta name="description" content="A stress page: a retry loop, a two-node cycle, self-loops and parallel edges.">
+<script src="/_kit/kit.js"></script>
+<script type="text/plain" id="graph">
+flowchart TD
+  start([Start]) --> fetch[Fetch job]
+  fetch --> run[Run job]
+  run --> ok{Succeeded?}
+  ok -->|yes| done([Done])
+  ok -->|no| retry[Wait and retry]
+  retry --> fetch
+  run --> run
+  ping[Ping] --> pong[Pong]
+  pong --> ping
+  retry -->|"again?"| retry
+  a[Writer] --> b[Reader]
+  a -->|second| b
+  a -.-> b
+  done --> archive[(Archive)]
+  archive -. nightly .-> start
+</script>
+<script type="module">
+arakun.diagram("#graph");
+</script>

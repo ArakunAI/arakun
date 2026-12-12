@@ -31,7 +31,7 @@ const PASS_THROUGH: &[&str] = &["when", "when_some", "when_none", "when_else", "
 /// `text` with comments, strings and char literals blanked to spaces, the
 /// same length and with the same line breaks, so a byte offset in it is one
 /// in `text`: `"(x"` is not a paren, and `// .role(` is not a role.
-fn blank(text: &str) -> Vec<u8> {
+pub(crate) fn blank(text: &str) -> Vec<u8> {
     let b = text.as_bytes();
     let mut out = b.to_vec();
     let mut i = 0;
@@ -135,7 +135,7 @@ fn blank(text: &str) -> Vec<u8> {
 }
 
 /// Where the code ends: the tests at the bottom of a file don't draw.
-fn code_end(text: &str) -> usize {
+pub(crate) fn code_end(text: &str) -> usize {
     text.find("#[cfg(test)]\nmod tests").unwrap_or(text.len())
 }
 
@@ -153,7 +153,7 @@ fn word_before(code: &[u8], mut at: usize) -> &str {
 /// The chain `at` is in: from where the expression starts (after `(`, `,`,
 /// `=`, `;`, `{`, `|` or `=>` at its level) to where it ends. Also returns
 /// the open paren that starts it, when one does.
-fn chain(code: &[u8], at: usize) -> (usize, usize, Option<usize>) {
+pub(crate) fn chain(code: &[u8], at: usize) -> (usize, usize, Option<usize>) {
     let mut depth = 0i32;
     let mut start = 0;
     let mut paren = None;
@@ -291,7 +291,7 @@ fn has_role(code: &[u8], at: usize, makers: &HashSet<String>, hops: u32) -> bool
     {
         return has_role(code, p, makers, hops + 1);
     }
-    // `ui::toggle_group(…, |seg, v| seg.on_click(…))`: the kit made `seg`.
+    // `maker(…, |seg, v| seg.on_click(…))`: a role-setting function made `seg`.
     if let Some(p) = paren
         && makers.contains(word_before(code, p))
     {
@@ -483,7 +483,7 @@ fn roleless(text: &str, makers: &HashSet<String>) -> Vec<usize> {
     out
 }
 
-fn sources(dir: &Path, out: &mut Vec<PathBuf>) {
+pub(crate) fn sources(dir: &Path, out: &mut Vec<PathBuf>) {
     for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
         let p = entry.path();
         if p.is_dir() {
@@ -523,7 +523,7 @@ fn clickable_elements_have_a_role() {
     }
 
     let path = root.join(BASELINE);
-    if std::env::var_os("ARAKUN_BLESS").is_some() {
+    if crate::env_flag::on("ARAKUN_BLESS") {
         let mut out = String::from(
             "# Clickable elements without a role, per file (see src/a11y_lint.rs).\n\
              # Only ever lower these: give the element a role instead.\n",

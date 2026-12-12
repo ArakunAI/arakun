@@ -2,9 +2,11 @@
 //! text. Each read takes `q`, which runs a GraphQL query with someone's key:
 //! the app's sign-in, or the key the app gave a server.
 
+use gpui::SharedString;
 use serde_json::{Value, json};
 
 use super::ApiError;
+use crate::t;
 
 /// Where an issue sits in the list, from its workflow state.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -17,11 +19,11 @@ pub enum Group {
 impl Group {
     pub const ALL: [Group; 3] = [Group::Started, Group::Todo, Group::Backlog];
 
-    pub fn label(self) -> &'static str {
+    pub fn label(self) -> SharedString {
         match self {
-            Group::Started => "In progress",
-            Group::Todo => "Todo",
-            Group::Backlog => "Backlog",
+            Group::Started => t!("linear-group-started"),
+            Group::Todo => t!("linear-group-todo"),
+            Group::Backlog => t!("linear-group-backlog"),
         }
     }
 
@@ -121,6 +123,7 @@ pub struct Detail {
     pub links: Vec<Link>,
 }
 
+// l10n: a GraphQL query for Linear.
 const FIELDS: &str = "id identifier title url priority branchName updatedAt \
     state { name type } team { id key name } project { id name }";
 
@@ -203,10 +206,15 @@ fn parse_linked(n: &Value) -> Option<Linked> {
 fn relation_kind(t: &str, inverse: bool) -> &'static str {
     match (t, inverse) {
         ("blocks", false) => "Blocks",
+        // l10n: relations go into the agent's prompt.
         ("blocks", true) => "Blocked by",
+        // l10n: the agent's prompt.
         ("duplicate", false) => "Duplicate of",
+        // l10n: the agent's prompt.
         ("duplicate", true) => "Duplicated by",
+        // l10n: the agent's prompt.
         ("similar", _) => "Similar to",
+        // l10n: the agent's prompt.
         _ => "Related to",
     }
 }
@@ -280,6 +288,7 @@ fn parse_mention(data: &Value, issue_id: &str) -> Option<Comment> {
 /// The issues assigned to the signed-in user that are not done or canceled.
 pub fn assigned(q: impl Fn(&str, Value) -> Result<Value, ApiError>) -> Result<Assigned, ApiError> {
     let query = format!(
+        // l10n: a GraphQL query for Linear.
         "query($after: String) {{ viewer {{ assignedIssues(first: 100, after: $after, \
          filter: {{ state: {{ type: {{ in: [\"started\", \"unstarted\", \"backlog\", \"triage\"] }} }} }}) \
          {{ nodes {{ {FIELDS} }} pageInfo {{ hasNextPage endCursor }} }} }} }}"
@@ -317,6 +326,55 @@ fn collect(mut fetch: impl FnMut(&Value) -> Result<Value, ApiError>) -> Result<A
     Ok(Assigned { issues, more })
 }
 
+/// The keys of the teams the signed-in user can see (`ENG`), for telling an
+/// issue key in a branch name from a word that only looks like one.
+pub fn team_keys(
+    q: impl Fn(&str, Value) -> Result<Value, ApiError>,
+) -> Result<Vec<String>, ApiError> {
+    // l10n: a GraphQL query for Linear.
+    let data = q("query { teams(first: 250) { nodes { key } } }", json!({}))?;
+    Ok(data["teams"]["nodes"]
+        .as_array()
+        .map(|nodes| {
+            nodes
+                .iter()
+                .filter_map(|n| n["key"].as_str().filter(|k| !k.is_empty()))
+                .map(str::to_string)
+                .collect()
+        })
+        .unwrap_or_default())
+}
+
+/// One issue by its identifier (`ENG-412`), without its description or
+/// comments; None when Linear has no such issue.
+pub fn one(
+    q: impl Fn(&str, Value) -> Result<Value, ApiError>,
+    id: &str,
+) -> Result<Option<Issue>, ApiError> {
+    // l10n: a GraphQL query for Linear.
+    let query = format!("query($id: String!) {{ one: issue(id: $id) {{ {FIELDS} }} }}");
+    match q(&query, json!({ "id": id })) {
+        Ok(data) => Ok(parse_issue(&data["one"])),
+        // Linear answers an unknown identifier with an error, not a null.
+        Err(ApiError::Failed(m)) if m.to_ascii_lowercase().contains("not found") => Ok(None),
+        Err(e) => Err(e),
+    }
+}
+
+/// The issues whose identifier, title or description holds `term`, most
+/// relevant first; at most 20.
+pub fn search(
+    q: impl Fn(&str, Value) -> Result<Value, ApiError>,
+    term: &str,
+) -> Result<Vec<Issue>, ApiError> {
+    let query = format!(
+        // l10n: a GraphQL query for Linear.
+        "query($term: String!) {{ searchIssues(term: $term, first: 20) {{ nodes {{ {FIELDS} }} }} }}"
+    );
+    let data = q(&query, json!({ "term": term }))?;
+    Ok(parse_issues(&data["searchIssues"]))
+}
+
 /// Most comments, sub-issues, relations, labels and links read; the prompt
 /// has room for no more.
 const DETAIL_LIMIT: usize = 50;
@@ -329,9 +387,11 @@ pub fn detail(
     id: &str,
     mention: Option<&str>,
 ) -> Result<Detail, ApiError> {
+    // l10n: a GraphQL query for Linear.
     let linked = "identifier title state { name }";
     let n = DETAIL_LIMIT;
     let query = format!(
+        // l10n: a GraphQL query for Linear.
         "query($id: String!) {{ issue(id: $id) {{ {FIELDS} description \
          labels(first: {n}) {{ nodes {{ name }} }} \
          parent {{ {linked} description }} \
@@ -344,9 +404,10 @@ pub fn detail(
     );
     let data = q(&query, json!({ "id": id }))?;
     let mut d = parse_detail(&data["issue"])
-        .ok_or_else(|| ApiError::Failed("Linear didn't send that issue.".into()))?;
+        .ok_or_else(|| ApiError::Failed(t!("linear-no-issue").to_string()))?;
     if let Some(comment) = mention.filter(|c| !c.is_empty()) {
         // The mention is a bonus: a deleted comment still starts the work.
+        // l10n: a GraphQL query for Linear.
         let query = "query($id: String!) { comment(id: $id) { id body createdAt \
                      user { name } issue { id } } }";
         d.mention = q(query, json!({ "id": comment }))
@@ -386,11 +447,12 @@ pub fn prompt_text(
     activity_id: &str,
     agent_session: &str,
 ) -> Result<String, ApiError> {
+    // l10n: a GraphQL query for Linear.
     let query = "query($id: String!) { agentActivity(id: $id) { agentSession { id } \
                  content { __typename ... on AgentActivityPromptContent { body } } } }";
     let data = q(query, json!({ "id": activity_id }))?;
     parse_prompt_text(&data, agent_session)
-        .ok_or_else(|| ApiError::Failed("Linear didn't send that message.".into()))
+        .ok_or_else(|| ApiError::Failed(t!("linear-no-message").to_string()))
 }
 
 /// Whether the issue is done or canceled, so watching its pull request ends.
@@ -398,6 +460,7 @@ pub fn closed(
     q: impl FnOnce(&str, Value) -> Result<Value, ApiError>,
     id: &str,
 ) -> Result<bool, ApiError> {
+    // l10n: a GraphQL query for Linear.
     let query = "query($id: String!) { issue(id: $id) { state { type } } }";
     let data = q(query, json!({ "id": id }))?;
     Ok(is_closed(&data))
@@ -525,6 +588,40 @@ mod tests {
         let d = parse_detail(&node("1", "started", "2026-11-25T10:00:00.000Z")).unwrap();
         assert!(d.labels.is_empty() && d.children.is_empty() && d.relations.is_empty());
         assert!(d.links.is_empty() && d.parent.is_none() && !d.more_comments);
+    }
+
+    #[test]
+    fn team_keys_skip_empty_ones() {
+        let q = |_: &str, _| {
+            Ok(json!({"teams": {"nodes": [{"key": "ENG"}, {"key": ""}, {"key": "ARA"}]}}))
+        };
+        assert_eq!(team_keys(q).unwrap(), ["ENG", "ARA"]);
+    }
+
+    #[test]
+    fn one_issue_reads_its_fields_and_an_unknown_one_is_none() {
+        let found =
+            |_: &str, _| Ok(json!({"one": node("1", "started", "2026-11-25T10:00:00.000Z")}));
+        assert_eq!(
+            one(found, "ENG-1").unwrap().map(|i| i.id),
+            Some("1".to_string())
+        );
+        let gone = |_: &str, _| Err(ApiError::Failed("Entity not found: Issue".into()));
+        assert_eq!(one(gone, "ENG-9").unwrap(), None);
+        let down = |_: &str, _| Err(ApiError::Failed("timed out".into()));
+        assert!(one(down, "ENG-9").is_err());
+    }
+
+    #[test]
+    fn search_returns_the_issues_found() {
+        let q = |query: &str, vars: Value| {
+            assert!(query.contains("searchIssues"));
+            assert_eq!(vars["term"], "login");
+            Ok(
+                json!({"searchIssues": {"nodes": [node("1", "started", "2026-11-25T10:00:00.000Z")]}}),
+            )
+        };
+        assert_eq!(search(q, "login").unwrap().len(), 1);
     }
 
     /// A Linear stand-in: the issue, then the mention when asked for one.

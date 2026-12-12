@@ -42,8 +42,11 @@ pub enum FallbackBody {
     },
 }
 
+// l10n: mirrors the survey's text in PostHog, which shows as PostHog has it
 const KIND_TEXT: &str = "What kind of feedback is it?";
+// l10n: mirrors the survey's text in PostHog, which shows as PostHog has it
 const USER_KIND_CHOICES: &[&str] = &["Bug", "Feature request", "UX", "Other", "Help / support"];
+// l10n: mirrors the survey's text in PostHog, which shows as PostHog has it
 const AGENT_KIND_CHOICES: &[&str] = &["Bug", "Feature request", "UX", "Other"];
 // Choices map to the kinds by position, so the lengths must match.
 const _: () = assert!(USER_KIND_CHOICES.len() == KINDS.len());
@@ -68,12 +71,14 @@ pub const USER: Builtin = Builtin {
         },
         Fallback {
             id: "8875e82f-96f5-4071-b532-0402de7119fe",
+            // l10n: mirrors the survey's text in PostHog, which shows as PostHog has it
             text: "What's on your mind?",
             optional: false,
             body: FallbackBody::Open,
         },
         Fallback {
             id: "9404c016-db43-474c-96fd-4d0319bce760",
+            // l10n: mirrors the survey's text in PostHog, which shows as PostHog has it
             text: "Can we follow up? Leave an email",
             optional: true,
             body: FallbackBody::Open,
@@ -117,12 +122,14 @@ pub const ERROR: Builtin = Builtin {
     questions: &[
         Fallback {
             id: "17c2138e-79f3-4590-b91c-cc8b442026be",
+            // l10n: mirrors the survey's text in PostHog, which shows as PostHog has it
             text: "What were you doing when it happened?",
             optional: false,
             body: FallbackBody::Open,
         },
         Fallback {
             id: "4364e5db-a705-480b-85c2-3c46c88eb247",
+            // l10n: mirrors the survey's text in PostHog, which shows as PostHog has it
             text: "How bad was it?",
             optional: true,
             body: FallbackBody::Rating { scale: 5 },

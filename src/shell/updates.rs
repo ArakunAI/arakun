@@ -7,6 +7,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use super::*;
 use crate::island::AlertKind;
+use crate::t;
 use crate::update::{self, Outcome, Policy, Push};
 use crate::update_dialog::{UpdateDialog, UpdateEvent};
 
@@ -45,8 +46,8 @@ impl Shell {
                             Ok(Outcome::Staged(_, true)) if this.update_dialog.is_some() => {}
                             Ok(Outcome::Staged(tag, true)) => this.notify(
                                 AlertKind::Info,
-                                &format!("Arakun {tag} is ready"),
-                                "It is installed when you quit Arakun.",
+                                &t!("updates-ready", version = &tag),
+                                &t!("updates-ready-body"),
                                 None,
                                 cx,
                             ),

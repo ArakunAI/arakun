@@ -1,10 +1,10 @@
 #!/bin/sh
 # Installs the latest Arakun release for the current user.
 #
-#   curl -fsSL https://arakun.dev/install | sh
-#   curl -fsSL https://arakun.dev/install | sh -s -- --version v0.1.0
-#   curl -fsSL https://arakun.dev/install-server | sh
-#   curl -fsSL https://arakun.dev/install-server | sh -s -- --nightly
+#   curl -fsSL https://arakun.ai/install | sh
+#   curl -fsSL https://arakun.ai/install | sh -s -- --version v0.1.0
+#   curl -fsSL https://arakun.ai/install-server | sh
+#   curl -fsSL https://arakun.ai/install-server | sh -s -- --nightly
 #
 # macOS (Apple silicon): ~/Applications/Arakun.app, and ~/.local/bin/arakun linking into it.
 # Linux (x86_64, arm64): ~/.local/bin/arakun, and the browser's CEF runtime in
@@ -12,7 +12,7 @@
 #                        launcher's entry and icons in applications/arakun.desktop
 #                        and icons/hicolor/*/apps/arakun.* there.
 # --server (Linux):      only ~/.local/bin/arakun-server, the server without
-#                        the window. arakun.dev/install-server serves this script
+#                        the window. arakun.ai/install-server serves this script
 #                        with `main "$@"` at the end changed to `main --server "$@"`,
 #                        so keep that line as it is.
 #                        It also installs what the server runs agents with, unless
@@ -27,7 +27,7 @@
 # Everything runs from main at the end, so a download cut short runs nothing.
 set -eu
 
-repo=arakunhq/arakun
+repo=arakunai/arakun
 # The minisign keys SHA256SUMS may be signed with: the one release.yml uses
 # (assets/release-key.pub), and an offline backup (assets/release-key-backup.pub).
 release_keys="RWRHh4aSkL+9oL41eNxaL791lQYzu/un+QvVqfckIj7839aB8lQBoxyn RWSxlRjKJX7FQmC0+on+hpDPmZ/ShKCW4KzyJhbnm0bAc6JGTI7KV+xg"
@@ -409,7 +409,7 @@ main() {
       ext=tar.gz
       ;;
     MINGW* | MSYS* | CYGWIN*)
-      die "on Windows, run in PowerShell: irm https://arakun.dev/install.ps1 | iex"
+      die "on Windows, run in PowerShell: irm https://arakun.ai/install.ps1 | iex"
       ;;
     *) die "$os has no release build" ;;
   esac

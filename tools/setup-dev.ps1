@@ -246,7 +246,7 @@ if (Has 'cargo') {
 # the version the zizmor workflow pins, so it finds what CI finds.
 if ($CiTools) {
     Say 'cargo-deny and zizmor'
-    $workflow = Join-Path $Root '.github\workflows\zizmor.yml'
+    $workflow = Join-Path $Root '.depot\workflows\zizmor.yml'
     $pin = Select-String -Path $workflow -Pattern '^\s*version:\s*([0-9][0-9.]*)\s*$' | Select-Object -First 1
     $zizmor = if ($pin) { "zizmor@$($pin.Matches[0].Groups[1].Value)" } else { 'zizmor' }
     foreach ($spec in @('cargo-deny', $zizmor)) {
@@ -373,17 +373,17 @@ if ($Build) {
     try {
         if ($Browser) {
             Say 'building with the browser (the first build downloads CEF and takes a while)'
-            & cargo test --locked --no-run
+            & cargo test --locked --features extras --no-run
         } else {
             Say 'building the tests (the first build takes a while)'
-            & cargo test --locked --no-default-features --no-run
+            & cargo test --locked --no-default-features --features extras --no-run
         }
         if ($LASTEXITCODE -ne 0) { Fail 'the build failed' }
     } finally { Pop-Location }
 }
 
 Say 'ready. In a Developer PowerShell for VS 2022, the checks CI runs (the full list is under "Checks" in CONTRIBUTING.md):'
-Write-Host '  cargo clippy --locked --all-targets --no-default-features -- -D warnings'
-Write-Host '  cargo test --locked --no-default-features'
+Write-Host '  cargo clippy --locked --all-targets --no-default-features --features extras -- -D warnings'
+Write-Host '  cargo test --locked --no-default-features --features extras'
 Write-Host '  cargo deny check   # Cargo.toml, Cargo.lock or deny.toml changed (-CiTools)'
 Write-Host '  zizmor .github     # .github\ changed (-CiTools)'

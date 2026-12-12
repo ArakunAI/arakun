@@ -50,7 +50,8 @@ while :; do
   # Not --all: that also formats path dependencies, such as a local GPUI checkout
   # that [patch] points at. Each package is named: plain `cargo fmt` leaves
   # out arakun-server (server/), which is no dependency of the app.
-  out=$(cargo fmt -p arakun -p arakun-core -p arakun-server "$@" 2>&1) || status=$?
+  out=$(cargo fmt -p arakun -p arakun-core -p arakun-server -p lienzo "$@" 2>&1) || status=$?
+  # shellcheck disable=SC2016 # the backticks are rustfmt's quotes, not a command
   missing=$(printf '%s\n' "$out" | sed -n 's/.*failed to resolve mod `[^`]*`: \(.*\) does not exist.*/\1/p' | head -n 1)
   if [[ -z $missing ]]; then
     [[ -z $out ]] || printf '%s\n' "$out"

@@ -1,0 +1,14 @@
+[widget]
+id = "arakun/github-status"
+name = "GitHub status"
+about = "GitHub's own status page: the overall status and what is not operational"
+version = "0.1.0"
+license = "MIT"
+blocks = 1
+sizes = ["wide", "small", "tab"]
+every = "60s"
+
+[[needs.net]]
+host = "www.githubstatus.com"
+why = "GitHub's public status page. Nothing is sent but the request."
+every = "60s"

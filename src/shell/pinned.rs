@@ -8,6 +8,8 @@
 use super::drag::DraggedSession;
 use super::session_tree::RowState;
 use super::*;
+use crate::t;
+use crate::ui::Type;
 
 /// A pinned tab's width while the bar has room, and the least it shrinks to.
 pub(super) const TAB_W: f32 = 180.;
@@ -368,9 +370,9 @@ impl Shell {
                     .px(crate::ui::sp(8.))
                     .py(crate::ui::sp(4.))
                     .font_family(theme::FONT_MONO)
-                    .text_size(px(ui::TEXT_XS))
+                    .ty(Type::Caption)
                     .text_color(theme::text_faint())
-                    .child(format!("{} MORE PINNED", more.len())),
+                    .child(t!("pinned-more", count = more.len())),
             );
         for (n, id) in more.into_iter().enumerate() {
             let Some(i) = self.strip.position(id) else {
@@ -393,7 +395,7 @@ impl Shell {
                     .px(crate::ui::sp(8.))
                     .rounded(ui::menu_row_radius())
                     .cursor_pointer()
-                    .text_size(px(ui::TEXT_MD))
+                    .ty(Type::Body)
                     .text_color(theme::text_muted())
                     .hover(|s| s.bg(theme::selection_hover()).text_color(theme::content()))
                     .child(mark)
@@ -408,12 +410,12 @@ impl Shell {
             );
         }
         panel
-            .child(div().my(px(4.)).h(px(1.)).bg(theme::stroke()))
+            .child(div().my(px(4.)).h(px(1.)).bg(theme::border_subtle()))
             .child(
                 ui::menu_item(
                     "more-unpin-done",
                     "pin-off",
-                    "Unpin the ones that are done",
+                    t!("pinned-unpin-done"),
                     false,
                     true,
                 )
@@ -451,9 +453,9 @@ impl Shell {
                     "tree-pin",
                     if pinned { "pin-off" } else { "pin" },
                     if pinned {
-                        "Unpin from the title bar"
+                        t!("pinned-unpin")
                     } else {
-                        "Pin to the title bar"
+                        t!("pinned-pin")
                     },
                     false,
                     true,
@@ -465,14 +467,19 @@ impl Shell {
                 })),
             )
             .child(
-                ui::menu_item("tree-open", "arrow-turn-forward", "Open", false, true).on_click(
-                    cx.listener(move |this, _, window, cx| {
-                        this.menu = None;
-                        this.open_session_at(pi, ei, open.clone(), window, cx)
-                    }),
-                ),
+                ui::menu_item(
+                    "tree-open",
+                    "arrow-turn-forward",
+                    t!("pinned-open"),
+                    false,
+                    true,
+                )
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    this.menu = None;
+                    this.open_session_at(pi, ei, open.clone(), window, cx)
+                })),
             )
-            .child(div().my(px(4.)).h(px(1.)).bg(theme::stroke()));
+            .child(div().my(px(4.)).h(px(1.)).bg(theme::border_subtle()));
         // The session's own actions work on the environment on screen.
         if self.env().path == env.path {
             return self.session_menu_items(si, panel, cx).into_any_element();
@@ -481,15 +488,19 @@ impl Shell {
         let can_archive = !s.settled && s.status != Status::Working;
         panel
             .child(
-                ui::menu_item("tree-archive", "archive02", "Archive", false, can_archive).when(
+                ui::menu_item(
+                    "tree-archive",
+                    "archive02",
+                    t!("pinned-archive"),
+                    false,
                     can_archive,
-                    |d| {
-                        d.on_click(cx.listener(move |this, _, _, cx| {
-                            this.menu = None;
-                            this.archive_sessions(&path, &[id.to_string()], cx);
-                        }))
-                    },
-                ),
+                )
+                .when(can_archive, |d| {
+                    d.on_click(cx.listener(move |this, _, _, cx| {
+                        this.menu = None;
+                        this.archive_sessions(&path, &[id.to_string()], cx);
+                    }))
+                }),
             )
             .into_any_element()
     }
@@ -524,14 +535,14 @@ impl Shell {
                     .overflow_y_scroll()
                     .child(self.render_session_tree(true, false, cx)),
             )
-            .child(div().my(px(4.)).h(px(1.)).bg(theme::stroke()))
+            .child(div().my(px(4.)).h(px(1.)).bg(theme::border_subtle()))
             .child(
                 div()
                     .px(crate::ui::sp(8.))
                     .py(crate::ui::sp(4.))
-                    .text_size(px(ui::TEXT_XS))
+                    .ty(Type::Caption)
                     .text_color(theme::text_faint())
-                    .child("Alt+P pins the session under the pointer"),
+                    .child(t!("pinned-shortcut-hint")),
             )
             .into_any_element()
     }
@@ -547,8 +558,8 @@ impl Shell {
             .filter(|s| !s.settled && s.shown_status() == Status::NeedsInput)
             .count();
         let label = match waiting {
-            0 => "Sessions".to_string(),
-            n => format!("Sessions, {n} need you"),
+            0 => t!("pinned-sessions"),
+            n => t!("pinned-sessions-waiting", count = n),
         };
         div()
             .id("title-sessions")
@@ -562,13 +573,13 @@ impl Shell {
             .mr(crate::ui::sp(2.))
             .rounded(crate::ui::rad(8.))
             .cursor_pointer()
-            .text_size(px(ui::TEXT_MD))
+            .ty(Type::Body)
             .text_color(theme::text_muted())
             .bg(theme::fill_raised())
-            .hover(|s| s.bg(theme::hover()).text_color(theme::content()))
+            .hover(|s| s.bg(theme::fill_hover()).text_color(theme::content()))
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .child(icon("left-to-right-list-bullet", 14.))
-            .child("Sessions")
+            .child(t!("pinned-sessions"))
             .when(waiting > 0, |d| {
                 d.child(status_dot(Status::NeedsInput)).child(
                     div()

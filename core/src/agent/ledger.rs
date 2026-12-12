@@ -194,6 +194,7 @@ fn parse(bytes: &[u8]) -> Vec<Turn> {
         .collect()
 }
 
+// l10n: the arakun usage command's output
 pub const USAGE: &str = "arakun usage tools [--days N] [--json]";
 
 /// `arakun usage …`: reads the log, so it needs no running Arakun.
@@ -247,6 +248,7 @@ pub fn cli(args: &[String]) -> i32 {
     0
 }
 
+// l10n: the arakun usage command's output
 const HELP: &str = "\
 Where the tokens of tool results go: what each tool's results added to the
 context of Workers AI sessions, from the usage log. bash is split by the
@@ -255,6 +257,7 @@ days only; --json prints the rows as JSON.";
 
 fn table(rows: &[(String, ToolUse)]) -> String {
     if rows.is_empty() {
+        // l10n: the arakun usage command's output
         return "No tool results logged yet. Workers AI sessions log them as they run.\n".into();
     }
     let total: u64 = rows.iter().map(|r| r.1.bytes).sum::<u64>().max(1);

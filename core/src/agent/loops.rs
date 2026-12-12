@@ -9,6 +9,7 @@ use std::sync::Arc;
 use serde_json::Value;
 
 use super::{Entry, ToolCall, ToolContent, ToolStatus};
+use crate::t;
 
 /// Failures of one call with the same output before the turn counts as stuck.
 const FAILS: usize = 3;
@@ -35,32 +36,45 @@ pub struct Stuck {
 }
 
 impl Stuck {
-    fn describe(&self, open: &str, close: &str) -> String {
-        let s = format!("{open}{}{close}", self.subject);
+    /// The pattern for the agent, in English like the rest of its prompt.
+    fn describe(&self) -> String {
+        let s = format!("`{}`", self.subject);
         match self.pattern {
+            // l10n: part of a prompt to the agent
             Pattern::Failing => format!("{s} failed {} times with the same output", self.times),
             Pattern::Repeating => {
+                // l10n: part of a prompt to the agent
                 format!("{s} ran {} times in a row with the same result", self.times)
             }
+            // l10n: part of a prompt to the agent
             Pattern::Reverting => format!("the edits to {s} keep undoing each other"),
         }
     }
 
     pub fn message(&self) -> String {
-        let text = self.describe("“", "”");
-        let mut chars = text.chars();
-        chars
-            .next()
-            .map_or_else(String::new, |c| c.to_uppercase().chain(chars).collect())
+        let subject = self.subject.as_str();
+        match self.pattern {
+            Pattern::Failing => t!("agent-loops-failing", subject = subject, count = self.times),
+            Pattern::Repeating => {
+                t!(
+                    "agent-loops-repeating",
+                    subject = subject,
+                    count = self.times
+                )
+            }
+            Pattern::Reverting => t!("agent-loops-reverting", subject = subject),
+        }
+        .to_string()
     }
 
     /// What "Stop and rethink" sends once the turn has stopped.
     pub fn prompt(&self) -> String {
         format!(
+            // l10n: a prompt to the agent
             "You seem to be going in circles: {}. Doing it again will not help. \
              Stop and explain in a few lines what you think is actually going wrong, \
              then try a different approach.",
-            self.describe("`", "`")
+            self.describe()
         )
     }
 }

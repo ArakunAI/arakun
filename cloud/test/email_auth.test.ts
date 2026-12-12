@@ -20,7 +20,7 @@ describe("asking for a sign-in code", () => {
     expect(await res.json()).toEqual({ sent: true, expires_in: 600 });
     expect(mail.sent).toHaveLength(1);
     const sent = mail.sent[0]!;
-    expect(sent.from).toEqual({ email: "sign-in@arakun.dev", name: "Arakun" });
+    expect(sent.from).toEqual({ email: "sign-in@arakun.ai", name: "Arakun" });
     expect(sent.to).toBe("ada@example.com");
     const code = lastCode("ada@example.com");
     expect(sent.subject).toBe(`${code} is your Arakun sign-in code`);
@@ -112,8 +112,8 @@ describe("asking for a sign-in code", () => {
     } finally {
       console.error = original;
     }
-    expect(errors.flat().join(" ")).toContain("E_DELIVERY_FAILED");
-    expect(errors.flat().join(" ")).not.toContain("ada@example.com");
+    expect(JSON.stringify(errors)).toContain("E_DELIVERY_FAILED");
+    expect(JSON.stringify(errors)).not.toContain("ada@example.com");
   });
 });
 

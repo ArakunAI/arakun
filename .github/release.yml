@@ -7,7 +7,7 @@ changelog:
     - title: Dependencies
       labels: ["dependencies"]
     - title: App
-      labels: ["area: app", "area: browser", "area: iso"]
+      labels: ["area: app", "area: browser", "area: artifacts"]
     - title: Cloud and phone
       labels: ["area: cloud", "area: phone"]
     - title: CI and releases

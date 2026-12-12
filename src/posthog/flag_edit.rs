@@ -4,6 +4,8 @@
 use super::{ApiError, Flag, Project, Session};
 use serde_json::{Value, json};
 
+use crate::t;
+
 #[derive(Clone, Copy, PartialEq)]
 pub enum Change {
     Active(bool),
@@ -71,11 +73,11 @@ pub fn apply(
 ) -> Result<(), ApiError> {
     if s.id != p.session || s.host != p.host {
         return Err(ApiError::Failed(
-            "Account changed. Review the flag again.".into(),
+            t!("posthog-flag-account-changed").to_string(),
         ));
     }
     let body = patch(flag, change, typed)
-        .ok_or_else(|| ApiError::Failed("Flag confirmation is no longer valid.".into()))?;
+        .ok_or_else(|| ApiError::Failed(t!("posthog-flag-confirm-invalid").to_string()))?;
     super::call(
         s,
         "PATCH",

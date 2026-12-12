@@ -15,8 +15,11 @@
 // per message, and another when sockets were admitted during it.
 
 import { DurableObject } from "cloudflare:workers";
+import { retryingEnv } from "./d1_retry";
 import { error, isObject, now, type Env } from "./util";
 import { messageSigned, parseMessage, sigKey, verify, type WireMessage } from "./wire";
+import { transferOp, type TransferOp } from "./transfer";
+import { guardClass, report } from "./telemetry";
 
 /// Headers only the Worker sets, on a request it builds from scratch.
 export const TRUSTED = {
@@ -71,6 +74,10 @@ const CLOSE_RECONNECT = 4503;
 /// How many more D1 reads a send makes for sockets admitted while it read.
 /// More than one only when sockets keep arriving during each read.
 const RECHECKS = 3;
+/// How long after a failed report of the channel's head to its team's
+/// events object the next try runs, doubling each time up to HEAD_RETRY_MAX.
+const HEAD_RETRY = 5;
+const HEAD_RETRY_MAX = 10 * 60;
 /// When a check a send needs could not run. Nothing was stored.
 const CHECK_FAILED = "the server could not check the message: send it again";
 
@@ -136,7 +143,7 @@ export class Channel extends DurableObject<Env> {
 
 
   constructor(ctx: DurableObjectState, env: Env) {
-    super(ctx, env);
+    super(ctx, retryingEnv(env));
     this.sql = ctx.storage.sql;
     this.sql.exec(`CREATE TABLE IF NOT EXISTS messages (
       seq INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -157,8 +164,22 @@ export class Channel extends DurableObject<Env> {
       this.sql.exec("ALTER TABLE retired_ids ADD COLUMN epoch INTEGER");
       this.sql.exec("DROP TRIGGER IF EXISTS retire_message");
     }
+    // At most one row: a head report that failed, retried by the alarm. SQL,
+    // not the async KV, so a check and its change are one step.
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS head_retry (
+      one INTEGER PRIMARY KEY CHECK (one = 1),
+      team_id TEXT NOT NULL,
+      channel_id TEXT NOT NULL,
+      seq INTEGER NOT NULL,
+      wait INTEGER NOT NULL
+    )`);
     this.sql.exec(`CREATE TRIGGER IF NOT EXISTS retire_message BEFORE DELETE ON messages
       BEGIN INSERT OR IGNORE INTO retired_ids (id, epoch) VALUES (OLD.id, json_extract(OLD.message, '$.epoch')); END`);
+  }
+
+  /// Copies this object to another Cloudflare account (transfer.ts).
+  transfer(op: TransferOp): Promise<unknown> {
+    return transferOp(this.ctx.storage, op);
   }
 
   /// Opens a socket. Only the Worker calls this, after its checks.
@@ -212,6 +233,55 @@ export class Channel extends DurableObject<Env> {
     return rows.map((row) => ({ seq: row.seq, at: row.at, message: JSON.parse(row.message) as WireMessage }));
   }
 
+  /// The newest message's seq and time, or null for a channel without any.
+  head(): { seq: number; at: number } | null {
+    return this.sql.exec<{ seq: number; at: number }>("SELECT seq, at FROM messages ORDER BY seq DESC LIMIT 1").toArray()[0] ?? null;
+  }
+
+  /// Tells the team's events object this channel's newest seq, for unread
+  /// counts and live heads. One that fails is tried again by the alarm, with
+  /// the head as it is then, so a quiet channel's count does not stay behind.
+  /// Reports run at once, so each step below reads and writes the retry
+  /// without an await in between: an older report that succeeds late never
+  /// clears the retry of a newer one, and a failure while a retry waits keeps
+  /// its backoff rather than starting it again.
+  ///
+  /// `from` is the account whose message this report follows, so the team's
+  /// object tells the other members' phones. A retry tells no phone: by then
+  /// the moment has passed, and the sender is not known.
+  private async reportHead(teamId: string, channelId: string, fromAlarm = false, from?: number): Promise<void> {
+    const head = this.head();
+    if (!head) return;
+    try {
+      const events = this.env.EVENTS.get(this.env.EVENTS.idFromName(`team:${teamId}`));
+      await events.head(channelId, head.seq, head.at, from === undefined ? undefined : { teamId, from });
+      // A retry left is for a newer head, and keeps its alarm.
+      this.sql.exec("DELETE FROM head_retry WHERE seq <= ?", head.seq);
+    } catch (e) {
+      report("head report failed", e);
+      const waiting = this.sql.exec<{ wait: number }>("SELECT wait FROM head_retry").toArray()[0];
+      if (waiting && !fromAlarm) {
+        this.sql.exec("UPDATE head_retry SET seq = MAX(seq, ?)", head.seq);
+        return;
+      }
+      const wait = waiting?.wait ?? HEAD_RETRY;
+      this.sql.exec(
+        `INSERT INTO head_retry (one, team_id, channel_id, seq, wait) VALUES (1, ?1, ?2, ?3, ?4)
+         ON CONFLICT (one) DO UPDATE SET seq = MAX(seq, excluded.seq), wait = excluded.wait`,
+        teamId,
+        channelId,
+        head.seq,
+        Math.min(wait * 2, HEAD_RETRY_MAX),
+      );
+      await this.ctx.storage.setAlarm(Date.now() + wait * 1000);
+    }
+  }
+
+  override async alarm(): Promise<void> {
+    const pending = this.sql.exec<{ team_id: string; channel_id: string }>("SELECT team_id, channel_id FROM head_retry").toArray()[0];
+    if (pending) await this.reportHead(pending.team_id, pending.channel_id, true);
+  }
+
   /// Whether the channel still keeps a message from this device.
   sent(deviceId: string): boolean {
     return this.sql.exec("SELECT 1 FROM messages WHERE device_id = ? LIMIT 1", deviceId).toArray().length > 0;
@@ -255,7 +325,7 @@ export class Channel extends DurableObject<Env> {
     try {
       limited = !(await this.env.SEND_LIMIT.limit({ key: who.deviceId })).success;
     } catch (e) {
-      console.error("send limit failed:", e);
+      report("send limit failed", e);
       return this.refuse(ws, msg.id, CHECK_FAILED, "retry");
     }
     if (limited) return this.refuse(ws, msg.id, "too many messages, slow down");
@@ -282,7 +352,7 @@ export class Channel extends DurableObject<Env> {
     } catch (e) {
       // D1 can refuse a read, for one when its queue is full. Nothing is
       // stored without the checks, and the sender hears it can try again.
-      console.error("send check failed:", e);
+      report("send check failed", e);
       return this.refuse(ws, msg.id, CHECK_FAILED, "retry");
     }
     if (!team || !live(allowed, who.session)) return this.forbidSend(ws, msg.id);
@@ -305,7 +375,7 @@ export class Channel extends DurableObject<Env> {
         allowed = await this.allowed(who.teamId, [...checked]);
       }
     } catch (e) {
-      console.error("send recheck failed:", e);
+      report("send recheck failed", e);
       return this.refuse(ws, msg.id, CHECK_FAILED, "retry");
     }
 
@@ -318,7 +388,7 @@ export class Channel extends DurableObject<Env> {
     try {
       teamNow = await this.env.DB.prepare("SELECT epoch, keyed_epoch FROM teams WHERE team_id = ?").bind(who.teamId).first<{ epoch: number; keyed_epoch: number }>();
     } catch (e) {
-      console.error("send epoch check failed:", e);
+      report("send epoch check failed", e);
       return this.refuse(ws, msg.id, CHECK_FAILED, "retry");
     }
     // A full recheck can withdraw the sender's access, and the session may
@@ -359,7 +429,7 @@ export class Channel extends DurableObject<Env> {
       });
     } catch (e) {
       // The sender hears it rather than waiting for an ack that never comes.
-      console.error("channel insert failed:", e);
+      report("channel insert failed", e);
       return this.refuse(ws, msg.id, "the channel could not store the message");
     }
     // Everyone on the channel, the sender included: that is its ack. A socket
@@ -384,6 +454,7 @@ export class Channel extends DurableObject<Env> {
         // closing
       }
     }
+    this.ctx.waitUntil(this.reportHead(who.teamId, who.channelId, false, who.accountId));
   }
 
   /// Makes a socket count toward presence (`on`) or not, for a client that
@@ -451,7 +522,7 @@ export class Channel extends DurableObject<Env> {
     try {
       allowed = await this.allowed(first.teamId, [...new Set(open().map(sessionOf))]);
     } catch (e) {
-      console.error("presence check failed:", e);
+      report("presence check failed", e);
       // One bounded retry, and only while this is still the latest list: an
       // older run retrying would send after the newer one it overtook.
       if (!retried) {
@@ -508,3 +579,5 @@ export class Channel extends DurableObject<Env> {
     }
   }
 }
+
+guardClass(Channel, "channel");

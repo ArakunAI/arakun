@@ -15,14 +15,17 @@ use crate::agent::marketplace::{self, Input, Install, PluginEntry, RegistryServe
 use crate::agent::mirror::{self, ItemKind, RepoHas, RepoItem, Where};
 use crate::agent::publishers;
 use crate::agent::skills_sh::{self, SkillEntry, SkillSource};
+use crate::servers_view::Reach;
 
-/// Why Droid can't use what Browse installs.
-const DISCOVER_NOT_FOR_DROID: &str = "Arakun installs it for Claude Code; Droid doesn't read it";
+/// Why Droid can't use what Browse installs: a key in `locales/en.arb`, which
+/// `agents` looks up when it shows it.
+const DISCOVER_NOT_FOR_DROID: crate::l10n::Text =
+    crate::l10n::Text::Key("extensions-cannot-discover");
 
 /// Wait this long after the last keystroke before asking the registry.
 const DEBOUNCE: Duration = Duration::from_millis(350);
 
-#[derive(Clone, Copy, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) enum Market {
     Plugins,
     Registry,
@@ -237,10 +240,16 @@ impl ExtensionsView {
     }
 
     /// Copies a skill from GitHub where the Where step says.
-    fn install_skill(&mut self, entry: &SkillEntry, cx: &mut Context<Self>) {
-        if let Some(why) = self.cannot_install(ItemKind::Skill) {
-            self.error = Some(why.into());
-            cx.notify();
+    pub(super) fn install_skill(&mut self, entry: &SkillEntry, cx: &mut Context<Self>) {
+        if self.targets.target.is_some() {
+            let done = t!(
+                "extensions-market-done-installed",
+                name = display_name(&entry.name),
+                place = self.done_where(ItemKind::Skill)
+            )
+            .to_string();
+            let msg = json!({ "type": "install_skill", "entry": entry });
+            self.install_remote(entry.name.clone(), entry.skill_id.clone(), msg, done, cx);
             return;
         }
         let found = match self.ms.located.get(&entry.id) {
@@ -252,9 +261,14 @@ impl ExtensionsView {
         let Some(dir) = self.install_dir() else {
             return;
         };
+        let done = t!(
+            "extensions-market-done-installed",
+            name = display_name(&entry.name),
+            place = self.done_where(ItemKind::Skill)
+        );
         self.run_op(
             entry.name.clone(),
-            format!("is installed {}", self.done_where(ItemKind::Skill)),
+            done,
             move || {
                 let found = match found {
                     Some(f) => f,
@@ -270,9 +284,16 @@ impl ExtensionsView {
     /// Installs every skill in the repository `source`, as Install does one.
     /// Skills installed already stay as they are.
     fn install_package(&mut self, source: &str, cx: &mut Context<Self>) {
-        if let Some(why) = self.cannot_install(ItemKind::Skill) {
-            self.error = Some(why.into());
-            cx.notify();
+        let done = t!(
+            "extensions-market-done-package",
+            source = source,
+            place = self.done_where(ItemKind::Skill)
+        );
+        if self.targets.target.is_some() {
+            // The server reads the repository itself.
+            let msg = json!({ "type": "install_skills", "source": source });
+            let key = format!("package:{source}");
+            self.install_remote(package_op(source), key, msg, done.to_string(), cx);
             return;
         }
         let at = self.at(ItemKind::Skill);
@@ -283,7 +304,7 @@ impl ExtensionsView {
         let listed = self.listed_package(source);
         self.run_op(
             package_op(source),
-            format!("are installed {}", self.done_where(ItemKind::Skill)),
+            done,
             move || {
                 let pkg = match listed {
                     Some(p) => p,
@@ -438,14 +459,16 @@ impl ExtensionsView {
         cx.notify();
     }
 
-    fn install_plugin(&mut self, entry: &PluginEntry, cx: &mut Context<Self>) {
+    pub(super) fn install_plugin(&mut self, entry: &PluginEntry, cx: &mut Context<Self>) {
         let id = entry.id.clone();
         let name = entry.name.clone();
         if self.targets.target.is_some() {
-            let done = format!(
-                "is installed{} and on in every project there.",
-                self.on_target()
-            );
+            let done = t!(
+                "extensions-market-done-plugin-remote",
+                name = display_name(&name),
+                server = self.target_name()
+            )
+            .to_string();
             let msg = json!({ "type": "install_plugin", "id": id });
             self.install_remote(name, id, msg, done, cx);
             return;
@@ -454,9 +477,14 @@ impl ExtensionsView {
             return;
         };
         let at = self.at(ItemKind::Plugin);
+        let done = t!(
+            "extensions-market-done-plugin",
+            name = display_name(&name),
+            place = self.done_where(ItemKind::Plugin)
+        );
         self.run_op(
             name,
-            format!("is installed and on {}", self.done_where(ItemKind::Plugin)),
+            done,
             move || {
                 marketplace::install_plugin_as(&cwd, &id, at.claude())?;
                 if at != Where::User {
@@ -503,7 +531,7 @@ impl ExtensionsView {
                 let input = i.clone();
                 let field = cx.new(|cx| {
                     let hint = if input.secret {
-                        "Paste it here".to_string()
+                        t!("extensions-market-field-secret").to_string()
                     } else {
                         input.default.clone().unwrap_or_else(|| input.name.clone())
                     };
@@ -558,12 +586,7 @@ impl ExtensionsView {
             .map(|s| s.name.clone());
         let filled = values.values().any(|v| !v.trim().is_empty());
         if let Some(server) = clear.filter(|_| filled) {
-            self.error = Some(
-                format!(
-                    "{server} is reached over plain http, so what you filled in could be read on the way. Reach it over https or the relay to add this there."
-                )
-                .into(),
-            );
+            self.error = Some(t!("extensions-market-in-the-clear", server = server));
             cx.notify();
             return;
         }
@@ -577,26 +600,34 @@ impl ExtensionsView {
                 .map(|(i, _)| i.name.as_str())
                 .collect();
             if !keys.is_empty() {
-                self.error = Some(
-                    format!(
-                        "“{}” would commit {} to the repo in .mcp.json. Pick “{}” or “{}” for a server that needs a key.",
-                        Where::Shared.name(&self.project()),
-                        keys.join(", "),
-                        Where::Mine.name(&self.project()),
-                        Where::User.name(&self.project()),
-                    )
-                    .into(),
-                );
+                self.error = Some(t!(
+                    "extensions-market-shared-key",
+                    shared = Where::Shared.name(&self.project()),
+                    keys = keys.join(", "),
+                    mine = Where::Mine.name(&self.project()),
+                    user = Where::User.name(&self.project()),
+                ));
                 cx.notify();
                 return;
             }
         }
         if self.targets.target.is_some() {
             // Its sign-in opens a browser, so it is done on that machine.
-            let mut done = format!("was added{} for every project there.", self.on_target());
-            if sign_in {
-                done.push_str(&format!(" Sign in to it there: {login}"));
+            let done = if sign_in {
+                t!(
+                    "extensions-market-done-server-remote-sign-in",
+                    name = display_name(&name),
+                    server = self.target_name(),
+                    login = login.as_str()
+                )
+            } else {
+                t!(
+                    "extensions-market-done-server-remote",
+                    name = display_name(&name),
+                    server = self.target_name()
+                )
             }
+            .to_string();
             let msg = json!({
                 "type": "install_server", "name": n, "install": method, "values": values,
             });
@@ -612,10 +643,22 @@ impl ExtensionsView {
         let at = self.at(ItemKind::Server);
         let n = self.server_name(&n, sign_in);
         let login = claude_ext::login_command(&n);
+        // A busy job means this one won't start.
+        if sign_in
+            && self.op.is_none()
+            && let Install::Remote { url, .. } = &method
+        {
+            self.track_sign_in(&n, url);
+        }
         self.ms.installing = None;
+        let done = t!(
+            "extensions-market-done-server",
+            name = display_name(&n),
+            place = self.done_where(ItemKind::Server)
+        );
         self.run_op(
             n.clone(),
-            format!("was added {}", self.done_where(ItemKind::Server)),
+            done,
             move || {
                 marketplace::install_server_as(&cwd, &n, &method, &values, at.claude())?;
                 if at != Where::User {
@@ -663,6 +706,7 @@ impl ExtensionsView {
                         .as_ref()
                         .is_none_or(|c| p.category.as_ref() == Some(c))
                 })
+                .filter(|p| self.pages.page.keeps_plugin(p))
                 .filter(|p| {
                     hit(format!(
                         "{} {} {} {}",
@@ -698,6 +742,7 @@ impl ExtensionsView {
                             ))
                     })
                     .map(|(_, s)| s)
+                    .filter(|s| self.pages.page.keeps_server(s))
                     .filter(|s| {
                         self.ms.everything
                             || self
@@ -732,7 +777,7 @@ impl ExtensionsView {
     /// The MCP servers Browse shows, before any filter: the registry's (all
     /// of it, or what companies publish), then Arakun's own picks it lacks,
     /// one entry per server. Empty until the registry answers.
-    fn server_list(&self) -> Vec<RegistryServer> {
+    pub(super) fn server_list(&self) -> Vec<RegistryServer> {
         let source = if self.ms.everything {
             &self.ms.registry
         } else {
@@ -794,17 +839,13 @@ impl ExtensionsView {
             };
         }
         match item {
-            // A server's list says what is installed there; Claude's files here
-            // know of an install the list was read before.
-            Item::Plugin(p) => {
-                p.installed
-                    || self.targets.target.is_none()
-                        && self
-                            .claude
-                            .data
-                            .as_ref()
-                            .is_some_and(|x| x.plugins.iter().any(|i| i.id == p.id))
-            }
+            // On this computer Claude's files are fresher than the catalog,
+            // which still says installed after a Remove; a server's catalog is
+            // the only word on what it has.
+            Item::Plugin(p) => match (&self.targets.target, &self.claude.data) {
+                (None, Some(x)) => x.plugins.iter().any(|i| i.id == p.id),
+                _ => p.installed,
+            },
             // Under its name, or another name for the same URL.
             Item::Server(s) => self
                 .remote_has_server(&s.short_name())
@@ -813,12 +854,30 @@ impl ExtensionsView {
         }
     }
 
+    /// The Claude Code scope plugin `id` is installed in on this computer,
+    /// where Install points: what Remove and Update work on.
+    fn plugin_scope(&self, id: &str) -> Option<String> {
+        if self.targets.target.is_some() {
+            return None;
+        }
+        let at = self.at(ItemKind::Plugin);
+        if at != Where::User {
+            return Some(at.claude().to_string());
+        }
+        let mut scopes: Vec<&str> = (self.claude.data.as_ref()?.plugins.iter())
+            .filter(|p| p.id == id && p.from_marketplace())
+            .map(|p| p.scope.as_str())
+            .collect();
+        scopes.sort_by_key(|s| *s != "user");
+        scopes.first().map(|s| s.to_string())
+    }
+
     /// Whether the skill `skill_id` is where Install puts it: the repository's
     /// skills folder, or for the user, its folder in ~/.claude/skills. A project's
     /// or a plugin's skill of that name leaves room for a copy of your own.
     fn skill_installed(&self, skill_id: &str) -> bool {
-        if self.targets.target.is_some() {
-            return false;
+        if let Some(has) = self.remote_has_skill(skill_id) {
+            return has;
         }
         if self.at(ItemKind::Skill) != Where::User {
             return self
@@ -865,13 +924,11 @@ impl ExtensionsView {
             }
             _ => false,
         };
-        item_status(self.installed(item), off, self.installed_servers(item))
-    }
-
-    /// Runs the server's sign-in in a terminal, and rereads until it is done.
-    fn sign_in(&mut self, name: &str, cx: &mut Context<Self>) {
-        self.run_and_watch(claude_ext::login_command(name), cx);
-        cx.notify();
+        let servers = self.installed_servers(item);
+        if self.installed(item) && servers.iter().any(|s| self.signing_in(&s.name)) {
+            return ItemStatus::SigningIn;
+        }
+        item_status(self.installed(item), off, servers)
     }
 
     /// In the details of an installed item: each of its servers that needs
@@ -881,7 +938,9 @@ impl ExtensionsView {
         let boxes: Vec<Div> = self
             .installed_servers(item)
             .into_iter()
-            .filter(|s| !matches!(s.health, Health::Connected | Health::Off))
+            .filter(|s| {
+                !matches!(s.health, Health::Connected) || self.sign_in_of(&s.name).is_some()
+            })
             .filter_map(|s| self.fix_box(s, cx))
             .collect();
         (!boxes.is_empty()).then(|| {
@@ -893,7 +952,7 @@ impl ExtensionsView {
         })
     }
 
-    fn select(&mut self, item: &Item, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn select(&mut self, item: &Item, window: &mut Window, cx: &mut Context<Self>) {
         match item {
             Item::Plugin(p) => {
                 self.ms.installing = None;
@@ -902,6 +961,7 @@ impl ExtensionsView {
             Item::Server(s) => {
                 self.ms.selected = Some(s.name.clone());
                 self.start_install(s.clone(), window, cx);
+                self.ask_places(cx);
             }
             Item::Skill(k) => {
                 self.ms.installing = None;
@@ -938,9 +998,40 @@ impl ExtensionsView {
         }
     }
 
+    /// Opens Browse on a plugin for a service a plan in the chat asked to
+    /// connect, with its details showing.
+    pub fn offer_plugin(&mut self, plugin: &PluginEntry, cx: &mut Context<Self>) {
+        self.ms.everything |= !plugin.official;
+        self.query
+            .update(cx, |q, cx| q.set_text(plugin.name.clone(), cx));
+        self.show_market(Market::Plugins, cx);
+        self.ms.selected = Some(plugin.id.clone());
+        cx.notify();
+    }
+
+    /// Opens Browse on an MCP server for a service a plan in the chat asked to
+    /// connect, with its install form open. `None` shows what the registry
+    /// has for `query`.
+    pub fn offer_server(
+        &mut self,
+        query: &str,
+        server: Option<RegistryServer>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.ms.everything |= server.as_ref().is_none_or(|s| s.official.is_none());
+        self.query
+            .update(cx, |q, cx| q.set_text(query.to_string(), cx));
+        self.show_market(Market::Registry, cx);
+        if let Some(s) = server {
+            self.select(&Item::Server(s), window, cx);
+        }
+    }
+
     /// Opens Browse on plugins or on MCP servers.
     pub(super) fn show_market(&mut self, m: Market, cx: &mut Context<Self>) {
         self.set_kind(Kind::Marketplace, cx);
+        self.page_for_market(m);
         self.market = m;
         self.ms.category = None;
         self.ms.selected = None;
@@ -1068,6 +1159,7 @@ impl ExtensionsView {
             && per >= 2
             && self.ms.sort == Sort::Popular
             && self.ms.category.is_none()
+            && !self.pages.page.narrows()
             && query.is_empty()
             && items.len() > per
         {
@@ -1079,6 +1171,7 @@ impl ExtensionsView {
         // Over Plugins, before anything narrows the list.
         let shelf = self.market == Market::Plugins
             && self.ms.category.is_none()
+            && !self.pages.page.narrows()
             && query.is_empty()
             && self.widget_count().is_some_and(|n| n > 0);
 
@@ -1090,10 +1183,12 @@ impl ExtensionsView {
                     Some(e) => note(e, Tone::Danger).into_any_element(),
                     None => ui::loading(match self.market {
                         Market::Plugins => self.catalog_wait(),
-                        Market::Registry if self.ms.everything => "Asking the MCP Registry…".into(),
-                        Market::Registry => "Gathering what each company publishes…".into(),
-                        Market::Skills => "Asking skills.sh…".into(),
-                        Market::Widgets => "Reading Arakun's widget index…".into(),
+                        Market::Registry if self.ms.everything => {
+                            t!("extensions-market-loading-registry").to_string()
+                        }
+                        Market::Registry => t!("extensions-market-loading-companies").to_string(),
+                        Market::Skills => t!("extensions-market-loading-skills").to_string(),
+                        Market::Widgets => t!("extensions-market-loading-widgets").to_string(),
                     })
                     .into_any_element(),
                 }
@@ -1103,21 +1198,21 @@ impl ExtensionsView {
             } else if self.market == Market::Skills && self.ms.skills.data.is_none() {
                 ui::empty_state(
                     "sparkles",
-                    "Search skills.sh",
-                    "Type what you need in the search box, like react, pdf or testing, or a GitHub repository like anthropics/skills for all of its skills. A skill installs into ~/.claude/skills, where Claude Code and Workers AI find it.",
+                    &t!("extensions-market-skills-start"),
+                    &t!("extensions-market-skills-start-body"),
                     None,
                 )
                 .into_any_element()
             } else {
                 ui::empty_state(
                     "search01",
-                    "Nothing matches",
-                    match self.market {
+                    &t!("extensions-market-no-match"),
+                    &match self.market {
                         Market::Registry if self.ms.everything => {
-                            "It searches server names: try a product name like github or postgres."
+                            t!("extensions-market-no-match-registry")
                         }
-                        Market::Skills => "skills.sh found no skill for that. Try other words.",
-                        _ => "Try other words, another category, or All instead of Official.",
+                        Market::Skills => t!("extensions-market-no-match-skills"),
+                        _ => t!("extensions-market-no-match-other"),
                     },
                     None,
                 )
@@ -1244,7 +1339,7 @@ impl ExtensionsView {
                     .w_full()
                     .gap(crate::ui::sp(12.))
                     .px(crate::ui::sp(ui::PAGE_PAD))
-                    .pt(crate::ui::sp(20.))
+                    .pt(crate::ui::sp(16.))
                     .child(
                         div()
                             .flex()
@@ -1254,13 +1349,13 @@ impl ExtensionsView {
                                     .flex_1()
                                     .ty(Type::Heading)
                                     .text_color(theme::text())
-                                    .child("Featured"),
+                                    .child(t!("extensions-market-featured")),
                             )
                             .child(
                                 div()
                                     .ty(Type::Caption)
                                     .text_color(theme::text_faint())
-                                    .child("Most installed"),
+                                    .child(t!("extensions-market-most-installed")),
                             ),
                     )
                     .child(line)
@@ -1298,9 +1393,14 @@ impl ExtensionsView {
                 .child(if self.ms.registry_loading {
                     ui::spinner(14., theme::text_faint()).into_any_element()
                 } else {
-                    ui::button("ext-registry-more", "Load more", ButtonKind::Outline, true)
-                        .on_click(cx.listener(|this, _, _, cx| this.search_registry(true, cx)))
-                        .into_any_element()
+                    ui::button(
+                        "ext-registry-more",
+                        t!("extensions-market-load-more"),
+                        ButtonKind::Outline,
+                        true,
+                    )
+                    .on_click(cx.listener(|this, _, _, cx| this.search_registry(true, cx)))
+                    .into_any_element()
                 })
                 .into_any_element(),
         }
@@ -1311,10 +1411,16 @@ impl ExtensionsView {
     fn top_signature(&self) -> Option<u64> {
         use std::hash::{DefaultHasher, Hash, Hasher};
         let first = self.needy().next();
-        if self.error.is_none() && self.notice.is_none() && first.is_none() {
+        // Its height changes as it fills in, and with why it failed.
+        let sign_in = self
+            .top_sign_in()
+            .and(self.sign_in.as_ref())
+            .map(|s| (&s.server, format!("{:?}", s.state)));
+        if self.error.is_none() && self.notice.is_none() && first.is_none() && sign_in.is_none() {
             return None;
         }
         let mut h = DefaultHasher::new();
+        sign_in.hash(&mut h);
         self.error.hash(&mut h);
         self.notice.hash(&mut h);
         first
@@ -1330,10 +1436,34 @@ impl ExtensionsView {
         let here = self.targets.target.is_none();
         self.claude.data.iter().filter(move |_| here).flat_map(|x| {
             x.servers.iter().filter(|s| {
-                matches!(s.health, Health::Failed(_))
-                    || (s.health == Health::NeedsAuth && !s.unused_connector())
+                (matches!(s.health, Health::Failed(_))
+                    || (s.health == Health::NeedsAuth && !s.unused_connector()))
+                    // Its sign-in card says it already.
+                    && !self.signing_in(&s.name)
             })
         })
+    }
+
+    /// The sign-in card above the store, when the open details don't hold it:
+    /// an install from the registry closes them as its sign-in starts.
+    fn top_sign_in(&self) -> Option<&Server> {
+        let name = &self.sign_in.as_ref()?.server;
+        if self.targets.target.is_some() {
+            return None;
+        }
+        let server = self
+            .claude
+            .data
+            .as_ref()?
+            .servers
+            .iter()
+            .find(|s| &s.name == name)?;
+        let in_detail = self.detail_item().is_some_and(|item| {
+            self.installed_servers(&item)
+                .iter()
+                .any(|s| &s.name == name)
+        });
+        (!in_detail).then_some(server)
     }
 
     /// Above the store: the last error or notice, and a server that needs you.
@@ -1349,23 +1479,34 @@ impl ExtensionsView {
             .px(crate::ui::sp(ui::PAGE_PAD))
             .pt(crate::ui::sp(16.))
             .children(self.render_notes())
+            .children(self.top_sign_in().and_then(|s| self.fix_box(s, cx)))
             .when_some(first, |d, s| {
                 let warn = Tone::Warning.color();
                 let name = display_name(&s.name);
-                let mut what = match s.health {
-                    Health::NeedsAuth => format!("{name} needs you to sign in"),
-                    Health::Failed(_) => format!("{name} is failing"),
-                    _ => format!("{name}: {}", health_label(&s.health)),
+                let what = match s.health {
+                    Health::NeedsAuth => t!(
+                        "extensions-market-needy-sign-in",
+                        name = name.as_str(),
+                        others = others
+                    ),
+                    Health::Failed(_) => t!(
+                        "extensions-market-needy-failing",
+                        name = name.as_str(),
+                        others = others
+                    ),
+                    _ => t!(
+                        "extensions-market-needy-other",
+                        name = name.as_str(),
+                        state = health_label(&s.health).to_string(),
+                        others = others
+                    ),
                 };
-                if others > 0 {
-                    what.push_str(&format!(", and {} more", plural(others, "server")));
-                }
                 d.child(
                     div()
                         .id("ext-needs-you")
                         .flex()
                         .items_center()
-                        .gap(crate::ui::sp(10.))
+                        .gap(crate::ui::sp(8.))
                         .px(crate::ui::sp(12.))
                         .py(crate::ui::sp(9.))
                         .rounded(crate::ui::rad(ui::RADIUS))
@@ -1388,7 +1529,7 @@ impl ExtensionsView {
                                 ui::button_with(
                                     "ext-needs-you-sign-in",
                                     Some("user"),
-                                    "Sign in",
+                                    t!("extensions-market-needy-sign-in-button"),
                                     ButtonKind::Outline,
                                     true,
                                 )
@@ -1396,7 +1537,7 @@ impl ExtensionsView {
                                     move |this, _, _, cx| {
                                         // Not the banner's own click, which opens Installed.
                                         cx.stop_propagation();
-                                        this.sign_in(&name, cx);
+                                        this.start_sign_in(&name, cx);
                                     },
                                 )),
                             )
@@ -1405,7 +1546,7 @@ impl ExtensionsView {
                             div()
                                 .flex_none()
                                 .text_color(theme::text_subtle())
-                                .child("Open in Installed"),
+                                .child(t!("extensions-market-needy-open")),
                         )
                         .child(icon("arrow-right01", 12.).text_color(theme::text_subtle()))
                         .on_click(cx.listener(|this, _, _, cx| {
@@ -1437,19 +1578,27 @@ impl ExtensionsView {
         let title = match (self.market, &self.ms.category) {
             (_, Some(c)) if self.market == Market::Plugins => capitalize(c),
             (_, Some(c)) => c.clone(),
-            (Market::Plugins, None) if self.ms.everything => "All plugins".to_string(),
-            (Market::Plugins, None) => "Official plugins".to_string(),
+            (Market::Plugins, None) if self.ms.everything => {
+                t!("extensions-market-title-all-plugins").to_string()
+            }
+            (Market::Plugins, None) => t!("extensions-market-title-official-plugins").to_string(),
+            // l10n: the name of the registry, as it calls itself.
             (Market::Registry, None) if self.ms.everything => "MCP Registry".to_string(),
-            (Market::Registry, None) => "Official MCP servers".to_string(),
+            (Market::Registry, None) => t!("extensions-market-title-official-servers").to_string(),
             (Market::Skills, None) => self
                 .ms
                 .skills_repo
                 .clone()
                 .unwrap_or_else(|| "skills.sh".to_string()),
-            (Market::Widgets, None) => "Community widgets".to_string(),
+            (Market::Widgets, None) => t!("extensions-market-title-widgets").to_string(),
         };
         let mut scope = ui::segmented();
-        for (i, (everything, label)) in [(false, "Official"), (true, "All")].into_iter().enumerate()
+        for (i, (everything, label)) in [
+            (false, t!("extensions-market-scope-official")),
+            (true, t!("extensions-market-scope-all")),
+        ]
+        .into_iter()
+        .enumerate()
         {
             scope = scope.child(
                 ui::segment(
@@ -1477,12 +1626,12 @@ impl ExtensionsView {
             (
                 Sort::Popular,
                 if self.market == Market::Registry {
-                    "By company"
+                    t!("extensions-market-sort-company")
                 } else {
-                    "Popular"
+                    t!("extensions-market-sort-popular")
                 },
             ),
-            (Sort::Name, "A–Z"),
+            (Sort::Name, t!("extensions-market-sort-name")),
         ]
         .into_iter()
         .enumerate()
@@ -1552,7 +1701,12 @@ impl ExtensionsView {
 
     /// What a card ends with: the item's state once it is installed, else a
     /// spinner or Install. The details hold the fix for a state that needs one.
-    fn card_action(&self, item: &Item, kind: ButtonKind, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn card_action(
+        &self,
+        item: &Item,
+        kind: ButtonKind,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let status = self.status(item);
         if status != ItemStatus::NotInstalled {
             return ui::status_dot(status.word(), status.tone())
@@ -1567,8 +1721,12 @@ impl ExtensionsView {
                     "ext-card-not-for-{}",
                     item.key()
                 )))
-                .child(agents::pill("Not for Droid", Tone::Neutral, true))
-                .tooltip(ui::tip_text(DISCOVER_NOT_FOR_DROID))
+                .child(agents::pill(
+                    t!("extensions-market-not-for-droid"),
+                    Tone::Neutral,
+                    true,
+                ))
+                .tooltip(ui::tip_text(DISCOVER_NOT_FOR_DROID.get()))
                 .into_any_element();
         }
         let busy_name = match item {
@@ -1580,19 +1738,16 @@ impl ExtensionsView {
             return ui::spinner(14., theme::text_faint()).into_any_element();
         }
         let target = item.clone();
-        let refused = self.cannot_install(item.kind());
         ui::button(
             SharedString::from(format!("ext-card-install-{}", item.key())),
             "Install",
             kind,
-            self.op.is_none() && refused.is_none(),
+            self.op.is_none(),
         )
         // A plugin or a skill goes where the Where step says; a server asks
         // how in the details first.
         .when(!matches!(item, Item::Server(_)), |b| {
-            b.tooltip(ui::tip_text(
-                refused.unwrap_or_else(|| self.install_tip(item.kind())),
-            ))
+            b.tooltip(ui::tip_text(self.install_tip(item.kind())))
         })
         .on_click(cx.listener(move |this, _, window, cx| {
             // The card under the button opens the details; Install alone installs.
@@ -1704,7 +1859,7 @@ impl ExtensionsView {
             .h(px(FEATURED_H))
             .min_w_0()
             .overflow_hidden()
-            .p(crate::ui::sp(18.))
+            .p(crate::ui::sp(16.))
             .rounded(crate::ui::rad(ui::RADIUS_XL))
             .border_1()
             .border_color(tint.opacity(0.28))
@@ -1717,11 +1872,11 @@ impl ExtensionsView {
                     .items_start()
                     .child(logos::tile(mark, 40.))
                     .child(div().flex_1())
-                    .child(ui::pill("Popular", Tone::Accent.color())),
+                    .child(ui::tag("Popular", Tone::Accent)),
             )
             .child(
                 div()
-                    .mt(crate::ui::sp(14.))
+                    .mt(crate::ui::sp(12.))
                     .truncate()
                     .ty(Type::Title)
                     .text_color(theme::text())
@@ -1750,7 +1905,7 @@ impl ExtensionsView {
             .child(
                 div()
                     .flex_1()
-                    .mt(crate::ui::sp(10.))
+                    .mt(crate::ui::sp(8.))
                     .max_h(px(two_lines()))
                     .overflow_hidden()
                     .ty(Type::Body)
@@ -1762,7 +1917,7 @@ impl ExtensionsView {
                     .flex()
                     .items_center()
                     .gap(crate::ui::sp(12.))
-                    .mt(crate::ui::sp(14.))
+                    .mt(crate::ui::sp(12.))
                     .child(self.card_action(item, ButtonKind::Primary, cx))
                     .child(
                         div()
@@ -1778,10 +1933,71 @@ impl ExtensionsView {
             .on_click(cx.listener(move |this, _, window, cx| this.select(&target, window, cx)))
     }
 
+    /// Whether the details of an MCP server are open.
+    pub(super) fn server_details_open(&self) -> bool {
+        self.market == Market::Registry && self.ms.installing.is_some()
+    }
+
+    /// "Where your agents run" in an MCP server's details: how it does on
+    /// this computer and on each paired Computer. Only while Browse is on
+    /// this computer, and only when there is more than one place to tell
+    /// about or it is installed here.
+    fn render_places(&self, item: &Item) -> Option<Div> {
+        if !matches!(item, Item::Server(_)) || self.targets.target.is_some() {
+            return None;
+        }
+        let here = self.status(item);
+        if self.targets.servers.is_empty() && here == ItemStatus::NotInstalled {
+            return None;
+        }
+        let mut rows = vec![place_row(
+            "home01",
+            t!("extensions-market-this-computer").to_string(),
+            String::new(),
+            here.word(),
+            here.tone(),
+        )];
+        for t in &self.targets.servers {
+            let at = place_status(item, &t.reach, self.targets.remote.get(&t.id));
+            let online = if t.reach == Reach::Connected {
+                t!("extensions-market-computer-online")
+            } else {
+                t!("extensions-market-computer-offline")
+            };
+            rows.push(place_row(
+                "computer",
+                t.name.clone(),
+                online.to_string(),
+                at.word(),
+                at.tone(),
+            ));
+        }
+        Some(
+            div()
+                .flex()
+                .flex_col()
+                .gap(crate::ui::sp(8.))
+                .child(ui::overline(&t!("extensions-market-places")))
+                .child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .rounded(ui::rad(ui::RADIUS_LG))
+                        .border_1()
+                        .border_color(theme::border())
+                        .bg(theme::background())
+                        // The first row's top border would double the card's.
+                        .overflow_hidden()
+                        .children(rows),
+                ),
+        )
+    }
+
     /// The picked item: what it is, who makes it, and how to install it.
-    fn render_detail(&self, cx: &mut Context<Self>) -> Option<Div> {
+    /// The item whose details are open.
+    fn detail_item(&self) -> Option<Item> {
         let key = self.ms.selected.as_ref()?;
-        let item = match self.market {
+        Some(match self.market {
             Market::Plugins => Item::Plugin(
                 self.plugin_catalog()?
                     .iter()
@@ -1800,7 +2016,11 @@ impl ExtensionsView {
                     .find(|k| &k.id == key)?
                     .clone(),
             ),
-        };
+        })
+    }
+
+    fn render_detail(&self, cx: &mut Context<Self>) -> Option<Div> {
+        let item = self.detail_item()?;
         let installed = self.installed(&item);
         let status = self.status(&item);
         let (by, verified) = item.by();
@@ -1813,14 +2033,14 @@ impl ExtensionsView {
             .flex()
             .flex_col()
             .gap(crate::ui::sp(16.))
-            .p(crate::ui::sp(20.))
+            .p(crate::ui::sp(16.))
             .size_full()
             .overflow_y_scroll()
             .child(
                 div()
                     .flex()
                     .items_start()
-                    .gap(crate::ui::sp(14.))
+                    .gap(crate::ui::sp(12.))
                     .child(logos::tile(item.mark(), 56.))
                     .child(
                         div()
@@ -1862,7 +2082,7 @@ impl ExtensionsView {
             facts = facts.child(ui::tag(t, rgb(c)));
         }
         if let Some(n) = item.installs() {
-            facts = facts.child(ui::badge(
+            facts = facts.child(ui::tag(
                 format!("{} installs", marketplace::short_count(n)),
                 Tone::Neutral,
             ));
@@ -1905,6 +2125,7 @@ impl ExtensionsView {
             panel = panel.child(picker);
         }
         panel = panel.children(self.render_fixes(&item, cx));
+        panel = panel.children(self.render_places(&item));
         match &item {
             Item::Plugin(p) => {
                 let busy = self.op.as_ref() == Some(&p.name);
@@ -1927,28 +2148,56 @@ impl ExtensionsView {
                         div()
                             .flex()
                             .flex_col()
-                            .child(ui::kv("Marketplace", p.marketplace.clone()))
-                            .child(ui::kv("Id", p.id.clone()))
+                            .child(ui::kv(
+                                &t!("extensions-market-fact-marketplace"),
+                                p.marketplace.clone(),
+                            ))
+                            .child(ui::kv(&t!("extensions-market-fact-id"), p.id.clone()))
                             .when_some(p.category.clone(), |d, c| {
-                                d.child(ui::kv("Category", capitalize(&c)))
+                                d.child(ui::kv(
+                                    &t!("extensions-market-fact-category"),
+                                    capitalize(&c),
+                                ))
                             }),
                     )
                     .child(links)
                     .child(div().flex_1())
                     .child(if installed {
+                        let manage = self.plugin_scope(&p.id).map(|scope| {
+                            let (id, up_id, up_scope) = (p.id.clone(), p.id.clone(), scope.clone());
+                            self.manage_buttons(
+                                "ext-detail",
+                                &manage::plugin_name(&p.id),
+                                &manage::remove_key("plugin", &p.id),
+                                Some(Box::new(move |this, cx| {
+                                    this.update_plugin(up_id.clone(), up_scope.clone(), cx)
+                                })),
+                                Box::new(move |this, cx| {
+                                    this.remove_plugin(id.clone(), scope.clone(), cx)
+                                }),
+                                cx,
+                            )
+                        });
                         div()
-                            .ty(Type::Body)
-                            .text_color(theme::text_subtle())
-                            .child(match self.target_server() {
-                                Some(s) => format!("Installed on {} for its user.", s.name),
-                                None => format!(
-                                    "Installed {}. Turn it on or off under Plugins.",
-                                    self.done_where(ItemKind::Plugin)
-                                ),
-                            })
+                            .flex()
+                            .flex_col()
+                            .gap(crate::ui::sp(12.))
+                            .child(div().ty(Type::Body).text_color(theme::text_subtle()).child(
+                                match self.target_server() {
+                                    Some(s) => t!(
+                                        "extensions-market-plugin-installed-on",
+                                        server = &s.name
+                                    ),
+                                    None => t!(
+                                        "extensions-market-plugin-installed",
+                                        place = self.done_where(ItemKind::Plugin)
+                                    ),
+                                },
+                            ))
+                            .children(manage)
                             .into_any_element()
                     } else if busy {
-                        busy_row("Installing…").into_any_element()
+                        busy_row(t!("extensions-market-installing")).into_any_element()
                     } else {
                         ui::button_with(
                             "ext-detail-install",
@@ -2025,20 +2274,26 @@ impl ExtensionsView {
         let mut facts = div()
             .flex()
             .flex_col()
-            .child(ui::kv("Repository", k.source.clone()))
-            .child(ui::kv("Skill", k.skill_id.clone()));
+            .child(ui::kv(
+                &t!("extensions-market-fact-repository"),
+                k.source.clone(),
+            ))
+            .child(ui::kv(
+                &t!("extensions-market-fact-skill"),
+                k.skill_id.clone(),
+            ));
         if let Some(f) = &found {
             facts = facts
                 .child(ui::kv(
-                    "Folder",
+                    &t!("extensions-market-fact-folder"),
                     if f.dir.is_empty() {
-                        "(the repository)".to_string()
+                        t!("extensions-market-fact-folder-root").to_string()
                     } else {
                         f.dir.clone()
                     },
                 ))
                 .child(ui::kv(
-                    "Files",
+                    &t!("extensions-market-fact-files"),
                     format!("{} ({})", f.files.len(), crate::ci::size_label(f.bytes())),
                 ));
         }
@@ -2051,7 +2306,7 @@ impl ExtensionsView {
                     .ty(Type::Body)
                     .text_color(theme::text_subtle())
                     .child(ui::spinner(14., theme::text_faint()))
-                    .child("Reading it on GitHub…")
+                    .child(t!("extensions-market-skill-reading"))
                     .into_any_element(),
             ),
             Some(Located::Failed(e)) => Some(note(e.clone(), Tone::Danger).into_any_element()),
@@ -2060,30 +2315,41 @@ impl ExtensionsView {
         let busy = self.op.as_deref() == Some(k.name.as_str());
         let entry = k.clone();
         let action = if installed {
+            let (id, at) = (k.skill_id.clone(), self.at(ItemKind::Skill));
+            let remove = self.manage_buttons(
+                "ext-detail",
+                &k.skill_id,
+                &manage::remove_key("skill", &k.skill_id),
+                None,
+                Box::new(move |this, cx| this.remove_listed_skill(id.clone(), at, cx)),
+                cx,
+            );
             div()
-                .ty(Type::Body)
-                .text_color(theme::text_subtle())
-                .child(format!(
-                    "Installed {}. It shows under Skills.",
-                    self.done_where(ItemKind::Skill)
-                ))
+                .flex()
+                .flex_col()
+                .gap(crate::ui::sp(12.))
+                .child(
+                    div()
+                        .ty(Type::Body)
+                        .text_color(theme::text_subtle())
+                        .child(t!(
+                            "extensions-market-skill-installed",
+                            place = self.done_where(ItemKind::Skill)
+                        )),
+                )
+                .child(remove)
                 .into_any_element()
         } else if busy {
-            busy_row("Installing…").into_any_element()
+            busy_row(t!("extensions-market-installing")).into_any_element()
         } else {
-            let refused = self.cannot_install(ItemKind::Skill);
             ui::button_with(
                 "ext-detail-install",
                 Some("download04"),
                 self.install_label(ItemKind::Skill),
                 ButtonKind::Primary,
-                self.op.is_none()
-                    && refused.is_none()
-                    && !matches!(located, Some(Located::Failed(_))),
+                self.op.is_none() && !matches!(located, Some(Located::Failed(_))),
             )
-            .tooltip(ui::tip_text(
-                refused.unwrap_or_else(|| self.install_tip(ItemKind::Skill)),
-            ))
+            .tooltip(ui::tip_text(self.install_tip(ItemKind::Skill)))
             .on_click(cx.listener(move |this, _, _, cx| this.install_skill(&entry, cx)))
             .into_any_element()
         };
@@ -2096,10 +2362,7 @@ impl ExtensionsView {
             .child(facts)
             .child(links)
             .children(package)
-            .child(note(
-                "A skill is instructions and sometimes scripts an agent follows. Read it on GitHub before you install one from someone you don't know.",
-                Tone::Warning,
-            ))
+            .child(note(t!("extensions-market-skill-warning"), Tone::Warning))
             .child(div().flex_1())
             .child(action)
     }
@@ -2109,21 +2372,34 @@ impl ExtensionsView {
         let missing = ids.iter().filter(|id| !self.skill_installed(id)).count();
         let total = ids.len();
         let line = match missing {
-            0 => format!("{source} has {total} skills. All of them are installed."),
-            n if n == total => format!("{source} has {total} skills."),
-            n => format!(
-                "{source} has {total} skills. {} of them are installed.",
-                total - n
+            0 => t!(
+                "extensions-market-package-all",
+                source = source,
+                count = total
+            ),
+            n if n == total => t!(
+                "extensions-market-package-none",
+                source = source,
+                count = total
+            ),
+            n => t!(
+                "extensions-market-package-some",
+                source = source,
+                count = total,
+                installed = total - n
             ),
         };
         let busy = self.op.as_deref() == Some(package_op(source).as_str());
         let action: Option<AnyElement> = if busy {
-            Some(busy_row(format!("Installing {missing} skills…")).into_any_element())
+            Some(
+                busy_row(t!("extensions-market-package-installing", count = missing))
+                    .into_any_element(),
+            )
         } else if missing > 0 {
             let label = if missing == total {
-                format!("Install all {total}")
+                t!("extensions-market-package-install-all", count = total)
             } else {
-                format!("Install {missing} more")
+                t!("extensions-market-package-install-more", count = missing)
             };
             let source = source.to_string();
             Some(
@@ -2135,11 +2411,12 @@ impl ExtensionsView {
                             Some("download04"),
                             label,
                             ButtonKind::Outline,
-                            self.op.is_none() && self.cannot_install(ItemKind::Skill).is_none(),
+                            self.op.is_none(),
                         )
-                        .tooltip(ui::tip_text(format!(
-                            "Install every skill in {source} {}",
-                            self.done_where(ItemKind::Skill)
+                        .tooltip(ui::tip_text(t!(
+                            "extensions-market-package-install-tip",
+                            source = source.as_str(),
+                            place = self.done_where(ItemKind::Skill)
                         )))
                         .on_click(
                             cx.listener(move |this, _, _, cx| this.install_package(&source, cx)),
@@ -2153,15 +2430,22 @@ impl ExtensionsView {
         let mut names = ids.to_vec();
         names.truncate(12);
         let more = total.saturating_sub(names.len());
-        let mut list = names.join(", ");
-        if more > 0 {
-            list.push_str(&format!(" and {more} more"));
-        }
+        let list = names.join(", ");
+        let list = if more > 0 {
+            t!(
+                "extensions-market-package-list-more",
+                names = list,
+                count = more
+            )
+            .to_string()
+        } else {
+            list
+        };
         div()
             .flex()
             .flex_col()
             .gap(crate::ui::sp(8.))
-            .child(ui::overline("Package"))
+            .child(ui::overline(&t!("extensions-market-package")))
             .child(div().ty(Type::Body).text_color(theme::text()).child(line))
             .child(
                 div()
@@ -2193,7 +2477,7 @@ impl ExtensionsView {
                 .as_ref()
                 .and_then(|d| d.file_name())
                 .map(|f| f.to_string_lossy().into_owned())
-                .unwrap_or_else(|| "this project".to_string()),
+                .unwrap_or_else(|| t!("extensions-market-this-project").to_string()),
         }
     }
 
@@ -2206,20 +2490,16 @@ impl ExtensionsView {
     /// Where an install of `kind` goes, for the notice that it is done.
     fn done_where(&self, kind: ItemKind) -> String {
         match self.target_server() {
-            Some(s) => format!("on {}, for every project there", s.name),
+            Some(s) => t!("extensions-market-done-where-server", server = &s.name).to_string(),
             None => self.at(kind).done(kind, &self.project()),
         }
     }
 
-    /// Why an item of `kind` can't be installed where Install goes now.
-    fn cannot_install(&self, kind: ItemKind) -> Option<String> {
-        let s = self.target_server()?;
-        (kind == ItemKind::Skill).then(|| {
-            format!(
-                "Skills install on this computer only, not on {} yet. Pick This computer under Install on.",
-                s.name
-            )
-        })
+    /// The name of the paired Computer Install goes to; empty on this computer.
+    fn target_name(&self) -> String {
+        self.target_server()
+            .map(|s| s.name.clone())
+            .unwrap_or_default()
     }
 
     /// Reads what the environment's repository has, when Install goes there.
@@ -2253,20 +2533,28 @@ impl ExtensionsView {
     /// The Install button's words: who gets it, and where.
     fn install_label(&self, kind: ItemKind) -> String {
         if let Some(s) = self.target_server() {
-            return format!("Install on {}", s.name);
+            return t!("extensions-market-install-on", server = &s.name).to_string();
         }
         match self.at(kind) {
-            Where::Shared => format!("Install for everyone in {}", self.project()),
-            Where::Mine => format!("Install for me in {}", self.project()),
-            Where::User => "Install for me in every project".to_string(),
+            Where::Shared => {
+                t!("extensions-market-install-shared", project = self.project()).to_string()
+            }
+            Where::Mine => {
+                t!("extensions-market-install-mine", project = self.project()).to_string()
+            }
+            Where::User => t!("extensions-market-install-user").to_string(),
         }
     }
 
     /// The Install button's tooltip: the file it writes.
-    fn install_tip(&self, kind: ItemKind) -> String {
+    pub(super) fn install_tip(&self, kind: ItemKind) -> String {
         match self.target_server() {
-            Some(s) => format!("Install on {}, for every project there", s.name),
-            None => format!("Install {}", self.done_where(kind)),
+            Some(s) => t!("extensions-market-install-tip-server", server = &s.name).to_string(),
+            None => t!(
+                "extensions-market-install-tip",
+                place = self.done_where(kind)
+            )
+            .to_string(),
         }
     }
 
@@ -2274,7 +2562,11 @@ impl ExtensionsView {
     fn where_summary(&self, kind: ItemKind) -> String {
         match self.target_server() {
             Some(s) => format!("{} · {}", Where::User.name(""), s.name),
-            None => format!("{} · This computer", self.at(kind).name(&self.project())),
+            None => t!(
+                "extensions-market-where-summary",
+                place = self.at(kind).name(&self.project())
+            )
+            .to_string(),
         }
     }
 
@@ -2300,9 +2592,6 @@ impl ExtensionsView {
                     .child(self.where_summary(kind)),
             );
         let mut out = div().flex().flex_col().gap(crate::ui::sp(6.)).child(head);
-        if let Some(why) = self.cannot_install(kind) {
-            return Some(out.child(note(why, Tone::Warning)));
-        }
         // A paired server installs for its user, in every project there.
         let choices: &[Where] = if self.targets.target.is_some() {
             &[Where::User]
@@ -2360,7 +2649,7 @@ impl ExtensionsView {
         let ins = self.ms.installing.as_ref()?;
         let s = &ins.server;
         let method = s.installs.get(ins.method)?;
-        let mut out = div().flex().flex_col().gap(crate::ui::sp(14.));
+        let mut out = div().flex().flex_col().gap(crate::ui::sp(12.));
         if let Some(url) = s.repository.clone().or_else(|| s.website.clone()) {
             out = out.child(
                 div().flex().child(
@@ -2381,40 +2670,37 @@ impl ExtensionsView {
         }
         if installed {
             return Some(
-                out.child(
-                    div().ty(Type::Body).text_color(theme::text_subtle()).child(
-                        match self.target_server() {
-                            Some(s) => {
-                                format!("Claude Code on {} has a server of this name.", s.name)
+                out.child(div().ty(Type::Body).text_color(theme::text_subtle()).child(
+                    match self.target_server() {
+                        Some(s) => t!("extensions-market-server-on-remote", server = &s.name),
+                        None => match self.installed_servers(&Item::Server(s.clone()))[..] {
+                            [] => t!(
+                                "extensions-market-server-added",
+                                place = self.done_where(ItemKind::Server)
+                            ),
+                            [one] => {
+                                t!("extensions-market-server-added-as", name = &one.name)
                             }
-                            None => match self.installed_servers(&Item::Server(s.clone()))[..] {
-                                [] => format!(
-                                    "Added {}. Turn it off or remove it under MCP servers.",
-                                    self.done_where(ItemKind::Server)
-                                ),
-                                [one] => format!(
-                                    "In Claude Code as “{}”. Turn it off or remove it under MCP servers.",
-                                    one.name
-                                ),
-                                [one, ..] => format!(
-                                    "Set more than once in Claude Code; “{}” is one. See them under MCP servers.",
-                                    one.name
-                                ),
-                            },
+                            [one, ..] => {
+                                t!("extensions-market-server-added-many", name = &one.name)
+                            }
                         },
-                    ),
-                ),
+                    },
+                )),
             );
         }
-        out = out.child(ui::overline("Install"));
+        out = out.child(ui::overline(&t!("extensions-market-install-heading")));
         if s.installs.len() > 1 {
             let mut methods = ui::segmented();
             for (i, m) in s.installs.iter().enumerate() {
                 let label = match m {
-                    Install::Remote { transport, .. } => {
-                        format!("Remote · {}", transport.to_uppercase())
+                    Install::Remote { transport, .. } => t!(
+                        "extensions-market-method-remote",
+                        transport = transport.to_uppercase()
+                    ),
+                    Install::Local { kind, .. } => {
+                        t!("extensions-market-method-local", kind = kind.as_str())
                     }
-                    Install::Local { kind, .. } => format!("Local · {kind}"),
                 };
                 methods = methods.child(
                     ui::segment(("ext-method", i), None, label, i == ins.method)
@@ -2427,11 +2713,11 @@ impl ExtensionsView {
         if ins.fields.is_empty() {
             out = out.child(div().ty(Type::Body).text_color(theme::text_subtle()).child(
                 if sign_in && self.targets.target.is_some() {
-                    "Nothing to fill in: you sign in on that machine once it's added."
+                    t!("extensions-market-no-fields-remote-sign-in")
                 } else if sign_in {
-                    "Nothing to fill in: you sign in with your account once it's added."
+                    t!("extensions-market-no-fields-sign-in")
                 } else {
-                    "Nothing to fill in."
+                    t!("extensions-market-no-fields")
                 },
             ));
         }
@@ -2454,10 +2740,16 @@ impl ExtensionsView {
                                     .child(input.name.clone()),
                             )
                             .when(input.required, |d| {
-                                d.child(ui::badge("required", Tone::Warning))
+                                d.child(ui::tag(
+                                    t!("extensions-market-field-required"),
+                                    Tone::Warning,
+                                ))
                             })
                             .when(input.secret, |d| {
-                                d.child(ui::badge("secret", Tone::Neutral))
+                                d.child(ui::tag(
+                                    t!("extensions-market-field-secret-badge"),
+                                    Tone::Neutral,
+                                ))
                             }),
                     )
                     .child(
@@ -2465,7 +2757,7 @@ impl ExtensionsView {
                             .flex()
                             .items_center()
                             .h(px(ui::INPUT_H))
-                            .px(crate::ui::sp(10.))
+                            .px(crate::ui::sp(8.))
                             .rounded(crate::ui::rad(ui::RADIUS))
                             .border_1()
                             .border_color(theme::border_strong())
@@ -2494,20 +2786,23 @@ impl ExtensionsView {
                         div()
                             .ty(Type::Caption)
                             .text_color(theme::text_subtle())
-                            .child(format!(
-                                "Added as “{}” {}. It runs{}:",
-                                self.server_name(&s.short_name(), sign_in),
-                                self.done_where(ItemKind::Server),
-                                if self.targets.target.is_some() {
-                                    " there"
-                                } else {
-                                    ""
-                                },
-                            )),
+                            .child(if self.targets.target.is_some() {
+                                t!(
+                                    "extensions-market-preview-remote",
+                                    name = self.server_name(&s.short_name(), sign_in),
+                                    place = self.done_where(ItemKind::Server)
+                                )
+                            } else {
+                                t!(
+                                    "extensions-market-preview",
+                                    name = self.server_name(&s.short_name(), sign_in),
+                                    place = self.done_where(ItemKind::Server)
+                                )
+                            }),
                     )
                     .child(
                         div()
-                            .px(crate::ui::sp(10.))
+                            .px(crate::ui::sp(8.))
                             .py(crate::ui::sp(8.))
                             .rounded(crate::ui::rad(ui::RADIUS))
                             .bg(theme::background())
@@ -2528,7 +2823,11 @@ impl ExtensionsView {
                     "ext-ri-go",
                     Some("download04"),
                     if sign_in && self.targets.target.is_none() {
-                        format!("{} and sign in", self.install_label(ItemKind::Server))
+                        t!(
+                            "extensions-market-install-and-sign-in",
+                            install = self.install_label(ItemKind::Server)
+                        )
+                        .to_string()
                     } else {
                         self.install_label(ItemKind::Server)
                     },
@@ -2576,19 +2875,51 @@ pub(super) enum ItemStatus {
     /// The repository's `.mcp.json` shares it and nobody approved it yet.
     NeedsApproval,
     NeedsSignIn,
+    /// A sign-in started here runs now.
+    SigningIn,
+    /// The server refused the sign-in Claude has.
+    SignInExpired,
     /// The word says why.
-    Broken(&'static str),
+    Broken(Fault),
+}
+
+/// Why an installed server is broken.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) enum Fault {
+    TokenRefused,
+    Unreachable,
+    ServerError,
+    WontStart,
+    NotAnswering,
+}
+
+impl Fault {
+    fn word(self) -> SharedString {
+        match self {
+            Fault::TokenRefused => t!("extensions-market-fault-token"),
+            Fault::Unreachable => t!("extensions-market-fault-unreachable"),
+            Fault::ServerError => t!("extensions-market-fault-server-error"),
+            Fault::WontStart => t!("extensions-market-fault-wont-start"),
+            Fault::NotAnswering => t!("extensions-market-fault-not-answering"),
+        }
+    }
 }
 
 impl ItemStatus {
     pub(super) fn word(&self) -> String {
         match self {
-            ItemStatus::NotInstalled => "Not installed".into(),
-            ItemStatus::Ready => "Ready".into(),
-            ItemStatus::Off => "Off".into(),
-            ItemStatus::NeedsApproval => "Needs approval".into(),
-            ItemStatus::NeedsSignIn => "Needs sign-in".into(),
-            ItemStatus::Broken(why) => format!("Broken: {why}"),
+            ItemStatus::NotInstalled => t!("extensions-market-status-not-installed").to_string(),
+            ItemStatus::Ready => t!("extensions-market-status-ready").to_string(),
+            ItemStatus::Off => t!("extensions-state-off").to_string(),
+            ItemStatus::NeedsApproval => t!("extensions-state-pending").to_string(),
+            ItemStatus::NeedsSignIn => t!("extensions-state-needs-auth").to_string(),
+            ItemStatus::SigningIn => t!("extensions-state-signing-in").to_string(),
+            ItemStatus::SignInExpired => t!("extensions-state-sign-in-expired").to_string(),
+            ItemStatus::Broken(why) => t!(
+                "extensions-market-status-broken",
+                why = why.word().to_string()
+            )
+            .to_string(),
         }
     }
 
@@ -2596,8 +2927,8 @@ impl ItemStatus {
         match self {
             ItemStatus::NotInstalled | ItemStatus::Off => Tone::Neutral,
             ItemStatus::Ready => Tone::Success,
-            ItemStatus::NeedsApproval => Tone::Info,
-            ItemStatus::NeedsSignIn => Tone::Warning,
+            ItemStatus::NeedsApproval | ItemStatus::SigningIn => Tone::Info,
+            ItemStatus::NeedsSignIn | ItemStatus::SignInExpired => Tone::Warning,
             ItemStatus::Broken(_) => Tone::Danger,
         }
     }
@@ -2610,7 +2941,9 @@ impl ItemStatus {
             ItemStatus::Off => 2,
             ItemStatus::NeedsApproval => 3,
             ItemStatus::NeedsSignIn => 4,
-            ItemStatus::Broken(_) => 5,
+            ItemStatus::SignInExpired => 5,
+            ItemStatus::SigningIn => 6,
+            ItemStatus::Broken(_) => 7,
         }
     }
 }
@@ -2624,11 +2957,14 @@ fn server_status(s: &Server) -> ItemStatus {
         Health::Pending => ItemStatus::NeedsApproval,
         Health::NeedsAuth => ItemStatus::NeedsSignIn,
         Health::Failed(_) => ItemStatus::Broken(match &s.diagnosis {
-            Some(d) if matches!(d.status, 401 | 403) => "sign-in refused",
-            Some(d) if d.status == 0 => "can't be reached",
-            Some(_) => "server error",
-            None if s.transport == "stdio" => "won't start",
-            None => "not answering",
+            Some(d) if matches!(d.status, 401 | 403) && s.token_header().is_none() => {
+                return ItemStatus::SignInExpired;
+            }
+            Some(d) if matches!(d.status, 401 | 403) => Fault::TokenRefused,
+            Some(d) if d.status == 0 => Fault::Unreachable,
+            Some(_) => Fault::ServerError,
+            None if s.transport == "stdio" => Fault::WontStart,
+            None => Fault::NotAnswering,
         }),
     }
 }
@@ -2656,6 +2992,111 @@ fn item_status<'a>(
         .unwrap_or(ItemStatus::Ready)
 }
 
+/// How an MCP server does on a paired Computer, from what it last said.
+#[derive(Clone, Debug, PartialEq)]
+pub(super) enum PlaceStatus {
+    /// What its last check there said.
+    Known(ItemStatus),
+    /// A server too old to send health has it; how it does is not known.
+    Installed,
+    NotInstalled,
+    /// Asked, and no answer yet.
+    Looking,
+    NotConnected,
+    /// It runs an arakun server that can't tell.
+    TooOld,
+}
+
+impl PlaceStatus {
+    fn word(&self) -> String {
+        match self {
+            PlaceStatus::Known(s) => s.word(),
+            PlaceStatus::Installed => t!("extensions-market-place-installed").to_string(),
+            PlaceStatus::NotInstalled => t!("extensions-market-status-not-installed").to_string(),
+            PlaceStatus::Looking => t!("extensions-market-place-looking").to_string(),
+            PlaceStatus::NotConnected => t!("extensions-market-place-not-connected").to_string(),
+            PlaceStatus::TooOld => t!("extensions-market-place-too-old").to_string(),
+        }
+    }
+
+    fn tone(&self) -> Tone {
+        match self {
+            PlaceStatus::Known(s) => s.tone(),
+            _ => Tone::Neutral,
+        }
+    }
+}
+
+/// How `item` does on a paired Computer reached as `reach`, from `market`,
+/// what it last said.
+fn place_status(
+    item: &Item,
+    reach: &Reach,
+    market: Option<&super::remote::RemoteMarket>,
+) -> PlaceStatus {
+    // What it said before it went away is old; don't show it as now.
+    if *reach != Reach::Connected {
+        return PlaceStatus::NotConnected;
+    }
+    let Some(m) = market.filter(|m| m.read_once()) else {
+        return PlaceStatus::Looking;
+    };
+    if m.refused().is_some() {
+        return PlaceStatus::TooOld;
+    }
+    let Some(health) = m.health() else {
+        let name = match item {
+            Item::Server(r) => r.short_name(),
+            _ => return PlaceStatus::NotInstalled,
+        };
+        return if m.names().contains(&name) {
+            PlaceStatus::Installed
+        } else {
+            PlaceStatus::NotInstalled
+        };
+    };
+    let mut servers = health
+        .iter()
+        .filter(|s| belongs_to(item, s, None))
+        .peekable();
+    if servers.peek().is_none() {
+        return PlaceStatus::NotInstalled;
+    }
+    PlaceStatus::Known(item_status(true, false, servers))
+}
+
+/// One place under "Where your agents run": its name, a line about it and
+/// its state as a dot and a word.
+fn place_row(icon_name: &str, name: String, detail: String, word: String, tone: Tone) -> Div {
+    div()
+        .flex()
+        .items_center()
+        .gap(crate::ui::sp(8.))
+        .px(crate::ui::sp(12.))
+        .py(crate::ui::sp(8.))
+        .border_t_1()
+        .border_color(theme::border_subtle())
+        .child(icon(icon_name, 16.).text_color(theme::text_subtle()))
+        .child(
+            div()
+                .flex()
+                .flex_col()
+                .flex_1()
+                .min_w_0()
+                .child(div().ty(Type::Body).text_color(theme::text()).child(name))
+                .when(!detail.is_empty(), |d| {
+                    d.child(
+                        div()
+                            .truncate()
+                            .ty(Type::Caption)
+                            .text_color(theme::text_subtle())
+                            .child(detail),
+                    )
+                }),
+        )
+        .child(ui::status_dot(word, tone))
+}
+
 /// A spinner and what is happening, where a button was.
 fn busy_row(text: impl Into<SharedString>) -> Div {
     div()
@@ -2669,8 +3110,10 @@ fn busy_row(text: impl Into<SharedString>) -> Div {
 }
 
 /// The name a package's install runs under, so its button knows it is busy.
+/// The name of the job that installs every skill in `source`, which an error
+/// starts with.
 fn package_op(source: &str) -> String {
-    format!("The skills of {source}")
+    t!("extensions-market-package-op", source = source).to_string()
 }
 
 /// Whether a field holds a key. Registry entries do not always mark one as
@@ -2806,7 +3249,7 @@ pub(super) enum Item {
 }
 
 impl Item {
-    fn kind(&self) -> ItemKind {
+    pub(super) fn kind(&self) -> ItemKind {
         match self {
             Item::Plugin(_) => ItemKind::Plugin,
             Item::Server(_) => ItemKind::Server,
@@ -2815,15 +3258,15 @@ impl Item {
     }
 
     /// What it is, as the details name it.
-    fn kind_word(&self) -> &'static str {
+    pub(super) fn kind_word(&self) -> SharedString {
         match self {
-            Item::Plugin(_) => "Plugin",
-            Item::Server(_) => "MCP server",
-            Item::Skill(_) => "Skill",
+            Item::Plugin(_) => t!("extensions-market-kind-plugin"),
+            Item::Server(_) => t!("extensions-market-kind-server"),
+            Item::Skill(_) => t!("extensions-market-kind-skill"),
         }
     }
 
-    fn key(&self) -> &str {
+    pub(super) fn key(&self) -> &str {
         match self {
             Item::Plugin(p) => &p.id,
             Item::Server(s) => &s.name,
@@ -2831,13 +3274,14 @@ impl Item {
         }
     }
 
-    fn title(&self) -> String {
+    pub(super) fn title(&self) -> String {
         match self {
             Item::Plugin(p) => p.name.clone(),
             Item::Server(s) => {
                 // "mcp" says nothing; the company does.
                 let generic = matches!(
                     s.title.to_lowercase().as_str(),
+                    // l10n: names a publisher gives its server, matched as written.
                     "mcp" | "mcp server" | "mcp-server" | "server"
                 );
                 match (&s.official, generic) {
@@ -2849,7 +3293,7 @@ impl Item {
         }
     }
 
-    fn by(&self) -> (Option<String>, bool) {
+    pub(super) fn by(&self) -> (Option<String>, bool) {
         match self {
             Item::Plugin(p) => (p.publisher.clone(), p.official),
             Item::Server(s) => match &s.official {
@@ -2863,7 +3307,7 @@ impl Item {
         }
     }
 
-    fn mark(&self) -> logos::Mark {
+    pub(super) fn mark(&self) -> logos::Mark {
         match self {
             Item::Plugin(p) => mark_by(&p.name, "", p.publisher.as_deref().filter(|_| p.official)),
             Item::Server(s) => mark_by(
@@ -2884,13 +3328,15 @@ impl Item {
             Item::Plugin(p) => p.description.clone(),
             Item::Server(s) => s.description.clone(),
             // skills.sh lists no descriptions; the details read the SKILL.md.
-            Item::Skill(k) if k.description.is_empty() => format!("A skill from {}.", k.source),
+            Item::Skill(k) if k.description.is_empty() => {
+                t!("extensions-market-skill-from", source = &k.source).to_string()
+            }
             Item::Skill(k) => k.description.clone(),
         }
     }
 
     /// The description cut to `n` characters, so a card lays out little text.
-    fn blurb(&self, n: usize) -> String {
+    pub(super) fn blurb(&self, n: usize) -> String {
         let d = self.description();
         if d.chars().count() > n {
             d.chars()
@@ -2935,7 +3381,7 @@ impl Item {
                     .first()
                     .is_some_and(|i| i.inputs().iter().any(|i| i.secret))
                 {
-                    tags.push(("Needs a key".into(), CAT_AMBER));
+                    tags.push((t!("extensions-market-tag-needs-key").to_string(), CAT_AMBER));
                 }
                 tags
             }
@@ -3179,8 +3625,58 @@ mod tests {
             ItemStatus::NeedsSignIn
         );
         let worst = item_status(true, false, [&auth, &broken, &off]);
-        assert_eq!(worst, ItemStatus::Broken("can't be reached"));
+        assert_eq!(worst, ItemStatus::Broken(Fault::Unreachable));
         // The word says why, so the state never rests on color alone.
         assert_eq!(worst.word(), "Broken: can't be reached");
+    }
+
+    #[test]
+    fn a_paired_computer_says_how_the_server_does_there() {
+        use super::super::remote::RemoteMarket;
+        let sentry = registry("io.sentry/sentry");
+        let on = Reach::Connected;
+        let mut expired = server("sentry", Scope::User, Health::Failed("401".into()));
+        expired.diagnosis = Some(claude_ext::Diagnosis {
+            status: 401,
+            message: String::new(),
+            oauth: true,
+        });
+        let said = |health: Vec<&Server>| {
+            let health: Vec<serde_json::Value> =
+                health.into_iter().map(claude_ext::health_report).collect();
+            RemoteMarket::answered(
+                &json!({"type": "market", "plugins": [], "servers": [], "health": health}),
+            )
+        };
+
+        let r = said(vec![&expired]);
+        assert_eq!(
+            place_status(&sentry, &on, Some(&r)),
+            PlaceStatus::Known(ItemStatus::SignInExpired)
+        );
+        let ready = server("sentry", Scope::User, Health::Connected);
+        let r = said(vec![&ready]);
+        assert_eq!(place_status(&sentry, &on, Some(&r)).word(), "Ready");
+        let r = said(vec![&server("linear", Scope::User, Health::Connected)]);
+        assert_eq!(
+            place_status(&sentry, &on, Some(&r)),
+            PlaceStatus::NotInstalled
+        );
+
+        // An older server sends only names.
+        let old = RemoteMarket::answered(
+            &json!({"type": "market", "plugins": [], "servers": ["sentry"]}),
+        );
+        assert_eq!(
+            place_status(&sentry, &on, Some(&old)),
+            PlaceStatus::Installed
+        );
+
+        assert_eq!(place_status(&sentry, &on, None), PlaceStatus::Looking);
+        let away = Reach::Away("asleep".into());
+        assert_eq!(
+            place_status(&sentry, &away, Some(&r)),
+            PlaceStatus::NotConnected
+        );
     }
 }

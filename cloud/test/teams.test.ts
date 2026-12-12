@@ -4,7 +4,28 @@ import { describe, expect, it, vi } from "vitest";
 import { b64url, ulid } from "../src/util";
 import { deviceSigned, sigKey, verify } from "../src/wire";
 import { api, envelope, expectJson, makeDevice, newKey, register, seal, signText, team, user, join, type TeamSetup, type User } from "./clients";
-import { ADMIN, call, github, nowSeconds, onGitHub } from "./helpers";
+import { ADMIN, call, github, nowSeconds, onGitHub, roomInWindow, spyOnBatch } from "./helpers";
+
+/// Sets KV's `plans`, which the Teams caps come from.
+async function plans(given: Record<string, object>): Promise<void> {
+  await env.CONFIG.put("plans", JSON.stringify(given));
+}
+
+async function setPlan(accountId: number, plan: string): Promise<void> {
+  await env.DB.prepare("UPDATE accounts SET plan = ? WHERE id = ?").bind(plan, accountId).run();
+}
+
+/// Gives a team a member with `n` devices, written straight to D1 past every
+/// cap, so a test can fill the team's one rotation.
+async function fillDevices(teamId: string, accountId: number, n: number): Promise<void> {
+  const t0 = nowSeconds();
+  await env.DB.batch([
+    env.DB.prepare("INSERT INTO accounts (id, login, created_at, last_seen_at) VALUES (?, ?, ?, ?)").bind(accountId, `filler-${accountId}`, t0, t0),
+    env.DB.prepare("INSERT INTO members (team_id, account_id, role, joined_at) VALUES (?, ?, 'member', ?)").bind(teamId, accountId, t0),
+  ]);
+  const stmt = env.DB.prepare("INSERT INTO devices (device_id, account_id, sig_pub, enc_pub, name, created_at) VALUES (?, ?, ?, 'x', 'filler', ?)");
+  await env.DB.batch(Array.from({ length: n }, (_, i) => stmt.bind(`filler-${accountId}-${i}`, accountId, `sig-${accountId}-${i}`, t0)));
+}
 
 /// The same bytes in base64url with the last character's lowest bit flipped.
 /// A 65-byte key leaves its two lowest bits unused, so the bytes do not change.
@@ -101,6 +122,30 @@ describe("devices", () => {
     expect((await expectJson(register(u, await makeDevice(), first), 409)).error).toMatch(/20 devices/);
   });
 
+  it("takes the cap on devices from the account's plan", async () => {
+    await plans({ free: { teamDevices: 2 }, pro: { teamDevices: 3 } });
+    const u = await user(1001, "octocat");
+    const first = await makeDevice();
+    await expectJson(register(u, first), 201);
+    await expectJson(register(u, await makeDevice(), first), 201);
+    expect((await expectJson(register(u, await makeDevice(), first), 409)).error).toMatch(/at most 2 devices/);
+    await setPlan(u.id, "pro");
+    await expectJson(register(u, await makeDevice(), first), 201);
+    expect((await expectJson(register(u, await makeDevice(), first), 409)).error).toMatch(/at most 3 devices/);
+  });
+
+  it("refuses a device that would take a team past one rotation", async () => {
+    const t = await team();
+    // With the owner's one device, 500: as many as one request carries.
+    await fillDevices(t.teamId, 9500, 499);
+    expect((await expectJson(register(t.owner.user, await makeDevice(), t.owner.device), 409)).error).toMatch(/500 devices/);
+    // An account in no full team may still add one.
+    const u = await user(1001, "octocat");
+    const first = await makeDevice();
+    await expectJson(register(u, first), 201);
+    await expectJson(register(u, await makeDevice(), first), 201);
+  });
+
   it("lists a user's devices only to someone who shares a team with them", async () => {
     const t = await team();
     const m = await join(t);
@@ -143,6 +188,9 @@ describe("devices", () => {
 describe("the gate", () => {
   it("slows down one session that makes too many requests, and not the next", async () => {
     const u = await user(1001, "busy");
+    // About 600 calls take a few seconds on CI; a new window halfway through
+    // would start the count again and the loop would end before the limit.
+    await roomInWindow(60, 15_000);
     let status = 0;
     let n = 0;
     for (; n < 700 && status !== 429; n++) status = (await api(u, "GET", "/teams/nope")).status;
@@ -278,10 +326,20 @@ describe("teams", () => {
       rotation_pending: false,
       roster_epoch: 1,
       keyed_epoch: 1,
+      log_head: null,
       members: [{ github_id: u.id, login: "octocat", role: "owner", joined_at: expect.any(Number), first_key_epoch: 1 }],
       channels: [],
     });
     await expectJson(api(u, "POST", "/teams", { body: { name: "x".repeat(101) } }), 400);
+  });
+
+  it("takes the cap on teams from the caller's plan", async () => {
+    await plans({ free: { teams: 2 } });
+    const u = await user(1001, "octocat");
+    for (const name of ["one", "two"]) await expectJson(api(u, "POST", "/teams", { body: { name } }), 201);
+    expect((await expectJson(api(u, "POST", "/teams", { body: { name: "three" } }), 409)).error).toMatch(/at most 2 teams/);
+    await setPlan(u.id, "internal");
+    await expectJson(api(u, "POST", "/teams", { body: { name: "three" } }), 201);
   });
 
   it("refuses a new team once the caller is in 50", async () => {
@@ -409,7 +467,7 @@ describe("teams", () => {
     const { invite_id } = await expectJson(api(t.owner.user, "POST", `/teams/${t.teamId}/invites`, { body: { github_login: "asker" } }), 201);
     await expectJson(api(u, "POST", `/invites/${invite_id}/accept`, { device: d }), 200);
     const batch = env.DB.batch.bind(env.DB);
-    vi.spyOn(env.DB, "batch").mockImplementationOnce(async (statements) => {
+    spyOnBatch().mockImplementationOnce(async (statements) => {
       await env.DB.prepare("UPDATE accounts SET blocked_at = 1 WHERE id = ?").bind(t.owner.user.id).run();
       return batch(statements);
     });
@@ -430,7 +488,7 @@ describe("teams", () => {
     // The other approval commits after this one read the request, before its batch.
     const batch = env.DB.batch.bind(env.DB);
     let raced = false;
-    vi.spyOn(env.DB, "batch").mockImplementation(async (statements) => {
+    spyOnBatch().mockImplementation(async (statements) => {
       if (!raced && statements.length === 3) {
         raced = true;
         await expectJson(api(t.owner.user, "POST", path, { device: t.owner.device, body: { request_id: invite_id, envelopes: [won] } }), 200);
@@ -504,7 +562,7 @@ describe("teams", () => {
     // The block lands after the handler checked it, before its batch commits.
     const batch = env.DB.batch.bind(env.DB);
     let raced = false;
-    vi.spyOn(env.DB, "batch").mockImplementation(async (statements) => {
+    spyOnBatch().mockImplementation(async (statements) => {
       if (!raced && statements.length === 3) {
         raced = true;
         await env.DB.prepare("UPDATE accounts SET blocked_at = 1 WHERE id = ?").bind(t.owner.user.id).run();
@@ -1061,7 +1119,7 @@ describe("envelopes", () => {
     // The first device's key wins after the second one read the team, before its batch.
     const batch = env.DB.batch.bind(env.DB);
     let raced = false;
-    vi.spyOn(env.DB, "batch").mockImplementation(async (statements) => {
+    spyOnBatch().mockImplementation(async (statements) => {
       if (!raced && statements.length === mixed.length + 2) {
         raced = true;
         await expectJson(api(t.owner.user, "PUT", path, { device: t.owner.device, body: { envelopes: first } }), 200);
@@ -1102,7 +1160,7 @@ describe("envelopes", () => {
     // Upload A wins after upload B read the team as pending, before B's batch.
     const batch = env.DB.batch.bind(env.DB);
     let raced = false;
-    vi.spyOn(env.DB, "batch").mockImplementation(async (statements) => {
+    spyOnBatch().mockImplementation(async (statements) => {
       if (!raced && statements.length === b.length + 2) {
         raced = true;
         await expectJson(api(t.owner.user, "PUT", path, { device: t.owner.device, body: { envelopes: a } }), 200);
@@ -1131,7 +1189,7 @@ describe("envelopes", () => {
     // Upload A wins after upload B read the team as pending, before B's batch.
     const batch = env.DB.batch.bind(env.DB);
     let raced = false;
-    vi.spyOn(env.DB, "batch").mockImplementation(async (statements) => {
+    spyOnBatch().mockImplementation(async (statements) => {
       if (!raced && statements.length === b.length + 2) {
         raced = true;
         await expectJson(api(t.owner.user, "PUT", path, { device: t.owner.device, body: { envelopes: a } }), 200);
@@ -1178,7 +1236,7 @@ describe("envelopes", () => {
     const path = `/teams/${t.teamId}/envelopes`;
     const e = await envelope(t.teamId, 1, t.keys.get(1)!, second, t.owner.device);
     const batch = env.DB.batch.bind(env.DB);
-    vi.spyOn(env.DB, "batch").mockImplementationOnce(async (statements) => {
+    spyOnBatch().mockImplementationOnce(async (statements) => {
       await env.DB.prepare("UPDATE teams SET epoch = epoch + 1 WHERE team_id = ?").bind(t.teamId).run();
       return batch(statements);
     });
@@ -1218,6 +1276,30 @@ describe("members", () => {
     await expect(join(t)).rejects.toThrow(/expected 200, got 409.*at most 25 members/);
   });
 
+  it("take their cap from the most generous plan among the team's owners", async () => {
+    await plans({ free: { teamMembers: 2 }, pro: { teamMembers: 3 } });
+    const t = await team();
+    const m = await join(t);
+    await expect(join(t)).rejects.toThrow(/expected 200, got 409.*at most 2 members/);
+    // A member's plan is not the team's.
+    await setPlan(m.user.id, "pro");
+    await expect(join(t)).rejects.toThrow(/at most 2 members/);
+    await expectJson(api(t.owner.user, "PUT", `/teams/${t.teamId}/members/${m.user.id}`, { body: { role: "owner" } }), 200);
+    await join(t);
+    await expect(join(t)).rejects.toThrow(/at most 3 members/);
+  });
+
+  it("are refused when their devices would take the team past one rotation", async () => {
+    await plans({ free: { teamMembers: 30 } });
+    const t = await team();
+    await fillDevices(t.teamId, 9500, 498);
+    // 499 devices and theirs is 500: one request still carries the rotation.
+    await join(t);
+    await expect(join(t)).rejects.toThrow(/expected 200, got 409.*500 devices/);
+    // Two joins, each a sign-in, invite, accept and approval: slow with the
+    // whole suite running beside it.
+  }, 30_000);
+
   it("keep an owner when two owners leave at once", async () => {
     const t = await team();
     const other = await join(t);
@@ -1226,7 +1308,7 @@ describe("members", () => {
     // The other owner leaves after this one read the team, before its batch.
     const batch = env.DB.batch.bind(env.DB);
     let raced = false;
-    vi.spyOn(env.DB, "batch").mockImplementation(async (statements) => {
+    spyOnBatch().mockImplementation(async (statements) => {
       if (!raced && statements.length === 6) {
         raced = true;
         await expectJson(leave(other.user), 200);
@@ -1329,7 +1411,7 @@ describe("roles", () => {
     // The other owner demotes this one after it read the team, before its batch.
     const batch = env.DB.batch.bind(env.DB);
     let raced = false;
-    vi.spyOn(env.DB, "batch").mockImplementation(async (statements) => {
+    spyOnBatch().mockImplementation(async (statements) => {
       if (!raced && statements.length === 3) {
         raced = true;
         await expectJson(setRole(t, other.user, t.owner.user.id, "member"), 200);
@@ -1352,7 +1434,7 @@ describe("roles", () => {
     await expectJson(setRole(t, t.owner.user, m.user.id, "owner"), 200);
     const batch = env.DB.batch.bind(env.DB);
     let raced = false;
-    vi.spyOn(env.DB, "batch").mockImplementation(async (statements) => {
+    spyOnBatch().mockImplementation(async (statements) => {
       if (!raced && statements.length === 3) {
         raced = true;
         await expectJson(setRole(t, m.user, m.user.id, "admin"), 200);
@@ -1465,6 +1547,17 @@ describe("channels", () => {
     await expectJson(api(t.owner.user, "POST", path, { body: { channel_id: id, name_ct: await seal(newKey(), 2, ad, "random") } }), 400);
     const general = `arakun-teams/v1/channel|${t.teamId}|${t.channelId}|${t.channelId}`;
     await expectJson(api(t.owner.user, "PUT", `${path}/${t.channelId}`, { body: { name_ct: await seal(t.keys.get(1)!, 1, general, "general") } }), 400);
+  });
+
+  it("take their cap from the team's owners' plan", async () => {
+    await plans({ free: { teamChannels: 2 } });
+    const t = await team();
+    const name_ct = await seal(t.keys.get(1)!, 1, "x", "n");
+    const create = () => api(t.owner.user, "POST", `/teams/${t.teamId}/channels`, { body: { channel_id: ulid(), name_ct } });
+    await expectJson(create(), 201);
+    expect((await expectJson(create(), 409)).error).toMatch(/at most 2 channels/);
+    await setPlan(t.owner.user.id, "internal");
+    await expectJson(create(), 201);
   });
 
   it("are at most 500 per team", async () => {

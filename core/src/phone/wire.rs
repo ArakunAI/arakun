@@ -43,7 +43,7 @@ use serde_json::{Value, json};
 use crate::account::{self, Limits, UsageMode};
 use crate::agent::plan::PlanUsage;
 use crate::agent::{
-    AskUserRequest, Choice, Entry, PermissionRequest, Setting, SettingOption, Subagent,
+    AgentKind, AskUserRequest, Choice, Entry, PermissionRequest, Setting, SettingOption, Subagent,
     SubagentRecord, SubagentState, Thread, ToolCall, ToolContent, ToolStatus, Usage, attach, diff,
     fmt_cost,
 };
@@ -162,9 +162,10 @@ fn image_file(path: &str, scope: &Scope) -> Option<String> {
         scope.cwd.join(path)
     };
     attach::mime_type(&file)?;
-    let len = std::fs::metadata(&file).ok().filter(|m| m.is_file())?.len();
+    std::fs::metadata(&file).ok().filter(|m| m.is_file())?;
     let key = scope.key.as_deref()?;
-    (len <= attach::MAX_IMAGE_BYTES).then(|| super::image_link(key, &file))
+    // A large one is sent as a smaller copy when the phone asks for it.
+    Some(super::image_link(key, &file))
 }
 
 /// The images a tool call returned that a phone may be shown, as
@@ -176,9 +177,8 @@ fn tool_images(t: &ToolCall, scope: &Scope) -> Vec<Value> {
     };
     t.images
         .iter()
-        .filter(|p| {
-            std::fs::metadata(p).is_ok_and(|m| m.is_file() && m.len() <= attach::MAX_IMAGE_BYTES)
-        })
+        // A large one goes as a smaller copy when the phone asks for it.
+        .filter(|p| std::fs::metadata(p).is_ok_and(|m| m.is_file()))
         .map(|p| json!({ "name": file_name(p), "url": super::image_link(key, p) }))
         .collect()
 }
@@ -219,12 +219,8 @@ pub fn named_image(all: &[Arc<Entry>], cwd: &Path, link: &str) -> Option<PathBuf
 /// none to send. `at` is told back, so the app knows which question it answers.
 /// It reads the file: call it off the thread that answers everyone else.
 pub fn image_message(session: &str, link: &str, at: usize, file: Option<&Path>) -> Value {
-    let image = file.and_then(|f| {
-        let mime = attach::mime_type(f)?;
-        let len = std::fs::metadata(f).ok().filter(|m| m.is_file())?.len();
-        (len <= attach::MAX_IMAGE_BYTES).then_some(())?;
-        Some((mime, std::fs::read(f).ok()?))
-    });
+    // A large one goes as a smaller copy.
+    let image = file.and_then(|f| attach::image_bytes(f).ok());
     let mut msg = json!({ "type": "image", "id": session, "path": link, "at": at });
     match image {
         Some((mime, bytes)) => {
@@ -369,6 +365,25 @@ pub fn entry(e: &Entry, scope: &Scope) -> Value {
             // The subagent it ran under, so a phone can group it there.
             if let Some(parent) = &t.parent {
                 v["parent"] = json!(parent);
+            }
+            // A page it wrote for the Artifacts tab, by its name there, so a
+            // phone offers to open it. Only once written: before, it may be
+            // half done. Not for a call marked secret, whose output the phone
+            // does not get either.
+            let written =
+                t.kind == "edit" && t.status == ToolStatus::Completed && t.secret.is_none();
+            let page = || {
+                let diffs = t.content.iter().filter_map(|c| match c {
+                    ToolContent::Diff { path, .. } => Some(path),
+                    _ => None,
+                });
+                t.locations
+                    .iter()
+                    .chain(diffs)
+                    .find_map(|p| crate::artifact::name_of(&scope.cwd, p))
+            };
+            if let Some(name) = written.then(page).flatten() {
+                v["artifact"] = json!(name);
             }
             // What the tool returned as pictures, linked as a prompt's are.
             // Only when there are some: an older phone reads no such field.
@@ -1159,6 +1174,7 @@ pub fn state_message(id: &str, t: &Thread, status: Status, private: bool) -> Str
         "queue_paused": t.queue_paused(),
         "sending_now": t.sending_now(),
         "sign_in": sign_in(t),
+        "error": failure(t),
     })
     .to_string()
 }
@@ -1173,13 +1189,28 @@ fn sign_in(t: &Thread) -> Option<String> {
         .flatten()
 }
 
+/// `error`: why the session failed, while it shows as failed. An app that
+/// shows the session has no other way to learn it: the reason is not one of
+/// its entries. Null otherwise.
+fn failure(t: &Thread) -> Option<String> {
+    match t.status() {
+        crate::agent::ThreadStatus::Error(why) => Some(why),
+        _ => None,
+    }
+}
+
 /// The longest description a slash command carries: the popup shows one line.
 const CLIP_COMMAND_DETAIL: usize = 160;
 
 /// `commands`: the slash commands a watched session's agent offers, for the
-/// composer of an app that shows the session. Phones ignore it.
+/// composer of an app or a phone that shows the session.
 pub fn commands_message(id: &str, commands: &[Choice]) -> String {
-    let list: Vec<Value> = commands
+    json!({ "type": "commands", "id": id, "commands": command_list(commands) }).to_string()
+}
+
+/// `commands` as a message carries them; [`read_commands`] reads them back.
+pub fn command_list(commands: &[Choice]) -> Vec<Value> {
+    commands
         .iter()
         .map(|c| {
             json!({
@@ -1187,11 +1218,10 @@ pub fn commands_message(id: &str, commands: &[Choice]) -> String {
                 "description": c.description.as_deref().map(|d| head(d, CLIP_COMMAND_DETAIL)),
             })
         })
-        .collect();
-    json!({ "type": "commands", "id": id, "commands": list }).to_string()
+        .collect()
 }
 
-/// The commands of a [`commands_message`].
+/// The commands of a [`commands_message`] or a [`command_list`].
 pub fn read_commands(v: &Value) -> Vec<Choice> {
     v.as_array()
         .into_iter()
@@ -1205,6 +1235,29 @@ pub fn read_commands(v: &Value) -> Vec<Choice> {
             })
         })
         .collect()
+}
+
+/// `files` for a phone: the files of `place` that `@` completes, in one
+/// frame, since a phone takes no `part`s. When they do not all fit, the
+/// shortest paths go (the ones `@` ranks first among equals), and `more`
+/// says the list was cut.
+pub fn phone_files_message(place: &Path, mut files: Vec<String>) -> String {
+    files.sort_by(|a, b| a.len().cmp(&b.len()).then_with(|| a.cmp(b)));
+    // Room for the rest of the message, the place included.
+    let mut room = FRAME_TEXT.saturating_sub(1024 + place.as_os_str().len() * 2);
+    let mut kept = 0;
+    for f in &files {
+        // Quoted and escaped as JSON, and a comma.
+        let size = serde_json::to_string(f).map_or(usize::MAX, |q| q.len() + 1);
+        if size > room {
+            break;
+        }
+        room -= size;
+        kept += 1;
+    }
+    let more = kept < files.len();
+    files.truncate(kept);
+    json!({ "type": "files", "place": place, "files": files, "more": more }).to_string()
 }
 
 /// What the list a session is in says about it, for a `session` message.
@@ -1249,6 +1302,7 @@ pub fn session_live(
     msg["queue_paused"] = json!(t.queue_paused());
     msg["sending_now"] = json!(t.sending_now());
     msg["sign_in"] = json!(sign_in(t));
+    msg["error"] = json!(failure(t));
     if !t.title().is_empty() {
         msg["title"] = json!(t.title());
     }
@@ -1268,16 +1322,34 @@ pub fn session_saved(
     msg["queue"] = json!(queue);
     msg["queue_paused"] = json!(!queue.is_empty());
     msg["sending_now"] = json!(0);
+    // Its agent is gone, but its transcript kept why it failed.
+    msg["error"] = json!(
+        (head.status == Status::Error)
+            .then(|| last_error(all))
+            .flatten()
+    );
     msg.to_string()
+}
+
+/// The last error notice among `all`, which says why a session failed.
+fn last_error(all: &[Arc<Entry>]) -> Option<String> {
+    all.iter().rev().find_map(|e| match &**e {
+        Entry::Notice {
+            text, error: true, ..
+        } => Some(text.trim().to_string()),
+        _ => None,
+    })
 }
 
 /// What a waiting session asks, for its line in the inbox.
 pub fn asks(t: &Thread) -> Option<Value> {
+    // `call` lets a phone answering from a notice tell that request from a later one.
     t.pending_permission()
-        .map(|p| json!({ "kind": "permission", "text": p.title }))
+        .map(|p| json!({ "kind": "permission", "text": p.title, "call": p.tool_call_id }))
         .or_else(|| {
             let q = t.pending_question()?;
-            Some(json!({ "kind": "question", "text": q.questions.first()?.question }))
+            let text = &q.questions.first()?.question;
+            Some(json!({ "kind": "question", "text": text, "call": q.tool_call_id }))
         })
         .or_else(|| {
             let r = t.pending_secret()?;
@@ -1352,6 +1424,9 @@ pub struct InboxPlace<'a> {
     pub repo: Option<&'a Path>,
     /// Its `origin`, by which the app finds the same project on its side.
     pub origin: Option<&'a str>,
+    /// Whether its agents run sandboxed, from a server that lets a device
+    /// change it (`place_sandbox`). None leaves the field out.
+    pub sandbox: Option<bool>,
 }
 
 /// Hashes what the place shows, as for [`InboxSession`].
@@ -1365,16 +1440,21 @@ impl std::hash::Hash for InboxPlace<'_> {
             agent,
             repo,
             origin,
+            sandbox,
         } = self;
-        (path, project, env, branch, agent, repo, origin).hash(h);
+        (path, project, env, branch, agent, repo, origin, sandbox).hash(h);
     }
 }
 
 pub fn inbox_place(p: InboxPlace) -> Value {
-    json!({
+    let mut v = json!({
         "path": p.path, "project": p.project, "env": p.env, "branch": p.branch,
         "agent": p.agent, "repo": p.repo, "origin": p.origin,
-    })
+    });
+    if let Some(on) = p.sandbox {
+        v["sandbox"] = on.into();
+    }
+    v
 }
 
 /// `inbox`: every session, newest first, and the places.
@@ -1435,6 +1515,23 @@ pub fn read_settings(v: &Value) -> Vec<(Setting, (String, Vec<SettingOption>))> 
             Some((s, (str_of(&set["current"]).unwrap_or_default(), options)))
         })
         .collect()
+}
+
+/// The agents an `options` answer lists: those a session can start on there.
+pub fn agents(list: &[AgentKind]) -> Value {
+    list.iter().map(|k| k.id()).collect()
+}
+
+/// The agents of an `options` answer. None from a server that sends no
+/// list, one from before it did: every agent stays offered. An agent this
+/// app does not know of is left out.
+pub fn read_agents(v: &Value) -> Option<Vec<AgentKind>> {
+    let list = v.as_array()?;
+    Some(
+        list.iter()
+            .filter_map(|id| AgentKind::parse(id.as_str()?))
+            .collect(),
+    )
 }
 
 /// The most text one message carries. The relay passes frames of 256 KiB at
@@ -1660,6 +1757,25 @@ mod tests {
     use crate::agent::{ToolCall, ToolStatus};
 
     #[test]
+    fn a_place_says_sandbox_only_when_the_server_lets_it_change() {
+        let place = |sandbox| {
+            inbox_place(InboxPlace {
+                path: Path::new("/work/app"),
+                project: "app",
+                env: "app",
+                branch: Some("main"),
+                agent: "claude",
+                repo: None,
+                origin: None,
+                sandbox,
+            })
+        };
+        assert_eq!(place(Some(true))["sandbox"], true);
+        assert_eq!(place(Some(false))["sandbox"], false);
+        assert!(place(None).get("sandbox").is_none());
+    }
+
+    #[test]
     fn commands_read_back_with_long_descriptions_clipped() {
         let long = "x".repeat(CLIP_COMMAND_DETAIL + 50);
         let sent = [
@@ -1686,6 +1802,30 @@ mod tests {
         assert_eq!(got[1].description, None);
         // A nameless entry is left out.
         assert!(read_commands(&json!([{"description": "d"}])).is_empty());
+    }
+
+    #[test]
+    fn a_phone_gets_the_files_in_one_frame_shortest_first() {
+        let place = Path::new("/w/app");
+        let few = vec!["src/main.rs".to_string(), "a.md".to_string()];
+        let msg: Value = serde_json::from_str(&phone_files_message(place, few)).unwrap();
+        assert_eq!(msg["type"], "files");
+        assert_eq!(msg["place"], "/w/app");
+        assert_eq!(msg["files"], json!(["a.md", "src/main.rs"]));
+        assert_eq!(msg["more"], false);
+        // Far more than a frame holds: the longest paths go.
+        let many: Vec<String> = (0..20_000)
+            .map(|i| format!("{}/f{i}.rs", "d".repeat(i % 40)))
+            .collect();
+        let text = phone_files_message(place, many);
+        assert!(text.len() <= FRAME_TEXT);
+        let msg: Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(msg["more"], true);
+        let kept = msg["files"].as_array().unwrap();
+        assert!(!kept.is_empty() && kept.len() < 20_000);
+        assert_eq!(kept[0], "/f0.rs");
+        let lens: Vec<usize> = kept.iter().map(|f| f.as_str().unwrap().len()).collect();
+        assert!(lens.windows(2).all(|w| w[0] <= w[1]));
     }
 
     #[test]
@@ -1720,11 +1860,47 @@ mod tests {
         assert!(read_settings(&json!("nonsense")).is_empty());
     }
 
+    #[test]
+    fn agents_read_back_and_a_missing_list_offers_every_agent() {
+        let list = [AgentKind::Claude, AgentKind::WorkersAi];
+        assert_eq!(read_agents(&agents(&list)).as_deref(), Some(&list[..]));
+        assert_eq!(
+            read_agents(&json!(["codex", "someday"])),
+            Some(vec![AgentKind::Codex])
+        );
+        assert_eq!(read_agents(&Value::Null), None);
+    }
+
     fn scope(cwd: &std::path::Path) -> Scope {
         Scope {
             cwd: cwd.to_path_buf(),
             key: Some("k".into()),
         }
+    }
+
+    #[test]
+    fn a_saved_failed_session_sends_why_it_failed() {
+        let failed = Arc::new(Entry::Notice {
+            text: "No token.".into(),
+            error: true,
+            mark: None,
+            places: Vec::new(),
+        });
+        let head = |status| SessionHead {
+            id: "s1",
+            title: "",
+            agent: "Claude",
+            status,
+            place: "/p",
+        };
+        let all = [failed];
+        let msg = session_saved(&head(Status::Error), &all, &[], &scope("/p".as_ref()));
+        let msg: Value = serde_json::from_str(&msg).unwrap();
+        assert_eq!(msg["error"], "No token.");
+        // One that did not fail sends no reason.
+        let msg = session_saved(&head(Status::Idle), &all, &[], &scope("/p".as_ref()));
+        let msg: Value = serde_json::from_str(&msg).unwrap();
+        assert_eq!(msg["error"], Value::Null);
     }
 
     #[test]
@@ -1909,6 +2085,68 @@ mod tests {
         assert!(v.get("parent").is_none());
         // No images: no field, as older phones knew it.
         assert!(v.get("images").is_none());
+    }
+
+    #[test]
+    fn a_written_page_is_named_for_the_phone_to_open() {
+        let write = |kind: &str, status: ToolStatus, path: &str| ToolCall {
+            id: "t1".into(),
+            title: "Write".into(),
+            kind: kind.into(),
+            status,
+            content: vec![],
+            locations: vec![path.into()],
+            raw_input: None,
+            raw_output: None,
+            added: 0,
+            removed: 0,
+            terminal_output: String::new(),
+            terminal_dropped_lines: 0,
+            exit_code: None,
+            parent: None,
+            tool_name: None,
+            secret: None,
+            images: Vec::new(),
+        };
+        let scope = scope(std::path::Path::new("/srv/notes"));
+        let page = write(
+            "edit",
+            ToolStatus::Completed,
+            "/srv/notes/artifacts/flow.html",
+        );
+        assert_eq!(entry(&Entry::Tool(page), &scope)["artifact"], "flow.html");
+        // The page need not be the first file it names.
+        let mut both = write("edit", ToolStatus::Completed, "/srv/notes/src/app.rs");
+        both.locations.push("/srv/notes/artifacts/flow.html".into());
+        assert_eq!(entry(&Entry::Tool(both), &scope)["artifact"], "flow.html");
+        // A call marked secret offers nothing to open.
+        let mut secret = write(
+            "edit",
+            ToolStatus::Completed,
+            "/srv/notes/artifacts/flow.html",
+        );
+        secret.secret = Some(".env".into());
+        assert!(
+            entry(&Entry::Tool(secret), &scope)
+                .get("artifact")
+                .is_none()
+        );
+        // Half written, read, or not a page of the folder: nothing to open.
+        for tool in [
+            write(
+                "edit",
+                ToolStatus::InProgress,
+                "/srv/notes/artifacts/flow.html",
+            ),
+            write(
+                "read",
+                ToolStatus::Completed,
+                "/srv/notes/artifacts/flow.html",
+            ),
+            write("edit", ToolStatus::Completed, "/srv/notes/src/flow.html"),
+        ] {
+            assert!(entry(&Entry::Tool(tool), &scope).get("artifact").is_none());
+        }
     }
 
     #[test]

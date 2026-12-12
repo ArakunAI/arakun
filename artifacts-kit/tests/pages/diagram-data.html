@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A graph as data</title>
+<meta name="description" content="A stress page: the graph given as an object, with steps in the options.">
+<script src="/_kit/kit.js"></script>
+<script type="module">
+arakun.diagram(
+  {
+    direction: "LR",
+    nodes: [
+      { id: "in", label: "Request", shape: "stadium" },
+      { id: "cache", label: "Cache", shape: "database", group: "edge" },
+      { id: "app", label: "App", accent: true },
+      { id: "db", label: "Database", shape: "database" },
+    ],
+    edges: [
+      { from: "in", to: "cache", label: "lookup" },
+      { from: "cache", to: "app", label: "miss", style: "dashed" },
+      { from: "app", to: "db", style: "thick" },
+      { from: "app", to: "cache", label: "fill", head: "circle" },
+    ],
+    groups: [{ id: "edge", label: "Edge" }],
+  },
+  { steps: [["in", "in->cache", "cache"], { ids: ["cache->app", "app"], caption: "A miss goes to the app." }, ["app->db", "db", "app->cache"]], flow: true },
+);
+</script>

@@ -14,11 +14,12 @@ const SHEET_W: f32 = 640.;
 /// Issue text in the sheet: the GitHub sheet's body style.
 fn body_style() -> MdStyle {
     MdStyle {
-        size: ui::TEXT_LG,
+        size: MdStyle::reply().size,
         line_height: 22.,
         color: theme::text_muted(),
         strong: theme::text(),
         heading: theme::text(),
+        quiet: theme::text_subtle(),
         gap: 8.,
     }
 }
@@ -106,7 +107,7 @@ impl LinearView {
                     crate::redact::text(&error_line(e, crate::model::unix_now())),
                 )
                 .into_any_element(),
-                None => ui::loading("Reading the issue").into_any_element(),
+                None => ui::loading(t!("linear-sheet-loading")).into_any_element(),
             };
         };
         let now = crate::model::unix_now();
@@ -114,7 +115,12 @@ impl LinearView {
             Some(blocks) if !d.description.trim().is_empty() => {
                 markdown::render_untrusted("lin-sheet-description", blocks, body_style())
             }
-            _ => ui::text(Type::Body, theme::text_subtle(), "No description.").into_any_element(),
+            _ => ui::text(
+                Type::Body,
+                theme::text_subtle(),
+                t!("linear-sheet-no-description"),
+            )
+            .into_any_element(),
         };
         let comments = d.comments.iter().enumerate().map(|(i, c)| {
             let body = self.detail_md.get(i + 1).map(|blocks| {
@@ -136,7 +142,7 @@ impl LinearView {
                         .child(ui::text(
                             Type::Caption,
                             theme::text_faint(),
-                            crate::memory::ago(c.at, now),
+                            crate::memory_view::ago(c.at, now),
                         )),
                 )
                 .children(body)
@@ -152,7 +158,7 @@ impl LinearView {
                         .flex()
                         .flex_col()
                         .gap(crate::ui::sp(12.))
-                        .child(ui::overline("COMMENTS"))
+                        .child(ui::overline(&t!("linear-sheet-comments")))
                         .children(comments),
                 )
             })
@@ -166,7 +172,7 @@ impl LinearView {
         let work = ui::button_with(
             "lin-work",
             Some("sparkles"),
-            "Work on it with agent",
+            t!("linear-sheet-work"),
             ButtonKind::Primary,
             ready,
         )
@@ -182,7 +188,7 @@ impl LinearView {
         let open = ui::button_with(
             "lin-open",
             Some("link-square02"),
-            "Open in Linear",
+            t!("linear-sheet-open"),
             ButtonKind::Outline,
             !url.is_empty(),
         )
@@ -194,10 +200,10 @@ impl LinearView {
         let mut props = div()
             .flex()
             .flex_col()
-            .child(ui::kv("State", issue.state.clone()))
-            .child(ui::kv("Team", issue.team.clone()));
+            .child(ui::kv(&t!("linear-sheet-state"), issue.state.clone()))
+            .child(ui::kv(&t!("linear-sheet-team"), issue.team.clone()));
         if let Some(p) = &issue.project {
-            props = props.child(ui::kv("Project", p.clone()));
+            props = props.child(ui::kv(&t!("linear-sheet-project"), p.clone()));
         }
         let bar = div()
             .flex()
@@ -216,7 +222,7 @@ impl LinearView {
             ))
             .child(div().flex_1())
             .child(
-                ui::icon_button("lin-sheet-close", "cancel01", 12., "Close (Esc)")
+                ui::icon_button("lin-sheet-close", "cancel01", 12., t!("linear-sheet-close"))
                     .on_click(cx.listener(|this, _, window, cx| this.close_sheet(window, cx))),
             );
         let content = div()

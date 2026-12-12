@@ -7,15 +7,17 @@
 
 import { refuseSocket } from "../machines";
 import { withPagePolicy } from "../teams-router";
-import type { Env } from "../util";
+import { accountHosts, type Env } from "../util";
 import { isLabel } from "./label";
 
 export async function oldHost(request: Request, env: Env, pathname: string): Promise<Response> {
   switch (pathname) {
-    case "/_relay":
+    case "/_relay": {
       // The page names the account host in its "update" sentence. It is a
       // setting of its own, so the page cannot always guess it from this host.
-      return Response.json(env.ACCOUNT_HOST ? { update: true, account_host: env.ACCOUNT_HOST.toLowerCase() } : { update: true }, { status: 410 });
+      const host = accountHosts(env)[0];
+      return Response.json(host ? { update: true, account_host: host } : { update: true }, { status: 410 });
+    }
     case "/pc":
     case "/ws":
       if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") return new Response("expected a websocket", { status: 426 });

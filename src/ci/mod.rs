@@ -15,6 +15,7 @@ use serde::Deserialize;
 use crate::git;
 use crate::model::unix_now;
 use crate::platform::GIT_REMOTE;
+use crate::t;
 
 const POLL_ACTIVE: Duration = Duration::from_secs(60);
 const POLL_RUNNING: Duration = Duration::from_secs(15);
@@ -145,15 +146,17 @@ impl Run {
         self.attempt > 1 && self.state() == State::Passed
     }
 
-    pub fn trigger(&self) -> &str {
+    /// What started the run, for the Runs tab. An event this does not know
+    /// shows as GitHub names it.
+    pub fn trigger(&self) -> SharedString {
         match self.event.as_str() {
-            "push" => "Push",
-            "pull_request" | "pull_request_target" => "Pull request",
-            "release" => "Release",
-            "workflow_dispatch" => "Manual",
-            "schedule" => "Schedule",
-            "merge_group" => "Merge queue",
-            other => other,
+            "push" => t!("ci-trigger-push"),
+            "pull_request" | "pull_request_target" => t!("ci-trigger-pull-request"),
+            "release" => t!("ci-trigger-release"),
+            "workflow_dispatch" => t!("ci-trigger-manual"),
+            "schedule" => t!("ci-trigger-schedule"),
+            "merge_group" => t!("ci-trigger-merge-queue"),
+            other => SharedString::from(other.to_string()),
         }
     }
 }
@@ -362,6 +365,47 @@ pub fn list_prs(dir: &Path) -> Result<Vec<Pr>> {
             "number,title,headRefName,url,isDraft,reviewDecision,mergeable",
         ],
     )
+}
+
+/// A pull request where only its branch matters.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct BranchPr {
+    head_ref_name: String,
+}
+
+/// The branches of pull requests in `state`, the latest `limit`.
+fn pr_branches(dir: &Path, state: &str, limit: &str) -> Result<Vec<String>> {
+    let prs: Vec<BranchPr> = gh_json(
+        dir,
+        &[
+            "pr",
+            "list",
+            "--state",
+            state,
+            "-L",
+            limit,
+            "--json",
+            "headRefName",
+        ],
+    )?;
+    Ok(prs.into_iter().map(|p| p.head_ref_name).collect())
+}
+
+/// The branches of the latest merged or closed pull requests (gh's `closed`
+/// takes in merged ones too) with no open one now. Every open branch is read,
+/// not just the page `list_prs` keeps: an older open pull request missing
+/// from it would make its session look done.
+pub fn list_ended_prs(dir: &Path) -> Result<Vec<String>> {
+    let closed = pr_branches(dir, "closed", "100")?;
+    let open = pr_branches(dir, "open", "1000")?;
+    Ok(still_ended(closed, &open))
+}
+
+/// `closed` without the branches that have an open pull request again.
+fn still_ended(mut closed: Vec<String>, open: &[String]) -> Vec<String> {
+    closed.retain(|b| !open.contains(b));
+    closed
 }
 
 /// What landed between a green commit and a failing one, from the local clone.
@@ -642,16 +686,16 @@ fn gh_json<T: serde::de::DeserializeOwned>(dir: &Path, args: &[&str]) -> Result<
 }
 
 /// What a failed list read means for the project.
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, PartialEq)]
 pub enum ListError {
     /// No GitHub remote: nothing to poll.
     NotGitHub,
-    Other(String),
+    Other(crate::github::Error),
 }
 
 impl From<crate::guard::Panicked> for ListError {
     fn from(panicked: crate::guard::Panicked) -> Self {
-        ListError::Other(panicked.to_string())
+        ListError::Other(panicked.into())
     }
 }
 
@@ -661,10 +705,9 @@ pub fn list_runs(dir: &Path) -> std::result::Result<Vec<Run>, ListError> {
     crate::github::gh_json(dir, &args, GIT_REMOTE).map_err(list_error)
 }
 
-/// Matches on the problem, not its text: the text for a missing `gh` names
-/// `gh auth login` too, and read as signed out.
-fn list_error(problem: crate::github::Problem) -> ListError {
-    if let crate::github::Problem::Other(msg) = &problem {
+/// A missing or signed-out `gh` keeps its problem, so Runs shows its fix.
+fn list_error(problem: crate::github::Error) -> ListError {
+    if let crate::github::Error::Other(msg) = &problem {
         let lower = msg.to_lowercase();
         if lower.contains("no git remotes")
             || lower.contains("known github host")
@@ -673,7 +716,7 @@ fn list_error(problem: crate::github::Problem) -> ListError {
             return ListError::NotGitHub;
         }
     }
-    ListError::Other(problem.text())
+    ListError::Other(problem)
 }
 
 #[derive(Deserialize)]
@@ -828,6 +871,7 @@ fn gh_action(dir: &Path, args: &[&str]) -> Result<()> {
 /// The prompt that hands a failed run to an agent.
 pub fn fix_prompt(run: &Run, detail: Option<&Detail>, checkout_branch: &str) -> String {
     let mut p = format!(
+        // l10n: a prompt for the agent that fixes the run
         "The GitHub Actions run #{} ({}) failed on branch `{}` at {}.\nRun: {}\n",
         run.number,
         run.workflow_name,
@@ -837,6 +881,7 @@ pub fn fix_prompt(run: &Run, detail: Option<&Detail>, checkout_branch: &str) -> 
     );
     if let Some(d) = detail {
         if let Some(job) = d.failed_job() {
+            // l10n: a prompt for the agent that fixes the run
             p.push_str(&format!("Failed job: {}", job.name));
             if let Some(step) = job.failed_step() {
                 p.push_str(&format!(", step `{}`", step.title()));
@@ -850,6 +895,7 @@ pub fn fix_prompt(run: &Run, detail: Option<&Detail>, checkout_branch: &str) -> 
             .take(8)
             .collect();
         if !notes.is_empty() {
+            // l10n: a prompt for the agent that fixes the run
             p.push_str("\nProblems reported:\n");
             for a in notes {
                 if a.in_code() {
@@ -868,6 +914,7 @@ pub fn fix_prompt(run: &Run, detail: Option<&Detail>, checkout_branch: &str) -> 
             }
         }
         if let Some(f) = &d.failure {
+            // l10n: a prompt for the agent that fixes the run
             p.push_str("\nEnd of the failing step's log:\n```\n");
             for l in &f.lines {
                 p.push_str(&l.text);
@@ -878,12 +925,14 @@ pub fn fix_prompt(run: &Run, detail: Option<&Detail>, checkout_branch: &str) -> 
     }
     if checkout_branch != run.head_branch {
         p.push_str(&format!(
+            // l10n: a prompt for the agent that fixes the run
             "\nThis checkout is on `{checkout_branch}`, not `{}`; look at that branch's code (`git show {}`) and say so if the fix belongs there.\n",
             run.head_branch,
             run.short_sha()
         ));
     }
     p.push_str(
+        // l10n: a prompt for the agent that fixes the run
         "\nFind the cause and fix it in this checkout. Run the same command locally to confirm it passes, then summarize what changed. Don't push.",
     );
     p
@@ -893,9 +942,11 @@ pub fn fix_prompt(run: &Run, detail: Option<&Detail>, checkout_branch: &str) -> 
 /// are the files of the session arakun staged for it.
 pub fn ship_prompt(branch: &str, staged: &[String]) -> String {
     let what = if staged.is_empty() {
+        // l10n: a prompt for the agent that fixes the run
         "Commit the fix".to_string()
     } else {
         format!(
+            // l10n: a prompt for the agent that fixes the run
             "I staged the {} you changed ({}). Commit only what is staged (`git commit`, no `-a`; leave other changes alone)",
             if staged.len() == 1 { "file" } else { "files" },
             staged
@@ -906,6 +957,7 @@ pub fn ship_prompt(branch: &str, staged: &[String]) -> String {
         )
     };
     format!(
+        // l10n: a prompt for the agent that fixes the run
         "Looks good. {what} with a short, clear message and push `{branch}` (`git push`). \
          CI will run on it; I'll tell you how it ends."
     )
@@ -914,6 +966,7 @@ pub fn ship_prompt(branch: &str, staged: &[String]) -> String {
 /// Hands a fix's agent the run that still fails after its push.
 pub fn retry_prompt(run: &Run, detail: Option<&Detail>, round: u8, rounds: u8) -> String {
     let mut p = format!(
+        // l10n: a prompt for the agent that fixes the run
         "CI still fails on `{}` after your push (try {round} of {rounds}): run #{} ({}) at {}.\nRun: {}\n",
         run.head_branch,
         run.number,
@@ -929,6 +982,7 @@ pub fn retry_prompt(run: &Run, detail: Option<&Detail>, round: u8, rounds: u8) -
             p.push_str(rest);
         }
         None => p.push_str(&format!(
+            // l10n: a prompt for the agent that fixes the run
             "\nRead the failure with `gh run view {} --log-failed`, find the cause, fix it, and run the same command locally to confirm. Don't push; tell me when it's ready.",
             run.id
         )),
@@ -959,7 +1013,7 @@ pub struct Repo {
     pub runs: Vec<Run>,
     pub loaded: bool,
     pub busy: bool,
-    pub error: Option<SharedString>,
+    pub error: Option<crate::github::Error>,
     pub not_github: bool,
     last_fetch: Option<Instant>,
     /// Run id → the `updated_at` it was read at, and the read.
@@ -974,6 +1028,9 @@ pub struct Repo {
     detail_at: HashMap<u64, Instant>,
     /// Open pull requests, and when they were read.
     pub prs: Vec<Pr>,
+    /// Branches of the latest merged or closed pull requests with no open
+    /// one, read with `prs`.
+    pub ended: Vec<String>,
     prs_at: Option<Instant>,
     /// Branches pushed from arakun whose CI hasn't shown up yet, and when.
     expected: HashMap<String, u64>,
@@ -1104,6 +1161,13 @@ impl Repo {
         self.prs.iter().find(|p| p.head_ref_name == branch)
     }
 
+    /// `branch`'s pull request was merged or closed, and none is open for
+    /// it now: a branch can get a new one after the last closed. `prs` is
+    /// checked too, in case it was read after `ended`.
+    pub fn pr_ended(&self, branch: &str) -> bool {
+        self.pr_of(branch).is_none() && self.ended.iter().any(|b| b == branch)
+    }
+
     /// Durations of the workflow's finished runs that passed or failed, oldest
     /// first, with their ids.
     pub fn durations(&self, workflow: &str) -> Vec<(u64, u64, State)> {
@@ -1175,7 +1239,7 @@ impl Ci {
     }
 
     pub fn disabled() -> bool {
-        std::env::var("ARAKUN_CI").is_ok_and(|v| v == "off")
+        crate::env_flag::off("ARAKUN_CI")
     }
 
     /// The projects to follow (main checkout → every checkout); new ones are read now.
@@ -1251,13 +1315,15 @@ impl Ci {
         let root = root.to_path_buf();
         cx.spawn(async move |this, cx| {
             let dir = root.clone();
-            let (result, prs) = cx
+            let (result, prs, ended) = cx
                 .background_spawn(crate::guard::task(async move {
                     let runs = list_runs(&dir);
-                    let prs = (want_prs && runs.is_ok())
-                        .then(|| list_prs(&dir).ok())
-                        .flatten();
-                    (runs, prs)
+                    let want = want_prs && runs.is_ok();
+                    let prs = want.then(|| list_prs(&dir).ok()).flatten();
+                    // Only after the open read worked: `prs_at` holds off the
+                    // next read only then.
+                    let ended = prs.as_ref().and_then(|_| list_ended_prs(&dir).ok());
+                    (runs, prs, ended)
                 }))
                 .await;
             let _ = this.update(cx, |this, cx| {
@@ -1269,6 +1335,9 @@ impl Ci {
                 if let Some(prs) = prs {
                     repo.prs = prs;
                     repo.prs_at = Some(Instant::now());
+                }
+                if let Some(ended) = ended {
+                    repo.ended = ended;
                 }
                 match result {
                     Ok(runs) => {
@@ -1309,7 +1378,7 @@ impl Ci {
                         repo.not_github = true;
                         repo.loaded = true;
                     }
-                    Err(ListError::Other(e)) => repo.error = Some(e.into()),
+                    Err(ListError::Other(e)) => repo.error = Some(e),
                 }
                 cx.notify();
             });
@@ -1570,7 +1639,7 @@ impl Ci {
                 if let Some(repo) = this.repos.get_mut(&root) {
                     repo.acting.remove(&id);
                     if let Err(e) = result {
-                        repo.error = Some(e.to_string().into());
+                        repo.error = Some(crate::github::Error::Other(e.to_string()));
                     }
                 }
                 this.refresh(&root, cx);
@@ -1586,19 +1655,26 @@ mod tests {
 
     #[test]
     fn a_missing_gh_does_not_read_as_signed_out() {
-        use crate::github::{NO_GH, Problem, SIGNED_OUT};
-        assert_eq!(list_error(Problem::NoGh), ListError::Other(NO_GH.into()));
+        use crate::connection::Status;
+        use crate::connection::github::GitHubCli;
+        use crate::github::{Error, gh_failed};
+        let status = |e: ListError| match e {
+            ListError::Other(e) => e.problem().map(|p| p.status.clone()),
+            ListError::NotGitHub => None,
+        };
+        let missing = list_error(Error::Connection(GitHubCli::new().missing()));
+        assert!(matches!(status(missing), Some(Status::Missing { .. })));
         assert_eq!(
-            list_error(Problem::SignedOut),
-            ListError::Other(SIGNED_OUT.into())
+            status(list_error(gh_failed(b"gh auth login", 1))),
+            Some(Status::NeedsSignIn)
         );
         assert_eq!(
-            list_error(Problem::Other("no git remotes found".into())),
+            list_error(Error::Other("no git remotes found".into())),
             ListError::NotGitHub
         );
         assert_eq!(
-            list_error(Problem::Other("HTTP 502".into())),
-            ListError::Other("HTTP 502".into())
+            list_error(Error::Other("HTTP 502".into())),
+            ListError::Other(Error::Other("HTTP 502".into()))
         );
     }
 
@@ -1672,6 +1748,28 @@ mod tests {
         assert_eq!(p.matches("Run: ").count(), 1, "{p}");
         assert!(p.ends_with("Don't push."));
         assert!(retry_prompt(&repo.runs[0], None, 1, 3).contains("gh run view 4 --log-failed"));
+    }
+
+    #[test]
+    fn a_pull_request_ended_only_while_none_is_open_for_its_branch() {
+        let json =
+            r#"[{"headRefName":"feat","isDraft":false,"number":12,"title":"Feat","url":"u"}]"#;
+        let repo = Repo {
+            prs: serde_json::from_str(json).unwrap(),
+            ended: vec!["feat".into(), "old".into()],
+            ..Default::default()
+        };
+        assert!(repo.pr_ended("old"));
+        // Closed once, open again: still in the works.
+        assert!(!repo.pr_ended("feat"));
+        assert!(!repo.pr_ended("new"));
+    }
+
+    #[test]
+    fn a_branch_open_again_beyond_the_first_page_is_not_ended() {
+        let closed = vec!["old".to_string(), "back".to_string()];
+        let open = ["back".to_string()];
+        assert_eq!(still_ended(closed, &open), ["old"]);
     }
 
     #[test]

@@ -1,6 +1,6 @@
 //! The prompts that hand a pull request or an issue to an agent.
 
-use arakun_core::github::prompts::{self, HANDS_OFF};
+use arakun_core::github::prompts::{self, Finish, HANDS_OFF};
 
 use super::*;
 
@@ -11,6 +11,17 @@ pub fn fix_checks_prompt(
     title: &str,
     pull: &Pull,
     failed: &[(&CheckRun, Option<&[crate::ci::LogLine]>)],
+) -> String {
+    fix_checks_prompt_for(item, title, pull, failed, Finish::Hand)
+}
+
+/// [`fix_checks_prompt`], ending as `finish` says.
+pub fn fix_checks_prompt_for(
+    item: &ItemRef,
+    title: &str,
+    pull: &Pull,
+    failed: &[(&CheckRun, Option<&[crate::ci::LogLine]>)],
+    finish: Finish,
 ) -> String {
     let failed: Vec<prompts::FailedCheck> = failed
         .iter()
@@ -25,7 +36,7 @@ pub fn fix_checks_prompt(
                 .collect(),
         })
         .collect();
-    prompts::fix_checks_prompt(&prompt_pull(item, title, Some(pull)), &failed)
+    prompts::fix_checks_prompt_for(&prompt_pull(item, title, Some(pull)), &failed, finish)
 }
 
 /// What the prompts in core read of a pull request. Without `pull`, only
@@ -96,6 +107,17 @@ pub fn open_threads(pull: &Pull) -> Vec<Thread> {
 /// replies nor resolves on GitHub: the user does that after reading its
 /// report.
 pub fn comments_prompt(item: &ItemRef, title: &str, pull: &Pull, open: &[Thread]) -> String {
+    comments_prompt_for(item, title, pull, open, Finish::Hand)
+}
+
+/// [`comments_prompt`], ending as `finish` says.
+pub fn comments_prompt_for(
+    item: &ItemRef,
+    title: &str,
+    pull: &Pull,
+    open: &[Thread],
+    finish: Finish,
+) -> String {
     let open: Vec<prompts::ReviewThread> = open
         .iter()
         .map(|t| prompts::ReviewThread {
@@ -117,10 +139,11 @@ pub fn comments_prompt(item: &ItemRef, title: &str, pull: &Pull, open: &[Thread]
                 .collect(),
         })
         .collect();
-    prompts::comments_prompt(
+    prompts::comments_prompt_for(
         &prompt_pull(item, title, Some(pull)),
         &open,
         &requested_changes(pull),
+        finish,
     )
 }
 
@@ -195,18 +218,18 @@ mod tests {
             &item(ItemKind::Pull),
             "fix(terminal): keep the tab name on resize",
         );
-        assert!(p.starts_with("Review the pull request \"fix(terminal): keep the tab name on resize\" (ArakunHQ/arakun#41)"), "{p}");
+        assert!(p.starts_with("Review the pull request \"fix(terminal): keep the tab name on resize\" (ArakunAI/arakun#41)"), "{p}");
         assert!(p.contains(&format!("URL: {url}\n")), "{p}");
     }
 
     #[test]
     fn the_issue_prompt_changes_code_and_nothing_on_github() {
         let p = issue_prompt(&item(ItemKind::Issue), "Tab name is lost");
-        assert!(p.starts_with("Work on the issue \"Tab name is lost\" (ArakunHQ/arakun#41)."));
+        assert!(p.starts_with("Work on the issue \"Tab name is lost\" (ArakunAI/arakun#41)."));
         assert!(
-            p.contains("gh issue view https://github.com/ArakunHQ/arakun/issues/41 --comments")
+            p.contains("gh issue view https://github.com/ArakunAI/arakun/issues/41 --comments")
         );
-        assert!(p.contains("if it isn't ArakunHQ/arakun, say so and stop"));
+        assert!(p.contains("if it isn't ArakunAI/arakun, say so and stop"));
         assert!(p.contains("Don't commit or push"));
         assert!(p.contains("don't comment on the issue, close it or open a pull request"));
     }
@@ -217,7 +240,7 @@ mod tests {
         let it = item(ItemKind::Pull);
         let new = new_since_my_review(&p, ME);
         let text = catch_up_prompt(&it, &p.title, "2h ago", &new);
-        assert!(text.starts_with("Catch me up on the pull request \"fix(terminal): keep the tab name on resize\" (ArakunHQ/arakun#41)"), "{text}");
+        assert!(text.starts_with("Catch me up on the pull request \"fix(terminal): keep the tab name on resize\" (ArakunAI/arakun#41)"), "{text}");
         assert!(text.contains("I last reviewed it 2h ago. These commits arrived after my review:\n- bbbbbbb test the resize\n"), "{text}");
         assert!(
             text.contains(&format!("`gh pr diff {}`", it.url())),
@@ -295,7 +318,7 @@ mod tests {
         assert!(prompt.contains("Open threads (2):"), "{prompt}");
         assert!(
             prompt.contains(
-                "1. `src/terminal.rs` line 42, https://github.com/ArakunHQ/arakun/pull/41#discussion_r101\n   Karlo: This reads the name too early.\n   rik: Moved it after the resize."
+                "1. `src/terminal.rs` line 42, https://github.com/ArakunAI/arakun/pull/41#discussion_r101\n   Karlo: This reads the name too early.\n   rik: Moved it after the resize."
             ),
             "{prompt}"
         );

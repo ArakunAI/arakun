@@ -79,20 +79,24 @@ pub fn agent_feedback(
 ) -> Result<Prepared, String> {
     let Some(kind_at) = ids::AGENT_KINDS.iter().position(|k| *k == kind) else {
         return Err(format!(
+            // l10n: a reply to the agent that sent feedback
             "kind must be one of {}",
             ids::AGENT_KINDS.join(", ")
         ));
     };
     let text = text.trim();
     if text.is_empty() {
+        // l10n: a reply to the agent that sent feedback
         return Err("the feedback is empty".into());
     }
     if text.chars().count() > MAX_CHARS {
+        // l10n: a reply to the agent that sent feedback
         return Err(format!("the feedback is over {MAX_CHARS} characters"));
     }
     decide().map_err(|r| r.to_string())?;
     if !limits.has_room(env, now) {
         return Err(format!(
+            // l10n: a reply to the agent that sent feedback
             "this environment already sent {PER_HOUR} reports in the last hour"
         ));
     }
@@ -101,6 +105,7 @@ pub fn agent_feedback(
         Some(Body::Single { choices, .. }) => choices.get(kind_at).cloned(),
         _ => None,
     }
+    // l10n: a reply to the agent that sent feedback
     .ok_or("the feedback survey has no kind question")?;
     let text = telemetry::scrub(text, &telemetry::home());
     Ok(Prepared {

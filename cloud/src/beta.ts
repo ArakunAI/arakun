@@ -17,8 +17,9 @@
 
 import { record, type Operator } from "./admin_log";
 import { githubIdOf, session } from "./auth";
-import { DECLINE_COOLDOWN_DAYS, accountAgeDays, githubSignals, postToWebhook, profileLines } from "./cloud_access";
+import { DECLINE_COOLDOWN_DAYS, accountAgeDays, githubSignals, postToWebhook, profileLines } from "./access_requests";
 import { DAY, GITHUB_ID_OF, NUMERIC_ID, error, isObject, jsonBody, now, type Env } from "./util";
+import { report } from "./telemetry";
 
 export const PLATFORMS = ["ios", "android"] as const;
 export type Platform = (typeof PLATFORMS)[number];
@@ -86,7 +87,7 @@ async function signUp(request: Request, env: Env, platform: Platform, ctx: Execu
   try {
     limited = !(await env.BETA_LIMIT.limit({ key: String(s.accountId) })).success;
   } catch (e) {
-    console.error("beta limit failed:", e);
+    report("beta limit failed", e);
     return error(503, "the server could not check the request: try again");
   }
   if (limited) return error(429, "too many requests, try again in a minute");
@@ -277,6 +278,7 @@ export async function listSignups(env: Env, url: URL): Promise<Response> {
 export async function decideSignup(
   request: Request,
   env: Env,
+  ctx: ExecutionContext,
   idText: string,
   platform: string,
   decision: "admit" | "decline",
@@ -300,7 +302,7 @@ export async function decideSignup(
     .bind(id, platform, to, now(), by ?? null)
     .run();
   if (updated.meta.changes > 0) {
-    await record(env, op, decision === "admit" ? "beta.admit" : "beta.decline", id, { platform });
+    await record(env, ctx, op, decision === "admit" ? "beta.admit" : "beta.decline", id, { platform });
   }
   const row = await db.prepare(`SELECT ${SIGNUP_COLUMNS} WHERE b.account_id = ?1 AND b.platform = ?2`).bind(id, platform).first<SignupRow>();
   if (!row) return error(404, "no sign-up from this account for this platform");

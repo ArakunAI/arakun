@@ -75,13 +75,13 @@ impl PostHogView {
         } = ask;
         let other = self.sending.is_some() && !busy;
         if other {
-            lines.push("Another change is still on its way to PostHog. Wait for it first.".into());
+            lines.push(t!("posthog-confirm-other-sending").to_string());
         }
         let ready = ready && !other;
         let send = ui::button(
             (id, 1usize),
             if busy {
-                "Sending…".to_string()
+                t!("posthog-confirm-sending").to_string()
             } else {
                 label
             },
@@ -91,7 +91,13 @@ impl PostHogView {
         .when(ready && !busy, |b| {
             b.on_click(cx.listener(move |this, _, _, cx| submit(this, cx)))
         });
-        let close = ui::button((id, 2usize), "Cancel", ButtonKind::Ghost, !busy).when(!busy, |b| {
+        let close = ui::button(
+            (id, 2usize),
+            t!("posthog-confirm-cancel"),
+            ButtonKind::Ghost,
+            !busy,
+        )
+        .when(!busy, |b| {
             b.on_click(cx.listener(move |this, _, _, cx| cancel(this, cx)))
         });
         let panel = ui::modal_panel(id, 480., title.clone())
@@ -127,7 +133,7 @@ impl PostHogView {
                     .child(ui::text(
                         Type::Body,
                         theme::text(),
-                        format!("Type {key} to confirm."),
+                        t!("posthog-confirm-type-key", key = &key),
                     ))
                     .child(ui::field().child(div().flex_1().child(self.confirm.clone())))
                     .when_some(error, |d, e| {

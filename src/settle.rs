@@ -202,9 +202,9 @@ mod tests {
     #[test]
     fn reads_what_gh_answers() {
         let list: Vec<Merged> = serde_json::from_str(
-            r#"[{"number":232,"url":"https://github.com/ArakunHQ/arakun/pull/232","mergedAt":"2026-11-17T18:00:00Z","headRefName":"fix/a"},
-                {"number":233,"url":"https://github.com/ArakunHQ/arakun/pull/233","mergedAt":"2026-11-18T18:00:00Z","headRefName":"fix/b"},
-                {"number":240,"url":"https://github.com/ArakunHQ/arakun/pull/240","mergedAt":"2026-11-19T18:00:00Z","headRefName":"fix/a"}]"#,
+            r#"[{"number":232,"url":"https://github.com/ArakunAI/arakun/pull/232","mergedAt":"2026-11-17T18:00:00Z","headRefName":"fix/a"},
+                {"number":233,"url":"https://github.com/ArakunAI/arakun/pull/233","mergedAt":"2026-11-18T18:00:00Z","headRefName":"fix/b"},
+                {"number":240,"url":"https://github.com/ArakunAI/arakun/pull/240","mergedAt":"2026-11-19T18:00:00Z","headRefName":"fix/a"}]"#,
         )
         .unwrap();
         assert_eq!(list[0].number, 232);

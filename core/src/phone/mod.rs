@@ -48,6 +48,7 @@ use sha2::Digest as _;
 
 use crate::phone_page::Page;
 use crate::secret::Secret;
+use crate::t;
 
 pub const DEFAULT_PORT: u16 = 7474;
 /// How long a pairing code is good for.
@@ -185,7 +186,8 @@ pub enum ClientMsg {
         uploads: Vec<String>,
     },
     /// The model and reasoning a new session of `agent` in `env` would start with,
-    /// and their choices.
+    /// and their choices. The answer lists the agents a session can start on
+    /// there as `agents`.
     Options {
         env: String,
         agent: String,
@@ -223,15 +225,32 @@ pub enum ClientMsg {
     ResumeQueue {
         session: String,
     },
+    /// The permission the session waits on answered with `option`.
     Permission {
         session: String,
         option: String,
+        /// The tool call id of the request answered, as the phone page and a
+        /// remote session send it: refused with an error when the session
+        /// now waits on another. Empty answers the one that waits.
+        #[serde(default)]
+        call: String,
+        /// The request this answers, as the iOS and Android apps send it from
+        /// a notice's `ask`. With it, the answer goes only to that request,
+        /// and an `answered` message says whether it did.
+        #[serde(default)]
+        tool_call_id: Option<String>,
     },
     /// The agent's questionnaire answered: one answer per question, picked
     /// options and any typed words joined with ", ".
     Answer {
         session: String,
         answers: Vec<String>,
+        /// As for `Permission`.
+        #[serde(default)]
+        call: String,
+        /// As for `Permission`.
+        #[serde(default)]
+        tool_call_id: Option<String>,
     },
     SkipQuestion {
         session: String,
@@ -312,6 +331,12 @@ pub enum ClientMsg {
     AddPlace {
         path: String,
     },
+    /// Whether the agents of the place `place` run sandboxed. Answered with a
+    /// new `inbox`, whose place says `sandbox`, or `error`.
+    PlaceSandbox {
+        place: String,
+        on: bool,
+    },
     /// Clones a repository on the server and makes its folder a place: a URL,
     /// a `git clone` line or a GitHub `owner/repo`. Answered with `place_added`
     /// once the clone is done.
@@ -385,6 +410,17 @@ pub enum ClientMsg {
         install: crate::agent::marketplace::Install,
         #[serde(default)]
         values: HashMap<String, String>,
+    },
+    /// Copies a skill from skills.sh into the user's skills here. Answered
+    /// with `market_done` named by its `skillId`.
+    InstallSkill {
+        entry: crate::agent::skills_sh::SkillEntry,
+    },
+    /// Copies every skill of the GitHub repository `source` (`owner/repo`)
+    /// into the user's skills here. Answered with `market_done` named
+    /// `package:<source>`.
+    InstallSkills {
+        source: String,
     },
     /// What the app installed from the marketplace on its own computer: the
     /// server adds what it lacks, removing nothing. Answered with `mirror_done`.
@@ -461,11 +497,66 @@ pub enum ClientMsg {
         place: String,
         path: String,
     },
+    /// The bytes of image `path` of place `place` (relative), for an image
+    /// tab. Answered with `image_file`.
+    ReadImage {
+        place: String,
+        path: String,
+    },
     /// The files of place `place` that `@` mentions complete. Answered with
     /// `files`.
     ListFiles {
         place: String,
     },
+    /// The skills Claude Code offers in place `place`, for `/` completion
+    /// before a session there says what it has. Answered with `skills`.
+    ListSkills {
+        place: String,
+    },
+    /// The files of place `place`'s `artifacts/` folder, with their sizes
+    /// and times, for the app's Artifacts tab. Answered with `artifacts`.
+    ListArtifacts {
+        place: String,
+    },
+    /// The bytes of file `path` of place `place`'s `artifacts/` folder
+    /// (relative to that folder). Answered with `artifact_file`.
+    ReadArtifact {
+        place: String,
+        path: String,
+    },
+    /// The page `name` of place `place`'s `artifacts/` folder as one HTML
+    /// file, for a phone to show. Answered with `artifact_page`, which
+    /// carries `id` back: a phone that asked for the page again takes only
+    /// the answer to its last ask.
+    ArtifactPage {
+        place: String,
+        name: String,
+        #[serde(default)]
+        id: Option<u64>,
+    },
+    /// Watch the account's Teams: its teams and their channels with unread
+    /// counts, answered with `teams` now and again on every change. The app
+    /// is the Teams device and opens what it sends; a server has no Teams
+    /// and answers with an error.
+    TeamsList,
+    /// Watch one Teams channel: its messages now (`team_channel`), then the
+    /// whole list again on every change. It takes the place of the channel
+    /// watched before.
+    TeamsOpen {
+        team: String,
+        channel: String,
+    },
+    /// Send a text message to a Teams channel, as a reply to `reply_to` when
+    /// given. It shows in that channel's `team_channel` as it goes.
+    TeamsSend {
+        team: String,
+        channel: String,
+        text: String,
+        #[serde(default)]
+        reply_to: Option<String>,
+    },
+    /// Stop watching Teams: the list and the open channel.
+    TeamsClose,
     Ping,
 }
 
@@ -616,17 +707,21 @@ impl Reach {
 pub const DEFAULT_RELAY_BASE: &str = crate::cloud::DEFAULT_URL;
 
 /// The default before relays went by account, when each computer had a host
-/// under it. It answers only "update" now, so a file that still names it means
-/// the default.
+/// under it. It answers only "update" now, so a file that still names it, by
+/// either name, means the default.
 const FORMER_RELAY_BASE: &str = "https://arakun.dev";
 
 fn default_relay_base() -> String {
     DEFAULT_RELAY_BASE.to_string()
 }
 
+/// The former default, and the default under its `arakun.dev` name (stored
+/// before the default moved to `arakun.ai`), both read as the default.
 fn relay_base_or_default<'de, D: serde::Deserializer<'de>>(d: D) -> Result<String, D::Error> {
     let base = String::deserialize(d)?;
-    Ok(if base.trim().trim_end_matches('/') == FORMER_RELAY_BASE {
+    let canonical = crate::cloud::canonical_origin;
+    let default = [FORMER_RELAY_BASE, DEFAULT_RELAY_BASE].map(canonical);
+    Ok(if default.contains(&canonical(&base)) {
         default_relay_base()
     } else {
         base
@@ -671,6 +766,10 @@ pub struct Settings {
     /// The sidebar's card that invites to the phone app beta was closed.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub beta_card_closed: bool,
+    /// The person turned phone access off. Signing in turns it on through the
+    /// relay (`turn_on_at_sign_in`), but not after that.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub turned_off: bool,
 }
 
 impl Default for Settings {
@@ -686,11 +785,25 @@ impl Default for Settings {
             devices: Vec::new(),
             relay_account: None,
             beta_card_closed: false,
+            turned_off: false,
         }
     }
 }
 
 impl Settings {
+    /// Someone signed in to the account in this app: phone access goes on
+    /// through the relay, so the account's phones list this computer with
+    /// nothing more to do. It stays off when the person turned it off, and a
+    /// way in they picked already is theirs. Says whether anything changed.
+    pub fn turn_on_at_sign_in(&mut self) -> bool {
+        if self.enabled || self.turned_off {
+            return false;
+        }
+        self.enabled = true;
+        self.reach = Reach::Relay;
+        true
+    }
+
     /// Where devices find this computer through the relay: the relay's own
     /// page, which lists the account's computers.
     pub fn relay_address(&self) -> String {
@@ -715,7 +828,14 @@ impl Settings {
         let id = identity::Identity::generate();
         vault
             .set(account, &label(IDENTITY_KEY), &id.pkcs8_b64())
-            .map_err(|e| format!("The keyring could not keep the new {IDENTITY_KEY}: {e}"))?;
+            .map_err(|e| {
+                t!(
+                    "phone-keyring-set-failed",
+                    what = IDENTITY_KEY,
+                    error = e.to_string()
+                )
+                .to_string()
+            })?;
         self.identity = None;
         self.identity_public = Some(b64(id.public_raw()));
         self.devices.clear();
@@ -837,7 +957,9 @@ pub struct Keys {
 const IDENTITY: &str = "phone-identity";
 const VAPID: &str = "phone-vapid";
 /// What errors call them; the keyring's own app shows them with `label`.
+// l10n: the keyring item's name, as its app shows it.
 const IDENTITY_KEY: &str = "phone relay key";
+// l10n: the keyring item's name, as its app shows it.
 const VAPID_KEY: &str = "phone push key";
 
 fn label(what: &str) -> String {
@@ -967,8 +1089,8 @@ fn private_key<T>(
     }
     match vault.get(account) {
         Ok(Some(secret)) => {
-            let key =
-                parse(&secret).ok_or_else(|| format!("The {what} in the keyring is damaged"))?;
+            let key = parse(&secret)
+                .ok_or_else(|| t!("phone-keyring-damaged", what = what).to_string())?;
             // A copy in the file that does not parse is of no use.
             *file = None;
             Ok(key)
@@ -977,13 +1099,23 @@ fn private_key<T>(
             let (key, secret) = make();
             // Used only once the keyring has it: a key kept nowhere would be
             // paired with and then lost.
-            vault
-                .set(account, &label(what), &secret)
-                .map_err(|e| format!("The keyring could not keep the new {what}: {e}"))?;
+            vault.set(account, &label(what), &secret).map_err(|e| {
+                t!(
+                    "phone-keyring-set-failed",
+                    what = what,
+                    error = e.to_string()
+                )
+                .to_string()
+            })?;
             *file = None;
             Ok(key)
         }
-        Err(e) => Err(format!("The keyring could not give the {what}: {e}")),
+        Err(e) => Err(t!(
+            "phone-keyring-get-failed",
+            what = what,
+            error = e.to_string()
+        )
+        .to_string()),
     }
 }
 
@@ -1109,7 +1241,8 @@ impl Access {
     }
 
     /// The image a signed link points at, when the signature holds and it is
-    /// an image file small enough to send.
+    /// an image file. A large one goes as a smaller copy, made by whoever
+    /// sends it.
     pub fn image_file(&self, path: &str, sig: &str) -> Option<PathBuf> {
         let path = percent_decode(path)?;
         if image_sig(&self.image_key, &path) != sig {
@@ -1117,8 +1250,8 @@ impl Access {
         }
         let file = PathBuf::from(path);
         crate::agent::attach::mime_type(&file)?;
-        let len = std::fs::metadata(&file).ok().filter(|m| m.is_file())?.len();
-        (len <= crate::agent::attach::MAX_IMAGE_BYTES).then_some(file)
+        std::fs::metadata(&file).ok().filter(|m| m.is_file())?;
+        Some(file)
     }
 
     /// A fresh code; the previous one, if any, stops working.
@@ -1481,10 +1614,12 @@ impl Settings {
     fn read_from(path: &Path) -> Result<Option<Settings>, String> {
         match crate::durable::read(path) {
             Ok(bytes) => serde_json::from_slice(&bytes).map(Some).map_err(|e| {
-                format!(
-                    "{} is not what Arakun wrote ({e}); move it aside to start over",
-                    path.display()
+                t!(
+                    "phone-settings-unreadable",
+                    path = path.display().to_string(),
+                    error = e.to_string()
                 )
+                .to_string()
             }),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
             Err(e) => Err(format!("{}: {e}", path.display())),
@@ -1510,6 +1645,7 @@ impl Settings {
             Ok(json) => drop(crate::durable::write_private_soon(
                 path,
                 json,
+                // l10n: for the log.
                 "could not save the phone settings",
             )),
             Err(e) => eprintln!("arakun: could not save {}: {e}", path.display()),
@@ -1716,6 +1852,7 @@ fn answer(
     };
     let Some(req) = Head::parse(&head) else {
         consume(&mut stream);
+        // l10n: HTTP for the phone page.
         let _ = respond(&mut stream, 400, "text/plain", b"bad request");
         return;
     };
@@ -1742,14 +1879,41 @@ fn answer(
         "GET" => page_file(&req.path),
         _ => Reply::not_found(),
     };
-    let _ = respond(&mut stream, reply.status, reply.content_type, &reply.body);
+    let policy = policy_for(&req.path);
+    let _ = respond_with(
+        &mut stream,
+        reply.status,
+        reply.content_type,
+        &reply.body,
+        policy,
+    );
 }
 
-/// A file of the page, by its path.
+/// The first part of each of the page's own addresses, as the routes in
+/// `mobile/src/app` name them (and `PAGE_ROUTES` in cloud/src/teams-router.ts). The page is one HTML file: a reload on
+/// `/s/<id>` or `/settings` gets it, and its router shows the screen. Any
+/// other path without its file stays a 404, the old doors included.
+const PAGE_ROUTES: &[&str] = &[
+    "",
+    "s",
+    "new",
+    "usage",
+    "settings",
+    "computers",
+    "all",
+    "signin",
+    "pair",
+    "gallery",
+];
+
+/// A file of the page, by its path; the page itself at one of its addresses.
 fn page_file(path: &str) -> Reply {
-    let file = match path.trim_start_matches('/') {
-        "" => "index.html",
-        p => p,
+    let rest = path.trim_start_matches('/');
+    let first = rest.split('/').next().unwrap_or("");
+    let file = if Page::get(rest).is_none() && PAGE_ROUTES.contains(&first) {
+        "index.html"
+    } else {
+        rest
     };
     match Page::get(file) {
         Some(f) => Reply {
@@ -1785,6 +1949,7 @@ impl Reply {
         Reply {
             status: 404,
             content_type: "text/plain",
+            // l10n: HTTP for the phone page.
             body: b"not found".to_vec(),
         }
     }
@@ -1821,6 +1986,7 @@ pub fn route(req: &Head, body: Option<Vec<u8>>, access: &Shared, now: u64) -> (R
                     });
                     (Reply::json(200, &body), Effect::None)
                 }
+                // l10n: HTTP for the phone page.
                 None => (Reply::error(403, "not paired"), Effect::None),
             }
         }
@@ -1829,10 +1995,12 @@ pub fn route(req: &Head, body: Option<Vec<u8>>, access: &Shared, now: u64) -> (R
         ("POST", "/push") => {
             let device = req.device(&mut access.lock().unwrap(), now);
             let Some(device) = device else {
+                // l10n: HTTP for the phone page.
                 return (Reply::error(403, "not paired"), Effect::None);
             };
             let Some(ask) = body.and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok())
             else {
+                // l10n: HTTP for the phone page.
                 return (Reply::error(400, "bad request"), Effect::None);
             };
             let sub = match ask.get("subscription") {
@@ -1840,6 +2008,7 @@ pub fn route(req: &Head, body: Option<Vec<u8>>, access: &Shared, now: u64) -> (R
                 Some(serde_json::Value::Null) => Some(None),
                 Some(v) => match push::Subscription::from_browser(v) {
                     Some(s) => Some(Some(s)),
+                    // l10n: HTTP for the phone page.
                     None => return (Reply::error(400, "bad subscription"), Effect::None),
                 },
             };
@@ -1847,6 +2016,7 @@ pub fn route(req: &Head, body: Option<Vec<u8>>, access: &Shared, now: u64) -> (R
                 None => None,
                 Some(v) => match serde_json::from_value::<NoticesChange>(v.clone()) {
                     Ok(n) => Some(n),
+                    // l10n: HTTP for the phone page.
                     Err(_) => return (Reply::error(400, "bad notices"), Effect::None),
                 },
             };
@@ -1882,6 +2052,7 @@ pub fn route(req: &Head, body: Option<Vec<u8>>, access: &Shared, now: u64) -> (R
         ("POST", "/mute") => {
             let device = req.device(&mut access.lock().unwrap(), now);
             let Some(device) = device else {
+                // l10n: HTTP for the phone page.
                 return (Reply::error(403, "not paired"), Effect::None);
             };
             #[derive(Deserialize)]
@@ -1890,9 +2061,11 @@ pub fn route(req: &Head, body: Option<Vec<u8>>, access: &Shared, now: u64) -> (R
                 muted: bool,
             }
             let Some(ask) = body.and_then(|b| serde_json::from_slice::<Mute>(&b).ok()) else {
+                // l10n: HTTP for the phone page.
                 return (Reply::error(400, "bad request"), Effect::None);
             };
             if ask.session.is_empty() {
+                // l10n: HTTP for the phone page.
                 return (Reply::error(400, "bad request"), Effect::None);
             }
             let door = req.door();
@@ -1914,6 +2087,7 @@ pub fn route(req: &Head, body: Option<Vec<u8>>, access: &Shared, now: u64) -> (R
         ("POST", "/unpair") => {
             let device = req.device(&mut access.lock().unwrap(), now);
             let Some(device) = device else {
+                // l10n: HTTP for the phone page.
                 return (Reply::error(403, "not paired"), Effect::None);
             };
             access
@@ -1930,12 +2104,8 @@ pub fn route(req: &Head, body: Option<Vec<u8>>, access: &Shared, now: u64) -> (R
                 (Some(p), Some(s)) => access.lock().unwrap().image_file(p, s),
                 _ => None,
             };
-            let image = file.and_then(|f| {
-                Some((
-                    crate::agent::attach::mime_type(&f)?,
-                    std::fs::read(&f).ok()?,
-                ))
-            });
+            // Out of the lock: a smaller copy of a large photo takes a while.
+            let image = file.and_then(|f| crate::agent::attach::image_bytes(&f).ok());
             match image {
                 Some((mime, bytes)) => (
                     Reply {
@@ -1970,6 +2140,7 @@ pub fn sealed_request(
         .filter(|b| b.len() <= MAX_BODY);
     match Head::sealed(method, path, device, door) {
         Some(head) => route(&head, body, access, now),
+        // l10n: HTTP for the phone page.
         None => (Reply::error(400, "bad request"), Effect::None),
     }
 }
@@ -2132,14 +2303,21 @@ fn same_origin(req: &Head) -> bool {
 
 fn content_type(file: &str) -> &'static str {
     match file.rsplit('.').next() {
+        // l10n: HTTP for the phone page.
         Some("html") => "text/html; charset=utf-8",
+        // l10n: HTTP for the phone page.
         Some("js") => "text/javascript; charset=utf-8",
+        // l10n: HTTP for the phone page.
         Some("css") => "text/css; charset=utf-8",
         Some("json") | Some("webmanifest") => "application/json",
         Some("svg") => "image/svg+xml",
         Some("png") => "image/png",
         Some("webp") => "image/webp",
         Some("woff2") => "font/woff2",
+        Some("ttf") => "font/ttf",
+        Some("ico") => "image/x-icon",
+        // l10n: HTTP for the phone page.
+        Some("txt") => "text/plain; charset=utf-8",
         _ => "application/octet-stream",
     }
 }
@@ -2152,9 +2330,31 @@ fn content_type(file: &str) -> &'static str {
 ///   under 'self'. The page talks only to the host that served it.
 /// - Images: `data:`, `blob:` and `https:` too, for pictures a session shows.
 /// - Styles: inline too, for the few `style` attributes the page writes.
+// l10n: HTTP for the phone page.
 const PAGE_POLICY: &str = "default-src 'self'; script-src 'self'; connect-src 'self' ws: wss:; \
     img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline'; \
     frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
+
+/// The page the phone shows an artifact in, inside its own page.
+pub const FRAME: &str = "/frame.html";
+
+/// The artifact's frame runs the agent's page, scripts and all, so it gets
+/// an origin of its own (`sandbox` without `allow-same-origin`): nothing of
+/// the phone page, its keys and storage, is in reach. Only the phone page
+/// may hold it. A link it opens is a page of its own, as in the apps and on
+/// artifacts.arakun.dev: its opener is the frame, not the phone page.
+// l10n: HTTP for the phone page.
+const FRAME_POLICY: &str = "sandbox allow-scripts allow-popups allow-popups-to-escape-sandbox allow-modals allow-forms; \
+    default-src * data: blob: 'unsafe-inline' 'unsafe-eval'; frame-ancestors 'self'";
+
+/// The policy the file at `path` is served with.
+fn policy_for(path: &str) -> &'static str {
+    if path == FRAME {
+        FRAME_POLICY
+    } else {
+        PAGE_POLICY
+    }
+}
 
 fn respond(
     stream: &mut TcpStream,
@@ -2162,16 +2362,29 @@ fn respond(
     content_type: &str,
     body: &[u8],
 ) -> std::io::Result<()> {
+    respond_with(stream, status, content_type, body, PAGE_POLICY)
+}
+
+fn respond_with(
+    stream: &mut TcpStream,
+    status: u16,
+    content_type: &str,
+    body: &[u8],
+    policy: &str,
+) -> std::io::Result<()> {
     let reason = match status {
         200 => "OK",
+        // l10n: HTTP for the phone page.
         400 => "Bad Request",
         403 => "Forbidden",
+        // l10n: HTTP for the phone page.
         404 => "Not Found",
         _ => "Error",
     };
     write!(
         stream,
-        "HTTP/1.1 {status} {reason}\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\nCache-Control: no-cache\r\nContent-Security-Policy: {PAGE_POLICY}\r\nX-Content-Type-Options: nosniff\r\nReferrer-Policy: no-referrer\r\nConnection: close\r\n\r\n",
+        // l10n: HTTP for the phone page.
+        "HTTP/1.1 {status} {reason}\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\nCache-Control: no-cache\r\nContent-Security-Policy: {policy}\r\nX-Content-Type-Options: nosniff\r\nReferrer-Policy: no-referrer\r\nConnection: close\r\n\r\n",
         body.len()
     )?;
     stream.write_all(body)?;
@@ -2235,6 +2448,7 @@ pub fn host_name() -> String {
             .iter()
             .flatten()
             .find_map(|name| clean_host_name(name))
+            // l10n: a name for this computer on phones and the relay.
             .unwrap_or_else(|| "this computer".into())
     })
     .clone()
@@ -2273,6 +2487,37 @@ fn system_host_name() -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn signing_in_turns_the_relay_on_unless_turned_off_or_chosen() {
+        // A first sign-in, phone access never touched: on, through the relay.
+        let mut fresh = Settings::default();
+        assert!(fresh.turn_on_at_sign_in());
+        assert_eq!((fresh.enabled, fresh.reach), (true, Reach::Relay));
+        // Turned off before: it stays off.
+        let mut off = Settings {
+            turned_off: true,
+            ..Settings::default()
+        };
+        assert!(!off.turn_on_at_sign_in());
+        assert_eq!((off.enabled, off.reach), (false, Reach::Lan));
+        // On already, through Tailscale: the person's choice stays.
+        let mut tailnet = Settings {
+            enabled: true,
+            reach: Reach::Tailscale,
+            ..Settings::default()
+        };
+        assert!(!tailnet.turn_on_at_sign_in());
+        assert_eq!(tailnet.reach, Reach::Tailscale);
+        // The flag is only written when set, and an older file reads as unset.
+        assert!(
+            !serde_json::to_string(&fresh)
+                .unwrap()
+                .contains("turned_off")
+        );
+        let old: Settings = serde_json::from_str(r#"{"enabled":false,"port":7474}"#).unwrap();
+        assert!(!old.turned_off);
+    }
     use serde_json::{Value, json};
 
     #[test]
@@ -2301,6 +2546,31 @@ mod tests {
         let (mut quick, _) = listener.accept().unwrap();
         let deadline = Instant::now() + Duration::from_secs(5);
         assert_eq!(read_body(&mut quick, 2, deadline), Some(b"{}".to_vec()));
+    }
+
+    #[test]
+    fn an_answer_may_name_its_request() {
+        let read = |json: &str| serde_json::from_str::<ClientMsg>(json).unwrap();
+        // As the app sends it: whatever waits.
+        assert_eq!(
+            read(r#"{"type":"permission","session":"s1","option":"yes"}"#),
+            ClientMsg::Permission {
+                session: "s1".into(),
+                option: "yes".into(),
+                call: String::new(),
+                tool_call_id: None,
+            }
+        );
+        // As a notice sends it: only that request.
+        assert_eq!(
+            read(r#"{"type":"answer","session":"s1","answers":["A"],"tool_call_id":"t1"}"#),
+            ClientMsg::Answer {
+                session: "s1".into(),
+                answers: vec!["A".into()],
+                call: String::new(),
+                tool_call_id: Some("t1".into()),
+            }
+        );
     }
 
     #[test]
@@ -2338,6 +2608,59 @@ mod tests {
             ClientMsg::Subagent {
                 session: "s1".into(),
                 subagent: None,
+            }
+        );
+    }
+
+    #[test]
+    fn a_phone_numbers_its_asks_for_an_artifact_page() {
+        let read = |json: &str| serde_json::from_str::<ClientMsg>(json).unwrap();
+        assert_eq!(
+            read(r#"{"type":"artifact_page","place":"/w","name":"a.html","id":3}"#),
+            ClientMsg::ArtifactPage {
+                place: "/w".into(),
+                name: "a.html".into(),
+                id: Some(3),
+            }
+        );
+        assert_eq!(
+            read(r#"{"type":"artifact_page","place":"/w","name":"a.html"}"#),
+            ClientMsg::ArtifactPage {
+                place: "/w".into(),
+                name: "a.html".into(),
+                id: None,
+            }
+        );
+    }
+
+    #[test]
+    fn a_phone_reads_and_answers_teams() {
+        let read = |json: &str| serde_json::from_str::<ClientMsg>(json).unwrap();
+        assert_eq!(read(r#"{"type":"teams_list"}"#), ClientMsg::TeamsList);
+        assert_eq!(read(r#"{"type":"teams_close"}"#), ClientMsg::TeamsClose);
+        assert_eq!(
+            read(r#"{"type":"teams_open","team":"t1","channel":"c1"}"#),
+            ClientMsg::TeamsOpen {
+                team: "t1".into(),
+                channel: "c1".into(),
+            }
+        );
+        assert_eq!(
+            read(r#"{"type":"teams_send","team":"t1","channel":"c1","text":"hi"}"#),
+            ClientMsg::TeamsSend {
+                team: "t1".into(),
+                channel: "c1".into(),
+                text: "hi".into(),
+                reply_to: None,
+            }
+        );
+        assert_eq!(
+            read(r#"{"type":"teams_send","team":"t1","channel":"c1","text":"hi","reply_to":"m1"}"#),
+            ClientMsg::TeamsSend {
+                team: "t1".into(),
+                channel: "c1".into(),
+                text: "hi".into(),
+                reply_to: Some("m1".into()),
             }
         );
     }
@@ -2830,6 +3153,26 @@ mod tests {
             serde_json::from_value::<ClientMsg>(plugin).unwrap(),
             ClientMsg::InstallPlugin { id: "a@b".into() }
         );
+        let entry = crate::agent::skills_sh::SkillEntry {
+            id: "o/r/s".into(),
+            source: "o/r".into(),
+            skill_id: "s".into(),
+            name: "s".into(),
+            installs: 0,
+            description: String::new(),
+        };
+        let skill = serde_json::json!({ "type": "install_skill", "entry": entry });
+        assert_eq!(
+            serde_json::from_value::<ClientMsg>(skill).unwrap(),
+            ClientMsg::InstallSkill { entry }
+        );
+        let skills = serde_json::json!({ "type": "install_skills", "source": "o/r" });
+        assert_eq!(
+            serde_json::from_value::<ClientMsg>(skills).unwrap(),
+            ClientMsg::InstallSkills {
+                source: "o/r".into()
+            }
+        );
         let mirror = serde_json::json!({ "type": "mirror", "plugins": ["a@b"] });
         assert_eq!(
             serde_json::from_value::<ClientMsg>(mirror).unwrap(),
@@ -2937,7 +3280,7 @@ mod tests {
     #[test]
     fn the_relay_address_is_the_relay_itself() {
         let mut s = Settings::default();
-        assert_eq!(s.relay_address(), "https://app.arakun.dev/");
+        assert_eq!(s.relay_address(), "https://app.arakun.ai/");
         s.relay_base = "https://example.workers.dev/ ".into();
         assert_eq!(s.relay_address(), "https://example.workers.dev/");
         s.relay_base = "relay.example".into();
@@ -2963,12 +3306,16 @@ mod tests {
             "https://arakun.dev",
             "https://arakun.dev/",
             " https://arakun.dev ",
+            "HTTPS://Arakun.dev:443",
+            "https://arakun.ai",
+            "https://app.arakun.dev",
+            "https://APP.arakun.dev/",
         ] {
             let s: Settings = serde_json::from_value(
                 serde_json::json!({"enabled": true, "port": 7474, "relay_base": old}),
             )
             .unwrap();
-            assert_eq!(s.relay_base, "https://app.arakun.dev", "{old}");
+            assert_eq!(s.relay_base, "https://app.arakun.ai", "{old}");
         }
         // A relay of one's own stays.
         let s: Settings = serde_json::from_value(
@@ -2976,6 +3323,12 @@ mod tests {
         )
         .unwrap();
         assert_eq!(s.relay_base, "https://relay.example");
+        // So does an old relay host, which exists only under arakun.dev.
+        let s: Settings = serde_json::from_value(serde_json::json!({
+            "enabled": true, "port": 7474, "relay_base": "https://abcdefghij234567.arakun.dev"
+        }))
+        .unwrap();
+        assert_eq!(s.relay_base, "https://abcdefghij234567.arakun.dev");
     }
 
     /// A device the relay brought in, as the relay client records it.
@@ -3442,11 +3795,31 @@ mod tests {
             .find(|d| d.starts_with("script-src"));
         assert_eq!(script, Some("script-src 'self'"), "{policy}");
         assert!(head.contains("X-Content-Type-Options: nosniff"), "{head}");
-        // The built bundle sits in a folder of its own under phone/dist.
-        let bundle = http(&server, "GET", "/assets/app.js", "", "");
-        assert!(bundle.starts_with("HTTP/1.1 200"), "{bundle}");
-        assert!(bundle.contains("text/javascript"));
+        // The artifact's frame runs in an origin of its own.
+        let frame = http(&server, "GET", FRAME, "", "");
+        assert!(frame.starts_with("HTTP/1.1 200"), "{frame}");
+        let head = frame.split("\r\n\r\n").next().unwrap();
+        assert!(
+            head.contains("Content-Security-Policy: sandbox allow-scripts "),
+            "{head}"
+        );
+        assert!(!head.contains("allow-same-origin"), "{head}");
+        // The service worker, as the page registers it.
+        let worker = http(&server, "GET", "/sw.js", "", "");
+        assert!(worker.starts_with("HTTP/1.1 200"), "{worker}");
+        assert!(worker.contains("text/javascript"));
+        // A reload on one of the page's addresses gets the page.
+        for path in ["/settings", "/s/abc", "/s/abc?sheet=changes", "/pair"] {
+            let res = http(&server, "GET", path, "", "");
+            assert!(res.starts_with("HTTP/1.1 200"), "{path}: {res}");
+            assert!(res.contains("text/html"), "{path}: {res}");
+        }
         assert!(http(&server, "GET", "/nope.txt", "", "").starts_with("HTTP/1.1 404"));
+        // A missing file of the build is not the page.
+        assert!(
+            http(&server, "GET", "/_expo/static/js/web/gone.js", "", "")
+                .starts_with("HTTP/1.1 404")
+        );
         // The old doors in the clear are gone, even with a good token.
         let bearer = format!("Authorization: Bearer {token}\r\n");
         for (method, path) in [
@@ -3467,6 +3840,32 @@ mod tests {
         let other = format!("{upgrade}Origin: http://evil.example\r\n");
         let refused = http(&server, "GET", lan::PATH, &other, "");
         assert!(refused.starts_with("HTTP/1.1 403"), "{refused}");
+    }
+
+    #[test]
+    fn the_page_answers_every_route_the_app_has() {
+        // Every file in mobile/src/app but the layout is a route; its first
+        // part must be one the page server answers with the page.
+        let app = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../mobile/src/app");
+        let mut firsts: Vec<String> = std::fs::read_dir(&app)
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .filter(|n| !n.starts_with('_') && !n.starts_with('+'))
+            .map(|n| n.split('.').next().unwrap().to_string())
+            .map(|n| if n == "index" { String::new() } else { n })
+            .collect();
+        firsts.sort();
+        for first in &firsts {
+            assert!(
+                PAGE_ROUTES.contains(&first.as_str()),
+                "mobile/src/app/{first} is not in PAGE_ROUTES"
+            );
+        }
+        assert_eq!(
+            firsts.len(),
+            PAGE_ROUTES.len(),
+            "PAGE_ROUTES names a route mobile/src/app no longer has: {firsts:?}"
+        );
     }
 
     #[test]

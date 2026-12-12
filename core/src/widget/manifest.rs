@@ -6,8 +6,11 @@ use std::collections::BTreeMap;
 use std::net::IpAddr;
 use std::path::{Component, Path};
 
+use gpui::SharedString;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest as _, Sha256};
+
+use crate::t;
 
 /// The newest block version this Arakun draws.
 pub const BLOCKS: u32 = 1;
@@ -134,30 +137,37 @@ impl Manifest {
         let w = &self.widget;
         check_id(&w.id)?;
         if w.name.trim().is_empty() || w.name.chars().count() > 40 {
-            return Err("The name must be 1 to 40 characters".into());
+            return Err(t!("widget-manifest-name-length").into());
         }
         if w.about.chars().count() > 120 {
-            return Err("About must be 120 characters at most".into());
+            return Err(t!("widget-manifest-about-length").into());
         }
         check_version(&w.version)?;
         if w.blocks == 0 {
-            return Err("blocks must be 1 or more".into());
+            return Err(t!("widget-manifest-blocks-zero").into());
         }
         if w.blocks > BLOCKS {
-            return Err(format!(
-                "It needs blocks version {}; this Arakun draws version {BLOCKS}. It needs a newer Arakun.",
-                w.blocks
-            ));
+            return Err(t!(
+                "widget-manifest-blocks-newer",
+                needs = w.blocks,
+                draws = BLOCKS
+            )
+            .into());
         }
         if w.sizes.is_empty() {
-            return Err("sizes must name at least one size".into());
+            return Err(t!("widget-manifest-sizes-empty").into());
         }
         for (i, s) in w.sizes.iter().enumerate() {
             if !SIZES.contains(&s.as_str()) {
-                return Err(format!("Unknown size `{s}`: use {}", SIZES.join(", ")));
+                return Err(t!(
+                    "widget-manifest-size-unknown",
+                    size = s.clone(),
+                    sizes = SIZES.join(", ")
+                )
+                .into());
             }
             if w.sizes[..i].contains(s) {
-                return Err(format!("The size `{s}` is listed twice"));
+                return Err(t!("widget-manifest-size-twice", size = s.clone()).into());
             }
         }
         check_every(&w.every)?;
@@ -172,51 +182,54 @@ impl Needs {
             check_why(&n.why, &n.host)?;
             check_every(&n.every)?;
             if self.net[..i].iter().any(|o| o.host == n.host) {
-                return Err(format!("The host {} is listed twice", n.host));
+                return Err(t!("widget-manifest-host-twice", host = n.host.clone()).into());
             }
         }
         for (i, f) in self.file.iter().enumerate() {
             check_file(&f.path)?;
             check_why(&f.why, &f.path)?;
             if self.file[..i].iter().any(|o| o.path == f.path) {
-                return Err(format!("The file {} is listed twice", f.path));
+                return Err(t!("widget-manifest-file-twice", path = f.path.clone()).into());
             }
         }
         for (i, s) in self.secret.iter().enumerate() {
-            check_name(&s.name, "A secret's name")?;
+            check_name(&s.name, "secret")?;
             if s.label.trim().is_empty() {
-                return Err(format!("The secret {} needs a label", s.name));
+                return Err(t!("widget-manifest-secret-label", name = s.name.clone()).into());
             }
             if !self.net.iter().any(|n| n.host == s.host) {
-                return Err(format!(
-                    "The secret {} is for {}, which is not in [[needs.net]]",
-                    s.name, s.host
-                ));
+                return Err(t!(
+                    "widget-manifest-secret-host",
+                    name = s.name.clone(),
+                    host = s.host.clone()
+                )
+                .into());
             }
             check_header(&s.header)?;
             if s.format.matches("{}").count() != 1 {
-                return Err(format!("The secret {}'s format needs one {{}}", s.name));
+                return Err(t!("widget-manifest-secret-format", name = s.name.clone()).into());
             }
             if let Some(url) = &s.get_one
                 && !url.starts_with("https://")
             {
-                return Err(format!("The secret {}'s get_one must be https", s.name));
+                return Err(t!("widget-manifest-secret-get-one", name = s.name.clone()).into());
             }
             if self.secret[..i].iter().any(|o| o.name == s.name) {
-                return Err(format!("The secret {} is listed twice", s.name));
+                return Err(t!("widget-manifest-secret-twice", name = s.name.clone()).into());
             }
         }
         for (i, a) in self.action.iter().enumerate() {
             if !ACTIONS.contains(&a.kind.as_str()) {
-                return Err(format!(
-                    "Unknown action `{}`: use {}",
-                    a.kind,
-                    ACTIONS.join(", ")
-                ));
+                return Err(t!(
+                    "widget-manifest-action-unknown",
+                    action = a.kind.clone(),
+                    actions = ACTIONS.join(", ")
+                )
+                .into());
             }
             check_why(&a.why, &a.kind)?;
             if self.action[..i].iter().any(|o| o.kind == a.kind) {
-                return Err(format!("The action {} is listed twice", a.kind));
+                return Err(t!("widget-manifest-action-twice", action = a.kind.clone()).into());
             }
         }
         Ok(())
@@ -239,40 +252,44 @@ impl Needs {
     pub fn lines(&self) -> Vec<(String, String)> {
         let mut out = Vec::new();
         for n in &self.net {
-            let every = seconds(&n.every).map(said).unwrap_or_default();
-            out.push((format!("Reach {} {every}", n.host), n.why.clone()));
+            out.push((reach(&n.host, seconds(&n.every)), n.why.clone()));
         }
         for f in &self.file {
-            out.push((format!("Read {} in this project", f.path), f.why.clone()));
+            out.push((
+                t!("widget-can-read", path = f.path.clone()).into(),
+                f.why.clone(),
+            ));
         }
         for s in &self.secret {
             out.push((
-                format!("Use your {}, only with {}", s.label, s.host),
-                "Arakun adds it to the request. The widget never sees it.".into(),
+                t!(
+                    "widget-can-secret",
+                    label = s.label.clone(),
+                    host = s.host.clone()
+                )
+                .into(),
+                t!("widget-can-secret-why").into(),
             ));
         }
         if self.git {
-            out.push((
-                "See the branch, the commit and the remote".into(),
-                "Nothing else from Git".into(),
-            ));
+            out.push((t!("widget-can-git").into(), t!("widget-can-git-why").into()));
         }
         if self.sessions {
             out.push((
-                "See the title and state of this project's sessions".into(),
-                "Never their messages".into(),
+                t!("widget-can-sessions").into(),
+                t!("widget-can-sessions-why").into(),
             ));
         }
         if self.notices {
             out.push((
-                "Show notices".into(),
-                "At most one a minute, with its name".into(),
+                t!("widget-can-notices").into(),
+                t!("widget-can-notices-why").into(),
             ));
         }
         for a in &self.action {
             let what = match a.kind.as_str() {
-                "start_session" => "Start a session, after asking you",
-                _ => "Open an address, after asking you",
+                "start_session" => t!("widget-can-start-session"),
+                _ => t!("widget-can-open-address"),
             };
             out.push((what.into(), a.why.clone()));
         }
@@ -282,14 +299,16 @@ impl Needs {
 
 /// The "It can't" lines: the same for every widget, because there is no
 /// function for any of them.
-pub const CANT: [&str; 6] = [
-    "Run commands",
-    "Write or delete files",
-    "Read your sessions' messages",
-    "See your tokens or other secrets",
-    "Read the clipboard",
-    "Reach an address it did not name",
-];
+pub fn cant() -> [SharedString; 6] {
+    [
+        t!("widget-cant-commands"),
+        t!("widget-cant-write"),
+        t!("widget-cant-messages"),
+        t!("widget-cant-secrets"),
+        t!("widget-cant-clipboard"),
+        t!("widget-cant-reach"),
+    ]
+}
 
 /// What the user allowed: the needs, and how often the widget refreshes.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -317,32 +336,44 @@ impl Grant {
             _ => true,
         };
         if shorter(&self.every, &next.every) {
-            more.push(format!("Refresh every {}", next.every));
+            more.push(t!("widget-more-refresh", every = next.every.clone()).into());
         }
         for n in &new.net {
             match old.net(&n.host) {
-                None => more.push(format!("Reach {}", n.host)),
-                Some(o) if shorter(&o.every, &n.every) => {
-                    more.push(format!("Reach {} every {}", n.host, n.every))
-                }
+                None => more.push(t!("widget-more-reach", host = n.host.clone()).into()),
+                Some(o) if shorter(&o.every, &n.every) => more.push(
+                    t!(
+                        "widget-more-reach-every",
+                        host = n.host.clone(),
+                        every = n.every.clone()
+                    )
+                    .into(),
+                ),
                 Some(_) => {}
             }
         }
         for f in &new.file {
             if !old.file.iter().any(|o| o.path == f.path) {
-                more.push(format!("Read {}", f.path));
+                more.push(t!("widget-more-read", path = f.path.clone()).into());
             }
         }
         for s in &new.secret {
             match old.secret(&s.name) {
                 Some(o) if o.host == s.host && o.header == s.header && o.format == s.format => {}
-                _ => more.push(format!("Use your {} with {}", s.label, s.host)),
+                _ => more.push(
+                    t!(
+                        "widget-more-secret",
+                        label = s.label.clone(),
+                        host = s.host.clone()
+                    )
+                    .into(),
+                ),
             }
         }
         for (on, was, what) in [
-            (new.git, old.git, "See the branch and commit"),
-            (new.sessions, old.sessions, "See this project's sessions"),
-            (new.notices, old.notices, "Show notices"),
+            (new.git, old.git, t!("widget-more-git")),
+            (new.sessions, old.sessions, t!("widget-more-sessions")),
+            (new.notices, old.notices, t!("widget-can-notices")),
         ] {
             if on && !was {
                 more.push(what.into());
@@ -351,8 +382,8 @@ impl Grant {
         for a in &new.action {
             if !old.allows_action(&a.kind) {
                 more.push(match a.kind.as_str() {
-                    "start_session" => "Start sessions".into(),
-                    _ => "Open addresses".into(),
+                    "start_session" => t!("widget-more-start-sessions").into(),
+                    _ => t!("widget-more-open-addresses").into(),
                 });
             }
         }
@@ -360,13 +391,16 @@ impl Grant {
     }
 }
 
-/// "every 30 s", "every 5 min".
-fn said(secs: u64) -> String {
-    match secs {
-        s if s % 3600 == 0 => format!("every {} h", s / 3600),
-        s if s % 60 == 0 => format!("every {} min", s / 60),
-        s => format!("every {s} s"),
+/// "Reach api.vercel.com every 30 s", "… every 5 min".
+fn reach(host: &str, every: Option<u64>) -> String {
+    let host = host.to_string();
+    match every {
+        None => t!("widget-more-reach", host = host),
+        Some(s) if s % 3600 == 0 => t!("widget-can-reach-hours", host = host, count = s / 3600),
+        Some(s) if s % 60 == 0 => t!("widget-can-reach-minutes", host = host, count = s / 60),
+        Some(s) => t!("widget-can-reach-seconds", host = host, count = s),
     }
+    .into()
 }
 
 /// `"30s"`, `"5m"` or `"1h"` in seconds.
@@ -385,23 +419,31 @@ pub fn seconds(every: &str) -> Option<u64> {
 
 fn check_every(every: &str) -> Result<(), String> {
     match seconds(every) {
-        None => Err(format!("`{every}` is not a period: write 30s, 5m or 1h")),
-        Some(s) if s < MIN_EVERY => Err(format!("every is {every}; the shortest is {MIN_EVERY}s")),
-        Some(s) if s > MAX_EVERY => Err(format!("every is {every}; the longest is 24h")),
+        None => Err(t!("widget-manifest-every-bad", every = every.to_string()).into()),
+        Some(s) if s < MIN_EVERY => Err(t!(
+            "widget-manifest-every-short",
+            every = every.to_string(),
+            shortest = format!("{MIN_EVERY}s")
+        )
+        .into()),
+        Some(s) if s > MAX_EVERY => {
+            Err(t!("widget-manifest-every-long", every = every.to_string()).into())
+        }
         Some(_) => Ok(()),
     }
 }
 
 fn check_why(why: &str, of: &str) -> Result<(), String> {
     match why.trim().chars().count() {
-        0 => Err(format!("{of} needs a why")),
-        n if n > 120 => Err(format!("The why for {of} is longer than 120 characters")),
+        0 => Err(t!("widget-manifest-why-missing", of = of.to_string()).into()),
+        n if n > 120 => Err(t!("widget-manifest-why-long", of = of.to_string()).into()),
         _ => Ok(()),
     }
 }
 
-/// Lower case letters, digits and `-`, not at the ends.
-fn check_name(name: &str, what: &str) -> Result<(), String> {
+/// Lower case letters, digits and `-`, not at the ends. `what` is `secret`,
+/// `author` or `name`: which name it is, for the message.
+fn check_name(name: &str, what: &'static str) -> Result<(), String> {
     let ok = !name.is_empty()
         && name.len() <= 64
         && !name.starts_with('-')
@@ -412,19 +454,22 @@ fn check_name(name: &str, what: &str) -> Result<(), String> {
     if ok {
         Ok(())
     } else {
-        Err(format!(
-            "{what} `{name}` must be lower case letters, digits and -"
-        ))
+        Err(t!(
+            "widget-manifest-name-chars",
+            what = what,
+            name = name.to_string()
+        )
+        .into())
     }
 }
 
 /// `<author>/<name>`, each safe as a folder name.
 pub fn check_id(id: &str) -> Result<(), String> {
     let Some((author, name)) = id.split_once('/') else {
-        return Err(format!("The id `{id}` must be author/name"));
+        return Err(t!("widget-manifest-id", id = id.to_string()).into());
     };
-    check_name(author, "The author")?;
-    check_name(name, "The name in the id")
+    check_name(author, "author")?;
+    check_name(name, "name")
 }
 
 /// Semver: three numbers, and an optional `-pre` part.
@@ -444,21 +489,22 @@ pub fn check_version(v: &str) -> Result<(), String> {
     if ok {
         Ok(())
     } else {
-        Err(format!("The version `{v}` is not semver, like 0.4.1"))
+        Err(t!("widget-manifest-version", version = v.to_string()).into())
     }
 }
 
 /// An exact public host name: no wildcard, no address, no port.
 pub fn check_host(host: &str) -> Result<(), String> {
-    let refuse = |why: &str| Err(format!("The host `{host}` {why}"));
+    let refuse = |why: SharedString| Err(why.into());
+    let host_arg = || host.to_string();
     if host.parse::<IpAddr>().is_ok() || host.starts_with('[') {
-        return refuse("is an address; name a host");
+        return refuse(t!("widget-manifest-host-address", host = host_arg()));
     }
     if host.contains('*') {
-        return refuse("has a wildcard; name each host");
+        return refuse(t!("widget-manifest-host-wildcard", host = host_arg()));
     }
     if host != host.to_ascii_lowercase() {
-        return refuse("must be lower case");
+        return refuse(t!("widget-manifest-host-case", host = host_arg()));
     }
     let labels: Vec<&str> = host.split('.').collect();
     let label_ok = |l: &&str| {
@@ -470,38 +516,39 @@ pub fn check_host(host: &str) -> Result<(), String> {
                 .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
     };
     if host.len() > 253 || labels.len() < 2 || !labels.iter().all(label_ok) {
-        return refuse("is not a host name");
+        return refuse(t!("widget-manifest-host-name", host = host_arg()));
     }
     // Names that only mean something on this computer or this network.
     let last = labels[labels.len() - 1];
     if ["localhost", "local", "internal", "lan", "home", "arpa"].contains(&last)
         || last.bytes().all(|b| b.is_ascii_digit())
     {
-        return refuse("is not on the public internet");
+        return refuse(t!("widget-manifest-host-private", host = host_arg()));
     }
     Ok(())
 }
 
 /// A path inside the project, written with `/`, that is not a secret file.
 pub fn check_file(path: &str) -> Result<(), String> {
-    let refuse = |why: &str| Err(format!("The file `{path}` {why}"));
+    let refuse = |why: SharedString| Err(why.into());
+    let path_arg = || path.to_string();
     if path.is_empty() || path.starts_with('/') || path.contains('\\') || path.contains(':') {
-        return refuse("must be a path inside the project, like vercel.json");
+        return refuse(t!("widget-manifest-file-inside-like", path = path_arg()));
     }
     if path
         .split('/')
         .any(|p| p.is_empty() || p == "." || p == "..")
     {
-        return refuse("must not have empty parts, . or ..");
+        return refuse(t!("widget-manifest-file-parts", path = path_arg()));
     }
     if !Path::new(path)
         .components()
         .all(|c| matches!(c, Component::Normal(_)))
     {
-        return refuse("must be a path inside the project");
+        return refuse(t!("widget-manifest-file-inside", path = path_arg()));
     }
     if crate::secrets::secret_path(Path::new(path)) {
-        return refuse("is a secret file, which no widget may read");
+        return refuse(t!("widget-manifest-file-secret", path = path_arg()));
     }
     Ok(())
 }
@@ -515,7 +562,7 @@ fn check_header(header: &str) -> Result<(), String> {
             .all(|b| b.is_ascii_alphanumeric() || b == b'-');
     let lower = header.to_ascii_lowercase();
     if !ok || FORBIDDEN_HEADERS.contains(&lower.as_str()) {
-        return Err(format!("A token can't go in the header `{header}`"));
+        return Err(t!("widget-manifest-header", header = header.to_string()).into());
     }
     Ok(())
 }
@@ -540,25 +587,24 @@ pub type Files = BTreeMap<String, Vec<u8>>;
 pub fn check_files(files: &Files) -> Result<(), String> {
     for name in REQUIRED {
         if !files.contains_key(name) {
-            return Err(format!("{name} is missing"));
+            return Err(t!("widget-file-missing", name = name).into());
         }
     }
     if let Some(name) = files
         .keys()
         .find(|n| !REQUIRED.contains(&n.as_str()) && !OPTIONAL.contains(&n.as_str()))
     {
-        return Err(format!(
-            "{name} is not allowed: a widget has only {} and {}",
-            REQUIRED.join(", "),
-            OPTIONAL.join(", ")
-        ));
+        return Err(t!(
+            "widget-file-not-allowed",
+            name = name.clone(),
+            required = REQUIRED.join(", "),
+            optional = OPTIONAL.join(", ")
+        )
+        .into());
     }
     let size: usize = files.values().map(Vec::len).sum();
     if size > MAX_FILES {
-        return Err(format!(
-            "The files take {} KB; a widget may take 512 KB",
-            size.div_ceil(1024)
-        ));
+        return Err(t!("widget-files-size", size = size.div_ceil(1024)).into());
     }
     Ok(())
 }

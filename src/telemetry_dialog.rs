@@ -2,17 +2,21 @@
 //! PostHog (`telemetry`). Both answers carry the same weight; closing it
 //! answers nothing, and it comes back next launch.
 
+use crate::ui::{Type, Typography as _};
 use gpui::{
     App, Context, EventEmitter, FocusHandle, Focusable, InteractiveElement as _, IntoElement,
-    ParentElement as _, Render, StatefulInteractiveElement as _, Styled as _, Window, div, px,
+    ParentElement as _, Render, SharedString, StatefulInteractiveElement as _, Styled as _, Window,
+    div, px,
 };
 
+use crate::l10n::Text;
+use crate::t;
 use crate::theme;
 use crate::ui::{self, ButtonKind, icon};
 
 /// What is sent, said in full.
 pub const DETAILS_URL: &str =
-    "https://github.com/ArakunHQ/arakun/blob/main/docs/privacy.md#usage-and-crash-reports";
+    "https://github.com/ArakunAI/arakun/blob/main/docs/privacy.md#usage-and-crash-reports";
 
 pub enum TelemetryEvent {
     /// The user chose; Settings › Privacy can change it later.
@@ -45,26 +49,14 @@ impl Focusable for TelemetryDialog {
 
 /// What is and is not sent, as an icon and a sentence each. The setup's step
 /// (`shell::onboarding`) shows the same ones.
-pub const POINTS: [(&str, &str); 4] = [
-    (
-        "alert-circle",
-        "Crashes with their stack trace, and the kind of error when an agent stops. A crash's message loses paths, links and keys; its other words are sent.",
-    ),
-    (
-        "activity01",
-        "Counts such as sessions started, with the agent's name.",
-    ),
-    (
-        "message01",
-        "Feedback you choose to send, even with these off. Apart from support questions, it may become a public GitHub issue, without paths, links or keys.",
-    ),
-    (
-        "view-off",
-        "Never prompts, replies or files. A random id, not your account.",
-    ),
+pub const POINTS: [(&str, Text); 4] = [
+    ("alert-circle", Text::Key("telemetry-point-crashes")),
+    ("activity01", Text::Key("telemetry-point-counts")),
+    ("message01", Text::Key("telemetry-point-feedback")),
+    ("view-off", Text::Key("telemetry-point-never")),
 ];
 
-pub fn point(icon_name: &str, text: &'static str) -> impl IntoElement {
+pub fn point(icon_name: &str, text: impl Into<SharedString>) -> impl IntoElement {
     div()
         .flex()
         .items_start()
@@ -74,18 +66,18 @@ pub fn point(icon_name: &str, text: &'static str) -> impl IntoElement {
                 .pt(ui::sp(2.))
                 .child(icon(icon_name, 14.).text_color(theme::text_subtle())),
         )
-        .child(div().flex_1().min_w_0().child(text))
+        .child(div().flex_1().min_w_0().child(text.into()))
 }
 
 impl Render for TelemetryDialog {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         // Equal width and the same kind: neither answer is the easy one.
-        let answer = |id: &'static str, label: &'static str, yes: bool| {
+        let answer = |id: &'static str, label: SharedString, yes: bool| {
             ui::button(id, label, ButtonKind::Outline, true)
                 .flex_1()
                 .on_click(cx.listener(move |_, _, _, cx| cx.emit(TelemetryEvent::Answered(yes))))
         };
-        ui::modal_panel("telemetry", 440., "Send crash reports and usage counts?")
+        ui::modal_panel("telemetry", 440., t!("telemetry-title"))
             .track_focus(&self.focus)
             .on_key_down(cx.listener(|_, ev: &gpui::KeyDownEvent, _, cx| {
                 if ev.keystroke.key == "escape" {
@@ -93,7 +85,7 @@ impl Render for TelemetryDialog {
                 }
             }))
             .child(ui::modal_header(
-                "Send crash reports and usage counts?",
+                t!("telemetry-title"),
                 None,
                 ui::close_button("telemetry-close")
                     .on_click(cx.listener(|_, _, _, cx| cx.emit(TelemetryEvent::Dismissed))),
@@ -104,37 +96,35 @@ impl Render for TelemetryDialog {
                     .flex_col()
                     .gap(ui::sp(12.))
                     .p(ui::sp(16.))
-                    .text_size(px(ui::TEXT_SM))
+                    .ty(Type::Caption)
                     .line_height(px(18.))
                     .text_color(theme::text_muted())
-                    .child(
-                        "They tell us what breaks and what gets used. Nothing is sent unless you say yes.",
-                    )
-                    .children(POINTS.map(|(icon_name, text)| point(icon_name, text)))
+                    .child(t!("telemetry-about"))
+                    .children(POINTS.map(|(icon_name, text)| point(icon_name, text.get())))
                     .child(
                         div()
                             .id("telemetry-details")
                             .text_color(theme::accent())
                             .cursor_pointer()
                             .hover(|s| s.underline())
-                            .child("What is sent")
+                            .child(t!("telemetry-details"))
                             .on_click(
                                 cx.listener(|_, _, _, cx| cx.emit(TelemetryEvent::OpenDetails)),
                             ),
                     )
                     .child(
                         div()
-                            .text_size(px(ui::TEXT_XS))
+                            .ty(Type::Caption)
                             .text_color(theme::text_subtle())
-                            .child("Change it any time in Settings › Privacy."),
+                            .child(t!("telemetry-change-later")),
                     )
                     .child(
                         div()
                             .flex()
                             .gap(ui::sp(8.))
                             .pt(ui::sp(4.))
-                            .child(answer("telemetry-no", "Don't send", false))
-                            .child(answer("telemetry-yes", "Send reports", true)),
+                            .child(answer("telemetry-no", t!("telemetry-no"), false))
+                            .child(answer("telemetry-yes", t!("telemetry-yes"), true)),
                     ),
             )
     }

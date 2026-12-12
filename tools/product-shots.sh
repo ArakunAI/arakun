@@ -60,7 +60,7 @@ for m in $modes; do
 done
 
 if [ "$build" = 1 ]; then
-  (cd "$root_dir" && cargo build --no-default-features)
+  (cd "$root_dir" && cargo build --no-default-features --features shipped)
 fi
 bin="$root_dir/target/debug/arakun"
 [ -x "$bin" ] || { echo "product-shots: no $bin; build it or drop --no-build" >&2; exit 1; }

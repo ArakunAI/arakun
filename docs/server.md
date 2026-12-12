@@ -12,12 +12,43 @@ you sign in. A server reached directly (`--reach lan` or `--reach tailscale`) is
 with a link instead: **Add a computer** shows both ways. **Remove**, in a server's
 settings or its ⋯ menu, asks once, then has the server forget the app and, for a
 server on your account, takes it off the account too. Under the servers, **Cloud**
-offers a cloud environment: a server Arakun runs for you, so sessions keep working with
+offers cloud environments: servers Arakun runs for you, so sessions keep working with
 your computer off. Access is given by hand: ask for it there, with what you would use it
-for. With access, **New cloud environment** makes one (the first start takes a few
-minutes), and the section shows whether it is awake, why it stopped, and the hours left
-this month, with **Wake**, **Stop** and **Remove**. The phone's Computers screen has the
-same. In the Linear tab you can map a team or project to a project in your cloud
+for. With access, **New cloud environment** makes one. The first start takes a few
+minutes, and its card shows the steps: start the environment, install Arakun and the
+agents, connect to it, and sign an agent in. The step under way shows how long it has run,
+and says so when it takes longer than usual; a step that fails says why, with **Try
+again** or **Connect again**. The last step offers **Sign in to Claude** and **Sign in to
+Codex**, which open a terminal in the environment's `/work` with `claude /login` or
+`codex login`, and **Skip**. The sign-in stays on the environment's own disk: nothing is
+copied from this computer. Skipped, a session there offers the sign-in when it needs one.
+The buttons stay on the card until the app restarts, so you can sign the other agent in
+too. After an app restart the card shows one line again. The free plan gives 3,
+named Cloud, Cloud 2 and Cloud 3. The section lists
+each by name, whether it is awake and why it stopped, with **Wake**, **Stop** and
+**Remove**, and the hours left this month: 20 hours a month, which your cloud
+environments share, and 2 hours for one task unless you choose another limit under
+**Sleep after**. The phone's Computers screen has the same. Each time one wakes, it
+updates its server and the agents' CLIs (Claude Code, Codex) to the latest Arakun
+release, and keeps your files. If the update fails, it starts with the versions it had.
+Rarely, a change to the environment's system starts it with empty files; you get a notice
+at least a week before. Its agents run in a sandbox: they can change the folder a session
+works in, their own settings and caches, and nothing else on the environment's disk.
+They reach GitHub through the Arakun Cloud GitHub App, on the repositories you install it
+on and only as far as your own GitHub account may: git clones and pushes, and `gh` reads
+issues, pull requests, checks and Actions runs, and opens and comments on pull requests
+and issues. It cannot merge, rerun a workflow or upload a release asset. Where the app
+has not been given the permissions it now asks for, `gh` says so with a link to accept
+them. One
+goes to sleep 2 minutes after its sessions stop working and
+you last used it, and keeps your files. Starting a session or sending a message wakes it,
+and the message goes once it is back. A sleeping one keeps its disk for 30 days:
+that is how long Cloudflare keeps it. Any wake, by you, a device or Linear, starts the 30
+days again. A week before the disk goes, and again on the day, you get a notice that names
+the environment. After that the disk is removed and the environment's next wake starts
+clean. A session waiting on you keeps it awake 15 minutes. An agent with
+no progress for 20 minutes looks stuck; if no device is connected and no other session is
+working, the environment sleeps at once. For these two you get a notice. In the Linear tab you can map a team or project to a project in your cloud
 environment, as to any server. An issue delegated there wakes the environment, so it runs
 with your computer off. The hours come from your allowance, also when a Linear automation
 delegated the issue for you. Linear never wakes an environment past the month's hours or
@@ -75,14 +106,15 @@ while a device the relay let in gets notifications, the server asks the account 
 signed-in devices and drops the ones it no longer lists, with their notifications. An
 ask that gets no answer drops nothing.
 
-A sign-in is good only at the service it came from: `https://app.arakun.dev`, or
+A sign-in is good only at the service it came from: `https://app.arakun.ai`, or
 `ARAKUN_TEAMS_URL` when set. When `--relay` names another relay, the server starts
 signed out there and says so; sign in to that one with
 `ARAKUN_TEAMS_URL=<relay> arakun server login`. While the relay has the server signed
 out, `pair` says so instead of where to sign in.
 
-Through the relay, `pair` prints no link: it says to open `https://app.arakun.dev` on
-the device and sign in as the same GitHub account, and the device is let in. On
+Through the relay, `pair` prints no link: it says to open `https://app.arakun.ai` on
+the device and sign in as the same GitHub account, and the device is let in. The iOS
+and Android app is let in the same way once it is signed in. On
 Tailscale and the local network, `pair` prints a link and its QR code. The link is good
 for two minutes and pairs one device. It names the server's key, and the device checks
 every connection against it: pairing, and everything after, goes end-to-end encrypted,
@@ -106,7 +138,8 @@ reach each other this way. There are two ways to use it:
   can, and one that is off never does (you can still pick it in the dialog). When every
   machine is off, a new environment goes to the open environment's machine. The New environment dialog starts on that machine too, and a first prompt stays
   on the machine it was written on. This is kept in `servers-balance.json`. A new environment on a server goes in
-  `~/arakun-workspaces/<project>/<branch>` there. Unless naming is off in Settings ›
+  `~/arakun-workspaces/<project>/<branch>` there (on a cloud machine,
+  `/work/arakun-workspaces/<project>/<branch>`). Unless naming is off in Settings ›
   Branches, Arakun names its branch after the first prompt, as here. Right-click a
   server's environment to archive it there (the sessions that ask for attention
   go idle, and their agents stop; a running turn is left alone) or to delete it: the
@@ -136,8 +169,9 @@ reach each other this way. There are two ways to use it:
   server offers. A new session starts with what you pick there, and picking in a running
   session changes it on the server. The permission mode and fast mode are the server's
   own. In the Marketplace, "Install on" picks a paired server: Browse then lists
-  the plugins its marketplaces offer, and Install adds a plugin or MCP server for
-  Claude Code there, for every project. An MCP server that wants a sign-in is signed
+  the plugins its marketplaces offer, and Install adds a plugin, an MCP server or a
+  skill from skills.sh for Claude Code there, for every project. The server
+  downloads a skill from GitHub itself, into its user's `~/.claude/skills`. An MCP server that wants a sign-in is signed
   in to on that machine (`claude mcp login <name>`), since that opens a browser.
   Every paired server also mirrors this computer: when it connects, and after each
   install here, it adds the plugins (and their marketplaces), the user MCP servers
@@ -160,8 +194,9 @@ reach each other this way. There are two ways to use it:
   To add a folder on a server, press **Add a folder** on it in the Computers tab,
   or right-click one of its environments. Clone runs that machine's git, with its
   logins, and puts the repository in the folder that holds most of the server's
-  folders. Folders right in the home folder do not count; with none elsewhere, the
-  clone goes into `~/code`. Clone takes https and ssh addresses, not plain http, and
+  folders. A folder right under the root, such as a cloud machine's `/work`, holds
+  the clones itself (`/work/<repo>`). Folders right in the home folder do not count;
+  with none elsewhere, the clone goes into `~/code`. Clone takes https and ssh addresses, not plain http, and
   gives up after 20 minutes. Add offers a folder the server already has, as
   `arakun server add` does. The app keeps what pairing gave it in `servers.json`
   next to its state, which only your user can read: a server's address, with the token
@@ -198,13 +233,13 @@ arakun server send <id> <text>    # a follow-up
 arakun server approve <id>        # or deny: answer the permission it asks for
 arakun server stop <id>           # stop its turn; follow-ups waiting behind it are dropped
 arakun server devices             # paired devices; `unpair <device>` forgets one
-arakun server status
+arakun server status              # `--json`: open turns as times and CPU use, no content
 arakun server service install   # keep it running; see Keep it running
 ```
 
 `arakun server help` lists them all.
 
-- **Agents.** Claude Code, Droid, OpenCode, Codex, Devin, Cursor, Antigravity and Workers AI, as in the app. Sign in to
+- **Agents.** Claude Code, Droid, OpenCode, Codex, Devin, Grok Build, Antigravity and Workers AI, as in the app. Sign in to
   each one on that machine first: the server uses its logins and its permission
   settings. An agent set to allow everything there asks for nothing here either.
   Claude Code and Codex also need their ACP adapter. The server installs a missing one
@@ -218,6 +253,18 @@ arakun server service install   # keep it running; see Keep it running
   what you type stays out of the session. It goes only over an encrypted connection: the
   relay, Tailscale or https. Over `--reach lan`, which is plain http, the card offers
   only Decline. A sandboxed agent there doesn't get the card yet.
+- **Sandbox.** With `ARAKUN_SERVER_SANDBOX=1` in its environment, the server runs each
+  folder's agents in the sandbox of Settings › Project › Sandbox agents (bubblewrap,
+  Linux only): they can change the folder they work in, the repository's Git folder
+  but not its config or hooks, their own sign-in and settings folders, caches and
+  their own `/tmp`, and nothing else. Without it, agents run as before. The choice
+  for each folder is kept in the server's `state.json` (`"sandbox": true` or `false`);
+  a folder without one follows the other folders of its repository, so a new
+  environment follows its project, and then the variable. Uploaded files and a
+  continued session's conversation stay readable. A cloud environment sets it. In the app,
+  Settings › Project shows **Sandbox agents on** the server for a project with folders
+  there, and changes it for all of them. It shows on only when it is on for all of
+  them, and can be changed only while the server is connected.
 - **How devices reach it.** `serve --reach relay` (the default) dials out to the relay,
   so it works behind a firewall, and everything between the device and the server is
   end to end encrypted; `--relay <url>` names a relay of your own. It needs `login`
@@ -260,13 +307,16 @@ arakun server service install   # keep it running; see Keep it running
   in Linear for that issue only. It runs them as
   the app does: it reads the issue with the workspace's Linear key the app gave it,
   checks the mapping, makes a worktree on the issue's branch under
-  `~/arakun-workspaces/`, and starts a session there with the project's agent that
+  `~/arakun-workspaces/` (or the folder `ARAKUN_WORKSPACES` names), and starts a session there with the project's agent that
   ends in a draft pull request. When the issue has an open pull request in the
   project's repository, the worktree is on its branch and the session pushes to it
   instead; this needs `gh` signed in on the server. A mention or a reply that starts
   with `fix comments`, `fix checks` or `update branch` works on that pull request
-  instead of the issue, as in the app. At most three run at once; the rest wait, and a
-  reply to one that waits is kept for when it starts. Replies
+  instead of the issue, as in the app, and a reply of `ready` waits for its required
+  checks and marks it ready for review, without a session. Reviews run in the app, not
+  on a server yet: a `review` mention or reply, and a reply of `post` or `discard`, gets
+  a line that says so. In a mention, `post` and `discard` are ordinary text. At most
+  three run at once; the rest wait, and a reply to one that waits is kept for when it starts. Replies
   and stops from Linear reach the session (a reply that starts with `!` interrupts
   the turn), and the issue hears what it does. It needs the
   sign-in (`login`) and the relay. `linear-runs.json` in its folder holds the
@@ -338,8 +388,8 @@ Tried on Linux and macOS.
 only `arakun-server`, the same server without the window:
 
 ```sh
-curl -fsSL https://arakun.dev/install-server | sh
-curl -fsSL https://arakun.dev/install | sh -s -- --server    # the same
+curl -fsSL https://arakun.ai/install-server | sh
+curl -fsSL https://arakun.ai/install | sh -s -- --server    # the same
 ```
 
 It is the install script with `--server`: it checks the release the same way and installs
@@ -370,5 +420,5 @@ cargo build --release --locked -p arakun-server
 Build it on its own, as above. Built in the same command as the app, Cargo gives both
 the same GPUI, with the display code in it. `arakun server login` needs no browser on
 that machine either: you enter its code on another device. On Linux x86_64 and arm64 you can also install
-the release build instead: `curl -fsSL https://arakun.dev/install-server | sh` (see
+the release build instead: `curl -fsSL https://arakun.ai/install-server | sh` (see
 [above](#install-on-a-machine-without-a-display)).

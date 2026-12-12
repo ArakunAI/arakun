@@ -18,6 +18,7 @@
 // which stays in Linear, and the email only names the customer.
 
 import { error, isObject, jsonBody, type Env } from "./util";
+import { log, report } from "./telemetry";
 
 const LINEAR_API = "https://api.linear.app/graphql";
 const LINEAR_TIMEOUT_MS = 10_000;
@@ -59,7 +60,7 @@ export async function feedback(request: Request, env: Env, url: URL, ctx: Execut
   try {
     limited = !(await env.FEEDBACK_LIMIT.limit({ key: ip })).success;
   } catch (e) {
-    console.error("feedback limit failed:", e);
+    report("feedback limit failed", e);
     return error(503, "the server could not check the request: try again");
   }
   if (limited) return error(429, "too many requests, try again in a minute");
@@ -68,7 +69,7 @@ export async function feedback(request: Request, env: Env, url: URL, ctx: Execut
   const config = { key: env.LINEAR_API_KEY, team: env.LINEAR_TEAM_ID };
   ctx.waitUntil(
     toLinear(parsed, config).catch((e) => {
-      console.error("feedback to Linear failed:", e instanceof Error ? e.message : e);
+      log.error("feedback to Linear failed", { reason: e instanceof Error ? e.message : String(e) });
     }),
   );
   return Response.json({ ok: true }, { status: 202 });

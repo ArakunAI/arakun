@@ -27,11 +27,13 @@ impl Person {
 }
 
 fn search(q: &mut Hogql, text: &str, until: u64) {
+    // l10n: HogQL
     q.push(&format!(" WHERE timestamp > fromUnixTimestamp({until}) - INTERVAL 30 DAY AND timestamp <= fromUnixTimestamp({until})"));
     let text = text.trim();
     if !text.is_empty() {
         let p = q.bind(query::contains_pattern(text));
         q.push(&format!(
+            // l10n: HogQL
             " AND (person.properties.email ILIKE {p} OR distinct_id ILIKE {p})"
         ));
     }
@@ -40,28 +42,30 @@ fn search(q: &mut Hogql, text: &str, until: u64) {
 /// People with events in the last 30 days, most recently seen first.
 pub fn list_query(text: &str, page: Paging, until: u64, after: Option<(&str, &str)>) -> Hogql {
     let mut q = Hogql::new(
+        // l10n: HogQL
         "SELECT person_id, argMax(person.properties.email, timestamp), argMax(distinct_id, timestamp), \
          min(person.created_at), max(timestamp), count() FROM events",
     );
     search(&mut q, text, until);
     // person_id breaks the tie between people last seen at the same moment,
     // so a page boundary cannot drop or repeat one.
-    q.push(" GROUP BY person_id");
+    q.push(" GROUP BY person_id"); // l10n: HogQL
     if let Some((stamp, id)) = after {
         let t = q.bind(stamp);
         let id = q.bind(id);
         q.push(&format!(
+            // l10n: HogQL
             " HAVING max(timestamp) < {t} OR (max(timestamp) = {t} AND person_id > {id})"
         ));
     }
-    q.push(" ORDER BY max(timestamp) DESC, person_id");
+    q.push(" ORDER BY max(timestamp) DESC, person_id"); // l10n: HogQL
     q.push(&page.clause());
     q
 }
 
 /// How many people `list_query` would find in all.
 pub fn total_query(text: &str, until: u64) -> Hogql {
-    let mut q = Hogql::new("SELECT uniq(person_id) FROM events");
+    let mut q = Hogql::new("SELECT uniq(person_id) FROM events"); // l10n: HogQL
     search(&mut q, text, until);
     q
 }
@@ -129,6 +133,7 @@ fn of_person(select: &str, person: &str, rest: &str) -> Hogql {
     let mut q = Hogql::new(select);
     let p = q.bind(person);
     q.push(&format!(
+        // l10n: HogQL
         " FROM events WHERE person_id = {p} AND timestamp > now() - INTERVAL {DAYS} DAY{rest}"
     ));
     q
@@ -136,26 +141,30 @@ fn of_person(select: &str, person: &str, rest: &str) -> Hogql {
 
 pub fn daily_query(person: &str) -> Hogql {
     of_person(
+        // l10n: HogQL
         "SELECT dateDiff('day', timestamp, now()) AS ago, count()",
         person,
-        " GROUP BY ago",
+        " GROUP BY ago", // l10n: HogQL
     )
 }
 
 pub fn sessions_query(person: &str) -> Hogql {
     of_person(
+        // l10n: HogQL
         "SELECT properties.$session_id AS sid, min(timestamp), max(timestamp), count(), \
          any(properties.$app_version), any(properties.$os)",
         person,
+        // l10n: HogQL
         " AND sid IS NOT NULL AND sid != '' GROUP BY sid ORDER BY max(timestamp) DESC LIMIT 5",
     )
 }
 
 pub fn timeline_query(person: &str) -> Hogql {
     of_person(
+        // l10n: HogQL
         "SELECT event, timestamp, properties",
         person,
-        " ORDER BY timestamp DESC LIMIT 100",
+        " ORDER BY timestamp DESC LIMIT 100", // l10n: HogQL
     )
 }
 

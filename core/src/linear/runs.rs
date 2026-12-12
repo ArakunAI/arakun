@@ -148,6 +148,10 @@ pub struct Run {
     /// never reaches the session.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub remember: Option<Remember>,
+    /// The commit the branch was on when a review from Linear began. The
+    /// session only reads, so the branch must still be there when a turn ends.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reviewed_head: Option<String>,
 }
 
 /// The progress of a run that Linear last heard.
@@ -215,6 +219,7 @@ impl std::fmt::Debug for Run {
             .field("kept", &self.kept.len())
             .field("comment", &self.comment)
             .field("guidance", &self.guidance.len())
+            .field("reviewed_head", &self.reviewed_head)
             .finish()
     }
 }
@@ -353,6 +358,7 @@ impl Runs {
         serde_json::to_vec(self)
             .map_err(std::io::Error::other)
             .and_then(|bytes| crate::stored::write(file, &bytes))
+            // l10n: for the log.
             .map_err(|e| format!("Couldn't save the sessions started from Linear: {e}"))
     }
 
@@ -844,6 +850,7 @@ pub fn slots(chosen: Option<usize>) -> usize {
 /// A reply short enough for Linear; the whole of it stays in Arakun.
 pub fn cut(reply: &str) -> String {
     match reply.char_indices().nth(REPLY_LIMIT) {
+        // l10n: posted on the Linear issue.
         Some((end, _)) => format!("{}…\n\nThe rest is in Arakun.", &reply[..end]),
         None => reply.to_string(),
     }
@@ -879,6 +886,7 @@ mod tests {
             guidance: Vec::new(),
             picked: None,
             remember: None,
+            reviewed_head: None,
         }
     }
 

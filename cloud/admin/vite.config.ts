@@ -12,6 +12,6 @@ export default defineConfig({
     react(),
     cloudflare(),
   ],
-  // The Geist files live once, in the repository's phone/fonts.
-  server: { fs: { allow: [searchForWorkspaceRoot(process.cwd()), "../../phone/fonts"] } },
+  // The Geist files live once, in the repository's mobile/public/fonts.
+  server: { fs: { allow: [searchForWorkspaceRoot(process.cwd()), "../../mobile/public/fonts"] } },
 });

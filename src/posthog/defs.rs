@@ -68,6 +68,7 @@ pub fn parse_props(v: &Value) -> Vec<String> {
         .collect()
 }
 
+// l10n: a HogQL query
 const VOLUME: &str = "SELECT event, count(), max(timestamp) FROM events \
     WHERE timestamp > now() - INTERVAL 24 HOUR GROUP BY event ORDER BY count() DESC LIMIT 500";
 

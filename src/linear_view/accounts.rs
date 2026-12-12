@@ -77,15 +77,15 @@ impl LinearView {
             .border_color(theme::border())
             .bg(theme::fill_raised())
             .child(ui::heading(if first {
-                "Sign in to Linear"
+                t!("linear-accounts-sign-in-title")
             } else {
-                "Add a workspace"
+                t!("linear-accounts-add-title")
             }));
         if first {
             card = card.child(ui::text(
                 Type::Body,
                 theme::text_muted(),
-                "Sign in to every workspace you use; they stay signed in side by side.",
+                t!("linear-accounts-sign-in-body"),
             ));
         }
         let card = card
@@ -97,7 +97,7 @@ impl LinearView {
                     .child(ui::text(
                         Type::Label,
                         theme::text_subtle(),
-                        "Personal API key",
+                        t!("linear-accounts-key-label"),
                     ))
                     .child(
                         div()
@@ -108,7 +108,11 @@ impl LinearView {
                             .child(
                                 ui::button(
                                     "lin-sign-in",
-                                    if busy { "Checking…" } else { "Sign in" },
+                                    if busy {
+                                        t!("linear-accounts-checking")
+                                    } else {
+                                        t!("linear-accounts-sign-in")
+                                    },
                                     ButtonKind::Primary,
                                     !busy,
                                 )
@@ -120,7 +124,7 @@ impl LinearView {
                     .child(ui::text(
                         Type::Caption,
                         theme::text_faint(),
-                        "Linear › Settings › Security & access › Personal API keys. Read access is enough.",
+                        t!("linear-accounts-key-hint"),
                     )),
             )
             .when_some(self.signing_in.error.as_ref(), |d, e| {
@@ -133,11 +137,11 @@ impl LinearView {
             .flex_col()
             .gap(crate::ui::sp(8.))
             .max_w(px(720.))
-            .child(ui::heading("Accounts"))
+            .child(ui::heading(t!("linear-accounts-title")))
             .child(ui::text(
                 Type::Body,
                 theme::text_muted(),
-                "Every sign-in stays saved on this computer. The key goes to Linear. If you let Linear start sessions on this computer, it also goes to Arakun, to prove the Linear user is you.",
+                t!("linear-accounts-body"),
             ));
         for (i, s) in self.sessions.iter().enumerate() {
             let id = s.id.clone();
@@ -174,10 +178,13 @@ impl LinearView {
                             ),
                     )
                     .child(
-                        ui::button(("lin-sign-out", i), "Sign out", ButtonKind::Ghost, true)
-                            .on_click(
-                                cx.listener(move |this, _, _, cx| this.sign_out(id.clone(), cx)),
-                            ),
+                        ui::button(
+                            ("lin-sign-out", i),
+                            t!("linear-accounts-sign-out"),
+                            ButtonKind::Ghost,
+                            true,
+                        )
+                        .on_click(cx.listener(move |this, _, _, cx| this.sign_out(id.clone(), cx))),
                     ),
             );
         }

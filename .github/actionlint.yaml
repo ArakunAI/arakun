@@ -1,0 +1,14 @@
+# actionlint settings, read by `qlty check`.
+self-hosted-runner:
+  # Depot runners and the macOS runner with Xcode 27.
+  labels:
+    - depot-*
+    - xcode-27
+paths:
+  .github/workflows/**/*.{yml,yaml}:
+    ignore:
+      # `$/` is GitHub's path from the repository root, newer than actionlint.
+      - 'specifying action "\$/.+" in invalid format'
+      - 'reusable workflow call "\$/.+" at "uses" is not following the format'
+      # Queued concurrency is newer than actionlint too.
+      - 'unexpected key "queue" for "concurrency" section'

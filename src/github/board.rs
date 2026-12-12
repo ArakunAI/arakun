@@ -7,11 +7,13 @@
 
 use std::collections::HashSet;
 
+use gpui::SharedString;
 use serde::{Deserialize, Deserializer};
 
 use super::pilot::{Config, Kind, OPCIONES_MAX, Opcion, or_default, pull_ref};
 use super::pr::ItemRef;
 use super::queue::key_of;
+use crate::t;
 
 /// A board file to read instead of the Worker (`ARAKUN_PILOT_BOARD`), for a
 /// test Arakun and screenshots before the Worker has `/board`.
@@ -54,23 +56,23 @@ impl Estado {
     ];
 
     /// The group's heading in the Bandeja.
-    pub fn group_label(self) -> &'static str {
+    pub fn group_label(self) -> SharedString {
         match self {
-            Estado::TeNecesita => "Needs you",
-            Estado::PilotTrabajando => "pilot is on it",
-            Estado::Esperando => "Waiting on others",
-            Estado::EsperandoCi => "Waiting on CI",
-            Estado::Listo => "Ready to merge",
-            Estado::Atorado => "Stuck",
-            Estado::Otro => "Other",
+            Estado::TeNecesita => t!("github-board-needs-you"),
+            Estado::PilotTrabajando => t!("github-board-pilot-on-it"),
+            Estado::Esperando => t!("github-board-waiting-on-others"),
+            Estado::EsperandoCi => t!("github-board-waiting-on-ci"),
+            Estado::Listo => t!("github-board-ready-to-merge"),
+            Estado::Atorado => t!("github-board-stuck"),
+            Estado::Otro => t!("github-board-other"),
         }
     }
 
     /// The chip and the breadcrumb.
-    pub fn label(self) -> &'static str {
+    pub fn label(self) -> SharedString {
         match self {
-            Estado::Esperando => "Waiting",
-            Estado::Listo => "Ready",
+            Estado::Esperando => t!("github-board-waiting"),
+            Estado::Listo => t!("github-board-ready"),
             other => other.group_label(),
         }
     }
@@ -516,8 +518,8 @@ pub fn visible_cards<'a>(
 /// What `GET /board` answered, cleaned: options without an id or words go,
 /// as on the cards, and pull requests without a number.
 pub fn parse_board(bytes: &[u8]) -> Result<Board, String> {
-    let mut b: Board =
-        serde_json::from_slice(bytes).map_err(|e| format!("unexpected answer: {e}"))?;
+    let mut b: Board = serde_json::from_slice(bytes)
+        .map_err(|e| t!("github-board-unexpected-answer", error = e.to_string()).to_string())?;
     b.prs.retain(|p| p.number > 0);
     for p in &mut b.prs {
         // One identity for every lookup: an entry named only by its address
@@ -554,10 +556,14 @@ impl From<crate::guard::Panicked> for BoardProblem {
 pub fn fetch(cfg: Option<&Config>) -> Result<Board, BoardProblem> {
     if let Some(path) = std::env::var_os(FIXTURE_ENV) {
         let bytes = std::fs::read(&path).map_err(|e| {
-            BoardProblem::Failed(format!(
-                "could not read {}: {e}",
-                std::path::Path::new(&path).display()
-            ))
+            BoardProblem::Failed(
+                t!(
+                    "github-could-not-read-file",
+                    path = std::path::Path::new(&path).display().to_string(),
+                    error = e.to_string()
+                )
+                .to_string(),
+            )
         })?;
         return parse_board(&bytes).map_err(BoardProblem::Failed);
     }
@@ -582,7 +588,7 @@ pub fn hace(at: &str) -> String {
     if s < 60 {
         span(s)
     } else {
-        format!("{} ago", span(s))
+        t!("github-ago", span = span(s)).to_string()
     }
 }
 
@@ -590,11 +596,11 @@ pub fn hace(at: &str) -> String {
 pub fn span(secs: u64) -> String {
     let (m, h, d) = (secs / 60, secs / 3600, secs / 86_400);
     match secs {
-        0..60 => "now".into(),
-        60..3600 => format!("{m} min"),
-        3600..86_400 if m % 60 == 0 => format!("{h} h"),
-        3600..86_400 => format!("{h} h {} min", m % 60),
-        _ => format!("{d} d"),
+        0..60 => t!("github-span-now").to_string(),
+        60..3600 => t!("github-span-minutes", minutes = m).to_string(),
+        3600..86_400 if m % 60 == 0 => t!("github-span-hours", hours = h).to_string(),
+        3600..86_400 => t!("github-span-hours-minutes", hours = h, minutes = m % 60).to_string(),
+        _ => t!("github-span-days", days = d).to_string(),
     }
 }
 
@@ -622,7 +628,7 @@ mod tests {
         let b = parse_board(FIXTURE.as_bytes()).unwrap();
         assert_eq!(b.verdict.te_necesita, 1);
         assert!(b.prs.len() >= 5);
-        let p = b.find("arakunhq/arakun", 151).unwrap();
+        let p = b.find("arakunai/arakun", 151).unwrap();
         assert_eq!(p.estado, Estado::TeNecesita);
         assert_eq!(p.lo_tiene.tipo, Tipo::Tu);
         let d = p.open_decision().unwrap();
@@ -648,7 +654,7 @@ mod tests {
             .collect();
         assert_eq!(order, [(184, false), (185, true)]);
         // The Worker sends the newest step first; the sheet shows the oldest first.
-        let p = b.find("ArakunHQ/arakun", 184).unwrap();
+        let p = b.find("ArakunAI/arakun", 184).unwrap();
         let steps = p.steps();
         assert!(
             steps
@@ -769,12 +775,12 @@ mod tests {
     fn an_entry_named_by_its_address_is_found_by_its_repository() {
         // On the host gh talks to, whatever GH_HOST says on this machine.
         let url = format!(
-            "https://{}/ArakunHQ/arakun/pull/7",
+            "https://{}/ArakunAI/arakun/pull/7",
             crate::github::pr::gh_host()
         );
         let json = serde_json::json!({"prs": [{"number": 7, "url": url}]});
         let b = parse_board(json.to_string().as_bytes()).unwrap();
-        assert_eq!(b.find("arakunhq/arakun", 7).map(|p| p.number), Some(7));
+        assert_eq!(b.find("arakunai/arakun", 7).map(|p| p.number), Some(7));
     }
 
     #[test]
@@ -793,7 +799,7 @@ mod tests {
                 ..Verdict::default()
             },
             prs: vec![BoardPr {
-                repo: "ArakunHQ/arakun".into(),
+                repo: "ArakunAI/arakun".into(),
                 number: 7,
                 decision: Some(Decision {
                     item: "q1".into(),
@@ -806,11 +812,11 @@ mod tests {
         };
         let cards = [
             // The board's own question: the sheet asks it.
-            card("q1", Kind::NeedsYou, "ArakunHQ/arakun", 7),
+            card("q1", Kind::NeedsYou, "ArakunAI/arakun", 7),
             // A brief on a pull request the board follows: in its sheet.
-            card("b1", Kind::Brief, "arakunhq/arakun", 7),
+            card("b1", Kind::Brief, "arakunai/arakun", 7),
             // A fix on a pull request the board doesn't follow, and a failure about none.
-            card("f1", Kind::Fixed, "ArakunHQ/arakun", 3),
+            card("f1", Kind::Fixed, "ArakunAI/arakun", 3),
             card("e1", Kind::Failed, "", 0),
         ];
         let places: Vec<CardPlace> = cards.iter().map(|c| card_place(&b, c)).collect();
@@ -842,7 +848,7 @@ mod tests {
         // card either: it shows in its pull request's sheet.
         let mut blank = b.clone();
         blank.prs[0].decision.as_mut().unwrap().pregunta.clear();
-        let q1 = card("q1", Kind::NeedsYou, "ArakunHQ/arakun", 7);
+        let q1 = card("q1", Kind::NeedsYou, "ArakunAI/arakun", 7);
         assert_eq!(card_place(&blank, &q1), CardPlace::Sheet);
         // The headline and the badge both count te_necesita only: it has
         // #7, whose question and brief are about it, and a fix or a failure
@@ -860,12 +866,12 @@ mod tests {
         let card = |id: &str, kind: Kind, number: u64| Item {
             id: id.into(),
             kind,
-            repo: "ArakunHQ/arakun".into(),
+            repo: "ArakunAI/arakun".into(),
             number,
             ..Item::default()
         };
         let pr = |number: u64, estado: Estado| BoardPr {
-            repo: "ArakunHQ/arakun".into(),
+            repo: "ArakunAI/arakun".into(),
             number,
             estado,
             ..BoardPr::default()
@@ -896,7 +902,7 @@ mod tests {
             card("e1", Kind::Failed, 0),
         ]);
         let row = Entry {
-            item: ItemRef::parse("arakunhq/arakun#9"),
+            item: ItemRef::parse("arakunai/arakun#9"),
             title: String::new(),
             author: String::new(),
             updated_at: String::new(),

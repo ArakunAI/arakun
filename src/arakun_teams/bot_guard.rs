@@ -20,6 +20,7 @@ use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use super::bot::Answer;
+use crate::t;
 
 /// What a secret is replaced with in the answer.
 pub const REDACTED: &str = crate::secrets::REDACTED;
@@ -56,22 +57,27 @@ pub struct Mirror {
 
 impl Mirror {
     /// What the answer says under "not checked" about what the copy left
-    /// out, so the run is not taken to have read the whole project.
+    /// out, so the run is not taken to have read the whole project. In
+    /// English: the answer is a message the whole team reads.
     pub fn notes(&self) -> Vec<String> {
         let files = |n: usize| {
             if n == 1 {
+                // l10n: part of @bot's answer, posted for the whole team.
                 "1 file of the project".to_string()
             } else {
+                // l10n: part of @bot's answer, posted for the whole team.
                 format!("{n} files of the project")
             }
         };
         let mut notes = Vec::new();
         if self.too_big > 0 {
             let verb = if self.too_big == 1 { "was" } else { "were" };
+            // l10n: part of @bot's answer, posted for the whole team.
             notes.push(format!("{} {verb} too large to read.", files(self.too_big)));
         }
         if self.failed > 0 {
             notes.push(format!(
+                // l10n: part of @bot's answer, posted for the whole team.
                 "{} could not be copied to read.",
                 files(self.failed)
             ));
@@ -79,6 +85,7 @@ impl Mirror {
         if self.binary > 0 {
             let verb = if self.binary == 1 { "is" } else { "are" };
             notes.push(format!(
+                // l10n: part of @bot's answer, posted for the whole team.
                 "{} {verb} not text and {} not read.",
                 files(self.binary),
                 if self.binary == 1 { "was" } else { "were" }
@@ -91,6 +98,7 @@ impl Mirror {
                 .map(|p| p.to_string_lossy().replace('\\', "/"))
                 .collect();
             notes.push(format!(
+                // l10n: part of @bot's answer, posted for the whole team.
                 "Submodules and nested repositories were not read: {}.",
                 names.join(", ")
             ));
@@ -109,7 +117,7 @@ impl Mirror {
 /// Fails with "stopped" once `stop` is set.
 pub fn mirror(project: &Path, into: &Path, stop: &AtomicBool) -> Result<Mirror, String> {
     let root = crate::platform::canonicalize(project)
-        .map_err(|e| format!("could not open the project: {e}"))?;
+        .map_err(|e| t!("teams-bot-project-unreadable", error = e.to_string()).to_string())?;
     let mut out = Mirror::default();
     let files = match git_files(&root) {
         Some(files) => files,
@@ -122,7 +130,7 @@ pub fn mirror(project: &Path, into: &Path, stop: &AtomicBool) -> Result<Mirror, 
     let mut total = 0u64;
     for rel in files {
         if stop.load(Ordering::Relaxed) {
-            return Err("stopped".into());
+            return Err(t!("teams-bot-stopped").to_string());
         }
         if crate::secrets::secret_path(&rel) {
             continue;
@@ -281,13 +289,18 @@ pub fn redact(text: &str) -> String {
 /// Redacts every text in the answer, and takes the copy's folder out of
 /// paths so sources read as paths in the project.
 pub fn clean_answer(a: &mut Answer, copy: Option<&Path>) {
-    let prefix = copy.map(|p| {
-        let mut s = p.to_string_lossy().into_owned();
-        s.push(std::path::MAIN_SEPARATOR);
-        s
-    });
+    let mut prefixes = Vec::new();
+    if let Some(p) = copy {
+        let mut native = p.to_string_lossy().into_owned();
+        native.push(std::path::MAIN_SEPARATOR);
+        // On Windows the model often writes the same path with `/`.
+        if cfg!(windows) {
+            prefixes.push(native.replace('\\', "/"));
+        }
+        prefixes.push(native);
+    }
     let clean = |s: &mut String| {
-        if let Some(prefix) = &prefix {
+        for prefix in &prefixes {
             *s = s.replace(prefix.as_str(), "");
         }
         *s = redact(s);
@@ -481,10 +494,23 @@ mod tests {
             1,
         )
         .unwrap();
-        clean_answer(&mut a, Some(Path::new("/tmp/arakun-bot-x")));
+        // The copy's folder as this system writes it, and on Windows also
+        // with `/`, as a model often writes it there.
+        let copy = if cfg!(windows) {
+            r"C:\Temp\arakun-bot-x"
+        } else {
+            "/tmp/arakun-bot-x"
+        };
+        let slashed = copy.replace('\\', "/");
+        a.verified[0].source = format!("{slashed}/config/app.toml");
+        let native = Path::new(copy).join("src").join("main.rs");
+        a.assumed = vec![format!("{} builds", native.display())];
+        clean_answer(&mut a, Some(Path::new(copy)));
         assert_eq!(a.ideas[0].reason, "the key is [redacted]");
         assert_eq!(a.verified[0].text, "password=[redacted] is set");
         assert_eq!(a.verified[0].source, "config/app.toml");
+        let main = Path::new("src").join("main.rs");
+        assert_eq!(a.assumed, [format!("{} builds", main.display())]);
         assert_eq!(a.decision, "Rotate [redacted].");
     }
 }

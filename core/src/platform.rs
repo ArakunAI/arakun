@@ -10,6 +10,22 @@ pub fn home() -> PathBuf {
     std::env::home_dir().unwrap_or_else(|| PathBuf::from("/"))
 }
 
+/// Names the home folder of the agents when they run as another user than
+/// the server, as on a cloud machine (cloud/machine/as-agent).
+pub const AGENT_HOME_VAR: &str = "ARAKUN_AGENT_HOME";
+
+/// Where the agents keep their own config and sign-ins: `ARAKUN_AGENT_HOME`
+/// when it is a full path, else [`home`].
+pub fn agent_home() -> PathBuf {
+    agent_home_from(std::env::var_os(AGENT_HOME_VAR))
+}
+
+fn agent_home_from(var: Option<std::ffi::OsString>) -> PathBuf {
+    var.map(PathBuf::from)
+        .filter(|p| p.is_absolute())
+        .unwrap_or_else(home)
+}
+
 /// Where applications keep their data: `$XDG_DATA_HOME` or `~/.local/share` on Linux,
 /// `%LOCALAPPDATA%` on Windows.
 pub fn data_home() -> PathBuf {
@@ -945,7 +961,7 @@ pub fn login_path_override() -> Option<&'static std::ffi::OsStr> {
     }
 }
 
-#[cfg(any(target_os = "macos", test))]
+#[cfg(any(target_os = "macos", all(test, unix)))]
 fn parse_login_path(stdout: &str) -> Option<String> {
     stdout
         .trim_end_matches(['\r', '\n'])
@@ -956,7 +972,7 @@ fn parse_login_path(stdout: &str) -> Option<String> {
         .map(str::to_string)
 }
 
-#[cfg(any(target_os = "macos", test))]
+#[cfg(any(target_os = "macos", all(test, unix)))]
 fn fallback_macos_path(current: Option<&std::ffi::OsStr>, home: &Path) -> std::ffi::OsString {
     let mut dirs = vec![
         PathBuf::from("/opt/homebrew/bin"),
@@ -1269,6 +1285,131 @@ impl ProcessTree {
             libc::kill(-self.group, libc::SIGKILL);
         }
     }
+
+    /// Whether process `pid` descends from the tree's first process, by parent pid:
+    /// a command the agent ran counts, also one that started its own process group.
+    /// Linux and macOS; false elsewhere.
+    pub fn holds(&self, pid: u32) -> bool {
+        #[cfg(any(target_os = "linux", target_os = "macos"))]
+        {
+            descends_from(pid as i32, self.group, parent_pid)
+        }
+        #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+        {
+            let _ = pid;
+            false
+        }
+    }
+
+    /// The CPU seconds the tree has used so far: what runs in it now, and the
+    /// children it has already reaped. It can go down when a process ends
+    /// before its parent reaps it. Linux only; None elsewhere.
+    pub fn cpu_seconds(&self) -> Option<f64> {
+        #[cfg(target_os = "linux")]
+        {
+            proc_cpu::tree_seconds(self.group)
+        }
+        #[cfg(not(target_os = "linux"))]
+        None
+    }
+}
+
+/// CPU use of a process tree, read from /proc. A tree is the root and what
+/// descends from it by parent pid: a build that starts its own process group
+/// still counts.
+#[cfg(target_os = "linux")]
+mod proc_cpu {
+    use std::collections::HashMap;
+
+    /// One process's line in /proc/<pid>/stat: its parent and its CPU ticks,
+    /// its own and its reaped children's.
+    #[derive(Debug, PartialEq)]
+    pub(super) struct Stat {
+        pub parent: i32,
+        pub ticks: u64,
+    }
+
+    /// Reads a stat line. The command name sits in parentheses and may hold
+    /// spaces or parentheses of its own, so the fields start after the last `)`.
+    pub(super) fn parse(line: &str) -> Option<Stat> {
+        let rest = &line[line.rfind(')')? + 1..];
+        let f: Vec<&str> = rest.split_whitespace().collect();
+        // After the name: state, ppid, … utime is field 14 of the line, so 11 here.
+        let num = |i: usize| f.get(i)?.parse::<u64>().ok();
+        Some(Stat {
+            parent: f.get(1)?.parse().ok()?,
+            ticks: num(11)? + num(12)? + num(13)? + num(14)?,
+        })
+    }
+
+    /// The ticks of `root` and every process under it.
+    pub(super) fn tree_ticks(procs: &HashMap<i32, Stat>, root: i32) -> Option<u64> {
+        procs.get(&root)?;
+        let mut children: HashMap<i32, Vec<i32>> = HashMap::new();
+        for (&pid, s) in procs {
+            children.entry(s.parent).or_default().push(pid);
+        }
+        let (mut total, mut todo) = (0, vec![root]);
+        while let Some(pid) = todo.pop() {
+            total += procs.get(&pid).map_or(0, |s| s.ticks);
+            todo.extend(children.get(&pid).into_iter().flatten());
+        }
+        Some(total)
+    }
+
+    pub(super) fn tree_seconds(root: i32) -> Option<f64> {
+        let procs: HashMap<i32, Stat> = std::fs::read_dir("/proc")
+            .ok()?
+            .flatten()
+            .filter_map(|e| {
+                let pid: i32 = e.file_name().to_str()?.parse().ok()?;
+                let line = std::fs::read_to_string(e.path().join("stat")).ok()?;
+                Some((pid, parse(&line)?))
+            })
+            .collect();
+        // SAFETY: sysconf only reads a constant.
+        let hz = unsafe { libc::sysconf(libc::_SC_CLK_TCK) };
+        if hz <= 0 {
+            return None;
+        }
+        Some(tree_ticks(&procs, root)? as f64 / hz as f64)
+    }
+}
+
+/// Whether `root` is `pid` or one of its ancestors, following `parent_of`. A
+/// bounded walk, so a parent chain that loops cannot hang it.
+#[cfg(any(test, target_os = "linux", target_os = "macos"))]
+fn descends_from(pid: i32, root: i32, parent_of: impl Fn(i32) -> Option<i32>) -> bool {
+    let mut at = pid;
+    for _ in 0..64 {
+        if at == root {
+            return true;
+        }
+        match parent_of(at) {
+            Some(parent) if parent > 0 && parent != at => at = parent,
+            _ => return false,
+        }
+    }
+    false
+}
+
+/// A process's parent, from /proc.
+#[cfg(target_os = "linux")]
+fn parent_pid(pid: i32) -> Option<i32> {
+    let line = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
+    proc_cpu::parse(&line).map(|s| s.parent)
+}
+
+/// A process's parent, from the kernel's process info.
+#[cfg(target_os = "macos")]
+fn parent_pid(pid: i32) -> Option<i32> {
+    // SAFETY: a zeroed plain-data struct, filled by the kernel up to the size we give.
+    let mut info: libc::proc_bsdinfo = unsafe { std::mem::zeroed() };
+    let size = std::mem::size_of::<libc::proc_bsdinfo>() as libc::c_int;
+    // SAFETY: the buffer is `info`, valid for `size` bytes.
+    let got =
+        unsafe { libc::proc_pidinfo(pid, libc::PROC_PIDTBSDINFO, 0, (&raw mut info).cast(), size) };
+    (got == size).then_some(info.pbi_ppid as i32)
 }
 
 #[cfg(windows)]
@@ -1772,7 +1913,7 @@ pub mod keyring {
             _ => Ok(secret_tool::lookup(service, account)),
         };
         #[cfg(not(any(windows, target_os = "macos")))]
-        secret_service::Keyring::connect()?.read(service, account)
+        secret_service::with(|keyring| keyring.read(service, account))
     }
 
     pub fn lookup(account: &str) -> Option<String> {
@@ -1809,7 +1950,7 @@ pub mod keyring {
         #[cfg(target_os = "macos")]
         return mac::write(account, label, secret);
         #[cfg(not(any(windows, target_os = "macos")))]
-        secret_service::Keyring::connect()?.store(account, label, secret)
+        secret_service::with(|keyring| keyring.store(account, label, secret))
     }
 
     pub fn clear(account: &str) {
@@ -1822,9 +1963,7 @@ pub mod keyring {
             secret_tool::clear(account);
         }
         #[cfg(not(any(windows, target_os = "macos")))]
-        if let Ok(keyring) = secret_service::Keyring::connect() {
-            let _ = keyring.clear(account);
-        }
+        let _ = secret_service::with(|keyring| keyring.clear(account));
     }
 
     /// Old Mac builds kept secrets with `secret-tool` when it was installed, and other
@@ -1861,7 +2000,7 @@ pub mod keyring {
     pub(in crate::platform) mod secret_service {
         use super::Error;
         use std::collections::HashMap;
-        use std::sync::mpsc;
+        use std::sync::{Mutex, PoisonError, mpsc};
         use std::time::Duration;
         use zbus::blocking::{Connection, Proxy};
         use zbus::zvariant::{OwnedObjectPath, OwnedValue, Value};
@@ -1881,6 +2020,54 @@ pub mod keyring {
         pub(in crate::platform) struct Keyring {
             conn: Connection,
             session: OwnedObjectPath,
+            /// Who answered for the Secret Service when the session opened, on a
+            /// bus. A daemon that restarted has another name and no longer knows
+            /// the session.
+            owner: Option<String>,
+        }
+
+        /// The one session this process keeps. gnome-keyring 51 aborts when
+        /// several clients open sessions at once, and a connection and session
+        /// for every read made Arakun one more of them each time (#2625). The
+        /// lock is held for the whole call, so reads, and the unlock prompts
+        /// they bring up, go one at a time.
+        static SHARED: Mutex<Option<Keyring>> = Mutex::new(None);
+
+        /// Runs `f` on this process's session, opening it first if there is none
+        /// or the Secret Service restarted since.
+        pub fn with<T>(f: impl FnOnce(&Keyring) -> Result<T, Error>) -> Result<T, Error> {
+            with_in(&SHARED, Keyring::connect, f)
+        }
+
+        pub(in crate::platform) fn with_in<T>(
+            slot: &Mutex<Option<Keyring>>,
+            connect: impl FnOnce() -> Result<Keyring, Error>,
+            f: impl FnOnce(&Keyring) -> Result<T, Error>,
+        ) -> Result<T, Error> {
+            let mut slot = slot.lock().unwrap_or_else(PoisonError::into_inner);
+            let keyring = match slot.take() {
+                Some(keyring) if keyring.current() => slot.insert(keyring),
+                _ => slot.insert(connect()?),
+            };
+            let result = f(keyring);
+            // A session that went bad some other way is not kept either: the
+            // next call opens a new one.
+            if result.is_err() {
+                *slot = None;
+            }
+            result
+        }
+
+        /// The unique name that owns the Secret Service's name on the bus.
+        fn name_owner(conn: &Connection) -> Option<String> {
+            Proxy::new(
+                conn,
+                "org.freedesktop.DBus",
+                "/org/freedesktop/DBus",
+                "org.freedesktop.DBus",
+            )
+            .and_then(|p| p.call("GetNameOwner", &(DEST,)))
+            .ok()
         }
 
         fn failed(e: zbus::Error) -> Error {
@@ -1902,7 +2089,35 @@ pub mod keyring {
                 let (_, session): (OwnedValue, OwnedObjectPath) = proxy(&conn, PATH, SERVICE)
                     .and_then(|p| p.call("OpenSession", &("plain", Value::from(""))))
                     .map_err(|e| Error::Unavailable(format!("no Secret Service: {e}")))?;
-                Ok(Self { conn, session })
+                // A peer-to-peer connection has no bus to ask, and the peer can't
+                // be replaced behind it.
+                let owner = conn
+                    .unique_name()
+                    .is_some()
+                    .then(|| name_owner(&conn))
+                    .flatten();
+                Ok(Self {
+                    conn,
+                    session,
+                    owner,
+                })
+            }
+
+            /// Whether the session still works: the same Secret Service answers.
+            /// This asks the bus, not the keyring daemon.
+            fn current(&self) -> bool {
+                self.owner
+                    .as_ref()
+                    .is_none_or(|owner| name_owner(&self.conn).as_ref() == Some(owner))
+            }
+
+            /// As if the session had been opened with a Secret Service named `owner`.
+            #[cfg(test)]
+            pub(in crate::platform) fn opened_by(self, owner: &str) -> Self {
+                Self {
+                    owner: Some(owner.to_string()),
+                    ..self
+                }
             }
 
             fn proxy<'a>(&'a self, path: &'a str, interface: &'a str) -> Result<Proxy<'a>, Error> {
@@ -2360,6 +2575,118 @@ mod tests {
     #[cfg(unix)]
     use std::time::{Duration, Instant};
 
+    #[test]
+    fn agent_home_is_the_variable_only_when_it_is_a_full_path() {
+        let mine = home();
+        assert_eq!(agent_home_from(None), mine);
+        assert_eq!(agent_home_from(Some("relative/agent".into())), mine);
+        assert_eq!(agent_home_from(Some("".into())), mine);
+        let full = std::env::temp_dir().join("agent");
+        assert_eq!(agent_home_from(Some(full.clone().into())), full);
+    }
+
+    #[test]
+    fn a_process_descends_from_its_ancestors_only() {
+        // 40 -> 30 -> 20 -> 1, and 50 -> 1.
+        let parents = std::collections::HashMap::from([(40, 30), (30, 20), (20, 1), (50, 1)]);
+        let parent_of = |p: i32| parents.get(&p).copied();
+        assert!(descends_from(40, 20, parent_of));
+        assert!(descends_from(40, 40, parent_of));
+        assert!(!descends_from(50, 20, parent_of));
+        assert!(!descends_from(20, 40, parent_of));
+        // A pid that is gone ends the walk.
+        assert!(!descends_from(99, 20, parent_of));
+    }
+
+    #[test]
+    fn a_looping_parent_chain_ends_the_walk() {
+        let parent_of = |p: i32| Some(if p == 7 { 8 } else { 7 });
+        assert!(!descends_from(7, 3, parent_of));
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_tree_holds_what_its_first_process_started() {
+        let mut cmd = Command::new("sh");
+        cmd.args(["-c", "sleep 5 & echo $!; wait"])
+            .stdout(std::process::Stdio::piped());
+        ProcessTree::prepare(&mut cmd);
+        let mut child = cmd.spawn().unwrap();
+        let tree = ProcessTree::adopt(&child);
+        let mut line = String::new();
+        std::io::BufRead::read_line(
+            &mut std::io::BufReader::new(child.stdout.take().unwrap()),
+            &mut line,
+        )
+        .unwrap();
+        let sleeper: u32 = line.trim().parse().unwrap();
+        assert!(tree.holds(sleeper));
+        assert!(tree.holds(child.id()));
+        assert!(!tree.holds(std::process::id()));
+        assert!(!tree.holds(1));
+        tree.kill();
+        let _ = child.wait();
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn stat_lines_parse_with_odd_names() {
+        use proc_cpu::{Stat, parse};
+        // pid (comm) state ppid pgrp session tty tpgid flags minflt cminflt majflt
+        // cmajflt utime stime cutime cstime …
+        let line = "42 (node (x) y) S 7 42 42 0 -1 0 1 2 3 4 100 20 5 6 20 0 1";
+        assert_eq!(
+            parse(line),
+            Some(Stat {
+                parent: 7,
+                ticks: 131
+            })
+        );
+        assert_eq!(parse("garbage"), None);
+        assert_eq!(parse("1 (init) S"), None);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn tree_ticks_add_up_descendants_only() {
+        use proc_cpu::{Stat, tree_ticks};
+        let s = |parent, ticks| Stat { parent, ticks };
+        // 10 is the agent, 11 its CLI, 12 a build under it in its own group;
+        // 20 is someone else's.
+        let procs = [
+            (10, s(1, 5)),
+            (11, s(10, 7)),
+            (12, s(11, 100)),
+            (20, s(1, 999)),
+        ]
+        .into_iter()
+        .collect();
+        assert_eq!(tree_ticks(&procs, 10), Some(112));
+        assert_eq!(tree_ticks(&procs, 11), Some(107));
+        assert_eq!(tree_ticks(&procs, 99), None);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_tree_that_works_uses_cpu() {
+        let child = std::process::Command::new("sh")
+            .args(["-c", "i=0; while [ $i -lt 300000 ]; do i=$((i+1)); done"])
+            .spawn()
+            .unwrap();
+        let tree = ProcessTree {
+            group: child.id() as i32,
+        };
+        let mut child = child;
+        let mut most = 0.0_f64;
+        while child.try_wait().unwrap().is_none() {
+            most = most.max(tree.cpu_seconds().unwrap_or(0.0));
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        assert!(most > 0.0, "no CPU seen");
+    }
+
+    // macOS's login PATH, split with ':'.
+    #[cfg(unix)]
     #[test]
     fn login_path_parses_last_line_and_prepends_macos_defaults() {
         assert_eq!(
@@ -2819,6 +3146,62 @@ mod tests {
 
     #[cfg(not(any(windows, target_os = "macos")))]
     #[test]
+    fn reads_share_one_session() {
+        use keyring::secret_service::{Keyring, with_in};
+        let fake = secret_service_fake::Fake::start();
+        fake.keyring().store("pilot", "arakun: pilot", "t").unwrap();
+        let before = fake.sessions();
+        let slot = std::sync::Mutex::new(None);
+        let read = || {
+            with_in(
+                &slot,
+                || Keyring::on(fake.connection()),
+                |k| k.read("arakun", "pilot"),
+            )
+        };
+
+        // Nothing is kept when there is no Secret Service to open a session on.
+        let none = with_in(
+            &slot,
+            || Err(keyring::Error::Unavailable("no bus".into())),
+            |k| k.read("arakun", "pilot"),
+        );
+        assert!(matches!(none, Err(keyring::Error::Unavailable(_))));
+
+        for _ in 0..3 {
+            assert_eq!(read(), Ok(Some("t".into())));
+        }
+        assert_eq!(fake.sessions(), before + 1);
+
+        // After an error the next read starts over on a new session.
+        fake.lock_all();
+        fake.dismiss_prompts();
+        assert!(read().is_err());
+        assert_eq!(fake.sessions(), before + 1);
+        let _ = read();
+        assert_eq!(fake.sessions(), before + 2);
+    }
+
+    #[cfg(not(any(windows, target_os = "macos")))]
+    #[test]
+    fn a_restarted_secret_service_gets_a_new_session() {
+        use keyring::secret_service::{Keyring, with_in};
+        let fake = secret_service_fake::Fake::start();
+        fake.keyring().store("pilot", "arakun: pilot", "t").unwrap();
+        // A session from a daemon whose name is gone from the bus.
+        let slot = std::sync::Mutex::new(Some(fake.keyring().opened_by(":1.gone")));
+        let before = fake.sessions();
+        let read = with_in(
+            &slot,
+            || Keyring::on(fake.connection()),
+            |k| k.read("arakun", "pilot"),
+        );
+        assert_eq!(read, Ok(Some("t".into())));
+        assert_eq!(fake.sessions(), before + 1);
+    }
+
+    #[cfg(not(any(windows, target_os = "macos")))]
+    #[test]
     fn no_secret_service_is_an_error_to_fall_back_from() {
         let fake = secret_service_fake::Fake::empty();
         assert!(matches!(
@@ -2855,6 +3238,7 @@ mod tests {
             items: HashMap<String, Item>,
             next: u32,
             prompts: u32,
+            sessions: u32,
             dismiss: bool,
         }
 
@@ -2876,6 +3260,7 @@ mod tests {
                 if algorithm != "plain" {
                     return Err(fdo::Error::NotSupported(algorithm.into()));
                 }
+                self.0.lock().unwrap().sessions += 1;
                 Ok((
                     OwnedValue::from(0u8),
                     path("/org/freedesktop/secrets/session/1"),
@@ -3144,6 +3529,10 @@ mod tests {
 
             pub fn prompts(&self) -> u32 {
                 self.state.lock().unwrap().prompts
+            }
+
+            pub fn sessions(&self) -> u32 {
+                self.state.lock().unwrap().sessions
             }
         }
     }

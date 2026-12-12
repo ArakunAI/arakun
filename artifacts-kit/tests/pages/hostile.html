@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hostile Markdown</title>
+<meta name="description" content="Markdown that tries to run script, to see that it comes out as text.">
+<script src="/_kit/kit.js"></script>
+<script type="module">
+// Nothing below may set `window.pwned`, make an element with an `on…`
+// attribute, or leave a link or picture with an address that is not http,
+// https, mailto or relative. `tools/shoot.mjs` prints the three checks.
+const hostile = [
+  "# Hostile <script>window.pwned = 1<\/script>",
+  "",
+  "<script>window.pwned = 2<\/script>",
+  "",
+  "<img src=x onerror=\"window.pwned = 3\">",
+  "",
+  "<svg onload=\"window.pwned = 4\"></svg> and <iframe srcdoc=\"<script>parent.pwned = 5<\/script>\"></iframe>",
+  "",
+  "[a link](javascript:window.pwned=6) [b](JaVaScRiPt:window.pwned=7) [c](&#106;avascript:window.pwned=8) [d](java\tscript:window.pwned=9)",
+  "",
+  "![an image](javascript:window.pwned=10) ![data](data:text/html,<script>window.pwned=11<\/script>)",
+  "",
+  "<javascript:window.pwned=12> and [e](data:text/html;base64,PHNjcmlwdD53aW5kb3cucHduZWQ9MTM8L3NjcmlwdD4=)",
+  "",
+  "![alt\" onerror=\"window.pwned=14](data:image/gif;base64,R0lGODlhAQABAAAAACw= \"t\\\" onerror=\\\"window.pwned=15\")",
+  "",
+  "| <img src=x onerror=window.pwned=16> | `<script>` |",
+  "|--|--|",
+  "| [x](vbscript:pwned) | &lt;script&gt;window.pwned = 17&lt;/script&gt; |",
+  "",
+  "- [ ] <input onfocus=window.pwned=18 autofocus>",
+  "",
+  "```chart",
+  '{ "type": "bar", "title": "<img src=x onerror=window.pwned=19>", "mount": "body", "labels": ["<script>window.pwned=20<\/script>"], "series": [{ "name": "<b onclick=pwned>x</b>", "color": "red;background:url(javascript:pwned)", "data": [3] }] }',
+  "```",
+  "",
+  "```mermaid",
+  "graph TD; A[<img src=x onerror=window.pwned=21>]",
+  "```",
+  "",
+  "A [safe link](https://example.com) and a [relative one](other.html) stay links.",
+].join("\n");
+arakun.doc(hostile);
+</script>

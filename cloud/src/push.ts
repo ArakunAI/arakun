@@ -14,6 +14,7 @@
 // subscription as it does a browser's. 503 while the credentials are unset.
 
 import { b64url, discard, error, fromB64url, utf8, type Env } from "./util";
+import { log, report } from "./telemetry";
 
 /// The largest sealed message we take. APNs and FCM carry 4 KB each; the body
 /// grows by a third in base64 and the wrapper needs room. The computer keeps
@@ -41,14 +42,9 @@ export async function push(request: Request, env: Env, url: URL): Promise<Respon
   const match = ROUTE.exec(url.pathname);
   if (!match) return null;
   if (request.method !== "POST") return error(405, "method not allowed");
-  const service = match[1] as "apns" | "apns-sandbox" | "fcm";
-  let token: string;
-  try {
-    token = decodeURIComponent(match[2]!);
-  } catch {
-    return error(404, "no such subscription");
-  }
-  if (!(service === "fcm" ? FCM_TOKEN : APNS_TOKEN).test(token)) return error(404, "no such subscription");
+  const sub = subscriptionOf(match);
+  if (!sub) return error(404, "no such subscription");
+  const { service, token } = sub;
   if (request.headers.get("Content-Encoding")?.toLowerCase() !== "aes128gcm") return error(415, "the body must be aes128gcm");
   if (!(await vapidOk(request.headers.get("Authorization"), url.origin))) return error(401, "bad vapid authorization");
   // A key per token: one subscription cannot crowd out another.
@@ -59,8 +55,7 @@ export async function push(request: Request, env: Env, url: URL): Promise<Respon
   const ttl = Math.min(MAX_TTL, Math.max(0, Math.floor(Number(request.headers.get("TTL") ?? "0")) || 0));
   const urgent = (request.headers.get("Urgency") ?? "normal").toLowerCase() === "high";
   const sealed = b64url(body);
-  const sent = service === "fcm" ? await toFcm(env, token, sealed, ttl, urgent) : await toApns(env, service === "apns-sandbox", token, sealed, ttl, urgent);
-  switch (sent) {
+  switch (await deliver(env, service, token, sealed, { ttl, urgent })) {
     case "sent":
       return new Response(null, { status: 201 });
     case "gone":
@@ -74,7 +69,52 @@ export async function push(request: Request, env: Env, url: URL): Promise<Respon
   }
 }
 
-type Sent = "sent" | "gone" | "busy" | "unset" | "failed";
+export type Service = "apns" | "apns-sandbox" | "fcm";
+export type Sent = "sent" | "gone" | "busy" | "unset" | "failed";
+
+export interface Delivery {
+  /// Seconds Apple or Google may keep it for a phone that is off.
+  ttl: number;
+  urgent: boolean;
+  /// A newer notice with the same key replaces an older one still shown or
+  /// waiting. At most 64 bytes, as Apple allows.
+  collapse?: string;
+}
+
+/// Parses `/push/v1/<service>/<token>` of this Worker, as an app's
+/// subscription names it, or null when it is not one.
+export function endpointOf(endpoint: string, origin: string): { service: Service; token: string } | null {
+  let url: URL;
+  try {
+    url = new URL(endpoint);
+  } catch {
+    return null;
+  }
+  if (url.origin !== origin || url.search || url.hash) return null;
+  const match = ROUTE.exec(url.pathname);
+  return match ? subscriptionOf(match) : null;
+}
+
+function subscriptionOf(match: RegExpExecArray): { service: Service; token: string } | null {
+  const service = match[1] as Service;
+  let token: string;
+  try {
+    token = decodeURIComponent(match[2]!);
+  } catch {
+    return null;
+  }
+  return (service === "fcm" ? FCM_TOKEN : APNS_TOKEN).test(token) ? { service, token } : null;
+}
+
+/// Whether the Worker has the keys for Apple or for Google.
+export function pushSetUp(env: Env): boolean {
+  return Boolean((env.APNS_KEY && env.APNS_KEY_ID && env.APNS_TEAM_ID && env.APNS_TOPIC) || env.FCM_SERVICE_ACCOUNT);
+}
+
+/// Hands a sealed notice (base64url) to Apple or Google.
+export function deliver(env: Env, service: Service, token: string, sealed: string, d: Delivery): Promise<Sent> {
+  return service === "fcm" ? toFcm(env, token, sealed, d) : toApns(env, service === "apns-sandbox", token, sealed, d);
+}
 
 /// The request's body, or null if it is over `max`, read no further than that.
 async function bytes(request: Request, max: number): Promise<Uint8Array | null> {
@@ -138,7 +178,7 @@ export async function vapidOk(header: string | null, origin: string): Promise<bo
 const APNS_TOKEN_FOR_MS = 40 * 60 * 1000;
 let apnsToken: { jwt: string; at: number; key: string } | null = null;
 
-async function toApns(env: Env, sandbox: boolean, device: string, sealed: string, ttl: number, urgent: boolean): Promise<Sent> {
+async function toApns(env: Env, sandbox: boolean, device: string, sealed: string, { ttl, urgent, collapse }: Delivery): Promise<Sent> {
   if (!env.APNS_KEY || !env.APNS_KEY_ID || !env.APNS_TEAM_ID || !env.APNS_TOPIC) return "unset";
   const jwt = await apnsJwt(env.APNS_KEY, env.APNS_KEY_ID, env.APNS_TEAM_ID);
   if (!jwt) return "unset";
@@ -161,11 +201,12 @@ async function toApns(env: Env, sandbox: boolean, device: string, sealed: string
         // 0 tells Apple to try once and keep nothing, as a TTL of 0 asks.
         "apns-expiration": ttl ? String(Math.floor(Date.now() / 1000) + ttl) : "0",
         "content-type": "application/json",
+        ...(collapse ? { "apns-collapse-id": collapse } : {}),
       },
       body: JSON.stringify(payload),
     });
   } catch (e) {
-    console.error("push: APNs could not be reached:", e);
+    report("push: APNs could not be reached", e);
     return "failed";
   }
   if (res.ok) {
@@ -182,7 +223,7 @@ async function toApns(env: Env, sandbox: boolean, device: string, sealed: string
   if (res.status === 429) return "busy";
   // Our own key was refused: the next call makes a new token.
   if (res.status === 403) apnsToken = null;
-  console.error(`push: APNs answered ${res.status} ${reason}`);
+  log.error("push: APNs answered an error", { status: res.status, reason });
   return "failed";
 }
 
@@ -209,7 +250,7 @@ interface ServiceAccount {
   token_uri?: string;
 }
 
-async function toFcm(env: Env, device: string, sealed: string, ttl: number, urgent: boolean): Promise<Sent> {
+async function toFcm(env: Env, device: string, sealed: string, { ttl, urgent, collapse }: Delivery): Promise<Sent> {
   const account = serviceAccount(env.FCM_SERVICE_ACCOUNT);
   if (!account) return "unset";
   const token = await fcmAccess(account);
@@ -219,7 +260,7 @@ async function toFcm(env: Env, device: string, sealed: string, ttl: number, urge
       token: device,
       // Data only: the app decides what to show once it has opened `e`.
       data: { e: sealed },
-      android: { priority: urgent ? "HIGH" : "NORMAL", ttl: `${ttl}s` },
+      android: { priority: urgent ? "HIGH" : "NORMAL", ttl: `${ttl}s`, ...(collapse ? { collapse_key: collapse } : {}) },
     },
   };
   let res: Response;
@@ -230,7 +271,7 @@ async function toFcm(env: Env, device: string, sealed: string, ttl: number, urge
       body: JSON.stringify(message),
     });
   } catch (e) {
-    console.error("push: FCM could not be reached:", e);
+    report("push: FCM could not be reached", e);
     return "failed";
   }
   if (res.ok) {
@@ -244,7 +285,7 @@ async function toFcm(env: Env, device: string, sealed: string, ttl: number, urge
   if (res.status === 404 || code === "UNREGISTERED" || code === "SENDER_ID_MISMATCH") return "gone";
   if (res.status === 429 || code === "QUOTA_EXCEEDED") return "busy";
   if (res.status === 401) fcmToken = null;
-  console.error(`push: FCM answered ${res.status} ${code}`);
+  log.error("push: FCM answered an error", { status: res.status, code });
   return "failed";
 }
 
@@ -279,7 +320,7 @@ async function fcmAccess(account: ServiceAccount): Promise<string | null> {
       body: new URLSearchParams({ grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer", assertion }).toString(),
     });
     if (!res.ok) {
-      console.error(`push: Google refused the service account: ${res.status}`);
+      log.error("push: Google refused the service account", { status: res.status });
       await discard(res);
       return null;
     }
@@ -288,7 +329,7 @@ async function fcmAccess(account: ServiceAccount): Promise<string | null> {
     fcmToken = { token: j.access_token, until: now + (j.expires_in ?? 3600), account: account.client_email };
     return j.access_token;
   } catch (e) {
-    console.error("push: Google could not be reached:", e);
+    report("push: Google could not be reached", e);
     return null;
   }
 }
@@ -305,7 +346,7 @@ async function importPkcs8(pem: string, algorithm: SubtleCryptoImportKeyAlgorith
     const der = Uint8Array.from(atob(body), (c) => c.charCodeAt(0));
     return await crypto.subtle.importKey("pkcs8", der, algorithm, false, ["sign"]);
   } catch (e) {
-    console.error("push: the private key does not import:", e);
+    report("push: the private key does not import", e);
     return null;
   }
 }

@@ -112,6 +112,7 @@ pub fn submit(
 /// A popover survey was shown. Counted as usage, so it needs that consent.
 pub fn shown(s: &Survey) {
     telemetry::capture(
+        // l10n: a PostHog event name
         "survey shown",
         &[("$survey_id", &s.id), ("$survey_name", &s.name)],
     );
@@ -119,6 +120,7 @@ pub fn shown(s: &Survey) {
 
 pub fn dismissed(s: &Survey) {
     telemetry::capture(
+        // l10n: a PostHog event name
         "survey dismissed",
         &[("$survey_id", &s.id), ("$survey_name", &s.name)],
     );

@@ -99,6 +99,7 @@ impl ZoneSettings {
     /// "Full (strict)", "Flexible"...
     pub fn ssl_label(&self) -> &'static str {
         match self.ssl.as_str() {
+            // l10n: Cloudflare's names for its SSL/TLS modes, as its dashboard shows them.
             "strict" => "Full (strict)",
             "full" => "Full",
             "flexible" => "Flexible",

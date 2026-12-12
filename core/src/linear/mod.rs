@@ -15,7 +15,9 @@ pub mod issues;
 pub mod outbox;
 pub mod pr;
 pub mod prompt;
+pub mod ready;
 pub mod remote;
+pub mod review;
 pub mod runs;
 pub mod start;
 pub mod task;
@@ -26,6 +28,8 @@ use std::sync::OnceLock;
 use std::time::Duration;
 
 use serde_json::{Value, json};
+
+use crate::t;
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum ApiError {
@@ -47,10 +51,10 @@ impl From<crate::guard::Panicked> for ApiError {
 impl ApiError {
     pub fn message(&self) -> String {
         match self {
-            ApiError::SignedOut => "Linear refused the sign-in. Sign in again.".into(),
+            ApiError::SignedOut => t!("linear-signed-out").to_string(),
             ApiError::Failed(m) => m.clone(),
             ApiError::Limited { until } => {
-                format!("Linear asked to wait until {}.", crate::when::clock(*until))
+                t!("linear-rate-limited", time = crate::when::clock(*until)).to_string()
             }
         }
     }
@@ -74,11 +78,13 @@ pub fn answer(status: u16, retry: Option<&str>, text: &str, now: u64) -> Result<
         return Err(ApiError::Failed(m.to_string()));
     }
     if !(200..300).contains(&status) {
-        return Err(ApiError::Failed(format!("Linear answered {status}.")));
+        return Err(ApiError::Failed(
+            t!("linear-answered-status", status = status).to_string(),
+        ));
     }
     match v.get("data") {
         Some(d) if d.is_object() => Ok(d.clone()),
-        _ => Err(ApiError::Failed("Linear sent no data.".into())),
+        _ => Err(ApiError::Failed(t!("linear-no-data").to_string())),
     }
 }
 
@@ -104,6 +110,18 @@ fn http() -> &'static ureq::Agent {
 /// Linear takes the key as it is, without `Bearer`, and only in the header.
 pub fn call(key: &str, query: &str, variables: Value) -> Result<Value, ApiError> {
     let now = crate::model::unix_now();
+    let (status, retry, text) = send(key, query, variables)?;
+    answer(status, retry.as_deref(), &text, now)
+}
+
+/// Sends `query` and reads the answer as it came: the status, Retry-After
+/// and the body. Fails only when Linear could not be reached, so a
+/// connection can tell offline from a refused key.
+pub fn send(
+    key: &str,
+    query: &str,
+    variables: Value,
+) -> Result<(u16, Option<String>, String), ApiError> {
     let body = json!({ "query": query, "variables": variables }).to_string();
     let request = ureq::http::Request::builder()
         .method("POST")
@@ -111,10 +129,12 @@ pub fn call(key: &str, query: &str, variables: Value) -> Result<Value, ApiError>
         .header("Content-Type", "application/json")
         .header("Authorization", key)
         .body(body)
-        .map_err(|e| ApiError::Failed(format!("Couldn't reach Linear: {e}")))?;
-    let mut reply = http()
-        .run(request)
-        .map_err(|e| ApiError::Failed(format!("Couldn't reach Linear: {e}")))?;
+        .map_err(|e| {
+            ApiError::Failed(t!("linear-unreachable", error = e.to_string()).to_string())
+        })?;
+    let mut reply = http().run(request).map_err(|e| {
+        ApiError::Failed(t!("linear-unreachable", error = e.to_string()).to_string())
+    })?;
     let status = reply.status().as_u16();
     let retry = reply
         .headers()
@@ -126,8 +146,10 @@ pub fn call(key: &str, query: &str, variables: Value) -> Result<Value, ApiError>
         .with_config()
         .limit(ANSWER_LIMIT)
         .read_to_string()
-        .map_err(|e| ApiError::Failed(format!("Linear's answer was cut short: {e}")))?;
-    answer(status, retry.as_deref(), &text, now)
+        .map_err(|e| {
+            ApiError::Failed(t!("linear-answer-cut-short", error = e.to_string()).to_string())
+        })?;
+    Ok((status, retry, text))
 }
 
 #[cfg(test)]

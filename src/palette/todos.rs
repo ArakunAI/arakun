@@ -86,6 +86,7 @@ impl Todos {
 
     fn save_to(&self, path: &Path) {
         if let Ok(bytes) = serde_json::to_vec_pretty(self) {
+            // l10n: goes to the log
             crate::stored::write_soon(path, bytes, "could not save the to-dos");
         }
     }
@@ -107,11 +108,11 @@ pub fn parse(text: &str) -> Option<String> {
     const HEADS: &[&str] = &[
         "to-do:",
         "todo:",
-        "to do:",
-        "add a todo",
-        "add a to-do",
-        "new todo",
-        "new to-do",
+        "to do:",      // l10n: matches what is typed
+        "add a todo",  // l10n: matches what is typed
+        "add a to-do", // l10n: matches what is typed
+        "new todo",    // l10n: matches what is typed
+        "new to-do",   // l10n: matches what is typed
     ];
     for h in HEADS {
         // Whole words: "add a todos endpoint" is not "add a todo".
@@ -129,10 +130,10 @@ pub fn parse(text: &str) -> Option<String> {
     let head = "add ";
     if lower.starts_with(head) {
         for tail in [
-            "to my todos",
-            "to my to-dos",
-            "to my todo list",
-            "to my list",
+            "to my todos",     // l10n: matches what is typed
+            "to my to-dos",    // l10n: matches what is typed
+            "to my todo list", // l10n: matches what is typed
+            "to my list",      // l10n: matches what is typed
         ] {
             if let Some(mid) = lower.strip_suffix(tail)
                 && mid.ends_with(char::is_whitespace)

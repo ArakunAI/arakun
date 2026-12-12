@@ -6,9 +6,21 @@
 //! What it allows on purpose: strong fills (`bg(theme::mix(0.8))` for a
 //! pressed white button) and borders above the strong role. Text sizes that
 //! scale with something (`px(size * 0.4)`) are not literals and pass. Corners,
-//! padding and gaps must go through a scale whatever they are made of.
+//! padding and gaps must go through a scale whatever they are made of. A text
+//! color is a role, never `theme::mix(…)`. A retired name (an old text size,
+//! gray alias or `ui::badge`) fails everywhere but where it is defined and the
+//! team code that still needs it.
+//!
+//! `ui::sp` takes a step of the spacing scale (`ui::space`). The app had many
+//! values off it when that check came in; `spacing_baseline.txt` counts them
+//! per file. A file may not get more, and when one gets fewer, the test asks
+//! for the lower count: `ARAKUN_BLESS=1 cargo test --no-default-features
+//! --features extras --bin arakun design_lint` writes it.
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+
+const SPACING_BASELINE: &str = "src/spacing_baseline.txt";
 
 /// Files that define the system or show it off, and the island: a black HUD
 /// over the desktop with type of its own, the same whatever the app's scale.
@@ -349,16 +361,161 @@ fn hand_timed(line: &str, next: &str) -> Vec<String> {
     found
 }
 
+/// The literal values in `sp(…)` on `line` that are not a step of the
+/// spacing scale. Zero is no space, so it passes. A variable or an
+/// expression is not checked: it is a named value or derived from one.
+fn off_scale(line: &str) -> Vec<f32> {
+    let code = code_only(line);
+    code.match_indices("sp(")
+        .filter(|(i, _)| !code[..*i].ends_with(|c: char| c.is_ascii_alphanumeric() || c == '_'))
+        .filter_map(|(i, m)| {
+            let rest = code[i + m.len()..].trim_start();
+            let n: String = rest
+                .chars()
+                .take_while(|c| c.is_ascii_digit() || *c == '.')
+                .collect();
+            let v = n.parse::<f32>().ok()?;
+            rest[n.len()..].trim_start().starts_with(')').then_some(v)
+        })
+        .filter(|&v| v != 0. && !crate::ui::space::STEPS.iter().any(|&(_, s)| s == v))
+        .collect()
+}
+
+/// Names the system has retired, with what replaced them. Code behind the
+/// private `team` feature and `src/arakun_teams/` still uses them, so they stay
+/// in `theme` and `ui` for it, and only there may they be used.
+const RETIRED: &[(&str, &str)] = &[
+    ("TEXT_XS", ".ty(Type::Caption)"),
+    ("TEXT_SM", ".ty(Type::Label), Caption or Mono"),
+    ("TEXT_MD", ".ty(Type::Body)"),
+    ("TEXT_LG", ".ty(Type::Body) or Heading"),
+    ("TEXT_TITLE", ".ty(Type::Title)"),
+    ("theme::stroke()", "theme::border_subtle()"),
+    ("theme::hover()", "theme::fill_hover()"),
+    ("theme::selection()", "theme::fill_selected()"),
+    ("ui::badge", "ui::tag"),
+    ("kit::badge", "kit::tag"),
+];
+
+/// Where the retired names may still be used: where they are defined, and the
+/// team code this repository can't change.
+const RETIRED_OK: &[&str] = &[
+    "core/src/theme.rs",
+    "core/src/ui.rs",
+    "src/design_lint.rs",
+    "src/arakun_teams/",
+];
+
+/// The retired names on `line`.
+fn retired(line: &str) -> Vec<String> {
+    let code = code_only(line);
+    let ident = |c: char| c.is_ascii_alphanumeric() || c == '_';
+    RETIRED
+        .iter()
+        .filter(|(old, _)| {
+            code.match_indices(old).any(|(i, _)| {
+                // The whole name: `theme::hover()` is not `my_theme::hover()`,
+                // nor `TEXT_SM` `TEXT_SMALL`.
+                !code[..i].ends_with(ident) && !code[i + old.len()..].starts_with(ident)
+            })
+        })
+        .map(|(old, new)| format!("{old} is retired: use {new}"))
+        .collect()
+}
+
+/// The calls that take a text color. `ui::text(` on its own too, since rustfmt
+/// can put its `Type::…` on the next line.
+const TEXT_COLOR_CALLS: &[&str] = &[".text_color(", "ui::text(", "kit::text(", "text(Type::"];
+
+/// Structs whose colors are all text colors, so a `theme::mix(…)` anywhere in
+/// a literal of one is a text gray off the roles. `MdStyle` carries the colors
+/// of a reply or a thought into the markdown renderer, out of sight of
+/// `TEXT_COLOR_CALLS`.
+const TEXT_STYLES: &[&str] = &["MdStyle {"];
+
+const MIXED: &str = "text color from theme::mix: use theme::text / text_muted / text_subtle / \
+                     text_faint";
+
+/// `first` up to the `close` that balances its `open`, over the next lines if
+/// it runs on.
+fn balanced(first: String, lines: &[&str], open: char, close: char) -> String {
+    let mut depth = 0;
+    let mut out = String::new();
+    let rest = lines.iter().take(15).map(|l| code_only(l));
+    for part in std::iter::once(first).chain(rest) {
+        for c in part.chars() {
+            out.push(c);
+            if c == open {
+                depth += 1;
+            } else if c == close {
+                depth -= 1;
+                if depth == 0 {
+                    return out;
+                }
+            }
+        }
+        out.push('\n');
+    }
+    out
+}
+
+/// A call to `mix(`, not to a name that ends in it.
+fn calls_mix(code: &str) -> bool {
+    code.match_indices("mix(")
+        .any(|(j, _)| !code[..j].ends_with(|c: char| c.is_ascii_alphanumeric() || c == '_'))
+}
+
+/// A text color made with `theme::mix(…)` in a call that starts on line `n`:
+/// any strength, since a gray off the roles is one that neither the Grays
+/// setting nor high contrast reaches. The argument may run over the next
+/// lines (an `if` with a gray in each branch). `theme.rs` makes the roles
+/// from `mix`.
+fn mixed_text(lines: &[&str], n: usize) -> Option<String> {
+    let line = code_only(lines[n]);
+    for call in TEXT_COLOR_CALLS {
+        for (i, _) in line.match_indices(call) {
+            let arg = balanced(
+                line[i + call.len() - 1..].to_string(),
+                &lines[n + 1..],
+                '(',
+                ')',
+            );
+            if calls_mix(&arg) {
+                return Some(MIXED.into());
+            }
+        }
+    }
+    None
+}
+
+/// A `theme::mix(…)` in a literal of one of the `TEXT_STYLES` that starts on
+/// line `n`, such as `MdStyle { color: theme::mix(0.78), .. }`.
+fn mixed_style(lines: &[&str], n: usize) -> Option<String> {
+    let line = code_only(lines[n]);
+    for name in TEXT_STYLES {
+        for (i, _) in line.match_indices(name) {
+            // The definition and its methods are not a literal.
+            let before = line[..i].trim_end();
+            if before.ends_with("struct") || before.ends_with("impl") {
+                continue;
+            }
+            let body = balanced(
+                line[i + name.len() - 1..].to_string(),
+                &lines[n + 1..],
+                '{',
+                '}',
+            );
+            if calls_mix(&body) {
+                return Some(MIXED.into());
+            }
+        }
+    }
+    None
+}
+
 /// What is wrong with a line, if anything.
 fn problems(line: &str) -> Vec<String> {
     let mut found = Vec::new();
-    for a in numbers_after(line, ".text_color(theme::mix(") {
-        if a >= 0.2 {
-            found.push(format!(
-                "text color mix({a}): use theme::text / text_muted / text_subtle / text_faint"
-            ));
-        }
-    }
     for a in numbers_after(line, ".border_color(theme::mix(") {
         if a <= 0.2 {
             found.push(format!(
@@ -374,7 +531,7 @@ fn problems(line: &str) -> Vec<String> {
         }
     }
     for v in numbers_after(line, ".text_size(px(") {
-        found.push(format!("text size {v}: use ui::TEXT_* or .ty(Type::…)"));
+        found.push(format!("text size {v}: use .ty(Type::…)"));
     }
     // Code only, so a comment can't trip these and a raw string can't hide.
     let code = &code_only(line);
@@ -415,14 +572,30 @@ fn views_use_the_design_system() {
             .unwrap_or(&file)
             .to_string_lossy()
             .replace('\\', "/");
-        if EXEMPT.contains(&rel.as_str()) {
-            continue;
-        }
         let Ok(text) = std::fs::read_to_string(&file) else {
             continue;
         };
-        let scaled = !SCALE_EXEMPT.iter().any(|d| rel.starts_with(d));
         let lines: Vec<&str> = text.lines().collect();
+        // The system's own files and the gallery may write values by hand, but
+        // not use a retired name or a text gray off the roles.
+        let retired_ok = RETIRED_OK.iter().any(|ok| rel.starts_with(ok));
+        for (n, line) in lines.iter().enumerate() {
+            if !retired_ok {
+                for p in retired(line) {
+                    report.push(format!("{rel}:{}: {p}", n + 1));
+                }
+            }
+            if rel != "core/src/theme.rs"
+                && rel != "src/design_lint.rs"
+                && let Some(p) = mixed_text(&lines, n).or_else(|| mixed_style(&lines, n))
+            {
+                report.push(format!("{rel}:{}: {p}", n + 1));
+            }
+        }
+        if EXEMPT.contains(&rel.as_str()) {
+            continue;
+        }
+        let scaled = !SCALE_EXEMPT.iter().any(|d| rel.starts_with(d));
         for (n, line) in lines.iter().enumerate() {
             for p in problems(line) {
                 report.push(format!("{rel}:{}: {p}", n + 1));
@@ -448,6 +621,105 @@ fn views_use_the_design_system() {
         report.len(),
         report.join("\n")
     );
+}
+
+/// Every `sp(…)` takes a step of the scale, so gaps line up from one screen
+/// to the next. Files counted in the baseline may only get fewer values off it.
+#[test]
+fn spacing_stays_on_the_scale() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let mut files = Vec::new();
+    sources(&root.join("src"), &mut files);
+    sources(&root.join("core/src"), &mut files);
+    let mut found: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    for file in files {
+        let rel = file
+            .strip_prefix(root)
+            .unwrap_or(&file)
+            .to_string_lossy()
+            .replace('\\', "/");
+        if SCALE_EXEMPT.iter().any(|d| rel.starts_with(d)) {
+            continue;
+        }
+        let Ok(text) = std::fs::read_to_string(&file) else {
+            continue;
+        };
+        for (n, line) in text.lines().enumerate() {
+            for v in off_scale(line) {
+                found
+                    .entry(rel.clone())
+                    .or_default()
+                    .push(format!("{rel}:{}: sp({v})", n + 1));
+            }
+        }
+    }
+
+    let path = root.join(SPACING_BASELINE);
+    if crate::env_flag::on("ARAKUN_BLESS") {
+        let mut out = String::from(
+            "# Spacing off the scale (ui::space), per file (see src/design_lint.rs).\n\
+             # Only ever lower these: move the value to the nearest step instead.\n",
+        );
+        for (rel, at) in &found {
+            out.push_str(&format!("{rel} {}\n", at.len()));
+        }
+        std::fs::write(&path, out).expect("write the baseline");
+        return;
+    }
+    let baseline: BTreeMap<String, usize> = std::fs::read_to_string(&path)
+        .unwrap_or_default()
+        .lines()
+        .filter(|l| !l.starts_with('#'))
+        .filter_map(|l| {
+            let (file, n) = l.rsplit_once(' ')?;
+            Some((file.to_string(), n.parse().ok()?))
+        })
+        .collect();
+    let mut more = Vec::new();
+    let mut fewer = Vec::new();
+    for (rel, at) in &found {
+        let allowed = baseline.get(rel).copied().unwrap_or(0);
+        if at.len() > allowed {
+            more.push(format!(
+                "{rel}: {} off the scale, {allowed} allowed. One of these is new:\n  {}",
+                at.len(),
+                at.join("\n  ")
+            ));
+        }
+    }
+    for (rel, &allowed) in &baseline {
+        let now = found.get(rel).map_or(0, Vec::len);
+        if now < allowed {
+            fewer.push(format!("{rel}: {now}, was {allowed}"));
+        }
+    }
+    assert!(
+        more.is_empty(),
+        "Spacing off the scale. Use a step of ui::space (2, 4, 6, 8, 12, 16, 24, 32):\n{}",
+        more.join("\n")
+    );
+    assert!(
+        fewer.is_empty(),
+        "Fewer spacing values off the scale than {SPACING_BASELINE} allows. Lower it with \
+         `ARAKUN_BLESS=1 cargo test --no-default-features --features extras --bin arakun \
+         design_lint`:\n{}",
+        fewer.join("\n")
+    );
+}
+
+#[test]
+fn the_lint_catches_spacing_off_the_scale() {
+    assert_eq!(off_scale(".gap(ui::sp(10.))"), vec![10.]);
+    assert_eq!(off_scale(".px(sp(14.0)).py(sp( 5. ))"), vec![14., 5.]);
+    assert!(off_scale(".gap(ui::sp(8.)).p(ui::sp(32.))").is_empty());
+    // Zero, names and expressions pass; the call is `sp` and nothing longer.
+    assert!(off_scale(".p(ui::sp(0.))").is_empty());
+    assert!(off_scale(".p(ui::sp(ui::PAGE_PAD)).gap(sp(GAP))").is_empty());
+    assert!(off_scale(".gap(ui::sp(10. * scale))").is_empty());
+    assert!(off_scale("let w = wsp(10.);").is_empty());
+    // Comments and strings don't count.
+    assert!(off_scale(".gap(ui::sp(8.)) // was sp(10.)").is_empty());
+    assert!(off_scale("let s = \"sp(10.)\";").is_empty());
 }
 
 #[test]
@@ -525,8 +797,110 @@ fn the_lint_catches_motion_timed_by_hand() {
 }
 
 #[test]
+fn the_lint_catches_retired_names() {
+    assert_eq!(retired(".border_color(theme::stroke())").len(), 1);
+    assert_eq!(retired(".hover(|s| s.bg(theme::hover()))").len(), 1);
+    assert_eq!(
+        retired(".bg(theme::selection()).border_color(theme::stroke())").len(),
+        2
+    );
+    assert!(retired(".bg(theme::fill_selected())").is_empty());
+    assert_eq!(retired(".text_size(px(ui::TEXT_SM))").len(), 1);
+    assert_eq!(retired("let size = px(crate::ui::TEXT_LG * 1.4);").len(), 1);
+    assert_eq!(retired("size: TEXT_TITLE,").len(), 1);
+    assert!(retired(".ty(Type::Label)").is_empty());
+    assert!(retired("const TEXT_LIMIT: usize = 24_000;").is_empty());
+    assert!(retired("let n = MAX_TEXT_SM;").is_empty());
+    // Longer names, other modules, comments and strings.
+    assert!(retired(".bg(theme::selection_strong())").is_empty());
+    assert!(retired(".bg(my_theme::hover())").is_empty());
+    assert!(retired(".bg(theme::fill_hover()) // was theme::hover()").is_empty());
+    assert!(retired("let s = \"theme::stroke()\";").is_empty());
+    assert_eq!(
+        retired(".child(ui::badge(t!(\"x\"), Tone::Success))").len(),
+        1
+    );
+    assert!(retired(".child(ui::tag(t!(\"x\"), Tone::Success))").is_empty());
+    assert!(retired("fn avatar_badge(").is_empty());
+}
+
+#[test]
+fn the_lint_catches_a_text_color_from_mix() {
+    let one = |l: &str| mixed_text(&[l], 0);
+    assert!(one(".text_color(theme::mix(0.45))").is_some());
+    // Any strength, a literal or not.
+    assert!(one(".text_color(theme::mix(0.15))").is_some());
+    assert!(one(".text_color(theme::mix(alpha * 0.6))").is_some());
+    assert!(one("ui::text(Type::Caption, theme::mix(0.5), label)").is_some());
+    assert!(one(".text_color(if on { theme::text() } else { theme::mix(0.3) })").is_some());
+    // Split over lines, as rustfmt does.
+    let split = [
+        ".text_color(if on {",
+        "    theme::text()",
+        "} else {",
+        "    theme::mix(0.3)",
+        "})",
+    ];
+    assert!(mixed_text(&split, 0).is_some());
+    let text = [
+        "ui::text(",
+        "    Type::Label,",
+        "    theme::mix(0.5),",
+        "    label,",
+        ")",
+    ];
+    assert!(mixed_text(&text, 0).is_some());
+    let text = [
+        "crate::ui::text(",
+        "    Type::Label,",
+        "    theme::text_subtle(),",
+        ")",
+    ];
+    assert!(mixed_text(&text, 0).is_none());
+    // A mix after the call has closed is a fill, not the text.
+    let after = [".text_color(theme::text())", ".bg(theme::mix(0.8))"];
+    assert!(mixed_text(&after, 0).is_none());
+    assert!(one(".text_color(theme::text_subtle()).bg(theme::mix(0.8))").is_none());
+    assert!(one(".text_color(theme::text_faint()) // not theme::mix(0.3)").is_none());
+    assert!(one(".text_color(remix(0.3))").is_none());
+}
+
+#[test]
+fn the_lint_catches_a_text_color_from_mix_in_a_style() {
+    let reply = [
+        "MdStyle {",
+        "    size: 14.,",
+        "    color: theme::mix(0.78),",
+        "    strong: theme::text(),",
+        "}",
+    ];
+    assert!(mixed_style(&reply, 0).is_some());
+    assert!(mixed_style(&["let st = MdStyle { color: theme::mix(0.5), ..st };"], 0).is_some());
+    let roles = [
+        "crate::agent::markdown::MdStyle {",
+        "    color: theme::text(),",
+        "    ..super::body_style()",
+        "},",
+    ];
+    assert!(mixed_style(&roles, 0).is_none());
+    // A mix after the literal has closed is not one of its colors.
+    let after = [
+        "MdStyle { color: theme::text_muted(), ..st }",
+        ".bg(theme::mix(0.8))",
+    ];
+    assert!(mixed_style(&after, 0).is_none());
+    // The definition and its methods are not a literal.
+    let methods = [
+        "impl MdStyle {",
+        "    fn tint() -> Hsla { theme::mix(0.3) }",
+        "}",
+    ];
+    assert!(mixed_style(&methods, 0).is_none());
+    assert!(mixed_style(&["pub struct MdStyle {"], 0).is_none());
+}
+
+#[test]
 fn the_lint_catches_what_it_should() {
-    assert_eq!(problems(".text_color(theme::mix(0.45))").len(), 1);
     assert_eq!(problems(".border_color(theme::mix(0.08))").len(), 1);
     assert_eq!(problems(".bg(theme::mix(0.04))").len(), 1);
     assert_eq!(problems(".text_size(px(12.))").len(), 1);
@@ -550,7 +924,7 @@ fn the_lint_catches_what_it_should() {
     );
     assert!(problems(".font_weight(FontWeight::SEMIBOLD)").is_empty());
     assert!(problems(".bg(theme::mix(0.8))").is_empty());
-    assert!(problems(".text_size(px(ui::TEXT_SM))").is_empty());
+    assert!(problems(".ty(Type::Label)").is_empty());
     assert_eq!(problems(".text_size(px(18.))").len(), 1);
     assert!(problems(".text_size(px(size * 0.4))").is_empty());
     assert!(problems(".text_color(theme::text_subtle())").is_empty());

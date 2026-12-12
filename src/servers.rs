@@ -27,6 +27,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::secret::Secret;
+use crate::t;
 
 /// A server this app is paired with.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -153,21 +154,23 @@ pub fn account_to_leave(saved: &Saved) -> Option<&str> {
 /// sign-in only ever goes to the service that issued it.
 pub fn account_label<'a>(saved: &'a Saved, base: &str) -> Result<&'a str, String> {
     let Way::Account { label } = &saved.way else {
-        return Err("This server is not reached through your account.".into());
+        return Err(t!("servers-not-through-account").to_string());
     };
     if !crate::cloud::same_origin(&saved.origin, base) {
-        return Err(format!(
-            "This server belongs to another account server ({}), not {}.",
-            saved.origin.trim_end_matches('/'),
-            base.trim_end_matches('/')
-        ));
+        return Err(t!(
+            "servers-other-account-server",
+            origin = saved.origin.trim_end_matches('/'),
+            base = base.trim_end_matches('/')
+        )
+        .to_string());
     }
     Ok(label)
 }
 
 /// What pasting a link of the old relay gets.
-pub const RELAY_LINK: &str =
-    "Relay links are no longer used. Sign in on the server with `arakun-server login`.";
+pub fn relay_link() -> String {
+    t!("servers-relay-link-old").to_string()
+}
 
 /// What a pairing link says.
 #[derive(Clone, Debug, PartialEq)]
@@ -185,17 +188,17 @@ pub struct Invite {
 /// `https://host/?p=<code>&k=<label>`. One of the old relay,
 /// `https://<label>.<relay>/#p=<code>&s=<secret>`, says what to do instead.
 pub fn parse_link(link: &str) -> Result<Invite, String> {
-    const HELP: &str = "That is not a pairing link. `arakun-server pair` prints one.";
+    let help = || t!("servers-not-a-pairing-link").to_string();
     let link = link.trim();
-    let (scheme, rest) = link.split_once("://").ok_or(HELP)?;
+    let (scheme, rest) = link.split_once("://").ok_or_else(help)?;
     if !matches!(scheme, "http" | "https") {
-        return Err(HELP.into());
+        return Err(help());
     }
     let (rest, fragment) = rest.split_once('#').unwrap_or((rest, ""));
     let (rest, query) = rest.split_once('?').unwrap_or((rest, ""));
     let host = rest.split('/').next().unwrap_or("");
     if host.is_empty() {
-        return Err(HELP.into());
+        return Err(help());
     }
     let value = |params: &str, name: &str| {
         params
@@ -207,7 +210,7 @@ pub fn parse_link(link: &str) -> Result<Invite, String> {
     };
     let origin = format!("{scheme}://{host}");
     if value(fragment, "p").is_some() && value(fragment, "s").is_some() {
-        return Err(RELAY_LINK.into());
+        return Err(relay_link());
     }
     match value(query, "p") {
         Some(code) => Ok(Invite {
@@ -215,7 +218,7 @@ pub fn parse_link(link: &str) -> Result<Invite, String> {
             code,
             key: value(query, "k").filter(|k| crate::phone::identity::is_label(k)),
         }),
-        None => Err("That link carries no pairing code. Ask the server for a new one.".into()),
+        None => Err(t!("servers-link-no-code").to_string()),
     }
 }
 
@@ -232,7 +235,8 @@ pub fn socket_origin(origin: &str) -> String {
 pub fn device_name() -> String {
     match crate::phone::host_name().as_str() {
         // The machine would not say what it is called.
-        "this computer" => "Arakun".into(),
+        "this computer" => "Arakun".into(), // l10n: matches what host_name gives
+        // l10n: the server keeps this name for the device and shows it to every device
         host => format!("Arakun on {host}"),
     }
 }
@@ -262,7 +266,7 @@ pub fn save(servers: &[Saved]) {
             drop(crate::durable::write_private_soon(
                 file(),
                 bytes,
-                "could not save servers.json",
+                "could not save servers.json", // l10n: logged
             ));
         }
         Err(e) => eprintln!("arakun: could not save {}: {e}", file().display()),
@@ -303,6 +307,7 @@ impl Vault for Keyring {
 /// Puts `saved`'s token in the keyring. Once it is there, the file can go
 /// without it.
 pub fn keep_token(vault: &dyn Vault, saved: &Saved) -> Result<(), String> {
+    // l10n: the keyring entry's label, which names it in the system's keyring
     let label = format!("arakun: token for the server {}", saved.name);
     vault.set(&token_account(&saved.id), &label, saved.token.expose())
 }
@@ -392,7 +397,7 @@ pub fn save_inboxes(inboxes: &HashMap<String, Value>) -> futures::channel::onesh
         Ok(bytes) => crate::durable::write_private_soon(
             inbox_file(),
             bytes,
-            "could not save servers-inbox.json",
+            "could not save servers-inbox.json", // l10n: logged
         ),
         Err(e) => {
             eprintln!("arakun: could not save {}: {e}", inbox_file().display());
@@ -497,10 +502,10 @@ mod tests {
     fn a_relay_link_says_to_sign_in_on_the_server() {
         assert_eq!(
             parse_link("https://abcdefghij234567.arakun.dev/#p=c0de-_A&s=s3cr3t"),
-            Err(RELAY_LINK.into())
+            Err(relay_link())
         );
         assert_eq!(
-            RELAY_LINK,
+            relay_link(),
             "Relay links are no longer used. Sign in on the server with `arakun-server login`."
         );
     }
@@ -648,6 +653,29 @@ mod tests {
         let why = account_label(&s, "https://app.arakun.dev").unwrap_err();
         assert!(why.contains("another account server"), "{why}");
         assert!(account_label(&direct(), "https://app.arakun.dev").is_err());
+    }
+
+    #[test]
+    fn a_server_added_under_arakun_dev_is_dialed_with_an_arakun_ai_sign_in() {
+        let mut s = old_relay_entry();
+        s.way = Way::Account {
+            label: "abcdefghij234567".into(),
+        };
+        s.origin = "https://app.arakun.dev".into();
+        assert!(account_label(&s, "https://app.arakun.ai").is_ok());
+        s.origin = "https://app.arakun.ai".into();
+        assert!(account_label(&s, "https://app.arakun.dev/").is_ok());
+        for other in [
+            "https://abcdefghij234567.arakun.dev",
+            "https://app.arakun.dev.evil.com",
+            "https://evil@app.arakun.dev",
+        ] {
+            s.origin = other.into();
+            assert!(
+                account_label(&s, "https://app.arakun.ai").is_err(),
+                "{other}"
+            );
+        }
     }
 
     #[test]

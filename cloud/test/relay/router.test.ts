@@ -6,7 +6,7 @@ import { parsePcFrame, parsePhoneFrame } from "../../src/relay/frames";
 import { labelFrom } from "../../src/relay/router";
 import { Inbox, computer, stored } from "./helpers";
 import { base32, fromHex, isLabel, labelOf } from "../../src/relay/label";
-import vector from "../../../phone/test/vectors/label.json";
+import vector from "../../../mobile/test/vectors/label.json";
 
 const LABEL = "k7f3q2m4xwab4c5d";
 
@@ -48,13 +48,14 @@ describe("an old host under a label", () => {
     const res = await SELF.fetch(`https://${LABEL}.arakun.dev/`);
     expect(res.status).toBe(200);
     expect(res.headers.get("content-type")).toContain("text/html");
-    expect(await res.text()).toContain("assets/app.js");
-    const js = await SELF.fetch(`https://${LABEL}.arakun.dev/assets/app.js`);
+    const script = /src="(\/_expo\/static\/js\/web\/[^"]+\.js)"/.exec(await res.text())?.[1];
+    expect(script).toBeTruthy();
+    const js = await SELF.fetch(`https://${LABEL}.arakun.dev${script}`);
     expect(js.status).toBe(200);
   });
 
   it("serves the page under the account host's policy, for its own host", async () => {
-    for (const path of ["/", "/assets/app.js"]) {
+    for (const path of ["/", "/sw.js"]) {
       const res = await SELF.fetch(`https://${LABEL}.arakun.dev${path}`);
       const csp = res.headers.get("Content-Security-Policy") ?? "";
       expect(csp, path).toContain("script-src 'self'");
@@ -70,8 +71,8 @@ describe("an old host under a label", () => {
     expect(await res.json()).toEqual({ update: true });
   });
 
-  it("names the account host in that answer when one is set", async () => {
-    const res = await worker.fetch(new Request(`https://${LABEL}.arakun.dev/_relay`), { ...env, ACCOUNT_HOST: "Account.Example.com" }, createExecutionContext());
+  it("names the first account host in that answer when one is set", async () => {
+    const res = await worker.fetch(new Request(`https://${LABEL}.arakun.dev/_relay`), { ...env, ACCOUNT_HOSTS: "Account.Example.com,app.example.org" }, createExecutionContext());
     expect(res.status).toBe(410);
     expect(await res.json()).toEqual({ update: true, account_host: "account.example.com" });
   });

@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sign-in flow</title>
+<meta name="description" content="A sign-in request from the browser to the session store, drawn in the isometric rendering.">
+<script src="/_kit/kit.js"></script>
+<script type="text/plain" id="graph">
+flowchart LR
+  browser([Browser]) --> api[API]
+  api --> auth[Auth]
+  auth --> users[(Users)]
+  auth --> sessions[(Sessions)]
+  api -.-> limiter[Rate limit]
+
+  %% step 1: browser, browser-->api, api
+  %% caption 1: The browser posts the email and the password to the API.
+  %% step 2: api-->limiter, limiter
+  %% caption 2: The rate limit lets five tries a minute through.
+  %% step 3: api-->auth, auth, auth-->users, users
+  %% caption 3: Auth checks the password against the stored hash.
+  %% step 4: auth-->sessions, sessions
+  %% caption 4: A new session is saved, and its cookie goes back to the browser.
+</script>
+<script type="module">
+arakun.diagram("#graph", { look3d: true });
+</script>

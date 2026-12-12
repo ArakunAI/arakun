@@ -12,6 +12,7 @@ use std::path::Path;
 use serde_json::{Value, json};
 
 use super::thread::{PermissionOption, ToolCall};
+use crate::t;
 
 /// The id of the option that lets the agent read secret files for the rest
 /// of the session. Arakun adds it; the agent never sees it.
@@ -21,7 +22,7 @@ pub const SESSION: &str = "_arakun/secret-files-session";
 pub fn session_option() -> PermissionOption {
     PermissionOption {
         id: SESSION.into(),
-        name: "Allow secret files this session".into(),
+        name: t!("agent-secret-reads-allow-session").to_string(),
         kind: "allow_always".into(),
     }
 }
@@ -79,10 +80,7 @@ impl Ask {
 /// What a secret file's card says under its question: which file, and why
 /// it matters.
 pub fn why(file: &str) -> String {
-    format!(
-        "{file} looks like it holds secrets. What the agent reads goes to its model, \
-         and shows in this chat and on your phone."
-    )
+    t!("agent-secret-reads-why", file = file).to_string()
 }
 
 /// Settings Claude Code takes on top of the user's own: ask before the Read

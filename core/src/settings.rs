@@ -55,6 +55,10 @@ pub struct General {
     /// What a plain click on an image in a session does; the command key
     /// with the click does the other one (`image_viewer::pick`).
     pub open_images: OpenImages,
+    /// The interface's language as a tag such as `nl`; `None` follows the
+    /// system (see `l10n`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub language: Option<String>,
 }
 
 impl Default for General {
@@ -68,6 +72,7 @@ impl Default for General {
             memory: true,
             agent_notes: true,
             open_images: OpenImages::Viewer,
+            language: None,
         }
     }
 }
@@ -290,12 +295,12 @@ impl NamerChoice {
         NamerChoice::Droid,
     ];
 
-    pub fn label(self) -> &'static str {
+    pub fn label(self) -> gpui::SharedString {
         match self {
-            NamerChoice::Session => "Session's agent",
-            NamerChoice::Off => "Off",
-            NamerChoice::Claude => AgentKind::Claude.label(),
-            NamerChoice::Droid => AgentKind::Droid.label(),
+            NamerChoice::Session => crate::t!("settings-namer-session"),
+            NamerChoice::Off => crate::t!("settings-namer-off"),
+            NamerChoice::Claude => AgentKind::Claude.label().into(),
+            NamerChoice::Droid => AgentKind::Droid.label().into(),
         }
     }
 
@@ -362,20 +367,22 @@ pub struct Forced {
     pub on: bool,
 }
 
-/// What `var` decides, read by `means` from its trimmed value: `None` when it
-/// is not set or says nothing `means` knows.
-pub fn forced(var: &'static str, means: fn(&str) -> Option<bool>) -> Option<Forced> {
-    let value = std::env::var(var).ok()?;
-    means(value.trim()).map(|on| Forced { var, on })
+/// What `var` decides, read by `means` from what [`crate::env_flag::parse`]
+/// makes of it: `None` when it is not set or `means` lets it go.
+pub fn forced(var: &'static str, means: fn(bool) -> Option<bool>) -> Option<Forced> {
+    crate::env_flag::read(var)
+        .and_then(means)
+        .map(|on| Forced { var, on })
+}
+
+/// For a variable that can only turn its setting off.
+pub fn off_only(on: bool) -> Option<bool> {
+    (!on).then_some(false)
 }
 
 /// The setting, unless the environment decides it.
 fn decided(forced: Option<Forced>, saved: fn(&Settings) -> bool) -> bool {
     forced.map_or_else(|| read(saved), |f| f.on)
-}
-
-fn off_only(v: &str) -> Option<bool> {
-    (v == "off").then_some(false)
 }
 
 /// `ARAKUN_NOTIFY=off` turns desktop notifications off for the run.
@@ -394,11 +401,7 @@ pub fn set_notifications(on: bool) -> Saving {
 /// `ARAKUN_MEMORY=off` keeps memory out of prompts and stops recording
 /// sessions in it; `on` keeps it in even without the agent notes.
 pub fn memory_forced() -> Option<Forced> {
-    forced("ARAKUN_MEMORY", |v| match v {
-        "off" => Some(false),
-        "on" => Some(true),
-        _ => None,
-    })
+    forced("ARAKUN_MEMORY", Some)
 }
 
 pub fn memory() -> bool {
@@ -458,6 +461,7 @@ pub fn change(f: impl FnOnce(&mut Settings)) -> Saving {
     let mut cache = CACHE.lock().unwrap_or_else(|e| e.into_inner());
     let cached = fresh(&mut cache, &path);
     f(&mut cached.settings);
+    // l10n: the log.
     crate::stored::write_soon_saving(&path, to_bytes(&cached.settings), "could not save settings")
 }
 
@@ -651,9 +655,11 @@ mod tests {
 
     #[test]
     fn a_variable_decides_only_with_a_value_it_knows() {
-        assert_eq!(off_only("off"), Some(false));
-        assert_eq!(off_only("on"), None);
-        assert_eq!(off_only(""), None);
+        let off = |v: &str| crate::env_flag::parse(v).and_then(off_only);
+        assert_eq!(off("off"), Some(false));
+        assert_eq!(off("0"), Some(false));
+        assert_eq!(off("on"), None);
+        assert_eq!(off(""), None);
         // Decided, the saved setting is not read.
         let saved: fn(&Settings) -> bool = |_| unreachable!();
         assert!(!decided(

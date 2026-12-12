@@ -14,6 +14,9 @@
 
 import { githubAccount, session, type Session } from "./auth";
 import { TRUSTED, epochAllowed, epochRefused } from "./channel";
+import { idempotent } from "./d1_retry";
+import { EVENTS_TRUSTED, type Head, type TeamChange, type UserChange } from "./events";
+import { planFor, plansFor, type Plan } from "./relay/limits";
 import { ACCOUNT_OF_GITHUB, DAY, bodyText, GITHUB_ID_OF, NUMERIC_ID, GITHUB_LOGIN, TEAMS_FLAG as FLAG, ULID, error, fromB64url, isObject, jsonBody, now, ulid, type Env } from "./util";
 import {
   DEVICE_ID,
@@ -27,26 +30,26 @@ import {
   verify,
   type Envelope,
 } from "./wire";
+import { LOG_PAGE, apply, appendEntry, devicesIn, logAt, logState, parseEntry, type Entry, type LogState } from "./team_log";
+import { report } from "./telemetry";
 
 const DEVICE_HEADER = "X-Arakun-Device";
-const MAX_DEVICES = 20;
-/// With 20 devices each, a rotation is at most 500 envelopes: one request.
-const MAX_MEMBERS = 25;
-const MAX_CHANNELS = 500;
-/// Teams a user may be in when they create one, so one account cannot fill
-/// the database with teams.
-const MAX_TEAMS = 50;
-/// Everyone a user can share a team with: the most `GET /devices?users=` takes.
-const MAX_USERS = MAX_TEAMS * MAX_MEMBERS;
+// The caps on devices, teams, members and channels are the plan's
+// (relay/limits.ts), so KV can move them without a deploy. An account's
+// devices and the teams it may start come from its own plan; a team's members
+// and channels from the most generous plan among its owners.
 const MAX_NAME = 100;
 const INVITE_DAYS = 7;
 /// After a decline the team may not invite the same person again for this long.
 const DECLINE_COOLDOWN_DAYS = 7;
 /// A pending user may remind a team's admins once per this many seconds.
 const REMIND_EVERY = 60 * 60;
-/// Per request: a rotation of MAX_MEMBERS with 20 devices each, or one new
-/// device's keys for 500 epochs. D1 runs them as one batch. A larger grant of
-/// history goes in parts: the approval with the newest epochs, then uploads.
+/// Per request: a rotation, or one new device's keys for 500 epochs. D1 runs
+/// them as one batch. A larger grant of history goes in parts: the approval
+/// with the newest epochs, then uploads. A rotation cannot: the new key's
+/// envelopes for every member device come at once. So no team may have more
+/// devices than this, whatever the plans allow; FREE's 25 members of 20
+/// devices each are exactly this many.
 const MAX_ENVELOPES = 500;
 const MAX_BODY = 1024 * 1024;
 const HISTORY_LIMIT = 200;
@@ -76,6 +79,7 @@ interface Device {
 type Handler = (c: Ctx, ...params: string[]) => Promise<Response>;
 
 const ROUTES: [string, RegExp, Handler][] = [
+  ["GET", /^\/events$/, openUserEvents],
   ["POST", /^\/devices$/, registerDevice],
   ["GET", /^\/devices$/, listPeopleDevices],
   ["GET", /^\/users\/([^/]+)\/devices$/, listDevices],
@@ -98,10 +102,14 @@ const ROUTES: [string, RegExp, Handler][] = [
   ["PUT", /^\/teams\/([^/]+)\/envelopes$/, putEnvelopes],
   ["GET", /^\/teams\/([^/]+)\/envelopes$/, getEnvelopes],
   ["GET", /^\/teams\/([^/]+)\/envelopes\/stale$/, staleEnvelopes],
+  ["GET", /^\/teams\/([^/]+)\/log$/, getLog],
+  ["POST", /^\/teams\/([^/]+)\/log$/, startLog],
   ["PUT", /^\/teams\/([^/]+)\/members\/([^/]+)$/, setRole],
   ["DELETE", /^\/teams\/([^/]+)\/members\/([^/]+)$/, removeMember],
   ["POST", /^\/teams\/([^/]+)\/channels$/, createChannel],
   ["PUT", /^\/teams\/([^/]+)\/channels\/([^/]+)$/, renameChannel],
+  ["GET", /^\/teams\/([^/]+)\/events$/, openTeamEvents],
+  ["GET", /^\/teams\/([^/]+)\/unread$/, unread],
   ["GET", /^\/teams\/([^/]+)\/channels\/([^/]+)\/ws$/, openSocket],
   ["GET", /^\/teams\/([^/]+)\/channels\/([^/]+)\/messages$/, history],
   ["GET", /^\/teams\/([^/]+)\/channels\/([^/]+)\/senders\/([^/]+)$/, sender],
@@ -130,7 +138,7 @@ async function overLimit(env: Env, me: Session): Promise<boolean> {
   try {
     return !(await env.TEAMS_LIMIT.limit({ key: me.id })).success;
   } catch (e) {
-    console.error("teams limit failed:", e);
+    report("teams limit failed", e);
     return false;
   }
 }
@@ -221,24 +229,52 @@ async function registerDevice(c: Ctx): Promise<Response> {
   }
 
   // The conditions sit in the insert, so two registrations at once cannot
-  // both be a first device, or both be the 21st.
-  const condition =
-    endorsedBy === null
-      ? "NOT EXISTS (SELECT 1 FROM devices WHERE account_id = ?2)"
-      : `(SELECT COUNT(*) FROM devices WHERE account_id = ?2) < ${MAX_DEVICES}`;
-  const result = await db
-    .prepare(
+  // both be a first device, or both be one past the plan's, or fill a team
+  // past what one rotation can carry.
+  // It is safe to try again after a transient error: a try that committed
+  // makes the next change nothing, and `known()` below then finds the row.
+  const maxDevices = (await planFor(c.env.CONFIG, c.me.plan)).teamDevices;
+  const first = endorsedBy === null;
+  const condition = first ? "NOT EXISTS (SELECT 1 FROM devices WHERE account_id = ?2)" : "(SELECT COUNT(*) FROM devices WHERE account_id = ?2) < ?9";
+  const result = await idempotent(
+    db.prepare(
       `INSERT INTO devices (device_id, account_id, sig_pub, enc_pub, name, created_at, endorsed_by, endorsement_sig)
-       SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8 WHERE ${condition} ON CONFLICT DO NOTHING`,
-    )
-    .bind(deviceId, me, sigPub, encPub, name, now(), endorsedBy, endorsementSig)
-    .run();
-  if (result.meta.changes === 1) return Response.json({ device_id: deviceId }, { status: 201 });
+       SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8 WHERE ${condition} AND NOT EXISTS (${fullTeamsOf("?2")}) ON CONFLICT DO NOTHING`,
+    ).bind(deviceId, me, sigPub, encPub, name, now(), endorsedBy, endorsementSig, ...(first ? [] : [maxDevices])),
+  ).run();
+  if (result.meta.changes === 1) {
+    await deviceAdded(c.env, me);
+    return Response.json({ device_id: deviceId }, { status: 201 });
+  }
   const raced = await known();
   if (raced) return same(raced);
-  return endorsedBy === null
-    ? error(400, "a new device needs an endorsement from one of your devices")
-    : error(409, `at most ${MAX_DEVICES} devices per account`);
+  if (first && (await db.prepare("SELECT 1 FROM devices WHERE account_id = ?").bind(me).first())) {
+    return error(400, "a new device needs an endorsement from one of your devices");
+  }
+  if (await db.prepare(fullTeamsOf("?1")).bind(me).first()) return error(409, TEAM_DEVICES_FULL);
+  return error(409, `at most ${maxDevices} devices per account`);
+}
+
+/// The teams of an account (`who`) that have MAX_ENVELOPES devices already.
+function fullTeamsOf(who: string): string {
+  return `SELECT 1 FROM members m JOIN members o ON o.team_id = m.team_id JOIN devices d ON d.account_id = o.account_id
+    WHERE m.account_id = ${who} GROUP BY m.team_id HAVING COUNT(*) >= ${MAX_ENVELOPES}`;
+}
+/// The number of devices of a team's members.
+function devicesOfTeam(team: string): string {
+  return `(SELECT COUNT(*) FROM members m JOIN devices d ON d.account_id = m.account_id WHERE m.team_id = ${team})`;
+}
+const TEAM_DEVICES_FULL = `a team has ${MAX_ENVELOPES} devices, as many as one key can be sealed for in one request`;
+
+/// A team's caps: the most generous of its owners' plans, field by field, so
+/// a team keeps what any one owner pays for. A team with no owner left gets
+/// the free plan's.
+async function teamPlan(env: Env, teamId: string): Promise<Plan> {
+  const { results } = await env.DB.prepare("SELECT DISTINCT a.plan FROM members m JOIN accounts a ON a.id = m.account_id WHERE m.team_id = ? AND m.role = 'owner'")
+    .bind(teamId)
+    .all<{ plan: string }>();
+  const plans = await plansFor(env.CONFIG, results.length > 0 ? results.map((r) => r.plan) : ["free"]);
+  return { ...plans[0]!, teamMembers: Math.max(...plans.map((p) => p.teamMembers)), teamChannels: Math.max(...plans.map((p) => p.teamChannels)) };
 }
 
 async function listDevices(c: Ctx, id: string): Promise<Response> {
@@ -269,8 +305,11 @@ async function listPeopleDevices(c: Ctx): Promise<Response> {
   let wanted: string | null = null;
   if (raw !== null) {
     const ids = raw === "" ? [] : raw.split(",");
-    if (ids.length > MAX_USERS || !ids.every((id) => NUMERIC_ID.test(id)))
-      return error(400, `users is a comma-separated list of at most ${MAX_USERS} account IDs`);
+    // Everyone the caller could share a team with, on their own plan.
+    const plan = await planFor(c.env.CONFIG, c.me.plan);
+    const maxUsers = plan.teams * plan.teamMembers;
+    if (ids.length > maxUsers || !ids.every((id) => NUMERIC_ID.test(id)))
+      return error(400, `users is a comma-separated list of at most ${maxUsers} account IDs`);
     wanted = JSON.stringify(ids.map(Number));
   }
   const { results } = await c.env.DB.prepare(
@@ -297,27 +336,51 @@ async function listPeopleDevices(c: Ctx): Promise<Response> {
 // ---- teams -----------------------------------------------------------------
 
 async function createTeam(c: Ctx): Promise<Response> {
-  const body = await jsonBody(c.request, 4096);
+  const body = await jsonBody(c.request, 8192);
   const name = isObject(body) ? cleanName(body["name"]) : null;
   if (name === null) return error(400, `expected {"name": "..."} of 1 to ${MAX_NAME} characters`);
   const db = c.env.DB;
   const flagged = await db.prepare("SELECT 1 FROM user_flags WHERE account_id = ? AND flag = ?").bind(c.me.accountId, FLAG).first();
   if (!flagged) return error(403, NOT_STARTER);
-  const teamId = ulid();
+  // With the log's `create`, the client picks the team's ID, since the entry
+  // signs it. Without one the team starts as a v1 team, with no log.
+  const raw = isObject(body) ? body["entry"] : undefined;
+  let entry: Entry | null = null;
+  if (raw !== undefined && raw !== null) {
+    const teamId = isObject(raw) ? raw["team_id"] : null;
+    if (typeof teamId !== "string" || !ULID.test(teamId)) return error(400, "the log entry's team_id is a ULID");
+    const parsed = await parseEntry(raw, teamId);
+    if (typeof parsed === "string") return error(400, parsed);
+    if (parsed.kind !== "create") return error(400, "a new team's log entry is a create");
+    if (parsed.by !== c.me.accountId) return error(400, "the log entry is signed by someone else");
+    const refused = await apply({ members: new Map(), head: null }, parsed, devicesIn(db));
+    if (refused) return error(...refused);
+    entry = parsed;
+  }
+  // Teams the caller may be in when they start one, so one account cannot
+  // fill the database with teams.
+  const maxTeams = (await planFor(c.env.CONFIG, c.me.plan)).teams;
+  const teamId = entry?.team_id ?? ulid();
   const t = now();
   // The count is checked in the insert, so requests at once cannot all pass.
   const [made] = await db.batch([
     db
       .prepare(
         `INSERT INTO teams (team_id, name, epoch, keyed_epoch, created_by, created_at)
-         SELECT ?1, ?2, 1, 0, ?3, ?4 WHERE (SELECT COUNT(*) FROM members WHERE account_id = ?3) < ${MAX_TEAMS}`,
+         SELECT ?1, ?2, 1, 0, ?3, ?4 WHERE (SELECT COUNT(*) FROM members WHERE account_id = ?3) < ?5
+           AND NOT EXISTS (SELECT 1 FROM teams WHERE team_id = ?1)`,
       )
-      .bind(teamId, name, c.me.accountId, t),
+      .bind(teamId, name, c.me.accountId, t, maxTeams),
     db
-      .prepare("INSERT INTO members (team_id, account_id, role, joined_at) SELECT ?1, ?2, 'owner', ?3 WHERE EXISTS (SELECT 1 FROM teams WHERE team_id = ?1)")
+      .prepare("INSERT INTO members (team_id, account_id, role, joined_at) SELECT ?1, ?2, 'owner', ?3 WHERE EXISTS (SELECT 1 FROM teams WHERE team_id = ?1 AND created_at = ?3 AND created_by = ?2) ON CONFLICT DO NOTHING")
       .bind(teamId, c.me.accountId, t),
+    ...(entry ? [await appendEntry(db, entry, isMember(entry.by), t)] : []),
   ]);
-  if (made!.meta.changes !== 1) return error(409, `at most ${MAX_TEAMS} teams per account`);
+  if (made!.meta.changes !== 1) {
+    if (entry && (await db.prepare("SELECT 1 FROM teams WHERE team_id = ?").bind(teamId).first())) return error(409, "a team with this ID exists");
+    return error(409, `at most ${maxTeams} teams per account`);
+  }
+  await userChanged(c.env, [c.me.accountId], "teams");
   return Response.json({ team_id: teamId, epoch: 1 }, { status: 201 });
 }
 
@@ -337,7 +400,7 @@ async function getTeam(c: Ctx, teamId: string): Promise<Response> {
   const db = c.env.DB;
   // One snapshot: a removal that lands between reads would otherwise list
   // members that no longer match the epoch and rotation status reported.
-  const [team, members, channels] = await db.batch([
+  const [team, members, channels, head] = await db.batch([
     teamQuery(c, teamId),
     db
       .prepare(
@@ -348,6 +411,7 @@ async function getTeam(c: Ctx, teamId: string): Promise<Response> {
       )
       .bind(teamId),
     db.prepare("SELECT channel_id, name_ct, created_at FROM channels WHERE team_id = ? ORDER BY channel_id").bind(teamId),
+    db.prepare("SELECT seq, hash FROM team_log WHERE team_id = ? ORDER BY seq DESC LIMIT 1").bind(teamId),
   ]);
   const row = team!.results[0] as Team | undefined;
   if (!row) return notFound();
@@ -358,6 +422,7 @@ async function getTeam(c: Ctx, teamId: string): Promise<Response> {
     roster_epoch: row.epoch,
     keyed_epoch: row.keyed_epoch,
     rotation_pending: row.keyed_epoch < row.epoch,
+    log_head: head!.results[0] ?? null,
     members: members!.results,
     channels: (channels!.results as { channel_id: string; name_ct: string; created_at: number }[]).map((ch) => ({
       channel_id: ch.channel_id,
@@ -397,7 +462,7 @@ async function invite(c: Ctx, teamId: string): Promise<Response> {
   try {
     limited = !(await c.env.INVITE_LIMIT.limit({ key: String(c.me.accountId) })).success;
   } catch (e) {
-    console.error("invite limit failed:", e);
+    report("invite limit failed", e);
     return error(503, "the server could not check the invite: try again");
   }
   if (limited) return error(429, "too many invites, try again in a minute");
@@ -446,9 +511,11 @@ async function invite(c: Ctx, teamId: string): Promise<Response> {
            invited_by = excluded.invited_by, created_at = excluded.created_at, expires_at = excluded.expires_at`,
       )
       .bind(inviteId, teamId, login, account.id, c.me.accountId, t, expiresAt),
-    db.prepare(`SELECT ${inviteeState("?1")} AS invitee_state`).bind(account.id),
+    db.prepare(`SELECT ${inviteeState("?1")} AS invitee_state, ${ACCOUNT_OF_GITHUB("?1")} AS account_id`).bind(account.id),
   ]);
-  const state = (results[3]!.results[0] as { invitee_state: string }).invitee_state;
+  const { invitee_state: state, account_id: invitee } = results[3]!.results[0] as { invitee_state: string; account_id: number | null };
+  await teamChanged(c.env, teamId, "invites");
+  if (invitee !== null) await userChanged(c.env, [invitee], "invites");
   return Response.json(
     // Here `github_id` is the GitHub user's: they may have no account yet.
     { invite_id: inviteId, expires_at: expiresAt, github_id: account.id, login: account.login, invitee_state: state },
@@ -476,10 +543,14 @@ async function withdraw(c: Ctx, teamId: string, inviteId: string): Promise<Respo
   if (!team) return notFound();
   if (!isAdmin(team.role)) return notAdmin();
   // Scoped to the team, so an admin of one team cannot withdraw another's.
-  const result = ULID.test(inviteId)
-    ? await c.env.DB.prepare("DELETE FROM invites WHERE invite_id = ? AND team_id = ? AND expires_at > ?").bind(inviteId, teamId, now()).run()
+  const gone = ULID.test(inviteId)
+    ? await c.env.DB.prepare(`DELETE FROM invites WHERE invite_id = ? AND team_id = ? AND expires_at > ? RETURNING ${ACCOUNT_OF_GITHUB("github_id")} AS account_id`)
+        .bind(inviteId, teamId, now())
+        .first<{ account_id: number | null }>()
     : null;
-  if (!result?.meta.changes) return error(404, "no such invite");
+  if (!gone) return error(404, "no such invite");
+  await teamChanged(c.env, teamId, "invites");
+  if (gone.account_id !== null) await userChanged(c.env, [gone.account_id], "invites");
   return new Response(null, { status: 204 });
 }
 
@@ -527,9 +598,12 @@ async function decline(c: Ctx, inviteId: string): Promise<Response> {
          ON CONFLICT (team_id, github_id) DO UPDATE SET declined_at = excluded.declined_at, muted = MAX(muted, excluded.muted)`,
       )
       .bind(inviteId, c.me.accountId, t, mute ? 1 : 0),
-    db.prepare(`DELETE ${valid}`).bind(inviteId, c.me.accountId, t),
+    db.prepare(`DELETE ${valid} RETURNING team_id`).bind(inviteId, c.me.accountId, t),
   ]);
-  if (!deleted!.meta.changes) return error(404, "no such invite");
+  const declined = deleted!.results[0] as { team_id: string } | undefined;
+  if (!declined) return error(404, "no such invite");
+  await teamChanged(c.env, declined.team_id, "invites");
+  await userChanged(c.env, [c.me.accountId], "invites");
   return new Response(null, { status: 204 });
 }
 
@@ -554,6 +628,7 @@ async function unmute(c: Ctx, teamId: string): Promise<Response> {
         .run()
     : null;
   if (!result?.meta.changes) return error(404, "no such team");
+  await userChanged(c.env, [c.me.accountId], "invites");
   return new Response(null, { status: 204 });
 }
 
@@ -589,6 +664,8 @@ async function accept(c: Ctx, inviteId: string): Promise<Response> {
   ]);
   if (results[1]!.meta.changes !== 1) return error(404, "no such invite");
   if (results[0]!.meta.changes !== 1) return error(409, "already a member of this team");
+  await teamChanged(c.env, inv.team_id, "invites", "pending");
+  await userChanged(c.env, [c.me.accountId], "invites", "pending");
   return Response.json({ team_id: inv.team_id, status: "pending" });
 }
 
@@ -665,7 +742,11 @@ async function remind(c: Ctx, teamId: string): Promise<Response> {
       )
       .bind(teamId, c.me.accountId),
   ]);
-  if (result!.meta.changes === 1) return new Response(null, { status: 204 });
+  if (result!.meta.changes === 1) {
+    await teamChanged(c.env, teamId, "pending");
+    await userChanged(c.env, [c.me.accountId], "pending");
+    return new Response(null, { status: 204 });
+  }
   const row = read!.results[0] as { reminded_at: number | null } | undefined;
   if (!row) return notFound();
   const retryAt = (row.reminded_at ?? t) + REMIND_EVERY;
@@ -690,6 +771,130 @@ function stillAdmin(team: string, session: string, t: string, roles = ADMIN_ROLE
     JOIN members a ON a.account_id = s.account_id AND a.team_id = ${team} AND a.role IN (${roles})
     JOIN accounts u ON u.id = s.account_id AND u.blocked_at IS NULL
     WHERE s.token_hash = ${session} AND s.expires_at > ${t})`;
+}
+
+// ---- membership log ------------------------------------------------------------
+
+const LOG_MOVED = "the team's log moved on: fetch it and sign the change again";
+
+/// SQL over team `?1`: `account` is a member, with `role` when given. What a
+/// change leaves behind, which its log entry is appended on. Both are values
+/// the Worker checked: an account ID and one of ROLES.
+function isMember(account: number, role?: Role): string {
+  return `EXISTS (SELECT 1 FROM members WHERE team_id = ?1 AND account_id = ${Math.trunc(account)}${role ? ` AND role = '${role}'` : ""})`;
+}
+
+/// The log entry a membership change of team `teamId` came with (the body's
+/// `entry`), checked against the log as it is now; `want` says whether it is
+/// the change the request makes. A v1 team, one with no log, takes the change
+/// without one. `head` is the log's head the change must still find as it
+/// writes (`logAt`): the entry's predecessor, or -1 for a v1 team, so a team
+/// moved onto the log in between does not take a change without an entry.
+async function changeEntry(c: Ctx, teamId: string, body: unknown, want: (e: Entry) => string | null): Promise<{ entry: Entry | null; head: number } | Response> {
+  const raw = isObject(body) ? body["entry"] : undefined;
+  const state = await logState(c.env.DB, teamId);
+  if (raw === undefined || raw === null) {
+    if (state.head) return error(409, "this team keeps a membership log: the change needs its signed entry");
+    return { entry: null, head: -1 };
+  }
+  if (!state.head) return error(409, "this team has no log yet: an owner moves it onto the log first");
+  const e = await parseEntry(raw, teamId);
+  if (typeof e === "string") return error(400, e);
+  if (e.by !== c.me.accountId) return error(400, "the log entry is signed by someone else");
+  const mismatch = want(e);
+  if (mismatch !== null) return error(400, mismatch);
+  const refused = await apply(state, e, devicesIn(c.env.DB));
+  if (refused) return error(...refused);
+  return { entry: e, head: e.seq - 1 };
+}
+
+/// Whether team `teamId`'s log still ends at `head`, to tell a change the
+/// log refused from one its other conditions did.
+async function logStill(db: D1Database, teamId: string, head: number): Promise<boolean> {
+  return (await db.prepare(`SELECT 1 WHERE ${logAt(head)}`).bind(teamId).first()) !== null;
+}
+
+/// A team's log, oldest first, from the entry after `?after=` (all of it
+/// without), at most LOG_PAGE entries; `more` says whether a next page has
+/// any. With it, every device of each user an entry in the page names, as
+/// signer or subject: a client checks entries of admins who have left, whom
+/// `GET /devices` no longer lists. It checks them against the first device
+/// the log pinned, so it need not trust these rows.
+async function getLog(c: Ctx, teamId: string): Promise<Response> {
+  const team = await teamOf(c, teamId);
+  if (!team) return notFound();
+  const afterText = c.url.searchParams.get("after");
+  if (afterText !== null && !/^(0|[1-9][0-9]{0,8})$/.test(afterText)) return error(400, "after is a seq, 0 or more");
+  const after = afterText === null ? -1 : Number(afterText);
+  const db = c.env.DB;
+  const { results } = await db
+    .prepare("SELECT body FROM team_log WHERE team_id = ? AND seq > ? ORDER BY seq LIMIT ?")
+    .bind(teamId, after, LOG_PAGE + 1)
+    .all<{ body: string }>();
+  const entries = results.slice(0, LOG_PAGE).map((r) => JSON.parse(r.body) as Entry);
+  const users = [...new Set(entries.flatMap((e) => [e.by, e.subject]))];
+  const devices: Record<string, unknown[]> = Object.fromEntries(users.map((u) => [String(u), []]));
+  if (users.length > 0) {
+    const rows = await db
+      .prepare(
+        `SELECT account_id, device_id, sig_pub, enc_pub, name, created_at, endorsed_by, endorsement_sig FROM devices
+         WHERE account_id IN (SELECT value FROM json_each(?)) ORDER BY account_id, created_at, device_id`,
+      )
+      .bind(JSON.stringify(users))
+      .all<{ account_id: number }>();
+    for (const { account_id, ...row } of rows.results) devices[String(account_id)]!.push(row);
+  }
+  return Response.json({ entries, devices, more: results.length > LOG_PAGE });
+}
+
+/// Moves a v1 team onto the log: an owner signs the roster as D1 has it, a
+/// `create` for themselves, an `add` for each other member, and a `role` for
+/// each who is not a `member`. Written only while the team still has no log,
+/// the same members with the same roles, and the caller is still an owner.
+async function startLog(c: Ctx, teamId: string): Promise<Response> {
+  const team = await teamOf(c, teamId);
+  if (!team) return notFound();
+  if (team.role !== "owner") return error(403, "only an owner can move a team onto the log");
+  const db = c.env.DB;
+  const roster = await logState(db, teamId);
+  if (roster.head) return error(409, "this team keeps a membership log already");
+  const body = await jsonBody(c.request, MAX_BODY);
+  const list = isObject(body) ? body["entries"] : null;
+  // One create, an add for each other member, and a role for each member at most.
+  const most = 2 * roster.members.size;
+  if (!Array.isArray(list) || list.length === 0 || list.length > most) return error(400, `expected {"entries": [...]} with 1 to ${most} entries`);
+  const state: LogState = { members: new Map(), head: null };
+  const devices = devicesIn(db);
+  const rows: { seq: number; hash: string; body: string }[] = [];
+  for (const raw of list) {
+    const e = await parseEntry(raw, teamId);
+    if (typeof e === "string") return error(400, e);
+    if (e.seq === 0 && e.by !== c.me.accountId) return error(400, "the log's create is signed by the owner who moves the team");
+    const refused = await apply(state, e, devices);
+    if (refused) return error(refused[0] === 409 ? 400 : refused[0], refused[1]);
+    rows.push({ seq: e.seq, hash: state.head!.hash, body: JSON.stringify(e) });
+  }
+  const same = state.members.size === roster.members.size && [...roster.members].every(([id, role]) => state.members.get(id) === role);
+  if (!same) return error(409, "the entries do not describe the team's members as they are: fetch the team and sign them again");
+  const members = JSON.stringify([...roster.members]);
+  // One statement, so its conditions hold for every entry or none is written.
+  const result = await db
+    .prepare(
+      `INSERT INTO team_log (team_id, seq, hash, body, created_at)
+       SELECT ?1, json_extract(value, '$.seq'), json_extract(value, '$.hash'), json_extract(value, '$.body'), ?3 FROM json_each(?2)
+       WHERE ${logAt(-1)} AND ${stillAdmin("?1", "?4", "?3", "'owner'")}
+         AND (SELECT COUNT(*) FROM members WHERE team_id = ?1) = json_array_length(?5)
+         AND NOT EXISTS (SELECT 1 FROM members m WHERE m.team_id = ?1 AND NOT EXISTS (
+           SELECT 1 FROM json_each(?5) r WHERE json_extract(r.value, '$[0]') = m.account_id AND json_extract(r.value, '$[1]') = m.role))`,
+    )
+    .bind(teamId, JSON.stringify(rows), now(), c.me.hash, members)
+    .run();
+  if (result.meta.changes === rows.length) return Response.json(state.head);
+  if (!(await logStill(db, teamId, -1))) return error(409, "this team keeps a membership log already");
+  if (!(await db.prepare(`SELECT 1 WHERE ${stillAdmin("?1", "?2", "unixepoch()", "'owner'")}`).bind(teamId, c.me.hash).first())) {
+    return error(403, "only an owner can move a team onto the log");
+  }
+  return error(409, "the team's members changed: fetch the team and sign them again");
 }
 
 async function approve(c: Ctx, teamId: string, id: string): Promise<Response> {
@@ -746,11 +951,15 @@ async function approve(c: Ctx, teamId: string, id: string): Promise<Response> {
   if (envelopes.length !== theirs.size * keyed.size) {
     return error(400, `expected one envelope per device of the new member and epoch with a key, ${first} to ${team.keyed_epoch}`);
   }
+  const log = await changeEntry(c, teamId, body, (e) => (e.kind === "add" && e.subject === accountId ? null : "the log entry is not the add of this member"));
+  if (log instanceof Response) return log;
 
   // The checks above hold at commit, or nobody is added: the caller still an
   // owner or admin with a live session and the flag, the same request still
   // pending, the same newest key, the same devices (they are never deleted,
-  // so the same count is the same set), and room in the team.
+  // so the same count is the same set), and room in the team: for one more
+  // member, and for their devices in one rotation.
+  const maxMembers = (await teamPlan(c.env, teamId)).teamMembers;
   const t = now();
   const done = await db.batch([
     db
@@ -761,10 +970,12 @@ async function approve(c: Ctx, teamId: string, id: string): Promise<Response> {
            AND ${stillAdmin("?1", "?7", "?3")}
            AND (SELECT keyed_epoch FROM teams WHERE team_id = ?1) = ?4
            AND (SELECT COUNT(*) FROM devices WHERE account_id = ?2) = ?5
-           AND (SELECT COUNT(*) FROM members WHERE team_id = ?1) < ${MAX_MEMBERS}
+           AND (SELECT COUNT(*) FROM members WHERE team_id = ?1) < ?8
+           AND ${devicesOfTeam("?1")} + ?5 <= ${MAX_ENVELOPES}
+           AND ${logAt(log.head)}
          ON CONFLICT DO NOTHING`,
       )
-      .bind(teamId, accountId, t, team.keyed_epoch, theirs.size, requestId, c.me.hash),
+      .bind(teamId, accountId, t, team.keyed_epoch, theirs.size, requestId, c.me.hash, maxMembers),
     // Before the pending row goes: it still being there, with the member
     // added (insertEnvelope checks that), means this batch added them. An
     // approval that lost to another one, or whose request changed, writes
@@ -781,17 +992,25 @@ async function approve(c: Ctx, teamId: string, id: string): Promise<Response> {
         "DELETE FROM pending WHERE team_id = ?1 AND account_id = ?2 AND request_id = ?3 AND EXISTS (SELECT 1 FROM members WHERE team_id = ?1 AND account_id = ?2)",
       )
       .bind(teamId, accountId, requestId),
+    ...(log.entry ? [await appendEntry(db, log.entry, isMember(accountId), t)] : []),
   ]);
-  if (done[0]!.meta.changes === 1) return Response.json({ github_id: accountId, role: "member" });
-  const [allowed, still, count] = await db.batch([
+  if (done[0]!.meta.changes === 1) {
+    await teamChanged(c.env, teamId, "members", "pending", "envelopes");
+    await userChanged(c.env, [accountId], "teams", "pending");
+    return Response.json({ github_id: accountId, role: "member" });
+  }
+  if (!(await logStill(db, teamId, log.head))) return error(409, LOG_MOVED);
+  const [allowed, still, count, devices] = await db.batch([
     db.prepare(`SELECT 1 WHERE ${stillAdmin("?1", "?2", "?3")}`).bind(teamId, c.me.hash, now()),
     db.prepare("SELECT request_id FROM pending WHERE team_id = ? AND account_id = ?").bind(teamId, accountId),
     db.prepare("SELECT COUNT(*) AS n FROM members WHERE team_id = ?").bind(teamId),
+    db.prepare(`SELECT ${devicesOfTeam("?1")} AS n`).bind(teamId),
   ]);
   if (allowed!.results.length === 0) return notAdmin();
   if (still!.results.length === 0) return error(404, "no such request");
   if ((still!.results[0] as { request_id: string }).request_id !== requestId) return error(409, "the request changed: fetch the pending list again");
-  if ((count!.results[0] as { n: number }).n >= MAX_MEMBERS) return error(409, `at most ${MAX_MEMBERS} members per team`);
+  if ((count!.results[0] as { n: number }).n >= maxMembers) return error(409, `at most ${maxMembers} members per team`);
+  if ((devices!.results[0] as { n: number }).n + theirs.size > MAX_ENVELOPES) return error(409, TEAM_DEVICES_FULL);
   return error(409, "the team's key or their devices changed: fetch them again and retry");
 }
 
@@ -828,7 +1047,11 @@ async function reject(c: Ctx, teamId: string, id: string): Promise<Response> {
     db.prepare(`SELECT 1 WHERE ${stillAdmin("?1", "?2", "unixepoch()")}`).bind(teamId, c.me.hash),
     db.prepare("SELECT 1 FROM pending WHERE team_id = ? AND account_id = ?").bind(teamId, Number(id)),
   ]);
-  if (result!.meta.changes) return new Response(null, { status: 204 });
+  if (result!.meta.changes) {
+    await teamChanged(c.env, teamId, "pending");
+    await userChanged(c.env, [Number(id)], "pending");
+    return new Response(null, { status: 204 });
+  }
   if (allowed!.results.length === 0) return notAdmin();
   if (still!.results.length > 0) return error(409, "the request changed: fetch the pending list again");
   return error(404, "no such request");
@@ -1005,6 +1228,8 @@ async function putEnvelopes(c: Ctx, teamId: string): Promise<Response> {
   // What was written, which is less than what was sent when another device's
   // envelopes were there first.
   const stored = done.slice(keying ? 1 : 0, -1).reduce((n, r) => n + r.meta.changes, 0);
+  // A new key changes the team's keyed_epoch too, which GET /teams lists.
+  if (stored > 0) await teamChanged(c.env, teamId, ...(keying ? (["envelopes", "team"] as const) : (["envelopes"] as const)));
   return Response.json({ stored, epoch: after.epoch, rotation_pending: after.keyed_epoch < after.epoch });
 }
 
@@ -1065,6 +1290,11 @@ async function setRole(c: Ctx, teamId: string, id: string): Promise<Response> {
   if (typeof role !== "string" || !ROLES.includes(role)) return error(400, 'expected {"role": "..."}: owner, admin or member');
   const target = Number(id);
   const db = c.env.DB;
+  const log = await changeEntry(c, teamId, body, (e) =>
+    e.kind === "role" && e.subject === target && e.role === role ? null : "the log entry is not this role change",
+  );
+  if (log instanceof Response) return log;
+  const t = now();
   // The caller still an owner with a live session and the flag, and the
   // owner count, are read in the update, not before it: two owners who step
   // down at once cannot both pass and leave the team with none, and an owner
@@ -1075,13 +1305,21 @@ async function setRole(c: Ctx, teamId: string, id: string): Promise<Response> {
       .prepare(
         `UPDATE members SET role = ?3 WHERE team_id = ?1 AND account_id = ?2
            AND ${stillAdmin("?1", "?4", "unixepoch()", "'owner'")}
-           AND (?3 = 'owner' OR role <> 'owner' OR (SELECT COUNT(*) FROM members WHERE team_id = ?1 AND role = 'owner') > 1)`,
+           AND (?3 = 'owner' OR role <> 'owner' OR (SELECT COUNT(*) FROM members WHERE team_id = ?1 AND role = 'owner') > 1)
+           AND ${logAt(log.head)}`,
       )
       .bind(teamId, target, role, c.me.hash),
     db.prepare(`SELECT 1 WHERE ${stillAdmin("?1", "?2", "unixepoch()", "'owner'")}`).bind(teamId, c.me.hash),
     db.prepare("SELECT 1 FROM members WHERE team_id = ? AND account_id = ?").bind(teamId, target),
+    ...(log.entry ? [await appendEntry(db, log.entry, isMember(target, role as Role), t)] : []),
   ]);
-  if (result!.meta.changes === 1) return Response.json({ github_id: target, role });
+  if (result!.meta.changes === 1) {
+    // The target's role is in their own GET /teams too.
+    await teamChanged(c.env, teamId, "members");
+    await userChanged(c.env, [target], "teams");
+    return Response.json({ github_id: target, role });
+  }
+  if (!(await logStill(db, teamId, log.head))) return error(409, LOG_MOVED);
   if (allowed!.results.length === 0) return notOwner();
   if (row!.results.length === 0) return error(404, "no such member");
   return error(409, "a team needs an owner: make someone else an owner first");
@@ -1098,6 +1336,13 @@ async function removeMember(c: Ctx, teamId: string, id: string): Promise<Respons
   const row = await db.prepare("SELECT role FROM members WHERE team_id = ? AND account_id = ?").bind(teamId, target).first<{ role: Role }>();
   if (!row) return notFound();
   if (row.role === "owner" && !self && team.role !== "owner") return error(403, "only an owner can remove an owner");
+  // The entry, if any, comes in the body, which a DELETE may carry.
+  const body = await jsonBody(c.request, 8192);
+  const log = await changeEntry(c, teamId, body, (e) => {
+    if (self) return e.kind === "leave" ? null : "the log entry is not your leave";
+    return e.kind === "remove" && e.subject === target ? null : "the log entry is not the remove of this member";
+  });
+  if (log instanceof Response) return log;
 
   // Every statement holds only while the target is still a member and is not
   // the last owner. The owner count is read in the batch, not before it, so
@@ -1105,7 +1350,7 @@ async function removeMember(c: Ctx, teamId: string, id: string): Promise<Respons
   // none. The member row goes last, so the conditions read the same rows in
   // each statement.
   const removable = `EXISTS (SELECT 1 FROM members WHERE team_id = ?1 AND account_id = ?2 AND (role <> 'owner'
-    OR (SELECT COUNT(*) FROM members WHERE team_id = ?1 AND role = 'owner') > 1))`;
+    OR (SELECT COUNT(*) FROM members WHERE team_id = ?1 AND role = 'owner') > 1)) AND ${logAt(log.head)}`;
   const results = await db.batch([
     // The removed member holds every key so far; the next one must be new.
     // Only once, so two removals of the same member at once bump it once.
@@ -1117,8 +1362,10 @@ async function removeMember(c: Ctx, teamId: string, id: string): Promise<Respons
     db.prepare("SELECT epoch FROM teams WHERE team_id = ?").bind(teamId),
     db.prepare("SELECT channel_id FROM channels WHERE team_id = ?").bind(teamId),
     db.prepare("SELECT role FROM members WHERE team_id = ? AND account_id = ?").bind(teamId, target),
+    ...(log.entry ? [await appendEntry(db, log.entry, `NOT ${isMember(target)}`, now())] : []),
   ]);
   if (results[0]!.meta.changes !== 1) {
+    if (!(await logStill(db, teamId, log.head))) return error(409, LOG_MOVED);
     // Still there means the batch found them to be the last owner.
     return results[5]!.results.length > 0 ? error(409, "the last owner cannot leave") : notFound();
   }
@@ -1127,8 +1374,13 @@ async function removeMember(c: Ctx, teamId: string, id: string): Promise<Respons
   // not retried: every message checks each recipient and closes their socket
   // before it delivers, so a missed socket never gets anything new.
   const channels = results[4]!.results as { channel_id: string }[];
-  const kicks = await Promise.allSettled(channels.map((ch) => channelStub(c.env, teamId, ch.channel_id).kick(target)));
-  for (const k of kicks) if (k.status === "rejected") console.error("kick failed:", k.reason);
+  const kicks = await Promise.allSettled([
+    ...channels.map((ch) => channelStub(c.env, teamId, ch.channel_id).kick(target)),
+    eventsStub(c.env, `team:${teamId}`).kick(target),
+  ]);
+  for (const k of kicks) if (k.status === "rejected") report("kick failed", k.reason);
+  await teamChanged(c.env, teamId, "members", "team", "envelopes");
+  await userChanged(c.env, [target], "teams");
   return Response.json({ epoch, rotation_pending: true });
 }
 
@@ -1150,24 +1402,28 @@ async function createChannel(c: Ctx, teamId: string): Promise<Response> {
   if (typeof name === "string") return error(400, name);
   if (!epochAllowed(name.epoch, team.epoch, team.keyed_epoch)) return error(400, `name_ct: ${epochRefused(name.epoch, team.epoch, team.keyed_epoch).error}`);
   const db = c.env.DB;
+  const maxChannels = (await teamPlan(c.env, teamId)).teamChannels;
   // The name's epoch is checked in the insert too, as in renameChannel: a
   // removal or a rotation that ends between the read above and this write
   // would store a name sealed with a retired key.
   const result = await db
     .prepare(
       `INSERT INTO channels (team_id, channel_id, name_ct, created_by, created_at)
-       SELECT ?1, ?2, ?3, ?4, ?5 WHERE (SELECT COUNT(*) FROM channels WHERE team_id = ?1) < ${MAX_CHANNELS}
+       SELECT ?1, ?2, ?3, ?4, ?5 WHERE (SELECT COUNT(*) FROM channels WHERE team_id = ?1) < ?7
          AND (SELECT keyed_epoch FROM teams WHERE team_id = ?1) = ?6
          AND (SELECT epoch FROM teams WHERE team_id = ?1) = ?6
        ON CONFLICT DO NOTHING`,
     )
-    .bind(teamId, channelId, JSON.stringify(name), c.me.accountId, now(), name.epoch)
+    .bind(teamId, channelId, JSON.stringify(name), c.me.accountId, now(), name.epoch, maxChannels)
     .run();
-  if (result.meta.changes === 1) return Response.json({ channel_id: channelId }, { status: 201 });
+  if (result.meta.changes === 1) {
+    await teamChanged(c.env, teamId, "channels");
+    return Response.json({ channel_id: channelId }, { status: 201 });
+  }
   const exists = await db.prepare("SELECT 1 FROM channels WHERE team_id = ? AND channel_id = ?").bind(teamId, channelId).first();
   if (exists) return error(409, "a channel with this ID exists");
   const still = await db.prepare("SELECT epoch, keyed_epoch FROM teams WHERE team_id = ?").bind(teamId).first<{ epoch: number; keyed_epoch: number }>();
-  return error(409, still?.keyed_epoch !== name.epoch || still.epoch !== name.epoch ? "the team's key changed: fetch it and seal the name again" : `at most ${MAX_CHANNELS} channels per team`);
+  return error(409, still?.keyed_epoch !== name.epoch || still.epoch !== name.epoch ? "the team's key changed: fetch it and seal the name again" : `at most ${maxChannels} channels per team`);
 }
 
 /// Seals a channel's name again: after a rotation, so members approved
@@ -1192,7 +1448,10 @@ async function renameChannel(c: Ctx, teamId: string, channelId: string): Promise
     )
     .bind(teamId, channelId, JSON.stringify(name), name.epoch)
     .run();
-  if (result.meta.changes === 1) return Response.json({ channel_id: channelId });
+  if (result.meta.changes === 1) {
+    await teamChanged(c.env, teamId, "channels");
+    return Response.json({ channel_id: channelId });
+  }
   const exists = await db.prepare("SELECT 1 FROM channels WHERE team_id = ? AND channel_id = ?").bind(teamId, channelId).first();
   return exists ? error(409, "the team's key changed: fetch it and seal the name again") : notFound();
 }
@@ -1283,4 +1542,96 @@ async function sender(c: Ctx, teamId: string, channelId: string, deviceId: strin
   const row = user!.results[0] as { account_id: number; login: string } | undefined;
   if (!row) return notFound();
   return Response.json({ github_id: row.account_id, login: row.login, devices: devices!.results });
+}
+
+// ---- events ----------------------------------------------------------------
+
+function eventsStub(env: Env, name: string) {
+  return env.EVENTS.get(env.EVENTS.idFromName(name));
+}
+
+/// Tells a team's live sockets that these lists changed. A failure is
+/// logged, not answered: the change itself is done, and clients still read
+/// everything again now and then.
+async function teamChanged(env: Env, teamId: string, ...what: TeamChange[]): Promise<void> {
+  try {
+    await eventsStub(env, `team:${teamId}`).changed(what);
+  } catch (e) {
+    report("team event failed", e);
+  }
+}
+
+/// The same for users' own lists.
+async function userChanged(env: Env, accountIds: number[], ...what: UserChange[]): Promise<void> {
+  const sent = await Promise.allSettled([...new Set(accountIds)].map((id) => eventsStub(env, `user:${id}`).changed(what)));
+  for (const r of sent) if (r.status === "rejected") report("user event failed", r.reason);
+}
+
+/// A new device: the user's own other devices list it, its teams' admins
+/// owe it envelopes, and the admins of teams it waits for see it in the
+/// request.
+async function deviceAdded(env: Env, accountId: number): Promise<void> {
+  try {
+    const { results } = await env.DB.prepare(
+      "SELECT team_id, 'devices' AS what FROM members WHERE account_id = ?1 UNION ALL SELECT team_id, 'pending' AS what FROM pending WHERE account_id = ?1",
+    )
+      .bind(accountId)
+      .all<{ team_id: string; what: "devices" | "pending" }>();
+    await Promise.all([userChanged(env, [accountId], "devices"), ...results.map((r) => teamChanged(env, r.team_id, r.what))]);
+  } catch (e) {
+    report("device events failed", e);
+  }
+}
+
+/// Opens a socket on an events object, with the trusted headers built here.
+function openEvents(c: Ctx, name: string, teamId?: string): Promise<Response> {
+  const headers = new Headers({
+    Upgrade: "websocket",
+    [EVENTS_TRUSTED.accountId]: String(c.me.accountId),
+    [EVENTS_TRUSTED.session]: c.me.hash,
+  });
+  if (teamId) headers.set(EVENTS_TRUSTED.teamId, teamId);
+  return eventsStub(c.env, name).fetch("https://events/ws", { headers });
+}
+
+/// The caller's own live events: their teams, invites, requests and devices.
+async function openUserEvents(c: Ctx): Promise<Response> {
+  if (c.request.headers.get("Upgrade")?.toLowerCase() !== "websocket") return error(426, "expected a WebSocket upgrade");
+  return openEvents(c, `user:${c.me.accountId}`);
+}
+
+/// A team's live events: channel heads, and which of its lists changed.
+async function openTeamEvents(c: Ctx, teamId: string): Promise<Response> {
+  const team = await teamOf(c, teamId);
+  if (!team) return notFound();
+  if (c.request.headers.get("Upgrade")?.toLowerCase() !== "websocket") return error(426, "expected a WebSocket upgrade");
+  return openEvents(c, `team:${teamId}`, teamId);
+}
+
+/// The newest seq of every channel of the team, for unread counts, in one
+/// call. Heads come from the team's events object; a channel it has never
+/// heard from (its last message is older than the object) is asked once,
+/// and what it says is kept there.
+async function unread(c: Ctx, teamId: string): Promise<Response> {
+  const team = await teamOf(c, teamId);
+  if (!team) return notFound();
+  const events = eventsStub(c.env, `team:${teamId}`);
+  const [{ results: channels }, kept] = await Promise.all([
+    c.env.DB.prepare("SELECT channel_id FROM channels WHERE team_id = ? ORDER BY channel_id").bind(teamId).all<{ channel_id: string }>(),
+    events.heads(),
+  ]);
+  const heads = new Map(kept.map((h) => [h.channel_id, h]));
+  const unknown = channels.filter((ch) => !heads.has(ch.channel_id));
+  // A channel without messages is kept at seq 0, so it is not asked again.
+  const found = await Promise.all(
+    unknown.map(async (ch): Promise<Head> => ({ channel_id: ch.channel_id, ...((await channelStub(c.env, teamId, ch.channel_id).head()) ?? { seq: 0, at: 0 }) })),
+  );
+  if (found.length > 0) await events.seed(found);
+  for (const h of found) heads.set(h.channel_id, h);
+  return Response.json(
+    channels.map((ch) => {
+      const h = heads.get(ch.channel_id);
+      return { channel_id: ch.channel_id, seq: h?.seq ?? 0, at: h && h.seq > 0 ? h.at : null };
+    }),
+  );
 }

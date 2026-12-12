@@ -10,10 +10,12 @@
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use gpui::SharedString;
 use serde::{Deserialize, Serialize};
 
 use super::manifest::{self, Files, Grant, Manifest, OPTIONAL, REQUIRED};
 use super::sandbox;
+use crate::t;
 
 /// The settings file in the widgets folder.
 pub const SETTINGS: &str = "widgets.toml";
@@ -41,11 +43,20 @@ impl Place {
     }
 
     /// What the Set for cell says under who it is for.
-    pub fn label(self) -> &'static str {
+    pub fn label(self) -> SharedString {
         match self {
-            Place::Workspace => "Workspace panel",
-            Place::Tab => "Its own tab",
-            Place::Bar => "Bar",
+            Place::Workspace => t!("widget-place-workspace"),
+            Place::Tab => t!("widget-place-tab"),
+            Place::Bar => t!("widget-place-bar"),
+        }
+    }
+
+    /// Which place it is, for a message that names it in a sentence.
+    fn key(self) -> &'static str {
+        match self {
+            Place::Workspace => "workspace",
+            Place::Tab => "tab",
+            Place::Bar => "bar",
         }
     }
 
@@ -68,17 +79,40 @@ pub struct Source {
     /// The index's signature checked out for this version.
     #[serde(default)]
     pub verified: bool,
+    /// Loaded from this folder by its author ("Load a widget from a
+    /// folder…"): Local, never Verified, and loaded again when its files
+    /// change.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub folder: Option<PathBuf>,
+}
+
+impl Source {
+    /// A widget its author loaded from `folder`, pinned to these files.
+    pub fn local(folder: &Path, files: &Files) -> Source {
+        Source {
+            hash: manifest::hash(files),
+            folder: Some(folder.to_path_buf()),
+            ..Source::default()
+        }
+    }
+
+    pub fn is_local(&self) -> bool {
+        self.folder.is_some()
+    }
 }
 
 /// A newer version that asks for more than the user allowed. Its files are
-/// on disk; it runs once the user allows [`Waiting::asks`].
+/// on disk; it runs once the user allows [`Record::asks`].
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Waiting {
     pub version: String,
     pub source: Source,
     pub grant: Grant,
-    /// What it asks for beyond the grant, in plain lines.
-    pub asks: Vec<String>,
+    /// It no longer draws where the widget shows, so it has to move. What it
+    /// asks for is worked out when shown, not stored, so it follows the
+    /// Language setting.
+    #[serde(default)]
+    pub moves: bool,
 }
 
 /// One installed widget.
@@ -103,8 +137,27 @@ pub struct Record {
 }
 
 impl Record {
+    /// What the waiting update asks for beyond the grant, one plain line
+    /// each, in the language in use. Empty when no update waits.
+    pub fn asks(&self) -> Vec<String> {
+        let Some(w) = &self.waiting else {
+            return Vec::new();
+        };
+        let mut asks = self.grant.lacks(&w.grant);
+        if w.moves {
+            asks.push(t!("widget-more-move", place = self.place.key()).into());
+        }
+        asks
+    }
+
     pub fn author(&self) -> &str {
         self.id.split_once('/').map_or("", |(a, _)| a)
+    }
+
+    /// Whether it runs: not paused and not pulled. A waiting update keeps
+    /// the old version running.
+    pub fn runs(&self) -> bool {
+        !self.paused && self.pulled.is_none()
     }
 }
 
@@ -130,7 +183,20 @@ pub struct Store {
     pub widgets: Vec<Record>,
 }
 
+/// Held from reading `widgets.toml` to saving it: two changes at once, each
+/// on its own copy, would have the later save undo the other.
+static EDITING: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 impl Store {
+    /// Opens the store in `dir` and runs `change` on it, one change at a time.
+    pub fn edit<T>(
+        dir: &Path,
+        change: impl FnOnce(&mut Store) -> Result<T, String>,
+    ) -> Result<T, String> {
+        let _held = EDITING.lock().unwrap_or_else(|e| e.into_inner());
+        change(&mut Store::open(dir)?)
+    }
+
     /// The widgets folder in the data folder.
     pub fn dir() -> PathBuf {
         crate::paths::store(crate::paths::WIDGETS)
@@ -168,7 +234,7 @@ impl Store {
         self.widgets
             .iter_mut()
             .find(|r| r.id == id)
-            .ok_or_else(|| format!("{id} is not installed"))
+            .ok_or_else(|| not_installed(id))
     }
 
     fn version_dir(&self, id: &str, version: &str) -> PathBuf {
@@ -187,11 +253,11 @@ impl Store {
     ) -> Result<&Record, String> {
         let m = check(&source, files)?;
         if self.get(&m.widget.id).is_some() {
-            return Err(format!("{} is already installed", m.widget.name));
+            return Err(t!("widget-store-installed", name = m.widget.name.clone()).into());
         }
         let size = place
             .size_for(&m)
-            .ok_or_else(|| format!("{} can't show in the {}", m.widget.name, place.label()))?;
+            .ok_or_else(|| cant_show(&m.widget.name, place))?;
         self.write_files(&m, files)?;
         self.widgets.push(Record {
             id: m.widget.id.clone(),
@@ -215,52 +281,52 @@ impl Store {
     pub fn update(&mut self, source: Source, files: &Files) -> Result<Updated, String> {
         let m = check(&source, files)?;
         let id = m.widget.id.clone();
-        let rec = self
-            .get(&id)
-            .ok_or_else(|| format!("{id} is not installed"))?;
+        let rec = self.get(&id).ok_or_else(|| not_installed(&id))?;
         if rec.version == m.widget.version {
             // A version is pinned once: the same number with other files is
             // a swap, not an update.
             return if rec.source.hash == source.hash {
                 Ok(Updated::Same)
             } else {
-                Err(format!(
-                    "{} {} changed after it was published",
-                    rec.name, rec.version
-                ))
+                Err(t!(
+                    "widget-store-changed",
+                    name = rec.name.clone(),
+                    version = rec.version.clone()
+                )
+                .into())
             };
         }
         let next = Grant::of(&m);
-        let asks = rec.grant.lacks(&next);
+        let asks_more = !rec.grant.lacks(&next).is_empty();
         // A place the new version no longer draws in is a change too.
         let size = rec.place.size_for(&m);
         let old_version = rec.version.clone();
         self.write_files(&m, files)?;
         let rec = self.get_mut(&id)?;
-        if asks.is_empty() && size.is_some() {
+        if !asks_more && size.is_some() {
             rec.version = m.widget.version.clone();
             rec.source = source;
             rec.grant = next;
             rec.size = size.unwrap_or_default().into();
-            rec.waiting = None;
+            let dropped = rec.waiting.take();
             self.save()?;
             self.remove_version(&id, &old_version);
+            if let Some(w) = dropped.filter(|w| w.version != m.widget.version) {
+                self.remove_version(&id, &w.version);
+            }
             return Ok(Updated::Installed);
-        }
-        let mut asks = asks;
-        if size.is_none() {
-            asks.push(format!("Move out of the {}", rec.place.label()));
         }
         if let Some(w) = rec.waiting.replace(Waiting {
             version: m.widget.version.clone(),
             source,
             grant: next,
-            asks: asks.clone(),
+            moves: size.is_none(),
         }) && w.version != m.widget.version
             && w.version != old_version
         {
             self.remove_version(&id, &w.version);
         }
+        let asks = self.get(&id).map(Record::asks).unwrap_or_default();
         self.save()?;
         Ok(Updated::Waiting(asks))
     }
@@ -268,18 +334,16 @@ impl Store {
     /// The user allowed what the waiting update asks for (the Needs step
     /// again). `place` is where it shows now, if it moved.
     pub fn allow_update(&mut self, id: &str, place: Option<Place>) -> Result<(), String> {
-        let rec = self
-            .get(id)
-            .ok_or_else(|| format!("{id} is not installed"))?;
+        let rec = self.get(id).ok_or_else(|| not_installed(id))?;
         let w = rec
             .waiting
             .clone()
-            .ok_or_else(|| format!("{} has no update waiting", rec.name))?;
+            .ok_or_else(|| t!("widget-store-no-update", name = rec.name.clone()).to_string())?;
         let place = place.unwrap_or(rec.place);
         let (m, _) = self.load_version(id, &w.version, &w.source.hash)?;
         let size = place
             .size_for(&m)
-            .ok_or_else(|| format!("{} can't show in the {}", m.widget.name, place.label()))?;
+            .ok_or_else(|| cant_show(&m.widget.name, place))?;
         let old = rec.version.clone();
         let rec = self.get_mut(id)?;
         rec.version = w.version;
@@ -300,17 +364,93 @@ impl Store {
 
     /// Moves it to another place, from the ⋯ menu.
     pub fn move_to(&mut self, id: &str, place: Place) -> Result<(), String> {
-        let rec = self
-            .get(id)
-            .ok_or_else(|| format!("{id} is not installed"))?;
+        let rec = self.get(id).ok_or_else(|| not_installed(id))?;
         let (m, _) = self.load(id)?;
         let size = place
             .size_for(&m)
-            .ok_or_else(|| format!("{} can't show in the {}", rec.name, place.label()))?;
+            .ok_or_else(|| cant_show(&rec.name, place))?;
         let rec = self.get_mut(id)?;
         rec.place = place;
         rec.size = size.into();
         self.save()
+    }
+
+    /// Draws it at another size of its place, from the ⋯ menu: `small` or
+    /// `wide` in the Workspace panel.
+    pub fn set_size(&mut self, id: &str, size: &str) -> Result<(), String> {
+        let rec = self.get(id).ok_or_else(|| not_installed(id))?;
+        let (m, _) = self.load(id)?;
+        if !rec.place.sizes().contains(&size) || !m.widget.sizes.iter().any(|s| s == size) {
+            return Err(t!(
+                "widget-store-cant-size",
+                name = rec.name.clone(),
+                size = size.to_string()
+            )
+            .into());
+        }
+        self.get_mut(id)?.size = size.into();
+        self.save()
+    }
+
+    /// Installs a widget its author loaded from `folder`, after the user saw
+    /// its needs. Loading the same widget again replaces its files and grant
+    /// and keeps where it shows; the caller asks again first when the new
+    /// files need more ([`Store::local_asks`]). It is never Verified.
+    pub fn install_local(
+        &mut self,
+        folder: &Path,
+        files: &Files,
+        place: Place,
+        project: PathBuf,
+    ) -> Result<&Record, String> {
+        let source = Source::local(folder, files);
+        let m = check(&source, files)?;
+        let id = m.widget.id.clone();
+        let Some(rec) = self.get(&id) else {
+            return self.install(source, files, place, project);
+        };
+        if !rec.source.is_local() {
+            return Err(t!("widget-store-from-marketplace", name = rec.name.clone()).into());
+        }
+        let keeps_size = m.widget.sizes.contains(&rec.size);
+        let (place, size) = match rec.place.size_for(&m) {
+            Some(_) if keeps_size => (rec.place, rec.size.clone()),
+            Some(size) => (rec.place, size.to_string()),
+            None => {
+                let size = place
+                    .size_for(&m)
+                    .ok_or_else(|| cant_show(&m.widget.name, place))?;
+                (place, size.to_string())
+            }
+        };
+        let old = rec.version.clone();
+        // The same version's folder is written over; its hash changes with it.
+        self.write_files(&m, files)?;
+        let rec = self.get_mut(&id)?;
+        rec.name = m.widget.name.clone();
+        rec.version = m.widget.version.clone();
+        rec.source = source;
+        rec.grant = Grant::of(&m);
+        rec.place = place;
+        rec.size = size;
+        rec.waiting = None;
+        rec.pulled = None;
+        self.save()?;
+        if old != m.widget.version {
+            self.remove_version(&id, &old);
+        }
+        self.get(&id).ok_or_else(|| not_installed(&id))
+    }
+
+    /// What loading `files` again asks for beyond what the local widget of
+    /// that id was allowed. Empty when nothing of that id is installed (the
+    /// whole Needs step shows then) or it asks for nothing new.
+    pub fn local_asks(&self, files: &Files) -> Result<Vec<String>, String> {
+        let m = Manifest::parse(&text(files, "widget.toml")?)?;
+        Ok(self
+            .get(&m.widget.id)
+            .map(|rec| rec.grant.lacks(&Grant::of(&m)))
+            .unwrap_or_default())
     }
 
     /// The index pulled it: it stops, its files go, and the reason stays on
@@ -339,7 +479,7 @@ impl Store {
             .widgets
             .iter()
             .position(|r| r.id == id)
-            .ok_or_else(|| format!("{id} is not installed"))?;
+            .ok_or_else(|| not_installed(id))?;
         let rec = self.widgets.remove(i);
         self.save()?;
         self.remove_files(id);
@@ -354,11 +494,9 @@ impl Store {
 
     /// The installed version's manifest and script, hashed again.
     pub fn load(&self, id: &str) -> Result<(Manifest, String), String> {
-        let rec = self
-            .get(id)
-            .ok_or_else(|| format!("{id} is not installed"))?;
+        let rec = self.get(id).ok_or_else(|| not_installed(id))?;
         if let Some(why) = &rec.pulled {
-            return Err(format!("Pulled: {why}"));
+            return Err(t!("widget-cell-pulled", why = why.clone()).into());
         }
         self.load_version(id, &rec.version, &rec.source.hash)
     }
@@ -371,7 +509,7 @@ impl Store {
     ) -> Result<(Manifest, String), String> {
         let files = read_dir(&self.version_dir(id, version))?;
         if manifest::hash(&files) != hash {
-            return Err("Its files changed on disk since it was installed".into());
+            return Err(t!("widget-store-files-changed").into());
         }
         let m = Manifest::parse(&text(&files, "widget.toml")?)?;
         Ok((m, text(&files, "main.rhai")?))
@@ -380,6 +518,13 @@ impl Store {
     fn write_files(&self, m: &Manifest, files: &Files) -> Result<(), String> {
         let dir = self.version_dir(&m.widget.id, &m.widget.version);
         crate::durable::create_private_dir(&dir).map_err(|e| e.to_string())?;
+        // A local widget loaded again writes over the same version: a file
+        // it no longer has would stay and break the hash `load` checks.
+        for entry in std::fs::read_dir(&dir).into_iter().flatten().flatten() {
+            if !files.contains_key(entry.file_name().to_string_lossy().as_ref()) {
+                let _ = std::fs::remove_file(entry.path());
+            }
+        }
         for (name, bytes) in files {
             crate::durable::write_private(&dir.join(name), bytes)
                 .map_err(|e| format!("{name}: {e}"))?;
@@ -405,29 +550,43 @@ pub fn token_account(id: &str, secret: &str) -> String {
     format!("widget:{id}:{secret}")
 }
 
+fn not_installed(id: &str) -> String {
+    t!("widget-store-not-installed", id = id.to_string()).into()
+}
+
+fn cant_show(name: &str, place: Place) -> String {
+    t!(
+        "widget-store-cant-show",
+        name = name.to_string(),
+        place = place.key()
+    )
+    .into()
+}
+
 /// Everything an install checks before a file is written: the set of files,
 /// the pinned hash, the manifest, and that the script compiles and draws its
 /// sample.
 fn check(source: &Source, files: &Files) -> Result<Manifest, String> {
     manifest::check_files(files)?;
     if manifest::hash(files) != source.hash {
-        return Err("The files are not the ones the index pinned".into());
+        return Err(t!("widget-store-not-pinned").into());
     }
     let m = Manifest::parse(&text(files, "widget.toml")?)?;
     let main = text(files, "main.rhai")?;
     let sample = text(files, "sample.json")?;
     for size in &m.widget.sizes {
         sandbox::preview(m.clone(), &main, &sample, size)
-            .map_err(|e| format!("Its preview fails at {size}: {e}"))?;
+            .map_err(|e| t!("widget-store-preview", size = size.clone(), error = e).to_string())?;
     }
     Ok(m)
 }
 
-fn text(files: &Files, name: &str) -> Result<String, String> {
+pub fn text(files: &Files, name: &str) -> Result<String, String> {
     let bytes = files
         .get(name)
-        .ok_or_else(|| format!("{name} is missing"))?;
-    String::from_utf8(bytes.clone()).map_err(|_| format!("{name} is not UTF-8"))
+        .ok_or_else(|| t!("widget-file-missing", name = name.to_string()).to_string())?;
+    String::from_utf8(bytes.clone())
+        .map_err(|_| t!("widget-file-not-utf8", name = name.to_string()).into())
 }
 
 /// A widget's files from a folder: an author trying theirs, or an installed
@@ -443,14 +602,14 @@ pub fn read_dir(dir: &Path) -> Result<Files, String> {
         }
         let kind = entry.file_type().map_err(|e| e.to_string())?;
         if !kind.is_file() {
-            return Err(format!("{name} is not a plain file"));
+            return Err(t!("widget-file-not-plain", name = name).into());
         }
         if !REQUIRED.contains(&name.as_str()) && !OPTIONAL.contains(&name.as_str()) {
-            return Err(format!("{name} is not allowed in a widget"));
+            return Err(t!("widget-file-not-in-widget", name = name).into());
         }
         let meta = entry.metadata().map_err(|e| e.to_string())?;
         if meta.len() > manifest::MAX_FILES as u64 {
-            return Err(format!("{name} is larger than 512 KB"));
+            return Err(t!("widget-file-large", name = name).into());
         }
         let bytes = std::fs::read(entry.path()).map_err(|e| format!("{name}: {e}"))?;
         files.insert(name, bytes);
@@ -475,9 +634,9 @@ pub fn download(repo: &str, commit: &str) -> Result<Files, String> {
                             .all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b))
                 })
         })
-        .ok_or_else(|| format!("{repo} is not a GitHub repository"))?;
+        .ok_or_else(|| t!("widget-store-not-repo", repo = repo.to_string()).to_string())?;
     if commit.len() != 40 || !commit.bytes().all(|b| b.is_ascii_hexdigit()) {
-        return Err(format!("{commit} is not a full commit"));
+        return Err(t!("widget-store-not-commit", commit = commit.to_string()).into());
     }
     let agent: ureq::Agent = ureq::Agent::config_builder()
         .timeout_global(Some(Duration::from_secs(30)))
@@ -493,7 +652,9 @@ pub fn download(repo: &str, commit: &str) -> Result<Files, String> {
         match resp.status().as_u16() {
             200 => {}
             404 if OPTIONAL.contains(name) => continue,
-            s => return Err(format!("{name}: GitHub answered {s}")),
+            s => {
+                return Err(t!("widget-store-github", name = name.to_string(), status = s).into());
+            }
         }
         let bytes = resp
             .body_mut()
@@ -503,7 +664,7 @@ pub fn download(repo: &str, commit: &str) -> Result<Files, String> {
             .map_err(|e| format!("{name}: {e}"))?;
         size += bytes.len();
         if size > manifest::MAX_FILES {
-            return Err("The files take more than 512 KB".into());
+            return Err(t!("widget-files-large").into());
         }
         files.insert(name.to_string(), bytes);
     }
@@ -533,6 +694,7 @@ pub(super) mod tests {
             commit: "a".repeat(40),
             hash: manifest::hash(files),
             verified: false,
+            folder: None,
         }
     }
 
@@ -634,6 +796,33 @@ pub(super) mod tests {
     }
 
     #[test]
+    fn an_update_that_installs_at_once_drops_the_one_waiting() {
+        let dir = temp("update-over-waiting");
+        let mut store = Store::open(&dir).unwrap();
+        let f = files(DEPLOY_BOARD);
+        store
+            .install(source(&f), &f, Place::Workspace, "/p".into())
+            .unwrap();
+        let more = files(&DEPLOY_BOARD.replace("0.4.1", "0.5.0").replace(
+            "[[needs.file]]",
+            "[[needs.net]]\nhost = \"api.sentry.io\"\nwhy = \"Errors\"\nevery = \"60s\"\n\n[[needs.file]]",
+        ));
+        assert!(matches!(
+            store.update(source(&more), &more),
+            Ok(Updated::Waiting(_))
+        ));
+        assert!(dir.join("mrvn/deploy-board/0.5.0").is_dir());
+
+        // The author took the new host out again: nothing new to allow.
+        let same = files(&DEPLOY_BOARD.replace("0.4.1", "0.5.1"));
+        assert_eq!(store.update(source(&same), &same), Ok(Updated::Installed));
+        assert!(store.get("mrvn/deploy-board").unwrap().waiting.is_none());
+        assert!(!dir.join("mrvn/deploy-board/0.5.0").exists());
+        assert!(!dir.join("mrvn/deploy-board/0.4.1").exists());
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
     fn a_pulled_widget_does_not_load() {
         let dir = temp("pull");
         let mut store = Store::open(&dir).unwrap();
@@ -663,6 +852,79 @@ pub(super) mod tests {
         assert!(read_dir(&dir).is_ok());
         std::fs::write(dir.join("helper.so"), b"\x7fELF").unwrap();
         assert!(read_dir(&dir).unwrap_err().contains("helper.so"));
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn a_local_widget_loads_again_over_itself() {
+        let dir = temp("local");
+        let folder = PathBuf::from("/home/me/deploy-board");
+        let mut store = Store::open(&dir).unwrap();
+        let f = files(DEPLOY_BOARD);
+        assert!(store.local_asks(&f).unwrap().is_empty());
+        let rec = store
+            .install_local(&folder, &f, Place::Workspace, "/p".into())
+            .unwrap();
+        assert!(rec.source.is_local() && !rec.source.verified);
+        store.move_to("mrvn/deploy-board", Place::Tab).unwrap();
+
+        // Edited in place: the same version, other files, still where it was.
+        let edited = files(&DEPLOY_BOARD.replace("Vercel deploys", "Deploys"));
+        assert!(store.local_asks(&edited).unwrap().is_empty());
+        store
+            .install_local(&folder, &edited, Place::Workspace, "/p".into())
+            .unwrap();
+        let rec = store.get("mrvn/deploy-board").unwrap();
+        assert_eq!((rec.place, rec.size.as_str()), (Place::Tab, "tab"));
+        assert!(store.load("mrvn/deploy-board").is_ok());
+
+        // A file added and then deleted in the folder goes from the copy too.
+        let mut readme = edited.clone();
+        readme.insert("README.md".into(), b"# Deploys".to_vec());
+        for f in [&readme, &edited] {
+            store
+                .install_local(&folder, f, Place::Workspace, "/p".into())
+                .unwrap();
+            assert!(store.load("mrvn/deploy-board").is_ok());
+        }
+
+        // Asking for more is said, so the app can ask again.
+        let more = files(&DEPLOY_BOARD.replace("sessions = false", "sessions = true"));
+        assert_eq!(
+            store.local_asks(&more).unwrap(),
+            ["See this project's sessions"]
+        );
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn a_marketplace_widget_is_not_replaced_from_a_folder() {
+        let dir = temp("local-over");
+        let mut store = Store::open(&dir).unwrap();
+        let f = files(DEPLOY_BOARD);
+        store
+            .install(source(&f), &f, Place::Workspace, "/p".into())
+            .unwrap();
+        assert!(
+            store
+                .install_local(Path::new("/x"), &f, Place::Workspace, "/p".into())
+                .unwrap_err()
+                .contains("Marketplace")
+        );
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn sizes_stay_inside_the_place() {
+        let dir = temp("size");
+        let mut store = Store::open(&dir).unwrap();
+        let f = files(&DEPLOY_BOARD.replace(r#"["wide", "tab"]"#, r#"["wide", "small"]"#));
+        store
+            .install(source(&f), &f, Place::Workspace, "/p".into())
+            .unwrap();
+        store.set_size("mrvn/deploy-board", "small").unwrap();
+        assert_eq!(store.get("mrvn/deploy-board").unwrap().size, "small");
+        assert!(store.set_size("mrvn/deploy-board", "tab").is_err());
         std::fs::remove_dir_all(&dir).ok();
     }
 
