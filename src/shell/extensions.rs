@@ -95,6 +95,14 @@ impl Shell {
                 self.servers_mirror_all(cx);
                 return;
             }
+            ExtensionsEvent::WidgetAdded(id, place) => {
+                self.widget_added(id, *place, window, cx);
+                return;
+            }
+            ExtensionsEvent::LoadWidget => {
+                self.open_load_widget(None, window, cx);
+                return;
+            }
             _ => {}
         }
         if !self.has_projects() {
@@ -109,7 +117,9 @@ impl Shell {
             ExtensionsEvent::Toggled(..)
             | ExtensionsEvent::ConnectServers
             | ExtensionsEvent::Server(..)
-            | ExtensionsEvent::Mirror => {}
+            | ExtensionsEvent::Mirror
+            | ExtensionsEvent::WidgetAdded(..)
+            | ExtensionsEvent::LoadWidget => {}
         }
     }
 }

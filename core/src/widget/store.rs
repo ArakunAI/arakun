@@ -79,6 +79,26 @@ pub struct Source {
     /// The index's signature checked out for this version.
     #[serde(default)]
     pub verified: bool,
+    /// Loaded from this folder by its author ("Load a widget from a
+    /// folder…"): Local, never Verified, and loaded again when its files
+    /// change.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub folder: Option<PathBuf>,
+}
+
+impl Source {
+    /// A widget its author loaded from `folder`, pinned to these files.
+    pub fn local(folder: &Path, files: &Files) -> Source {
+        Source {
+            hash: manifest::hash(files),
+            folder: Some(folder.to_path_buf()),
+            ..Source::default()
+        }
+    }
+
+    pub fn is_local(&self) -> bool {
+        self.folder.is_some()
+    }
 }
 
 /// A newer version that asks for more than the user allowed. Its files are
@@ -132,6 +152,12 @@ impl Record {
 
     pub fn author(&self) -> &str {
         self.id.split_once('/').map_or("", |(a, _)| a)
+    }
+
+    /// Whether it runs: not paused and not pulled. A waiting update keeps
+    /// the old version running.
+    pub fn runs(&self) -> bool {
+        !self.paused && self.pulled.is_none()
     }
 }
 
@@ -349,6 +375,84 @@ impl Store {
         self.save()
     }
 
+    /// Draws it at another size of its place, from the ⋯ menu: `small` or
+    /// `wide` in the Workspace panel.
+    pub fn set_size(&mut self, id: &str, size: &str) -> Result<(), String> {
+        let rec = self.get(id).ok_or_else(|| not_installed(id))?;
+        let (m, _) = self.load(id)?;
+        if !rec.place.sizes().contains(&size) || !m.widget.sizes.iter().any(|s| s == size) {
+            return Err(t!(
+                "widget-store-cant-size",
+                name = rec.name.clone(),
+                size = size.to_string()
+            )
+            .into());
+        }
+        self.get_mut(id)?.size = size.into();
+        self.save()
+    }
+
+    /// Installs a widget its author loaded from `folder`, after the user saw
+    /// its needs. Loading the same widget again replaces its files and grant
+    /// and keeps where it shows; the caller asks again first when the new
+    /// files need more ([`Store::local_asks`]). It is never Verified.
+    pub fn install_local(
+        &mut self,
+        folder: &Path,
+        files: &Files,
+        place: Place,
+        project: PathBuf,
+    ) -> Result<&Record, String> {
+        let source = Source::local(folder, files);
+        let m = check(&source, files)?;
+        let id = m.widget.id.clone();
+        let Some(rec) = self.get(&id) else {
+            return self.install(source, files, place, project);
+        };
+        if !rec.source.is_local() {
+            return Err(t!("widget-store-from-marketplace", name = rec.name.clone()).into());
+        }
+        let keeps_size = m.widget.sizes.contains(&rec.size);
+        let (place, size) = match rec.place.size_for(&m) {
+            Some(_) if keeps_size => (rec.place, rec.size.clone()),
+            Some(size) => (rec.place, size.to_string()),
+            None => {
+                let size = place
+                    .size_for(&m)
+                    .ok_or_else(|| cant_show(&m.widget.name, place))?;
+                (place, size.to_string())
+            }
+        };
+        let old = rec.version.clone();
+        // The same version's folder is written over; its hash changes with it.
+        self.write_files(&m, files)?;
+        let rec = self.get_mut(&id)?;
+        rec.name = m.widget.name.clone();
+        rec.version = m.widget.version.clone();
+        rec.source = source;
+        rec.grant = Grant::of(&m);
+        rec.place = place;
+        rec.size = size;
+        rec.waiting = None;
+        rec.pulled = None;
+        self.save()?;
+        if old != m.widget.version {
+            self.remove_version(&id, &old);
+        }
+        self.get(&id).ok_or_else(|| not_installed(&id))
+    }
+
+    /// What loading `files` again asks for beyond what the local widget of
+    /// that id was allowed. Empty when nothing of that id is installed (the
+    /// whole Needs step shows then) or it asks for nothing new.
+    pub fn local_asks(&self, files: &Files) -> Result<Vec<String>, String> {
+        let m = Manifest::parse(&text(files, "widget.toml")?)?;
+        Ok(self
+            .get(&m.widget.id)
+            .map(|rec| rec.grant.lacks(&Grant::of(&m)))
+            .unwrap_or_default())
+    }
+
     /// The index pulled it: it stops, its files go, and the reason stays on
     /// its row until the user removes it. Returns the secrets it used, so the
     /// app can offer to forget them.
@@ -414,6 +518,13 @@ impl Store {
     fn write_files(&self, m: &Manifest, files: &Files) -> Result<(), String> {
         let dir = self.version_dir(&m.widget.id, &m.widget.version);
         crate::durable::create_private_dir(&dir).map_err(|e| e.to_string())?;
+        // A local widget loaded again writes over the same version: a file
+        // it no longer has would stay and break the hash `load` checks.
+        for entry in std::fs::read_dir(&dir).into_iter().flatten().flatten() {
+            if !files.contains_key(entry.file_name().to_string_lossy().as_ref()) {
+                let _ = std::fs::remove_file(entry.path());
+            }
+        }
         for (name, bytes) in files {
             crate::durable::write_private(&dir.join(name), bytes)
                 .map_err(|e| format!("{name}: {e}"))?;
@@ -470,7 +581,7 @@ fn check(source: &Source, files: &Files) -> Result<Manifest, String> {
     Ok(m)
 }
 
-fn text(files: &Files, name: &str) -> Result<String, String> {
+pub fn text(files: &Files, name: &str) -> Result<String, String> {
     let bytes = files
         .get(name)
         .ok_or_else(|| t!("widget-file-missing", name = name.to_string()).to_string())?;
@@ -583,6 +694,7 @@ pub(super) mod tests {
             commit: "a".repeat(40),
             hash: manifest::hash(files),
             verified: false,
+            folder: None,
         }
     }
 
@@ -740,6 +852,79 @@ pub(super) mod tests {
         assert!(read_dir(&dir).is_ok());
         std::fs::write(dir.join("helper.so"), b"\x7fELF").unwrap();
         assert!(read_dir(&dir).unwrap_err().contains("helper.so"));
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn a_local_widget_loads_again_over_itself() {
+        let dir = temp("local");
+        let folder = PathBuf::from("/home/me/deploy-board");
+        let mut store = Store::open(&dir).unwrap();
+        let f = files(DEPLOY_BOARD);
+        assert!(store.local_asks(&f).unwrap().is_empty());
+        let rec = store
+            .install_local(&folder, &f, Place::Workspace, "/p".into())
+            .unwrap();
+        assert!(rec.source.is_local() && !rec.source.verified);
+        store.move_to("mrvn/deploy-board", Place::Tab).unwrap();
+
+        // Edited in place: the same version, other files, still where it was.
+        let edited = files(&DEPLOY_BOARD.replace("Vercel deploys", "Deploys"));
+        assert!(store.local_asks(&edited).unwrap().is_empty());
+        store
+            .install_local(&folder, &edited, Place::Workspace, "/p".into())
+            .unwrap();
+        let rec = store.get("mrvn/deploy-board").unwrap();
+        assert_eq!((rec.place, rec.size.as_str()), (Place::Tab, "tab"));
+        assert!(store.load("mrvn/deploy-board").is_ok());
+
+        // A file added and then deleted in the folder goes from the copy too.
+        let mut readme = edited.clone();
+        readme.insert("README.md".into(), b"# Deploys".to_vec());
+        for f in [&readme, &edited] {
+            store
+                .install_local(&folder, f, Place::Workspace, "/p".into())
+                .unwrap();
+            assert!(store.load("mrvn/deploy-board").is_ok());
+        }
+
+        // Asking for more is said, so the app can ask again.
+        let more = files(&DEPLOY_BOARD.replace("sessions = false", "sessions = true"));
+        assert_eq!(
+            store.local_asks(&more).unwrap(),
+            ["See this project's sessions"]
+        );
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn a_marketplace_widget_is_not_replaced_from_a_folder() {
+        let dir = temp("local-over");
+        let mut store = Store::open(&dir).unwrap();
+        let f = files(DEPLOY_BOARD);
+        store
+            .install(source(&f), &f, Place::Workspace, "/p".into())
+            .unwrap();
+        assert!(
+            store
+                .install_local(Path::new("/x"), &f, Place::Workspace, "/p".into())
+                .unwrap_err()
+                .contains("Marketplace")
+        );
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn sizes_stay_inside_the_place() {
+        let dir = temp("size");
+        let mut store = Store::open(&dir).unwrap();
+        let f = files(&DEPLOY_BOARD.replace(r#"["wide", "tab"]"#, r#"["wide", "small"]"#));
+        store
+            .install(source(&f), &f, Place::Workspace, "/p".into())
+            .unwrap();
+        store.set_size("mrvn/deploy-board", "small").unwrap();
+        assert_eq!(store.get("mrvn/deploy-board").unwrap().size, "small");
+        assert!(store.set_size("mrvn/deploy-board", "tab").is_err());
         std::fs::remove_dir_all(&dir).ok();
     }
 

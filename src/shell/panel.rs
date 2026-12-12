@@ -1,5 +1,5 @@
-//! The Workspace panel: its Sessions, Explorer, Changes and Session tabs, or the
-//! Customize panel in their place while it is open.
+//! The Workspace panel: its Sessions, Explorer, Changes, Widgets and Session
+//! tabs, or the Customize panel in their place while it is open.
 
 use super::*;
 use crate::t;
@@ -215,12 +215,18 @@ impl Shell {
             .map_or(0, |t| t.read(cx).subagents().len());
         // The tab holds the task of the session on screen (its issue, pull
         // request and artifacts), so it shows whenever a session does.
-        let mut shown_tabs = vec![PanelTab::Sessions, PanelTab::Explorer, PanelTab::Changes];
+        let mut shown_tabs = vec![
+            PanelTab::Sessions,
+            PanelTab::Explorer,
+            PanelTab::Changes,
+            PanelTab::Widgets,
+        ];
         if session_tab_shown(self.active_session_id().is_some(), self.panel.tab) {
             shown_tabs.push(PanelTab::Session);
         }
-        // Four tabs at the panel's usual width: a little less air in each.
-        let tab_pad = if shown_tabs.len() > 3 { 6. } else { 8. };
+        // More than the three labels at the panel's usual width: a little
+        // less air in each.
+        let tab_pad = if shown_tabs.len() > 4 { 6. } else { 8. };
         let tabs = div()
             .flex()
             .flex_none()
@@ -248,11 +254,12 @@ impl Shell {
                             PanelTab::Explorer => ("Explorer", t!("panel-tab-explorer")),
                             PanelTab::Changes => ("Changes", t!("panel-tab-changes")),
                             PanelTab::Session => ("Session", t!("panel-tab-session")),
+                            PanelTab::Widgets => ("Widgets", t!("panel-tab-widgets")),
                         };
                         let count = match tab {
                             PanelTab::Changes => changed_files,
                             PanelTab::Session => subagents,
-                            PanelTab::Sessions | PanelTab::Explorer => 0,
+                            PanelTab::Sessions | PanelTab::Explorer | PanelTab::Widgets => 0,
                         };
                         div()
                             .id(id)
@@ -288,16 +295,21 @@ impl Shell {
                             // Four labels don't fit the panel's usual width:
                             // Session, the tab that comes and goes, is an icon.
                             .map(|d| {
+                                let shade = if active {
+                                    theme::content()
+                                } else {
+                                    theme::text_subtle()
+                                };
                                 if tab == PanelTab::Session {
                                     d.flex_none()
                                         .tooltip(ui::tip_text(crate::platform::shortcut_label(
                                             &t!("panel-tab-session-tip"),
                                         )))
-                                        .child(icon("bot", 14.).text_color(if active {
-                                            theme::content()
-                                        } else {
-                                            theme::text_subtle()
-                                        }))
+                                        .child(icon("bot", 14.).text_color(shade))
+                                } else if tab == PanelTab::Widgets {
+                                    d.flex_none()
+                                        .tooltip(ui::tip_text(label.clone()))
+                                        .child(icon("dashboard-square01", 14.).text_color(shade))
                                 } else {
                                     d.child(div().min_w_0().truncate().child(label))
                                 }
@@ -328,7 +340,7 @@ impl Shell {
                                         this.refresh_visible(cx);
                                     }
                                     PanelTab::Changes => this.refresh_visible(cx),
-                                    PanelTab::Sessions | PanelTab::Session => {}
+                                    PanelTab::Sessions | PanelTab::Session | PanelTab::Widgets => {}
                                 }
                                 cx.notify();
                             }))
@@ -340,6 +352,7 @@ impl Shell {
             PanelTab::Explorer => self.render_explorer(cx).into_any_element(),
             PanelTab::Changes => self.render_changes(cx).into_any_element(),
             PanelTab::Session => self.render_subagents(cx).into_any_element(),
+            PanelTab::Widgets => self.render_widgets(cx),
         };
 
         self.side_card()

@@ -5,8 +5,9 @@ widgets. Design: Marketplace v5 (ARAKUN-264), frame "5 · Community widget"
 (https://doop.arakun.dev/c/sEA9hKJMVj?frame=rZZmrDNC94) and the widgets note
 (https://doop.arakun.dev/c/sEA9hKJMVj?frame=Rip8BodRwI).
 
-Status: the loader (ARAKUN-270) follows this spec. See "The loader" below for
-the choices it made where the spec left room.
+Status: the loader (ARAKUN-270), the Marketplace (ARAKUN-271) and the places
+on screen (ARAKUN-490) follow this spec. See "The loader", "The Marketplace" and
+"On screen" below for the choices they made where the spec left room.
 
 ## Why
 
@@ -338,6 +339,57 @@ Where the spec left room, the Marketplace decides:
 - **"Fits this project"** means the project has a file the widget reads
   (`[[needs.file]]`). Those come first, under "Suggested for <project>", with
   the file as the evidence.
+
+## On screen (ARAKUN-490)
+
+Installed widgets run and show in the window. Where the spec left room, it
+decides:
+
+- **Running.** Each widget runs on a thread of its own (`src/widget_runs.rs`),
+  with the real host (`core/src/widget/local.rs`). It refreshes only while it
+  is on screen: in the Widgets segment while that segment shows, or in its tab
+  while that tab shows. Otherwise its thread waits without waking. The window
+  redraws only when what a widget draws changed, and "updated 2 min ago" is
+  worked out when the window draws, so nothing redraws while the app is idle.
+- **Sessions.** `sessions()` gives the sessions of the project the widget was
+  installed in, archived ones left out. `state` is one of `working`,
+  `needs you` (waiting for an answer, or a finished turn not read yet),
+  `done` and `error`. `agent` is the agent's name, `branch` its environment's.
+- **Notices** show with the widget's name, as Info. Muting a widget's notices
+  is later work.
+- **Places.** The Workspace panel has a Widgets segment (the grid icon after
+  Changes). It stacks the widgets placed there, wide or small; two small ones
+  in a row share it. Each has its name, Local when it is, a quiet "updated …"
+  under it and a ⋯ menu: Refresh, Show small or Show wide, Move to its own tab,
+  Reload from its folder (for a local widget) and Remove. Widgets placed in a
+  tab are listed under "In their own tabs" with Open. A tab is the
+  `TabKind::Widget` tab kind; it is not saved with the layout, since the
+  segment reopens it. An error shows inline on the widget, under its last good
+  state when it has one. A bar is not drawn yet: a widget placed there shows
+  that in the segment.
+- **Actions.** There is no script entry point for a click. A button names one
+  of the actions the manifest declares (`start_session` with a `prompt`, or
+  `open_url` with an https `url`), and `view` is refused when it draws a
+  button for an action the grant lacks. On a click Arakun asks every time,
+  showing the prompt or the address, then starts the session in the visible
+  environment with the default agent, or opens the address the way the app
+  opens links (the browser tab when links open in Arakun). A `link` needs no
+  `action`: it is always https, and Arakun asks before it opens it, the same
+  way.
+- **Local widgets.** "Load a widget from a folder…" (the segment's ⋯ menu, and
+  the Marketplace's Widgets page) checks the folder as an install does: the
+  three files, nothing else but `README.md`, `LICENSE` and `icon.svg`, 512 KB
+  in all, a manifest that parses and a script that draws `sample.json` at every
+  size it lists. It shows the Needs step, then installs it with
+  `Source::folder` set: Local, unsigned, never Verified, pinned to the hash of
+  those files like any install. While it shows, its thread looks at the
+  folder every 2 s; an edit that asks for nothing new loads at once, and one
+  that asks for more keeps the old files running and says so on the widget,
+  until Reload from its folder shows the Needs step again. A Marketplace widget
+  is never replaced from a folder.
+- **Examples.** `examples/widgets/sessions` (`git` and `sessions`, no network)
+  and `examples/widgets/github-status` (`net` to `www.githubstatus.com` only).
+  The tests in `src/widget_runs.rs` run both in the sandbox.
 
 ## Code this builds on
 

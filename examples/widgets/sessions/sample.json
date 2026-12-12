@@ -1,0 +1,8 @@
+{
+  "branch": "feature/widgets",
+  "sessions": [
+    { "title": "Draw widgets in the panel", "state": "working", "agent": "Claude", "branch": "feature/widgets" },
+    { "title": "Fix the tab bar on resize", "state": "needs you", "agent": "Codex", "branch": "fix/tabs" },
+    { "title": "Write the release notes", "state": "done", "agent": "Droid", "branch": "main" }
+  ]
+}
