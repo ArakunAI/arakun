@@ -190,25 +190,25 @@ pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<Arc<Entry>>, D
 }
 
 fn unpack(c: &Value, last: &HashMap<PathBuf, String>) -> Result<Value, String> {
-    let path = c["path"].as_str().ok_or("packed diff without a path")?;
+    let path = c["path"].as_str().ok_or("packed diff without a path")?; // l10n: a read error for the log.
     let (Some(head), Some(tail)) = (c["head"].as_u64(), c["tail"].as_u64()) else {
-        return Err("packed diff without its head and tail".into());
+        return Err("packed diff without its head and tail".into()); // l10n: a read error for the log.
     };
     let (head, tail) = (head as usize, tail as usize);
     let old: &str = if c["from_prev"] == true {
         last.get(&PathBuf::from(path))
-            .ok_or("packed diff has no earlier diff of its file")?
+            .ok_or("packed diff has no earlier diff of its file")? // l10n: a read error for the log.
     } else {
         c["old_text"]
             .as_str()
-            .ok_or("packed diff without its old text")?
+            .ok_or("packed diff without its old text")? // l10n: a read error for the log.
     };
     let middle = c["new_text"].as_str().unwrap_or_default();
     if head.checked_add(tail).is_none_or(|n| n > old.len()) {
-        return Err("packed diff does not fit its old text".into());
+        return Err("packed diff does not fit its old text".into()); // l10n: a read error for the log.
     }
     let (Some(start), Some(end)) = (old.get(..head), old.get(old.len() - tail..)) else {
-        return Err("packed diff does not fit its old text".into());
+        return Err("packed diff does not fit its old text".into()); // l10n: a read error for the log.
     };
     Ok(json!({
         "type": "diff",
