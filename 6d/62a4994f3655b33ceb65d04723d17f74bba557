@@ -1,0 +1,33 @@
+mobile/src/lib/places.ts
+  s_154544cc28eb61::t_9fa05713a50f58 133
+mobile/src/lib/link.ts
+  s_154544cc28eb61::t_9fa05713a50f58 43-47,115-117,218,226,230,237-242
+mobile/src/account/client.test.ts
+  s_154544cc28eb61::t_9fa05713a50f58 287-288
+mobile/src/screens/new.test.tsx
+  s_154544cc28eb61::t_cdb933d05509a6 252-261
+mobile/src/account/pool.ts
+  s_154544cc28eb61::t_9fa05713a50f58 7-8,59-67
+mobile/src/lib/model.ts
+  s_154544cc28eb61::t_9fa05713a50f58 216-217,229-230
+mobile/src/lib/link.test.ts
+  s_154544cc28eb61::t_cdb933d05509a6 510-512,516-518,521-545
+mobile/src/account/client.ts
+  s_154544cc28eb61::t_9fa05713a50f58 385-387,392
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "6d62a4994f3655b33ceb65d04723d17f74bba557",
+  "prompts": {},
+  "sessions": {
+    "s_154544cc28eb61": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e276a4ba-a26e-449c-8cc7-0855e32d1b09",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rik Visser <rik@arakun.ai>"
+    }
+  }
+}
