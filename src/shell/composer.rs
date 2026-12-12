@@ -920,6 +920,12 @@ impl Shell {
     ) {
         match ev {
             ComposerEvent::Typed(at) => {
+                // A key in a sleeping cloud environment wakes it, so it
+                // starts while the person writes.
+                if self.has_projects() && self.env().remote.is_some() {
+                    let env = self.env().path.clone();
+                    self.servers_knock_env(&env, cx);
+                }
                 if let Some(m) = self.composer_mascot(cx) {
                     m.update(cx, |m, cx| {
                         m.key(*at);
