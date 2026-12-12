@@ -161,7 +161,10 @@ secret, verified or not, in a file the pull request adds. A fake secret in a new
 such as a test fixture, ends its line with a `trufflehog:ignore` comment. A pull request that changes a manifest,
 lockfile or workflow
 gets a dependency review that fails on a new high or critical advisory. CodeQL and
-OpenSSF Scorecard run on `main` and weekly, with results in the Security tab.
+OpenSSF Scorecard run on `main` and weekly, with results in the Security tab. The
+Coverage workflow runs the Linux tests under `cargo llvm-cov` on `main` and on pull
+requests that change Rust, and sends the line coverage to DeepSource; it is not a
+required check, and a fork's pull request skips it.
 
 When CI finishes, a **PR report** comment on the pull request (one, updated on each
 push) compares it with `main`: the size of the desktop app's Linux release binary
