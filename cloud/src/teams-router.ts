@@ -13,7 +13,17 @@ import { artifactShares } from "./artifact_shares";
 import { cloudMachines } from "./cloud_machines";
 import { feedback } from "./feedback";
 import { emailAuth } from "./email_auth";
-import { authConfig, cookie, deleteSession, ForeignOrigin, listSessions, logout, me, SESSION_COOKIE, signIn } from "./auth";
+import {
+  authConfig,
+  cookie,
+  deleteSession,
+  ForeignOrigin,
+  listSessions,
+  logout,
+  me,
+  SESSION_COOKIE,
+  signIn,
+} from "./auth";
 import { openReplicas } from "./d1_replicas";
 import { linear } from "./linear";
 import { signInMethods } from "./sign_in_methods";
@@ -30,9 +40,35 @@ import { bearer, error, type Env } from "./util";
 
 /// The API's paths: the first segment of each route, so an unknown path under
 /// one stays a JSON 404 and never turns into the page.
-const API = new Set(["auth", "me", "sessions", "machines", "notices", "admin", "cloud", "beta", "healthz", "devices", "events", "users", "teams", "invites", "pending", "_relay", "push", "feedback", "linear", "widgets", "artifacts"]);
+const API = new Set([
+  "auth",
+  "me",
+  "sessions",
+  "machines",
+  "notices",
+  "admin",
+  "cloud",
+  "beta",
+  "healthz",
+  "devices",
+  "events",
+  "users",
+  "teams",
+  "invites",
+  "pending",
+  "_relay",
+  "push",
+  "feedback",
+  "linear",
+  "widgets",
+  "artifacts",
+]);
 
-export async function teamsFetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+export async function teamsFetch(
+  request: Request,
+  env: Env,
+  ctx: ExecutionContext,
+): Promise<Response> {
   // The page and its files are the same for every account, so the assets'
   // own caching stands.
   if (isPage(request)) {
@@ -41,13 +77,29 @@ export async function teamsFetch(request: Request, env: Env, ctx: ExecutionConte
     // The page is one HTML file: a reload on one of its addresses
     // (`/s/<id>`, `/settings`) gets it, and its router shows the screen. Any
     // other missing path stays a 404, old doors and sockets included.
-    if (res.status === 404 && isPageAddress(url.pathname) && !request.headers.has("Upgrade")) res = await env.ASSETS.fetch(new Request(new URL("/", url), request));
-    return url.pathname === FRAME ? withFramePolicy(res) : withPagePolicy(res, url.host);
+    if (
+      res.status === 404 &&
+      isPageAddress(url.pathname) &&
+      !request.headers.has("Upgrade")
+    )
+      res = await env.ASSETS.fetch(new Request(new URL("/", url), request));
+    return url.pathname === FRAME
+      ? withFramePolicy(res)
+      : withPagePolicy(res, url.host);
   }
   // Every query of the request goes through one D1 session, on the nearest
   // read replica (d1_replicas.ts).
-  const replicas = await openReplicas(request, env.DB, bearer(request) ?? cookie(request, SESSION_COOKIE), "cloud");
-  const res = replicas.finish(request, await route(request, { ...env, DB: replicas.db }, ctx), ctx);
+  const replicas = await openReplicas(
+    request,
+    env.DB,
+    bearer(request) ?? cookie(request, SESSION_COOKIE),
+    "cloud",
+  );
+  const res = replicas.finish(
+    request,
+    await route(request, { ...env, DB: replicas.db }, ctx),
+    ctx,
+  );
   // Every answer is about one account (sessions, flags, teams, keys), so no
   // cache, a browser's included, may keep it for the next account. A 101
   // carries the socket and no body. A copy, since an answer from the channel
@@ -121,7 +173,18 @@ export function withPagePolicy(res: Response, host: string): Response {
 /// The first part of each of the page's own addresses: the routes of the
 /// Expo app (mobile/src/app), as the desktop's page server answers them too
 /// (PAGE_ROUTES in core/src/phone/mod.rs, which a test there keeps in step).
-const PAGE_ROUTES = new Set(["", "s", "new", "usage", "settings", "computers", "all", "signin", "pair", "gallery"]);
+const PAGE_ROUTES = new Set([
+  "",
+  "s",
+  "new",
+  "usage",
+  "settings",
+  "computers",
+  "all",
+  "signin",
+  "pair",
+  "gallery",
+]);
 
 function isPageAddress(pathname: string): boolean {
   return PAGE_ROUTES.has(pathname.split("/")[1] ?? "");
@@ -133,11 +196,16 @@ export function isPage(request: Request): boolean {
   return !API.has(first);
 }
 
-async function route(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+async function route(
+  request: Request,
+  env: Env,
+  ctx: ExecutionContext,
+): Promise<Response> {
   const url = new URL(request.url);
   const { pathname } = url;
   try {
-    if (pathname.startsWith("/admin/")) return await admin(request, env, url, ctx);
+    if (pathname.startsWith("/admin/"))
+      return await admin(request, env, url, ctx);
     // Before teams(), which refuses /teams/access to the account that asks.
     const asked = await accessRequests(request, env, url, ctx);
     if (asked) return asked;
@@ -187,13 +255,17 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
       case "POST /auth/logout":
         return await logout(request, env);
       default: {
-        const id = request.method === "DELETE" ? /^\/sessions\/([0-9a-f]{32})$/.exec(pathname)?.[1] : undefined;
+        const id =
+          request.method === "DELETE"
+            ? /^\/sessions\/([0-9a-f]{32})$/.exec(pathname)?.[1]
+            : undefined;
         if (id) return await deleteSession(request, env, id);
         return error(404, "not found");
       }
     }
   } catch (e) {
-    if (e instanceof ForeignOrigin) return error(403, "the request comes from another origin");
+    if (e instanceof ForeignOrigin)
+      return error(403, "the request comes from another origin");
     report("request failed", e, requestFields(request), false);
     return error(500, "internal error");
   }
@@ -204,11 +276,21 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
 /// every cloud machine (not why). 503 names what failed.
 async function health(env: Env): Promise<Response> {
   // Inside async functions, so a binding that throws at once counts as failed too.
-  const [database, config] = await Promise.allSettled([(async () => env.DB.prepare("SELECT 1").first())(), (async () => env.CONFIG.get(STOP_ALL_KEY))()]);
-  const failed = [...(database.status === "rejected" ? ["database"] : []), ...(config.status === "rejected" ? ["config"] : [])];
+  const [database, config] = await Promise.allSettled([
+    (async () => env.DB.prepare("SELECT 1").first())(),
+    (async () => env.CONFIG.get(STOP_ALL_KEY))(),
+  ]);
+  const failed = [
+    ...(database.status === "rejected" ? ["database"] : []),
+    ...(config.status === "rejected" ? ["config"] : []),
+  ];
   if (failed.length > 0) {
     log.error("health check failed", { failed: failed.join(", ") });
     return Response.json({ ok: false, failed }, { status: 503 });
   }
-  return Response.json({ ok: true, cloud_stopped: stopReason(config.status === "fulfilled" ? config.value : null) !== null });
+  return Response.json({
+    ok: true,
+    cloud_stopped:
+      stopReason(config.status === "fulfilled" ? config.value : null) !== null,
+  });
 }

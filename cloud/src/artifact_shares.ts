@@ -27,7 +27,14 @@
 import { record, type Operator } from "./admin_log";
 import { ARTIFACTS_FLAG } from "./access_requests";
 import { session } from "./auth";
-import { BodyTimeout, NUMERIC_ID, bodyBytes, error, now, type Env } from "./util";
+import {
+  BodyTimeout,
+  NUMERIC_ID,
+  bodyBytes,
+  error,
+  now,
+  type Env,
+} from "./util";
 import { report } from "./telemetry";
 
 /// The `error` of a refusal for want of the `artifacts` flag.
@@ -58,11 +65,20 @@ interface ShareRow {
 /// 24 characters of base32: 120 random bits, so a link cannot be guessed.
 export function newShareId(): string {
   // 256 is a multiple of 32, so the low five bits are uniform.
-  return Array.from(crypto.getRandomValues(new Uint8Array(24)), (b) => ALPHABET[b & 31]).join("");
+  return Array.from(
+    crypto.getRandomValues(new Uint8Array(24)),
+    (b) => ALPHABET[b & 31],
+  ).join("");
 }
 
 function shareJson(origin: string, r: ShareRow) {
-  return { id: r.id, url: `${origin}/${r.id}`, title: r.title, size: r.size, created_at: r.created_at };
+  return {
+    id: r.id,
+    url: `${origin}/${r.id}`,
+    title: r.title,
+    size: r.size,
+    created_at: r.created_at,
+  };
 }
 
 /// The origin links start with, without a slash at the end, or null.
@@ -75,7 +91,11 @@ function origin(env: Env): string | null {
 }
 
 /// The answer for /artifacts/shares, or null when the path is not under it.
-export async function artifactShares(request: Request, env: Env, url: URL): Promise<Response | null> {
+export async function artifactShares(
+  request: Request,
+  env: Env,
+  url: URL,
+): Promise<Response | null> {
   const { pathname } = url;
   if (pathname === "/artifacts/shares") {
     if (request.method === "POST") return share(request, env, url);
@@ -84,7 +104,8 @@ export async function artifactShares(request: Request, env: Env, url: URL): Prom
   }
   const one = /^\/artifacts\/shares\/([^/]+)$/.exec(pathname);
   if (one && request.method === "DELETE") return remove(request, env, one[1]!);
-  if (pathname === "/artifacts" || pathname.startsWith("/artifacts/")) return error(404, "not found");
+  if (pathname === "/artifacts" || pathname.startsWith("/artifacts/"))
+    return error(404, "not found");
   return null;
 }
 
@@ -104,7 +125,9 @@ async function share(request: Request, env: Env, url: URL): Promise<Response> {
   if (!env.ARTIFACTS || !base) return error(503, NOT_SET_UP);
   let limited: boolean;
   try {
-    limited = !(await env.ARTIFACT_SHARE_LIMIT.limit({ key: String(s.accountId) })).success;
+    limited = !(
+      await env.ARTIFACT_SHARE_LIMIT.limit({ key: String(s.accountId) })
+    ).success;
   } catch (e) {
     report("artifact share limit failed", e);
     return error(503, "the server could not check the request: try again");
@@ -115,13 +138,20 @@ async function share(request: Request, env: Env, url: URL): Promise<Response> {
   try {
     page = await bodyBytes(request, MAX_PAGE, UPLOAD_DEADLINE_MS);
   } catch (e) {
-    if (e instanceof BodyTimeout) return error(408, "the upload took too long: try again");
+    if (e instanceof BodyTimeout)
+      return error(408, "the upload took too long: try again");
     throw e;
   }
-  if (page === null) return error(413, `the page is over ${MAX_PAGE / (1024 * 1024)} MB`);
+  if (page === null)
+    return error(413, `the page is over ${MAX_PAGE / (1024 * 1024)} MB`);
   if (page.byteLength === 0) return error(400, "expected the page as the body");
 
-  const row: ShareRow = { id: newShareId(), title: cleanTitle(url.searchParams.get("title")), size: page.byteLength, created_at: now() };
+  const row: ShareRow = {
+    id: newShareId(),
+    title: cleanTitle(url.searchParams.get("title")),
+    size: page.byteLength,
+    created_at: now(),
+  };
   // The limit is checked in the statement that writes, so two uploads at once
   // cannot both take the last place.
   const inserted = await env.DB.prepare(
@@ -131,23 +161,36 @@ async function share(request: Request, env: Env, url: URL): Promise<Response> {
   )
     .bind(row.id, s.accountId, row.title, row.size, row.created_at, MAX_SHARES)
     .run();
-  if (inserted.meta.changes === 0) return error(409, `you have ${MAX_SHARES} shared artifacts, which is the most: remove one first`);
+  if (inserted.meta.changes === 0)
+    return error(
+      409,
+      `you have ${MAX_SHARES} shared artifacts, which is the most: remove one first`,
+    );
   try {
     await env.ARTIFACTS.put(row.id, page, {
       httpMetadata: { contentType: "text/html; charset=utf-8" },
       // Encoded: metadata travels as headers, which take no other characters.
-      customMetadata: { title: encodeURIComponent(row.title), created_at: String(row.created_at) },
+      customMetadata: {
+        title: encodeURIComponent(row.title),
+        created_at: String(row.created_at),
+      },
     });
   } catch (e) {
     // No row without its page: the link would show nothing and still count.
-    await env.DB.prepare("DELETE FROM artifact_shares WHERE id = ?").bind(row.id).run();
+    await env.DB.prepare("DELETE FROM artifact_shares WHERE id = ?")
+      .bind(row.id)
+      .run();
     throw e;
   }
   // The row is listed from the moment it is written, so the account's phone
   // or an operator may have removed the share while the page was on its way.
   // Their delete found no page then, and this write would bring it back with
   // no row: open to anyone with the link, and in no list.
-  const kept = await env.DB.prepare("SELECT 1 FROM artifact_shares WHERE id = ?").bind(row.id).first();
+  const kept = await env.DB.prepare(
+    "SELECT 1 FROM artifact_shares WHERE id = ?",
+  )
+    .bind(row.id)
+    .first();
   if (!kept) {
     await env.ARTIFACTS.delete(row.id);
     return error(409, "the shared artifact was removed while it uploaded");
@@ -160,19 +203,32 @@ async function list(request: Request, env: Env): Promise<Response> {
   if (!s) return error(401, "not signed in");
   const base = origin(env);
   if (!base) return error(503, NOT_SET_UP);
-  const rows = await env.DB.prepare("SELECT id, title, size, created_at FROM artifact_shares WHERE account_id = ? ORDER BY created_at DESC, id")
+  const rows = await env.DB.prepare(
+    "SELECT id, title, size, created_at FROM artifact_shares WHERE account_id = ? ORDER BY created_at DESC, id",
+  )
     .bind(s.accountId)
     .all<ShareRow>();
-  return Response.json({ shares: rows.results.map((r) => shareJson(base, r)), limit: MAX_SHARES });
+  return Response.json({
+    shares: rows.results.map((r) => shareJson(base, r)),
+    limit: MAX_SHARES,
+  });
 }
 
-async function remove(request: Request, env: Env, id: string): Promise<Response> {
+async function remove(
+  request: Request,
+  env: Env,
+  id: string,
+): Promise<Response> {
   const s = await session(request, env);
   if (!s) return error(401, "not signed in");
   if (!env.ARTIFACTS) return error(503, NOT_SET_UP);
   // Another account's share is as absent as one that never was.
   const row = SHARE_ID.test(id)
-    ? await env.DB.prepare("SELECT 1 FROM artifact_shares WHERE id = ? AND account_id = ?").bind(id, s.accountId).first()
+    ? await env.DB.prepare(
+        "SELECT 1 FROM artifact_shares WHERE id = ? AND account_id = ?",
+      )
+        .bind(id, s.accountId)
+        .first()
     : null;
   if (!row) return error(404, "no such shared artifact");
   await drop(env.ARTIFACTS, env, id);
@@ -183,9 +239,15 @@ async function remove(request: Request, env: Env, id: string): Promise<Response>
 /// second try then finds the row and finishes. The page once more after the
 /// row: an upload still on its way may have written it in between, and saw
 /// the row there when it checked.
-export async function drop(bucket: R2Bucket, env: Env, id: string): Promise<void> {
+export async function drop(
+  bucket: R2Bucket,
+  env: Env,
+  id: string,
+): Promise<void> {
   await bucket.delete(id);
-  await env.DB.prepare("DELETE FROM artifact_shares WHERE id = ?").bind(id).run();
+  await env.DB.prepare("DELETE FROM artifact_shares WHERE id = ?")
+    .bind(id)
+    .run();
   await bucket.delete(id);
 }
 
@@ -198,18 +260,28 @@ export async function drop(bucket: R2Bucket, env: Env, id: string): Promise<void
 // the account sharing more, take its `artifacts` flag away or block it.
 
 /// The answer for an admin route under /admin/artifacts/shares, or null.
-export async function adminShares(request: Request, env: Env, url: URL, ctx: ExecutionContext, op: Operator): Promise<Response | null> {
+export async function adminShares(
+  request: Request,
+  env: Env,
+  url: URL,
+  ctx: ExecutionContext,
+  op: Operator,
+): Promise<Response | null> {
   const { pathname } = url;
-  if (pathname === "/admin/artifacts/shares" && request.method === "GET") return listAll(env, url);
+  if (pathname === "/admin/artifacts/shares" && request.method === "GET")
+    return listAll(env, url);
   const one = /^\/admin\/artifacts\/shares\/([^/]+)$/.exec(pathname);
-  if (one && request.method === "DELETE") return removeAny(env, ctx, op, one[1]!);
+  if (one && request.method === "DELETE")
+    return removeAny(env, ctx, op, one[1]!);
   return null;
 }
 
 async function listAll(env: Env, url: URL): Promise<Response> {
   const text = url.searchParams.get("account_id");
-  const account = text === null ? null : NUMERIC_ID.test(text) ? Number(text) : NaN;
-  if (account !== null && !Number.isSafeInteger(account)) return error(400, "account_id must be a positive integer");
+  const account =
+    text === null ? null : NUMERIC_ID.test(text) ? Number(text) : NaN;
+  if (account !== null && !Number.isSafeInteger(account))
+    return error(400, "account_id must be a positive integer");
   const base = origin(env) ?? "";
   const rows = await env.DB.prepare(
     `SELECT a.id, a.title, a.size, a.created_at, a.account_id, u.login
@@ -219,14 +291,33 @@ async function listAll(env: Env, url: URL): Promise<Response> {
   )
     .bind(account, MAX_LIST)
     .all<ShareRow & { account_id: number; login: string }>();
-  return Response.json(rows.results.map((r) => ({ ...shareJson(base, r), account_id: r.account_id, login: r.login })));
+  return Response.json(
+    rows.results.map((r) => ({
+      ...shareJson(base, r),
+      account_id: r.account_id,
+      login: r.login,
+    })),
+  );
 }
 
-async function removeAny(env: Env, ctx: ExecutionContext, op: Operator, id: string): Promise<Response> {
+async function removeAny(
+  env: Env,
+  ctx: ExecutionContext,
+  op: Operator,
+  id: string,
+): Promise<Response> {
   if (!env.ARTIFACTS) return error(503, NOT_SET_UP);
-  const row = SHARE_ID.test(id) ? await env.DB.prepare("SELECT account_id FROM artifact_shares WHERE id = ?").bind(id).first<{ account_id: number }>() : null;
+  const row = SHARE_ID.test(id)
+    ? await env.DB.prepare(
+        "SELECT account_id FROM artifact_shares WHERE id = ?",
+      )
+        .bind(id)
+        .first<{ account_id: number }>()
+    : null;
   if (!row) return error(404, "no such shared artifact");
   await drop(env.ARTIFACTS, env, id);
-  await record(env, ctx, op, "artifacts.share.remove", row.account_id, { share_id: id });
+  await record(env, ctx, op, "artifacts.share.remove", row.account_id, {
+    share_id: id,
+  });
   return new Response(null, { status: 204 });
 }

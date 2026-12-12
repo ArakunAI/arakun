@@ -69,7 +69,8 @@ export function operator(request: Request): Operator {
   const idText = request.headers.get("X-Arakun-Operator-Id") ?? "";
   const login = request.headers.get("X-Arakun-Operator-Login") ?? "";
   const id = NUMERIC_ID.test(idText) ? Number(idText) : NaN;
-  if (!Number.isSafeInteger(id) || !GITHUB_LOGIN.test(login)) return { id: null, login: null };
+  if (!Number.isSafeInteger(id) || !GITHUB_LOGIN.test(login))
+    return { id: null, login: null };
   return { id, login };
 }
 
@@ -87,24 +88,49 @@ export async function record(
   accountId: number | null,
   detail?: Detail,
 ): Promise<void> {
-  await env.DB.prepare("INSERT INTO admin_log (at, operator_id, operator_login, action, account_id, detail) VALUES (?, ?, ?, ?, ?, ?)")
-    .bind(now(), op.id, op.login, action, accountId, detail ? JSON.stringify(detail) : null)
+  await env.DB.prepare(
+    "INSERT INTO admin_log (at, operator_id, operator_login, action, account_id, detail) VALUES (?, ?, ?, ?, ?, ?)",
+  )
+    .bind(
+      now(),
+      op.id,
+      op.login,
+      action,
+      accountId,
+      detail ? JSON.stringify(detail) : null,
+    )
     .run();
   const webhook = env.STAFF_WEBHOOK;
-  if (webhook) ctx.waitUntil(notifyStaff(env, webhook, op, action, accountId, detail ?? {}));
+  if (webhook)
+    ctx.waitUntil(
+      notifyStaff(env, webhook, op, action, accountId, detail ?? {}),
+    );
 }
 
-async function notifyStaff(env: Env, webhook: string, op: Operator, action: LogAction, accountId: number | null, detail: Detail): Promise<void> {
+async function notifyStaff(
+  env: Env,
+  webhook: string,
+  op: Operator,
+  action: LogAction,
+  accountId: number | null,
+  detail: Detail,
+): Promise<void> {
   let login: string | null = null;
   if (accountId !== null) {
     try {
-      const row = await env.DB.prepare("SELECT login FROM accounts WHERE id = ?").bind(accountId).first<{ login: string | null }>();
+      const row = await env.DB.prepare(
+        "SELECT login FROM accounts WHERE id = ?",
+      )
+        .bind(accountId)
+        .first<{ login: string | null }>();
       login = row?.login ?? null;
     } catch {
       // The post still names the account by its ID.
     }
   }
-  await postToWebhook(webhook, "staff", [staffMessage(op, action, accountId, login, detail)]);
+  await postToWebhook(webhook, "staff", [
+    staffMessage(op, action, accountId, login, detail),
+  ]);
 }
 
 /// An operator signed in with Access is named by their email; the staff
@@ -120,8 +146,17 @@ function operatorName(login: string): string {
 /// routes accept (GitHub logins, flags, plans, widget IDs) and numbers go in:
 /// never a reason or a notice's text, which are free text and could ping or
 /// link anything, and never an email address.
-export function staffMessage(op: Operator, action: LogAction, accountId: number | null, login: string | null, detail: Detail): string {
-  const who = op.login === null ? "Someone with the admin secret" : `**${operatorName(op.login)}**`;
+export function staffMessage(
+  op: Operator,
+  action: LogAction,
+  accountId: number | null,
+  login: string | null,
+  detail: Detail,
+): string {
+  const who =
+    op.login === null
+      ? "Someone with the admin secret"
+      : `**${operatorName(op.login)}**`;
   const account =
     accountId === null
       ? "everyone"
@@ -133,15 +168,21 @@ export function staffMessage(op: Operator, action: LogAction, accountId: number 
     return typeof value === "number" ? String(value) : "?";
   };
   // An operator may have no account yet; the row then keeps only their GitHub ID.
-  const operatorAccount = accountId === null ? `GitHub ID ${count("github_id")}` : account;
+  const operatorAccount =
+    accountId === null ? `GitHub ID ${count("github_id")}` : account;
   const name = (key: string, shape: RegExp = SAFE_NAME): string => {
     const value = detail[key];
-    return typeof value === "string" && shape.test(value) ? `\`${value}\`` : "?";
+    return typeof value === "string" && shape.test(value)
+      ? `\`${value}\``
+      : "?";
   };
-  const why = (key: string): string => (detail[key] ? " (the reason is in the admin panel)" : "");
+  const why = (key: string): string =>
+    detail[key] ? " (the reason is in the admin panel)" : "";
   const widget = (): string => {
     const version = detail["version"];
-    return typeof version === "string" ? `${name("id", WIDGET_ID)} ${name("version", VERSION)}` : name("id", WIDGET_ID);
+    return typeof version === "string"
+      ? `${name("id", WIDGET_ID)} ${name("version", VERSION)}`
+      : name("id", WIDGET_ID);
   };
   const what = ((): string => {
     switch (action) {
@@ -217,7 +258,11 @@ const SAFE_NAME = /^[a-z][a-z0-9_]{0,31}$/;
 const MACHINE_LABEL = /^[a-z2-7]{16}$/;
 
 function platformName(platform: unknown): string {
-  return platform === "ios" ? "iOS" : platform === "android" ? "Android" : "phone app";
+  return platform === "ios"
+    ? "iOS"
+    : platform === "android"
+      ? "Android"
+      : "phone app";
 }
 
 interface Row {
@@ -233,12 +278,20 @@ interface Row {
 
 export async function listLog(env: Env, url: URL): Promise<Response> {
   const query = url.searchParams;
-  const limit = query.has("limit") ? positive(query.get("limit")!) : DEFAULT_LIMIT;
-  const before = query.has("before") ? positive(query.get("before")!) : Number.MAX_SAFE_INTEGER;
-  const account = query.has("account_id") ? positive(query.get("account_id")!) : undefined;
-  if (limit === null || limit > MAX_LIMIT) return error(400, `limit must be 1 to ${MAX_LIMIT}`);
+  const limit = query.has("limit")
+    ? positive(query.get("limit")!)
+    : DEFAULT_LIMIT;
+  const before = query.has("before")
+    ? positive(query.get("before")!)
+    : Number.MAX_SAFE_INTEGER;
+  const account = query.has("account_id")
+    ? positive(query.get("account_id")!)
+    : undefined;
+  if (limit === null || limit > MAX_LIMIT)
+    return error(400, `limit must be 1 to ${MAX_LIMIT}`);
   if (before === null) return error(400, "before must be an entry ID");
-  if (account === null) return error(400, "account_id must be a positive integer");
+  if (account === null)
+    return error(400, "account_id must be a positive integer");
 
   // One more than asked, to know whether another page follows.
   const rows = await env.DB.prepare(
@@ -251,7 +304,10 @@ export async function listLog(env: Env, url: URL): Promise<Response> {
     .all<Row>();
   const page = rows.results.slice(0, limit);
   return Response.json({
-    entries: page.map((row) => ({ ...row, detail: row.detail === null ? null : (JSON.parse(row.detail) as unknown) })),
+    entries: page.map((row) => ({
+      ...row,
+      detail: row.detail === null ? null : (JSON.parse(row.detail) as unknown),
+    })),
     next: rows.results.length > limit ? page[page.length - 1]!.id : null,
   });
 }

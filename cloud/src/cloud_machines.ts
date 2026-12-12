@@ -52,7 +52,18 @@ import { record, type Operator } from "./admin_log";
 import { session } from "./auth";
 import { CLOUD_FLAG, githubRequired, hasGitHub } from "./access_requests";
 import { allowedOwner, newMachineKey, type Refused } from "./cloud_machine";
-import { RUN_LIMITS, STOP_ALL_KEY, TOO_OFTEN_TEXT, budgetOf, countStart, isRunLimit, limitOf, limitText, readStoppedAll, type Limit } from "./cloud_meter";
+import {
+  RUN_LIMITS,
+  STOP_ALL_KEY,
+  TOO_OFTEN_TEXT,
+  budgetOf,
+  countStart,
+  isRunLimit,
+  limitOf,
+  limitText,
+  readStoppedAll,
+  type Limit,
+} from "./cloud_meter";
 import { isProvider, keyUsable, parseModel } from "./cloud_model";
 import { recheckMachine } from "./machines";
 import { planFor } from "./relay/limits";
@@ -64,30 +75,50 @@ const MAX_BODY = 4096;
 const DEFAULT_NAME = "Cloud";
 /// A Google credentials file is a few kilobytes.
 const MAX_MODEL_BODY = 32 * 1024;
-const ROUTE = /^\/cloud\/machines\/([a-z2-7]{16})(?:\/(wake|sleep|model|run-limit)(?:\/([a-z]+))?)?$/;
+const ROUTE =
+  /^\/cloud\/machines\/([a-z2-7]{16})(?:\/(wake|sleep|model|run-limit)(?:\/([a-z]+))?)?$/;
 
 /// The answer for a /cloud/machines route, or null when the path is not one.
-export async function cloudMachines(request: Request, env: Env, url: URL, ctx: ExecutionContext): Promise<Response | null> {
+export async function cloudMachines(
+  request: Request,
+  env: Env,
+  url: URL,
+  ctx: ExecutionContext,
+): Promise<Response | null> {
   const path = url.pathname;
   const one = ROUTE.exec(path);
-  if (path !== "/cloud/machines" && path !== "/cloud/usage" && !one) return null;
+  if (path !== "/cloud/machines" && path !== "/cloud/usage" && !one)
+    return null;
   const ns = env.CLOUD_MACHINE;
   if (!ns) return error(503, "cloud machines are not set up here");
   const s = await session(request, env, { flag: CLOUD_FLAG });
   if (!s) return error(401, "not signed in");
   if (s.blocked) return error(403, "blocked");
-  if (!s.flagged) return error(403, "this account has no access to cloud machines; ask for it at /cloud/access");
-  if (path === "/cloud/usage") return request.method === "GET" ? usage(env, s.accountId) : error(404, "not found");
+  if (!s.flagged)
+    return error(
+      403,
+      "this account has no access to cloud machines; ask for it at /cloud/access",
+    );
+  if (path === "/cloud/usage")
+    return request.method === "GET"
+      ? usage(env, s.accountId)
+      : error(404, "not found");
   if (!one) {
     if (request.method === "GET") return list(env, ns, s.accountId);
-    if (request.method === "POST") return create(request, env, ns, url, s.accountId, s.plan, ctx);
+    if (request.method === "POST")
+      return create(request, env, ns, url, s.accountId, s.plan, ctx);
     return error(404, "not found");
   }
   const label = one[1]!;
   const action = one[2];
   const provider = one[3];
-  if (provider !== undefined && action !== "model") return error(404, "not found");
-  const owner = await env.DB.prepare("SELECT account_id FROM cloud_machines WHERE label = ?").bind(label).first<number>("account_id");
+  if (provider !== undefined && action !== "model")
+    return error(404, "not found");
+  const owner = await env.DB.prepare(
+    "SELECT account_id FROM cloud_machines WHERE label = ?",
+  )
+    .bind(label)
+    .first<number>("account_id");
   if (owner !== s.accountId) return error(404, "no such cloud machine");
   const stub = ns.get(ns.idFromName(label));
   if (action === "wake" && request.method === "POST") {
@@ -108,20 +139,33 @@ export async function cloudMachines(request: Request, env: Env, url: URL, ctx: E
     if (request.method !== "PUT") return error(404, "not found");
     const body = await jsonBody(request, MAX_BODY);
     const minutes = isObject(body) ? body["minutes"] : undefined;
-    if (!isRunLimit(minutes)) return error(400, `expected {"minutes": ${RUN_LIMITS.join(", ")} or null}`);
+    if (!isRunLimit(minutes))
+      return error(
+        400,
+        `expected {"minutes": ${RUN_LIMITS.join(", ")} or null}`,
+      );
     const state = await stub.setRunLimit(minutes);
     return state ? Response.json(state) : error(404, "no such cloud machine");
   }
   if (action === "model") {
-    if (provider === undefined) return request.method === "GET" ? Response.json(await stub.model()) : error(404, "not found");
+    if (provider === undefined)
+      return request.method === "GET"
+        ? Response.json(await stub.model())
+        : error(404, "not found");
     if (!isProvider(provider)) return error(404, "no such provider");
     if (request.method === "DELETE") {
       const cleared = await stub.clearModel(provider);
-      return cleared ? Response.json(cleared) : error(404, "no such cloud machine");
+      return cleared
+        ? Response.json(cleared)
+        : error(404, "no such cloud machine");
     }
     if (request.method !== "PUT") return error(404, "not found");
-    if (!keyUsable(env)) return error(503, "cloud machines take no API key here");
-    const parsed = parseModel(provider, await jsonBody(request, MAX_MODEL_BODY));
+    if (!keyUsable(env))
+      return error(503, "cloud machines take no API key here");
+    const parsed = parseModel(
+      provider,
+      await jsonBody(request, MAX_MODEL_BODY),
+    );
     if (typeof parsed === "string") return error(400, parsed);
     const set = await stub.setModel(provider, parsed);
     return set ? Response.json(set) : error(404, "no such cloud machine");
@@ -133,10 +177,20 @@ export async function cloudMachines(request: Request, env: Env, url: URL, ctx: E
   return error(404, "not found");
 }
 
-async function list(env: Env, ns: DurableObjectNamespace<import("./cloud_machine").CloudMachine>, accountId: number): Promise<Response> {
+async function list(
+  env: Env,
+  ns: DurableObjectNamespace<import("./cloud_machine").CloudMachine>,
+  accountId: number,
+): Promise<Response> {
   // In the order they were made; rowid orders two made in the same second.
-  const rows = await env.DB.prepare("SELECT label FROM cloud_machines WHERE account_id = ? ORDER BY created_at, rowid").bind(accountId).all<{ label: string }>();
-  const states = await Promise.all(rows.results.map((r) => ns.get(ns.idFromName(r.label)).state()));
+  const rows = await env.DB.prepare(
+    "SELECT label FROM cloud_machines WHERE account_id = ? ORDER BY created_at, rowid",
+  )
+    .bind(accountId)
+    .all<{ label: string }>();
+  const states = await Promise.all(
+    rows.results.map((r) => ns.get(ns.idFromName(r.label)).state()),
+  );
   return Response.json(states.filter((s) => s !== null));
 }
 
@@ -149,22 +203,33 @@ async function create(
   plan: string,
   ctx: ExecutionContext,
 ): Promise<Response> {
-  const body = request.headers.get("Content-Length") === "0" || !request.body ? {} : await jsonBody(request, MAX_BODY);
+  const body =
+    request.headers.get("Content-Length") === "0" || !request.body
+      ? {}
+      : await jsonBody(request, MAX_BODY);
   if (!isObject(body)) return error(400, 'expected {"name": "..."} or no body');
   const given = body["name"];
-  if (given !== undefined && (typeof given !== "string" || given.trim().length === 0 || given.trim().length > MAX_NAME)) {
+  if (
+    given !== undefined &&
+    (typeof given !== "string" ||
+      given.trim().length === 0 ||
+      given.trim().length > MAX_NAME)
+  ) {
     return error(400, `name must be 1 to ${MAX_NAME} characters`);
   }
   const limits = await planFor(env.CONFIG, plan);
   // The count of cloud machines first, so a full account hears that limit and
   // a refused make takes nothing from the rate limit. The insert below checks
   // it again, at once with the write.
-  if ((await cloudCount(env, accountId)) >= limits.cloudMachines) return tooMany(limits.cloudMachines);
+  if ((await cloudCount(env, accountId)) >= limits.cloudMachines)
+    return tooMany(limits.cloudMachines);
   if (!(await hasGitHub(env, accountId))) return githubRequired();
   // The machine registers like any computer of the account once it runs, so
   // it needs room under the plan's limit, and so do the account's other cloud
   // machines that have not registered yet.
-  const count = await env.DB.prepare(MACHINES_TAKEN).bind(accountId).first<number>("n");
+  const count = await env.DB.prepare(MACHINES_TAKEN)
+    .bind(accountId)
+    .first<number>("n");
   if ((count ?? 0) >= limits.machines) return error(409, MACHINES_FULL);
   // Counted only once nothing else refuses it.
   const slow = await rateLimited(env, accountId);
@@ -184,24 +249,51 @@ async function create(
          AND (${MACHINES_TAKEN.replaceAll("?1", "?2")}) < ?7
          AND (?6 OR NOT EXISTS (SELECT 1 FROM cloud_machines WHERE account_id = ?2 AND name = ?3))`,
     )
-      .bind(key.label, accountId, name, now(), limits.cloudMachines, own ? 1 : 0, limits.machines)
+      .bind(
+        key.label,
+        accountId,
+        name,
+        now(),
+        limits.cloudMachines,
+        own ? 1 : 0,
+        limits.machines,
+      )
       .run();
     if (made.meta.changes > 0) break;
-    if ((await cloudCount(env, accountId)) >= limits.cloudMachines) return tooMany(limits.cloudMachines);
-    if (((await env.DB.prepare(MACHINES_TAKEN).bind(accountId).first<number>("n")) ?? 0) >= limits.machines) return error(409, MACHINES_FULL);
-    if (own) return error(503, "Could not make the cloud environment. Try again.");
+    if ((await cloudCount(env, accountId)) >= limits.cloudMachines)
+      return tooMany(limits.cloudMachines);
+    if (
+      ((await env.DB.prepare(MACHINES_TAKEN)
+        .bind(accountId)
+        .first<number>("n")) ?? 0) >= limits.machines
+    )
+      return error(409, MACHINES_FULL);
+    if (own)
+      return error(503, "Could not make the cloud environment. Try again.");
     // Each lost name is a machine another make got, so the count stops this
     // within the plan's count of tries; the 503 is only a backstop.
-    if (tries >= limits.cloudMachines) return error(503, "Could not make the cloud environment. Try again.");
+    if (tries >= limits.cloudMachines)
+      return error(503, "Could not make the cloud environment. Try again.");
   }
   const stub = ns.get(ns.idFromName(key.label));
-  await stub.create({ label: key.label, githubId: accountId, name, base: accountBase(env, url), identity: key.identity, identityPublic: key.identityPublic });
+  await stub.create({
+    label: key.label,
+    githubId: accountId,
+    name,
+    base: accountBase(env, url),
+    identity: key.identity,
+    identityPublic: key.identityPublic,
+  });
   // The first start pulls the image, which takes a while: the answer does not
   // wait for it. GET /cloud/machines shows when it runs.
   ctx.waitUntil(
     stub.wake("owner").then(
       (woke) => {
-        if (woke !== "running") log.error("cloud machine did not start", { label: key.label, state: woke });
+        if (woke !== "running")
+          log.error("cloud machine did not start", {
+            label: key.label,
+            state: woke,
+          });
       },
       (e) => report("cloud machine did not start", e, { label: key.label }),
     ),
@@ -217,19 +309,35 @@ const MACHINES_FULL = "the account has as many machines as its plan allows";
 
 /// How many cloud machines the account has.
 async function cloudCount(env: Env, accountId: number): Promise<number> {
-  return (await env.DB.prepare("SELECT COUNT(*) AS n FROM cloud_machines WHERE account_id = ?").bind(accountId).first<number>("n")) ?? 0;
+  return (
+    (await env.DB.prepare(
+      "SELECT COUNT(*) AS n FROM cloud_machines WHERE account_id = ?",
+    )
+      .bind(accountId)
+      .first<number>("n")) ?? 0
+  );
 }
 
 /// The 403 for one cloud machine past the plan's count, with the count.
 function tooMany(max: number): Response {
   const them = max === 1 ? "1 cloud environment" : `${max} cloud environments`;
-  return Response.json({ error: `This account has ${them}, the most it may have. Remove one to make another.`, max_machines: max }, { status: 403 });
+  return Response.json(
+    {
+      error: `This account has ${them}, the most it may have. Remove one to make another.`,
+      max_machines: max,
+    },
+    { status: 403 },
+  );
 }
 
 /// The first of Cloud, Cloud 2, Cloud 3, … that none of the account's
 /// machines is called, so the apps can tell them apart by name.
 async function defaultName(env: Env, accountId: number): Promise<string> {
-  const rows = await env.DB.prepare("SELECT name FROM cloud_machines WHERE account_id = ?").bind(accountId).all<{ name: string }>();
+  const rows = await env.DB.prepare(
+    "SELECT name FROM cloud_machines WHERE account_id = ?",
+  )
+    .bind(accountId)
+    .all<{ name: string }>();
   const taken = new Set(rows.results.map((r) => r.name));
   for (let n = 1; ; n++) {
     const name = n === 1 ? DEFAULT_NAME : `${DEFAULT_NAME} ${n}`;
@@ -239,9 +347,16 @@ async function defaultName(env: Env, accountId: number): Promise<string> {
 
 /// The 429 when the account makes or wakes machines too often, or null
 /// (cloud_meter.ts `countStart`). The apps show the `error` as it is.
-export async function rateLimited(env: Env, accountId: number): Promise<Response | null> {
+export async function rateLimited(
+  env: Env,
+  accountId: number,
+): Promise<Response | null> {
   const counted = await countStart(env, accountId);
-  if (counted === "error") return error(503, "Could not check how often this account starts cloud environments. Try again.");
+  if (counted === "error")
+    return error(
+      503,
+      "Could not check how often this account starts cloud environments. Try again.",
+    );
   return counted ? null : error(429, TOO_OFTEN_TEXT);
 }
 
@@ -252,7 +367,10 @@ function accountBase(env: Env, url: URL): string {
   return canonical ? `https://${canonical}` : url.origin;
 }
 
-async function refusal(stub: DurableObjectStub<import("./cloud_machine").CloudMachine>, why: Refused): Promise<Response> {
+async function refusal(
+  stub: DurableObjectStub<import("./cloud_machine").CloudMachine>,
+  why: Refused,
+): Promise<Response> {
   switch (why) {
     case "not_allowed":
       return error(403, "this account may not run a cloud machine now");
@@ -265,7 +383,10 @@ async function refusal(stub: DurableObjectStub<import("./cloud_machine").CloudMa
     case "too_often":
       return error(429, TOO_OFTEN_TEXT);
     default:
-      return Response.json({ error: await stub.limitText(why), limit: why }, { status: 403 });
+      return Response.json(
+        { error: await stub.limitText(why), limit: why },
+        { status: 403 },
+      );
   }
 }
 
@@ -290,7 +411,10 @@ export interface Usage {
 async function usage(env: Env, accountId: number): Promise<Response> {
   const owner = await allowedOwner(env, accountId);
   const plan = owner?.plan ?? "free";
-  const [b, limits] = await Promise.all([budgetOf(env, accountId, plan, Date.now()), planFor(env.CONFIG, plan)]);
+  const [b, limits] = await Promise.all([
+    budgetOf(env, accountId, plan, Date.now()),
+    planFor(env.CONFIG, plan),
+  ]);
   const limit = limitOf(b, 0);
   const stopped = limit === "task_cap" ? null : limit;
   // Never null here: the plan's cap, without a machine's choice.
@@ -309,11 +433,20 @@ async function usage(env: Env, accountId: number): Promise<Response> {
 
 /// Stops the machine and forgets it: its object's key and snapshot, its row,
 /// its registration on the relay and its cloud session.
-export async function removeMachine(env: Env, ns: DurableObjectNamespace<import("./cloud_machine").CloudMachine>, label: string, accountId: number): Promise<void> {
+export async function removeMachine(
+  env: Env,
+  ns: DurableObjectNamespace<import("./cloud_machine").CloudMachine>,
+  label: string,
+  accountId: number,
+): Promise<void> {
   await ns.get(ns.idFromName(label)).remove();
   await env.DB.batch([
-    env.DB.prepare("DELETE FROM cloud_machines WHERE label = ? AND account_id = ?").bind(label, accountId),
-    env.DB.prepare("DELETE FROM machines WHERE label = ? AND account_id = ?").bind(label, accountId),
+    env.DB.prepare(
+      "DELETE FROM cloud_machines WHERE label = ? AND account_id = ?",
+    ).bind(label, accountId),
+    env.DB.prepare(
+      "DELETE FROM machines WHERE label = ? AND account_id = ?",
+    ).bind(label, accountId),
   ]);
   await recheckMachine(env, label);
 }
@@ -326,7 +459,8 @@ export async function wakeIfCloud(env: Env, label: string): Promise<void> {
   if (!ns) return;
   try {
     const woke = await ns.get(ns.idFromName(label)).wake();
-    if (woke !== "running") log.error("cloud machine did not wake", { label, state: woke });
+    if (woke !== "running")
+      log.error("cloud machine did not wake", { label, state: woke });
   } catch (e) {
     report("cloud machine did not wake", e, { label });
   }
@@ -340,7 +474,9 @@ export async function dialedIfCloud(env: Env, label: string): Promise<void> {
   try {
     await ns.get(ns.idFromName(label)).dialed();
   } catch (e) {
-    report("cloud machine: could not note that its server dialed", e, { label });
+    report("cloud machine: could not note that its server dialed", e, {
+      label,
+    });
   }
 }
 
@@ -352,7 +488,10 @@ export async function dialedIfCloud(env: Env, label: string): Promise<void> {
 /// owner's: it starts nothing past the month's allowance, a hold or the stop
 /// for everyone, and does not restart a machine stopped at the task cap. Only
 /// the owner's wake does that, so an automation cannot keep a long task going.
-export async function wakeForWork(env: Env, label: string): Promise<string | null> {
+export async function wakeForWork(
+  env: Env,
+  label: string,
+): Promise<string | null> {
   const ns = env.CLOUD_MACHINE;
   if (!ns) return null;
   const stub = ns.get(ns.idFromName(label));
@@ -371,14 +510,21 @@ export async function wakeForWork(env: Env, label: string): Promise<string | nul
 /// What Linear's delegator reads for a refusal that is not a limit of the
 /// account, or null for one that is (its sentence comes from the machine).
 export function workRefusal(woke: Refused): string | null {
-  if (woke === "no_machine" || woke === "not_allowed" || woke === "no_github" || woke === "no_container") return COULD_NOT_START;
+  if (
+    woke === "no_machine" ||
+    woke === "not_allowed" ||
+    woke === "no_github" ||
+    woke === "no_container"
+  )
+    return COULD_NOT_START;
   // Nobody can retry from Linear, so the sentence says what to do there.
   if (woke === "too_often") return LINEAR_TOO_OFTEN;
   return null;
 }
 
 const COULD_NOT_START = "The cloud environment could not start.";
-const LINEAR_TOO_OFTEN = "The cloud environment was started too often this minute, so it did not start for this issue. Delegate the issue again in a minute.";
+const LINEAR_TOO_OFTEN =
+  "The cloud environment was started too often this minute, so it did not start for this issue. Delegate the issue again in a minute.";
 
 /// GET /admin/cloud/machines: every cloud machine, with its owner, its
 /// state, why it is stopped, the server it runs, why its last update failed,
@@ -391,9 +537,20 @@ export async function listAllMachines(env: Env): Promise<Response> {
      ORDER BY c.created_at DESC, c.label`,
   )
     .bind(new Date().toISOString().slice(0, 7))
-    .all<{ label: string; account_id: number; login: string; name: string; created_at: number; month_ms: number }>();
+    .all<{
+      label: string;
+      account_id: number;
+      login: string;
+      name: string;
+      created_at: number;
+      month_ms: number;
+    }>();
   const ns = env.CLOUD_MACHINE;
-  const states = await Promise.all(rows.results.map((r) => (ns ? ns.get(ns.idFromName(r.label)).state() : null)));
+  const states = await Promise.all(
+    rows.results.map((r) =>
+      ns ? ns.get(ns.idFromName(r.label)).state() : null,
+    ),
+  );
   return Response.json(
     rows.results.map((r, i) => ({
       ...r,
@@ -410,10 +567,19 @@ export async function listAllMachines(env: Env): Promise<Response> {
 /// POST /admin/cloud/machines/<label>/sleep: the operator stops one machine
 /// now, with a snapshot. To keep it down, take the account's `cloud` flag or
 /// block it: the next wake is refused then.
-export async function sleepMachine(env: Env, ctx: ExecutionContext, op: Operator, label: string): Promise<Response> {
+export async function sleepMachine(
+  env: Env,
+  ctx: ExecutionContext,
+  op: Operator,
+  label: string,
+): Promise<Response> {
   const ns = env.CLOUD_MACHINE;
   if (!ns) return error(503, "cloud machines are not set up here");
-  const owner = await env.DB.prepare("SELECT account_id FROM cloud_machines WHERE label = ?").bind(label).first<number>("account_id");
+  const owner = await env.DB.prepare(
+    "SELECT account_id FROM cloud_machines WHERE label = ?",
+  )
+    .bind(label)
+    .first<number>("account_id");
   if (owner === null) return error(404, "no such cloud machine");
   await ns.get(ns.idFromName(label)).sleep("stopped by the operator");
   await record(env, ctx, op, "cloud.machine.sleep", owner, { label });
@@ -425,23 +591,46 @@ const MAX_BODY_STOP = 4096;
 
 /// `{ reason? }` of a stop, or a Response for a bad one.
 async function stopReason(request: Request): Promise<string | null | Response> {
-  const body = request.headers.get("Content-Length") === "0" || !request.body ? {} : await jsonBody(request, MAX_BODY_STOP);
-  if (!isObject(body)) return error(400, 'expected {"reason": "..."} or no body');
+  const body =
+    request.headers.get("Content-Length") === "0" || !request.body
+      ? {}
+      : await jsonBody(request, MAX_BODY_STOP);
+  if (!isObject(body))
+    return error(400, 'expected {"reason": "..."} or no body');
   const reason = body["reason"];
-  if (reason !== undefined && reason !== null && (typeof reason !== "string" || reason.length > MAX_REASON)) {
-    return error(400, `reason must be text of at most ${MAX_REASON} characters`);
+  if (
+    reason !== undefined &&
+    reason !== null &&
+    (typeof reason !== "string" || reason.length > MAX_REASON)
+  ) {
+    return error(
+      400,
+      `reason must be text of at most ${MAX_REASON} characters`,
+    );
   }
-  return typeof reason === "string" && reason.trim() !== "" ? reason.trim() : null;
+  return typeof reason === "string" && reason.trim() !== ""
+    ? reason.trim()
+    : null;
 }
 
 /// Puts the machines to sleep with a snapshot, all at once. One that fails is
 /// logged; its next check sees the limit and stops it then.
-async function stopAll(env: Env, labels: string[], limit: Limit): Promise<number> {
+async function stopAll(
+  env: Env,
+  labels: string[],
+  limit: Limit,
+): Promise<number> {
   const ns = env.CLOUD_MACHINE;
   if (!ns) return 0;
-  const done = await Promise.allSettled(labels.map((label) => ns.get(ns.idFromName(label)).stop(limit)));
+  const done = await Promise.allSettled(
+    labels.map((label) => ns.get(ns.idFromName(label)).stop(limit)),
+  );
   done.forEach((d, i) => {
-    if (d.status === "rejected") report("cloud machine did not stop", d.reason, { label: labels[i], limit });
+    if (d.status === "rejected")
+      report("cloud machine did not stop", d.reason, {
+        label: labels[i],
+        limit,
+      });
   });
   return done.filter((d) => d.status === "fulfilled").length;
 }
@@ -449,12 +638,19 @@ async function stopAll(env: Env, labels: string[], limit: Limit): Promise<number
 /// PUT /admin/cloud/stop: the switch for everyone. Every cloud machine sleeps
 /// now and none wakes until DELETE. Answers `{ machines }`, how many stopped
 /// here; the rest stop at their next check, within CHECK_MS.
-export async function stopEveryone(request: Request, env: Env, ctx: ExecutionContext, op: Operator): Promise<Response> {
+export async function stopEveryone(
+  request: Request,
+  env: Env,
+  ctx: ExecutionContext,
+  op: Operator,
+): Promise<Response> {
   const reason = await stopReason(request);
   if (reason instanceof Response) return reason;
   // KV first, so a machine that wakes while the others stop is refused.
   await env.CONFIG.put(STOP_ALL_KEY, reason ?? "true");
-  const rows = await env.DB.prepare("SELECT label FROM cloud_machines").all<{ label: string }>();
+  const rows = await env.DB.prepare("SELECT label FROM cloud_machines").all<{
+    label: string;
+  }>();
   const machines = await stopAll(
     env,
     rows.results.map((r) => r.label),
@@ -472,13 +668,24 @@ export async function stopState(env: Env): Promise<Response> {
 }
 
 /// The hold on one account's cloud machines, or null: for GET /admin/users/<id>.
-export async function holdOf(env: Env, accountId: number): Promise<{ reason: string | null; held_at: number } | null> {
-  return env.DB.prepare("SELECT reason, held_at FROM cloud_holds WHERE account_id = ?").bind(accountId).first<{ reason: string | null; held_at: number }>();
+export async function holdOf(
+  env: Env,
+  accountId: number,
+): Promise<{ reason: string | null; held_at: number } | null> {
+  return env.DB.prepare(
+    "SELECT reason, held_at FROM cloud_holds WHERE account_id = ?",
+  )
+    .bind(accountId)
+    .first<{ reason: string | null; held_at: number }>();
 }
 
 /// DELETE /admin/cloud/stop: lifts the switch. Machines wake as before, at a
 /// device's knock or their owner's wake.
-export async function resumeEveryone(env: Env, ctx: ExecutionContext, op: Operator): Promise<Response> {
+export async function resumeEveryone(
+  env: Env,
+  ctx: ExecutionContext,
+  op: Operator,
+): Promise<Response> {
   await env.CONFIG.delete(STOP_ALL_KEY);
   await record(env, ctx, op, "cloud.resume_all", null);
   return new Response(null, { status: 204 });
@@ -486,17 +693,32 @@ export async function resumeEveryone(env: Env, ctx: ExecutionContext, op: Operat
 
 /// PUT /admin/users/<account_id>/cloud/stop: the switch for one account. Its
 /// cloud machines sleep now and do not wake until DELETE; its flag stays.
-export async function holdAccount(request: Request, env: Env, ctx: ExecutionContext, op: Operator, accountId: number): Promise<Response> {
+export async function holdAccount(
+  request: Request,
+  env: Env,
+  ctx: ExecutionContext,
+  op: Operator,
+  accountId: number,
+): Promise<Response> {
   const reason = await stopReason(request);
   if (reason instanceof Response) return reason;
-  if (!(await env.DB.prepare("SELECT 1 FROM accounts WHERE id = ?").bind(accountId).first())) return error(404, "no such account");
+  if (
+    !(await env.DB.prepare("SELECT 1 FROM accounts WHERE id = ?")
+      .bind(accountId)
+      .first())
+  )
+    return error(404, "no such account");
   await env.DB.prepare(
     `INSERT INTO cloud_holds (account_id, reason, held_at) VALUES (?1, ?2, ?3)
      ON CONFLICT (account_id) DO UPDATE SET reason = ?2, held_at = ?3`,
   )
     .bind(accountId, reason, now())
     .run();
-  const rows = await env.DB.prepare("SELECT label FROM cloud_machines WHERE account_id = ?").bind(accountId).all<{ label: string }>();
+  const rows = await env.DB.prepare(
+    "SELECT label FROM cloud_machines WHERE account_id = ?",
+  )
+    .bind(accountId)
+    .all<{ label: string }>();
   const machines = await stopAll(
     env,
     rows.results.map((r) => r.label),
@@ -507,9 +729,19 @@ export async function holdAccount(request: Request, env: Env, ctx: ExecutionCont
 }
 
 /// DELETE /admin/users/<account_id>/cloud/stop: lifts it.
-export async function releaseAccount(env: Env, ctx: ExecutionContext, op: Operator, accountId: number): Promise<Response> {
-  const result = await env.DB.prepare("DELETE FROM cloud_holds WHERE account_id = ?").bind(accountId).run();
-  if (result.meta.changes === 0) return error(404, "this account's cloud machines are not stopped");
+export async function releaseAccount(
+  env: Env,
+  ctx: ExecutionContext,
+  op: Operator,
+  accountId: number,
+): Promise<Response> {
+  const result = await env.DB.prepare(
+    "DELETE FROM cloud_holds WHERE account_id = ?",
+  )
+    .bind(accountId)
+    .run();
+  if (result.meta.changes === 0)
+    return error(404, "this account's cloud machines are not stopped");
   await record(env, ctx, op, "cloud.release", accountId);
   return new Response(null, { status: 204 });
 }
