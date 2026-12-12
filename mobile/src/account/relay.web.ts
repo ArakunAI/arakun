@@ -7,6 +7,6 @@ import type { SessionToken } from "./client";
 import type { Computer } from "./picked";
 
 /** The link to `computer`, through the relay that served this page. */
-export function relayLink(computer: Computer, _base: string, _token: () => SessionToken | null): Link {
+export function relayLink(computer: Computer, _base: string, _token: () => SessionToken | null, _wake?: unknown): Link {
   return createLink({ mode: "relay", machine: { label: computer.label, name: computer.name, pub: computer.pub } });
 }

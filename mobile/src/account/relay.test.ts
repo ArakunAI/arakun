@@ -10,10 +10,10 @@ const page = "0123456789abcdef01234567";
 const token = new SessionToken("s3cret-session");
 
 describe("the socket's address", () => {
-  it("is the computer's on the account host, with this app's name to the relay and no session", () => {
-    expect(socketAddress("https://app.arakun.ai", label, page)).toBe(`wss://app.arakun.ai/machines/${label}/ws?page=${page}`);
+  it("is the computer's on the account host, with this app's name to the relay, a wake on opening and no session", () => {
+    expect(socketAddress("https://app.arakun.ai", label, page)).toBe(`wss://app.arakun.ai/machines/${label}/ws?page=${page}&wake=1`);
     // A relay run by hand.
-    expect(socketAddress("http://localhost:8787", label, page)).toBe(`ws://localhost:8787/machines/${label}/ws?page=${page}`);
+    expect(socketAddress("http://localhost:8787", label, page)).toBe(`ws://localhost:8787/machines/${label}/ws?page=${page}&wake=1`);
   });
 
   it("is none where the session may not go, or for a label that could reach another route", () => {
@@ -28,7 +28,7 @@ describe("dialing the relay", () => {
   it("sends the session in the Authorization header", () => {
     const Socket = jest.fn();
     dialWith("https://app.arakun.ai", () => token, Socket as never)(label, page);
-    expect(Socket).toHaveBeenCalledWith(`wss://app.arakun.ai/machines/${label}/ws?page=${page}`, undefined, { headers: { Authorization: "Bearer s3cret-session" } });
+    expect(Socket).toHaveBeenCalledWith(`wss://app.arakun.ai/machines/${label}/ws?page=${page}&wake=1`, undefined, { headers: { Authorization: "Bearer s3cret-session" } });
   });
 
   it("with no session, dials nothing and closes as a refused session would", async () => {

@@ -105,6 +105,8 @@ export function useStartForm(init: StartForm, { needLink = false } = {}) {
   const places = useLink((s) => s.places);
   const connected = useLink((s) => s.connected);
   const answer = useLink((s) => s.options);
+  // A start held for a cloud environment that is waking.
+  const waking = useLink((s) => s.waking);
   const [form, setForm] = useState(init);
   const [sent, setSent] = useState(false);
   const [shots, setShots] = useState<Shot[]>([]);
@@ -118,8 +120,19 @@ export function useStartForm(init: StartForm, { needLink = false } = {}) {
   // The folder's agents, whichever agent's answer said them.
   const agents = agentChoices(answer && answer.env === form.path ? answer.agents : undefined, form.agent);
 
-  // The computer refused the start: the form can send again.
-  useEffect(() => link.subscribeEvents((e) => void (e.type === "error" && setSent(false))), [link]);
+  // The computer refused the start, or its cloud environment would not wake:
+  // the form can send again, with what was written still in it.
+  useEffect(
+    () =>
+      link.subscribeEvents((e) => {
+        if (e.type === "error") setSent(false);
+        if (e.type === "wake-refused") {
+          setSent(false);
+          toast(e.message);
+        }
+      }),
+    [link],
+  );
 
   const setPlace = useCallback(
     (path: string) => {
@@ -141,6 +154,15 @@ export function useStartForm(init: StartForm, { needLink = false } = {}) {
   const canSend = !sent && (!!form.text.trim() || shots.length > 0);
   const start = () => {
     if (!canSend) return false;
+    // The model goes first: the reasoning on offer depends on it.
+    const settings = ["modelId", "reasoningEffort"].filter((k) => form.picked[k]).map((k) => [k, form.picked[k]]);
+    const msg: ClientMessage = { type: "start", env: form.path, agent: form.agent, text: form.text, settings };
+    // A cloud environment asleep: it wakes, and the start goes once it is back.
+    if (!shots.length && link.wake(msg)) {
+      setSent(true);
+      keepPlace(form.path);
+      return true;
+    }
     // The quick sheet stays open while away, so it says why nothing happened.
     if (needLink && !link.getState().connected) {
       toast("Not connected. Try again once it reconnects.");
@@ -153,9 +175,6 @@ export function useStartForm(init: StartForm, { needLink = false } = {}) {
     }
     setSent(true);
     keepPlace(form.path);
-    // The model goes first: the reasoning on offer depends on it.
-    const settings = ["modelId", "reasoningEffort"].filter((k) => form.picked[k]).map((k) => [k, form.picked[k]]);
-    const msg: ClientMessage = { type: "start", env: form.path, agent: form.agent, text: form.text, settings };
     if (shots.length) {
       // No session yet: the computer keeps an upload by its id alone.
       const send = (m: ClientMessage) => link.send(m);
@@ -171,5 +190,5 @@ export function useStartForm(init: StartForm, { needLink = false } = {}) {
     return true;
   };
 
-  return { form, options, agents, sent, canSend, shots, setShots, setPlace, setAgent, setText, pick, start };
+  return { form, options, agents, sent, waking: sent && waking, canSend, shots, setShots, setPlace, setAgent, setText, pick, start };
 }

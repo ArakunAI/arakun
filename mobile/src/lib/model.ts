@@ -173,6 +173,12 @@ export interface LinkState {
   me: Me | null;
   /** Through the relay: since when (unix) the computer has been away, while it is. */
   pcOffline: number | null;
+  /** Whether a start or a prompt can wake the computer while it is away: a cloud environment, as far as the link knows. */
+  wakes: boolean;
+  /** A cloud environment asked to wake for a prompt or a start, until it is back. */
+  waking: boolean;
+  /** Why the last wake was refused, as the service said it; "" for none. */
+  wakeRefused: string;
   // The rest belongs to the open session and goes when it closes.
   commands: unknown[];
   /** The files `@` completes in the open session's folder, once asked for. */
@@ -205,6 +211,8 @@ export interface LinkState {
  * - `unpaired`: no token, or the computer refused it; `message` says why ("" for none).
  * - `closed`: the relay ended the link for good (`signed_out`, `refused`,
  *   `untrusted`); `detail` is its reason.
+ * - `wake-refused`: the cloud environment would not wake (`message` says why);
+ *   what waited for it goes back to the person.
  */
 export type LinkEvent =
   | { type: "toast"; text: string }
@@ -215,7 +223,8 @@ export type LinkEvent =
   | { type: "linked" }
   | { type: "answered"; id: string; tool_call_id: string; ok: boolean }
   | { type: "unpaired"; message: string }
-  | { type: "closed"; kind: string; detail: string };
+  | { type: "closed"; kind: string; detail: string }
+  | { type: "wake-refused"; message: string };
 
 export function emptyLink(): LinkState {
   return {
@@ -228,6 +237,9 @@ export function emptyLink(): LinkState {
     pushKey: "",
     me: null,
     pcOffline: null,
+    wakes: false,
+    waking: false,
+    wakeRefused: "",
     options: null,
     ...sessionParts(),
   };

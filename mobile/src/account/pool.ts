@@ -55,7 +55,7 @@ export function holdLink(computer: Computer, session: AccountSession): Link {
     h.holders++;
     return h.link;
   }
-  const link = relayLink(computer, session.client.base, () => session.token);
+  const link = relayLink(computer, session.client.base, () => session.token, () => session.call((c, t) => c.wakeCloud(t, computer.label)));
   held.set(computer.label, { link, holders: 1 });
   changed();
   return link;

@@ -227,6 +227,33 @@ describe("the + over the list", () => {
     expect(sheetOpen()).toBe(false);
   });
 
+  it("wakes a sleeping cloud environment for the start, and keeps the text when it will not wake", async () => {
+    const link = heldLink({ places, connected: false, pcOffline: 5, wakes: true });
+    const held: unknown[] = [];
+    link.wake = jest.fn((m) => {
+      held.push(m);
+      return true;
+    });
+    await show(link, "/new");
+    await fireEvent.changeText(screen.getByLabelText("First message"), "Go");
+    await press("Start session");
+    expect(held).toEqual([{ type: "start", env: "/w/web", agent: "claude", text: "Go", settings: [] }]);
+    expect(link.sent.filter((m) => (m as { type: string }).type === "start")).toEqual([]);
+    await act(async () => link.set({ waking: true }));
+    expect(screen.getByRole("button", { name: "Waking…" })).toBeDisabled();
+    await act(async () => {
+      link.set({ waking: false, wakeRefused: "This month's 20 cloud hours are used up." });
+      link.emit({ type: "wake-refused", message: "This month's 20 cloud hours are used up." });
+    });
+    expect(screen.getByRole("button", { name: "Start session" })).not.toBeDisabled();
+    expect(screen.getByLabelText("First message").props.value).toBe("Go");
+  });
+
+  it("offers + on a cloud environment asleep, which wakes for the start", async () => {
+    await show(heldLink({ places, connected: false, pcOffline: 5, wakes: true }));
+    expect(screen.getByRole("button", { name: "New session" })).not.toBeDisabled();
+  });
+
   it("is off while no computer is connected", async () => {
     await show(heldLink({ places, connected: false }));
     expect(screen.getByRole("button", { name: "New session" })).toBeDisabled();
