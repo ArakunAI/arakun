@@ -1,0 +1,77 @@
+mobile/src/screens/session/session.test.tsx
+  s_d93640a8bf854a::t_8ed8d294586cb5 252-271
+mobile/src/screens/SessionList.tsx
+  s_d93640a8bf854a::t_9a20c92ef74bb3 177-178,181
+mobile/src/lib/offline.ts
+  s_d93640a8bf854a::t_9a20c92ef74bb3 20-26
+mobile/src/lib/cloud.ts
+  s_d93640a8bf854a::t_450d1558ecd5d6 294-331
+mobile/src/lib/account.test.js
+  s_d93640a8bf854a::t_3920c9cc46c099 119,124
+  s_d93640a8bf854a::t_584dabdfa4acad 346
+mobile/src/lib/account.ts
+  s_d93640a8bf854a::t_7e695cb67b5a68 9
+  s_d93640a8bf854a::t_769b721def2c03 74
+mobile/src/lib/relay.js
+  s_d93640a8bf854a::t_769b721def2c03 237-239
+mobile/src/lib/link.test.ts
+  s_d93640a8bf854a::t_2ed61efd6e95f0 8,396-464
+  s_d93640a8bf854a::t_23767793df2cfc 465
+mobile/src/lib/model.ts
+  s_d93640a8bf854a::t_83620c7f8be089 176-179,220,236-237
+mobile/src/screens/session/SessionScreen.tsx
+  s_d93640a8bf854a::t_9a20c92ef74bb3 104-105,107,227-228
+mobile/src/account/relay.web.ts
+  s_d93640a8bf854a::t_769b721def2c03 5,12-13
+mobile/src/account/client.ts
+  s_d93640a8bf854a::t_769b721def2c03 5-6,382-390
+  s_d93640a8bf854a::t_3778c90dea8d75 391-392
+mobile/src/lib/link.ts
+  s_d93640a8bf854a::t_b9f12494ed25ff 348-353
+  s_d93640a8bf854a::t_83620c7f8be089 8,39-43,59-65,97-101,103-104,134-140,192-194,207-210,214-243,413-416,427,445
+mobile/src/screens/session/Pending.tsx
+  s_d93640a8bf854a::t_94830b072ae811 12,93-99
+  s_d93640a8bf854a::t_7f8f9e391ee566 100-101
+mobile/src/screens/demo.ts
+  s_d93640a8bf854a::t_c4e7fb6877c6a1 48
+mobile/src/lib/cloud.test.ts
+  s_d93640a8bf854a::t_c6a6dc6846930e 1,99-105
+  s_d93640a8bf854a::t_52a8174d6ef8aa 106
+mobile/src/lib/offline.test.ts
+  s_d93640a8bf854a::t_8ed8d294586cb5 1-10
+mobile/src/account/relay.ts
+  s_d93640a8bf854a::t_769b721def2c03 8,20-22,55-58,60-62,66
+  s_d93640a8bf854a::t_7e695cb67b5a68 10,59
+mobile/src/account/client.test.ts
+  s_d93640a8bf854a::t_c6a6dc6846930e 282-290
+mobile/src/account/relay.test.ts
+  s_d93640a8bf854a::t_a73a68d1fdac7a 14,16,31
+mobile/src/lib/places.ts
+  s_d93640a8bf854a::t_9a20c92ef74bb3 146
+mobile/dist/_expo/static/js/web/[session]-4dd46b435111425b022362bf5aa307e8.js
+  s_d93640a8bf854a::t_6673f87d663206 2,44
+mobile/dist/_expo/static/js/web/__common-811591f9bc40da53cea171ff380c1178.js
+  s_d93640a8bf854a::t_7702389cebf2f3 5,15,22,24,28,31,92,145,200
+mobile/dist/_expo/static/js/web/_layout-95b8e6bd04a5451688b5d27f8254c894.js
+  s_d93640a8bf854a::t_d75cd9c63b6ebc 18,20
+mobile/dist/_expo/static/js/web/index-65dcf1c17a3c2de801bb8b68c8228901.js
+  s_d93640a8bf854a::t_37bfbe9bfcb7ed 24
+mobile/dist/index.html
+  s_d93640a8bf854a::t_97aab7342c2596 37
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "54a77d48e2c96020ef6921e3774dabf48ad3cca0",
+  "prompts": {},
+  "sessions": {
+    "s_d93640a8bf854a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6f284c7d-2c04-4160-8e54-318e6b96c948",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rik Visser <rik@arakun.ai>"
+    }
+  }
+}
