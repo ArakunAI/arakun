@@ -1,0 +1,105 @@
+# DeepSource's analyzers, as the dashboard had them on 2026-12-12 apart from JavaScript.
+version = 1
+
+test_patterns = [
+  "**/tests/**/*.js",
+  "**/*.test.js",
+  "**/*.test.mjs",
+  "**/*.test.ts",
+  "**/*.test.tsx",
+  "**/Tests/**/*.swift",
+]
+
+exclude_patterns = [
+  "**/node_modules/**",
+  "**/dist/**",
+  "**/build/**",
+  "**/target/**",
+  "**/.gradle/**",
+  "**/.venv/**",
+  "**/__pycache__/**",
+  "**/.pytest_cache/**",
+  "**/*.egg-info/**",
+  "**/vendor/**",
+  "**/.DS_Store/**",
+  "**/*.log",
+]
+
+[[analyzers]]
+name = "docker"
+
+[[analyzers]]
+name = "javascript"
+
+  [analyzers.meta]
+  dialect = "typescript"
+  style_guide = "airbnb"
+  ecma_version = "2020"
+  # Every package here is ES modules: a top-level function is module-scoped,
+  # not a global.
+  module_system = "es-modules"
+  track_test_doc_coverage = false
+  # As for Rust: a route or a switch over log actions is one flat branch per case.
+  cyclomatic_complexity_threshold = "high"
+
+[[analyzers]]
+name = "kotlin"
+
+  [analyzers.meta]
+  runtime_version = "1.8"
+  language_version = "1.7"
+  cylomatic_complexity_threshold = "medium"
+
+[[analyzers]]
+name = "python"
+
+  [analyzers.meta]
+  type_checker = "mypy"
+  max_line_length = 100
+  runtime_version = "3.x.x"
+  track_test_doc_coverage = false
+  cyclomatic_complexity_threshold = "medium"
+
+[[analyzers]]
+name = "rust"
+
+  [analyzers.meta]
+  msrv = "stable"
+  track_test_doc_coverage = false
+  cyclomatic_complexity_threshold = "high"
+
+[[analyzers]]
+name = "shell"
+
+  [analyzers.meta]
+  dialect = "sh"
+
+[[analyzers]]
+name = "sql"
+
+  [analyzers.meta]
+  comma_style = "trailing"
+  indent_unit = "space"
+  allow_scalar = true
+  tab_space_size = 4
+  max_line_length = 80
+  capitalisation_policy = "consistent"
+  single_table_references = "consistent"
+
+[[analyzers]]
+name = "swift"
+
+  [analyzers.meta]
+  cyclomatic_complexity_threshold = "low"
+
+[[analyzers]]
+name = "secrets"
+
+[[analyzers]]
+name = "test-coverage"
+
+[[transformers]]
+name = "prettier"
+
+[[transformers]]
+name = "rustfmt"
