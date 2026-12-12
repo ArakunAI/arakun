@@ -5,7 +5,7 @@
 // computer is not there.
 
 import { createContext, useContext, useSyncExternalStore } from "react";
-import type { Knock } from "./cloud";
+import { type Knock, KNOCK_MS, WAKE_FAILED } from "./cloud";
 import { type Dial, type Machine, RELAY, type RelayLink } from "./globals";
 import {
   type ClientMessage,
@@ -41,6 +41,8 @@ const RETRY_MOST_MS = 8000;
  * for it before it stops saying it wakes; the next task asks again.
  */
 export const WAKE_WAIT_MS = 60_000;
+/** How long a knock may go unanswered, a little past the page's own deadline for it. */
+const KNOCK_GIVE_UP_MS = KNOCK_MS + 5_000;
 
 // Relay endings that another try would not change.
 const FINAL = new Set(["signed_out", "refused", "untrusted"]);
@@ -217,11 +219,21 @@ export function createLink(opts: LinkOptions): Link {
     if (!opts.knock || nothingToWake || state.connected || state.waking || state.pcOffline === null) return;
     const knock = ++knocks;
     set({ ...state, waking: true, wakeRefused: "" });
-    void opts.knock().then((k) => {
+    // A knock that never answers is given up on, so the next task asks again.
+    clearTimeout(wakeTimer);
+    wakeTimer = setTimeout(() => answered({ failed: true }), KNOCK_GIVE_UP_MS);
+    const answered = (k: Knock) => {
       if (ended || knock !== knocks || state.connected) return;
+      clearTimeout(wakeTimer);
+      // Answered once: a late answer after the deadline is not taken.
+      knocks++;
       if ("none" in k) {
         nothingToWake = true;
         set({ ...state, waking: false });
+      } else if ("failed" in k) {
+        // What waits keeps waiting: it goes if the computer comes back anyway.
+        set({ ...state, waking: false });
+        emit({ type: "toast", text: WAKE_FAILED });
       } else if ("refused" in k) {
         set({ ...state, waking: false, wakeRefused: k.refused });
         emit({ type: "wake-refused", message: k.refused });
@@ -233,12 +245,13 @@ export function createLink(opts: LinkOptions): Link {
         }
       } else {
         // Up: the relay says so next, and `linked` ends the waking.
-        clearTimeout(wakeTimer);
+        const up = knocks;
         wakeTimer = setTimeout(() => {
-          if (knock === knocks && !state.connected) set({ ...state, waking: false });
+          if (up === knocks && !state.connected) set({ ...state, waking: false });
         }, WAKE_WAIT_MS);
       }
-    });
+    };
+    void opts.knock().then(answered, () => answered({ failed: true }));
   }
 
   // The computer is not there: try again, waiting a little longer each time.

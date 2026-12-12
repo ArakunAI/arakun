@@ -1,4 +1,4 @@
-import { type Access, accessLine, canAsk, canMake, type CloudMachine, diskLine, hours, isStarting, knockAnswer, limitLabel, machineLine, makeLine, type Usage, usageLine, WAKE_FAILED } from "./cloud";
+import { type Access, accessLine, canAsk, canMake, type CloudMachine, diskLine, hours, isStarting, knockAnswer, limitLabel, machineLine, makeLine, type Usage, usageLine, GITHUB_TEXT } from "./cloud";
 
 const access = (status: Access["status"], retry_at: number | null = null): Access => ({ status, requested_at: 1, decided_at: null, retry_at });
 const machine = (over: Partial<CloudMachine> = {}): CloudMachine => ({
@@ -97,11 +97,16 @@ describe("cloud", () => {
     expect(limitLabel(45)).toBe("45 min");
   });
 
-  it("reads the answer to a wake: up, nothing to wake, or the service's sentence", () => {
+  it("reads the answer to a wake: up, nothing to wake, the service's sentence, or no answer", () => {
     expect(knockAnswer(200, { running: true })).toEqual({ up: true });
-    expect(knockAnswer(404, { error: "no such cloud machine" })).toEqual({ none: true });
     expect(knockAnswer(403, { error: "This month's hours are used.", limit: "allowance_used" })).toEqual({ refused: "This month's hours are used." });
-    expect(knockAnswer(500, null)).toEqual({ refused: WAKE_FAILED });
-    expect(knockAnswer(401, { error: "not signed in" })).toEqual({ refused: WAKE_FAILED });
+    expect(knockAnswer(429, { error: "Started too often." })).toEqual({ refused: "Started too often." });
+    expect(knockAnswer(403, { error: "github required" })).toEqual({ refused: GITHUB_TEXT });
+    // A computer of the person's own: 404, or 403 for an account without cloud access.
+    expect(knockAnswer(404, { error: "no such cloud machine" })).toEqual({ none: true });
+    expect(knockAnswer(403, { error: "this account has no access to cloud machines; ask for it at /cloud/access" })).toEqual({ none: true });
+    expect(knockAnswer(503, null)).toEqual({ none: true });
+    expect(knockAnswer(500, null)).toEqual({ failed: true });
+    expect(knockAnswer(401, { error: "not signed in" })).toEqual({ failed: true });
   });
 });

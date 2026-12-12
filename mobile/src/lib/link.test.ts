@@ -6,6 +6,7 @@ import { act, renderHook } from "@testing-library/react-native";
 import { createElement, type ReactNode } from "react";
 import type { RelayHandlers } from "./globals";
 import { createLink, type Link, LinkContext, type LinkEvent, LOCAL_OPEN_MS, LOCAL_PING_MS, LOCAL_SILENT_MS, useLink, WAKE_WAIT_MS } from "./link";
+import { KNOCK_MS, WAKE_FAILED } from "./cloud";
 import type { SealedHandlers, SealedOptions } from "./sealed";
 import { PIN_KEY, TOKEN_KEY } from "./token";
 
@@ -450,6 +451,26 @@ describe("relay link", () => {
     expect(link.getState().waking).toBe(false);
     link.wake();
     expect(knock).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps what waits when a knock gets no answer, and asks again at the next task", async () => {
+    const knock = jest.fn(() => new Promise<never>(() => {}));
+    link = createLink({ mode: "relay", machine, knock });
+    const events: LinkEvent[] = [];
+    link.subscribeEvents((e) => events.push(e));
+    await flush();
+    handlers.onstatus!({ pc: false, since: 5_000 });
+    const start = { type: "start", env: "/p", agent: "claude", text: "hi", settings: [] };
+    link.send(start);
+    await jest.advanceTimersByTimeAsync(KNOCK_MS + 5_000);
+    expect(link.getState()).toMatchObject({ waking: false, wakeRefused: "" });
+    expect(events).toEqual([{ type: "toast", text: WAKE_FAILED }]);
+    link.wake();
+    expect(knock).toHaveBeenCalledTimes(2);
+    // The start still goes once the computer is back.
+    handlers.onopen({});
+    await flush();
+    expect(relayLink.send).toHaveBeenCalledWith(start);
   });
 
   it("stops saying it wakes when the environment does not come", async () => {

@@ -3,7 +3,7 @@
 // either into a session, and the account's routes. The session goes in a
 // header, never in an address, and only to the host that gave it.
 import type { Access, CloudMachine, Knock, Usage } from "../lib/cloud";
-import { GITHUB_REQUIRED, GITHUB_TEXT, knockAnswer, WAKE_FAILED } from "../lib/cloud";
+import { GITHUB_REQUIRED, GITHUB_TEXT, knockAnswer } from "../lib/cloud";
 import { accountBase } from "./base";
 import { ACCOUNT_HOST, carriesSessions, GITHUB_CLIENT_ID, sameServer } from "./host";
 
@@ -386,7 +386,8 @@ export class AccountClient {
       const { status, text } = await this.#call("POST", `/cloud/machines/${label}/wake`, { session });
       return knockAnswer(status, parse(text));
     } catch {
-      return { refused: WAKE_FAILED };
+      // No answer in time (network.ts gives up after 30 seconds), or none at all.
+      return { failed: true };
     }
   }
 
