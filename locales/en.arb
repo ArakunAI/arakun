@@ -14463,6 +14463,14 @@
   "@servers-term-away": {
     "description": "Notice: a terminal on a server did not open because the server is away. {machine} is its name."
   },
+  "servers-term-waking": "{machine} is waking. Open the terminal again once it is awake.",
+  "@servers-term-waking": {
+    "description": "Notice: a terminal on a sleeping cloud environment did not open; the app asked it to wake. {machine} is its name."
+  },
+  "servers-waking-prompt": "Waking {machine}. Your prompt goes out once it is awake.",
+  "@servers-waking-prompt": {
+    "description": "Composer and session notice: the prompt waits while its sleeping cloud environment wakes, and is sent by itself after. {machine} is its name."
+  },
   "servers-term-too-old": "This server cannot open terminals yet. Update arakun-server on it and try again.",
   "@servers-term-too-old": {
     "description": "Notice: the server is too old to open terminals."

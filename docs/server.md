@@ -42,7 +42,10 @@ has not been given the permissions it now asks for, `gh` says so with a link to 
 them. One
 goes to sleep 2 minutes after its sessions stop working and
 you last used it, and keeps your files. Starting a session or sending a message wakes it,
-and the message goes once it is back. A sleeping one keeps its disk for 30 days:
+and the message goes once it is back. In the app, typing in its composer or opening one
+of its sessions or terminals wakes it too; an open app alone neither wakes it nor keeps
+it awake. If the wake is refused, say at the month's hours, the message goes back in the
+composer with the reason. A sleeping one keeps its disk for 30 days:
 that is how long Cloudflare keeps it. Any wake, by you, a device or Linear, starts the 30
 days again. A week before the disk goes, and again on the day, you get a notice that names
 the environment. After that the disk is removed and the environment's next wake starts

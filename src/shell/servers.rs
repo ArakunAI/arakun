@@ -46,6 +46,7 @@ pub(super) use account::fixture_machines;
 mod cloud;
 mod files;
 mod idle;
+mod knock;
 mod mirror;
 mod terms;
 
@@ -307,6 +308,8 @@ pub(super) struct ServersLink {
     machines: account::Machines,
     /// The account's cloud environment, or its request for one.
     cloud: cloud::Cloud,
+    /// Wakes asked of sleeping cloud environments, and what waits on them.
+    knocks: knock::Knocks,
     _listen: Task<()>,
     /// Tells the connected servers the idle time here (`idle`).
     _idle: Task<()>,
@@ -730,6 +733,18 @@ impl Starts {
         self.1 += 1;
         self.0.push((server.to_string(), by, self.1));
         self.1
+    }
+
+    /// The `ref` for a start held until its server wakes. It joins the
+    /// starts that wait on an answer only once it goes out (`held_sent`).
+    fn reserve(&mut self) -> u64 {
+        self.1 += 1;
+        self.1
+    }
+
+    /// The held start `reference` for `server` went out.
+    fn held_sent(&mut self, server: &str, by: Asker, reference: u64) {
+        self.0.push((server.to_string(), by, reference));
     }
 
     /// Who the answer `server` just gave is for.
@@ -1282,6 +1297,7 @@ impl Shell {
             git_asks: Default::default(),
             machines: Default::default(),
             cloud: Default::default(),
+            knocks: Default::default(),
             _listen: listen,
             _idle: Self::servers_time_idle(window, cx),
         });
@@ -2086,6 +2102,10 @@ impl Shell {
         let Some((agent, title, status)) = session else {
             return;
         };
+        // Opening a session of a sleeping cloud environment wakes it.
+        if who == Watcher::Desktop {
+            self.servers_knock(&remote.server, cx);
+        }
         let Some(link) = &mut self.servers else {
             return;
         };
@@ -2364,7 +2384,8 @@ impl Shell {
             .as_ref()
             .and_then(|l| l.conns.get(server))
             .is_some_and(|c| c.reach == Reach::Connected);
-        if !connected {
+        // One for a sleeping cloud environment waits for it to wake.
+        if !connected && self.servers_sleeping(server).is_none() {
             let pid = phone_session_id(server, id);
             self.phone_send(client, phone_prompt_lost(&pid, sent.as_deref()));
         }
@@ -2388,6 +2409,25 @@ impl Shell {
     /// on why it cannot go.
     fn servers_send(&mut self, server: &str, id: &str, mut msg: Value, cx: &mut Context<Self>) {
         msg["session"] = json!(id);
+        // A prompt for a sleeping cloud environment waits for it to wake.
+        if msg["type"] == "send"
+            && self.connected(server).is_none()
+            && self.servers_hold(server, &msg, None, cx)
+        {
+            if let Some(env) = self.server_session_env(server, id)
+                && let Some(thread) = thread_of(&self.projects, &env, id)
+            {
+                let machine = self.server_machine(server);
+                thread.update(cx, |t, cx| {
+                    t.post_notice(
+                        t!("servers-waking-prompt", machine = machine).to_string(),
+                        false,
+                        cx,
+                    )
+                });
+            }
+            return;
+        }
         let sent = self.servers.as_ref().and_then(|link| {
             let conn = link.conns.get(server)?;
             (conn.reach == Reach::Connected).then(|| conn.client.send(&msg))
@@ -2414,8 +2454,12 @@ impl Shell {
         settings: &[(String, String)],
         by: Asker,
         mentions_from: Option<&Path>,
+        cx: &mut Context<Self>,
     ) -> Option<u64> {
         let remote = self.find_env(env_path).and_then(|e| e.remote.clone())?;
+        // A sleeping cloud environment is woken, and the start waits for it.
+        let hold =
+            self.connected(&remote.server).is_none() && self.servers_knock(&remote.server, cx);
         // The server finds what the prompt mentions there too, when it is
         // one of its folders other than where the session starts.
         let mentions_from = mentions_from
@@ -2430,7 +2474,7 @@ impl Shell {
             link.error = Some(t!("servers-unpaired", machine = &*remote.machine).to_string());
             return None;
         };
-        if conn.reach != Reach::Connected {
+        if conn.reach != Reach::Connected && !hold {
             link.error = Some(t!("servers-away", machine = &*remote.machine).to_string());
             return None;
         }
@@ -2446,7 +2490,11 @@ impl Shell {
             .options
             .get(&(remote.server.clone(), remote.place.clone(), agent));
         let settings = offered_picks(settings, offered);
-        let reference = link.starts.sent(&remote.server, by);
+        let reference = if hold {
+            link.starts.reserve()
+        } else {
+            link.starts.sent(&remote.server, by)
+        };
         let mut start = json!({
             "type": "start", "env": remote.place, "agent": agent.id(), "text": text,
             "settings": settings, "ref": reference, "uploads": uploads,
@@ -2455,7 +2503,11 @@ impl Shell {
         if let Some(from) = mentions_from {
             start["mentions_from"] = from.into();
         }
-        link.conns[&remote.server].client.send(&start);
+        if hold {
+            link.knocks.hold(&remote.server, start, Some(by));
+        } else {
+            link.conns[&remote.server].client.send(&start);
+        }
         Some(reference)
     }
 
@@ -2644,6 +2696,20 @@ impl Shell {
     /// A prompt that never left for `server`: it goes back in its
     /// environment's composer, unless something new was typed there since.
     fn servers_undelivered(&mut self, server: &str, msg: &Value, cx: &mut Context<Self>) {
+        self.servers_not_sent(server, msg, None, cx);
+    }
+
+    /// A message that never left for `server`, and why when it is not that
+    /// the connection dropped first.
+    fn servers_not_sent(
+        &mut self,
+        server: &str,
+        msg: &Value,
+        why: Option<&str>,
+        cx: &mut Context<Self>,
+    ) {
+        let dropped = t!("servers-dropped-first");
+        let why = why.unwrap_or(&dropped).to_string();
         let env_path = match msg["type"].as_str() {
             Some("start") => {
                 let reference = msg["ref"].as_u64();
@@ -2652,7 +2718,6 @@ impl Shell {
                     .as_mut()
                     .and_then(|link| reference.and_then(|r| link.starts.undelivered(r)));
                 let first = self.take_first_prompt(reference);
-                let why = t!("servers-dropped-first");
                 match asker {
                     // A phone's prompt: the phone hears it did not go.
                     Some(Asker::Phone(client)) => {
@@ -2768,7 +2833,6 @@ impl Shell {
             }
             _ => return,
         };
-        let why = t!("servers-dropped-first");
         // Back as it was written: with the images sent ahead of it.
         let ids: Vec<String> = msg["uploads"]
             .as_array()
@@ -2879,6 +2943,7 @@ impl Shell {
     pub(super) fn servers_phone_left(&mut self, client: Option<ClientId>) {
         if let Some(link) = &mut self.servers {
             link.starts.phone_left(client);
+            link.knocks.phone_left(client);
         }
         match client {
             Some(c) => self.servers_look_away(Watcher::Phone(c)),
@@ -3441,6 +3506,11 @@ impl Shell {
                     }
                 };
                 let back = reach == Reach::Connected;
+                // A wake does not bring a refused connection back.
+                let refused = match &reach {
+                    Reach::Refused(why) => Some(why.clone()),
+                    _ => None,
+                };
                 // Git's answers would have come on the connection that dropped.
                 if back {
                     link.git_asks.back(id);
@@ -3462,6 +3532,9 @@ impl Shell {
                 // went out is told back after this, by itself: its first
                 // prompt is kept for that until the server is back.
                 if back {
+                    // What waited for a cloud environment to wake goes first,
+                    // so its starts are waited on.
+                    Self::servers_send_held(link, id);
                     settle_first_prompts(&mut link.first_prompts, &link.starts, id);
                 }
                 let mut lost_delete = Vec::new();
@@ -3518,6 +3591,9 @@ impl Shell {
                         "the connection to the server dropped before it said whether the session started. Check its sessions before you try again",
                     );
                     self.phone_send(client, why);
+                }
+                if let Some(why) = refused {
+                    self.servers_give_back(id, &why, cx);
                 }
                 if let Some(new) = lost_env {
                     let why = t!("servers-new-env-dropped").to_string();
