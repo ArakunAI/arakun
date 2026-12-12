@@ -1,0 +1,24 @@
+cloud/src/account.ts
+  s_160091c3c768de::t_75d4e7ee48e984 48,56-57,59,63,65,89-93,126,130,187-188,195,199,220-221,223-224,226,228-231,235-255,257
+  s_160091c3c768de::t_c07529426db03b 35,261
+cloud/src/admin.ts
+  s_160091c3c768de::t_c07529426db03b 96
+cloud/test/account.test.ts
+  s_160091c3c768de::t_dfdfc02a7144df 17-32,42,89-90,92-94,96,101-103,107,109-110,114-120,131,142-143,164-166
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f3d1f8155250c166fe8ab5c6646ce1dc33e247df",
+  "prompts": {},
+  "sessions": {
+    "s_160091c3c768de": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a75d0740-cc91-4067-939f-961dd2a59577",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rik Visser <rik@arakun.ai>"
+    }
+  }
+}
