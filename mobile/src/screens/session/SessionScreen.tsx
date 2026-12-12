@@ -101,8 +101,10 @@ function Banner({ link }: { link: Link }) {
   const connected = useLink((st) => st.connected);
   const host = useLink((st) => st.host);
   const pcOffline = useLink((st) => st.pcOffline);
+  const waking = useLink((st) => st.waking);
+  const wakeRefused = useLink((st) => st.wakeRefused);
   const since = offlineSince(link, connected);
-  return <OfflineBanner line={connected ? "" : offlineLine({ pcOffline, host }, since)} note={WAITS} />;
+  return <OfflineBanner line={connected ? "" : offlineLine({ pcOffline, host, waking, wakeRefused }, since)} note={WAITS} />;
 }
 
 function Opened({ link, id }: { link: Link; id: string }) {
@@ -222,6 +224,8 @@ function SessionView({ link, s }: { link: Link; s: Session }) {
     }
     if (!queued) send(msg);
     add({ text: String(msg.text), after: s.from + s.entries.length, queued, sent });
+    // A cloud environment that sleeps wakes for it; the message goes once it is back.
+    if (queued) link.wake();
     transcript.current?.scrollToEnd();
     return true;
   };

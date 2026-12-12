@@ -5,10 +5,11 @@
 // account host, never in the address.
 import { AppState } from "react-native";
 
+import type { Knock } from "../lib/cloud";
 import { createLink, type Link, type Visibility } from "../lib/link";
+import { AccountClient, AccountError, type SessionToken } from "./client";
 import { carriesSessions } from "./host";
 import type { Computer } from "./picked";
-import type { SessionToken } from "./client";
 
 /** The computer `label`'s socket on the relay at `base`, as the page named `page`; null when the session may not go there. */
 export function socketAddress(base: string, label: string, page: string): string | null {
@@ -16,7 +17,9 @@ export function socketAddress(base: string, label: string, page: string): string
   const u = new URL(base);
   // Plain `ws` only ever reaches a relay run by hand (`wrangler dev`).
   const scheme = u.protocol === "https:" ? "wss:" : "ws:";
-  return `${scheme}//${u.host}/machines/${label}/ws?page=${page}`;
+  // `wake=1`: opening wakes a sleeping cloud environment, but staying keeps it
+  // awake no longer; the link asks for a wake when a task starts (`knock`).
+  return `${scheme}//${u.host}/machines/${label}/ws?wake=1&page=${page}`;
 }
 
 /** React Native's WebSocket, which takes headers as its third argument; the browser's takes none. */
@@ -49,8 +52,16 @@ export const appVisibility: Visibility = {
   },
 };
 
+/** Asks the account host at `base` to wake `label`, with the session `token()` gives. */
+export function knockWith(base: string, token: () => SessionToken | null, label: string): () => Promise<Knock> {
+  return async () => {
+    const session = token();
+    return session ? new AccountClient(base).knock(session, label) : { refused: new AccountError("signedOut").message };
+  };
+}
+
 /** The link to `computer`, through the relay at `base`. */
 export function relayLink(computer: Computer, base: string, token: () => SessionToken | null): Link {
   const machine = { label: computer.label, name: computer.name, pub: computer.pub };
-  return createLink({ mode: "relay", machine, dial: dialWith(base, token), visibility: appVisibility });
+  return createLink({ mode: "relay", machine, dial: dialWith(base, token), visibility: appVisibility, knock: knockWith(base, token, computer.label) });
 }

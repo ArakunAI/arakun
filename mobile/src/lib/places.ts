@@ -143,6 +143,7 @@ export function useStartForm(init: StartForm, { needLink = false } = {}) {
     if (!canSend) return false;
     // The quick sheet stays open while away, so it says why nothing happened.
     if (needLink && !link.getState().connected) {
+      link.wake();
       toast("Not connected. Try again once it reconnects.");
       return false;
     }

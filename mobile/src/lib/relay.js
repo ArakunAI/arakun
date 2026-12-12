@@ -234,7 +234,9 @@ export const RELAY = (() => {
   function socketUrl(label) {
     // Plain `ws` only ever reaches a relay run by hand (`wrangler dev`).
     const proto = location.protocol === "https:" ? "wss" : "ws";
-    return `${proto}://${location.host}/machines/${encodeURIComponent(label)}/ws?page=${PAGE}`;
+    // `wake=1`: opening wakes a sleeping cloud environment, but staying keeps
+    // it awake no longer; the link asks for a wake when a task starts (link.ts).
+    return `${proto}://${location.host}/machines/${encodeURIComponent(label)}/ws?wake=1&page=${PAGE}`;
   }
 
   /// Why a channel ended, in the page's terms, from what the relay or the
