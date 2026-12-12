@@ -100,25 +100,21 @@ function blockingTeams(db: D1Database, accountId: number): D1PreparedStatement {
 
 /// Deletes the account and all it has, or answers the teams that keep it.
 ///
-/// What lives outside D1 goes first, each part safe to run again: when a
-/// step fails, the account is still there and a second try finishes. The D1
-/// rows go last, in one batch, and only while the account is still in no
-/// team with others; a person who joined one meanwhile is answered its name.
+/// What only the account has outside D1 goes first, each part safe to run
+/// again: when a step fails, the account is still there and a second try
+/// finishes. The D1 rows go next, in one batch, and only while the account is
+/// still in no team with others; a person who joined one meanwhile is
+/// answered its name. A team's channels and events go only after that batch
+/// deleted the team: until then someone may join it and need them.
 export async function deleteAccount(env: Env, accountId: number): Promise<"deleted" | BlockingTeam[]> {
   const db = env.DB;
   const blocking = await blockingTeams(db, accountId).all<BlockingTeam>();
   if (blocking.results.length > 0) return blocking.results;
 
-  const [cloud, shares, labels, solo] = await db.batch([
+  const [cloud, shares, labels] = await db.batch([
     db.prepare("SELECT label FROM cloud_machines WHERE account_id = ?").bind(accountId),
     db.prepare("SELECT id FROM artifact_shares WHERE account_id = ?").bind(accountId),
     db.prepare("SELECT label FROM machines WHERE account_id = ?").bind(accountId),
-    db
-      .prepare(
-        `SELECT m.team_id, c.channel_id FROM members m LEFT JOIN channels c ON c.team_id = m.team_id
-         WHERE m.account_id = ?1 AND NOT EXISTS (SELECT 1 FROM members o WHERE o.team_id = m.team_id AND o.account_id <> ?1)`,
-      )
-      .bind(accountId),
   ]);
 
   const ns = env.CLOUD_MACHINE;
@@ -129,26 +125,22 @@ export async function deleteAccount(env: Env, accountId: number): Promise<"delet
   for (const { id } of shares!.results as { id: string }[]) {
     if (bucket) await drop(bucket, env, id);
   }
-  const soloRows = solo!.results as { team_id: string; channel_id: string | null }[];
-  const soloTeams = [...new Set(soloRows.map((r) => r.team_id))];
-  for (const r of soloRows) {
-    if (r.channel_id) await env.CHANNEL.get(env.CHANNEL.idFromName(`${r.team_id}/${r.channel_id}`)).wipe();
-  }
-  for (const team of soloTeams) await eventsStub(env, `team:${team}`).wipe();
-
-  // Every statement after the first holds only while the account is in no
-  // team with others, read again in each, so a join in between stops all.
+  // Every change holds only while the account is in no team with others,
+  // read again in each, so a join in between stops all of them. The batch is
+  // one transaction: the channels read first are those of the teams it
+  // deletes.
   const free = `NOT EXISTS (SELECT 1 FROM members m JOIN members o ON o.team_id = m.team_id
     WHERE m.account_id = ?1 AND o.account_id <> ?1)`;
   const results = await db.batch([
-    // Teams where it was alone, with what cascades from them: channels,
-    // envelopes, invites, the log.
     db
       .prepare(
-        `DELETE FROM teams WHERE team_id IN (SELECT team_id FROM members WHERE account_id = ?1)
-           AND NOT EXISTS (SELECT 1 FROM members o WHERE o.team_id = teams.team_id AND o.account_id <> ?1)`,
+        `SELECT m.team_id, c.channel_id FROM members m LEFT JOIN channels c ON c.team_id = m.team_id
+         WHERE m.account_id = ?1 AND ${free}`,
       )
       .bind(accountId),
+    // Teams where it is alone, with what cascades from them: channels,
+    // envelopes, invites, the log.
+    db.prepare(`DELETE FROM teams WHERE team_id IN (SELECT team_id FROM members WHERE account_id = ?1) AND ${free}`).bind(accountId),
     // A team it made and left keeps a record of who made it, which must
     // name an account: its oldest owner now.
     db
@@ -196,13 +188,17 @@ export async function deleteAccount(env: Env, accountId: number): Promise<"delet
   // The relay closes the sockets of machines with no row, now rather than at
   // its alarm, and forgets them.
   await Promise.all((labels!.results as { label: string }[]).map((r) => recheckMachine(env, r.label)));
-  try {
-    await eventsStub(env, `user:${accountId}`).wipe();
-  } catch (e) {
-    // It holds when the account's phones last heard of a channel, and its
-    // sockets fail their next check anyway.
-    report("wiping the account's events failed", e);
-  }
+  // No row points at these objects any more, so a wipe that fails is not
+  // tried again; what they keep is sealed with keys the server never had,
+  // or is when the account's phones last heard of a channel.
+  const solo = results[0]!.results as { team_id: string; channel_id: string | null }[];
+  const objects = [
+    ...solo.flatMap((r) => (r.channel_id ? [env.CHANNEL.get(env.CHANNEL.idFromName(`${r.team_id}/${r.channel_id}`))] : [])),
+    ...[...new Set(solo.map((r) => r.team_id))].map((team) => eventsStub(env, `team:${team}`)),
+    eventsStub(env, `user:${accountId}`),
+  ];
+  const wiped = await Promise.allSettled(objects.map((o) => o.wipe()));
+  for (const w of wiped) if (w.status === "rejected") report("wiping a deleted account's object failed", w.reason);
   return "deleted";
 }
 

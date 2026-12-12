@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 (see cloud/LICENSE)
 // Deleting an account and exporting what the server holds about it.
-import { env } from "cloudflare:test";
+import { env, runInDurableObject } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import { CLOUD_FLAG } from "../src/access_requests";
 import { api, expectJson, join, team } from "./clients";
@@ -77,6 +77,9 @@ describe("deleting an account", () => {
     expect(await count("teams", "team_id = ?", t.teamId)).toBe(0);
     expect(await count("channels", "team_id = ?", t.teamId)).toBe(0);
     expect(await count("devices", "account_id = ?", t.owner.user.id)).toBe(0);
+    // The channel's object kept nothing: not even its tables.
+    const channel = env.CHANNEL.get(env.CHANNEL.idFromName(`${t.teamId}/${t.channelId}`));
+    expect(await runInDurableObject(channel, (_, state) => state.storage.sql.exec("SELECT name FROM sqlite_master WHERE type = 'table'").toArray())).toEqual([]);
   });
 
   it("is refused while a team has other members, and names the team", async () => {
