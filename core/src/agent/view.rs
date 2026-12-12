@@ -2626,7 +2626,9 @@ impl ThreadView {
                                                                 .p(crate::ui::sp(8.))
                                                                 .ty(Type::Caption)
                                                                 .text_color(theme::text_subtle())
-                                                                .child(t!("agent-view-image-not-found"))
+                                                                .child(t!(
+                                                                    "agent-view-image-not-found"
+                                                                ))
                                                                 .into_any_element()
                                                         }),
                                                 )
@@ -2699,9 +2701,14 @@ impl ThreadView {
                                                 .child(
                                                     div().text_color(theme::text_subtle()).child(
                                                         if copied {
-                                                            t!("agent-view-pasted-copied").to_string()
+                                                            t!("agent-view-pasted-copied")
+                                                                .to_string()
                                                         } else {
-                                                            t!("agent-view-pasted-lines", count = lines).to_string()
+                                                            t!(
+                                                                "agent-view-pasted-lines",
+                                                                count = lines
+                                                            )
+                                                            .to_string()
                                                         },
                                                     ),
                                                 )
@@ -2726,7 +2733,11 @@ impl ThreadView {
                                             s.bg(theme::fill_selected())
                                                 .text_color(theme::content())
                                         })
-                                        .child(if expanded { t!("agent-view-show-less") } else { t!("agent-view-show-more") })
+                                        .child(if expanded {
+                                            t!("agent-view-show-less")
+                                        } else {
+                                            t!("agent-view-show-more")
+                                        })
                                         .on_click(cx.listener(move |this, _, _, cx| {
                                             this.toggle_open(ix, cx)
                                         })),
