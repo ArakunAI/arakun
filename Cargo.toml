@@ -126,6 +126,9 @@ serde = { version = "1", features = ["derive", "rc"] }
 serde_json = "1"
 ureq = "3"
 ignore = "0.4"
+# already built through ureq and ignore
+url = "2"
+globset = "0.4"
 unicode-segmentation = "1"
 # gpui already pulls it in
 regex = "1"

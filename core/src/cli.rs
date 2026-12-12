@@ -233,8 +233,11 @@ pub const COMMANDS: &[Command] = &[
     ),
     agent(
         "crawl",
-        "crawl [--limit N] [--depth N] [--render] [--include <glob>] [--exclude <glob>] <url>",
-        "a site's pages as Markdown, through Browser Run; honors robots.txt and Content Signals",
+        "crawl [--limit N] [--depth N] [--render | --remote] [--include <glob>] \
+         [--exclude <glob>] <url>",
+        "a site's pages as Markdown, read on this machine (same site, polite, no token); \
+         --render uses Browser Run for JavaScript pages, --remote Browser Run without \
+         rendering; honors robots.txt and Content Signals",
         "`arakun crawl <url>` reads a site's pages (honoring robots.txt and Content Signals).",
     ),
     agent(
