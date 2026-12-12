@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 (see cloud/LICENSE)
 /**
  * Who is calling. The Arakun app and `arakun canvas` send the user's Arakun session as
- * `Authorization: Bearer <token>`, the same token they use with app.arakun.dev. A Verifier
+ * `Authorization: Bearer <token>`, the same token they use with app.arakun.ai. A Verifier
  * turns it into an account id:
  *
  * - Production: AccountWorkerVerifier asks Arakun's account Worker (ACCOUNT_ORIGIN) GET /me,

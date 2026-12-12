@@ -14,21 +14,16 @@ use crate::explorer::Explorer;
 use crate::git;
 use crate::terminal::{Terminal, TerminalView};
 
-/// The agent picked last, anywhere, as its place in `AgentKind::ALL`: new environments start with it.
-static LAST_AGENT: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(1);
+/// The agent picked last, anywhere: new environments start with it.
+static LAST_AGENT: std::sync::Mutex<AgentKind> = std::sync::Mutex::new(AgentKind::Droid);
 
 /// The agent a new environment starts with: the last one picked (Droid until one is).
 pub fn default_agent() -> AgentKind {
-    let i = LAST_AGENT.load(std::sync::atomic::Ordering::Relaxed);
-    AgentKind::ALL
-        .get(i as usize)
-        .copied()
-        .unwrap_or(AgentKind::Droid)
+    *LAST_AGENT.lock().unwrap_or_else(|e| e.into_inner())
 }
 
 pub fn set_default_agent(agent: AgentKind) {
-    let i = AgentKind::ALL.iter().position(|a| *a == agent).unwrap_or(1);
-    LAST_AGENT.store(i as u8, std::sync::atomic::Ordering::Relaxed);
+    *LAST_AGENT.lock().unwrap_or_else(|e| e.into_inner()) = agent;
 }
 
 pub use arakun_core::model::{Status, unix_now, workspaces_root, worktree_path};
@@ -97,6 +92,10 @@ pub enum TabKind {
     Marketplace,
     /// Arakun Teams, for accounts the Teams server lets in (`arakun_teams::view`).
     Teams,
+    /// A community widget placed in a tab of its own, by id (`shell::widgets`).
+    Widget {
+        id: SharedString,
+    },
     /// What the team hub holds, to read with time (`team_view`).
     #[cfg(feature = "team")]
     Team,
@@ -696,12 +695,14 @@ pub struct Environment {
     pub codex_settings: Vec<(crate::agent::Setting, String)>,
     /// The same for Devin.
     pub devin_settings: Vec<(crate::agent::Setting, String)>,
-    /// The same for Cursor.
+    /// The same for Grok Build.
     pub cursor_settings: Vec<(crate::agent::Setting, String)>,
     /// The same for Antigravity.
     pub antigravity_settings: Vec<(crate::agent::Setting, String)>,
     /// The same for Workers AI.
     pub workers_ai_settings: Vec<(crate::agent::Setting, String)>,
+    /// The same for each agent from the ACP registry, by its registry id.
+    pub registry_settings: std::collections::BTreeMap<String, Vec<(crate::agent::Setting, String)>>,
     pub explorer: Explorer,
     pub sync: git::Sync,
     pub pr: Option<git::PullRequest>,
@@ -710,6 +711,8 @@ pub struct Environment {
     /// A push, pull or PR running from the Changes panel.
     pub git_busy: Option<GitOp>,
     pub git_error: Option<SharedString>,
+    /// What fixes `git_error`, when git's connection recognized it.
+    pub git_problem: Option<crate::connection::Problem>,
     /// Why a server's changes could not be read the last time it was asked:
     /// the panel then shows what it had, or nothing, and says so.
     pub status_error: Option<SharedString>,
@@ -1372,11 +1375,13 @@ impl Environment {
             cursor_settings: Vec::new(),
             antigravity_settings: Vec::new(),
             workers_ai_settings: Vec::new(),
+            registry_settings: Default::default(),
             sync: git::Sync::default(),
             pr: None,
             pr_checked: None,
             git_busy: None,
             git_error: None,
+            git_problem: None,
             status_error: None,
             used: unix_now(),
             remote: None,

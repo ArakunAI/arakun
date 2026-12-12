@@ -1114,7 +1114,7 @@ pub(super) fn plan_card(entries: &[PlanEntry]) -> AnyElement {
 
 /// A masked input with a Show/Hide toggle, for a secret the user types: the
 /// secret card's fields and a question's password field.
-fn masked_field(
+pub(super) fn masked_field(
     id: impl Into<gpui::ElementId>,
     input: Option<Entity<TextInput>>,
     shown: bool,

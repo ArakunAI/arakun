@@ -10,7 +10,8 @@ then write only enough code to pass it. A skill pack of your own for TDD discipl
 still applies; this skill adds where tests live here and how to run them.
 
 Outside `lfg`, AGENTS.md "Every task" still applies: find or open the issue and
-claim it, branch from `origin/main`, and open a draft at the end.
+claim it, branch from `origin/main`, and at the end ask the user before you open
+the pull request.
 
 ## Where the test goes
 
@@ -20,8 +21,9 @@ claim it, branch from `origin/main`, and open a draft at the end.
 | Core, `core/src/<module>…` | the same, in the core file | `cargo test --locked --no-default-features -p arakun-core <module>` |
 | Lienzo, `crates/lienzo` | the same | `cargo test --locked -p lienzo` |
 | The Canvas tab, `src/canvas*` | the same | `cargo test --locked --no-default-features --features canvas --bin arakun canvas` |
-| `cloud/`, `phone/`, `artifacts-kit/` | next to the code, as that folder already does (Vitest) | `(cd <dir> && npm test)` |
-| `ios/ArakunKit`, `android/kit` | that folder's AGENTS.md | that folder's AGENTS.md |
+| `cloud/`, `artifacts-kit/` | next to the code, as that folder already does (Vitest) | `(cd <dir> && npm test)` |
+| `mobile/` | next to the code (Jest) | `(cd mobile && npm test)` |
+| `mobile/modules/push/ios` | `Tests/` there | `swift test` there, on macOS |
 
 The filter is a substring: `<module>::` or the test's name narrows it when the module
 name is common. Never a separate `tests/` file for a Rust module: AGENTS.md puts tests at the bottom of

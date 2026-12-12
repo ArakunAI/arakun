@@ -147,16 +147,51 @@ fn succeeds(cmd: &mut Command, limit: Duration) -> bool {
     output(cmd, limit).is_ok_and(|o| o.status.success())
 }
 
+/// The [`Problem`](crate::connection::Problem) a git call failed with, when
+/// the git connection recognized it.
+pub fn problem_of(err: &anyhow::Error) -> Option<&crate::connection::Problem> {
+    err.chain()
+        .find_map(|e| e.downcast_ref::<Failed>())
+        .map(|f| &f.problem)
+}
+
+/// A git call that failed for a reason the git connection knows. It reads
+/// as git's text, the same as the error without one.
+#[derive(Debug)]
+pub struct Failed {
+    text: String,
+    pub problem: crate::connection::Problem,
+}
+
+impl std::fmt::Display for Failed {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.text)
+    }
+}
+
+impl std::error::Error for Failed {}
+
+/// The error for a failed `cmd`: `text` as it is shown, with the problem in
+/// `stderr` when the git connection knows it.
+fn failed(cmd: &Command, stderr: &str, text: String) -> anyhow::Error {
+    let remote = || cmd.get_current_dir().and_then(origin_url);
+    match crate::connection::git::Git::default().problem(stderr, remote) {
+        Some(problem) => anyhow::Error::new(Failed { text, problem }),
+        None => anyhow!(text),
+    }
+}
+
 fn run(cmd: &mut Command, limit: Duration) -> Result<Output> {
     let out = output(cmd, limit)?;
     if !out.status.success() {
-        let err = String::from_utf8_lossy(&out.stderr);
-        let err = err
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        let err = stderr
             .trim()
             .trim_start_matches("fatal: ")
             .trim_start_matches("error: ");
         // l10n: git's words, like the error it would print.
-        bail!("{}", if err.is_empty() { "git failed" } else { err });
+        let text = if err.is_empty() { "git failed" } else { err };
+        return Err(failed(cmd, &stderr, text.to_string()));
     }
     Ok(out)
 }
@@ -1037,15 +1072,13 @@ fn run_loud(cmd: &mut Command, limit: Duration) -> Result<String> {
         })
         .collect::<Vec<_>>()
         .join("\n");
-    bail!(
-        "{}",
-        if msg.is_empty() {
-            // l10n: git's words, like the error it would print.
-            "git failed".to_string()
-        } else {
-            msg
-        }
-    )
+    let msg = if msg.is_empty() {
+        // l10n: git's words, like the error it would print.
+        "git failed".to_string()
+    } else {
+        msg
+    };
+    Err(failed(cmd, &text, msg))
 }
 
 pub fn strip_ansi(s: &str) -> String {
@@ -2948,5 +2981,69 @@ test: cover the resize\u{1f}\u{1e}\n";
         .unwrap_err();
         assert!(err.to_string().starts_with("git hang took longer"), "{err}");
         assert!(started.elapsed() < std::time::Duration::from_secs(10));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_credential_failure_carries_its_problem_and_keeps_its_text() {
+        let stderr =
+            "fatal: could not read Username for 'https://github.com': terminal prompts disabled";
+        let fail = || {
+            let mut cmd = Command::new("sh");
+            cmd.current_dir(std::env::temp_dir()).args([
+                "-c",
+                "printf '%s\\n' \"$0\" >&2; exit 128",
+                stderr,
+            ]);
+            cmd
+        };
+        for err in [
+            super::run(&mut fail(), super::GIT_LOCAL).unwrap_err(),
+            super::run_loud(&mut fail(), super::GIT_LOCAL).unwrap_err(),
+        ] {
+            assert_eq!(
+                err.to_string(),
+                "could not read Username for 'https://github.com': terminal prompts disabled"
+            );
+            let problem = super::problem_of(&err).expect("a problem");
+            assert_eq!(problem.connection, "git");
+            assert!(matches!(
+                &problem.fix,
+                Some(crate::connection::SignIn::Terminal { program, .. }) if program == "gh"
+            ));
+        }
+        let other = super::run(
+            Command::new("sh").args(["-c", "echo 'fatal: bad revision' >&2; exit 128"]),
+            super::GIT_LOCAL,
+        )
+        .unwrap_err();
+        assert_eq!(other.to_string(), "bad revision");
+        assert!(super::problem_of(&other).is_none());
+    }
+
+    #[test]
+    fn a_push_to_a_local_remote_still_works() {
+        let dir = repo();
+        let bare = dir.with_extension("remote.git");
+        let ok = super::unpinned(&mut Command::new("git"))
+            .args(["init", "-q", "--bare"])
+            .arg(&bare)
+            .status()
+            .unwrap();
+        assert!(ok.success());
+        super::run(
+            super::git(&dir)
+                .args(["remote", "add", "origin"])
+                .arg(&bare),
+            super::GIT_LOCAL,
+        )
+        .unwrap();
+        super::push(&dir, "origin", "env/brave-otter").unwrap();
+        assert_eq!(
+            super::read(&bare, &["rev-parse", "env/brave-otter"]).unwrap(),
+            super::read(&dir, &["rev-parse", "HEAD"]).unwrap()
+        );
+        let _ = std::fs::remove_dir_all(dir);
+        let _ = std::fs::remove_dir_all(bare);
     }
 }

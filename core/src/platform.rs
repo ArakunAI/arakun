@@ -1913,7 +1913,7 @@ pub mod keyring {
             _ => Ok(secret_tool::lookup(service, account)),
         };
         #[cfg(not(any(windows, target_os = "macos")))]
-        secret_service::Keyring::connect()?.read(service, account)
+        secret_service::with(|keyring| keyring.read(service, account))
     }
 
     pub fn lookup(account: &str) -> Option<String> {
@@ -1950,7 +1950,7 @@ pub mod keyring {
         #[cfg(target_os = "macos")]
         return mac::write(account, label, secret);
         #[cfg(not(any(windows, target_os = "macos")))]
-        secret_service::Keyring::connect()?.store(account, label, secret)
+        secret_service::with(|keyring| keyring.store(account, label, secret))
     }
 
     pub fn clear(account: &str) {
@@ -1963,9 +1963,7 @@ pub mod keyring {
             secret_tool::clear(account);
         }
         #[cfg(not(any(windows, target_os = "macos")))]
-        if let Ok(keyring) = secret_service::Keyring::connect() {
-            let _ = keyring.clear(account);
-        }
+        let _ = secret_service::with(|keyring| keyring.clear(account));
     }
 
     /// Old Mac builds kept secrets with `secret-tool` when it was installed, and other
@@ -2002,7 +2000,7 @@ pub mod keyring {
     pub(in crate::platform) mod secret_service {
         use super::Error;
         use std::collections::HashMap;
-        use std::sync::mpsc;
+        use std::sync::{Mutex, PoisonError, mpsc};
         use std::time::Duration;
         use zbus::blocking::{Connection, Proxy};
         use zbus::zvariant::{OwnedObjectPath, OwnedValue, Value};
@@ -2022,6 +2020,54 @@ pub mod keyring {
         pub(in crate::platform) struct Keyring {
             conn: Connection,
             session: OwnedObjectPath,
+            /// Who answered for the Secret Service when the session opened, on a
+            /// bus. A daemon that restarted has another name and no longer knows
+            /// the session.
+            owner: Option<String>,
+        }
+
+        /// The one session this process keeps. gnome-keyring 51 aborts when
+        /// several clients open sessions at once, and a connection and session
+        /// for every read made Arakun one more of them each time (#2625). The
+        /// lock is held for the whole call, so reads, and the unlock prompts
+        /// they bring up, go one at a time.
+        static SHARED: Mutex<Option<Keyring>> = Mutex::new(None);
+
+        /// Runs `f` on this process's session, opening it first if there is none
+        /// or the Secret Service restarted since.
+        pub fn with<T>(f: impl FnOnce(&Keyring) -> Result<T, Error>) -> Result<T, Error> {
+            with_in(&SHARED, Keyring::connect, f)
+        }
+
+        pub(in crate::platform) fn with_in<T>(
+            slot: &Mutex<Option<Keyring>>,
+            connect: impl FnOnce() -> Result<Keyring, Error>,
+            f: impl FnOnce(&Keyring) -> Result<T, Error>,
+        ) -> Result<T, Error> {
+            let mut slot = slot.lock().unwrap_or_else(PoisonError::into_inner);
+            let keyring = match slot.take() {
+                Some(keyring) if keyring.current() => slot.insert(keyring),
+                _ => slot.insert(connect()?),
+            };
+            let result = f(keyring);
+            // A session that went bad some other way is not kept either: the
+            // next call opens a new one.
+            if result.is_err() {
+                *slot = None;
+            }
+            result
+        }
+
+        /// The unique name that owns the Secret Service's name on the bus.
+        fn name_owner(conn: &Connection) -> Option<String> {
+            Proxy::new(
+                conn,
+                "org.freedesktop.DBus",
+                "/org/freedesktop/DBus",
+                "org.freedesktop.DBus",
+            )
+            .and_then(|p| p.call("GetNameOwner", &(DEST,)))
+            .ok()
         }
 
         fn failed(e: zbus::Error) -> Error {
@@ -2043,7 +2089,35 @@ pub mod keyring {
                 let (_, session): (OwnedValue, OwnedObjectPath) = proxy(&conn, PATH, SERVICE)
                     .and_then(|p| p.call("OpenSession", &("plain", Value::from(""))))
                     .map_err(|e| Error::Unavailable(format!("no Secret Service: {e}")))?;
-                Ok(Self { conn, session })
+                // A peer-to-peer connection has no bus to ask, and the peer can't
+                // be replaced behind it.
+                let owner = conn
+                    .unique_name()
+                    .is_some()
+                    .then(|| name_owner(&conn))
+                    .flatten();
+                Ok(Self {
+                    conn,
+                    session,
+                    owner,
+                })
+            }
+
+            /// Whether the session still works: the same Secret Service answers.
+            /// This asks the bus, not the keyring daemon.
+            fn current(&self) -> bool {
+                self.owner
+                    .as_ref()
+                    .is_none_or(|owner| name_owner(&self.conn).as_ref() == Some(owner))
+            }
+
+            /// As if the session had been opened with a Secret Service named `owner`.
+            #[cfg(test)]
+            pub(in crate::platform) fn opened_by(self, owner: &str) -> Self {
+                Self {
+                    owner: Some(owner.to_string()),
+                    ..self
+                }
             }
 
             fn proxy<'a>(&'a self, path: &'a str, interface: &'a str) -> Result<Proxy<'a>, Error> {
@@ -3072,6 +3146,62 @@ mod tests {
 
     #[cfg(not(any(windows, target_os = "macos")))]
     #[test]
+    fn reads_share_one_session() {
+        use keyring::secret_service::{Keyring, with_in};
+        let fake = secret_service_fake::Fake::start();
+        fake.keyring().store("pilot", "arakun: pilot", "t").unwrap();
+        let before = fake.sessions();
+        let slot = std::sync::Mutex::new(None);
+        let read = || {
+            with_in(
+                &slot,
+                || Keyring::on(fake.connection()),
+                |k| k.read("arakun", "pilot"),
+            )
+        };
+
+        // Nothing is kept when there is no Secret Service to open a session on.
+        let none = with_in(
+            &slot,
+            || Err(keyring::Error::Unavailable("no bus".into())),
+            |k| k.read("arakun", "pilot"),
+        );
+        assert!(matches!(none, Err(keyring::Error::Unavailable(_))));
+
+        for _ in 0..3 {
+            assert_eq!(read(), Ok(Some("t".into())));
+        }
+        assert_eq!(fake.sessions(), before + 1);
+
+        // After an error the next read starts over on a new session.
+        fake.lock_all();
+        fake.dismiss_prompts();
+        assert!(read().is_err());
+        assert_eq!(fake.sessions(), before + 1);
+        let _ = read();
+        assert_eq!(fake.sessions(), before + 2);
+    }
+
+    #[cfg(not(any(windows, target_os = "macos")))]
+    #[test]
+    fn a_restarted_secret_service_gets_a_new_session() {
+        use keyring::secret_service::{Keyring, with_in};
+        let fake = secret_service_fake::Fake::start();
+        fake.keyring().store("pilot", "arakun: pilot", "t").unwrap();
+        // A session from a daemon whose name is gone from the bus.
+        let slot = std::sync::Mutex::new(Some(fake.keyring().opened_by(":1.gone")));
+        let before = fake.sessions();
+        let read = with_in(
+            &slot,
+            || Keyring::on(fake.connection()),
+            |k| k.read("arakun", "pilot"),
+        );
+        assert_eq!(read, Ok(Some("t".into())));
+        assert_eq!(fake.sessions(), before + 1);
+    }
+
+    #[cfg(not(any(windows, target_os = "macos")))]
+    #[test]
     fn no_secret_service_is_an_error_to_fall_back_from() {
         let fake = secret_service_fake::Fake::empty();
         assert!(matches!(
@@ -3108,6 +3238,7 @@ mod tests {
             items: HashMap<String, Item>,
             next: u32,
             prompts: u32,
+            sessions: u32,
             dismiss: bool,
         }
 
@@ -3129,6 +3260,7 @@ mod tests {
                 if algorithm != "plain" {
                     return Err(fdo::Error::NotSupported(algorithm.into()));
                 }
+                self.0.lock().unwrap().sessions += 1;
                 Ok((
                     OwnedValue::from(0u8),
                     path("/org/freedesktop/secrets/session/1"),
@@ -3397,6 +3529,10 @@ mod tests {
 
             pub fn prompts(&self) -> u32 {
                 self.state.lock().unwrap().prompts
+            }
+
+            pub fn sessions(&self) -> u32 {
+                self.state.lock().unwrap().sessions
             }
         }
     }

@@ -130,6 +130,8 @@ export type ServerMessage =
   /** `agents`: those a session can start on there; a computer from before it said sends none. */
   | { type: "options"; env: string; agent: string; settings: Setting[]; agents?: string[] }
   | { type: "started"; id: string }
+  /** Whether an answer from a notice reached request `tool_call_id` of session `id`. */
+  | { type: "answered"; id: string; tool_call_id: string; ok: boolean }
   /** The prompt this phone sent as `sent` did not reach session `id`. */
   | { type: "unsent"; id: string; sent: string; message: string }
   /** Page `name` of folder `place`'s artifacts/ as one file, or why not. */
@@ -171,6 +173,10 @@ export interface LinkState {
   me: Me | null;
   /** Through the relay: since when (unix) the computer has been away, while it is. */
   pcOffline: number | null;
+  /** A cloud environment asked to wake for a task, until it is back. */
+  waking: boolean;
+  /** Why the service would not wake it, until it is back; "" when it did not refuse. */
+  wakeRefused: string;
   // The rest belongs to the open session and goes when it closes.
   commands: unknown[];
   /** The files `@` completes in the open session's folder, once asked for. */
@@ -199,6 +205,7 @@ export interface LinkState {
  * - `error`: the computer refused something, such as a start.
  * - `unsent`: a prompt this phone sent (`sent`, its id) did not reach `session`.
  * - `linked`: the computer answered; the screen sends what it needs again.
+ * - `answered`: whether an answer sent from a notice reached its request.
  * - `unpaired`: no token, or the computer refused it; `message` says why ("" for none).
  * - `closed`: the relay ended the link for good (`signed_out`, `refused`,
  *   `untrusted`); `detail` is its reason.
@@ -210,6 +217,8 @@ export type LinkEvent =
   | { type: "error"; message: string }
   | { type: "unsent"; session: string; sent: string; message: string }
   | { type: "linked" }
+  | { type: "wake-refused"; message: string }
+  | { type: "answered"; id: string; tool_call_id: string; ok: boolean }
   | { type: "unpaired"; message: string }
   | { type: "closed"; kind: string; detail: string };
 
@@ -224,6 +233,8 @@ export function emptyLink(): LinkState {
     pushKey: "",
     me: null,
     pcOffline: null,
+    waking: false,
+    wakeRefused: "",
     options: null,
     ...sessionParts(),
   };

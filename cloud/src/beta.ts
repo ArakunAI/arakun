@@ -19,6 +19,7 @@ import { record, type Operator } from "./admin_log";
 import { githubIdOf, session } from "./auth";
 import { DECLINE_COOLDOWN_DAYS, accountAgeDays, githubSignals, postToWebhook, profileLines } from "./access_requests";
 import { DAY, GITHUB_ID_OF, NUMERIC_ID, error, isObject, jsonBody, now, type Env } from "./util";
+import { report } from "./telemetry";
 
 export const PLATFORMS = ["ios", "android"] as const;
 export type Platform = (typeof PLATFORMS)[number];
@@ -86,7 +87,7 @@ async function signUp(request: Request, env: Env, platform: Platform, ctx: Execu
   try {
     limited = !(await env.BETA_LIMIT.limit({ key: String(s.accountId) })).success;
   } catch (e) {
-    console.error("beta limit failed:", e);
+    report("beta limit failed", e);
     return error(503, "the server could not check the request: try again");
   }
   if (limited) return error(429, "too many requests, try again in a minute");

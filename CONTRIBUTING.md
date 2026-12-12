@@ -11,7 +11,7 @@ Thanks for helping out. Issues, ideas and pull requests are all welcome.
 - **Suggest a feature** with the feature request form. Say what gets in the way today,
   not only the fix you have in mind.
 - **Try Arakun on Windows or macOS.** Linux is the only platform used every day, and
-  CI only compiles the Windows build, without running its tests (see
+  CI tests the Windows build without the browser (see
   [docs/windows.md](docs/windows.md)). Reports of what works there are useful too, not
   only of what breaks.
 - **Translate the desktop app** on POEditor: see
@@ -130,10 +130,9 @@ source without CEF, use `--no-default-features --features shipped`.
 
 The Cloudflare Worker in [`cloud/`](cloud), with the phone relay and the teams API, is a
 separate TypeScript project. It needs Node 24 or newer; see
-[cloud/README.md](cloud/README.md). The Android app in
-[`android/`](android) is a Gradle project that needs JDK 17 and the Android SDK; see
-[android/README.md](android/README.md). The Expo app in [`mobile/`](mobile), which
-will replace the phone page and both apps, needs Node 22.13 or newer; see
+[cloud/README.md](cloud/README.md). The Expo app in [`mobile/`](mobile) is the iOS
+and Android app and will replace the phone page too. It needs Node 22.13 or newer,
+and its native builds need Xcode on macOS or JDK 17 and the Android SDK; see
 [mobile/README.md](mobile/README.md).
 
 ### Features you can ignore
@@ -143,13 +142,19 @@ off, and do not add code behind them.
 
 ## Checks
 
+CI runs on two systems. Depot CI runs the workflows in `.depot/workflows/`; GitHub
+Actions runs the ones in `.github/workflows/` that Depot CI can't: macOS, Windows,
+the release jobs with their signing environments, and a few GitHub-only triggers
+([ADR 0010](docs/adr/0010-ci-runs-on-depot-ci.md)). Both report to the pull request.
+
 CI runs the checks below that a pull request can affect. A change to docs or
 `tools/` (apart from `tools/rustfmt.sh` and the layout audit) alone skips the Rust
-jobs, the cloud job runs only when `cloud/`, `phone/`, `mobile/`, `artifacts-kit/` or CI itself changes, the iOS job only when `ios/`, `phone/`,
-the mascot's drawing or the fonts in `assets/`, or CI itself changes (a change to `ios/`
-alone skips the Rust jobs), the Android job likewise for `android/`, cargo-deny runs only
+jobs, the cloud job runs only when `cloud/`, `mobile/`, `artifacts-kit/` or CI itself changes, the Expo app's
+iOS and Android builds only when `mobile/`, the tokens, the mascot's drawing or
+the fonts in `assets/`, or CI itself changes (a change to `mobile/` alone skips the Rust
+jobs), cargo-deny runs only
 when `Cargo.toml`, `Cargo.lock` or `deny.toml` changes, and zizmor runs only when
-`.github/` changes. Every pull request also checks that the relative links and
+`.github/` or `.depot/` changes. Every pull request also checks that the relative links and
 `#anchors` in the AGENTS.md and CLAUDE.md files, CONTRIBUTING.md and `docs/agents/`
 still point at a file and heading (`tools/check-doc-links.py`). Every pull request is scanned for secrets by TruffleHog, a required
 check: it fails on a secret in the new commits that it verified as live, and on any
@@ -157,11 +162,14 @@ secret, verified or not, in a file the pull request adds. A fake secret in a new
 such as a test fixture, ends its line with a `trufflehog:ignore` comment. A pull request that changes a manifest,
 lockfile or workflow
 gets a dependency review that fails on a new high or critical advisory. CodeQL and
-OpenSSF Scorecard run on `main` and weekly, with results in the Security tab.
+OpenSSF Scorecard run on `main` and weekly, with results in the Security tab. The
+Coverage workflow runs the Linux tests under `cargo llvm-cov` on `main` and on pull
+requests that change Rust, and sends the line coverage to DeepSource; it is not a
+required check, and a fork's pull request skips it.
 
 When CI finishes, a **PR report** comment on the pull request (one, updated on each
 push) compares it with `main`: the size of the desktop app's Linux release binary
-(a release build on every pull request that changes Rust), of `phone/dist`,
+(a release build on every pull request that changes Rust), of `mobile/dist`,
 `artifacts-kit/dist`, the cloud Workers and the Android release bundle; the crates and
 npm packages its lockfiles add, remove or update; the number of Rust tests; and each CI
 job's time against `main`'s median. Growth of 1% or more is in bold. It is information,
@@ -169,15 +177,20 @@ not a check: nothing fails on it. The jobs measure with
 `.github/scripts/pr-report/measure.mjs`, and `.github/workflows/pr-report.yml` posts
 the comment; see the comment at its top for why a fork's pull request is safe there.
 
+The test jobs upload JUnit reports to Depot with `depot/test-report-action`, which
+shows each test's history, failures, flaky tests and durations. CI runs the Rust tests
+with cargo-nextest for its JUnit output; the profiles in `.config/nextest.toml` say
+where each run writes its report. Locally, `cargo test` works as before.
+
 CI is the gate, not your machine. Before you push, run the quick checks for what you
 changed: `tools/rustfmt.sh --check` and clippy for Rust, and the tests of the modules
 you touched (`cargo test --locked --no-default-features --features extras <module>`, for example
-`terminal` or `design_lint` for a UI change). For `phone/`, run
-`(cd phone && npm ci && npm test && npm run build)` and commit the rebuilt
-`phone/dist`. For `artifacts-kit/`, run
+`terminal` or `design_lint` for a UI change). For `mobile/`, run
+`(cd mobile && npm ci && npm run check && npm test && npm run build:web)` and commit
+the rebuilt `mobile/dist`. For `artifacts-kit/`, run
 `(cd artifacts-kit && npm ci && npm test && npm run build)` and commit the rebuilt
 `artifacts-kit/dist`. The full test suite, cargo-deny, zizmor
-and the other platforms can be left to CI on your draft pull request; fix what it
+and the other platforms can be left to CI on your pull request; fix what it
 finds there. These are the commands CI runs:
 
 ```sh
@@ -198,37 +211,31 @@ cargo test --locked --no-default-features --features canvas --bin arakun canvas
 # Cargo.toml, Cargo.lock or deny.toml changed (tools/setup-dev.sh --ci-tools)
 cargo deny check
 
-# cloud/ or phone/ changed
+# cloud/ or mobile/dist changed
 (cd cloud && npm ci && npx tsc --noEmit && npx vitest run)
 (cd cloud/admin && npm ci && npm run check && npm test && npm run build)
 (cd cloud/artifacts && npm ci && npm run check && npm test && npm run build)
 (cd cloud/canvas && npm ci && npm run check && npm test)
-(cd phone && npm ci && npm test && tools/check-dist.sh)
 # mobile/ changed
-(cd mobile && npm ci && npm run check && npm test)
+(cd mobile && npm ci && npm run check && npm test && tools/check-dist.sh)
 # assets/icons changed: regenerate the Expo app's icon table (CI runs --check)
 tools/mobile-icons.py
 # artifacts-kit/ changed
 (cd artifacts-kit && npm ci && npm test && npm run check)
-# design/tokens.json changed: regenerate the phone, Expo, iOS and Android tokens, then
-# rebuild phone/dist and run the theme test
+# design/tokens.json changed: regenerate the Expo tokens, then rebuild
+# mobile/dist and run the theme test
 tools/design-tokens.py
 cargo test --locked --no-default-features -p arakun-core theme
 
-# ios/ changed (macOS with Xcode; brew install xcodegen)
-(cd ios/ArakunKit && swift test)
-(cd ios && xcodegen generate && xcodebuild build -quiet -project Arakun.xcodeproj \
-  -scheme Arakun -destination "generic/platform=iOS Simulator" CODE_SIGNING_ALLOWED=NO)
-
-# android/ changed (JDK 17 and the Android SDK)
-(cd android && ./gradlew :kit:test :app:testDebugUnitTest :app:lintDebug :app:assembleDebug)
-# CI also builds the release bundle, signed with a throwaway key; R8 is slow, so leave it to CI.
+# mobile/modules/push/ios changed (macOS with Xcode)
+(cd mobile/modules/push/ios && swift test)
+# CI also generates the native projects and builds them for iOS and Android.
 
 # AGENTS.md, CLAUDE.md, CONTRIBUTING.md or docs/agents/ changed, or a file they link to moved
 python3 tools/check-doc-links.py
 
-# .github/ changed (tools/setup-dev.sh --ci-tools, brew install zizmor or pipx install zizmor)
-zizmor .github
+# .github/ or .depot/ changed (tools/setup-dev.sh --ci-tools, brew install zizmor or pipx install zizmor)
+zizmor .github .depot/workflows/*.yml
 ```
 
 Some notes:
@@ -260,18 +267,19 @@ Some notes:
 - `cargo deny check` reads [`deny.toml`](deny.toml). It fails on a crate with a
   RustSec advisory, a license that is not allowed, or a git source that is not listed.
   It also runs on `main` every day, because new advisories appear without any change.
-- `zizmor .github` checks the workflows for security problems. Pin every action to a
-  full commit SHA with its version as a comment (`uses: owner/action@<sha> # v1.2.3`);
-  Dependabot updates both. Give `actions/checkout` `persist-credentials: false` unless
+- `zizmor .github .depot/workflows/*.yml` checks the workflows for security problems.
+  Pin every action to a full commit SHA with its version as a comment
+  (`uses: owner/action@<sha> # v1.2.3`); Dependabot updates both in `.github/`, and
+  Renovate in `.depot/`. Give `actions/checkout` `persist-credentials: false` unless
   the job pushes, and a job only the `permissions:` it uses. If a finding is safe
   where it is, add `# zizmor: ignore[<rule>]` to the line it points at and say why.
   Set `GH_TOKEN` to also run the audits that look up the actions online.
-- [Qlty](https://qlty.sh) lints the scripts, workflows, Dockerfiles, Kotlin and Python
+- [Qlty](https://qlty.sh) lints the scripts, workflows, Dockerfiles and Python
   with one command, set up in [`.qlty/qlty.toml`](.qlty/qlty.toml). `qlty check` looks
   at the files you changed, and `qlty check --all` at everything, which is clean. Fix
   what it finds; a rule that does not fit this code goes off in `.qlty/qlty.toml` with
-  the reason (the linters' own settings are in `.github/actionlint.yaml`,
-  `android/.editorconfig` and `tools/ruff.toml`). It is a local aid, not a CI check,
+  the reason (the linters' own settings are in `.github/actionlint.yaml`
+  and `tools/ruff.toml`). It is a local aid, not a CI check,
   and it leaves out clippy, zizmor and Biome, which the commands above run the way CI
   does.
   Install it with `curl https://qlty.sh | bash`.
@@ -283,11 +291,14 @@ Some notes:
 - The phone's encryption, relay link and model live in `mobile/src/lib` (`e2e.js`,
   `relay.js`, `link.ts`, `model.ts` and the rest), which the phone page and the Expo app
   share; its tests (`npm test` in `mobile/`) check it against
-  vectors the Rust side writes, and so do the Android app's (`android/kit`) and the iOS
-  app's. If you change the format in `core/src/phone`, update every side.
-- The phone page in `phone/` is built: the app embeds `phone/dist` and the Worker in
-  `cloud/` serves it, so `phone/dist` is committed. `npm run build` in `phone/` writes
-  it, and `tools/check-dist.sh` fails when it is not what the build writes now.
+  vectors the Rust side writes. If you change the format in `core/src/phone`, update
+  every side.
+- The phone page is the Expo app's web export: the app embeds `mobile/dist` and the
+  Worker in `cloud/` serves it, so `mobile/dist` is committed. `npm run build:web` in
+  `mobile/` writes it, and `tools/check-dist.sh` there fails when it is not what the
+  export writes now. Both serve the page at each of its addresses (`/s/<id>`,
+  `/settings`): a new route in `mobile/src/app` goes in `PAGE_ROUTES` in
+  `core/src/phone/mod.rs` and `cloud/src/teams-router.ts` too.
 
 ### Git hooks
 
@@ -302,14 +313,14 @@ lefthook install
 
 - **On commit:** a secret scan of the staged changes with gitleaks, every time
   (`tools/setup-dev.sh --hooks` installs it; a fake secret in a test ends its line with
-  `gitleaks:allow`), clippy (also with the `canvas` feature) if Rust files changed, the cloud Worker's types if `cloud/` changed, the phone tests if `phone/` or
-  `core/src/phone/` changed, the Expo app's checks and tests if `mobile/`, the tokens, the
+  `gitleaks:allow`), clippy (also with the `canvas` feature) if Rust files changed, the cloud Worker's types if `cloud/` changed, the Expo app's checks and tests if
+  `mobile/`, `core/src/phone/`, the tokens, the
   vectors or the fonts, icons and mascot it reads from `assets/` changed, `tools/design-tokens.py --check` if the tokens or their
   generated copies changed, and `tools/mobile-icons.py --check` if the icons or the
   Expo app's icon table changed. Apart from the secret scan, they check the files on disk, not only what you staged.
-- **On push:** `cargo test` and the Canvas tab's and lienzo's tests, the cloud tests, on macOS the iOS
-  protocol tests (`swift test` in `ios/ArakunKit`), and the Android app's tests, lint
-  and build, if the commits you push change those parts.
+- **On push:** `cargo test` and the Canvas tab's and lienzo's tests, the cloud tests, and on macOS the
+  push module's tests (`swift test` in `mobile/modules/push/ios`), if the commits you
+  push change those parts.
 - **On the commit message:** the Conventional Commits check (see
   [Pull requests](#pull-requests)).
 
@@ -385,25 +396,14 @@ tools/bench/releases.sh v0.10.0 v0.11.1       # the same on your own Linux machi
   help in `src/control.rs` the same way (`ARAKUN_BLESS=1 cargo test
   --no-default-features --features extras keymap control`).
 
-### The iOS app
+### The iOS and Android app
 
-- `ios/ArakunKit` is the phone page's protocol in Swift: a change to its encryption,
-  framing or messages must match `core/src/phone` and `phone/`, and its tests read
-  `phone/test/vectors`.
-- Pairing credentials stay in the Keychain (`ios/Arakun/Keychain.swift`), never in
-  `UserDefaults` or logs.
-- Views take colors, fonts and corners from `ios/Arakun/Theme.swift`, never
-  hand-written values.
-- The `-demo` mode is behind `#if DEBUG` and must not reach a release build.
-
-### The Android app
-
-- `android/kit` is the phone page's protocol in Kotlin (`E2E.kt`, `RelayLink.kt`,
-  `Models.kt`): a change to its encryption, framing or messages must match
-  `core/src/phone` and `phone/`, and its tests read `phone/test/vectors`.
-- Check that a peer's point is on the curve before ECDH, and never reuse a handshake.
-- Pairing credentials stay sealed by the Android Keystore (`CredentialStore.kt`). Never
-  log keys, tokens or message contents.
+- It is the Expo app in `mobile/`; [mobile/AGENTS.md](mobile/AGENTS.md) has its rules.
+- The iOS notification service extension opens notices in Swift
+  (`mobile/modules/push/ios/Shared`): a change to a notice's fields must match
+  `mobile/src/push` and `core/src/phone/push.rs`.
+- The session and the push keys stay in the Keychain or the Keystore. Never log keys,
+  tokens or message contents.
 
 ### UI changes
 
@@ -427,9 +427,8 @@ tools/bench/releases.sh v0.10.0 v0.11.1       # the same on your own Linux machi
   `ARAKUN_BLESS=1 cargo test --no-default-features --features extras --bin arakun design_lint`.
 - **One set of tokens for every surface.** `design/tokens.json` holds the default
   theme's colors, corners, spacing, type and motion. `tools/design-tokens.py` writes
-  it into the phone page (`phone/src/styles/tokens.css`), the Expo app
-  (`mobile/src/theme/tokens.ts`), iOS (`ios/Arakun/Tokens.swift`)
-  and Android (`android/.../ui/Tokens.kt`); never edit those by hand, CI runs
+  it into the Expo app (`mobile/src/theme/tokens.ts`), which is the phone page too;
+  never edit it by hand, CI runs
   `tools/design-tokens.py --check`. The desktop derives its colors in `theme.rs`, and
   a test there fails when they no longer match the file: change both together.
 - **Follow the shared patterns.** [docs/design.md](docs/design.md) has one rule each for
@@ -644,9 +643,7 @@ as the project's description says. Only proofread text ships, and a language shi
   Commits inside the pull request are not checked, because they do not reach `main`. To
   check them as you write them, turn on the [Git hooks](#git-hooks).
 - **Open it as a draft** (`gh pr create --draft`, or "Create draft pull request" on
-  GitHub). Nobody is asked to review a draft, so you can push while CI runs. Greptile (the
-  review bot) skips drafts to save credits: it reviews once you mark the pull
-  request ready. Once the required checks pass, mark it ready with `gh pr ready` or the
+  GitHub). Coding agents work differently; see "Coding agents are welcome" below. Nobody is asked to review a draft, so you can push while CI runs. Once the required checks pass, mark it ready with `gh pr ready` or the
   button on GitHub. `tools/wait-checks.sh` waits for them, for the macOS job only
   when the diff touches macOS code, and for the iOS or Android job only when the diff
   touches what that job builds (the paths under "Checks"). Don't wait for the other checks
@@ -654,26 +651,12 @@ as the project's description says. Only proofread text ships, and a language shi
   status either: for a pull request from outside the team it is required, but it only
   resolves after a person approves, and marking ready is what asks for the review. It
   stays a merge gate, not a pre-ready one. The Reviewers workflow asks people to review
-  only once the pull request is ready, Greptile has finished and you have resolved or
-  answered every Greptile comment, and not at all if Greptile approved and every review thread
-  is resolved. A maintainer who runs it by hand skips the wait for Greptile and for its
-  comments. A pull request from outside the team always needs a
-  maintainer's approval: a workflow dismisses Greptile's, and the **Human approval**
-  status waits for a person.
-- **Answer every Greptile comment.** Fix it and push, or reply with the reason you
-  won't. Once the pull request is ready, Greptile reviews each push. It labels each
-  comment P0 to P2 and gives the pull request a confidence score; it approves a pull
-  request from the team only after a clean 5/5 review of the latest commit, and never
-  one that touches the paths a person must approve. Each comment has a prompt you can
-  hand to your coding agent to fix it. When a commit you pushed fixes a comment, resolve
-  that thread yourself, right after the push. Only resolve what you fixed: leave a
-  comment you declined open for the reviewer. If Greptile approves with comments still
-  open, a workflow dismisses its approval and asks a person, who resolves them and
-  approves. To have Greptile review again, comment `@greptileai`. A 👍 or 👎 on its
-  comments teaches it what matters here. Its review rules are in
-  [.greptile/](.greptile/README.md). Greptile reads them from the pull request's
-  branch, so a change applies at once, but its approval rules (`autoApprove`) come
-  from `main`. If you change a rule in this guide, check the rules there too.
+  once the pull request is ready. A pull request from outside the team always needs a
+  maintainer's approval: the **Human approval** status waits for a person.
+- **Answer every review comment.** Fix it and push, or reply with the reason you
+  won't. When a commit you pushed fixes a comment, resolve that thread yourself, right
+  after the push. Only resolve what you fixed: leave a comment you declined open for
+  the reviewer.
 - **Keep the branch up to date** with `main`, and make sure the required checks pass before you
   ask for a review. If a check fails and you think it is not your change, say so in the pull
   request.
@@ -685,7 +668,10 @@ as the project's description says. Only proofread text ships, and a language shi
   [Stacked pull requests](#stacked-pull-requests).
 - **Coding agents are welcome.** Arakun is a tool for working with them, after all. You
   are still responsible for the change: read the diff, run the checks, and make sure you
-  can explain it. [AGENTS.md](AGENTS.md) gives agents the rules from this guide
+  can explain it. An agent opens a pull request only when the person running it asks
+  for one or approves it, never on its own, and opens it ready for review rather than
+  as a draft: the person has already looked at the work, so reviewers are asked
+  while CI runs. [AGENTS.md](AGENTS.md) gives agents the rules from this guide
   (`CLAUDE.md` loads it for Claude Code, and a hook in `.claude/hooks/` stops Claude Code
   from running the commands it bans). Its [Work modes](AGENTS.md#work-modes) give agents
   a skill for each kind of task, and another hook picks the skill from the message. If you change a rule here, change it there too.

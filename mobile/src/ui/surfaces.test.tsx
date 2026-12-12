@@ -2,7 +2,8 @@ import { fireEvent, render, screen } from "@testing-library/react-native";
 import { AccessibilityInfo, Animated } from "react-native";
 
 import { Card } from "./Card";
-import { Group, Row } from "./List";
+import { Group, Row, Toggle } from "./List";
+import { Overlay } from "./Overlay";
 import { Sheet } from "./Sheet";
 import { Status, StatusMark } from "./Status";
 import { Text } from "./Text";
@@ -52,6 +53,45 @@ describe("Group and Row", () => {
     // A row that does nothing is not a button.
     expect(screen.getAllByRole("button")).toHaveLength(1);
     expect(screen.getByText("0.1.0")).toBeTruthy();
+  });
+});
+
+describe("Row as a choice", () => {
+  it("says which one is picked, and a row that can't be picked doesn't press", async () => {
+    const onPress = jest.fn();
+    await render(
+      <Group label="Agent">
+        <Row title="Claude Code" selected onPress={onPress} />
+        <Row title="Codex" selected={false} onPress={onPress} />
+        <Row title="Devin" selected={false} disabled onPress={onPress} />
+      </Group>,
+    );
+    expect(screen.getByRole("button", { name: "Claude Code" })).toBeSelected();
+    expect(screen.getByRole("button", { name: "Codex" })).not.toBeSelected();
+    expect(screen.getByRole("button", { name: "Devin" })).toBeDisabled();
+    await fireEvent.press(screen.getByRole("button", { name: "Devin" }));
+    expect(onPress).not.toHaveBeenCalled();
+  });
+});
+
+describe("Toggle", () => {
+  it("is a switch named by its title that says whether it is on, the whole row its target", async () => {
+    const onChange = jest.fn();
+    await render(
+      <Group label="Notifications">
+        <Toggle title="Turn finished" on onChange={onChange} />
+        <Toggle title="Something went wrong" on={false} onChange={onChange} />
+        <Toggle title="Needs you" on={false} disabled onChange={onChange} />
+      </Group>,
+    );
+    expect(screen.getByRole("switch", { name: "Turn finished" })).toBeChecked();
+    expect(screen.getByRole("switch", { name: "Something went wrong" })).not.toBeChecked();
+    await fireEvent.press(screen.getByRole("switch", { name: "Turn finished" }));
+    expect(onChange).toHaveBeenLastCalledWith(false);
+    await fireEvent.press(screen.getByRole("switch", { name: "Something went wrong" }));
+    expect(onChange).toHaveBeenLastCalledWith(true);
+    await fireEvent.press(screen.getByRole("switch", { name: "Needs you" }));
+    expect(onChange).toHaveBeenCalledTimes(2);
   });
 });
 
@@ -105,5 +145,44 @@ describe("Status", () => {
     loop.mockClear();
     await render(<StatusMark state="working" />);
     expect(loop).not.toHaveBeenCalled();
+  });
+});
+
+describe("Overlay", () => {
+  it("is a dialog named by its title, with a heading and a named way out", async () => {
+    const onClose = jest.fn();
+    await render(
+      <Overlay open title="Table" detail="3 rows" onClose={onClose}>
+        <Text>Rows</Text>
+      </Overlay>,
+    );
+    const dialog = screen.getByLabelText("Table");
+    expect([dialog.props.role, dialog.props["aria-modal"]]).toEqual(["dialog", true]);
+    expect(screen.getByRole("header", { name: "Table" })).toBeTruthy();
+    expect(screen.getByText("3 rows")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Close" }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+    await fireEvent(dialog, "accessibilityEscape");
+    expect(onClose).toHaveBeenCalledTimes(2);
+  });
+
+  it("offers Back under its own name when it is a step into the screen", async () => {
+    const onClose = jest.fn();
+    await render(
+      <Overlay open back closeLabel="Back to the session" title="Explore" onClose={onClose}>
+        <Text>Steps</Text>
+      </Overlay>,
+    );
+    await fireEvent.press(screen.getByRole("button", { name: "Back to the session" }));
+    expect(onClose).toHaveBeenCalled();
+  });
+
+  it("shows nothing while closed", async () => {
+    await render(
+      <Overlay open={false} title="Table" onClose={() => {}}>
+        <Text>Rows</Text>
+      </Overlay>,
+    );
+    expect(screen.queryByText("Rows")).toBeNull();
   });
 });

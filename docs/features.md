@@ -38,7 +38,11 @@ copy of it, rename it back, and start a version that can read it.
   failed. Below them it lists the pull requests whose review is asked of you (three,
   then one row that counts the rest and opens the GitHub tab) and the projects whose
   default branch failed its checks. A review request opens the session already on its
-  branch, or starts one that reviews it; a failed branch opens its run. Its title
+  branch, or starts one that reviews it; a failed branch opens its run. The × on a
+  row under the pointer dismisses it until Arakun quits: a session goes back to its
+  project and returns when its state or last activity changes, a review request stays
+  away while it is still asked, and a failed branch returns when a newer run fails.
+  Dismissing the row that counts review requests dismisses those it counts. Its title
   shows the count, and it is gone when nothing needs you. A session
   in it leaves its project's list until it works again or passes. A project's sessions
   whose pull request was merged or closed fold into one quiet line after the others, a check and "2 done";
@@ -127,7 +131,7 @@ copy of it, rename it back, and start a version that can read it.
   going to the tab shows that environment. Going to an environment shows the tab it
   showed last. With tabs of several environments open, each run of tabs starts with
   its environment's name. The Workspace panel shows Sessions, an Explorer, the
-  uncommitted Changes and, while a session is on screen, its Session tab
+  uncommitted Changes, the community Widgets placed there and, while a session is on screen, its Session tab
   (`Ctrl+Alt+S`), described below; the Branches tab shows the default branch's history, newest first, with up
   to three branches as colored lanes beside it (more fold into a list above it). Point
   at a commit, or move to it with the arrow keys, to see its author and agent, what it
@@ -147,6 +151,11 @@ copy of it, rename it back, and start a version that can read it.
   gets the diff: when it isn't set up, no other agent is asked and the dialog says why.
   You edit the message before you commit. Closing the dialog while it writes stops the
   agent.
+  A push or pull that fails for want of a sign-in shows its fix under the error: "Fix in
+  terminal" runs `gh auth setup-git` for a GitHub remote over HTTPS, or `ssh -T git@<host>`
+  for an SSH key the server turned down or a host it doesn't know yet; for another HTTPS
+  remote, "How to fix" opens git's page on credential helpers. On Windows a turned-down
+  SSH key also says to start the OpenSSH Authentication Agent service.
 
   <img src="screenshots/changes.png" alt="A file's diff in a tab, next to the Changes list with lines added and removed per file" width="760">
 - **Your work on the start screen.** Under the composer, the start screen lists the
@@ -264,9 +273,10 @@ copy of it, rename it back, and start a version that can read it.
 | OpenCode | The `opencode` CLI |
 | Codex | Through the ACP adapter `@agentclientprotocol/codex-acp`, which brings its own `codex` |
 | Devin | The `devin` CLI (`devin acp`) |
-| Cursor | The Cursor CLI (`cursor-agent acp`) |
+| Grok Build (formerly Cursor) | The Grok Build CLI (`grok agent stdio`) |
 | Antigravity | Google's `agy` CLI (`agy acp`) |
 | Cloudflare Workers AI | A tool loop Arakun runs itself against the Workers AI API |
+| Agents from the ACP registry | The npm package the [registry](https://agentclientprotocol.com/registry) pins, installed by Arakun |
 
 The Claude Code adapter runs the Claude Code binary bundled with it (the `claude` on
 your `PATH` only when that one is missing; `CLAUDE_CODE_EXECUTABLE` picks another), so
@@ -327,7 +337,7 @@ sees the project's skills.
   A request is cancelled when you stop the run, send a new message, the turn ends,
   or 10 minutes pass. Claude Code, Codex and Droid sessions have it, on this computer
   and on a server, through Arakun's MCP server (`arakun mcp`, which Arakun starts for
-  each session). The phone page and the iOS and Android apps show the card too, and
+  each session). The phone page and the iOS and Android app show the card too, and
   send what you type only over an encrypted connection. Saved values wait in
   the keyring for 24 hours or until a handle is used. Only Arakun's own tool
   `run_with_secrets` redeems a handle: it sets the value as an environment variable
@@ -368,7 +378,12 @@ sees the project's skills.
 
 ### What each agent needs
 
-Arakun does not bundle the agents. Each needs:
+Arakun does not bundle the agents. Settings › Connections lists each one with how it
+stands (ready, not signed in, not installed, needs setup) and the one button that fixes
+it: Sign in, Install or Set up. A sign-in in a terminal or the browser is waited for,
+and the row turns Ready by itself when it is done, or says it did not finish within 5
+minutes. Agents Arakun can't check and offers nothing for fold under the cards. Each
+agent needs:
 
 - Claude Code: Node.js with `npm` (Arakun installs the ACP adapter in
   `~/.local/share/arakun/agents`, or `%LOCALAPPDATA%\arakun\agents` on Windows) and a `claude`
@@ -378,21 +393,23 @@ Arakun does not bundle the agents. Each needs:
 - OpenCode: the `opencode` CLI, signed in with `opencode auth login`.
 - Codex: Node.js with `npm` (Arakun installs the ACP adapter in
   `~/.local/share/arakun/agents/codex`, or `%LOCALAPPDATA%\arakun\agents\codex` on
-  Windows) and a Codex sign-in: `codex login` with your ChatGPT plan (Settings › Codex
-  runs it for you), or `CODEX_API_KEY` or `OPENAI_API_KEY` in the environment.
+  Windows) and a Codex sign-in: `codex login` with your ChatGPT plan (Settings ›
+  Connections runs it for you), or `CODEX_API_KEY` or `OPENAI_API_KEY` in the environment.
   `ARAKUN_CODEX_ACP` runs another adapter command instead.
 - Devin: the [Devin CLI](https://docs.devin.ai/work-with-devin/devin-cli), signed in
-  with `devin auth login` (Settings › Devin runs it for you) or `WINDSURF_API_KEY` in
+  with `devin auth login` (Settings › Connections runs it for you) or `WINDSURF_API_KEY` in
   the environment. Arakun starts `devin acp`; `ARAKUN_DEVIN_BIN` picks another `devin`
   and `ARAKUN_DEVIN_ACP` runs another command instead.
-- Cursor: the [Cursor CLI](https://cursor.com/docs/cli/installation), signed in with
-  `cursor-agent login` (Settings › Cursor runs it for you) or `CURSOR_API_KEY` in the
-  environment. Arakun starts `cursor-agent acp`; `ARAKUN_CURSOR_BIN` picks another
-  `cursor-agent` and `ARAKUN_CURSOR_ACP` runs another command instead. Cursor sessions
-  use the MCP servers in `~/.cursor/mcp.json` and the project's `.cursor/mcp.json`.
+- Grok Build (formerly Cursor): xAI's [Grok Build CLI](https://docs.grok.com/build/overview),
+  signed in with `grok login` (Settings › Connections runs it for you) or `XAI_API_KEY` in
+  the environment. Arakun starts `grok agent stdio`, or `cursor-agent acp` when only the
+  old Cursor CLI is installed; `ARAKUN_GROK_BIN` picks another `grok` and
+  `ARAKUN_GROK_ACP` runs another command instead. Grok Build sessions use the MCP servers
+  in `~/.grok/config.toml`, the project's `.grok/config.toml`, and Cursor's
+  `~/.cursor/mcp.json` and `.cursor/mcp.json`.
 - Antigravity: Google's [Antigravity CLI](https://antigravity.google/docs/install?tab=cli)
-  1.5 or later, signed in with Google (Settings › Antigravity runs `agy acp --login` for
-  you) or with `GEMINI_API_KEY` set up in agy. Arakun starts `agy acp`; `ARAKUN_AGY_BIN`
+  1.5 or later, signed in with Google (Settings › Connections runs `agy acp --login`
+  for you) or with `GEMINI_API_KEY` set up in agy. Arakun starts `agy acp`; `ARAKUN_AGY_BIN`
   picks another `agy` and `ARAKUN_ANTIGRAVITY_ACP` runs another command instead.
 - Workers AI: a Cloudflare API token with Workers AI access, either stored through
   `opencode auth login` or set as `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`.
@@ -401,6 +418,28 @@ The first session with Claude Code or Codex asks before it installs the adapter,
 the package, the folder and the npm command, so you can run it yourself instead. Once an
 adapter is installed, Arakun updates it to the pinned version without asking.
 `ARAKUN_CLAUDE_ACP` and `ARAKUN_CODEX_ACP` start another adapter instead.
+
+### Agents from the ACP registry
+
+Arakun also runs the agents in the
+[ACP registry](https://agentclientprotocol.com/registry) that install with `npx`, such
+as Gemini CLI, GitHub Copilot, Qwen Code and Cline. Arakun leaves out the registry's
+entries for agents it has built in. It fetches the list once a day and keeps it in
+`agents/registry.json`, with each agent's icon in `agents/registry/<id>/icon.svg`.
+
+The agent strip in the model menu shows the built-in agents and the four registry
+agents you used last. The **…** button at its end, or **More agents…** in the command
+palette, opens the whole list: search it by name or description, and see each agent's
+license and the package it installs. Enter or a click moves the composer to that agent. The first session with one of these agents asks before it
+installs the package the registry pins into `agents/registry/<id>`, and Arakun updates
+the package when the registry pins a new version.
+
+Each registry agent runs with a home folder of its own, `agent-homes/<id>`, with or
+without the sandbox. It keeps its sign-in and settings there, and can't see your other
+agents' sign-ins. That also means it doesn't reuse a sign-in you made with that CLI in
+your own home. Arakun can't sign these agents in yet, so give one its API key through
+the environment (for example `GEMINI_API_KEY`). Agents that ship as a download or a
+Python package come later.
 
 ## GitHub
 
@@ -422,7 +461,7 @@ adapter is installed, Arakun updates it to the pinned version without asking.
   commit messages, and the dialog says why. The button names the agent, so you see where
   the diff goes before you click. It answers once, in an empty folder, with as little reach as its CLI allows: Claude Code, OpenCode and
   Workers AI with no tools, Codex in a read-only sandbox without its shell or your Codex
-  config, Droid with `droid exec` (read-only), Cursor in ask mode and Devin in its
+  config, Droid with `droid exec` (read-only), Grok Build in ask mode and Devin in its
   default mode, which only reads.
   Nothing goes to GitHub until you create the pull request.
 - **Queue.** The GitHub tab opens on one line that says how many things need you,
@@ -461,7 +500,7 @@ adapter is installed, Arakun updates it to the pinned version without asking.
 - **Watch a pull request a session opened.** When a turn opens a pull request, the
   session offers to watch it ("Watch" above the box, or the Watch chip on the Session
   tab's pull request card). Arakun then reads it with `gh` about every three minutes.
-  New review threads, a bot's like Greptile's or a person's, and new failed checks go
+  New review threads, a bot's like CodeRabbit's or a person's, and new failed checks go
   back to the session as a prompt, once each, and only while it is idle. The agent
   fixes them, commits and pushes to the pull request's branch. It doesn't reply to or
   resolve anything on GitHub; it lists what it did with each thread. After three
@@ -535,11 +574,11 @@ Arakun starts, any draft that has not changed for 90 days goes.
   of the search box when it sits next to Search in the sidebar (as in every preset), and
   a row of its own anywhere else. Its badge counts the unread ones (9+ past nine); they
   count as read when you close it. Arakun keeps the last 300. `arakun notices [--unseen]` prints them.
-- **Phone remote.** A web page served by Arakun lets a paired phone follow sessions, send
-  prompts and answer the agent. While the agent works, a prompt you send waits for the
+- **Phone remote.** A web page served by Arakun, or the Arakun app for iOS and
+  Android, lets a phone follow sessions, send prompts and answer the agent. While the agent works, a prompt you send waits for the
   turn to end, listed over the box; Take back puts one back in the box. With something
   written, Stop becomes "Stop and send". Stop pauses what waits, and Resume lets it go.
-  The iPhone and Android apps do the same. Phones reach the
+  Phones reach the
   computer over the local network (the default), over Tailscale, or through an
   end-to-end encrypted relay. On the local network and over Tailscale the page comes
   from the computer itself, so it only opens while the computer is on and awake; the
@@ -560,7 +599,7 @@ Arakun starts, any draft that has not changed for 90 days goes.
   copy of the same algorithms. The page keeps its token in `localStorage`, and over
   HTTPS in a cookie too, for the iOS home-screen app; the page must read it to send it
   inside the channel. The relay defaults
-  to the hosted one at `app.arakun.dev`, and lets a device in only when it is signed in
+  to the hosted one at `app.arakun.ai`, and lets a device in only when it is signed in
   to the same account as the computer. With Relay chosen, the Phone tab says "Sign in
   to reach this computer from anywhere" until you press **Sign in** (the
   same sign-in as the User row; no Teams needed). Signed in, it shows your login, the
@@ -579,7 +618,7 @@ Arakun starts, any draft that has not changed for 90 days goes.
   and the account that let those devices in (`relay_account`, its GitHub id): signed
   out, or under another account, they are dropped. **Paired phones** lists only the
   phones paired here with a code.
-  On the phone, open `https://app.arakun.dev`,
+  On the phone, open `https://app.arakun.ai`,
   sign in with GitHub or with a code emailed to you, and pick the computer (with one,
   the page opens it straight away).
   Each computer in the list has **Remove**, and the page's Settings (from the account
@@ -591,26 +630,32 @@ Arakun starts, any draft that has not changed for 90 days goes.
   stays hidden on an account host that has no sharing. A device unpaired in the Phone tab
   goes back to the list and does not connect again by itself. With several computers,
   push notifications on the page come only from the computer opened last: a browser
-  keeps one subscription per site. The iOS and Android apps reach your computers the
-  same way, only by signing in with GitHub; they have no link or code for the relay.
-  They are in beta: under **Phone app beta**, signed in, type the email to invite
-  (your Apple ID for iOS, your Google account for Android; it starts as your GitHub
+  keeps one subscription per site. The iOS and Android app reaches your computers
+  through the relay, by signing in with GitHub or with a code emailed to you; it has
+  no link or code for the relay. An `arakun://pair?link=…` link opened on the phone
+  never pairs by itself: a pairing link from the old relay says to sign in instead,
+  and a link to a computer on the local network or Tailscale opens in the browser
+  once you say yes. The app is in beta: under **Phone app beta**, signed in, type the
+  email to invite (your Apple ID for iOS, your Google account for Android; it starts as your GitHub
   email) and press **Join the iOS beta** or **Join the Android beta**. Testers are
   added by hand, so the row says you signed up until the TestFlight or Google Play
   invite is on its way, then that you are in. **Change email** fixes the address
   while you wait.
-  The Android app gets notices from every computer it has opened while they are on.
+  Once notices are on in its Settings, the app gets them from every computer it has
+  opened while they are on, also with the app closed.
   A computer sends a phone a notice only when you are away from it: by default, after
   2 minutes without using it. A permission request or a question waits until you
   leave, and goes only if the agent still waits. A turn shorter than 30 seconds sends
   no notice. Change both under **Only when I'm away for** and **Turns shorter than
   this stay quiet**: in Settings, which the account button at the top right of the
-  list opens on the page, in the iOS app and in the Android app. The bell in a session mutes
+  list opens on the page and in the app. The bell in a session mutes
   that session's notices on the phone.
-  In the Android app, a notice for a permission or a short question can be answered
-  where it shows: Allow or Deny, a button per choice (up to three), or an Answer field.
-  On Android 12 and later, allowing and answering unlock the phone first. A notice whose request was already answered says
-  so. A secret file read, a password or several questions still open the app.
+  In the app, a notice for a permission or a short question can be answered where it
+  shows: a button per option of the permission or per choice (up to three), or a
+  Reply field. Allow asks to unlock the phone first: on iOS from the notice, on Android
+  by opening the app.
+  A notice whose request was already answered says so. A secret file read, a
+  password or several questions still open the app.
   Where the browser shows buttons on a notice (Chrome and Edge do, Safari on iOS does
   not), a permission request has **Allow** and **Deny**, and one single-choice
   question with up to three short choices has a button per choice, when the browser
@@ -620,7 +665,7 @@ Arakun starts, any draft that has not changed for 90 days goes.
   reached and you should open the session. A plan, a secret file, a password, a
   permission that can only be allowed always, and a question where you pick several
   or that you type an answer to still open the session.
-  In the iOS and Android apps, the count of changed files on top of a session opens
+  In the app, the count of changed files on top of a session opens
   the files it changed, turn by turn, and each file its diff, read-only, as on the page.
   Anyone who signs in to your GitHub account, or holds one of its sessions, can reach
   every computer of the account: sign out what you do not know. A message from the
@@ -632,34 +677,31 @@ Arakun starts, any draft that has not changed for 90 days goes.
   so when the two differ the relay stays signed out and the Phone tab names both
   addresses. A server in the Computers tab added under another account server is kept
   but not connected, for the same reason. A
-  `relay_base` of `https://arakun.dev`, the old default, reads as the new one.
-  The page keeps shortcuts, phrases you send often, as a row of buttons over the box.
-  One that sends right away shows while the agent waits for you; the others show while
+  `relay_base` of `https://arakun.dev` or `https://app.arakun.dev`, the old defaults, reads
+  as the new one.
+  The page and the app keep shortcuts, phrases you send often, as a row of buttons
+  over the box. One that sends right away shows while the agent waits for you; the others show while
   you write and fill the box. `{number}` in a shortcut is a blank you type each time,
   on the number keyboard. Hold a message you sent to keep it, or tap **+** in the row.
-  Shortcuts stay in that phone's browser.
+  Shortcuts stay on that phone: in its browser for the page.
   Charts and diagrams in a reply (` ```chart ` and ` ```mermaid ` blocks) are drawn
-  on the phone as they are in the app. **Code** shows the block's text, and **Open**
+  on the phone as they are on the desktop. **Code** shows the block's text, and **Open**
   shows the drawing full screen.
-  Pictures show where they belong: the photos in a prompt and the images in the
-  agent's replies on every phone, and on the page also the images a tool returned,
-  such as a screenshot. A tap opens one full screen. The iOS and Android apps render
-  a reply's headings, lists, quotes, code blocks and tables, and show a chart or
-  diagram as its code.
+  Pictures show where they belong: the photos in a prompt, the images in the agent's
+  replies and the images a tool returned, such as a screenshot. A tap opens one full
+  screen. The app sends photos from the phone's picker.
   When an agent wrote an artifact, its step has **Open artifact**, on the page and in
-  the iOS and Android apps: the page opens full screen, as one file with its scripts,
+  the app: the page opens full screen, as one file with its scripts,
   styles and pictures written in, sent by the computer the session runs on. It runs
   apart from the phone page and the app, with no access to their sign-in or storage.
   A page that fetches its data at run time may show without it. The computer needs a
   version that sends artifacts.
-  The page's box completes as the desktop's does: `/` as the first word lists the
-  session's commands, and `@` in any word the files of its project. When a project
+  The box on the page and in the app completes as the desktop's does: `/` as the
+  first word lists the session's commands, and `@` in any word the files of its project. When a project
   has more files than fit, the list says some are missing.
-  On the page, a subagent's Task or Agent call shows as a card with its name, task,
-  state, run time and latest step. A tap opens its transcript, read-only, and a line
+  On the page and in the app, a subagent's Task or Agent call shows as a card with its
+  name, task, state, run time and latest step. A tap opens its transcript, read-only, and a line
   over the box says how many run on in the background.
-  The iOS and Android apps don't yet show subagents, a tool's images or charts, or
-  complete commands and files.
 
 ## More tabs
 
@@ -1025,10 +1067,16 @@ Arakun starts, any draft that has not changed for 90 days goes.
   so, sessions start as before, and one that was on a seat says so. The same goes
   while Claude Code runs on an API key, a gateway or a cloud provider, which win over
   any seat's token. Without a saved seat nothing changes.
-- **Marketplace.** Plugins, MCP servers and skills to add (Browse), and the MCP servers,
-  plugins, skills and permission rules the agents load now (Installed). The page has one layout for every
-  agent: **Show for** in its header (All agents, Claude Code, Droid) changes only what
-  the cells say. Installed lists each item once, and its Agents column shows which agents
+- **Marketplace.** Plugins, MCP servers, skills and widgets to add (Discover), the MCP
+  servers, plugins, skills and permission rules the agents load now (Installed), and
+  community widgets (Community). A switch under the title picks the three, and the search
+  box sits beside it (`Ctrl+F`). Discover opens on Home: a carousel of a few picks, a strip
+  of what is installed (a dot marks one waiting on you, such as a sign-in), the most
+  installed plugins, widgets with live previews, nine categories and the publishers. A
+  search, a category or a publisher opens Browse's lists, with Plugins, MCP servers,
+  Skills and Widgets as tabs over them. The page has one layout for every agent: the
+  agent picker at the top right (All agents, Claude Code, Droid) changes only what the
+  cells say. Installed lists each item once, and its Agents column shows which agents
   have it ("Off for Droid", "Claude Code only"). With one agent picked, an item that agent
   can't use stays in the list as "Not for Droid", with the reason. An item's details have
   an Agents card: one row per agent with the file it reads and, where Arakun can change
@@ -1065,9 +1113,17 @@ Arakun starts, any draft that has not changed for 90 days goes.
   `~/.claude.json`, `~/.claude/settings.json` or `~/.claude/skills`). A skill has no
   "Just me" choice. The Install button, its tooltip and the notice after it name the
   same place. With a paired server picked under "Install on", Where says the item goes
-  on that server for every project there, and a skill can't be installed. An MCP server that signs in gets the repo in its name when it is
+  on that server for every project there (a skill in that server user's
+  `~/.claude/skills`). An MCP server that signs in gets the repo in its name when it is
   installed in a repo (`github-acme-web` in acme/web), so each repo has its own sign-in. Paired servers
-  get what you install by the mirror (see [Server](server.md)). In Settings › Tabs you turn on the tabs the sidebar shows besides Inbox, Runs, Branches and Marketplace: GitHub, Notes,
+  get what you install by the mirror (see [Server](server.md)). Remove asks for a
+  second click, then uninstalls a plugin from the scope it was installed in, deletes a
+  skill's folder (or only the link, when the skill is a link to a folder elsewhere) or
+  removes a widget with its files and tokens. Update gets a plugin's latest version
+  from its marketplace (Claude Code uses it from its next session) or a widget's
+  version from the index; a widget version that asks for more lists what it asks and
+  waits for "Allow and update", and the version you have keeps running until then.
+  Builtin plugins come with Claude Code and have neither. In Settings › Tabs you turn on the tabs the sidebar shows besides Inbox, Runs, Branches and Marketplace: GitHub, Notes,
   Memory, Usage, Cloudflare, PostHog, Linear, Doop, Artifacts, Phone, Computers and
   Automations. The
   palette and Customize › Sidebar list only the tabs that are on. Every tab that is on
@@ -1076,6 +1132,24 @@ Arakun starts, any draft that has not changed for 90 days goes.
   with none on, except what you set up in the first-run setup: GitHub once the GitHub
   CLI is signed in, and Phone if you chose to pair one. An update keeps the ones your
   sidebar already had.
+- **Community widgets.** Small live views anyone can make, which Arakun draws with its
+  own theme and runs inside what you allowed (the format and the rules are in
+  [the widgets spec](superpowers/specs/2026-11-27-community-widgets-design.md)). Add one
+  from the Marketplace's Widgets page after reading what it can use. It shows in the
+  Workspace panel's **Widgets** segment (the grid icon after Changes), wide or small,
+  with its name, when it last refreshed and a ⋯ menu: Refresh, Show small or wide, Move
+  to its own tab, and Remove. A widget in its own tab opens from that menu, or from its
+  row under "In their own tabs" in the segment. A widget refreshes only while it is on
+  screen, and never more often than every 30 seconds; when a refresh fails, it keeps its
+  last state and shows the error under it. A button in a widget starts a session or
+  opens an address, and a link opens its address, only after Arakun asks and shows
+  exactly what will happen. To try a widget you are making, choose **Load a widget from
+  a folder…** in the segment's ⋯ menu or **Load from a folder…** on the Widgets page,
+  and give the folder with `widget.toml`, `main.rhai` and `sample.json` (512 KB in
+  all). Arakun checks it, shows what it can use, and adds it as Local, never Verified.
+  It loads it again when you save one of its files, and asks again first when the new
+  files need more. Two examples are in
+  [examples/widgets](../examples/widgets). Widgets in a bar are not drawn yet.
 - **Sidebar groups.** A segment with a title folds with a click on it, and opens
   folded next time. Folded, it says how many pieces it holds, with a dot when one of
   them wants you (red for a failure or something waiting), so the projects get the
@@ -1136,6 +1210,16 @@ Arakun starts, any draft that has not changed for 90 days goes.
   and check a page with `arakun artifact check`. The Artifacts tab replaces the Isometric
   tab: a sidebar that had Isometric shows Artifacts, `arakun iso` is gone, and scenes
   written as `iso/*.rhai` no longer play; write them again as artifacts.
+- **Plans in the chat.** When you plan something with dates or a goal, the agent
+  sends the plan as a card in its reply: the dates, the goal's bar with its milestones,
+  a calendar with a dot for each task (yours and the agent's in two colors) and the
+  tasks with a checkbox. Click a day to see only its tasks, and a task to unfold how to
+  do it. What you check off is kept with the session (`plans.json`), and the agent's
+  next prompt says what you changed. The services the plan needs show as cards under it,
+  and **Connect** uses what already exists: it signs in to an MCP server or claude.ai
+  connector Claude Code has for the service, or else opens the Marketplace on a plugin
+  or MCP server for it with its install form, or else asks the agent to request the key
+  through a private card. The card never asks for a key itself.
 - **Automations.** Scheduled shell commands or agent prompts per project.
 - **Teams.** A pilot, only for the accounts it is turned on for; the agents and the
   rest of Arakun never need it. Click the User row of the sidebar (or Settings ›
@@ -1168,11 +1252,11 @@ Arakun starts, any draft that has not changed for 90 days goes.
   the session from the keyring, then asks the server to end it; if the server can't be
   reached, the session there stays valid until it expires (90 days without renewal,
   180 days after sign-in at most). `ARAKUN_TEAMS_URL` points Arakun at another Teams
-  server, such as one run with `wrangler dev` (see
-  [cloud/README.md](../cloud/README.md)); the default is `https://app.arakun.dev`, and
+  server, such as one run with `cf dev` (see
+  [cloud/README.md](../cloud/README.md)); the default is `https://app.arakun.ai`, and
   plain `http://` works only for `localhost`, `127.0.0.1` and `[::1]`. Each server
   keeps its own session in the keyring, so signing in to a local server leaves the one
-  for `app.arakun.dev` alone.
+  for `app.arakun.ai` alone.
 
   Settings › Account lists how the account signs in: GitHub, an email address, or both.
   **Add GitHub** runs the same device flow; **Add address** mails a code to the
@@ -1358,8 +1442,8 @@ system. The choice is kept in `state.json` as `reduce_motion`.
 
 Settings › General › Language picks the language of the interface: Same as the system
 (the default) or one of the languages this build ships, each listed in its own name.
-Same as the system uses the computer's language when Arakun ships it, and English
-otherwise. A change applies at once, without a restart. Agents, logs, the command line
+Same as the system uses `ARAKUN_LANGUAGE` when it names a shipped language, else the
+computer's language when Arakun ships it, and English otherwise. A change applies at once, without a restart. Agents, logs, the command line
 and git stay in English. Only part of the interface is translated so far; the rest shows
 in English. A development build also lists Pseudo (en-XA), English with accented letters
 and about a third more text in brackets, to find text that is cut off or not yet

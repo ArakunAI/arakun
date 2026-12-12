@@ -71,6 +71,8 @@ pub struct CreateEnvDialog {
     /// Who renames a branch that keeps `suggested`; None when naming is off.
     namer: Option<AgentKind>,
     branches: git::Branches,
+    /// What the project's known environments use, and the branches once read.
+    used: env_name::Used,
     /// The local branches are read. Until then a random name could match one, which
     /// would be checked out and later renamed.
     branches_loaded: bool,
@@ -96,10 +98,11 @@ impl CreateEnvDialog {
         project: SharedString,
         setup: Option<String>,
         start: Option<String>,
+        used: env_name::Used,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let suggested = env_name::random(|n| folder_taken(&project, n));
+        let suggested = env_name::random(|n| used.is_taken(n) || folder_taken(&project, n));
         // Selected, so typing a name of your own replaces it.
         let input = cx.new(|cx| {
             let mut i = TextInput::new("feature/my-task", cx).mono();
@@ -135,15 +138,16 @@ impl CreateEnvDialog {
                 }))
                 .await;
             let _ = this.update(cx, |this, cx| {
+                this.used.add_branches(&branches.local);
+                this.used.add_remote_branches(&branches.remote);
                 this.branches = branches;
                 this.branches_loaded = true;
                 let untouched = this.name(cx) == this.suggested;
-                if untouched && this.branches.local.contains(&this.suggested) {
+                if untouched && this.used.is_taken(&this.suggested) {
                     let project = this.project.clone();
-                    let local = &this.branches.local;
-                    this.suggested = env_name::random(|n| {
-                        local.iter().any(|b| b == n) || folder_taken(&project, n)
-                    });
+                    let used = &this.used;
+                    this.suggested =
+                        env_name::random(|n| used.is_taken(n) || folder_taken(&project, n));
                     let name = this.suggested.clone();
                     this.input.update(cx, |i, cx| {
                         i.set_text(name, cx);
@@ -169,6 +173,7 @@ impl CreateEnvDialog {
                     .filter(|a| namer.choice.agent().is_some() || env_name::installed(*a))
             },
             branches: git::Branches::default(),
+            used,
             branches_loaded: false,
             base: None,
             start,
@@ -281,10 +286,10 @@ impl CreateEnvDialog {
                     Err(e) if auto_name => {
                         // Someone made a branch with the random name since: offer another.
                         let project = this.project.clone();
-                        let local = &this.branches.local;
+                        let used = &this.used;
                         let taken = branch.clone();
                         this.suggested = env_name::random(|n| {
-                            n == taken || local.iter().any(|b| b == n) || folder_taken(&project, n)
+                            n == taken || used.is_taken(n) || folder_taken(&project, n)
                         });
                         let next = this.suggested.clone();
                         this.input.update(cx, |i, cx| {
@@ -332,13 +337,25 @@ impl Focusable for CreateEnvDialog {
     }
 }
 
-/// A random name is taken when its worktree folder exists: the new one would get a
-/// `-2` folder that no longer matches it.
+/// A random name is taken when its worktree folder exists, in the flat layout
+/// (`env-brave-otter`) or the nested one (`env/brave-otter`): the new one would get
+/// a `-2` folder that no longer matches it.
 pub(crate) fn folder_taken(project: &str, name: &str) -> bool {
-    workspaces_root()
-        .join(project)
-        .join(name.replace('/', "-"))
-        .exists()
+    let dir = workspaces_root().join(project);
+    dir.join(name.replace('/', "-")).exists() || dir.join(name).exists()
+}
+
+/// What the project's environments use: each one's branch, and the folder of the
+/// local ones, which a renamed environment keeps under its old name. Servers'
+/// environments are in the list too, with their branch.
+pub(crate) fn used_by(project: &crate::model::Project) -> env_name::Used {
+    let dir = workspaces_root().join(project.name.as_ref());
+    let mut used = env_name::Used::default();
+    for e in &project.environments {
+        let folder = e.remote.is_none().then_some(e.path.as_path());
+        used.add_environment(&e.branch, folder, &dir);
+    }
+    used
 }
 
 fn field_label(text: SharedString) -> impl IntoElement {

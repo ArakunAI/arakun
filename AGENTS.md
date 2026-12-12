@@ -2,15 +2,17 @@
 
 This is the short form of [CONTRIBUTING.md](CONTRIBUTING.md), with the rules that cost
 the most when broken first. CONTRIBUTING.md is the source of truth: when the two
-disagree it is right, and you update this file to match. `ios/`, `android/`,
-`mobile/` and `cloud/` have an AGENTS.md of their own; read it before you change code there.
+disagree it is right, and you update this file to match. `mobile/` and
+`cloud/` have an AGENTS.md of their own; read it before you change code there.
 
 ## Never
 
 - **Merge.** Merging is a person's job: no `gh pr merge`, no `gh stack merge`. You
-  open the draft, make the checks pass and mark it ready.
-- **Mark a pull request ready before its required checks pass.**
-- **Resolve a Greptile thread you did not fix.** Resolve the ones a pushed commit fixes;
+  open the pull request once the user says so, and make its checks pass.
+- **Open a pull request the user has not asked for or approved.** Commit the work,
+  tell the user it is ready, and ask; push and open it only after a yes.
+- **Open a draft.** Open the pull request ready for review, not as a draft.
+- **Resolve a review thread you did not fix.** Resolve the ones a pushed commit fixes;
   leave a declined one open, with your reason, for the reviewer.
 - **Touch code behind the private `team` or `coderlabs` features.**
 - **Copy code between `cloud/` and the rest of the repository.** `cloud/` is under
@@ -37,15 +39,18 @@ disagree it is right, and you update this file to match. `ios/`, `android/`,
    `revert`; pick the one that matches the effect for the user. Scopes and breaking
    changes: [Pull requests](CONTRIBUTING.md#pull-requests). One logical change per
    commit, one fix or feature per pull request.
-5. **Open a draft**: `gh pr create --draft --body-file -` with
+5. **Ask, then open the pull request.** When the work is committed and the checks
+   below pass, tell the user what it does and ask whether to open the pull request.
+   Only after they ask for it or approve it: push, then
+   `gh pr create --body-file -` (never `--draft`) with
    [the template](.github/pull_request_template.md) filled in, `Closes #<number>` (or
    `Refs #`) using the GitHub number of the issue, and under "How did you test this?"
    only the commands you ran. The title is the squash commit on `main`; check it with
    `tools/conventional-commits.sh title "<title>"`.
-6. **Wait, then mark ready**: `tools/wait-checks.sh`, then `gh pr ready`. It waits for
-   the required checks only; the **Human approval** status is a merge gate that a
-   person resolves after you mark ready.
-7. **Answer every Greptile comment**: fix and push, or reply why not. Resolve the
+6. **Make the checks pass**: `tools/wait-checks.sh` waits for the required checks
+   only; fix any that fail. The **Human approval** status is a merge gate that a
+   person resolves.
+7. **Answer every review comment**: fix and push, or reply why not. Resolve the
    threads you fixed right after the push.
 8. **Stopping before it is done**: comment where you stopped and what is left, unassign
    yourself and move the issue back to Todo.
@@ -76,7 +81,7 @@ starts with `mode: <name>` forces a mode, and `mode: none` turns routing off.
 | A failed check | `ci-red` |
 | Build on a pull request that is not merged yet | `stack` |
 | Add or update a dependency | `deps` |
-| `ios/`, `android/`, `cloud/`, `phone/`, `mobile/`, one operating system | `platform` |
+| `mobile/`, `cloud/`, one operating system | `platform` |
 | Docs, agent rules, generated tables | `docs` |
 | Stop before the work is done | `handoff` |
 | Sort and label issues | `triage` |
@@ -96,7 +101,7 @@ changed (`--run` runs them).
 
 CI is the gate: run the quick checks for what you changed, fix every warning, and
 leave the full suite, `cargo deny`, `zizmor` and the other platforms to CI on the
-draft. Build as CI does, without the browser: `--no-default-features --features extras`.
+pull request. Build as CI does, without the browser: `--no-default-features --features extras`.
 
 ```sh
 # Rust changed
@@ -107,28 +112,26 @@ cargo test --locked --no-default-features --features extras <module>   # only th
 cargo clippy --locked --all-targets --no-default-features --features arakun/canvas -p arakun -p lienzo -- -D warnings
 cargo test --locked -p lienzo
 cargo test --locked --no-default-features --features canvas --bin arakun canvas
-# cloud/ or phone/ changed
+# cloud/ or mobile/dist changed
 (cd cloud && npm ci && npm run check)
 (cd cloud/admin && npm ci && npm run check && npm test && npm run build)
 (cd cloud/artifacts && npm ci && npm run check && npm test && npm run build)
 (cd cloud/canvas && npm ci && npm run check && npm test)
-# phone/ changed: commit the rebuilt phone/dist with it
-(cd phone && npm ci && npm test && npm run build)
-# mobile/ changed: see mobile/AGENTS.md
-(cd mobile && npm ci && npm run check && npm test)
+# mobile/ changed: see mobile/AGENTS.md; commit the rebuilt mobile/dist with it
+(cd mobile && npm ci && npm run check && npm test && npm run build:web)
 # assets/icons changed: regenerate the Expo app's icon table
 tools/mobile-icons.py
 # artifacts-kit/ changed: commit the rebuilt artifacts-kit/dist with it
 (cd artifacts-kit && npm ci && npm test && npm run build)
-# design/tokens.json changed: regenerate the phone, Expo, iOS and Android tokens, then
-# rebuild phone/dist and run the theme test
+# design/tokens.json changed: regenerate the Expo tokens, then rebuild
+# mobile/dist and run the theme test
 tools/design-tokens.py
 cargo test --locked --no-default-features -p arakun-core theme
-# ios/ or android/ changed: see that folder's AGENTS.md
+# mobile/modules/push/ios changed, on macOS: (cd mobile/modules/push/ios && swift test)
 ```
 
 - **Qlty**: run `qlty check` (installed at `~/.qlty/bin/qlty`) to lint the scripts,
-  workflows, Dockerfiles, Kotlin and Python you changed. The repository is clean, so
+  workflows, Dockerfiles and Python you changed. The repository is clean, so
   fix what it finds, or turn the rule off in `.qlty/qlty.toml` with the reason. It is
   not a CI check and does not replace the commands above. See [Checks](CONTRIBUTING.md#checks).
 - A new or updated dependency: commit `Cargo.lock` with it.
@@ -200,5 +203,4 @@ processes.
   [Writing code](CONTRIBUTING.md#writing-code),
   [Pull requests](CONTRIBUTING.md#pull-requests) and
   [Stacked pull requests](CONTRIBUTING.md#stacked-pull-requests). When you change a
-  rule there or here, check the rules in `.greptile/config.json` too, and run
-  `tools/check-doc-links.py`: CI fails on a link or `#anchor` that no longer resolves.
+  rule there or here, run `tools/check-doc-links.py`: CI fails on a link or `#anchor` that no longer resolves.

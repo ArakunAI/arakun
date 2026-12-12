@@ -36,7 +36,7 @@ use crate::agent::markdown::{self, Block, MdStyle};
 use crate::github::pilot::Pilot;
 use crate::github::pr::{self, Draft, FileDiff, ItemKind, ItemRef, MergeMethod, Verdict};
 use crate::github::queue::{Details, Entry};
-use crate::github::{GitHub, Problem};
+use crate::github::{Error, GitHub};
 use crate::input::{InputEvent, TextInput};
 use crate::t;
 use crate::theme::{self, FontSans as _};
@@ -90,30 +90,33 @@ pub enum GitHubViewEvent {
 // handles it.
 gpui::actions!(arakun, [SignInToGitHub]);
 
-/// The button that fixes what `text` says, when it is one of the texts for a
-/// missing or signed-out `gh` (`github::no_gh`, `github::signed_out`). The
-/// GitHub tab, Runs and Branches carry the error as text; matching it here
-/// gives all of them the same fix.
-pub fn gh_fix(id: impl Into<gpui::ElementId>, text: &str) -> Option<AnyElement> {
+/// The button that fixes a problem of the GitHub CLI: Get the GitHub CLI
+/// when it is missing, Sign in when it has no session. The GitHub tab, Runs
+/// and Branches show it wherever a read through `gh` failed that way.
+pub fn gh_fix(
+    id: impl Into<gpui::ElementId>,
+    problem: Option<&crate::connection::Problem>,
+) -> Option<AnyElement> {
+    use crate::connection::{Install, SignIn, Status};
     use gpui::StatefulInteractiveElement as _;
-    let get = match crate::github::problem_of(text)? {
-        crate::github::Problem::NoGh => true,
-        crate::github::Problem::SignedOut => false,
-        crate::github::Problem::Other(_) => return None,
+    let problem = problem.filter(|p| p.connection == crate::connection::github::ID)?;
+    let get = match &problem.status {
+        Status::Missing {
+            install: Install::Page(url),
+        } => Some(url.clone()),
+        _ if matches!(problem.fix, Some(SignIn::Terminal { .. })) => None,
+        _ => return None,
     };
-    let (icon_name, label) = if get {
+    let (icon_name, label) = if get.is_some() {
         ("link-square02", t!("github-get-cli"))
     } else {
         ("github", t!("github-fix-sign-in"))
     };
     let button = ui::button_with(id, Some(icon_name), label, ui::ButtonKind::Outline, true)
         .flex_none()
-        .on_click(move |_, window, cx| {
-            if get {
-                cx.open_url(crate::onboarding::GH_URL);
-            } else {
-                window.dispatch_action(Box::new(SignInToGitHub), cx);
-            }
+        .on_click(move |_, window, cx| match &get {
+            Some(url) => cx.open_url(url),
+            None => window.dispatch_action(Box::new(SignInToGitHub), cx),
         });
     Some(button.into_any_element())
 }
@@ -1165,7 +1168,7 @@ impl GitHubView {
         &mut self,
         what: &'static str,
         done: String,
-        job: impl FnOnce(&ItemRef) -> Result<(), Problem> + Send + 'static,
+        job: impl FnOnce(&ItemRef) -> Result<(), Error> + Send + 'static,
         after: impl FnOnce(&mut Self, &mut Context<Self>) + 'static,
         cx: &mut Context<Self>,
     ) {

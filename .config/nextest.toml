@@ -1,0 +1,23 @@
+# CI runs the Rust tests with cargo-nextest for its JUnit reports, which
+# depot/test-report-action uploads (test history, flaky tests, durations).
+# Each `cargo nextest run` in a job takes its own profile, so its report lands
+# in target/nextest/<profile>/junit.xml and does not overwrite the others.
+# Locally, plain `cargo test` still works the same.
+
+# report-skipped needs 0.9.143.
+nextest-version = "0.9.143"
+
+[profile.ci]
+# One failing test should not hide the rest from the report.
+fail-fast = false
+
+[profile.ci.junit]
+path = "junit.xml"
+# The ignored tests too, for the pull request report's count.
+report-skipped = "ignored"
+
+[profile.ci-lienzo]
+inherits = "ci"
+
+[profile.ci-canvas]
+inherits = "ci"

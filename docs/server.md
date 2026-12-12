@@ -106,14 +106,15 @@ while a device the relay let in gets notifications, the server asks the account 
 signed-in devices and drops the ones it no longer lists, with their notifications. An
 ask that gets no answer drops nothing.
 
-A sign-in is good only at the service it came from: `https://app.arakun.dev`, or
+A sign-in is good only at the service it came from: `https://app.arakun.ai`, or
 `ARAKUN_TEAMS_URL` when set. When `--relay` names another relay, the server starts
 signed out there and says so; sign in to that one with
 `ARAKUN_TEAMS_URL=<relay> arakun server login`. While the relay has the server signed
 out, `pair` says so instead of where to sign in.
 
-Through the relay, `pair` prints no link: it says to open `https://app.arakun.dev` on
-the device and sign in as the same GitHub account, and the device is let in. On
+Through the relay, `pair` prints no link: it says to open `https://app.arakun.ai` on
+the device and sign in as the same GitHub account, and the device is let in. The iOS
+and Android app is let in the same way once it is signed in. On
 Tailscale and the local network, `pair` prints a link and its QR code. The link is good
 for two minutes and pairs one device. It names the server's key, and the device checks
 every connection against it: pairing, and everything after, goes end-to-end encrypted,
@@ -168,8 +169,9 @@ reach each other this way. There are two ways to use it:
   server offers. A new session starts with what you pick there, and picking in a running
   session changes it on the server. The permission mode and fast mode are the server's
   own. In the Marketplace, "Install on" picks a paired server: Browse then lists
-  the plugins its marketplaces offer, and Install adds a plugin or MCP server for
-  Claude Code there, for every project. An MCP server that wants a sign-in is signed
+  the plugins its marketplaces offer, and Install adds a plugin, an MCP server or a
+  skill from skills.sh for Claude Code there, for every project. The server
+  downloads a skill from GitHub itself, into its user's `~/.claude/skills`. An MCP server that wants a sign-in is signed
   in to on that machine (`claude mcp login <name>`), since that opens a browser.
   Every paired server also mirrors this computer: when it connects, and after each
   install here, it adds the plugins (and their marketplaces), the user MCP servers
@@ -237,7 +239,7 @@ arakun server service install   # keep it running; see Keep it running
 
 `arakun server help` lists them all.
 
-- **Agents.** Claude Code, Droid, OpenCode, Codex, Devin, Cursor, Antigravity and Workers AI, as in the app. Sign in to
+- **Agents.** Claude Code, Droid, OpenCode, Codex, Devin, Grok Build, Antigravity and Workers AI, as in the app. Sign in to
   each one on that machine first: the server uses its logins and its permission
   settings. An agent set to allow everything there asks for nothing here either.
   Claude Code and Codex also need their ACP adapter. The server installs a missing one
@@ -386,8 +388,8 @@ Tried on Linux and macOS.
 only `arakun-server`, the same server without the window:
 
 ```sh
-curl -fsSL https://arakun.dev/install-server | sh
-curl -fsSL https://arakun.dev/install | sh -s -- --server    # the same
+curl -fsSL https://arakun.ai/install-server | sh
+curl -fsSL https://arakun.ai/install | sh -s -- --server    # the same
 ```
 
 It is the install script with `--server`: it checks the release the same way and installs
@@ -418,5 +420,5 @@ cargo build --release --locked -p arakun-server
 Build it on its own, as above. Built in the same command as the app, Cargo gives both
 the same GPUI, with the display code in it. `arakun server login` needs no browser on
 that machine either: you enter its code on another device. On Linux x86_64 and arm64 you can also install
-the release build instead: `curl -fsSL https://arakun.dev/install-server | sh` (see
+the release build instead: `curl -fsSL https://arakun.ai/install-server | sh` (see
 [above](#install-on-a-machine-without-a-display)).

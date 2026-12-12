@@ -1,0 +1,7 @@
+{
+  "indicator": "minor",
+  "down": [
+    { "name": "Actions", "status": "degraded_performance" },
+    { "name": "Pages", "status": "partial_outage" }
+  ]
+}

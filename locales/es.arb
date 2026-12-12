@@ -25795,5 +25795,629 @@
   "project-icon-fallback": "El arte de píxeles se muestra cuando la imagen no se puede cargar.",
   "@project-icon-fallback": {
     "description": "Project icon editor: hint under the choices while a favicon or image is chosen."
+  },
+  "usage-where-subagents-opus-title": "{count, plural, one {1 mensaje de subagente ejecutado en Opus (~{tokens} tokens)} other {{count} mensajes de subagentes ejecutados en Opus (~{tokens} tokens)}}",
+  "@usage-where-subagents-opus-title": {
+    "description": "Usage › Where tokens go: finding title when subagents ran on Opus. $count is how many subagent messages, $tokens the approximate tokens they used."
+  },
+  "usage-where-subagents-opus-set": "Establece CLAUDE_CODE_SUBAGENT_MODEL=sonnet para que los subagentes no hereden Opus por defecto.",
+  "@usage-where-subagents-opus-set": {
+    "description": "Usage › Where tokens go: suggestion when CLAUDE_CODE_SUBAGENT_MODEL is not yet set to a lighter model. Keep CLAUDE_CODE_SUBAGENT_MODEL=sonnet as-is."
+  },
+  "usage-where-subagents-opus-already": "CLAUDE_CODE_SUBAGENT_MODEL ya está establecido en {model}; estas llamadas a Opus provienen de sesiones anteriores o de anulaciones explícitas.",
+  "@usage-where-subagents-opus-already": {
+    "description": "Usage › Where tokens go: suggestion when CLAUDE_CODE_SUBAGENT_MODEL is already set to a lighter model. Keep CLAUDE_CODE_SUBAGENT_MODEL as-is. $model is the model it is set to."
+  },
+  "usage-fix-subagent-model-record": "Los subagentes usan {model} por defecto",
+  "@usage-fix-subagent-model-record": {
+    "description": "Usage › Where tokens go: applied fix summary for setting the default subagent model. $model is the model name."
+  },
+  "usage-fix-subagent-model-button": "Usar {model} para los subagentes",
+  "@usage-fix-subagent-model-button": {
+    "description": "Usage › Where tokens go and Context Coach: button label to set the default subagent model. $model is the model name."
+  },
+  "usage-fix-subagent-model-short": "Usar {model}",
+  "@usage-fix-subagent-model-short": {
+    "description": "Context Coach: short card button label to set the default subagent model. $model is the model name."
+  },
+  "usage-fix-subagent-model-confirm": "Establece CLAUDE_CODE_SUBAGENT_MODEL={model} en ~/.claude/settings.json para que los nuevos subagentes se ejecuten en {model} en lugar de heredar Opus. Las sesiones en ejecución mantienen lo que ya cargaron; Deshacer restaura la configuración anterior.",
+  "@usage-fix-subagent-model-confirm": {
+    "description": "Usage › Where tokens go: confirmation text before setting CLAUDE_CODE_SUBAGENT_MODEL in ~/.claude/settings.json. $model is the model name."
+  },
+  "usage-fix-subagent-model-coach-confirm": "Establece CLAUDE_CODE_SUBAGENT_MODEL={model} en ~/.claude/settings.json para todos los proyectos. Los nuevos subagentes se ejecutarán en {model} salvo que se solicite Opus.",
+  "@usage-fix-subagent-model-coach-confirm": {
+    "description": "Context Coach: confirmation text before setting CLAUDE_CODE_SUBAGENT_MODEL in ~/.claude/settings.json. $model is the model name."
+  },
+  "usage-fix-subagent-model-coach-note": "Subagentes · no se envía con cada mensaje",
+  "@usage-fix-subagent-model-coach-note": {
+    "description": "Context Coach: caption under the subagent model card. It is not part of the setup sent with every message."
+  },
+  "usage-fix-subagent-model-applied": "Aplicado",
+  "@usage-fix-subagent-model-applied": {
+    "description": "Context Coach: shown beside Undo once the subagent model is set."
+  },
+  "usage-fix-subagent-model-working": "Aplicando…",
+  "@usage-fix-subagent-model-working": {
+    "description": "Context Coach: the subagent model button while it saves."
+  },
+  "usage-where-subagents-fact": "Subagentes: {count} ({tokens} tokens)",
+  "@usage-where-subagents-fact": {
+    "description": "Usage › Where tokens go: summary fact for total subagent usage across the scanned sessions. $count is how many subagent messages, $tokens their tokens."
+  },
+  "coach-subagents-title": "Subagentes",
+  "@coach-subagents-title": {
+    "description": "Context Coach › Overview: label of the stat card showing tokens spent by this session's subagents."
+  },
+  "coach-subagents-detail": "{count, plural, one {1 subagente · {messages} turnos} other {{count} subagentes · {messages} turnos}}",
+  "@coach-subagents-detail": {
+    "description": "Context Coach › Overview: subtitle under the Subagents stat card when none ran on Opus. $count is how many subagents, $messages how many turns they took."
+  },
+  "coach-subagents-detail-opus": "{count, plural, one {1 subagente · {opus} turnos en Opus} other {{count} subagentes · {opus} turnos en Opus}}",
+  "@coach-subagents-detail-opus": {
+    "description": "Context Coach › Overview: subtitle under the Subagents stat card when some turns ran on Opus. $count is how many subagents, $opus how many turns ran on Opus."
+  },
+  "composer-coach-past-200k": "Más de 200k: cada mensaje reenvía todo lo usado ({used}).",
+  "@composer-coach-past-200k": {
+    "description": "Context dialog › footer: when the context holds 200k tokens or more but is less than half the window. {used} is a token count, such as 230k."
+  },
+  "composer-coach-past-200k-new": "Más de 200k: cada mensaje reenvía todo lo usado ({used}). Una nueva sesión comienza en {now}.",
+  "@composer-coach-past-200k-new": {
+    "description": "Context dialog › footer: when the context holds 200k tokens or more but is less than half the window. {used} and {now} are token counts, such as 230k."
+  },
+  "composer-coach-past-200k-fixes": "Más de 200k: cada mensaje reenvía todo lo usado ({used}). Una nueva sesión comienza en {now}, o en {best} después de estas correcciones.",
+  "@composer-coach-past-200k-fixes": {
+    "description": "Context dialog › footer: when the context holds 200k tokens or more but is less than half the window and fixes would help. {used}, {now} and {best} are token counts, such as 230k."
+  },
+  "agent-view-footer-registry-needed": "{agent} aún no está instalado. Arakun puede instalarlo desde el registro de ACP con npm:",
+  "@agent-view-footer-registry-needed": {
+    "description": "Chat › install card, for an agent from the ACP registry. {agent} is the agent's name. ACP registry and npm are names; keep them. The package, folder and command follow."
+  },
+  "agent-view-footer-registry-yourself": "Para instalarlo tú mismo, ejecuta el comando y luego pulsa Reintentar.",
+  "@agent-view-footer-registry-yourself": {
+    "description": "Chat › install card, for an agent from the ACP registry: a hint below the command. Retry is the button beside it."
+  },
+  "agent-kind-login-hint-registry": "Define la clave de API del agente en tu entorno, reinicia Arakun y vuelve a intentarlo. Arakun todavía no puede iniciar sesión en agentes del registro de ACP.",
+  "@agent-kind-login-hint-registry": {
+    "description": "Session › notice: after \"<agent> is not signed in.\", what to do, for an agent from the ACP registry. \"ACP registry\" is a proper name."
+  },
+  "agent-kind-sign-in-notice-registry": "Arakun no tiene una cuenta propia. Un agente del registro de ACP se ejecuta con su propia carpeta de inicio, así que su inicio de sesión se mantiene separado del de tus otros agentes.",
+  "@agent-kind-sign-in-notice-registry": {
+    "description": "Settings › Agents: the hint of the \"No Arakun account\" row for an agent from the ACP registry. \"ACP registry\" is a proper name."
+  },
+  "plan-date": "{month, select, jan {{day} ene} feb {{day} feb} mar {{day} mar} apr {{day} abr} may {{day} may} jun {{day} jun} jul {{day} jul} aug {{day} ago} sep {{day} sep} oct {{day} oct} nov {{day} nov} dec {{day} dic} other {{day}}}",
+  "@plan-date": {
+    "description": "Chat › a plan the agent drew: a short date, such as Dec 8. $month picks the month and $day is the day of the month."
+  },
+  "plan-weekday-date": "{weekday, select, mon {Lun {day}} tue {Mar {day}} wed {Mié {day}} thu {Jue {day}} fri {Vie {day}} sat {Sáb {day}} sun {Dom {day}} other {{day}}}",
+  "@plan-weekday-date": {
+    "description": "Chat › a plan the agent drew: a task's date in the list, such as Wed 9. $weekday picks the day of the week and $day is the day of the month."
+  },
+  "plan-month-year": "{month, select, jan {ene {year}} feb {feb {year}} mar {mar {year}} apr {abr {year}} may {may {year}} jun {jun {year}} jul {jul {year}} aug {ago {year}} sep {sep {year}} oct {oct {year}} nov {nov {year}} dec {dic {year}} other {{year}}}",
+  "@plan-month-year": {
+    "description": "Chat › a plan the agent drew: the month over the calendar, such as Dec 2026. Shown in capitals."
+  },
+  "plan-weekday-initial": "{weekday, select, mon {L} tue {M} wed {X} thu {J} fri {V} sat {S} sun {D} other {{weekday}}}",
+  "@plan-weekday-initial": {
+    "description": "Chat › a plan the agent drew: the one-letter day of the week over a calendar column, Monday first."
+  },
+  "plan-today": "Hoy",
+  "@plan-today": {
+    "description": "Chat › a plan the agent drew: a task's date when it is today."
+  },
+  "plan-range": "{from} → {to} · {count, plural, one {# día} other {# días}}",
+  "@plan-range": {
+    "description": "Chat › a plan the agent drew: the plan's dates next to its title. $from and $to are short dates such as Dec 8; $count is the days between them."
+  },
+  "plan-tag": "Plan",
+  "@plan-tag": {
+    "description": "Chat › a plan the agent drew: the tag in the card's corner that says what it is."
+  },
+  "plan-owner-user": "Tú",
+  "@plan-owner-user": {
+    "description": "Chat › a plan the agent drew: who does a task: the person reading. A chip on the task and a legend under the calendar."
+  },
+  "plan-owner-agent": "Agente",
+  "@plan-owner-agent": {
+    "description": "Chat › a plan the agent drew: who does a task: the AI agent. A chip on the task and a legend under the calendar."
+  },
+  "plan-earlier-weeks": "Semanas anteriores",
+  "@plan-earlier-weeks": {
+    "description": "Chat › a plan the agent drew: the button that pages the calendar back, for screen readers."
+  },
+  "plan-later-weeks": "Semanas posteriores",
+  "@plan-later-weeks": {
+    "description": "Chat › a plan the agent drew: the button that pages the calendar forward, for screen readers."
+  },
+  "plan-day-label": "{date}: {count, plural, =0 {sin tareas} one {# tarea} other {# tareas}}",
+  "@plan-day-label": {
+    "description": "Chat › a plan the agent drew: a calendar day, for screen readers. $date is a short date such as Dec 8."
+  },
+  "plan-group-earlier": "Anteriores",
+  "@plan-group-earlier": {
+    "description": "Chat › a plan the agent drew: heading over tasks dated before this week. Shown in capitals."
+  },
+  "plan-group-this-week": "Esta semana",
+  "@plan-group-this-week": {
+    "description": "Chat › a plan the agent drew: heading over this week's tasks. Shown in capitals."
+  },
+  "plan-group-later": "Más tarde",
+  "@plan-group-later": {
+    "description": "Chat › a plan the agent drew: heading over tasks after this week. Shown in capitals."
+  },
+  "plan-day-empty": "No hay nada planificado para este día.",
+  "@plan-day-empty": {
+    "description": "Chat › a plan the agent drew: the list after a calendar day with no tasks was picked."
+  },
+  "plan-show-every-day": "Todos los días",
+  "@plan-show-every-day": {
+    "description": "Chat › a plan the agent drew: button that undoes picking a day in the calendar, so the list shows every task again."
+  },
+  "plan-done-count": "{done} de {count} completadas",
+  "@plan-done-count": {
+    "description": "Chat › a plan the agent drew: the footer: how many tasks are checked off of all of them."
+  },
+  "plan-show-all": "Mostrar todos ({count})",
+  "@plan-show-all": {
+    "description": "Chat › a plan the agent drew: footer button that shows every task when the list is cut short."
+  },
+  "plan-connect": "Conectar",
+  "@plan-connect": {
+    "description": "Chat › a plan the agent drew: the button on a service's card that connects Arakun's agents to it (signs in, or installs it from the Marketplace)."
+  },
+  "plan-connect-service": "Conectar {service}",
+  "@plan-connect-service": {
+    "description": "Chat › a plan the agent drew: the Connect button for screen readers. $service is a product name such as Stripe."
+  },
+  "plan-connect-ask": "Conectar {service}: Arakun no tiene un conector ni un servidor de Marketplace para ello. Pídeme su clave con request_secret.",
+  "@plan-connect-ask": {
+    "description": "Chat › a plan the agent drew: the message sent to the agent when Connect finds no way to connect $service. request_secret is the name of a tool: keep it as it is."
+  },
+  "extensions-tab-discover": "Descubrir",
+  "@extensions-tab-discover": {
+    "description": "Marketplace: the header switch's first segment, the page to find things to add."
+  },
+  "extensions-tab-community": "Comunidad",
+  "@extensions-tab-community": {
+    "description": "Marketplace: the header switch's segment for widgets other people made."
+  },
+  "extensions-tab-count": "{tab}, {count}",
+  "@extensions-tab-count": {
+    "description": "Marketplace: what a screen reader says for a header segment with a count. {tab} is the segment's name, {count} how many items it has."
+  },
+  "extensions-agents-picker": "Mostrar para: {agent}",
+  "@extensions-agents-picker": {
+    "description": "Marketplace: what a screen reader says for the agent picker at the top right. {agent} is All agents or an agent's name."
+  },
+  "extensions-search-widgets": "Buscar widgets…",
+  "@extensions-search-widgets": {
+    "description": "Marketplace › Community: the search box's placeholder."
+  },
+  "extensions-search-discover": "Buscar plugins, servidores MCP, skills y widgets…",
+  "@extensions-search-discover": {
+    "description": "Marketplace › Discover: the search box's placeholder."
+  },
+  "extensions-cat-code": "Código y revisión",
+  "@extensions-cat-code": {
+    "description": "Marketplace › Home: a category of plugins and MCP servers."
+  },
+  "extensions-cat-issues": "Incidencias y planificación",
+  "@extensions-cat-issues": {
+    "description": "Marketplace › Home: a category of plugins and MCP servers."
+  },
+  "extensions-cat-deploys": "Despliegues y nube",
+  "@extensions-cat-deploys": {
+    "description": "Marketplace › Home: a category of plugins and MCP servers."
+  },
+  "extensions-cat-errors": "Errores y monitorización",
+  "@extensions-cat-errors": {
+    "description": "Marketplace › Home: a category of plugins and MCP servers."
+  },
+  "extensions-cat-databases": "Bases de datos",
+  "@extensions-cat-databases": {
+    "description": "Marketplace › Home: a category of plugins and MCP servers."
+  },
+  "extensions-cat-testing": "Pruebas y navegadores",
+  "@extensions-cat-testing": {
+    "description": "Marketplace › Home: a category of plugins and MCP servers."
+  },
+  "extensions-cat-design": "Diseño",
+  "@extensions-cat-design": {
+    "description": "Marketplace › Home: a category of plugins and MCP servers."
+  },
+  "extensions-cat-docs": "Documentación y contexto",
+  "@extensions-cat-docs": {
+    "description": "Marketplace › Home: a category of plugins and MCP servers."
+  },
+  "extensions-cat-security": "Seguridad",
+  "@extensions-cat-security": {
+    "description": "Marketplace › Home: a category of plugins and MCP servers."
+  },
+  "extensions-home-pick-ci-title": "Revisa el CI antes de preguntarle al agente",
+  "@extensions-home-pick-ci-title": {
+    "description": "Marketplace › Home: the headline of the carousel slide for the CI status widget."
+  },
+  "extensions-home-pick-ci-pitch": "Cada comprobación de tus pull requests abiertas, en tiempo real en el panel Workspace.",
+  "@extensions-home-pick-ci-pitch": {
+    "description": "Marketplace › Home: the line under the CI status widget's headline in the carousel."
+  },
+  "extensions-home-pick-cycle-title": "Tu ciclo, junto a la sesión",
+  "@extensions-home-pick-cycle-title": {
+    "description": "Marketplace › Home: the headline of the carousel slide for the Linear cycle widget."
+  },
+  "extensions-home-pick-cycle-pitch": "Lo que queda del ciclo actual de Linear y a qué ritmo avanza.",
+  "@extensions-home-pick-cycle-pitch": {
+    "description": "Marketplace › Home: the line under the Linear cycle widget's headline in the carousel."
+  },
+  "extensions-home-pick-design-title": "Interfaces con criterio propio",
+  "@extensions-home-pick-design-title": {
+    "description": "Marketplace › Home: the headline of the carousel slide for the frontend-design plugin."
+  },
+  "extensions-home-pick-design-pitch": "Enseña al agente a diseñar interfaces reales, no el aspecto genérico.",
+  "@extensions-home-pick-design-pitch": {
+    "description": "Marketplace › Home: the line under the frontend-design plugin's headline in the carousel."
+  },
+  "extensions-home-pick-docs-title": "Documentación actualizada, en el prompt",
+  "@extensions-home-pick-docs-title": {
+    "description": "Marketplace › Home: the headline of the carousel slide for the Context7 plugin."
+  },
+  "extensions-home-pick-docs-pitch": "Documentación al día de la biblioteca que usas, para que el agente deje de adivinar.",
+  "@extensions-home-pick-docs-pitch": {
+    "description": "Marketplace › Home: the line under the Context7 plugin's headline in the carousel."
+  },
+  "extensions-home-approve": "Aprobar",
+  "@extensions-home-approve": {
+    "description": "Marketplace › Home: what an installed MCP server waits for in the Installed strip: the user's OK."
+  },
+  "extensions-home-kind-widget": "Widget",
+  "@extensions-home-kind-widget": {
+    "description": "Marketplace › Home: the kind of item, over a carousel slide."
+  },
+  "extensions-home-by": "por {author}",
+  "@extensions-home-by": {
+    "description": "Marketplace › Home: who made an item, over a carousel slide. {author} is a company or GitHub name."
+  },
+  "extensions-home-verified": "Verificado",
+  "@extensions-home-verified": {
+    "description": "Marketplace › Home: the item's maker is checked, over a carousel slide."
+  },
+  "extensions-home-not-verified": "No verificado",
+  "@extensions-home-not-verified": {
+    "description": "Marketplace › Home: the widget's maker is not checked, over a carousel slide."
+  },
+  "extensions-home-added": "añadido",
+  "@extensions-home-added": {
+    "description": "Marketplace › Home: an item that is installed already, in place of Add."
+  },
+  "extensions-home-add": "Añadir",
+  "@extensions-home-add": {
+    "description": "Marketplace › Home: the button on a card that installs the item."
+  },
+  "extensions-home-add-name": "Añadir {name}",
+  "@extensions-home-add-name": {
+    "description": "Marketplace › Home: the carousel's main button. {name} is the plugin or widget."
+  },
+  "extensions-home-not-for-droid": "No disponible para Droid",
+  "@extensions-home-not-for-droid": {
+    "description": "Marketplace › Home: the carousel's main button when the agent picker shows Droid, which cannot use what it installs."
+  },
+  "extensions-home-how-widgets": "Cómo funcionan los widgets",
+  "@extensions-home-how-widgets": {
+    "description": "Marketplace › Home: the carousel's second button on a widget slide; opens Community."
+  },
+  "extensions-home-see-details": "Ver detalles",
+  "@extensions-home-see-details": {
+    "description": "Marketplace › Home: the carousel's second button on a plugin slide."
+  },
+  "extensions-home-slides": "Diapositivas",
+  "@extensions-home-slides": {
+    "description": "Marketplace › Home: what a screen reader says for the row of dots under the carousel."
+  },
+  "extensions-home-slide": "Diapositiva {index} de {count}",
+  "@extensions-home-slide": {
+    "description": "Marketplace › Home: what a screen reader says for one dot under the carousel."
+  },
+  "extensions-home-prev": "Diapositiva anterior",
+  "@extensions-home-prev": {
+    "description": "Marketplace › Home: the carousel's left arrow."
+  },
+  "extensions-home-next": "Diapositiva siguiente",
+  "@extensions-home-next": {
+    "description": "Marketplace › Home: the carousel's right arrow."
+  },
+  "extensions-home-chip-waiting": "{name}, {waiting}",
+  "@extensions-home-chip-waiting": {
+    "description": "Marketplace › Home: what a screen reader says for an item in the Installed strip that needs the user. {waiting} is what it needs, like Sign in."
+  },
+  "extensions-home-chip-installed": "{name}, instalado",
+  "@extensions-home-chip-installed": {
+    "description": "Marketplace › Home: what a screen reader says for an item in the Installed strip."
+  },
+  "extensions-home-more": "+{count}",
+  "@extensions-home-more": {
+    "description": "Marketplace › Home: how many installed items the strip has no room for."
+  },
+  "extensions-home-manage": "Gestionar",
+  "@extensions-home-manage": {
+    "description": "Marketplace › Home: the link at the end of the Installed strip; opens Installed."
+  },
+  "extensions-home-popular": "Popular",
+  "@extensions-home-popular": {
+    "description": "Marketplace › Home: the heading over the most installed plugins."
+  },
+  "extensions-home-popular-about": "Más instalados",
+  "@extensions-home-popular-about": {
+    "description": "Marketplace › Home: the quiet line beside Popular."
+  },
+  "extensions-home-see-all": "Ver todo",
+  "@extensions-home-see-all": {
+    "description": "Marketplace › Home: the link at the end of Popular; opens the full list."
+  },
+  "extensions-home-works-with": "Compatible con Claude Code",
+  "@extensions-home-works-with": {
+    "description": "Marketplace › Home: on a Popular card, which agent the Add button installs for."
+  },
+  "extensions-home-card-name": "{name}, {kind}",
+  "@extensions-home-card-name": {
+    "description": "Marketplace › Home: what a screen reader says for a Popular card. {kind} is Plugin, MCP server or Skill."
+  },
+  "extensions-home-widgets-about": "pequeñas vistas en vivo para tu ventana",
+  "@extensions-home-widgets-about": {
+    "description": "Marketplace › Home: the quiet line beside the Widgets heading."
+  },
+  "extensions-home-widgets-all": "Todos ({count})",
+  "@extensions-home-widgets-all": {
+    "description": "Marketplace › Home: the link at the end of the Widgets row; opens Community. {count} is how many widgets there are."
+  },
+  "extensions-home-update": "Actualización disponible",
+  "@extensions-home-update": {
+    "description": "Marketplace › Home: a widget card whose installed version is older than the index's."
+  },
+  "extensions-home-widget-name": "{name}, widget",
+  "@extensions-home-widget-name": {
+    "description": "Marketplace › Home: what a screen reader says for a widget card."
+  },
+  "extensions-home-categories": "Categorías",
+  "@extensions-home-categories": {
+    "description": "Marketplace › Home: the heading over the categories."
+  },
+  "extensions-home-items": "{count, plural, one {# elemento} other {# elementos}}",
+  "@extensions-home-items": {
+    "description": "Marketplace › Home: how many plugins and MCP servers a category or publisher has."
+  },
+  "extensions-home-category-name": "{category}, {items}",
+  "@extensions-home-category-name": {
+    "description": "Marketplace › Home: what a screen reader says for a category. {items} is how many items it has, like 3 items."
+  },
+  "extensions-home-publisher-name": "{name}, verificado, {items}",
+  "@extensions-home-publisher-name": {
+    "description": "Marketplace › Home: what a screen reader says for a publisher card. {items} is how many items it makes, like 3 items."
+  },
+  "extensions-home-publishers": "Editores",
+  "@extensions-home-publishers": {
+    "description": "Marketplace › Home: the heading over the companies that make the items."
+  },
+  "extensions-home-publishers-about": "empresas que los crean",
+  "@extensions-home-publishers-about": {
+    "description": "Marketplace › Home: the quiet line beside Publishers."
+  },
+  "agent-thread-sign-in-failed": "Error al iniciar sesión",
+  "@agent-thread-sign-in-failed": {
+    "description": "Chat › error, for an agent from the ACP registry: the start of an error message after a sign-in the user chose, followed by a colon and the agent's reason."
+  },
+  "agent-thread-signing-in": "Iniciando sesión en {agent}…",
+  "@agent-thread-signing-in": {
+    "description": "Chat › footer while the session starts, for an agent from the ACP registry: the agent is signing in with the way the user chose. {agent} is the agent's name."
+  },
+  "agent-thread-sign-in-terminal-failed": "No se pudo abrir el inicio de sesión en una terminal: {why}",
+  "@agent-thread-sign-in-terminal-failed": {
+    "description": "Chat › notice, for an agent from the ACP registry: its terminal sign-in could not start. {why} is the reason."
+  },
+  "agent-view-footer-key-save": "Guardar e iniciar sesión",
+  "@agent-view-footer-key-save": {
+    "description": "Chat › error under a failed start, for an agent from the ACP registry that signs in with a key: keeps the key typed above and starts the agent with it."
+  },
+  "agent-view-footer-key-where": "Se guarda en tu llavero y solo se entrega a este agente.",
+  "@agent-view-footer-key-where": {
+    "description": "Chat › error under a failed start, for an agent from the ACP registry: a hint beside the Save button about where the typed key goes."
+  },
+  "settings-agent-open-connections": "Abrir conexiones",
+  "@settings-agent-open-connections": {
+    "description": "Settings › an agent's section › Account: the button that opens Settings › Connections, where the agent signs in and out."
+  },
+  "settings-section-connections": "Conexiones",
+  "@settings-section-connections": {
+    "description": "Settings: the name of the section that lists every agent, tool and service Arakun signs in to or sets up."
+  },
+  "settings-section-connections-description": "Todo lo que Arakun inicia o cierra sesión o configura, y el estado de cada uno.",
+  "@settings-section-connections-description": {
+    "description": "Settings › Connections: the line under the section's title."
+  },
+  "settings-section-connections-keywords": "conexión iniciar sesión cerrar sesión inicio de sesión login logout instalar configurar token clave agentes git github cli servicios",
+  "@settings-section-connections-keywords": {
+    "description": "Settings search: words that find the Connections section as a whole. Space-separated search words in lower case: keep them short, and add the words a reader of your language would type. English still finds it."
+  },
+  "connection-no-form": "No hay nada que escribir para esto.",
+  "@connection-no-form": {
+    "description": "Settings › Connections: shown if values were sent to a connection that takes none. A fallback that should not appear."
+  },
+  "connection-agent-unseen": "{agent} mantiene su inicio de sesión para sí mismo, así que Arakun no puede ver si tiene sesión iniciada.",
+  "@connection-agent-unseen": {
+    "description": "Settings › Connections › Agents and arakun doctor: why an agent's sign-in shows as unknown. {agent} is its name, such as Droid."
+  },
+  "connection-agent-in-keyring": "{agent} puede guardar su inicio de sesión en el llavero del sistema, que Arakun no lee.",
+  "@connection-agent-in-keyring": {
+    "description": "Settings › Connections › Agents: why Antigravity's sign-in shows as unknown when no sign-in file was found. {agent} is its name."
+  },
+  "connection-agent-token-unchecked": "Hay un token configurado. Si funciona, se mostrará cuando una sesión lo use.",
+  "@connection-agent-token-unchecked": {
+    "description": "Settings › Connections › Workers AI: a Cloudflare API token was found, but Arakun can't check it without starting a session."
+  },
+  "connection-workers-ai-account": "ID de cuenta",
+  "@connection-workers-ai-account": {
+    "description": "Settings › Connections › Workers AI: the label of the field for the Cloudflare account ID."
+  },
+  "connection-workers-ai-token": "Token de API",
+  "@connection-workers-ai-token": {
+    "description": "Settings › Connections › Workers AI: the label of the field for a Cloudflare API token with Workers AI access."
+  },
+  "connection-workers-ai-empty": "Introduce el ID de cuenta y el token de API.",
+  "@connection-workers-ai-empty": {
+    "description": "Settings › Connections › Workers AI: shown when one of the two fields was left empty."
+  },
+  "connections-group-agents": "Agentes",
+  "@connections-group-agents": {
+    "description": "Settings › Connections: the caption of the card with the coding agents."
+  },
+  "connections-group-code": "Código",
+  "@connections-group-code": {
+    "description": "Settings › Connections: the caption of the card with git, the GitHub CLI and the Arakun account."
+  },
+  "connections-group-services": "Servicios",
+  "@connections-group-services": {
+    "description": "Settings › Connections: the caption of the card with services such as Linear and PostHog."
+  },
+  "connections-ready": "Listo",
+  "@connections-ready": {
+    "description": "Settings › Connections: a connection's status line when it works and can't say who is signed in."
+  },
+  "connections-signed-in-as": "Sesión iniciada como {who}",
+  "@connections-signed-in-as": {
+    "description": "Settings › Connections: a connection's status line when it works. $who is the account, such as an email address or a GitHub user name."
+  },
+  "connections-not-signed-in": "No has iniciado sesión",
+  "@connections-not-signed-in": {
+    "description": "Settings › Connections: a connection's status line when it needs a sign-in."
+  },
+  "connections-expired": "La sesión ha caducado",
+  "@connections-expired": {
+    "description": "Settings › Connections: a connection's status line when it was signed in and the sign-in ran out or was taken back."
+  },
+  "connections-missing": "No instalado",
+  "@connections-missing": {
+    "description": "Settings › Connections: a connection's status line when its program is not on this computer."
+  },
+  "connections-offline": "No se pudo comprobar: no hubo respuesta a tiempo",
+  "@connections-offline": {
+    "description": "Settings › Connections: a connection's status line when its check took too long, for example with no network. A Try again button sits beside it."
+  },
+  "connections-off": "No se usa",
+  "@connections-off": {
+    "description": "Settings › Connections: a connection's status line when the person does not use it."
+  },
+  "connections-checking": "Comprobando…",
+  "@connections-checking": {
+    "description": "Settings › Connections: a connection's status line while its first check runs."
+  },
+  "connections-waiting": "Esperando a que termine el inicio de sesión…",
+  "@connections-waiting": {
+    "description": "Settings › Connections: a connection's status line after a sign-in started in a terminal or the browser. It changes by itself when the sign-in is done."
+  },
+  "connections-timed-out": "{minutes, plural, one {El inicio de sesión no terminó en # minuto.} other {El inicio de sesión no terminó en # minutos.}}",
+  "@connections-timed-out": {
+    "description": "Settings › Connections: a connection's status line when Arakun waited for a sign-in and it never finished. $minutes is how long it waited."
+  },
+  "connections-sign-in": "Iniciar sesión",
+  "@connections-sign-in": {
+    "description": "Settings › Connections: the button that starts a connection's sign-in."
+  },
+  "connections-set-up": "Configurar",
+  "@connections-set-up": {
+    "description": "Settings › Connections: the button that starts what a connection still needs, such as typing a token."
+  },
+  "connections-install": "Instalar",
+  "@connections-install": {
+    "description": "Settings › Connections: the button that opens how to install a connection's program, or installs it in a terminal."
+  },
+  "connections-try-again": "Intentar de nuevo",
+  "@connections-try-again": {
+    "description": "Settings › Connections: the button beside a check or a sign-in that did not work."
+  },
+  "connections-sign-out": "Cerrar sesión",
+  "@connections-sign-out": {
+    "description": "Settings › Connections: the button that signs a connection out."
+  },
+  "connections-cancel": "Cancelar",
+  "@connections-cancel": {
+    "description": "Settings › Connections: the button that stops waiting for a sign-in, or closes a connection's fields without saving."
+  },
+  "connections-save": "Guardar",
+  "@connections-save": {
+    "description": "Settings › Connections: the button under a connection's fields that keeps what was typed."
+  },
+  "connections-save-failed": "No se pudo guardar lo que escribiste.",
+  "@connections-save-failed": {
+    "description": "Settings › Connections: shown under a connection's fields when saving them failed with no reason given."
+  },
+  "connections-action-name": "{action}: {connection}",
+  "@connections-action-name": {
+    "description": "Settings › Connections: what a screen reader says for a row's button. $action is the button's word, such as Sign in. $connection is the connection, such as Claude Code."
+  },
+  "connections-not-used": "{count, plural, one {# conexión no usada o no comprobada} other {# conexiones no usadas o no comprobadas}}",
+  "@connections-not-used": {
+    "description": "Settings › Connections: the fold under the cards that opens the connections the person does not use, and those Arakun can't check that offer nothing to do. $count is how many."
+  },
+  "connection-agent-key-empty": "Introduce la clave.",
+  "@connection-agent-key-empty": {
+    "description": "Settings › Connections, and the sign-in in a chat, for an agent from the ACP registry: shown when the key field was left empty."
+  },
+  "agent-workers-ai-needs-token": "Workers AI necesita un token de API de Cloudflare con acceso a Workers AI y el ID de cuenta. Define CLOUDFLARE_API_TOKEN y CLOUDFLARE_ACCOUNT_ID, o ejecuta `opencode auth login`, elige Cloudflare Workers AI y pega el token (se guardará en {auth}); el ID de cuenta también puede ir en {account}.",
+  "@agent-workers-ai-needs-token": {
+    "description": "Session › error and arakun doctor: Workers AI has no Cloudflare credentials. Keep the variable names and the command. {auth} and {account} are file paths."
+  },
+  "connection-linear": "Linear",
+  "@connection-linear": {
+    "description": "Settings › Connections: the Linear row's name."
+  },
+  "connection-linear-key": "Clave de API personal",
+  "@connection-linear-key": {
+    "description": "Settings › Connections › Linear sign-in: the field the person pastes a Linear personal API key into."
+  },
+  "connection-posthog": "PostHog",
+  "@connection-posthog": {
+    "description": "Settings › Connections: the PostHog row's name."
+  },
+  "connection-posthog-key": "Clave de API personal",
+  "@connection-posthog-key": {
+    "description": "Settings › Connections › PostHog sign-in: the field the person pastes a PostHog personal API key into."
+  },
+  "connection-posthog-region": "Región: US o EU, o vacío para probar ambas",
+  "@connection-posthog-region": {
+    "description": "Settings › Connections › PostHog sign-in: the field for the PostHog Cloud region. US and EU stay as they are."
+  },
+  "connection-posthog-region-unknown": "Escribe US o EU como región, o déjala vacía para probar ambas.",
+  "@connection-posthog-region-unknown": {
+    "description": "Settings › Connections › PostHog sign-in: the region typed is neither US nor EU. US and EU stay as they are."
+  },
+  "connection-doop": "Doop",
+  "@connection-doop": {
+    "description": "Settings › Connections: the Doop row's name."
+  },
+  "connection-doop-host": "Dirección de la instancia",
+  "@connection-doop-host": {
+    "description": "Settings › Connections › Doop sign-in: the field for the Doop instance's address, such as https://doop.design."
+  },
+  "connection-doop-no-key": "Pega una clave de agente.",
+  "@connection-doop-no-key": {
+    "description": "Settings › Connections › Doop sign-in: the agent key field was left empty."
+  },
+  "connection-cloudflare": "Cloudflare",
+  "@connection-cloudflare": {
+    "description": "Settings › Connections: the Cloudflare row's name."
+  },
+  "connection-mcp": "Servidores MCP",
+  "@connection-mcp": {
+    "description": "Settings › Connections: the row for the MCP servers Claude Code uses."
+  },
+  "connection-pilot": "arakun-pilot",
+  "@connection-pilot": {
+    "description": "Settings › Connections: the row for arakun-pilot, the person's pull request agent on Cloudflare. Not translated."
+  },
+  "connection-pilot-token": "Token de lectura",
+  "@connection-pilot-token": {
+    "description": "Settings › Connections › arakun-pilot sign-in: the field for the Worker's read token."
+  },
+  "cloudflare-view-waiting-sign-in": "Esperando a que inicies sesión en la terminal…",
+  "@cloudflare-view-waiting-sign-in": {
+    "description": "Cloudflare tab: shown after the person opened cf's sign-in in a terminal, until cf has a sign-in."
   }
 }

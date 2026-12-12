@@ -453,7 +453,10 @@ impl Shell {
         cx: &mut Context<Self>,
     ) {
         let view = cx.new(|cx| ThreadView::new(thread.clone(), window, cx));
-        view.update(cx, |v, _| v.set_can_tell_us(!crate::telemetry::blocked()));
+        view.update(cx, |v, _| {
+            v.set_can_tell_us(!crate::telemetry::blocked());
+            v.set_block_scope(id.to_string());
+        });
         let (path, sid): (PathBuf, SharedString) = (env_path.to_path_buf(), id.to_string().into());
         let events = cx.subscribe_in(&thread, window, move |this, thread, ev, window, cx| {
             this.thread_event(&path, &sid, thread, ev, window, cx)
@@ -474,6 +477,13 @@ impl Shell {
                 ThreadViewEvent::OpenSubagent(subagent) => {
                     this.open_subagent(sid_for_notes.clone(), subagent.clone(), window, cx)
                 }
+                ThreadViewEvent::Connect { service } => this.connect_service(
+                    &env,
+                    Some(thread_for_feedback.clone()),
+                    service.clone(),
+                    window,
+                    cx,
+                ),
                 ThreadViewEvent::TellUs { error_event, agent } => this.tell_us(
                     &thread_for_feedback,
                     error_event.clone(),
@@ -695,6 +705,10 @@ impl Shell {
                     }
                     None => self.sign_in(kind, window, cx),
                 }
+            }
+            ThreadEvent::TerminalSignIn { command, env } => {
+                let (command, env) = (command.clone(), env.clone());
+                self.spawn_terminal_with_env(env_path, Some(command), env, true, window, cx);
             }
             ThreadEvent::Rewound { meta, prompt } => {
                 let meta = meta.clone();
@@ -1507,7 +1521,7 @@ impl Shell {
             (AgentKind::OpenCode, Some(env)) => opencode_draft(env),
             (AgentKind::Codex, Some(env)) => codex_draft(env),
             (AgentKind::Devin, Some(env)) => devin_draft(env),
-            (AgentKind::Cursor, Some(env)) => cursor_draft(env),
+            (AgentKind::GrokBuild, Some(env)) => cursor_draft(env),
             (AgentKind::Antigravity, Some(env)) => antigravity_draft(env),
             (AgentKind::WorkersAi, Some(env)) => env.workers_ai_settings.clone(),
             _ => Vec::new(),
@@ -1723,13 +1737,19 @@ impl Shell {
 
     // ---- settings before the first message ---------------------------------
 
-    /// Loads Droid's defaults and model list off the main thread; the list is
-    /// cached, so Droid is only asked when the cache is missing or old.
-    /// Claude's, OpenCode's, Codex's, Devin's and Cursor's options are cached the same
-    /// way; the agent is only asked when none of its sessions has reported them yet.
+    /// Fetches the ACP registry when a day old, then loads Droid's defaults and
+    /// model list off the main thread; the list is cached, so Droid is only
+    /// asked when the cache is missing or old. Codex's, Devin's, Grok Build's and
+    /// Antigravity's options expire the same way; Claude's and OpenCode's are
+    /// only asked when none of their sessions has reported them yet.
     pub(super) fn warm_droid_catalog(&mut self, cx: &mut Context<Self>) {
         let droid = catalog::droid_native();
         cx.spawn(async move |this, cx| {
+            cx.background_spawn(crate::guard::task(async {
+                crate::agent::registry::refresh()
+            }))
+            .await;
+            let _ = this.update(cx, |_, cx| cx.notify());
             if droid {
                 cx.background_spawn(crate::guard::task_or_default(async { catalog::refresh() }))
                     .await;
@@ -1747,7 +1767,7 @@ impl Shell {
             cx.background_spawn(crate::guard::task(async { catalog::refresh_devin() }))
                 .await;
             let _ = this.update(cx, |_, cx| cx.notify());
-            cx.background_spawn(crate::guard::task(async { catalog::refresh_cursor() }))
+            cx.background_spawn(crate::guard::task(async { catalog::refresh_grok_build() }))
                 .await;
             let _ = this.update(cx, |_, cx| cx.notify());
             cx.background_spawn(crate::guard::task(async { catalog::refresh_antigravity() }))
@@ -1930,12 +1950,12 @@ impl Shell {
                 }
                 Some((current, choices))
             }
-            // Devin's and Cursor's mode and model; they have no reasoning levels.
-            AgentKind::Devin | AgentKind::Cursor => {
+            // Devin's and Grok Build's mode and model; they have no reasoning levels.
+            AgentKind::Devin | AgentKind::GrokBuild => {
                 let (options, draft) = if agent == AgentKind::Devin {
                     (catalog::devin_options(), devin_draft(env))
                 } else {
-                    (catalog::cursor_options(), cursor_draft(env))
+                    (catalog::grok_build_options(), cursor_draft(env))
                 };
                 let o = crate::agent::acp_option(&options, s)?;
                 let (mut current, choices) = crate::agent::acp_setting_options(o, s);
@@ -1952,6 +1972,8 @@ impl Shell {
                 crate::agent::acp_option(&options, s)
                     .map(|o| crate::agent::acp_setting_options(o, s))
             }
+            // Nothing is cached for it: its options come from its first session.
+            AgentKind::Registry(_) => None,
         }
     }
 
@@ -1977,9 +1999,10 @@ impl Shell {
             | AgentKind::OpenCode
             | AgentKind::Codex
             | AgentKind::Devin
-            | AgentKind::Cursor
+            | AgentKind::GrokBuild
             | AgentKind::Antigravity
-            | AgentKind::WorkersAi => crate::agent::acp_label(s, &current, &options),
+            | AgentKind::WorkersAi
+            | AgentKind::Registry(_) => crate::agent::acp_label(s, &current, &options),
         })
     }
 
@@ -2041,9 +2064,13 @@ impl Shell {
             AgentKind::OpenCode => &mut env.opencode_settings,
             AgentKind::Codex => &mut env.codex_settings,
             AgentKind::Devin => &mut env.devin_settings,
-            AgentKind::Cursor => &mut env.cursor_settings,
+            AgentKind::GrokBuild => &mut env.cursor_settings,
             AgentKind::Antigravity => &mut env.antigravity_settings,
             AgentKind::WorkersAi => &mut env.workers_ai_settings,
+            AgentKind::Registry(id) => env
+                .registry_settings
+                .entry(id.as_str().to_string())
+                .or_default(),
         };
         put_in_draft(
             draft,
@@ -2188,9 +2215,14 @@ impl Shell {
                 }
                 AgentKind::Codex => env.codex_settings.retain(|(s, _)| !model_menu(s)),
                 AgentKind::Devin => env.devin_settings.retain(|(s, _)| !model_menu(s)),
-                AgentKind::Cursor => env.cursor_settings.retain(|(s, _)| !model_menu(s)),
+                AgentKind::GrokBuild => env.cursor_settings.retain(|(s, _)| !model_menu(s)),
                 AgentKind::Antigravity => env.antigravity_settings.retain(|(s, _)| !model_menu(s)),
                 AgentKind::WorkersAi => env.workers_ai_settings.retain(|(s, _)| !model_menu(s)),
+                AgentKind::Registry(id) => {
+                    if let Some(picks) = env.registry_settings.get_mut(id.as_str()) {
+                        picks.retain(|(s, _)| !model_menu(s));
+                    }
+                }
             }
         }
         self.save(cx);
@@ -2212,13 +2244,13 @@ impl Shell {
                 AgentKind::Claude
                 | AgentKind::Codex
                 | AgentKind::Devin
-                | AgentKind::Cursor
+                | AgentKind::GrokBuild
                 | AgentKind::Antigravity => {
                     let options = match agent {
                         AgentKind::Claude => catalog::claude_options(),
                         AgentKind::Codex => catalog::codex_options(),
                         AgentKind::Devin => catalog::devin_options(),
-                        AgentKind::Cursor => catalog::cursor_options(),
+                        AgentKind::GrokBuild => catalog::grok_build_options(),
                         _ => catalog::antigravity_options(),
                     };
                     [Setting::Model, Setting::Effort, Setting::Fast]
@@ -2248,6 +2280,8 @@ impl Shell {
                         )
                     })
                     .collect(),
+                // Nothing cached to go back to.
+                AgentKind::Registry(_) => Vec::new(),
             };
             thread.update(cx, |t, cx| {
                 for (s, v) in defaults {
@@ -2979,10 +3013,10 @@ pub(super) fn devin_draft(env: &model::Environment) -> Vec<(Setting, String)> {
     offered_draft(&env.devin_settings, &catalog::devin_options())
 }
 
-/// The Cursor settings an environment's next session starts with, without a
-/// model Cursor no longer offers.
+/// The Grok Build settings an environment's next session starts with, without a
+/// model Grok Build no longer offers.
 pub(super) fn cursor_draft(env: &model::Environment) -> Vec<(Setting, String)> {
-    offered_draft(&env.cursor_settings, &catalog::cursor_options())
+    offered_draft(&env.cursor_settings, &catalog::grok_build_options())
 }
 
 /// The Antigravity settings an environment's next session starts with, the
@@ -3072,9 +3106,13 @@ pub(super) fn agent_draft(env: &model::Environment, agent: AgentKind) -> &[(Sett
         AgentKind::OpenCode => &env.opencode_settings,
         AgentKind::Codex => &env.codex_settings,
         AgentKind::Devin => &env.devin_settings,
-        AgentKind::Cursor => &env.cursor_settings,
+        AgentKind::GrokBuild => &env.cursor_settings,
         AgentKind::Antigravity => &env.antigravity_settings,
         AgentKind::WorkersAi => &env.workers_ai_settings,
+        AgentKind::Registry(id) => env
+            .registry_settings
+            .get(id.as_str())
+            .map_or(&[], Vec::as_slice),
     }
 }
 

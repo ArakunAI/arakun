@@ -8,7 +8,7 @@ description: Draft and verify release-notes/v<version>.md with tools/release-not
 The rules for the entry (its shape, what to keep, the wording) are in
 `release-notes/README.md`. Read it first; it is the source of truth, and this skill
 only adds how to get there. `release.yml` publishes the file at the top of the GitHub
-release, and arakun.dev/changelog shows it.
+release, and arakun.ai/changelog shows it.
 
 ## Steps
 

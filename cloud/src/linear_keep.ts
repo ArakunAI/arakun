@@ -7,6 +7,7 @@
 import { configured } from "./linear";
 import { keepAlive, LinearRefused } from "./linear_api";
 import { now, type Env } from "./util";
+import { log } from "./telemetry";
 
 /// A workspace whose tokens are older than this is refreshed. Well inside 30
 /// days, so a few days of failed runs still leave time.
@@ -32,7 +33,7 @@ export async function keepWorkspaces(env: Env): Promise<void> {
     } catch (e) {
       // The status or the error's name only: a message could quote Linear.
       const why = e instanceof LinearRefused ? e.status : e instanceof Error ? e.name : "unknown";
-      console.error(`linear keep-alive of ${org}: ${why}`);
+      log.error("linear keep-alive failed", { organization: org, reason: String(why) });
     }
   }
 }

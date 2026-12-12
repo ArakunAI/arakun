@@ -60,7 +60,7 @@ export interface Manifest {
 const PAGE_BYTES = 4 * 1024 * 1024;
 const MAX_ROWS = 1000;
 const KV_PAGE = 128;
-/// Tables the runtime, SQLite or a local `wrangler dev` keeps; they are not
+/// Tables the runtime, SQLite or a local `cf dev` keeps; they are not
 /// ours to copy.
 const INTERNAL = /^(_cf_|sqlite_|__miniflare_)/i;
 

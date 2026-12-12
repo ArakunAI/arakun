@@ -28,6 +28,7 @@ import { record, type Operator } from "./admin_log";
 import { ARTIFACTS_FLAG } from "./access_requests";
 import { session } from "./auth";
 import { BodyTimeout, NUMERIC_ID, bodyBytes, error, now, type Env } from "./util";
+import { report } from "./telemetry";
 
 /// The `error` of a refusal for want of the `artifacts` flag.
 export const ACCESS_REQUIRED = "access required";
@@ -105,7 +106,7 @@ async function share(request: Request, env: Env, url: URL): Promise<Response> {
   try {
     limited = !(await env.ARTIFACT_SHARE_LIMIT.limit({ key: String(s.accountId) })).success;
   } catch (e) {
-    console.error("artifact share limit failed:", e);
+    report("artifact share limit failed", e);
     return error(503, "the server could not check the request: try again");
   }
   if (limited) return error(429, "too many requests, try again in a minute");

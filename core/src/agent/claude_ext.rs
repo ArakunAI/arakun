@@ -208,6 +208,8 @@ impl Server {
 pub struct Plugin {
     pub id: String,
     pub version: String,
+    /// Where Claude Code installed it: `user`, `project` or `local`.
+    pub scope: String,
     pub enabled: bool,
     pub path: PathBuf,
     pub skills: usize,
@@ -225,6 +227,12 @@ impl Plugin {
 
     pub fn marketplace(&self) -> &str {
         self.id.split_once('@').map_or("", |(_, m)| m)
+    }
+
+    /// Installed from a marketplace, so it can be updated or uninstalled.
+    /// A builtin one comes with Claude Code and has no folder of its own.
+    pub fn from_marketplace(&self) -> bool {
+        self.marketplace() != "builtin" && !self.path.as_os_str().is_empty()
     }
 }
 
@@ -349,6 +357,18 @@ pub fn load_quick(cwd: &Path) -> ClaudeExtensions {
     x
 }
 
+/// [`load_quick`], with a plugin or server that is in more than one scope
+/// listed once for each, where the loaders keep only the one Claude Code
+/// uses: what removing one has to choose from.
+pub fn load_every_scope(cwd: &Path) -> ClaudeExtensions {
+    let home = launch::home();
+    let mut x = load_quick(cwd);
+    x.plugins = read_plugins(&plugin_entries(&home, cwd, true));
+    let state = read_json(&home.join(".claude.json"));
+    x.servers = server_entries(&state, project_entry(&state, cwd), cwd, true);
+    x
+}
+
 /// Blocking, seconds: runs `claude plugin list` and `claude mcp list` in `cwd`
 /// (which health-checks every server) and asks failing HTTP ones directly.
 pub fn load(cwd: &Path) -> ClaudeExtensions {
@@ -443,44 +463,64 @@ fn assemble(
 /// What `claude plugin list --json` says, from the files: installed plugins,
 /// on where a settings file turns them on, and the servers they bring.
 fn installed_plugins(home: &Path, cwd: &Path) -> Value {
+    plugin_entries(home, cwd, false)
+}
+
+/// [`installed_plugins`]; with `every`, each scope a plugin is in for `cwd`
+/// rather than the user's one first.
+fn plugin_entries(home: &Path, cwd: &Path, every: bool) -> Value {
     let installed = read_json(&home.join(".claude/plugins/installed_plugins.json"));
     let settings = settings_files(home, cwd);
     let mut out = Vec::new();
     for (id, entries) in installed["plugins"].as_object().into_iter().flatten() {
-        let Some(e) = entries.as_array().and_then(|a| {
-            a.iter()
+        let entries = entries.as_array().map(Vec::as_slice).unwrap_or_default();
+        let picked: Vec<&Value> = if every {
+            // A project's or local install names its folder; another project's is not here.
+            entries
+                .iter()
+                .filter(|e| e["projectPath"].as_str().is_none_or(|p| cwd.starts_with(p)))
+                .collect()
+        } else {
+            entries
+                .iter()
                 .find(|e| e["scope"] == "user")
-                .or_else(|| a.first())
-        }) else {
-            continue;
+                .or_else(|| entries.first())
+                .into_iter()
+                .collect()
         };
-        let path = PathBuf::from(e["installPath"].as_str().unwrap_or_default());
-        let enabled = settings
-            .iter()
-            .find_map(|(_, _, v)| v["enabledPlugins"][id].as_bool())
-            .unwrap_or(false);
-        let servers = [".mcp.json", "mcp.json"]
-            .iter()
-            .map(|f| read_json(&path.join(f)))
-            .find(|v| !v.is_null())
-            .map(|v| {
-                if v["mcpServers"].is_object() {
-                    v["mcpServers"].clone()
-                } else {
-                    v
-                }
-            })
-            .unwrap_or(Value::Null);
-        out.push(serde_json::json!({
-            "id": id,
-            "version": e["version"],
-            "scope": e["scope"],
-            "enabled": enabled,
-            "installPath": e["installPath"],
-            "mcpServers": servers,
-        }));
+        for e in picked {
+            out.push(plugin_entry(id, e, &settings));
+        }
     }
     Value::Array(out)
+}
+
+fn plugin_entry(id: &str, e: &Value, settings: &[(&str, PathBuf, Value)]) -> Value {
+    let path = PathBuf::from(e["installPath"].as_str().unwrap_or_default());
+    let enabled = settings
+        .iter()
+        .find_map(|(_, _, v)| v["enabledPlugins"][id].as_bool())
+        .unwrap_or(false);
+    let servers = [".mcp.json", "mcp.json"]
+        .iter()
+        .map(|f| read_json(&path.join(f)))
+        .find(|v| !v.is_null())
+        .map(|v| {
+            if v["mcpServers"].is_object() {
+                v["mcpServers"].clone()
+            } else {
+                v
+            }
+        })
+        .unwrap_or(Value::Null);
+    serde_json::json!({
+        "id": id,
+        "version": e["version"],
+        "scope": e["scope"],
+        "enabled": enabled,
+        "installPath": e["installPath"],
+        "mcpServers": servers,
+    })
 }
 
 /// The config of a server as its file has it, secrets and all: never shown.
@@ -1077,10 +1117,16 @@ fn server_from(name: &str, scope: Scope, v: &Value) -> Server {
 
 /// Every server the config files name, the one Claude uses first when a name repeats.
 fn configured_servers(state: &Value, project: &Value, cwd: &Path) -> Vec<Server> {
+    server_entries(state, project, cwd, false)
+}
+
+/// [`configured_servers`]; with `every`, a name in more than one scope once
+/// for each, not only the one that wins.
+fn server_entries(state: &Value, project: &Value, cwd: &Path, every: bool) -> Vec<Server> {
     let mcp_json = read_json(&cwd.join(".mcp.json"));
     let mut out: Vec<Server> = Vec::new();
     let mut add = |name: &str, scope: Scope, v: &Value| {
-        if !out.iter().any(|s| s.name == name) {
+        if every || !out.iter().any(|s| s.name == name) {
             out.push(server_from(name, scope, v));
         }
     };
@@ -1114,6 +1160,7 @@ fn read_plugins(list: &Value) -> Vec<Plugin> {
             Some(Plugin {
                 id: p["id"].as_str()?.to_string(),
                 version: p["version"].as_str().unwrap_or_default().to_string(),
+                scope: p["scope"].as_str().unwrap_or("user").to_string(),
                 enabled: p["enabled"].as_bool().unwrap_or(true),
                 skills: skill_dirs(&path.join("skills")).len(),
                 agents: count_md("agents"),
@@ -1423,6 +1470,15 @@ fn parse_list(out: &str) -> (Vec<Listed>, Vec<String>) {
     (listed, warnings)
 }
 
+/// Each server `claude mcp list` printed, by name, with its health.
+pub fn listed_health(out: &str) -> Vec<(String, Health)> {
+    parse_list(out)
+        .0
+        .into_iter()
+        .map(|l| (l.name, l.health))
+        .collect()
+}
+
 fn merge_health(servers: &mut Vec<Server>, listed: Vec<Listed>) {
     for l in listed {
         if let Some(s) = servers.iter_mut().find(|s| s.name == l.name) {
@@ -1612,6 +1668,22 @@ mod tests {
             json!({"mcpServers": {"proj-srv": server("old-project"), "other": {"command": "x"}}});
         std::fs::write(repo.join(".mcp.json"), mcp.to_string()).unwrap();
         (root, home, repo)
+    }
+
+    #[test]
+    fn a_plugin_keeps_its_scope_and_a_builtin_one_stays() {
+        let list = serde_json::json!([
+            {"id": "linear@claude-plugins-official", "scope": "project",
+             "installPath": "/home/me/.claude/plugins/cache/linear"},
+            {"id": "cc-plugin-verbs@builtin", "scope": "user"},
+            {"id": "old@somewhere", "installPath": "/x"},
+        ]);
+        let plugins = read_plugins(&list);
+        let find = |id: &str| plugins.iter().find(|p| p.id == id).unwrap();
+        assert_eq!(find("linear@claude-plugins-official").scope, "project");
+        assert!(find("linear@claude-plugins-official").from_marketplace());
+        assert!(!find("cc-plugin-verbs@builtin").from_marketplace());
+        assert_eq!(find("old@somewhere").scope, "user");
     }
 
     #[test]
@@ -1848,6 +1920,43 @@ mod tests {
         assert_eq!(claude_form(Path::new("/p/")), "/p");
         assert_eq!(claude_form(Path::new("/")), "/");
         assert!(project_entry(&json!({}), Path::new("/nowhere")).is_null());
+    }
+
+    #[test]
+    fn every_scope_keeps_a_name_installed_twice() {
+        let state = json!({
+            "mcpServers": {"linear": {"type": "http", "url": "https://u"}},
+            "projects": {"/p": {"mcpServers": {"linear": {"type": "http", "url": "https://l"}}}}
+        });
+        let project = project_entry(&state, Path::new("/p"));
+        let scopes = |every| {
+            server_entries(&state, project, Path::new("/nonexistent"), every)
+                .into_iter()
+                .map(|s| s.scope)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(scopes(false), [Scope::Local]);
+        assert_eq!(scopes(true), [Scope::Local, Scope::User]);
+
+        let home = std::env::temp_dir().join(format!("claude-ext-every-{}", std::process::id()));
+        let file = home.join(".claude/plugins/installed_plugins.json");
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        let entries = json!({"version": 2, "plugins": {"linear@m": [
+            {"scope": "project", "projectPath": "/p", "installPath": "/c/a"},
+            {"scope": "local", "projectPath": "/elsewhere", "installPath": "/c/b"},
+            {"scope": "user", "installPath": "/c/c"},
+        ]}});
+        std::fs::write(&file, entries.to_string()).unwrap();
+        let scopes = |every| {
+            read_plugins(&plugin_entries(&home, Path::new("/p/sub"), every))
+                .into_iter()
+                .map(|p| p.scope)
+                .collect::<Vec<_>>()
+        };
+        let (one, every) = (scopes(false), scopes(true));
+        let _ = std::fs::remove_dir_all(&home);
+        assert_eq!(one, ["user"]);
+        assert_eq!(every, ["project", "user"]);
     }
 
     #[test]
