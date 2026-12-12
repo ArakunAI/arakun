@@ -37,7 +37,14 @@ const KEPT = new Set([
   "$geoip_disable",
 ]);
 /** The fields of one exception in `$exception_list` that go. */
-const KEPT_IN_EXCEPTION = new Set(["type", "value", "module", "mechanism", "stacktrace", "thread_id"]);
+const KEPT_IN_EXCEPTION = new Set([
+  "type",
+  "value",
+  "module",
+  "mechanism",
+  "stacktrace",
+  "thread_id",
+]);
 const MOST_MESSAGE = 300;
 
 // In this order: a link holds paths and tokens of its own.
@@ -55,12 +62,18 @@ export function scrub(message: string): string {
 }
 
 /** `properties` cut down to the kept fields, with every exception's message scrubbed. */
-export function clean(properties: Record<string, unknown>): Record<string, unknown> {
-  const out = Object.fromEntries(Object.entries(properties).filter(([k]) => KEPT.has(k)));
+export function clean(
+  properties: Record<string, unknown>,
+): Record<string, unknown> {
+  const out = Object.fromEntries(
+    Object.entries(properties).filter(([k]) => KEPT.has(k)),
+  );
   const list = out.$exception_list;
   if (Array.isArray(list)) {
     out.$exception_list = list.map((e: Record<string, unknown>) => {
-      const kept = Object.fromEntries(Object.entries(e ?? {}).filter(([k]) => KEPT_IN_EXCEPTION.has(k)));
+      const kept = Object.fromEntries(
+        Object.entries(e ?? {}).filter(([k]) => KEPT_IN_EXCEPTION.has(k)),
+      );
       if (typeof kept.value === "string") kept.value = scrub(kept.value);
       return kept;
     });
@@ -69,7 +82,9 @@ export function clean(properties: Record<string, unknown>): Record<string, unkno
 }
 
 /** What a later SDK might start to send is dropped: only crashes go, cleaned. */
-export function onlyCrashes<E extends { event: string; properties?: Record<string, unknown> }>(event: E | null): E | null {
+export function onlyCrashes<
+  E extends { event: string; properties?: Record<string, unknown> },
+>(event: E | null): E | null {
   if (!event || event.event !== "$exception") return null;
   return { ...event, properties: clean(event.properties ?? {}) };
 }
@@ -81,7 +96,13 @@ export function onlyCrashes<E extends { event: string; properties?: Record<strin
  * (ARAKUN-1311, `expo.autolinking.apple.exclude`), so iOS sends none.
  */
 export function autocapture(os: string) {
-  return { uncaughtExceptions: true, unhandledRejections: true, console: false, nativeCrashes: os !== "ios", androidNdkCrashes: true };
+  return {
+    uncaughtExceptions: true,
+    unhandledRejections: true,
+    console: false,
+    nativeCrashes: os !== "ios",
+    androidNdkCrashes: true,
+  };
 }
 
 type Consent = boolean | null | undefined;

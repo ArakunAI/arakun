@@ -13,14 +13,36 @@ describe("a crash report", () => {
       $device_name: "Someone's iPhone",
       $screen_width: 402,
       anything: "else",
-      $exception_list: [{ type: "TypeError", value: "bad key sk-abcdefghijklmnopqrstuvwxyz0123 in /Users/someone/notes.txt", stacktrace: { frames: [] }, extra: "dropped" }],
+      $exception_list: [
+        {
+          type: "TypeError",
+          value:
+            "bad key sk-abcdefghijklmnopqrstuvwxyz0123 in /Users/someone/notes.txt",
+          stacktrace: { frames: [] },
+          extra: "dropped",
+        },
+      ],
     });
-    expect(Object.keys(out).sort()).toEqual(["$app_version", "$device_model", "$exception_level", "$exception_list", "$os_version"]);
-    expect(out.$exception_list).toEqual([{ type: "TypeError", value: "bad key <secret> in <path>", stacktrace: { frames: [] } }]);
+    expect(Object.keys(out).sort()).toEqual([
+      "$app_version",
+      "$device_model",
+      "$exception_level",
+      "$exception_list",
+      "$os_version",
+    ]);
+    expect(out.$exception_list).toEqual([
+      {
+        type: "TypeError",
+        value: "bad key <secret> in <path>",
+        stacktrace: { frames: [] },
+      },
+    ]);
   });
 
   it("scrubs links, emails, paths and anything shaped like a key, and cuts it short", () => {
-    expect(scrub("GET https://example.com/a?t=1 failed")).toBe("GET <url> failed");
+    expect(scrub("GET https://example.com/a?t=1 failed")).toBe(
+      "GET <url> failed",
+    );
     expect(scrub("for someone@example.com")).toBe("for <email>");
     expect(scrub("open ~/code/app and ./x")).toBe("open <path> and <path>");
     expect(scrub("Index out of range")).toBe("Index out of range");
@@ -28,9 +50,18 @@ describe("a crash report", () => {
   });
 
   it("sends nothing but crashes", () => {
-    expect(onlyCrashes({ event: "Application Opened", properties: {} })).toBeNull();
-    expect(onlyCrashes({ event: "$screen", properties: { $screen_name: "x" } })).toBeNull();
-    expect(onlyCrashes({ event: "$exception", properties: { $locale: "nl", $os_name: "iOS" } })).toEqual({ event: "$exception", properties: { $os_name: "iOS" } });
+    expect(
+      onlyCrashes({ event: "Application Opened", properties: {} }),
+    ).toBeNull();
+    expect(
+      onlyCrashes({ event: "$screen", properties: { $screen_name: "x" } }),
+    ).toBeNull();
+    expect(
+      onlyCrashes({
+        event: "$exception",
+        properties: { $locale: "nl", $os_name: "iOS" },
+      }),
+    ).toEqual({ event: "$exception", properties: { $os_name: "iOS" } });
   });
 });
 
