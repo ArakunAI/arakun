@@ -26975,5 +26975,85 @@
   "widget-store-from-marketplace": "{name} is geïnstalleerd via de Marketplace. Verwijder het eerst om je eigen versie te laden.",
   "@widget-store-from-marketplace": {
     "description": "Loading a widget from a folder failed: a widget with the same id came from the Marketplace."
+  },
+  "onboarding-heard-title": "Waar heb je over Arakun gehoord?",
+  "@onboarding-heard-title": {
+    "description": "Onboarding › Connect: an optional question with a few answers to pick from, shown on the first launch when the download doesn't say."
+  },
+  "onboarding-heard-about": "Optioneel. Wordt meegestuurd met gebruiksaantallen, als die zijn ingeschakeld.",
+  "@onboarding-heard-about": {
+    "description": "Onboarding › Connect: under the question about where the person heard about Arakun."
+  },
+  "onboarding-heard-x": "X",
+  "@onboarding-heard-x": {
+    "description": "Onboarding › Connect › Where did you hear about Arakun: the social network X, formerly Twitter."
+  },
+  "onboarding-heard-github": "GitHub",
+  "@onboarding-heard-github": {
+    "description": "Onboarding › Connect › Where did you hear about Arakun: an answer."
+  },
+  "onboarding-heard-search": "Zoeken",
+  "@onboarding-heard-search": {
+    "description": "Onboarding › Connect › Where did you hear about Arakun: a search engine."
+  },
+  "onboarding-heard-youtube": "YouTube",
+  "@onboarding-heard-youtube": {
+    "description": "Onboarding › Connect › Where did you hear about Arakun: an answer."
+  },
+  "onboarding-heard-forum": "Reddit of Hacker News",
+  "@onboarding-heard-forum": {
+    "description": "Onboarding › Connect › Where did you hear about Arakun: an online forum."
+  },
+  "onboarding-heard-friend": "Een vriend of collega",
+  "@onboarding-heard-friend": {
+    "description": "Onboarding › Connect › Where did you hear about Arakun: an answer."
+  },
+  "onboarding-heard-other": "Ergens anders",
+  "@onboarding-heard-other": {
+    "description": "Onboarding › Connect › Where did you hear about Arakun: any other place."
+  },
+  "extensions-mixed-all": "Alle {count}",
+  "@extensions-mixed-all": {
+    "description": "Marketplace › a list of every type: the chip that shows all of them, with how many there are."
+  },
+  "extensions-mixed-plugins": "Plug-ins {count}",
+  "@extensions-mixed-plugins": {
+    "description": "Marketplace › a list of every type: the chip that shows only plugins, with how many there are."
+  },
+  "extensions-mixed-servers": "MCP-servers {count}",
+  "@extensions-mixed-servers": {
+    "description": "Marketplace › a list of every type: the chip that shows only MCP servers, with how many there are."
+  },
+  "extensions-mixed-skills": "Vaardigheden {count}",
+  "@extensions-mixed-skills": {
+    "description": "Marketplace › a list of every type: the chip that shows only skills, with how many there are."
+  },
+  "extensions-mixed-widgets": "Widgets {count}",
+  "@extensions-mixed-widgets": {
+    "description": "Marketplace › a list of every type: the chip that shows only widgets, with how many there are."
+  },
+  "extensions-mixed-widget-meta": "Widget · door {author}",
+  "@extensions-mixed-widget-meta": {
+    "description": "Marketplace › a list of every type: the line under a widget. {author} is who made it."
+  },
+  "extensions-category-back": "Terug",
+  "@extensions-category-back": {
+    "description": "Marketplace › Category: goes back to Home."
+  },
+  "extensions-category-loading": "De catalogi worden gelezen…",
+  "@extensions-category-loading": {
+    "description": "Marketplace › Category: shown while the list is still being read."
+  },
+  "extensions-category-empty": "Nog niets in {category}.",
+  "@extensions-category-empty": {
+    "description": "Marketplace › Category: shown when no plugin, MCP server, skill or widget fits the category. {category} is its name."
+  },
+  "extensions-search-start": "Typ om plug-ins, MCP-servers, vaardigheden en widgets te zoeken.",
+  "@extensions-search-start": {
+    "description": "Marketplace › Search: shown while the search box is empty."
+  },
+  "extensions-search-empty": "Niets gevonden voor \"{query}\".",
+  "@extensions-search-empty": {
+    "description": "Marketplace › Search: shown when no plugin, MCP server, skill or widget matches. {query} is what was typed."
   }
 }
