@@ -1137,6 +1137,11 @@ fn strip_tags(html: &str) -> String {
         .join(" ")
 }
 
+/// A page's readable Markdown, for the local crawler.
+pub(crate) fn html_to_markdown(html: &str) -> String {
+    html_to_text(html, true)
+}
+
 /// A page's readable text; with `markdown`, headings, list items and links
 /// keep their Markdown form.
 fn html_to_text(html: &str, markdown: bool) -> String {

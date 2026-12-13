@@ -167,10 +167,13 @@ Usage:
                                turn curl away. --set-token <account-id> stores
                                the API token, read from stdin (arakun fetch
                                --help)
-  arakun crawl [--limit N] [--depth N] [--render] [--include <glob>]
+  arakun crawl [--limit N] [--depth N] [--render | --remote] [--include <glob>]
                [--exclude <glob>] <url>
-                               a site's pages as Markdown, through Browser Run;
-                               honors robots.txt and Content Signals
+                               a site's pages as Markdown, read on this machine
+                               (same site, polite, no token); --render uses
+                               Browser Run for JavaScript pages, --remote
+                               Browser Run without rendering; honors robots.txt
+                               and Content Signals
   arakun agent start [--agent <agent>] [--headless | --server] [--model <id>]
                      [--effort <level>] [--dir <dir>] [--worktree]
                      [--after <id>] [--title <text>] [<flags of new or run>]
