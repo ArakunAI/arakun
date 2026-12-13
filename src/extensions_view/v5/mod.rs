@@ -7,7 +7,7 @@
 //! the search box and the agent picker.
 //!
 //! Pages that are not built yet draw what the Marketplace had before:
-//! Browse's lists for a search and a publisher, Browse's
+//! Browse's lists for a search, Browse's
 //! details for an item, and the Installed lists.
 
 use super::market::{Item, ItemStatus, Market};
@@ -75,10 +75,7 @@ impl Page {
     /// Whether Browse's tabs (Plugins, MCP servers, Skills, Widgets) show
     /// over the page: on the pages that still draw Browse's lists.
     pub(super) fn browses(&self) -> bool {
-        matches!(
-            self,
-            Page::Search | Page::Publisher(_) | Page::Detail { .. }
-        )
+        matches!(self, Page::Search | Page::Detail { .. })
     }
 
     /// Whether the page narrows Browse's lists, so the sections over them
@@ -123,6 +120,9 @@ pub(super) struct PageState {
     /// The skills skills.sh listed for `cat_skills_for`.
     cat_skills: Loadable<Vec<SkillEntry>, SharedString>,
     cat_skills_for: Option<Cat>,
+    /// The skills skills.sh listed for `pub_skills_for`, a publisher's name.
+    pub_skills: Loadable<Vec<SkillEntry>, SharedString>,
+    pub_skills_for: Option<String>,
 }
 
 impl ExtensionsView {
@@ -263,7 +263,7 @@ mod tests {
         assert!(!Page::Community.browses());
         assert!(Page::Search.browses());
         assert!(!Page::Category(Cat::Code).browses());
-        assert!(Page::Publisher("GitHub".into()).browses());
+        assert!(!Page::Publisher("GitHub".into()).browses());
     }
 
     fn plugin(name: &str, category: Option<&str>, publisher: Option<&str>) -> PluginEntry {

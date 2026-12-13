@@ -18579,6 +18579,14 @@
   "@extensions-category-back": {
     "description": "Marketplace › Category: goes back to Home."
   },
+  "extensions-publisher-empty": "Nothing from {name} yet.",
+  "@extensions-publisher-empty": {
+    "description": "Marketplace › Publisher: shown when no plugin, MCP server, skill or widget is from the company. {name} is the company's name."
+  },
+  "extensions-publisher-website": "Website",
+  "@extensions-publisher-website": {
+    "description": "Marketplace › Publisher: the button that opens the company's website."
+  },
   "extensions-category-loading": "Reading the catalogs…",
   "@extensions-category-loading": {
     "description": "Marketplace › Category: shown while the list is still being read."
