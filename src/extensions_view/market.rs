@@ -3350,7 +3350,7 @@ impl Item {
         }
     }
 
-    fn installs(&self) -> Option<u64> {
+    pub(super) fn installs(&self) -> Option<u64> {
         match self {
             Item::Plugin(p) if p.installs > 0 => Some(p.installs),
             Item::Skill(k) if k.installs > 0 => Some(k.installs),

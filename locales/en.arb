@@ -18515,6 +18515,42 @@
   "@extensions-home-publisher-name": {
     "description": "Marketplace › Home: what a screen reader says for a publisher card. {items} is how many items it makes, like 3 items."
   },
+  "extensions-mixed-all": "All {count}",
+  "@extensions-mixed-all": {
+    "description": "Marketplace › a list of every type: the chip that shows all of them, with how many there are."
+  },
+  "extensions-mixed-plugins": "Plugins {count}",
+  "@extensions-mixed-plugins": {
+    "description": "Marketplace › a list of every type: the chip that shows only plugins, with how many there are."
+  },
+  "extensions-mixed-servers": "MCP servers {count}",
+  "@extensions-mixed-servers": {
+    "description": "Marketplace › a list of every type: the chip that shows only MCP servers, with how many there are."
+  },
+  "extensions-mixed-skills": "Skills {count}",
+  "@extensions-mixed-skills": {
+    "description": "Marketplace › a list of every type: the chip that shows only skills, with how many there are."
+  },
+  "extensions-mixed-widgets": "Widgets {count}",
+  "@extensions-mixed-widgets": {
+    "description": "Marketplace › a list of every type: the chip that shows only widgets, with how many there are."
+  },
+  "extensions-mixed-widget-meta": "Widget · by {author}",
+  "@extensions-mixed-widget-meta": {
+    "description": "Marketplace › a list of every type: the line under a widget. {author} is who made it."
+  },
+  "extensions-category-back": "Back",
+  "@extensions-category-back": {
+    "description": "Marketplace › Category: goes back to Home."
+  },
+  "extensions-category-loading": "Reading the catalogs…",
+  "@extensions-category-loading": {
+    "description": "Marketplace › Category: shown while the list is still being read."
+  },
+  "extensions-category-empty": "Nothing in {category} yet.",
+  "@extensions-category-empty": {
+    "description": "Marketplace › Category: shown when no plugin, MCP server, skill or widget fits the category. {category} is its name."
+  },
   "extensions-home-publishers": "Publishers",
   "@extensions-home-publishers": {
     "description": "Marketplace › Home: the heading over the companies that make the items."
