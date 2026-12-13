@@ -19,7 +19,6 @@ const SHELF: usize = 3;
 /// The tallest a card's preview gets; the rest is cut.
 const PREVIEW_H: f32 = 132.;
 const CARD_MIN: f32 = 260.;
-const DETAIL_W: f32 = 460.;
 
 /// The widget index and what the user did with it on this page.
 #[derive(Default)]
@@ -323,7 +322,7 @@ impl ExtensionsView {
         .tooltip(ui::tip_text(t!("extensions-widgets-add-tip")))
         .on_click(cx.listener(move |this, _, _, cx| {
             cx.stop_propagation();
-            this.pick_widget(&id, cx);
+            this.open_widget(&id, cx);
         }))
         .into_any_element()
     }
@@ -391,7 +390,7 @@ impl ExtensionsView {
                 .text_color(theme::text_subtle())
                 .child(why)
         }))
-        .on_click(cx.listener(move |this, _, _, cx| this.pick_widget(&id, cx)))
+        .on_click(cx.listener(move |this, _, _, cx| this.open_widget(&id, cx)))
     }
 
     /// Cards in lines of as many as fit.
@@ -458,12 +457,7 @@ impl ExtensionsView {
     /// picked widget's details on the right.
     pub(super) fn render_widgets(&self, cx: &mut Context<Self>) -> Div {
         let width = self.ms.last_width.get();
-        let detail = self.render_widget_detail(cx);
-        let room = if detail.is_some() {
-            width - DETAIL_W
-        } else {
-            width
-        } - 2. * ui::PAGE_PAD;
+        let room = width - 2. * ui::PAGE_PAD;
         let per = ((room + GRID_GAP) / (CARD_MIN + GRID_GAP)).floor().max(1.) as usize;
         let cards = self.widget_matches(cx);
         let (fit, rest): (Vec<Card>, Vec<Card>) =
@@ -506,74 +500,69 @@ impl ExtensionsView {
                 })
                 .into_any_element(),
         };
-        div()
-            .flex()
-            .flex_1()
-            .min_w_0()
-            .min_h_0()
-            .child(
-                div()
-                    .id("widget-list")
-                    .flex()
-                    .flex_col()
-                    .flex_1()
-                    .min_w_0()
-                    .min_h_0()
-                    .overflow_y_scroll()
-                    .gap(ui::sp(16.))
-                    .px(ui::sp(ui::PAGE_PAD))
-                    .pt(ui::sp(24.))
-                    .pb(ui::sp(24.))
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap(ui::sp(8.))
-                            .child(
-                                div()
-                                    .ty(Type::Heading)
-                                    .text_color(theme::text())
-                                    .child(t!("extensions-widgets-title")),
+        div().flex().flex_1().min_w_0().min_h_0().child(
+            div()
+                .id("widget-list")
+                .flex()
+                .flex_col()
+                .flex_1()
+                .min_w_0()
+                .min_h_0()
+                .overflow_y_scroll()
+                .gap(ui::sp(16.))
+                .px(ui::sp(ui::PAGE_PAD))
+                .pt(ui::sp(24.))
+                .pb(ui::sp(24.))
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(ui::sp(8.))
+                        .child(
+                            div()
+                                .ty(Type::Heading)
+                                .text_color(theme::text())
+                                .child(t!("extensions-widgets-title")),
+                        )
+                        .children(self.widget_count().map(|n| {
+                            div()
+                                .ty(Type::Label)
+                                .text_color(theme::text_faint())
+                                .child(n.to_string())
+                        }))
+                        .when(self.ws.cards.loading(), |d| {
+                            d.child(ui::spinner(13., theme::text_faint()))
+                        })
+                        .child(div().flex_1())
+                        .child(
+                            ui::button_with(
+                                "widget-load-folder",
+                                Some("folder-open"),
+                                t!("extensions-widgets-load"),
+                                ButtonKind::Ghost,
+                                true,
                             )
-                            .children(self.widget_count().map(|n| {
-                                div()
-                                    .ty(Type::Label)
-                                    .text_color(theme::text_faint())
-                                    .child(n.to_string())
-                            }))
-                            .when(self.ws.cards.loading(), |d| {
-                                d.child(ui::spinner(13., theme::text_faint()))
-                            })
-                            .child(div().flex_1())
-                            .child(
-                                ui::button_with(
-                                    "widget-load-folder",
-                                    Some("folder-open"),
-                                    t!("extensions-widgets-load"),
-                                    ButtonKind::Ghost,
-                                    true,
-                                )
-                                .tooltip(ui::tip_text(t!("extensions-widgets-load-tip")))
-                                // action: none, the window opens its Load dialog.
-                                .on_click(
-                                    cx.listener(|_, _, _, cx| cx.emit(ExtensionsEvent::LoadWidget)),
-                                ),
+                            .tooltip(ui::tip_text(t!("extensions-widgets-load-tip")))
+                            // action: none, the window opens its Load dialog.
+                            .on_click(
+                                cx.listener(|_, _, _, cx| cx.emit(ExtensionsEvent::LoadWidget)),
                             ),
-                    )
-                    .child(
-                        div()
-                            .ty(Type::Body)
-                            .text_color(theme::text_subtle())
-                            .child(t!("extensions-widgets-page-about", project = &project)),
-                    )
-                    .child(body),
-            )
-            .children(detail)
+                        ),
+                )
+                .child(
+                    div()
+                        .ty(Type::Body)
+                        .text_color(theme::text_subtle())
+                        .child(t!("extensions-widgets-page-about", project = &project)),
+                )
+                .child(body),
+        )
     }
 
-    /// The picked widget: its header, the preview, the notice when it is not
-    /// verified, where it shows, what it can and can't use, and Allow and add.
-    fn render_widget_detail(&self, cx: &mut Context<Self>) -> Option<Div> {
+    /// The picked widget's page: the shared base (name, author, Allow and
+    /// add), then its blocks in `Block::for_market` order: the preview, what
+    /// it can use, where it shows and its size.
+    pub(super) fn render_widget_page(&self, cx: &mut Context<Self>) -> Option<Div> {
         let key = self.ms.selected.as_ref()?;
         let card = self
             .ws
@@ -669,19 +658,6 @@ impl ExtensionsView {
                                     .text_color(theme::text_subtle())
                                     .child(facts.join(" · ")),
                             ),
-                    )
-                    .child(
-                        ui::icon_button(
-                            "widget-detail-close",
-                            "cancel01",
-                            14.,
-                            t!("extensions-widgets-close"),
-                        )
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            this.ms.selected = None;
-                            this.ws.reporting = None;
-                            cx.notify();
-                        })),
                     ),
             )
             .child(
@@ -784,41 +760,16 @@ impl ExtensionsView {
             },
         );
 
-        let mut panel = div()
-            .id("widget-detail")
-            .flex()
-            .flex_col()
-            .gap(ui::sp(16.))
-            .p(ui::sp(16.))
-            .size_full()
-            .overflow_y_scroll()
-            .child(header)
-            .child(
-                div()
-                    .ty(Type::Body)
-                    .text_color(theme::text_muted())
-                    .child(card.about.clone()),
-            )
-            .children(card.fits.clone().map(|why| {
-                note(
-                    t!(
-                        "extensions-widgets-suggested-why",
-                        project = self.project_name(),
-                        why = why
-                    ),
-                    Tone::Info,
-                )
-            }))
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap(ui::sp(8.))
-                    .child(ui::overline(&t!("extensions-widgets-preview")))
-                    .child(preview_box(&card, DETAIL_W - 64.)),
-            );
+        let mut preview = div().flex().flex_col().gap(ui::sp(16.)).child(
+            div()
+                .flex()
+                .flex_col()
+                .gap(ui::sp(8.))
+                .child(ui::overline(&t!("extensions-widgets-preview")))
+                .child(preview_box(&card, super::v5::PAGE_W)),
+        );
         if !card.verified {
-            panel = panel.child(
+            preview = preview.child(
                 div()
                     .flex()
                     .flex_col()
@@ -848,21 +799,14 @@ impl ExtensionsView {
                     ),
             );
         }
-        panel = panel
-            .child(step(
-                &t!("extensions-widgets-where"),
-                &match place {
-                    Some(p) => t!(
-                        "extensions-widgets-where-place",
-                        place = p.label().to_string()
-                    ),
-                    None => t!("extensions-widgets-where-none"),
-                },
-            ))
+        let mut permissions = div()
+            .flex()
+            .flex_col()
+            .gap(ui::sp(16.))
             .child(step(&t!("extensions-widgets-needs"), &needs_count))
             .child(div().flex().gap(ui::sp(16.)).child(can_col).child(cant_col));
         for s in &m.needs.secret {
-            panel = panel.child(
+            permissions = permissions.child(
                 div()
                     .flex()
                     .flex_col()
@@ -885,6 +829,31 @@ impl ExtensionsView {
                     ),
             );
         }
+        let shows = step(
+            &t!("extensions-widgets-where"),
+            &match place {
+                Some(p) => t!(
+                    "extensions-widgets-where-place",
+                    place = p.label().to_string()
+                ),
+                None => t!("extensions-widgets-where-none"),
+            },
+        );
+        let size = step(
+            &t!("extensions-widgets-size"),
+            &t!(
+                "extensions-widgets-size-value",
+                sizes = m
+                    .widget
+                    .sizes
+                    .iter()
+                    .map(|s| capitalize(s))
+                    .collect::<Vec<_>>()
+                    .join(", "),
+                count = m.widget.blocks,
+                every = &m.widget.every
+            ),
+        );
         let error = match &self.ws.add_error {
             Some((id, e)) if *id == card.id => Some(e.clone()),
             _ => None,
@@ -925,22 +894,44 @@ impl ExtensionsView {
                 )
                 .into_any_element()
         };
-        panel = panel
+        let mut panel = div()
+            .flex()
+            .flex_col()
+            .gap(ui::sp(16.))
+            .w_full()
+            .max_w(px(super::v5::PAGE_W))
+            .child(header)
             .children(error.map(|e| note(e, Tone::Danger)))
             .children(changed)
-            .child(div().flex_1())
-            .child(footer);
-        Some(
-            div()
-                .flex()
-                .flex_none()
-                .w(px(DETAIL_W))
-                .h_full()
-                .border_l_1()
-                .border_color(theme::border_subtle())
-                .bg(theme::fill_raised())
-                .child(panel),
-        )
+            .child(footer)
+            .child(
+                div()
+                    .ty(Type::Body)
+                    .text_color(theme::text_muted())
+                    .child(card.about.clone()),
+            )
+            .children(card.fits.clone().map(|why| {
+                note(
+                    t!(
+                        "extensions-widgets-suggested-why",
+                        project = self.project_name(),
+                        why = why
+                    ),
+                    Tone::Info,
+                )
+            }));
+        let (mut preview, mut permissions, mut shows, mut size) =
+            (Some(preview), Some(permissions), Some(shows), Some(size));
+        for block in super::v5::Block::for_market(Market::Widgets) {
+            panel = match block {
+                super::v5::Block::Preview => panel.children(preview.take()),
+                super::v5::Block::Permissions => panel.children(permissions.take()),
+                super::v5::Block::Shows => panel.children(shows.take()),
+                super::v5::Block::Size => panel.children(size.take()),
+                _ => panel,
+            };
+        }
+        Some(panel)
     }
 
     /// An installed widget's footer: its version, what a waiting update asks
