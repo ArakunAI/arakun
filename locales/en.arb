@@ -18551,6 +18551,14 @@
   "@extensions-category-empty": {
     "description": "Marketplace › Category: shown when no plugin, MCP server, skill or widget fits the category. {category} is its name."
   },
+  "extensions-search-start": "Type to search plugins, MCP servers, skills and widgets.",
+  "@extensions-search-start": {
+    "description": "Marketplace › Search: shown while the search box is empty."
+  },
+  "extensions-search-empty": "Nothing found for \"{query}\".",
+  "@extensions-search-empty": {
+    "description": "Marketplace › Search: shown when no plugin, MCP server, skill or widget matches. {query} is what was typed."
+  },
   "extensions-home-publishers": "Publishers",
   "@extensions-home-publishers": {
     "description": "Marketplace › Home: the heading over the companies that make the items."
