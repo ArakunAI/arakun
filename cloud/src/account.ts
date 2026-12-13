@@ -25,7 +25,7 @@
 // design, and the entries a team's signed log has about it, which the other
 // members' devices check.
 
-import { record, type Operator } from "./admin_log";
+import { announce, logRow, type Operator } from "./admin_log";
 import { drop, shareOrigin } from "./artifact_shares";
 import { SESSION_COOKIE, session } from "./auth";
 import { removeMachine } from "./cloud_machines";
@@ -67,8 +67,17 @@ export function account(
 async function deleteMe(request: Request, env: Env): Promise<Response> {
   const me = await session(request, env, { renew: false });
   if (!me) return error(401, "not signed in");
+  // Read again rather than from the session cache, which can be older than a
+  // block or a sign-out, since what follows cannot be undone.
+  const fresh = await env.DB.prepare(
+    `SELECT a.blocked_at IS NOT NULL AS blocked FROM sessions s JOIN accounts a ON a.id = s.account_id
+     WHERE s.id = ? AND s.account_id = ?`,
+  )
+    .bind(me.id, me.accountId)
+    .first<{ blocked: number }>();
+  if (!fresh) return error(401, "not signed in");
   // A blocked account could otherwise start again under a new sign-in.
-  if (me.blocked)
+  if (fresh.blocked)
     return error(403, "the account is blocked: write to us to have it deleted");
   const body = await jsonBody(request, MAX_BODY);
   const typed = isObject(body) ? body["confirm"] : undefined;
@@ -80,7 +89,7 @@ async function deleteMe(request: Request, env: Env): Promise<Response> {
   if (!names.includes(typed.trim().toLowerCase()))
     return error(400, "that is not the login or address of this account");
   const gone = await deleteAccount(env, me.accountId);
-  if (gone !== "deleted") return refused(gone);
+  if (Array.isArray(gone)) return refused(gone);
   log.info("account deleted", { by: "owner" });
   // The cookie goes with the account.
   return new Response(null, {
@@ -102,9 +111,11 @@ export async function adminDeleteAccount(
     .bind(accountId)
     .first<{ login: string }>();
   if (!login) return error(404, "no such account");
-  const gone = await deleteAccount(env, accountId);
-  if (gone !== "deleted") return refused(gone);
-  await record(env, ctx, op, "account.delete", accountId);
+  const gone = await deleteAccount(env, accountId, op);
+  if (Array.isArray(gone)) return refused(gone);
+  // Deleted meanwhile by its owner, so this call has nothing to log.
+  if (gone === "gone") return error(404, "no such account");
+  announce(env, ctx, op, "account.delete", accountId);
   return new Response(null, { status: 204 });
 }
 
@@ -145,10 +156,15 @@ function blockingTeams(db: D1Database, accountId: number): D1PreparedStatement {
 /// answered its name. A team's channels and events, and the page of a share
 /// uploaded meanwhile, go only after that batch: until then someone may join
 /// the team and need them, and the upload may still be writing.
+///
+/// "gone" is an account another delete took first. With `op`, the operator's
+/// log gets its row in the same batch, so only the call that deleted the
+/// account logs it.
 export async function deleteAccount(
   env: Env,
   accountId: number,
-): Promise<"deleted" | BlockingTeam[]> {
+  op?: Operator,
+): Promise<"deleted" | "gone" | BlockingTeam[]> {
   const db = env.DB;
   const blocking = await blockingTeams(db, accountId).all<BlockingTeam>();
   if (blocking.results.length > 0) return blocking.results;
@@ -194,6 +210,13 @@ export async function deleteAccount(
     db
       .prepare(
         `SELECT id FROM artifact_shares WHERE account_id = ?1 AND ${free}`,
+      )
+      .bind(accountId),
+    // Likewise the cloud environments made meanwhile, whose objects go after
+    // the batch.
+    db
+      .prepare(
+        `SELECT label FROM cloud_machines WHERE account_id = ?1 AND ${free}`,
       )
       .bind(accountId),
     // Teams where it is alone, with what cascades from them: channels,
@@ -266,6 +289,18 @@ export async function deleteAccount(
     db
       .prepare(`DELETE FROM artifact_shares WHERE account_id = ?1 AND ${free}`)
       .bind(accountId),
+    ...(op
+      ? [
+          logRow(
+            db,
+            op,
+            "account.delete",
+            accountId,
+            undefined,
+            `EXISTS (SELECT 1 FROM accounts WHERE id = ?1) AND ${free}`,
+          ),
+        ]
+      : []),
     // The rest cascades: identities, sessions, flags, devices and their
     // envelopes, memberships, requests, machines, notices, usage, push.
     db
@@ -275,9 +310,8 @@ export async function deleteAccount(
   ]);
   if ((results.at(-2)?.meta.changes ?? 0) === 0) {
     const still = rowsOf<BlockingTeam>(results.at(-1));
-    // Gone meanwhile, by another delete: what was asked for is done.
-    if (still.length === 0) return "deleted";
-    return still;
+    // Gone meanwhile, by another delete.
+    return still.length === 0 ? "gone" : still;
   }
   if (bucket) {
     const late = await Promise.allSettled(
@@ -286,6 +320,19 @@ export async function deleteAccount(
     for (const l of late)
       if (l.status === "rejected")
         report("removing a deleted account's shared page failed", l.reason);
+  }
+  if (ns) {
+    const late = await Promise.allSettled(
+      rowsOf<{ label: string }>(results[2]).map((r) =>
+        ns.get(ns.idFromName(r.label)).remove(),
+      ),
+    );
+    for (const l of late)
+      if (l.status === "rejected")
+        report(
+          "removing a deleted account's cloud environment failed",
+          l.reason,
+        );
   }
   // The relay closes the sockets of machines with no row, now rather than at
   // its alarm, and forgets them.

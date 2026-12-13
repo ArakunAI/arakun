@@ -284,6 +284,17 @@ async function create(
     identity: key.identity,
     identityPublic: key.identityPublic,
   });
+  // An account deleted since the insert took the row but may have missed the
+  // object, which it removes only after its batch.
+  const kept = await env.DB.prepare(
+    "SELECT 1 FROM cloud_machines WHERE label = ? AND account_id = ?",
+  )
+    .bind(key.label, accountId)
+    .first();
+  if (!kept) {
+    await stub.remove();
+    return error(404, "the account is gone");
+  }
   // The first start pulls the image, which takes a while: the answer does not
   // wait for it. GET /cloud/machines shows when it runs.
   ctx.waitUntil(

@@ -88,18 +88,45 @@ export async function record(
   accountId: number | null,
   detail?: Detail,
 ): Promise<void> {
-  await env.DB.prepare(
-    "INSERT INTO admin_log (at, operator_id, operator_login, action, account_id, detail) VALUES (?, ?, ?, ?, ?, ?)",
-  )
+  await logRow(env.DB, op, action, accountId, detail).run();
+  announce(env, ctx, op, action, accountId, detail);
+}
+
+/// The insert of one row, for a change that puts it in its own batch: the row
+/// is written only where `where` holds, which may name the account as ?1, so
+/// it goes in with the change or not at all.
+export function logRow(
+  db: D1Database,
+  op: Operator,
+  action: LogAction,
+  accountId: number | null,
+  detail?: Detail,
+  where = "1",
+): D1PreparedStatement {
+  return db
+    .prepare(
+      `INSERT INTO admin_log (at, operator_id, operator_login, action, account_id, detail)
+       SELECT ?2, ?3, ?4, ?5, ?1, ?6 WHERE ${where}`,
+    )
     .bind(
+      accountId,
       now(),
       op.id,
       op.login,
       action,
-      accountId,
       detail ? JSON.stringify(detail) : null,
-    )
-    .run();
+    );
+}
+
+/// Posts a row written by `logRow` to the staff channel, after the answer.
+export function announce(
+  env: Env,
+  ctx: ExecutionContext,
+  op: Operator,
+  action: LogAction,
+  accountId: number | null,
+  detail?: Detail,
+): void {
   const webhook = env.STAFF_WEBHOOK;
   if (webhook)
     ctx.waitUntil(

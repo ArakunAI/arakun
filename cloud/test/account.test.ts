@@ -49,6 +49,32 @@ function bound<T>(binding: T | undefined): T {
   return binding;
 }
 
+/// The database, with `meanwhile` run once after its first batch: between the
+/// first read of what the account has and the batch that deletes its rows.
+function afterFirstBatch(meanwhile: () => Promise<void>): {
+  db: D1Database;
+  ran: () => boolean;
+} {
+  let ran = false;
+  const db = new Proxy(env.DB, {
+    get(target, key) {
+      if (key !== "batch") {
+        const value: unknown = Reflect.get(target, key);
+        return typeof value === "function" ? value.bind(target) : value;
+      }
+      return async (statements: D1PreparedStatement[]) => {
+        const results = await target.batch(statements);
+        if (!ran) {
+          ran = true;
+          await meanwhile();
+        }
+        return results;
+      };
+    },
+  });
+  return { db, ran: () => ran };
+}
+
 describe("exporting an account", () => {
   it("answers what the server holds, without secrets", async () => {
     const me = await signIn(7001, "octocat", undefined, {
@@ -258,35 +284,18 @@ describe("deleting an account", () => {
     const me = await signIn(7011, "racer");
     const late = newShareId();
     const bucket = bound(env.ARTIFACTS);
-    // The upload lands between the first read of the shares and the batch
-    // that deletes their rows.
-    let landed = false;
-    const db = new Proxy(env.DB, {
-      get(target, key) {
-        if (key !== "batch") {
-          const value: unknown = Reflect.get(target, key);
-          return typeof value === "function" ? value.bind(target) : value;
-        }
-        return async (statements: D1PreparedStatement[]) => {
-          const results = await target.batch(statements);
-          if (!landed) {
-            landed = true;
-            await target
-              .prepare(
-                "INSERT INTO artifact_shares (id, account_id, title, size, created_at) VALUES (?, ?, 'Late', 1, 1)",
-              )
-              .bind(late, me.account_id)
-              .run();
-            await bucket.put(late, "<h1>Late</h1>");
-          }
-          return results;
-        };
-      },
+    const { db, ran } = afterFirstBatch(async () => {
+      await env.DB.prepare(
+        "INSERT INTO artifact_shares (id, account_id, title, size, created_at) VALUES (?, ?, 'Late', 1, 1)",
+      )
+        .bind(late, me.account_id)
+        .run();
+      await bucket.put(late, "<h1>Late</h1>");
     });
     expect(await deleteAccount({ ...env, DB: db }, me.account_id)).toBe(
       "deleted",
     );
-    expect(landed).toBe(true);
+    expect(ran()).toBe(true);
     expect(await count("artifact_shares", "id = ?", late)).toBe(0);
     expect(await bucket.get(late)).toBeNull();
   });
@@ -305,6 +314,31 @@ describe("deleting an account", () => {
     expect(made.status).toBe(201);
     const { label } = await made.json<{ label: string }>();
     expect((await deleteMe(me.session, "cloudy")).status).toBe(204);
+    expect(await count("cloud_machines", "label = ?", label)).toBe(0);
+    const machines = bound(env.CLOUD_MACHINE);
+    expect(await machines.get(machines.idFromName(label)).state()).toBeNull();
+  });
+
+  it("removes a cloud environment made while the account was being deleted", async () => {
+    const me = await signIn(7012, "cloudracer");
+    await call(
+      "PUT",
+      `/admin/users/${me.account_id}/flags/${CLOUD_FLAG}`,
+      ADMIN,
+    );
+    let label = "";
+    const { db, ran } = afterFirstBatch(async () => {
+      const made = await call("POST", "/cloud/machines", {
+        ...as(me.session),
+        "Content-Type": "application/json",
+      });
+      expect(made.status).toBe(201);
+      label = (await made.json<{ label: string }>()).label;
+    });
+    expect(await deleteAccount({ ...env, DB: db }, me.account_id)).toBe(
+      "deleted",
+    );
+    expect(ran()).toBe(true);
     expect(await count("cloud_machines", "label = ?", label)).toBe(0);
     const machines = bound(env.CLOUD_MACHINE);
     expect(await machines.get(machines.idFromName(label)).state()).toBeNull();
@@ -335,6 +369,21 @@ describe("the operator deleting an account", () => {
     expect(
       (await call("DELETE", `/admin/users/${me.account_id}`, ADMIN)).status,
     ).toBe(404);
+  });
+
+  it("writes no log for an account its owner deleted first", async () => {
+    const me = await signIn(7013, "octocat");
+    expect(await deleteAccount(env, me.account_id)).toBe("deleted");
+    expect(
+      await deleteAccount(env, me.account_id, { id: null, login: null }),
+    ).toBe("gone");
+    expect(
+      await count(
+        "admin_log",
+        "action = 'account.delete' AND account_id = ?",
+        me.account_id,
+      ),
+    ).toBe(0);
   });
 
   it("is refused for an account in a team with others", async () => {
