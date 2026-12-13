@@ -1508,6 +1508,7 @@ impl Shell {
                         heard.label(),
                         picked == Some(heard),
                     )
+                    // action: none, a pick inside the setup, sent when it closes
                     .on_click(
                         cx.listener(move |this, _, _, cx| this.onboarding_pick_heard(heard, cx)),
                     )
