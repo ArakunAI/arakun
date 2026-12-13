@@ -75,10 +75,7 @@ impl Page {
     /// Whether Browse's tabs (Plugins, MCP servers, Skills, Widgets) show
     /// over the page: on the pages that still draw Browse's lists.
     pub(super) fn browses(&self) -> bool {
-        matches!(
-            self,
-            Page::Search | Page::Publisher(_) | Page::Detail { .. }
-        )
+        matches!(self, Page::Publisher(_) | Page::Detail { .. })
     }
 
     /// Whether the page narrows Browse's lists, so the sections over them
@@ -261,7 +258,7 @@ mod tests {
         assert!(!Page::Home.browses());
         assert!(!Page::Installed.browses());
         assert!(!Page::Community.browses());
-        assert!(Page::Search.browses());
+        assert!(!Page::Search.browses());
         assert!(!Page::Category(Cat::Code).browses());
         assert!(Page::Publisher("GitHub".into()).browses());
     }
