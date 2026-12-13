@@ -7,17 +7,19 @@
 //! the search box and the agent picker.
 //!
 //! Pages that are not built yet draw what the Marketplace had before:
-//! Browse's lists for a search, a category and a publisher, Browse's
+//! Browse's lists for a search and a publisher, Browse's
 //! details for an item, and the Installed lists.
 
 use super::market::{Item, ItemStatus, Market};
 use super::*;
 use crate::agent::marketplace::{self, PluginEntry};
+use crate::agent::skills_sh::SkillEntry;
 
 mod category;
 mod detail;
 mod home;
 mod installed;
+mod mixed;
 mod nav;
 mod publisher;
 mod search;
@@ -75,20 +77,19 @@ impl Page {
     pub(super) fn browses(&self) -> bool {
         matches!(
             self,
-            Page::Search | Page::Category(_) | Page::Publisher(_) | Page::Detail { .. }
+            Page::Search | Page::Publisher(_) | Page::Detail { .. }
         )
     }
 
     /// Whether the page narrows Browse's lists, so the sections over them
     /// that show everything (Featured, the widgets shelf) stay off.
     pub(super) fn narrows(&self) -> bool {
-        matches!(self, Page::Category(_) | Page::Publisher(_))
+        matches!(self, Page::Publisher(_))
     }
 
     /// Whether Browse's plugin list keeps `p` on this page.
     pub(super) fn keeps_plugin(&self, p: &marketplace::PluginEntry) -> bool {
         match self {
-            Page::Category(c) => Cat::of_plugin(p) == Some(*c),
             Page::Publisher(name) => publisher::makes_plugin(name, p),
             _ => true,
         }
@@ -97,7 +98,6 @@ impl Page {
     /// Whether Browse's server list keeps `s` on this page.
     pub(super) fn keeps_server(&self, s: &marketplace::RegistryServer) -> bool {
         match self {
-            Page::Category(c) => Cat::of_server(s) == Some(*c),
             Page::Publisher(name) => s.official.as_deref() == Some(name.as_str()),
             _ => true,
         }
@@ -118,6 +118,11 @@ pub(super) struct PageState {
     scroll: ScrollHandle,
     /// The search box's placeholder as last set, so it is set only when it changes.
     hint: SharedString,
+    /// The type chip picked over a mixed list (`mixed.rs`); `None` is All.
+    type_filter: Option<mixed::ItemType>,
+    /// The skills skills.sh listed for `cat_skills_for`.
+    cat_skills: Loadable<Vec<SkillEntry>, SharedString>,
+    cat_skills_for: Option<Cat>,
 }
 
 impl ExtensionsView {
@@ -257,7 +262,7 @@ mod tests {
         assert!(!Page::Installed.browses());
         assert!(!Page::Community.browses());
         assert!(Page::Search.browses());
-        assert!(Page::Category(Cat::Code).browses());
+        assert!(!Page::Category(Cat::Code).browses());
         assert!(Page::Publisher("GitHub".into()).browses());
     }
 
@@ -277,12 +282,9 @@ mod tests {
     }
 
     #[test]
-    fn a_category_or_publisher_page_narrows_browses_list() {
+    fn a_publisher_page_narrows_browses_list() {
         let sentry = plugin("sentry", Some("monitoring"), Some("Sentry"));
         let figma = plugin("figma", Some("design"), Some("Figma"));
-        let errors = Page::Category(Cat::Errors);
-        assert!(errors.keeps_plugin(&sentry));
-        assert!(!errors.keeps_plugin(&figma));
         let by_figma = Page::Publisher("Figma".into());
         assert!(by_figma.keeps_plugin(&figma));
         assert!(!by_figma.keeps_plugin(&sentry));
