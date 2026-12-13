@@ -67,6 +67,7 @@ mod headless;
 mod history;
 mod http;
 mod idle;
+mod install_source;
 mod island_host;
 mod issue_link;
 mod keymap;
@@ -195,6 +196,7 @@ fn main() {
     // Sends only what the user agreed to; the first launch asks (`ask_telemetry`).
     telemetry::init();
     telemetry::capture(telemetry::events::APP_LAUNCHED, &[]);
+    install_source::send_detected();
     update::clean_up();
     let started = std::time::Instant::now();
     // Without a display server gpui runs headless, and nothing would ever show.

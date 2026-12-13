@@ -1022,16 +1022,17 @@ mod tests {
         } else {
             "echo started; sleep 30"
         };
-        let run = run_check(
-            &std::env::temp_dir(),
-            slow,
-            None,
-            Duration::from_millis(300),
-        )
-        .unwrap();
+        // `cmd` on a loaded Windows runner can take over 300 ms to print, so it
+        // gets more time there. The command still runs far longer than that.
+        let timeout = if cfg!(windows) {
+            Duration::from_secs(2)
+        } else {
+            Duration::from_millis(300)
+        };
+        let run = run_check(&std::env::temp_dir(), slow, None, timeout).unwrap();
         assert!(run.timed_out && !run.passed());
         assert_eq!(run.output, "started");
-        assert!(run.elapsed < Duration::from_secs(5));
+        assert!(run.elapsed < Duration::from_secs(10));
     }
 
     #[cfg(unix)]

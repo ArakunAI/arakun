@@ -3335,6 +3335,42 @@
   "@onboarding-reports-off": {
     "description": "Onboarding › Connect › Crash reports: the switch is off."
   },
+  "onboarding-heard-title": "Where did you hear about Arakun?",
+  "@onboarding-heard-title": {
+    "description": "Onboarding \u203a Connect: an optional question with a few answers to pick from, shown on the first launch when the download doesn't say."
+  },
+  "onboarding-heard-about": "Optional. Sent with usage counts, if they're on.",
+  "@onboarding-heard-about": {
+    "description": "Onboarding \u203a Connect: under the question about where the person heard about Arakun."
+  },
+  "onboarding-heard-x": "X",
+  "@onboarding-heard-x": {
+    "description": "Onboarding \u203a Connect \u203a Where did you hear about Arakun: the social network X, formerly Twitter."
+  },
+  "onboarding-heard-github": "GitHub",
+  "@onboarding-heard-github": {
+    "description": "Onboarding \u203a Connect \u203a Where did you hear about Arakun: an answer."
+  },
+  "onboarding-heard-search": "Search",
+  "@onboarding-heard-search": {
+    "description": "Onboarding \u203a Connect \u203a Where did you hear about Arakun: a search engine."
+  },
+  "onboarding-heard-youtube": "YouTube",
+  "@onboarding-heard-youtube": {
+    "description": "Onboarding \u203a Connect \u203a Where did you hear about Arakun: an answer."
+  },
+  "onboarding-heard-forum": "Reddit or Hacker News",
+  "@onboarding-heard-forum": {
+    "description": "Onboarding \u203a Connect \u203a Where did you hear about Arakun: an online forum."
+  },
+  "onboarding-heard-friend": "A friend or colleague",
+  "@onboarding-heard-friend": {
+    "description": "Onboarding \u203a Connect \u203a Where did you hear about Arakun: an answer."
+  },
+  "onboarding-heard-other": "Somewhere else",
+  "@onboarding-heard-other": {
+    "description": "Onboarding \u203a Connect \u203a Where did you hear about Arakun: any other place."
+  },
   "onboarding-reports-holds": "What a crash report holds",
   "@onboarding-reports-holds": {
     "description": "Onboarding › Connect: the caption above what a crash report holds."
@@ -18514,6 +18550,50 @@
   "extensions-home-publisher-name": "{name}, verified, {items}",
   "@extensions-home-publisher-name": {
     "description": "Marketplace › Home: what a screen reader says for a publisher card. {items} is how many items it makes, like 3 items."
+  },
+  "extensions-mixed-all": "All {count}",
+  "@extensions-mixed-all": {
+    "description": "Marketplace › a list of every type: the chip that shows all of them, with how many there are."
+  },
+  "extensions-mixed-plugins": "Plugins {count}",
+  "@extensions-mixed-plugins": {
+    "description": "Marketplace › a list of every type: the chip that shows only plugins, with how many there are."
+  },
+  "extensions-mixed-servers": "MCP servers {count}",
+  "@extensions-mixed-servers": {
+    "description": "Marketplace › a list of every type: the chip that shows only MCP servers, with how many there are."
+  },
+  "extensions-mixed-skills": "Skills {count}",
+  "@extensions-mixed-skills": {
+    "description": "Marketplace › a list of every type: the chip that shows only skills, with how many there are."
+  },
+  "extensions-mixed-widgets": "Widgets {count}",
+  "@extensions-mixed-widgets": {
+    "description": "Marketplace › a list of every type: the chip that shows only widgets, with how many there are."
+  },
+  "extensions-mixed-widget-meta": "Widget · by {author}",
+  "@extensions-mixed-widget-meta": {
+    "description": "Marketplace › a list of every type: the line under a widget. {author} is who made it."
+  },
+  "extensions-category-back": "Back",
+  "@extensions-category-back": {
+    "description": "Marketplace › Category: goes back to Home."
+  },
+  "extensions-category-loading": "Reading the catalogs…",
+  "@extensions-category-loading": {
+    "description": "Marketplace › Category: shown while the list is still being read."
+  },
+  "extensions-category-empty": "Nothing in {category} yet.",
+  "@extensions-category-empty": {
+    "description": "Marketplace › Category: shown when no plugin, MCP server, skill or widget fits the category. {category} is its name."
+  },
+  "extensions-search-start": "Type to search plugins, MCP servers, skills and widgets.",
+  "@extensions-search-start": {
+    "description": "Marketplace › Search: shown while the search box is empty."
+  },
+  "extensions-search-empty": "Nothing found for \"{query}\".",
+  "@extensions-search-empty": {
+    "description": "Marketplace › Search: shown when no plugin, MCP server, skill or widget matches. {query} is what was typed."
   },
   "extensions-home-publishers": "Publishers",
   "@extensions-home-publishers": {

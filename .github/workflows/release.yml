@@ -667,6 +667,70 @@ jobs:
             if (-not (Test-Path (Join-Path $dir $f))) { throw "the archive has no $f" }
           }
 
+      # The packaged arakun.exe started as a user starts it, not `--version`: it
+      # must open its window (GPUI and Direct3D 11) and stay up. That is what a
+      # missing DLL or a startup crash breaks (#2704, #2707). It runs in a
+      # throwaway data folder: ARAKUN_STATE and LOCALAPPDATA move the state, the
+      # log and the control socket there, as `arakun dev start` does.
+      #
+      # The runner has no real GPU. gpui walks every DXGI adapter, so Windows'
+      # software one (WARP, "Microsoft Basic Render Driver") should do; if this
+      # step fails with the GPU notice in the log, the runner has no usable
+      # adapter and the failure is the runner's, not the build's.
+      #
+      # ARAKUN_TIMING makes it log "window opened in ..." once open_window
+      # returned. CEF starts only when a browser tab opens, so this does not
+      # start it; libcef.dll is only checked for above and by Imports.
+      - name: Launch smoke test
+        shell: pwsh
+        timeout-minutes: 3
+        run: |
+          $exe = (Get-Item smoke/*/arakun.exe).FullName
+          $data = Join-Path $env:RUNNER_TEMP 'arakun-launch'
+          Remove-Item -Recurse -Force $data -ErrorAction SilentlyContinue
+          New-Item -ItemType Directory -Force -Path "$data/arakun" | Out-Null
+          $log = "$data/arakun/arakun.log"
+          # Start-Process hands the child this environment.
+          $env:LOCALAPPDATA = $data
+          $env:ARAKUN_STATE = "$data/arakun/state.json"
+          $env:ARAKUN_TIMING = '1'
+          $env:ARAKUN_TELEMETRY = '0'
+          $env:ARAKUN_CI = 'off'
+          $p = Start-Process -FilePath $exe -WorkingDirectory $data -PassThru
+          $failure = $null
+          $opened = $false
+          try {
+            # 20 s, so a crash after the window opened (the first frames, the
+            # state load) still shows; an early exit ends the wait at once.
+            $deadline = (Get-Date).AddSeconds(20)
+            while ((Get-Date) -lt $deadline) {
+              Start-Sleep -Seconds 1
+              if ($p.HasExited) {
+                $failure = "arakun.exe exited early with code $($p.ExitCode)"
+                break
+              }
+              if (-not $opened -and (Test-Path $log) -and (Select-String -Path $log -SimpleMatch 'arakun: window opened in' -Quiet)) {
+                $opened = $true
+                Write-Host 'the window opened'
+              }
+            }
+            if (-not $failure -and -not $opened) {
+              $failure = 'arakun.exe stayed up for 20 s but never logged that its window opened'
+            }
+          } finally {
+            Write-Host "--- $log"
+            if (Test-Path $log) { Get-Content $log -Tail 80 } else { Write-Host '(no log)' }
+            if (-not $p.HasExited) {
+              # Close the window as a user would, so the quit path runs too.
+              [void]$p.CloseMainWindow()
+              if (-not $p.WaitForExit(10000)) {
+                Write-Host 'arakun.exe did not quit within 10 s; ending it'
+                Stop-Process -Id $p.Id -Force
+              }
+            }
+          }
+          if ($failure) { throw $failure }
+
       # The runner has the Visual C++ runtime, so the smoke test above would pass
       # even if arakun.exe needed it. A clean Windows has none: the C runtime is
       # linked in (.cargo/config.toml), and no .exe or .dll of the archive may
