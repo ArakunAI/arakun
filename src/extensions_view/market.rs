@@ -133,7 +133,7 @@ impl ExtensionsView {
     }
 
     /// Asks skills.sh for the search box's words, unless it answered them already.
-    fn search_skills(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn search_skills(&mut self, cx: &mut Context<Self>) {
         let query = self.query.read(cx).text().trim().to_string();
         if (self.ms.skills.data.is_some() || self.ms.skills.error.is_some())
             && query == self.ms.skills_for
@@ -395,7 +395,9 @@ impl ExtensionsView {
 
     /// Asks the registry for the search box's words, after a pause in typing.
     pub(super) fn query_changed(&mut self, cx: &mut Context<Self>) {
-        if self.kind == Kind::Marketplace && self.market == Market::Skills {
+        if self.kind == Kind::Marketplace
+            && (self.market == Market::Skills || self.pages.page == Page::Search)
+        {
             // This drops a search on its way: it is asked again, and nothing is
             // loading until it is (the words may be back to ones already answered).
             self.ms.skills_asking = None;
@@ -822,7 +824,7 @@ impl ExtensionsView {
         (((width + gap) / (MIN_CARD + gap)).floor() as usize).clamp(1, 4)
     }
 
-    fn installed(&self, item: &Item) -> bool {
+    pub(super) fn installed(&self, item: &Item) -> bool {
         // In a repository, what it has: its files, and Claude's list for it.
         let at = self.at(item.kind());
         if self.targets.target.is_none() && at != Where::User {
@@ -3323,7 +3325,7 @@ impl Item {
         }
     }
 
-    fn description(&self) -> String {
+    pub(super) fn description(&self) -> String {
         match self {
             Item::Plugin(p) => p.description.clone(),
             Item::Server(s) => s.description.clone(),
