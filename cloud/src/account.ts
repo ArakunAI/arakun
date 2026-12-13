@@ -142,8 +142,9 @@ function blockingTeams(db: D1Database, accountId: number): D1PreparedStatement {
 /// again: when a step fails, the account is still there and a second try
 /// finishes. The D1 rows go next, in one batch, and only while the account is
 /// still in no team with others; a person who joined one meanwhile is
-/// answered its name. A team's channels and events go only after that batch
-/// deleted the team: until then someone may join it and need them.
+/// answered its name. A team's channels and events, and the page of a share
+/// uploaded meanwhile, go only after that batch: until then someone may join
+/// the team and need them, and the upload may still be writing.
 export async function deleteAccount(
   env: Env,
   accountId: number,
@@ -152,7 +153,10 @@ export async function deleteAccount(
   const blocking = await blockingTeams(db, accountId).all<BlockingTeam>();
   if (blocking.results.length > 0) return blocking.results;
 
-  const [cloud, shares, labels] = await db.batch([
+  // A team takes a member only by approving a pending request, so with none
+  // left no team can take the account while its machines and pages go.
+  const [, cloud, shares, labels] = await db.batch([
+    db.prepare("DELETE FROM pending WHERE account_id = ?").bind(accountId),
     db
       .prepare("SELECT label FROM cloud_machines WHERE account_id = ?")
       .bind(accountId),
@@ -183,6 +187,13 @@ export async function deleteAccount(
       .prepare(
         `SELECT m.team_id, c.channel_id FROM members m LEFT JOIN channels c ON c.team_id = m.team_id
          WHERE m.account_id = ?1 AND ${free}`,
+      )
+      .bind(accountId),
+    // The shares the batch deletes: those an upload added since the read
+    // above still have a page, which goes after the batch.
+    db
+      .prepare(
+        `SELECT id FROM artifact_shares WHERE account_id = ?1 AND ${free}`,
       )
       .bind(accountId),
     // Teams where it is alone, with what cascades from them: channels,
@@ -267,6 +278,14 @@ export async function deleteAccount(
     // Gone meanwhile, by another delete: what was asked for is done.
     if (still.length === 0) return "deleted";
     return still;
+  }
+  if (bucket) {
+    const late = await Promise.allSettled(
+      rowsOf<{ id: string }>(results[1]).map((r) => bucket.delete(r.id)),
+    );
+    for (const l of late)
+      if (l.status === "rejected")
+        report("removing a deleted account's shared page failed", l.reason);
   }
   // The relay closes the sockets of machines with no row, now rather than at
   // its alarm, and forgets them.
