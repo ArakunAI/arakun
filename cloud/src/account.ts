@@ -26,7 +26,7 @@
 // members' devices check.
 
 import { record, type Operator } from "./admin_log";
-import { drop } from "./artifact_shares";
+import { drop, shareOrigin } from "./artifact_shares";
 import { SESSION_COOKIE, session } from "./auth";
 import { removeMachine } from "./cloud_machines";
 import { recheckMachine } from "./machines";
@@ -373,13 +373,13 @@ async function exportAccount(request: Request, env: Env): Promise<Response> {
     ),
     query("SELECT reason, held_at FROM cloud_holds WHERE account_id = ?1"),
     query(
-      "SELECT status, requested_at, decided_at, reason, gh_login FROM cloud_access_requests WHERE account_id = ?1",
+      "SELECT status, requested_at, decided_at, reason, gh_login, gh_created_at, gh_public_repos, gh_followers, gh_following, terms_version FROM cloud_access_requests WHERE account_id = ?1",
     ),
     query(
-      "SELECT status, requested_at, decided_at, reason, gh_login FROM teams_access_requests WHERE account_id = ?1",
+      "SELECT status, requested_at, decided_at, reason, gh_login, gh_created_at, gh_public_repos, gh_followers, gh_following FROM teams_access_requests WHERE account_id = ?1",
     ),
     query(
-      "SELECT status, requested_at, decided_at, reason, gh_login FROM artifact_access_requests WHERE account_id = ?1",
+      "SELECT status, requested_at, decided_at, reason, gh_login, gh_created_at, gh_public_repos, gh_followers, gh_following FROM artifact_access_requests WHERE account_id = ?1",
     ),
     query(
       "SELECT platform, email, status, requested_at, decided_at FROM beta_signups WHERE account_id = ?1 ORDER BY platform",
@@ -415,6 +415,7 @@ async function exportAccount(request: Request, env: Env): Promise<Response> {
       "SELECT at, action, detail FROM admin_log WHERE account_id = ?1 ORDER BY id",
     ),
   ]);
+  const base = shareOrigin(env);
   const rows = (i: number) => rowsOf<Record<string, unknown>>(results[i]);
   const body = {
     exported_at: now(),
@@ -441,7 +442,12 @@ async function exportAccount(request: Request, env: Env): Promise<Response> {
       artifacts: rows(15)[0] ?? null,
     },
     beta_signups: rows(16),
-    shared_artifacts: rows(17),
+    // The link, not the page: a hundred pages of up to 10 MB do not fit in
+    // one answer, and the link opens each until the account goes.
+    shared_artifacts: rows(17).map((r) => ({
+      ...r,
+      url: base ? `${base}/${String(r["id"])}` : null,
+    })),
     notices: rows(18),
     notices_read: rows(19).map((r) => r["notice_id"]),
     phone_notifications: rows(20),

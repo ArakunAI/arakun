@@ -82,7 +82,7 @@ function shareJson(origin: string, r: ShareRow) {
 }
 
 /// The origin links start with, without a slash at the end, or null.
-function origin(env: Env): string | null {
+export function shareOrigin(env: Env): string | null {
   if (!env.ARTIFACTS_ORIGIN) return null;
   // A loop, not /\/+$/: that regex restarts at every slash of a long run.
   let end = env.ARTIFACTS_ORIGIN.length;
@@ -121,7 +121,7 @@ async function share(request: Request, env: Env, url: URL): Promise<Response> {
   if (!s) return error(401, "not signed in");
   if (s.blocked) return error(403, "blocked");
   if (!s.flagged) return error(403, ACCESS_REQUIRED);
-  const base = origin(env);
+  const base = shareOrigin(env);
   if (!env.ARTIFACTS || !base) return error(503, NOT_SET_UP);
   let limited: boolean;
   try {
@@ -201,7 +201,7 @@ async function share(request: Request, env: Env, url: URL): Promise<Response> {
 async function list(request: Request, env: Env): Promise<Response> {
   const s = await session(request, env);
   if (!s) return error(401, "not signed in");
-  const base = origin(env);
+  const base = shareOrigin(env);
   if (!base) return error(503, NOT_SET_UP);
   const rows = await env.DB.prepare(
     "SELECT id, title, size, created_at FROM artifact_shares WHERE account_id = ? ORDER BY created_at DESC, id",
@@ -282,7 +282,7 @@ async function listAll(env: Env, url: URL): Promise<Response> {
     text === null ? null : NUMERIC_ID.test(text) ? Number(text) : NaN;
   if (account !== null && !Number.isSafeInteger(account))
     return error(400, "account_id must be a positive integer");
-  const base = origin(env) ?? "";
+  const base = shareOrigin(env) ?? "";
   const rows = await env.DB.prepare(
     `SELECT a.id, a.title, a.size, a.created_at, a.account_id, u.login
      FROM artifact_shares a JOIN accounts u ON u.id = a.account_id

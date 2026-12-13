@@ -197,6 +197,6 @@ team where you are the only member, and every record about it. A snapshot of a c
 environment stays at Cloudflare for up to 30 days, as above. A team with other
 members stays, so you leave it, hand it over or delete it first. Our record of what
 we changed on the account stays. **A copy of your data** is everything above that
-Arakun keeps about the account, as one file; team messages are not in it, because
-Arakun cannot read them. Until the app has both (#897), write to
+Arakun keeps about the account, as one file; a shared artifact is in it as its link,
+and team messages are not in it, because Arakun cannot read them. Until the app has both (#897), write to
 **[To fill in: the support address]** and we do it for you.

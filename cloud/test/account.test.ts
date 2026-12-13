@@ -84,6 +84,38 @@ describe("exporting an account", () => {
     expect(text).not.toContain("token_hash");
   });
 
+  it("has the access request as stored, and links to the shared pages", async () => {
+    const me = await signIn(7010, "asker");
+    await env.DB.prepare(
+      `INSERT INTO cloud_access_requests (account_id, status, requested_at, gh_login, gh_created_at, gh_public_repos, gh_followers, gh_following, terms_version)
+       VALUES (?, 'pending', 1, 'asker', 2, 3, 4, 5, '2026-01')`,
+    )
+      .bind(me.account_id)
+      .run();
+    await call("PUT", `/admin/users/${me.account_id}/flags/artifacts`, ADMIN);
+    const shared = await call(
+      "POST",
+      "/artifacts/shares?title=Hello",
+      { ...as(me.session), "Content-Type": "text/html" },
+      "<h1>Hello</h1>",
+    );
+    const { url } = await shared.json<{ url: string }>();
+    const body = await (
+      await call("GET", "/me/export", as(me.session))
+    ).json<{
+      access_requests: { cloud: unknown };
+      shared_artifacts: { url: string }[];
+    }>();
+    expect(body.access_requests.cloud).toMatchObject({
+      gh_created_at: 2,
+      gh_public_repos: 3,
+      gh_followers: 4,
+      gh_following: 5,
+      terms_version: "2026-01",
+    });
+    expect(body.shared_artifacts.map((s) => s.url)).toEqual([url]);
+  });
+
   it("needs a session", async () => {
     expect((await call("GET", "/me/export")).status).toBe(401);
   });
