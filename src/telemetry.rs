@@ -24,6 +24,9 @@
 //! itself is `crash`'s, which also keeps a crash log on this machine whatever
 //! the answer was.
 //!
+//! What PostHog took is written to `app_dir/telemetry-sent.jsonl`, one event
+//! per line, so Settings › Privacy can show the user all of it (`sent_events`).
+//!
 //! Feedback is different. A survey response the user sends on purpose (user
 //! and error feedback) goes out even if usage is off, because pressing Send is
 //! the consent (`feedback_allowed`). Agent feedback and popover surveys still
@@ -913,11 +916,55 @@ fn send(batch: &[Value], agent: &ureq::Agent) {
     if batch.is_empty() {
         return;
     }
-    let body = payload(&batch).to_string();
+    let body = payload(&batch);
     SENDING.with(|s| s.set(true));
     let url = format!("{}/batch/", HOST.trim_end_matches('/'));
-    let _ = crate::http::json_call(agent, "POST", &url, None, Some(body), 64 * 1024);
+    let reply =
+        crate::http::json_call(agent, "POST", &url, None, Some(body.to_string()), 64 * 1024);
+    // Only what PostHog took: Settings › Privacy lists it as sent.
+    if reply.is_ok_and(|r| (200..300).contains(&r.status)) {
+        record_sent(&sent_log(), &body, MAX_SENT_LOG);
+    }
     SENDING.with(|s| s.set(false));
+}
+
+/// How much of what was sent is kept on this machine.
+const MAX_SENT_LOG: u64 = 256 * 1024;
+
+fn sent_log() -> PathBuf {
+    crate::paths::store(crate::paths::TELEMETRY_SENT)
+}
+
+/// Adds the events in `body` (a `payload`) to the log at `path`, one per
+/// line, without the project key.
+fn record_sent(path: &std::path::Path, body: &Value, max: u64) {
+    // The send thread and a panicking thread may both write.
+    static WRITING: Mutex<()> = Mutex::new(());
+    let Some(batch) = body["batch"].as_array() else {
+        return;
+    };
+    let lines: String = batch.iter().map(|e| format!("{e}\n")).collect();
+    let _guard = lock(&WRITING);
+    let _ = crate::crash::append(path, &lines, max, b"\n");
+}
+
+/// The newest `max` events in the log at `path`, newest first. A line that
+/// is not an event is skipped.
+pub fn sent_events(path: &std::path::Path, max: usize) -> Vec<Value> {
+    let Ok(text) = std::fs::read_to_string(path) else {
+        return Vec::new();
+    };
+    text.lines()
+        .rev()
+        .filter_map(|l| serde_json::from_str::<Value>(l).ok())
+        .filter(Value::is_object)
+        .take(max)
+        .collect()
+}
+
+/// [`sent_events`] from the log in the data folder.
+pub fn sent_events_here(max: usize) -> Vec<Value> {
+    sent_events(&sent_log(), max)
 }
 
 fn agent() -> &'static ureq::Agent {
@@ -1579,5 +1626,64 @@ mod tests {
                 usage: false
             }
         );
+    }
+
+    fn sent_dir(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("arakun-sent-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        dir
+    }
+
+    #[test]
+    fn the_sent_log_keeps_each_event_without_the_key_or_markers() {
+        let path = sent_dir("key").join("telemetry-sent.jsonl");
+        let mut feedback = event_json("survey sent", Map::new());
+        feedback[FEEDBACK_MARK] = "user".into();
+        let launched = event_json(events::APP_LAUNCHED, Map::new());
+        let body = payload(&[&launched, &feedback]);
+        record_sent(&path, &body, MAX_SENT_LOG);
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert!(!text.contains(KEY), "{text}");
+        assert!(!text.contains("api_key"), "{text}");
+        assert!(!text.contains(FEEDBACK_MARK), "{text}");
+        assert_eq!(text.lines().count(), 2, "{text}");
+        let newest = sent_events(&path, 10);
+        assert_eq!(newest[0]["event"], "survey sent");
+        assert_eq!(newest[1]["event"], events::APP_LAUNCHED);
+    }
+
+    #[test]
+    fn the_sent_log_lists_the_newest_and_skips_broken_lines() {
+        let dir = sent_dir("newest");
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("telemetry-sent.jsonl");
+        std::fs::write(
+            &path,
+            "{\"event\":\"a\"}\nnot json\n{\"event\":\"b\"}\n{\"event\":\"c\"}\n",
+        )
+        .unwrap();
+        let events: Vec<_> = sent_events(&path, 2)
+            .into_iter()
+            .map(|e| e["event"].clone())
+            .collect();
+        assert_eq!(events, ["c", "b"]);
+        assert!(sent_events(&dir.join("missing"), 5).is_empty());
+    }
+
+    #[test]
+    fn a_full_sent_log_loses_its_oldest_events() {
+        let path = sent_dir("cap").join("telemetry-sent.jsonl");
+        for n in 0..20 {
+            let e = event_json(&format!("event {n}"), Map::new());
+            record_sent(&path, &payload(&[&e]), 2_000);
+        }
+        let len = std::fs::metadata(&path).unwrap().len();
+        assert!(len < 4_000, "{len}");
+        let newest = sent_events(&path, 100);
+        assert_eq!(newest[0]["event"], "event 19");
+        assert!(newest.iter().all(|e| e["event"] != "event 0"));
+        // Every line left is a whole event.
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert_eq!(text.lines().count(), newest.len());
     }
 }

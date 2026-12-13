@@ -181,6 +181,7 @@ With `ARAKUN_STATE` set, these are in the folder of that file instead.
 | The PR agent's cards you saw and dealt with (arakun-pilot) | `%LOCALAPPDATA%\arakun\pilot.json` |
 | The merges archived | `%LOCALAPPDATA%\arakun\settled.json` |
 | Your answer about crash reports and usage counts (Settings › Privacy) | `%LOCALAPPDATA%\arakun\telemetry.json` |
+| What Arakun sent to its PostHog project, newest last (Settings › Privacy) | `%LOCALAPPDATA%\arakun\telemetry-sent.jsonl` |
 | Held while the update channel switches | `%LOCALAPPDATA%\arakun\update-channel.lock` |
 | Every panic, kept on this machine | `%LOCALAPPDATA%\arakun\crash.log` |
 | That Arakun is running: one left behind means the last run crashed | `%LOCALAPPDATA%\arakun\running` |

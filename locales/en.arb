@@ -8359,6 +8359,38 @@
   "@settings-row-feedback-keywords": {
     "description": "Settings search: more words that find Feedback, in Privacy, besides its name and help text. Space-separated search words in lower case: keep them short, and add the words a reader of your language would type. English still finds it."
   },
+  "settings-row-sent-log-title": "What Arakun sent",
+  "@settings-row-sent-log-title": {
+    "description": "Settings › Privacy › Sent to Arakun: the name of a setting that lists the crash reports and usage counts this computer sent."
+  },
+  "settings-row-sent-log-description": "Every crash report and usage count this computer sent, newest first, as it was sent.",
+  "@settings-row-sent-log-description": {
+    "description": "Settings › Privacy › Sent to Arakun: the help text under What Arakun sent."
+  },
+  "settings-row-sent-log-keywords": "telemetry analytics posthog events log history",
+  "@settings-row-sent-log-keywords": {
+    "description": "Settings search: more words that find What Arakun sent, in Privacy, besides its name and help text. Space-separated search words in lower case: keep them short, and add the words a reader of your language would type. English still finds it."
+  },
+  "settings-sent-log-show": "Show",
+  "@settings-sent-log-show": {
+    "description": "Settings › Privacy › What Arakun sent: the button that shows the list of sent events."
+  },
+  "settings-sent-log-hide": "Hide",
+  "@settings-sent-log-hide": {
+    "description": "Settings › Privacy › What Arakun sent: the button that hides the list again."
+  },
+  "settings-sent-log-open-file": "Open File",
+  "@settings-sent-log-open-file": {
+    "description": "Settings › Privacy › What Arakun sent: the button that opens the file the list is kept in, in the system's default app."
+  },
+  "settings-sent-log-empty": "Nothing sent yet.",
+  "@settings-sent-log-empty": {
+    "description": "Settings › Privacy › What Arakun sent: shown instead of the list when this computer has sent nothing."
+  },
+  "settings-sent-log-count": "{count, plural, one {The newest event, kept in {file}.} other {The newest # events, kept in {file}.}}",
+  "@settings-sent-log-count": {
+    "description": "Settings › Privacy › What Arakun sent: above the list. # is how many events it shows; {file} is the file's name, telemetry-sent.jsonl."
+  },
   "settings-row-pilot-description": "Your pull request agent on Cloudflare. With its address and token, the GitHub tab shows its board.",
   "@settings-row-pilot-description": {
     "description": "Settings › Account › Pull request agent: the help text under arakun-pilot. arakun-pilot and Cloudflare are names."

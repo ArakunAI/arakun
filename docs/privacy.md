@@ -124,6 +124,12 @@ are sent as they are, so a crash message can still name something it was working
 person profile from it and no location from your IP, and deleting the file starts a
 new one. Your answer is kept in `telemetry.json` in the same folder.
 
+Settings › Privacy › What Arakun sent lists the newest 200 events this computer
+sent, crash reports included, each as it was sent: its name, its time and every
+property. Arakun keeps them in `telemetry-sent.jsonl` in the same folder, only for
+you to read; Open File opens it. It keeps about the last 256 KB, and an event goes
+in only once PostHog has taken it.
+
 Whatever you answer, Arakun writes each panic to `crash.log` in the same folder: when it
 happened, the version, the thread, the message (cleaned the same way) and the stack
 trace. That file stays on your machine; attach it when you report a crash. It keeps the

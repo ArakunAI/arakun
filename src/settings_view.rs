@@ -330,6 +330,8 @@ pub struct SettingsDialog {
     namer_input: Entity<TextInput>,
     /// Why the last crash report or usage count choice could not be saved.
     telemetry_error: Option<SharedString>,
+    /// What this computer sent, newest first, while the list is open.
+    sent_log: Option<Vec<serde_json::Value>>,
     /// The row whose last change could not be saved, and what to say under it.
     save_error: Option<(Id, SharedString)>,
     /// Whether arakun-pilot has settings, for the Account section.
@@ -581,6 +583,7 @@ impl SettingsDialog {
             namer,
             namer_input,
             telemetry_error: None,
+            sent_log: None,
             save_error: None,
             pilot,
             views_on,
@@ -1841,6 +1844,10 @@ impl SettingsDialog {
                 if let Some(e) = &self.telemetry_error {
                     sent.push((Id::CrashReports, error_line(e.clone())));
                 }
+                sent.push((Id::SentLog, self.sent_log_row(cx)));
+                if let Some(events) = &self.sent_log {
+                    sent.push((Id::SentLog, sent_log_list(events)));
+                }
                 sent.push((
                     Id::Feedback,
                     reg_row(
@@ -2425,6 +2432,45 @@ impl SettingsDialog {
     /// The Crash reports (`crashes`) or Usage counts switch. It shows what is
     /// sent; when an environment variable decides that, it says which and
     /// does not change.
+    /// "What Arakun sent", with Show to list it under the row.
+    fn sent_log_row(&self, cx: &mut Context<Self>) -> AnyElement {
+        let open = self.sent_log.is_some();
+        let label = if open {
+            t!("settings-sent-log-hide")
+        } else {
+            t!("settings-sent-log-show")
+        };
+        reg_row(
+            Id::SentLog,
+            ui::button(
+                reg::entry(Id::SentLog).key,
+                label,
+                ButtonKind::Outline,
+                true,
+            )
+            .on_click(cx.listener(|this, _, _, cx| this.toggle_sent_log(cx))),
+        )
+    }
+
+    fn toggle_sent_log(&mut self, cx: &mut Context<Self>) {
+        if self.sent_log.take().is_some() {
+            cx.notify();
+            return;
+        }
+        // Up to 256 KB to read and parse: off the UI thread.
+        let read = cx.background_spawn(crate::guard::task(async {
+            crate::telemetry::sent_events_here(SENT_SHOWN)
+        }));
+        cx.spawn(async move |this, cx| {
+            let events = read.await;
+            let _ = this.update(cx, |this, cx| {
+                this.sent_log = Some(events);
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
     fn telemetry_row(&self, crashes: bool, cx: &mut Context<Self>) -> AnyElement {
         use crate::telemetry::{self, Consent};
         let saved = telemetry::consent().unwrap_or_default();
@@ -3314,6 +3360,89 @@ impl Focusable for SettingsDialog {
 /// A text field sized for a settings row.
 fn field(input: Entity<TextInput>, width: f32) -> gpui::Div {
     ui::field().flex_none().w(px(width)).child(input)
+}
+
+/// How many sent events Settings › Privacy lists.
+const SENT_SHOWN: usize = 200;
+
+/// The events this computer sent, as they were sent: the name and time, then
+/// every property.
+fn sent_log_list(events: &[serde_json::Value]) -> AnyElement {
+    let file = crate::paths::TELEMETRY_SENT.name();
+    let head = div()
+        .flex()
+        .items_center()
+        .justify_between()
+        .gap(crate::ui::sp(8.))
+        .ty(Type::Caption)
+        .text_color(theme::text_subtle())
+        .child(if events.is_empty() {
+            t!("settings-sent-log-empty")
+        } else {
+            t!("settings-sent-log-count", count = events.len(), file = file)
+        })
+        .child(
+            ui::button(
+                "set-sent-log-open",
+                t!("settings-sent-log-open-file"),
+                ButtonKind::Ghost,
+                true,
+            )
+            .on_click(|_, _, _| {
+                crate::platform::open(crate::paths::store(crate::paths::TELEMETRY_SENT))
+            }),
+        );
+    let items = events.iter().map(|e| {
+        let name = e["event"].as_str().unwrap_or_default().to_string();
+        let when = e["timestamp"].as_str().unwrap_or_default().to_string();
+        let props = e
+            .get("properties")
+            .map(|p| p.to_string())
+            .unwrap_or_default();
+        div()
+            .flex()
+            .flex_col()
+            .gap(crate::ui::sp(2.))
+            .py(crate::ui::sp(6.))
+            .border_t_1()
+            .border_color(theme::border_subtle())
+            .child(
+                div()
+                    .flex()
+                    .justify_between()
+                    .gap(crate::ui::sp(8.))
+                    .child(div().ty(Type::Label).text_color(theme::text()).child(name))
+                    .child(
+                        div()
+                            .ty(Type::Caption)
+                            .text_color(theme::text_subtle())
+                            .child(when),
+                    ),
+            )
+            .child(
+                div()
+                    .ty(Type::Mono)
+                    .text_color(theme::text_muted())
+                    .child(props),
+            )
+    });
+    div()
+        .flex()
+        .flex_col()
+        .gap(crate::ui::sp(8.))
+        .px(crate::ui::sp(12.))
+        .pb(crate::ui::sp(12.))
+        .child(head)
+        .child(
+            div()
+                .id("set-sent-log-list")
+                .flex()
+                .flex_col()
+                .max_h(px(320.))
+                .overflow_y_scroll()
+                .children(items),
+        )
+        .into_any_element()
 }
 
 /// Rows in one card, divided by hairlines.
