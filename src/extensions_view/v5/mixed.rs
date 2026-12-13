@@ -65,14 +65,14 @@ impl Row {
         }
     }
 
-    fn title(&self) -> String {
+    pub(in crate::extensions_view) fn title(&self) -> String {
         match self {
             Row::Item(i) => i.title(),
             Row::Widget(c) => c.name.clone(),
         }
     }
 
-    fn installs(&self) -> u64 {
+    pub(in crate::extensions_view) fn installs(&self) -> u64 {
         match self {
             Row::Item(i) => i.installs().unwrap_or(0),
             Row::Widget(c) => c.installs,
@@ -121,7 +121,6 @@ pub(in crate::extensions_view) fn categorized<T>(
 }
 
 /// What search looks through: every item, with or without a category.
-#[allow(dead_code)] // Search (#1569) calls it.
 pub(in crate::extensions_view) fn searchable<T>(
     items: impl IntoIterator<Item = (T, Option<Cat>)>,
 ) -> Vec<T> {
