@@ -7,8 +7,9 @@
 //! the search box and the agent picker.
 //!
 //! Pages that are not built yet draw what the Marketplace had before:
-//! Browse's lists for a search and a publisher, Browse's
-//! details for an item, and the Installed lists.
+//! Browse's lists for a search and a publisher, and the Installed lists.
+//! An item's details are a page of their own (`detail`), opened from a
+//! list and left with Back.
 
 use super::market::{Item, ItemStatus, Market};
 use super::*;
@@ -25,6 +26,7 @@ mod publisher;
 mod search;
 
 pub(super) use category::Cat;
+pub(super) use detail::{Block, PAGE_W};
 
 /// The page the Marketplace shows.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -108,6 +110,8 @@ pub(super) struct PageState {
     /// The page a search typed on it left, to go back to when the box is
     /// emptied again.
     typed_from: Option<Page>,
+    /// The page an item's details were opened from, for Back.
+    back: Option<Page>,
     hero: home::Hero,
     /// The agent picker's menu is open.
     agent_menu: bool,
@@ -167,6 +171,11 @@ impl ExtensionsView {
                 let from = self.pages.page.clone();
                 self.go(Page::Search, cx);
                 self.pages.typed_from = Some(from);
+            }
+            // A search typed over an item's details leaves them for the results.
+            Page::Detail { .. } if !empty => {
+                self.pages.back = None;
+                self.go(Page::Search, cx);
             }
             Page::Search if empty => {
                 if let Some(back) = self.pages.typed_from.take() {

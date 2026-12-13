@@ -858,7 +858,7 @@ impl ExtensionsView {
 
     /// The Claude Code scope plugin `id` is installed in on this computer,
     /// where Install points: what Remove and Update work on.
-    fn plugin_scope(&self, id: &str) -> Option<String> {
+    pub(super) fn plugin_scope(&self, id: &str) -> Option<String> {
         if self.targets.target.is_some() {
             return None;
         }
@@ -877,7 +877,7 @@ impl ExtensionsView {
     /// Whether the skill `skill_id` is where Install puts it: the repository's
     /// skills folder, or for the user, its folder in ~/.claude/skills. A project's
     /// or a plugin's skill of that name leaves room for a copy of your own.
-    fn skill_installed(&self, skill_id: &str) -> bool {
+    pub(super) fn skill_installed(&self, skill_id: &str) -> bool {
         if let Some(has) = self.remote_has_skill(skill_id) {
             return has;
         }
@@ -899,7 +899,7 @@ impl ExtensionsView {
     }
 
     /// This computer's servers that are `item`'s, whatever their health.
-    fn installed_servers(&self, item: &Item) -> Vec<&Server> {
+    pub(super) fn installed_servers(&self, item: &Item) -> Vec<&Server> {
         if self.targets.target.is_some() {
             return Vec::new();
         }
@@ -936,7 +936,7 @@ impl ExtensionsView {
     /// In the details of an installed item: each of its servers that needs
     /// you, with why and the buttons that fix it, as under MCP servers. A
     /// paired server's sign-in opens a browser there, so not those.
-    fn render_fixes(&self, item: &Item, cx: &mut Context<Self>) -> Option<Div> {
+    pub(super) fn render_fixes(&self, item: &Item, cx: &mut Context<Self>) -> Option<Div> {
         let boxes: Vec<Div> = self
             .installed_servers(item)
             .into_iter()
@@ -974,12 +974,6 @@ impl ExtensionsView {
         cx.notify();
     }
 
-    fn close_detail(&mut self, cx: &mut Context<Self>) {
-        self.ms.selected = None;
-        self.ms.installing = None;
-        cx.notify();
-    }
-
     /// How many plugins or servers Browse has for `m`, as the scope shows them.
     pub(super) fn browse_count(&self, m: Market) -> Option<usize> {
         match m {
@@ -1008,7 +1002,13 @@ impl ExtensionsView {
             .update(cx, |q, cx| q.set_text(plugin.name.clone(), cx));
         self.show_market(Market::Plugins, cx);
         self.ms.selected = Some(plugin.id.clone());
-        cx.notify();
+        self.go(
+            Page::Detail {
+                market: Market::Plugins,
+                key: plugin.id.clone(),
+            },
+            cx,
+        );
     }
 
     /// Opens Browse on an MCP server for a service a plan in the chat asked to
@@ -1026,7 +1026,15 @@ impl ExtensionsView {
             .update(cx, |q, cx| q.set_text(query.to_string(), cx));
         self.show_market(Market::Registry, cx);
         if let Some(s) = server {
+            let key = s.name.clone();
             self.select(&Item::Server(s), window, cx);
+            self.go(
+                Page::Detail {
+                    market: Market::Registry,
+                    key,
+                },
+                cx,
+            );
         }
     }
 
@@ -1136,7 +1144,6 @@ impl ExtensionsView {
             return self.render_widgets(cx);
         }
         let items = Rc::new(self.market_items(cx));
-        let detail = self.render_detail(cx);
         let per = self.market_columns(cx);
         let more = self.market == Market::Registry
             && self.ms.everything
@@ -1283,21 +1290,15 @@ impl ExtensionsView {
             .into_any_element()
         };
 
-        div()
-            .flex()
-            .flex_1()
-            .min_w_0()
-            .min_h_0()
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .flex_1()
-                    .min_w_0()
-                    .min_h_0()
-                    .child(main),
-            )
-            .children(detail)
+        div().flex().flex_1().min_w_0().min_h_0().child(
+            div()
+                .flex()
+                .flex_col()
+                .flex_1()
+                .min_w_0()
+                .min_h_0()
+                .child(main),
+        )
     }
 
     fn sync_rows(&self, key: RowsKey, total: usize, top: Option<u64>) {
@@ -1758,7 +1759,7 @@ impl ExtensionsView {
                 Item::Plugin(p) => this.install_plugin(p, cx),
                 Item::Skill(k) => this.install_skill(k, cx),
                 // A server asks what it needs first, in the details.
-                Item::Server(_) => this.select(&target, window, cx),
+                Item::Server(_) => this.open_item(&target, window, cx),
             }
         }))
         .into_any_element()
@@ -1842,7 +1843,7 @@ impl ExtensionsView {
                     .child(div().flex_1())
                     .children(item.installs().map(installs)),
             )
-            .on_click(cx.listener(move |this, _, window, cx| this.select(&target, window, cx)))
+            .on_click(cx.listener(move |this, _, window, cx| this.open_item(&target, window, cx)))
     }
 
     /// One of the most installed, larger and on a flat wash of its brand's colour.
@@ -1932,7 +1933,7 @@ impl ExtensionsView {
                             .child(icon("arrow-right01", 12.).text_color(theme::text_subtle())),
                     ),
             )
-            .on_click(cx.listener(move |this, _, window, cx| this.select(&target, window, cx)))
+            .on_click(cx.listener(move |this, _, window, cx| this.open_item(&target, window, cx)))
     }
 
     /// Whether the details of an MCP server are open.
@@ -1944,7 +1945,7 @@ impl ExtensionsView {
     /// this computer and on each paired Computer. Only while Browse is on
     /// this computer, and only when there is more than one place to tell
     /// about or it is installed here.
-    fn render_places(&self, item: &Item) -> Option<Div> {
+    pub(super) fn render_places(&self, item: &Item) -> Option<Div> {
         if !matches!(item, Item::Server(_)) || self.targets.target.is_some() {
             return None;
         }
@@ -1997,7 +1998,7 @@ impl ExtensionsView {
 
     /// The picked item: what it is, who makes it, and how to install it.
     /// The item whose details are open.
-    fn detail_item(&self) -> Option<Item> {
+    pub(super) fn detail_item(&self) -> Option<Item> {
         let key = self.ms.selected.as_ref()?;
         Some(match self.market {
             Market::Plugins => Item::Plugin(
@@ -2021,356 +2022,13 @@ impl ExtensionsView {
         })
     }
 
-    fn render_detail(&self, cx: &mut Context<Self>) -> Option<Div> {
-        let item = self.detail_item()?;
-        let installed = self.installed(&item);
-        let status = self.status(&item);
-        let (by, verified) = item.by();
-        let version = match &item {
-            Item::Server(s) if !s.version.is_empty() => Some(format!("v{}", s.version)),
-            _ => None,
-        };
-        let mut panel = div()
-            .id("ext-detail")
-            .flex()
-            .flex_col()
-            .gap(crate::ui::sp(16.))
-            .p(crate::ui::sp(16.))
-            .size_full()
-            .overflow_y_scroll()
-            .child(
-                div()
-                    .flex()
-                    .items_start()
-                    .gap(crate::ui::sp(12.))
-                    .child(logos::tile(item.mark(), 56.))
-                    .child(
-                        div()
-                            .flex()
-                            .flex_col()
-                            .flex_1()
-                            .min_w_0()
-                            .gap(crate::ui::sp(4.))
-                            .child(
-                                div()
-                                    .ty(Type::Subtitle)
-                                    .text_color(theme::text())
-                                    .child(item.title()),
-                            )
-                            .child(by_line(by, verified))
-                            .child(
-                                div()
-                                    .flex()
-                                    .flex_wrap()
-                                    .items_center()
-                                    .gap(crate::ui::sp(8.))
-                                    .child(ui::status_dot(status.word(), status.tone()))
-                                    .child(
-                                        div()
-                                            .ty(Type::Caption)
-                                            .text_color(theme::text_subtle())
-                                            .child(item.kind_word())
-                                            .children(version.map(|v| format!(" · {v}"))),
-                                    ),
-                            ),
-                    )
-                    .child(
-                        ui::icon_button("ext-detail-close", "cancel01", 14., "Close")
-                            .on_click(cx.listener(|this, _, _, cx| this.close_detail(cx))),
-                    ),
-            );
-        let mut facts = div().flex().flex_wrap().gap(crate::ui::sp(6.));
-        for (t, c) in item.tags() {
-            facts = facts.child(ui::tag(t, rgb(c)));
-        }
-        if let Some(n) = item.installs() {
-            facts = facts.child(ui::tag(
-                format!("{} installs", marketplace::short_count(n)),
-                Tone::Neutral,
-            ));
-        }
-        let description = match &item {
-            Item::Skill(k) => match self.ms.located.get(&k.id) {
-                Some(Located::Found(f)) if !f.description.is_empty() => f.description.clone(),
-                _ => String::new(),
-            },
-            _ => item.description(),
-        };
-        panel = panel.child(facts).when(!description.is_empty(), |d| {
-            d.child(
-                div()
-                    .ty(Type::Body)
-                    .text_color(theme::text_muted())
-                    .child(description),
-            )
-        });
-        panel = panel.child(agents::card(
-            "ext-detail",
-            vec![
-                agents::Line {
-                    agent: Agent::Claude,
-                    uses: if installed { Use::On } else { Use::Missing },
-                    file: self.where_summary(item.kind()),
-                    toggle: None,
-                    busy: false,
-                },
-                agents::Line {
-                    agent: Agent::Droid,
-                    uses: Use::Cannot(DISCOVER_NOT_FOR_DROID),
-                    file: String::new(),
-                    toggle: None,
-                    busy: false,
-                },
-            ],
-        ));
-        if let Some(picker) = self.render_where(item.kind(), cx) {
-            panel = panel.child(picker);
-        }
-        panel = panel.children(self.render_fixes(&item, cx));
-        panel = panel.children(self.render_places(&item));
-        match &item {
-            Item::Plugin(p) => {
-                let busy = self.op.as_ref() == Some(&p.name);
-                let entry = p.clone();
-                let mut links = div().flex().gap(crate::ui::sp(8.));
-                if let Some(url) = p.homepage.clone() {
-                    links = links.child(
-                        ui::button_with(
-                            "ext-detail-home",
-                            Some("link-square02"),
-                            "Homepage",
-                            ButtonKind::Ghost,
-                            true,
-                        )
-                        .on_click(move |_, _, cx| cx.open_url(&url)),
-                    );
-                }
-                panel = panel
-                    .child(
-                        div()
-                            .flex()
-                            .flex_col()
-                            .child(ui::kv(
-                                &t!("extensions-market-fact-marketplace"),
-                                p.marketplace.clone(),
-                            ))
-                            .child(ui::kv(&t!("extensions-market-fact-id"), p.id.clone()))
-                            .when_some(p.category.clone(), |d, c| {
-                                d.child(ui::kv(
-                                    &t!("extensions-market-fact-category"),
-                                    capitalize(&c),
-                                ))
-                            }),
-                    )
-                    .child(links)
-                    .child(div().flex_1())
-                    .child(if installed {
-                        let manage = self.plugin_scope(&p.id).map(|scope| {
-                            let (id, up_id, up_scope) = (p.id.clone(), p.id.clone(), scope.clone());
-                            self.manage_buttons(
-                                "ext-detail",
-                                &manage::plugin_name(&p.id),
-                                &manage::remove_key("plugin", &p.id),
-                                Some(Box::new(move |this, cx| {
-                                    this.update_plugin(up_id.clone(), up_scope.clone(), cx)
-                                })),
-                                Box::new(move |this, cx| {
-                                    this.remove_plugin(id.clone(), scope.clone(), cx)
-                                }),
-                                cx,
-                            )
-                        });
-                        div()
-                            .flex()
-                            .flex_col()
-                            .gap(crate::ui::sp(12.))
-                            .child(div().ty(Type::Body).text_color(theme::text_subtle()).child(
-                                match self.target_server() {
-                                    Some(s) => t!(
-                                        "extensions-market-plugin-installed-on",
-                                        server = &s.name
-                                    ),
-                                    None => t!(
-                                        "extensions-market-plugin-installed",
-                                        place = self.done_where(ItemKind::Plugin)
-                                    ),
-                                },
-                            ))
-                            .children(manage)
-                            .into_any_element()
-                    } else if busy {
-                        busy_row(t!("extensions-market-installing")).into_any_element()
-                    } else {
-                        ui::button_with(
-                            "ext-detail-install",
-                            Some("download04"),
-                            self.install_label(ItemKind::Plugin),
-                            ButtonKind::Primary,
-                            self.op.is_none(),
-                        )
-                        .tooltip(ui::tip_text(self.install_tip(ItemKind::Plugin)))
-                        .on_click(
-                            cx.listener(move |this, _, _, cx| this.install_plugin(&entry, cx)),
-                        )
-                        .into_any_element()
-                    });
-            }
-            Item::Server(_) => {
-                panel = panel.children(self.render_install_form(installed, cx));
-            }
-            Item::Skill(k) => panel = self.render_skill_detail(panel, k, installed, cx),
-        }
-        Some(
-            div()
-                .flex()
-                .flex_none()
-                .w(px(380.))
-                .h_full()
-                .border_l_1()
-                .border_color(theme::border_subtle())
-                .bg(theme::fill_raised())
-                .child(panel),
-        )
-    }
-
-    /// A skills.sh skill's folder on GitHub, its links, and Install.
-    fn render_skill_detail(
-        &self,
-        panel: Stateful<Div>,
-        k: &SkillEntry,
-        installed: bool,
-        cx: &mut Context<Self>,
-    ) -> Stateful<Div> {
-        let located = self.ms.located.get(&k.id).cloned();
-        let found = match &located {
-            Some(Located::Found(f)) => Some(f.clone()),
-            _ => None,
-        };
-        let page = k.page();
-        let mut links = div().flex().flex_wrap().gap(crate::ui::sp(8.));
-        // A skill listed from its repository may not be on skills.sh at all.
-        if self.ms.skills_repo.as_ref() != Some(&k.source) {
-            links = links.child(
-                ui::button_with(
-                    "ext-skill-page",
-                    Some("link-square02"),
-                    "skills.sh",
-                    ButtonKind::Ghost,
-                    true,
-                )
-                .on_click(move |_, _, cx| cx.open_url(&page)),
-            );
-        }
-        if let Some(url) = found.as_ref().map(SkillSource::url) {
-            links = links.child(
-                ui::button_with(
-                    "ext-skill-github",
-                    Some("github"),
-                    "GitHub",
-                    ButtonKind::Ghost,
-                    true,
-                )
-                .on_click(move |_, _, cx| cx.open_url(&url)),
-            );
-        }
-        let mut facts = div()
-            .flex()
-            .flex_col()
-            .child(ui::kv(
-                &t!("extensions-market-fact-repository"),
-                k.source.clone(),
-            ))
-            .child(ui::kv(
-                &t!("extensions-market-fact-skill"),
-                k.skill_id.clone(),
-            ));
-        if let Some(f) = &found {
-            facts = facts
-                .child(ui::kv(
-                    &t!("extensions-market-fact-folder"),
-                    if f.dir.is_empty() {
-                        t!("extensions-market-fact-folder-root").to_string()
-                    } else {
-                        f.dir.clone()
-                    },
-                ))
-                .child(ui::kv(
-                    &t!("extensions-market-fact-files"),
-                    format!("{} ({})", f.files.len(), crate::ci::size_label(f.bytes())),
-                ));
-        }
-        let state: Option<AnyElement> = match &located {
-            Some(Located::Looking) => Some(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(crate::ui::sp(8.))
-                    .ty(Type::Body)
-                    .text_color(theme::text_subtle())
-                    .child(ui::spinner(14., theme::text_faint()))
-                    .child(t!("extensions-market-skill-reading"))
-                    .into_any_element(),
-            ),
-            Some(Located::Failed(e)) => Some(note(e.clone(), Tone::Danger).into_any_element()),
-            _ => None,
-        };
-        let busy = self.op.as_deref() == Some(k.name.as_str());
-        let entry = k.clone();
-        let action = if installed {
-            let (id, at) = (k.skill_id.clone(), self.at(ItemKind::Skill));
-            let remove = self.manage_buttons(
-                "ext-detail",
-                &k.skill_id,
-                &manage::remove_key("skill", &k.skill_id),
-                None,
-                Box::new(move |this, cx| this.remove_listed_skill(id.clone(), at, cx)),
-                cx,
-            );
-            div()
-                .flex()
-                .flex_col()
-                .gap(crate::ui::sp(12.))
-                .child(
-                    div()
-                        .ty(Type::Body)
-                        .text_color(theme::text_subtle())
-                        .child(t!(
-                            "extensions-market-skill-installed",
-                            place = self.done_where(ItemKind::Skill)
-                        )),
-                )
-                .child(remove)
-                .into_any_element()
-        } else if busy {
-            busy_row(t!("extensions-market-installing")).into_any_element()
-        } else {
-            ui::button_with(
-                "ext-detail-install",
-                Some("download04"),
-                self.install_label(ItemKind::Skill),
-                ButtonKind::Primary,
-                self.op.is_none() && !matches!(located, Some(Located::Failed(_))),
-            )
-            .tooltip(ui::tip_text(self.install_tip(ItemKind::Skill)))
-            .on_click(cx.listener(move |this, _, _, cx| this.install_skill(&entry, cx)))
-            .into_any_element()
-        };
-        let package = found
-            .as_ref()
-            .filter(|f| f.package.len() > 1)
-            .map(|f| self.render_package(&k.source, &f.package, cx));
-        panel
-            .children(state)
-            .child(facts)
-            .child(links)
-            .children(package)
-            .child(note(t!("extensions-market-skill-warning"), Tone::Warning))
-            .child(div().flex_1())
-            .child(action)
-    }
-
     /// The other skills in the picked skill's repository, and Install for them all.
-    fn render_package(&self, source: &str, ids: &[String], cx: &mut Context<Self>) -> Div {
+    pub(super) fn render_package(
+        &self,
+        source: &str,
+        ids: &[String],
+        cx: &mut Context<Self>,
+    ) -> Div {
         let missing = ids.iter().filter(|id| !self.skill_installed(id)).count();
         let total = ids.len();
         let line = match missing {
@@ -2485,12 +2143,12 @@ impl ExtensionsView {
 
     /// Where Install puts an item of `kind` on this computer: the pick, or
     /// for the user when the pick is one the kind can't use.
-    fn at(&self, kind: ItemKind) -> Where {
+    pub(super) fn at(&self, kind: ItemKind) -> Where {
         self.ms.at.for_kind(kind)
     }
 
     /// Where an install of `kind` goes, for the notice that it is done.
-    fn done_where(&self, kind: ItemKind) -> String {
+    pub(super) fn done_where(&self, kind: ItemKind) -> String {
         match self.target_server() {
             Some(s) => t!("extensions-market-done-where-server", server = &s.name).to_string(),
             None => self.at(kind).done(kind, &self.project()),
@@ -2533,7 +2191,7 @@ impl ExtensionsView {
     }
 
     /// The Install button's words: who gets it, and where.
-    fn install_label(&self, kind: ItemKind) -> String {
+    pub(super) fn install_label(&self, kind: ItemKind) -> String {
         if let Some(s) = self.target_server() {
             return t!("extensions-market-install-on", server = &s.name).to_string();
         }
@@ -2561,7 +2219,7 @@ impl ExtensionsView {
     }
 
     /// The Where step's answer in one line: "Everyone in arakun · This computer".
-    fn where_summary(&self, kind: ItemKind) -> String {
+    pub(super) fn where_summary(&self, kind: ItemKind) -> String {
         match self.target_server() {
             Some(s) => format!("{} · {}", Where::User.name(""), s.name),
             None => t!(
@@ -2574,7 +2232,7 @@ impl ExtensionsView {
 
     /// Step 1 of an install, Where: who gets the item, each choice with the
     /// file it writes. Only the choices the item's kind can use show.
-    fn render_where(&self, kind: ItemKind, cx: &mut Context<Self>) -> Option<Div> {
+    pub(super) fn render_where(&self, kind: ItemKind, cx: &mut Context<Self>) -> Option<Div> {
         let cwd_known = self.cwd.is_some();
         if !cwd_known && self.targets.target.is_none() {
             return None;
@@ -2647,7 +2305,11 @@ impl ExtensionsView {
         Some(out)
     }
 
-    fn render_install_form(&self, installed: bool, cx: &mut Context<Self>) -> Option<Div> {
+    pub(super) fn render_install_form(
+        &self,
+        installed: bool,
+        cx: &mut Context<Self>,
+    ) -> Option<Div> {
         let ins = self.ms.installing.as_ref()?;
         let s = &ins.server;
         let method = s.installs.get(ins.method)?;
@@ -2848,7 +2510,7 @@ impl ExtensionsView {
 /// server under its name, its repository's name for it, or its URL's host.
 /// `slug` is the repository's, which a server added for one repository is
 /// named after. An unused claude.ai connector was not installed from here.
-fn belongs_to(item: &Item, s: &Server, slug: Option<&str>) -> bool {
+pub(super) fn belongs_to(item: &Item, s: &Server, slug: Option<&str>) -> bool {
     if s.unused_connector() {
         return false;
     }
@@ -3100,7 +2762,7 @@ fn place_row(icon_name: &str, name: String, detail: String, word: String, tone: 
 }
 
 /// A spinner and what is happening, where a button was.
-fn busy_row(text: impl Into<SharedString>) -> Div {
+pub(super) fn busy_row(text: impl Into<SharedString>) -> Div {
     div()
         .flex()
         .items_center()
@@ -3114,7 +2776,7 @@ fn busy_row(text: impl Into<SharedString>) -> Div {
 /// The name a package's install runs under, so its button knows it is busy.
 /// The name of the job that installs every skill in `source`, which an error
 /// starts with.
-fn package_op(source: &str) -> String {
+pub(super) fn package_op(source: &str) -> String {
     t!("extensions-market-package-op", source = source).to_string()
 }
 
@@ -3360,7 +3022,7 @@ impl Item {
         }
     }
 
-    fn tags(&self) -> Vec<(String, u32)> {
+    pub(super) fn tags(&self) -> Vec<(String, u32)> {
         match self {
             Item::Plugin(p) => p
                 .category
@@ -3393,7 +3055,7 @@ impl Item {
 }
 
 /// "✓ by Stripe" under a name.
-fn by_line(by: Option<String>, verified: bool) -> Div {
+pub(super) fn by_line(by: Option<String>, verified: bool) -> Div {
     div()
         .flex()
         .items_center()

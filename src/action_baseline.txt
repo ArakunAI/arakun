@@ -38,8 +38,8 @@ src/doop_view.rs 12
 src/doop_view/accounts.rs 7
 src/extensions_view.rs 18
 src/extensions_view/agents.rs 1
-src/extensions_view/market.rs 19
-src/extensions_view/widgets.rs 8
+src/extensions_view/market.rs 13
+src/extensions_view/widgets.rs 7
 src/gallery_view.rs 5
 src/git_dialogs.rs 13
 src/github_view/bandeja.rs 5
