@@ -3,6 +3,8 @@
 import { env, runInDurableObject } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import { CLOUD_FLAG } from "../src/access_requests";
+import { deleteAccount } from "../src/account";
+import { newShareId } from "../src/artifact_shares";
 import { api, expectJson, join, team } from "./clients";
 import { ADMIN, as, call, signIn, signInByEmail } from "./helpers";
 
@@ -250,6 +252,43 @@ describe("deleting an account", () => {
     expect((await deleteMe(me.session, "maker")).status).toBe(204);
     expect(await count("artifact_shares", "id = ?", id)).toBe(0);
     expect(await bound(env.ARTIFACTS).get(id)).toBeNull();
+  });
+
+  it("removes the page of a share made while the account was being deleted", async () => {
+    const me = await signIn(7011, "racer");
+    const late = newShareId();
+    const bucket = bound(env.ARTIFACTS);
+    // The upload lands between the first read of the shares and the batch
+    // that deletes their rows.
+    let landed = false;
+    const db = new Proxy(env.DB, {
+      get(target, key) {
+        if (key !== "batch") {
+          const value: unknown = Reflect.get(target, key);
+          return typeof value === "function" ? value.bind(target) : value;
+        }
+        return async (statements: D1PreparedStatement[]) => {
+          const results = await target.batch(statements);
+          if (!landed) {
+            landed = true;
+            await target
+              .prepare(
+                "INSERT INTO artifact_shares (id, account_id, title, size, created_at) VALUES (?, ?, 'Late', 1, 1)",
+              )
+              .bind(late, me.account_id)
+              .run();
+            await bucket.put(late, "<h1>Late</h1>");
+          }
+          return results;
+        };
+      },
+    });
+    expect(await deleteAccount({ ...env, DB: db }, me.account_id)).toBe(
+      "deleted",
+    );
+    expect(landed).toBe(true);
+    expect(await count("artifact_shares", "id = ?", late)).toBe(0);
+    expect(await bucket.get(late)).toBeNull();
   });
 
   it("removes the account's cloud environments", async () => {
