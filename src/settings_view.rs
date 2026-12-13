@@ -2442,6 +2442,7 @@ impl SettingsDialog {
         };
         reg_row(
             Id::SentLog,
+            // action: none, shows or hides a list in this dialog.
             ui::button(
                 reg::entry(Id::SentLog).key,
                 label,
@@ -3382,6 +3383,7 @@ fn sent_log_list(events: &[serde_json::Value]) -> AnyElement {
             t!("settings-sent-log-count", count = events.len(), file = file)
         })
         .child(
+            // action: none, opens the file this list is read from.
             ui::button(
                 "set-sent-log-open",
                 t!("settings-sent-log-open-file"),
