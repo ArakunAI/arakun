@@ -920,6 +920,12 @@ impl Shell {
     ) {
         match ev {
             ComposerEvent::Typed(at) => {
+                // A key in a sleeping cloud environment wakes it, so it
+                // starts while the person writes.
+                if self.has_projects() && self.env().remote.is_some() {
+                    let env = self.env().path.clone();
+                    self.servers_knock_env(&env, cx);
+                }
                 if let Some(m) = self.composer_mascot(cx) {
                     m.update(cx, |m, cx| {
                         m.key(*at);
@@ -1055,9 +1061,11 @@ impl Shell {
             self.flash(t!("composer-still-reading-drop"), cx);
             return;
         }
-        // A server that cannot be reached would lose the prompt: it stays here.
+        // A server that cannot be reached would lose the prompt: it stays
+        // here. A sleeping cloud environment is woken, and the prompt waits.
         if let Some(remote) = self.env().remote.clone()
             && self.server_reach(&remote.server) != Some(crate::servers_view::Reach::Connected)
+            && self.servers_sleeping(&remote.server).is_none()
         {
             if let Some(thread) = self.active_thread(cx) {
                 thread.update(cx, |t, cx| {

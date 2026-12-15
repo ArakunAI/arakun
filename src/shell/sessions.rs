@@ -1045,9 +1045,11 @@ impl Shell {
                 None => text.clone(),
             };
             // A remote thread hands the prompt on without saying whether it
-            // went: whether it can go is asked first.
+            // went: whether it can go is asked first. One for a sleeping
+            // cloud environment waits for it to wake.
             let reachable = self.env().remote.as_ref().is_some_and(|r| {
                 self.server_reach(&r.server) == Some(crate::servers_view::Reach::Connected)
+                    || self.servers_sleeping(&r.server).is_some()
             });
             let sent = match self.active_session_id() {
                 Some(id) => {
@@ -1197,6 +1199,7 @@ impl Shell {
             settings,
             super::servers::Asker::Desktop,
             first.mentions_from.as_deref(),
+            cx,
         );
         if let Some(notice) = self.servers_too_large() {
             self.notify(
@@ -1210,6 +1213,16 @@ impl Shell {
         // Until the server answers: it names the branch once the session
         // started, and the prompt comes back if it did not.
         if let Some(reference) = sent {
+            // Held while its cloud environment wakes: the composer says so.
+            if let Some(server) = self
+                .find_env(&first.env)
+                .and_then(|e| e.remote.as_ref())
+                .map(|r| r.server.clone())
+                .filter(|s| self.servers_waking(s))
+            {
+                let machine = self.server_machine(&server);
+                self.flash(t!("servers-waking-prompt", machine = machine), cx);
+            }
             self.servers_first_prompt(reference, first);
             return true;
         }

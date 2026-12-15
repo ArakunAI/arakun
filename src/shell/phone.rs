@@ -1649,7 +1649,7 @@ impl Shell {
                 // and says its id when it has one.
                 if found.remote.is_some() {
                     let by = super::servers::Asker::Phone(client);
-                    let sent = self.servers_start(&path, agent, &text, &settings, by, None);
+                    let sent = self.servers_start(&path, agent, &text, &settings, by, None, cx);
                     if let Some(notice) = self.servers_too_large() {
                         self.phone_send(client, wire::error(&notice));
                     }

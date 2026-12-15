@@ -1072,10 +1072,13 @@ fn hello_key(reply: &[u8]) -> Option<Vec<u8>> {
 
 /// The door of the server `label` on the relay at `origin`, for a device of
 /// its account. `page` stays the same across reconnects, so the relay lets a
-/// new socket take the place of one a sleep left behind.
+/// new socket take the place of one a sleep left behind. `wake=0`: this app
+/// connects to every server of the account at launch, so its connecting
+/// wakes no cloud environment and keeps none awake. It asks for a wake when
+/// a task starts there (`shell::servers::knock`).
 fn account_url(origin: &str, label: &str, page: &str) -> String {
     format!(
-        "{}/machines/{label}/ws?page={page}",
+        "{}/machines/{label}/ws?page={page}&wake=0",
         socket_origin(origin.trim().trim_end_matches('/'))
     )
 }
@@ -1919,11 +1922,11 @@ mod tests {
     fn the_door_of_a_server_of_the_account_is_on_the_relay_host() {
         assert_eq!(
             account_url("https://app.arakun.dev", "abcdefghij234567", "0a1b2c3d4e5f"),
-            "wss://app.arakun.dev/machines/abcdefghij234567/ws?page=0a1b2c3d4e5f"
+            "wss://app.arakun.dev/machines/abcdefghij234567/ws?page=0a1b2c3d4e5f&wake=0"
         );
         assert_eq!(
             account_url("http://localhost:8787/", "abcdefghij234567", "0a1b2c3d"),
-            "ws://localhost:8787/machines/abcdefghij234567/ws?page=0a1b2c3d"
+            "ws://localhost:8787/machines/abcdefghij234567/ws?page=0a1b2c3d&wake=0"
         );
         let req = request(
             "wss://app.arakun.dev/machines/abcdefghij234567/ws?page=0a1b2c3d",
@@ -1970,6 +1973,7 @@ mod tests {
         let page = door
             .target
             .strip_prefix(&format!("/machines/{label}/ws?page="))
+            .and_then(|rest| rest.strip_suffix("&wake=0"))
             .unwrap()
             .to_string();
         assert!(page.len() >= 8 && page.bytes().all(|b| b.is_ascii_hexdigit()));

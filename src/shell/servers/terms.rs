@@ -111,7 +111,11 @@ impl Shell {
     ) -> Option<usize> {
         let remote = self.find_env(env_path)?.remote.clone()?;
         if self.connected(&remote.server).is_none() {
-            let body = t!("servers-term-away", machine = &*remote.machine);
+            let body = if self.servers_knock(&remote.server, cx) {
+                t!("servers-term-waking", machine = &*remote.machine)
+            } else {
+                t!("servers-term-away", machine = &*remote.machine)
+            };
             self.notify(
                 crate::island::AlertKind::Warning,
                 &t!("servers-term-failed"),
