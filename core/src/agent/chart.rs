@@ -2031,7 +2031,9 @@ fn paint_flow(
 /// through, kept, exported and shared, and the chat row of its file opens it.
 /// The charts and diagrams this module draws are only for a session that may
 /// not write files; a plan is drawn in the reply in every session, since
-/// its checkboxes report back to the chat. It goes into every session, so it stays short.
+/// its checkboxes report back to the chat. It goes into every session, with the
+/// notes to agents off too (`arakun server` turns those off), so every line
+/// has to earn its place.
 // l10n: what the agent is told, in its prompt.
 pub const DRAW_NOTE: &str = "\
 (arakun, the app showing this chat, shows artifacts: one self-contained HTML page each, in the project's `artifacts/` folder, opened from this chat with one click. Make one without being asked whenever a picture, a page or a small tool explains better than prose: every illustration, diagram, chart, dashboard, comparison, report, slide deck or interactive explainer. Plain answers stay text.
