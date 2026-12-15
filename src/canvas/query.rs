@@ -601,6 +601,46 @@ mod tests {
     }
 
     #[test]
+    fn attribute_operators_match_what_they_say() {
+        let s = page();
+        let p = s.page();
+        assert_eq!(css(p, "a[href$='/']"), ["a"]);
+        assert_eq!(css(p, "header[id*=op]"), ["header#top.bar.dark"]);
+        assert_eq!(css(p, "[class~=dark]"), ["header#top.bar.dark"]);
+        // "~=" matches a whole word, so "ba" is not in "bar dark".
+        assert_eq!(css(p, "[class~=ba]"), Vec::<String>::new());
+        // "=" compares the whole value, so only the plain button has class "btn".
+        assert_eq!(css(p, "[class=btn]"), ["button.btn"]);
+        assert_eq!(css(p, "[href]"), ["a"]);
+    }
+
+    #[test]
+    fn each_selector_error_names_its_problem() {
+        for (bad, why) in [
+            ("#", "# without a name"),
+            (".", ". without a name"),
+            ("[]", "[ without a name"),
+            ("[x~]", "a bad attribute test"),
+            ("[x?]", "a bad attribute test"),
+            ("[x=\"abc", "an unclosed quote"),
+            ("[x=a", "[ without ]"),
+            (":", ": without a name"),
+            ("li:nth-child", "needs (an+b)"),
+            ("li:nth-child(2", ":nth-child( without )"),
+            ("li:nth-child(z)", "expected an+b"),
+            ("a:hover", "is not supported"),
+            ("a,,b", "an empty selector between commas"),
+        ] {
+            let err = Selector::parse(bad).unwrap_err();
+            assert!(err.contains(why), "{bad}: {err}");
+        }
+        assert_eq!(parse_nth("odd"), Some((2, 1)));
+        assert_eq!(parse_nth("even"), Some((2, 0)));
+        assert_eq!(parse_nth("-n+3"), Some((-1, 3)));
+        assert_eq!(parse_nth("x"), None);
+    }
+
+    #[test]
     fn text_search_reads_own_text_without_case() {
         let s = page();
         let p = s.page();

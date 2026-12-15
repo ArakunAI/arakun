@@ -631,4 +631,281 @@ mod tests {
         );
         assert_eq!((g.logged, g.failures(), g.recent[0].status), (8, 1, 402));
     }
+
+    #[test]
+    fn traffic_skips_other_zones_and_reads_bad_hosts() {
+        let mut zones = parse_zones(&json!({"result": [
+            {"id": "z1", "name": "a.dev", "plan": {}, "status": "active"}
+        ]}));
+        parse_traffic(
+            &json!({"data": {"viewer": {"zones": [
+                {"zoneTag": "other", "httpRequests1dGroups": [{"sum": {"requests": 1}}]},
+                {"zoneTag": "z1",
+                 "statuses": [{"count": 3, "dimensions": {"edgeResponseStatus": 70000}}],
+                 "bad_hosts": [{"count": 5, "dimensions": {"clientRequestHTTPHost": "bad.a.dev"}}],
+                 "failing": []}
+            ]}}}),
+            &mut zones,
+        );
+        assert!(zones[0].days.is_empty());
+        assert_eq!(zones[0].plan, "");
+        // A status code that doesn't fit a u16 is reported as 0.
+        assert_eq!(zones[0].statuses, vec![(0, 3)]);
+        assert_eq!(zones[0].bad_hosts, vec![("bad.a.dev".to_string(), 5)]);
+    }
+
+    #[test]
+    fn bindings_name_every_kind_and_skip_the_rest() {
+        let bindings = parse_bindings(&json!({"result": {"bindings": [
+            {"name": "DB", "type": "d1", "database_id": "d-9"},
+            {"name": "BUCKET", "type": "r2_bucket"},
+            {"name": "CACHE", "type": "kv_namespace"},
+            {"name": "FLOW", "type": "workflow", "workflow_name": "pipeline"},
+            {"name": "JOBS", "type": "queue", "queue_name": "jobs"},
+            {"name": "AUTH", "type": "service", "service": "auth"},
+            {"name": "NOSVC", "type": "service"},
+            {"name": "PG", "type": "hyperdrive"},
+            {"name": "VEC", "type": "vectorize", "index_name": "docs"},
+            {"name": "AI", "type": "ai"},
+            {"name": "BROWSER", "type": "browser"},
+            {"name": "MAIL", "type": "send_email"},
+            {"name": "EVENTS", "type": "analytics_engine", "dataset": "events"},
+            {"name": "IMAGES", "type": "images"},
+            {"name": "LIMIT", "type": "ratelimit"},
+            {"name": "BUCKET", "type": "r2_bucket"},
+            {"name": "NOTYPE"},
+            {"name": "ODD", "type": "unknown_thing"}
+        ]}}));
+        assert_eq!(
+            bindings
+                .iter()
+                .map(|b| format!("{} {}", b.kind, b.target))
+                .collect::<Vec<_>>(),
+            vec![
+                "Analytics events",
+                "Browser BROWSER",
+                "D1 DB",
+                "Email MAIL",
+                "Hyperdrive PG",
+                "Images IMAGES",
+                "KV CACHE",
+                "Queue jobs",
+                "R2 BUCKET",
+                "Rate limit LIMIT",
+                "Service NOSVC",
+                "Service auth",
+                "Vectorize docs",
+                "Workers AI AI",
+                "Workflow pipeline",
+            ]
+        );
+        // Only D1 bindings carry a database id.
+        let ids: Vec<_> = bindings.iter().filter_map(|b| b.id.clone()).collect();
+        assert_eq!(ids, vec!["d-9".to_string()]);
+    }
+
+    #[test]
+    fn error_counts_and_samples_fall_back_and_cap() {
+        let mut workers = parse_workers(
+            &json!({"result": [{"id": "api"}, {"id": "web"}]}),
+            &Value::Null,
+        );
+        apply_error_counts(
+            &json!({"result": {"calculations": [{"aggregates": [
+                {"groupKey": "api", "value": 7.9},
+                {"groupKey": "nobody", "count": 4}
+            ]}]}}),
+            &mut workers,
+        );
+        assert_eq!((workers[0].errors, workers[1].errors), (7, 0));
+
+        // Seven errors for "api": only the first five are kept, newest first.
+        let mut events: Vec<Value> = (0..7u64)
+            .map(|i| {
+                json!({
+                    "timestamp": 1_792_457_580_000u64 + i * 1000,
+                    "$workers": {"scriptName": "api", "event": {"request": {"url": format!("https://api.a.dev/{i}")}}},
+                    "$metadata": {"message": format!("fail {i}"), "trigger": "POST /x"}
+                })
+            })
+            .collect();
+        events.push(json!({
+            "timestamp": 1000,
+            "$metadata": {"service": "nobody", "error": "ignored"}
+        }));
+        events.push(json!({
+            "timestamp": 5000,
+            "$metadata": {"service": "web", "error": "a".repeat(2000)}
+        }));
+        apply_error_samples(
+            &json!({"result": {"events": {"events": events}}}),
+            &mut workers,
+        );
+
+        let api = &workers[0].samples;
+        assert_eq!(api.len(), 5);
+        assert_eq!(api[0].message, "fail 4");
+        assert_eq!(api[0].when, 1_792_457_584);
+        assert_eq!(api[4].url, "https://api.a.dev/0");
+        assert_eq!(api[4].trigger, "POST /x");
+
+        // Long messages are cut to 1500 characters and marked with an ellipsis.
+        let web = &workers[1].samples;
+        assert_eq!(web.len(), 1);
+        assert_eq!(web[0].message.chars().count(), 1501);
+        assert!(web[0].message.ends_with('…'));
+        assert_eq!(web[0].when, 5);
+    }
+
+    #[test]
+    fn usage_creates_buckets_and_ignores_strangers() {
+        let mut workers = parse_workers(&json!({"result": [{"id": "api"}]}), &Value::Null);
+        let mut buckets: Vec<Bucket> = Vec::new();
+        let dbs = apply_usage(
+            &json!({"data": {"viewer": {"accounts": [{
+                "workers": [{"dimensions": {"scriptName": "ghost"}, "sum": {"requests": 9}}],
+                "r2": [
+                    {"dimensions": {"bucketName": "logs"}, "max": {"payloadSize": 40, "objectCount": 2}},
+                    {"dimensions": {"bucketName": ""}, "max": {"payloadSize": 1, "objectCount": 1}}
+                ],
+                "r2ops": [
+                    {"dimensions": {"bucketName": "logs", "actionType": "HeadObject"}, "sum": {"requests": 4}},
+                    {"dimensions": {"bucketName": "logs", "actionType": "CreateMultipartUpload"}, "sum": {"requests": 6}},
+                    {"dimensions": {"bucketName": "logs", "actionType": "DeleteObject"}, "sum": {"requests": 3}},
+                    {"dimensions": {"bucketName": "nowhere", "actionType": "GetObject"}, "sum": {"requests": 99}}
+                ],
+                "d1": []
+            }]}}}),
+            &mut workers,
+            &mut buckets,
+        );
+        assert_eq!(workers[0].requests, 0);
+        assert_eq!(buckets.len(), 1);
+        assert_eq!(
+            (
+                buckets[0].name.as_str(),
+                buckets[0].size,
+                buckets[0].objects
+            ),
+            ("logs", 40, 2)
+        );
+        // Deletes count as neither reads nor writes.
+        assert_eq!((buckets[0].reads, buckets[0].writes), (4, 6));
+        assert!(dbs.is_empty());
+    }
+
+    #[test]
+    fn d1_list_sorts_busiest_then_largest_and_names_fall_back() {
+        let mut dbs = vec![Database {
+            id: "d-2".into(),
+            reads: 50,
+            ..Default::default()
+        }];
+        apply_d1_list(
+            &json!({"result": [
+                {"uuid": "d-2", "name": "prod", "file_size": 100, "num_tables": 3},
+                {"uuid": "d-3", "file_size": 10, "num_tables": 1},
+                {"uuid": "d-4", "name": "alpha", "file_size": 100, "num_tables": 2}
+            ]}),
+            &mut dbs,
+        );
+        assert_eq!(
+            dbs.iter().map(|d| d.id.as_str()).collect::<Vec<_>>(),
+            vec!["d-2", "d-4", "d-3"]
+        );
+        assert_eq!(
+            (dbs[0].name.as_str(), dbs[0].size, dbs[0].tables),
+            ("prod", 100, 3)
+        );
+        assert_eq!(dbs[2].name, "");
+
+        // A database with no name, binding or config keeps the first eight characters of its id.
+        let mut dbs = vec![
+            Database {
+                id: "0123456789abcdef".into(),
+                ..Default::default()
+            },
+            Database {
+                id: "named".into(),
+                name: "kept".into(),
+                ..Default::default()
+            },
+        ];
+        name_databases(&mut dbs, &[], &HashMap::new());
+        assert_eq!(
+            (dbs[0].name.as_str(), dbs[1].name.as_str()),
+            ("01234567", "kept")
+        );
+    }
+
+    #[test]
+    fn clip_trims_and_cuts_on_characters() {
+        assert_eq!(clip("  hi  ", 10), "hi");
+        assert_eq!(clip("abc", 3), "abc");
+        assert_eq!(clip("abcdef", 3), "abc…");
+        assert_eq!(clip("ééé", 2), "éé…");
+    }
+
+    #[test]
+    fn alerts_and_audit_fall_back_when_fields_are_missing() {
+        let alerts = parse_alerts(&json!({"result": [
+            {"name": "Origin", "description": "Origins failing", "alert_type": "x",
+             "alert_body": "not json", "sent": "2026-10-07T12:04:04Z"},
+            {"name": "Usage", "alert_type": "usage_limit_alert", "sent": "2026-10-07T12:04:04Z"}
+        ]}));
+        assert_eq!(alerts[0].detail, "Origins failing");
+        assert!(alerts[0].sent > 0);
+        assert_eq!(alerts[1].detail, "usage limit alert");
+
+        let audit = parse_audit(&json!({"result": [
+            {"action": {"type": "dns_record_update"}, "actor": {"type": "system"},
+             "resource": {"type": "zone"}, "when": "2026-10-16T11:54:18Z"},
+            {"action": {}, "actor": {"email": "k@x.dev"}, "resource": {"id": "z"}},
+            {"action": {"type": "login"}, "actor": {"email": "k@x.dev"},
+             "resource": {"type": "zone", "id": "z9"}}
+        ]}));
+        assert_eq!(
+            (
+                audit[0].action.as_str(),
+                audit[0].actor.as_str(),
+                audit[0].resource.as_str()
+            ),
+            ("Dns record update", "system", "zone")
+        );
+        assert!(audit[0].when > 0);
+        assert_eq!(
+            (audit[1].action.as_str(), audit[1].resource.as_str()),
+            ("", "")
+        );
+        assert_eq!(audit[1].when, 0);
+        assert_eq!(audit[2].resource, "zone z9");
+    }
+
+    #[test]
+    fn buckets_and_gateway_fall_back_to_defaults() {
+        let buckets = parse_buckets(&json!({"result": {"buckets": [
+            {"name": "files", "creation_date": "2026-01-02T03:04:05Z"},
+            {"name": "old"}
+        ]}}));
+        assert_eq!(
+            buckets.iter().map(|b| b.name.as_str()).collect::<Vec<_>>(),
+            vec!["files", "old"]
+        );
+        assert!(buckets[0].created > 0);
+        assert_eq!(buckets[1].created, 0);
+        assert!(parse_buckets(&json!({})).is_empty());
+
+        // Without a total, the logged count is the number of calls returned.
+        let g = parse_gateway(
+            "gw",
+            &json!({"result": [{"cost": 0.25, "tokens_in": 12, "tokens_out": 7,
+                "cached": true, "status_code": 70000}]}),
+        );
+        assert_eq!((g.id.as_str(), g.logged), ("gw", 1));
+        let c = &g.recent[0];
+        assert_eq!(
+            (c.status, c.ok, c.cached, c.cost, c.tokens_in, c.tokens_out),
+            (0, false, true, 0.25, 12, 7)
+        );
+    }
 }

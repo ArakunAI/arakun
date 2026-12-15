@@ -2027,4 +2027,97 @@ mod tests {
         assert!(!p.contains("This checkout is on"));
         assert!(fix_prompt(&r, None, "main").contains("This checkout is on `main`"));
     }
+
+    #[test]
+    fn fix_prompt_names_the_failed_step_and_the_problems() {
+        let r = run(
+            57,
+            "CI",
+            "feat",
+            "completed",
+            "failure",
+            "2026-10-13T03:00:00Z",
+        );
+        let job = Job {
+            id: 9,
+            name: "test".into(),
+            status: "completed".into(),
+            conclusion: Some("failure".into()),
+            started_at: None,
+            completed_at: None,
+            labels: Vec::new(),
+            steps: vec![
+                Step {
+                    name: "Set up job".into(),
+                    number: 1,
+                    status: "completed".into(),
+                    conclusion: Some("success".into()),
+                    started_at: None,
+                    completed_at: None,
+                },
+                Step {
+                    name: "Run npx tsc".into(),
+                    number: 2,
+                    status: "completed".into(),
+                    conclusion: Some("failure".into()),
+                    started_at: None,
+                    completed_at: None,
+                },
+            ],
+        };
+        let note = |level: Level, path: &str, line: u32, message: &str| Annotation {
+            job: "test".into(),
+            path: path.into(),
+            line,
+            end_line: line,
+            level,
+            title: String::new(),
+            message: message.into(),
+            snippet: Vec::new(),
+        };
+        let mut annotations = vec![
+            note(Level::Notice, "src/lib.rs", 1, "ignored notice"),
+            note(Level::Warning, "", 0, "heads up\nsecond line"),
+        ];
+        for i in 0..9 {
+            annotations.push(note(
+                Level::Failure,
+                "src/lib.rs",
+                i + 1,
+                &format!("problem {i}"),
+            ));
+        }
+        let detail = Detail {
+            jobs: vec![job],
+            annotations,
+            failure: Some(Failure {
+                job: 9,
+                lines: vec![
+                    LogLine {
+                        kind: LineKind::Error,
+                        text: "error[E0308]".into(),
+                    },
+                    LogLine {
+                        kind: LineKind::Error,
+                        text: "  --> src".into(),
+                    },
+                ],
+            }),
+            ..Default::default()
+        };
+
+        let p = fix_prompt(&r, Some(&detail), "feat");
+        assert!(p.contains("Failed job: test, step `npx tsc`\n"));
+        // Notices are left out, a file-less problem is listed by its first line,
+        // and only eight problems are listed.
+        assert!(p.contains("\nProblems reported:\n- heads up\n- src/lib.rs:1: problem 0\n"));
+        assert!(p.contains("- src/lib.rs:7: problem 6\n"));
+        assert!(!p.contains("ignored notice"));
+        assert!(!p.contains("second line"));
+        assert!(!p.contains("problem 7"));
+        assert!(
+            p.contains("\nEnd of the failing step's log:\n```\nerror[E0308]\n  --> src\n```\n")
+        );
+        assert!(!p.contains("This checkout is on"));
+    }
 }
