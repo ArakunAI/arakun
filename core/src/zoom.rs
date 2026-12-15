@@ -789,4 +789,99 @@ mod tests {
         assert_eq!(z.scale, 1.);
         assert_eq!(z.offset, (0., 0.));
     }
+
+    #[test]
+    fn image_rect_needs_a_known_size_and_sits_in_the_box() {
+        let mut z = zoom(400., 300.);
+        assert_eq!(z.image_rect(), None);
+        z.set_natural(Some((1000., 500.)));
+        // Not fit-only: the image fills the box at scale 1, from its origin.
+        assert_eq!(z.image_rect(), Some((100., 50., 400., 300.)));
+        assert_eq!(z.bounds().origin, point(px(100.), px(50.)));
+        assert_eq!(z.bounds().size, size(px(400.), px(300.)));
+    }
+
+    #[test]
+    fn zoom_center_keeps_the_middle_of_the_box() {
+        let mut z = zoom(400., 300.);
+        z.zoom_center(2.);
+        // The box centre is (200, 150) inside it; at scale 2 the image's
+        // middle stays there, so the image starts at (-200, -150).
+        assert_eq!(z.scale, 2.);
+        assert_eq!(z.offset, (-200., -150.));
+    }
+
+    #[test]
+    fn reset_goes_back_to_fit_and_recenters() {
+        let mut z = zoom(400., 300.);
+        z.zoom_at(2., point(px(300.), px(200.)));
+        assert!(z.offset != (0., 0.));
+        z.reset();
+        assert_eq!(z.scale, 1.);
+        assert_eq!(z.offset, (0., 0.));
+    }
+
+    #[test]
+    fn a_tall_image_opens_at_its_own_size_from_the_top() {
+        let mut z = zoom(400., 300.);
+        z.set_natural(Some((100., 1000.)));
+        z.place(1.);
+        assert!(z.placed);
+        // Fit it shows at 300 pt high, its own size at 1000 pt: scale 1000/300.
+        assert!((z.scale - 1000. / 300.).abs() < 1e-4);
+        // Centered across the box horizontally, and at the top vertically.
+        assert!((z.offset.0 - (400. - 400. * z.scale) / 2.).abs() < 1e-2);
+        assert_eq!(z.offset.1, 0.);
+    }
+
+    #[test]
+    fn a_wide_image_that_fits_opens_unchanged() {
+        let mut z = zoom(400., 300.);
+        z.set_natural(Some((1000., 100.)));
+        z.place(1.);
+        assert!(z.placed);
+        assert_eq!(z.scale, 1.);
+        assert_eq!(z.offset, (0., 0.));
+    }
+
+    #[test]
+    fn place_waits_for_a_known_size_and_a_box() {
+        let mut z = zoom(400., 300.);
+        z.place(1.);
+        // Without a known size nothing is placed, but the first layout is done.
+        assert!(z.placed);
+        assert_eq!(z.scale, 1.);
+
+        let mut empty = zoom(0., 300.);
+        empty.set_natural(Some((100., 1000.)));
+        empty.place(1.);
+        assert_eq!(empty.scale, 1.);
+    }
+
+    #[test]
+    fn a_contained_image_is_only_clamped_when_placed() {
+        let mut z = Zoom::fit();
+        z.bounds = Bounds::new(point(px(0.), px(0.)), size(px(400.), px(300.)));
+        z.set_natural(Some((1000., 500.)));
+        z.place(1.);
+        assert!(z.placed);
+        assert_eq!(z.scale, 1.);
+        assert_eq!(z.image_rect(), Some((0., 50., 400., 200.)));
+    }
+
+    #[test]
+    fn own_percent_is_the_shown_size_against_the_image() {
+        let mut z = zoom(400., 300.);
+        assert_eq!(z.own_percent(1.), None);
+        z.set_natural(Some((1000., 500.)));
+        // Fit to the box it shows 200 pt high; the image is 500 px high.
+        assert_eq!(z.own_percent(1.), Some(40.));
+        z.scale = 2.;
+        assert_eq!(z.own_percent(1.), Some(80.));
+    }
+
+    #[test]
+    fn contain_size_of_an_empty_box_is_the_box() {
+        assert_eq!(contain_size((100., 100.), 1., (0., 300.)), (0., 300.));
+    }
 }
