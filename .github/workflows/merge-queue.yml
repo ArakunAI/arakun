@@ -1,0 +1,57 @@
+name: Merge queue statuses
+
+# The merge queue tests each entry as a new commit, and the main ruleset wants
+# its required statuses on that commit. Two of them are set on the pull
+# request's head, not by a job that runs on the queue: "cla-assistant" and
+# "Human approval". An entry only reaches the queue after both passed on its
+# head, so this copies their result to the queue commit. The other required
+# checks run on merge_group in ci.yml.
+#
+# It runs no code from the repository, only API calls.
+
+on:
+  merge_group:
+
+permissions: {}
+
+jobs:
+  copy:
+    name: Copy the gate statuses to the queue commit
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      statuses: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      QUEUE_SHA: ${{ github.event.merge_group.head_sha }}
+      QUEUE_REF: ${{ github.event.merge_group.head_ref }}
+    steps:
+      - name: Copy the statuses from the pull request head
+        run: |
+          # The ref is refs/heads/gh-readonly-queue/<base>/pr-<number>-<sha>.
+          pr=$(sed -n 's#.*/pr-\([0-9]*\)-[0-9a-f]*$#\1#p' <<< "$QUEUE_REF")
+          if [ -z "$pr" ]; then
+            echo "::error::No pull request number in $QUEUE_REF"
+            exit 1
+          fi
+          head=$(gh api "repos/$GH_REPO/pulls/$pr" --jq .head.sha)
+
+          # Statuses come newest first, so the first one for a context is the current one.
+          statuses=$(gh api "repos/$GH_REPO/commits/$head/statuses?per_page=100")
+          failed=0
+          for context in "cla-assistant" "Human approval"; do
+            state=$(jq -r --arg c "$context" \
+              '[.[] | select(.context == $c)] | first | .state // "missing"' <<< "$statuses")
+            if [ "$state" = success ]; then
+              description="Passed on pull request #$pr"
+            else
+              description="Not passed on pull request #$pr ($state)"
+              failed=1
+            fi
+            gh api -X POST "repos/$GH_REPO/statuses/$QUEUE_SHA" \
+              -f state="$([ "$state" = success ] && echo success || echo failure)" \
+              -f context="$context" \
+              -f description="$description"
+          done
+          exit "$failed"
