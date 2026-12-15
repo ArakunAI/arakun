@@ -1903,4 +1903,79 @@ mod tests {
             Some(FONT_MONO)
         );
     }
+
+    #[test]
+    fn choices_round_trip_through_their_ids() {
+        for p in DiffPalette::ALL {
+            assert_eq!(DiffPalette::from_id(p.id()), p);
+        }
+        assert_eq!(DiffPalette::from_id("nope"), DiffPalette::Default);
+        for c in Contrast::ALL {
+            assert_eq!(Contrast::from_id(c.id()), c);
+        }
+        assert_eq!(Contrast::from_id("nope"), Contrast::System);
+        for g in Grays::ALL {
+            assert_eq!(Grays::from_id(g.id()), g);
+        }
+        assert_eq!(Grays::from_id("nope"), Grays::Crisp);
+        assert_eq!(Mode::ALL.map(Mode::label), ["Dark", "Light"]);
+    }
+
+    #[test]
+    fn contrast_is_high_only_as_chosen_or_as_the_system_says() {
+        assert!(Contrast::System.is_high(true));
+        assert!(!Contrast::System.is_high(false));
+        assert!(!Contrast::Standard.is_high(true));
+        assert!(Contrast::High.is_high(false));
+    }
+
+    #[test]
+    fn diff_colors_keep_their_alpha_per_palette() {
+        // Dark mode is the default here; no test sets the mode.
+        assert_eq!(
+            DiffPalette::Default.colors(),
+            ((0x6ee7b7, 0x10b981), (0xfda4af, 0xf43f5e), 0.15)
+        );
+        assert_eq!(DiffPalette::HighContrast.colors().2, 0.26);
+    }
+
+    #[test]
+    fn a_system_link_too_faint_to_read_falls_back_to_text() {
+        let readable = SystemColors::new(0xffffff, 0x000000, 0x0000ff);
+        assert_eq!(readable.link, 0x0000ff);
+        let faint = SystemColors::new(0xffffff, 0x000000, 0xfefefe);
+        assert_eq!(faint.link, 0x000000);
+    }
+
+    #[test]
+    fn a_system_window_is_light_when_black_text_reads_better_on_it() {
+        assert!(SystemColors::new(0xffffff, 0x000000, 0x0000ff).is_light());
+        assert!(!SystemColors::new(0x000000, 0xffffff, 0xffffff).is_light());
+    }
+
+    #[test]
+    fn share_codes_carry_the_palette_and_reject_other_text() {
+        let p = Palette::night();
+        let code = p.share_code();
+        let back = Palette::from_share_code(&code).expect("a share code");
+        assert_eq!(back.accent, p.accent);
+        assert_eq!(back.share_code(), code);
+        assert!(Palette::from_share_code("not a palette").is_none());
+        assert!(Palette::from_share_code("arakun:palette/v1:x,1,2,ff0000").is_none());
+        // Without a name the palette is called Shared, and a # on the accent is allowed.
+        let named = Palette::from_share_code("arakun:palette/v1:265,32,7,#ff7a59").unwrap();
+        assert_eq!(named.accent, 0xff7a59);
+        assert_eq!(named.name, "Shared");
+    }
+
+    #[test]
+    fn history_lanes_are_distinct_and_wrap() {
+        let lanes: Vec<Hsla> = (0..LANE_DARK.len()).map(lane).collect();
+        for (i, a) in lanes.iter().enumerate() {
+            for b in &lanes[i + 1..] {
+                assert!(a != b);
+            }
+        }
+        assert_eq!(lane(LANE_DARK.len()), lane(0));
+    }
 }
