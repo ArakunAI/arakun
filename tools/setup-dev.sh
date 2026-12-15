@@ -193,8 +193,26 @@ elif command -v cargo >/dev/null; then
 elif [ $check = 1 ]; then
   lack "Rust (https://rustup.rs)"
 elif ask "install Rust with rustup (https://rustup.rs) into ~/.cargo?"; then
-  curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs |
-    sh -s -- -y --no-modify-path --profile minimal --default-toolchain stable --component clippy
+  # The installer is checked against the SHA-256 rustup publishes for this version
+  # before it runs; it is not piped from the web straight into a shell.
+  case $os/$(uname -m) in
+    Linux/x86_64) rustup_target=x86_64-unknown-linux-gnu rustup_sum=b1c8cb14e30889e7e2999e6b69e62d9e9b9ffc0f4df8180564d306d9680e6c55 ;;
+    Linux/aarch64) rustup_target=aarch64-unknown-linux-gnu rustup_sum=9f608c142e0e38a78957d0661ba1dfaf0b6fb37184cfaa4b9a0aa57af6184282 ;;
+    Darwin/x86_64) rustup_target=x86_64-apple-darwin rustup_sum=bc107f1fb0228de7fa32413c89c1b305cea9cd256e94b01150cd054128145429 ;;
+    Darwin/arm64) rustup_target=aarch64-apple-darwin rustup_sum=63752a1919a3a4793173ec70f8f212621a7ce38ba6a246095984482f4de20f9f ;;
+    *) say "no pinned rustup-init for $os/$(uname -m); install Rust from https://rustup.rs" >&2; exit 1 ;;
+  esac
+  init=$(mktemp "${TMPDIR:-/tmp}/rustup-init.XXXXXX")
+  curl --proto '=https' --tlsv1.2 -sSfL -o "$init" \
+    "https://static.rust-lang.org/rustup/archive/1.29.3/$rustup_target/rustup-init"
+  if command -v sha256sum >/dev/null; then
+    echo "$rustup_sum  $init" | sha256sum -c - >/dev/null
+  else
+    echo "$rustup_sum  $init" | shasum -a 256 -c - >/dev/null
+  fi || { rm -f "$init"; say "rustup-init does not match its pinned SHA-256; not run" >&2; exit 1; }
+  chmod +x "$init"
+  "$init" -y --no-modify-path --profile minimal --default-toolchain stable --component clippy
+  rm -f "$init"
   [ $added_cargo_bin = 1 ] || PATH=$cargo_bin:$PATH
   added_cargo_bin=1
 else
