@@ -27,6 +27,7 @@ pub mod headless;
 pub mod highlight;
 pub mod host;
 pub mod housekeep;
+pub mod image_viewer;
 pub mod input;
 pub mod island;
 pub mod l10n;

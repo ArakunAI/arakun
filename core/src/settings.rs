@@ -52,6 +52,9 @@ pub struct General {
     /// Agents Arakun starts are told about the `arakun` command in their
     /// system prompt.
     pub agent_notes: bool,
+    /// What a plain click on an image in a session does; the command key
+    /// with the click does the other one (`image_viewer::pick`).
+    pub open_images: OpenImages,
     /// The interface's language as a tag such as `nl`; `None` follows the
     /// system (see `l10n`).
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -68,6 +71,7 @@ impl Default for General {
             notifications: true,
             memory: true,
             agent_notes: true,
+            open_images: OpenImages::Viewer,
             language: None,
         }
     }
@@ -150,6 +154,35 @@ pub enum OpenLinks {
     Arakun,
     /// In the desktop's browser.
     System,
+}
+
+/// Where an image in a session opens when it is clicked.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum OpenImages {
+    /// In the image viewer, over the window.
+    #[default]
+    Viewer,
+    /// Beside the chat, as a tab.
+    Beside,
+}
+
+impl OpenImages {
+    pub const ALL: [OpenImages; 2] = [OpenImages::Viewer, OpenImages::Beside];
+
+    pub fn other(self) -> Self {
+        match self {
+            OpenImages::Viewer => OpenImages::Beside,
+            OpenImages::Beside => OpenImages::Viewer,
+        }
+    }
+
+    pub fn label(self) -> gpui::SharedString {
+        match self {
+            OpenImages::Viewer => crate::t!("settings-open-images-viewer"),
+            OpenImages::Beside => crate::t!("settings-open-images-beside"),
+        }
+    }
 }
 
 /// Which builds the updater installs.
@@ -653,6 +686,7 @@ mod tests {
         let mut s = Settings::default();
         s.general.open_links = Some(OpenLinks::System);
         s.general.update_channel = Some(Channel::Nightly);
+        s.general.open_images = OpenImages::Beside;
         s.branches.namer = Namer {
             choice: NamerChoice::Claude,
             model: "haiku".into(),
@@ -667,6 +701,17 @@ mod tests {
             let back: Settings = serde_json::from_slice(&to_bytes(&s)).unwrap();
             assert_eq!(back, s);
         }
+    }
+
+    #[test]
+    fn images_open_in_the_viewer_until_changed() {
+        // A file from before the setting opens them in the viewer.
+        let old: Settings = serde_json::from_str(r#"{"general": {"memory": false}}"#).unwrap();
+        assert_eq!(old.general.open_images, OpenImages::Viewer);
+        let beside: Settings =
+            serde_json::from_str(r#"{"general": {"open_images": "beside"}}"#).unwrap();
+        assert_eq!(beside.general.open_images, OpenImages::Beside);
+        assert_eq!(OpenImages::Beside.other(), OpenImages::Viewer);
     }
 
     #[test]

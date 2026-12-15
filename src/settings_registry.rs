@@ -259,6 +259,7 @@ pub enum Id {
     Nightly,
     Version,
     LinksInArakun,
+    OpenImages,
     TabsPreset,
     SessionsIn,
     BarShows,
@@ -615,6 +616,16 @@ pub static ALL: &[Entry] = &[
             crate::browser::links_in_arakun,
             crate::browser::set_links_in_arakun,
         ),
+    },
+    Entry {
+        id: Id::OpenImages,
+        key: "set-open-images",
+        label: Text::Key("settings-row-open-images-title"),
+        hint: Text::Key("settings-row-open-images-description"),
+        section: S::General,
+        card: Text::Key("settings-card-general-images"),
+        keywords: Text::Key("settings-row-open-images-keywords"),
+        switch: None,
     },
     // Appearance
     Entry {

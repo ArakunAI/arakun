@@ -51,6 +51,7 @@ mod cards;
 mod diffs;
 mod find_bar;
 mod footer;
+mod images;
 mod note_box;
 mod outline;
 mod tool_rows;
@@ -1093,6 +1094,14 @@ impl ThreadView {
         cx: &Context<Self>,
     ) -> AnyElement {
         let map = self.maps.borrow_mut().entry(ix).or_default().clone();
+        let view = cx.entity().downgrade();
+        let on_image: markdown::ImageClick = Rc::new(move |image, ev, window, cx| {
+            let image = image.clone();
+            let modifiers = ev.modifiers();
+            let _ = view.update(cx, |this, cx| {
+                this.click_image(image, &modifiers, window, cx)
+            });
+        });
         let selection = self
             .selection
             .as_ref()
@@ -1123,6 +1132,7 @@ impl ThreadView {
                 fade,
                 self.find_for(ix).filter(|_| ix != PLAN_SURFACE),
                 true,
+                Some(on_image),
                 self.block_host(ix, cx).as_ref(),
             ))
             .into_any_element()
@@ -2586,43 +2596,54 @@ impl ThreadView {
                                                 } else {
                                                     (200., 120.)
                                                 };
-                                                div()
-                                                    .id(("user-image", ix * 64 + n))
-                                                    .map(|d| {
-                                                        match thumb_size(&path, max_w, max_h) {
-                                                            Some((w, h)) => d.w(px(w)).h(px(h)),
-                                                            // Unknown size: the old box, the image fit inside.
-                                                            None => d
-                                                                .h(px(max_h))
-                                                                .max_w(px(max_w))
-                                                                .min_w(px(48.)),
-                                                        }
-                                                    })
-                                                    .rounded(crate::ui::rad(12.))
-                                                    .overflow_hidden()
-                                                    .border_1()
-                                                    .border_color(theme::border_strong())
-                                                    .bg(theme::fill_hover())
-                                                    .cursor_pointer()
-                                                    .child(
-                                                        gpui::img(path)
-                                                            .object_fit(gpui::ObjectFit::Contain)
-                                                            .size_full()
-                                                            .with_fallback(|| {
-                                                                div()
+                                                crate::ui::labelled(
+                                                    div().id(("user-image", ix * 64 + n)),
+                                                    gpui::Role::Button,
+                                                    crate::t!("agent-view-open-attached-image"),
+                                                )
+                                                .map(|d| {
+                                                    match thumb_size(&path, max_w, max_h) {
+                                                        Some((w, h)) => d.w(px(w)).h(px(h)),
+                                                        // Unknown size: the old box, the image fit inside.
+                                                        None => d
+                                                            .h(px(max_h))
+                                                            .max_w(px(max_w))
+                                                            .min_w(px(48.)),
+                                                    }
+                                                })
+                                                .rounded(crate::ui::rad(12.))
+                                                .overflow_hidden()
+                                                .border_1()
+                                                .border_color(theme::border_strong())
+                                                .bg(theme::fill_hover())
+                                                .cursor_pointer()
+                                                .child(
+                                                    gpui::img(path)
+                                                        .object_fit(gpui::ObjectFit::Contain)
+                                                        .size_full()
+                                                        .with_fallback(|| {
+                                                            div()
                                                                 .p(crate::ui::sp(8.))
                                                                 .ty(Type::Caption)
                                                                 .text_color(theme::text_subtle())
-                                                                .child(t!("agent-view-image-not-found"))
+                                                                .child(t!(
+                                                                    "agent-view-image-not-found"
+                                                                ))
                                                                 .into_any_element()
-                                                            }),
-                                                    )
-                                                    .on_click(cx.listener(move |_, _, _, cx| {
-                                                        cx.emit(ThreadViewEvent::OpenFile(
-                                                            open.clone(),
-                                                            None,
-                                                        ))
-                                                    }))
+                                                        }),
+                                                )
+                                                .on_click(cx.listener(
+                                                    move |this, ev: &ClickEvent, window, cx| {
+                                                        this.click_image(
+                                                            crate::image_viewer::ViewerImage::file(
+                                                                open.clone(),
+                                                            ),
+                                                            &ev.modifiers(),
+                                                            window,
+                                                            cx,
+                                                        )
+                                                    },
+                                                ))
                                             },
                                         )),
                                 )
@@ -2680,9 +2701,14 @@ impl ThreadView {
                                                 .child(
                                                     div().text_color(theme::text_subtle()).child(
                                                         if copied {
-                                                            t!("agent-view-pasted-copied").to_string()
+                                                            t!("agent-view-pasted-copied")
+                                                                .to_string()
                                                         } else {
-                                                            t!("agent-view-pasted-lines", count = lines).to_string()
+                                                            t!(
+                                                                "agent-view-pasted-lines",
+                                                                count = lines
+                                                            )
+                                                            .to_string()
                                                         },
                                                     ),
                                                 )
@@ -2707,7 +2733,11 @@ impl ThreadView {
                                             s.bg(theme::fill_selected())
                                                 .text_color(theme::content())
                                         })
-                                        .child(if expanded { t!("agent-view-show-less") } else { t!("agent-view-show-more") })
+                                        .child(if expanded {
+                                            t!("agent-view-show-less")
+                                        } else {
+                                            t!("agent-view-show-more")
+                                        })
                                         .on_click(cx.listener(move |this, _, _, cx| {
                                             this.toggle_open(ix, cx)
                                         })),

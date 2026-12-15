@@ -820,6 +820,7 @@ impl Shell {
                                 // A file the user opened, not a chat.
                                 false,
                                 None,
+                                None,
                             )),
                     )
                     .into_any_element()

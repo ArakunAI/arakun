@@ -256,6 +256,8 @@ enum Modal {
     Pilot(Entity<crate::github_view::connect::PilotDialog>),
     /// A PostHog survey, drawn natively (`survey_dialog`).
     Survey(Entity<crate::survey_dialog::SurveyDialog>),
+    /// A session's images, one at a time (`image_viewer`).
+    Image(Entity<crate::image_viewer::ImageViewer>),
     /// Where the composer's session's context goes, from its "N% context".
     Context(Entity<composer::ContextDialog>),
     /// A command asks the person to allow a change (`arakun marketplace remove`).
@@ -4039,6 +4041,11 @@ impl Shell {
                 }
             });
         }
+        // The image viewer gives focus back to where it was when it opened.
+        let restore = match &self.modal {
+            Some((Modal::Image(v), _)) => v.read(cx).restore_focus(),
+            _ => None,
+        };
         // Closed by the backdrop: the command hears Keep.
         if let Some((Modal::Approval(dialog), _)) = self.modal.take() {
             dialog.update(cx, |d, cx| {
@@ -4046,6 +4053,12 @@ impl Shell {
             });
         }
         if self.show_next_approval(window, cx) {
+            return;
+        }
+        if let Some(focus) = restore {
+            window.focus(&focus, cx);
+            self.open_pending_survey(window, cx);
+            cx.notify();
             return;
         }
         self.focus_after_modal(window, cx);
@@ -4061,6 +4074,44 @@ impl Shell {
             window.focus(&self.focus, cx);
         }
         self.open_pending_survey(window, cx);
+        cx.notify();
+    }
+
+    /// Shows a session's images in the viewer, over the window.
+    fn open_image_viewer(
+        &mut self,
+        open: &crate::image_viewer::ViewImages,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        use crate::image_viewer::{ImageRef, ImageViewer, ImageViewerEvent};
+        if open.images.is_empty() || self.modal.is_some() {
+            return;
+        }
+        let restore = window.focused(cx);
+        let (images, index) = (open.images.clone(), open.index);
+        let viewer = cx.new(|cx| ImageViewer::new(images, index, restore, cx));
+        let sub = cx.subscribe_in(
+            &viewer,
+            window,
+            |this, _, ev: &ImageViewerEvent, window, cx| match ev {
+                ImageViewerEvent::Close => this.close_modal(window, cx),
+                ImageViewerEvent::OpenBeside(image) => {
+                    let image = image.clone();
+                    this.close_modal(window, cx);
+                    match image {
+                        ImageRef::File(path) => {
+                            if let Some(env) = this.try_env().map(|e| e.path.clone()) {
+                                this.open_file_beside(&env, &path, None, window, cx);
+                            }
+                        }
+                        ImageRef::Web(url) => this.open_url(url.to_string(), window, cx),
+                    }
+                }
+            },
+        );
+        window.focus(&viewer.focus_handle(cx), cx);
+        self.modal = Some((Modal::Image(viewer), sub));
         cx.notify();
     }
 
@@ -5012,6 +5063,7 @@ impl Modal {
             Modal::Pilot(e) => e.clone().into(),
             Modal::New(e) => e.clone().into(),
             Modal::Survey(e) => e.clone().into(),
+            Modal::Image(e) => e.clone().into(),
             Modal::Context(e) => e.clone().into(),
             Modal::Approval(e) => e.clone().into(),
         }
@@ -5148,7 +5200,8 @@ impl Render for Shell {
         };
 
         let update_dialog = self.update_dialog.as_ref().map(|(d, _)| d.clone());
-        let palette_open = matches!(self.modal, Some((Modal::Palette(_), _)));
+        // The palette and the image viewer dim the app further.
+        let dark_modal = matches!(self.modal, Some((Modal::Palette(_) | Modal::Image(_), _)));
         // Dialogs sit in the middle, like the system's own. Lists that filter
         // as you type stay near the top, so they don't jump as their height changes.
         let center_modal = !matches!(
@@ -5161,7 +5214,7 @@ impl Render for Shell {
         let shown_modal = self.modal.as_ref().map(|(m, _)| ShownModal {
             view: m.view(),
             center: center_modal,
-            palette: palette_open,
+            palette: dark_modal,
         });
         let leaving_modal = self.leaving.modal.track(shown_modal.as_ref(), window);
         let modal: Option<(AnyElement, u64)> = shown_modal.map(|m| {
@@ -5284,6 +5337,11 @@ impl Render for Shell {
                     let _ = this.run_action(act, Caller::Person, None, window, cx);
                 },
             ))
+            .on_action(
+                cx.listener(|this, open: &crate::image_viewer::ViewImages, window, cx| {
+                    this.open_image_viewer(open, window, cx)
+                }),
+            )
             .on_action(cx.listener(|this, _: &NewTerminal, window, cx| {
                 let _ = this.run_action(Act::NewTerminal, Caller::Person, None, window, cx);
             }))
@@ -5391,11 +5449,6 @@ impl Render for Shell {
             .map(|d| self.pane_handlers(d, cx))
             .map(|d| self.project_key_handlers(d, cx))
             .on_key_down(cx.listener(Self::tab_key))
-            .capture_key_down(|ev: &gpui::KeyDownEvent, window, cx| {
-                if ev.keystroke.key == "escape" && crate::agent::markdown::close_preview(window) {
-                    cx.stop_propagation();
-                }
-            })
             .capture_key_down(cx.listener(|this, ev: &gpui::KeyDownEvent, window, cx| {
                 let k = &ev.keystroke;
                 // A survey never pops up while someone is typing.
@@ -5523,7 +5576,7 @@ impl Render for Shell {
                     modal,
                     key,
                     center_modal,
-                    palette_open,
+                    dark_modal,
                     Layer::Open(Box::new(on_backdrop)),
                 ))
             })
@@ -5556,9 +5609,6 @@ impl Render for Shell {
             })
             .when_some(leaving_env_menu, |d, menu| d.child(menu))
             .when_some(self.render_survey_card(cx), |d, card| d.child(card))
-            .when_some(crate::agent::markdown::preview(), |d, image| {
-                d.child(crate::agent::markdown::render_preview(image, window, cx))
-            })
             .child({
                 let (n, text) = self.announced.borrow().clone();
                 ui::announcer(n, text)

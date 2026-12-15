@@ -311,6 +311,16 @@ sees the project's skills.
   scales them down anyway. The image you attached is not changed, and its path stays in
   the prompt. The copies are kept for a week in `cache/images` in Arakun's data
   folder.
+- **Images in a session.** A click on an image in a session (one you attached, one a
+  tool returned, or one a reply shows with `![caption](path)`) opens it in the image
+  viewer over the window. It opens whole, never above its own size. `Ctrl`+wheel, a pinch or `+` / `-` zoom it and
+  `0` fits it again; once zoomed, the wheel and dragging move it. `Left` / `Right` step through the session's images in
+  order, and `Esc` or a click beside the image closes the viewer. Under the image are its
+  caption and, for a file, its name and size; the toolbar copies a file, saves a copy,
+  opens it beside the chat or shows it in its folder. A web image shows its name and
+  site, and opens in a browser tab instead. `Ctrl+click` (`Cmd+click` on macOS) opens the image
+  beside the chat as a tab instead. Settings › General › Open images swaps the two: with
+  Beside, as a tab, a plain click opens the tab and `Ctrl+click` the viewer.
 - **Saved prompts.** `Ctrl+S` in the composer saves the draft as a prompt, named after
   its first words. Type `!` at the start of an empty composer to list them, then more
   letters to narrow it; `Enter` puts the selected one in the draft. In that list `Alt+P`

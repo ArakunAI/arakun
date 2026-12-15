@@ -1,6 +1,6 @@
 # Clicks that run no action of the list, per file (see src/action_lint.rs).
 # Only ever lower these: run an action, or say why not.
-core/src/agent/markdown.rs 5
+core/src/agent/markdown.rs 4
 core/src/agent/view.rs 11
 core/src/agent/view/artifact_cards.rs 1
 core/src/agent/view/cards.rs 17

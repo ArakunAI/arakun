@@ -5,6 +5,8 @@
 //! Inline (in a chat) the wheel only zooms with Ctrl, so plain scrolling still
 //! scrolls the chat, and dragging a local image while it is not zoomed lifts it
 //! out as a [`DraggedImage`] to drop beside the chat.
+//! In the image viewer (`image_viewer`) the wheel and a pinch always zoom,
+//! and the viewer owns the state, so its own keys and buttons zoom too.
 
 use crate::ui::{Type, Typography as _};
 use std::cell::RefCell;
@@ -13,9 +15,9 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use gpui::{
-    AnyElement, App, AppContext as _, Bounds, ClickEvent, Context, ElementId, FocusHandle,
+    AnyElement, App, AppContext as _, Bounds, ClickEvent, Context, ElementId, Entity, FocusHandle,
     ImageSource, InteractiveElement as _, IntoElement, KeyDownEvent, MouseButton, MouseMoveEvent,
-    ObjectFit, ParentElement as _, Pixels, Point, Render, ScrollDelta, ScrollEvent,
+    ObjectFit, ParentElement as _, PinchEvent, Pixels, Point, Render, ScrollDelta, ScrollEvent,
     StatefulInteractiveElement as _, Styled as _, StyledImage as _, Window, canvas, div, img,
     prelude::FluentBuilder as _, px,
 };
@@ -39,7 +41,7 @@ pub struct Zoom {
     natural: Option<(f32, f32)>,
     /// Set once the first layout has placed the image (see `place`).
     placed: bool,
-    /// Open fit whole and never above its own size (the chat viewer), instead
+    /// Open fit whole and never above its own size (the image viewer), instead
     /// of `place`'s own-size-from-the-top for the tab.
     contain: bool,
     /// The window's scale, for turning pixels into points.
@@ -63,7 +65,7 @@ impl Zoom {
         }
     }
 
-    /// Size in points the image shows at when not zoomed: the viewer itself, or
+    /// Size in points the image shows at when not zoomed: the box itself, or
     /// with `contain`, the image fit inside it and no bigger than its own size.
     fn base(&self) -> (f32, f32) {
         let (bw, bh) = (
@@ -74,9 +76,43 @@ impl Zoom {
             .natural
             .filter(|(w, h)| self.contain && *w > 0. && *h > 0.)
         {
-            Some((nw, nh)) => contain_size((nw, nh), self.scale_factor, (bw, bh)),
+            Some(n) => contain_size(n, self.scale_factor, (bw, bh)),
             None => (bw, bh),
         }
+    }
+
+    /// The image's size in pixels, once known (a web image after it decodes).
+    pub fn set_natural(&mut self, natural: Option<(f32, f32)>) {
+        if self.natural != natural {
+            self.natural = natural;
+            self.clamp();
+        }
+    }
+
+    /// Where the image shows, in window points (x, y, width, height), when its
+    /// size is known.
+    pub fn image_rect(&self) -> Option<(f32, f32, f32, f32)> {
+        self.natural?;
+        let (w, h) = self.base();
+        Some((
+            f32::from(self.bounds.origin.x) + self.offset.0,
+            f32::from(self.bounds.origin.y) + self.offset.1,
+            w * self.scale,
+            h * self.scale,
+        ))
+    }
+
+    /// Fit to its box, for a caller that keeps the state (the image viewer).
+    pub fn fit() -> Self {
+        Self {
+            contain: true,
+            ..Self::new()
+        }
+    }
+
+    /// Where the image's box was laid out last.
+    pub fn bounds(&self) -> Bounds<Pixels> {
+        self.bounds
     }
 
     /// A tall image opens at its own size (no wider than the viewer) from its
@@ -147,17 +183,17 @@ impl Zoom {
         self.clamp();
     }
 
-    fn zoom_center(&mut self, factor: f32) {
+    pub fn zoom_center(&mut self, factor: f32) {
         let center = self.bounds.center();
         self.zoom_at(factor, center);
     }
 
-    fn reset(&mut self) {
+    pub fn reset(&mut self) {
         self.scale = 1.;
         self.clamp();
     }
 
-    /// Keeps the image inside the viewer, or centered on an axis where it is smaller.
+    /// Keeps the image inside the box, or centered on an axis where it is smaller.
     fn clamp(&mut self) {
         let (bw, bh) = (
             f32::from(self.bounds.size.width),
@@ -188,7 +224,19 @@ fn contain_size(natural: (f32, f32), scale_factor: f32, view: (f32, f32)) -> (f3
     (w * k, h * k)
 }
 
-type ClickHandler = Rc<dyn Fn(&mut Window, &mut App)>;
+/// A plain click on the image, with its modifiers and where it landed.
+pub type ClickHandler = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
+
+/// Where the image is, which decides what the wheel does.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Mode {
+    /// In a tab of its own: the wheel zooms, and once zoomed scrolls.
+    Tab,
+    /// Inside scrolling content: only Ctrl+wheel zooms.
+    Inline,
+    /// In the image viewer: the wheel always zooms.
+    Viewer,
+}
 
 /// A local image lifted out of a chat, on its way to a pane.
 #[derive(Clone)]
@@ -252,30 +300,7 @@ pub fn zoom_image(
         source.into(),
         file,
         on_click,
-        false,
-        false,
-        window,
-        cx,
-    )
-}
-
-/// Like `zoom_image`, but it opens fit whole and no bigger than its own size;
-/// the wheel then pans once it is zoomed, and Ctrl+wheel zooms.
-pub fn zoom_image_contained(
-    id: impl Into<ElementId>,
-    source: impl Into<ImageSource>,
-    file: Option<PathBuf>,
-    on_click: Option<ClickHandler>,
-    window: &mut Window,
-    cx: &mut App,
-) -> AnyElement {
-    build(
-        id.into(),
-        source.into(),
-        file,
-        on_click,
-        false,
-        true,
+        Mode::Tab,
         window,
         cx,
     )
@@ -296,8 +321,30 @@ pub fn zoom_image_inline(
         source.into(),
         file,
         on_click,
-        true,
-        false,
+        Mode::Inline,
+        window,
+        cx,
+    )
+}
+
+/// For the image viewer, which keeps `state` to zoom it from its own keys
+/// and buttons: the wheel and a pinch always zoom, and it never lifts out.
+pub fn zoom_viewer(
+    state: &Entity<Zoom>,
+    source: impl Into<ImageSource>,
+    file: Option<PathBuf>,
+    on_click: ClickHandler,
+    window: &mut Window,
+    cx: &mut App,
+) -> AnyElement {
+    let id = ElementId::from(("zoom-viewer", state.entity_id().as_u64() as usize));
+    render(
+        id,
+        state.clone(),
+        source.into(),
+        file,
+        Some(on_click),
+        Mode::Viewer,
         window,
         cx,
     )
@@ -308,23 +355,37 @@ fn build(
     source: ImageSource,
     file: Option<PathBuf>,
     on_click: Option<ClickHandler>,
-    inline: bool,
-    contain: bool,
+    mode: Mode,
     window: &mut Window,
     cx: &mut App,
 ) -> AnyElement {
     let state = window.use_keyed_state(id.clone(), cx, |_, cx| {
         let mut z = Zoom::new();
         z.focus = Some(cx.focus_handle());
-        z.contain = contain;
         z.natural = file
             .as_ref()
-            .filter(|_| !inline)
+            .filter(|_| mode == Mode::Tab)
             .and_then(|f| imagesize::size(f).ok())
             .map(|s| (s.width as f32, s.height as f32));
         z
     });
+    render(id, state, source, file, on_click, mode, window, cx)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn render(
+    id: ElementId,
+    state: Entity<Zoom>,
+    source: ImageSource,
+    file: Option<PathBuf>,
+    on_click: Option<ClickHandler>,
+    mode: Mode,
+    window: &mut Window,
+    cx: &mut App,
+) -> AnyElement {
+    let inline = mode == Mode::Inline;
     let z = state.read(cx);
+    let contain = z.contain;
     let focus = z.focus.clone();
     let note = z.note.clone();
     let zoomed = z.zoomed();
@@ -338,16 +399,9 @@ fn build(
 
     let image = img(source)
         .object_fit(ObjectFit::Contain)
-        .with_fallback(|| {
-            div()
-                .size_full()
-                .flex()
-                .items_center()
-                .justify_center()
-                .ty(Type::Body)
-                .text_color(theme::text_subtle())
-                .child(crate::t!("zoom-image-not-loaded"))
-                .into_any_element()
+        .with_fallback(|| message(crate::t!("zoom-image-not-loaded")))
+        .when(mode == Mode::Viewer, |i| {
+            i.with_loading(|| message(crate::t!("image-viewer-loading")))
         });
     let (base_w, base_h) = z.base();
     let image = if zoomed || (contain && size.width > px(0.)) {
@@ -442,8 +496,8 @@ fn build(
                 if inline && !zoom_key {
                     return;
                 }
-                // In its own tab, a zoomed image scrolls with the wheel; Ctrl+wheel zooms.
-                if !inline && !zoom_key && state.read(cx).zoomed() {
+                // In its own tab or the viewer, a zoomed image scrolls with the wheel; Ctrl+wheel zooms.
+                if mode != Mode::Inline && !zoom_key && state.read(cx).zoomed() {
                     let (dx, dy) = match ev.delta {
                         ScrollDelta::Lines(d) => (d.x * 40., d.y * 40.),
                         ScrollDelta::Pixels(d) => (f32::from(d.x), f32::from(d.y)),
@@ -461,6 +515,20 @@ fn build(
                     ScrollDelta::Pixels(d) => (f32::from(d.y) * 0.005).exp(),
                 };
                 if factor == 1. {
+                    return;
+                }
+                cx.stop_propagation();
+                state.update(cx, |z, cx| {
+                    z.zoom_at(factor, ev.position);
+                    cx.notify();
+                });
+            }
+        })
+        .on_pinch({
+            let state = state.clone();
+            move |ev: &PinchEvent, _, cx| {
+                let factor = 1. + ev.delta;
+                if factor <= 0. || factor == 1. {
                     return;
                 }
                 cx.stop_propagation();
@@ -534,7 +602,7 @@ fn build(
                         cx.notify();
                     });
                 } else if !zoomed && let Some(f) = &on_click {
-                    f(window, cx);
+                    f(ev, window, cx);
                 }
             }
         })
@@ -603,6 +671,26 @@ fn build(
         .into_any_element()
 }
 
+/// A short line where the image would be: loading, or it failed.
+fn message(text: impl Into<gpui::SharedString>) -> AnyElement {
+    div()
+        .size_full()
+        .flex()
+        .items_center()
+        .justify_center()
+        .child(
+            div()
+                .px(crate::ui::sp(12.))
+                .py(crate::ui::sp(8.))
+                .rounded(crate::ui::rad(ui::RADIUS_LG))
+                .bg(theme::dialog())
+                .ty(Type::Body)
+                .text_color(theme::text_subtle())
+                .child(text.into()),
+        )
+        .into_any_element()
+}
+
 fn copy(state: gpui::Entity<Zoom>, path: PathBuf, cx: &mut App) {
     let task = cx.background_spawn(crate::guard::task(async move {
         crate::platform::copy_image(&path)
@@ -662,17 +750,17 @@ mod tests {
 
     #[test]
     fn opens_fit_whole() {
-        // 1840x1774 at scale 2 is 920x887 points: fits a big viewer at its own size.
+        // 1840x1774 at scale 2 is 920x887 points: its own size in a big viewer.
         assert_eq!(
             contain_size((1840., 1774.), 2., (1200., 900.)),
             (920., 887.)
         );
-        // A smaller viewer shrinks it to fit, keeping the ratio.
+        // A smaller viewer shrinks it, keeping the ratio.
         let (w, h) = contain_size((1840., 1774.), 2., (600., 400.));
         assert!((h - 400.).abs() < 0.01 && (w / h - 1840. / 1774.).abs() < 1e-4);
         // At scale 1 the same screenshot is cut to the viewer, not shown at 1840.
         let (w, h) = contain_size((1840., 1774.), 1., (1000., 700.));
-        assert!(w <= 1000. && h <= 700. && (h - 700.).abs() < 0.01);
+        assert!(w <= 1000. && (h - 700.).abs() < 0.01);
         // A tiny image is never blown up.
         assert_eq!(contain_size((100., 50.), 1., (800., 600.)), (100., 50.));
     }
