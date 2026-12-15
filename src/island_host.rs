@@ -357,6 +357,11 @@ mod host {
         }
         let app = gpui::Application::with_platform(crate::ui_zoom::platform())
             .with_assets(crate::assets::Assets);
+        // Out of the Dock and the app switcher: the island is no app of its own.
+        // On macOS headless only sets the accessory policy, and it has to be set
+        // before launch: set later, the Dock shows a second Arakun icon.
+        #[cfg(target_os = "macos")]
+        let app = app.with_windowing(gpui::WindowingRequest::Headless);
         // macOS counts this process as a running Arakun.app, so opening the app
         // (a Dock click) comes here instead of starting it.
         #[cfg(target_os = "macos")]
@@ -365,7 +370,6 @@ mod host {
             crate::assets::load_fonts(cx);
             crate::signals::quit_on_signals(cx);
             crate::ui::motion::follow_system(cx);
-            island::hide_from_dock();
             if !island::supported(cx) {
                 eprintln!("arakun: {}", super::NEEDS);
                 EXIT.store(1, Ordering::Relaxed);

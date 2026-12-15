@@ -185,6 +185,20 @@ impl Platform for ZoomPlatform {
     fn activate(&self, ignoring_other_apps: bool) {
         self.0.activate(ignoring_other_apps)
     }
+    // The trait's defaults do nothing: without these, macOS never hears the
+    // island host's accessory policy and shows it in the Dock.
+    fn set_initial_windowing(&self, request: gpui::WindowingRequest) {
+        self.0.set_initial_windowing(request)
+    }
+    fn request_windowing(&self, request: gpui::WindowingRequest) -> Task<Result<()>> {
+        self.0.request_windowing(request)
+    }
+    fn set_activation_policy(&self, policy: gpui::ActivationPolicy) {
+        self.0.set_activation_policy(policy)
+    }
+    fn graphical_environment(&self) -> Option<gpui::GraphicalEnvironment> {
+        self.0.graphical_environment()
+    }
     fn hide(&self) {
         self.0.hide()
     }

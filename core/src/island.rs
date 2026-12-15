@@ -202,12 +202,6 @@ fn screen_edge() -> Edge {
     Edge::from_env().unwrap_or_default()
 }
 
-/// The island's process is no app of its own: out of the Dock (macOS).
-pub fn hide_from_dock() {
-    #[cfg(target_os = "macos")]
-    mac::hide_from_dock();
-}
-
 /// Brings the app with this process id to the front, where the island can
 /// (macOS; on Linux the compositor is asked, see `island_host`).
 pub fn activate_app(pid: u32) {
