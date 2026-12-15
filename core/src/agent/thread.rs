@@ -6814,4 +6814,78 @@ mod tests {
         assert_eq!(queued_at(&queue, 1, "d"), None);
         assert_eq!(queued_at(&[], 0, "a"), None);
     }
+
+    fn tool_entry(id: &str, kind: &str, raw: Option<&str>, terminal: &str) -> Entry {
+        use serde_json::json;
+        Entry::Tool(
+            serde_json::from_value(json!({
+                "id": id,
+                "title": id,
+                "kind": kind,
+                "status": "in_progress",
+                "raw_output": raw,
+                "terminal_output": terminal,
+            }))
+            .expect("a tool call"),
+        )
+    }
+
+    #[test]
+    fn a_pull_request_is_found_in_what_the_agent_or_a_tool_printed() {
+        let agent = Entry::Agent {
+            text: "Opened https://github.com/a/b/pull/7".into(),
+        };
+        assert_eq!(
+            pr_in_entry(&agent).as_deref(),
+            Some("https://github.com/a/b/pull/7")
+        );
+        let printed = tool_entry(
+            "t1",
+            "execute",
+            Some("see https://github.com/a/b/pull/8"),
+            "",
+        );
+        assert_eq!(
+            pr_in_entry(&printed).as_deref(),
+            Some("https://github.com/a/b/pull/8")
+        );
+        let terminal = tool_entry("t2", "execute", None, "done https://github.com/a/b/pull/9");
+        assert_eq!(
+            pr_in_entry(&terminal).as_deref(),
+            Some("https://github.com/a/b/pull/9")
+        );
+        let quiet = tool_entry("t3", "read", Some("no links"), "");
+        assert_eq!(pr_in_entry(&quiet), None);
+        let user = Entry::User {
+            text: "https://github.com/a/b/pull/10".into(),
+            at: 0,
+            elapsed_ms: None,
+            message_id: None,
+            tokens: None,
+            shell_changes: Vec::new(),
+        };
+        assert_eq!(pr_in_entry(&user), None);
+    }
+
+    #[test]
+    fn the_longest_running_tool_is_the_one_started_first() {
+        use std::time::Duration;
+        let mut t = Thread::new(AgentKind::Claude, "/p".into(), None);
+        assert!(t.longest_tool().is_none());
+        t.entries
+            .push(Arc::new(tool_entry("new", "edit", None, "")));
+        t.entries
+            .push(Arc::new(tool_entry("old", "read", None, "")));
+        t.tool_index.insert("new".into(), 0);
+        t.tool_index.insert("old".into(), 1);
+        let now = Instant::now();
+        let before = now.checked_sub(Duration::from_secs(5)).unwrap();
+        t.tool_started.insert("new".into(), now);
+        t.tool_started.insert("old".into(), before);
+        assert_eq!(t.longest_tool(), Some(("read", before)));
+        // A call with no known entry says so as "other".
+        t.tool_started.remove("old");
+        t.tool_started.insert("ghost".into(), before);
+        assert_eq!(t.longest_tool(), Some(("other", before)));
+    }
 }
