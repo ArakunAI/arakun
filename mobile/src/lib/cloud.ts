@@ -296,9 +296,10 @@ export function useMachineAction() {
  * What asking a sleeping environment to wake came to: `up` once it runs;
  * `none` when there is nothing here to wake, such as a computer of the
  * person's own; `refused` with the sentence to show when the service will not
- * wake it, such as the month's allowance used; `failed` when no answer came.
+ * wake it, such as the month's allowance used, or is busy and asks to be tried
+ * again; `signedOut` when the session is over; `failed` when no answer came.
  */
-export type Knock = { up: true } | { none: true } | { refused: string } | { failed: true };
+export type Knock = { up: true } | { none: true } | { refused: string } | { signedOut: true } | { failed: true };
 
 export const WAKE_FAILED = "Could not wake it. Try again.";
 
@@ -314,10 +315,14 @@ export function knockAnswer(status: number, body: unknown): Knock {
   if (status === 403 && typeof said.limit === "string") return { refused: sentence };
   if (status === 403 && said.error === GITHUB_REQUIRED) return { refused: GITHUB_TEXT };
   if (status === 429) return { refused: sentence };
-  // 404, another 403 or 503: no cloud environment of this account, or none
+  // The service could not count the account's starts: a refusal to try again,
+  // not a computer with nothing to wake.
+  if (status === 503) return { refused: sentence };
+  if (status === 401) return { signedOut: true };
+  // 404 or another 403: no cloud environment of this account, or none
   // here, so nothing to wake. An account without cloud access hears 403 for
   // any label, a computer of its own too.
-  if (status === 404 || status === 403 || status === 503) return { none: true };
+  if (status === 404 || status === 403) return { none: true };
   return { failed: true };
 }
 

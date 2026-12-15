@@ -227,6 +227,10 @@ export function createLink(opts: LinkOptions): Link {
       if ("none" in k) {
         nothingToWake = true;
         set({ ...state, waking: false });
+      } else if ("signedOut" in k) {
+        // As when the relay turns the session down: the account is asked, and signs out.
+        set({ ...state, waking: false });
+        emit({ type: "closed", kind: "signed_out", detail: "" });
       } else if ("failed" in k) {
         // What waits keeps waiting: it goes if the computer comes back anyway.
         set({ ...state, waking: false });

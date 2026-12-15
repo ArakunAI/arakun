@@ -105,8 +105,9 @@ describe("cloud", () => {
     // A computer of the person's own: 404, or 403 for an account without cloud access.
     expect(knockAnswer(404, { error: "no such cloud machine" })).toEqual({ none: true });
     expect(knockAnswer(403, { error: "this account has no access to cloud machines; ask for it at /cloud/access" })).toEqual({ none: true });
-    expect(knockAnswer(503, null)).toEqual({ none: true });
+    expect(knockAnswer(503, { error: "Could not check how often this account starts cloud environments. Try again." })).toEqual({ refused: "Could not check how often this account starts cloud environments. Try again." });
+    expect(knockAnswer(503, null)).toEqual({ refused: "Could not wake it. Try again." });
     expect(knockAnswer(500, null)).toEqual({ failed: true });
-    expect(knockAnswer(401, { error: "not signed in" })).toEqual({ failed: true });
+    expect(knockAnswer(401, { error: "not signed in" })).toEqual({ signedOut: true });
   });
 });

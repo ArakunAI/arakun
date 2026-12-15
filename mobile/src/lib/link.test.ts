@@ -438,6 +438,31 @@ describe("relay link", () => {
     expect(link.getState().wakeRefused).toBe("");
   });
 
+  it("a busy wake is a refusal to try again, not a computer with nothing to wake", async () => {
+    const knock = jest.fn(async () => ({ refused: "Could not check how often this account starts cloud environments. Try again." }));
+    link = createLink({ mode: "relay", machine, knock });
+    await flush();
+    handlers.onstatus!({ pc: false, since: 5_000 });
+    link.send({ type: "start", env: "/p", agent: "claude", text: "hi", settings: [] });
+    await flush();
+    link.send({ type: "start", env: "/p", agent: "claude", text: "again", settings: [] });
+    await flush();
+    expect(knock).toHaveBeenCalledTimes(2);
+  });
+
+  it("a signed-out wake ends the link as the relay would", async () => {
+    const knock = jest.fn(async () => ({ signedOut: true as const }));
+    link = createLink({ mode: "relay", machine, knock });
+    const events: LinkEvent[] = [];
+    link.subscribeEvents((e) => events.push(e));
+    await flush();
+    handlers.onstatus!({ pc: false, since: 5_000 });
+    link.send({ type: "start", env: "/p", agent: "claude", text: "hi", settings: [] });
+    await flush();
+    expect(link.getState().waking).toBe(false);
+    expect(events).toContainEqual({ type: "closed", kind: "signed_out", detail: "" });
+  });
+
   it("asks nothing of a computer that is not a cloud environment, nor while it is up", async () => {
     const knock = jest.fn(async () => ({ none: true as const }));
     link = createLink({ mode: "relay", machine, knock });
