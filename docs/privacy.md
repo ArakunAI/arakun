@@ -96,6 +96,13 @@ one for usage counts, and a button for feedback:
   session started (with the agent), agent turn finished (with the agent, how it
   stopped and how many seconds it took), project added, environment created, a
   built-in view opened (with its name) and a browser tab opened.
+- **Where the install came from**, once, on the first launch: the site of the page
+  you downloaded Arakun from (such as `t.co`) and the `utm_source`, `utm_medium` and
+  `utm_campaign` of its link, never the rest of the link. Arakun reads them from the
+  note your OS keeps on a download: the quarantine record on macOS, the Mark of the
+  Web on Windows, and on Linux the tags your browser put on the file you run or on
+  the newest `arakun-…-linux-….tar.gz` in `~/Downloads`. When the note doesn't say,
+  the setup asks where you heard about Arakun; the answer you pick, if any, is sent.
 - **Feedback:** what you write when you press Send on a feedback form or after an
   agent error or a crash. Help in the sidebar opens the form, set to a bug or a
   feature request if you pick one, and links to the [docs](https://arakun.ai/docs). It is sent even with crash reports and usage counts off,
@@ -123,6 +130,12 @@ are sent as they are, so a crash message can still name something it was working
 `%LOCALAPPDATA%\arakun` on Windows); it is not tied to any account, PostHog makes no
 person profile from it and no location from your IP, and deleting the file starts a
 new one. Your answer is kept in `telemetry.json` in the same folder.
+
+Settings › Privacy › What Arakun sent lists the newest 200 events this computer
+sent, crash reports included, each as it was sent: its name, its time and every
+property. Arakun keeps them in `telemetry-sent.jsonl` in the same folder, only for
+you to read; Open File opens it. It keeps about the last 256 KB, and an event goes
+in only once PostHog has taken it.
 
 Whatever you answer, Arakun writes each panic to `crash.log` in the same folder: when it
 happened, the version, the thread, the message (cleaned the same way) and the stack
@@ -191,5 +204,12 @@ its model credentials at once. Its last snapshot stays at Cloudflare for up to
 to it after the removal, and the plan sign-in in it stays encrypted under a key
 that is gone.
 
-**Deleting your account** is coming (#897). Until then, write to
-**[To fill in: the support address]** and we delete it by hand.
+**Deleting your account** removes it at once, with no way back: its sign-in
+methods, sessions, devices, computers, cloud environments, shared artifacts, every
+team where you are the only member, and every record about it. A snapshot of a cloud
+environment stays at Cloudflare for up to 30 days, as above. A team with other
+members stays, so you leave it, hand it over or delete it first. Our record of what
+we changed on the account stays. **A copy of your data** is everything above that
+Arakun keeps about the account, as one file; a shared artifact is in it as its link,
+and team messages are not in it, because Arakun cannot read them. Until the app has both (#897), write to
+**[To fill in: the support address]** and we do it for you.

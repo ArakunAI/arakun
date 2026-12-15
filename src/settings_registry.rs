@@ -290,6 +290,7 @@ pub enum Id {
     DrivePages,
     CrashReports,
     UsageCounts,
+    SentLog,
     Feedback,
     Pilot,
     #[cfg(feature = "voice")]
@@ -946,6 +947,16 @@ pub static ALL: &[Entry] = &[
         section: S::Privacy,
         card: Text::Key("settings-card-privacy-sent-to-arakun"),
         keywords: Text::Key("settings-row-usage-counts-keywords"),
+        switch: None,
+    },
+    Entry {
+        id: Id::SentLog,
+        key: "set-sent-log",
+        label: Text::Key("settings-row-sent-log-title"),
+        hint: Text::Key("settings-row-sent-log-description"),
+        section: S::Privacy,
+        card: Text::Key("settings-card-privacy-sent-to-arakun"),
+        keywords: Text::Key("settings-row-sent-log-keywords"),
         switch: None,
     },
     Entry {

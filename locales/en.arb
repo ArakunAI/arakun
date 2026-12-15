@@ -3335,6 +3335,42 @@
   "@onboarding-reports-off": {
     "description": "Onboarding › Connect › Crash reports: the switch is off."
   },
+  "onboarding-heard-title": "Where did you hear about Arakun?",
+  "@onboarding-heard-title": {
+    "description": "Onboarding \u203a Connect: an optional question with a few answers to pick from, shown on the first launch when the download doesn't say."
+  },
+  "onboarding-heard-about": "Optional. Sent with usage counts, if they're on.",
+  "@onboarding-heard-about": {
+    "description": "Onboarding \u203a Connect: under the question about where the person heard about Arakun."
+  },
+  "onboarding-heard-x": "X",
+  "@onboarding-heard-x": {
+    "description": "Onboarding \u203a Connect \u203a Where did you hear about Arakun: the social network X, formerly Twitter."
+  },
+  "onboarding-heard-github": "GitHub",
+  "@onboarding-heard-github": {
+    "description": "Onboarding \u203a Connect \u203a Where did you hear about Arakun: an answer."
+  },
+  "onboarding-heard-search": "Search",
+  "@onboarding-heard-search": {
+    "description": "Onboarding \u203a Connect \u203a Where did you hear about Arakun: a search engine."
+  },
+  "onboarding-heard-youtube": "YouTube",
+  "@onboarding-heard-youtube": {
+    "description": "Onboarding \u203a Connect \u203a Where did you hear about Arakun: an answer."
+  },
+  "onboarding-heard-forum": "Reddit or Hacker News",
+  "@onboarding-heard-forum": {
+    "description": "Onboarding \u203a Connect \u203a Where did you hear about Arakun: an online forum."
+  },
+  "onboarding-heard-friend": "A friend or colleague",
+  "@onboarding-heard-friend": {
+    "description": "Onboarding \u203a Connect \u203a Where did you hear about Arakun: an answer."
+  },
+  "onboarding-heard-other": "Somewhere else",
+  "@onboarding-heard-other": {
+    "description": "Onboarding \u203a Connect \u203a Where did you hear about Arakun: any other place."
+  },
   "onboarding-reports-holds": "What a crash report holds",
   "@onboarding-reports-holds": {
     "description": "Onboarding › Connect: the caption above what a crash report holds."
@@ -8358,6 +8394,38 @@
   "settings-row-feedback-keywords": "bug report idea send",
   "@settings-row-feedback-keywords": {
     "description": "Settings search: more words that find Feedback, in Privacy, besides its name and help text. Space-separated search words in lower case: keep them short, and add the words a reader of your language would type. English still finds it."
+  },
+  "settings-row-sent-log-title": "What Arakun sent",
+  "@settings-row-sent-log-title": {
+    "description": "Settings › Privacy › Sent to Arakun: the name of a setting that lists the crash reports and usage counts this computer sent."
+  },
+  "settings-row-sent-log-description": "Every crash report and usage count this computer sent, newest first, as it was sent.",
+  "@settings-row-sent-log-description": {
+    "description": "Settings › Privacy › Sent to Arakun: the help text under What Arakun sent."
+  },
+  "settings-row-sent-log-keywords": "telemetry analytics posthog events log history",
+  "@settings-row-sent-log-keywords": {
+    "description": "Settings search: more words that find What Arakun sent, in Privacy, besides its name and help text. Space-separated search words in lower case: keep them short, and add the words a reader of your language would type. English still finds it."
+  },
+  "settings-sent-log-show": "Show",
+  "@settings-sent-log-show": {
+    "description": "Settings › Privacy › What Arakun sent: the button that shows the list of sent events."
+  },
+  "settings-sent-log-hide": "Hide",
+  "@settings-sent-log-hide": {
+    "description": "Settings › Privacy › What Arakun sent: the button that hides the list again."
+  },
+  "settings-sent-log-open-file": "Open File",
+  "@settings-sent-log-open-file": {
+    "description": "Settings › Privacy › What Arakun sent: the button that opens the file the list is kept in, in the system's default app."
+  },
+  "settings-sent-log-empty": "Nothing sent yet.",
+  "@settings-sent-log-empty": {
+    "description": "Settings › Privacy › What Arakun sent: shown instead of the list when this computer has sent nothing."
+  },
+  "settings-sent-log-count": "{count, plural, one {The newest event, kept in {file}.} other {The newest # events, kept in {file}.}}",
+  "@settings-sent-log-count": {
+    "description": "Settings › Privacy › What Arakun sent: above the list. # is how many events it shows; {file} is the file's name, telemetry-sent.jsonl."
   },
   "settings-row-pilot-description": "Your pull request agent on Cloudflare. With its address and token, the GitHub tab shows its board.",
   "@settings-row-pilot-description": {
@@ -18535,6 +18603,58 @@
   "@extensions-home-publisher-name": {
     "description": "Marketplace › Home: what a screen reader says for a publisher card. {items} is how many items it makes, like 3 items."
   },
+  "extensions-mixed-all": "All {count}",
+  "@extensions-mixed-all": {
+    "description": "Marketplace › a list of every type: the chip that shows all of them, with how many there are."
+  },
+  "extensions-mixed-plugins": "Plugins {count}",
+  "@extensions-mixed-plugins": {
+    "description": "Marketplace › a list of every type: the chip that shows only plugins, with how many there are."
+  },
+  "extensions-mixed-servers": "MCP servers {count}",
+  "@extensions-mixed-servers": {
+    "description": "Marketplace › a list of every type: the chip that shows only MCP servers, with how many there are."
+  },
+  "extensions-mixed-skills": "Skills {count}",
+  "@extensions-mixed-skills": {
+    "description": "Marketplace › a list of every type: the chip that shows only skills, with how many there are."
+  },
+  "extensions-mixed-widgets": "Widgets {count}",
+  "@extensions-mixed-widgets": {
+    "description": "Marketplace › a list of every type: the chip that shows only widgets, with how many there are."
+  },
+  "extensions-mixed-widget-meta": "Widget · by {author}",
+  "@extensions-mixed-widget-meta": {
+    "description": "Marketplace › a list of every type: the line under a widget. {author} is who made it."
+  },
+  "extensions-category-back": "Back",
+  "@extensions-category-back": {
+    "description": "Marketplace › Category: goes back to Home."
+  },
+  "extensions-publisher-empty": "Nothing from {name} yet.",
+  "@extensions-publisher-empty": {
+    "description": "Marketplace › Publisher: shown when no plugin, MCP server, skill or widget is from the company. {name} is the company's name."
+  },
+  "extensions-publisher-website": "Website",
+  "@extensions-publisher-website": {
+    "description": "Marketplace › Publisher: the button that opens the company's website."
+  },
+  "extensions-category-loading": "Reading the catalogs…",
+  "@extensions-category-loading": {
+    "description": "Marketplace › Category: shown while the list is still being read."
+  },
+  "extensions-category-empty": "Nothing in {category} yet.",
+  "@extensions-category-empty": {
+    "description": "Marketplace › Category: shown when no plugin, MCP server, skill or widget fits the category. {category} is its name."
+  },
+  "extensions-search-start": "Type to search plugins, MCP servers, skills and widgets.",
+  "@extensions-search-start": {
+    "description": "Marketplace › Search: shown while the search box is empty."
+  },
+  "extensions-search-empty": "Nothing found for \"{query}\".",
+  "@extensions-search-empty": {
+    "description": "Marketplace › Search: shown when no plugin, MCP server, skill or widget matches. {query} is what was typed."
+  },
   "extensions-home-publishers": "Publishers",
   "@extensions-home-publishers": {
     "description": "Marketplace › Home: the heading over the companies that make the items."
@@ -19523,9 +19643,101 @@
   "@extensions-widgets-not-installed": {
     "description": "Marketplace › Widgets › a widget's details: its state when it is not installed."
   },
-  "extensions-widgets-close": "Close",
-  "@extensions-widgets-close": {
-    "description": "Marketplace › Widgets › a widget's details: the screen reader name of the cross that closes them."
+  "extensions-detail-back": "Back",
+  "@extensions-detail-back": {
+    "description": "Marketplace › an item's page: the button over the page that goes back to the list it was opened from."
+  },
+  "extensions-detail-open": "Details",
+  "@extensions-detail-open": {
+    "description": "Marketplace › Installed › a row's details: the button that opens the item's own page."
+  },
+  "extensions-detail-missing": "This item is not here",
+  "@extensions-detail-missing": {
+    "description": "Marketplace › an item's page: shown when the item is not in the list any more."
+  },
+  "extensions-detail-missing-body": "Go back and pick it again. The list may have changed.",
+  "@extensions-detail-missing-body": {
+    "description": "Marketplace › an item's page: what to do when the item is not in the list any more."
+  },
+  "extensions-detail-prop-type": "Type",
+  "@extensions-detail-prop-type": {
+    "description": "Marketplace › an item's page › properties: the label of what kind of item it is (plugin, MCP server, skill)."
+  },
+  "extensions-detail-prop-publisher": "Publisher",
+  "@extensions-detail-prop-publisher": {
+    "description": "Marketplace › an item's page › properties: the label of who makes it."
+  },
+  "extensions-detail-prop-version": "Version",
+  "@extensions-detail-prop-version": {
+    "description": "Marketplace › an item's page › properties: the label of its version."
+  },
+  "extensions-detail-prop-installs": "Installs",
+  "@extensions-detail-prop-installs": {
+    "description": "Marketplace › an item's page › properties: the label of how many people installed it."
+  },
+  "extensions-detail-sign-in": "Sign-in",
+  "@extensions-detail-sign-in": {
+    "description": "Marketplace › an MCP server's page: the heading over its sign-in state."
+  },
+  "extensions-detail-tools": "Tools ({count})",
+  "@extensions-detail-tools": {
+    "description": "Marketplace › an MCP server's page: the heading over its tools. {count} is how many it has."
+  },
+  "extensions-detail-tools-more": "+{count} more",
+  "@extensions-detail-tools-more": {
+    "description": "Marketplace › an MCP server's page › tools: the chip after the tool names. {count} is how many are not shown."
+  },
+  "extensions-detail-tools-none": "No tools reported yet. They show once the server has connected.",
+  "@extensions-detail-tools-none": {
+    "description": "Marketplace › an MCP server's page › tools: shown when Arakun knows no tool of the server."
+  },
+  "extensions-detail-includes": "What it includes",
+  "@extensions-detail-includes": {
+    "description": "Marketplace › a plugin's or a skill's page: the heading over what is in it."
+  },
+  "extensions-detail-includes-after-install": "Install it to see what it includes.",
+  "@extensions-detail-includes-after-install": {
+    "description": "Marketplace › a plugin's page › what it includes: shown before the plugin is installed, when Arakun can't read it yet."
+  },
+  "extensions-detail-includes-nothing": "Nothing Arakun can list.",
+  "@extensions-detail-includes-nothing": {
+    "description": "Marketplace › a plugin's page › what it includes: shown when an installed plugin has no skill, agent, command, hook or server."
+  },
+  "extensions-detail-part-skills": "Skills",
+  "@extensions-detail-part-skills": {
+    "description": "Marketplace › a plugin's page › what it includes: the label of its number of skills."
+  },
+  "extensions-detail-part-agents": "Agents",
+  "@extensions-detail-part-agents": {
+    "description": "Marketplace › a plugin's page › what it includes: the label of its number of subagents."
+  },
+  "extensions-detail-part-commands": "Commands",
+  "@extensions-detail-part-commands": {
+    "description": "Marketplace › a plugin's page › what it includes: the label of its number of slash commands."
+  },
+  "extensions-detail-part-hooks": "Hooks",
+  "@extensions-detail-part-hooks": {
+    "description": "Marketplace › a plugin's page › what it includes: the label of its hooks."
+  },
+  "extensions-detail-part-hooks-yes": "Yes",
+  "@extensions-detail-part-hooks-yes": {
+    "description": "Marketplace › a plugin's page › what it includes: the value when it has hooks."
+  },
+  "extensions-detail-part-servers": "MCP servers",
+  "@extensions-detail-part-servers": {
+    "description": "Marketplace › a plugin's page › what it includes: the label of the MCP servers it brings."
+  },
+  "extensions-detail-origin": "Where it comes from",
+  "@extensions-detail-origin": {
+    "description": "Marketplace › a plugin's or a skill's page: the heading over its marketplace or repository and its links."
+  },
+  "extensions-widgets-size": "Size",
+  "@extensions-widgets-size": {
+    "description": "Marketplace › Widgets › a widget's page: the step that says how big it draws."
+  },
+  "extensions-widgets-size-value": "{sizes} · up to {count} blocks · refreshes every {every}",
+  "@extensions-widgets-size-value": {
+    "description": "Marketplace › Widgets › a widget's page › Size: where it fits, how many blocks it draws at most and how often it refreshes. {sizes} is a list such as Workspace, Tab; {every} is a period such as 5m."
   },
   "extensions-widgets-source": "Read the source",
   "@extensions-widgets-source": {

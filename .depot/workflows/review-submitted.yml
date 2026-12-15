@@ -1,32 +1,25 @@
 name: Review submitted
 
-# Only a trigger. When a review is submitted or dismissed, or a comment is
-# left on the diff, its completion
+# Only a trigger. When a review is submitted or dismissed, its completion
 # starts the Human approval workflow (workflow_run), which updates the "Human
-# approval" status, and the Reviewers workflow, which judges CodeRabbit's
-# approval and asks a person once CodeRabbit's findings are dealt with.
+# approval" status.
 #
 # The work can't happen here: on a pull request from a fork, Depot CI gives
-# review events a read-only token. The Human approval and Reviewers workflows
-# read the reviews from the API themselves, so they trust nothing from this
-# run. workflow_run only links workflows on the same system, so all three
-# stay on Depot CI together.
+# review events a read-only token. The Human approval workflow reads the
+# reviews from the API itself, so it trusts nothing from this run.
+# workflow_run only links workflows on the same system, so both stay on
+# Depot CI together.
 
 on:
   pull_request_review:
     types: [submitted, dismissed]
-  # The author answering CodeRabbit's last finding is what lets the Reviewers
-  # workflow ask a person. Resolving a thread starts no workflow on GitHub;
-  # Reviewers looks for those on a schedule.
-  pull_request_review_comment:
-    types: [created]
 
 permissions: {}
 
 jobs:
   trigger:
-    name: Trigger the review workflows
+    name: Trigger Human approval
     runs-on: depot-ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - run: echo "Human approval and Reviewers handle the review."
+      - run: echo "Human approval handles the review."

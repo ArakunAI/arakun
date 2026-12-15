@@ -42,7 +42,7 @@ pub fn install() {
             .map_or(0, |d| d.as_millis() as u64);
         let entry = entry(&props, &crate::telemetry::timestamp(now), fatal);
         // Best effort: a full disk must not turn one panic into two.
-        let _ = append(&log_path(), &entry, MAX_LOG);
+        let _ = append(&log_path(), &entry, MAX_LOG, b"\n\n");
         let sent = crate::telemetry::send_panic(props);
         // Only a crash whose report went out can be linked to an answer.
         if let (true, Some(event)) = (fatal, sent)
@@ -180,8 +180,8 @@ fn entry(props: &Map<String, Value>, when: &str, fatal: bool) -> String {
 }
 
 /// Adds `entry` to the log at `path`. A log over `max` bytes first loses its
-/// older half, cut where an entry starts.
-fn append(path: &Path, entry: &str, max: u64) -> std::io::Result<()> {
+/// older half, cut after a `sep` so no entry is left half there.
+pub(crate) fn append(path: &Path, entry: &str, max: u64, sep: &[u8]) -> std::io::Result<()> {
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir)?;
     }
@@ -189,9 +189,9 @@ fn append(path: &Path, entry: &str, max: u64) -> std::io::Result<()> {
         let old = std::fs::read(path)?;
         let from = old.len().saturating_sub(max as usize / 2);
         let cut = old[from..]
-            .windows(2)
-            .position(|w| w == b"\n\n")
-            .map_or(old.len(), |i| from + i + 2);
+            .windows(sep.len())
+            .position(|w| w == sep)
+            .map_or(old.len(), |i| from + i + sep.len());
         std::fs::write(path, &old[cut..])?;
     }
     std::fs::OpenOptions::new()
@@ -295,7 +295,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         let path = dir.join("crash.log");
         for n in 0..10 {
-            append(&path, &format!("entry {n}\n  what\n\n"), 60).unwrap();
+            append(&path, &format!("entry {n}\n  what\n\n"), 60, b"\n\n").unwrap();
         }
         let text = std::fs::read_to_string(&path).unwrap();
         assert!(text.starts_with("entry "), "{text}");

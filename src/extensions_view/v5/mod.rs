@@ -7,22 +7,26 @@
 //! the search box and the agent picker.
 //!
 //! Pages that are not built yet draw what the Marketplace had before:
-//! Browse's lists for a search, a category and a publisher, Browse's
-//! details for an item, and the Installed lists.
+//! Browse's lists for a search, and the Installed lists.
+//! An item's details are a page of their own (`detail`), opened from a
+//! list and left with Back.
 
 use super::market::{Item, ItemStatus, Market};
 use super::*;
 use crate::agent::marketplace::{self, PluginEntry};
+use crate::agent::skills_sh::SkillEntry;
 
 mod category;
 mod detail;
 mod home;
 mod installed;
+mod mixed;
 mod nav;
 mod publisher;
 mod search;
 
 pub(super) use category::Cat;
+pub(super) use detail::{Block, PAGE_W};
 
 /// The page the Marketplace shows.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -73,22 +77,18 @@ impl Page {
     /// Whether Browse's tabs (Plugins, MCP servers, Skills, Widgets) show
     /// over the page: on the pages that still draw Browse's lists.
     pub(super) fn browses(&self) -> bool {
-        matches!(
-            self,
-            Page::Search | Page::Category(_) | Page::Publisher(_) | Page::Detail { .. }
-        )
+        matches!(self, Page::Detail { .. })
     }
 
     /// Whether the page narrows Browse's lists, so the sections over them
     /// that show everything (Featured, the widgets shelf) stay off.
     pub(super) fn narrows(&self) -> bool {
-        matches!(self, Page::Category(_) | Page::Publisher(_))
+        matches!(self, Page::Publisher(_))
     }
 
     /// Whether Browse's plugin list keeps `p` on this page.
     pub(super) fn keeps_plugin(&self, p: &marketplace::PluginEntry) -> bool {
         match self {
-            Page::Category(c) => Cat::of_plugin(p) == Some(*c),
             Page::Publisher(name) => publisher::makes_plugin(name, p),
             _ => true,
         }
@@ -97,7 +97,6 @@ impl Page {
     /// Whether Browse's server list keeps `s` on this page.
     pub(super) fn keeps_server(&self, s: &marketplace::RegistryServer) -> bool {
         match self {
-            Page::Category(c) => Cat::of_server(s) == Some(*c),
             Page::Publisher(name) => s.official.as_deref() == Some(name.as_str()),
             _ => true,
         }
@@ -111,6 +110,8 @@ pub(super) struct PageState {
     /// The page a search typed on it left, to go back to when the box is
     /// emptied again.
     typed_from: Option<Page>,
+    /// The page an item's details were opened from, for Back.
+    back: Option<Page>,
     hero: home::Hero,
     /// The agent picker's menu is open.
     agent_menu: bool,
@@ -118,6 +119,14 @@ pub(super) struct PageState {
     scroll: ScrollHandle,
     /// The search box's placeholder as last set, so it is set only when it changes.
     hint: SharedString,
+    /// The type chip picked over a mixed list (`mixed.rs`); `None` is All.
+    type_filter: Option<mixed::ItemType>,
+    /// The skills skills.sh listed for `cat_skills_for`.
+    cat_skills: Loadable<Vec<SkillEntry>, SharedString>,
+    cat_skills_for: Option<Cat>,
+    /// The skills skills.sh listed for `pub_skills_for`, a publisher's name.
+    pub_skills: Loadable<Vec<SkillEntry>, SharedString>,
+    pub_skills_for: Option<String>,
 }
 
 impl ExtensionsView {
@@ -165,6 +174,11 @@ impl ExtensionsView {
                 let from = self.pages.page.clone();
                 self.go(Page::Search, cx);
                 self.pages.typed_from = Some(from);
+            }
+            // A search typed over an item's details leaves them for the results.
+            Page::Detail { .. } if !empty => {
+                self.pages.back = None;
+                self.go(Page::Search, cx);
             }
             Page::Search if empty => {
                 if let Some(back) = self.pages.typed_from.take() {
@@ -256,9 +270,9 @@ mod tests {
         assert!(!Page::Home.browses());
         assert!(!Page::Installed.browses());
         assert!(!Page::Community.browses());
-        assert!(Page::Search.browses());
-        assert!(Page::Category(Cat::Code).browses());
-        assert!(Page::Publisher("GitHub".into()).browses());
+        assert!(!Page::Search.browses());
+        assert!(!Page::Category(Cat::Code).browses());
+        assert!(!Page::Publisher("GitHub".into()).browses());
     }
 
     fn plugin(name: &str, category: Option<&str>, publisher: Option<&str>) -> PluginEntry {
@@ -277,12 +291,9 @@ mod tests {
     }
 
     #[test]
-    fn a_category_or_publisher_page_narrows_browses_list() {
+    fn a_publisher_page_narrows_browses_list() {
         let sentry = plugin("sentry", Some("monitoring"), Some("Sentry"));
         let figma = plugin("figma", Some("design"), Some("Figma"));
-        let errors = Page::Category(Cat::Errors);
-        assert!(errors.keeps_plugin(&sentry));
-        assert!(!errors.keeps_plugin(&figma));
         let by_figma = Page::Publisher("Figma".into());
         assert!(by_figma.keeps_plugin(&figma));
         assert!(!by_figma.keeps_plugin(&sentry));

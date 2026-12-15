@@ -12,13 +12,13 @@ disagree it is right, and you update this file to match. `mobile/` and
 - **Open a pull request the user has not asked for or approved.** Commit the work,
   tell the user it is ready, and ask; push and open it only after a yes.
 - **Open a draft.** Open the pull request ready for review, not as a draft.
-- **Resolve a CodeRabbit thread you did not fix.** Resolve the ones a pushed commit fixes;
+- **Resolve a review thread you did not fix.** Resolve the ones a pushed commit fixes;
   leave a declined one open, with your reason, for the reviewer.
 - **Touch code behind the private `team` or `coderlabs` features.**
 - **Copy code between `cloud/` and the rest of the repository.** `cloud/` is under
   the PolyForm Noncommercial License, the rest under AGPL-3.0.
 - **Add a license to the allow-list in `deny.toml`** without asking the user.
-- **Run bare `git stash` / `git stash pop` or `pkill -f`.** They reach into other
+- **Run bare `git stash` / `git stash pop`, `pkill -f` or `killall`.** They reach into other
   environments; see [Working alongside other environments](#working-alongside-other-environments).
 
 ## Every task
@@ -50,7 +50,7 @@ disagree it is right, and you update this file to match. `mobile/` and
 6. **Make the checks pass**: `tools/wait-checks.sh` waits for the required checks
    only; fix any that fail. The **Human approval** status is a merge gate that a
    person resolves.
-7. **Answer every CodeRabbit comment**: fix and push, or reply why not. Resolve the
+7. **Answer every review comment**: fix and push, or reply why not. Resolve the
    threads you fixed right after the push.
 8. **Stopping before it is done**: comment where you stopped and what is left, unassign
    yourself and move the issue back to Todo.
@@ -67,32 +67,32 @@ Code a hook picks it for you from each message (`.claude/hooks/route-mode.sh`, r
 `routes.tsv`); other agents find the same skills in `.agents/skills`. A message that
 starts with `mode: <name>` forces a mode, and `mode: none` turns routing off.
 
-| The task | Mode |
-| --- | --- |
-| From issue to ready pull request, without check-ins | `lfg` |
-| New behavior, or a bug fix, test first | `tdd` |
-| Something broken: find the cause before the fix | `debug` |
-| Large or unclear work: design and plan first | `plan` |
-| A throwaway experiment | `spike` |
-| A question about the code, no change | `explore` |
-| New structure, same behavior | `refactor` |
-| Review a diff or a pull request | `review` |
-| Review comments to answer | `pr-feedback` |
-| A failed check | `ci-red` |
-| Build on a pull request that is not merged yet | `stack` |
-| Add or update a dependency | `deps` |
-| `mobile/`, `cloud/`, one operating system | `platform` |
-| Docs, agent rules, generated tables | `docs` |
-| Stop before the work is done | `handoff` |
-| Sort and label issues | `triage` |
-| Design a new screen, dialog or flow before building it | `design-ui` |
-| A new design token or reusable component | `design-system` |
-| Look over a UI change: visual QA and polish | `design-review` |
-| Build the interface, and the words in it | `ui-change`, `ui-copy` |
-| Cut filler from code and text before it ships (before every pull request) | `anti-slop` |
-| Speed, memory or agent quality | `bench` |
-| A version bump | `release-notes` |
-| A diagram, report or deck; the brand | `arakun-artifacts`, `arakun-brand` |
+| The task                                                                  | Mode                               |
+| ------------------------------------------------------------------------- | ---------------------------------- |
+| From issue to ready pull request, without check-ins                       | `lfg`                              |
+| New behavior, or a bug fix, test first                                    | `tdd`                              |
+| Something broken: find the cause before the fix                           | `debug`                            |
+| Large or unclear work: design and plan first                              | `plan`                             |
+| A throwaway experiment                                                    | `spike`                            |
+| A question about the code, no change                                      | `explore`                          |
+| New structure, same behavior                                              | `refactor`                         |
+| Review a diff or a pull request                                           | `review`                           |
+| Review comments to answer                                                 | `pr-feedback`                      |
+| A failed check                                                            | `ci-red`                           |
+| Build on a pull request that is not merged yet                            | `stack`                            |
+| Add or update a dependency                                                | `deps`                             |
+| `mobile/`, `cloud/`, one operating system                                 | `platform`                         |
+| Docs, agent rules, generated tables                                       | `docs`                             |
+| Stop before the work is done                                              | `handoff`                          |
+| Sort and label issues                                                     | `triage`                           |
+| Design a new screen, dialog or flow before building it                    | `design-ui`                        |
+| A new design token or reusable component                                  | `design-system`                    |
+| Look over a UI change: visual QA and polish                               | `design-review`                    |
+| Build the interface, and the words in it                                  | `ui-change`, `ui-copy`             |
+| Cut filler from code and text before it ships (before every pull request) | `anti-slop`                        |
+| Speed, memory or agent quality                                            | `bench`                            |
+| A version bump                                                            | `release-notes`                    |
+| A diagram, report or deck; the brand                                      | `arakun-artifacts`, `arakun-brand` |
 
 `sh .claude/skills/lfg/checks.sh` prints the checks below that apply to what your branch
 changed (`--run` runs them).
@@ -203,5 +203,4 @@ processes.
   [Writing code](CONTRIBUTING.md#writing-code),
   [Pull requests](CONTRIBUTING.md#pull-requests) and
   [Stacked pull requests](CONTRIBUTING.md#stacked-pull-requests). When you change a
-  rule there or here, check the rules in `.coderabbit.yaml` too, and run
-  `tools/check-doc-links.py`: CI fails on a link or `#anchor` that no longer resolves.
+  rule there or here, run `tools/check-doc-links.py`: CI fails on a link or `#anchor` that no longer resolves.

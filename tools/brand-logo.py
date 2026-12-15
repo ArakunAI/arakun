@@ -66,7 +66,8 @@ ICO_SIZES = [16, 20, 24, 32, 40, 48, 64, 256]
 def face():
     """raccoon.svg's parts in order: head, two ear insides, mask, nose, then the
     two eye rects (x, y, w, h)."""
-    src = open(os.path.join(ROOT, "assets", "brand", "raccoon.svg")).read()
+    with open(os.path.join(ROOT, "assets", "brand", "raccoon.svg")) as f:
+        src = f.read()
     paths = re.findall(r'<path[^>]*\sd="([^"]+)"', src)
     rects = [tuple(float(v) for v in m) for m in re.findall(
         r'<rect[^>]*x="([\d.]+)"[^>]*y="([\d.]+)"[^>]*width="([\d.]+)"[^>]*height="([\d.]+)"', src)]

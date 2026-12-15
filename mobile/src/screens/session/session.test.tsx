@@ -249,6 +249,26 @@ describe("waiting messages", () => {
     expect(screen.getByText("Sending…")).toBeTruthy();
   });
 
+  it("asks a sleeping environment to wake, and offers the message back when it will not", async () => {
+    const link = heldLink({ connected: false, pcOffline: 5, session: session() });
+    link.wake = jest.fn();
+    await waitOffline(link);
+    expect(link.wake).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      link.set({ wakeRefused: "This month's hours are used." });
+      link.emit({ type: "wake-refused", message: "This month's hours are used." });
+    });
+    expect(screen.getAllByText("This month's hours are used.").length).toBeGreaterThan(0);
+    await press("Take back: later");
+    expect(screen.getByDisplayValue("later")).toBeTruthy();
+    // Nothing is left to go out when it is back.
+    await act(async () => {
+      link.set({ connected: true });
+      link.emit({ type: "linked" });
+    });
+    expect(sends(link)).toEqual([]);
+  });
+
   it("keeps waiting messages apart per session", async () => {
     await (await waitOffline(heldLink({ connected: false, session: session() }))).unmount();
     await show(heldLink({ connected: false, session: session({ id: "b" }) }), "/s/b");

@@ -690,15 +690,18 @@ impl Shell {
             .or_else(|| self.has_projects().then(|| self.env().path.clone()))
     }
 
-    /// The environment a path belongs to: the deepest one containing it.
+    /// The environment a path belongs to: the deepest one containing it, unless
+    /// a git repository of its own sits between them.
     pub(super) fn env_for(&self, path: &Path) -> Option<PathBuf> {
         self.projects
             .iter()
             .flat_map(|p| &p.environments)
             .filter(|e| {
-                path.starts_with(&e.path)
-                    || crate::platform::canonicalize(&e.path)
-                        .is_ok_and(|real| path.starts_with(real))
+                let real = crate::platform::canonicalize(&e.path).ok();
+                [Some(e.path.as_path()), real.as_deref()]
+                    .into_iter()
+                    .flatten()
+                    .any(|root| path.starts_with(root) && !has_nested_git(path, root))
             })
             .max_by_key(|e| e.path.as_os_str().len())
             .map(|e| e.path.clone())
@@ -1539,12 +1542,35 @@ fn action_reply(name: &str, env: Option<&Path>, result: Result<String, Refusal>)
     }
 }
 
+/// Whether a directory below `ancestor`, up to and including `path`, has its own
+/// `.git` (a folder, or a file for a worktree). Such a repository is its own
+/// project, so an environment registered above it, like `$HOME`, must not claim it.
+/// `ancestor` itself is not checked: it is the environment's own root. A worktree
+/// of the ancestor's own repository (agents keep theirs inside the project, its
+/// `.git` file pointing into the ancestor's `.git/worktrees`) is still the same
+/// project.
+fn has_nested_git(path: &Path, ancestor: &Path) -> bool {
+    let own = ancestor.join(".git").join("worktrees");
+    path.ancestors()
+        .take_while(|dir| *dir != ancestor)
+        .any(|dir| {
+            let git = dir.join(".git");
+            if git.is_file() {
+                let pointer = std::fs::read_to_string(&git).unwrap_or_default();
+                let target = pointer.trim().strip_prefix("gitdir:").map(str::trim);
+                return !target.is_some_and(|t| Path::new(t).starts_with(&own));
+            }
+            git.exists()
+        })
+}
+
 #[cfg(test)]
 mod tests {
     use std::path::{Path, PathBuf};
 
     use super::{
         ListedEnv, ListedPane, ListedProject, ListedSession, ListedTab, Listing, existing,
+        has_nested_git,
     };
     use crate::actions::{ACTIONS, Act, ArgKind, Refusal};
     use crate::control::ActionRequest;
@@ -2003,5 +2029,57 @@ mod tests {
         assert_eq!(super::tail("a\nb\nc", 2), "b\nc");
         assert_eq!(super::with_tail("m".into(), "\n\n", 5), "m");
         assert_eq!(super::with_tail("m".into(), "a\nb", 1), "m\nb");
+    }
+
+    fn scratch(name: &str) -> PathBuf {
+        let dir =
+            std::env::temp_dir().join(format!("arakun-nested-git-{}-{name}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn nested_git_repo_is_not_matched_to_the_ancestor() {
+        let home = scratch("dir");
+        let repo = home.join("code/repo");
+        std::fs::create_dir_all(repo.join(".git")).unwrap();
+        std::fs::create_dir_all(repo.join("src")).unwrap();
+        assert!(has_nested_git(&repo, &home));
+        assert!(has_nested_git(&repo.join("src"), &home));
+        std::fs::remove_dir_all(&home).unwrap();
+    }
+
+    #[test]
+    fn a_worktree_of_the_ancestors_own_repo_is_the_same_project() {
+        let project = scratch("own-wt");
+        std::fs::create_dir_all(project.join(".git/worktrees/agent-a")).unwrap();
+        let wt = project.join(".claude/worktrees/agent-a");
+        std::fs::create_dir_all(wt.join("src")).unwrap();
+        let gitdir = project.join(".git/worktrees/agent-a");
+        std::fs::write(wt.join(".git"), format!("gitdir: {}\n", gitdir.display())).unwrap();
+        assert!(!has_nested_git(&wt.join("src"), &project));
+        std::fs::remove_dir_all(&project).unwrap();
+    }
+
+    #[test]
+    fn worktree_git_file_counts_as_a_repo() {
+        let home = scratch("file");
+        let wt = home.join("wt");
+        std::fs::create_dir_all(&wt).unwrap();
+        std::fs::write(wt.join(".git"), "gitdir: /elsewhere").unwrap();
+        assert!(has_nested_git(&wt, &home));
+        std::fs::remove_dir_all(&home).unwrap();
+    }
+
+    #[test]
+    fn plain_subfolders_and_the_root_itself_still_match() {
+        let home = scratch("plain");
+        // The environment's own repo is not nested in itself.
+        std::fs::create_dir_all(home.join(".git")).unwrap();
+        std::fs::create_dir_all(home.join("a/b")).unwrap();
+        assert!(!has_nested_git(&home.join("a/b"), &home));
+        assert!(!has_nested_git(&home, &home));
+        std::fs::remove_dir_all(&home).unwrap();
     }
 }

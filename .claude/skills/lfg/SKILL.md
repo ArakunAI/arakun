@@ -81,8 +81,7 @@ rule for each.
    A red check: invoke `ci-red`, then come back here. Never wait for **Human approval**;
    it is a merge gate a person resolves.
 
-9. **CodeRabbit.** It reviews the pull request as soon as it opens. Invoke `pr-feedback` for
-   its comments. After every push, rewrite "More context for AI agents" to match the
+9. **Review comments.** Invoke `pr-feedback` for the comments reviewers leave. After every push, rewrite "More context for AI agents" to match the
    pull request as it now is.
 
 10. **Report** to the user: the pull request link, what it does, what you could not

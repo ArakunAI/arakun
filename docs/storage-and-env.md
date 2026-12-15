@@ -76,6 +76,7 @@ With `ARAKUN_STATE` set, these are in the folder of that file instead.
 | The PR agent's cards you saw and dealt with (arakun-pilot) | `~/.local/share/arakun/pilot.json` |
 | The merges archived | `~/.local/share/arakun/settled.json` |
 | Your answer about crash reports and usage counts (Settings › Privacy) | `~/.local/share/arakun/telemetry.json` |
+| What Arakun sent to its PostHog project, newest last (Settings › Privacy) | `~/.local/share/arakun/telemetry-sent.jsonl` |
 | Held while the update channel switches | `~/.local/share/arakun/update-channel.lock` |
 | Every panic, kept on this machine | `~/.local/share/arakun/crash.log` |
 | That Arakun is running: one left behind means the last run crashed | `~/.local/share/arakun/running` |
