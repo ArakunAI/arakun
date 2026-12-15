@@ -920,6 +920,10 @@ impl Shell {
             TabKind::Canvas => icon("artboard", 14.)
                 .text_color(theme::content())
                 .into_any_element(),
+            #[cfg(feature = "chief")]
+            TabKind::Chief => icon("bot", 14.)
+                .text_color(theme::content())
+                .into_any_element(),
             TabKind::Marketplace => icon("store01", 14.)
                 .text_color(theme::content())
                 .into_any_element(),
