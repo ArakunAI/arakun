@@ -36,6 +36,7 @@ use crate::ui::{self, ButtonKind, Tone, Type, icon};
 
 mod agents;
 pub mod connection;
+mod cost;
 mod manage;
 mod market;
 mod remote;
@@ -214,6 +215,8 @@ pub struct ExtensionsView {
     kind: Kind,
     market: Market,
     ms: MarketState,
+    /// What each installed item costs in tokens, and its Turn off.
+    cs: cost::CostState,
     /// Community widgets in Discover.
     ws: widgets::WidgetState,
     query: Entity<TextInput>,
@@ -306,6 +309,7 @@ impl ExtensionsView {
             kind: Kind::Marketplace,
             market: Market::Plugins,
             ms: MarketState::default(),
+            cs: Default::default(),
             ws: Default::default(),
             query,
             scroll: ScrollHandle::new(),
@@ -396,6 +400,8 @@ impl ExtensionsView {
             return;
         }
         self.cwd = Some(cwd);
+        // A Turn off asked in the last folder must not apply in this one.
+        self.cs.clear_confirm();
         self.ms.repo_has = None;
         self.load_repo_has(cx);
         // The last folder's read would be dropped when it came; this one starts now.
@@ -441,6 +447,7 @@ impl ExtensionsView {
         if self.kind == Kind::Marketplace {
             self.open_market(cx);
         }
+        self.load_costs(false, cx);
     }
 
     fn refresh(&mut self, cx: &mut Context<Self>) {
@@ -457,6 +464,7 @@ impl ExtensionsView {
         }
         self.load_claude(cx);
         self.load_droid(cx);
+        self.load_costs(true, cx);
     }
 
     fn load_claude(&mut self, cx: &mut Context<Self>) {
@@ -980,6 +988,10 @@ impl ExtensionsView {
                 shown(&hay)
             })
             .collect();
+            let mut merged = merged;
+            self.arrange_rows(&mut merged, |costs, (c, _)| costs.server(&c.as_ref()?.name));
+            // Unused narrows to what the report has: connectors not connected never loaded.
+            let offered: Vec<&Server> = if self.cs.unused { Vec::new() } else { offered };
             let offered: Vec<&Server> = offered
                 .into_iter()
                 .filter(|s| shown(&format!("{} {}", s.name, s.target)))
@@ -1015,7 +1027,10 @@ impl ExtensionsView {
                     }
                 }
                 if rows.is_empty() {
-                    rows.push(empty_row(&t!("extensions-servers-empty")).into_any_element());
+                    let empty = self
+                        .unused_empty()
+                        .unwrap_or_else(|| t!("extensions-servers-empty").to_string());
+                    rows.push(empty_row(&empty).into_any_element());
                 }
                 let healthy = x
                     .servers
@@ -1108,7 +1123,8 @@ impl ExtensionsView {
                 }
                 shown(&hay)
             });
-            let seo = seo && shown(SEO_WORDS);
+            self.arrange_rows(&mut merged, |costs, (c, _)| costs.plugin(&c.as_ref()?.id));
+            let seo = seo && shown(SEO_WORDS) && !self.cs.unused;
             if !merged.is_empty() || seo || !filtering {
                 let mut rows: Vec<AnyElement> = merged
                     .iter()
@@ -1118,7 +1134,10 @@ impl ExtensionsView {
                     rows.push(self.seo_row(cx).into_any_element());
                 }
                 if rows.is_empty() {
-                    rows.push(empty_row(&t!("extensions-plugins-empty")).into_any_element());
+                    let empty = self
+                        .unused_empty()
+                        .unwrap_or_else(|| t!("extensions-plugins-empty").to_string());
+                    rows.push(empty_row(&empty).into_any_element());
                 }
                 let aside = match asking_aside().filter(|_| self.plugins.is_none()) {
                     Some(a) => a.into_any_element(),
@@ -1173,33 +1192,24 @@ impl ExtensionsView {
                 shown(&hay)
             })
             .collect();
+            let mut merged = merged;
+            self.arrange_rows(&mut merged, |costs, (c, _)| costs.skill(&c.as_ref()?.name));
+            let by_cost = self.cs.by_cost;
             if !merged.is_empty() || !filtering {
-                let source =
-                    |c: Option<&claude_ext::Skill>, d: Option<&extensions::Skill>| match (c, d) {
-                        (Some(s), _) => s.source.clone(),
-                        (None, Some(s)) if !s.location.is_empty() => s.location.clone(),
-                        _ => "other".to_string(),
-                    };
                 let mut rows: Vec<AnyElement> = Vec::new();
-                let mut sources: Vec<String> = Vec::new();
-                for (c, d) in &merged {
-                    let s = source(*c, *d);
-                    if !sources.contains(&s) {
-                        sources.push(s);
-                    }
-                }
                 let mut n = 0;
-                for src in sources {
-                    let group: Vec<_> = merged
-                        .iter()
-                        .filter(|(c, d)| source(*c, *d) == src)
-                        .collect();
+                for (src, group) in skill_groups(&merged, by_cost) {
                     let key = format!("skills:{src}");
                     let all = filtering || self.unfolded.contains(&key);
                     let fold = FOLD * 2;
+                    let header = if by_cost {
+                        t!("extensions-cost-sort-by-cost").to_string()
+                    } else {
+                        src.clone()
+                    };
                     rows.push(
                         group_row(
-                            format!("{src} · {}", group.len()),
+                            format!("{header} · {}", group.len()),
                             (!all && group.len() > fold).then(|| {
                                 self.show_all(key.clone(), group.len(), cx)
                                     .into_any_element()
@@ -1208,12 +1218,25 @@ impl ExtensionsView {
                         .into_any_element(),
                     );
                     for (c, d) in group.iter().take(if all { usize::MAX } else { fold }) {
-                        rows.push(self.skill_row(n, &src, *c, *d, cx).into_any_element());
+                        // Each row keeps its own source, even when the list is one group.
+                        let own = skill_source(*c, *d);
+                        rows.push(self.skill_row(n, &own, *c, *d, cx).into_any_element());
+                        let cost = c.and_then(|s| self.cs.get()?.skill(&s.name));
+                        if self.cost_open(cost) {
+                            rows.push(
+                                detail_panel()
+                                    .children(self.render_cost(cost, false, cx))
+                                    .into_any_element(),
+                            );
+                        }
                         n += 1;
                     }
                 }
                 if rows.is_empty() {
-                    rows.push(empty_row(&t!("extensions-skills-empty")).into_any_element());
+                    let empty = self
+                        .unused_empty()
+                        .unwrap_or_else(|| t!("extensions-skills-empty").to_string());
+                    rows.push(empty_row(&empty).into_any_element());
                 }
                 let aside = match asking_aside() {
                     Some(a) => a.into_any_element(),
@@ -1471,14 +1494,16 @@ impl ExtensionsView {
             }))
         });
         let dim = matches!(s.health, Health::Off) || s.unused_connector();
+        let cost = self.cost_text(self.cs.get().and_then(|c| c.server(&s.name)));
         let header = row_base(SharedString::from(format!("ext-{key}")), ROW_H)
             .when(open, |d| d.bg(theme::fill_hover()))
-            .child(name_cell(
+            .child(name_cell_with(
                 logos::mark(&s.name, &s.target),
                 32.,
                 display_name(&s.name),
                 s.target.clone(),
                 dim,
+                cost,
             ))
             .child(cell(Some(STATUS_W)).child(self.status_cell(&uses, (word, tone))))
             .child(cell(Some(AGENTS_W)).child(agents::cell(self.show, &uses)))
@@ -1578,8 +1603,10 @@ impl ExtensionsView {
                 .gap(crate::ui::sp(6.))
                 .children(s.rules.iter().map(rule_chip))
         };
+        let cost = self.cs.get().and_then(|c| c.server(&s.name));
         detail_panel()
             .children(self.fix_box(s, cx))
+            .children(self.render_cost(cost, matches!(s.health, Health::Off), cx))
             .child(agents::card(&format!("mcp-{}", s.name), lines))
             .child(facts_grid(facts))
             .child(
@@ -2109,15 +2136,17 @@ impl ExtensionsView {
             ),
             _ => String::new(),
         };
+        let cost = c.and_then(|p| self.cs.get()?.plugin(&p.id));
         let header = row_base(SharedString::from(format!("ext-{key}")), ROW_H)
             .map(|d| ui::labelled(d, gpui::Role::Button, short.clone()))
             .when(open, |d| d.bg(theme::fill_hover()))
-            .child(name_cell(
+            .child(name_cell_with(
                 logos::mark(&short, ""),
                 32.,
                 short.clone(),
                 subtitle,
                 !on,
+                self.cost_text(cost),
             ))
             .child(cell(Some(STATUS_W)).child(self.status_cell(
                 &uses,
@@ -2205,6 +2234,7 @@ impl ExtensionsView {
                 .and_then(|p| self.browse_item_for_plugin(&p.id))
                 .map(|item| self.details_button(format!("ext-details-{key}"), item, cx));
             detail_panel()
+                .children(self.render_cost(cost, c.is_none_or(|p| !p.enabled), cx))
                 .child(agents::card(&key, lines))
                 .child(facts_grid(facts))
                 .children(manage)
@@ -2322,6 +2352,14 @@ impl ExtensionsView {
                     cx,
                 )
             });
+        let cost = c.and_then(|s| self.cs.get()?.skill(&s.name));
+        let off_button = self.skill_off_button(
+            cost,
+            SharedString::from(format!("skill-off-{source}-{i}")),
+            cx,
+        );
+        let cost_line = self.cost_text(cost);
+        let height = if cost_line.is_some() { ROW_H } else { 52. };
         // A plugin's skill goes with its plugin.
         let remove_button = c
             .filter(|_| matches!(source, "personal" | "project"))
@@ -2348,14 +2386,22 @@ impl ExtensionsView {
                 }))
             });
         let busy = c.is_some() && self.doing(&short).is_some();
-        let row = row_base(SharedString::from(format!("skill-{source}-{i}")), 52.)
-            .child(name_cell(mark, 28., short.clone(), description, dim))
+        let row = row_base(SharedString::from(format!("skill-{source}-{i}")), height)
+            .child(name_cell_with(
+                mark,
+                28.,
+                short.clone(),
+                description,
+                dim,
+                cost_line,
+            ))
             .child(cell(Some(AGENTS_W)).child(agents::cell(self.show, &uses)))
             .child(cell(Some(SOURCE_W)).child(ui::tag(source.to_string(), Tone::Neutral)))
             .child(
-                cell(Some(ACTIONS_W))
+                cell(Some(SKILL_ACTIONS_W))
                     .justify_end()
                     .gap(crate::ui::sp(8.))
+                    .children(off_button)
                     .children(switch)
                     .when(busy, |d| d.child(ui::spinner(14., theme::text_faint())))
                     .when(!busy, |d| d.children(remove_button))
@@ -2629,6 +2675,8 @@ const AGENTS_W: f32 = 150.;
 const SOURCE_W: f32 = 104.;
 const TAGS_W: f32 = 210.;
 const ACTIONS_W: f32 = 100.;
+/// A skill's actions: Turn off beside Open SKILL.md.
+const SKILL_ACTIONS_W: f32 = 140.;
 const ROW_H: f32 = 60.;
 
 const SERVER_COLS: [Col; 6] = [
@@ -2698,7 +2746,7 @@ const SKILL_COLS: [Col; 4] = [
     },
     Col {
         label: "",
-        width: Some(ACTIONS_W),
+        width: Some(SKILL_ACTIONS_W),
     },
 ];
 const RULE_COLS: [Col; 4] = [
@@ -2802,7 +2850,9 @@ fn row_base(id: SharedString, height: f32) -> Stateful<Div> {
         .flex()
         .items_center()
         .gap(crate::ui::sp(16.))
-        .h(px(height))
+        // A row grows when its cost line wraps in a narrow Name column.
+        .min_h(px(height))
+        .py(crate::ui::sp(6.))
         .px(crate::ui::sp(16.))
         .border_t_1()
         .border_color(theme::border_subtle())
@@ -2811,6 +2861,49 @@ fn row_base(id: SharedString, height: f32) -> Stateful<Div> {
 }
 
 fn name_cell(mark: logos::Mark, size: f32, title: String, subtitle: String, dim: bool) -> Div {
+    name_cell_with(mark, size, title, subtitle, dim, None)
+}
+
+/// [`name_cell`] with a quiet third line: what the item costs in tokens.
+/// Where a skill comes from, as its row and group say.
+fn skill_source(c: Option<&claude_ext::Skill>, d: Option<&extensions::Skill>) -> String {
+    match (c, d) {
+        (Some(s), _) => s.source.clone(),
+        (None, Some(s)) if !s.location.is_empty() => s.location.clone(),
+        _ => "other".to_string(),
+    }
+}
+
+type SkillPair<'a> = (Option<&'a claude_ext::Skill>, Option<&'a extensions::Skill>);
+
+/// The skills in the groups the list shows. Sorted by cost it is one group in
+/// the order given, so the sort only reorders rows.
+fn skill_groups<'a, 'b>(
+    merged: &'b [SkillPair<'a>],
+    by_cost: bool,
+) -> Vec<(String, Vec<&'b SkillPair<'a>>)> {
+    if by_cost {
+        return vec![(String::new(), merged.iter().collect())];
+    }
+    let mut groups: Vec<(String, Vec<&SkillPair>)> = Vec::new();
+    for pair in merged {
+        let src = skill_source(pair.0, pair.1);
+        match groups.iter_mut().find(|(g, _)| *g == src) {
+            Some((_, rows)) => rows.push(pair),
+            None => groups.push((src, vec![pair])),
+        }
+    }
+    groups
+}
+
+fn name_cell_with(
+    mark: logos::Mark,
+    size: f32,
+    title: String,
+    subtitle: String,
+    dim: bool,
+    cost: Option<String>,
+) -> Div {
     cell(None)
         .gap(crate::ui::sp(12.))
         .child(logos::tile(mark, size).when(dim, |d| d.opacity(0.55)))
@@ -2839,6 +2932,14 @@ fn name_cell(mark: logos::Mark, size: f32, title: String, subtitle: String, dim:
                             .ty(Type::Caption)
                             .text_color(theme::text_subtle())
                             .child(subtitle),
+                    )
+                })
+                .when_some(cost, |d, cost| {
+                    d.child(
+                        div()
+                            .ty(Type::Caption)
+                            .text_color(theme::text_faint())
+                            .child(cost),
                     )
                 }),
         )
@@ -3565,6 +3666,32 @@ mod tests {
         );
         p.python = false;
         assert_eq!(seo_state(&p).1, None);
+    }
+
+    #[test]
+    fn cost_sort_only_reorders_skills() {
+        let mk = |n: &str, src: &str| claude_ext::Skill {
+            name: n.into(),
+            description: String::new(),
+            source: src.into(),
+            path: PathBuf::new(),
+        };
+        let (a, b, c) = (mk("a", "personal"), mk("b", "project"), mk("c", "personal"));
+        let merged: Vec<SkillPair> = vec![(Some(&a), None), (Some(&b), None), (Some(&c), None)];
+        let by_source = skill_groups(&merged, false);
+        assert_eq!(by_source.len(), 2);
+        assert_eq!(by_source[0].0, "personal");
+        assert_eq!(by_source[0].1.len(), 2);
+        let by_cost = skill_groups(&merged, true);
+        assert_eq!(by_cost.len(), 1);
+        let names: Vec<_> = by_cost[0]
+            .1
+            .iter()
+            .map(|p| p.0.unwrap().name.clone())
+            .collect();
+        assert_eq!(names, ["a", "b", "c"]);
+        // Each row still reads its own source.
+        assert_eq!(skill_source(by_cost[0].1[1].0, None), "project");
     }
 
     #[test]

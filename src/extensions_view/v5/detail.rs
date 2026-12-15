@@ -351,7 +351,7 @@ impl ExtensionsView {
                     ),
             )
             .children(self.render_detail_action(&item, installed, cx))
-            .children(self.render_detail_cost(&item))
+            .children(self.render_detail_cost(&item, installed, cx))
             .when(!description.is_empty(), |d| {
                 d.child(
                     div()
@@ -368,10 +368,19 @@ impl ExtensionsView {
         Some(page)
     }
 
-    /// Where the cost of an item's tokens goes: a line under the main
-    /// action, when the cost work (#1562) lands. Nothing draws here yet.
-    fn render_detail_cost(&self, _item: &Item) -> Option<AnyElement> {
-        None
+    /// The cost of an installed item's tokens, under the main action. Before
+    /// an install there is nothing to estimate.
+    fn render_detail_cost(
+        &self,
+        item: &Item,
+        installed: bool,
+        cx: &mut Context<Self>,
+    ) -> Option<Div> {
+        if !installed {
+            return None;
+        }
+        let off = self.status(item) == ItemStatus::Off;
+        self.render_cost(self.market_cost(item), off, cx)
     }
 
     /// The shared properties list.

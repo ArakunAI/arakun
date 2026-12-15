@@ -933,6 +933,23 @@ impl ExtensionsView {
         item_status(self.installed(item), off, servers)
     }
 
+    /// What an installed item costs, as the report names it: a plugin by its
+    /// id, a server by the name it was added under, a skill by its folder.
+    pub(super) fn market_cost(&self, item: &Item) -> Option<&crate::usage_where::ItemCost> {
+        if self.targets.target.is_some() {
+            return None;
+        }
+        let costs = self.cs.get()?;
+        match item {
+            Item::Plugin(p) => costs.plugin(&p.id),
+            Item::Server(_) => self
+                .installed_servers(item)
+                .into_iter()
+                .find_map(|s| costs.server(&s.name)),
+            Item::Skill(k) => costs.skill(&k.skill_id),
+        }
+    }
+
     /// In the details of an installed item: each of its servers that needs
     /// you, with why and the buttons that fix it, as under MCP servers. A
     /// paired server's sign-in opens a browser there, so not those.
@@ -1414,18 +1431,25 @@ impl ExtensionsView {
     fn top_signature(&self) -> Option<u64> {
         use std::hash::{DefaultHasher, Hash, Hasher};
         let first = self.needy().next();
+        let undo = self.undo_key();
         // Its height changes as it fills in, and with why it failed.
         let sign_in = self
             .top_sign_in()
             .and(self.sign_in.as_ref())
             .map(|s| (&s.server, format!("{:?}", s.state)));
-        if self.error.is_none() && self.notice.is_none() && first.is_none() && sign_in.is_none() {
+        if self.error.is_none()
+            && self.notice.is_none()
+            && first.is_none()
+            && sign_in.is_none()
+            && undo.is_none()
+        {
             return None;
         }
         let mut h = DefaultHasher::new();
         sign_in.hash(&mut h);
         self.error.hash(&mut h);
         self.notice.hash(&mut h);
+        undo.hash(&mut h);
         first
             .map(|s| (&s.name, health_label(&s.health)))
             .hash(&mut h);
@@ -1482,6 +1506,7 @@ impl ExtensionsView {
             .px(crate::ui::sp(ui::PAGE_PAD))
             .pt(crate::ui::sp(16.))
             .children(self.render_notes())
+            .children(self.render_undo(cx))
             .children(self.top_sign_in().and_then(|s| self.fix_box(s, cx)))
             .when_some(first, |d, s| {
                 let warn = Tone::Warning.color();

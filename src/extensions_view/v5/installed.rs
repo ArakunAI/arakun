@@ -47,6 +47,8 @@ impl ExtensionsView {
                 cx.listener(|this, _, _, cx| this.refresh(cx)),
             )))
             .children(self.render_notes())
+            .children(self.render_undo(cx))
+            .children(self.render_cost_bar(cx))
             .child(body)
             .into_any_element()
     }

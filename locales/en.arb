@@ -26967,5 +26967,248 @@
   "composer-coach-past-200k-fixes": "Past 200k: each message resends all {used}. A new session starts at {now}, or {best} after these fixes.",
   "@composer-coach-past-200k-fixes": {
     "description": "Context dialog › footer: when the context holds 200k tokens or more but is less than half the window and fixes would help. {used}, {now} and {best} are token counts, such as 230k."
+  },
+  "extensions-cost-unused-days": "not used in {days} days",
+  "@extensions-cost-unused-days": {
+    "description": "Marketplace › Installed: the end of an item's cost line when no session used it. {days} is the length of the report in days.",
+    "placeholders": {
+      "days": {}
+    }
+  },
+  "extensions-cost-used-today": "used today",
+  "@extensions-cost-used-today": {
+    "description": "Marketplace › Installed: the end of an item's cost line when a session used it today."
+  },
+  "extensions-cost-used-yesterday": "used yesterday",
+  "@extensions-cost-used-yesterday": {
+    "description": "Marketplace › Installed: the end of an item's cost line when a session used it yesterday."
+  },
+  "extensions-cost-used-days": "used {n} days ago",
+  "@extensions-cost-used-days": {
+    "description": "Marketplace › Installed: the end of an item's cost line. {n} is how many days ago a session last used the item.",
+    "placeholders": {
+      "n": {}
+    }
+  },
+  "extensions-cost-line": "~{tokens} tokens a message · {used}",
+  "@extensions-cost-line": {
+    "description": "Marketplace › Installed: the quiet line under an item's name. {tokens} is a short count such as 22k, {used} says when a session last used it.",
+    "placeholders": {
+      "tokens": {},
+      "used": {}
+    }
+  },
+  "extensions-cost-what-plugin": "the {name} plugin",
+  "@extensions-cost-what-plugin": {
+    "description": "Marketplace › Installed: what a plugin is called in a Turn off confirm. {name} is the plugin's name.",
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "extensions-cost-what-server": "the {name} server",
+  "@extensions-cost-what-server": {
+    "description": "Marketplace › Installed: what an MCP server is called in a Turn off confirm. {name} is the server's name.",
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "extensions-cost-saves": "about {tokens} tokens a message",
+  "@extensions-cost-saves": {
+    "description": "Marketplace › Turn off confirm: what turning an item off saves. {tokens} is a short count such as 22k.",
+    "placeholders": {
+      "tokens": {}
+    }
+  },
+  "extensions-cost-confirm-project": "Turn off {what} in {project} (and all its environments)? Claude Code stops loading it there, which saves {saves}.",
+  "@extensions-cost-confirm-project": {
+    "description": "Marketplace › Turn off confirm for an MCP server, in one project. {what} names the server, {project} the project, {saves} what it saves.",
+    "placeholders": {
+      "what": {},
+      "project": {},
+      "saves": {}
+    }
+  },
+  "extensions-cost-confirm-here": "Turn off {what} in this project? Claude Code stops loading it there, which saves {saves}.",
+  "@extensions-cost-confirm-here": {
+    "description": "Marketplace › Turn off confirm for an MCP server, in this project. {what} names the server, {saves} what it saves.",
+    "placeholders": {
+      "what": {},
+      "saves": {}
+    }
+  },
+  "extensions-cost-confirm-plugin-all": "Turn off {what} everywhere? Claude Code can't drop one server of a plugin, so this turns the {plugin} plugin off, which saves {saves}.",
+  "@extensions-cost-confirm-plugin-all": {
+    "description": "Marketplace › Turn off confirm for a plugin's MCP server, everywhere. {what} names the server, {plugin} the plugin, {saves} what it saves.",
+    "placeholders": {
+      "what": {},
+      "plugin": {},
+      "saves": {}
+    }
+  },
+  "extensions-cost-confirm-all": "Turn off {what} everywhere? It leaves ~/.claude.json and Arakun keeps its config, which saves {saves}.",
+  "@extensions-cost-confirm-all": {
+    "description": "Marketplace › Turn off confirm for an MCP server, everywhere. {what} names the server, {saves} what it saves.",
+    "placeholders": {
+      "what": {},
+      "saves": {}
+    }
+  },
+  "extensions-cost-skill-plugin": "{what} comes with a plugin: only turning the plugin off removes it.",
+  "@extensions-cost-skill-plugin": {
+    "description": "Marketplace › Installed: shown for a skill that belongs to a plugin. {what} names the skill.",
+    "placeholders": {
+      "what": {}
+    }
+  },
+  "extensions-cost-skill-unknown": "{what} is built into Claude Code or is not in a skills folder, so it can't be turned off here.",
+  "@extensions-cost-skill-unknown": {
+    "description": "Marketplace › Installed: shown for a skill that cannot be turned off. {what} names the skill.",
+    "placeholders": {
+      "what": {}
+    }
+  },
+  "extensions-cost-skill-user": "Turn off {what}? It is your own skill, in ~/.claude/skills, so it turns off in every project. Its folder moves to skills-off next to skills, which saves {saves}.",
+  "@extensions-cost-skill-user": {
+    "description": "Marketplace › Turn off confirm for a personal skill. {what} names the skill, {saves} what it saves.",
+    "placeholders": {
+      "what": {},
+      "saves": {}
+    }
+  },
+  "extensions-cost-skill-project": "Turn off {what} in this project? It is the project's skill, in .claude/skills. Its folder moves to skills-off next to skills, which saves {saves}.",
+  "@extensions-cost-skill-project": {
+    "description": "Marketplace › Turn off confirm for a project skill. {what} names the skill, {saves} what it saves.",
+    "placeholders": {
+      "what": {},
+      "saves": {}
+    }
+  },
+  "extensions-cost-skill-other": "Turn off {what}? Its folder moves to skills-off next to skills, which saves {saves}.",
+  "@extensions-cost-skill-other": {
+    "description": "Marketplace › Turn off confirm for a skill whose place is not known. {what} names the skill, {saves} what it saves.",
+    "placeholders": {
+      "what": {},
+      "saves": {}
+    }
+  },
+  "extensions-cost-confirm-other": "Turn off {what}? Claude Code stops loading it, which saves {saves}.",
+  "@extensions-cost-confirm-other": {
+    "description": "Marketplace › Turn off confirm for any other item. {what} names it, {saves} what it saves.",
+    "placeholders": {
+      "what": {},
+      "saves": {}
+    }
+  },
+  "extensions-cost-confirm-tail": "{body} New sessions see the change. You can undo it.",
+  "@extensions-cost-confirm-tail": {
+    "description": "Marketplace › Turn off confirm: the body followed by a reassurance. {body} is the confirm text.",
+    "placeholders": {
+      "body": {}
+    }
+  },
+  "extensions-cost-unused-empty": "Everything here was used in the last {days} days, or Claude Code never loaded it.",
+  "@extensions-cost-unused-empty": {
+    "description": "Marketplace › Installed: the empty list when the Unused chip is on. {days} is the length of the report.",
+    "placeholders": {
+      "days": {}
+    }
+  },
+  "extensions-cost-reading": "Reading Claude Code's sessions…",
+  "@extensions-cost-reading": {
+    "description": "Marketplace › Installed: shown while Arakun reads Claude Code's sessions to work out token costs."
+  },
+  "extensions-cost-turn-off": "Turn off",
+  "@extensions-cost-turn-off": {
+    "description": "Marketplace › Installed: the button that stops Claude Code loading an item, and the label of the choices next to it."
+  },
+  "extensions-cost-turn-off-named": "Turn off {name}",
+  "@extensions-cost-turn-off-named": {
+    "description": "Marketplace › Installed: the accessible name of a skill's Turn off button. {name} is the skill's name.",
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "extensions-cost-sort-default": "Default",
+  "@extensions-cost-sort-default": {
+    "description": "Marketplace › Installed: the sort that keeps the list's own order."
+  },
+  "extensions-cost-sort-cost": "Cost",
+  "@extensions-cost-sort-cost": {
+    "description": "Marketplace › Installed: the sort that puts the item with the most tokens a message first."
+  },
+  "extensions-cost-sort": "Sort",
+  "@extensions-cost-sort": {
+    "description": "Marketplace › Installed: the label before the sort choices."
+  },
+  "extensions-cost-unused-chip": "Unused",
+  "@extensions-cost-unused-chip": {
+    "description": "Marketplace › Installed: a filter chip that keeps only items no session used lately."
+  },
+  "extensions-cost-unused-tip": "Only what no Claude Code session used in {days} days",
+  "@extensions-cost-unused-tip": {
+    "description": "Marketplace › Installed: tooltip of the Unused chip. {days} is the length of the report.",
+    "placeholders": {
+      "days": {}
+    }
+  },
+  "extensions-cost-unused-tip-lately": "Only what no Claude Code session used lately",
+  "@extensions-cost-unused-tip-lately": {
+    "description": "Marketplace › Installed: tooltip of the Unused chip before the report is read."
+  },
+  "extensions-cost-window": "Token costs from the last {days} days of Claude Code",
+  "@extensions-cost-window": {
+    "description": "Marketplace › Installed: says how far back the token costs reach. {days} is a number of days.",
+    "placeholders": {
+      "days": {}
+    }
+  },
+  "extensions-cost-turning-off": "Turning it off…",
+  "@extensions-cost-turning-off": {
+    "description": "Marketplace › Installed: shown while a Turn off runs."
+  },
+  "extensions-cost-cancel": "Cancel",
+  "@extensions-cost-cancel": {
+    "description": "Marketplace › Turn off confirm: the button that closes it without turning anything off."
+  },
+  "extensions-cost-in-project": "In this project",
+  "@extensions-cost-in-project": {
+    "description": "Marketplace › Installed: turns an MCP server off for the current project only."
+  },
+  "extensions-cost-everywhere": "Everywhere",
+  "@extensions-cost-everywhere": {
+    "description": "Marketplace › Installed: turns an MCP server off in every project."
+  },
+  "extensions-cost-finding": "Finding what it reaches…",
+  "@extensions-cost-finding": {
+    "description": "Marketplace › Turn off confirm: shown while Arakun works out which folders a Turn off reaches."
+  },
+  "extensions-cost-this-project": "this project",
+  "@extensions-cost-this-project": {
+    "description": "Marketplace › Turn off confirm: the project's name when it could not be worked out."
+  },
+  "extensions-cost-turned-on": "Turned {what} back on.",
+  "@extensions-cost-turned-on": {
+    "description": "Marketplace: notice after an undo. {what} names the item.",
+    "placeholders": {
+      "what": {}
+    }
+  },
+  "extensions-cost-undo-failed": "Could not undo: {error}",
+  "@extensions-cost-undo-failed": {
+    "description": "Marketplace: error when an undo fails. {error} says why.",
+    "placeholders": {
+      "error": {}
+    }
+  },
+  "extensions-cost-turned-off": "Turned off {what}. New sessions of Claude Code no longer load it.",
+  "@extensions-cost-turned-off": {
+    "description": "Marketplace: the row after a Turn off. {what} names the item.",
+    "placeholders": {
+      "what": {}
+    }
+  },
+  "extensions-cost-sort-by-cost": "by cost",
+  "@extensions-cost-sort-by-cost": {
+    "description": "Marketplace › Installed › Skills: the source column when the list is sorted by cost, which mixes the sources."
   }
 }
