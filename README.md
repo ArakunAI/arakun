@@ -198,6 +198,7 @@ arakun check                      # run the project check here
 arakun page screenshot            # PNG of the environment's browser tab
 arakun notify "done"              # desktop notification
 arakun ls                         # projects, environments and sessions
+arakun linear show ARAKUN-32      # read a Linear issue; also list, state, assign, comment
 arakun doctor                     # what is missing on this computer, and how to fix it
 arakun server serve               # run sessions on this machine without the window
 ```

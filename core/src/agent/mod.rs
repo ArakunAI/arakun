@@ -50,7 +50,7 @@ pub mod subagent_trail;
 mod tasks;
 mod thread;
 mod view;
-mod web;
+pub(crate) mod web;
 pub mod workers_ai;
 
 pub use focus::Focus;

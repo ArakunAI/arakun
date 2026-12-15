@@ -55,6 +55,11 @@ pub(super) struct Onboarding {
     look: crate::palettes::Saved,
     /// Connect has shown, so its switch is the answer about reports.
     reports_seen: bool,
+    /// Connect asks where the person heard about Arakun: a first setup the
+    /// download's note does not explain (`install_source::ask`).
+    ask_heard: bool,
+    /// Their answer, sent when the setup closes.
+    heard: Option<crate::install_source::Heard>,
     /// The Project step's repository picker, made when the step first shows.
     picker: Option<(Entity<FolderPicker>, Subscription)>,
     face: Entity<crate::ascii_face::AsciiFace>,
@@ -110,6 +115,8 @@ impl Shell {
             reports,
             look: crate::palettes::load(),
             reports_seen: false,
+            ask_heard: fresh && crate::install_source::ask(),
+            heard: None,
             picker: None,
             face: cx.new(|cx| crate::ascii_face::AsciiFace::new(cx).scaled(FACE_SCALE)),
             focus,
@@ -331,6 +338,19 @@ impl Shell {
         cx.notify();
     }
 
+    /// Picks an answer to where they heard about Arakun, or takes it back.
+    fn onboarding_pick_heard(
+        &mut self,
+        heard: crate::install_source::Heard,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(o) = self.onboarding.as_mut() else {
+            return;
+        };
+        o.heard = (o.heard != Some(heard)).then_some(heard);
+        cx.notify();
+    }
+
     /// Adds what the Project step's picker has highlighted.
     fn onboarding_add(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let Some((picker, _)) = self.onboarding.as_ref().and_then(|o| o.picker.as_ref()) {
@@ -369,6 +389,10 @@ impl Shell {
             crate::telemetry::events::ONBOARDING_FINISHED,
             &[("outcome", outcome), ("step", o.step().label())],
         );
+        // Before the reports answer below, so it waits for it as the rest do.
+        if let Some(heard) = o.heard {
+            crate::install_source::send_answer(heard);
+        }
         if o.reports_seen
             && crate::telemetry::should_ask()
             && crate::telemetry::env_override().is_none()
@@ -1431,6 +1455,7 @@ impl Shell {
                         reports,
                     )),
             )
+            .when(o.ask_heard, |d| d.child(self.onboarding_heard(o.heard, cx)))
             .child(
                 div()
                     .flex()
@@ -1450,6 +1475,50 @@ impl Shell {
                             .on_click(|_, _, cx| cx.open_url(DETAILS_URL)),
                         ),
                     ),
+            )
+            .into_any_element()
+    }
+}
+
+impl Shell {
+    /// The optional question about where the person heard about Arakun.
+    fn onboarding_heard(
+        &self,
+        picked: Option<crate::install_source::Heard>,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        use crate::install_source::Heard;
+        div()
+            .id("onboarding-heard")
+            .map(|d| ui::labelled(d, gpui::Role::Group, t!("onboarding-heard-title")))
+            .flex()
+            .flex_col()
+            .gap(ui::sp(8.))
+            .px(ui::sp(4.))
+            .child(
+                div()
+                    .ty(ui::Type::Body)
+                    .text_color(theme::text())
+                    .child(t!("onboarding-heard-title")),
+            )
+            .child(div().flex().flex_wrap().gap(ui::sp(6.)).children(
+                Heard::ALL.into_iter().enumerate().map(|(i, heard)| {
+                    ui::chip(
+                        ("onboarding-heard", i),
+                        heard.label(),
+                        picked == Some(heard),
+                    )
+                    // action: none, a pick inside the setup, sent when it closes
+                    .on_click(
+                        cx.listener(move |this, _, _, cx| this.onboarding_pick_heard(heard, cx)),
+                    )
+                }),
+            ))
+            .child(
+                div()
+                    .ty(ui::Type::Label)
+                    .text_color(theme::text_muted())
+                    .child(t!("onboarding-heard-about")),
             )
             .into_any_element()
     }

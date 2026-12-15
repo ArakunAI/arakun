@@ -1590,6 +1590,11 @@ impl ExtensionsView {
                     .child(ui::overline(&t!("extensions-server-permissions")))
                     .child(rules),
             )
+            .children(
+                self.browse_item_for_server(s).map(|item| {
+                    self.details_button(format!("ext-details-mcp:{}", s.name), item, cx)
+                }),
+            )
     }
 
     /// A sign-in as it goes: three steps that fill in, and Cancel. Once it
@@ -2196,10 +2201,14 @@ impl ExtensionsView {
                     cx,
                 )
             });
+            let details = c
+                .and_then(|p| self.browse_item_for_plugin(&p.id))
+                .map(|item| self.details_button(format!("ext-details-{key}"), item, cx));
             detail_panel()
                 .child(agents::card(&key, lines))
                 .child(facts_grid(facts))
                 .children(manage)
+                .children(details)
         });
         div().flex().flex_col().child(header).children(detail)
     }
@@ -3276,10 +3285,12 @@ impl ExtensionsView {
     /// add, then what is installed. Where to install and the categories are
     /// `filters`.
     pub fn nav(&self) -> Vec<Line> {
-        // Home and Community have no tabs over them; the pages that still
-        // draw Browse's lists or Installed's have theirs.
+        // Home, Community and an item's page have no tabs over them; the pages
+        // that still draw Browse's lists or Installed's have theirs.
         let installed_page = self.pages.page == Page::Installed;
-        if !installed_page && !self.pages.page.browses() {
+        // An item's page is a page of its own, with no list tabs over it.
+        let detail_page = matches!(self.pages.page, Page::Detail { .. });
+        if !installed_page && (!self.pages.page.browses() || detail_page) {
             return Vec::new();
         }
         let mut out = Vec::new();

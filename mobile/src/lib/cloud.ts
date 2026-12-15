@@ -291,3 +291,55 @@ export function useMachineAction() {
     },
   });
 }
+
+/**
+ * What asking a sleeping environment to wake came to: `up` once it runs;
+ * `none` when there is nothing here to wake, such as a computer of the
+ * person's own; `refused` with the sentence to show when the service will not
+ * wake it, such as the month's allowance used; `failed` when no answer came.
+ */
+export type Knock = { up: true } | { none: true } | { refused: string } | { failed: true };
+
+export const WAKE_FAILED = "Could not wake it. Try again.";
+
+/** How long the page waits for the wake, which answers once the environment runs. */
+export const KNOCK_MS = 60_000;
+
+/** POST /cloud/machines/<label>/wake's answer, from its status and body. */
+export function knockAnswer(status: number, body: unknown): Knock {
+  if (status >= 200 && status <= 299) return { up: true };
+  const said = body && typeof body === "object" ? (body as { error?: unknown; limit?: unknown }) : {};
+  const sentence = typeof said.error === "string" && said.error ? said.error : WAKE_FAILED;
+  // A limit, or starting too often: said only of the account's own cloud environment.
+  if (status === 403 && typeof said.limit === "string") return { refused: sentence };
+  if (status === 403 && said.error === GITHUB_REQUIRED) return { refused: GITHUB_TEXT };
+  if (status === 429) return { refused: sentence };
+  // 404, another 403 or 503: no cloud environment of this account, or none
+  // here, so nothing to wake. An account without cloud access hears 403 for
+  // any label, a computer of its own too.
+  if (status === 404 || status === 403 || status === 503) return { none: true };
+  return { failed: true };
+}
+
+/** Asks the account host that served this page to wake `label`; the session cookie rides along. */
+export async function knockHere(label: string): Promise<Knock> {
+  if (!/^[a-z2-7]{16}$/.test(label)) return { none: true };
+  // The deadline covers the body too: a wake answers once the environment runs.
+  const abort = new AbortController();
+  const timer = setTimeout(() => abort.abort(), KNOCK_MS);
+  try {
+    const res = await fetch(`/cloud/machines/${label}/wake`, { method: "POST", cache: "no-store", credentials: "same-origin", signal: abort.signal });
+    let body: unknown = null;
+    try {
+      body = await res.json();
+    } catch (e) {
+      if (abort.signal.aborted) throw e;
+      // No body, or not JSON.
+    }
+    return knockAnswer(res.status, body);
+  } catch {
+    return { failed: true };
+  } finally {
+    clearTimeout(timer);
+  }
+}

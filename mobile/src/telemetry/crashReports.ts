@@ -9,6 +9,7 @@
 // Settings. Development builds send nothing.
 import { PostHog } from "posthog-react-native";
 import { useSyncExternalStore } from "react";
+import { Platform } from "react-native";
 
 import { crashConsentStore } from "../account/store";
 
@@ -36,7 +37,14 @@ const KEPT = new Set([
   "$geoip_disable",
 ]);
 /** The fields of one exception in `$exception_list` that go. */
-const KEPT_IN_EXCEPTION = new Set(["type", "value", "module", "mechanism", "stacktrace", "thread_id"]);
+const KEPT_IN_EXCEPTION = new Set([
+  "type",
+  "value",
+  "module",
+  "mechanism",
+  "stacktrace",
+  "thread_id",
+]);
 const MOST_MESSAGE = 300;
 
 // In this order: a link holds paths and tokens of its own.
@@ -54,12 +62,18 @@ export function scrub(message: string): string {
 }
 
 /** `properties` cut down to the kept fields, with every exception's message scrubbed. */
-export function clean(properties: Record<string, unknown>): Record<string, unknown> {
-  const out = Object.fromEntries(Object.entries(properties).filter(([k]) => KEPT.has(k)));
+export function clean(
+  properties: Record<string, unknown>,
+): Record<string, unknown> {
+  const out = Object.fromEntries(
+    Object.entries(properties).filter(([k]) => KEPT.has(k)),
+  );
   const list = out.$exception_list;
   if (Array.isArray(list)) {
     out.$exception_list = list.map((e: Record<string, unknown>) => {
-      const kept = Object.fromEntries(Object.entries(e ?? {}).filter(([k]) => KEPT_IN_EXCEPTION.has(k)));
+      const kept = Object.fromEntries(
+        Object.entries(e ?? {}).filter(([k]) => KEPT_IN_EXCEPTION.has(k)),
+      );
       if (typeof kept.value === "string") kept.value = scrub(kept.value);
       return kept;
     });
@@ -68,9 +82,27 @@ export function clean(properties: Record<string, unknown>): Record<string, unkno
 }
 
 /** What a later SDK might start to send is dropped: only crashes go, cleaned. */
-export function onlyCrashes<E extends { event: string; properties?: Record<string, unknown> }>(event: E | null): E | null {
+export function onlyCrashes<
+  E extends { event: string; properties?: Record<string, unknown> },
+>(event: E | null): E | null {
   if (!event || event.event !== "$exception") return null;
   return { ...event, properties: clean(event.properties ?? {}) };
+}
+
+/**
+ * What the SDK catches itself. Native crashes come through
+ * @posthog/react-native-plugin and skip `before_send`: only modules/crash
+ * filters them, natively. iOS leaves that module out until it builds
+ * (ARAKUN-1311, `expo.autolinking.apple.exclude`), so iOS sends none.
+ */
+export function autocapture(os: string) {
+  return {
+    uncaughtExceptions: true,
+    unhandledRejections: true,
+    console: false,
+    nativeCrashes: os !== "ios",
+    androidNdkCrashes: true,
+  };
 }
 
 type Consent = boolean | null | undefined;
@@ -88,9 +120,7 @@ function apply(): void {
   // Made only once the person agreed: nothing of the SDK runs before.
   const ph = new PostHog(KEY, {
     host: HOST,
-    // Native crashes come through @posthog/react-native-plugin and skip
-    // `before_send`: modules/crash filters them the same way, natively.
-    errorTracking: { autocapture: { uncaughtExceptions: true, unhandledRejections: true, console: false, nativeCrashes: true, androidNdkCrashes: true } },
+    errorTracking: { autocapture: autocapture(Platform.OS) },
     captureAppLifecycleEvents: false,
     // With the native plugin in, the SDK would also hand PostHog this phone's
     // push token and its notice taps.

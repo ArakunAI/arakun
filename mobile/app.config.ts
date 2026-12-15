@@ -13,7 +13,8 @@ import { writeGoogleServices } from "./plugins/google-services";
 // version, and a number from the time that only goes up.
 const env = process.env;
 // One sentence for both plugins that ask for the camera: iOS shows only one.
-const CAMERA = "Arakun scans the pairing code your computer shows, and takes the photos you send to an agent.";
+const CAMERA =
+  "Arakun scans the pairing code your computer shows, and takes the photos you send to an agent.";
 const ANDROID_PACKAGE = "com.arakun.app";
 const googleServicesFile = writeGoogleServices(env, ANDROID_PACKAGE);
 
@@ -32,6 +33,9 @@ const config: ExpoConfig = {
   ios: {
     bundleIdentifier: "com.arakun.ios",
     buildNumber: env.ARAKUN_BUILD ?? "1",
+    // What modules/push and modules/crash need, as the SwiftUI app did.
+    // Below it, CocoaPods leaves them out without a word.
+    deploymentTarget: "17.0",
     // Xcode signs with this team.
     appleTeamId: "V9JGU28UV7",
     supportsTablet: true,
@@ -70,9 +74,24 @@ const config: ExpoConfig = {
     ["expo-notifications", { mode: "development" }],
     // The system's photo picker runs outside the app and asks nothing; only
     // the camera asks.
-    ["expo-image-picker", { photosPermission: false, microphonePermission: false, cameraPermission: CAMERA }],
+    [
+      "expo-image-picker",
+      {
+        photosPermission: false,
+        microphonePermission: false,
+        cameraPermission: CAMERA,
+      },
+    ],
     // The barcode scanner reads the pairing code; no video, so no microphone.
-    ["expo-camera", { cameraPermission: CAMERA, microphonePermission: false, recordAudioAndroid: false, barcodeScannerEnabled: true }],
+    [
+      "expo-camera",
+      {
+        cameraPermission: CAMERA,
+        microphonePermission: false,
+        recordAudioAndroid: false,
+        barcodeScannerEnabled: true,
+      },
+    ],
   ],
   experiments: {
     typedRoutes: true,

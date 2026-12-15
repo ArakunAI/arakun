@@ -174,9 +174,11 @@ export function SessionList() {
   const connected = useLink((s) => s.connected);
   const host = useLink((s) => s.host);
   const pcOffline = useLink((s) => s.pcOffline);
+  const waking = useLink((s) => s.waking);
+  const wakeRefused = useLink((s) => s.wakeRefused);
   const [query, setQuery] = useState("");
   const since = offlineSince(link, connected);
-  const offline = connected ? "" : offlineLine({ pcOffline, host }, since);
+  const offline = connected ? "" : offlineLine({ pcOffline, host, waking, wakeRefused }, since);
 
   // Through the link first, so the session screen finds it open.
   const open = (id: string) => {
