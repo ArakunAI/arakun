@@ -802,7 +802,7 @@ impl ExtensionsView {
 
     /// A card in Popular: logo, name, one line, what it is and which agents
     /// use it, and Add.
-    fn shelf_card(&self, item: &Item, cx: &mut Context<Self>) -> Stateful<Div> {
+    pub(super) fn shelf_card(&self, item: &Item, cx: &mut Context<Self>) -> Stateful<Div> {
         let target = item.clone();
         let mut meta = vec![item.kind_word().to_string()];
         if let Item::Plugin(p) = item
@@ -1068,7 +1068,7 @@ impl ExtensionsView {
 
     /// The MCP servers Home counts: Browse's list once it is read, Arakun's
     /// own catalog until then, so the counts don't jump when Browse opens.
-    fn home_servers(&self) -> Vec<marketplace::RegistryServer> {
+    pub(super) fn home_servers(&self) -> Vec<marketplace::RegistryServer> {
         let read = self.server_list();
         if read.is_empty() {
             marketplace::catalog_servers()
@@ -1077,7 +1077,7 @@ impl ExtensionsView {
         }
     }
 
-    /// How many items each category has, across plugins and servers.
+    /// How many items each category has, across plugins, servers and widgets. Skills are read on the page.
     fn category_counts(&self) -> HashMap<Cat, usize> {
         let mut counts = HashMap::new();
         for p in self
@@ -1093,6 +1093,11 @@ impl ExtensionsView {
         for s in self.home_servers() {
             if let Some(c) = Cat::of_server(&s) {
                 *counts.entry(c).or_default() += 1;
+            }
+        }
+        for c in self.ws.cards.data.iter().flatten() {
+            if let Some(cat) = Cat::of_widget(c) {
+                *counts.entry(cat).or_default() += 1;
             }
         }
         counts

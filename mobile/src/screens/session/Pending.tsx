@@ -90,6 +90,15 @@ export function usePending(link: Link, s: Session) {
         setPending((all) => all.map((p) => (p.sent === e.sent ? { ...p, failed: e.message || "Not sent" } : p)));
         return;
       }
+      if (e.type === "wake-refused") {
+        // The environment will not wake: what waited is marked, with the
+        // service's reason, to send again or take back into the box.
+        claimWaiting(id);
+        const failed = (p: PendingMessage) => (p.queued ? { ...p, queued: false, kept: false, sent: p.sent ?? sentId(), failed: e.message } : p);
+        now.current = now.current.map(failed);
+        setPending((all) => all.map(failed));
+        return;
+      }
       if (e.type === "linked") flush();
     });
   }, [link, id]);
@@ -110,16 +119,7 @@ export function usePending(link: Link, s: Session) {
     if (p) setPending((all) => all.filter((m) => m.sent !== sent));
     return p;
   };
-  // Not sent yet, and not to be: taken off the list and the phone, for the box.
-  const takeQueued = () => {
-    const out = now.current.filter((p) => p.queued);
-    if (!out.length) return [];
-    claimWaiting(id);
-    now.current = now.current.filter((p) => !p.queued);
-    setPending((all) => all.filter((p) => !p.queued));
-    return out.map((p) => p.text);
-  };
-  return { pending, add, drop, take, takeQueued };
+  return { pending, add, drop, take };
 }
 
 export interface PendingProps {

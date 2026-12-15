@@ -44,9 +44,8 @@ export function heldLink(over: Partial<LinkState> = {}): HeldLink {
     },
     fetch: () => Promise.reject(new Error("no computer behind a held link")),
     reconnectNow() {},
-    // Nothing behind it to wake.
-    wake: () => false,
     retryNow() {},
+    wake() {},
     watchNotice() {},
     setMe(patch) {
       put({ ...state, me: { ...state.me, ...patch } as LinkState["me"] });

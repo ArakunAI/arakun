@@ -249,23 +249,19 @@ describe("waiting messages", () => {
     expect(screen.getByText("Sending…")).toBeTruthy();
   });
 
-  it("asks a sleeping cloud environment to wake, and puts the message back in the box when it will not", async () => {
+  it("asks a sleeping environment to wake, and offers the message back when it will not", async () => {
     const link = heldLink({ connected: false, pcOffline: 5, session: session() });
-    const wake = jest.fn(() => true);
-    link.wake = wake;
+    link.wake = jest.fn();
     await waitOffline(link);
-    expect(wake).toHaveBeenCalledTimes(1);
-    await act(async () => link.set({ waking: true }));
-    expect(screen.getByText("Waking the cloud environment…")).toBeTruthy();
-    const said = "This month's 20 cloud hours are used up.";
+    expect(link.wake).toHaveBeenCalledTimes(1);
     await act(async () => {
-      link.set({ waking: false, wakeRefused: said });
-      link.emit({ type: "wake-refused", message: said });
+      link.set({ wakeRefused: "This month's hours are used." });
+      link.emit({ type: "wake-refused", message: "This month's hours are used." });
     });
-    expect(screen.getByText(said)).toBeTruthy();
-    expect(screen.queryByText("Waiting to send · sends when reconnected")).toBeNull();
-    expect(box().props.value).toBe("later");
-    // Nothing is left on the phone to go out later.
+    expect(screen.getAllByText("This month's hours are used.").length).toBeGreaterThan(0);
+    await press("Take back: later");
+    expect(screen.getByDisplayValue("later")).toBeTruthy();
+    // Nothing is left to go out when it is back.
     await act(async () => {
       link.set({ connected: true });
       link.emit({ type: "linked" });

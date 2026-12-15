@@ -19,7 +19,7 @@ export function offlineSince(link: Link | null, connected: boolean): number | nu
 
 /**
  * What the banner says, or "" while connected or before the first connection.
- * A cloud environment asked to wake says so, and a refused wake says why.
+ * A cloud environment asked to wake says so, or why the service would not.
  */
 export function offlineLine(s: { pcOffline: number | null; host: string; waking?: boolean; wakeRefused?: string }, since: number | null): string {
   if (s.wakeRefused) return s.wakeRefused;

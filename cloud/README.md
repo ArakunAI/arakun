@@ -1563,8 +1563,10 @@ at its next check, within 5 minutes.
 `scripts/machine-check.ts` tries a real cloud machine end to end on a deployed
 Worker, as its owner would: it makes one, wakes it, opens a terminal on it through the
 relay (as a device of the account, with the end-to-end handshake) and runs a command
-that writes a file in `/work`, opens a plain terminal as the app does and types a line
-in it, puts it to sleep, wakes it from the snapshot, reads the
+that writes a file in `/work`, starts bubblewrap as a sandboxed agent gets it
+(`/opt/arakun/bin/sandbox`) and checks from inside that it may write its folder and
+`/tmp` but not the rest of `/work` or the home folder, and sees an empty `/run`, opens
+a plain terminal as the app does and types a line in it, puts it to sleep, wakes it from the snapshot, reads the
 file back, and removes the machine. It prints each step with its time and exits with 1
 at the first that fails, naming it. The machine goes however the check ends, Ctrl-C
 included. A run that was killed leaves one, named `Machine check`, that the next run

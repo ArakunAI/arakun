@@ -96,6 +96,13 @@ one for usage counts, and a button for feedback:
   session started (with the agent), agent turn finished (with the agent, how it
   stopped and how many seconds it took), project added, environment created, a
   built-in view opened (with its name) and a browser tab opened.
+- **Where the install came from**, once, on the first launch: the site of the page
+  you downloaded Arakun from (such as `t.co`) and the `utm_source`, `utm_medium` and
+  `utm_campaign` of its link, never the rest of the link. Arakun reads them from the
+  note your OS keeps on a download: the quarantine record on macOS, the Mark of the
+  Web on Windows, and on Linux the tags your browser put on the file you run or on
+  the newest `arakun-…-linux-….tar.gz` in `~/Downloads`. When the note doesn't say,
+  the setup asks where you heard about Arakun; the answer you pick, if any, is sent.
 - **Feedback:** what you write when you press Send on a feedback form or after an
   agent error or a crash. Help in the sidebar opens the form, set to a bug or a
   feature request if you pick one, and links to the [docs](https://arakun.ai/docs). It is sent even with crash reports and usage counts off,

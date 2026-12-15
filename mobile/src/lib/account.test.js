@@ -116,12 +116,12 @@ test("a host that does not answer is an error, not a sign-out", async (t) => {
 test("the socket to a computer names its label and this page", () => {
   globalThis.location = { protocol: "https:", host: "app.arakun.dev", hostname: "app.arakun.dev" };
   const url = RELAY.socketUrl("aaaaaaaaaaaaaaaa");
-  assert.match(url, /^wss:\/\/app\.arakun\.dev\/machines\/aaaaaaaaaaaaaaaa\/ws\?page=[0-9a-f]{24}$/);
+  assert.match(url, /^wss:\/\/app\.arakun\.dev\/machines\/aaaaaaaaaaaaaaaa\/ws\?wake=1&page=[0-9a-f]{24}$/);
   // The same page id on every reconnect.
   assert.equal(RELAY.socketUrl("aaaaaaaaaaaaaaaa"), url);
   // Plain ws only for a Worker run by hand.
   globalThis.location = { protocol: "http:", host: "localhost:8787", hostname: "localhost" };
-  assert.match(RELAY.socketUrl("bbbbbbbbbbbbbbbb"), /^ws:\/\/localhost:8787\/machines\/bbbbbbbbbbbbbbbb\/ws\?page=/);
+  assert.match(RELAY.socketUrl("bbbbbbbbbbbbbbbb"), /^ws:\/\/localhost:8787\/machines\/bbbbbbbbbbbbbbbb\/ws\?wake=1&page=/);
 });
 
 test("each reason the relay gives becomes what the page does", () => {
@@ -343,7 +343,7 @@ async function handshake(expected, pc) {
 test("the link opens on the computer's own socket path and asks nothing after the handshake", async () => {
   const pc = await key();
   const { ws, heard } = await handshake({ label: pc.label, pub: E2E.b64url(pc.pub) }, pc);
-  assert.match(ws.url, new RegExp(`/machines/${pc.label}/ws\\?page=`));
+  assert.match(ws.url, new RegExp(`/machines/${pc.label}/ws\\?wake=1&page=`));
   assert.deepEqual(heard, [["open", {}]]);
   // Only the hello went out: no {pair} and no {auth} inside the channel.
   assert.equal(ws.sent.filter((s) => typeof s !== "string").length, 1);

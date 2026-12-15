@@ -1993,7 +1993,7 @@ impl Host {
             self.dirty = false;
             return;
         }
-        if let Err(e) = save_json(&transcript_path(&m.id), &transcript) {
+        if let Err(e) = transcript.for_file(|t| save_json(&transcript_path(&m.id), t)) {
             eprintln!("arakun: could not save the transcript: {e}");
         }
         write_meta(m);

@@ -4,8 +4,7 @@
 // the list of all computers reaches it on the link already up, and a link
 // let go of stays a moment in case it is wanted again at once (a screen
 // that hands over to the next).
-import type { Link, WakeAnswer } from "../lib/link";
-import { AccountError } from "./client";
+import type { Link } from "../lib/link";
 import type { Computer } from "./picked";
 import { relayLink } from "./relay";
 import type { AccountSession } from "./session";
@@ -56,15 +55,7 @@ export function holdLink(computer: Computer, session: AccountSession): Link {
     h.holders++;
     return h.link;
   }
-  const wake = async (): Promise<WakeAnswer> => {
-    try {
-      return await session.call((c, t) => c.wakeCloud(t, computer.label));
-    } catch (e) {
-      if (e instanceof AccountError && e.kind === "signedOut") return { signedOut: true };
-      throw e;
-    }
-  };
-  const link = relayLink(computer, session.client.base, () => session.token, wake);
+  const link = relayLink(computer, session.client.base, () => session.token);
   held.set(computer.label, { link, holders: 1 });
   changed();
   return link;

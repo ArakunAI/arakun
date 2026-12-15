@@ -104,7 +104,7 @@ function Banner({ link }: { link: Link }) {
   const waking = useLink((st) => st.waking);
   const wakeRefused = useLink((st) => st.wakeRefused);
   const since = offlineSince(link, connected);
-  return <OfflineBanner line={connected ? "" : offlineLine({ pcOffline, host, waking, wakeRefused }, since)} note={wakeRefused ? "" : WAITS} />;
+  return <OfflineBanner line={connected ? "" : offlineLine({ pcOffline, host, waking, wakeRefused }, since)} note={WAITS} />;
 }
 
 function Opened({ link, id }: { link: Link; id: string }) {
@@ -172,7 +172,7 @@ function SessionView({ link, s }: { link: Link; s: Session }) {
   // Answered here; the card goes before the computer says so.
   const [answered, setAnswered] = useState<string[]>([]);
   const [askedOlder, setAskedOlder] = useState<number | null>(null);
-  const { pending, add, drop, take, takeQueued } = usePending(link, s);
+  const { pending, add, drop, take } = usePending(link, s);
   const transcript = useRef<TranscriptHandle>(null);
   const send = useCallback((m: ClientMessage) => link.send(m), [link]);
   const completions = useCompletions(link, row?.place, connected);
@@ -223,9 +223,9 @@ function SessionView({ link, s }: { link: Link; s: Session }) {
       if (!typed) msg.text = pics.length === 1 ? "(photo)" : `(${pics.length} photos)`;
     }
     if (!queued) send(msg);
-    // A cloud environment asleep is asked to wake; the message goes once it is back.
-    else link.wake();
     add({ text: String(msg.text), after: s.from + s.entries.length, queued, sent });
+    // A cloud environment that sleeps wakes for it; the message goes once it is back.
+    if (queued) link.wake();
     transcript.current?.scrollToEnd();
     return true;
   };
@@ -286,24 +286,6 @@ function SessionView({ link, s }: { link: Link; s: Session }) {
   }, [send, s.id, s.from]);
   // Asked for what comes before `from`; the answer moves `from`.
   const loadingOlder = askedOlder === s.from;
-
-  // The cloud environment would not wake: what waited for it goes back into
-  // the box, after anything written there. The banner says why.
-  const refusedWake = useRef({ takeQueued, draft, setDraft });
-  useLayoutEffect(() => {
-    refusedWake.current = { takeQueued, draft, setDraft };
-  });
-  useEffect(
-    () =>
-      link.subscribeEvents((e) => {
-        if (e.type !== "wake-refused") return;
-        const texts = refusedWake.current.takeQueued();
-        if (!texts.length) return;
-        const { draft: had, setDraft: put } = refusedWake.current;
-        put([had.trim() ? had.trimEnd() : "", ...texts].filter(Boolean).join("\n\n"));
-      }),
-    [link],
-  );
 
   // Retry and Take back read the state of the moment they are tapped.
   const unsent = useRef({ retry, takeBack: takeBackUnsent });
