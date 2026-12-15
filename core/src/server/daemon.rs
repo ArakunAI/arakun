@@ -8345,4 +8345,88 @@ hB4c5Ctl3gH87t2sYgahkwsrsgaPmTiVB9bYTD52y70dAtxVNNOhFsNf\n\
         assert_eq!(chunks[0].0, 100);
         assert_eq!(f.sent - f.seen, TERM_WINDOW);
     }
+
+    #[test]
+    fn a_relay_address_says_whether_the_page_is_ready_or_why_not() {
+        use super::*;
+        let page = "https://arakun.example/p/1";
+        assert!(matches!(
+            relay_address(relay::Status::Connecting, page),
+            Address::Pending(w) if w == "connecting to the relay"
+        ));
+        assert!(matches!(
+            relay_address(relay::Status::Connected, page),
+            Address::Ready(p) if p == page
+        ));
+        assert!(matches!(
+            relay_address(relay::Status::Rejected("blocked".into()), page),
+            Address::Problem(w) if w == "blocked"
+        ));
+        let wait = Duration::from_secs(5);
+        let retry = format!("dropped Trying again in {}.", relay::wait_text(wait));
+        assert!(matches!(
+            relay_address(
+                relay::Status::Reconnecting { why: "dropped".into(), retry_in: wait },
+                page
+            ),
+            Address::Pending(w) if w == retry
+        ));
+        assert!(matches!(
+            relay_address(relay::Status::Refused { why: "refused".into(), retry_in: wait }, page),
+            Address::Problem(w) if w.starts_with("refused Trying again in ")
+        ));
+    }
+
+    #[test]
+    fn reaches_have_plain_names() {
+        use super::*;
+        assert_eq!(reach_name(Reach::Lan), "lan");
+        assert_eq!(reach_name(Reach::Tailscale), "tailscale");
+        assert_eq!(reach_name(Reach::Relay), "relay");
+    }
+
+    #[test]
+    fn a_login_is_taken_out_of_an_address_but_only_in_the_host_part() {
+        use super::*;
+        assert_eq!(
+            without_login("https://user:tok@github.com/o/r"),
+            "https://github.com/o/r"
+        );
+        assert_eq!(
+            without_login("https://github.com/o/r"),
+            "https://github.com/o/r"
+        );
+        assert_eq!(without_login("/local/path@x"), "/local/path@x");
+        // An @ after the host, in the path, is not a login.
+        assert_eq!(without_login("https://a@b/c@d"), "https://b/c@d");
+    }
+
+    #[test]
+    fn replies_to_the_app_carry_their_type_and_reason() {
+        use super::*;
+        let failed: serde_json::Value = serde_json::from_str(&place_failed("no folder")).unwrap();
+        assert_eq!(failed["type"], "place_failed");
+        assert_eq!(failed["message"], "no folder");
+        let empty: serde_json::Value = serde_json::from_str(&no_commits()).unwrap();
+        assert_eq!(empty["no_commits"], true);
+
+        let ok: serde_json::Value =
+            serde_json::from_str(&staged_message("s1", Ok(vec!["a.rs".into()]))).unwrap();
+        assert_eq!(ok["type"], "staged");
+        assert_eq!(ok["files"], serde_json::json!(["a.rs"]));
+        let err: serde_json::Value =
+            serde_json::from_str(&staged_message("s1", Err("locked".into()))).unwrap();
+        assert_eq!(err["error"], "locked");
+        assert!(err.get("files").is_none());
+
+        let gone: serde_json::Value =
+            serde_json::from_str(&rewind_gone("s1", 4, Some("busy"))).unwrap();
+        assert_eq!(gone["gone"], true);
+        assert_eq!(gone["entry"], 4);
+        assert_eq!(gone["error"], "busy");
+        let quiet: serde_json::Value = serde_json::from_str(&rewind_gone("s1", 4, None)).unwrap();
+        assert!(quiet.get("error").is_none());
+
+        assert!(unknown_agent("nope").starts_with("unknown agent nope: "));
+    }
 }

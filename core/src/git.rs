@@ -2025,6 +2025,7 @@ pub const NICE_OF_SHELL: &str =
 
 #[cfg(test)]
 mod tests {
+    use super::*;
     use std::process::Command;
 
     #[test]
@@ -3045,5 +3046,205 @@ test: cover the resize\u{1f}\u{1e}\n";
         );
         let _ = std::fs::remove_dir_all(dir);
         let _ = std::fs::remove_dir_all(bare);
+    }
+
+    #[test]
+    fn status_headers_say_where_head_is() {
+        let text = "# branch.oid abc123\0# branch.head main\0# branch.upstream origin/main\0# branch.ab +2 -1\0";
+        let (changes, head) = parse_status(text);
+        assert!(changes.is_empty());
+        assert!(head.born);
+        assert_eq!(head.branch.as_deref(), Some("main"));
+        assert_eq!(head.upstream.as_deref(), Some("origin/main"));
+        assert_eq!(head.ab, Some((2, 1)));
+
+        let (_, fresh) = parse_status("# branch.oid (initial)\0# branch.head (detached)\0");
+        assert!(!fresh.born);
+        assert_eq!(fresh.branch, None);
+    }
+
+    #[test]
+    fn status_entries_say_what_changed_and_where() {
+        let text = "1 .M N... 100644 100644 100644 abc abc src/a.rs\0\
+            1 A. N... 100644 100644 100644 abc abc added.rs\0\
+            1 .D N... 100644 100644 100644 abc abc gone.rs\0\
+            ? new file.txt\0\
+            2 R. N... 100644 100644 100644 a b R100 new name.rs\0old name.rs\0\
+            ! ignored.log\0\
+            1 .M\0";
+        let (changes, _) = parse_status(text);
+        let summary: Vec<(&str, ChangeKind, bool, bool)> = changes
+            .iter()
+            .map(|c| (c.path.as_str(), c.kind, c.staged, c.unstaged))
+            .collect();
+        assert_eq!(
+            summary,
+            [
+                ("src/a.rs", ChangeKind::Modified, false, true),
+                ("added.rs", ChangeKind::Added, true, false),
+                ("gone.rs", ChangeKind::Deleted, false, true),
+                ("new file.txt", ChangeKind::Untracked, false, true),
+                ("new name.rs", ChangeKind::Renamed, true, false),
+            ]
+        );
+    }
+
+    #[test]
+    fn branch_names_lose_only_the_origin_prefix() {
+        assert_eq!(base_branch_name("  origin/main "), "main");
+        assert_eq!(base_branch_name("feature/x"), "feature/x");
+    }
+
+    #[test]
+    fn origin_head_names_its_default_branch() {
+        let listed = "ref: refs/heads/main\tHEAD\nabc\tHEAD";
+        assert_eq!(symref_head(listed).as_deref(), Some("main"));
+        assert_eq!(symref_head("ref: refs/tags/v1\tHEAD"), None);
+        assert_eq!(symref_head("ref: refs/heads/dev\tREFS"), None);
+        assert_eq!(symref_head("ref: refs/heads/\tHEAD"), None);
+        assert_eq!(symref_head(""), None);
+    }
+
+    #[test]
+    fn colour_codes_are_removed_from_output() {
+        assert_eq!(strip_ansi("\x1b[31mred\x1b[0m\r\nok"), "red\nok");
+        assert_eq!(strip_ansi("a\x1bb"), "ab");
+    }
+
+    #[test]
+    fn pr_commits_keep_the_ones_with_a_subject() {
+        let out = "\u{1e}First\u{1f}Body one\n\n\u{1e}\u{1f}no subject\u{1e}Second\u{1f}";
+        let commits: Vec<(String, String)> = parse_pr_commits(out)
+            .into_iter()
+            .map(|c| (c.subject, c.body))
+            .collect();
+        assert_eq!(
+            commits,
+            [
+                ("First".to_string(), "Body one".to_string()),
+                ("Second".to_string(), String::new()),
+            ]
+        );
+    }
+
+    #[test]
+    fn long_text_is_cut_at_a_line_break() {
+        assert_eq!(
+            cut_at_line("a\nb\nc".to_string(), 3),
+            ("a\n".to_string(), true)
+        );
+        assert_eq!(
+            cut_at_line("short".to_string(), 10),
+            ("short".to_string(), false)
+        );
+        assert_eq!(
+            cut_at_line("no newline here".to_string(), 5),
+            ("no ne".to_string(), true)
+        );
+    }
+
+    #[test]
+    fn pull_request_text_starts_from_the_commits_or_the_template() {
+        let commit = |s: &str, b: &str| PrCommit {
+            subject: s.to_string(),
+            body: b.to_string(),
+        };
+        let (title, body) = pr_fill(&[], None, "feat/add_some-thing");
+        assert_eq!((title.as_str(), body.as_str()), ("add some thing", ""));
+
+        let one = [commit("Fix x", "Details")];
+        assert_eq!(
+            pr_fill(&one, None, "b"),
+            ("Fix x".to_string(), "Details".to_string())
+        );
+
+        let two = [commit("A", "a"), commit("B", "b")];
+        assert_eq!(
+            pr_fill(&two, None, "b"),
+            ("A".to_string(), "- A\n- B".to_string())
+        );
+
+        assert_eq!(
+            pr_fill(&two, Some("## Notes\n\n"), "b"),
+            ("A".to_string(), "## Notes".to_string())
+        );
+    }
+
+    #[test]
+    fn web_pull_requests_take_only_the_names_given() {
+        assert_eq!(
+            pr_web_args("feat", "main", "Title").unwrap(),
+            [
+                "pr", "create", "--web", "--head", "feat", "--base", "main", "--title", "Title"
+            ]
+        );
+        assert_eq!(
+            pr_web_args("feat", "", "").unwrap(),
+            ["pr", "create", "--web", "--head", "feat"]
+        );
+        assert!(pr_web_args("-x", "main", "").is_err());
+        assert!(pr_web_args("feat", "-b", "").is_err());
+    }
+
+    #[test]
+    fn pull_request_arguments_put_the_body_on_stdin() {
+        assert_eq!(
+            pr_create_args("feat", "main", "T", false),
+            [
+                "pr",
+                "create",
+                "--head",
+                "feat",
+                "--base",
+                "main",
+                "--title",
+                "T",
+                "--body-file",
+                "-"
+            ]
+        );
+        let draft = pr_create_args("feat", "main", "T", true);
+        assert_eq!(draft.last().map(String::as_str), Some("--draft"));
+    }
+
+    #[test]
+    fn remotes_name_their_repository_and_owner() {
+        assert_eq!(
+            remote_slug("git@github.com:Arakun/arakun.git").as_deref(),
+            Some("Arakun/arakun")
+        );
+        assert_eq!(
+            remote_slug("https://github.com/arakunai/arakun/").as_deref(),
+            Some("arakunai/arakun")
+        );
+        assert_eq!(
+            remote_slug("ssh://git@github.com/o/r.git").as_deref(),
+            Some("o/r")
+        );
+        assert_eq!(remote_slug("https://github.com/arakunai"), None);
+        assert_eq!(remote_slug("/tmp/local"), None);
+
+        assert_eq!(
+            remote_owner("git@github.com:owner/repo.git").as_deref(),
+            Some("owner")
+        );
+        assert_eq!(
+            remote_owner("https://github.com/owner/repo").as_deref(),
+            Some("owner")
+        );
+        assert_eq!(
+            remote_owner("ssh://git@host/owner/repo.git").as_deref(),
+            Some("owner")
+        );
+        assert_eq!(remote_owner("https://github.com/repo"), None);
+        assert_eq!(remote_owner("a/b/c"), None);
+    }
+
+    #[test]
+    fn a_fork_head_is_owner_qualified_only_when_it_differs() {
+        assert_eq!(qualified_head(Some("Me"), Some("me"), "b"), "b");
+        assert_eq!(qualified_head(Some("me"), Some("base"), "b"), "me:b");
+        assert_eq!(qualified_head(None, Some("base"), "b"), "b");
+        assert_eq!(qualified_head(Some("me"), None, "b"), "b");
     }
 }

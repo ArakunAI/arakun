@@ -2548,6 +2548,139 @@ mod tests {
     }
 
     #[test]
+    fn summary_is_the_first_real_line_without_markup() {
+        assert_eq!(summary("\n\n> **Note** `x`\nrest"), "Note x");
+        assert_eq!(summary("```rust\n```\n## Title\nbody"), "Title");
+        assert_eq!(summary("```\n```"), "");
+        assert_eq!(summary(""), "");
+    }
+
+    #[test]
+    fn file_references_split_into_path_and_line() {
+        assert_eq!(file_path("  src/a.rs:12:5 "), "src/a.rs");
+        assert_eq!(file_path("a.rs:x:3"), "a.rs:x");
+        assert_eq!(file_line("src/a.rs:12:5"), Some(12));
+        assert_eq!(file_line("src/a.rs:12"), Some(12));
+        assert_eq!(file_line("src/a.rs:0"), None);
+        assert_eq!(file_line("src/a.rs"), None);
+        assert_eq!(file_line("src/a.rs:"), None);
+    }
+
+    #[test]
+    fn local_links_point_at_files_and_skip_web_and_anchors() {
+        assert_eq!(local_link("src/a.rs#L12").as_deref(), Some("src/a.rs:12"));
+        assert_eq!(
+            local_link("src/a.rs#L12-L20").as_deref(),
+            Some("src/a.rs:12")
+        );
+        assert_eq!(local_link("src/a.rs#section").as_deref(), Some("src/a.rs"));
+        assert_eq!(local_link("file:///x/y.md").as_deref(), Some("/x/y.md"));
+        assert_eq!(
+            local_link("<src/a%20b.rs?raw=1>").as_deref(),
+            Some("src/a b.rs")
+        );
+        assert_eq!(local_link("a.rs:12").as_deref(), Some("a.rs:12"));
+        assert_eq!(local_link("file://#x"), None);
+        assert_eq!(local_link("https://a.dev"), None);
+        assert_eq!(local_link("#top"), None);
+        assert_eq!(local_link("mailto:a@b.dev"), None);
+        assert_eq!(local_link("www.a.dev"), None);
+        assert_eq!(local_link("   "), None);
+    }
+
+    #[test]
+    fn image_paths_expand_home_and_file_urls() {
+        assert_eq!(
+            image_path("file:///tmp/a.png", None),
+            Some(PathBuf::from("/tmp/a.png"))
+        );
+        assert_eq!(
+            image_path("~/pics/a.png", None),
+            std::env::home_dir().map(|h| h.join("pics/a.png"))
+        );
+        assert_eq!(image_path("data:image/png;base64,AA", None), None);
+    }
+
+    #[test]
+    fn code_chips_name_folders_and_files() {
+        let blocks = parse("see `src/browser/` and `src/a.rs`");
+        let Some(Block::Paragraph(inline)) = blocks.first() else {
+            panic!("no paragraph")
+        };
+        assert!(inline.plain().starts_with("see "));
+        assert!(inline.plain().contains("src/a.rs"));
+        let icons: Vec<Option<String>> = inline
+            .chips
+            .iter()
+            .map(|c| c.icon.as_ref().map(|s| s.to_string()))
+            .collect();
+        assert_eq!(
+            icons,
+            [
+                Some("icons/folder01.svg".to_string()),
+                Some("icons/file01.svg".to_string())
+            ]
+        );
+    }
+
+    #[test]
+    fn secret_runs_fill_only_the_hidden_parts() {
+        let run = |len| TextRun {
+            len,
+            font: font(theme::FONT_SANS),
+            color: gpui::white(),
+            background_color: None,
+            underline: None,
+            strikethrough: None,
+        };
+        let out = secret_runs(vec![run(6), run(5)], &[2..4, 8..10]);
+        let shape: Vec<(usize, bool)> = out
+            .iter()
+            .map(|r| (r.len, r.background_color.is_some()))
+            .collect();
+        assert_eq!(
+            shape,
+            [
+                (2, false),
+                (2, true),
+                (2, false),
+                (2, false),
+                (2, true),
+                (1, false)
+            ]
+        );
+    }
+
+    #[test]
+    fn copy_feedback_lasts_only_while_it_is_fresh() {
+        let old = Instant::now().checked_sub(Duration::from_secs(10)).unwrap();
+        COPIED.with(|c| {
+            let mut c = c.borrow_mut();
+            c.insert(hash_of("fresh"), Instant::now());
+            c.insert(hash_of("stale"), old);
+        });
+        assert!(was_copied("fresh"));
+        assert!(!was_copied("stale"));
+        assert!(!was_copied("never"));
+        // The stale entry is dropped once it is looked at.
+        COPIED.with(|c| assert!(!c.borrow().contains_key(&hash_of("stale"))));
+    }
+
+    #[test]
+    fn a_secret_copy_is_asked_for_within_the_window() {
+        let old = Instant::now().checked_sub(Duration::from_secs(10)).unwrap();
+        ASKED.with(|a| {
+            let mut a = a.borrow_mut();
+            a.insert(hash_of("asking"), Instant::now());
+            a.insert(hash_of("expired"), old);
+        });
+        assert!(is_asking("asking"));
+        assert!(!is_asking("expired"));
+        assert!(!is_asking("other"));
+        ASKED.with(|a| assert!(!a.borrow().contains_key(&hash_of("expired"))));
+    }
+
+    #[test]
     fn table_alignment() {
         let blocks = parse("| a | b | c |\n|:-|:-:|-:|\n| 1 | 2 | 3 |");
         let Block::Table { align, rows } = &blocks[0] else {

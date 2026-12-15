@@ -2347,4 +2347,262 @@ mod tests {
         assert_eq!(nice_max(37.), 50.);
         assert_eq!(nice_max(100.), 100.);
     }
+
+    #[test]
+    fn values_format_with_their_unit_and_scale() {
+        let chart = |unit: &str| Chart {
+            kind: Kind::Bar,
+            title: None,
+            labels: Vec::new(),
+            series: vec![Series {
+                name: String::new(),
+                values: vec![7.],
+            }],
+            unit: unit.to_string(),
+        };
+        assert_eq!(chart("").fmt(7.), "7");
+        assert_eq!(chart("ms").fmt(7.), "7ms");
+        assert_eq!(chart("users").fmt(7.), "7 users");
+        assert_eq!(chart("$").fmt(12500.), "$12.5k");
+        assert_eq!(fmt_num(1_000_000.), "1M");
+        assert_eq!(fmt_num(2_500_000.), "2.5M");
+        assert_eq!(fmt_num(3e9), "3B");
+        assert_eq!(fmt_num(-12500.), "-12.5k");
+        assert_eq!(fmt_num(150.), "150");
+        assert_eq!(fmt_num(0.5), "0.5");
+        assert!((nice_max(120.) - 200.).abs() < 1e-9);
+        assert!((nice_max(0.5) - 0.5).abs() < 1e-9);
+        assert_eq!(nice_max(-3.), 1.);
+    }
+
+    #[test]
+    fn numbers_keep_their_unit_and_currency() {
+        assert_eq!(
+            number_with_unit("$1,234.5"),
+            Some((1234.5, "$".to_string()))
+        );
+        assert_eq!(number_with_unit("-3 km"), Some((-3., "km".to_string())));
+        assert_eq!(number_with_unit("\"12ms\""), Some((12., "ms".to_string())));
+        assert_eq!(number_with_unit("12"), Some((12., String::new())));
+        assert_eq!(number_with_unit("abc"), None);
+        assert_eq!(number_with_unit("-"), None);
+    }
+
+    #[test]
+    fn line_charts_read_their_header_and_values() {
+        let text = "# comment\n// note\ntype: line\ntitle: \"Load\"\nunit: ms\n\
+            - Mon: 12.5\nTue = 7\n";
+        let Some(Diagram::Chart(c)) = parse("chart", text) else {
+            panic!("no chart")
+        };
+        assert!(matches!(c.kind, Kind::Line));
+        assert_eq!(c.title.as_deref(), Some("Load"));
+        assert_eq!(c.unit, "ms");
+        assert_eq!(c.labels, ["Mon", "Tue"]);
+        assert_eq!(c.series[0].values, [12.5, 7.]);
+        // Without a unit line the first value's unit is used.
+        let Some(Diagram::Chart(c)) = parse("chart", "Mon: 12ms\nTue: 7ms") else {
+            panic!("no chart")
+        };
+        assert_eq!(c.unit, "ms");
+        assert!(parse("chart", "").is_none());
+    }
+
+    #[test]
+    fn json_charts_take_objects_numbers_and_datasets() {
+        let chart = |text: &str| match parse("chart", text) {
+            Some(Diagram::Chart(c)) => c,
+            _ => panic!("no chart: {text}"),
+        };
+        let c = chart(r#"{"type":"pie","data":{"a":1,"b":2}}"#);
+        assert!(matches!(c.kind, Kind::Pie));
+        let mut pairs: Vec<(String, f64)> = c
+            .labels
+            .iter()
+            .cloned()
+            .zip(c.series[0].values.iter().copied())
+            .collect();
+        pairs.sort_by(|a, b| a.0.cmp(&b.0));
+        assert_eq!(pairs, [("a".to_string(), 1.), ("b".to_string(), 2.)]);
+
+        // A bare list of numbers gets numbered labels.
+        let c = chart(r#"{"data":[3,"4ms"]}"#);
+        assert_eq!(c.labels, ["1", "2"]);
+        assert_eq!(c.series[0].values, [3., 4.]);
+
+        // Labels past the values are dropped.
+        let c = chart(r#"{"labels":["a","b","c"],"data":[1,2]}"#);
+        assert_eq!(c.labels, ["a", "b"]);
+
+        // Datasets name themselves, or fall back to their place.
+        let c = chart(r#"{"datasets":[{"label":"X","data":[1]},{"data":[2]}]}"#);
+        let names: Vec<&str> = c.series.iter().map(|s| s.name.as_str()).collect();
+        assert_eq!(names, ["X", "Series 2"]);
+
+        let c = chart(r#"{"series":[{"name":"s","values":[5]}]}"#);
+        assert_eq!(c.series[0].name, "s");
+        assert_eq!(c.series[0].values, [5.]);
+
+        assert!(parse("chart", r#"{"data":5}"#).is_none());
+    }
+
+    #[test]
+    fn mermaid_pies_keep_their_title_and_reject_bad_values() {
+        let Some(Diagram::Chart(c)) =
+            parse("mermaid", "pie title Pets\n\"Dogs\" : 386\n\"Cats\" : 85")
+        else {
+            panic!("no pie")
+        };
+        assert_eq!(c.title.as_deref(), Some("Pets"));
+        assert_eq!(c.labels, ["Dogs", "Cats"]);
+        assert!(parse("mermaid", "pie\n\"A\" : abc").is_none());
+    }
+
+    #[test]
+    fn statements_split_at_semicolons_outside_brackets() {
+        assert_eq!(
+            statements("graph TD\nA[x;y] --> B; C\n%% hidden\n"),
+            ["graph TD", "A[x;y] --> B", "C"]
+        );
+        assert_eq!(statements("X[\"p;q\"]; Y"), ["X[\"p;q\"]", "Y"]);
+    }
+
+    #[test]
+    fn labels_drop_quotes_and_read_line_breaks() {
+        assert_eq!(clean_label("\"a<br/>b\""), "a\nb");
+        assert_eq!(clean_label("`x &amp; &quot;y&quot;`"), "x & \"y\"");
+        assert_eq!(clean_label("  <br>  "), "");
+    }
+
+    #[test]
+    fn wrapped_labels_keep_their_breaks_and_long_words() {
+        assert_eq!(wrap_label("", 10.), [""]);
+        assert_eq!(wrap_label("a\n\nb", 100.), ["a", "", "b"]);
+        let lines = wrap_label("supercalifragilisticexpialidocious short", 50.);
+        assert_eq!(lines.len(), 2);
+        assert_eq!(lines[1], "short");
+    }
+
+    #[test]
+    fn node_shapes_size_their_boxes() {
+        let node = |shape| FlowNode {
+            id: "A".to_string(),
+            label: "A".to_string(),
+            shape,
+        };
+        // One line of "A" is 8.6 wide and 18 tall.
+        assert_eq!(node_box(&node(Shape::Rect)).1, (72., 36.));
+        assert_eq!(node_box(&node(Shape::Stadium)).1, (59., 36.));
+        assert_eq!(node_box(&node(Shape::Hex)).1, (61., 36.));
+        assert_eq!(node_box(&node(Shape::Circle)).1, (56., 56.));
+        assert_eq!(node_box(&node(Shape::Diamond)).1, (72., 56.));
+        assert_eq!(node_box(&node(Shape::Rect)).0, ["A"]);
+    }
+
+    #[test]
+    fn ranks_follow_edges_and_drop_loops_and_back_edges() {
+        let edge = |from, to| FlowEdge {
+            from,
+            to,
+            label: None,
+            arrow: true,
+            dotted: false,
+            thick: false,
+        };
+        // 1 -> 0 closes a cycle and 1 -> 1 is a loop: neither ranks anything.
+        let (rank, layers) = rank_nodes(3, &[edge(0, 1), edge(1, 0), edge(1, 1), edge(1, 2)]);
+        assert_eq!(rank, [0, 1, 2]);
+        assert_eq!(layers, [vec![0], vec![1], vec![2]]);
+
+        let (rank, layers) = rank_nodes(3, &[edge(0, 2), edge(1, 2)]);
+        assert_eq!(rank, [0, 0, 1]);
+        let mut first = layers[0].clone();
+        first.sort_unstable();
+        assert_eq!(first, [0, 1]);
+        assert_eq!(layers[1], [2]);
+    }
+
+    #[test]
+    fn edge_operators_and_bad_flowcharts() {
+        let Some(Diagram::Flow(f)) = parse("mermaid", "graph LR\nA --o B") else {
+            panic!("no flow")
+        };
+        assert!(f.edges[0].arrow);
+        assert!(parse("mermaid", "graph TD\nA - B").is_none());
+        assert!(parse("mermaid", "graph TD\nA -- text B").is_none());
+        assert!(parse("mermaid", "graph TD\nA[oops --> B").is_none());
+        assert!(parse("mermaid", "graph TD").is_none());
+        let long: Vec<String> = (0..121).map(|i| format!("N{i}")).collect();
+        assert!(parse("mermaid", &format!("graph TD\n{}", long.join(" --> "))).is_none());
+    }
+
+    #[test]
+    fn quoted_node_labels_keep_brackets() {
+        let Some(Diagram::Flow(f)) = parse("mermaid", "graph TD\nA[\"x [y]\"] --> B") else {
+            panic!("no flow")
+        };
+        assert_eq!(f.nodes[0].label, "x [y]");
+    }
+
+    #[test]
+    fn a_self_loop_curls_out_of_its_node() {
+        let Some(Diagram::Flow(f)) = parse("mermaid", "graph TD\nA-->A") else {
+            panic!("no flow")
+        };
+        let (p, c) = (&f.placed[0], &f.curves[0]);
+        // Top-down, the loop leaves the node's right side.
+        assert_eq!(c.from.0, p.x + p.w);
+        assert!(c.c1.0 > c.from.0);
+
+        let Some(Diagram::Flow(f)) = parse("mermaid", "graph LR\nA-->A") else {
+            panic!("no flow")
+        };
+        let (p, c) = (&f.placed[0], &f.curves[0]);
+        // Left-to-right, it leaves the bottom.
+        assert_eq!(c.from.1, p.y + p.h);
+        assert!(c.c1.1 > c.from.1);
+    }
+
+    #[test]
+    fn a_wide_flowchart_turns_when_the_other_way_fits() {
+        let names: Vec<String> = (0..15).map(|i| format!("Node{i}")).collect();
+        let Some(Diagram::Flow(f)) =
+            parse("mermaid", &format!("graph LR\n{}", names.join(" --> ")))
+        else {
+            panic!("no flow")
+        };
+        assert!(!f.horizontal);
+    }
+
+    #[test]
+    fn hints_come_out_whole_or_not_at_all() {
+        let mut t = "ask <arakun-hint>\nnote here".to_string();
+        assert_eq!(take_hints(&mut t), ["note here"]);
+        assert_eq!(t, "ask");
+
+        let mut t = "hi <arakun-hint>  </arakun-hint> x".to_string();
+        assert!(take_hints(&mut t).is_empty());
+        assert_eq!(t, "hi  x");
+    }
+
+    #[test]
+    fn palette_wraps_and_curves_meet_at_their_middle() {
+        assert_eq!(color(0), color(8));
+        assert!(color(0) != color(1));
+        let c = Curve {
+            from: (0., 0.),
+            c1: (0., 0.),
+            c2: (10., 10.),
+            to: (10., 10.),
+        };
+        assert_eq!(c.mid(), (5., 5.));
+    }
+
+    #[test]
+    fn connect_blocks_parse_their_services() {
+        assert!(matches!(
+            parse("connect", r#"[{"service":"GitHub","why":"reviews"}]"#),
+            Some(Diagram::Connect(v)) if v.len() == 1
+        ));
+    }
 }

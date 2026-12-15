@@ -610,4 +610,71 @@ mod tests {
         assert_eq!(map.secret_at(7).as_deref(), Some("hunter"));
         assert_eq!(map.secret_at(3), None);
     }
+
+    #[test]
+    fn distance_is_how_far_outside_the_span() {
+        assert_eq!(dist(px(5.), px(10.), px(20.)), px(5.));
+        assert_eq!(dist(px(25.), px(10.), px(20.)), px(5.));
+        assert_eq!(dist(px(15.), px(10.), px(20.)), px(0.));
+    }
+
+    #[test]
+    fn slices_never_split_a_character() {
+        // "é" is two bytes at 1..3; a cut inside it moves to the next boundary.
+        assert_eq!(slice("héllo", 0, 2), "hé");
+        assert_eq!(slice("abc", 1, 99), "bc");
+        assert_eq!(slice("abc", 5, 9), "");
+    }
+
+    #[test]
+    fn files_are_found_by_offset_until_clear() {
+        let map = TextMap::default();
+        assert!(map.is_empty());
+        map.push(seg(0, "see src/a.rs here", vec![]));
+        assert!(!map.is_empty());
+        map.file(4..10, "src/a.rs".into());
+        assert_eq!(map.file_at(4).as_deref(), Some("src/a.rs"));
+        assert_eq!(map.file_at(9).as_deref(), Some("src/a.rs"));
+        assert_eq!(map.file_at(10), None);
+        map.clear();
+        assert!(map.is_empty());
+        assert_eq!(map.file_at(4), None);
+    }
+
+    #[test]
+    fn a_point_beside_the_text_snaps_to_its_edges() {
+        let map = TextMap::default();
+        let rect = |y: f32| Bounds::new(gpui::point(px(0.), px(y)), gpui::size(px(100.), px(20.)));
+        // No text is laid out yet: nothing to hit.
+        map.push(seg(0, "first", vec![]));
+        assert_eq!(map.hit(gpui::point(px(50.), px(5.))), None);
+
+        let first = seg(0, "first", vec![]);
+        first.bounds.set(Some(rect(0.)));
+        let last = seg(10, "tail", vec![]);
+        last.bounds.set(Some(rect(40.)));
+        let map = TextMap::default();
+        map.push(first);
+        map.push(last);
+        // Above the first line, or in the gap below it: the nearest line's start.
+        assert_eq!(map.hit(gpui::point(px(50.), px(-5.))), Some(0));
+        assert_eq!(map.hit(gpui::point(px(50.), px(30.))), Some(10));
+        // Below the last line: its end.
+        assert_eq!(map.hit(gpui::point(px(50.), px(100.))), Some(14));
+    }
+
+    #[test]
+    fn selection_colors_tell_matches_marks_and_selection_apart() {
+        let colors = [
+            hit_color(),
+            current_hit_color(),
+            mark_color(),
+            selection_color(),
+        ];
+        for (i, a) in colors.iter().enumerate() {
+            for b in &colors[i + 1..] {
+                assert_ne!(a, b);
+            }
+        }
+    }
 }
