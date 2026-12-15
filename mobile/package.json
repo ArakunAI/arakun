@@ -84,5 +84,51 @@
     "jest": "^30.5.2",
     "jest-expo": "^58.0.16",
     "typescript": "~6.0.3"
+  },
+  "overrides": {
+    "css-select": {
+      "css-what": "^8.1.0"
+    },
+    "jest-config": {
+      "glob": "^14.0.6",
+      "test-exclude": {
+        "minimatch": "^11.0.10"
+      }
+    },
+    "jest-runtime": {
+      "glob": "^14.0.6",
+      "test-exclude": {
+        "minimatch": "^11.0.10"
+      }
+    },
+    "@jest/reporters": {
+      "glob": "^14.0.6",
+      "test-exclude": {
+        "minimatch": "^11.0.10"
+      }
+    },
+    "@expo/fingerprint": {
+      "minimatch": "^11.0.10"
+    },
+    "@jest/core": {
+      "test-exclude": {
+        "minimatch": "^11.0.10"
+      }
+    },
+    "jest-expo": {
+      "test-exclude": {
+        "minimatch": "^11.0.10"
+      }
+    },
+    "jest-runner": {
+      "test-exclude": {
+        "minimatch": "^11.0.10"
+      }
+    },
+    "jest-snapshot": {
+      "test-exclude": {
+        "minimatch": "^11.0.10"
+      }
+    }
   }
 }
