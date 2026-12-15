@@ -153,14 +153,31 @@ async function share(request: Request, env: Env, url: URL): Promise<Response> {
     created_at: now(),
   };
   // The limit is checked in the statement that writes, so two uploads at once
-  // cannot both take the last place.
+  // cannot both take the last place. So is the session: deleting the account
+  // ends its sessions first, so no share lands after it read what to remove.
   const inserted = await env.DB.prepare(
     `INSERT INTO artifact_shares (id, account_id, title, size, created_at)
      SELECT ?1, ?2, ?3, ?4, ?5
-     WHERE (SELECT count(*) FROM artifact_shares WHERE account_id = ?2) < ?6`,
+     WHERE (SELECT count(*) FROM artifact_shares WHERE account_id = ?2) < ?6
+       AND EXISTS (SELECT 1 FROM sessions WHERE token_hash = ?7)`,
   )
-    .bind(row.id, s.accountId, row.title, row.size, row.created_at, MAX_SHARES)
+    .bind(
+      row.id,
+      s.accountId,
+      row.title,
+      row.size,
+      row.created_at,
+      MAX_SHARES,
+      s.hash,
+    )
     .run();
+  if (
+    inserted.meta.changes === 0 &&
+    !(await env.DB.prepare("SELECT 1 FROM sessions WHERE token_hash = ?")
+      .bind(s.hash)
+      .first())
+  )
+    return error(401, "not signed in");
   if (inserted.meta.changes === 0)
     return error(
       409,

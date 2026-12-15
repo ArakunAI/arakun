@@ -27,7 +27,7 @@
 
 import { announce, logRow, type Operator } from "./admin_log";
 import { drop, shareOrigin } from "./artifact_shares";
-import { SESSION_COOKIE, session } from "./auth";
+import { SESSION_COOKIE, session, type Session } from "./auth";
 import { removeMachine } from "./cloud_machines";
 import { recheckMachine } from "./machines";
 import { methods } from "./sign_in_methods";
@@ -67,18 +67,8 @@ export function account(
 async function deleteMe(request: Request, env: Env): Promise<Response> {
   const me = await session(request, env, { renew: false });
   if (!me) return error(401, "not signed in");
-  // Read again rather than from the session cache, which can be older than a
-  // block or a sign-out, since what follows cannot be undone.
-  const fresh = await env.DB.prepare(
-    `SELECT a.blocked_at IS NOT NULL AS blocked FROM sessions s JOIN accounts a ON a.id = s.account_id
-     WHERE s.id = ? AND s.account_id = ?`,
-  )
-    .bind(me.id, me.accountId)
-    .first<{ blocked: number }>();
-  if (!fresh) return error(401, "not signed in");
-  // A blocked account could otherwise start again under a new sign-in.
-  if (fresh.blocked)
-    return error(403, "the account is blocked: write to us to have it deleted");
+  const refusal = await standing(env, me);
+  if (refusal) return refusal;
   const body = await jsonBody(request, MAX_BODY);
   const typed = isObject(body) ? body["confirm"] : undefined;
   if (typeof typed !== "string")
@@ -88,8 +78,11 @@ async function deleteMe(request: Request, env: Env): Promise<Response> {
   );
   if (!names.includes(typed.trim().toLowerCase()))
     return error(400, "that is not the login or address of this account");
-  const gone = await deleteAccount(env, me.accountId);
+  const gone = await deleteAccount(env, me.accountId, { session: me.hash });
   if (Array.isArray(gone)) return refused(gone);
+  // Signed out or blocked since the check above.
+  if (gone === "stopped")
+    return (await standing(env, me)) ?? error(401, "not signed in");
   log.info("account deleted", { by: "owner" });
   // The cookie goes with the account.
   return new Response(null, {
@@ -98,6 +91,22 @@ async function deleteMe(request: Request, env: Env): Promise<Response> {
       "Set-Cookie": `${SESSION_COOKIE}=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0`,
     },
   });
+}
+
+/// Why the session may not delete its account, or null. Read from D1 rather
+/// than the session cache, which can be older than a block or a sign-out.
+async function standing(env: Env, me: Session): Promise<Response | null> {
+  const fresh = await env.DB.prepare(
+    `SELECT a.blocked_at IS NOT NULL AS blocked FROM sessions s JOIN accounts a ON a.id = s.account_id
+     WHERE s.token_hash = ? AND s.account_id = ?`,
+  )
+    .bind(me.hash, me.accountId)
+    .first<{ blocked: number }>();
+  if (!fresh) return error(401, "not signed in");
+  // A blocked account could otherwise start again under a new sign-in.
+  if (fresh.blocked)
+    return error(403, "the account is blocked: write to us to have it deleted");
+  return null;
 }
 
 /// The operator's delete, for a person who asked by mail.
@@ -111,7 +120,7 @@ export async function adminDeleteAccount(
     .bind(accountId)
     .first<{ login: string }>();
   if (!login) return error(404, "no such account");
-  const gone = await deleteAccount(env, accountId, op);
+  const gone = await deleteAccount(env, accountId, { op });
   if (Array.isArray(gone)) return refused(gone);
   // Deleted meanwhile by its owner, so this call has nothing to log.
   if (gone === "gone") return error(404, "no such account");
@@ -149,30 +158,42 @@ function blockingTeams(db: D1Database, accountId: number): D1PreparedStatement {
 
 /// Deletes the account and all it has, or answers the teams that keep it.
 ///
-/// What only the account has outside D1 goes first, each part safe to run
-/// again: when a step fails, the account is still there and a second try
-/// finishes. The D1 rows go next, in one batch, and only while the account is
-/// still in no team with others; a person who joined one meanwhile is
-/// answered its name. A team's channels and events, and the page of a share
-/// uploaded meanwhile, go only after that batch: until then someone may join
-/// the team and need them, and the upload may still be writing.
+/// First, in one transaction and only while the account is in no team with
+/// others, its sessions and pending requests go and what it has is read.
+/// Every other way to add to that, or to put the account in a team with
+/// others, needs one of its sessions: uploading a share, making a cloud
+/// environment, asking to join, and approving someone into a team where it
+/// is alone. So the list read is all there is, and the account stays out of
+/// shared teams until it is gone.
 ///
-/// "gone" is an account another delete took first. With `op`, the operator's
-/// log gets its row in the same batch, so only the call that deleted the
-/// account logs it.
+/// What only the account has outside D1 goes next, each part safe to run
+/// again: when a step fails, the account is still there and a second try
+/// finishes. The D1 rows go last, in one batch. A team's channels and events
+/// go only after that batch.
+///
+/// With `session`, the owner's: it must still be signed in and not blocked,
+/// or nothing happens and the answer is "stopped". "gone" is an account
+/// another delete took first. With `op`, the operator's log gets its row in
+/// the same batch, so only the call that deleted the account logs it.
 export async function deleteAccount(
   env: Env,
   accountId: number,
-  op?: Operator,
-): Promise<"deleted" | "gone" | BlockingTeam[]> {
+  { op, session }: { op?: Operator; session?: string } = {},
+): Promise<"deleted" | "gone" | "stopped" | BlockingTeam[]> {
   const db = env.DB;
-  const blocking = await blockingTeams(db, accountId).all<BlockingTeam>();
-  if (blocking.results.length > 0) return blocking.results;
-
-  // A team takes a member only by approving a pending request, so with none
-  // left no team can take the account while its machines and pages go.
-  const [, cloud, shares, labels] = await db.batch([
-    db.prepare("DELETE FROM pending WHERE account_id = ?").bind(accountId),
+  const free = `NOT EXISTS (SELECT 1 FROM members m JOIN members o ON o.team_id = m.team_id
+    WHERE m.account_id = ?1 AND o.account_id <> ?1)`;
+  const may = `${free} AND (?2 IS NULL OR EXISTS (SELECT 1 FROM sessions s JOIN accounts a ON a.id = s.account_id
+    WHERE s.token_hash = ?2 AND s.account_id = ?1 AND a.blocked_at IS NULL))`;
+  const [fence, , , cloud, shares, labels, blocking] = await db.batch([
+    db.prepare(`SELECT ${may} AS ok`).bind(accountId, session ?? null),
+    // Pending first: the sessions they are checked against go next.
+    db
+      .prepare(`DELETE FROM pending WHERE account_id = ?1 AND ${may}`)
+      .bind(accountId, session ?? null),
+    db
+      .prepare(`DELETE FROM sessions WHERE account_id = ?1 AND ${may}`)
+      .bind(accountId, session ?? null),
     db
       .prepare("SELECT label FROM cloud_machines WHERE account_id = ?")
       .bind(accountId),
@@ -182,7 +203,12 @@ export async function deleteAccount(
     db
       .prepare("SELECT label FROM machines WHERE account_id = ?")
       .bind(accountId),
+    blockingTeams(db, accountId),
   ]);
+  if (!rowsOf<{ ok: number }>(fence)[0]?.ok) {
+    const still = rowsOf<BlockingTeam>(blocking);
+    return still.length > 0 ? still : "stopped";
+  }
 
   const ns = env.CLOUD_MACHINE;
   for (const { label } of rowsOf<{ label: string }>(cloud)) {
@@ -192,31 +218,14 @@ export async function deleteAccount(
   for (const { id } of rowsOf<{ id: string }>(shares)) {
     if (bucket) await drop(bucket, env, id);
   }
-  // Every change holds only while the account is in no team with others,
-  // read again in each, so a join in between stops all of them. The batch is
-  // one transaction: the channels read first are those of the teams it
-  // deletes.
-  const free = `NOT EXISTS (SELECT 1 FROM members m JOIN members o ON o.team_id = m.team_id
-    WHERE m.account_id = ?1 AND o.account_id <> ?1)`;
+  // Each change holds only while the account is in no team with others, as
+  // a last guard. The batch is one transaction: the channels read first are
+  // those of the teams it deletes.
   const results = await db.batch([
     db
       .prepare(
         `SELECT m.team_id, c.channel_id FROM members m LEFT JOIN channels c ON c.team_id = m.team_id
          WHERE m.account_id = ?1 AND ${free}`,
-      )
-      .bind(accountId),
-    // The shares the batch deletes: those an upload added since the read
-    // above still have a page, which goes after the batch.
-    db
-      .prepare(
-        `SELECT id FROM artifact_shares WHERE account_id = ?1 AND ${free}`,
-      )
-      .bind(accountId),
-    // Likewise the cloud environments made meanwhile, whose objects go after
-    // the batch.
-    db
-      .prepare(
-        `SELECT label FROM cloud_machines WHERE account_id = ?1 AND ${free}`,
       )
       .bind(accountId),
     // Teams where it is alone, with what cascades from them: channels,
@@ -312,27 +321,6 @@ export async function deleteAccount(
     const still = rowsOf<BlockingTeam>(results.at(-1));
     // Gone meanwhile, by another delete.
     return still.length === 0 ? "gone" : still;
-  }
-  if (bucket) {
-    const late = await Promise.allSettled(
-      rowsOf<{ id: string }>(results[1]).map((r) => bucket.delete(r.id)),
-    );
-    for (const l of late)
-      if (l.status === "rejected")
-        report("removing a deleted account's shared page failed", l.reason);
-  }
-  if (ns) {
-    const late = await Promise.allSettled(
-      rowsOf<{ label: string }>(results[2]).map((r) =>
-        ns.get(ns.idFromName(r.label)).remove(),
-      ),
-    );
-    for (const l of late)
-      if (l.status === "rejected")
-        report(
-          "removing a deleted account's cloud environment failed",
-          l.reason,
-        );
   }
   // The relay closes the sockets of machines with no row, now rather than at
   // its alarm, and forgets them.

@@ -49,7 +49,7 @@
 // every route answers 503.
 
 import { record, type Operator } from "./admin_log";
-import { session } from "./auth";
+import { session, type Session } from "./auth";
 import { CLOUD_FLAG, githubRequired, hasGitHub } from "./access_requests";
 import { allowedOwner, newMachineKey, type Refused } from "./cloud_machine";
 import {
@@ -105,8 +105,7 @@ export async function cloudMachines(
       : error(404, "not found");
   if (!one) {
     if (request.method === "GET") return list(env, ns, s.accountId);
-    if (request.method === "POST")
-      return create(request, env, ns, url, s.accountId, s.plan, ctx);
+    if (request.method === "POST") return create(request, env, ns, url, s, ctx);
     return error(404, "not found");
   }
   const label = one[1]!;
@@ -199,10 +198,10 @@ async function create(
   env: Env,
   ns: DurableObjectNamespace<import("./cloud_machine").CloudMachine>,
   url: URL,
-  accountId: number,
-  plan: string,
+  me: Session,
   ctx: ExecutionContext,
 ): Promise<Response> {
+  const { accountId, plan } = me;
   const body =
     request.headers.get("Content-Length") === "0" || !request.body
       ? {}
@@ -238,7 +237,8 @@ async function create(
   // The counts and the insert in one statement, so two requests at once
   // cannot both get under a limit. A default name is checked in it too, so
   // two made at once do not both become Cloud 2: the one that loses tries the
-  // next free name.
+  // next free name. The session is checked in it too: deleting the account
+  // ends its sessions first, so no row lands after it read what to remove.
   let name = "";
   for (let tries = 0; ; tries++) {
     const own = typeof given === "string";
@@ -247,7 +247,8 @@ async function create(
       `INSERT INTO cloud_machines (label, account_id, name, created_at)
        SELECT ?1, ?2, ?3, ?4 WHERE (SELECT COUNT(*) FROM cloud_machines WHERE account_id = ?2) < ?5
          AND (${MACHINES_TAKEN.replaceAll("?1", "?2")}) < ?7
-         AND (?6 OR NOT EXISTS (SELECT 1 FROM cloud_machines WHERE account_id = ?2 AND name = ?3))`,
+         AND (?6 OR NOT EXISTS (SELECT 1 FROM cloud_machines WHERE account_id = ?2 AND name = ?3))
+         AND EXISTS (SELECT 1 FROM sessions WHERE token_hash = ?8)`,
     )
       .bind(
         key.label,
@@ -257,9 +258,16 @@ async function create(
         limits.cloudMachines,
         own ? 1 : 0,
         limits.machines,
+        me.hash,
       )
       .run();
     if (made.meta.changes > 0) break;
+    if (
+      !(await env.DB.prepare("SELECT 1 FROM sessions WHERE token_hash = ?")
+        .bind(me.hash)
+        .first())
+    )
+      return error(401, "not signed in");
     if ((await cloudCount(env, accountId)) >= limits.cloudMachines)
       return tooMany(limits.cloudMachines);
     if (
@@ -284,8 +292,8 @@ async function create(
     identity: key.identity,
     identityPublic: key.identityPublic,
   });
-  // An account deleted since the insert took the row but may have missed the
-  // object, which it removes only after its batch.
+  // An account deleted since the insert took the row, and may have removed
+  // the object before this made it.
   const kept = await env.DB.prepare(
     "SELECT 1 FROM cloud_machines WHERE label = ? AND account_id = ?",
   )

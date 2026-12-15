@@ -285,7 +285,9 @@ it: the server holds them sealed with keys it does not have.
 with no way back. `confirm` is the GitHub login or an address the account signs in
 with, in any case. With the account go its cloud environments (a snapshot at
 Cloudflare cannot be deleted and expires within 30 days), its shared artifacts, every
-team where it is the only member, and every row about it. A team with other members
+team where it is the only member, and every row about it. Its sessions end first, so
+nothing new is added while it goes; a delete that fails partway is finished by signing
+in again and repeating it. A team with other members
 stays, and so does the account: the answer is
 `409 {error, teams: [{team_id, name, role, members}]}` until the person has left each
 of those teams, handed it over, or deleted it. Leaving is signed in the team's log by
