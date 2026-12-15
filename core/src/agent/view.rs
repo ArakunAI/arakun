@@ -3784,4 +3784,38 @@ mod tests {
         assert_eq!(changed_line(file, None, "a\nb"), Some(1));
         assert_eq!(changed_line(file, Some("x"), "gone"), None);
     }
+
+    fn work(kind: &str, file: Option<&str>) -> Entry {
+        serde_json::from_value(serde_json::json!({
+            "type": "tool",
+            "id": kind,
+            "title": kind,
+            "kind": kind,
+            "status": "completed",
+            "locations": file.map(|f| vec![f]).unwrap_or_default(),
+        }))
+        .unwrap()
+    }
+
+    #[test]
+    fn a_phase_names_its_main_kind_of_work_and_counts_distinct_files() {
+        let (a, b) = (work("edit", Some("a.rs")), work("edit", Some("b.rs")));
+        let run = work("execute", None);
+        let (glyph, text) = phase_summary(&[&a, &b, &run]);
+        assert_eq!(glyph, "pencil-edit01");
+        assert!(text.starts_with("Edited 2 files"), "{text}");
+        assert!(text.contains(" · "), "{text}");
+
+        // Two edits to one file are still one file.
+        let same = work("edit", Some("a.rs"));
+        assert_eq!(phase_summary(&[&a, &same]).1, "Edited a file");
+        assert_eq!(phase_summary(&[&a]).1, "Edited a file");
+
+        let reads = [work("read", None), work("read", None)];
+        let (glyph, text) = phase_summary(&[&reads[0], &reads[1]]);
+        assert_eq!(glyph, "search01");
+        assert_eq!(text, "Read 2 files");
+
+        assert_eq!(phase_summary(&[]), ("ai-idea", "Thought".to_string()));
+    }
 }
