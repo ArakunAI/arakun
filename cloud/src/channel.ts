@@ -17,7 +17,13 @@
 import { DurableObject } from "cloudflare:workers";
 import { retryingEnv } from "./d1_retry";
 import { error, isObject, now, type Env } from "./util";
-import { messageSigned, parseMessage, sigKey, verify, type WireMessage } from "./wire";
+import {
+  messageSigned,
+  parseMessage,
+  sigKey,
+  verify,
+  type WireMessage,
+} from "./wire";
 import { transferOp, type TransferOp } from "./transfer";
 import { guardClass, report } from "./telemetry";
 
@@ -88,7 +94,11 @@ const CHECK_FAILED = "the server could not check the message: send it again";
 /// removal skips it, and what was sealed with it could not be read). A
 /// device that has not read the team since the removal hears so on its next
 /// send, not up to a refresh later.
-export function epochAllowed(epoch: number, current: number, keyed: number): boolean {
+export function epochAllowed(
+  epoch: number,
+  current: number,
+  keyed: number,
+): boolean {
   return keyed >= 1 && keyed === current && epoch === current;
 }
 
@@ -101,10 +111,21 @@ export interface EpochRefusal {
 /// Why an epoch was refused, for the sender. Each `error` names the epoch,
 /// so a client from before `code` that reads the team again on "epoch"
 /// still does so.
-export function epochRefused(epoch: number, current: number, keyed: number): EpochRefusal {
-  if (epoch < keyed) return { code: "stale_epoch", error: "stale epoch: fetch the new team key" };
+export function epochRefused(
+  epoch: number,
+  current: number,
+  keyed: number,
+): EpochRefusal {
+  if (epoch < keyed)
+    return {
+      code: "stale_epoch",
+      error: "stale epoch: fetch the new team key",
+    };
   if (keyed < current && epoch <= current) {
-    return { code: "rotation_pending", error: `a key rotation is pending: epoch ${epoch} is retired, so wait for the new team key and send again` };
+    return {
+      code: "rotation_pending",
+      error: `a key rotation is pending: epoch ${epoch} is retired, so wait for the new team key and send again`,
+    };
   }
   return { code: "unknown_epoch", error: "unknown epoch" };
 }
@@ -141,7 +162,6 @@ export class Channel extends DurableObject<Env> {
   /// sends nothing: the newer one has the current sockets.
   private presenceRuns = 0;
 
-
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, retryingEnv(env));
     this.sql = ctx.storage.sql;
@@ -153,12 +173,22 @@ export class Channel extends DurableObject<Env> {
       message TEXT NOT NULL
     )`);
     // For sent(): a channel keeps up to 10,000 messages.
-    this.sql.exec("CREATE INDEX IF NOT EXISTS messages_by_device ON messages (device_id)");
+    this.sql.exec(
+      "CREATE INDEX IF NOT EXISTS messages_by_device ON messages (device_id)",
+    );
     // Retention drops ciphertext, not the channel's record of accepted IDs.
     // A trigger makes the ID and the delete part of the same transaction. The
     // epoch lets a trim forget IDs that no send can reuse any more.
-    this.sql.exec("CREATE TABLE IF NOT EXISTS retired_ids (id TEXT PRIMARY KEY, epoch INTEGER) WITHOUT ROWID");
-    if (this.sql.exec("SELECT 1 FROM pragma_table_info('retired_ids') WHERE name = 'epoch'").toArray().length === 0) {
+    this.sql.exec(
+      "CREATE TABLE IF NOT EXISTS retired_ids (id TEXT PRIMARY KEY, epoch INTEGER) WITHOUT ROWID",
+    );
+    if (
+      this.sql
+        .exec(
+          "SELECT 1 FROM pragma_table_info('retired_ids') WHERE name = 'epoch'",
+        )
+        .toArray().length === 0
+    ) {
       // A channel made before the column: its IDs keep a null epoch, which no
       // trim forgets, and the trigger is made again to fill the column.
       this.sql.exec("ALTER TABLE retired_ids ADD COLUMN epoch INTEGER");
@@ -173,7 +203,8 @@ export class Channel extends DurableObject<Env> {
       seq INTEGER NOT NULL,
       wait INTEGER NOT NULL
     )`);
-    this.sql.exec(`CREATE TRIGGER IF NOT EXISTS retire_message BEFORE DELETE ON messages
+    this.sql
+      .exec(`CREATE TRIGGER IF NOT EXISTS retire_message BEFORE DELETE ON messages
       BEGIN INSERT OR IGNORE INTO retired_ids (id, epoch) VALUES (OLD.id, json_extract(OLD.message, '$.epoch')); END`);
   }
 
@@ -184,7 +215,8 @@ export class Channel extends DurableObject<Env> {
 
   /// Opens a socket. Only the Worker calls this, after its checks.
   override async fetch(request: Request): Promise<Response> {
-    if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") return error(426, "expected a WebSocket upgrade");
+    if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket")
+      return error(426, "expected a WebSocket upgrade");
     const h = request.headers;
     const who: Who = {
       accountId: Number(h.get(TRUSTED.accountId)),
@@ -195,7 +227,15 @@ export class Channel extends DurableObject<Env> {
       session: h.get(TRUSTED.session) ?? "",
       quiet: h.get(TRUSTED.presence) === "0",
     };
-    if (!Number.isSafeInteger(who.accountId) || who.accountId <= 0 || !who.deviceId || !who.sigPub || !who.teamId || !who.channelId || !who.session) {
+    if (
+      !Number.isSafeInteger(who.accountId) ||
+      who.accountId <= 0 ||
+      !who.deviceId ||
+      !who.sigPub ||
+      !who.teamId ||
+      !who.channelId ||
+      !who.session
+    ) {
       return error(500, "internal error");
     }
     // The Worker checked membership before it called here, but a removal can
@@ -211,7 +251,11 @@ export class Channel extends DurableObject<Env> {
       if (n > 0) this.admitting.set(who.session, n);
       else this.admitting.delete(who.session);
     }
-    if (!live(allowed, who.session) || (this.kicks.get(who.accountId) ?? 0) !== kicks) return error(404, "not found");
+    if (
+      !live(allowed, who.session) ||
+      (this.kicks.get(who.accountId) ?? 0) !== kicks
+    )
+      return error(404, "not found");
     const pair = new WebSocketPair();
     const [client, server] = [pair[0], pair[1]];
     // The tag lets a removal find one user's sockets.
@@ -225,17 +269,34 @@ export class Channel extends DurableObject<Env> {
 
   /// Messages after `after`, oldest first.
   history(after: number, limit: number, before?: number): Stored[] {
-    const query = before === undefined
-      ? "SELECT seq, at, message FROM messages WHERE seq > ? ORDER BY seq LIMIT ?"
-      : "SELECT seq, at, message FROM messages WHERE seq < ? ORDER BY seq DESC LIMIT ?";
-    const rows = this.sql.exec<{ seq: number; at: number; message: string }>(query, before ?? after, limit).toArray();
+    const query =
+      before === undefined
+        ? "SELECT seq, at, message FROM messages WHERE seq > ? ORDER BY seq LIMIT ?"
+        : "SELECT seq, at, message FROM messages WHERE seq < ? ORDER BY seq DESC LIMIT ?";
+    const rows = this.sql
+      .exec<{ seq: number; at: number; message: string }>(
+        query,
+        before ?? after,
+        limit,
+      )
+      .toArray();
     if (before !== undefined) rows.reverse();
-    return rows.map((row) => ({ seq: row.seq, at: row.at, message: JSON.parse(row.message) as WireMessage }));
+    return rows.map((row) => ({
+      seq: row.seq,
+      at: row.at,
+      message: JSON.parse(row.message) as WireMessage,
+    }));
   }
 
   /// The newest message's seq and time, or null for a channel without any.
   head(): { seq: number; at: number } | null {
-    return this.sql.exec<{ seq: number; at: number }>("SELECT seq, at FROM messages ORDER BY seq DESC LIMIT 1").toArray()[0] ?? null;
+    return (
+      this.sql
+        .exec<{ seq: number; at: number }>(
+          "SELECT seq, at FROM messages ORDER BY seq DESC LIMIT 1",
+        )
+        .toArray()[0] ?? null
+    );
   }
 
   /// Tells the team's events object this channel's newest seq, for unread
@@ -249,17 +310,31 @@ export class Channel extends DurableObject<Env> {
   /// `from` is the account whose message this report follows, so the team's
   /// object tells the other members' phones. A retry tells no phone: by then
   /// the moment has passed, and the sender is not known.
-  private async reportHead(teamId: string, channelId: string, fromAlarm = false, from?: number): Promise<void> {
+  private async reportHead(
+    teamId: string,
+    channelId: string,
+    fromAlarm = false,
+    from?: number,
+  ): Promise<void> {
     const head = this.head();
     if (!head) return;
     try {
-      const events = this.env.EVENTS.get(this.env.EVENTS.idFromName(`team:${teamId}`));
-      await events.head(channelId, head.seq, head.at, from === undefined ? undefined : { teamId, from });
+      const events = this.env.EVENTS.get(
+        this.env.EVENTS.idFromName(`team:${teamId}`),
+      );
+      await events.head(
+        channelId,
+        head.seq,
+        head.at,
+        from === undefined ? undefined : { teamId, from },
+      );
       // A retry left is for a newer head, and keeps its alarm.
       this.sql.exec("DELETE FROM head_retry WHERE seq <= ?", head.seq);
     } catch (e) {
       report("head report failed", e);
-      const waiting = this.sql.exec<{ wait: number }>("SELECT wait FROM head_retry").toArray()[0];
+      const waiting = this.sql
+        .exec<{ wait: number }>("SELECT wait FROM head_retry")
+        .toArray()[0];
       if (waiting && !fromAlarm) {
         this.sql.exec("UPDATE head_retry SET seq = MAX(seq, ?)", head.seq);
         return;
@@ -278,25 +353,47 @@ export class Channel extends DurableObject<Env> {
   }
 
   override async alarm(): Promise<void> {
-    const pending = this.sql.exec<{ team_id: string; channel_id: string }>("SELECT team_id, channel_id FROM head_retry").toArray()[0];
-    if (pending) await this.reportHead(pending.team_id, pending.channel_id, true);
+    const pending = this.sql
+      .exec<{ team_id: string; channel_id: string }>(
+        "SELECT team_id, channel_id FROM head_retry",
+      )
+      .toArray()[0];
+    if (pending)
+      await this.reportHead(pending.team_id, pending.channel_id, true);
   }
 
   /// Whether the channel still keeps a message from this device.
   sent(deviceId: string): boolean {
-    return this.sql.exec("SELECT 1 FROM messages WHERE device_id = ? LIMIT 1", deviceId).toArray().length > 0;
+    return (
+      this.sql
+        .exec("SELECT 1 FROM messages WHERE device_id = ? LIMIT 1", deviceId)
+        .toArray().length > 0
+    );
+  }
+
+  /// Closes every socket and forgets the channel: its messages, the IDs it
+  /// took and its alarm. For a team that goes with its last member's account.
+  async wipe(): Promise<void> {
+    for (const ws of this.ctx.getWebSockets())
+      this.close(ws, CLOSE_FORBIDDEN, "the team was deleted");
+    await this.ctx.storage.deleteAlarm();
+    await this.ctx.storage.deleteAll();
   }
 
   /// Closes a removed member's sockets; answers how many there were.
   kick(accountId: number): number {
     this.kicks.set(accountId, (this.kicks.get(accountId) ?? 0) + 1);
     const sockets = this.ctx.getWebSockets(`u:${accountId}`);
-    for (const ws of sockets) this.close(ws, CLOSE_FORBIDDEN, "removed from the team");
+    for (const ws of sockets)
+      this.close(ws, CLOSE_FORBIDDEN, "removed from the team");
     if (sockets.some(counted)) this.presenceSoon();
     return sockets.length;
   }
 
-  override async webSocketMessage(ws: WebSocket, data: ArrayBuffer | string): Promise<void> {
+  override async webSocketMessage(
+    ws: WebSocket,
+    data: ArrayBuffer | string,
+  ): Promise<void> {
     const who = ws.deserializeAttachment() as Who | null;
     if (!who) return this.close(ws, CLOSE_BAD_FRAME, "unknown socket");
     // length counts UTF-16 units; the limit is for the bytes on the wire.
@@ -304,7 +401,8 @@ export class Channel extends DurableObject<Env> {
     if (
       typeof data !== "string" ||
       data.length > MAX_FRAME ||
-      (data.length > MAX_FRAME / 3 && new TextEncoder().encode(data).length > MAX_FRAME)
+      (data.length > MAX_FRAME / 3 &&
+        new TextEncoder().encode(data).length > MAX_FRAME)
     )
       return this.refuse(ws, null, "frames are JSON text of at most 96 KiB");
     let frame: unknown;
@@ -313,17 +411,28 @@ export class Channel extends DurableObject<Env> {
     } catch {
       return this.refuse(ws, null, "frames are JSON text of at most 96 KiB");
     }
-    if (isObject(frame) && frame["type"] === "presence") return this.setPresence(ws, who, frame["on"]);
-    if (!isObject(frame) || frame["type"] !== "send") return this.refuse(ws, null, 'a client sends {"type": "send"} or {"type": "presence"}');
+    if (isObject(frame) && frame["type"] === "presence")
+      return this.setPresence(ws, who, frame["on"]);
+    if (!isObject(frame) || frame["type"] !== "send")
+      return this.refuse(
+        ws,
+        null,
+        'a client sends {"type": "send"} or {"type": "presence"}',
+      );
     const raw = frame["message"];
-    const rawId = isObject(raw) && typeof raw["id"] === "string" ? raw["id"].slice(0, 26) : null;
+    const rawId =
+      isObject(raw) && typeof raw["id"] === "string"
+        ? raw["id"].slice(0, 26)
+        : null;
     const msg = parseMessage(raw);
     if (typeof msg === "string") return this.refuse(ws, rawId, msg);
-    if (msg.device_id !== who.deviceId) return this.refuse(ws, msg.id, "device_id is not this socket's device");
+    if (msg.device_id !== who.deviceId)
+      return this.refuse(ws, msg.id, "device_id is not this socket's device");
 
     let limited: boolean;
     try {
-      limited = !(await this.env.SEND_LIMIT.limit({ key: who.deviceId })).success;
+      limited = !(await this.env.SEND_LIMIT.limit({ key: who.deviceId }))
+        .success;
     } catch (e) {
       report("send limit failed", e);
       return this.refuse(ws, msg.id, CHECK_FAILED, "retry");
@@ -333,11 +442,19 @@ export class Channel extends DurableObject<Env> {
     let key = this.keys.get(who.sigPub);
     if (!key) {
       const imported = await sigKey(who.sigPub);
-      if (!imported) return this.refuse(ws, msg.id, "the device has no usable key");
+      if (!imported)
+        return this.refuse(ws, msg.id, "the device has no usable key");
       key = imported;
       this.keys.set(who.sigPub, key);
     }
-    if (!(await verify(key, msg.sig, messageSigned(who.teamId, who.channelId, msg)))) return this.refuse(ws, msg.id, "bad signature");
+    if (
+      !(await verify(
+        key,
+        msg.sig,
+        messageSigned(who.teamId, who.channelId, msg),
+      ))
+    )
+      return this.refuse(ws, msg.id, "bad signature");
 
     // Every socket's session, the sender's included, checked in the same read,
     // and those of sockets being admitted.
@@ -346,7 +463,11 @@ export class Channel extends DurableObject<Env> {
     let allowed: Map<string, number>;
     try {
       [team, allowed] = await Promise.all([
-        this.env.DB.prepare("SELECT epoch, keyed_epoch FROM teams WHERE team_id = ?").bind(who.teamId).first<{ epoch: number; keyed_epoch: number }>(),
+        this.env.DB.prepare(
+          "SELECT epoch, keyed_epoch FROM teams WHERE team_id = ?",
+        )
+          .bind(who.teamId)
+          .first<{ epoch: number; keyed_epoch: number }>(),
         this.allowed(who.teamId, [...checked]),
       ]);
     } catch (e) {
@@ -355,8 +476,14 @@ export class Channel extends DurableObject<Env> {
       report("send check failed", e);
       return this.refuse(ws, msg.id, CHECK_FAILED, "retry");
     }
-    if (!team || !live(allowed, who.session)) return this.forbidSend(ws, msg.id);
-    if (!epochAllowed(msg.epoch, team.epoch, team.keyed_epoch)) return this.refuseEpoch(ws, msg.id, epochRefused(msg.epoch, team.epoch, team.keyed_epoch));
+    if (!team || !live(allowed, who.session))
+      return this.forbidSend(ws, msg.id);
+    if (!epochAllowed(msg.epoch, team.epoch, team.keyed_epoch))
+      return this.refuseEpoch(
+        ws,
+        msg.id,
+        epochRefused(msg.epoch, team.epoch, team.keyed_epoch),
+      );
     // A socket admitted while that read ran had its own check, but D1 does not
     // order two separate reads, so a logout between its check and ours could
     // reach neither. Check those sessions too, until no new one came in.
@@ -365,7 +492,8 @@ export class Channel extends DurableObject<Env> {
         const fresh = this.sessions().filter((s) => !checked.has(s));
         if (fresh.length === 0) break;
         for (const s of fresh) checked.add(s);
-        for (const [s, at] of await this.allowed(who.teamId, fresh)) allowed.set(s, at);
+        for (const [s, at] of await this.allowed(who.teamId, fresh))
+          allowed.set(s, at);
       }
       // The rechecks above only ask about the new sessions: an admission
       // still running can have its user log out just after the read that
@@ -386,38 +514,71 @@ export class Channel extends DurableObject<Env> {
     // boundary.
     let teamNow: { epoch: number; keyed_epoch: number } | null;
     try {
-      teamNow = await this.env.DB.prepare("SELECT epoch, keyed_epoch FROM teams WHERE team_id = ?").bind(who.teamId).first<{ epoch: number; keyed_epoch: number }>();
+      teamNow = await this.env.DB.prepare(
+        "SELECT epoch, keyed_epoch FROM teams WHERE team_id = ?",
+      )
+        .bind(who.teamId)
+        .first<{ epoch: number; keyed_epoch: number }>();
     } catch (e) {
       report("send epoch check failed", e);
       return this.refuse(ws, msg.id, CHECK_FAILED, "retry");
     }
     // A full recheck can withdraw the sender's access, and the session may
     // have expired during the last read. Nothing awaits after this check.
-    if (!live(allowed, who.session) || !teamNow) return this.forbidSend(ws, msg.id);
+    if (!live(allowed, who.session) || !teamNow)
+      return this.forbidSend(ws, msg.id);
     if (!epochAllowed(msg.epoch, teamNow.epoch, teamNow.keyed_epoch))
-      return this.refuseEpoch(ws, msg.id, epochRefused(msg.epoch, teamNow.epoch, teamNow.keyed_epoch));
+      return this.refuseEpoch(
+        ws,
+        msg.id,
+        epochRefused(msg.epoch, teamNow.epoch, teamNow.keyed_epoch),
+      );
 
     // From here to the send nothing awaits, so no other frame runs in between:
     // the checks below and the insert are one step.
-    if (this.sql.exec("SELECT 1 FROM messages WHERE id = ?1 UNION ALL SELECT 1 FROM retired_ids WHERE id = ?1 LIMIT 1", msg.id).toArray().length > 0) {
+    if (
+      this.sql
+        .exec(
+          "SELECT 1 FROM messages WHERE id = ?1 UNION ALL SELECT 1 FROM retired_ids WHERE id = ?1 LIMIT 1",
+          msg.id,
+        )
+        .toArray().length > 0
+    ) {
       return this.refuse(ws, msg.id, "a message with this id exists", "exists");
     }
     // The epoch read above may be old by now: a rotation can end, and a send
     // with the new key be stored, while this one awaited its checks. Never
     // store an older epoch after a newer one. Each insert keeps that true, so
     // the last message holds the newest epoch.
-    const last = this.sql.exec<{ epoch: number }>("SELECT json_extract(message, '$.epoch') AS epoch FROM messages ORDER BY seq DESC LIMIT 1").toArray()[0];
-    if (last && msg.epoch < last.epoch) return this.refuseEpoch(ws, msg.id, epochRefused(msg.epoch, last.epoch, last.epoch));
+    const last = this.sql
+      .exec<{ epoch: number }>(
+        "SELECT json_extract(message, '$.epoch') AS epoch FROM messages ORDER BY seq DESC LIMIT 1",
+      )
+      .toArray()[0];
+    if (last && msg.epoch < last.epoch)
+      return this.refuseEpoch(
+        ws,
+        msg.id,
+        epochRefused(msg.epoch, last.epoch, last.epoch),
+      );
     const at = now();
     let seq: number;
     try {
       seq = this.ctx.storage.transactionSync(() => {
         const n = this.sql
-          .exec<{ seq: number }>("INSERT INTO messages (id, at, device_id, message) VALUES (?, ?, ?, ?) RETURNING seq", msg.id, at, msg.device_id, JSON.stringify(msg))
+          .exec<{ seq: number }>(
+            "INSERT INTO messages (id, at, device_id, message) VALUES (?, ?, ?, ?) RETURNING seq",
+            msg.id,
+            at,
+            msg.device_id,
+            JSON.stringify(msg),
+          )
           .one().seq;
         // seq never goes down, so the count comes from the oldest kept row,
         // not from n: otherwise every send past 10,000 would delete one.
-        const oldest = this.sql.exec<{ seq: number }>("SELECT MIN(seq) AS seq FROM messages").one().seq;
+        const oldest = this.sql
+          .exec<{ seq: number }>("SELECT MIN(seq) AS seq FROM messages")
+          .one().seq;
         if (n - oldest + 1 > MAX_MESSAGES) {
           this.sql.exec("DELETE FROM messages WHERE seq <= ?", n - TRIM_TO);
           // A send older than the newest stored epoch is refused, and this
@@ -454,14 +615,17 @@ export class Channel extends DurableObject<Env> {
         // closing
       }
     }
-    this.ctx.waitUntil(this.reportHead(who.teamId, who.channelId, false, who.accountId));
+    this.ctx.waitUntil(
+      this.reportHead(who.teamId, who.channelId, false, who.accountId),
+    );
   }
 
   /// Makes a socket count toward presence (`on`) or not, for a client that
   /// starts or stops showing the channel. Nothing is answered: when the list
   /// changes, the presence frame that follows goes to everyone counted.
   private setPresence(ws: WebSocket, who: Who, on: unknown): void {
-    if (typeof on !== "boolean") return this.refuse(ws, null, "presence takes on: true or false");
+    if (typeof on !== "boolean")
+      return this.refuse(ws, null, "presence takes on: true or false");
     if (!who.quiet === on) return;
     ws.serializeAttachment({ ...who, quiet: !on });
     this.presenceSoon();
@@ -469,7 +633,10 @@ export class Channel extends DurableObject<Env> {
 
   /// The sessions of the open sockets and of those being admitted.
   private sessions(): string[] {
-    return [...this.ctx.getWebSockets().map(sessionOf), ...this.admitting.keys()];
+    return [
+      ...this.ctx.getWebSockets().map(sessionOf),
+      ...this.admitting.keys(),
+    ];
   }
 
   /// Which of these sessions are of a member of the team whose account is not
@@ -477,7 +644,10 @@ export class Channel extends DurableObject<Env> {
   /// itself (TEAMS_ACCESS), so the flag is not read. Expiry is checked where
   /// the answer is used: `now()` bound here would be old by then, and a
   /// session can end while the read runs.
-  private async allowed(teamId: string, sessions: string[]): Promise<Map<string, number>> {
+  private async allowed(
+    teamId: string,
+    sessions: string[],
+  ): Promise<Map<string, number>> {
     const { results } = await this.env.DB.prepare(
       `SELECT s.token_hash, s.expires_at FROM sessions s
        JOIN members m ON m.account_id = s.account_id AND m.team_id = ?1
@@ -515,12 +685,20 @@ export class Channel extends DurableObject<Env> {
   /// down does not make presence try for ever.
   private async presence(gone?: WebSocket, retried = false): Promise<void> {
     const run = ++this.presenceRuns;
-    const open = () => this.ctx.getWebSockets().filter((ws) => ws !== gone && ws.readyState === WebSocket.OPEN && counted(ws));
+    const open = () =>
+      this.ctx
+        .getWebSockets()
+        .filter(
+          (ws) =>
+            ws !== gone && ws.readyState === WebSocket.OPEN && counted(ws),
+        );
     const first = open()[0]?.deserializeAttachment() as Who | null | undefined;
     if (!first) return;
     let allowed: Map<string, number>;
     try {
-      allowed = await this.allowed(first.teamId, [...new Set(open().map(sessionOf))]);
+      allowed = await this.allowed(first.teamId, [
+        ...new Set(open().map(sessionOf)),
+      ]);
     } catch (e) {
       report("presence check failed", e);
       // One bounded retry, and only while this is still the latest list: an
@@ -540,7 +718,15 @@ export class Channel extends DurableObject<Env> {
     // A socket that failed the check is neither told nor listed; the next
     // send closes it.
     const current = open().filter((ws) => live(allowed, sessionOf(ws)));
-    const here = [...new Set(current.map((ws) => (ws.deserializeAttachment() as Who | null)?.accountId ?? 0))].filter((id) => id > 0).sort((a, b) => a - b);
+    const here = [
+      ...new Set(
+        current.map(
+          (ws) => (ws.deserializeAttachment() as Who | null)?.accountId ?? 0,
+        ),
+      ),
+    ]
+      .filter((id) => id > 0)
+      .sort((a, b) => a - b);
     const out = JSON.stringify({ type: "presence", here });
     for (const ws of current) {
       try {
@@ -563,9 +749,20 @@ export class Channel extends DurableObject<Env> {
 
   /// `code`, when given, is what a client matches on; older clients only
   /// read `error`.
-  private refuse(ws: WebSocket, id: string | null, message: string, code?: string): void {
+  private refuse(
+    ws: WebSocket,
+    id: string | null,
+    message: string,
+    code?: string,
+  ): void {
     try {
-      ws.send(JSON.stringify(code === undefined ? { type: "error", id, error: message } : { type: "error", id, error: message, code }));
+      ws.send(
+        JSON.stringify(
+          code === undefined
+            ? { type: "error", id, error: message }
+            : { type: "error", id, error: message, code },
+        ),
+      );
     } catch {
       // closing
     }

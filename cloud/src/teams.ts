@@ -649,8 +649,11 @@ async function accept(c: Ctx, inviteId: string): Promise<Response> {
   // or expired invite makes no pending row, and an approval that landed since
   // the read above must not leave the user in members and pending at once.
   // The insert's outcome, not the invite's deletion, says it was accepted.
+  // The session is checked too: deleting the account ends its sessions
+  // first, so no request lands that a team could approve meanwhile.
   const t = now();
-  const valid = `FROM invites WHERE invite_id = ?1 AND github_id = ${GITHUB_ID_OF("?2")} AND expires_at > ?3`;
+  const valid = `FROM invites WHERE invite_id = ?1 AND github_id = ${GITHUB_ID_OF("?2")} AND expires_at > ?3
+    AND EXISTS (SELECT 1 FROM sessions WHERE token_hash = ?4)`;
   const results = await db.batch([
     db
       .prepare(
@@ -659,8 +662,8 @@ async function accept(c: Ctx, inviteId: string): Promise<Response> {
            AND NOT EXISTS (SELECT 1 FROM members m WHERE m.team_id = invites.team_id AND m.account_id = ?2)
          ON CONFLICT DO NOTHING`,
       )
-      .bind(inviteId, c.me.accountId, t),
-    db.prepare(`DELETE ${valid}`).bind(inviteId, c.me.accountId, t),
+      .bind(inviteId, c.me.accountId, t, c.me.hash),
+    db.prepare(`DELETE ${valid}`).bind(inviteId, c.me.accountId, t, c.me.hash),
   ]);
   if (results[1]!.meta.changes !== 1) return error(404, "no such invite");
   if (results[0]!.meta.changes !== 1) return error(409, "already a member of this team");

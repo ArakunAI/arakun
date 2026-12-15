@@ -12,8 +12,11 @@ import { Time } from "./Time";
 /// not know, or an entry without the detail its words need, is shown as the
 /// action's name, so a newer Worker never shows a blank or "undefined".
 function words({ action, detail }: LogEntry): string {
-  const has = (key: string) => detail?.[key] !== undefined && detail[key] !== null;
+  const has = (key: string) =>
+    detail?.[key] !== undefined && detail[key] !== null;
   switch (action) {
+    case "account.delete":
+      return "deleted the account";
     case "flag.grant":
       if (has("flag")) return `granted the flag ${detail!.flag}`;
       break;
@@ -24,7 +27,9 @@ function words({ action, detail }: LogEntry): string {
       if (has("closed")) return `signed out ${detail!.closed} devices`;
       break;
     case "block":
-      return detail?.reason ? `blocked the account: ${detail.reason}` : "blocked the account";
+      return detail?.reason
+        ? `blocked the account: ${detail.reason}`
+        : "blocked the account";
     case "unblock":
       return "unblocked the account";
     case "plan.set":
@@ -51,18 +56,24 @@ function words({ action, detail }: LogEntry): string {
     case "cloud.machine.sleep":
       return "put a cloud environment to sleep";
     case "cloud.stop_all":
-      return detail?.reason ? `stopped every cloud environment: ${detail.reason}` : "stopped every cloud environment";
+      return detail?.reason
+        ? `stopped every cloud environment: ${detail.reason}`
+        : "stopped every cloud environment";
     case "cloud.resume_all":
       return "let cloud environments run again";
     case "cloud.hold":
-      return detail?.reason ? `stopped the account's cloud environments: ${detail.reason}` : "stopped the account's cloud environments";
+      return detail?.reason
+        ? `stopped the account's cloud environments: ${detail.reason}`
+        : "stopped the account's cloud environments";
     case "cloud.release":
       return "let the account's cloud environments run again";
     case "beta.admit":
-      if (has("platform")) return `admitted to the ${platformName(detail!.platform)} beta`;
+      if (has("platform"))
+        return `admitted to the ${platformName(detail!.platform)} beta`;
       break;
     case "beta.decline":
-      if (has("platform")) return `declined for the ${platformName(detail!.platform)} beta`;
+      if (has("platform"))
+        return `declined for the ${platformName(detail!.platform)} beta`;
       break;
     case "operator.totp.add":
       return "set up an authenticator app";
@@ -71,13 +82,16 @@ function words({ action, detail }: LogEntry): string {
     case "operator.totp.reset":
       return "reset the authenticator app";
     case "widget.list":
-      if (has("id") && has("version")) return `listed the widget ${detail!.id} ${detail!.version}${detail!.signed ? ", verified" : ""}`;
+      if (has("id") && has("version"))
+        return `listed the widget ${detail!.id} ${detail!.version}${detail!.signed ? ", verified" : ""}`;
       break;
     case "widget.pull":
-      if (has("id")) return `pulled the widget ${detail!.id}${detail!.version ? ` ${detail!.version}` : ""}`;
+      if (has("id"))
+        return `pulled the widget ${detail!.id}${detail!.version ? ` ${detail!.version}` : ""}`;
       break;
     case "widget.unpull":
-      if (has("id")) return `listed the widget ${detail!.id}${detail!.version ? ` ${detail!.version}` : ""} again`;
+      if (has("id"))
+        return `listed the widget ${detail!.id}${detail!.version ? ` ${detail!.version}` : ""} again`;
       break;
     case "widget.report.close":
       return "decided a widget report";
@@ -93,9 +107,16 @@ function Entry({ entry }: { entry: LogEntry }) {
       <span className="log-what">{words(entry)}</span>
       {entry.account_id === null ? (
         // An operator's own change names no account when they have none.
-        !entry.action.startsWith("operator.") && !entry.action.startsWith("widget.") && <span className="muted">everyone</span>
+        !entry.action.startsWith("operator.") &&
+        !entry.action.startsWith("widget.") && (
+          <span className="muted">everyone</span>
+        )
       ) : (
-        <Link className="log-account" to="/users/$accountId" params={{ accountId: String(entry.account_id) }}>
+        <Link
+          className="log-account"
+          to="/users/$accountId"
+          params={{ accountId: String(entry.account_id) }}
+        >
           {entry.login ? entry.login : `Account ${entry.account_id}`}
         </Link>
       )}
@@ -104,18 +125,28 @@ function Entry({ entry }: { entry: LogEntry }) {
 }
 
 /// One page of the log. Only the last page offers the next one.
-function Page({ accountId, before, last, onMore }: { accountId?: number; before?: number; last: boolean; onMore: (next: number) => void }) {
+function Page({
+  accountId,
+  before,
+  last,
+  onMore,
+}: {
+  accountId?: number;
+  before?: number;
+  last: boolean;
+  onMore: (next: number) => void;
+}) {
   const log = useQuery(logQuery({ accountId, before }));
   if (log.isPending) return <Loading>Loading the log…</Loading>;
   if (log.isError) {
-    return (
-      <Failure error={log.error} />
-    );
+    return <Failure error={log.error} />;
   }
   const { entries, next } = log.data;
   return (
     <>
-      {entries.length === 0 && before === undefined && <p className="muted">Nothing has been changed yet.</p>}
+      {entries.length === 0 && before === undefined && (
+        <p className="muted">Nothing has been changed yet.</p>
+      )}
       {entries.length > 0 && (
         <ul className="log">
           {entries.map((e) => (

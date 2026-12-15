@@ -4,6 +4,9 @@ on:
   push:
     branches: [main]
   pull_request:
+  # The merge queue runs these jobs on each queued commit. Without this the
+  # required checks never report there, and the queue waits forever.
+  merge_group:
   # release.yml runs these jobs next to its builds and publishes only when
   # they pass, so a tag on a commit that fails them never publishes.
   workflow_call:
@@ -62,7 +65,8 @@ jobs:
           GH_REPO: ${{ github.repository }}
           EVENT: ${{ github.event_name }}
           PR: ${{ github.event.pull_request.number }}
-          BEFORE: ${{ github.event.before }}
+          # A queued commit compares with the base it is merged onto.
+          BEFORE: ${{ github.event.before || github.event.merge_group.base_sha }}
           AFTER: ${{ github.sha }}
           MAIN_PASSED: ${{ inputs.main-passed }}
         run: |
