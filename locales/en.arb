@@ -19591,9 +19591,101 @@
   "@extensions-widgets-not-installed": {
     "description": "Marketplace › Widgets › a widget's details: its state when it is not installed."
   },
-  "extensions-widgets-close": "Close",
-  "@extensions-widgets-close": {
-    "description": "Marketplace › Widgets › a widget's details: the screen reader name of the cross that closes them."
+  "extensions-detail-back": "Back",
+  "@extensions-detail-back": {
+    "description": "Marketplace › an item's page: the button over the page that goes back to the list it was opened from."
+  },
+  "extensions-detail-open": "Details",
+  "@extensions-detail-open": {
+    "description": "Marketplace › Installed › a row's details: the button that opens the item's own page."
+  },
+  "extensions-detail-missing": "This item is not here",
+  "@extensions-detail-missing": {
+    "description": "Marketplace › an item's page: shown when the item is not in the list any more."
+  },
+  "extensions-detail-missing-body": "Go back and pick it again. The list may have changed.",
+  "@extensions-detail-missing-body": {
+    "description": "Marketplace › an item's page: what to do when the item is not in the list any more."
+  },
+  "extensions-detail-prop-type": "Type",
+  "@extensions-detail-prop-type": {
+    "description": "Marketplace › an item's page › properties: the label of what kind of item it is (plugin, MCP server, skill)."
+  },
+  "extensions-detail-prop-publisher": "Publisher",
+  "@extensions-detail-prop-publisher": {
+    "description": "Marketplace › an item's page › properties: the label of who makes it."
+  },
+  "extensions-detail-prop-version": "Version",
+  "@extensions-detail-prop-version": {
+    "description": "Marketplace › an item's page › properties: the label of its version."
+  },
+  "extensions-detail-prop-installs": "Installs",
+  "@extensions-detail-prop-installs": {
+    "description": "Marketplace › an item's page › properties: the label of how many people installed it."
+  },
+  "extensions-detail-sign-in": "Sign-in",
+  "@extensions-detail-sign-in": {
+    "description": "Marketplace › an MCP server's page: the heading over its sign-in state."
+  },
+  "extensions-detail-tools": "Tools ({count})",
+  "@extensions-detail-tools": {
+    "description": "Marketplace › an MCP server's page: the heading over its tools. {count} is how many it has."
+  },
+  "extensions-detail-tools-more": "+{count} more",
+  "@extensions-detail-tools-more": {
+    "description": "Marketplace › an MCP server's page › tools: the chip after the tool names. {count} is how many are not shown."
+  },
+  "extensions-detail-tools-none": "No tools reported yet. They show once the server has connected.",
+  "@extensions-detail-tools-none": {
+    "description": "Marketplace › an MCP server's page › tools: shown when Arakun knows no tool of the server."
+  },
+  "extensions-detail-includes": "What it includes",
+  "@extensions-detail-includes": {
+    "description": "Marketplace › a plugin's or a skill's page: the heading over what is in it."
+  },
+  "extensions-detail-includes-after-install": "Install it to see what it includes.",
+  "@extensions-detail-includes-after-install": {
+    "description": "Marketplace › a plugin's page › what it includes: shown before the plugin is installed, when Arakun can't read it yet."
+  },
+  "extensions-detail-includes-nothing": "Nothing Arakun can list.",
+  "@extensions-detail-includes-nothing": {
+    "description": "Marketplace › a plugin's page › what it includes: shown when an installed plugin has no skill, agent, command, hook or server."
+  },
+  "extensions-detail-part-skills": "Skills",
+  "@extensions-detail-part-skills": {
+    "description": "Marketplace › a plugin's page › what it includes: the label of its number of skills."
+  },
+  "extensions-detail-part-agents": "Agents",
+  "@extensions-detail-part-agents": {
+    "description": "Marketplace › a plugin's page › what it includes: the label of its number of subagents."
+  },
+  "extensions-detail-part-commands": "Commands",
+  "@extensions-detail-part-commands": {
+    "description": "Marketplace › a plugin's page › what it includes: the label of its number of slash commands."
+  },
+  "extensions-detail-part-hooks": "Hooks",
+  "@extensions-detail-part-hooks": {
+    "description": "Marketplace › a plugin's page › what it includes: the label of its hooks."
+  },
+  "extensions-detail-part-hooks-yes": "Yes",
+  "@extensions-detail-part-hooks-yes": {
+    "description": "Marketplace › a plugin's page › what it includes: the value when it has hooks."
+  },
+  "extensions-detail-part-servers": "MCP servers",
+  "@extensions-detail-part-servers": {
+    "description": "Marketplace › a plugin's page › what it includes: the label of the MCP servers it brings."
+  },
+  "extensions-detail-origin": "Where it comes from",
+  "@extensions-detail-origin": {
+    "description": "Marketplace › a plugin's or a skill's page: the heading over its marketplace or repository and its links."
+  },
+  "extensions-widgets-size": "Size",
+  "@extensions-widgets-size": {
+    "description": "Marketplace › Widgets › a widget's page: the step that says how big it draws."
+  },
+  "extensions-widgets-size-value": "{sizes} · up to {count} blocks · refreshes every {every}",
+  "@extensions-widgets-size-value": {
+    "description": "Marketplace › Widgets › a widget's page › Size: where it fits, how many blocks it draws at most and how often it refreshes. {sizes} is a list such as Workspace, Tab; {every} is a period such as 5m."
   },
   "extensions-widgets-source": "Read the source",
   "@extensions-widgets-source": {
