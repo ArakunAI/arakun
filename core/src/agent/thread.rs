@@ -31,6 +31,8 @@ use crate::t;
 // Children of this module so they can reach the private state of `Thread`.
 #[path = "acp.rs"]
 mod acp;
+#[path = "diff_pack.rs"]
+mod diff_pack;
 #[path = "native.rs"]
 mod native;
 #[path = "secret_card.rs"]
@@ -802,6 +804,7 @@ pub enum CheckAnswer {
 pub struct Transcript {
     pub version: u32,
     pub meta: SessionMeta,
+    #[serde(with = "diff_pack")]
     pub entries: Vec<Arc<Entry>>,
     /// What the session used so far, for agents that do not report totals
     /// again when a session is reopened (Claude Code).
@@ -834,6 +837,19 @@ pub struct Transcript {
     /// Subagents that ran as child sessions, with their own transcripts.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub subagents: Vec<SubagentRecord>,
+}
+
+impl Transcript {
+    /// The bytes of a transcript file. Use this, not `serde_json::to_vec`, to
+    /// save one: it packs big diffs (see `diff_pack.rs`).
+    pub fn to_file_bytes(&self) -> serde_json::Result<Vec<u8>> {
+        diff_pack::to_file_bytes(self)
+    }
+
+    /// Runs `save`, which serializes the transcript for a file, with big diffs packed.
+    pub fn for_file<R>(&self, save: impl FnOnce(&Self) -> R) -> R {
+        diff_pack::for_file(self, save)
+    }
 }
 
 /// Takes the notes out of saved prompts. Older servers saved a prompt
@@ -2097,7 +2113,7 @@ impl Thread {
 
     /// Written so only the owner can read it: it holds the whole chat.
     pub fn save_transcript(&self, path: &Path, cx: &App) -> Result<()> {
-        crate::durable::write_private(path, &serde_json::to_vec(&self.transcript(cx))?)
+        crate::durable::write_private(path, &self.transcript(cx).to_file_bytes()?)
             .with_context(|| format!("writing {}", path.display()))
     }
 

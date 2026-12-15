@@ -25,12 +25,15 @@ const RETRIES: u32 = 3;
 
 const USAGE: &str = "\
 arakun fetch [--html | --links] <url>   a page as Markdown (or HTML, or its links)
-arakun crawl [--limit N] [--depth N] [--render] [--include <glob>] [--exclude <glob>] <url>
+arakun crawl [--limit N] [--depth N] [--render | --remote] [--include <glob>] [--exclude <glob>] <url>
                                         a site's pages as Markdown, one after another
 arakun fetch --set-token <account-id>  store the API token (read from stdin) and its account
 
-Pages load in Cloudflare Browser Run (limits depend on your Workers plan).
-It does not bypass captchas, and crawl honors robots.txt and Content Signals.";
+fetch loads pages in Cloudflare Browser Run (limits depend on your Workers plan).
+crawl runs on this machine by default: same site only, 4 requests at a time, at least
+100 ms apart. --render crawls in Browser Run for JavaScript pages; --remote does the
+same without rendering. It does not bypass captchas, and crawl honors robots.txt and
+Content Signals.";
 
 fn agent() -> &'static ureq::Agent {
     static AGENT: OnceLock<ureq::Agent> = OnceLock::new();
@@ -156,6 +159,7 @@ struct CrawlArgs {
     limit: u64,
     depth: Option<u64>,
     render: bool,
+    remote: bool,
     include: Vec<String>,
     exclude: Vec<String>,
 }
@@ -166,6 +170,7 @@ fn crawl_args(args: &[String]) -> Option<CrawlArgs> {
         limit: 20,
         depth: None,
         render: false,
+        remote: false,
         include: Vec::new(),
         exclude: Vec::new(),
     };
@@ -175,6 +180,7 @@ fn crawl_args(args: &[String]) -> Option<CrawlArgs> {
             "--limit" => out.limit = it.next()?.parse().ok()?,
             "--depth" => out.depth = Some(it.next()?.parse().ok()?),
             "--render" => out.render = true,
+            "--remote" => out.remote = true,
             "--include" => out.include.push(it.next()?.clone()),
             "--exclude" => out.exclude.push(it.next()?.clone()),
             url if !url.starts_with('-') && out.url.is_empty() => out.url = url.to_string(),
@@ -204,11 +210,36 @@ fn crawl_body(a: &CrawlArgs) -> Value {
     body
 }
 
-/// Submits the crawl, waits for it, and prints each page as it is read.
+/// Crawls on this machine, or in Browser Run with `--render` / `--remote`.
 fn crawl(args: &[String]) -> Result<(), String> {
     let a = crawl_args(args).ok_or(USAGE)?;
+    if a.render || a.remote {
+        return crawl_remote(&a);
+    }
+    let started = Instant::now();
+    let pages = crate::crawl::crawl(&crate::crawl::Options {
+        url: a.url.clone(),
+        limit: a.limit as usize,
+        depth: a.depth,
+        include: a.include.clone(),
+        exclude: a.exclude.clone(),
+    })?;
+    eprintln!(
+        "crawl: {} page{} in {:.1}s",
+        pages.len(),
+        if pages.len() == 1 { "" } else { "s" },
+        started.elapsed().as_secs_f64()
+    );
+    for p in pages {
+        println!("\n===== {} =====\n\n{}", p.url, p.text.trim());
+    }
+    Ok(())
+}
+
+/// Submits the crawl to Browser Run, waits for it, and prints each page.
+fn crawl_remote(a: &CrawlArgs) -> Result<(), String> {
     let c = creds()?;
-    let body = crawl_body(&a);
+    let body = crawl_body(a);
     let job = call(&c, "POST", "crawl", Some(&body))?;
     let id = job
         .as_str()
@@ -327,6 +358,12 @@ mod tests {
             (50, Some(2), false, "https://x.dev/docs")
         );
         assert_eq!(a.include, ["https://x.dev/docs/**"]);
+        assert!(!a.remote);
+        assert!(
+            crawl_args(&s(&["--remote", "https://x.dev"]))
+                .unwrap()
+                .remote
+        );
         assert!(crawl_args(&s(&["--limit"])).is_none());
         assert!(crawl_args(&s(&[])).is_none());
     }

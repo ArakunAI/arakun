@@ -3,11 +3,15 @@
 //! or none (servers, widgets), so an item's category is guessed from its
 //! name first and its catalog category second.
 //!
-//! The page itself is a stub for now: Browse's plugin list, narrowed to the
-//! category.
+//! The page lists every type in one list (`mixed.rs`). An item that fits no
+//! category is on no Category page, only in search.
 
+use super::super::widget_index::Card;
+use super::mixed::{self, Row};
 use super::*;
 use crate::agent::marketplace::{PluginEntry, RegistryServer};
+use crate::agent::skills_sh::{self, SkillEntry};
+use gpui::Role;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(in crate::extensions_view) enum Cat {
@@ -233,16 +237,162 @@ impl Cat {
     pub(in crate::extensions_view) fn of_server(s: &RegistryServer) -> Option<Cat> {
         Cat::guess(&format!("{} {}", s.title, s.short_name()), None)
     }
+
+    pub(in crate::extensions_view) fn of_skill(k: &SkillEntry) -> Option<Cat> {
+        Cat::guess(&k.name, None)
+    }
+
+    pub(in crate::extensions_view) fn of_widget(c: &Card) -> Option<Cat> {
+        Cat::guess(&c.name, None)
+    }
+
+    /// The words skills.sh is asked for: it has no list to browse.
+    fn skill_query(self) -> &'static str {
+        match self {
+            Cat::Code => "code review", // l10n: a search word for skills.sh, in English
+            Cat::Issues => "issues",
+            Cat::Deploys => "deploy",
+            Cat::Errors => "monitoring",
+            Cat::Databases => "database",
+            Cat::Testing => "testing",
+            Cat::Design => "design",
+            Cat::Docs => "documentation",
+            Cat::Security => "security",
+        }
+    }
 }
 
 impl ExtensionsView {
-    /// Opens the Category page: for now Browse's plugins in that category.
-    pub(super) fn enter_category(&mut self, _cat: Cat, cx: &mut Context<Self>) {
-        self.show_market(Market::Plugins, cx);
+    /// Opens the Category page: reads the catalogs it lists and asks
+    /// skills.sh for the category's skills.
+    pub(super) fn enter_category(&mut self, cat: Cat, cx: &mut Context<Self>) {
+        self.set_kind(Kind::Marketplace, cx);
+        self.market = Market::Plugins;
+        self.ms.category = None;
+        self.ms.selected = None;
+        self.ms.installing = None;
+        self.pages.type_filter = None;
+        // Home scrolled on the same handle; the list starts at its top.
+        self.pages.scroll.set_offset(gpui::point(px(0.), px(0.)));
+        self.open_market(cx);
+        if self.pages.cat_skills_for != Some(cat) {
+            self.pages.cat_skills.cancel();
+            self.pages.cat_skills.data = None;
+            self.pages.cat_skills.error = None;
+            self.pages.cat_skills_for = Some(cat);
+        }
+        if self.pages.cat_skills.data.is_none() && !self.pages.cat_skills.loading() {
+            self.pages.cat_skills.start(
+                cx,
+                |this| &mut this.pages.cat_skills,
+                async move { skills_sh::search(cat.skill_query()) },
+                |this, found, _| match found {
+                    Ok(list) => this.pages.cat_skills.data = Some(list),
+                    Err(e) => this.pages.cat_skills.error = Some(format!("{e:#}").into()),
+                },
+            );
+        }
+    }
+
+    /// Every plugin, MCP server, skill and widget of `cat`, for the list.
+    pub(super) fn category_rows(&self, cat: Cat) -> Vec<Row> {
+        let mut all: Vec<(Row, Option<Cat>)> = Vec::new();
+        for p in self
+            .plugin_catalog()
+            .into_iter()
+            .flatten()
+            .filter(|p| self.ms.everything || p.official)
+        {
+            all.push((Row::Item(Item::Plugin(p.clone())), Cat::of_plugin(p)));
+        }
+        for s in self.home_servers() {
+            let c = Cat::of_server(&s);
+            all.push((Row::Item(Item::Server(s)), c));
+        }
+        if self.pages.cat_skills_for == Some(cat) {
+            for k in self.pages.cat_skills.data.iter().flatten() {
+                all.push((Row::Item(Item::Skill(k.clone())), Cat::of_skill(k)));
+            }
+        }
+        for c in self.ws.cards.data.iter().flatten() {
+            all.push((Row::Widget(Box::new(c.clone())), Cat::of_widget(c)));
+        }
+        let mut rows = mixed::categorized(all, cat);
+        mixed::sort(&mut rows);
+        rows
+    }
+
+    /// Whether something the page lists is still being read.
+    fn category_loading(&self) -> bool {
+        self.ms.catalog.loading()
+            || self.ws.cards.loading()
+            || self.pages.cat_skills.loading()
+            || (self.plugin_catalog().is_none() && self.ms.catalog.error.is_none())
     }
 
     pub(super) fn render_category(&mut self, cx: &mut Context<Self>) -> AnyElement {
-        self.render_market(cx).into_any_element()
+        let Page::Category(cat) = self.pages.page.clone() else {
+            return div().into_any_element();
+        };
+        let rows = self.category_rows(cat);
+        let empty = if self.category_loading() {
+            t!("extensions-category-loading")
+        } else {
+            t!(
+                "extensions-category-empty",
+                category = cat.label().to_string()
+            )
+        };
+        let back = ui::labelled(
+            div().id("market-category-back"),
+            Role::Button,
+            t!("extensions-category-back"),
+        )
+        .flex()
+        .flex_none()
+        .items_center()
+        .gap(ui::sp(4.))
+        .h(px(ui::CONTROL_H))
+        .px(ui::sp(6.))
+        .rounded(ui::rad(ui::RADIUS_SM))
+        .cursor_pointer()
+        .ty(Type::Label)
+        .text_color(theme::text_subtle())
+        .hover(|d| d.text_color(theme::text()).bg(theme::fill_hover()))
+        .child(icon("arrow-left01", 10.).text_color(theme::text_faint()))
+        .child(t!("extensions-category-back"))
+        // action: none, switches this view's page.
+        .on_click(cx.listener(|this, _, _, cx| this.go(Page::Home, cx)));
+        div()
+            .id("market-category")
+            .track_scroll(&self.pages.scroll)
+            .flex()
+            .flex_col()
+            .flex_1()
+            .min_w_0()
+            .min_h_0()
+            .overflow_y_scroll()
+            .px(ui::sp(ui::PAGE_PAD))
+            .pt(ui::sp(4.))
+            .pb(ui::sp(24.))
+            .gap(ui::sp(16.))
+            .children(self.render_notes())
+            .child(div().flex().child(back))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(ui::sp(12.))
+                    .child(icon(cat.icon(), 18.).text_color(theme::text_subtle()))
+                    .child(
+                        div()
+                            .ty(Type::Title)
+                            .text_color(theme::text())
+                            .child(cat.label()),
+                    ),
+            )
+            .child(self.render_mixed(rows, empty, cx))
+            .into_any_element()
     }
 }
 

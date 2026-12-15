@@ -286,7 +286,7 @@ enum Job {
 type Snapshot = (PathBuf, u64, Box<Transcript>);
 
 fn write_transcript(path: &Path, transcript: &Transcript) -> std::io::Result<()> {
-    let bytes = serde_json::to_vec(transcript).map_err(std::io::Error::other)?;
+    let bytes = transcript.to_file_bytes().map_err(std::io::Error::other)?;
     crate::durable::write_private(path, &bytes)
 }
 

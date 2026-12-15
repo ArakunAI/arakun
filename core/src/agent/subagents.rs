@@ -113,7 +113,7 @@ pub struct SubagentRecord {
     /// The session ids of its earlier generations, oldest first.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub earlier: Vec<String>,
-    #[serde(default)]
+    #[serde(default, with = "super::diff_pack")]
     pub entries: Vec<Arc<Entry>>,
 }
 
