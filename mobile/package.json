@@ -4,6 +4,13 @@
   "private": true,
   "license": "AGPL-3.0-only",
   "main": "index.ts",
+  "expo": {
+    "autolinking": {
+      "apple": {
+        "exclude": ["crash"]
+      }
+    }
+  },
   "scripts": {
     "start": "expo start",
     "web": "expo start --web",

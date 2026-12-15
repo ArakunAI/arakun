@@ -35,6 +35,7 @@ const EXEMPT: &[&str] = &[
     "src/canvas/cli.rs",
     "src/canvas/cli/",
     "src/dev.rs",
+    "src/linear/cli.rs",
     // `arakun agent`: its commands and host, and the policy's verdicts, which
     // the agent is told and the user approves with an English phrase.
     "src/headless.rs",

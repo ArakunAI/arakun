@@ -2991,7 +2991,7 @@ fn delete_session_files(ids: Vec<String>) {
 /// Written so only the owner can read it: it holds the whole chat, tool
 /// output included.
 fn write_transcript(path: &Path, t: &crate::agent::Transcript) -> std::io::Result<()> {
-    let bytes = serde_json::to_vec(t)?;
+    let bytes = t.to_file_bytes()?;
     let removed = REMOVED.lock().unwrap_or_else(PoisonError::into_inner);
     let id = path.file_stem().and_then(|s| s.to_str());
     if id.is_some_and(|id| removed.contains(id)) {

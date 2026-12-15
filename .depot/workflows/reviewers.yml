@@ -1,29 +1,10 @@
 name: Reviewers
 
-# Requests reviewers once a pull request is ready, CodeRabbit, the review bot, has
-# finished reviewing it and the author has dealt with every CodeRabbit finding:
-# resolved its thread or replied to it. Until then nobody is asked, so people
-# don't review what the author is still fixing. A CodeRabbit approval is enough to
-# merge a routine change from the team, so nobody is asked then, unless a
-# review thread is still open: the main ruleset requires every thread
-# resolved, and authors resolve only the threads they fixed and answer the
-# ones they decline (CONTRIBUTING.md), so someone has to be asked or the pull
-# request sits blocked. CodeRabbit's approval is dismissed then, so the author
-# can't resolve the declined threads afterwards and merge on it.
-# CodeRabbit requests changes on its major and critical findings and
-# approves once they are resolved and the latest commit is reviewed.
-# It replaces CODEOWNERS, so
-# the main ruleset no longer has to require a code owner's approval: any
-# approval from someone with write access counts.
-#
-# CodeRabbit may not approve a pull request from outside the team: this
-# workflow dismisses such an approval and asks a person. The rule lives here,
-# with the TEAM list, not in .coderabbit.yaml, because CodeRabbit's approval
-# overrides match GitHub teams, which this workflow's token can't read.
-#
-# The dismissal comes after the approval, so it can't stop a merge in
-# between. For an outside pull request the "Human approval" commit status
-# does; human-approval.yml sets it.
+# Requests reviewers when a pull request is opened or marked ready, and again on
+# each push in case it now touches another platform. Drafts get no reviewers,
+# so people don't review what the author is still fixing. It replaces
+# CODEOWNERS, so the main ruleset no longer has to require a code owner's
+# approval: any approval from someone with write access counts.
 #
 # Each pull request goes to the person who can check it on their own machine:
 # Karlo for Linux and for changes that are not platform specific (Rik if Karlo
@@ -39,30 +20,10 @@ name: Reviewers
 # `runs-on: depot-macos-15`...). An edit deep inside a long cfg block, whose cfg line
 # is not in the hunk, is missed; request the reviewer by hand then.
 #
-# It runs on Depot CI, which has no check_run trigger. CodeRabbit's review
-# ending is seen through the review it submits instead, and the run waits
-# for CodeRabbit's "CodeRabbit" check run (review_progress in
-# .coderabbit.yaml) to complete, which can come a moment after the review.
-#
 # When it runs:
-# - workflow_run: the "Review submitted" workflow ran, so a review was
-#   submitted or dismissed, or a comment was left on the diff. This catches
-#   CodeRabbit finishing its review, the author answering CodeRabbit's last
-#   finding, and the approval of an outside pull request. Reviews this
-#   workflow dismisses don't start it again: GitHub starts no workflow for
-#   events of its own token.
-# - pull_request_target ready_for_review: a draft went ready. CodeRabbit skips
-#   drafts, so it usually starts its review now and its review starts this
-#   workflow when it is done. This event covers a review that finished while
-#   the pull request was a draft (one asked for by hand with
-#   `@coderabbitai review`), which this workflow skipped then.
-# - schedule: every open pull request that is ready. Resolving a review
-#   thread starts no workflow on GitHub, so this is what finds an author who
-#   resolved CodeRabbit's last finding by hand after its review, and a review
-#   whose check run took longer than CHECK_WAIT to complete.
-# - workflow_dispatch: by hand, for a pull request CodeRabbit never reviewed.
-#   It doesn't wait for CodeRabbit or for its findings to be dealt with.
-# Drafts get no reviewers, and CodeRabbit does not review them.
+# - pull_request_target: a pull request was opened, reopened or marked ready,
+#   or got a new commit.
+# - workflow_dispatch: by hand, for a pull request whose reviewers are missing.
 #
 # These events run this file from the default branch with a write token, even
 # for pull requests from forks. That is safe only because no job checks out or
@@ -71,14 +32,9 @@ name: Reviewers
 # this file takes effect once it is on main.
 
 on:
-  pull_request_target: # zizmor: ignore[dangerous-triggers]
-    types: [ready_for_review]
   # Safe as the comment above says; zizmor can't see that no job checks out.
-  workflow_run: # zizmor: ignore[dangerous-triggers]
-    workflows: [Review submitted]
-    types: [completed]
-  schedule:
-    - cron: "*/30 * * * *"
+  pull_request_target: # zizmor: ignore[dangerous-triggers]
+    types: [opened, reopened, ready_for_review, synchronize]
   workflow_dispatch:
     inputs:
       pr:
@@ -96,54 +52,24 @@ env:
 jobs:
   request:
     name: Request reviewers
-    # Keyed by the pull request for every event, so two runs don't both
-    # request the same reviewer at once (GitHub answers one of them with
-    # HTTP 422). A run handles the pull request's current head, not
-    # the commit its event names, so a late event for an older head that
-    # cancels a run does the cancelled run's work. The events list no pull
-    # request when the branch is on a fork; the head commit is the key then.
-    # A run by hand has a group of its own: it is often for a pull request
-    # CodeRabbit never reviewed, and a run started by a review event would
-    # cancel it, then stop because CodeRabbit's check run is missing. The
-    # steps accept a dismissal or review request the other run already made.
+    # Keyed by the pull request, so two runs don't both request the same
+    # reviewer at once (GitHub answers one of them with HTTP 422). A run
+    # handles the pull request's current head, so a cancelled run's work is
+    # done by the one that replaced it.
     concurrency:
-      group: >-
-        reviewers-${{ inputs.pr && format('manual-{0}', inputs.pr) ||
-        github.event.workflow_run.pull_requests[0].number ||
-        github.event.pull_request.number ||
-        github.event.workflow_run.head_sha ||
-        github.event.pull_request.head.sha || github.event_name }}
+      group: reviewers-${{ inputs.pr || github.event.pull_request.number }}
       cancel-in-progress: true
     runs-on: depot-ubuntu-24.04
-    # It waits at most APPROVAL_WAIT per pull request; a hung API call must
-    # not hold the runner for the default six hours.
-    timeout-minutes: 15
+    # A hung API call must not hold the runner for the default six hours.
+    timeout-minutes: 10
     permissions:
-      checks: read
       pull-requests: write
     steps:
       - name: Request reviewers
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          EVENT: ${{ github.event_name }}
-          SHA: ${{ github.event.workflow_run.head_sha || github.event.pull_request.head.sha }}
-          PR: >-
-            ${{ inputs.pr || github.event.workflow_run.pull_requests[0].number ||
-            github.event.pull_request.number }}
-          # CodeRabbit's bot, and the app and name of its check run.
-          REVIEW_BOT: coderabbitai[bot]
-          REVIEW_BOT_APP: coderabbitai
-          REVIEW_BOT_CHECK: CodeRabbit
-          # How long to wait, after CodeRabbit's check run completes, for its
-          # verdict on a team pull request; it can come a little later. A
-          # pull request it neither approves nor requests changes on waits
-          # this long before a person is asked. A verdict after the wait
-          # still starts this workflow (workflow_run).
-          APPROVAL_WAIT: 120
-          # How long to wait for CodeRabbit's check run to complete when
-          # its review is already in. Longer, and the schedule finds it.
-          CHECK_WAIT: 180
+          PR: ${{ inputs.pr || github.event.pull_request.number }}
           # Every pull request: from the team, the first of these who is not
           # the author; from outside, the one with the fewest open requests.
           DEFAULT_REVIEWERS: KarloAldrete rikvisser-dev
@@ -192,185 +118,14 @@ jobs:
 
           in_team() { grep -qxF "$1" <<<"${TEAM// /$'\n'}"; }
 
-          # CodeRabbit's verdict on the head commit: APPROVED, CHANGES_REQUESTED
-          # or nothing. COMMENTED doesn't change a reviewer's verdict on
-          # GitHub.
-          bot_verdict() {
-            gh api "repos/$GH_REPO/pulls/$1/reviews" --paginate --jq \
-              '.[] | select(.user.login == env.REVIEW_BOT and .commit_id == env.HEAD) | .state' |
-              grep -xE 'APPROVED|CHANGES_REQUESTED' | tail -n 1 || true
-          }
-
-          # How many review threads are not resolved.
-          open_threads() {
-            # The $ names are GraphQL variables, not the shell's.
-            # shellcheck disable=SC2016
-            gh api graphql --paginate \
-              -F owner="${GH_REPO%/*}" -F name="${GH_REPO#*/}" -F pr="$1" \
-              -f query='query($owner: String!, $name: String!, $pr: Int!, $endCursor: String) {
-                repository(owner: $owner, name: $name) { pullRequest(number: $pr) {
-                  reviewThreads(first: 100, after: $endCursor) {
-                    nodes { isResolved }
-                    pageInfo { hasNextPage endCursor } } } } }' \
-              --jq '[.data.repository.pullRequest.reviewThreads.nodes[] | select(.isResolved | not)] | length' |
-              awk '{ open += $1 } END { print open + 0 }'
-          }
-
-          # How many of CodeRabbit's review threads the author hasn't dealt with:
-          # not resolved, and no person has replied. A reply counts because
-          # authors leave the findings they decline open, with their reason,
-          # for the reviewer (CONTRIBUTING.md). CodeRabbit's own replies don't.
-          unanswered_findings() {
-            # The $ names are GraphQL variables, not the shell's.
-            # shellcheck disable=SC2016
-            gh api graphql --paginate \
-              -F owner="${GH_REPO%/*}" -F name="${GH_REPO#*/}" -F pr="$1" \
-              -f query='query($owner: String!, $name: String!, $pr: Int!, $endCursor: String) {
-                repository(owner: $owner, name: $name) { pullRequest(number: $pr) {
-                  reviewThreads(first: 50, after: $endCursor) {
-                    nodes { isResolved
-                      comments(first: 50) { nodes { author { __typename login } } } }
-                    pageInfo { hasNextPage endCursor } } } } }' \
-              --jq '[.data.repository.pullRequest.reviewThreads.nodes[]
-                | select((.isResolved | not)
-                  and .comments.nodes[0].author.login == env.REVIEW_BOT_APP
-                  and ([.comments.nodes[] | select(.author.__typename == "User")] | length) == 0)]
-                | length' |
-              awk '{ open += $1 } END { print open + 0 }'
-          }
-
-          # Every CodeRabbit approval, older commits' too: one of those can still
-          # count toward the ruleset.
-          bot_approvals() {
-            gh api "repos/$GH_REPO/pulls/$1/reviews" --paginate \
-              --jq '.[] | select(.user.login == env.REVIEW_BOT and .state == "APPROVED") | .id'
-          }
-
-          # The pull request, the message, then the approvals to dismiss
-          # (by default every one there is now).
-          dismiss_approvals() {
-            local pr=$1 message=$2 id listed
-            shift 2
-            local ids=("$@")
-            if [ ${#ids[@]} -eq 0 ]; then
-              # An assignment, not `mapfile < <(...)`: a failed lookup must
-              # fail the step, not look like no approvals.
-              listed=$(bot_approvals "$pr")
-              [ -z "$listed" ] || mapfile -t ids <<<"$listed"
-            fi
-            for id in "${ids[@]}"; do
-              # A retry of a dismissal that went through gets HTTP 422.
-              if ! gh api -X PUT "repos/$GH_REPO/pulls/$pr/reviews/$id/dismissals" --silent \
-                -f event=DISMISS -f message="$message" &&
-                [ "$(gh api "repos/$GH_REPO/pulls/$pr/reviews/$id" --jq .state)" != DISMISSED ]; then
-                echo "::error::Couldn't dismiss CodeRabbit's approval $id on #$pr."
-                exit 1
-              fi
-              echo "Dismissed CodeRabbit's approval $id: $message"
-            done
-          }
-
           handle() {
             local pr=$1
-            echo "::group::#$pr"
             local state draft author
-            read -r state draft author HEAD < <(gh api "repos/$GH_REPO/pulls/$pr" \
-              --jq '[.state, .draft, .user.login, .head.sha] | @tsv')
-            export HEAD
+            read -r state draft author < <(gh api "repos/$GH_REPO/pulls/$pr" \
+              --jq '[.state, .draft, .user.login] | @tsv')
             if [ "$state" != open ] || [ "$draft" = true ]; then
               echo "It is closed or a draft."
-              echo "::endgroup::"
               return
-            fi
-
-            if [ "$EVENT" != workflow_dispatch ]; then
-              local check status completed
-              # -f with GET goes in the query string, encoded: the name has
-              # spaces and a middle dot.
-              local check_deadline=$((SECONDS + CHECK_WAIT))
-              while :; do
-                check=$(gh api -X GET "repos/$GH_REPO/commits/$HEAD/check-runs" -f check_name="$REVIEW_BOT_CHECK" \
-                  --jq '[.check_runs[] | select(.app.slug == env.REVIEW_BOT_APP)][0] // {} | [.status // "missing", .completed_at // ""] | @tsv')
-                read -r status completed <<<"$check"
-                # Only a review event is worth waiting on: CodeRabbit
-                # submits its review a moment before the check run completes.
-                if [ "$status" = completed ] || [ "$status" = missing ] ||
-                  [ "$EVENT" != workflow_run ] || [ "$SECONDS" -ge "$check_deadline" ]; then
-                  break
-                fi
-                sleep 15
-              done
-              if [ "$status" != completed ]; then
-                echo "CodeRabbit hasn't finished reviewing $HEAD ($status)."
-                echo "::endgroup::"
-                return
-              fi
-              # Any conclusion counts: a cancelled review or a skipped merge
-              # commit leaves no verdict, and a person is asked.
-              # CodeRabbit can approve a little after its check run ends. An
-              # outside pull request needn't wait: its approval is dismissed.
-              if in_team "$author"; then
-                local deadline
-                deadline=$(($(date -d "$completed" +%s) + APPROVAL_WAIT))
-                while [ -z "$(bot_verdict "$pr")" ] && [ "$(date +%s)" -lt "$deadline" ]; do
-                  sleep 15
-                done
-              fi
-            fi
-
-            if ! in_team "$author"; then
-              dismiss_approvals "$pr" \
-                "A pull request from outside the team needs a person's approval. CodeRabbit's comments still apply."
-            fi
-
-            # People are asked only once the author has dealt with CodeRabbit's
-            # findings, so nobody reviews what the author is still fixing.
-            # Answering one starts this again (review-submitted.yml) and the
-            # schedule finds resolved ones. Any approval is judged then; until
-            # every thread is resolved the ruleset blocks the merge anyway.
-            if [ "$EVENT" != workflow_dispatch ]; then
-              local unanswered
-              # A failed lookup fails the step (see dismiss_approvals).
-              unanswered=$(unanswered_findings "$pr")
-              if [ "$unanswered" -gt 0 ]; then
-                echo "$unanswered of CodeRabbit's findings are not resolved or answered; nobody is asked yet."
-                echo "::endgroup::"
-                return
-              fi
-            fi
-            # Any approval, not only the head's: a newer head may get no
-            # verdict at all (CodeRabbit skipped its review or was rate
-            # limited), and an older approval can still count. Taken before the threads are read, so only these
-            # are dismissed: an approval that comes later starts a run of its
-            # own, which judges it.
-            local approvals=() listed
-            if in_team "$author"; then
-              # A failed lookup fails the step (see dismiss_approvals).
-              listed=$(bot_approvals "$pr")
-              [ -z "$listed" ] || mapfile -t approvals <<<"$listed"
-            fi
-            if [ ${#approvals[@]} -gt 0 ]; then
-              local open
-              # A failed lookup fails the step (see dismiss_approvals).
-              open=$(open_threads "$pr")
-              # These are threads the author answered and left open for a
-              # person; resolving them afterwards must not let the author
-              # merge on CodeRabbit's approval.
-              if [ "$open" -gt 0 ]; then
-                echo "$open review threads are open."
-                dismiss_approvals "$pr" \
-                  "Review threads are still open; a person resolves them and approves. CodeRabbit's comments still apply." \
-                  "${approvals[@]}"
-              elif [ "$(bot_verdict "$pr")" = APPROVED ]; then
-                echo "CodeRabbit approved $HEAD and every thread is resolved; no reviewer needed."
-                echo "::endgroup::"
-                return
-              else
-                # Only an older commit's approval: it would still count.
-                dismiss_approvals "$pr" \
-                  "CodeRabbit has not approved the latest commit, so a person has to approve. CodeRabbit's comments still apply." \
-                  "${approvals[@]}"
-              fi
             fi
 
             # Old paths too, so moving a platform's file away still counts.
@@ -435,9 +190,6 @@ jobs:
 
             if [ ${#add[@]} -eq 0 ]; then
               echo "Everyone who should review is already asked."
-            elif [ "$(gh api "repos/$GH_REPO/pulls/$pr" --jq .head.sha)" != "$HEAD" ]; then
-              # A push during the wait: the new commit's review decides.
-              echo "The head moved on from $HEAD; its own review will run this again."
             else
               local args=()
               for user in "${add[@]}"; do
@@ -460,31 +212,11 @@ jobs:
                 echo "Already requested: ${add[*]}"
               fi
             fi
-            echo "::endgroup::"
           }
 
           PR=${PR// /}
-          if [ "$EVENT" = workflow_run ] && [ -z "$PR" ] && [ -z "$SHA" ]; then
-            echo "::error::The workflow_run event named no pull request or commit."
+          if ! [[ "$PR" =~ ^[0-9]+$ ]]; then
+            echo "::error::Not a pull request number: $PR"
             exit 1
           fi
-          if [ -n "$PR" ] || [ "$EVENT" = workflow_dispatch ]; then
-            if ! [[ "$PR" =~ ^[0-9]+$ ]]; then
-              echo "::error::Not a pull request number: $PR"
-              exit 1
-            fi
-          fi
-          prs=$PR
-          if [ "$EVENT" = schedule ]; then
-            prs=$(gh api "repos/$GH_REPO/pulls?state=open&per_page=100" --paginate \
-              --jq '.[] | select(.draft | not) | .number')
-          elif [ "$EVENT" != workflow_dispatch ]; then
-            # The event lists only one pull request, and none when the branch
-            # is on a fork, so find them by their head commit too.
-            found=$(gh api "repos/$GH_REPO/pulls?state=open&per_page=100" --paginate \
-              --jq '.[] | select(.head.sha == env.SHA) | .number')
-            prs=$(printf '%s\n' "$prs" "$found" | sed '/^$/d' | sort -un)
-          fi
-          for pr in $prs; do
-            handle "$pr"
-          done
+          handle "$PR"

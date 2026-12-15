@@ -59,13 +59,15 @@ NCOMP = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4, "MAT4": 16}
 
 def load_gltf(path):
     if path.endswith(".glb"):
-        data = open(path, "rb").read()
+        with open(path, "rb") as f:
+            data = f.read()
         jlen = struct.unpack_from("<I", data, 12)[0]
         g = json.loads(data[20:20 + jlen])
         blen = struct.unpack_from("<I", data, 20 + jlen)[0]
         bins = [data[28 + jlen:28 + jlen + blen]]
     else:
-        g = json.load(open(path))
+        with open(path) as f:
+            g = json.load(f)
         base = os.path.dirname(path)
         bins = []
         for b in g["buffers"]:
@@ -73,7 +75,8 @@ def load_gltf(path):
             if uri.startswith("data:"):
                 bins.append(base64.b64decode(uri.split(",", 1)[1]))
             else:
-                bins.append(open(os.path.join(base, uri), "rb").read())
+                with open(os.path.join(base, uri), "rb") as f:
+                    bins.append(f.read())
 
     def accessor(i):
         a = g["accessors"][i]
