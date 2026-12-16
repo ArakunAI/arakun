@@ -51,6 +51,7 @@ impl Shell {
     }
 
     pub(super) fn new_terminal(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        crate::telemetry::count(crate::telemetry::Counter::TerminalOpened);
         self.spawn_terminal(true, window, cx);
     }
 

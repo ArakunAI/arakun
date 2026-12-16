@@ -3457,6 +3457,7 @@ impl Shell {
                 saved.sign_ins = link.pair_sign_ins;
                 link.saved.push(saved);
                 servers::save(&link.saved);
+                crate::telemetry::first_use(crate::telemetry::Feature::Server);
             }
             Event::TokenKept => {
                 match link.saved.iter_mut().find(|s| s.id == id) {

@@ -2539,6 +2539,7 @@ impl Shell {
             crate::telemetry::events::ENVIRONMENT_CREATED,
             &[("auto_name", if auto_name { "true" } else { "false" })],
         );
+        crate::telemetry::count(crate::telemetry::Counter::WorktreeCreated);
         if project.env_index(&path).is_none() {
             project
                 .environments
@@ -2629,6 +2630,7 @@ impl Shell {
                     crate::telemetry::events::VIEW_OPENED,
                     &[("view", title)],
                 );
+                count_view(&kind);
                 let mut tab = Tab::new(title, kind);
                 tab.preview = true;
                 let active = strip.active_tab;
@@ -5848,6 +5850,19 @@ fn drop_envs(
     }
     *active_project = (*active_project).min(projects.len().saturating_sub(1));
     touched
+}
+
+/// Counts a view tab just opened, for usage counts.
+fn count_view(kind: &TabKind) {
+    match kind {
+        #[cfg(feature = "canvas")]
+        TabKind::Canvas => crate::telemetry::count(crate::telemetry::Counter::CanvasOpened),
+        #[cfg(feature = "posthog")]
+        TabKind::PostHog => crate::telemetry::first_use(crate::telemetry::Feature::Posthog),
+        #[cfg(feature = "cloudflare")]
+        TabKind::Cloudflare => crate::telemetry::first_use(crate::telemetry::Feature::Cloudflare),
+        _ => {}
+    }
 }
 
 #[cfg(test)]

@@ -748,6 +748,7 @@ impl Shell {
             crate::telemetry::events::ENVIRONMENT_CREATED,
             &[("auto_name", "true")],
         );
+        crate::telemetry::count(crate::telemetry::Counter::WorktreeCreated);
         let project = &mut self.projects[pi];
         if project.env_index(&path).is_none() {
             let mut env = crate::model::Environment::new(path.clone(), Some(branch.clone()), false);

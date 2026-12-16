@@ -564,6 +564,7 @@ impl ArtifactsView {
         if self.showing.as_deref() != Some(address) {
             self.showing = Some(address.to_string());
             page.view.update(cx, |p, cx| p.navigate(address, cx));
+            crate::telemetry::count(crate::telemetry::Counter::ArtifactOpened);
         } else if stale {
             page.view.update(cx, |p, cx| p.reload(cx));
         }

@@ -27,6 +27,9 @@
 //! What PostHog took is written to `app_dir/telemetry-sent.jsonl`, one event
 //! per line, so Settings › Privacy can show the user all of it (`sent_events`).
 //!
+//! Feature use is counted on the machine and sent once a day as one
+//! `daily usage` event (`counts`).
+//!
 //! Feedback is different. A survey response the user sends on purpose (user
 //! and error feedback) goes out even if usage is off, because pressing Send is
 //! the consent (`feedback_allowed`). Agent feedback and popover surveys still
@@ -44,6 +47,10 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
 use crate::t;
+
+mod counts;
+
+pub use counts::{Counter, Feature, count, first_use};
 
 /// The project token: write-only, so it is safe in the binary. A build can
 /// point at another project with `ARAKUN_POSTHOG_KEY` (empty turns it off).
@@ -99,6 +106,16 @@ static STARTED: OnceLock<()> = OnceLock::new();
 /// when the user says yes. A no, or quitting first, drops them unsent.
 static HOLDING: AtomicBool = AtomicBool::new(false);
 static LAUNCHED: OnceLock<std::time::Instant> = OnceLock::new();
+
+/// Whether usage events and counts are kept now: usage is on, or the first
+/// answer is still open.
+fn counting() -> bool {
+    USAGE.load(Ordering::Relaxed) || HOLDING.load(Ordering::Relaxed)
+}
+
+fn usage() -> bool {
+    USAGE.load(Ordering::Relaxed)
+}
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|e| e.into_inner())
@@ -202,6 +219,8 @@ pub fn init() {
     });
     HOLDING.store(should_ask(), Ordering::Relaxed);
     apply(effective());
+    // The days Arakun was closed on, or quit before the date changed.
+    counts::roll();
 }
 
 /// Saves the user's answer (from the first-launch question or Settings) and
@@ -228,6 +247,9 @@ fn apply(choice: Consent) {
     USAGE.store(choice.usage, Ordering::Relaxed);
     // What was queued while a choice was on is not sent once it is off.
     lock(&queue().events).retain(|e| allowed(e, choice));
+    if !choice.usage && !HOLDING.load(Ordering::Relaxed) {
+        counts::forget();
+    }
     if choice.crashes || choice.usage {
         start_sender();
     }
@@ -377,11 +399,6 @@ pub fn capture_with(event: &str, props: &[(&str, &str)], counts: &[(&str, u64)])
     if event == events::SURVEY_SENT {
         return;
     }
-    note_event(event);
-    let usage = USAGE.load(Ordering::Relaxed);
-    if !usage && !HOLDING.load(Ordering::Relaxed) {
-        return;
-    }
     let mut map: Map<String, Value> = props
         .iter()
         .map(|(k, v)| (k.to_string(), Value::from(*v)))
@@ -390,8 +407,18 @@ pub fn capture_with(event: &str, props: &[(&str, &str)], counts: &[(&str, u64)])
         map.insert(k.to_string(), Value::from(*v));
     }
     map.insert("launch_id".into(), launch_id().into());
-    let event = event_json(event, map);
-    if usage {
+    capture_props(event, map);
+}
+
+/// Queues a usage event with `props` as they are, or holds it while the
+/// first answer is open.
+fn capture_props(event: &str, props: Map<String, Value>) {
+    note_event(event);
+    if !counting() {
+        return;
+    }
+    let event = event_json(event, props);
+    if usage() {
         enqueue(event);
     } else {
         hold(event);
@@ -468,6 +495,9 @@ fn release_held(send: bool) {
         for event in held {
             enqueue(event);
         }
+        counts::keep();
+    } else {
+        counts::forget();
     }
 }
 
@@ -476,6 +506,7 @@ fn release_held(send: bool) {
 pub fn quit() {
     let minutes = LAUNCHED.get().map_or(0, |t| t.elapsed().as_secs() / 60);
     capture_with(events::APP_QUIT, &[], &[("minutes_open", minutes)]);
+    counts::save();
     // Before the flush: a kill during its wait must not look like a crash.
     crate::crash::mark_clean_exit();
     flush();
@@ -702,6 +733,10 @@ pub mod events {
     pub const SURVEY_SENT: &str = "survey sent";
     // l10n: a PostHog event name
     pub const INSTALL_SOURCE: &str = "install source";
+    // l10n: a PostHog event name
+    pub const DAILY_USAGE: &str = "daily usage";
+    // l10n: a PostHog event name
+    pub const FEATURE_FIRST_USED: &str = "feature first used";
 }
 
 // ---- events -----------------------------------------------------------------
@@ -885,6 +920,8 @@ fn send_loop() {
                 .unwrap_or_else(|e| e.into_inner());
             Vec::from(std::mem::take(&mut *events))
         };
+        counts::roll();
+        counts::save();
         send(&batch, agent());
     }
 }
@@ -1591,12 +1628,16 @@ mod tests {
 
     #[test]
     fn held_events_go_out_only_after_a_yes() {
-        // The only test that touches the held list and the queue.
+        // The only test that touches the held list, the queue and the counts.
         let event = |n: u64| json!({"event": "app launched", "n": n});
         hold(event(1));
+        counts::seed("terminal_opened");
+        assert_eq!(counts::counted("terminal_opened"), 1);
         release_held(false);
         assert!(lock(held()).is_empty());
         assert!(lock(&queue().events).is_empty());
+        // Counts kept for the answer go with a no too.
+        assert_eq!(counts::counted("terminal_opened"), 0);
 
         hold(event(2));
         release_held(true);

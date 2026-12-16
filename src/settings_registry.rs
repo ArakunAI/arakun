@@ -417,7 +417,9 @@ pub fn set(id: Id, on: bool) -> Option<Saving> {
     if e.forced().is_some() {
         return None;
     }
-    Some((e.switch?.set)(on))
+    let saving = (e.switch?.set)(on);
+    crate::telemetry::count(crate::telemetry::Counter::SettingChanged(e.key));
+    Some(saving)
 }
 
 #[cfg(target_os = "linux")]

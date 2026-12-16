@@ -710,6 +710,8 @@ impl Shell {
             return self.linear_fail(&start, line, window, cx);
         };
         self.mark_session_linear(&env_path, &session, &detail.issue.identifier, cx);
+        crate::telemetry::count(crate::telemetry::Counter::LinearSessionStarted);
+        crate::telemetry::first_use(crate::telemetry::Feature::Linear);
         if let Some(run) = self.linear_runs.by_agent_session(&start.agent_session) {
             run.session = Some(session.to_string());
             run.environment = Some(env_path);

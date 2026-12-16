@@ -240,6 +240,17 @@ fn main() {
         }
         keymap::bind_keys(cx);
         input::bind_keys(cx);
+        // A shortcut is counted by the action its key ran, never the key.
+        cx.observe_keystrokes(|event, _, _| {
+            if let Some(id) = event
+                .action
+                .as_ref()
+                .and_then(|a| keymap::action_of(a.name()))
+            {
+                telemetry::count(telemetry::Counter::Shortcut(id));
+            }
+        })
+        .detach();
         app_menu::install(cx);
         signals::quit_on_signals(cx);
         // Registered before any other quit step, so the deadline covers them all.

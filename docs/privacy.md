@@ -96,6 +96,25 @@ one for usage counts, and a button for feedback:
   session started (with the agent), agent turn finished (with the agent, how it
   stopped and how many seconds it took), project added, environment created, a
   built-in view opened (with its name) and a browser tab opened.
+- **Daily usage:** one event per day with how often features were used that day,
+  counted on your computer. It has the day (a date, no time) and a number for each
+  of these that was used:
+  - `palette_command:<action>` and `shortcut:<action>`: an action run from the
+    palette or by its keys, by Arakun's name for the action (such as
+    `new-terminal`), never what it ran on;
+  - `setting_changed:<setting>`: a switch in Settings turned on or off, by the
+    setting's name (such as `set-island`), never whether it went on or off;
+  - `terminal_opened`, `worktree_created`, `linear_session_started`,
+    `cloud_environment_woken`, `phone_connected`, `artifact_opened`,
+    `canvas_opened`, `session_resumed` and `subagent_started`.
+
+  A day has at most 200 of these; past that, or for a name that isn't a plain
+  one, uses count as `other`. A day's counts go on the first launch or date change
+  (UTC) after it, never one action or its time.
+- **Feature first used:** once per install, the first time you use Linear, a cloud
+  environment, a phone, a server, the PostHog tab or the Cloudflare tab, one event
+  with that feature's name (`linear`, `cloud_environment`, `phone`, `server`,
+  `posthog`, `cloudflare`).
 - **Where the install came from**, once, on the first launch: the site of the page
   you downloaded Arakun from (such as `t.co`) and the `utm_source`, `utm_medium` and
   `utm_campaign` of its link, never the rest of the link. Arakun reads them from the
@@ -129,7 +148,10 @@ are sent as they are, so a crash message can still name something it was working
 `telemetry-id` in Arakun's data folder (`~/.local/share/arakun` on Linux and macOS,
 `%LOCALAPPDATA%\arakun` on Windows); it is not tied to any account, PostHog makes no
 person profile from it and no location from your IP, and deleting the file starts a
-new one. Your answer is kept in `telemetry.json` in the same folder.
+new one. Your answer is kept in `telemetry.json` in the same folder. The day's
+counts and the features whose first use was sent are kept in
+`telemetry-counts.json` there, only while usage counts are on: turning them off
+deletes it.
 
 Settings › Privacy › What Arakun sent lists the newest 200 events this computer
 sent, crash reports included, each as it was sent: its name, its time and every

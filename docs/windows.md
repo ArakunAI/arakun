@@ -182,6 +182,7 @@ With `ARAKUN_STATE` set, these are in the folder of that file instead.
 | The merges archived | `%LOCALAPPDATA%\arakun\settled.json` |
 | Your answer about crash reports and usage counts (Settings › Privacy) | `%LOCALAPPDATA%\arakun\telemetry.json` |
 | What Arakun sent to its PostHog project, newest last (Settings › Privacy) | `%LOCALAPPDATA%\arakun\telemetry-sent.jsonl` |
+| Feature use counted on the day, and the features whose first use was sent (Settings › Privacy) | `%LOCALAPPDATA%\arakun\telemetry-counts.json` |
 | Held while the update channel switches | `%LOCALAPPDATA%\arakun\update-channel.lock` |
 | Every panic, kept on this machine | `%LOCALAPPDATA%\arakun\crash.log` |
 | That Arakun is running: one left behind means the last run crashed | `%LOCALAPPDATA%\arakun\running` |

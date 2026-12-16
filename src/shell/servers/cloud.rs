@@ -573,6 +573,9 @@ impl Shell {
                     this.teams.update(cx, |t, cx| t.session_ended(cx));
                     return;
                 }
+                if done.is_ok() {
+                    count_cloud_call(&call);
+                }
                 if call == CloudCall::Make {
                     made(row, done);
                 } else {
@@ -682,6 +685,22 @@ impl Shell {
             });
         })
         .detach();
+    }
+}
+
+/// Counts a cloud call that went through, for usage counts.
+fn count_cloud_call(call: &CloudCall) {
+    use crate::telemetry::{Counter, Feature, count, first_use};
+    match call {
+        CloudCall::Make => first_use(Feature::CloudEnvironment),
+        CloudCall::Act {
+            act: CloudAct::Wake,
+            ..
+        } => {
+            count(Counter::CloudEnvironmentWoken);
+            first_use(Feature::CloudEnvironment);
+        }
+        _ => {}
     }
 }
 

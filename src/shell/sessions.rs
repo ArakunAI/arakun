@@ -670,6 +670,7 @@ impl Shell {
             }
             ThreadEvent::SubagentsChanged { spawned } => {
                 if spawned.is_some() {
+                    crate::telemetry::count(crate::telemetry::Counter::SubagentStarted);
                     self.subagent_spawned(id, cx);
                 }
                 // The thread stays idle while subagents come and go, so no
@@ -1716,6 +1717,7 @@ impl Shell {
         strip.active_tab = match strip.session_tab(&id) {
             Some(t) => t,
             None => {
+                crate::telemetry::count(crate::telemetry::Counter::SessionResumed);
                 // The environment's only tab, a blank one, turns into the session.
                 let mut own = strip
                     .tabs

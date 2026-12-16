@@ -568,6 +568,28 @@ fn bindings() -> Vec<KeyBinding> {
     out
 }
 
+/// The id in `crate::actions` of the action a key ran, from the name of the
+/// gpui action its binding dispatched. None for a local key.
+pub fn action_of(gpui_name: &str) -> Option<&'static str> {
+    static NAMES: std::sync::OnceLock<std::collections::HashMap<&'static str, &'static str>> =
+        std::sync::OnceLock::new();
+    NAMES
+        .get_or_init(|| {
+            let mut names = std::collections::HashMap::new();
+            for sc in SHORTCUTS.iter().filter(|sc| !sc.context.is_empty()) {
+                for (i, keys) in sc.keys.iter().enumerate() {
+                    let b = sc.binds[if sc.binds.len() == 1 { 0 } else { i }];
+                    if let (Some(make), Some(action)) = (b.make, b.action) {
+                        names.insert(bind(keys, make, sc.context).action().name(), action);
+                    }
+                }
+            }
+            names
+        })
+        .get(gpui_name)
+        .copied()
+}
+
 /// A binding for this platform; see `platform::keystroke`. The Cmd chords it
 /// makes on macOS work over the terminal too, all but Cmd+F, which finds in
 /// the terminal there; Cmd+[ and Cmd+] leave a browser tab its own back and
@@ -767,6 +789,13 @@ fn label(mods: &str, key: &str, arrows: bool) -> String {
 mod tests {
     use super::*;
     use std::collections::HashMap;
+
+    #[test]
+    fn a_key_names_the_action_it_ran() {
+        use gpui::Action;
+        assert_eq!(action_of(shell::QuickSwitch.name()), Some("open-palette"));
+        assert_eq!(action_of("no::SuchAction"), None);
+    }
 
     /// The table in docs/shortcuts.md, between its markers.
     fn doc_section() -> String {

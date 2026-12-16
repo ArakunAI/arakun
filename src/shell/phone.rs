@@ -1363,6 +1363,7 @@ impl Shell {
     fn phone_incoming(&mut self, msg: Incoming, window: &mut Window, cx: &mut Context<Self>) {
         match msg {
             Incoming::Connected(id, _device) => {
+                crate::telemetry::count(crate::telemetry::Counter::PhoneConnected);
                 let inbox = self.phone_inbox(cx);
                 if let Some(link) = &mut self.phone {
                     link.server.send(id, inbox.clone());
@@ -1384,6 +1385,7 @@ impl Shell {
             }
             // The first time is worth a word: the account let it in alone.
             Incoming::NewDevice { name, .. } => {
+                crate::telemetry::first_use(crate::telemetry::Feature::Phone);
                 self.notify(
                     AlertKind::Info,
                     &t!("phone-device-first-time", name = name.clone()),
@@ -1396,6 +1398,9 @@ impl Shell {
             }
             // The device's sockets close on their own; `Disconnected` tidies the rest.
             Incoming::Paired | Incoming::Renamed | Incoming::Subscribed | Incoming::Unpaired => {
+                if matches!(msg, Incoming::Paired) {
+                    crate::telemetry::first_use(crate::telemetry::Feature::Phone);
+                }
                 self.save_devices();
                 self.sync_phone_view(cx);
             }
