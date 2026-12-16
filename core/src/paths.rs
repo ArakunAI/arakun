@@ -115,6 +115,7 @@ files! {
     own file SETTLED = "settled.json", "The merges archived";
     own file TELEMETRY = "telemetry.json", "Your answer about crash reports and usage counts (Settings › Privacy)";
     own file TELEMETRY_SENT = "telemetry-sent.jsonl", "What Arakun sent to its PostHog project, newest last (Settings › Privacy)";
+    own file TELEMETRY_COUNTS = "telemetry-counts.json", "Feature use counted on the day, and the features whose first use was sent (Settings › Privacy)";
     own file UPDATE_CHANNEL_LOCK = "update-channel.lock", "Held while the update channel switches";
     own file CRASH_LOG = "crash.log", "Every panic, kept on this machine";
     own file RUNNING = "running", "That Arakun is running: one left behind means the last run crashed";

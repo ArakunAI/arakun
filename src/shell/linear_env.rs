@@ -113,6 +113,7 @@ impl Shell {
                 crate::telemetry::events::ENVIRONMENT_CREATED,
                 &[("auto_name", "false")],
             );
+            crate::telemetry::count(crate::telemetry::Counter::WorktreeCreated);
         }
         self.refresh_project(pi, cx);
         // A worktree that was already there has had its setup. The terminal

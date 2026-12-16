@@ -189,7 +189,11 @@ impl Shell {
         };
         link.knocks.answered(label);
         let why = match done {
-            Ok(()) => return,
+            Ok(()) => {
+                crate::telemetry::count(crate::telemetry::Counter::CloudEnvironmentWoken);
+                crate::telemetry::first_use(crate::telemetry::Feature::CloudEnvironment);
+                return;
+            }
             // It may still be starting: what waits stays, and goes out once
             // the connection is back. The next task knocks again.
             Err(e @ cloud::Error::Unreachable(_)) => {

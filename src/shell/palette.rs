@@ -223,13 +223,15 @@ impl Shell {
                 }
             }
             PaletteEvent::Run { target, keep } => {
+                if !*keep {
+                    self.close_palette(window, cx);
+                }
+                if let Some(name) = self.run_palette_target(target.clone(), window, cx) {
+                    crate::telemetry::count(crate::telemetry::Counter::PaletteCommand(name));
+                }
                 if *keep {
-                    self.run_palette_target(target.clone(), window, cx);
                     let items = self.palette_items(cx);
                     palette.update(cx, |p, cx| p.set_items(items, cx));
-                } else {
-                    self.close_palette(window, cx);
-                    self.run_palette_target(target.clone(), window, cx);
                 }
             }
             PaletteEvent::Bulk { op, targets } => {
@@ -1673,12 +1675,13 @@ impl Shell {
         items.push(item);
     }
 
+    /// Runs `target` and returns the id of the action it ran, if it was one.
     pub(super) fn run_palette_target(
         &mut self,
         target: Target,
         window: &mut Window,
         cx: &mut Context<Self>,
-    ) {
+    ) -> Option<&'static str> {
         match target {
             // Exempt from the action list: `act_for` says why.
             Target::Copy(text) => cx.write_to_clipboard(ClipboardItem::new_string(text)),
@@ -1703,11 +1706,13 @@ impl Shell {
                     },
                 );
                 // A person sees the result in the window; the reply is for commands.
-                if let Some(act) = act {
-                    let _ = self.run_action(act, Caller::Person, None, window, cx);
-                }
+                let act = act?;
+                let name = act.name();
+                let _ = self.run_action(act, Caller::Person, None, window, cx);
+                return Some(name);
             }
         }
+        None
     }
 
     pub(super) fn palette_ask(

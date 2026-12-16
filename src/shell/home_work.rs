@@ -201,6 +201,10 @@ impl Shell {
                             let title = crate::linear::prompt::title(&d);
                             let prompt = crate::linear::prompt::work(&d);
                             this.start_linked(project, branch, issue, title, prompt, window, cx);
+                            crate::telemetry::count(
+                                crate::telemetry::Counter::LinearSessionStarted,
+                            );
+                            crate::telemetry::first_use(crate::telemetry::Feature::Linear);
                         }
                         Err(e) => this.notify(
                             crate::island::AlertKind::Failure,
