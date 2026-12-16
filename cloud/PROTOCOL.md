@@ -778,12 +778,15 @@ Not in v1 either, and tracked as follow-ups:
 - moving a team made before the log onto it, and accepting an envelope whose
   sender was an admin when it was made, by the log, instead of refusing it and
   waiting for an admin to seal it again;
-- removing a device: a revocation signed by another of the user's devices, which
-  bumps the epoch in each of their teams; a cap that counts only active devices;
+- removing a device from the app and through the log: `POST /devices/<id>/revoke`,
+  signed by another active device of the same user, marks the device revoked,
+  deletes its envelopes, bumps the epoch of each of the user's teams and closes its
+  sockets. Revoked devices stop counting toward the caps and the rotation coverage,
+  and they can't act, endorse or sign log entries. Still open: revoking from the app,
+  a team admin revoking through the log, recovery for a user who lost every device,
   and a way to leave a device or user out of a rotation on purpose
-  ([#374](https://github.com/ArakunAI/arakun/issues/374)). Until then a lost or
-  stolen device gets every new key, and a user who loses every device cannot
-  register a new one.
+  ([#374](https://github.com/ArakunAI/arakun/issues/374)). Until then a user who loses
+  every device cannot register a new one.
 
 ## Paired agent reviews
 

@@ -161,7 +161,7 @@ export interface Devices {
 export function devicesIn(db: D1Database): Devices {
   return {
     sigPub: async (account, deviceId) =>
-      (await db.prepare("SELECT sig_pub FROM devices WHERE device_id = ? AND account_id = ?").bind(deviceId, account).first<{ sig_pub: string }>())?.sig_pub ?? null,
+      (await db.prepare("SELECT sig_pub FROM devices WHERE device_id = ? AND account_id = ? AND revoked_at IS NULL").bind(deviceId, account).first<{ sig_pub: string }>())?.sig_pub ?? null,
     first: (account) =>
       db
         .prepare("SELECT device_id, enc_pub FROM devices WHERE account_id = ? AND endorsed_by IS NULL")

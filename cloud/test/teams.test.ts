@@ -41,7 +41,7 @@ describe("devices", () => {
     expect(await expectJson(register(u, d), 201)).toEqual({ device_id: d.id });
     expect(await expectJson(register(u, d), 200)).toEqual({ device_id: d.id });
     const list = await expectJson(api(u, "GET", `/users/${u.id}/devices`), 200);
-    expect(list).toEqual([{ device_id: d.id, sig_pub: d.sigPub, enc_pub: d.encPub, name: "laptop", created_at: expect.any(Number), endorsed_by: null, endorsement_sig: null }]);
+    expect(list).toEqual([{ device_id: d.id, sig_pub: d.sigPub, enc_pub: d.encPub, name: "laptop", created_at: expect.any(Number), endorsed_by: null, endorsement_sig: null, revoked_at: null }]);
   });
 
   it("takes a later device only with an endorsement by one of the user's devices", async () => {
@@ -182,6 +182,67 @@ describe("devices", () => {
     expect((await expectJson<{ error: string }>(api(m.user, "GET", "/devices?users=abc"), 400)).error).toMatch(/users/);
     const many = Array(1251).fill(t.owner.user.id).join(",");
     expect((await expectJson<{ error: string }>(api(m.user, "GET", `/devices?users=${many}`), 400)).error).toMatch(/1250/);
+  });
+});
+
+describe("revocation", () => {
+  it("revokes a device: it gets no key, cannot act, and the team's epoch moves on", async () => {
+    const t = await team();
+    const { owner } = t;
+    const lost = await makeDevice();
+    await expectJson(register(owner.user, lost, owner.device, "phone"), 201);
+    await expectJson(
+      api(owner.user, "PUT", `/teams/${t.teamId}/envelopes`, {
+        device: owner.device,
+        body: { envelopes: [await envelope(t.teamId, 1, t.keys.get(1)!, lost, owner.device)] },
+      }),
+      200,
+    );
+    const teamEpoch = async () => (await expectJson<{ epoch: number }[]>(api(owner.user, "GET", "/teams"), 200)).find((x: any) => x.team_id === t.teamId)!.epoch;
+    expect(await teamEpoch()).toBe(1);
+
+    const revoked = await expectJson<{ device_id: string; revoked_at: number }>(
+      api(owner.user, "POST", `/devices/${lost.id}/revoke`, { device: owner.device }),
+      200,
+    );
+    expect(revoked.device_id).toBe(lost.id);
+    expect(typeof revoked.revoked_at).toBe("number");
+    expect(await teamEpoch()).toBe(2);
+    expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM envelopes WHERE device_id = ?").bind(lost.id).first<{ n: number }>()).toEqual({ n: 0 });
+
+    // The revoked device can't act any more.
+    expect((await expectJson<{ error: string }>(api(owner.user, "POST", `/devices/${owner.device.id}/revoke`, { device: lost }), 403)).error).toMatch(/not one of your devices/);
+    const listed = await expectJson<{ device_id: string; revoked_at: number | null }[]>(api(owner.user, "GET", `/users/${owner.user.id}/devices`), 200);
+    expect(listed.find((d) => d.device_id === lost.id)!.revoked_at).toBe(revoked.revoked_at);
+  });
+
+  it("answers the same time when a device is revoked again, and bumps nothing twice", async () => {
+    const t = await team();
+    const { owner } = t;
+    const lost = await makeDevice();
+    await expectJson(register(owner.user, lost, owner.device, "phone"), 201);
+    const first = await expectJson<{ revoked_at: number }>(api(owner.user, "POST", `/devices/${lost.id}/revoke`, { device: owner.device }), 200);
+    const again = await expectJson<{ revoked_at: number }>(api(owner.user, "POST", `/devices/${lost.id}/revoke`, { device: owner.device }), 200);
+    expect(again.revoked_at).toBe(first.revoked_at);
+    const row = await env.DB.prepare("SELECT epoch FROM teams WHERE team_id = ?").bind(t.teamId).first<{ epoch: number }>();
+    expect(row!.epoch).toBe(2);
+  });
+
+  it("refuses a device revoking itself, another user's device, and a revoked device's endorsement", async () => {
+    const t = await team();
+    const { owner } = t;
+    const other = await user(9101, "someone-else");
+    const otherDevice = await makeDevice();
+    await expectJson(register(other, otherDevice), 201);
+    const lost = await makeDevice();
+    await expectJson(register(owner.user, lost, owner.device, "phone"), 201);
+    expect((await expectJson<{ error: string }>(api(owner.user, "POST", `/devices/${owner.device.id}/revoke`, { device: owner.device }), 400)).error).toMatch(/itself/);
+    await expectJson(api(owner.user, "POST", `/devices/${otherDevice.id}/revoke`, { device: owner.device }), 404);
+    await expectJson(api(owner.user, "POST", `/devices/${lost.id}/revoke`, { device: owner.device }), 200);
+
+    // The revoked device no longer endorses a new one.
+    const fresh = await makeDevice();
+    expect((await expectJson<{ error: string }>(register(owner.user, fresh, lost), 400)).error).toMatch(/not one of yours/);
   });
 });
 
