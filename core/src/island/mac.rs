@@ -262,19 +262,6 @@ pub fn follow_screen() -> Option<Edge> {
     Some(spot.edge)
 }
 
-/// Takes this process out of the Dock and the app switcher: the island's host
-/// is not an app the user switches to.
-pub fn hide_from_dock() {
-    const ACCESSORY: isize = 1;
-    // SAFETY: as in `adopt`.
-    unsafe {
-        let app = send!(fn() -> Id)(class(c"NSApplication"), sel(c"sharedApplication"));
-        if !app.is_null() {
-            send!(fn(isize) -> bool)(app, sel(c"setActivationPolicy:"), ACCESSORY);
-        }
-    }
-}
-
 /// Brings the app with this process id to the front.
 pub fn activate(pid: u32) {
     const ALL_WINDOWS: usize = 1 << 0;
