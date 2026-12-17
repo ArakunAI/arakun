@@ -11,6 +11,7 @@ import { createLink, type Link } from "../lib/link";
 import { setPairMessage } from "../lib/start";
 import { demoLink } from "../screens/demo";
 import { toast } from "../ui";
+import { watchSignedOut } from "../watch/start";
 import { useAccount } from "./AccountProvider";
 import { setPaired, usePaired } from "./paired";
 import { pick, usePicked } from "./picked";
@@ -45,11 +46,13 @@ export function useComputerLink(): Link | null {
   const label = !made && signedIn && computer ? computer.label : null;
   const link = useSyncExternalStore(subscribePool, () => (label ? peekLink(label) : null));
 
-  // Signed out, the computer goes with the session, and every link with it.
+  // Signed out, the computer goes with the session, and every link with it;
+  // the watch forgets what it showed.
   useEffect(() => {
     if (session && !signedIn) {
       pick(null);
       closeAll();
+      watchSignedOut();
     }
   }, [session, signedIn]);
 

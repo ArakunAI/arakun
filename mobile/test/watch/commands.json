@@ -1,0 +1,10 @@
+[
+  { "v": 1, "do": "list" },
+  { "v": 1, "do": "open", "id": "s1" },
+  { "v": 1, "do": "close", "id": "s1" },
+  { "v": 1, "do": "send", "id": "s1", "text": "Now run the linter too" },
+  { "v": 1, "do": "answer", "id": "s1", "call": "t1", "option": "yes" },
+  { "v": 1, "do": "answer", "id": "s1", "call": "q2", "text": "Use the staging database" },
+  { "v": 1, "do": "stop", "id": "s1" },
+  { "v": 1, "do": "open", "id": "s1", "rid": "r7" }
+]
