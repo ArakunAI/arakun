@@ -81,6 +81,7 @@ type Handler = (c: Ctx, ...params: string[]) => Promise<Response>;
 const ROUTES: [string, RegExp, Handler][] = [
   ["GET", /^\/events$/, openUserEvents],
   ["POST", /^\/devices$/, registerDevice],
+  ["POST", /^\/devices\/([^/]+)\/revoke$/, revokeDevice],
   ["GET", /^\/devices$/, listPeopleDevices],
   ["GET", /^\/users\/([^/]+)\/devices$/, listDevices],
   ["POST", /^\/teams$/, createTeam],
@@ -176,7 +177,7 @@ async function callerDevice(c: Ctx): Promise<Device | Response> {
   const id = c.request.headers.get(DEVICE_HEADER);
   if (!id) return error(400, `${DEVICE_HEADER} is required`);
   const row = DEVICE_ID.test(id)
-    ? await c.env.DB.prepare("SELECT device_id, sig_pub FROM devices WHERE device_id = ? AND account_id = ?").bind(id, c.me.accountId).first<Device>()
+    ? await c.env.DB.prepare("SELECT device_id, sig_pub FROM devices WHERE device_id = ? AND account_id = ? AND revoked_at IS NULL").bind(id, c.me.accountId).first<Device>()
     : null;
   return row ?? error(403, `${DEVICE_HEADER} is not one of your devices`);
 }
@@ -216,7 +217,7 @@ async function registerDevice(c: Ctx): Promise<Response> {
       return error(400, 'endorsement is null or {"by", "sig"}');
     }
     const by = await db
-      .prepare("SELECT sig_pub FROM devices WHERE device_id = ? AND account_id = ?")
+      .prepare("SELECT sig_pub FROM devices WHERE device_id = ? AND account_id = ? AND revoked_at IS NULL")
       .bind(endorsement["by"], me)
       .first<{ sig_pub: string }>();
     if (!by) return error(400, "the endorsing device is not one of yours");
@@ -235,7 +236,9 @@ async function registerDevice(c: Ctx): Promise<Response> {
   // makes the next change nothing, and `known()` below then finds the row.
   const maxDevices = (await planFor(c.env.CONFIG, c.me.plan)).teamDevices;
   const first = endorsedBy === null;
-  const condition = first ? "NOT EXISTS (SELECT 1 FROM devices WHERE account_id = ?2)" : "(SELECT COUNT(*) FROM devices WHERE account_id = ?2) < ?9";
+  // A revoked device no longer counts toward the cap; a first device still
+  // needs no endorsement only when the account has never had one.
+  const condition = first ? "NOT EXISTS (SELECT 1 FROM devices WHERE account_id = ?2)" : "(SELECT COUNT(*) FROM devices WHERE account_id = ?2 AND revoked_at IS NULL) < ?9";
   const result = await idempotent(
     db.prepare(
       `INSERT INTO devices (device_id, account_id, sig_pub, enc_pub, name, created_at, endorsed_by, endorsement_sig)
@@ -257,12 +260,12 @@ async function registerDevice(c: Ctx): Promise<Response> {
 
 /// The teams of an account (`who`) that have MAX_ENVELOPES devices already.
 function fullTeamsOf(who: string): string {
-  return `SELECT 1 FROM members m JOIN members o ON o.team_id = m.team_id JOIN devices d ON d.account_id = o.account_id
+  return `SELECT 1 FROM members m JOIN members o ON o.team_id = m.team_id JOIN devices d ON d.account_id = o.account_id AND d.revoked_at IS NULL
     WHERE m.account_id = ${who} GROUP BY m.team_id HAVING COUNT(*) >= ${MAX_ENVELOPES}`;
 }
 /// The number of devices of a team's members.
 function devicesOfTeam(team: string): string {
-  return `(SELECT COUNT(*) FROM members m JOIN devices d ON d.account_id = m.account_id WHERE m.team_id = ${team})`;
+  return `(SELECT COUNT(*) FROM members m JOIN devices d ON d.account_id = m.account_id AND d.revoked_at IS NULL WHERE m.team_id = ${team})`;
 }
 const TEAM_DEVICES_FULL = `a team has ${MAX_ENVELOPES} devices, as many as one key can be sealed for in one request`;
 
@@ -277,6 +280,57 @@ async function teamPlan(env: Env, teamId: string): Promise<Plan> {
   return { ...plans[0]!, teamMembers: Math.max(...plans.map((p) => p.teamMembers)), teamChannels: Math.max(...plans.map((p) => p.teamChannels)) };
 }
 
+/// POST /devices/<id>/revoke: another active device of the caller's removes
+/// this one. It gets no key from now on: its envelopes go, every team of the
+/// user gets a new epoch the next key can't reach it through, and its open
+/// sockets close. A device that is already revoked answers with the same time.
+async function revokeDevice(c: Ctx, id: string): Promise<Response> {
+  const by = await callerDevice(c);
+  if (by instanceof Response) return by;
+  if (!DEVICE_ID.test(id)) return notFound();
+  if (id === by.device_id) return error(400, "a device cannot revoke itself: revoke it from another device");
+  const db = c.env.DB;
+  const target = await db
+    .prepare("SELECT revoked_at FROM devices WHERE device_id = ? AND account_id = ?")
+    .bind(id, c.me.accountId)
+    .first<{ revoked_at: number | null }>();
+  if (!target) return notFound();
+  if (target.revoked_at !== null) return Response.json({ device_id: id, revoked_at: target.revoked_at });
+
+  const at = now();
+  const accountId = c.me.accountId;
+  const teamRows = await db.prepare("SELECT team_id FROM members WHERE account_id = ?").bind(accountId).all<{ team_id: string }>();
+  // The guards compare revoked_at to this request's time, so only the request
+  // that revoked the device bumps epochs and deletes envelopes.
+  const won = `EXISTS (SELECT 1 FROM devices WHERE device_id = ?1 AND revoked_at = ?2)`;
+  await db.batch([
+    db.prepare("UPDATE devices SET revoked_at = ?2 WHERE device_id = ?1 AND account_id = ?3 AND revoked_at IS NULL").bind(id, at, accountId),
+    db.prepare(`DELETE FROM envelopes WHERE device_id = ?1 AND ${won}`).bind(id, at),
+    db
+      .prepare(`UPDATE teams SET epoch = epoch + 1 WHERE team_id IN (SELECT team_id FROM members WHERE account_id = ?3) AND ${won}`)
+      .bind(id, at, accountId),
+  ]);
+
+  // Sockets close now. Channels and events refuse a kick by account, so the
+  // user's other devices reconnect too, and they see the revocation.
+  const teamIds = teamRows.results.map((r) => r.team_id);
+  const channelRows = teamIds.length
+    ? await db
+        .prepare(`SELECT team_id, channel_id FROM channels WHERE team_id IN (SELECT team_id FROM members WHERE account_id = ?)`)
+        .bind(accountId)
+        .all<{ team_id: string; channel_id: string }>()
+    : { results: [] };
+  const kicks = await Promise.allSettled([
+    ...channelRows.results.map((ch) => channelStub(c.env, ch.team_id, ch.channel_id).kick(accountId)),
+    ...teamIds.map((teamId) => eventsStub(c.env, `team:${teamId}`).kick(accountId)),
+    eventsStub(c.env, `user:${accountId}`).kick(accountId),
+  ]);
+  for (const k of kicks) if (k.status === "rejected") report("kick failed", k.reason);
+  for (const teamId of teamIds) await teamChanged(c.env, teamId, "devices", "envelopes");
+  await userChanged(c.env, [accountId], "devices", "teams");
+  return Response.json({ device_id: id, revoked_at: at });
+}
+
 async function listDevices(c: Ctx, id: string): Promise<Response> {
   if (!NUMERIC_ID.test(id)) return notFound();
   const accountId = Number(id);
@@ -289,7 +343,7 @@ async function listDevices(c: Ctx, id: string): Promise<Response> {
     if (!shared) return notFound();
   }
   const { results } = await c.env.DB.prepare(
-    "SELECT device_id, sig_pub, enc_pub, name, created_at, endorsed_by, endorsement_sig FROM devices WHERE account_id = ? ORDER BY created_at, device_id",
+    "SELECT device_id, sig_pub, enc_pub, name, created_at, endorsed_by, endorsement_sig, revoked_at FROM devices WHERE account_id = ? ORDER BY created_at, device_id",
   )
     .bind(accountId)
     .all();
@@ -315,7 +369,7 @@ async function listPeopleDevices(c: Ctx): Promise<Response> {
   const { results } = await c.env.DB.prepare(
     `WITH people(account_id) AS (
        SELECT ?1 UNION SELECT b.account_id FROM members a JOIN members b ON b.team_id = a.team_id WHERE a.account_id = ?1)
-     SELECT p.account_id, d.device_id, d.sig_pub, d.enc_pub, d.name, d.created_at, d.endorsed_by, d.endorsement_sig
+     SELECT p.account_id, d.device_id, d.sig_pub, d.enc_pub, d.name, d.created_at, d.endorsed_by, d.endorsement_sig, d.revoked_at
      FROM people p LEFT JOIN devices d ON d.account_id = p.account_id
      WHERE ?2 IS NULL OR p.account_id IN (SELECT value FROM json_each(?2))
      ORDER BY p.account_id, d.created_at, d.device_id`,
@@ -326,9 +380,9 @@ async function listPeopleDevices(c: Ctx): Promise<Response> {
   // devices" from "left out".
   // `github_id` is the account ID, under the name clients read.
   const people: { github_id: number; devices: unknown[] }[] = [];
-  for (const { account_id, device_id, sig_pub, enc_pub, name, created_at, endorsed_by, endorsement_sig } of results) {
+  for (const { account_id, device_id, sig_pub, enc_pub, name, created_at, endorsed_by, endorsement_sig, revoked_at } of results) {
     if (people.at(-1)?.github_id !== account_id) people.push({ github_id: account_id, devices: [] });
-    if (device_id !== null) people.at(-1)!.devices.push({ device_id, sig_pub, enc_pub, name, created_at, endorsed_by, endorsement_sig });
+    if (device_id !== null) people.at(-1)!.devices.push({ device_id, sig_pub, enc_pub, name, created_at, endorsed_by, endorsement_sig, revoked_at });
   }
   return Response.json(people);
 }
@@ -924,7 +978,8 @@ async function approve(c: Ctx, teamId: string, id: string): Promise<Response> {
 
   const envelopes = await signedEnvelopes(body, teamId, device);
   if (envelopes instanceof Response) return envelopes;
-  const { results } = await db.prepare("SELECT device_id FROM devices WHERE account_id = ?").bind(accountId).all<{ device_id: string }>();
+  // Only active devices: a revoked one is not owed an envelope.
+  const { results } = await db.prepare("SELECT device_id FROM devices WHERE account_id = ? AND revoked_at IS NULL").bind(accountId).all<{ device_id: string }>();
   const theirs = new Set(results.map((d) => d.device_id));
   // What the admin reviewed: their devices and the team's keyed_epoch. An
   // applicant who added a device, or a rotation that ended, since then is a
@@ -972,7 +1027,7 @@ async function approve(c: Ctx, teamId: string, id: string): Promise<Response> {
          WHERE EXISTS (SELECT 1 FROM pending WHERE team_id = ?1 AND account_id = ?2 AND request_id = ?6)
            AND ${stillAdmin("?1", "?7", "?3")}
            AND (SELECT keyed_epoch FROM teams WHERE team_id = ?1) = ?4
-           AND (SELECT COUNT(*) FROM devices WHERE account_id = ?2) = ?5
+           AND (SELECT COUNT(*) FROM devices WHERE account_id = ?2 AND revoked_at IS NULL) = ?5
            AND (SELECT COUNT(*) FROM members WHERE team_id = ?1) < ?8
            AND ${devicesOfTeam("?1")} + ?5 <= ${MAX_ENVELOPES}
            AND ${logAt(log.head)}
@@ -1107,7 +1162,7 @@ function storeEnvelope(db: D1Database, e: Envelope, t: number, roster: number, s
 function insertEnvelope(extra: string, rotation: 0 | 1 = 0): string {
   return `INSERT INTO envelopes (team_id, device_id, epoch, body, created_at, rotation)
     SELECT ?1, ?2, ?3, ?4, ?5, ${rotation} WHERE EXISTS (
-      SELECT 1 FROM devices d JOIN members m ON m.account_id = d.account_id AND m.team_id = ?1 WHERE d.device_id = ?2) ${extra}
+      SELECT 1 FROM devices d JOIN members m ON m.account_id = d.account_id AND m.team_id = ?1 WHERE d.device_id = ?2 AND d.revoked_at IS NULL) ${extra}
     ON CONFLICT DO UPDATE SET body = excluded.body, rotation = excluded.rotation
     WHERE json_extract(envelopes.body, '$.from') = json_extract(excluded.body, '$.from') OR NOT ${senderIsAdmin("envelopes")}`;
 }
@@ -1164,7 +1219,7 @@ async function putEnvelopes(c: Ctx, teamId: string): Promise<Response> {
 
   const db = c.env.DB;
   const { results } = await db
-    .prepare("SELECT d.device_id FROM devices d JOIN members m ON m.account_id = d.account_id WHERE m.team_id = ?")
+    .prepare("SELECT d.device_id FROM devices d JOIN members m ON m.account_id = d.account_id WHERE m.team_id = ? AND d.revoked_at IS NULL")
     .bind(teamId)
     .all<{ device_id: string }>();
   const memberDevices = new Set(results.map((d) => d.device_id));
@@ -1210,7 +1265,7 @@ async function putEnvelopes(c: Ctx, teamId: string): Promise<Response> {
             .prepare(
               `UPDATE teams SET keyed_epoch = ?1, key_upload = ?4 WHERE team_id = ?2 AND epoch = ?1 AND keyed_epoch < ?1 AND ${stillAdmin("?2", "?5", "unixepoch()", ANY_ROLE)} AND NOT EXISTS (
                  SELECT 1 FROM devices d JOIN members m ON m.account_id = d.account_id AND m.team_id = ?2
-                 WHERE d.device_id NOT IN (SELECT value FROM json_each(?3)))`,
+                 WHERE d.revoked_at IS NULL AND d.device_id NOT IN (SELECT value FROM json_each(?3)))`,
             )
             .bind(team.epoch, teamId, JSON.stringify([...covered]), upload, c.me.hash),
         ]
@@ -1514,7 +1569,7 @@ async function history(c: Ctx, teamId: string, channelId: string): Promise<Respo
   const grant = await c.env.DB.prepare(
     `SELECT s.expires_at FROM sessions s
      JOIN members m ON m.account_id = s.account_id AND m.team_id = ?2
-     JOIN devices d ON d.account_id = s.account_id AND d.device_id = ?3
+     JOIN devices d ON d.account_id = s.account_id AND d.device_id = ?3 AND d.revoked_at IS NULL
      JOIN accounts u ON u.id = s.account_id AND u.blocked_at IS NULL
      WHERE s.token_hash = ?1`,
   ).bind(c.me.hash, teamId, access.device.device_id).first<{ expires_at: number }>();
