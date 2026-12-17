@@ -1,0 +1,213 @@
+import type { Link } from "../lib/link";
+import { closeSession, emptyLink, type InboxSession, type LinkEvent, type LinkState, openSession } from "../lib/model";
+import { createBridge, IDLE_MS, WAIT_MS } from "./bridge";
+import type { WatchSession, WatchSnapshot } from "./format";
+
+// A link as the bridge sees it: its state, its events, what it was sent. Like
+// the real one, `open` and `close` open and close the session in the state.
+function fakeLink(state: Partial<LinkState> = {}) {
+  let s: LinkState = { ...emptyLink(), ...state };
+  const subs = new Set<() => void>();
+  const events = new Set<(e: LinkEvent) => void>();
+  const sent: Record<string, unknown>[] = [];
+  const set = (next: LinkState) => {
+    s = next;
+    for (const fn of subs) fn();
+  };
+  const link = {
+    getState: () => s,
+    subscribe: (fn: () => void) => (subs.add(fn), () => subs.delete(fn)),
+    subscribeEvents: (fn: (e: LinkEvent) => void) => (events.add(fn), () => events.delete(fn)),
+    send: (m: Record<string, unknown>) => {
+      sent.push(m);
+      if (m.type === "open") set(openSession(s, String(m.session)));
+      if (m.type === "close") set(closeSession(s));
+    },
+    close: jest.fn(),
+  } as unknown as Link;
+  return {
+    link,
+    sent,
+    set: (patch: Partial<LinkState>) => set({ ...s, ...patch }),
+    emit: (e: LinkEvent) => {
+      for (const fn of events) fn(e);
+    },
+  };
+}
+
+const waiting: InboxSession = { id: "s1", title: "Fix the login redirect", status: "needs_input", updated: 1765899990, asks: { kind: "permission", text: "npm test", call: "t1" } };
+
+function setup(state: Partial<LinkState> = { connected: true, host: "studio", inbox: [waiting] }, signedIn = true) {
+  const f = fakeLink(state);
+  const posted: (WatchSnapshot | WatchSession)[] = [];
+  const dial = jest.fn(() => (signedIn ? { link: f.link, computer: "studio" } : null));
+  const bridge = createBridge({ dial, post: (m) => posted.push(m) });
+  const snapshots = () => posted.filter((m): m is WatchSnapshot => "sessions" in m);
+  const sessions = () => posted.filter((m): m is WatchSession => "entries" in m);
+  return { f, bridge, dial, posted, snapshots, sessions };
+}
+
+beforeEach(() => jest.useFakeTimers({ now: 1765900000_000 }));
+afterEach(() => jest.useRealTimers());
+
+describe("list", () => {
+  it("opens the watch's link and sends the computer's sessions", async () => {
+    const t = setup();
+    expect(await t.bridge.command({ v: 1, do: "list" })).toEqual({ ok: true });
+    expect(t.dial).toHaveBeenCalledTimes(1);
+    expect(t.snapshots()).toEqual([{ v: 1, at: 1765900000, computer: "studio", online: true, sessions: [{ id: "s1", title: "Fix the login redirect", status: "needs_input", updated: 1765899990, asks: "Run: npm test" }] }]);
+  });
+
+  it("sends the empty snapshot when the phone is signed out", async () => {
+    const t = setup(undefined, false);
+    expect(await t.bridge.command({ v: 1, do: "list" })).toEqual({ ok: true });
+    expect(t.snapshots()).toEqual([{ v: 1, at: 1765900000, computer: null, online: false, sessions: [] }]);
+  });
+
+  it("sends a change at most once a second, and the last one always", async () => {
+    const t = setup();
+    await t.bridge.command({ v: 1, do: "list" });
+    t.f.set({ inbox: [{ ...waiting, title: "A" }] });
+    t.f.set({ inbox: [{ ...waiting, title: "B" }] });
+    expect(t.snapshots()).toHaveLength(1);
+    await jest.advanceTimersByTimeAsync(1000);
+    expect(t.snapshots().map((s) => s.sessions[0]?.title)).toEqual(["Fix the login redirect", "B"]);
+  });
+
+  it("names the command it answers when the watch gave it a name", async () => {
+    const t = setup();
+    expect(await t.bridge.command({ v: 1, do: "list", rid: "r7" })).toEqual({ ok: true, rid: "r7" });
+  });
+
+  it("asks a watch of another version for an update, and refuses what is no command", async () => {
+    const t = setup();
+    expect(await t.bridge.command({ v: 2, do: "list", rid: "r1" })).toEqual({ ok: false, why: "update", rid: "r1" });
+    expect(await t.bridge.command({ v: 1, do: "explode" })).toEqual({ ok: false, why: "bad" });
+    expect(t.dial).not.toHaveBeenCalled();
+  });
+});
+
+describe("the watch's link", () => {
+  it("is shared by the commands and let go a minute after the last one", async () => {
+    const t = setup();
+    await t.bridge.command({ v: 1, do: "list" });
+    await jest.advanceTimersByTimeAsync(IDLE_MS - 1000);
+    await t.bridge.command({ v: 1, do: "list" });
+    expect(t.dial).toHaveBeenCalledTimes(1);
+    await jest.advanceTimersByTimeAsync(IDLE_MS - 1000);
+    expect(t.f.link.close).not.toHaveBeenCalled();
+    await jest.advanceTimersByTimeAsync(1000);
+    expect(t.f.link.close).toHaveBeenCalledTimes(1);
+    t.f.set({ inbox: [] });
+    await jest.advanceTimersByTimeAsync(2000);
+    expect(t.snapshots()).toHaveLength(2);
+  });
+
+  it("is closed on sign-out, and the watch is erased", async () => {
+    const t = setup();
+    await t.bridge.command({ v: 1, do: "list" });
+    t.bridge.signedOut();
+    expect(t.f.link.close).toHaveBeenCalledTimes(1);
+    expect(t.snapshots().at(-1)).toEqual({ v: 1, at: 1765900000, computer: null, online: false, sessions: [] });
+  });
+});
+
+describe("open and close", () => {
+  it("opens the session on the watch's link and sends it once the computer has", async () => {
+    const t = setup();
+    const reply = t.bridge.command({ v: 1, do: "open", id: "s1" });
+    expect(t.f.sent).toEqual([{ type: "open", session: "s1" }]);
+    const s = t.f.link.getState().session!;
+    t.f.set({ session: { ...s, loaded: true, entries: [{ type: "agent", text: "Done." }] } });
+    expect(await reply).toEqual({ ok: true });
+    expect(t.sessions().at(-1)).toMatchObject({ id: "s1", entries: [{ n: 0, kind: "agent", text: "Done." }] });
+  });
+
+  it("keeps sending the open session as it changes", async () => {
+    const t = setup();
+    const reply = t.bridge.command({ v: 1, do: "open", id: "s1" });
+    const s = t.f.link.getState().session!;
+    t.f.set({ session: { ...s, loaded: true } });
+    await reply;
+    await jest.advanceTimersByTimeAsync(1000);
+    t.f.set({ session: { ...s, loaded: true, status: "working" } });
+    await jest.advanceTimersByTimeAsync(1000);
+    expect(t.sessions().at(-1)?.status).toBe("working");
+  });
+
+  it("says a session the computer does not have is gone", async () => {
+    const t = setup();
+    const reply = t.bridge.command({ v: 1, do: "open", id: "nope" });
+    t.f.set({ session: { ...t.f.link.getState().session!, gone: true } });
+    expect(await reply).toEqual({ ok: false, why: "gone" });
+  });
+
+  it("says offline when the computer does not send it in time", async () => {
+    const t = setup({ connected: false, inbox: [] });
+    const reply = t.bridge.command({ v: 1, do: "open", id: "s1" });
+    await jest.advanceTimersByTimeAsync(WAIT_MS);
+    expect(await reply).toEqual({ ok: false, why: "offline" });
+  });
+
+  it("closes it, and sends no more of it", async () => {
+    const t = setup();
+    const reply = t.bridge.command({ v: 1, do: "open", id: "s1" });
+    t.f.set({ session: { ...t.f.link.getState().session!, loaded: true } });
+    await reply;
+    expect(await t.bridge.command({ v: 1, do: "close", id: "s1" })).toEqual({ ok: true });
+    expect(t.f.sent.at(-1)).toEqual({ type: "close" });
+    const before = t.sessions().length;
+    await jest.advanceTimersByTimeAsync(2000);
+    expect(t.sessions()).toHaveLength(before);
+  });
+});
+
+describe("send, answer and stop", () => {
+  it("sends a prompt to the session", async () => {
+    const t = setup();
+    expect(await t.bridge.command({ v: 1, do: "send", id: "s1", text: "Run the linter too" })).toEqual({ ok: true });
+    expect(t.f.sent).toEqual([{ type: "send", session: "s1", text: "Run the linter too" }]);
+  });
+
+  it("sends a prompt once the computer is back, or says offline", async () => {
+    const t = setup({ connected: false, inbox: [] });
+    const later = t.bridge.command({ v: 1, do: "send", id: "s1", text: "a" });
+    t.f.set({ connected: true });
+    expect(await later).toEqual({ ok: true });
+    t.f.set({ connected: false });
+    const never = t.bridge.command({ v: 1, do: "send", id: "s1", text: "b" });
+    await jest.advanceTimersByTimeAsync(WAIT_MS);
+    expect(await never).toEqual({ ok: false, why: "offline" });
+    expect(t.f.sent).toEqual([{ type: "send", session: "s1", text: "a" }]);
+  });
+
+  it("answers a permission with the option tapped", async () => {
+    const t = setup();
+    const reply = t.bridge.command({ v: 1, do: "answer", id: "s1", call: "t1", option: "yes" });
+    await jest.advanceTimersByTimeAsync(0);
+    expect(t.f.sent).toEqual([{ type: "permission", session: "s1", option: "yes", call: "t1" }]);
+    t.f.set({ inbox: [{ ...waiting, status: "working", asks: undefined }] });
+    expect(await reply).toEqual({ ok: true });
+  });
+
+  it("answers a question with the words said", async () => {
+    const t = setup({ connected: true, host: "studio", inbox: [{ ...waiting, asks: { kind: "question", text: "Which?", call: "q1" } }] });
+    const reply = t.bridge.command({ v: 1, do: "answer", id: "s1", call: "q1", text: "staging" });
+    await jest.advanceTimersByTimeAsync(0);
+    expect(t.f.sent).toEqual([{ type: "answer", session: "s1", answers: ["staging"], call: "q1" }]);
+    await jest.advanceTimersByTimeAsync(5000);
+    expect(await reply).toEqual({ ok: true });
+  });
+
+  it("says taken when it was answered elsewhere first", async () => {
+    const t = setup({ connected: true, host: "studio", inbox: [{ ...waiting, asks: undefined, status: "working" }] });
+    expect(await t.bridge.command({ v: 1, do: "answer", id: "s1", call: "t1", option: "yes" })).toEqual({ ok: false, why: "taken" });
+    expect(t.f.sent).toEqual([]);
+  });
+
+  it("stops the turn and keeps the queue, as Stop on the phone does", async () => {
+    const t = setup();
+    expect(await t.bridge.command({ v: 1, do: "stop", id: "s1" })).toEqual({ ok: true });
+    expect(t.f.sent).toEqual([{ type: "cancel", session: "s1", keep_queue: true }]);
+  });
+});
