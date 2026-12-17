@@ -85,16 +85,29 @@ export function createBridge(deps: BridgeDeps): Bridge {
   /** The session the watch has open, which it is sent as it changes. */
   let watching: string | null = null;
 
+  // What went last of each kind, without its time: the link's state changes
+  // with every word an agent streams, and the watch needs only real changes.
+  // Cleared when the watch asks, which always gets an answer.
+  let sentSnapshot = "";
+  let sentSession = "";
+
   const postSnapshot = throttle(() => {
     if (!held) return false;
-    deps.post(snapshot(held.link.getState(), held.computer, seconds()));
+    const next = snapshot(held.link.getState(), held.computer, seconds());
+    const same = JSON.stringify({ ...next, at: 0 });
+    if (same === sentSnapshot) return false;
+    sentSnapshot = same;
+    deps.post(next);
     return true;
   }, POST_MS);
   const postSession = throttle(() => {
     const state = held?.link.getState();
     const open = state && state.session?.id === watching && state.session.loaded ? watchSession(state) : null;
-    if (open) deps.post(open);
-    return !!open;
+    const same = open ? JSON.stringify(open) : "";
+    if (!open || same === sentSession) return false;
+    sentSession = same;
+    deps.post(open);
+    return true;
   }, POST_MS);
 
   function release() {
@@ -102,6 +115,7 @@ export function createBridge(deps: BridgeDeps): Bridge {
     postSnapshot.cancel();
     postSession.cancel();
     watching = null;
+    sentSnapshot = sentSession = "";
     if (!held) return;
     held.off();
     held.link.close();
@@ -138,6 +152,7 @@ export function createBridge(deps: BridgeDeps): Bridge {
     }
     switch (c.do) {
       case "list":
+        sentSnapshot = "";
         postSnapshot.call();
         return { ok: true };
       case "open": {
@@ -147,6 +162,7 @@ export function createBridge(deps: BridgeDeps): Bridge {
           s.session?.id !== c.id ? "offline" : s.session.gone ? "gone" : s.session.loaded ? "ok" : undefined
         );
         if (out !== "ok") return { ok: false, why: out };
+        sentSession = "";
         postSession.call();
         return { ok: true };
       }

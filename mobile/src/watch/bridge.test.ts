@@ -74,6 +74,23 @@ describe("list", () => {
     expect(t.snapshots().map((s) => s.sessions[0]?.title)).toEqual(["Fix the login redirect", "B"]);
   });
 
+  it("sends nothing while the sessions stay as they were, such as an open session's words streaming in", async () => {
+    const t = setup();
+    await t.bridge.command({ v: 1, do: "list" });
+    await jest.advanceTimersByTimeAsync(5000);
+    t.f.set({ usage: null, waking: false });
+    await jest.advanceTimersByTimeAsync(2000);
+    expect(t.snapshots()).toHaveLength(1);
+  });
+
+  it("sends the list again when the watch asks, changed or not", async () => {
+    const t = setup();
+    await t.bridge.command({ v: 1, do: "list" });
+    await jest.advanceTimersByTimeAsync(1000);
+    await t.bridge.command({ v: 1, do: "list" });
+    expect(t.snapshots()).toHaveLength(2);
+  });
+
   it("names the command it answers when the watch gave it a name", async () => {
     const t = setup();
     expect(await t.bridge.command({ v: 1, do: "list", rid: "r7" })).toEqual({ ok: true, rid: "r7" });
