@@ -51,7 +51,10 @@ which the desktop app embeds and the Worker in `cloud/` serves
   The protocol, the encryption and the model stay here. The Swift and Kotlin read the
   same fixtures in `test/watch`: a change to the format changes the fixtures,
   `format.ts` and every reader of it together, and a breaking one bumps `WATCH_V`.
-  Never send the watch a secret, a push key or the session.
+  Never send the watch a secret, a push key or the session. The Apple Watch app is in
+  `targets/` (`@bacons/apple-targets`): prebuild writes each target's
+  `Assets.xcassets` and `Info.plist` there (ignored), and `swift test` in `targets/`
+  checks its pure Swift.
 - **Crash reports** go only after the person says yes (`src/telemetry`). A native crash
   skips JavaScript's `before_send`, so `modules/crash` filters it natively: its
   `CrashFilter.swift` and `CrashFilter.kt` keep the same fields and scrub the same way as
