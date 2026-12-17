@@ -85,9 +85,11 @@ The last 30 entries. `kind` is `user`, `agent`, `tool`, `thought` or `notice`; t
 watch shows the first two in full, and the others as one muted line. Markdown is
 stripped to plain text on the phone (`format.ts` already has the pieces). An entry's
 text is cut to 2,000 characters, which keeps a session under WatchConnectivity's
-message size. `ask` is absent when nothing is waiting. Its `kind` is `permission`,
-`question` (with `options`) or `reply` (free text). A secret is never sent: the watch
-says "Answer this on your phone."
+message size. `ask` is absent when nothing is waiting. Its `kind` is `permission` or `question`
+(with `options`, whose `id` is what goes back), `reply` (a question without options,
+answered in words) or `phone`: a secret, or more than one question, which the watch
+names and leaves to the phone ("Answer this on your phone."). A secret's fields and
+values are never sent.
 
 ### Watch → phone
 
@@ -101,9 +103,10 @@ says "Answer this on your phone."
 { "v": 1, "do": "stop", "id": "s1" }
 ```
 
-Each gets a reply: `{ "ok": true }`, or `{ "ok": false, "why": "offline" | "gone" | "taken" }`,
-matching what `replyFromNotice` reports (`taken` is a question someone already
-answered on another device). On iOS it is `sendMessage`'s reply handler. On Android
+Each gets a reply: `{ "ok": true }`, or `{ "ok": false, "why": … }` with `offline`,
+`gone` (a session the computer doesn't have), `taken` (a question someone already
+answered on another device, as `replyFromNotice` reports it), `update` (another
+version of the format) or `bad` (not a command). On iOS it is `sendMessage`'s reply handler. On Android
 the phone sends a message back on `/arakun/reply` with the command's `rid`.
 
 A watch that gets a `v` it does not know shows "Update Arakun on your phone." The phone
@@ -124,15 +127,16 @@ does the same in the other direction.
   to the same computer on the watch's first command (`list` when the watch app comes
   on screen) and closes it a minute after the last one.
 - **`modules/watch`**: an Expo module, Swift and Kotlin, that does no more than move
-  JSON. On iOS it is a `WCSessionDelegate`. On Android it is a
-  `WearableListenerService`, which starts a headless JavaScript task
-  (`src/watch/task.android.ts`) when the app is not running, the way
-  `src/push/task.android.ts` opens a notice.
+  JSON. On iOS it is a `WCSessionDelegate`, started at launch by an app delegate
+  subscriber, that hands each command to JavaScript as a `command` event. On Android
+  a `WearableListenerService` starts the headless task `ArakunWatch` for each
+  command, with the app open or not. `src/watch/start.ts`, which `index.ts` loads
+  first, listens on both.
 - **Waking on iOS.** `sendMessage` from the watch wakes the iOS app in the background.
   The module keeps the message and the reply handler until JavaScript is loaded and
   `bridge.ts` asks for them. If the phone can't answer in about 25 seconds, the watch
   shows "Couldn't reach your phone."
-- The web build does not include the bridge (`bridge.web.ts` does nothing).
+- The web build does not include the bridge (`start.web.ts` does nothing).
 
 ## The watch apps
 
@@ -163,7 +167,7 @@ watch app by hand.
 
 ```
 mobile/
-  src/watch/            format.ts, bridge.ts, task.android.ts, their tests
+  src/watch/            format.ts, bridge.ts, start.ts, their tests
   modules/watch/        the Expo module: ios/ (WCSession), android/ (Data Layer)
   targets/watch/        the watchOS app (SwiftUI) and its complication, which
                         @bacons/apple-targets adds to the generated Xcode project

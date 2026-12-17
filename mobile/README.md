@@ -33,6 +33,11 @@ mobile/
                         extension, which opens a notice with the app closed, the module
                         that keeps the push keys where it reads them, and the config
                         plugin that adds both to the generated project
+  modules/watch/        the native part of the watch bridge: WatchConnectivity on iOS and
+                        the Wearable Data Layer on Android, which only move JSON
+  src/watch/            the bridge to a paired watch: the format the watch apps read
+                        (format.ts), and the commands it runs over a link of its own
+                        (bridge.ts); test/watch has the format's fixtures
   modules/crash/        the native crash filter: what of a native crash report may
                         leave the phone, as src/telemetry decides for JavaScript's
   plugins/              other config plugins: release signing, and Firebase from

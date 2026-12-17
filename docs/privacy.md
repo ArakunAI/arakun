@@ -156,6 +156,19 @@ send nothing.
 `ARAKUN_TELEMETRY=1` is set, and the test Arakun of `arakun dev` never does. A build
 made with `ARAKUN_POSTHOG_KEY=` (empty) sends nothing at all.
 
+## Watches
+
+The Apple Watch and Wear OS apps get everything from the iOS or Android app on the
+phone they are paired with, never from the relay or the computer. The phone sends the
+watch what it shows: the computer's name, the sessions' titles, projects, states and
+questions, and an open session's last 30 entries as plain text. They go over the link
+Apple or Google keeps between the phone and the watch, which those systems encrypt.
+
+The watch keeps only the last list and the session it has open, and forgets both when
+the phone signs out. No secret a session asks for, push key or sign-in reaches the
+watch: a secret is named there and answered on the phone. Prompts and answers you give
+on the watch go back through the phone, as if you had typed them there.
+
 ## Cloud environments
 
 <!--

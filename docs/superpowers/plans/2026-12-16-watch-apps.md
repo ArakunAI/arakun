@@ -37,25 +37,24 @@ and `stop`.
    `session(state, id)`, `readCommand(json)`. Tests: ordering matches `inboxGroups`, at
    most 30 rows, entries are plain text and cut, a secret ask never appears, an unknown
    `v` is refused, and the output equals the fixtures.
-3. **`src/watch/bridge.ts`** (`bridge.test.ts` with a fake link and a fake module):
-   sends a snapshot on change, at most once a second; `open` pushes the session and
-   keeps pushing it until `close`; `answer` and `send` go through `src/lib/reply.ts`
-   and reply `ok`, `offline`, `gone` or `taken`; `stop` sends `cancel`. Sign-out sends
-   the empty snapshot. `bridge.web.ts` does nothing.
+3. **`src/watch/bridge.ts`** (`bridge.test.ts` with a fake link): dials a link of its
+   own on the first command and lets it go a minute after the last; sends a snapshot
+   on change, at most once a second; `open` pushes the session and keeps pushing it
+   until `close`; `answer` goes through `src/lib/reply.ts` and replies `ok`, `offline`
+   or `taken`; `send` waits for the computer; `stop` sends `cancel`. Sign-out sends
+   the empty snapshot.
 4. **`modules/watch`**: `expo-module.config.json` for apple and android. iOS:
    `WatchModule.swift` activates `WCSession`, keeps messages that arrive before
    JavaScript asks, and holds each reply handler by id. Android: `WatchModule.kt` and
    `WatchListenerService.kt` (`WearableListenerService`, messages on `/arakun/cmd`, a
-   `DataItem` at `/arakun/snapshot`), starting `src/watch/task.android.ts` as a headless
-   task when the app is not running. `index.ts` loads the task as early as the push task.
+   `DataItem` at `/arakun/snapshot`), starting the headless task `ArakunWatch` for each
+   command. `src/watch/start.ts` listens on both; `index.ts` loads it as early as the
+   push task, and `start.web.ts` does nothing.
 5. **Check on a device**: how long iOS takes from a watch message to `bridge.ts`
    replying, with the app closed. Write the number in the issue. If it is over 20 s,
    keep the command and reply `{ "ok": false, "why": "later" }`, and add `later` to the
    format.
-6. **Design tokens**: `tools/design-tokens.py` also writes
-   `mobile/targets/watch/Tokens.swift` and `mobile/wear/src/main/res/values/tokens.xml`;
-   `--check` covers them.
-7. **Docs**: `mobile/README.md` (the folders), `mobile/AGENTS.md` (the format and its
+6. **Docs**: `mobile/README.md` (the folders), `mobile/AGENTS.md` (the format and its
    fixtures change together), `docs/privacy.md` (the watch).
 
 ## Part 2: the Apple Watch app (`feat(mobile): add the apple watch app`)
@@ -67,7 +66,8 @@ and `stop`.
    reads the application context, sends commands with a 25 s timeout), `Format.swift`
    (`Codable` types for the format), `SessionsView.swift`, `SessionView.swift`,
    `ReplyView.swift` (a `TextField`, which offers dictation, Scribble and the keyboard),
-   `Strings.swift`, `Tokens.swift` (generated).
+   `Strings.swift`, and `Tokens.swift`, which `tools/design-tokens.py` now also writes
+   (`--check` covers it).
 3. The complication: a WidgetKit extension in the same target folder, showing the count
    of sessions that need the person, fed from the snapshot through an App Group.
 4. Tests: a Swift package in `targets/watch/Tests` that decodes every fixture and checks
@@ -85,7 +85,8 @@ and `stop`.
 3. `Phone.kt` (the Data Layer side: listens to `/arakun/snapshot`, sends to
    `/arakun/cmd`, waits for `/arakun/reply` by `rid`), `Format.kt`
    (`kotlinx.serialization`), `SessionsScreen.kt`, `SessionScreen.kt`, reply by
-   `RemoteInput` (voice, then keyboard), `strings.xml`, `tokens.xml` (generated).
+   `RemoteInput` (voice, then keyboard), `strings.xml`, and
+   `src/main/res/values/tokens.xml`, which `tools/design-tokens.py` now also writes.
 4. The Tile: `SessionsTileService.kt`, the count of sessions that need the person.
 5. Tests: JVM unit tests that decode every fixture. CI's Android build runs
    `:wear:testDebugUnitTest`.
