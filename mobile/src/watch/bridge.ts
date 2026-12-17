@@ -17,7 +17,7 @@ export const WAIT_MS = 20_000;
 
 export interface BridgeDeps {
   /** A new link to the computer picked, and its name; null while signed out or with none picked. */
-  dial(): { link: Link; computer: string } | null;
+  dial(): Promise<{ link: Link; computer: string } | null>;
   /** Hands the watch a snapshot or the open session. */
   post(msg: WatchSnapshot | WatchSession): void;
 }
@@ -75,7 +75,10 @@ function throttle(fn: () => boolean, ms: number) {
 }
 
 export function createBridge(deps: BridgeDeps): Bridge {
-  let held: { link: Link; computer: string; off: () => void } | null = null;
+  type Held = { link: Link; computer: string; off: () => void };
+  let held: Held | null = null;
+  /** The dial under way, so two commands at once share it. */
+  let dialing: Promise<Held | null> | null = null;
   let idle: ReturnType<typeof setTimeout> | undefined;
   /** The session the watch has open, which it is sent as it changes. */
   let watching: string | null = null;
@@ -104,22 +107,29 @@ export function createBridge(deps: BridgeDeps): Bridge {
   }
 
   /** The watch's link, opened on its first command and let go once it is quiet. */
-  function hold(): typeof held {
+  function hold(): Promise<Held | null> {
     clearTimeout(idle);
     idle = setTimeout(release, IDLE_MS);
-    if (held) return held;
-    const dialed = deps.dial();
-    if (!dialed) return null;
-    const off = dialed.link.subscribe(() => {
-      postSnapshot.call();
-      if (watching) postSession.call();
-    });
-    held = { ...dialed, off };
-    return held;
+    if (held) return Promise.resolve(held);
+    dialing ??= deps
+      .dial()
+      .then((dialed): Held | null => {
+        if (!dialed) return null;
+        const off = dialed.link.subscribe(() => {
+          postSnapshot.call();
+          if (watching) postSession.call();
+        });
+        held = { ...dialed, off };
+        return held;
+      })
+      .finally(() => {
+        dialing = null;
+      });
+    return dialing;
   }
 
   async function run(c: WatchCommand): Promise<WatchReply> {
-    const h = hold();
+    const h = await hold();
     if (!h) {
       deps.post(snapshot(null, null, seconds()));
       return c.do === "list" ? { ok: true } : { ok: false, why: "offline" };
