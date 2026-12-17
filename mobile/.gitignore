@@ -46,3 +46,7 @@ yarn-error.*
 
 # SwiftPM builds: modules/push/ios, targets/ (swift test)
 .build/
+# Written into each Apple target by @bacons/apple-targets at prebuild: the
+# color sets from design/tokens.json, the icon from assets/brand, an empty Info.plist.
+targets/*/Assets.xcassets/
+targets/*/Info.plist

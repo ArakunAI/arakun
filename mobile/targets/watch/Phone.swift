@@ -1,0 +1,95 @@
+import Foundation
+import WatchConnectivity
+import WidgetKit
+
+/// The watch's end of WatchConnectivity. The phone pushes the snapshot and
+/// the open session as its application context (modules/watch, WatchLink.swift);
+/// commands go as messages, which wake the iOS app, and come back with its reply.
+@MainActor
+final class Phone: NSObject, ObservableObject {
+    @Published private(set) var snapshot: WatchSnapshot?
+    @Published private(set) var session: WatchSession?
+    /// The phone speaks another version of the format.
+    @Published private(set) var needsUpdate = false
+
+    private let kept = Kept.shared
+    /// The session on screen: only its updates are shown.
+    private var watching: String?
+
+    override init() {
+        super.init()
+        snapshot = kept.snapshot()
+        guard WCSession.isSupported() else { return }
+        WCSession.default.delegate = self
+        WCSession.default.activate()
+    }
+
+    /// Sends `command` to the phone and waits for its reply.
+    func send(_ command: WatchCommand) async -> WatchReply {
+        let session = WCSession.default
+        // Not reachable: the phone is out of range, or the session is not up yet.
+        guard session.activationState == .activated, session.isReachable else { return WatchReply(ok: false, why: .offline) }
+        let message = ["cmd": String(decoding: command.json(), as: UTF8.self)]
+        let reply = await withCheckedContinuation { (done: CheckedContinuation<WatchReply, Never>) in
+            session.sendMessage(message, replyHandler: { answer in
+                let text = answer["reply"] as? String ?? ""
+                done.resume(returning: WatchReply.read(Data(text.utf8)))
+            }, errorHandler: { _ in
+                done.resume(returning: WatchReply(ok: false, why: .offline))
+            })
+        }
+        if reply.why == .update { needsUpdate = true }
+        return reply
+    }
+
+    func open(_ id: String) {
+        watching = id
+        if let kept = kept.session(), kept.id == id { session = kept } else { session = nil }
+    }
+
+    func close() {
+        watching = nil
+        session = nil
+    }
+
+    fileprivate func take(_ context: [String: Any]) {
+        if let text = context["snapshot"] as? String {
+            switch decode(WatchSnapshot.self, from: Data(text.utf8)) {
+            case .value(let s):
+                let before = kept.waiting
+                kept.save(s)
+                snapshot = s.computer == nil ? nil : s
+                if s.computer == nil { session = nil }
+                if kept.waiting != before { WidgetCenter.shared.reloadAllTimelines() }
+            case .update: needsUpdate = true
+            case .bad: break
+            }
+        }
+        if let text = context["session"] as? String {
+            switch decode(WatchSession.self, from: Data(text.utf8)) {
+            case .value(let s):
+                kept.save(s)
+                if s.id == watching { session = s }
+            case .update: needsUpdate = true
+            case .bad: break
+            }
+        }
+    }
+}
+
+extension Phone: WCSessionDelegate {
+    nonisolated func session(_ session: WCSession, activationDidCompleteWith state: WCSessionActivationState, error: Error?) {
+        // What the phone sent while the app was closed.
+        let context = session.receivedApplicationContext
+        Task { @MainActor in self.take(context) }
+    }
+
+    nonisolated func session(_ session: WCSession, didReceiveApplicationContext context: [String: Any]) {
+        Task { @MainActor in self.take(context) }
+    }
+
+    /// Sent at once while the watch app is on screen.
+    nonisolated func session(_ session: WCSession, didReceiveMessage message: [String: Any]) {
+        Task { @MainActor in self.take(message) }
+    }
+}

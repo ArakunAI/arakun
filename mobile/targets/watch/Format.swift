@@ -22,7 +22,7 @@ enum SessionStatus: String, Codable {
     var needsYou: Bool { self == .needsInput || self == .error }
 }
 
-struct WatchRow: Codable, Equatable, Identifiable {
+struct WatchRow: Codable, Hashable, Identifiable {
     let id: String
     let title: String
     let project: String?
