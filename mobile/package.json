@@ -130,6 +130,9 @@
       "test-exclude": {
         "minimatch": "^11.0.10"
       }
+    },
+    "@bacons/xcode": {
+      "@expo/plist": "^0.10.2"
     }
   }
 }
