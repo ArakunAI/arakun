@@ -92,6 +92,7 @@ says "Answer this on your phone."
 ### Watch → phone
 
 ```json
+{ "v": 1, "do": "list" }
 { "v": 1, "do": "open", "id": "s1" }
 { "v": 1, "do": "close", "id": "s1" }
 { "v": 1, "do": "send", "id": "s1", "text": "Now run the linter too" }
@@ -113,10 +114,15 @@ does the same in the other direction.
 - **`src/watch/format.ts`**: pure functions from `LinkState` to a snapshot or a
   session. They use `inboxGroups`, `asksLine` and `needsYou` from `src/lib/sessions.ts`,
   so the watch orders and words sessions as the phone does.
-- **`src/watch/bridge.ts`**: subscribes to the link of the picked computer, sends a
-  snapshot when it changes, and runs commands. `answer` and `send` go the way a
+- **`src/watch/bridge.ts`**: holds a relay link of its own to the picked computer,
+  sends a snapshot when it changes, and runs commands. `answer` goes the way a
   notice's buttons go (`src/lib/reply.ts`), which already waits for the computer and
   reports `offline` or `taken`.
+- **The watch's own link.** A link has one open session, and the session screen
+  shows whatever it is, so the watch can't open a session on the phone's link. The
+  computer keeps an open session per connection, so the bridge opens a second link
+  to the same computer on the watch's first command (`list` when the watch app comes
+  on screen) and closes it a minute after the last one.
 - **`modules/watch`**: an Expo module, Swift and Kotlin, that does no more than move
   JSON. On iOS it is a `WCSessionDelegate`. On Android it is a
   `WearableListenerService`, which starts a headless JavaScript task
