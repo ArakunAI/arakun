@@ -1,0 +1,21 @@
+{
+  "v": 1,
+  "id": "s1",
+  "title": "Fix the login redirect",
+  "status": "needs_input",
+  "entries": [
+    { "n": 40, "kind": "user", "text": "Run the tests" },
+    { "n": 41, "kind": "agent", "text": "Running them now. The fix is in login.ts." },
+    { "n": 42, "kind": "tool", "text": "Ran npm test" }
+  ],
+  "ask": {
+    "kind": "permission",
+    "call": "t1",
+    "text": "Run: Bash: npm test",
+    "options": [
+      { "id": "yes", "label": "Allow" },
+      { "id": "no", "label": "Deny" }
+    ]
+  },
+  "queue": 0
+}

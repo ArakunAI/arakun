@@ -1,0 +1,142 @@
+import { emptyLink, type Entry, type InboxSession, type LinkState, type Session } from "../lib/model";
+import snapshotFixture from "../../test/watch/snapshot.json";
+import sessionFixture from "../../test/watch/session.json";
+import commandsFixture from "../../test/watch/commands.json";
+import signedOutFixture from "../../test/watch/signed-out.json";
+import { MAX_TEXT, plainText, readCommand, snapshot, watchSession } from "./format";
+
+const AT = 1765900000;
+
+const inbox: InboxSession[] = [
+  { id: "s3", status: "idle", updated: 1765890000 },
+  { id: "s1", title: "Write the release notes", project: "web", status: "working", updated: 1765899500 },
+  { id: "s4", title: "Bump the parser", project: "core", status: "error", updated: 1765899000 },
+  { id: "s2", title: "Fix the login redirect", project: "web", status: "needs_input", updated: 1765899990, asks: { kind: "permission", text: "npm test", call: "t1" } },
+];
+
+const live = (patch: Partial<LinkState> = {}): LinkState => ({ ...emptyLink(), connected: true, host: "studio", inbox, ...patch });
+
+describe("snapshot", () => {
+  it("lists what waits on you first, then what runs, then the rest, as the fixture says", () => {
+    expect(snapshot(live(), "studio", AT)).toEqual(snapshotFixture);
+  });
+
+  it("is empty with no computer once the phone signs out, which erases the watch", () => {
+    expect(snapshot(null, null, AT)).toEqual(signedOutFixture);
+  });
+
+  it("says offline while the computer is away", () => {
+    expect(snapshot(live({ pcOffline: AT - 60 }), "studio", AT).online).toBe(false);
+    expect(snapshot(live({ connected: false }), "studio", AT).online).toBe(false);
+  });
+
+  it("carries at most 30 sessions, keeping the waiting ones", () => {
+    const many: InboxSession[] = Array.from({ length: 40 }, (_, i) => ({ id: `w${i}`, status: "working", updated: i }));
+    const rows = snapshot(live({ inbox: [...many, { id: "late", status: "needs_input", updated: 0 }] }), "studio", AT).sessions;
+    expect(rows).toHaveLength(30);
+    expect(rows[0].id).toBe("late");
+    expect(rows[1].id).toBe("w39");
+  });
+});
+
+const open = (patch: Partial<Session> = {}): Session => ({
+  id: "s1",
+  title: "Fix the login redirect",
+  agent: "claude",
+  status: "needs_input",
+  count: 43,
+  from: 40,
+  entries: [
+    { type: "user", text: "Run the tests" },
+    { type: "agent", text: "Running them **now**. The fix is in `login.ts`." },
+    { type: "tool", id: "t1", command: "npm test", status: "pending" },
+  ],
+  permission: { tool_call_id: "t1", title: "Bash: npm test", options: [{ id: "yes", name: "Allow", kind: "allow_once" }, { id: "no", name: "Deny", kind: "reject_once" }] },
+  question: null,
+  place: "web",
+  ...patch,
+});
+
+describe("watchSession", () => {
+  it("gives the open session's entries as plain text and its permission's buttons, as the fixture says", () => {
+    expect(watchSession(live({ session: open() }))).toEqual(sessionFixture);
+  });
+});
+
+describe("watchSession asks", () => {
+  const q = (questions: unknown[]) => live({ session: open({ permission: null, question: { tool_call_id: "q1", questions } }) });
+
+  it("gives a question's options as buttons whose id is the answer", () => {
+    expect(watchSession(q([{ question: "Which database?", options: ["staging", "prod"] }]))?.ask).toEqual({
+      kind: "question",
+      call: "q1",
+      text: "Which database?",
+      options: [
+        { id: "staging", label: "staging" },
+        { id: "prod", label: "prod" },
+      ],
+    });
+  });
+
+  it("takes words for a question without options", () => {
+    expect(watchSession(q([{ question: "What should the branch be called?", options: [] }]))?.ask).toEqual({ kind: "reply", call: "q1", text: "What should the branch be called?" });
+  });
+
+  it("sends more than one question, or one with several picks, to the phone", () => {
+    expect(watchSession(q([{ question: "A?", options: ["x"] }, { question: "B?", options: ["y"] }]))?.ask?.kind).toBe("phone");
+    expect(watchSession(q([{ question: "A?", options: ["x", "y"], multi: true }]))?.ask?.kind).toBe("phone");
+  });
+
+  it("names a secret and sends it to the phone, without its fields", () => {
+    const secret = { id: 7, label: "Stripe key", reason: "To test payments", fields: [{ name: "key", label: "Key" }], private: true };
+    const out = watchSession(live({ session: open({ permission: null, secret }) }));
+    expect(out?.ask).toEqual({ kind: "phone", text: "Asks for: Stripe key" });
+    expect(JSON.stringify(out)).not.toContain("To test payments");
+  });
+
+  it("has no ask when nothing waits", () => {
+    expect(watchSession(live({ session: open({ permission: null, status: "working" }) }))).not.toHaveProperty("ask");
+  });
+});
+
+describe("watchSession entries", () => {
+  it("keeps the last 30 entries, numbered as in the session", () => {
+    const entries: Entry[] = Array.from({ length: 50 }, (_, i) => ({ type: "agent", text: `line ${i}` }));
+    const out = watchSession(live({ session: open({ from: 100, entries }) }));
+    expect(out?.entries).toHaveLength(30);
+    expect(out?.entries[0]).toEqual({ n: 120, kind: "agent", text: "line 20" });
+  });
+
+  it("cuts long words to 2,000 characters", () => {
+    const out = watchSession(live({ session: open({ entries: [{ type: "agent", text: "a".repeat(5000) }] }) }));
+    expect(out?.entries[0].text).toHaveLength(MAX_TEXT);
+    expect(out?.entries[0].text.endsWith("…")).toBe(true);
+  });
+
+  it("leaves out entries the watch has no row for", () => {
+    const out = watchSession(live({ session: open({ entries: [{ type: "compacted", before: 90, after: 20 }, { type: "user", text: "hi" }] }) }));
+    expect(out?.entries).toEqual([{ n: 41, kind: "user", text: "hi" }]);
+  });
+});
+
+describe("plainText", () => {
+  it("drops Markdown's marks and keeps the words", () => {
+    expect(plainText("# Done\n\nThe **fix** is in [login.ts](src/login.ts).\n\n```ts\nconst a = 1;\n```\n![shot](a.png)")).toBe("Done\n\nThe fix is in login.ts.\n\nconst a = 1;");
+  });
+});
+
+describe("readCommand", () => {
+  it("reads every command in the fixture as it is", () => {
+    for (const c of commandsFixture) expect(readCommand(c)).toEqual(c);
+  });
+
+  it("says a watch from another version needs an update", () => {
+    expect(readCommand({ v: 2, do: "list" })).toBe("update");
+  });
+
+  it("refuses what is not a command", () => {
+    for (const bad of [null, "list", { v: 1 }, { v: 1, do: "delete", id: "s1" }, { v: 1, do: "open" }, { v: 1, do: "send", id: "s1" }, { v: 1, do: "send", id: "s1", text: "  " }, { v: 1, do: "answer", id: "s1", call: "t1" }, { v: 1, do: "answer", id: "s1", call: "t1", option: "a", text: "b" }]) {
+      expect(readCommand(bad)).toBeNull();
+    }
+  });
+});

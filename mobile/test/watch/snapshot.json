@@ -1,0 +1,12 @@
+{
+  "v": 1,
+  "at": 1765900000,
+  "computer": "studio",
+  "online": true,
+  "sessions": [
+    { "id": "s2", "title": "Fix the login redirect", "project": "web", "status": "needs_input", "updated": 1765899990, "asks": "Run: npm test" },
+    { "id": "s4", "title": "Bump the parser", "project": "core", "status": "error", "updated": 1765899000, "asks": "Stopped with an error" },
+    { "id": "s1", "title": "Write the release notes", "project": "web", "status": "working", "updated": 1765899500 },
+    { "id": "s3", "title": "Untitled session", "status": "idle", "updated": 1765890000 }
+  ]
+}

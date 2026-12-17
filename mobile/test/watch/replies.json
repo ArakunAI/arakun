@@ -1,0 +1,9 @@
+[
+  { "ok": true },
+  { "ok": false, "why": "offline" },
+  { "ok": false, "why": "gone" },
+  { "ok": false, "why": "taken" },
+  { "ok": false, "why": "update" },
+  { "ok": false, "why": "bad" },
+  { "ok": true, "rid": "r7" }
+]
