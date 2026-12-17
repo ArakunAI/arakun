@@ -10,7 +10,14 @@ let package = Package(
     name: "ArakunWatchFormat",
     platforms: [.macOS(.v14)],
     targets: [
-        .target(name: "WatchFormat", path: "watch", sources: ["Format.swift", "Kept.swift", "Strings.swift"]),
+        .target(
+            name: "WatchFormat",
+            path: "watch",
+            // What prebuild writes into the folder (ignored by git); an asset
+            // catalog would otherwise be a resource, which needs Xcode's actool.
+            exclude: ["Assets.xcassets", "Info.plist"],
+            sources: ["Format.swift", "Kept.swift", "Strings.swift"]
+        ),
         .testTarget(name: "WatchFormatTests", dependencies: ["WatchFormat"], path: "watch-tests"),
     ]
 )
