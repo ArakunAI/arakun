@@ -25,6 +25,8 @@ export interface BridgeDeps {
 export interface Bridge {
   /** Runs what the watch asked and says how it went. */
   command(json: unknown): Promise<WatchReply>;
+  /** `command` for the text the native side hands over, answered as text. */
+  commandText(text: string): Promise<string>;
   /** The phone signed out: the link goes, and the watch forgets what it had. */
   signedOut(): void;
 }
@@ -176,6 +178,15 @@ export function createBridge(deps: BridgeDeps): Bridge {
       if (c === "update") return { ok: false, why: "update", ...rid };
       if (!c) return { ok: false, why: "bad", ...rid };
       return { ...(await run(c)), ...rid };
+    },
+    async commandText(text) {
+      let json: unknown = null;
+      try {
+        json = JSON.parse(text);
+      } catch {
+        // Not JSON: refused below as no command.
+      }
+      return JSON.stringify(await this.command(json));
     },
     signedOut() {
       release();

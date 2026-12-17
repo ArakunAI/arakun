@@ -1,0 +1,18 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'com.arakun'
+version = '1.0.0'
+
+android {
+  namespace "com.arakun.watch"
+}
+
+dependencies {
+  // The Data Layer: messages from the Wear OS app (wear/), and the items it reads.
+  implementation 'com.google.android.gms:play-services-wearable:19.0.0'
+  // HeadlessJsTaskService, which runs a command in JavaScript with the app closed.
+  implementation 'com.facebook.react:react-android'
+}

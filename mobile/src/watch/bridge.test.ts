@@ -221,3 +221,15 @@ describe("send, answer and stop", () => {
     expect(t.f.sent).toEqual([{ type: "cancel", session: "s1", keep_queue: true }]);
   });
 });
+
+describe("commandText", () => {
+  it("reads the command from the text the watch sent and answers as text", async () => {
+    const t = setup();
+    expect(JSON.parse(await t.bridge.commandText('{"v":1,"do":"list","rid":"r2"}'))).toEqual({ ok: true, rid: "r2" });
+  });
+
+  it("answers bad to text that is not JSON", async () => {
+    const t = setup();
+    expect(JSON.parse(await t.bridge.commandText("{nope"))).toEqual({ ok: false, why: "bad" });
+  });
+});

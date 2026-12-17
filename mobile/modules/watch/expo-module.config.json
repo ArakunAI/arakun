@@ -1,0 +1,10 @@
+{
+  "platforms": ["apple", "android"],
+  "apple": {
+    "modules": ["ArakunWatchModule"],
+    "appDelegateSubscribers": ["WatchLinkDelegate"]
+  },
+  "android": {
+    "modules": ["com.arakun.watch.ArakunWatchModule"]
+  }
+}

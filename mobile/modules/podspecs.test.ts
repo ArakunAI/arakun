@@ -28,6 +28,7 @@ describe("the local modules' pods", () => {
     expect(podspecs.map((p) => path.basename(p)).sort()).toEqual([
       "ArakunCrash.podspec",
       "ArakunPush.podspec",
+      "ArakunWatch.podspec",
     ]);
   });
 
