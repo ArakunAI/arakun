@@ -43,3 +43,6 @@ yarn-error.*
 
 # google-services.json, written from ARAKUN_FCM_* (plugins/google-services.js)
 /.generated
+
+# SwiftPM builds: modules/push/ios, targets/ (swift test)
+.build/

@@ -768,6 +768,12 @@ jobs:
         working-directory: mobile/modules/push/ios
         run: swift test
 
+      # The Apple Watch app reading the format the phone writes, against the
+      # fixtures src/watch/format.test.ts reads too.
+      - name: Watch app tests
+        working-directory: mobile/targets
+        run: swift test
+
       - name: Generate the native project
         working-directory: mobile
         run: |
