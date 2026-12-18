@@ -300,15 +300,12 @@ mod tests {
         assert!(list(&conn, Path::new("/p")).is_none());
     }
 
-    /// Asks the Claude adapter installed on this machine about this checkout,
-    /// or the folder in `ARAKUN_LIST_CWD`, and expects the sessions the folder
-    /// read finds.
+    /// Asks the Claude adapter installed on this machine about this checkout
+    /// and expects the sessions the folder read finds.
     #[test]
     #[ignore = "starts the Claude adapter installed on this machine"]
     fn the_installed_adapter_lists_what_the_folder_holds() {
-        let checkout = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
-        let cwd = std::env::var_os("ARAKUN_LIST_CWD").map_or(checkout.to_path_buf(), PathBuf::from);
-        let cwd = cwd.as_path();
+        let cwd = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
         let ids = |found: &[AgentSession]| {
             let mut ids: Vec<_> = found.iter().map(|s| s.id.clone()).collect();
             ids.sort();
