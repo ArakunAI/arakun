@@ -1599,6 +1599,14 @@ every fix. Past half the window "N% context" turns amber, and the dialog offers 
 new session in the same project. Other agents show the percentage only, and so do sessions
 on a server.
 
+On a claude.ai plan, the provider keeps a Claude Code session's prompt cache for an hour
+after the session last used the model. After that, the next message sends the whole
+session again. When that is a large share of the 5-hour limit (5% or more), or a context
+of 200k tokens or more when the share is not known yet, the composer holds the message
+and says how long the session was idle and what sending costs: Cancel, "Compact, then
+send" or "Send anyway". The share is measured from the seat's own use: what its turns in
+the 5-hour window cost at API prices, against how full the window is.
+
 Settings › Claude Code › Compact idle sessions, off by default, lets Claude Code compact a
 session over 200k tokens that sat idle for almost an hour, before its cache expires. The
 session then says it was compacted while idle. Sessions already running keep the setting

@@ -7,7 +7,7 @@
 //! where to aim output shrinking, and which commands are the noisy ones.
 
 use std::collections::BTreeMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use anyhow::Result;
 use serde::{Deserialize, Serialize};
@@ -187,6 +187,51 @@ pub fn read() -> Vec<Turn> {
         .collect()
 }
 
+/// The turns that settled at `since` or later, oldest first. Reads the log
+/// from its end, so it costs what the recent turns take, not the whole log.
+pub fn read_since(since: u64) -> Vec<Turn> {
+    let path = path();
+    let (mut turns, whole) = tail_since(&path, since);
+    if whole {
+        let (mut older, _) = tail_since(&crate::rotate::old_path(&path), since);
+        older.append(&mut turns);
+        turns = older;
+    }
+    turns
+}
+
+/// The turns in `path` from `since` on, and whether the whole file was read
+/// without reaching an older turn (the rotated log may hold more). Lines are
+/// appended as turns settle, so they are in time order.
+fn tail_since(path: &Path, since: u64) -> (Vec<Turn>, bool) {
+    use std::io::{Read as _, Seek as _, SeekFrom};
+    let Ok(mut file) = std::fs::File::open(path) else {
+        return (Vec::new(), true);
+    };
+    let len = file.metadata().map_or(0, |m| m.len());
+    let mut chunk: u64 = 64 << 10;
+    loop {
+        let start = len.saturating_sub(chunk);
+        let mut bytes = Vec::new();
+        if file.seek(SeekFrom::Start(start)).is_err() || file.read_to_end(&mut bytes).is_err() {
+            return (Vec::new(), true);
+        }
+        // Past the first line break: the read may start inside a line.
+        let body = match (start, bytes.iter().position(|&b| b == b'\n')) {
+            (0, _) => &bytes[..],
+            (_, Some(i)) => &bytes[i + 1..],
+            (_, None) => &[][..],
+        };
+        let turns = parse(body);
+        let reached = turns.first().is_some_and(|t| t.at < since);
+        if reached || start == 0 {
+            let recent = turns.into_iter().filter(|t| t.at >= since).collect();
+            return (recent, !reached);
+        }
+        chunk *= 4;
+    }
+}
+
 fn parse(bytes: &[u8]) -> Vec<Turn> {
     bytes
         .split(|&b| b == b'\n')
@@ -323,6 +368,52 @@ mod tests {
         assert!(!tools_only.is_empty());
         assert!(bare.tools.is_empty());
         assert!(!serde_json::to_string(&bare).unwrap().contains("tools"));
+    }
+
+    #[test]
+    fn reads_the_recent_turns_from_the_end_of_the_log() {
+        let dir = std::env::temp_dir().join(format!("arakun-ledger-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("usage.jsonl");
+        let turn = |at: u64| Turn {
+            at,
+            agent: AgentKind::Claude,
+            session: "s".repeat(200),
+            cwd: "/p".into(),
+            model: None,
+            input: 1,
+            output: 0,
+            cache_read: 0,
+            cache_write: 0,
+            cost: 0.,
+            cost_estimate: false,
+            credits: 0,
+            ms: 0,
+            tools: BTreeMap::new(),
+        };
+        // About 1 MB, so the reads from the end grow a few times.
+        let mut log = Vec::new();
+        for at in 0..4000 {
+            log.extend(serde_json::to_vec(&turn(at)).unwrap());
+            log.push(b'\n');
+        }
+        std::fs::write(&path, &log).unwrap();
+
+        let (recent, whole) = tail_since(&path, 3990);
+        assert_eq!(
+            recent.iter().map(|t| t.at).collect::<Vec<_>>(),
+            (3990..4000).collect::<Vec<_>>()
+        );
+        assert!(!whole);
+        let (older, whole) = tail_since(&path, 100);
+        assert_eq!((older.len(), older[0].at, whole), (3900, 100, false));
+        let (all, whole) = tail_since(&path, 0);
+        assert_eq!((all.len(), whole), (4000, true));
+        assert_eq!(
+            tail_since(&dir.join("missing.jsonl"), 0),
+            (Vec::new(), true)
+        );
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

@@ -523,6 +523,10 @@ pub struct Usage {
     /// The claude.ai plan limit Claude Code last warned about.
     #[serde(skip)]
     pub limit: Option<PlanLimit>,
+    /// Unix seconds when a turn last used the model, so a reopened session
+    /// knows whether the provider's prompt cache has expired since.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub replied_at: Option<u64>,
 }
 
 /// A claude.ai plan window (5 hours, a week) as a `rate_limit_event` reports it.
@@ -3831,6 +3835,7 @@ impl Thread {
         if turn.is_empty() {
             return;
         }
+        self.usage.replied_at = Some(turn.at);
         cx.background_spawn(crate::guard::task(async move {
             if let Err(e) = ledger::append(&turn) {
                 eprintln!("arakun: could not log usage: {e}");
@@ -6400,6 +6405,19 @@ mod tests {
         assert_eq!(claude_settings_with(true)["idleCompaction"], json!(true));
         // The secret-file rules stay.
         assert!(claude_settings_with(false)["permissions"]["ask"].is_array());
+    }
+
+    #[test]
+    fn the_last_reply_is_saved_and_older_usage_still_reads() {
+        let old: Usage = serde_json::from_str(r#"{"input_tokens": 5}"#).unwrap();
+        assert_eq!(old.replied_at, None);
+        assert!(!serde_json::to_string(&old).unwrap().contains("replied_at"));
+        let u = Usage {
+            replied_at: Some(1_800_000_000),
+            ..Usage::default()
+        };
+        let back: Usage = serde_json::from_str(&serde_json::to_string(&u).unwrap()).unwrap();
+        assert_eq!(back.replied_at, Some(1_800_000_000));
     }
 
     #[test]

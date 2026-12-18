@@ -1751,6 +1751,30 @@
   "@composer-command-stage": {
     "description": "Composer › / menu: what the /stage command does. /stage stays as it is."
   },
+  "composer-cold-idle-hours": "{count, plural, one {Idle for an hour, so its prompt cache has expired.} other {Idle for # hours, so its prompt cache has expired.}}",
+  "@composer-cold-idle-hours": {
+    "description": "Composer › cold session notice: the first sentence, before a message goes to a Claude Code session that has had no reply for over an hour. The prompt cache is the provider's copy of the conversation; it expires an hour after its last use. {count} is the hours."
+  },
+  "composer-cold-idle-days": "{count, plural, one {Idle for a day, so its prompt cache has expired.} other {Idle for # days, so its prompt cache has expired.}}",
+  "@composer-cold-idle-days": {
+    "description": "Composer › cold session notice: the first sentence, as composer-cold-idle-hours, after two days or more. {count} is the days."
+  },
+  "composer-cold-cost": "Sending re-reads all {tokens} tokens, about {percent}% of your 5-hour limit.",
+  "@composer-cold-cost": {
+    "description": "Composer › cold session notice: follows the idle sentence. {tokens} is the conversation's size, such as 412k; {percent} is how much of the claude.ai plan's 5-hour usage limit sending again takes, measured from this seat's recent use."
+  },
+  "composer-cold-cost-tokens": "Sending re-reads all {tokens} tokens of the session.",
+  "@composer-cold-cost-tokens": {
+    "description": "Composer › cold session notice: composer-cold-cost when the share of the 5-hour limit can't be worked out yet. {tokens} is the conversation's size, such as 412k."
+  },
+  "composer-cold-compact-hint": "Compacting first uses some of the limit now, and less on every message after.",
+  "@composer-cold-compact-hint": {
+    "description": "Composer › cold session notice: the second line, about the Compact, then send button."
+  },
+  "composer-cold-compact": "Compact, then send",
+  "@composer-cold-compact": {
+    "description": "Composer › cold session notice: compacts the session (summarizes the conversation), then sends the message."
+  },
   "composer-secret-found": "{count, plural, one {This message holds what looks like a secret.} other {This message holds what looks like # secrets.}}",
   "@composer-secret-found": {
     "description": "Composer › secret notice: the first line, when the draft holds what looks like a password or token. {count} is how many were found."
