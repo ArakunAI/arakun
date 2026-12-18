@@ -7,9 +7,10 @@ use std::path::Path;
 use super::*;
 
 impl Shell {
-    /// After turn number `turn` of session `id` ended (`stop_reason`) with
-    /// `reply` to `asked`: its headline, and a model to write a better one
-    /// when the reply is long and the session's agent has a small model.
+    /// After a turn of session `id` ended (`stop_reason`), leaving `turn`
+    /// entries in its thread, with `reply` to `asked`: its headline, and a
+    /// model to write a better one when the reply is long and the session's
+    /// agent has a small model.
     pub(super) fn headline_after_turn(
         &mut self,
         (env_path, id): (&Path, &SharedString),
@@ -24,7 +25,8 @@ impl Shell {
         let Some(s) = self.session_mut(env_path, id) else {
             return;
         };
-        // Claude's adapter can end one turn twice: once is enough.
+        // Claude's adapter can end one turn twice, with nothing new between:
+        // once is enough.
         if s.headline_turn == Some(turn) {
             return;
         }

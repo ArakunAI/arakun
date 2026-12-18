@@ -859,7 +859,9 @@ impl Shell {
                     }
                 }
                 let since = since.unwrap_or_else(model::unix_now);
-                let turn = turns.len();
+                // Counted by entries, not prompts: a turn the agent starts
+                // by itself adds no prompt but does add its reply.
+                let turn = t.entries().len();
                 let (asked, reply) = turns
                     .last()
                     .map(|t| (t.asked.clone(), t.reply.clone()))

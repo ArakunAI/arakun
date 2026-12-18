@@ -120,6 +120,13 @@ fn waits(t: &Thread) -> Option<Waits> {
     question_waits(&q.tool_call_id, &q.questions)
 }
 
+/// Whether request `drawn`, which a button or a number was for, is still the
+/// one the session waits on: a second click on a choice must not answer the
+/// request that came after it.
+fn still_first(drawn: &str, now: Option<&Waits>) -> bool {
+    now.is_some_and(|w| w.call == drawn)
+}
+
 /// What Enter does with the reply box holding `text`, given what the session
 /// waits on.
 #[derive(Debug, PartialEq, Eq)]
@@ -158,8 +165,6 @@ pub struct QuickView {
     input: Entity<TextInput>,
     /// The dialog's own focus, for when it shows no box.
     focus: FocusHandle,
-    /// The request last drawn, which a click or a number answers.
-    shown: Option<String>,
     /// Enter got text that is not a choice's number.
     not_a_choice: bool,
     _subs: Vec<Subscription>,
@@ -205,7 +210,6 @@ impl QuickView {
             thread,
             input,
             focus: cx.focus_handle(),
-            shown: None,
             not_a_choice: false,
             _subs: subs,
         }
@@ -223,7 +227,11 @@ impl QuickView {
         let waits = self.waits(cx);
         match on_enter(&self.text(cx), waits.as_ref()) {
             Enter::Open => cx.emit(QuickViewEvent::Open),
-            Enter::Choose(i) => self.choose(i, cx),
+            Enter::Choose(i) => {
+                if let Some(call) = waits.map(|w| w.call) {
+                    self.choose(&call, i, cx);
+                }
+            }
             Enter::NotAChoice => {
                 self.not_a_choice = true;
                 cx.notify();
@@ -235,18 +243,17 @@ impl QuickView {
         }
     }
 
-    /// Answers what the session waits on with its choice `i`, as the card in
-    /// the session would, if that is still the request on screen: another
-    /// may have come first in the meantime. The view stays, to show what
-    /// comes next.
-    fn choose(&mut self, i: usize, cx: &mut Context<Self>) {
-        let (Some(thread), Some(waits)) = (self.thread.clone(), self.waits(cx)) else {
+    /// Answers request `call` with its choice `i`, as the card in the
+    /// session would. The view stays, to show what comes next.
+    fn choose(&mut self, call: &str, i: usize, cx: &mut Context<Self>) {
+        let Some(thread) = self.thread.clone() else {
             return;
         };
-        if self.shown.as_ref() != Some(&waits.call) {
+        let now = self.waits(cx);
+        let Some(waits) = now.filter(|w| still_first(call, Some(w))) else {
             cx.notify();
             return;
-        }
+        };
         self.input.update(cx, |i, cx| i.set_text(String::new(), cx));
         thread.update(cx, |t, cx| match waits.answer {
             Answer::Permission(options) => {
@@ -268,6 +275,7 @@ impl QuickView {
         let mut body = div().flex().flex_col().gap(ui::sp(12.));
         if let Some(waits) = waits {
             let choices = waits.choices();
+            let call = waits.call.clone();
             body = body.child(ui::text(Type::Body, theme::content(), waits.asks));
             if choices.is_empty() {
                 body = body.child(ui::text(
@@ -278,6 +286,7 @@ impl QuickView {
             } else {
                 let mut row = div().flex().flex_wrap().gap(ui::sp(8.));
                 for (i, name) in choices.into_iter().enumerate() {
+                    let call = call.clone();
                     let label = t!("quick-view-choice", number = i + 1, choice = name);
                     row = row.child(
                         ui::button(
@@ -287,7 +296,7 @@ impl QuickView {
                             true,
                         )
                         // action: none, answers the session's own pending question.
-                        .on_click(cx.listener(move |this, _, _, cx| this.choose(i, cx))),
+                        .on_click(cx.listener(move |this, _, _, cx| this.choose(&call, i, cx))),
                     );
                 }
                 body = body.child(row);
@@ -355,7 +364,6 @@ impl Focusable for QuickView {
 impl Render for QuickView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let waits = self.waits(cx);
-        self.shown = waits.as_ref().map(|w| w.call.clone());
         let boxed = !waits.as_ref().is_some_and(|w| w.answer == Answer::Secret);
         // No box while a secret waits; the box again once it is answered.
         let input_focus = self.input.focus_handle(cx);
@@ -616,6 +624,16 @@ mod tests {
         .unwrap();
         assert_eq!(two.answer, Answer::InSession);
         assert_eq!(question_waits("c8", &[]), None);
+    }
+
+    #[test]
+    fn a_choice_answers_only_the_request_it_was_drawn_for() {
+        let a = permission();
+        let b = permission_waits("c9", "Run ls", false, &[option("a", "Allow")]);
+        assert!(still_first("c1", Some(&a)));
+        // The first click answered c1 and c9 came next: the second does nothing.
+        assert!(!still_first("c1", Some(&b)));
+        assert!(!still_first("c1", None));
     }
 
     #[test]

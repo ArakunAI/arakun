@@ -331,7 +331,8 @@ pub struct Session {
     /// The headline a model is writing for its last turn; dropping it stops
     /// that write, which a newer turn has made stale.
     pub headline_job: Option<crate::pr_writer::StopOnDrop>,
-    /// The turn (counted by prompts) its headline is from.
+    /// How many entries its thread had when the turn its headline is from
+    /// ended.
     pub headline_turn: Option<usize>,
     pub live: Option<LiveSession>,
 }
