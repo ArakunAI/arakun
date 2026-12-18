@@ -1499,6 +1499,16 @@ impl Thread {
         if self.remote {
             return self.remote_confirm_rewind(cx);
         }
+        // The turn the usage limit stopped is undone, in place or in a fork:
+        // it must not carry on at the reset, in the files just put back.
+        if self
+            .native
+            .rewind
+            .as_ref()
+            .is_some_and(|p| !p.loading && !p.running)
+        {
+            self.drop_limit_wait(cx);
+        }
         if self.backend == Backend::Acp {
             return self.acp_confirm_rewind(cx);
         }

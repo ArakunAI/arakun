@@ -88,6 +88,26 @@ fn listed_status(t: &Thread) -> Status {
     status_of(t).listed(t.in_background())
 }
 
+/// How the turn ended, when `ev` ends one: a turn that waits for the usage
+/// limit to reset has not, until its wait is dropped.
+fn turn_end(ev: &ThreadEvent, waiting: bool) -> Option<&str> {
+    match ev {
+        ThreadEvent::Finished { stop_reason } if !waiting => Some(stop_reason),
+        ThreadEvent::LimitWaitDropped => Some("end_turn"),
+        _ => None,
+    }
+}
+
+/// The end and failure of a turn that waits for the usage limit are not news
+/// yet: the desktop, the phone and Linear hear of the turn it continues.
+fn quiet_while_waiting(ev: &ThreadEvent, waiting: bool) -> bool {
+    waiting
+        && matches!(
+            ev,
+            ThreadEvent::Finished { .. } | ThreadEvent::StatusChanged
+        )
+}
+
 /// The agent's last words in `t`, handed to the sessions chained after it.
 fn last_reply(t: &Thread) -> String {
     t.entries()
@@ -631,9 +651,22 @@ impl Shell {
         // A turn whose check is about to run is announced once the check is done.
         #[cfg(feature = "voice")]
         self.speak_question(env_path, id, thread, cx);
-        let checking = matches!(ev, ThreadEvent::Finished { stop_reason }
-            if self.check_for_turn(env_path, thread, stop_reason, cx).is_some());
-        if !checking {
+        let waiting = thread.read(cx).limit_due().is_some();
+        let ended = turn_end(ev, waiting);
+        let checking =
+            ended.is_some_and(|r| self.check_for_turn(env_path, thread, r, cx).is_some());
+        if !checking && !quiet_while_waiting(ev, waiting) {
+            // A dropped wait ends the turn the limit stopped.
+            let end;
+            let ev = match ended {
+                Some(r) if matches!(ev, ThreadEvent::LimitWaitDropped) => {
+                    end = ThreadEvent::Finished {
+                        stop_reason: r.to_string(),
+                    };
+                    &end
+                }
+                _ => ev,
+            };
             self.notify_desktop(env_path, id, thread, ev, window, cx);
             self.linear_thread_event(id, thread, ev, window, cx);
         }
@@ -763,8 +796,9 @@ impl Shell {
                     report_failure(thread, false, cx);
                 }
                 // A failure with no finished turn (it never connected, or its
-                // process ended) still cancels the sessions queued after it.
-                if status == Status::Error {
+                // process ended) still cancels the sessions queued after it,
+                // unless the turn waits for the usage limit to reset.
+                if status == Status::Error && !quiet_while_waiting(ev, waiting) {
                     self.run_chains_after(id, status, "", window, cx);
                 }
                 if let Some(s) = self.session_mut(env_path, id)
@@ -783,6 +817,9 @@ impl Shell {
             ThreadEvent::LimitWaitDropped => {
                 let t = thread.read(cx);
                 let (status, last_reply) = (listed_status(t), last_reply(t));
+                if let Some(r) = ended {
+                    self.check_after_turn(env_path, id, thread, r, window, cx);
+                }
                 self.run_chains_after(id, status, &last_reply, window, cx);
                 self.retire_if_hidden(env_path, id, cx);
             }
@@ -866,7 +903,7 @@ impl Shell {
                 self.save(cx);
                 // A turn waiting for the usage limit to reset is not over: the
                 // check and the chained sessions wait for the turn it continues.
-                if thread.read(cx).limit_due().is_none() {
+                if ended.is_some() {
                     self.check_after_turn(env_path, id, thread, stop_reason, window, cx);
                     self.run_chains_after(id, status, &last_reply, window, cx);
                 }
@@ -3203,6 +3240,28 @@ pub(super) fn opencode_draft(env: &model::Environment) -> Vec<(Setting, String)>
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_turn_waiting_for_the_usage_limit_ends_when_its_wait_is_dropped() {
+        use super::{ThreadEvent, quiet_while_waiting, turn_end};
+        let finished = ThreadEvent::Finished {
+            stop_reason: "end_turn".into(),
+        };
+        assert_eq!(turn_end(&finished, false), Some("end_turn"));
+        // The check, the chains and the notices wait for the turn it continues.
+        assert_eq!(turn_end(&finished, true), None);
+        assert!(quiet_while_waiting(&finished, true));
+        // A -32003 failure sets the error status: it does not cancel the chains.
+        assert!(quiet_while_waiting(&ThreadEvent::StatusChanged, true));
+        assert!(!quiet_while_waiting(&ThreadEvent::StatusChanged, false));
+        // Don't continue, Stop or a rewind: the turn is over now.
+        assert_eq!(
+            turn_end(&ThreadEvent::LimitWaitDropped, false),
+            Some("end_turn")
+        );
+        assert!(!quiet_while_waiting(&ThreadEvent::LimitWaitDropped, false));
+        assert!(!quiet_while_waiting(&ThreadEvent::NeedsPermission, true));
+    }
+
     #[test]
     fn a_phone_hears_the_agents_words_not_the_desktops_short_line() {
         use super::{Kind, phone_text};

@@ -88,6 +88,19 @@ pub fn next(resets_at: u64, now: u64, continued: u8) -> Next {
     }
 }
 
+/// `failure` without the reset time Claude Code writes in its title ("You've
+/// hit your session limit · resets 9:35pm"): the wait's notice says it, in
+/// the app's clock format.
+pub fn without_reset_time(failure: &str) -> String {
+    let (title, details) = failure.split_once('\n').unwrap_or((failure, ""));
+    let title = title.split_once(" · resets ").map_or(title, |(t, _)| t);
+    if details.is_empty() {
+        title.to_string()
+    } else {
+        format!("{title}\n{details}")
+    }
+}
+
 /// How long to sleep before looking at the clock again; `None` once `due`.
 pub fn sleep(due: u64, now: u64) -> Option<Duration> {
     (now < due).then(|| Duration::from_secs((due - now).min(POLL)))
@@ -170,6 +183,24 @@ mod tests {
             Next::Wait {
                 due: 400 + 24 * 3600 + 30
             }
+        );
+    }
+
+    #[test]
+    fn the_failure_leaves_the_reset_time_to_the_wait() {
+        assert_eq!(
+            without_reset_time("You've hit your session limit · resets 9:35pm"),
+            "You've hit your session limit"
+        );
+        assert_eq!(
+            without_reset_time(
+                "You've hit your limit · resets 9:35pm (Europe/Paris)\nUpgrade at claude.ai"
+            ),
+            "You've hit your limit\nUpgrade at claude.ai"
+        );
+        assert_eq!(
+            without_reset_time("Usage limit reached"),
+            "Usage limit reached"
         );
     }
 

@@ -1088,9 +1088,10 @@ Arakun starts, any draft that has not changed for 90 days goes.
   shown in the chat, to go on where it stopped; the first message is not sent again.
   Arakun has to stay open: the wait is not kept across a restart. It does not wait for
   a reset more than a day away, and after three automatic continuations in a row it
-  stops until you send a message. Stop, Retry or a new message ends the wait. While a
-  turn waits, its project check and the sessions chained after it with `--after` wait
-  too.
+  stops until you send a message. Stop, Retry, a rewind or a new message ends the
+  wait. While a turn waits, its project check, its notifications and the sessions
+  chained after it with `--after` wait too. On `arakun server` the wait runs on the
+  server, and a desktop following the session sees only the chat's notices (#2966).
 - **Marketplace.** Plugins, MCP servers, skills and widgets to add (Discover), the MCP
   servers, plugins, skills and permission rules the agents load now (Installed), and
   community widgets (Community). A switch under the title picks the three, and the search

@@ -252,7 +252,7 @@
   "@agent-thread-limit-near": {
     "description": "Chat footer: a usage limit is almost used up. {name} is the limit's name, such as \"5h limit\"."
   },
-  "agent-thread-limit-waiting": "Usage limit reached. {agent} continues this turn at {time}, when the limit resets. Keep Arakun open until then.",
+  "agent-thread-limit-waiting": "{agent} continues this turn at {time}, when the usage limit resets. Keep Arakun open until then.",
   "@agent-thread-limit-waiting": {
     "description": "Chat notice: a usage limit stopped the turn, and Arakun will send the agent on by itself once the limit resets. {agent} is the agent's name, such as Claude; {time} is a clock time, such as 15:40."
   },
