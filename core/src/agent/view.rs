@@ -47,6 +47,7 @@ use crate::ui::{hover_icon, icon};
 mod anim;
 mod arakun_cmd;
 mod artifact_cards;
+mod asks;
 mod cards;
 mod diffs;
 mod find_bar;
@@ -59,6 +60,7 @@ mod tool_rows;
 // Free helpers the split-out parts of the transcript share.
 use anim::*;
 use artifact_cards::*;
+use asks::*;
 use cards::*;
 use diffs::*;
 use tool_rows::*;
@@ -2063,9 +2065,9 @@ impl ThreadView {
                 .iter()
                 .any(|e| matches!(&**e, Entry::Tool(tc) if tc.id == p.tool_call_id))
         });
-        let question = t.pending_question();
+        // The question has its card above the input.
         let secret = t.pending_secret();
-        if permission.is_none() && question.is_none() && secret.is_none() {
+        if permission.is_none() && secret.is_none() {
             return None;
         }
         let cwd = t.shown_cwd().to_path_buf();
@@ -2076,7 +2078,6 @@ impl ThreadView {
                 .gap(crate::ui::sp(8.))
                 .px(crate::ui::sp(16.))
                 .children(permission.map(|p| self.permission_card(p, None, &cwd, window, cx)))
-                .children(question.map(|q| self.question_card(q, cx)))
                 .children(secret.map(|r| self.secret_card(r, cx)))
                 .into_any_element(),
         )
@@ -2417,6 +2418,14 @@ impl ThreadView {
             }
         }
 
+        for (k, e) in content.iter().enumerate() {
+            if let Entry::Tool(tc) = &**e
+                && let Some(answer) = answered_with(tc)
+            {
+                col = col.child(answered_line(base + k, &answer));
+            }
+        }
+
         if let Some(p) = plan
             && let Entry::Plan { entries: plan } = &*content[p]
         {
@@ -2487,12 +2496,9 @@ impl ThreadView {
             );
         }
 
+        // The card itself waits above the input.
         if live && let Some(q) = &question {
-            col = col.child(
-                div()
-                    .px(crate::ui::sp(16.))
-                    .child(self.question_card(q, cx)),
-            );
+            col = col.child(asked_line(q.asked));
         }
 
         if live && let Some(r) = &secret {
@@ -3487,6 +3493,7 @@ impl Render for ThreadView {
         let search_bar = self.render_search_bar(cx);
         let scrolled_away = !self.following && self.list.is_scrolled_to_end() == Some(false);
         let queue = self.render_queue(cx);
+        let pinned = self.pinned_question(window, cx);
         let menu = self.render_selection_menu(cx);
         let note = self.render_note_box(cx);
         let outline_room = self.outline_room(window, cx);
@@ -3573,6 +3580,7 @@ impl Render for ThreadView {
                         )
                     }),
             )
+            .when_some(pinned, |d, q| d.child(q))
             .when_some(queue, |d, q| d.child(q))
             .when_some(menu, |d, m| d.child(m))
             .when_some(note, |d, n| d.child(n))

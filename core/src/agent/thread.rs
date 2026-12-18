@@ -3160,7 +3160,13 @@ impl Thread {
                 secret: permission["secret"].as_str().map(str::to_string),
                 fs_read: None,
             });
-        let question = native::remote_question(question);
+        let mut question = native::remote_question(question);
+        // The same questionnaire again keeps how long it has waited.
+        if let (Some(q), Some(old)) = (question.as_mut(), self.native.questions.front())
+            && q.remote_key() == old.remote_key()
+        {
+            q.asked = old.asked;
+        }
         let asked = permission.is_some() && self.permissions.is_empty();
         self.permissions = permission.into_iter().collect();
         self.native.questions = question.into_iter().collect();

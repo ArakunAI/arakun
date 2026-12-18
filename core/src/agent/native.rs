@@ -226,6 +226,8 @@ pub struct AskUserRequest {
     pub fields: Vec<(String, Option<String>)>,
     /// The subagent session asking, when it is not this one.
     pub session: Option<String>,
+    /// When it came, in Unix seconds: the card says how long it has waited.
+    pub asked: u64,
 }
 
 /// A questionnaire as a server words it (`phone::wire::question`), for a
@@ -256,6 +258,7 @@ pub(super) fn remote_question(v: &Value) -> Option<AskUserRequest> {
             .collect(),
         fields: Vec::new(),
         session: None,
+        asked: super::unix_now(),
     })
 }
 
@@ -269,6 +272,7 @@ impl AskUserRequest {
             questions,
             fields: Vec::new(),
             session: None,
+            asked: 0,
         }
     }
 
@@ -335,6 +339,7 @@ impl AskUserRequest {
             questions,
             fields,
             session: None,
+            asked: super::unix_now(),
         })
     }
 }
@@ -2493,6 +2498,7 @@ impl Thread {
                     questions,
                     fields: Vec::new(),
                     session: None,
+                    asked: super::unix_now(),
                 });
                 if let Some(&ix) = self.tool_index.get(&tool_call_id) {
                     self.entries_changed(ix, cx);
