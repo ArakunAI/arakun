@@ -641,6 +641,25 @@ impl Shell {
             self.linear_thread_event(id, thread, ev, window, cx);
             return;
         }
+        // The agent finished or asked while the user looked elsewhere: what
+        // came since they left gets the unread divider.
+        if matches!(
+            ev,
+            ThreadEvent::Finished { .. } | ThreadEvent::NeedsPermission | ThreadEvent::Settled
+        ) {
+            let on_screen = self
+                .sessions_on_screen()
+                .iter()
+                .any(|(p, sid)| p.as_path() == env_path && sid.as_ref() == id.as_ref());
+            if (!on_screen || !window.is_window_active())
+                && let Some(view) = self
+                    .session_mut(env_path, id)
+                    .and_then(|s| s.live.as_ref())
+                    .map(|l| l.view.clone())
+            {
+                view.update(cx, |v, cx| v.mark_unread(cx));
+            }
+        }
         // A server's session: what the user did goes there; the rest (checks,
         // transcripts, the phone) is the server's to do.
         let pid = self.phone_id(env_path, id);

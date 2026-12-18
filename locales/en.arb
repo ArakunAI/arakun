@@ -500,6 +500,14 @@
   "@agent-view-work-thought": {
     "description": "Chat › a finished turn's fold: the summary when the agent only thought and used no tools."
   },
+  "agent-view-unread": "{count, plural, one {# update since you left} other {# updates since you left}}",
+  "@agent-view-unread": {
+    "description": "Chat › the divider above the first turn that came while the user was in another session or app: how many turns came since."
+  },
+  "agent-view-unread-needs-you": "{count, plural, one {# needs you} other {# need you}}",
+  "@agent-view-unread-needs-you": {
+    "description": "Chat › the unread divider, after \"6 updates since you left · \": how many questions or permission requests wait for the user."
+  },
   "agent-view-compacted": "Session compacted",
   "@agent-view-compacted": {
     "description": "Chat: on a rule across the chat where the conversation was summarized. Details follow it, joined with ·."

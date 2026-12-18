@@ -57,6 +57,7 @@ mod live_work;
 mod note_box;
 mod outline;
 mod tool_rows;
+mod unread;
 
 // Free helpers the split-out parts of the transcript share.
 use anim::*;
@@ -490,6 +491,11 @@ pub struct ThreadView {
     /// the raccoon sits on top of, and the height it was last told.
     above_input: Rc<Cell<f32>>,
     perched_on: f32,
+    /// How many turns there were when the user last saw the session; None
+    /// until it is first drawn in a focused window.
+    seen_turns: Option<usize>,
+    /// The first turn the user has not seen, under the unread divider.
+    unread_from: Option<usize>,
     /// Secrets the user clicked to see here, forgotten when the view closes.
     shown: HashSet<String>,
     /// The selection holds a hidden secret and Copy asked what to copy.
@@ -626,6 +632,8 @@ impl ThreadView {
             mascot: cx.new(|cx| Mascot::new(MASCOT_W, cx).dancer().shy()),
             above_input: Rc::new(Cell::new(0.)),
             perched_on: 0.,
+            seen_turns: None,
+            unread_from: None,
             _subs: subs,
         };
         this.sync_outline(None, cx);
@@ -2198,6 +2206,11 @@ impl ThreadView {
             Some(Entry::AutoTurn { .. })
         );
         if slice != TurnSlice::Tail
+            && let Some(divider) = self.unread_divider(ix, t)
+        {
+            col = col.child(divider);
+        }
+        if slice != TurnSlice::Tail
             && let Some(Entry::User { text, at, .. }) = entries.first().map(Arc::as_ref)
         {
             let rewind = t.can_rewind(range.start) && t.rewind_plan().is_none();
@@ -3420,6 +3433,22 @@ fn compaction_divider(removed: u64, before: Option<u64>, after: Option<u64>) -> 
         (None, None) => {}
     }
     let label = parts.join(" · ");
+    rule_divider(
+        div()
+            .flex()
+            .flex_none()
+            .items_center()
+            .gap(crate::ui::sp(6.))
+            .ty(Type::Caption)
+            .text_color(theme::text_subtle())
+            .child(icon("archive02", 13.).text_color(theme::text_subtle()))
+            .child(label)
+            .into_any_element(),
+    )
+}
+
+/// A rule across the transcript with `label` in its middle.
+fn rule_divider(label: AnyElement) -> AnyElement {
     let rule = || div().flex_1().h(px(1.)).bg(theme::fill_selected());
     div()
         .flex()
@@ -3428,17 +3457,7 @@ fn compaction_divider(removed: u64, before: Option<u64>, after: Option<u64>) -> 
         .px(crate::ui::sp(16.))
         .py(crate::ui::sp(12.))
         .child(rule())
-        .child(
-            div()
-                .flex()
-                .flex_none()
-                .items_center()
-                .gap(crate::ui::sp(6.))
-                .ty(Type::Caption)
-                .text_color(theme::text_subtle())
-                .child(icon("archive02", 13.).text_color(theme::text_subtle()))
-                .child(label),
-        )
+        .child(label)
         .child(rule())
         .into_any_element()
 }
@@ -3497,6 +3516,7 @@ impl Render for ThreadView {
             self.list.remeasure();
         }
         self.refresh_search(cx);
+        self.sync_unread(window, cx);
         let search_bar = self.render_search_bar(cx);
         let scrolled_away = !self.following && self.list.is_scrolled_to_end() == Some(false);
         let queue = self.render_queue(cx);
