@@ -54,7 +54,10 @@ which the desktop app embeds and the Worker in `cloud/` serves
   Never send the watch a secret, a push key or the session. The Apple Watch app is in
   `targets/` (`@bacons/apple-targets`): prebuild writes each target's
   `Assets.xcassets` and `Info.plist` there (ignored), and `swift test` in `targets/`
-  checks its pure Swift.
+  checks its pure Swift. The Wear OS app is `wear/`, which `plugins/wear.js` builds as
+  a module of `android/`, signed with the phone app's key (the Data Layer needs it).
+  Its colors come from `tools/design-tokens.py` (`res/values/tokens.xml`); its tests
+  run in CI's Android job.
 - **Crash reports** go only after the person says yes (`src/telemetry`). A native crash
   skips JavaScript's `before_send`, so `modules/crash` filters it natively: its
   `CrashFilter.swift` and `CrashFilter.kt` keep the same fields and scrub the same way as
