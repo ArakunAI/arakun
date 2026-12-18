@@ -260,6 +260,7 @@ These need the default `browser` cargo feature.
 | `ARAKUN_SURVEY_NOW` | Debug builds: `1` shows the survey card at once. |
 | `ARAKUN_ISLAND_SOCKET` | Another island socket, for a test island. |
 | `ARAKUN_ISLAND_PASSTHROUGH` | `1` lets clicks pass through a test island. |
+| `ARAKUN_ISLAND_SHOW` | Set by Arakun on the island it starts: `always`, `attention` or `off`, from Settings › General › Dynamic Island, so a hiding island opens tucked away. |
 | `ARAKUN_DEMO_EVENTS` | `1` prints browser events in the `browser_demo` example. |
 | `ARAKUN_TERM_CMD` | The command the `terminal_demo` example runs instead of the shell. |
 | `ARAKUN_TERM_DOCK` | `1` shows the `terminal_demo` example as a dock. |
