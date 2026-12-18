@@ -7,16 +7,15 @@ use std::path::Path;
 use super::*;
 
 impl Shell {
-    /// After a turn of session `id` ended with `reply` to `asked`: its
-    /// headline, and a model to write a better one when the reply is long
-    /// and the session's agent has a small model.
+    /// After turn number `turn` of session `id` ended (`stop_reason`) with
+    /// `reply` to `asked`: its headline, and a model to write a better one
+    /// when the reply is long and the session's agent has a small model.
     pub(super) fn headline_after_turn(
         &mut self,
-        env_path: &Path,
-        id: &SharedString,
+        (env_path, id): (&Path, &SharedString),
+        (turn, stop_reason): (usize, &str),
         agent: AgentKind,
-        asked: String,
-        reply: String,
+        (asked, reply): (String, String),
         cx: &mut Context<Self>,
     ) {
         if !crate::headline::on() {
@@ -25,7 +24,13 @@ impl Shell {
         let Some(s) = self.session_mut(env_path, id) else {
             return;
         };
-        let (line, better) = crate::headline::after_turn(&reply);
+        // Claude's adapter can end one turn twice: once is enough.
+        if s.headline_turn == Some(turn) {
+            return;
+        }
+        s.headline_turn = Some(turn);
+        let (line, better) =
+            crate::headline::after_turn(&reply, crate::headline::ended(stop_reason));
         s.headline = line.map(Into::into);
         // A write for an earlier turn would only overwrite this one.
         s.headline_job = None;
@@ -55,8 +60,9 @@ impl Shell {
                 }
             };
             let _ = this.update(cx, |this, cx| {
-                // Stopped while it answered: a newer turn has its own.
-                if stop.load(std::sync::atomic::Ordering::Relaxed) {
+                // Stopped while it answered: a newer turn has its own. Or
+                // headlines were turned off meanwhile.
+                if stop.load(std::sync::atomic::Ordering::Relaxed) || !crate::headline::on() {
                     return;
                 }
                 if let Some(s) = this.session_mut(&env_path, &id) {

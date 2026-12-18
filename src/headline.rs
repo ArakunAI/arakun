@@ -11,7 +11,8 @@
 //! and only an agent with a small model known to answer in seconds
 //! ([`writer`]). The other agents keep the reply's first line.
 
-use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Condvar, Mutex};
 use std::time::Duration;
 
 use anyhow::{Result, anyhow};
@@ -26,6 +27,11 @@ pub const MAX_CHARS: usize = 90;
 const ASKED_CHARS: usize = 1500;
 const REPLY_CHARS: usize = 3000;
 const TIMEOUT: Duration = Duration::from_secs(60);
+/// How many models write at once. Several workers that end their turns
+/// together would each start a CLI, and every `claude -p` is a Node process.
+const AT_ONCE: usize = 2;
+
+static SLOTS: Slots = Slots::new(AT_ONCE);
 
 pub fn on() -> bool {
     crate::settings::read(|s| s.general.headlines)
@@ -49,14 +55,21 @@ pub fn writer(agent: AgentKind) -> Option<&'static str> {
 /// The headline a turn that ended with `reply` gets right away, and whether
 /// a model should write a better one. A reply that fits in a line is its own
 /// headline; a longer one shows its first line until the model's arrives.
-pub fn after_turn(reply: &str) -> (Option<String>, bool) {
+/// Only a turn the agent ended itself (`ended`) gets a model: a cancelled or
+/// failed one keeps what it had written so far.
+pub fn after_turn(reply: &str, ended: bool) -> (Option<String>, bool) {
     let first = crate::island::one_line(reply);
     if first.is_empty() {
         return (None, false);
     }
     let lines = reply.lines().filter(|l| !l.trim().is_empty()).count();
     let short = lines == 1 && first.chars().count() <= MAX_CHARS;
-    (Some(cut(&first)), !short)
+    (Some(cut(&first)), ended && !short)
+}
+
+/// A turn's `stop_reason` when the agent ended it itself.
+pub fn ended(stop_reason: &str) -> bool {
+    stop_reason == "end_turn"
 }
 
 /// Asks `model` of `agent` for the headline of a turn that was asked `asked`
@@ -68,8 +81,59 @@ pub fn write(
     reply: &str,
     stop: &AtomicBool,
 ) -> Result<String> {
+    let Some(_slot) = SLOTS.take(stop) else {
+        return Err(anyhow!("the agent was stopped"));
+    };
     let answer = env_name::ask_until(agent, model, prompt(asked, reply), TIMEOUT, stop)?;
     parse(&answer).ok_or_else(|| anyhow!("the model answered with no line: {}", answer.trim()))
+}
+
+/// At most `max` writes at a time; the others wait for a free one.
+struct Slots {
+    max: usize,
+    used: Mutex<usize>,
+    freed: Condvar,
+}
+
+/// A write's place among [`Slots`], given back when dropped.
+struct Slot<'a>(&'a Slots);
+
+impl Slots {
+    const fn new(max: usize) -> Self {
+        Slots {
+            max,
+            used: Mutex::new(0),
+            freed: Condvar::new(),
+        }
+    }
+
+    /// Waits for a free slot; None once `stop` is set while it waits.
+    fn take(&self, stop: &AtomicBool) -> Option<Slot<'_>> {
+        let mut used = self.used.lock().unwrap_or_else(|e| e.into_inner());
+        loop {
+            if stop.load(Ordering::Relaxed) {
+                return None;
+            }
+            if *used < self.max {
+                *used += 1;
+                return Some(Slot(self));
+            }
+            // Woken when a slot frees; the timeout notices `stop`.
+            used = self
+                .freed
+                .wait_timeout(used, Duration::from_millis(250))
+                .unwrap_or_else(|e| e.into_inner())
+                .0;
+        }
+    }
+}
+
+impl Drop for Slot<'_> {
+    fn drop(&mut self) {
+        let mut used = self.0.used.lock().unwrap_or_else(|e| e.into_inner());
+        *used -= 1;
+        self.0.freed.notify_one();
+    }
 }
 
 fn prompt(asked: &str, reply: &str) -> String {
@@ -143,7 +207,7 @@ mod tests {
     #[test]
     fn a_one_line_reply_is_its_own_headline() {
         assert_eq!(
-            after_turn("Tests pass now.\n"),
+            after_turn("Tests pass now.\n", true),
             (Some("Tests pass now.".into()), false)
         );
     }
@@ -151,16 +215,49 @@ mod tests {
     #[test]
     fn a_long_reply_shows_its_first_line_until_the_model_writes() {
         let reply = "## Done\n\nI fixed the login form and added a test.\n\nShould I open a PR?";
-        assert_eq!(after_turn(reply), (Some("Done".into()), true));
+        assert_eq!(after_turn(reply, true), (Some("Done".into()), true));
         let long = "word ".repeat(40);
-        let (line, model) = after_turn(&long);
+        let (line, model) = after_turn(&long, true);
         assert!(model);
         assert!(line.unwrap().chars().count() <= MAX_CHARS);
     }
 
     #[test]
     fn an_empty_reply_has_no_headline() {
-        assert_eq!(after_turn("  \n"), (None, false));
+        assert_eq!(after_turn("  \n", true), (None, false));
+    }
+
+    #[test]
+    fn a_turn_that_did_not_end_by_itself_calls_no_model() {
+        let reply = "## Started\n\nRenamed half the handlers before";
+        assert_eq!(after_turn(reply, false), (Some("Started".into()), false));
+        assert!(ended("end_turn"));
+        for reason in ["cancelled", "error", "max_tokens", ""] {
+            assert!(!ended(reason), "{reason}");
+        }
+    }
+
+    #[test]
+    fn no_more_than_the_slots_write_at_once() {
+        use std::sync::Arc;
+        let slots: &'static Slots = Box::leak(Box::new(Slots::new(2)));
+        let go = Arc::new(AtomicBool::new(false));
+        let (a, b) = (slots.take(&go).unwrap(), slots.take(&go).unwrap());
+        let (tx, rx) = std::sync::mpsc::channel();
+        let waiting = std::thread::spawn(move || {
+            let slot = slots.take(&AtomicBool::new(false));
+            tx.send(slot.is_some()).unwrap();
+        });
+        // The third waits while both are taken, and goes once one is freed.
+        assert!(rx.recv_timeout(Duration::from_millis(150)).is_err());
+        drop(a);
+        assert_eq!(rx.recv_timeout(Duration::from_secs(5)), Ok(true));
+        waiting.join().unwrap();
+        // A stopped write gives up instead of waiting.
+        let _c = slots.take(&go).unwrap();
+        go.store(true, Ordering::Relaxed);
+        assert!(slots.take(&go).is_none());
+        drop(b);
     }
 
     #[test]

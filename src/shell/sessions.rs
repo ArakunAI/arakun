@@ -859,7 +859,11 @@ impl Shell {
                     }
                 }
                 let since = since.unwrap_or_else(model::unix_now);
-                let asked = turns.last().map(|t| t.asked.clone()).unwrap_or_default();
+                let turn = turns.len();
+                let (asked, reply) = turns
+                    .last()
+                    .map(|t| (t.asked.clone(), t.reply.clone()))
+                    .unwrap_or_default();
                 let agent = t.kind();
                 let record = (
                     t.cwd().to_path_buf(),
@@ -907,7 +911,13 @@ impl Shell {
                     let _ = this.update(cx, |this, cx| this.report_unreadable(cx));
                 })
                 .detach();
-                self.headline_after_turn(env_path, id, agent, asked, last_reply.clone(), cx);
+                self.headline_after_turn(
+                    (env_path, id),
+                    (turn, stop_reason.as_str()),
+                    agent,
+                    (asked, reply),
+                    cx,
+                );
                 self.save(cx);
                 self.release_questions(window, cx);
                 // A turn waiting for the usage limit to reset is not over: the
