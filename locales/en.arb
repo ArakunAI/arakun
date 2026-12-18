@@ -7975,7 +7975,7 @@
   "@settings-row-recaps-title": {
     "description": "Settings › General › Agents: the switch for the recap under the unread divider of a chat."
   },
-  "settings-row-recaps-description": "When you come back to a session that worked while you were away, the agent that names branches sums up the new turns in two or three sentences above them. Short turns get none.",
+  "settings-row-recaps-description": "When you come back to a session that worked while you were away, an agent sums up the new turns in two or three sentences above them: the one that names branches, or with naming off the session's own when that is Claude Code or Droid. A short turn or a single one gets none.",
   "@settings-row-recaps-description": {
     "description": "Settings › General › Agents: what the recap switch does."
   },

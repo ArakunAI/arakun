@@ -9,7 +9,11 @@ use std::sync::Arc;
 use crate::agent::{AgentKind, Entry, PlanStatus, ToolStatus};
 use crate::settings::{Namer, NamerChoice};
 
-/// Below this, the new turns read about as fast as a recap of them would.
+/// Fewer new turns than this: the one under the divider says what a recap
+/// would, and its reply is right below.
+pub const MIN_TURNS: usize = 2;
+/// Below this much prose (what the user and the agent wrote, without tool
+/// titles), the new turns read about as fast as a recap of them would.
 pub const MIN_CHARS: usize = 1200;
 /// The most of the new turns the model reads, from their end: where the
 /// session stands now matters more than how it started.
@@ -17,21 +21,30 @@ pub const MAX_CHARS: usize = 12_000;
 /// The longest recap shown; a longer one is cut at a word.
 pub const MAX_LEN: usize = 400;
 
-/// What the model is asked to recap, when it is worth one: `None` when the
-/// new turns are short enough to read.
-pub fn transcript(entries: &[Arc<Entry>]) -> Option<String> {
-    let text = plain(entries);
-    if text.chars().count() < MIN_CHARS {
+/// What the model is asked to recap from `entries`, which hold `turns` turns
+/// that show something, with secrets taken out: `None` when they are few or
+/// short enough to read.
+pub fn transcript(entries: &[Arc<Entry>], turns: usize) -> Option<String> {
+    if turns < MIN_TURNS {
         return None;
     }
-    Some(tail(&text, MAX_CHARS))
+    let (text, prose) = plain(entries);
+    if prose < MIN_CHARS {
+        return None;
+    }
+    // Scrubbed whole, then cut: a cut through a secret can leave a piece the
+    // shapes no longer find. The model may be another provider's than the
+    // session's.
+    Some(tail(&crate::secrets::scrub(&text), MAX_CHARS))
 }
 
 /// The new turns as plain text: what the user and the agent wrote, the tools
 /// it ran and how they ended, the plan, and errors. Thoughts and tool output
-/// stay out: they are long, and the replies say what came of them.
-fn plain(entries: &[Arc<Entry>]) -> String {
+/// stay out: they are long, and the replies say what came of them. Also gives
+/// how many characters are prose, not tool titles.
+fn plain(entries: &[Arc<Entry>]) -> (String, usize) {
     let mut out = String::new();
+    let mut prose = 0;
     for e in entries {
         let line = match e.as_ref() {
             Entry::User { text, .. } => format!("User: {}", text.trim()),
@@ -71,10 +84,13 @@ fn plain(entries: &[Arc<Entry>]) -> String {
             } => format!("Error: {}", text.trim()),
             _ => continue,
         };
+        if !matches!(e.as_ref(), Entry::Tool(_)) {
+            prose += line.chars().count();
+        }
         out.push_str(&line);
         out.push('\n');
     }
-    out
+    (out, prose)
 }
 
 /// The last `max` characters of `text`, from the start of a line.
@@ -92,10 +108,8 @@ fn tail(text: &str, max: usize) -> String {
     format!("…\n{rest}")
 }
 
-/// The prompt for the model. Secrets are scrubbed first: the model may be
-/// another provider's than the session's.
+/// The prompt for the model, around a [`transcript`].
 pub fn prompt(transcript: &str) -> String {
-    let transcript = crate::secrets::scrub(transcript);
     format!(
         // l10n: the prompt for the model that writes a recap
         "Below is what a coding agent did while its user was away. Write the user a recap \
@@ -199,7 +213,7 @@ mod tests {
             user("y el PR?"),
         ];
         assert_eq!(
-            plain(&entries),
+            plain(&entries).0,
             "(The agent went on by itself: A scheduled wakeup fired.)\n\
              Tool (failed): cargo test auth\n\
              Agent: Fixed the flaky auth test.\n\
@@ -210,33 +224,51 @@ mod tests {
     }
 
     #[test]
-    fn short_turns_get_no_recap() {
-        assert_eq!(transcript(&[agent("Done: tests pass.")]), None);
-        let long = agent(&"word ".repeat(MIN_CHARS / 5 + 1));
-        assert!(transcript(&[long]).is_some());
+    fn few_or_short_turns_get_no_recap() {
+        let long = || agent(&"word ".repeat(MIN_CHARS / 5 + 1));
+        assert_eq!(transcript(&[agent("Done: tests pass.")], 2), None);
+        assert!(transcript(&[long()], 2).is_some());
+        // One turn: its reply is right under the divider.
+        assert_eq!(transcript(&[long()], 1), None);
+        // Many tools and a short reply: the reply says it all.
+        let mut busy: Vec<_> = (0..200)
+            .map(|i| tool(&format!("step {i}"), ToolStatus::Completed))
+            .collect();
+        busy.push(agent("All green."));
+        assert_eq!(transcript(&busy, 2), None);
     }
 
     #[test]
     fn the_model_reads_the_end_of_long_turns() {
         let mut entries: Vec<_> = (0..2000)
-            .map(|i| tool(&format!("step {i}"), ToolStatus::Completed))
+            .map(|i| agent(&format!("step {i} done")))
             .collect();
         entries.push(agent("All green, PR #41 is open."));
-        let text = transcript(&entries).unwrap();
+        let text = transcript(&entries, 2).unwrap();
         assert!(text.chars().count() <= MAX_CHARS + 2);
-        assert!(
-            text.starts_with("…\nTool (done): step "),
-            "starts at a line"
-        );
+        assert!(text.starts_with("…\nAgent: step "), "starts at a line");
         assert!(text.ends_with("Agent: All green, PR #41 is open.\n"));
     }
 
     #[test]
     fn secrets_never_reach_the_model() {
         let key = "sk-ant-api03-abcdefghijklmnopqrstuvwxyz0123";
-        let p = prompt(&format!("Agent: set ANTHROPIC_API_KEY={key}\n"));
-        assert!(!p.contains(key));
-        assert!(p.ends_with("</transcript>"));
+        let filler = "x".repeat(MIN_CHARS);
+        let text = transcript(
+            &[agent(&format!("set ANTHROPIC_API_KEY={key} {filler}"))],
+            2,
+        );
+        assert!(!text.unwrap().contains(key));
+        // A private key longer than what the model reads: the cut falls inside
+        // it, past its BEGIN line, and its body must still not go out.
+        let body: Vec<String> = (0..300).map(|i| format!("{i:0>64}")).collect();
+        let pem = format!(
+            "-----BEGIN RSA PRIVATE KEY-----\n{}\n-----END RSA PRIVATE KEY-----",
+            body.join("\n")
+        );
+        let text = transcript(&[agent(&pem), agent("Rotated the deploy key.")], 2).unwrap();
+        assert!(!text.contains(&body[299]), "no line of the key");
+        assert!(text.ends_with("Agent: Rotated the deploy key.\n"));
     }
 
     #[test]

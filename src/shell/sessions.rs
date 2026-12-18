@@ -5,7 +5,7 @@
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering};
 use std::sync::{LazyLock, Mutex, PoisonError};
 
 use gpui::{App, AppContext as _, Context, Entity, SharedString, WeakEntity, Window};
@@ -533,12 +533,13 @@ impl Shell {
                     agent,
                     model,
                     prompt,
+                    stop,
                 } => write_recap(
                     view.downgrade(),
                     *from,
-                    *agent,
-                    model.clone(),
+                    (*agent, model.clone()),
                     prompt.clone(),
+                    stop.clone(),
                     cx,
                 ),
                 ThreadViewEvent::AddNote {
@@ -3295,24 +3296,51 @@ pub(super) fn opencode_draft(env: &model::Environment) -> Vec<(Setting, String)>
 
 /// How long the recap may take; past it, the user has read the turns.
 const RECAP_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(60);
+/// The most recaps written at once: each runs an agent's CLI. One asked past
+/// it shows none; the turns are there.
+const RECAPS_AT_ONCE: usize = 2;
+static RECAPS_RUNNING: AtomicUsize = AtomicUsize::new(0);
 
-/// Writes the recap `view` asked for, off the UI thread, and hands it back.
-/// A failure shows nothing: the recap only helps, and the turns are there.
+/// A place among the recaps written at once, given back when dropped.
+struct RecapSlot;
+
+impl RecapSlot {
+    fn take() -> Option<RecapSlot> {
+        RECAPS_RUNNING
+            .try_update(Ordering::AcqRel, Ordering::Acquire, |n| {
+                (n < RECAPS_AT_ONCE).then_some(n + 1)
+            })
+            .ok()
+            .map(|_| RecapSlot)
+    }
+}
+
+impl Drop for RecapSlot {
+    fn drop(&mut self) {
+        RECAPS_RUNNING.fetch_sub(1, Ordering::AcqRel);
+    }
+}
+
+/// Writes the recap `view` asked for with `writer` (agent and model), off
+/// the UI thread, and hands it back. `stop` ends the agent once nobody waits
+/// for it. A failure shows nothing: the recap only helps.
 fn write_recap(
     view: WeakEntity<ThreadView>,
     from: usize,
-    agent: AgentKind,
-    model: String,
+    (agent, model): (AgentKind, String),
     prompt: String,
+    stop: std::sync::Arc<std::sync::atomic::AtomicBool>,
     cx: &mut Context<Shell>,
 ) {
+    let slot = RecapSlot::take();
     cx.spawn(async move |_, cx| {
         let recap = cx
             .background_spawn(crate::guard::task_or_default(async move {
+                let _slot = slot?;
                 if !crate::env_name::installed(agent) {
                     return None;
                 }
-                crate::env_name::ask(agent, &model, prompt, RECAP_TIMEOUT)
+                crate::env_name::ask_until(agent, &model, prompt, RECAP_TIMEOUT, &stop)
                     .inspect_err(|e| eprintln!("arakun: recap: {e:#}"))
                     .ok()
                     .and_then(|reply| crate::agent::recap::clean(&reply))
@@ -3346,6 +3374,18 @@ mod tests {
         );
         assert!(!quiet_while_waiting(&ThreadEvent::LimitWaitDropped, false));
         assert!(!quiet_while_waiting(&ThreadEvent::NeedsPermission, true));
+    }
+
+    #[test]
+    fn at_most_two_recaps_are_written_at_once() {
+        use super::RecapSlot;
+        let first = RecapSlot::take().expect("a free place");
+        let second = RecapSlot::take().expect("a second one");
+        assert!(RecapSlot::take().is_none(), "a third waits for none");
+        drop(first);
+        let third = RecapSlot::take();
+        assert!(third.is_some(), "a place given back is taken again");
+        drop((second, third));
     }
 
     #[test]

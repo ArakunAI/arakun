@@ -393,6 +393,8 @@ pub enum ThreadViewEvent {
         agent: AgentKind,
         model: String,
         prompt: String,
+        /// Set once nobody waits for the recap: the agent writing it stops.
+        stop: Arc<std::sync::atomic::AtomicBool>,
     },
 }
 
@@ -512,8 +514,6 @@ pub struct ThreadView {
     perched_on: f32,
     /// Where the turns the user has not seen start.
     unread: unread::Unread,
-    /// The recap of the unread turns, under the divider.
-    recap: unread::Recap,
     /// Secrets the user clicked to see here, forgotten when the view closes.
     shown: HashSet<String>,
     /// The selection holds a hidden secret and Copy asked what to copy.
@@ -651,7 +651,6 @@ impl ThreadView {
             above_input: Rc::new(Cell::new(0.)),
             perched_on: 0.,
             unread: unread::Unread::default(),
-            recap: unread::Recap::default(),
             _subs: subs,
         };
         this.sync_outline(None, cx);
