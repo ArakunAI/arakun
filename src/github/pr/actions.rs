@@ -464,11 +464,84 @@ pub fn post_as_comment(
     }
 }
 
-/// Merges only if the head is still `head`, the commit the user saw.
-pub fn merge(item: &ItemRef, method: MergeMethod, head: &str) -> Result<(), Error> {
-    act(merge_cmd(item, method, head))
-        .map(|_| ())
-        .map_err(|p| merge_problem(p, head))
+/// Where a merge that GitHub accepted stands.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MergeOutcome {
+    /// The pull request is in the base branch.
+    Merged,
+    /// The base branch asks for a merge queue: the pull request waits in it.
+    Queued,
+    /// The pull request joins the merge queue once its checks pass.
+    QueuedWhenChecksPass,
+    /// GitHub took the request, but its state could not be read after.
+    Sent,
+}
+
+/// Reads the state of pull request `$number` and whether it is in the queue.
+const MERGE_STATE: &str = "query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){pullRequest(number:$number){state,isInMergeQueue,autoMergeRequest{enabledAt}}}}";
+
+/// `gh pr merge` exits 0 when it merges, when it adds the pull request to
+/// the merge queue and when it only sets it to join the queue later; the
+/// pull request's state tells them apart. `gh pr view` has no
+/// `isInMergeQueue`, so this asks GraphQL.
+fn merge_state_cmd(item: &ItemRef) -> Result<Cmd, Error> {
+    pulls_only(item)?;
+    let Some((owner, name)) = item.repo.split_once('/') else {
+        return Err(invalid(&item.repo));
+    };
+    Ok(Cmd {
+        args: strings(&[
+            "api",
+            "graphql",
+            "-f",
+            &format!("query={MERGE_STATE}"),
+            "-f",
+            &format!("owner={owner}"),
+            "-f",
+            &format!("name={name}"),
+            "-F",
+            &format!("number={}", item.number),
+            "--jq",
+            ".data.repository.pullRequest",
+        ]),
+        stdin: None,
+    })
+}
+
+/// Only a pull request GitHub calls merged is merged; one it cannot place
+/// is only sent.
+fn merge_outcome(state: &str) -> MergeOutcome {
+    let Ok(pr) = serde_json::from_str::<Value>(state) else {
+        return MergeOutcome::Sent;
+    };
+    match pr["state"].as_str() {
+        Some("MERGED") => MergeOutcome::Merged,
+        Some("OPEN") if pr["isInMergeQueue"] == Value::Bool(true) => MergeOutcome::Queued,
+        Some("OPEN") if pr["autoMergeRequest"].is_object() => MergeOutcome::QueuedWhenChecksPass,
+        _ => MergeOutcome::Sent,
+    }
+}
+
+fn merge_with(
+    read_only: bool,
+    item: &ItemRef,
+    method: MergeMethod,
+    head: &str,
+    mut run: impl FnMut(&Cmd) -> Result<Vec<u8>, Error>,
+) -> Result<MergeOutcome, Error> {
+    act_with(read_only, merge_cmd(item, method, head), &mut run)
+        .map_err(|p| merge_problem(p, head))?;
+    // The merge is done or queued by now: a failed read is not a failed merge.
+    Ok(act_with(read_only, merge_state_cmd(item), &mut run)
+        .map_or(MergeOutcome::Sent, |state| merge_outcome(&state)))
+}
+
+/// Merges only if the head is still `head`, the commit the user saw. Says
+/// whether it merged or only joined the merge queue.
+pub fn merge(item: &ItemRef, method: MergeMethod, head: &str) -> Result<MergeOutcome, Error> {
+    merge_with(crate::github::read_only(), item, method, head, |cmd| {
+        gh_run(cmd, crate::platform::GIT_REMOTE)
+    })
 }
 
 /// Asks these people (`login`) or teams (`org/team`) for a review.
@@ -784,6 +857,86 @@ mod tests {
             b"gh auth login",
             1
         )));
+    }
+
+    /// Runs a merge against a gh that answers the state read with `state`.
+    fn merge_when(state: Result<&str, ()>) -> (Result<MergeOutcome, Error>, Vec<String>) {
+        let mut seen = Vec::new();
+        let out = merge_with(
+            false,
+            &item(ItemKind::Pull),
+            MergeMethod::Squash,
+            SHA,
+            |cmd| {
+                seen.push(cmd.args[..2].join(" "));
+                match (cmd.args[1].as_str(), state) {
+                    ("merge", _) => Ok(Vec::new()),
+                    (_, Ok(state)) => Ok(format!("{state}\n").into_bytes()),
+                    (_, Err(())) => Err(Error::Other("offline".into())),
+                }
+            },
+        );
+        (out, seen)
+    }
+
+    #[test]
+    fn a_merge_that_only_joined_the_queue_says_so() {
+        // gh exits 0 in every case; only the state after tells them apart.
+        let (merged, seen) = merge_when(Ok(
+            r#"{"state":"MERGED","isInMergeQueue":false,"autoMergeRequest":null}"#,
+        ));
+        assert_eq!(merged, Ok(MergeOutcome::Merged));
+        assert_eq!(seen, ["pr merge", "api graphql"]);
+        assert_eq!(
+            merge_when(Ok(r#"{"state":"OPEN","isInMergeQueue":true,"autoMergeRequest":{"enabledAt":"2026-12-18T01:00:00Z"}}"#)).0,
+            Ok(MergeOutcome::Queued)
+        );
+        // Checks still running: GitHub only set it to join the queue.
+        assert_eq!(
+            merge_when(Ok(r#"{"state":"OPEN","isInMergeQueue":false,"autoMergeRequest":{"enabledAt":"2026-12-18T01:00:00Z"}}"#)).0,
+            Ok(MergeOutcome::QueuedWhenChecksPass)
+        );
+        // A state it cannot place, or none, is never called merged.
+        for state in [
+            r#"{"state":"OPEN","isInMergeQueue":false,"autoMergeRequest":null}"#,
+            r#"{"state":"CLOSED","isInMergeQueue":false,"autoMergeRequest":null}"#,
+            "null",
+            "not json",
+        ] {
+            assert_eq!(merge_when(Ok(state)).0, Ok(MergeOutcome::Sent), "{state}");
+        }
+        assert_eq!(merge_when(Err(())).0, Ok(MergeOutcome::Sent));
+    }
+
+    #[test]
+    fn a_refused_merge_reads_no_state() {
+        let pr = item(ItemKind::Pull);
+        let mut calls = 0;
+        let refused = merge_with(false, &pr, MergeMethod::Squash, SHA, |_| {
+            calls += 1;
+            Err(Error::Other("Pull request is not mergeable".into()))
+        });
+        assert_eq!(
+            refused,
+            Err(Error::Other("Pull request is not mergeable".into()))
+        );
+        assert_eq!(calls, 1);
+        let read_only = merge_with(true, &pr, MergeMethod::Squash, SHA, |_| {
+            unreachable!("a read-only Arakun never starts gh")
+        });
+        assert!(refused_read_only(&read_only.unwrap_err()));
+    }
+
+    #[test]
+    fn the_merge_state_is_read_for_pull_requests_only() {
+        let cmd = merge_state_cmd(&item(ItemKind::Pull)).unwrap();
+        assert_eq!(cmd.args[..2], ["api", "graphql"]);
+        assert_eq!(
+            cmd.args[4..].join(" "),
+            "-f owner=ArakunAI -f name=arakun -F number=41 --jq .data.repository.pullRequest"
+        );
+        assert!(cmd.args[3].contains("isInMergeQueue"));
+        assert!(merge_state_cmd(&item(ItemKind::Issue)).is_err());
     }
 
     #[test]

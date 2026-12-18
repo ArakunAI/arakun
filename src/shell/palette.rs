@@ -48,6 +48,60 @@ pub(super) fn repo_slug(dir: &Path) -> Option<String> {
     (slug.split('/').count() == 2).then(|| slug.to_string())
 }
 
+/// What a merge that GitHub took says: only a merged pull request is called
+/// merged.
+fn merge_text(outcome: pr::MergeOutcome, item: &ItemRef) -> String {
+    let number = item.number.to_string();
+    match outcome {
+        pr::MergeOutcome::Merged => t!("palette-cmd-merged", number = number),
+        pr::MergeOutcome::Queued => t!("palette-cmd-merge-queued", number = number),
+        pr::MergeOutcome::QueuedWhenChecksPass => {
+            t!("palette-cmd-merge-queued-later", number = number)
+        }
+        pr::MergeOutcome::Sent => t!("palette-cmd-merge-sent", number = number),
+    }
+    .to_string()
+}
+
+/// How a rule's merge went: the notice, and whether the rule goes on. Only a
+/// merged pull request lets the next steps run: a deploy after a merge that
+/// is still in the queue would ship without it.
+fn rule_merge(
+    sent: Result<pr::MergeOutcome, crate::github::Error>,
+    item: &ItemRef,
+) -> (AlertKind, String, Result<(), String>) {
+    match sent {
+        Ok(pr::MergeOutcome::Merged) => (
+            AlertKind::Success,
+            merge_text(pr::MergeOutcome::Merged, item),
+            Ok(()),
+        ),
+        Ok(outcome) => (
+            AlertKind::Info,
+            merge_text(outcome, item),
+            Err(t!(
+                "palette-cmd-rule-not-merged",
+                number = item.number.to_string()
+            )
+            .to_string()),
+        ),
+        Err(p) if pr::refused_read_only(&p) => (
+            AlertKind::Warning,
+            t!("palette-cmd-rule-read-only").to_string(),
+            Err(t!("palette-cmd-rule-read-only-why").to_string()),
+        ),
+        Err(p) => {
+            let text = t!(
+                "palette-cmd-rule-merge-failed",
+                number = item.number.to_string(),
+                reason = p.text()
+            )
+            .to_string();
+            (AlertKind::Failure, text.clone(), Err(text))
+        }
+    }
+}
+
 fn local_hour() -> usize {
     crate::schedule::local(crate::memory::now()).map_or(12, |t| t.hour.clamp(0, 23) as usize)
 }
@@ -414,10 +468,7 @@ impl Shell {
                 .await
             };
             let (text, ok) = match result {
-                Ok(()) => (
-                    t!("palette-cmd-merged", number = item.number.to_string()).to_string(),
-                    true,
-                ),
+                Ok(outcome) => (merge_text(outcome, &item), true),
                 Err(p) if pr::refused_read_only(&p) => {
                     (t!("palette-cmd-merge-read-only").to_string(), false)
                 }
@@ -2074,34 +2125,14 @@ impl Shell {
         &mut self,
         rule: &palette::rules::Rule,
         item: &ItemRef,
-        sent: Result<(), crate::github::Error>,
+        sent: Result<pr::MergeOutcome, crate::github::Error>,
         cx: &mut Context<Self>,
     ) -> Result<(), String> {
         let notify = rule
             .steps
             .iter()
             .any(|s| matches!(s, palette::rules::Step::Notify { .. }));
-        let (kind, text, done) = match sent {
-            Ok(()) => (
-                AlertKind::Success,
-                t!("palette-cmd-merged", number = item.number.to_string()).to_string(),
-                Ok(()),
-            ),
-            Err(p) if pr::refused_read_only(&p) => (
-                AlertKind::Warning,
-                t!("palette-cmd-rule-read-only").to_string(),
-                Err(t!("palette-cmd-rule-read-only-why").to_string()),
-            ),
-            Err(p) => {
-                let text = t!(
-                    "palette-cmd-rule-merge-failed",
-                    number = item.number.to_string(),
-                    reason = p.text()
-                )
-                .to_string();
-                (AlertKind::Failure, text.clone(), Err(text))
-            }
-        };
+        let (kind, text, done) = rule_merge(sent, item);
         // A merge says how it went itself.
         if notify || kind != AlertKind::Success {
             self.notify_from(
@@ -2507,6 +2538,47 @@ fn fix_prompt(e: &palette::clip::ErrorText) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_a_merged_pull_request_is_called_merged() {
+        let pr = pull();
+        assert_eq!(merge_text(pr::MergeOutcome::Merged, &pr), "Merged #7");
+        for waiting in [
+            pr::MergeOutcome::Queued,
+            pr::MergeOutcome::QueuedWhenChecksPass,
+            pr::MergeOutcome::Sent,
+        ] {
+            assert!(
+                !merge_text(waiting, &pr).starts_with("Merged"),
+                "{waiting:?}"
+            );
+        }
+        assert_eq!(
+            merge_text(pr::MergeOutcome::Queued, &pr),
+            "Added #7 to the merge queue"
+        );
+    }
+
+    #[test]
+    fn a_rule_goes_on_only_after_a_real_merge() {
+        let pr = pull();
+        let merged = rule_merge(Ok(pr::MergeOutcome::Merged), &pr);
+        assert_eq!((merged.0, merged.2), (AlertKind::Success, Ok(())));
+        // A deploy step after the merge must not run while main lacks it.
+        for waiting in [
+            pr::MergeOutcome::Queued,
+            pr::MergeOutcome::QueuedWhenChecksPass,
+            pr::MergeOutcome::Sent,
+        ] {
+            let (kind, text, done) = rule_merge(Ok(waiting), &pr);
+            assert_eq!(kind, AlertKind::Info);
+            assert_eq!(text, merge_text(waiting, &pr));
+            assert_eq!(done, Err("#7 is not merged yet".to_string()));
+        }
+        let refused = rule_merge(Err(crate::github::Error::Other("no".into())), &pr);
+        assert_eq!(refused.0, AlertKind::Failure);
+        assert!(refused.2.is_err());
+    }
 
     fn pull() -> ItemRef {
         ItemRef {

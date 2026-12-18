@@ -1172,6 +1172,19 @@ impl GitHubView {
         after: impl FnOnce(&mut Self, &mut Context<Self>) + 'static,
         cx: &mut Context<Self>,
     ) {
+        self.write_saying(what, move |()| done, job, after, cx)
+    }
+
+    /// [`write`](Self::write) for a job whose answer decides the note, such as
+    /// a merge that may only have joined the queue.
+    fn write_saying<T: Send + 'static>(
+        &mut self,
+        what: &'static str,
+        done: impl FnOnce(T) -> String + 'static,
+        job: impl FnOnce(&ItemRef) -> Result<T, Error> + Send + 'static,
+        after: impl FnOnce(&mut Self, &mut Context<Self>) + 'static,
+        cx: &mut Context<Self>,
+    ) {
         let Some(item) = self.item() else { return };
         if self.busy.is_some() {
             return;
@@ -1197,8 +1210,8 @@ impl GitHubView {
                 // the result says which item it is about.
                 let here = this.item().as_ref() == Some(&item);
                 match result {
-                    Ok(()) => {
-                        this.note = Some(Note::ok(about(here, &item, done)));
+                    Ok(answer) => {
+                        this.note = Some(Note::ok(about(here, &item, done(answer))));
                         if let Some(id) = &thread {
                             this.github.update(cx, |g, cx| g.mark_read(id, cx));
                         }
@@ -1480,13 +1493,8 @@ impl GitHubView {
                     cx.notify();
                     return;
                 }
-                let done = t!(
-                    "github-merged-into",
-                    how = method_id(m),
-                    base = base.as_str()
-                )
-                .to_string();
-                self.write("merge", done, move |i| pr::merge(i, m, &head), clear, cx)
+                let done = move |outcome| merge_note(outcome, m, &base);
+                self.write_saying("merge", done, move |i| pr::merge(i, m, &head), clear, cx)
             }
             Confirm::Close => self.write(
                 "close",
@@ -2692,6 +2700,20 @@ fn body_style() -> MdStyle {
     }
 }
 
+/// What the note says after GitHub took a merge: only a pull request that is
+/// in `base` is called merged.
+fn merge_note(outcome: pr::MergeOutcome, method: MergeMethod, base: &str) -> String {
+    match outcome {
+        pr::MergeOutcome::Merged => {
+            t!("github-merged-into", how = method_id(method), base = base)
+        }
+        pr::MergeOutcome::Queued => t!("github-merge-queued", base = base),
+        pr::MergeOutcome::QueuedWhenChecksPass => t!("github-merge-queued-later", base = base),
+        pr::MergeOutcome::Sent => t!("github-merge-sent", base = base),
+    }
+    .to_string()
+}
+
 /// A merge method as a select case in the messages.
 fn method_id(m: MergeMethod) -> &'static str {
     match m {
@@ -3004,6 +3026,23 @@ impl Render for GitHubView {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_a_merged_pull_request_is_called_merged() {
+        let note = |o| merge_note(o, MergeMethod::Squash, "main");
+        assert_eq!(
+            note(pr::MergeOutcome::Merged),
+            "Squashed and merged into main."
+        );
+        for waiting in [
+            pr::MergeOutcome::Queued,
+            pr::MergeOutcome::QueuedWhenChecksPass,
+            pr::MergeOutcome::Sent,
+        ] {
+            assert!(!note(waiting).contains("merged into"), "{waiting:?}");
+        }
+        assert!(note(pr::MergeOutcome::Queued).contains("merge queue for main"));
+    }
 
     #[test]
     fn a_diff_follows_the_head() {
