@@ -10,6 +10,7 @@ mod element;
 mod keys;
 mod model;
 mod mouse;
+pub mod osc;
 mod view;
 
 pub use model::{RemoteOut, RemoteSink, Terminal, TerminalEvent};
