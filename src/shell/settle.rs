@@ -301,6 +301,8 @@ impl Shell {
                 .is_none_or(|r| self.server_connected(&r.server))
         });
         self.archive_sessions(path, &[id.to_string()], cx);
+        // An archived opener answers nothing now.
+        self.release_questions(window, cx);
         let archived = self
             .find_env(path)
             .and_then(|e| e.session_index(id).map(|i| e.sessions[i].settled))

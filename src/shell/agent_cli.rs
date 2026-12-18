@@ -910,7 +910,6 @@ impl Shell {
         })
     }
 
-    /// The session `id` names, by its id or the start of one, in any environment.
     /// Remembers `opener`, the session whose agent ran `arakun agent new`,
     /// as session `id`'s opener. Only a session of this window by its whole
     /// id: a value made up in the variable names nobody.
@@ -929,6 +928,7 @@ impl Shell {
         }
     }
 
+    /// The session `id` names, by its id or the start of one, in any environment.
     fn find_session(&self, id: &str) -> Result<(PathBuf, SharedString), String> {
         if id.is_empty() {
             // l10n: a reply to `arakun agent`, printed in the terminal.

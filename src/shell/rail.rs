@@ -55,6 +55,9 @@ pub(super) struct Rail {
     /// What each session's row shows, by id; `None` for one folded under
     /// its opener's row (`Shell::sync_families`).
     pub rows: std::collections::HashMap<SharedString, Option<Status>>,
+    /// Questions of sessions with an opener that the opener answers for now
+    /// (`Shell::hold_question`): no desktop notice went out for them yet.
+    pub held_asks: std::collections::HashSet<(std::path::PathBuf, SharedString)>,
     /// The folded sidebar's project whose sessions show beside its tile.
     pub flyout: session_tree::folded::Flyout,
     /// The row Alt+1 to Alt+9 put the keys on, in the flyout or the tree.
@@ -101,6 +104,7 @@ impl Rail {
             families: Default::default(),
             family_open: Default::default(),
             rows: Default::default(),
+            held_asks: Default::default(),
             flyout: Default::default(),
             keys: None,
             chats_tab: false,

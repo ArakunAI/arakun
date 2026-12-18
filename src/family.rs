@@ -2,13 +2,19 @@
 //! them, their opener (`Session::opened_by`). The opener watches them
 //! (`arakun agent wait`, `pending`, `approve`), so the sidebar folds them
 //! under its row and leaves them out of Needs you. A question from one goes
-//! up to the person, on that row, only once its opener can't answer it.
+//! up to the person, on that row, once its openers can't answer it or it
+//! has waited [`ASK_GRACE`].
 //! Settings › Appearance can list them like the rest instead.
 
 use gpui::SharedString;
 
 use crate::model::Status;
 use crate::settings::AgentSessions;
+
+/// Seconds a question from a session with an opener waits on that opener
+/// before it goes up to the person anyway: an opener in a turn may be
+/// waiting on another session (`arakun agent wait` without `--any`).
+pub const ASK_GRACE: u64 = 180;
 
 /// Whether the sidebar folds sessions under their opener.
 pub fn on() -> bool {
@@ -20,7 +26,7 @@ pub fn on() -> bool {
 pub struct Nest {
     /// The first session of its line of openers: the row it folds under.
     pub root: SharedString,
-    /// Its opener is still in a turn, so it can answer a question.
+    /// Every opener up its line is working, so one can answer a question.
     pub answered: bool,
     /// The root's row is listed (not archived), so this one folds under it.
     pub folded: bool,
@@ -35,6 +41,8 @@ pub struct Member<'a> {
     /// needing the person (`Session::shown_status`).
     pub shown: Status,
     pub settled: bool,
+    /// Seconds it has waited on a question; 0 when it asks nothing.
+    pub waited: u64,
 }
 
 /// Where a session goes in the sidebar (`place`).
@@ -64,7 +72,7 @@ pub fn place(members: &[Member], on: bool) -> Vec<Placed> {
         .zip(nests)
         .map(|(m, nest)| {
             let attention = match &nest {
-                Some(n) => attention(m.status, n.answered),
+                Some(n) => attention(m.status, n.answered, m.waited),
                 None => m.shown,
             };
             Placed {
@@ -100,47 +108,62 @@ pub fn place(members: &[Member], on: bool) -> Vec<Placed> {
 }
 
 /// Whether an opener can still answer what a session it opened asks: it is
-/// in a turn, working or itself waiting on the person. One that finished or
-/// failed may never read the question.
+/// working. One waiting on the person, finished or failed may never read
+/// the question.
 pub fn answers(status: Status, settled: bool) -> bool {
-    !settled && matches!(status, Status::Working | Status::NeedsInput)
+    !settled && status == Status::Working
 }
 
-/// Each member's nest, in their order: `None` for one with no opener in the
-/// list, whose opener was deleted, or that names itself.
+/// Each member's nest, in their order (see [`nest_of`]).
 pub fn nests(members: &[Member]) -> Vec<Option<Nest>> {
-    let index = |id: &str| members.iter().position(|m| m.id == id);
-    let opener = |i: usize| {
-        let m = &members[i];
-        m.opened_by.filter(|o| *o != m.id).and_then(index)
-    };
-    (0..members.len())
-        .map(|i| {
-            let direct = opener(i)?;
-            // Up the line of openers to the first; a loop, which a hand
-            // edit could make, stops where it comes back.
-            let mut root = direct;
-            let mut seen = vec![i, direct];
-            while let Some(up) = opener(root).filter(|up| !seen.contains(up)) {
-                seen.push(up);
-                root = up;
-            }
-            let (d, r) = (&members[direct], &members[root]);
-            Some(Nest {
-                root: r.id.to_string().into(),
-                answered: answers(d.status, d.settled),
-                folded: !r.settled,
-            })
-        })
-        .collect()
+    (0..members.len()).map(|i| nest_of(members, i)).collect()
 }
 
-/// What a session with an opener asks of the person: a question only when
-/// its opener can't answer it, and its work as work. A finished turn, read
-/// or not, and a failure are its opener's to see.
-pub fn attention(status: Status, answered: bool) -> Status {
+/// Member `i`'s nest: `None` with no opener in the list, an opener that was
+/// deleted, or one that names itself.
+pub fn nest_of(members: &[Member], i: usize) -> Option<Nest> {
+    let line = openers(members, i);
+    let root = *line.last()?;
+    let r = &members[root];
+    Some(Nest {
+        root: r.id.to_string().into(),
+        answered: line
+            .iter()
+            .all(|&k| answers(members[k].status, members[k].settled)),
+        folded: !r.settled,
+    })
+}
+
+/// Member `i`'s openers, its own first, up to the first of the line. A loop,
+/// which a hand edit could make, is cut at its member that comes first in
+/// the list: that one has no opener, so the loop still shows one row.
+fn openers(members: &[Member], i: usize) -> Vec<usize> {
+    let opener = |k: usize| {
+        let m = &members[k];
+        m.opened_by
+            .filter(|o| *o != m.id)
+            .and_then(|o| members.iter().position(|m| m.id == o))
+    };
+    let mut path = vec![i];
+    while let Some(up) = opener(*path.last().expect("starts with i")) {
+        if let Some(at) = path.iter().position(|p| *p == up) {
+            let cut = *path[at..].iter().min().expect("a loop has members");
+            let end = path.iter().position(|p| *p == cut).expect("on the path");
+            path.truncate(end + 1);
+            break;
+        }
+        path.push(up);
+    }
+    path.remove(0);
+    path
+}
+
+/// What a session with an opener asks of the person: a question once its
+/// openers can't answer it or it has waited [`ASK_GRACE`], and its work as
+/// work. A finished turn, read or not, and a failure are its opener's to see.
+pub fn attention(status: Status, answered: bool, waited: u64) -> Status {
     match status {
-        Status::NeedsInput if !answered => Status::NeedsInput,
+        Status::NeedsInput if !answered || waited >= ASK_GRACE => Status::NeedsInput,
         Status::NeedsInput | Status::Working => Status::Working,
         Status::Idle | Status::Error => Status::Idle,
     }
@@ -176,6 +199,7 @@ mod tests {
             status,
             shown: status,
             settled: false,
+            waited: 0,
         }
     }
 
@@ -217,18 +241,41 @@ mod tests {
         let placed = nests(&members);
         let w1 = placed[2].as_ref().unwrap();
         assert_eq!(w1.root, "chief");
-        // Its own opener, still working, is the one that answers it.
-        assert!(w1.answered);
+        // Its own opener works, but the one above it finished: nobody up
+        // the line can take the question further.
+        assert!(!w1.answered);
         assert!(!placed[1].as_ref().unwrap().answered);
-        // A loop stops where it comes back.
+        let mut members = members;
+        members[0].status = Working;
+        assert!(nests(&members)[2].as_ref().unwrap().answered);
+    }
+
+    #[test]
+    fn a_loop_of_openers_keeps_one_row() {
         let looped = [member("a", Some("b"), Idle), member("b", Some("a"), Idle)];
-        assert_eq!(nests(&looped)[0].as_ref().unwrap().root, "b");
+        let placed = nests(&looped);
+        assert_eq!(placed[0], None, "cut at the first in the list");
+        assert_eq!(placed[1].as_ref().unwrap().root, "a");
+        // A session under a loop folds under the loop's cut.
+        let under = [
+            member("w", Some("a"), Idle),
+            member("a", Some("b"), Idle),
+            member("b", Some("a"), Idle),
+        ];
+        let placed = nests(&under);
+        assert_eq!(placed[0].as_ref().unwrap().root, "a");
+        assert_eq!(placed[1], None);
+        assert_eq!(placed[2].as_ref().unwrap().root, "a");
+        let rows = place(&under, true);
+        assert_eq!(rows[1].row, Some(Idle));
+        assert_eq!(rows[1].kids, [0, 2]);
     }
 
     #[test]
     fn an_archived_or_finished_opener_answers_nothing() {
         assert!(answers(Working, false));
-        assert!(answers(NeedsInput, false));
+        // Waiting on the person itself, it may never read the question.
+        assert!(!answers(NeedsInput, false));
         assert!(!answers(Idle, false));
         assert!(!answers(Error, false));
         assert!(!answers(Working, true));
@@ -245,15 +292,26 @@ mod tests {
     #[test]
     fn only_a_question_its_opener_cant_answer_needs_the_person() {
         // The opener answers it: nothing goes up, work stays work.
-        assert_eq!(attention(NeedsInput, true), Working);
-        assert_eq!(attention(Working, true), Working);
-        assert_eq!(attention(Idle, true), Idle);
-        assert_eq!(attention(Error, true), Idle);
+        assert_eq!(attention(NeedsInput, true, 0), Working);
+        assert_eq!(attention(Working, true, 0), Working);
+        assert_eq!(attention(Idle, true, 0), Idle);
+        assert_eq!(attention(Error, true, 0), Idle);
         // The opener finished or is gone: the question goes up.
-        assert_eq!(attention(NeedsInput, false), NeedsInput);
+        assert_eq!(attention(NeedsInput, false, 0), NeedsInput);
         // A finished or failed turn never does.
-        assert_eq!(attention(Idle, false), Idle);
-        assert_eq!(attention(Error, false), Idle);
+        assert_eq!(attention(Idle, false, 0), Idle);
+        assert_eq!(attention(Error, false, ASK_GRACE), Idle);
+    }
+
+    #[test]
+    fn a_question_left_waiting_goes_up_after_the_grace() {
+        assert_eq!(attention(NeedsInput, true, ASK_GRACE - 1), Working);
+        assert_eq!(attention(NeedsInput, true, ASK_GRACE), NeedsInput);
+        // An orchestrator stuck in `arakun agent wait` on another worker.
+        let mut members = chief_and_workers(Working);
+        members[2].status = NeedsInput;
+        members[2].waited = ASK_GRACE;
+        assert_eq!(needs_you(&members, true), ["chief"]);
     }
 
     /// The rows that Needs you lists: those that want the person.

@@ -3,6 +3,7 @@
 //! on that row that shows or hides them.
 
 use std::collections::HashMap;
+use std::path::{Path, PathBuf};
 
 use super::*;
 use crate::family::{self, Member};
@@ -24,26 +25,110 @@ impl Family {
 }
 
 impl Shell {
+    /// Every session as `family` reads it, as it is now.
+    fn members(&self) -> Vec<Member<'_>> {
+        self.projects
+            .iter()
+            .flat_map(|p| &p.environments)
+            .flat_map(|e| &e.sessions)
+            .map(|s| Member {
+                id: &s.id,
+                opened_by: s.opened_by.as_deref(),
+                status: s.status,
+                shown: s.shown_status(),
+                settled: s.settled,
+                waited: s.waited(),
+            })
+            .collect()
+    }
+
+    /// Session `id`'s nest from its openers' state now. The one the last
+    /// draw left may be old: a hidden window doesn't draw.
+    pub(super) fn live_nest(&self, id: &str) -> Option<family::Nest> {
+        if !family::on() {
+            return None;
+        }
+        let members = self.members();
+        let i = members.iter().position(|m| m.id == id)?;
+        family::nest_of(&members, i)
+    }
+
+    /// Whether a question from session `id`, asked `waited` seconds ago,
+    /// stays with its openers for now.
+    pub(super) fn question_held(&self, id: &str, waited: u64) -> bool {
+        self.live_nest(id).is_some_and(|n| {
+            family::attention(Status::NeedsInput, n.answered, waited) != Status::NeedsInput
+        })
+    }
+
+    /// Keeps a question its openers answer for now, and looks at it again
+    /// once its grace is over.
+    pub(super) fn hold_question(
+        &mut self,
+        env_path: &Path,
+        id: &SharedString,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) {
+        if !self
+            .rail
+            .held_asks
+            .insert((env_path.to_path_buf(), id.clone()))
+        {
+            return;
+        }
+        let grace = std::time::Duration::from_secs(family::ASK_GRACE + 1);
+        cx.spawn_in(window, async move |this, cx| {
+            cx.background_executor().timer(grace).await;
+            let _ = this.update_in(cx, |this, window, cx| this.release_questions(window, cx));
+        })
+        .detach();
+    }
+
+    /// Goes over the held questions: one whose session asks no more is
+    /// dropped, and one its openers can't answer any more, or that waited
+    /// out its grace, reaches the person now. Called when a turn ends or a
+    /// status changes, on an archive, and when a grace is over.
+    pub(super) fn release_questions(&mut self, window: &Window, cx: &mut Context<Self>) {
+        if self.rail.held_asks.is_empty() {
+            return;
+        }
+        let held: Vec<(PathBuf, SharedString)> = self.rail.held_asks.iter().cloned().collect();
+        let mut released = false;
+        for (env_path, id) in held {
+            let asking = self
+                .find_env(&env_path)
+                .and_then(|e| e.sessions.get(e.session_index(&id)?))
+                .filter(|s| s.status == Status::NeedsInput)
+                .and_then(|s| Some((s.waited(), s.live.as_ref()?.thread.clone())));
+            let Some((waited, thread)) = asking else {
+                self.rail.held_asks.remove(&(env_path, id));
+                continue;
+            };
+            if self.question_held(&id, waited) {
+                continue;
+            }
+            self.rail.held_asks.remove(&(env_path.clone(), id.clone()));
+            released = true;
+            self.notify_desktop(
+                &env_path,
+                &id,
+                &thread,
+                &crate::agent::ThreadEvent::NeedsPermission,
+                window,
+                cx,
+            );
+        }
+        if released {
+            cx.notify();
+        }
+    }
+
     /// Sets each session's nest and the families the rows fold, from the
     /// sessions as they are now. Called on each draw: an opener's state,
     /// which decides who answers its sessions, changes all the time.
     pub(super) fn sync_families(&mut self) {
-        let placed = {
-            let members: Vec<Member> = self
-                .projects
-                .iter()
-                .flat_map(|p| &p.environments)
-                .flat_map(|e| &e.sessions)
-                .map(|s| Member {
-                    id: &s.id,
-                    opened_by: s.opened_by.as_deref(),
-                    status: s.status,
-                    shown: s.shown_status(),
-                    settled: s.settled,
-                })
-                .collect();
-            family::place(&members, family::on())
-        };
+        let placed = family::place(&self.members(), family::on());
         let ids: Vec<SharedString> = self
             .projects
             .iter()
@@ -159,6 +244,7 @@ impl Shell {
         div()
             .id(SharedString::from(format!("{id_prefix}-family-{root}")))
             .map(|d| ui::labelled(d, gpui::Role::Button, label.clone()))
+            .map(ui::focusable)
             .aria_expanded(open)
             .flex()
             .flex_none()

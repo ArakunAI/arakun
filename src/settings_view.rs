@@ -3019,13 +3019,6 @@ impl SettingsDialog {
                 dim(layout.applies(Opt::Titles), opt(Id::LongTitles, titles)),
             ),
             (
-                Id::AgentSessions,
-                self.with_save_error(
-                    Id::AgentSessions,
-                    opt(Id::AgentSessions, agent_sessions).into_any_element(),
-                ),
-            ),
-            (
                 Id::SidebarWidth,
                 opt(Id::SidebarWidth, width).into_any_element(),
             ),
@@ -3034,8 +3027,15 @@ impl SettingsDialog {
         .filter(|(id, _)| Self::shows(*id, q))
         .map(|(_, r)| r)
         .collect();
+        // Not a preset's: under its own card, apart from what one sets.
+        let agent_row = Self::shows(Id::AgentSessions, q).then(|| {
+            self.with_save_error(
+                Id::AgentSessions,
+                opt(Id::AgentSessions, agent_sessions).into_any_element(),
+            )
+        });
         let presets = Self::shows(Id::TabsPreset, q);
-        if !presets && options.is_empty() {
+        if !presets && options.is_empty() && agent_row.is_none() {
             return None;
         }
         Some(
@@ -3074,6 +3074,9 @@ impl SettingsDialog {
                             ),
                     )
                     .child(group(options))
+                })
+                .when_some(agent_row, |d, row| {
+                    d.child(div().pt(crate::ui::sp(8.)).child(group(vec![row])))
                 })
                 .into_any_element(),
         )

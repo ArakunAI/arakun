@@ -181,8 +181,8 @@ pub(crate) fn runtime_dir() -> PathBuf {
         .unwrap_or_else(crate::state::data_dir)
 }
 
-/// Sets up what children inherit: `ARAKUN_SOCKET`, and a `arakun` shim pointing at
-/// this binary first on `PATH`. Call before any thread starts.
+/// Sets up what children inherit: `ARAKUN_SOCKET`, no `ARAKUN_SESSION`, and a `arakun`
+/// shim pointing at this binary first on `PATH`. Call before any thread starts.
 pub fn export_env() {
     let socket = socket_path();
     let bin = shim_path();
@@ -193,6 +193,9 @@ pub fn export_env() {
     // SAFETY: called first thing in `main`, before the app starts any thread.
     unsafe {
         std::env::set_var("ARAKUN_SOCKET", &socket);
+        // Started from an agent's shell, the window would hand that session
+        // to its own terminals, and `arakun agent new` there would claim it.
+        std::env::remove_var(crate::agent::SESSION_VAR);
         if linked {
             let path = std::env::var_os("PATH").unwrap_or_default();
             let mut dirs = vec![bin];
@@ -1313,9 +1316,6 @@ enum AgentCmd {
     Pending { json: bool },
 }
 
-/// `arakun agent …`. `new [--model m] [--effort e] [--dir d] [--title t] [--ask] prompt…`
-/// is sent as `[new, model, dir, title, "ask" or "", prompt, effort]`, its flags only
-/// before the prompt; `log [-n N] id` as `[log, id, N]`; the others as typed.
 /// Adds to `agent new`'s arguments the session the command runs in, from
 /// the agent's `ARAKUN_SESSION`, so the window keeps it as the new session's
 /// opener. It goes last, after the optional `worktree` and `after` slots.
@@ -1327,6 +1327,9 @@ fn with_opener(args: &mut Vec<String>, opener: Option<String>) {
     args.push(opener.trim().to_string());
 }
 
+/// `arakun agent …`. `new [--model m] [--effort e] [--dir d] [--title t] [--ask] prompt…`
+/// is sent as `[new, model, dir, title, "ask" or "", prompt, effort]`, its flags only
+/// before the prompt; `log [-n N] id` as `[log, id, N]`; the others as typed.
 fn agent_args(rest: &[String]) -> Result<AgentCmd, Stop> {
     let bad = || Stop::Usage;
     let (sub, rest) = rest.split_first().ok_or_else(bad)?;

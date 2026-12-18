@@ -59,9 +59,13 @@ copy of it, rename it back, and start a version that can read it.
   giving it a row of its own: the row ends with how many sessions it started and a
   chevron that shows them under it. They stay out of Needs you, its count, the Inbox,
   their environment's mark and desktop notifications, whether they finished a turn or
-  ask something. Only a question the opener can't answer goes up: when the opener
-  finished its turn, failed or was archived, its row moves to Needs you and says
-  "1 needs you" (a session whose opener was archived gets its own row there). A
+  ask something. A question waits on its openers only while every one up the line
+  (an orchestrator, the lead it started, …) is working, and for 3 minutes at most.
+  Once one of them finished its turn, waits on you itself, failed or was archived, or
+  the 3 minutes are over, the question goes up: the opener's row moves to Needs you,
+  says "1 needs you", and the desktop notification goes out then (a session whose
+  opener was archived gets its own row there). The chevron is reached with `Tab` and
+  opens with `Enter` or `Space`. A
   session whose opener was deleted is listed like any other. While they work, the
   opener's row shows as working. The Chief tab still shows every one. Settings › Appearance ›
   Sessions an agent starts (Under its session, With the rest) turns this off.

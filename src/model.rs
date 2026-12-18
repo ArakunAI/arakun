@@ -388,12 +388,21 @@ impl Session {
         }
     }
 
+    /// Seconds it has waited on a question: its status last changed when
+    /// it started to ask. 0 when it asks nothing.
+    pub fn waited(&self) -> u64 {
+        match self.status {
+            Status::NeedsInput => unix_now().saturating_sub(self.updated),
+            _ => 0,
+        }
+    }
+
     /// What it asks of the person: its shown state, or, under an opener
     /// that watches it, only a question that opener can't answer
     /// (`family::attention`). Needs you and the counts go by this.
     pub fn attention(&self) -> Status {
         match &self.nest {
-            Some(nest) => crate::family::attention(self.status, nest.answered),
+            Some(nest) => crate::family::attention(self.status, nest.answered, self.waited()),
             None => self.shown_status(),
         }
     }
