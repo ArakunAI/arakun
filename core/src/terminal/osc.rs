@@ -405,14 +405,18 @@ impl Records {
     }
 
     /// A new shell prompt, or the program ended: what was working or blocked
-    /// no longer is. Done and error stay for the person to see.
+    /// no longer is. Done and error stay for the person to see. The next
+    /// program may only send OSC 9;4, so it speaks for the root again.
     pub fn settle(&mut self) -> bool {
         let before = self.by_id.len();
         self.by_id.retain(|_, r| !r.state().is_live());
-        if self.by_id.is_empty() {
-            self.reported = false;
-        }
+        self.reported = false;
         self.by_id.len() != before
+    }
+
+    /// Some record is working or blocked: it ends with its program.
+    pub fn live(&self) -> bool {
+        self.by_id.values().any(|r| r.state().is_live())
     }
 
     /// The terminal's status: the root record, or when the program reports only
@@ -645,9 +649,21 @@ mod tests {
         let mut records = Records::default();
         records.apply(report("", status(State::Blocked)));
         records.apply(report("a", status(State::Done)));
+        assert!(records.live());
         assert!(records.settle());
+        assert!(!records.live());
         assert_eq!(records.status(), Some(status(State::Done)));
         assert!(!records.settle());
+    }
+
+    #[test]
+    fn after_a_program_ends_progress_speaks_again() {
+        let mut records = Records::default();
+        records.apply(report("", status(State::Done)));
+        assert!(!records.progress(Some((State::Working, None))));
+        records.settle();
+        assert!(records.progress(Some((State::Working, Some(5)))));
+        assert_eq!(records.status().unwrap().progress, Some(5));
     }
 
     #[test]

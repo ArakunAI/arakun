@@ -102,6 +102,34 @@ struct Shared {
 struct Program {
     records: Records,
     notices: Vec<(Option<String>, String)>,
+    /// The foreground process group while a record was working or blocked.
+    /// When another one takes the terminal (the shell's prompt after the
+    /// program exits, crashes or is stopped with Ctrl+Z), those records end:
+    /// no shell Arakun starts sends OSC 133;A to say so. Unix only: ConPTY and
+    /// a server's terminal have no process group to ask, and there they end
+    /// with the next OSC 133;A, a report, or the shell.
+    foreground: Option<i32>,
+}
+
+impl Program {
+    /// `pgrp` holds the terminal now. True when that ended live records.
+    fn foreground_is(&mut self, pgrp: i32) -> bool {
+        if !self.records.live() {
+            self.foreground = None;
+            return false;
+        }
+        match self.foreground {
+            Some(had) if had != pgrp => {
+                self.foreground = None;
+                self.records.settle()
+            }
+            Some(_) => false,
+            None => {
+                self.foreground = Some(pgrp);
+                false
+            }
+        }
+    }
 }
 
 /// Notices kept for the UI at once; a program that sends more is cut short.
@@ -115,6 +143,10 @@ impl Shared {
         for osc in found {
             changed |= match osc {
                 Osc::StatusQuery => {
+                    // Answered to anything that asks, as a terminal answers
+                    // CSI c: the reply is fixed and says only that the protocol
+                    // is understood, so a `cat` of a file that holds the query
+                    // types nothing that could run.
                     self.write(Cow::Borrowed(osc::STATUS_REPLY));
                     false
                 }
@@ -616,6 +648,7 @@ impl Terminal {
     fn handle_event(&mut self, event: AlacEvent, cx: &mut Context<Self>) {
         match event {
             AlacEvent::Wakeup => {
+                self.check_foreground(cx);
                 self.refresh_process_name(cx);
                 cx.emit(TerminalEvent::Activity);
                 cx.notify();
@@ -702,6 +735,23 @@ impl Terminal {
             cx.emit(TerminalEvent::Notice { title, body });
         }
     }
+
+    /// Ends the working and blocked records of a program that no longer holds
+    /// the terminal. On every wakeup: tcgetpgrp is one cheap call.
+    #[cfg(unix)]
+    fn check_foreground(&mut self, cx: &mut Context<Self>) {
+        if self.remote.is_some() || self.exit_code.is_some() {
+            return;
+        }
+        // SAFETY: tcgetpgrp only reads the descriptor, which the PTY keeps open.
+        let pgrp = unsafe { libc::tcgetpgrp(self.pty_fd) };
+        if pgrp > 0 && self.shared.program.lock().unwrap().foreground_is(pgrp) {
+            self.take_program(cx);
+        }
+    }
+
+    #[cfg(not(unix))]
+    fn check_foreground(&mut self, _cx: &mut Context<Self>) {}
 
     /// What the program running here last said about itself with OSC 7501 or
     /// OSC 9;4, if it said anything.
@@ -1468,6 +1518,56 @@ mod tests {
             .collect();
         assert_eq!(notices, [(None, reply)]);
         unsafe { libc::kill(spawned.pid as i32, libc::SIGKILL) };
+    }
+
+    #[test]
+    fn a_program_that_leaves_the_foreground_stops_working() {
+        let mut program = Program::default();
+        // Nothing live: nothing to watch.
+        assert!(!program.foreground_is(10));
+        assert_eq!(program.foreground, None);
+        program.records.apply(osc::Report {
+            id: String::new(),
+            record: osc::Record {
+                state: Some(osc::State::Blocked),
+                ..osc::Record::default()
+            },
+        });
+        assert!(!program.foreground_is(20));
+        assert!(!program.foreground_is(20));
+        // The shell took the terminal back.
+        assert!(program.foreground_is(10));
+        assert_eq!(program.records.status(), None);
+        assert_eq!(program.foreground, None);
+    }
+
+    /// With job control the shell gives the program its own process group, and
+    /// takes the terminal back when it ends.
+    #[cfg(unix)]
+    #[test]
+    fn the_foreground_changes_when_a_job_ends() {
+        let script = r"set -m; sh -c 'sleep 1'; set +m; sleep 10";
+        let spawned = spawn_pty(
+            std::env::temp_dir(),
+            Some(vec!["sh".into(), "-c".into(), script.into()]),
+            Vec::new(),
+        )
+        .unwrap();
+        // The shell leads its session, so its process group is its pid.
+        let shell = spawned.pid as i32;
+        let (mut job, mut back) = (None, false);
+        let started = Instant::now();
+        while !back && started.elapsed() < Duration::from_secs(15) {
+            let pgrp = unsafe { libc::tcgetpgrp(spawned.pty_fd) };
+            if pgrp > 0 && pgrp != shell {
+                job = Some(pgrp);
+            }
+            back = job.is_some() && pgrp == shell;
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        unsafe { libc::kill(-shell, libc::SIGKILL) };
+        assert!(job.is_some(), "the job never held the terminal");
+        assert!(back, "the shell never took it back");
     }
 
     #[test]

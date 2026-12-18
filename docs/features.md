@@ -277,6 +277,10 @@ copy of it, rename it back, and start a version that can read it.
   and on the environment's mark, and the island lists it with the sessions. A
   notification it sends with OSC 9 or OSC 777 becomes a notice (island, desktop
   notification and Inbox) unless that terminal is on screen. No hooks needed.
+  On Linux and macOS, a program that stops holding the terminal (it ends, crashes or
+  is stopped with Ctrl+Z) stops showing as working or waiting. On Windows and in a
+  server's terminals there is no way to tell, so that state stays until the program
+  reports again or the terminal closes.
 - **Running servers.** While a local server runs in one of your projects, the status
   bar says how many do and the memory they hold (**2 running · 780 MB**). A click
   lists them by project: the port, the command, who started it (a dock terminal, an
