@@ -16,7 +16,7 @@ use anyhow::{Context as _, Result, anyhow, bail};
 use super::AgentKind;
 
 /// Pinned so an adapter release can't change the protocol under us; bump deliberately.
-pub const CLAUDE_ACP_PACKAGE: &str = "@agentclientprotocol/claude-agent-acp@0.102.0";
+pub const CLAUDE_ACP_PACKAGE: &str = "@agentclientprotocol/claude-agent-acp@0.118.1";
 /// The Codex adapter brings a matching `@openai/codex`, so the user's own `codex`
 /// can be another version without breaking the protocol between them.
 pub const CODEX_ACP_PACKAGE: &str = "@agentclientprotocol/codex-acp@2.6.0";
