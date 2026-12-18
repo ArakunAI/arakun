@@ -808,10 +808,12 @@ pub fn droid_sessions(cwd: &Path) -> Vec<AgentSession> {
     out
 }
 
-/// Every session Droid and Claude Code have for `cwd`, newest first.
+/// Every session Droid and Claude Code have for `cwd`, newest first. Blocking:
+/// asking Claude's adapter starts a process, so run it off the main thread.
 pub fn agent_sessions(cwd: &Path) -> Vec<AgentSession> {
     let mut out = droid_sessions(cwd);
-    out.extend(claude_sessions(cwd));
+    // Claude's adapter lists them itself; the folder is read when it cannot.
+    out.extend(super::session_list::claude_sessions(cwd).unwrap_or_else(|| claude_sessions(cwd)));
     out.sort_by_key(|s| std::cmp::Reverse(s.updated));
     out
 }
