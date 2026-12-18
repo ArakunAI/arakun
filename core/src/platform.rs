@@ -1468,6 +1468,25 @@ pub fn output_within(
     )
 }
 
+/// Stops what was asked of an agent once its owner is gone (a dialog, a
+/// recap nobody waits for): nobody reads the answer, and the agent would
+/// spend tokens for nothing. Its [`flag`](Self::flag) goes to [`output_until`].
+#[derive(Debug, Default)]
+pub struct StopOnDrop(std::sync::Arc<std::sync::atomic::AtomicBool>);
+
+impl StopOnDrop {
+    /// The flag a write watches.
+    pub fn flag(&self) -> std::sync::Arc<std::sync::atomic::AtomicBool> {
+        self.0.clone()
+    }
+}
+
+impl Drop for StopOnDrop {
+    fn drop(&mut self) {
+        self.0.store(true, std::sync::atomic::Ordering::Relaxed);
+    }
+}
+
 /// [`output_within`] that also stops the command once `stop` is set, with an
 /// `Interrupted` error: for a run whose answer nobody waits for any more.
 pub fn output_until(
