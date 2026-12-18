@@ -7,8 +7,24 @@
 //! the agent finish or ask while the user is away, it calls
 //! [`ThreadView::mark_unread`], and the divider goes above the turns that came
 //! after the last ones the user saw. It stays until the user writes again.
+//!
+//! When the user comes back to it, a small model may recap those turns under
+//! the divider ([`super::super::recap`]); the turns stay as they are.
 
+use super::super::recap;
 use super::*;
+
+/// The recap under the unread divider.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(super) enum Recap {
+    /// The user has not come back to the divider yet.
+    #[default]
+    Unasked,
+    Writing,
+    Written(SharedString),
+    /// Turned off, not worth one, nobody to write it, or it failed.
+    None,
+}
 
 /// What the user has seen of the session, and where the unread turns start.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -63,13 +79,53 @@ impl ThreadView {
         if let Some(old) = old {
             self.remeasure_turn_rows(old);
         }
+        self.recap = Recap::Unasked;
         self.remeasure_turn_rows(new);
         cx.notify();
     }
 
+    /// The recap asked for with `from`, or `None` when it could not be
+    /// written. Dropped when the divider has moved since.
+    pub fn set_recap(&mut self, from: usize, text: Option<String>, cx: &mut Context<Self>) {
+        if self.unread.from != Some(from) || self.recap != Recap::Writing {
+            return;
+        }
+        self.recap = text.map_or(Recap::None, |t| Recap::Written(t.into()));
+        self.remeasure_turn_rows(from);
+        cx.notify();
+    }
+
+    /// The user is back at the divider: ask for a recap once, when it is on
+    /// and the new turns are long enough to need one.
+    fn ask_recap(&mut self, from: usize, cx: &mut Context<Self>) {
+        self.recap = Recap::None;
+        if !crate::settings::recaps() {
+            return;
+        }
+        let t = self.thread.read(cx);
+        let Some(start) = self.turns.get(from).map(|r| r.start) else {
+            return;
+        };
+        let Some(transcript) = t.entries().get(start..).and_then(recap::transcript) else {
+            return;
+        };
+        let namer = crate::settings::read(|s| s.branches.namer.clone());
+        let Some((agent, model)) = recap::writer(&namer, t.kind()) else {
+            return;
+        };
+        self.recap = Recap::Writing;
+        self.remeasure_turn_rows(from);
+        cx.emit(ThreadViewEvent::Recap {
+            from,
+            agent,
+            model,
+            prompt: recap::prompt(&transcript),
+        });
+    }
+
     /// Notes what the user sees, and drops the divider when it is done with.
     /// Called on each draw.
-    pub(super) fn sync_unread(&mut self, window: &Window, cx: &App) {
+    pub(super) fn sync_unread(&mut self, window: &Window, cx: &mut Context<Self>) {
         let t = self.thread.read(cx);
         let turns = &self.turns;
         let wrote_from = |from: usize| {
@@ -82,11 +138,14 @@ impl ThreadView {
                 })
             })
         };
-        if let Some(gone) = self
-            .unread
-            .drawn(turns.len(), window.is_window_active(), wrote_from)
-        {
+        let active = window.is_window_active();
+        if let Some(gone) = self.unread.drawn(turns.len(), active, wrote_from) {
+            self.recap = Recap::Unasked;
             self.remeasure_turn_rows(gone);
+        } else if let Some(from) = self.unread.from.filter(|_| active)
+            && self.recap == Recap::Unasked
+        {
+            self.ask_recap(from, cx);
         }
     }
 
@@ -102,8 +161,52 @@ impl ThreadView {
         let waiting = usize::from(t.pending_permission().is_some())
             + usize::from(t.pending_question().is_some())
             + usize::from(t.pending_secret().is_some());
-        Some(divider(turns, waiting))
+        let recap = match &self.recap {
+            Recap::Writing => Some(recap_block(None)),
+            Recap::Written(text) => Some(recap_block(Some(text.clone()))),
+            Recap::Unasked | Recap::None => None,
+        };
+        Some(
+            div()
+                .flex()
+                .flex_col()
+                .child(divider(turns, waiting))
+                .children(recap)
+                .into_any_element(),
+        )
     }
+}
+
+/// The recap under the divider, or a quiet line while it is written.
+fn recap_block(text: Option<SharedString>) -> AnyElement {
+    let head = div()
+        .flex()
+        .items_center()
+        .gap(crate::ui::sp(6.))
+        .ty(Type::Caption)
+        .text_color(theme::text_faint())
+        .child(icon("sparkles", 13.).text_color(theme::text_faint()))
+        .child(match text {
+            Some(_) => t!("agent-view-recap"),
+            None => t!("agent-view-recap-writing"),
+        });
+    div()
+        .flex()
+        .flex_col()
+        .gap(crate::ui::sp(4.))
+        .px(crate::ui::sp(16.))
+        .pb(crate::ui::sp(12.))
+        .child(head)
+        .when_some(text, |d, text| {
+            d.child(
+                div()
+                    .ty(Type::Body)
+                    .text_color(theme::text_muted())
+                    .child(text.clone()),
+            )
+            .child(crate::ui::announcer(1, text))
+        })
+        .into_any_element()
 }
 
 /// How many of `turns` show something: a turn the agent took by itself and

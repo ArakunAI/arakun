@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{LazyLock, Mutex, PoisonError};
 
-use gpui::{App, AppContext as _, Context, Entity, SharedString, Window};
+use gpui::{App, AppContext as _, Context, Entity, SharedString, WeakEntity, Window};
 
 use super::Shell;
 use crate::agent::catalog;
@@ -504,7 +504,7 @@ impl Shell {
         let view_events = cx.subscribe_in(
             &view,
             window,
-            move |this, _, ev: &ThreadViewEvent, window, cx| match ev {
+            move |this, view, ev: &ThreadViewEvent, window, cx| match ev {
                 ThreadViewEvent::OpenFile(file, line) => {
                     this.open_file_beside(&env, file, *line, window, cx)
                 }
@@ -526,6 +526,19 @@ impl Shell {
                     error_event.clone(),
                     agent.clone(),
                     window,
+                    cx,
+                ),
+                ThreadViewEvent::Recap {
+                    from,
+                    agent,
+                    model,
+                    prompt,
+                } => write_recap(
+                    view.downgrade(),
+                    *from,
+                    *agent,
+                    model.clone(),
+                    prompt.clone(),
                     cx,
                 ),
                 ThreadViewEvent::AddNote {
@@ -3278,6 +3291,37 @@ pub(super) fn opencode_draft(env: &model::Environment) -> Vec<(Setting, String)>
     }
     draft.sort_by_key(|(s, _)| *s != Setting::Model);
     draft
+}
+
+/// How long the recap may take; past it, the user has read the turns.
+const RECAP_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(60);
+
+/// Writes the recap `view` asked for, off the UI thread, and hands it back.
+/// A failure shows nothing: the recap only helps, and the turns are there.
+fn write_recap(
+    view: WeakEntity<ThreadView>,
+    from: usize,
+    agent: AgentKind,
+    model: String,
+    prompt: String,
+    cx: &mut Context<Shell>,
+) {
+    cx.spawn(async move |_, cx| {
+        let recap = cx
+            .background_spawn(crate::guard::task_or_default(async move {
+                if !crate::env_name::installed(agent) {
+                    return None;
+                }
+                crate::env_name::ask(agent, &model, prompt, RECAP_TIMEOUT)
+                    .inspect_err(|e| eprintln!("arakun: recap: {e:#}"))
+                    .ok()
+                    .and_then(|reply| crate::agent::recap::clean(&reply))
+            }))
+            .await;
+        // The session may have closed meanwhile.
+        let _ = view.update(cx, |v, cx| v.set_recap(from, recap, cx));
+    })
+    .detach();
 }
 
 #[cfg(test)]

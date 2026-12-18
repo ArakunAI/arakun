@@ -512,6 +512,14 @@
   "@agent-view-unread-needs-you": {
     "description": "Chat › the unread divider, after \"6 updates since you left · \": how many questions or permission requests wait for the user."
   },
+  "agent-view-recap": "Recap",
+  "@agent-view-recap": {
+    "description": "Chat › the header over a few sentences a small model wrote under the unread divider, summing up the turns that came while the user was away."
+  },
+  "agent-view-recap-writing": "Writing a recap…",
+  "@agent-view-recap-writing": {
+    "description": "Chat › under the unread divider while a small model writes the recap of the turns that came while the user was away."
+  },
   "agent-view-compacted": "Session compacted",
   "@agent-view-compacted": {
     "description": "Chat: on a rule across the chat where the conversation was summarized. Details follow it, joined with ·."
@@ -7962,6 +7970,18 @@
   "settings-row-agent-notes-keywords": "hint system prompt arakun command instructions",
   "@settings-row-agent-notes-keywords": {
     "description": "Settings search: more words that find Notes to agents, in General, besides its name and help text. Space-separated search words in lower case: keep them short, and add the words a reader of your language would type. English still finds it."
+  },
+  "settings-row-recaps-title": "Recap when you come back",
+  "@settings-row-recaps-title": {
+    "description": "Settings › General › Agents: the switch for the recap under the unread divider of a chat."
+  },
+  "settings-row-recaps-description": "When you come back to a session that worked while you were away, the agent that names branches sums up the new turns in two or three sentences above them. Short turns get none.",
+  "@settings-row-recaps-description": {
+    "description": "Settings › General › Agents: what the recap switch does."
+  },
+  "settings-row-recaps-keywords": "recap summary away unread catch up",
+  "@settings-row-recaps-keywords": {
+    "description": "Settings search: more words that find Recap when you come back, in General, besides its name and help text. Space-separated search words in lower case: keep them short, and add the words a reader of your language would type. English still finds it."
   },
   "settings-row-auto-update-title": "Update automatically",
   "@settings-row-auto-update-title": {

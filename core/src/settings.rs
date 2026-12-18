@@ -56,6 +56,9 @@ pub struct General {
     /// expires, so the next message does not re-send all of it. Its adapter
     /// does this unless told not to; off, Arakun tells it not to.
     pub claude_idle_compaction: bool,
+    /// Coming back to a session with unread turns, a small model recaps
+    /// them under the unread divider (`agent::recap`).
+    pub recaps: bool,
     /// What a plain click on an image in a session does; the command key
     /// with the click does the other one (`image_viewer::pick`).
     pub open_images: OpenImages,
@@ -79,6 +82,7 @@ impl Default for General {
             memory: true,
             agent_notes: true,
             claude_idle_compaction: false,
+            recaps: true,
             open_images: OpenImages::Viewer,
             agent_sessions: AgentSessions::Nested,
             language: None,
@@ -465,6 +469,14 @@ pub fn claude_idle_compaction() -> bool {
 
 pub fn set_claude_idle_compaction(on: bool) -> Saving {
     change(|s| s.general.claude_idle_compaction = on)
+}
+
+pub fn recaps() -> bool {
+    read(|s| s.general.recaps)
+}
+
+pub fn set_recaps(on: bool) -> Saving {
+    change(|s| s.general.recaps = on)
 }
 
 // ---- loading and saving ----------------------------------------------------------
