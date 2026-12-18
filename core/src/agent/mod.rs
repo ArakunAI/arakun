@@ -44,6 +44,7 @@ pub mod seats;
 pub mod secret;
 pub mod secret_reads;
 mod selection;
+mod session_list;
 mod shell_diff;
 pub mod skills_sh;
 pub mod subagent_trail;
