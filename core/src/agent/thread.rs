@@ -1035,6 +1035,9 @@ pub struct Thread {
     conn: Option<Rc<Connection>>,
     /// The seat the running agent process is on, counted as live there.
     lease: Option<seats::Lease>,
+    /// The Arakun session this thread runs, given to the agent as
+    /// [`super::SESSION_VAR`].
+    arakun_id: Option<String>,
     session_id: Option<String>,
     agent_title: Option<String>,
     caps: Caps,
@@ -1690,6 +1693,7 @@ impl Thread {
             last_message_id: None,
             conn: None,
             lease: None,
+            arakun_id: None,
             agent_title: None,
             caps: Caps::default(),
             auth_hint: None,
@@ -2518,7 +2522,10 @@ impl Thread {
 
     /// Spawns on the main thread on purpose: PR_SET_PDEATHSIG fires when the
     /// *thread* that forked exits, and the main thread lives as long as arakun.
-    fn launch(&mut self, spec: launch::LaunchSpec, cx: &mut Context<Self>) {
+    fn launch(&mut self, mut spec: launch::LaunchSpec, cx: &mut Context<Self>) {
+        if let Some(id) = &self.arakun_id {
+            spec.env.push((super::SESSION_VAR.into(), id.into()));
+        }
         let dialect = match self.backend {
             Backend::Acp => Dialect::Acp,
             Backend::Native => Dialect::Factory,
@@ -4478,6 +4485,13 @@ impl Thread {
         if let Some(id) = id {
             self.respond_permission(&id, cx);
         }
+    }
+
+    /// The Arakun session this thread runs: the next agent process it
+    /// starts gets it as [`super::SESSION_VAR`], so `arakun agent new` run
+    /// from it can say which session opened the new one.
+    pub fn set_arakun_id(&mut self, id: &str) {
+        self.arakun_id = Some(id.to_string());
     }
 
     /// Picks the agent's first reject option, or answers "cancelled" if it offered none.

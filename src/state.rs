@@ -540,6 +540,9 @@ pub struct SessionState {
     /// It finished a turn the user has not looked at yet.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub unread: bool,
+    /// The session whose agent started it with `arakun agent`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub opened_by: Option<String>,
 }
 
 fn is_session(t: &Tab) -> bool {
@@ -1356,6 +1359,7 @@ pub fn snapshot_with(
                                     settled: s.settled,
                                     settled_at: s.settled_at,
                                     unread: s.unread,
+                                    opened_by: s.opened_by.as_ref().map(|o| o.to_string()),
                                 })
                                 .collect(),
                             open: tabs_of(strip, e)
@@ -1560,6 +1564,7 @@ pub fn restore(state: State) -> (Vec<Project>, usize, Layout, TabStrip, Drafts) 
                             session.settled = s.settled;
                             session.settled_at = s.settled_at;
                             session.unread = s.unread;
+                            session.opened_by = s.opened_by.map(Into::into);
                             session.status = Status::Idle;
                             session
                         })
@@ -2372,6 +2377,35 @@ mod tests {
         let env = &projects[0].environments[0];
         assert_eq!(env.focus, Some(Focus::Write));
         assert_eq!(env.sessions[0].focus, Focus::Research);
+    }
+
+    #[test]
+    fn a_session_remembers_its_opener_after_a_restart() {
+        let mut space = new_space(Path::new("/tmp/arakun-opener-test"));
+        let env = &mut space.environments[0];
+        env.sessions.push(Session::new(
+            "chief".into(),
+            "Chief".into(),
+            AgentKind::Claude,
+        ));
+        let mut worker = Session::new("w1".into(), "TUERCA: fix".into(), AgentKind::Claude);
+        worker.opened_by = Some("chief".into());
+        env.sessions.push(worker);
+        let bytes = snapshot(std::slice::from_ref(&space), 0, test_layout());
+        let (projects, _, _, _, _) = restore(serde_json::from_slice(&bytes).unwrap());
+        let sessions = &projects[0].environments[0].sessions;
+        assert_eq!(sessions[0].opened_by, None);
+        assert_eq!(sessions[1].opened_by.as_deref(), Some("chief"));
+        // A session nobody opened writes nothing, as older files have.
+        let old: SessionState =
+            serde_json::from_str(r#"{"id":"s1","title":"T","agent":"claude","updated":1}"#)
+                .unwrap();
+        assert!(
+            serde_json::to_value(&old)
+                .unwrap()
+                .get("opened_by")
+                .is_none()
+        );
     }
 
     #[test]

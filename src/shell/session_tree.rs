@@ -326,6 +326,11 @@ struct Row {
     /// Finished: it goes under its project's "N done" line
     /// (`tree_listing` sets it).
     done: bool,
+    /// Sessions its agent opened fold under it (`crate::family`): its end
+    /// shows how many, and shows or hides them.
+    family: bool,
+    /// Folded under its opener's row, and drawn there.
+    kid: bool,
 }
 
 /// The parts of a project's sessions in the tree, top to bottom, with a rule
@@ -454,8 +459,15 @@ fn in_tab(pi: usize, chats: Option<usize>, chats_tab: bool) -> bool {
 
 impl Shell {
     /// The sessions of project `pi` the tree lists, in the projects list's
-    /// order: archived ones only while archived sessions are shown.
+    /// order: archived ones only while archived sessions are shown, and
+    /// none folded under its opener's row.
     fn tree_rows(&self, pi: usize, cx: &App) -> Vec<Row> {
+        self.tree_rows_with(pi, false, cx)
+    }
+
+    /// `tree_rows`, with the folded sessions as rows of their own when
+    /// `kids` is set, for a search.
+    fn tree_rows_with(&self, pi: usize, kids: bool, cx: &App) -> Vec<Row> {
         let Some(project) = self.projects.get(pi) else {
             return Vec::new();
         };
@@ -466,34 +478,76 @@ impl Shell {
             .collect();
         let mut rows = Vec::new();
         for (ei, env) in project.environments.iter().enumerate() {
-            let (ci, pr, pr_ended) = self.env_checks(pi, ei, cx);
+            let checks = self.env_checks(pi, ei, cx);
             for (si, s) in env.sessions.iter().enumerate() {
                 // An archived session still on screen keeps its row.
                 if s.settled && !self.show_settled && !on_screen.contains(&s.id) {
                     continue;
                 }
-                rows.push(Row {
-                    pi,
-                    ei,
-                    si,
-                    id: s.id.clone(),
-                    title: s.title.clone(),
-                    linear: s.issue_key(),
-                    agent: s.agent,
-                    state: RowState::of(s.shown_status(), ci),
-                    pr,
-                    pr_ended,
-                    updated: s.updated,
-                    can_archive: !s.settled && s.status != Status::Working,
-                    settled: s.settled,
-                    tab: self.strip.session_tab(&s.id).is_some(),
-                    pinned: self.is_pinned(&s.id),
-                    band: Band::Rest,
-                    manual: project.session_order.iter().position(|id| *id == s.id),
-                    done: false,
-                });
+                let Some(status) = self.row_status(s).or(kids.then(|| Shell::kid_status(s))) else {
+                    continue;
+                };
+                let mut row = self.tree_row_of((pi, ei, si), status, checks);
+                row.family = !kids && self.family(&s.id).is_some();
+                rows.push(row);
             }
         }
+        rows
+    }
+
+    /// The row of session `si` of environment `ei` in project `pi`, in
+    /// `status`, its environment's `checks` as `env_checks` gives them.
+    fn tree_row_of(
+        &self,
+        (pi, ei, si): (usize, usize, usize),
+        status: Status,
+        (ci, pr, pr_ended): (Option<ci::State>, Option<u64>, bool),
+    ) -> Row {
+        let project = &self.projects[pi];
+        let s = &project.environments[ei].sessions[si];
+        Row {
+            pi,
+            ei,
+            si,
+            id: s.id.clone(),
+            title: s.title.clone(),
+            linear: s.issue_key(),
+            agent: s.agent,
+            state: RowState::of(status, ci),
+            pr,
+            pr_ended,
+            updated: s.updated,
+            can_archive: !s.settled && s.status != Status::Working,
+            settled: s.settled,
+            tab: self.strip.session_tab(&s.id).is_some(),
+            pinned: self.is_pinned(&s.id),
+            band: Band::Rest,
+            manual: project.session_order.iter().position(|id| *id == s.id),
+            done: false,
+            family: false,
+            kid: false,
+        }
+    }
+
+    /// The rows of the sessions folded under `root`'s row, for when they
+    /// show under it.
+    fn kid_rows(&self, root: &str, cx: &App) -> Vec<Row> {
+        let mut rows: Vec<Row> = self
+            .family_members(root)
+            .into_iter()
+            .filter_map(|(pi, ei, s)| {
+                let si = self.projects[pi].environments[ei].session_index(&s.id)?;
+                let mut row = self.tree_row_of(
+                    (pi, ei, si),
+                    Shell::kid_status(s),
+                    self.env_checks(pi, ei, cx),
+                );
+                row.kid = true;
+                Some(row)
+            })
+            .collect();
+        // What asks or works first, then the newest.
+        rows.sort_by_key(|r| (r.state.rank(), std::cmp::Reverse(r.updated)));
         rows
     }
 
@@ -523,7 +577,7 @@ impl Shell {
             if chats == Some(pi) {
                 return Vec::new();
             }
-            let mut rows = self.tree_rows(pi, cx);
+            let mut rows = self.tree_rows_with(pi, query.is_some(), cx);
             rows.retain(|r| !above.contains(&r.id));
             if fold_done {
                 for r in &mut rows {
@@ -1123,7 +1177,9 @@ impl Shell {
             .get(pi)
             .and_then(|p| p.environments.get(ei))
             .and_then(|e| e.sessions.get(e.session_index(id)?))
-            .map_or(Status::Idle, |s| s.shown_status());
+            .map_or(Status::Idle, |s| {
+                self.row_status(s).unwrap_or_else(|| Shell::kid_status(s))
+            });
         RowState::of(status, self.env_checks(pi, ei, cx).0)
     }
 
@@ -1192,7 +1248,7 @@ impl Shell {
                     }
                     band = Some(row.band);
                     let selected = open_id.as_ref() == Some(&row.id);
-                    list = list.child(self.render_tree_row(row, selected, false, &layout, cx));
+                    list = list.children(self.render_tree_row(row, selected, false, &layout, cx));
                 }
                 if let (Some(pi), false) = (pi, done.is_empty()) {
                     let shown = self.projects[pi].done_open;
@@ -1200,8 +1256,8 @@ impl Shell {
                     if shown {
                         for row in done {
                             let selected = open_id.as_ref() == Some(&row.id);
-                            list =
-                                list.child(self.render_tree_row(row, selected, false, &layout, cx));
+                            list = list
+                                .children(self.render_tree_row(row, selected, false, &layout, cx));
                         }
                     }
                 }
@@ -1273,7 +1329,7 @@ impl Shell {
             );
         for row in rows {
             let selected = open_id.as_ref() == Some(&row.id);
-            list = list.child(self.render_tree_row(row, selected, true, &layout, cx));
+            list = list.children(self.render_tree_row(row, selected, true, &layout, cx));
         }
         for (i, extra) in extras.into_iter().enumerate() {
             list = list.child(self.render_needs_extra(i, extra, cx));
@@ -1463,7 +1519,7 @@ impl Shell {
         }
         for row in rows {
             let selected = open_id.as_ref() == Some(&row.id);
-            list = list.child(self.render_tree_row(row, selected, false, &layout, cx));
+            list = list.children(self.render_tree_row(row, selected, false, &layout, cx));
         }
         // Archived chats are a click away, as in the tree.
         let archived = chats
@@ -1752,6 +1808,7 @@ impl Shell {
     /// A session's row: in the tree, or in Needs you (`needs`), where it
     /// says its project with the project's icon instead of a state mark,
     /// and how long it has waited or why it failed instead of the state.
+    /// The sessions folded under it follow it while they show.
     fn render_tree_row(
         &self,
         row: Row,
@@ -1759,7 +1816,35 @@ impl Shell {
         needs: bool,
         layout: &TabLayout,
         cx: &mut Context<Self>,
-    ) -> impl IntoElement {
+    ) -> Vec<AnyElement> {
+        let family = (row.family)
+            .then(|| self.family(&row.id))
+            .flatten()
+            .map(|f| (f.clone(), self.family_open(&row.id)));
+        let kids = match &family {
+            Some((_, true)) => self.kid_rows(&row.id, cx),
+            _ => Vec::new(),
+        };
+        let open_id = self.active_session_id();
+        let mut out = vec![self.render_tree_row_alone(row, selected, needs, family, layout, cx)];
+        for kid in kids {
+            let selected = open_id.as_ref() == Some(&kid.id);
+            out.push(self.render_tree_row_alone(kid, selected, false, None, layout, cx));
+        }
+        out
+    }
+
+    /// One row of `render_tree_row`, without the sessions folded under it;
+    /// `family` is what folds under it and whether that shows.
+    fn render_tree_row_alone(
+        &self,
+        row: Row,
+        selected: bool,
+        needs: bool,
+        family: Option<(super::family::Family, bool)>,
+        layout: &TabLayout,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let Row {
             pi,
             ei,
@@ -1779,6 +1864,8 @@ impl Shell {
             band: _,
             manual: _,
             done: _,
+            family: _,
+            kid,
         } = row;
         let env_path = self.projects[pi].environments[ei].path.clone();
         let picked = self.rail.tree_pick.contains(&id);
@@ -1819,7 +1906,10 @@ impl Shell {
         // The age shows only under the pointer, so the title has the row's
         // whole width the rest of the time.
         let age = under_pointer.then(|| model::age(updated));
-        let end = if needs {
+        // An opener's row ends with its folded sessions' toggle instead.
+        let end = if family.is_some() {
+            None
+        } else if needs {
             match state {
                 RowState::NeedsYou => Some(model::age(updated).to_string()),
                 _ => state.word().map(|w| w.to_string()),
@@ -1865,7 +1955,11 @@ impl Shell {
             .gap(crate::ui::sp(8.))
             .min_h(px(ROW_H))
             .when(two_lines, |d| d.py(crate::ui::sp(4.)))
-            .when(layout.group && !needs, |d| d.ml(px(14.)))
+            .ml(px(match (kid, layout.group && !needs) {
+                (true, true) => 28.,
+                (true, false) | (false, true) => 14.,
+                (false, false) => 0.,
+            }))
             .px(crate::ui::sp(8.))
             .rounded(crate::ui::rad(8.))
             .cursor_pointer()
@@ -1947,6 +2041,9 @@ impl Shell {
                             .ty(Type::Caption)
                             .text_color(state.word_color())
                             .child(text)
+                    }))
+                    .children(family.as_ref().map(|(f, _)| {
+                        self.render_family_toggle(if needs { "needs" } else { "tree" }, &id, f, cx)
                     }))
                     // In the full text color so pinned rows stand out, not
                     // amber, which only means the session needs you. It stays
@@ -2039,6 +2136,7 @@ impl Shell {
                     this.open_tree_menu(pi, ei, si, ev.position, cx);
                 }),
             )
+            .into_any_element()
     }
 }
 
@@ -2206,6 +2304,8 @@ mod tests {
             band: Band::Rest,
             manual: None,
             done: false,
+            family: false,
+            kid: false,
         }
     }
 

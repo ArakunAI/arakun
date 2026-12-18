@@ -20,7 +20,10 @@ impl Shell {
         for (pi, p) in self.projects.iter().enumerate() {
             for (ei, e) in p.environments.iter().enumerate() {
                 for sess in &e.sessions {
-                    let status = sess.shown_status();
+                    // A folded session goes up on its opener's row.
+                    let Some(status) = self.row_status(sess) else {
+                        continue;
+                    };
                     if status != Status::Idle {
                         items.push(InboxItem {
                             project: pi,

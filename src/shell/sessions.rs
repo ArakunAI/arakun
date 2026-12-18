@@ -486,6 +486,9 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        // Before its agent starts: `connect` resolves the launch off the
+        // main thread, so the process is spawned after this.
+        thread.update(cx, |t, _| t.set_arakun_id(id));
         let view = cx.new(|cx| ThreadView::new(thread.clone(), window, cx));
         view.update(cx, |v, _| {
             v.set_can_tell_us(!crate::telemetry::blocked());
@@ -811,6 +814,8 @@ impl Shell {
                         s.settled = false;
                     }
                     self.feed_island(window, cx);
+                    // An opener that stopped working answers nothing now.
+                    self.release_questions(window, cx);
                     cx.notify();
                 }
             }
@@ -901,6 +906,7 @@ impl Shell {
                 })
                 .detach();
                 self.save(cx);
+                self.release_questions(window, cx);
                 // A turn waiting for the usage limit to reset is not over: the
                 // check and the chained sessions wait for the turn it continues.
                 if ended.is_some() {
@@ -2475,6 +2481,23 @@ impl Shell {
             }
             _ => return,
         };
+        // A session with an opener tells that opener (`arakun agent wait`),
+        // not the person. A question waits on its openers while one works,
+        // for its grace at most (`release_questions`). Read from their state
+        // now: the nest the last draw left is old in a hidden window.
+        if self.live_nest(id).is_some() {
+            if kind != Kind::Input {
+                return;
+            }
+            // At a new question its status still says what it did before.
+            let waited = self
+                .find_env(env_path)
+                .and_then(|e| e.sessions.get(e.session_index(id)?))
+                .map_or(0, |s| s.waited());
+            if self.question_held(id, waited) {
+                return self.hold_question(env_path, id, window, cx);
+            }
+        }
         // A failing turn reports both a status change and its end; one notice is enough.
         let repeated = NOTIFIED.with(|n| n.borrow_mut().insert(id.to_string(), kind) == Some(kind));
         if repeated {

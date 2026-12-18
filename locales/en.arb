@@ -27402,5 +27402,37 @@
   "extensions-cost-sort-by-cost": "by cost",
   "@extensions-cost-sort-by-cost": {
     "description": "Marketplace › Installed › Skills: the source column when the list is sorted by cost, which mixes the sources."
+  },
+  "family-asks": "{count, plural, one {# needs you} other {# need you}}",
+  "@family-asks": {
+    "description": "Sidebar: the end of the row of a session whose agent started other sessions, when some of them ask the user something it can no longer answer. {count} is how many ask."
+  },
+  "family-show": "{count, plural, one {Show the session it started} other {Show the # sessions it started}}",
+  "@family-show": {
+    "description": "Sidebar: what screen readers and the tooltip call the button that shows the sessions a session's agent started, folded under its row. {count} is how many."
+  },
+  "family-hide": "{count, plural, one {Hide the session it started} other {Hide the # sessions it started}}",
+  "@family-hide": {
+    "description": "Sidebar: what screen readers and the tooltip call the button that hides the sessions a session's agent started under its row. {count} is how many."
+  },
+  "settings-row-agent-sessions-title": "Sessions an agent starts",
+  "@settings-row-agent-sessions-title": {
+    "description": "Settings › Appearance › Tabs and sessions: the name of a setting: where the sidebar lists a session that an agent started with `arakun agent`."
+  },
+  "settings-row-agent-sessions-description": "A session an agent starts with arakun agent: under that agent's session, which watches it, and out of Needs you until it asks something only you can answer; or in the list like the rest",
+  "@settings-row-agent-sessions-description": {
+    "description": "Settings › Appearance › Tabs and sessions: the help text under Sessions an agent starts. `arakun agent` is a command: keep it as it is."
+  },
+  "settings-row-agent-sessions-keywords": "orchestrator chief workers nested folded needs you arakun agent",
+  "@settings-row-agent-sessions-keywords": {
+    "description": "Settings search: more words that find Sessions an agent starts, in Appearance, besides its name and help text. Space-separated search words in lower case: keep them short, and add the words a reader of your language would type. English still finds it."
+  },
+  "settings-agent-sessions-nested": "Under its session",
+  "@settings-agent-sessions-nested": {
+    "description": "Settings › Appearance › Sessions an agent starts: a choice, meaning folded under the session whose agent started it."
+  },
+  "settings-agent-sessions-listed": "With the rest",
+  "@settings-agent-sessions-listed": {
+    "description": "Settings › Appearance › Sessions an agent starts: a choice, meaning listed like any other session."
   }
 }

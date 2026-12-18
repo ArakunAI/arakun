@@ -333,7 +333,7 @@ impl Shell {
         }
         for row in rows {
             let selected = open_id.as_ref() == Some(&row.id);
-            list = list.child(self.render_tree_row(row, selected, false, &layout, cx));
+            list = list.children(self.render_tree_row(row, selected, false, &layout, cx));
         }
 
         // Ctrl+T starts one in the open project only.

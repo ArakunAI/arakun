@@ -2965,6 +2965,28 @@ impl SettingsDialog {
                 )
                 .into_any_element()
         };
+        let agent_sessions = {
+            use crate::settings::AgentSessions;
+            let chosen = crate::settings::read(|s| s.general.agent_sessions);
+            let mut seg = ui::segmented();
+            for (i, choice) in AgentSessions::ALL.into_iter().enumerate() {
+                seg = seg.child(
+                    ui::segment(
+                        (reg::entry(Id::AgentSessions).key, i),
+                        None,
+                        choice.label(),
+                        choice == chosen,
+                    )
+                    // action: none, a setting of this dialog.
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        let saving = crate::settings::change(|s| s.general.agent_sessions = choice);
+                        this.watch_save(Id::AgentSessions, saving, cx);
+                        cx.notify();
+                    })),
+                );
+            }
+            seg.into_any_element()
+        };
         let dim = |on: bool, r: gpui::Div| r.when(!on, |d| d.opacity(0.6)).into_any_element();
         let opt = |id: Id, control: AnyElement| {
             let e = reg::entry(id);
@@ -3005,8 +3027,15 @@ impl SettingsDialog {
         .filter(|(id, _)| Self::shows(*id, q))
         .map(|(_, r)| r)
         .collect();
+        // Not a preset's: under its own card, apart from what one sets.
+        let agent_row = Self::shows(Id::AgentSessions, q).then(|| {
+            self.with_save_error(
+                Id::AgentSessions,
+                opt(Id::AgentSessions, agent_sessions).into_any_element(),
+            )
+        });
         let presets = Self::shows(Id::TabsPreset, q);
-        if !presets && options.is_empty() {
+        if !presets && options.is_empty() && agent_row.is_none() {
             return None;
         }
         Some(
@@ -3045,6 +3074,9 @@ impl SettingsDialog {
                             ),
                     )
                     .child(group(options))
+                })
+                .when_some(agent_row, |d, row| {
+                    d.child(div().pt(crate::ui::sp(8.)).child(group(vec![row])))
                 })
                 .into_any_element(),
         )

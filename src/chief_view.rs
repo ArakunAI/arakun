@@ -39,6 +39,8 @@ pub struct Source {
     pub status: Status,
     pub updated: u64,
     pub thread: Option<Entity<Thread>>,
+    /// The session whose agent started it with `arakun agent`.
+    pub opened_by: Option<SharedString>,
 }
 
 pub enum ChiefEvent {
@@ -224,20 +226,28 @@ impl ChiefView {
         let mut chiefs = Vec::new();
         // The title each worker was started with: its agent may have
         // renamed it since, and the role is only in that request.
-        let mut started: HashMap<&str, Option<&str>> = HashMap::new();
+        let mut started: HashMap<String, Option<String>> = HashMap::new();
+        let opened_by: Vec<(&str, Option<&str>)> = self
+            .sources
+            .iter()
+            .map(|s| (s.id.as_ref(), s.opened_by.as_deref()))
+            .collect();
         for (at, s) in self.sources.iter().enumerate() {
-            let Some(d) = &digests[at] else { continue };
-            let Some(sent) = &d.dispatched else { continue };
+            let d = digests[at].as_ref();
+            let parsed = d.and_then(|d| d.dispatched.as_deref());
+            let Some(sent) = chief::started_by(&s.id, &opened_by, parsed) else {
+                continue;
+            };
             chiefs.push(Orchestrator {
                 at,
-                said: d.said.clone(),
+                said: d.and_then(|d| d.said.clone()),
                 model: s
                     .thread
                     .as_ref()
                     .map_or_else(|| s.model.clone(), |t| model_of(s, t.read(cx))),
                 started: sent.len(),
             });
-            started.extend(sent.iter().map(|d| (d.id.as_str(), d.title.as_deref())));
+            started.extend(sent.into_iter().map(|d| (d.id, d.title)));
         }
         let now = crate::model::unix_now();
         let chief_ids: HashSet<usize> = chiefs.iter().map(|c| c.at).collect();
@@ -247,7 +257,7 @@ impl ChiefView {
                 continue;
             }
             let asked = started.get(s.id.as_ref());
-            let (role, task) = match asked.copied().flatten() {
+            let (role, task) = match asked.and_then(Option::as_deref) {
                 Some(title) if chief::split_title(title).0.is_some() => chief::split_title(title),
                 _ => chief::split_title(&s.title),
             };

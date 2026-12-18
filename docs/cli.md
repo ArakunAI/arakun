@@ -54,6 +54,10 @@ command needs a person's approval to run it.
 the Arakun server running on this machine (the same as `arakun server new`). `--agent`
 picks the agent (`claude`, `opencode` or `workers-ai`; on the server, any it runs).
 `arakun agent new` is `agent start` in the window, with the agent picked by its model.
+A session started this way from an agent's shell in the window remembers the session it
+was started from (its `ARAKUN_SESSION`) as its opener. The sidebar folds it under that
+session instead of listing it in Needs you, and the Chief tab reads it; see
+[Sessions an agent starts](features.md#workspace).
 
 The [server](server.md) has its own commands under `arakun server` (`arakun server help`),
 and arakun-pilot's are in [github-pilot.md](github-pilot.md).

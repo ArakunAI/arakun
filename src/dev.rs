@@ -397,6 +397,7 @@ fn start(args: &[String]) -> Result<String, String> {
     let mut cmd = Command::new(exe);
     cmd.current_dir(&project)
         .env_remove("ARAKUN_SOCKET")
+        .env_remove(crate::agent::SESSION_VAR)
         .env("ARAKUN_STATE", state_file())
         .env("XDG_DATA_HOME", root.join("data"))
         .env("XDG_RUNTIME_DIR", root.join("run"))

@@ -59,6 +59,9 @@ pub struct General {
     /// What a plain click on an image in a session does; the command key
     /// with the click does the other one (`image_viewer::pick`).
     pub open_images: OpenImages,
+    /// Where the sidebar lists the sessions an agent opens with
+    /// `arakun agent` (see the app's `family`).
+    pub agent_sessions: AgentSessions,
     /// The interface's language as a tag such as `nl`; `None` follows the
     /// system (see `l10n`).
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -77,6 +80,7 @@ impl Default for General {
             agent_notes: true,
             claude_idle_compaction: false,
             open_images: OpenImages::Viewer,
+            agent_sessions: AgentSessions::Nested,
             language: None,
         }
     }
@@ -186,6 +190,29 @@ impl OpenImages {
         match self {
             OpenImages::Viewer => crate::t!("settings-open-images-viewer"),
             OpenImages::Beside => crate::t!("settings-open-images-beside"),
+        }
+    }
+}
+
+/// Where the sidebar lists a session an agent opened with `arakun agent`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum AgentSessions {
+    /// Folded under the session that opened it, which watches it; out of
+    /// Needs you unless it asks something that session can't answer.
+    #[default]
+    Nested,
+    /// In the list like any other session.
+    Listed,
+}
+
+impl AgentSessions {
+    pub const ALL: [AgentSessions; 2] = [AgentSessions::Nested, AgentSessions::Listed];
+
+    pub fn label(self) -> gpui::SharedString {
+        match self {
+            AgentSessions::Nested => crate::t!("settings-agent-sessions-nested"),
+            AgentSessions::Listed => crate::t!("settings-agent-sessions-listed"),
         }
     }
 }
@@ -700,6 +727,7 @@ mod tests {
         s.general.open_links = Some(OpenLinks::System);
         s.general.update_channel = Some(Channel::Nightly);
         s.general.open_images = OpenImages::Beside;
+        s.general.agent_sessions = AgentSessions::Listed;
         s.branches.namer = Namer {
             choice: NamerChoice::Claude,
             model: "haiku".into(),

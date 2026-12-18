@@ -78,3 +78,8 @@ pub use thread::{
     setting_label, setting_options, staged_notice,
 };
 pub use view::{ThreadView, ThreadViewEvent};
+
+/// The variable that tells an agent's tools which Arakun session they run
+/// in. `arakun agent new` sends it, and the session it starts remembers it
+/// as its opener.
+pub const SESSION_VAR: &str = "ARAKUN_SESSION";

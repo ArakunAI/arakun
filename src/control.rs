@@ -181,8 +181,8 @@ pub(crate) fn runtime_dir() -> PathBuf {
         .unwrap_or_else(crate::state::data_dir)
 }
 
-/// Sets up what children inherit: `ARAKUN_SOCKET`, and a `arakun` shim pointing at
-/// this binary first on `PATH`. Call before any thread starts.
+/// Sets up what children inherit: `ARAKUN_SOCKET`, no `ARAKUN_SESSION`, and a `arakun`
+/// shim pointing at this binary first on `PATH`. Call before any thread starts.
 pub fn export_env() {
     let socket = socket_path();
     let bin = shim_path();
@@ -193,6 +193,9 @@ pub fn export_env() {
     // SAFETY: called first thing in `main`, before the app starts any thread.
     unsafe {
         std::env::set_var("ARAKUN_SOCKET", &socket);
+        // Started from an agent's shell, the window would hand that session
+        // to its own terminals, and `arakun agent new` there would claim it.
+        std::env::remove_var(crate::agent::SESSION_VAR);
         if linked {
             let path = std::env::var_os("PATH").unwrap_or_default();
             let mut dirs = vec![bin];
@@ -818,6 +821,9 @@ fn cli_with(args: Vec<String>, send: Sender) -> Cli {
                         Err(e) => return fail(&e),
                     }
                 }
+                if args[0] == "new" {
+                    with_opener(&mut args, std::env::var(crate::agent::SESSION_VAR).ok());
+                }
                 request("agent", args)
             }
             Ok(AgentCmd::Wait { ids, any, timeout }) => {
@@ -1308,6 +1314,17 @@ enum AgentCmd {
     },
     /// Combines headless pending requests with any running window's pending permissions.
     Pending { json: bool },
+}
+
+/// Adds to `agent new`'s arguments the session the command runs in, from
+/// the agent's `ARAKUN_SESSION`, so the window keeps it as the new session's
+/// opener. It goes last, after the optional `worktree` and `after` slots.
+fn with_opener(args: &mut Vec<String>, opener: Option<String>) {
+    let Some(opener) = opener.filter(|o| !o.trim().is_empty()) else {
+        return;
+    };
+    args.resize(10, String::new());
+    args.push(opener.trim().to_string());
 }
 
 /// `arakun agent …`. `new [--model m] [--effort e] [--dir d] [--title t] [--ask] prompt…`
@@ -2855,6 +2872,27 @@ mod tests {
             reply_wait(&req(&["make", "", "80", "300"])),
             Duration::from_secs(315)
         );
+    }
+
+    #[test]
+    fn agent_new_says_which_session_opened_it() {
+        let v = |a: &[&str]| a.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        let mut args = v(&["new", "", "", "", "", "fix", "", ""]);
+        with_opener(&mut args, Some("1733".into()));
+        assert_eq!(
+            args,
+            v(&["new", "", "", "", "", "fix", "", "", "", "", "1733"])
+        );
+        // After the `worktree` and `after` slots, which keep their place.
+        let mut args = v(&["new", "", "", "", "", "fix", "", "", "worktree", "1700"]);
+        with_opener(&mut args, Some("1733".into()));
+        assert_eq!(args[8..], v(&["worktree", "1700", "1733"]));
+        // Outside an Arakun session there is none to send.
+        for none in [None, Some(String::new()), Some("  ".into())] {
+            let mut args = v(&["new", "", "", "", "", "fix", "", ""]);
+            with_opener(&mut args, none);
+            assert_eq!(args.len(), 8);
+        }
     }
 
     #[test]

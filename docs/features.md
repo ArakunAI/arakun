@@ -52,6 +52,23 @@ copy of it, rename it back, and start a version that can read it.
   over the sidebar, no row moves: the order holds until the pointer leaves. A state
   file from before it keeps the projects and worktrees described next (the Classic
   layout).
+- **Sessions an agent starts.** A session an agent starts with `arakun agent start` or
+  `arakun agent new` from its shell remembers the session it was started from, its
+  opener (`opened_by` in `state.json`). The opener watches it (`arakun agent wait`,
+  `pending`, `approve`), so the sidebar folds it under the opener's row instead of
+  giving it a row of its own: the row ends with how many sessions it started and a
+  chevron that shows them under it. They stay out of Needs you, its count, the Inbox,
+  their environment's mark and desktop notifications, whether they finished a turn or
+  ask something. A question waits on its openers only while every one up the line
+  (an orchestrator, the lead it started, …) is working, and for 3 minutes at most.
+  Once one of them finished its turn, waits on you itself, failed or was archived, or
+  the 3 minutes are over, the question goes up: the opener's row moves to Needs you,
+  says "1 needs you", and the desktop notification goes out then (a session whose
+  opener was archived gets its own row there). The chevron is reached with `Tab` and
+  opens with `Enter` or `Space`. A
+  session whose opener was deleted is listed like any other. While they work, the
+  opener's row shows as working. The Chief tab still shows every one. Settings › Appearance ›
+  Sessions an agent starts (Under its session, With the rest) turns this off.
 - **Pinned tabs.** With sessions in the sidebar, the title bar holds only the
   sessions pinned to it, from any project, each with its state's mark and its project's
   icon, plus the tab on screen and pages, files and views as before. Pin a session by
@@ -1442,7 +1459,8 @@ window changes after an update; pick Focused to switch. Then each option can cha
 Sessions live in (Sidebar, Title bar, Both), Title bar shows (Pinned, This project, All
 open), State (Icon, Dot, Word), Group by project, Sort sessions (Recent, Name,
 Manual), Projects with nothing running (Open, Folded, Hidden), Long titles (Cut, Two
-lines) and Sidebar width. Sort sessions starts on Recent, the session that moved last
+lines), Sessions an agent starts (Under its session, With the rest; see
+[Sessions an agent starts](#workspace)) and Sidebar width. Sort sessions starts on Recent, the session that moved last
 on top of its project, or of the whole tree without project headings, whether its
 agent or you moved it. Sessions pinned to the title bar go first in every order, with
 a pin at the end of the row and a rule under them. Recent and Name put the sessions

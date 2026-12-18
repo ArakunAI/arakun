@@ -58,6 +58,10 @@ struct Row<'a> {
     project: usize,
     env: usize,
     session: &'a model::Session,
+    /// What its row shows: its own state, its folded sessions' included.
+    status: Status,
+    /// Folded under its opener's row, and drawn there.
+    kid: bool,
 }
 
 impl Shell {
@@ -67,7 +71,7 @@ impl Shell {
             .iter()
             .flat_map(|p| &p.environments)
             .flat_map(|e| &e.sessions)
-            .any(|s| is_active(s.shown_status()))
+            .any(|s| self.row_status(s).is_some_and(is_active))
     }
 
     /// Nothing while no session waits or runs.
@@ -79,18 +83,21 @@ impl Shell {
             }
             for (ei, e) in p.environments.iter().enumerate() {
                 for session in &e.sessions {
+                    // Folded under its opener's row.
+                    let Some(status) = self.row_status(session) else {
+                        continue;
+                    };
                     rows.push(Row {
                         project: pi,
                         env: ei,
                         session,
+                        status,
+                        kid: false,
                     });
                 }
             }
         }
-        let keys: Vec<_> = rows
-            .iter()
-            .map(|r| (r.session.shown_status(), r.session.updated))
-            .collect();
+        let keys: Vec<_> = rows.iter().map(|r| (r.status, r.session.updated)).collect();
         let groups = arrange(&keys);
         // Review requests and red default branches wait on the person too.
         let mut extras = Some(self.needs_extras(cx)).filter(|e| !e.is_empty());
@@ -125,6 +132,20 @@ impl Shell {
                 let current = open_env == Some((row.project, row.env))
                     && open.as_ref() == Some(&row.session.id);
                 list = list.child(self.render_active_row(row, current, cx));
+                if self.family_open(&row.session.id) {
+                    for (pi, ei, session) in self.family_members(&row.session.id) {
+                        let kid = Row {
+                            project: pi,
+                            env: ei,
+                            session,
+                            status: Shell::kid_status(session),
+                            kid: true,
+                        };
+                        let current =
+                            open_env == Some((pi, ei)) && open.as_ref() == Some(&session.id);
+                        list = list.child(self.render_active_row(&kid, current, cx));
+                    }
+                }
             }
             if group == Group::NeedsYou
                 && let Some(extras) = extras.take()
@@ -164,7 +185,8 @@ impl Shell {
         let project = &self.projects[row.project];
         let env = &project.environments[row.env];
         let s = row.session;
-        let needs_you = s.shown_status() == Status::NeedsInput;
+        let needs_you = row.status == Status::NeedsInput;
+        let family = (!row.kid).then(|| self.family(&s.id)).flatten();
         let title: SharedString = if s.title.is_empty() {
             t!("session-active-untitled")
         } else {
@@ -190,6 +212,7 @@ impl Shell {
             .gap(crate::ui::sp(8.))
             .h(px(ROW_H))
             .px(crate::ui::sp(8.))
+            .when(row.kid, |d| d.ml(crate::ui::sp(16.)))
             .rounded(crate::ui::rad(8.))
             .cursor_pointer()
             .ty(Type::Body)
@@ -221,7 +244,7 @@ impl Shell {
                     .when(picked, |d| {
                         d.child(icon("tick02", 14.).text_color(theme::content()))
                     })
-                    .when(!picked, |d| d.child(status_dot(s.shown_status()))),
+                    .when(!picked, |d| d.child(status_dot(row.status))),
             )
             .child(
                 div()
@@ -232,7 +255,7 @@ impl Shell {
                     .when(archive_shown, |d| d.mr(px(ui::ICON_BUTTON)))
                     .child(title),
             )
-            .when(!archive_shown, |d| {
+            .when(!archive_shown && family.is_none(), |d| {
                 d.child(
                     div()
                         .flex_none()
@@ -242,6 +265,10 @@ impl Shell {
                         .text_color(theme::text_faint())
                         .child(project.name.clone()),
                 )
+            })
+            // An opener's row ends with its folded sessions' toggle.
+            .when_some(family.filter(|_| !archive_shown), |d, f| {
+                d.child(self.render_family_toggle("active", &s.id, f, cx))
             })
             // On hover, the project name gives way to an archive button.
             .when(archive_shown, |d| {

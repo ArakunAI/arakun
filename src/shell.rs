@@ -43,6 +43,7 @@ mod dock;
 mod documents;
 mod drag;
 mod extensions;
+mod family;
 mod git_actions;
 mod github;
 pub use github::open_terminal_link;
@@ -5075,6 +5076,7 @@ impl Modal {
 impl Render for Shell {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.sync_inbox_seen();
+        self.sync_families();
         self.sync_widgets();
         self.prune_needs_dismissed(cx);
         // X11 can enter or leave full screen without moving the window, which
