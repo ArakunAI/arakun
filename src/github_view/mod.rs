@@ -2746,7 +2746,7 @@ fn merge_note(merged: &pr::Merge, method: MergeMethod, base: &str) -> String {
         .as_ref()
         .map_or(base, |s| s.base.as_str())
         .to_string();
-    let below = merged.stack.as_ref().map_or(0, pr::StackPlace::below);
+    let below = merged.stack.as_ref().map_or(0, |s| s.below);
     match merged.outcome {
         pr::MergeOutcome::Merged => {
             t!("github-merged-into", how = method_id(method), base = base)
@@ -2772,7 +2772,7 @@ fn merge_question(
 ) -> (String, String) {
     let stack = route.and_then(|r| r.stack.as_ref());
     let base = stack.map_or(base, |s| s.base.as_str()).to_string();
-    let below = stack.map_or(0, pr::StackPlace::below);
+    let below = stack.map_or(0, |s| s.below);
     if route.is_some_and(|r| r.queue) {
         return (
             t!(
@@ -3127,6 +3127,7 @@ mod tests {
         pr::StackPlace {
             position: 3,
             size: 3,
+            below: 2,
             base: "main".into(),
         }
     }
@@ -3159,6 +3160,7 @@ mod tests {
         // The bottom of a stack has none below it.
         let bottom = pr::StackPlace {
             position: 1,
+            below: 0,
             ..third_on_main()
         };
         assert_eq!(

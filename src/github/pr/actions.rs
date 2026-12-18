@@ -484,7 +484,7 @@ const MERGE_STATE: &str = "query($owner:String!,$name:String!,$number:Int!){repo
 /// its base uses a merge queue, and its place in a native GitHub stack. The
 /// bottom entry says whether the stack's base uses a queue, whatever branch
 /// this pull request is based on.
-const MERGE_ROUTE: &str = "query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){pullRequest(number:$number){id,isMergeQueueEnabled,stackEntry{position,stack{baseRefName,size,entries(first:100){nodes{position,pullRequest{isMergeQueueEnabled}}}}}}}}";
+const MERGE_ROUTE: &str = "query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){pullRequest(number:$number){id,isMergeQueueEnabled,stackEntry{position,stack{baseRefName,size,entries(first:100){nodes{position,pullRequest{state,isMergeQueueEnabled}}}}}}}}";
 
 /// Adds pull request `$id` to its base's merge queue, only while its head is `$head`.
 const ENQUEUE: &str = "mutation($id:ID!,$head:GitObjectID!){enqueuePullRequest(input:{pullRequestId:$id,expectedHeadOid:$head}){mergeQueueEntry{position}}}";
@@ -563,15 +563,11 @@ pub struct StackPlace {
     /// 1 is the pull request on the stack's base branch, 2 the one on top of it.
     pub position: u32,
     pub size: u32,
+    /// The pull requests under this one still open, which GitHub merges or
+    /// queues with it. Merged ones keep their place in the stack.
+    pub below: u32,
     /// The branch the whole stack goes into.
     pub base: String,
-}
-
-impl StackPlace {
-    /// The pull requests under this one, which GitHub merges or queues with it.
-    pub fn below(&self) -> u32 {
-        self.position.saturating_sub(1)
-    }
 }
 
 /// What decides how a merge goes, read just before it.
@@ -599,10 +595,22 @@ fn merge_route(answer: &str) -> MergeRoute {
     };
     let num = |v: &Value| v.as_u64().and_then(|n| u32::try_from(n).ok());
     let entry = &pr["stackEntry"];
+    let entries = || {
+        entry["stack"]["entries"]["nodes"]
+            .as_array()
+            .into_iter()
+            .flatten()
+    };
     let stack = match (num(&entry["position"]), num(&entry["stack"]["size"])) {
         (Some(position), Some(size)) if position >= 1 => Some(StackPlace {
             position,
             size,
+            below: entries()
+                .filter(|e| num(&e["position"]).is_some_and(|p| p < position))
+                .filter(|e| e["pullRequest"]["state"] == "OPEN")
+                .count()
+                .try_into()
+                .unwrap_or(u32::MAX),
             base: entry["stack"]["baseRefName"]
                 .as_str()
                 .unwrap_or_default()
@@ -610,10 +618,7 @@ fn merge_route(answer: &str) -> MergeRoute {
         }),
         _ => None,
     };
-    let bottom_queues = entry["stack"]["entries"]["nodes"]
-        .as_array()
-        .into_iter()
-        .flatten()
+    let bottom_queues = entries()
         .find(|e| num(&e["position"]) == Some(1))
         .is_some_and(|e| e["pullRequest"]["isMergeQueueEnabled"] == Value::Bool(true));
     MergeRoute {
@@ -1040,9 +1045,9 @@ mod tests {
 
     /// Pull request 41 third in a stack of three on `main`, which has a merge queue.
     const STACKED: &str = r#"{"id":"PR_41","isMergeQueueEnabled":false,"stackEntry":{"position":3,"stack":{"baseRefName":"main","size":3,"entries":{"nodes":[
-        {"position":1,"pullRequest":{"isMergeQueueEnabled":true}},
-        {"position":2,"pullRequest":{"isMergeQueueEnabled":false}},
-        {"position":3,"pullRequest":{"isMergeQueueEnabled":false}}]}}}}"#;
+        {"position":1,"pullRequest":{"state":"OPEN","isMergeQueueEnabled":true}},
+        {"position":2,"pullRequest":{"state":"OPEN","isMergeQueueEnabled":false}},
+        {"position":3,"pullRequest":{"state":"OPEN","isMergeQueueEnabled":false}}]}}}}"#;
 
     const IN_QUEUE: &str = r#"{"state":"OPEN","isInMergeQueue":true,"autoMergeRequest":null}"#;
 
@@ -1087,7 +1092,7 @@ mod tests {
         let merged = merged.unwrap();
         assert_eq!(merged.outcome, MergeOutcome::Queued);
         let stack = merged.stack.unwrap();
-        assert_eq!((stack.position, stack.size, stack.below()), (3, 3, 2));
+        assert_eq!((stack.position, stack.size, stack.below), (3, 3, 2));
         assert_eq!(stack.base, "main");
     }
 
@@ -1132,6 +1137,7 @@ mod tests {
             Some(StackPlace {
                 position: 3,
                 size: 3,
+                below: 2,
                 base: "main".into()
             })
         );
@@ -1139,14 +1145,32 @@ mod tests {
         assert!(!plain.queue && plain.stack.is_none() && !plain.enqueues());
         // The bottom of the stack decides; an entry above it does not.
         let top_only = STACKED.replacen("true", "false", 1).replace(
-            r#"{"position":3,"pullRequest":{"isMergeQueueEnabled":false}}"#,
-            r#"{"position":3,"pullRequest":{"isMergeQueueEnabled":true}}"#,
+            r#"{"position":3,"pullRequest":{"state":"OPEN","isMergeQueueEnabled":false}}"#,
+            r#"{"position":3,"pullRequest":{"state":"OPEN","isMergeQueueEnabled":true}}"#,
         );
         assert!(!merge_route(&top_only).queue);
         for answer in ["null", "", "not json", r#"{"stackEntry":{"position":0}}"#] {
             assert_eq!(merge_route(answer), MergeRoute::default(), "{answer}");
         }
         assert!(pull_query_cmd(&item(ItemKind::Issue), MERGE_ROUTE).is_err());
+    }
+
+    #[test]
+    fn a_merged_pull_request_below_is_not_counted() {
+        // #2974 at position 2 once #2967 under it was merged.
+        let route = merge_route(
+            r#"{"id":"PR_2974","isMergeQueueEnabled":true,"stackEntry":{"position":2,"stack":{"baseRefName":"main","size":2,"entries":{"nodes":[
+                {"position":1,"pullRequest":{"state":"MERGED","isMergeQueueEnabled":true}},
+                {"position":2,"pullRequest":{"state":"OPEN","isMergeQueueEnabled":true}}]}}}}"#,
+        );
+        let stack = route.stack.unwrap();
+        assert_eq!((stack.position, stack.below), (2, 0));
+        let middle_merged = STACKED.replacen(
+            r#"{"position":2,"pullRequest":{"state":"OPEN""#,
+            r#"{"position":2,"pullRequest":{"state":"MERGED""#,
+            1,
+        );
+        assert_eq!(merge_route(&middle_merged).stack.unwrap().below, 1);
     }
 
     #[test]
