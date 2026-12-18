@@ -411,6 +411,11 @@ pub static ACTIONS: &[Def] = &[
         Text::Key("palette-cmd-customize-sidebar-blurb"),
         Window,
     ),
+    plain(
+        "show-island",
+        Text::Key("palette-cmd-show-island-blurb"),
+        Window,
+    ),
     plain("zoom-in", Text::Key("palette-cmd-zoom-in-blurb"), Window),
     plain("zoom-out", Text::Key("palette-cmd-zoom-out-blurb"), Window),
     plain(
@@ -623,6 +628,7 @@ pub enum Act {
     ToggleRedacted,
     Customize,
     CustomizeSidebar,
+    ShowIsland,
     ZoomIn,
     ZoomOut,
     ZoomReset,
@@ -712,6 +718,7 @@ impl Act {
             Act::ToggleRedacted => "toggle-redacted",
             Act::Customize => "customize",
             Act::CustomizeSidebar => "customize-sidebar",
+            Act::ShowIsland => "show-island",
             Act::ZoomIn => "zoom-in",
             Act::ZoomOut => "zoom-out",
             Act::ZoomReset => "zoom-reset",
@@ -1237,6 +1244,7 @@ mod tests {
             Act::ToggleRedacted,
             Act::Customize,
             Act::CustomizeSidebar,
+            Act::ShowIsland,
             Act::ZoomIn,
             Act::ZoomOut,
             Act::ZoomReset,
@@ -1320,6 +1328,7 @@ mod tests {
                 | Act::ToggleRedacted
                 | Act::Customize
                 | Act::CustomizeSidebar
+                | Act::ShowIsland
                 | Act::ZoomIn
                 | Act::ZoomOut
                 | Act::ZoomReset

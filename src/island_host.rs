@@ -902,6 +902,10 @@ mod host {
                     island.pin(on, cx);
                     Reply::ok("")
                 }
+                ToIsland::Reveal => {
+                    island.reveal(cx);
+                    Reply::ok("")
+                }
                 ToIsland::Press { button } => {
                     match button {
                         Button::View => island.see(cx),

@@ -22,7 +22,7 @@ pub use edge::Edge;
 
 use std::collections::VecDeque;
 use std::f32::consts::{FRAC_PI_2, PI, TAU};
-use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::atomic::{AtomicU8, AtomicU32, Ordering};
 use std::sync::{Arc, LazyLock};
 use std::time::{Duration, Instant};
 
@@ -158,15 +158,104 @@ const POINTER_MARGIN: f32 = 80.;
 #[cfg(target_os = "macos")]
 const SCREENS_EVERY: Duration = Duration::from_secs(2);
 
-static ENABLED: AtomicBool = AtomicBool::new(true);
+/// How long a hiding island stays out after the last thing that called it
+/// out, so two calls in a row don't blink it.
+const HIDE_AFTER: Duration = Duration::from_secs(2);
+/// How long "Show the island" brings it out for.
+pub const REVEAL_FOR: Duration = Duration::from_secs(8);
 
-/// Whether the island shows (Settings › General, `island_off` in the state file).
-pub fn enabled() -> bool {
-    ENABLED.load(Ordering::Relaxed)
+/// When the island is on screen: Settings › General › Dynamic Island.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Show {
+    #[default]
+    Always,
+    /// Out while something needs the user, tucked into the top edge while
+    /// every agent is idle or works without trouble.
+    Attention,
+    Off,
 }
 
-pub fn set_enabled(on: bool) {
-    ENABLED.store(on, Ordering::Relaxed);
+impl Show {
+    pub const ALL: [Show; 3] = [Show::Always, Show::Attention, Show::Off];
+
+    /// Its name in the state file.
+    pub fn id(self) -> &'static str {
+        match self {
+            Show::Always => "always",
+            Show::Attention => "attention",
+            Show::Off => "off",
+        }
+    }
+
+    /// `None` for a name this build doesn't know.
+    pub fn from_id(id: &str) -> Option<Show> {
+        Show::ALL.into_iter().find(|s| s.id() == id)
+    }
+
+    pub fn label(self) -> SharedString {
+        match self {
+            Show::Always => crate::t!("settings-island-always"),
+            Show::Attention => crate::t!("settings-island-attention"),
+            Show::Off => crate::t!("settings-island-off"),
+        }
+    }
+}
+
+static SHOW: AtomicU8 = AtomicU8::new(Show::Always as u8);
+
+/// When the island shows (Settings › General, `island` in the state file).
+pub fn show() -> Show {
+    Show::ALL
+        .into_iter()
+        .find(|s| *s as u8 == SHOW.load(Ordering::Relaxed))
+        .unwrap_or_default()
+}
+
+pub fn set_show(show: Show) {
+    SHOW.store(show as u8, Ordering::Relaxed);
+}
+
+/// Whether the island runs at all, out or tucked away.
+pub fn enabled() -> bool {
+    show() != Show::Off
+}
+
+/// A session or dock program waits on the user or failed: amber or red.
+pub fn needs_you(rows: &[Row]) -> bool {
+    rows.iter()
+        .any(|r| matches!(r.status, Status::Waiting | Status::Error))
+}
+
+/// Whether an island set to `Show::Attention` is out: while something calls
+/// it out, and `HIDE_AFTER` past the last call.
+#[derive(Default)]
+struct Presence {
+    calling: bool,
+    /// When the last call ended, while nothing calls.
+    quiet_since: Option<Instant>,
+}
+
+impl Presence {
+    fn out(&mut self, show: Show, calling: bool, now: Instant) -> bool {
+        if self.calling && !calling {
+            self.quiet_since = Some(now);
+        }
+        self.calling = calling;
+        match show {
+            Show::Always => true,
+            Show::Off => false,
+            Show::Attention => calling || self.wait(now).is_some(),
+        }
+    }
+
+    /// How long until the grace after the last call runs out.
+    fn wait(&self, now: Instant) -> Option<Duration> {
+        let since = self.quiet_since.filter(|_| !self.calling)?;
+        HIDE_AFTER
+            .checked_sub(now.saturating_duration_since(since))
+            .filter(|d| !d.is_zero())
+    }
 }
 
 /// The island needs a layer-shell window (Wayland; on X11 gpui would open a
@@ -392,12 +481,17 @@ enum View {
     List(usize),
     /// A voice call: its phase and live captions.
     Call,
+    /// Tucked into the top edge: nothing needs the user (`Show::Attention`).
+    Hidden,
 }
 
 impl View {
     /// The view's size on `edge`. A camera cutout takes the middle of a
     /// compact island, so its two halves move apart; an open one starts under it.
     fn size(self, edge: Edge) -> (f32, f32) {
+        if self == View::Hidden {
+            return (0., 0.);
+        }
         let (w, h) = self.base();
         let (cut_w, cut_h) = (edge.cut_w(), edge.cut_h());
         let (w, h) = if cut_w <= 0. {
@@ -440,6 +534,7 @@ impl View {
             View::Compact(_) => (330., 36.),
             View::List(n) => (480., HEAD_H + n as f32 * ROW_H + ROW_INSET),
             View::Call => (440., 104.),
+            View::Hidden => (0., 0.),
         }
     }
 }
@@ -506,6 +601,10 @@ pub struct Feed {
     /// with no app connected (or an older one): the island follows the system.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reduce_motion: Option<bool>,
+    /// When the island is out, by the app's setting. None with no app
+    /// connected (or an older one): it keeps the last it was told.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub show: Option<Show>,
 }
 
 /// Most relevant first: needs input, errors, working, then recently finished,
@@ -1295,6 +1394,13 @@ pub struct Island {
     call: Option<CallView>,
     /// A meeting being recorded: its levels and the one the green wave shows.
     recording: Option<(Arc<Levels>, f32)>,
+    /// When the island is out, as the app last said.
+    show: Show,
+    presence: Presence,
+    /// Out, or tucked into the top edge (`Show::Attention`).
+    out: bool,
+    /// "Show the island" brought it out until then.
+    revealed_until: Option<Instant>,
     small: Entity<Mascot>,
     big: Entity<Mascot>,
 }
@@ -1394,6 +1500,10 @@ impl Island {
             tick_asleep,
             call: None,
             recording: None,
+            show: Show::Always,
+            presence: Presence::default(),
+            out: true,
+            revealed_until: None,
             small: cx.new(|cx| Mascot::new(SMALL_W, cx).awake().color(gpui::white())),
             big: cx.new(|cx| Mascot::new(BIG_W, cx).awake().color(gpui::white())),
         };
@@ -1481,10 +1591,14 @@ impl Island {
                 })
             })
         };
-        match (alert_wait, sleep_wait) {
-            (Some(a), Some(b)) => Some(a.min(b)),
-            (a, b) => a.or(b),
-        }
+        let reveal_wait = self
+            .revealed_until
+            .map(|t| t.saturating_duration_since(now))
+            .filter(|d| !d.is_zero());
+        [alert_wait, sleep_wait, reveal_wait, self.presence.wait(now)]
+            .into_iter()
+            .flatten()
+            .min()
     }
 
     /// New data from the shell; redraws only when something shown changed.
@@ -1503,11 +1617,33 @@ impl Island {
                             .iter()
                             .any(|r| r.key == a.key && r.status == Status::Waiting))
         });
+        if let Some(show) = feed.show {
+            self.show = show;
+        }
         if feed != self.feed {
             self.feed = feed;
             cx.notify();
         }
         self.refresh(cx);
+    }
+
+    /// "Show the island": out for `REVEAL_FOR` though nothing needs the user.
+    pub fn reveal(&mut self, cx: &mut Context<Self>) {
+        self.revealed_until = Some(Instant::now() + REVEAL_FOR);
+        self.refresh(cx);
+    }
+
+    /// Something the user should see, or something they asked for: what
+    /// brings a hiding island out.
+    fn calling(&self, now: Instant) -> bool {
+        self.alerts.front().is_some()
+            || needs_you(&self.feed.rows)
+            || self.call.is_some()
+            || self.recording.is_some()
+            || self.held.is_some()
+            || self.pinned
+            || self.hovered
+            || self.revealed_until.is_some_and(|t| t > now)
     }
 
     pub fn alert(&mut self, alert: Alert, cx: &mut Context<Self>) {
@@ -1612,6 +1748,12 @@ impl Island {
             // Waiting turned working and so on; a mood it already has is a no-op.
             let mood = self.small_mood();
             self.small.update(cx, |m, _| m.set_mood(mood));
+        }
+        let now = Instant::now();
+        let out = self.presence.out(self.show, self.calling(now), now);
+        if out != self.out {
+            self.out = out;
+            cx.notify();
         }
         self.sync_card(cx);
         if self.next_tick_wait().is_some() && self.tick_asleep.replace(false) {
@@ -1793,6 +1935,10 @@ impl Island {
     }
 
     fn target(&self) -> View {
+        // A card out melts back in first.
+        if !self.out && self.card.is_none() {
+            return View::Hidden;
+        }
         let n = self.list_rows();
         match self.base {
             // Working, in a call, is the assistant thinking.
@@ -1883,7 +2029,8 @@ impl Island {
         if self.hovered != on {
             self.hovered = on;
             self.peek = true;
-            if self.call.is_some() {
+            // Leaving a hiding island starts its grace.
+            if self.call.is_some() || self.show == Show::Attention {
                 self.refresh(cx);
             } else if self.alerts.front().is_some() && self.tick_asleep.replace(false) {
                 let _ = self.tick_wake.unbounded_send(());
@@ -2413,6 +2560,7 @@ impl Island {
             View::Recording => self.compact(Phase::Idle, t),
             View::List(_) => self.list(t, cx),
             View::Call => self.call_card(t),
+            View::Hidden => div().into_any_element(),
         }
     }
 }
@@ -2952,8 +3100,10 @@ impl Render for Island {
             *shown += (live - *shown) * k;
         }
         let t = self.start.elapsed().as_secs_f32();
-        let (w, h) = (self.w.x, self.h.x);
+        // Tucking away overshoots below zero.
+        let (w, h) = (self.w.x.max(0.), self.h.x.max(0.));
         let x0 = WIN_W / 2. - w / 2.;
+        let hidden = self.view == View::Hidden;
         // What follows is laid out from the island's top, `oy` under the window's.
         let edge = self.edge;
         let (oy, cut_h) = (edge.top(), edge.cut_h());
@@ -3032,6 +3182,10 @@ impl Render for Island {
                 b.size.height.as_f32().ceil() as i32 + 1,
             ]);
         }
+        // On its way in it already lets the clicks through.
+        if hidden {
+            region = vec![[0; 4]];
+        }
         if self.region.as_ref() != Some(&region) {
             let rects: Vec<_> = if passthrough() {
                 vec![[0; 4]]
@@ -3108,8 +3262,10 @@ impl Render for Island {
         });
 
         let mh = SMALL_W * 166. / 212.;
+        // The raccoon fades before the shape gets narrower than it.
         let face = div()
             .absolute()
+            .opacity(smoothstep(SMALL_W, EAR, w))
             .left(px(x0 + FACE_X))
             // Beside the cutout while the island is compact; as it opens, down
             // to the head of what it shows under the cutout.
@@ -3142,7 +3298,9 @@ impl Render for Island {
                             size: b.size,
                         };
                         let bow = shapes.map_or(0., |(_, g, _)| 0.6 * g.bulge);
-                        shape(b, edge, w, ih, bow, window);
+                        if w >= 0.5 && ih >= 0.5 {
+                            shape(b, edge, w, ih, bow, window);
+                        }
                         if let Some((c, g, edge)) = shapes {
                             card_shape(b, c, g.bulge, edge, window);
                             neck(b, island, c, NECK_R * g.join, 1.5 + g.bulge.abs(), window);
@@ -3607,6 +3765,80 @@ mod tests {
         };
         let [c, _, k] = wedge(island, drop, 8.).unwrap();
         assert!((c.0 - 68.).abs() < 0.5 && (k.0 - 60.).abs() < 0.5);
+    }
+
+    #[test]
+    fn amber_and_red_need_the_user() {
+        assert!(!needs_you(&[]));
+        assert!(!needs_you(&[
+            row("a", Status::Working, 1),
+            row("b", Status::Done, 1)
+        ]));
+        assert!(needs_you(&[
+            row("a", Status::Working, 1),
+            row("b", Status::Waiting, 1)
+        ]));
+        assert!(needs_you(&[row("a", Status::Error, 1)]));
+    }
+
+    #[test]
+    fn always_and_off_ignore_what_calls() {
+        let now = Instant::now();
+        let mut p = Presence::default();
+        assert!(p.out(Show::Always, false, now));
+        assert!(p.out(Show::Always, true, now));
+        assert!(!p.out(Show::Off, true, now));
+        assert!(!p.out(Show::Off, false, now));
+    }
+
+    #[test]
+    fn a_hiding_island_comes_out_while_called_and_a_moment_after() {
+        let t0 = Instant::now();
+        let at = |ms: u64| t0 + Duration::from_millis(ms);
+        let mut p = Presence::default();
+        // Nothing called it yet: tucked away, nothing to wait for.
+        assert!(!p.out(Show::Attention, false, t0));
+        assert_eq!(p.wait(t0), None);
+        assert!(p.out(Show::Attention, true, at(100)));
+        assert_eq!(p.wait(at(100)), None);
+        // The call ends: still out for the grace, then gone.
+        assert!(p.out(Show::Attention, false, at(1_000)));
+        assert_eq!(
+            p.wait(at(1_500)),
+            Some(HIDE_AFTER - Duration::from_millis(500))
+        );
+        assert!(p.out(Show::Attention, false, at(2_900)));
+        assert!(!p.out(Show::Attention, false, at(3_000)));
+        assert_eq!(p.wait(at(3_000)), None);
+    }
+
+    #[test]
+    fn a_call_in_the_grace_starts_it_over() {
+        let t0 = Instant::now();
+        let at = |ms: u64| t0 + Duration::from_millis(ms);
+        let mut p = Presence::default();
+        p.out(Show::Attention, true, t0);
+        p.out(Show::Attention, false, at(1_000));
+        assert!(p.out(Show::Attention, true, at(2_500)));
+        assert!(p.out(Show::Attention, false, at(4_000)));
+        assert!(p.out(Show::Attention, false, at(5_900)));
+        assert!(!p.out(Show::Attention, false, at(6_000)));
+    }
+
+    #[test]
+    fn the_island_choice_has_a_stable_name() {
+        for show in Show::ALL {
+            assert_eq!(Show::from_id(show.id()), Some(show));
+        }
+        assert_eq!(Show::from_id("attention"), Some(Show::Attention));
+        assert_eq!(Show::from_id("sometimes"), None);
+    }
+
+    #[test]
+    fn a_hidden_island_takes_no_room() {
+        for edge in [Edge::Flat, Edge::Notch { w: 200., h: 32. }] {
+            assert_eq!(View::Hidden.size(edge), (0., 0.));
+        }
     }
 
     #[test]

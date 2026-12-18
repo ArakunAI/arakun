@@ -967,6 +967,7 @@ fn island_args(rest: &[String]) -> Option<Vec<String>> {
                 "listening",
                 "list",
                 "auto",
+                "show",
                 "fps",
             ]
             .contains(&state.as_str())
@@ -3096,6 +3097,7 @@ mod tests {
         let a = |v: &[&str]| island_args(&v.iter().map(|s| s.to_string()).collect::<Vec<_>>());
         assert_eq!(a(&[]), Some(vec![]));
         assert_eq!(a(&["working"]), Some(vec!["working".to_string()]));
+        assert_eq!(a(&["show"]), Some(vec!["show".to_string()]));
         assert_eq!(a(&["view"]), Some(vec!["view".to_string()]));
         assert_eq!(a(&["open"]), Some(vec!["open".to_string()]));
         assert_eq!(a(&["rechazar"]), Some(vec!["rechazar".to_string()]));

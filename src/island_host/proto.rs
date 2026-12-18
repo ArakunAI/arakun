@@ -38,6 +38,9 @@ pub enum ToIsland {
     Pin {
         on: Option<bool>,
     },
+    /// Brings out an island that hides while nothing needs the user, for a
+    /// few seconds (`isl::REVEAL_FOR`), without changing the setting.
+    Reveal,
     /// Presses a button of the card showing.
     Press {
         button: Button,
@@ -150,6 +153,7 @@ pub fn from_args(args: &[String]) -> Option<ToIsland> {
         ["approve" | "aprobar"] => button(Button::Approve),
         ["deny" | "rechazar"] => button(Button::Deny),
         ["list"] => Some(ToIsland::Pin { on: None }),
+        ["show"] => Some(ToIsland::Reveal),
         ["fps"] => Some(ToIsland::Fps),
         ["auto"] => Some(ToIsland::Hold { phase: None }),
         #[cfg(feature = "coderlabs")]
@@ -243,6 +247,7 @@ mod tests {
             today: Some("$2.87".into()),
             viewing: None,
             reduce_motion: Some(true),
+            show: Some(crate::island::Show::Attention),
         };
         let all = [
             ToIsland::Hello { pid: 42 },
@@ -251,6 +256,7 @@ mod tests {
                 phase: Some(Phase::Listening),
             },
             ToIsland::Pin { on: None },
+            ToIsland::Reveal,
             ToIsland::Press {
                 button: Button::Approve,
             },
@@ -312,6 +318,10 @@ mod tests {
             matches!(a, ToIsland::Alert { alert } if alert.kind == AlertKind::Input && alert.req.is_empty())
         );
         assert!(decode::<ToIsland>("{\"type\":\"dance\"}").is_err());
+        // A feed from before the island could hide leaves the choice to it.
+        let old: ToIsland =
+            decode(r#"{"type":"feed","feed":{"rows":[],"today":null,"viewing":null}}"#).unwrap();
+        assert!(matches!(old, ToIsland::Feed { feed } if feed.show.is_none()));
     }
 
     #[test]
@@ -328,6 +338,7 @@ mod tests {
             Some(ToIsland::Hold { phase: None })
         );
         assert_eq!(from_args(&s(&["list"])), Some(ToIsland::Pin { on: None }));
+        assert_eq!(from_args(&s(&["show"])), Some(ToIsland::Reveal));
         for (word, button) in [
             ("view", Button::View),
             ("later", Button::Later),

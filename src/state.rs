@@ -65,9 +65,14 @@ pub struct State {
     /// Whole-UI zoom in percent (`ui_zoom`).
     #[serde(default = "ui_zoom")]
     pub ui_zoom: u32,
-    /// The Dynamic Island was turned off in Settings (`island`).
+    /// The Dynamic Island was turned off in Settings (`island`). Kept beside
+    /// `island` for an older Arakun, which knows only this.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub island_off: bool,
+    /// When the Dynamic Island shows: an `island::Show` id; empty in a state
+    /// file from before the choice, where `island_off` decides.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub island: String,
     /// `ui::motion::Reduce` id; empty follows the system.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub reduce_motion: String,
@@ -1429,6 +1434,7 @@ pub fn snapshot_with(
         ui_zoom: layout.ui_zoom,
         last_agent: crate::model::default_agent().id().to_string(),
         island_off: !crate::island::enabled(),
+        island: crate::island::show().id().to_string(),
         reduce_motion: crate::ui::motion::choice().id().to_string(),
         background: crate::background::enabled(),
         window: layout.window,
@@ -1439,6 +1445,13 @@ pub fn snapshot_with(
     serde_json::to_vec_pretty(&state).unwrap_or_default()
 }
 
+/// The island's choice in a state file; one from before it had a choice
+/// (or from a newer Arakun) is the old on/off switch.
+fn island_choice(id: &str, off: bool) -> crate::island::Show {
+    use crate::island::Show;
+    Show::from_id(id).unwrap_or(if off { Show::Off } else { Show::Always })
+}
+
 pub fn restore(state: State) -> (Vec<Project>, usize, Layout, TabStrip, Drafts) {
     let mut strip = TabStrip::default();
     let mut drafts: Drafts = Vec::new();
@@ -1447,7 +1460,7 @@ pub fn restore(state: State) -> (Vec<Project>, usize, Layout, TabStrip, Drafts) 
     // pane's tab is found once every environment's tabs are in.
     let mut saved_splits: Vec<(PathBuf, SplitState, u64)> = Vec::new();
     let last_agent = state.last_agent.clone();
-    crate::island::set_enabled(!state.island_off);
+    crate::island::set_show(island_choice(&state.island, state.island_off));
     crate::background::set_enabled(state.background);
     // A new install starts on the sidebar tree, which needs a wider sidebar.
     let fresh = state.fresh && state.tabs.is_none();
@@ -1811,6 +1824,18 @@ fn session_order(p: &Project) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_island_choice_comes_from_the_old_switch() {
+        use crate::island::Show;
+        assert_eq!(island_choice("", false), Show::Always);
+        assert_eq!(island_choice("", true), Show::Off);
+        assert_eq!(island_choice("attention", false), Show::Attention);
+        // A choice from a newer Arakun falls back on the switch.
+        assert_eq!(island_choice("someday", true), Show::Off);
+        let old: State = serde_json::from_str(r#"{"projects":[],"island_off":true}"#).unwrap();
+        assert_eq!(island_choice(&old.island, old.island_off), Show::Off);
+    }
 
     fn record(
         disk: &std::sync::Mutex<Vec<Vec<u8>>>,

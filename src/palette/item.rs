@@ -32,6 +32,7 @@ pub enum Target {
     TogglePanel,
     Customize,
     CustomizeSidebar,
+    ShowIsland,
     ToggleSubagents,
     CloseTab,
     ReopenClosedTab,
