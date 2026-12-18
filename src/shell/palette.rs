@@ -49,11 +49,22 @@ pub(super) fn repo_slug(dir: &Path) -> Option<String> {
 }
 
 /// What a merge that GitHub took says: only a merged pull request is called
-/// merged.
-fn merge_text(outcome: pr::MergeOutcome, item: &ItemRef) -> String {
+/// merged, and a stack names the pull requests that went with it.
+fn merge_text(merged: &pr::Merge, item: &ItemRef) -> String {
     let number = item.number.to_string();
-    match outcome {
+    let below = merged.stack.as_ref().map_or(0, |s| s.below);
+    match merged.outcome {
+        pr::MergeOutcome::Merged if below > 0 => {
+            t!("palette-cmd-merged-stack", number = number, count = below)
+        }
         pr::MergeOutcome::Merged => t!("palette-cmd-merged", number = number),
+        pr::MergeOutcome::Queued if below > 0 => {
+            t!(
+                "palette-cmd-merge-queued-stack",
+                number = number,
+                count = below
+            )
+        }
         pr::MergeOutcome::Queued => t!("palette-cmd-merge-queued", number = number),
         pr::MergeOutcome::QueuedWhenChecksPass => {
             t!("palette-cmd-merge-queued-later", number = number)
@@ -67,18 +78,16 @@ fn merge_text(outcome: pr::MergeOutcome, item: &ItemRef) -> String {
 /// merged pull request lets the next steps run: a deploy after a merge that
 /// is still in the queue would ship without it.
 fn rule_merge(
-    sent: Result<pr::MergeOutcome, crate::github::Error>,
+    sent: Result<pr::Merge, crate::github::Error>,
     item: &ItemRef,
 ) -> (AlertKind, String, Result<(), String>) {
     match sent {
-        Ok(pr::MergeOutcome::Merged) => (
-            AlertKind::Success,
-            merge_text(pr::MergeOutcome::Merged, item),
-            Ok(()),
-        ),
-        Ok(outcome) => (
+        Ok(merged) if merged.outcome == pr::MergeOutcome::Merged => {
+            (AlertKind::Success, merge_text(&merged, item), Ok(()))
+        }
+        Ok(merged) => (
             AlertKind::Info,
-            merge_text(outcome, item),
+            merge_text(&merged, item),
             Err(t!(
                 "palette-cmd-rule-not-merged",
                 number = item.number.to_string()
@@ -463,12 +472,12 @@ impl Shell {
                 ))
             } else {
                 cx.background_spawn(crate::guard::task(async move {
-                    pr::merge(&it, pr::MergeMethod::Squash, &head, None).map(|m| m.outcome)
+                    pr::merge(&it, pr::MergeMethod::Squash, &head, None)
                 }))
                 .await
             };
             let (text, ok) = match result {
-                Ok(outcome) => (merge_text(outcome, &item), true),
+                Ok(merged) => (merge_text(&merged, &item), true),
                 Err(p) if pr::refused_read_only(&p) => {
                     (t!("palette-cmd-merge-read-only").to_string(), false)
                 }
@@ -2063,7 +2072,7 @@ impl Shell {
                                 let it = item.clone();
                                 let sent = cx
                                     .background_spawn(crate::guard::task(async move {
-                                        pr::merge(&it, method, &head, None).map(|m| m.outcome)
+                                        pr::merge(&it, method, &head, None)
                                     }))
                                     .await;
                                 // A merge that GitHub refused was already told.
@@ -2125,7 +2134,7 @@ impl Shell {
         &mut self,
         rule: &palette::rules::Rule,
         item: &ItemRef,
-        sent: Result<pr::MergeOutcome, crate::github::Error>,
+        sent: Result<pr::Merge, crate::github::Error>,
         cx: &mut Context<Self>,
     ) -> Result<(), String> {
         let notify = rule
@@ -2539,30 +2548,71 @@ fn fix_prompt(e: &palette::clip::ErrorText) -> String {
 mod tests {
     use super::*;
 
+    fn alone(outcome: pr::MergeOutcome) -> pr::Merge {
+        pr::Merge {
+            outcome,
+            stack: None,
+        }
+    }
+
     #[test]
     fn only_a_merged_pull_request_is_called_merged() {
         let pr = pull();
-        assert_eq!(merge_text(pr::MergeOutcome::Merged, &pr), "Merged #7");
+        assert_eq!(
+            merge_text(&alone(pr::MergeOutcome::Merged), &pr),
+            "Merged #7"
+        );
         for waiting in [
             pr::MergeOutcome::Queued,
             pr::MergeOutcome::QueuedWhenChecksPass,
             pr::MergeOutcome::Sent,
         ] {
             assert!(
-                !merge_text(waiting, &pr).starts_with("Merged"),
+                !merge_text(&alone(waiting), &pr).starts_with("Merged"),
                 "{waiting:?}"
             );
         }
         assert_eq!(
-            merge_text(pr::MergeOutcome::Queued, &pr),
+            merge_text(&alone(pr::MergeOutcome::Queued), &pr),
             "Added #7 to the merge queue"
         );
     }
 
     #[test]
+    fn a_merge_names_the_stack_that_went_with_it() {
+        let pr = pull();
+        let stacked = |outcome, below| pr::Merge {
+            outcome,
+            stack: Some(pr::StackPlace {
+                position: 3,
+                size: 3,
+                below,
+                base: "main".into(),
+            }),
+        };
+        assert_eq!(
+            merge_text(&stacked(pr::MergeOutcome::Queued, 2), &pr),
+            "Added #7 and the 2 pull requests below it to the merge queue"
+        );
+        assert_eq!(
+            merge_text(&stacked(pr::MergeOutcome::Merged, 1), &pr),
+            "Merged #7 with the pull request below it"
+        );
+        // The ones below already merged: only this one went.
+        assert_eq!(
+            merge_text(&stacked(pr::MergeOutcome::Queued, 0), &pr),
+            "Added #7 to the merge queue"
+        );
+        let (kind, text, done) = rule_merge(Ok(stacked(pr::MergeOutcome::Queued, 2)), &pr);
+        assert_eq!(kind, AlertKind::Info);
+        assert!(text.contains("2 pull requests below it"));
+        assert!(done.is_err());
+    }
+
+    #[test]
     fn a_rule_goes_on_only_after_a_real_merge() {
         let pr = pull();
-        let merged = rule_merge(Ok(pr::MergeOutcome::Merged), &pr);
+        let merged = rule_merge(Ok(alone(pr::MergeOutcome::Merged)), &pr);
         assert_eq!((merged.0, merged.2), (AlertKind::Success, Ok(())));
         // A deploy step after the merge must not run while main lacks it.
         for waiting in [
@@ -2570,9 +2620,9 @@ mod tests {
             pr::MergeOutcome::QueuedWhenChecksPass,
             pr::MergeOutcome::Sent,
         ] {
-            let (kind, text, done) = rule_merge(Ok(waiting), &pr);
+            let (kind, text, done) = rule_merge(Ok(alone(waiting)), &pr);
             assert_eq!(kind, AlertKind::Info);
-            assert_eq!(text, merge_text(waiting, &pr));
+            assert_eq!(text, merge_text(&alone(waiting), &pr));
             assert_eq!(done, Err("#7 is not merged yet".to_string()));
         }
         let refused = rule_merge(Err(crate::github::Error::Other("no".into())), &pr);

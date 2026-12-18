@@ -4251,9 +4251,17 @@
   "@palette-cmd-merged": {
     "description": "Command palette, after a merge: $number is the pull request's number."
   },
+  "palette-cmd-merged-stack": "Merged #{number} with the {count, plural, one {pull request} other {# pull requests}} below it",
+  "@palette-cmd-merged-stack": {
+    "description": "Command palette, after a merge of a pull request that sits above others in a GitHub stack; GitHub merged them together. $number is the pull request's number, $count how many pull requests below it went with it."
+  },
   "palette-cmd-merge-queued": "Added #{number} to the merge queue",
   "@palette-cmd-merge-queued": {
     "description": "Command palette, after a merge that GitHub only put in the merge queue: $number is the pull request's number."
+  },
+  "palette-cmd-merge-queued-stack": "Added #{number} and the {count, plural, one {pull request} other {# pull requests}} below it to the merge queue",
+  "@palette-cmd-merge-queued-stack": {
+    "description": "Command palette, after a stacked pull request joined the merge queue; GitHub queues the pull requests below it in its stack with it. $number is the pull request's number, $count how many pull requests below it joined."
   },
   "palette-cmd-merge-queued-later": "#{number} joins the merge queue once its checks pass",
   "@palette-cmd-merge-queued-later": {
