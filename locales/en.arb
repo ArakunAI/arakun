@@ -7503,7 +7503,7 @@
   "@keymap-new-environment-ask": {
     "description": "Settings › Keyboard shortcuts: what a shortcut does, beside its keys."
   },
-  "keymap-project-sessions": "Go to the sessions of project 1–9, then ↑ ↓ and Enter",
+  "keymap-project-sessions": "Go to the sessions of project 1–9, then ↑ ↓, Enter, or Space for a quick view",
   "@keymap-project-sessions": {
     "description": "Settings › Keyboard shortcuts: what a shortcut does, beside its keys. 1–9 are the number keys; ↑ ↓ and Enter are keys to press."
   },
@@ -27482,5 +27482,61 @@
   "settings-agent-sessions-listed": "With the rest",
   "@settings-agent-sessions-listed": {
     "description": "Settings › Appearance › Sessions an agent starts: a choice, meaning listed like any other session."
+  },
+  "settings-row-headlines-title": "Session headlines",
+  "@settings-row-headlines-title": {
+    "description": "Settings › Appearance › Tabs and sessions: the name of a setting: a line under each session's title in the sidebar that says what the session does or asks."
+  },
+  "settings-row-headlines-description": "A line under each session's title: what it is doing, or what it asks. When a turn ends with a long reply, the session's own agent sums it up with a small model (haiku for Claude Code, and Workers AI); other agents show the reply's first line",
+  "@settings-row-headlines-description": {
+    "description": "Settings › Appearance › Tabs and sessions: the help text under Session headlines. haiku is the name of a model, Claude Code and Workers AI are names of agents: keep them as they are."
+  },
+  "settings-row-headlines-keywords": "headline summary status line row haiku",
+  "@settings-row-headlines-keywords": {
+    "description": "Settings search: more words that find Session headlines, in Appearance, besides its name and help text. Space-separated search words in lower case: keep them short, and add the words a reader of your language would type. English still finds it."
+  },
+  "quick-view-reply-placeholder": "Reply to the session",
+  "@quick-view-reply-placeholder": {
+    "description": "Quick view (Space on a session row in the sidebar): the placeholder of the box that sends a reply to the session without opening it."
+  },
+  "quick-view-choice": "{number}  {choice}",
+  "@quick-view-choice": {
+    "description": "Quick view: a button that answers what the session asks with one of its choices. {number} is the choice's number, which can also be typed in the reply box; {choice} is the choice's name, as the agent wrote it, such as Allow once. Keep the two spaces between them."
+  },
+  "quick-view-open-to-answer": "Open the session to answer",
+  "@quick-view-open-to-answer": {
+    "description": "Quick view: shown under a question the quick view can't answer (several questions, several answers, or a password)."
+  },
+  "quick-view-nothing-yet": "Nothing to show yet",
+  "@quick-view-nothing-yet": {
+    "description": "Quick view: shown for a session with no reply, question or headline yet."
+  },
+  "quick-view-hint-send": "send, or open the session",
+  "@quick-view-hint-send": {
+    "description": "Quick view: what Enter does, next to its key: sends what the reply box holds, or opens the session when the box is empty."
+  },
+  "quick-view-hint-choose": "pick a choice by its number",
+  "@quick-view-hint-choose": {
+    "description": "Quick view: what Enter does while the session waits on a choice, next to its key: it picks the choice whose number is in the reply box."
+  },
+  "quick-view-hint-move": "other sessions",
+  "@quick-view-hint-move": {
+    "description": "Quick view: what the Up and Down arrows do, next to their keys: show the session above or below."
+  },
+  "quick-view-hint-close": "close",
+  "@quick-view-hint-close": {
+    "description": "Quick view: what Esc does, next to its key."
+  },
+  "quick-view-open": "Open session",
+  "@quick-view-open": {
+    "description": "Quick view: a button that opens the session shown, with its whole conversation."
+  },
+  "quick-view-hint-open": "open the session",
+  "@quick-view-hint-open": {
+    "description": "Quick view: what Enter does, next to its key, while the session waits on something only the session can answer: a plan, several questions or a secret."
+  },
+  "quick-view-not-a-choice": "The session waits on an answer: type a choice's number, or open the session to answer",
+  "@quick-view-not-a-choice": {
+    "description": "Quick view: shown when Enter got text that is not one of the numbered choices while the session waits on a permission or a question; the text is not sent."
   }
 }

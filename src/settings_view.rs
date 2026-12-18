@@ -3027,15 +3027,19 @@ impl SettingsDialog {
         .filter(|(id, _)| Self::shows(*id, q))
         .map(|(_, r)| r)
         .collect();
-        // Not a preset's: under its own card, apart from what one sets.
-        let agent_row = Self::shows(Id::AgentSessions, q).then(|| {
-            self.with_save_error(
+        // Not a preset's: under their own card, apart from what one sets.
+        let mut own = Vec::new();
+        if Self::shows(Id::AgentSessions, q) {
+            own.push(self.with_save_error(
                 Id::AgentSessions,
                 opt(Id::AgentSessions, agent_sessions).into_any_element(),
-            )
-        });
+            ));
+        }
+        if Self::shows(Id::Headlines, q) {
+            own.push(self.switch_row(Id::Headlines, cx));
+        }
         let presets = Self::shows(Id::TabsPreset, q);
-        if !presets && options.is_empty() && agent_row.is_none() {
+        if !presets && options.is_empty() && own.is_empty() {
             return None;
         }
         Some(
@@ -3075,8 +3079,8 @@ impl SettingsDialog {
                     )
                     .child(group(options))
                 })
-                .when_some(agent_row, |d, row| {
-                    d.child(div().pt(crate::ui::sp(8.)).child(group(vec![row])))
+                .when(!own.is_empty(), |d| {
+                    d.child(div().pt(crate::ui::sp(8.)).child(group(own)))
                 })
                 .into_any_element(),
         )

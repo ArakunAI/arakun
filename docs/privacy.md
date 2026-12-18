@@ -44,6 +44,26 @@ drive any web page lets them click, type and run scripts in any browser tab too,
 accounts you are signed in to there. It is off by default and kept in
 [`settings.json`](storage-and-env.md#the-data-folder).
 
+## Models that name and sum up
+
+Three features ask a model one question on their own: naming a new environment's
+branch after its first prompt (Settings › Branches), Write with AI in the Create pull
+request and Commit dialogs, and the headline under each session's row (Settings ›
+Appearance › Session headlines). Each runs the agent's CLI once, in an empty folder,
+with as few tools as the CLI allows, or asks Workers AI with no tools, and takes
+secrets out of the text first.
+
+- **Branch names** send the first prompt (up to 4,000 characters) to the agent picked
+  in Settings, or by default to the session's own agent when it is Claude Code or
+  Droid.
+- **Write with AI** sends the branch's commits and diff to the session's own agent,
+  only when you press it.
+- **Headlines** send the last prompt and reply of a turn (up to 1,500 and 3,000
+  characters) to the session's own agent, only for Claude Code (with `haiku`) and
+  Workers AI, and only when the reply is longer than a line. The other agents' rows
+  show the reply's first line, and nothing is sent. Turning headlines off stops these
+  calls.
+
 ## The ACP registry
 
 Once a day Arakun fetches the list of agents in the ACP registry from

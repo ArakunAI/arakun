@@ -49,6 +49,7 @@ mod github;
 pub use github::open_terminal_link;
 mod doop;
 mod headless;
+mod headline;
 mod home;
 mod home_work;
 mod housekeep;
@@ -89,6 +90,7 @@ mod posthog;
 mod pr_watch;
 mod project_icon;
 mod project_order;
+mod quick_view;
 mod rail;
 mod rail_blocks;
 mod rail_pick;
@@ -263,6 +265,8 @@ enum Modal {
     Context(Entity<composer::ContextDialog>),
     /// A command asks the person to allow a change (`arakun marketplace remove`).
     Approval(Entity<crate::approval_dialog::ApprovalDialog>),
+    /// A session to read and answer without opening it (`quick_view`).
+    QuickView(Entity<quick_view::QuickView>),
 }
 
 /// A dialog as it was last drawn, so it can be drawn again on its way out.
@@ -5069,6 +5073,7 @@ impl Modal {
             Modal::Image(e) => e.clone().into(),
             Modal::Context(e) => e.clone().into(),
             Modal::Approval(e) => e.clone().into(),
+            Modal::QuickView(e) => e.clone().into(),
         }
     }
 }
@@ -5468,8 +5473,10 @@ impl Render for Shell {
                     cx.stop_propagation();
                     return;
                 }
-                // Alt+1 to Alt+9 put the keys on a project's rows.
+                // Alt+1 to Alt+9 put the keys on a project's rows. A dialog
+                // over them (the quick view) takes its own keys.
                 if this.rail.keys.is_some()
+                    && this.modal.is_none()
                     && !k.modifiers.control
                     && !k.modifiers.alt
                     && !k.modifiers.platform
@@ -5483,7 +5490,8 @@ impl Render for Shell {
                         cx.stop_propagation();
                     } else if this.drop_menu.take().is_some()
                         || this.menu.take().is_some()
-                        || this.rail.flyout.close()
+                        // A dialog over the flyout (the quick view) closes first.
+                        || (this.modal.is_none() && this.rail.flyout.close())
                         || this.drop_pick()
                     {
                         cx.stop_propagation();

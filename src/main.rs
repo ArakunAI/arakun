@@ -70,6 +70,7 @@ mod git_watch;
 mod github;
 mod github_view;
 mod headless;
+mod headline;
 mod history;
 mod http;
 mod idle;

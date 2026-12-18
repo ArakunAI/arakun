@@ -331,6 +331,8 @@ struct Row {
     family: bool,
     /// Folded under its opener's row, and drawn there.
     kid: bool,
+    /// The line under its title (`Shell::row_headline`).
+    headline: Option<SharedString>,
 }
 
 /// The parts of a project's sessions in the tree, top to bottom, with a rule
@@ -487,7 +489,7 @@ impl Shell {
                 let Some(status) = self.row_status(s).or(kids.then(|| Shell::kid_status(s))) else {
                     continue;
                 };
-                let mut row = self.tree_row_of((pi, ei, si), status, checks);
+                let mut row = self.tree_row_of((pi, ei, si), status, checks, cx);
                 row.family = !kids && self.family(&s.id).is_some();
                 rows.push(row);
             }
@@ -502,6 +504,7 @@ impl Shell {
         (pi, ei, si): (usize, usize, usize),
         status: Status,
         (ci, pr, pr_ended): (Option<ci::State>, Option<u64>, bool),
+        cx: &App,
     ) -> Row {
         let project = &self.projects[pi];
         let s = &project.environments[ei].sessions[si];
@@ -526,6 +529,7 @@ impl Shell {
             done: false,
             family: false,
             kid: false,
+            headline: self.row_headline(s, cx),
         }
     }
 
@@ -541,6 +545,7 @@ impl Shell {
                     (pi, ei, si),
                     Shell::kid_status(s),
                     self.env_checks(pi, ei, cx),
+                    cx,
                 );
                 row.kid = true;
                 Some(row)
@@ -1866,6 +1871,7 @@ impl Shell {
             done: _,
             family: _,
             kid,
+            headline,
         } = row;
         let env_path = self.projects[pi].environments[ei].path.clone();
         let picked = self.rail.tree_pick.contains(&id);
@@ -1929,9 +1935,13 @@ impl Shell {
         // comes back under the pointer, to be read before it is opened.
         let dimmed = !tab && !selected && !under_pointer && !state.stays_lit();
         let two_lines = layout.titles == LongTitles::TwoLines;
+        let lined = headline.is_some();
         let project = &self.projects[pi];
         if project_icon {
             label = format!("{label}, {}", project.name);
+        }
+        if let Some(line) = &headline {
+            label = format!("{label}, {line}");
         }
         let logo: Hsla = gpui::rgb(project.logo).into();
         let opens = id.clone();
@@ -1954,7 +1964,7 @@ impl Shell {
             .items_center()
             .gap(crate::ui::sp(8.))
             .min_h(px(ROW_H))
-            .when(two_lines, |d| d.py(crate::ui::sp(4.)))
+            .when(two_lines || lined, |d| d.py(crate::ui::sp(4.)))
             .ml(px(match (kid, layout.group && !needs) {
                 (true, true) => 28.,
                 (true, false) | (false, true) => 14.,
@@ -2017,15 +2027,27 @@ impl Shell {
                 div()
                     .flex_1()
                     .min_w_0()
-                    .map(|d| {
-                        if two_lines {
-                            d.line_clamp(2)
-                        } else {
-                            d.truncate()
-                        }
-                    })
+                    .flex()
+                    .flex_col()
                     .when(dimmed, |d| d.opacity(DIMMED))
-                    .child(title),
+                    .child(
+                        div()
+                            .map(|d| {
+                                if two_lines {
+                                    d.line_clamp(2)
+                                } else {
+                                    d.truncate()
+                                }
+                            })
+                            .child(title),
+                    )
+                    .children(headline.map(|line| {
+                        div()
+                            .ty(Type::Caption)
+                            .text_color(theme::text_subtle())
+                            .truncate()
+                            .child(line)
+                    })),
             )
             .child(
                 div()
@@ -2306,6 +2328,7 @@ mod tests {
             done: false,
             family: false,
             kid: false,
+            headline: None,
         }
     }
 

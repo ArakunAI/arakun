@@ -62,6 +62,10 @@ pub struct General {
     /// Where the sidebar lists the sessions an agent opens with
     /// `arakun agent` (see the app's `family`).
     pub agent_sessions: AgentSessions,
+    /// Each session row in the sidebar has a line under its title that says
+    /// what the session does or asks; a small model writes it when a turn ends
+    /// (see the app's `headline`).
+    pub headlines: bool,
     /// The interface's language as a tag such as `nl`; `None` follows the
     /// system (see `l10n`).
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -81,6 +85,7 @@ impl Default for General {
             claude_idle_compaction: false,
             open_images: OpenImages::Viewer,
             agent_sessions: AgentSessions::Nested,
+            headlines: true,
             language: None,
         }
     }
@@ -728,6 +733,7 @@ mod tests {
         s.general.update_channel = Some(Channel::Nightly);
         s.general.open_images = OpenImages::Beside;
         s.general.agent_sessions = AgentSessions::Listed;
+        s.general.headlines = false;
         s.branches.namer = Namer {
             choice: NamerChoice::Claude,
             model: "haiku".into(),

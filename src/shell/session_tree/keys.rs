@@ -1,12 +1,12 @@
 //! Alt+1 to Alt+9: a project's sessions from the keyboard. Folded, the
 //! sidebar opens that project's flyout; open, the keys go to the project in
-//! the tree. Then the arrows move through its rows, Enter opens one and Esc
-//! lets go.
+//! the tree. Then the arrows move through its rows, Enter opens one, Space
+//! shows it in the quick view and Esc lets go.
 //!
 //! The rows have no focus of their own: a cursor in the rail marks one, and
-//! the shell reads the arrows, Enter and Esc for it while it is set (see
-//! `rail_key`). So the composer keeps the focus, and any other key goes on
-//! to it. Screen readers hear each row as the cursor comes to it.
+//! the shell reads those keys for it while it is set (see `rail_key`). So
+//! the composer keeps the focus, and any other key goes on to it. Screen
+//! readers hear each row as the cursor comes to it.
 
 use super::*;
 use crate::actions::{Act, Caller};
@@ -331,6 +331,15 @@ impl Shell {
                     }
                 }
                 cx.notify();
+                return true;
+            }
+            "space" => {
+                let KeyRow::Session(id) = &row else {
+                    return false;
+                };
+                if let Some(env) = self.env_of_session(id) {
+                    self.open_quick_view(&env, id, window, cx);
+                }
                 return true;
             }
             "escape" => {
