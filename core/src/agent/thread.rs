@@ -926,6 +926,8 @@ struct Caps {
     fork: bool,
     /// The AIR `_session/rename` extension.
     rename: bool,
+    /// The unstable `quota/status` request and `quota/status_update`.
+    quota: bool,
 }
 
 pub struct Thread {
@@ -2480,6 +2482,7 @@ impl Thread {
                 .as_bool()
                 .unwrap_or(false);
             let fork = caps["sessionCapabilities"].get("fork").is_some();
+            let quota = caps.get("quota").is_some_and(Value::is_object);
             let rename = [&init["_meta"], &caps["_meta"]].iter().any(|m| {
                 m["jetbrains"]["air"]["capabilities"]
                     .as_array()
@@ -2499,6 +2502,7 @@ impl Thread {
                     pdf: embedded && t.kind == AgentKind::Claude,
                     fork,
                     rename,
+                    quota,
                 };
                 let info = &init["agentInfo"];
                 t.agent_title = str_of(info, "title")
@@ -4393,6 +4397,7 @@ impl Thread {
                 "_auth/status_update" => {
                     self.auth_hint = auth::status_update(self.kind, &params);
                 }
+                "quota/status_update" => self.acp_quota(params, cx),
                 _ => {}
             },
             Incoming::Request { id, method, params } => self.request(id, &method, params, cx),

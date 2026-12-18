@@ -1,13 +1,16 @@
 //! The claude.ai plan behind Claude Code: what each usage window (5 hours,
-//! weekly per model, monthly extra credits) has left, from the same OAuth
-//! endpoint Claude Code's `/usage` command reads. Live sessions only report a
-//! window when it gets near (`agent::thread::PlanLimit`); this shows the whole
-//! picture any time.
+//! weekly per model, monthly extra credits) has left.
+//!
+//! A Claude Code session reports its seat's windows itself: Claude's adapter
+//! sends ACP quota snapshots (`quota/status_update`, [`note_quota`]). Before
+//! its first session the adapter has none, so when no session has reported
+//! lately this reads them: the sign-in's from the same OAuth endpoint Claude
+//! Code's `/usage` command reads, a token's from the rate-limit headers of a
+//! one-token call.
 //!
 //! Several seats can be on screen at once: the machine's own claude.ai sign-in,
 //! a long-lived token (`claude setup-token`) Claude Code runs on, and the named
-//! seats saved with `arakun seat add` (`seats`). A token's windows only the
-//! rate-limit headers of a one-token call report.
+//! seats saved with `arakun seat add` (`seats`).
 
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
@@ -581,6 +584,215 @@ pub fn remember_named(name: &str, usage: PlanUsage, key: Option<String>) {
     seats.named.sort_by(|a, b| a.name.cmp(&b.name));
     store_seats(&seats);
     remember_seats(seats);
+}
+
+/// The seat a Claude Code session without one of its own runs on.
+fn default_seat() -> &'static str {
+    if active_is_borrowed() {
+        super::seats::BORROWED
+    } else {
+        super::seats::OWN
+    }
+}
+
+/// Puts a quota snapshot from a Claude Code session on `seat` (`None`: the
+/// session runs as it would without seats) into the seats' cache, so
+/// [`seats`] does not read that seat again while sessions keep it current.
+/// `key` is the [`super::seats::fingerprint`] of a named seat's token.
+pub fn note_quota(seat: Option<&str>, key: Option<&str>, json: &Value) {
+    let Some(mut fresh) = parse_quota(json) else {
+        return;
+    };
+    let seat = seat.unwrap_or_else(|| default_seat());
+    // A snapshot names no plan; the sign-in's credentials do.
+    if seat == super::seats::OWN
+        && let Some(oauth) = credentials()
+    {
+        fresh.subscription = oauth.subscription;
+        fresh.tier = oauth.tier;
+    }
+    let _one = one_refresh();
+    let mut out = cached_seats().unwrap_or_default();
+    note_quota_in(&mut out, seat, key, fresh);
+    store_seats(&out);
+    remember_seats(out);
+}
+
+/// Whether `seat`'s windows are older than [`STALE`], so a session that has
+/// just started asks its agent for them instead of waiting for a turn.
+pub fn quota_due(seat: Option<&str>) -> bool {
+    let known = known_seats();
+    let read = match seat.unwrap_or_else(|| default_seat()) {
+        super::seats::OWN => known.own.is_some().then_some(known.at),
+        super::seats::BORROWED => known.borrowed.is_some().then_some(known.borrowed_at),
+        name => known.named.iter().find(|n| n.name == name).map(|n| n.at),
+    };
+    read.is_none_or(|at| now().saturating_sub(at) >= STALE)
+}
+
+/// [`note_quota`] on `out`. Only a snapshot with the 5-hour and weekly
+/// windows counts as a read of the seat: Claude's adapter sends fewer when
+/// its own usage read failed, and then the probes still run when due.
+fn note_quota_in(out: &mut Seats, seat: &str, key: Option<&str>, fresh: PlanUsage) {
+    let complete = fresh.five_hour_window().is_some() && fresh.weekly().is_some();
+    let at = fresh.at;
+    match seat {
+        super::seats::OWN => {
+            out.own = Some(merge_quota(out.own.as_ref(), fresh, complete));
+            if complete {
+                out.at = at;
+            }
+        }
+        super::seats::BORROWED => {
+            let mut usage = merge_quota(out.borrowed.as_ref(), fresh, complete);
+            usage.borrowed = true;
+            out.borrowed = Some(usage);
+            if complete {
+                out.borrowed_at = at;
+            }
+        }
+        name => {
+            let i = match out.named.iter().position(|s| s.name == name) {
+                Some(i) => i,
+                None => {
+                    out.named.push(NamedSeat {
+                        name: name.to_string(),
+                        ..NamedSeat::default()
+                    });
+                    out.named.len() - 1
+                }
+            };
+            let named = &mut out.named[i];
+            // A token swapped under the same name: the old windows aren't its.
+            let same = named.key.as_deref() == key;
+            let base = if same { named.usage.as_ref() } else { None };
+            named.usage = Some(merge_quota(base, fresh, complete));
+            // A session reports quota only while its token works.
+            named.error = None;
+            if complete {
+                named.at = at;
+            } else if !same {
+                named.at = 0;
+            }
+            named.key = key.map(str::to_string);
+            out.named.sort_by(|a, b| a.name.cmp(&b.name));
+        }
+    }
+}
+
+/// `fresh` over `old`: a window `fresh` reports replaces the one of the same
+/// name (either name of the weekly one), and the others stay as last read.
+fn merge_quota(old: Option<&PlanUsage>, fresh: PlanUsage, complete: bool) -> PlanUsage {
+    let Some(old) = old else {
+        return fresh;
+    };
+    let or_old = |new: String, old: &str| if new.is_empty() { old.to_string() } else { new };
+    let mut windows = old.windows.clone();
+    for w in fresh.windows {
+        let weekly = |l: &str| WEEKLY.contains(&l);
+        let same = |o: &&mut Window| o.label == w.label || (weekly(&o.label) && weekly(&w.label));
+        match windows.iter_mut().find(same) {
+            Some(o) => *o = w,
+            None => windows.push(w),
+        }
+    }
+    PlanUsage {
+        at: if complete { fresh.at } else { old.at },
+        subscription: or_old(fresh.subscription, &old.subscription),
+        tier: or_old(fresh.tier, &old.tier),
+        windows,
+        spend: fresh.spend.or_else(|| old.spend.clone()),
+        borrowed: old.borrowed,
+    }
+}
+
+/// An ACP quota snapshot (the unstable `quota/status` answer and
+/// `quota/status_update`) as plan usage. Claude's adapter reports a `plan`
+/// pool with `five_hour` and `seven_day` meters, a `seven_day_<model>` pool
+/// per model and an `extra_usage` pool. `None` when it holds nothing, as
+/// before a session's first usage read.
+pub(crate) fn parse_quota(json: &Value) -> Option<PlanUsage> {
+    let mut windows = Vec::new();
+    let mut spend = None;
+    for pool in json["pools"].as_array()? {
+        let meters = pool["meters"].as_array().map_or(&[][..], Vec::as_slice);
+        if pool["poolId"].as_str() == Some("extra_usage") {
+            spend = meters.first().and_then(quota_spend);
+            continue;
+        }
+        windows.extend(meters.iter().filter_map(|m| quota_window(pool, m)));
+    }
+    (!windows.is_empty() || spend.is_some()).then(|| PlanUsage {
+        at: now(),
+        windows,
+        spend,
+        ..PlanUsage::default()
+    })
+}
+
+fn quota_window(pool: &Value, meter: &Value) -> Option<Window> {
+    let status = meter["status"].as_str();
+    // The adapter leaves out a percentage it was not told; a full window
+    // still says so in its status.
+    let percent = meter["usedPercent"]
+        .as_f64()
+        .filter(|p| p.is_finite() && *p >= 0.)
+        .map(|p| p.round() as u64)
+        .or((status == Some("exceeded")).then_some(100))?;
+    let pool_id = pool["poolId"].as_str().unwrap_or_default();
+    let meter_label = text_of(meter, "label").or_else(|| text_of(meter, "meterId"))?;
+    let label = match (pool_id, meter["meterId"].as_str()) {
+        ("plan", Some("five_hour")) => FIVE_HOUR.to_string(),
+        ("plan", Some("seven_day")) => WEEKLY[0].to_string(),
+        ("plan", _) => meter_label,
+        // "Opus weekly" is the pool of Opus's weekly window.
+        _ => match text_of(pool, "label") {
+            Some(l) if pool_id.starts_with("seven_day_") => {
+                // l10n: a window's name is data: matched, stored and sent to phones
+                format!("Weekly · {}", l.strip_suffix(" weekly").unwrap_or(&l))
+            }
+            _ => meter_label,
+        },
+    };
+    Some(Window {
+        label,
+        percent,
+        severity: match status {
+            Some("warning") => "warning",
+            Some("exceeded") => "critical",
+            _ => "normal",
+        }
+        .to_string(),
+        resets_at: meter["resetsAt"].as_str().and_then(from_iso),
+        active: true,
+    })
+}
+
+/// The extra usage meter: `used` and `limit` in `unit`, a currency.
+fn quota_spend(meter: &Value) -> Option<Spend> {
+    let used = meter["used"].as_f64();
+    let limit = meter["limit"].as_f64();
+    let percent = meter["usedPercent"].as_f64().or_else(|| {
+        let (used, limit) = (used?, limit.filter(|l| *l > 0.)?);
+        Some(used / limit * 100.)
+    });
+    if used.is_none() && percent.is_none() {
+        return None;
+    }
+    Some(Spend {
+        used: used.unwrap_or(0.),
+        limit,
+        percent: percent.map_or(0, |p| whole(&Value::from(p))),
+        currency: text_of(meter, "unit").unwrap_or_else(|| "USD".into()),
+    })
+}
+
+/// A string field, when it is not empty.
+fn text_of(v: &Value, key: &str) -> Option<String> {
+    v[key]
+        .as_str()
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
 }
 
 /// What is known of every seat without reading the network: the last
@@ -1459,6 +1671,198 @@ mod tests {
             ..w
         };
         assert_eq!(past.reset_text(1_000_000).as_deref(), Some("resetting…"));
+    }
+
+    /// What Claude's adapter 0.118.1 pushes (`quota/status_update`) after a
+    /// usage read: `QuotaStatusReporter.snapshot` in `dist/quota-status.js`.
+    fn adapter_snapshot() -> Value {
+        serde_json::json!({"pools": [
+            {"poolId": "plan", "label": "Plan usage", "url": "https://claude.ai/settings/usage", "state": "available", "meters": [
+                {"meterId": "five_hour", "label": "5-hour limit", "usedPercent": 42.5, "window": "PT5H", "resetsAt": "2026-12-17T15:00:00.000Z", "status": "ok"},
+                {"meterId": "seven_day", "label": "Weekly limit", "usedPercent": 86, "window": "P7D", "resetsAt": "2026-12-22T09:00:00.000Z", "status": "warning"},
+                {"meterId": "seven_day_overage_included", "label": "Weekly limit (overage included)", "window": "P7D", "status": "ok"}
+            ]},
+            {"poolId": "seven_day_opus", "label": "Opus weekly", "state": "available", "meters": [
+                {"meterId": "seven_day", "label": "Weekly limit", "usedPercent": 10.2, "window": "P7D"}
+            ]},
+            {"poolId": "extra_usage", "label": "Extra usage", "state": "available", "meters": [
+                {"meterId": "monthly_cap", "label": "Monthly spend limit", "usedPercent": 24.8, "used": 12.4, "limit": 50, "unit": "USD"}
+            ]}
+        ]})
+    }
+
+    #[test]
+    fn quota_snapshot_becomes_plan_windows_and_spend() {
+        let p = parse_quota(&adapter_snapshot()).unwrap();
+        let labels: Vec<_> = p.windows.iter().map(|w| w.label.as_str()).collect();
+        // The overage-included window came without a percentage.
+        assert_eq!(labels, ["5-hour limit", "Weekly limit", "Weekly · Opus"]);
+        let five = p.five_hour_window().unwrap();
+        assert_eq!((five.percent, five.severity.as_str()), (43, "normal"));
+        assert_eq!(five.resets_at, Some(1_797_519_600));
+        let week = p.weekly().unwrap();
+        assert_eq!((week.percent, week.severity.as_str()), (86, "warning"));
+        assert_eq!(week.resets_at, Some(1_797_930_000));
+        assert!(p.near_limit(1_797_500_000));
+        assert_eq!(
+            p.spend,
+            Some(Spend {
+                used: 12.4,
+                limit: Some(50.),
+                percent: 25,
+                currency: "USD".into()
+            })
+        );
+        assert!(!p.borrowed);
+    }
+
+    #[test]
+    fn an_empty_or_unknown_quota_snapshot_is_nothing() {
+        assert_eq!(parse_quota(&serde_json::json!({"pools": []})), None);
+        assert_eq!(parse_quota(&serde_json::json!({})), None);
+        // Extra usage that is not set up: a pool without meters.
+        let off = serde_json::json!({"pools": [{"poolId": "extra_usage", "state": "unavailable", "description": "Extra usage is not set up", "meters": []}]});
+        assert_eq!(parse_quota(&off), None);
+    }
+
+    #[test]
+    fn a_full_window_without_a_percentage_is_at_its_limit() {
+        let json = serde_json::json!({"pools": [{"poolId": "plan", "state": "exhausted", "meters": [
+            {"meterId": "five_hour", "label": "5-hour limit", "status": "exceeded", "resetsAt": "2026-12-17T15:00:00Z"}
+        ]}]});
+        let w = parse_quota(&json).unwrap().windows.remove(0);
+        assert_eq!(
+            (w.label.as_str(), w.percent, w.severity.as_str()),
+            (FIVE_HOUR, 100, "critical")
+        );
+    }
+
+    fn cached_own() -> Seats {
+        let mut opus = window("Weekly · Opus", 50);
+        opus.severity = "warning".into();
+        Seats {
+            at: 100,
+            own: Some(PlanUsage {
+                at: 100,
+                subscription: "team".into(),
+                tier: "default_claude_max_5x".into(),
+                // The endpoint's `limits[]` name for the weekly window.
+                windows: vec![window(FIVE_HOUR, 5), window("Weekly all", 30), opus],
+                ..PlanUsage::default()
+            }),
+            ..Seats::default()
+        }
+    }
+
+    fn window(label: &str, percent: u64) -> Window {
+        Window {
+            label: label.into(),
+            percent,
+            severity: "normal".into(),
+            resets_at: None,
+            active: true,
+        }
+    }
+
+    #[test]
+    fn a_full_snapshot_counts_as_a_read_of_the_sign_in() {
+        let mut seats = cached_own();
+        let mut fresh = parse_quota(&adapter_snapshot()).unwrap();
+        fresh.at = 500;
+        note_quota_in(&mut seats, crate::agent::seats::OWN, None, fresh);
+        assert_eq!(seats.at, 500);
+        let own = seats.own.unwrap();
+        assert_eq!(own.at, 500);
+        // The plan's name comes from the sign-in, not the snapshot.
+        assert_eq!(own.plan_label(), "Team · Max 5x");
+        assert_eq!(own.five_hour(), Some(43));
+        let weekly: Vec<_> = own
+            .windows
+            .iter()
+            .filter(|w| WEEKLY.contains(&w.label.as_str()))
+            .collect();
+        assert_eq!(weekly.len(), 1);
+        assert_eq!(weekly[0].percent, 86);
+        let opus: Vec<_> = own
+            .windows
+            .iter()
+            .filter(|w| w.label == "Weekly · Opus")
+            .collect();
+        assert_eq!(opus.len(), 1);
+        assert_eq!(opus[0].percent, 10);
+    }
+
+    #[test]
+    fn a_partial_snapshot_updates_its_windows_but_is_no_read() {
+        let mut seats = cached_own();
+        let json = serde_json::json!({"pools": [{"poolId": "plan", "meters": [
+            {"meterId": "seven_day", "usedPercent": 91, "status": "warning"}
+        ]}]});
+        let mut fresh = parse_quota(&json).unwrap();
+        fresh.at = 500;
+        note_quota_in(&mut seats, crate::agent::seats::OWN, None, fresh);
+        // Still due for the probe: it has the windows the snapshot lacked.
+        assert_eq!(seats.at, 100);
+        let own = seats.own.unwrap();
+        assert_eq!(own.at, 100);
+        assert_eq!(own.five_hour(), Some(5));
+        assert_eq!(own.weekly().map(|w| w.percent), Some(91));
+    }
+
+    #[test]
+    fn a_snapshot_goes_to_the_seat_the_session_runs_on() {
+        let mut seats = cached_own();
+        let mut fresh = parse_quota(&adapter_snapshot()).unwrap();
+        fresh.at = 500;
+        note_quota_in(
+            &mut seats,
+            crate::agent::seats::BORROWED,
+            None,
+            fresh.clone(),
+        );
+        assert_eq!((seats.at, seats.borrowed_at), (100, 500));
+        assert!(seats.borrowed.as_ref().is_some_and(|b| b.borrowed));
+        assert_eq!(seats.own.as_ref().and_then(PlanUsage::five_hour), Some(5));
+
+        note_quota_in(&mut seats, "work", Some("key-1"), fresh.clone());
+        let work = seats.named.iter().find(|s| s.name == "work").unwrap();
+        assert_eq!((work.at, work.key.as_deref()), (500, Some("key-1")));
+        assert_eq!(work.usage.as_ref().and_then(PlanUsage::five_hour), Some(43));
+    }
+
+    #[test]
+    fn a_named_seats_new_token_drops_the_old_tokens_windows() {
+        let mut seats = Seats {
+            named: vec![NamedSeat {
+                name: "work".into(),
+                at: 400,
+                usage: Some(PlanUsage {
+                    at: 400,
+                    windows: vec![window(FIVE_HOUR, 99), window("Weekly · Opus", 70)],
+                    ..PlanUsage::default()
+                }),
+                error: Some("HTTP 401: expired".into()),
+                key: Some("old".into()),
+            }],
+            ..Seats::default()
+        };
+        let json = serde_json::json!({"pools": [{"poolId": "plan", "meters": [
+            {"meterId": "five_hour", "usedPercent": 3}
+        ]}]});
+        note_quota_in(&mut seats, "work", Some("new"), parse_quota(&json).unwrap());
+        let work = &seats.named[0];
+        let labels: Vec<_> = work
+            .usage
+            .as_ref()
+            .unwrap()
+            .windows
+            .iter()
+            .map(|w| w.label.as_str())
+            .collect();
+        assert_eq!(labels, [FIVE_HOUR]);
+        // Not a full read of the new token: it is due for one.
+        assert_eq!((work.at, work.key.as_deref()), (0, Some("new")));
+        assert!(!work.refused());
     }
 
     #[test]

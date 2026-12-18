@@ -14,9 +14,10 @@ use serde_json::{Value, json};
 
 use super::native::Deferred;
 use super::{
-    Backend, Entry, RewindPlan, SessionMeta, Thread, ThreadEvent, ThreadStatus, ToolContent,
-    ToolStatus, str_of, unix_now,
+    AgentKind, Backend, Entry, RewindPlan, SessionMeta, Thread, ThreadEvent, ThreadStatus,
+    ToolContent, ToolStatus, str_of, unix_now,
 };
+use crate::agent::plan;
 use crate::t;
 
 impl Thread {
@@ -35,6 +36,7 @@ impl Thread {
 
     /// Runs what was asked for before the session existed.
     pub(super) fn acp_session_ready(&mut self, cx: &mut Context<Self>) {
+        self.acp_ask_quota(cx);
         if let Some(title) = self.native.want_title.take() {
             self.acp_send_title(title, cx);
         }
@@ -44,6 +46,48 @@ impl Thread {
                 Deferred::Compact => self.compact(None, cx),
             }
         }
+    }
+
+    /// Claude's plan windows, as the adapter reports them, into the seats'
+    /// cache that the plan meter reads (`plan::note_quota`).
+    pub(super) fn acp_quota(&mut self, snapshot: Value, cx: &mut Context<Self>) {
+        if self.kind != AgentKind::Claude || !self.caps.quota {
+            return;
+        }
+        let seat = self.seat().map(str::to_string);
+        let key = self.meta.seat_key.clone();
+        cx.background_spawn(crate::guard::task(async move {
+            plan::note_quota(seat.as_deref(), key.as_deref(), &snapshot)
+        }))
+        .detach();
+    }
+
+    /// Asks for the seat's windows once the session is up, when the cache's
+    /// are stale. The adapter reads them through a live session only, so
+    /// this is the first moment it can answer.
+    fn acp_ask_quota(&mut self, cx: &mut Context<Self>) {
+        if self.kind != AgentKind::Claude || !self.caps.quota {
+            return;
+        }
+        let Some(conn) = self.conn.clone() else {
+            return;
+        };
+        let seat = self.seat().map(str::to_string);
+        cx.spawn(async move |this, cx| {
+            let ask = seat.clone();
+            let due = cx
+                .background_spawn(crate::guard::task(async move {
+                    plan::quota_due(ask.as_deref())
+                }))
+                .await;
+            if !due {
+                return;
+            }
+            if let Ok(snapshot) = conn.request("quota/status", json!({})).await {
+                let _ = this.update(cx, |t, cx| t.acp_quota(snapshot, cx));
+            }
+        })
+        .detach();
     }
 
     /// `/compact` as a prompt of its own, without a bubble in the transcript;
