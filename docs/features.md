@@ -1064,12 +1064,14 @@ Arakun starts, any draft that has not changed for 90 days goes.
   sessions. Reading a token's windows sends that seat a one-token message, so Arakun
   reads the windows only while the Usage tab is on screen, for `arakun seat ls`, and
   when a new session picks its seat (waiting at most 4 seconds), at most every 15
-  minutes per token. Starting a session on a saved seat also checks its token with that
-  message (waiting at most 10 seconds) unless the same token was read in the last
-  minute, so a dead token shows up at the start, not in the middle of a session. A seat whose
-  token is refused is skipped, and a session saved on it moves to another seat and says
-  so. A session also keeps a SHA-256 fingerprint of its seat's token (never the token),
-  so it says so when a different token was saved under the same name. Sessions in the
+  minutes per token. A Claude Code session reports its seat's windows as it runs, and
+  while those reports are recent Arakun skips the read. Starting a session on a saved
+  seat also checks its token with that message (waiting at most 10 seconds) unless
+  the same token was read in the last minute, so a dead token shows up at the start,
+  not in the middle of a session. A seat whose token is refused is skipped, and a
+  session saved on it moves to another seat and says so. A session also keeps a
+  SHA-256 fingerprint of its seat's token (never the token), so it says so when a
+  different token was saved under the same name. Sessions in the
   sandbox don't use seats: they run on Claude Code's default account, and one that was
   on a seat says so. Seats can't work
   while `~/.claude/settings.json` sets `CLAUDE_CODE_OAUTH_TOKEN` in its `env` block,
