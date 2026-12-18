@@ -24,11 +24,21 @@ pub(super) enum Change {
     Work,
 }
 
+/// A background task that runs.
+struct Work {
+    /// The tool call that started it, if any.
+    call: Option<String>,
+    /// What the agent calls it: "npm test", a workflow's name.
+    name: String,
+    /// Unix seconds.
+    started: u64,
+}
+
 /// The running tasks of one session.
 #[derive(Default)]
 pub(super) struct Tasks {
-    /// Running tasks by id, with the tool call that started each, if any.
-    work: HashMap<String, Option<String>>,
+    /// Running tasks by id.
+    work: HashMap<String, Work>,
     /// The task that stands for the turn the agent takes by itself.
     turn: Option<String>,
     /// Tasks that ended: a late update must not bring one back.
@@ -56,11 +66,17 @@ impl Tasks {
                 Change::TurnStarted
             }
             Some("async_task_spawned") => {
-                let call = u["toolCallId"].as_str().map(str::to_string);
-                match self.work.insert(id.to_string(), call) {
-                    None => Change::Work,
-                    Some(_) => Change::Nothing,
+                if self.work.contains_key(id) {
+                    return Change::Nothing;
                 }
+                let text = |k: &str| u[k].as_str().map(str::trim).filter(|t| !t.is_empty());
+                let work = Work {
+                    call: u["toolCallId"].as_str().map(str::to_string),
+                    name: text("name").or(text("description")).unwrap_or("").into(),
+                    started: super::rpc::unix_now(),
+                };
+                self.work.insert(id.to_string(), work);
+                Change::Work
             }
             Some("async_task_state_update") if ends(u["state"].as_str()) => {
                 self.ended.insert(id.to_string());
@@ -87,6 +103,18 @@ impl Tasks {
         self.work.len()
     }
 
+    /// The background tasks that run, as names and when each started (Unix
+    /// seconds), oldest first.
+    pub(super) fn running_work(&self) -> Vec<(String, u64)> {
+        let mut work: Vec<(String, u64)> = self
+            .work
+            .values()
+            .map(|w| (w.name.clone(), w.started))
+            .collect();
+        work.sort_by(|a, b| a.1.cmp(&b.1).then_with(|| a.0.cmp(&b.0)));
+        work
+    }
+
     /// The last background task ended less than [`QUIET`] before `now`, so
     /// the turn the agent may take about it has not come yet.
     pub(super) fn lingering(&self, now: Instant) -> bool {
@@ -104,7 +132,7 @@ impl Tasks {
     /// Whether the tool call `id` started a background task that still runs:
     /// its card stays open while the task does, which is not a turn at work.
     pub(super) fn is_background_call(&self, id: &str) -> bool {
-        self.work.values().any(|call| call.as_deref() == Some(id))
+        self.work.values().any(|w| w.call.as_deref() == Some(id))
     }
 
     /// The agent went away, and its tasks with it.
@@ -200,6 +228,23 @@ mod tests {
         assert_eq!(t.running(), 0);
         assert!(!t.is_background_call("call-b1"));
         assert_eq!(t.update(&state("b1", "failed")), Change::Nothing);
+    }
+
+    #[test]
+    fn a_running_task_keeps_its_name_until_it_ends() {
+        let mut t = Tasks::default();
+        t.update(&spawned("b1", "local_bash"));
+        let mut workflow = spawned("w1", "workflow");
+        workflow["name"] = json!("");
+        workflow["description"] = json!("Review the diff");
+        t.update(&workflow);
+        let names: Vec<String> = t.running_work().into_iter().map(|(n, _)| n).collect();
+        assert_eq!(names, ["Review the diff", "b1"]);
+        t.update(&state("b1", "completed"));
+        let names: Vec<String> = t.running_work().into_iter().map(|(n, _)| n).collect();
+        assert_eq!(names, ["Review the diff"]);
+        let started = t.running_work()[0].1;
+        assert!(crate::agent::rpc::unix_now().abs_diff(started) < 5);
     }
 
     #[test]

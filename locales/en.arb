@@ -672,9 +672,13 @@
   "@agent-view-footer-retry": {
     "description": "Chat › install card: starts the agent again, after you installed the adapter yourself."
   },
-  "agent-view-footer-background-subagents": "{count, plural, one {# subagent running in the background} other {# subagents running in the background}}",
-  "@agent-view-footer-background-subagents": {
-    "description": "Chat › above the composer: subagents still run after the turn ended."
+  "agent-view-live-work": "Still running: {names}",
+  "@agent-view-live-work": {
+    "description": "Chat › above the composer: what screen readers say of the line of subagents and background commands that still run. {names} is their names, comma-separated."
+  },
+  "agent-view-live-work-unnamed": "Background work",
+  "@agent-view-live-work-unnamed": {
+    "description": "Chat › above the composer: the name of a subagent or background command the agent gave no name, in the line of what still runs."
   },
   "agent-view-footer-view": "View",
   "@agent-view-footer-view": {

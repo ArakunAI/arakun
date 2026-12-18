@@ -53,6 +53,7 @@ mod diffs;
 mod find_bar;
 mod footer;
 mod images;
+mod live_work;
 mod note_box;
 mod outline;
 mod tool_rows;
@@ -485,6 +486,10 @@ pub struct ThreadView {
     pending_status: bool,
     /// The raccoon, shown by the shell perched on the composer under this session.
     mascot: Entity<Mascot>,
+    /// How tall the pinned question and the line of live work drew, which
+    /// the raccoon sits on top of, and the height it was last told.
+    above_input: Rc<Cell<f32>>,
+    perched_on: f32,
     /// Secrets the user clicked to see here, forgotten when the view closes.
     shown: HashSet<String>,
     /// The selection holds a hidden secret and Copy asked what to copy.
@@ -619,6 +624,8 @@ impl ThreadView {
             shown: HashSet::new(),
             copy_asks: false,
             mascot: cx.new(|cx| Mascot::new(MASCOT_W, cx).dancer().shy()),
+            above_input: Rc::new(Cell::new(0.)),
+            perched_on: 0.,
             _subs: subs,
         };
         this.sync_outline(None, cx);
@@ -848,7 +855,7 @@ impl ThreadView {
         matches!(
             t.status(),
             ThreadStatus::Working | ThreadStatus::NeedsInput | ThreadStatus::Connecting
-        ) || t.running_subagents() > 0
+        ) || !t.live_work().is_empty()
     }
 
     pub fn mascot(&self) -> Entity<Mascot> {
@@ -867,8 +874,8 @@ impl ThreadView {
                 _ => Mood::Thinking,
             },
         };
-        // It sits on top of the card above the composer, never over it.
-        let perch = self.queue_height(cx);
+        // It sits on top of the cards above the composer, never over them.
+        let perch = self.queue_height(cx) + self.perched_on;
         self.mascot.update(cx, |m, _| {
             m.set_mood(mood);
             m.set_perch(perch);
@@ -3494,6 +3501,32 @@ impl Render for ThreadView {
         let scrolled_away = !self.following && self.list.is_scrolled_to_end() == Some(false);
         let queue = self.render_queue(cx);
         let pinned = self.pinned_question(window, cx);
+        let live_work = self.render_live_work(cx);
+        if pinned.is_none() && live_work.is_none() {
+            self.above_input.set(0.);
+        }
+        let above = self.above_input.get();
+        if (above - self.perched_on).abs() >= 0.5 {
+            self.perched_on = above;
+            self.sync_mascot(cx);
+        }
+        let above_input = (pinned.is_some() || live_work.is_some()).then(|| {
+            let measured = self.above_input.clone();
+            div()
+                .relative()
+                .flex()
+                .flex_col()
+                .children(pinned)
+                .children(live_work)
+                .child(
+                    gpui::canvas(
+                        move |bounds, _, _| measured.set(f32::from(bounds.size.height)),
+                        |_, _, _, _| {},
+                    )
+                    .absolute()
+                    .size_full(),
+                )
+        });
         let menu = self.render_selection_menu(cx);
         let note = self.render_note_box(cx);
         let outline_room = self.outline_room(window, cx);
@@ -3580,7 +3613,7 @@ impl Render for ThreadView {
                         )
                     }),
             )
-            .when_some(pinned, |d, q| d.child(q))
+            .when_some(above_input, |d, a| d.child(a))
             .when_some(queue, |d, q| d.child(q))
             .when_some(menu, |d, m| d.child(m))
             .when_some(note, |d, n| d.child(n))

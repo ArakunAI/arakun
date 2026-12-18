@@ -44,7 +44,7 @@ pub use native::{
     AskUserRequest, Backend, ModelInfo, NativeSettings, Question, RewindPlan, Setting,
     SettingOption, SpecPlan, apply_setting, effort_name, fmt_count, setting_label, setting_options,
 };
-pub use subagents::{Subagent, SubagentRecord, SubagentState};
+pub use subagents::{LiveWork, Subagent, SubagentRecord, SubagentState};
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum ThreadStatus {
