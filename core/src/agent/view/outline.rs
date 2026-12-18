@@ -182,7 +182,7 @@ impl Sketch {
                 self.put(44. + 28. * rows, BLOCK_GAP);
             }
             Entry::Notice { .. } | Entry::Compacted { .. } => self.y += 28.,
-            Entry::User { .. } => {}
+            Entry::User { .. } | Entry::AutoTurn { .. } => {}
         }
     }
 
@@ -1058,10 +1058,18 @@ impl ThreadView {
         let Entry::User { text, at, .. } = entries.first()?.as_ref() else {
             return None;
         };
-        // The first turn has no prompt when the transcript starts mid-session.
-        let first = t.entries().first().map(|e| e.as_ref());
-        let unprompted = !matches!(first, Some(Entry::User { .. }));
-        let number = turn + 1 - usize::from(unprompted);
+        // Prompts are counted: a turn the agent took by itself is not one, nor
+        // is a first turn with no prompt when the transcript starts mid-session.
+        let number = self.turns[..turn]
+            .iter()
+            .filter(|r| {
+                matches!(
+                    t.entries().get(r.start).map(|e| e.as_ref()),
+                    Some(Entry::User { .. })
+                )
+            })
+            .count()
+            + 1;
         let (shown, _) = crate::redact::chat_text(text);
         let mut line: String = shown.split_whitespace().collect::<Vec<_>>().join(" ");
         if let Some((cut, _)) = line.char_indices().nth(200) {

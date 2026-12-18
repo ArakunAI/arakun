@@ -409,6 +409,11 @@ pub fn entry(e: &Entry, scope: &Scope) -> Value {
         } => json!({
             "type": "compacted", "removed": removed, "before": before, "after": after,
         }),
+        // Phones know no such entry yet and would print its type. An empty
+        // notice keeps the indices pages are asked by and shows nothing.
+        Entry::AutoTurn { .. } => json!({
+            "type": "notice", "text": "", "error": false, "mark": null,
+        }),
     }
 }
 

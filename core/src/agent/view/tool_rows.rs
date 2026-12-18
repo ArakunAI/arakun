@@ -417,7 +417,7 @@ impl ThreadView {
                 before,
                 after,
             } => compaction_divider(*removed, *before, *after),
-            Entry::User { .. } => div().into_any_element(),
+            Entry::User { .. } | Entry::AutoTurn { .. } => div().into_any_element(),
         };
         self.arrive(ix, row, cx)
     }

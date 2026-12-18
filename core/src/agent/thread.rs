@@ -372,6 +372,19 @@ pub enum Entry {
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         shell_changes: Vec<ShellChange>,
     },
+    /// The agent started a turn with no prompt, as Claude does once a
+    /// background task finished. What follows is that turn's, not the
+    /// prompt's before it.
+    AutoTurn {
+        /// Unix seconds when it started.
+        at: u64,
+        /// How long the turn took, once it ended.
+        #[serde(default)]
+        elapsed_ms: Option<u64>,
+        /// Tokens the turn used, when the agent reports usage.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        tokens: Option<u64>,
+    },
     Agent {
         text: String,
     },
@@ -852,6 +865,25 @@ impl Transcript {
     }
 }
 
+/// Stamps the [`Entry::AutoTurn`] at `ix` with how long its turn took and
+/// the tokens it used. False when the entry there is not one.
+fn stamp_auto_turn(entries: &mut [Arc<Entry>], ix: usize, elapsed: Option<u64>, used: u64) -> bool {
+    let Some(entry) = entries
+        .get_mut(ix)
+        .filter(|e| matches!(&***e, Entry::AutoTurn { .. }))
+    else {
+        return false;
+    };
+    if let Entry::AutoTurn {
+        elapsed_ms, tokens, ..
+    } = Arc::make_mut(entry)
+    {
+        *elapsed_ms = elapsed;
+        *tokens = (used > 0).then_some(used);
+    }
+    true
+}
+
 /// Takes the notes out of saved prompts. Older servers saved a prompt
 /// together with the notes it arrived with, and the chat showed them.
 fn strip_saved_hints(entries: &mut [Arc<Entry>]) {
@@ -1086,6 +1118,9 @@ pub struct Thread {
     held: bool,
     /// The agent took a turn nobody prompted (a background subagent finished).
     auto_turn: bool,
+    /// The [`Entry::AutoTurn`] that opened the turn the agent took by itself,
+    /// until its duration is stamped on it.
+    auto_entry: Option<usize>,
     /// The work Claude's adapter keeps running past the turn, and the turns it
     /// takes by itself (AIR `asyncTasks`).
     tasks: super::tasks::Tasks,
@@ -1631,6 +1666,7 @@ impl Thread {
             prompting: false,
             held: false,
             auto_turn: false,
+            auto_entry: None,
             tasks: super::tasks::Tasks::default(),
             _quiet: None,
             _linger: None,
@@ -1836,9 +1872,14 @@ impl Thread {
         self.turn_started.map(|t| t.elapsed())
     }
 
-    /// Index of the user entry that opened the running turn.
+    /// Index of the entry that opened the running turn: the user's prompt, or
+    /// the [`Entry::AutoTurn`] of a turn the agent took by itself.
     pub fn turn_entry(&self) -> Option<usize> {
-        self.is_busy().then_some(self.turn_user).flatten()
+        self.is_busy().then_some(self.current_turn()).flatten()
+    }
+
+    fn current_turn(&self) -> Option<usize> {
+        self.auto_entry.or(self.turn_user)
     }
 
     /// Current mode and the available ones (Claude: Manual/Accept edits/Plan/...;
@@ -2179,7 +2220,7 @@ impl Thread {
             && let Some(Entry::Tool(t)) = self.entries.get(from).map(Arc::as_ref)
             && matches!(t.status, ToolStatus::Completed | ToolStatus::Failed)
         {
-            let turn = self.turn_user.map_or(0, |ix| ix + 1);
+            let turn = self.current_turn().map_or(0, |ix| ix + 1);
             self.stuck = loops::detect(
                 self.entries.get(turn..).unwrap_or(&[]),
                 &self.stuck_dismissed,
@@ -3106,6 +3147,7 @@ impl Thread {
                 .take()
                 .map(|t| t.elapsed().as_millis() as u64);
             self.log_turn_usage(elapsed, cx);
+            self.close_auto_entry(elapsed, cx);
         }
         let held = std::mem::take(&mut self.held);
         let message_id = (self.backend == Backend::Native).then(uuid_v4);
@@ -3359,7 +3401,18 @@ impl Thread {
     /// Output came with no turn running: the agent took one by itself.
     fn begin_auto_turn(&mut self, cx: &mut Context<Self>) {
         self.auto_turn = true;
+        // What it does from here on is this turn's, not the last prompt's.
+        let ix = self.push_entry(
+            Entry::AutoTurn {
+                at: unix_now(),
+                elapsed_ms: None,
+                tokens: None,
+            },
+            cx,
+        );
+        self.auto_entry = Some(ix);
         self.turn_started = Some(Instant::now());
+        self.turn_tokens = self.usage.total_tokens();
         self.turn_usage = self.usage.clone();
         self.turn_tools.clear();
         self.turn_from = self.entries.len();
@@ -3449,6 +3502,7 @@ impl Thread {
             .take()
             .map(|t| t.elapsed().as_millis() as u64);
         self.log_turn_usage(elapsed, cx);
+        self.close_auto_entry(elapsed, cx);
         let status = self.resting_status();
         self.set_status(status, cx);
         self.meta_changed(cx);
@@ -3456,6 +3510,18 @@ impl Thread {
             stop_reason: "end_turn".into(),
         });
         self.drain_queue(cx);
+    }
+
+    /// Stamps the turn the agent took by itself with how long it took and
+    /// what it used.
+    fn close_auto_entry(&mut self, elapsed: Option<u64>, cx: &mut Context<Self>) {
+        let Some(ix) = self.auto_entry.take() else {
+            return;
+        };
+        let used = self.usage.total_tokens().saturating_sub(self.turn_tokens);
+        if stamp_auto_turn(&mut self.entries, ix, elapsed, used) {
+            self.entries_changed(ix, cx);
+        }
     }
 
     /// What the session is doing once nothing waits for the user.
@@ -3510,7 +3576,7 @@ impl Thread {
     fn stamp_turn(&mut self, cx: &mut Context<Self>) {
         self.set_retry(None, cx);
         self.stuck = None;
-        let from = self.turn_user.unwrap_or(0);
+        let from = self.current_turn().unwrap_or(0);
         if let Some(url) = self
             .entries
             .get(from..)
@@ -3525,6 +3591,10 @@ impl Thread {
             .take()
             .map(|t| t.elapsed().as_millis() as u64);
         self.log_turn_usage(elapsed, cx);
+        // Droid ends the turns it takes by itself like a prompted one.
+        if self.auto_entry.is_some() {
+            return self.close_auto_entry(elapsed, cx);
+        }
         let used = self.usage.total_tokens().saturating_sub(self.turn_tokens);
         if let Some(ix) = self.turn_user
             && let Some(Entry::User {
@@ -4408,6 +4478,7 @@ impl Thread {
                 self.turn_started = None;
                 self.tool_started.clear();
                 (self.prompting, self.held, self.auto_turn) = (false, false, false);
+                self.auto_entry = None;
                 self.tasks.clear();
                 self._quiet = None;
                 self._linger = None;
@@ -6744,6 +6815,63 @@ mod tests {
             "state": "completed",
         }));
         assert_eq!(t.cut_off(), q(&["`cargo build`"]));
+    }
+
+    #[test]
+    fn a_turn_the_agent_took_by_itself_keeps_its_own_duration() {
+        let user = Entry::User {
+            text: "go".into(),
+            at: 1,
+            elapsed_ms: Some(7_000),
+            message_id: None,
+            tokens: Some(50),
+            shell_changes: Vec::new(),
+        };
+        let woke = Entry::AutoTurn {
+            at: 2,
+            elapsed_ms: None,
+            tokens: None,
+        };
+        let mut entries: Vec<Arc<Entry>> = [
+            user.clone(),
+            Entry::Agent {
+                text: "on it".into(),
+            },
+            woke,
+            Entry::Agent {
+                text: "done".into(),
+            },
+        ]
+        .into_iter()
+        .map(Arc::new)
+        .collect();
+        assert!(stamp_auto_turn(&mut entries, 2, Some(12_000), 30));
+        assert_eq!(
+            *entries[2],
+            Entry::AutoTurn {
+                at: 2,
+                elapsed_ms: Some(12_000),
+                tokens: Some(30),
+            }
+        );
+        // The prompt before it keeps what its own turn took.
+        assert_eq!(*entries[0], user);
+        // An index that moved stamps nothing.
+        assert!(!stamp_auto_turn(&mut entries, 0, Some(1), 0));
+        assert!(!stamp_auto_turn(&mut entries, 9, Some(1), 0));
+        assert_eq!(*entries[0], user);
+    }
+
+    #[test]
+    fn an_auto_turn_survives_a_save() {
+        let e = Entry::AutoTurn {
+            at: 5,
+            elapsed_ms: Some(3_000),
+            tokens: None,
+        };
+        let v = serde_json::to_value(&e).unwrap();
+        assert_eq!(v, json!({"type": "auto_turn", "at": 5, "elapsed_ms": 3000}));
+        assert_eq!(serde_json::from_value::<Entry>(v).unwrap(), e);
     }
 
     #[test]

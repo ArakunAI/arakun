@@ -267,11 +267,13 @@ fn build_rows_from(
     (rows, long_turns)
 }
 
+/// A turn runs from a prompt, or from where the agent went on by itself, to
+/// the next one.
 fn turns_of(entries: &[Arc<Entry>]) -> Vec<Range<usize>> {
     let mut turns = Vec::new();
     let mut start = 0;
     for (i, e) in entries.iter().enumerate() {
-        if matches!(&**e, Entry::User { .. }) && i > start {
+        if turn_stamp(e).is_some() && i > start {
             turns.push(start..i);
             start = i;
         }
@@ -2181,26 +2183,30 @@ impl ThreadView {
             plan,
             work,
         } = turn_parts(entries, live);
-        let mut elapsed_ms = None;
-        if let Some(Entry::User {
-            text,
-            at,
-            elapsed_ms: e,
-            ..
-        }) = entries.first().map(Arc::as_ref)
+        let stamp = entries.first().and_then(|e| turn_stamp(e));
+        let elapsed_ms = stamp.and_then(|s| s.elapsed_ms);
+        if slice != TurnSlice::Tail
+            && let Some(Entry::User { text, at, .. }) = entries.first().map(Arc::as_ref)
         {
-            elapsed_ms = *e;
-            if slice != TurnSlice::Tail {
-                let rewind = t.can_rewind(range.start) && t.rewind_plan().is_none();
-                let bubble = self.user_bubble(range.start, text, *at, rewind, cx);
-                col = col.child(self.arrive(range.start, bubble, cx));
-                if let Some(plan) = t.rewind_plan().filter(|p| p.entry == range.start) {
-                    col = col.child(self.rewind_card(plan, &cwd, cx));
-                }
+            let rewind = t.can_rewind(range.start) && t.rewind_plan().is_none();
+            let bubble = self.user_bubble(range.start, text, *at, rewind, cx);
+            col = col.child(self.arrive(range.start, bubble, cx));
+            if let Some(plan) = t.rewind_plan().filter(|p| p.entry == range.start) {
+                col = col.child(self.rewind_card(plan, &cwd, cx));
             }
         }
 
         let body = &entries[body_start..];
+        // A turn the agent started by itself and ended with nothing to show.
+        if !live
+            && body.is_empty()
+            && matches!(
+                entries.first().map(Arc::as_ref),
+                Some(Entry::AutoTurn { .. })
+            )
+        {
+            return div().into_any_element();
+        }
         let content = &body[..body.len() - trailing_notices];
         let base = range.start + body_start;
 
@@ -2430,7 +2436,7 @@ impl ThreadView {
             col = col.child(cards);
         }
 
-        if !live && let Some(Entry::User { at, tokens, .. }) = entries.first().map(Arc::as_ref) {
+        if !live && let Some(TurnStamp { at, tokens, .. }) = stamp {
             let reply = content[reply.clone()]
                 .iter()
                 .filter_map(|e| match &**e {
@@ -2443,7 +2449,7 @@ impl ThreadView {
             if !reply.is_empty() {
                 let elapsed = work.is_empty().then_some(elapsed_ms).flatten();
                 let latest = ix + 1 == self.turns.len();
-                col = col.child(turn_footer(ix, reply, *at, *tokens, elapsed, latest));
+                col = col.child(turn_footer(ix, reply, at, tokens, elapsed, latest));
             }
         }
 
@@ -3126,7 +3132,7 @@ fn reply_span(content: &[Arc<Entry>], settled: bool) -> Range<usize> {
 
 /// How a turn's entries split on screen.
 struct TurnParts {
-    /// 1 when the turn opens with the user's prompt.
+    /// 1 when the turn opens with the user's prompt or an [`Entry::AutoTurn`].
     body_start: usize,
     /// Notices and compactions drawn after everything else.
     trailing_notices: usize,
@@ -3138,11 +3144,39 @@ struct TurnParts {
     work: Vec<usize>,
 }
 
+/// What the entry that opens a turn records about it: when it started, and
+/// once it settled, how long it took and the tokens it used.
+#[derive(Clone, Copy)]
+struct TurnStamp {
+    at: u64,
+    elapsed_ms: Option<u64>,
+    tokens: Option<u64>,
+}
+
+/// The stamp of `e` when it opens a turn: a prompt, or an [`Entry::AutoTurn`].
+fn turn_stamp(e: &Entry) -> Option<TurnStamp> {
+    match *e {
+        Entry::User {
+            at,
+            elapsed_ms,
+            tokens,
+            ..
+        }
+        | Entry::AutoTurn {
+            at,
+            elapsed_ms,
+            tokens,
+        } => Some(TurnStamp {
+            at,
+            elapsed_ms,
+            tokens,
+        }),
+        _ => None,
+    }
+}
+
 fn turn_parts(entries: &[Arc<Entry>], live: bool) -> TurnParts {
-    let body_start = usize::from(matches!(
-        entries.first().map(Arc::as_ref),
-        Some(Entry::User { .. })
-    ));
+    let body_start = usize::from(entries.first().and_then(|e| turn_stamp(e)).is_some());
     let body = &entries[body_start..];
     let trailing_notices = body
         .iter()
@@ -3723,6 +3757,66 @@ mod tests {
         );
         assert_eq!(rows[1001], ListRow::TurnTail(0));
         assert_eq!(long[&0].phases.len(), 1000);
+    }
+
+    #[test]
+    fn a_turn_the_agent_took_by_itself_is_its_own_turn() {
+        let user = Arc::new(Entry::User {
+            text: "how is it going?".into(),
+            at: 100,
+            elapsed_ms: Some(7_000),
+            tokens: None,
+            message_id: None,
+            shell_changes: Vec::new(),
+        });
+        let woke = |at: u64, ms: u64| {
+            Arc::new(Entry::AutoTurn {
+                at,
+                elapsed_ms: Some(ms),
+                tokens: None,
+            })
+        };
+        let entries = vec![
+            user,
+            tool("Run"),
+            agent("first report"),
+            woke(200, 12_000),
+            tool("Run"),
+            tool("Run"),
+            agent("the subagent finished"),
+            woke(300, 3_000),
+            agent("the second one too"),
+        ];
+        let turns = turns_of(&entries);
+        assert_eq!(turns, vec![0..3, 3..7, 7..9]);
+        // Each report is the reply of its turn, not work folded into the first.
+        for (range, reply) in turns.iter().zip([
+            "first report",
+            "the subagent finished",
+            "the second one too",
+        ]) {
+            let slice = &entries[range.clone()];
+            let parts = turn_parts(slice, false);
+            assert_eq!(parts.body_start, 1);
+            let body = &slice[parts.body_start..];
+            let shown: Vec<_> = body[parts.reply.clone()]
+                .iter()
+                .filter_map(|e| match &**e {
+                    Entry::Agent { text } => Some(text.as_str()),
+                    _ => None,
+                })
+                .collect();
+            assert_eq!(shown, [reply]);
+        }
+        // Each keeps the time it took.
+        let stamps: Vec<_> = turns
+            .iter()
+            .map(|r| turn_stamp(&entries[r.start]).map(|s| s.elapsed_ms))
+            .collect();
+        assert_eq!(
+            stamps,
+            [Some(Some(7_000)), Some(Some(12_000)), Some(Some(3_000))]
+        );
     }
 
     #[test]
