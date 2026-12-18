@@ -66,6 +66,8 @@ const config: ExpoConfig = {
     "expo-router",
     "expo-font",
     "./plugins/release-signing",
+    // The Wear OS app (wear/), built and signed with the phone app.
+    "./plugins/wear",
     // Before expo-notifications: mods run last to first, and it takes out a
     // notice icon it was not given.
     "./modules/push/plugin",

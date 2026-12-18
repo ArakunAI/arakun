@@ -50,3 +50,6 @@ yarn-error.*
 # color sets from design/tokens.json, the icon from assets/brand, an empty Info.plist.
 targets/*/Assets.xcassets/
 targets/*/Info.plist
+
+# The Wear OS app's Gradle output (wear/ builds as a module of android/)
+wear/build/

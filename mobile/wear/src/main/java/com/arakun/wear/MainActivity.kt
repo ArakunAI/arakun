@@ -1,0 +1,68 @@
+package com.arakun.wear
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.res.colorResource
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import androidx.wear.compose.material3.MaterialTheme
+import androidx.wear.compose.navigation.SwipeDismissableNavHost
+import androidx.wear.compose.navigation.composable
+import androidx.wear.compose.navigation.rememberSwipeDismissableNavController
+import kotlinx.coroutines.delay
+
+class MainActivity : ComponentActivity() {
+  override fun onCreate(savedInstanceState: Bundle?) {
+    super.onCreate(savedInstanceState)
+    val phone = Phone.get(this)
+    setContent { Theme { App(phone) } }
+  }
+}
+
+/** How often the watch asks again while on screen, which keeps the phone's link to the computer up (src/watch/bridge.ts `IDLE_MS`). */
+private const val ASK_EVERY_MS = 30_000L
+
+@Composable
+private fun App(phone: Phone) {
+  val nav = rememberSwipeDismissableNavController()
+  val lifecycle = LocalLifecycleOwner.current.lifecycle
+  LaunchedEffect(Unit) {
+    phone.catchUp()
+    lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+      while (true) {
+        phone.send(WatchCommand.List)
+        delay(ASK_EVERY_MS)
+      }
+    }
+  }
+  SwipeDismissableNavHost(navController = nav, startDestination = "sessions") {
+    composable("sessions") {
+      SessionsScreen(phone, onOpen = { nav.navigate("session/${it.id}") })
+    }
+    composable("session/{id}") { entry ->
+      val id = entry.arguments?.getString("id") ?: return@composable
+      val snapshot by phone.snapshot.collectAsState()
+      val title = snapshot?.sessions?.firstOrNull { it.id == id }?.title.orEmpty()
+      SessionScreen(phone, id = id, title = title)
+    }
+  }
+}
+
+/** design/tokens.json's dark colors (res/values/tokens.xml) over the system's watch theme. */
+@Composable
+private fun Theme(content: @Composable () -> Unit) {
+  val colors = MaterialTheme.colorScheme.copy(
+    primary = colorResource(R.color.accent),
+    onPrimary = colorResource(R.color.on_accent),
+    background = colorResource(R.color.background),
+    onBackground = colorResource(R.color.text),
+    error = colorResource(R.color.error),
+  )
+  MaterialTheme(colorScheme = colors, content = content)
+}

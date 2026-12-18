@@ -1,0 +1,126 @@
+// The Wear OS app. plugins/wear.js includes this folder in the Android project
+// `expo prebuild` generates; it only draws what the phone sends over the
+// Wearable Data Layer (modules/watch, src/watch/format.ts).
+buildscript {
+  repositories {
+    mavenCentral()
+  }
+  dependencies {
+    // At the project's Kotlin, as expo-modules-core adds Compose's.
+    classpath("org.jetbrains.kotlin.plugin.compose:org.jetbrains.kotlin.plugin.compose.gradle.plugin:${kotlinVersion}")
+    classpath("org.jetbrains.kotlin.plugin.serialization:org.jetbrains.kotlin.plugin.serialization.gradle.plugin:${kotlinVersion}")
+  }
+}
+
+apply plugin: "com.android.application"
+apply plugin: "org.jetbrains.kotlin.android"
+apply plugin: "org.jetbrains.kotlin.plugin.compose"
+apply plugin: "org.jetbrains.kotlin.plugin.serialization"
+
+android {
+  namespace "com.arakun.wear"
+  compileSdk rootProject.ext.compileSdkVersion
+
+  defaultConfig {
+    // The phone app's: the Data Layer only connects apps with the same package and key.
+    applicationId "com.arakun.app"
+    // Wear OS 3.
+    minSdkVersion 30
+    targetSdkVersion rootProject.ext.targetSdkVersion
+    versionCode Integer.parseInt(findProperty("arakunWearVersionCode") ?: "2")
+    versionName findProperty("arakunWearVersionName") ?: "0.1.0"
+  }
+
+  signingConfigs {
+    // The app's debug key, so a debug watch and phone pair.
+    debug {
+      storeFile rootProject.file("app/debug.keystore")
+      storePassword "android"
+      keyAlias "androiddebugkey"
+      keyPassword "android"
+    }
+    // The upload key mobile-release.yml passes (plugins/release-signing.js).
+    release {
+      if (findProperty("uploadStoreFile")) {
+        storeFile file(findProperty("uploadStoreFile"))
+        storePassword findProperty("uploadStorePassword")
+        keyAlias findProperty("uploadKeyAlias")
+        keyPassword findProperty("uploadKeyPassword")
+      }
+    }
+  }
+
+  buildTypes {
+    debug {
+      signingConfig signingConfigs.debug
+    }
+    release {
+      signingConfig findProperty("uploadStoreFile") ? signingConfigs.release : signingConfigs.debug
+      minifyEnabled true
+      proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro"
+    }
+  }
+
+  buildFeatures {
+    compose true
+  }
+
+  compileOptions {
+    sourceCompatibility JavaVersion.VERSION_17
+    targetCompatibility JavaVersion.VERSION_17
+  }
+
+  kotlinOptions {
+    jvmTarget = "17"
+  }
+
+  testOptions {
+    unitTests.all {
+      // The format's fixtures, which src/watch/format.test.ts reads too.
+      systemProperty "fixtures", file("../test/watch").absolutePath
+    }
+  }
+}
+
+// The launcher icon, from the brand folder as the phone app's is (app.config.ts):
+// copied into the build, never into this folder.
+abstract class BrandIcon extends DefaultTask {
+  @InputFile abstract RegularFileProperty getIcon()
+  @OutputDirectory abstract DirectoryProperty getOutput()
+
+  @TaskAction void copy() {
+    def dir = new File(output.get().asFile, "mipmap-xxhdpi")
+    dir.mkdirs()
+    java.nio.file.Files.copy(icon.get().asFile.toPath(), new File(dir, "ic_launcher.png").toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+  }
+}
+
+def brandIcon = tasks.register("brandIcon", BrandIcon) {
+  icon = file("../../assets/brand/arakun-mobile.png")
+}
+
+androidComponents {
+  onVariants(selector().all()) { variant ->
+    variant.sources.res.addGeneratedSourceDirectory(brandIcon) { it.output }
+  }
+}
+
+dependencies {
+  implementation "androidx.activity:activity-compose:1.13.0"
+  implementation "androidx.lifecycle:lifecycle-runtime-compose:2.11.1"
+  implementation "androidx.wear.compose:compose-material3:1.7.2"
+  implementation "androidx.wear.compose:compose-foundation:1.7.2"
+  implementation "androidx.wear.compose:compose-navigation:1.7.2"
+  // The system's input for a reply: voice first, then the keyboard.
+  implementation "androidx.wear:wear-input:1.2.0"
+  implementation "androidx.wear.tiles:tiles:1.6.2"
+  implementation "androidx.wear.protolayout:protolayout:1.4.2"
+  implementation "com.google.android.gms:play-services-wearable:19.0.0"
+  // Built for Kotlin 2.2, the project's.
+  implementation "org.jetbrains.kotlinx:kotlinx-serialization-json:1.9.0"
+  implementation "org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.10.2"
+  // Tiles hand back a ListenableFuture.
+  implementation "androidx.concurrent:concurrent-futures-ktx:1.3.0"
+
+  testImplementation "junit:junit:4.13.2"
+}
