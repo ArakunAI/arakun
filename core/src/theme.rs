@@ -1886,6 +1886,7 @@ mod tests {
             ("hover-out", motion::HOVER_OUT),
             ("base", motion::BASE),
             ("slow", motion::SLOW),
+            ("pulse", motion::PULSE),
         ];
         for (name, d) in motion {
             assert_eq!(

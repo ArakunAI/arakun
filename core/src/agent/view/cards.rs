@@ -571,7 +571,8 @@ impl ThreadView {
                                         .text_color(theme::text_faint())
                                         .child(t!("agent-view-cards-question-pick-any")),
                                 )
-                            }),
+                            })
+                            .when(qi == 0 && req.asked > 0, |d| d.child(asked_at(req.asked))),
                     )
                     .when(!q.options.is_empty(), |d| {
                         d.child(

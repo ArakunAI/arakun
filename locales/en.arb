@@ -440,6 +440,18 @@
   "@agent-view-stopping": {
     "description": "Chat › working turn's header: after Stop, while the agent winds down."
   },
+  "agent-view-asked-you": "Asked you a question",
+  "@agent-view-asked-you": {
+    "description": "Chat › turn: where the agent asked a question that waits for an answer. The question's card sits above the input."
+  },
+  "agent-view-question-waiting": "waiting {time}",
+  "@agent-view-question-waiting": {
+    "description": "Chat › question: how long the agent's question has waited for an answer, after \"Asked you a question · \". {time} is short, like 4m."
+  },
+  "agent-view-you-answered": "You answered: {answer}",
+  "@agent-view-you-answered": {
+    "description": "Chat › turn: what the user picked for the agent's question, where it was asked. {answer} is the option, in the agent's words."
+  },
   "agent-view-waiting-answer": "Waiting for your answer",
   "@agent-view-waiting-answer": {
     "description": "Chat › working turn's header: the agent asked a question and waits."
@@ -487,6 +499,18 @@
   "agent-view-work-thought": "Thought",
   "@agent-view-work-thought": {
     "description": "Chat › a finished turn's fold: the summary when the agent only thought and used no tools."
+  },
+  "agent-view-turn-cause-finished": "{name} finished",
+  "@agent-view-turn-cause-finished": {
+    "description": "Chat › the row heading a turn the agent took by itself, before \"Worked for 14s\": what woke it. {name} is the subagent, command or workflow that ended, in the agent's words."
+  },
+  "agent-view-unread": "{count, plural, one {# update since you left} other {# updates since you left}}",
+  "@agent-view-unread": {
+    "description": "Chat › the divider above the first turn that came while the user was in another session or app: how many turns came since."
+  },
+  "agent-view-unread-needs-you": "{count, plural, one {# needs you} other {# need you}}",
+  "@agent-view-unread-needs-you": {
+    "description": "Chat › the unread divider, after \"6 updates since you left · \": how many questions or permission requests wait for the user."
   },
   "agent-view-compacted": "Session compacted",
   "@agent-view-compacted": {
@@ -660,9 +684,13 @@
   "@agent-view-footer-retry": {
     "description": "Chat › install card: starts the agent again, after you installed the adapter yourself."
   },
-  "agent-view-footer-background-subagents": "{count, plural, one {# subagent running in the background} other {# subagents running in the background}}",
-  "@agent-view-footer-background-subagents": {
-    "description": "Chat › above the composer: subagents still run after the turn ended."
+  "agent-view-live-work": "Still running: {names}",
+  "@agent-view-live-work": {
+    "description": "Chat › above the composer: what screen readers say of the line of subagents and background commands that still run. {names} is their names, comma-separated."
+  },
+  "agent-view-live-work-unnamed": "Background work",
+  "@agent-view-live-work-unnamed": {
+    "description": "Chat › above the composer: the name of a subagent or background command the agent gave no name, in the line of what still runs."
   },
   "agent-view-footer-view": "View",
   "@agent-view-footer-view": {

@@ -47,18 +47,22 @@ use crate::ui::{hover_icon, icon};
 mod anim;
 mod arakun_cmd;
 mod artifact_cards;
+mod asks;
 mod cards;
 mod diffs;
 mod find_bar;
 mod footer;
 mod images;
+mod live_work;
 mod note_box;
 mod outline;
 mod tool_rows;
+mod unread;
 
 // Free helpers the split-out parts of the transcript share.
 use anim::*;
 use artifact_cards::*;
+use asks::*;
 use cards::*;
 use diffs::*;
 use tool_rows::*;
@@ -141,6 +145,16 @@ fn waiting_on(content: &[Arc<Entry>], cwd: &Path) -> Option<(String, Option<Stri
             None,
         )),
     }
+}
+
+/// Whether the view redraws on a timer: the session works or waits, or
+/// work that is to end runs on. A dev server left in the background would
+/// otherwise keep it redrawing for as long as it runs.
+fn ticks_for(status: &ThreadStatus, work: &[super::LiveWork]) -> bool {
+    matches!(
+        status,
+        ThreadStatus::Working | ThreadStatus::NeedsInput | ThreadStatus::Connecting
+    ) || work.iter().any(|w| !w.open_ended)
 }
 
 fn fmt_clock(unix: u64) -> String {
@@ -483,6 +497,12 @@ pub struct ThreadView {
     pending_status: bool,
     /// The raccoon, shown by the shell perched on the composer under this session.
     mascot: Entity<Mascot>,
+    /// How tall the pinned question and the line of live work drew, which
+    /// the raccoon sits on top of, and the height it was last told.
+    above_input: Rc<Cell<f32>>,
+    perched_on: f32,
+    /// Where the turns the user has not seen start.
+    unread: unread::Unread,
     /// Secrets the user clicked to see here, forgotten when the view closes.
     shown: HashSet<String>,
     /// The selection holds a hidden secret and Copy asked what to copy.
@@ -617,6 +637,9 @@ impl ThreadView {
             shown: HashSet::new(),
             copy_asks: false,
             mascot: cx.new(|cx| Mascot::new(MASCOT_W, cx).dancer().shy()),
+            above_input: Rc::new(Cell::new(0.)),
+            perched_on: 0.,
+            unread: unread::Unread::default(),
             _subs: subs,
         };
         this.sync_outline(None, cx);
@@ -843,10 +866,7 @@ impl ThreadView {
 
     fn is_busy_for_tick(&self, cx: &App) -> bool {
         let t = self.thread.read(cx);
-        matches!(
-            t.status(),
-            ThreadStatus::Working | ThreadStatus::NeedsInput | ThreadStatus::Connecting
-        ) || t.running_subagents() > 0
+        ticks_for(&t.status(), &t.live_work())
     }
 
     pub fn mascot(&self) -> Entity<Mascot> {
@@ -865,8 +885,8 @@ impl ThreadView {
                 _ => Mood::Thinking,
             },
         };
-        // It sits on top of the card above the composer, never over it.
-        let perch = self.queue_height(cx);
+        // It sits on top of the cards above the composer, never over them.
+        let perch = self.queue_height(cx) + self.perched_on;
         self.mascot.update(cx, |m, _| {
             m.set_mood(mood);
             m.set_perch(perch);
@@ -2063,9 +2083,9 @@ impl ThreadView {
                 .iter()
                 .any(|e| matches!(&**e, Entry::Tool(tc) if tc.id == p.tool_call_id))
         });
-        let question = t.pending_question();
+        // The question has its card above the input.
         let secret = t.pending_secret();
-        if permission.is_none() && question.is_none() && secret.is_none() {
+        if permission.is_none() && secret.is_none() {
             return None;
         }
         let cwd = t.shown_cwd().to_path_buf();
@@ -2076,7 +2096,6 @@ impl ThreadView {
                 .gap(crate::ui::sp(8.))
                 .px(crate::ui::sp(16.))
                 .children(permission.map(|p| self.permission_card(p, None, &cwd, window, cx)))
-                .children(question.map(|q| self.question_card(q, cx)))
                 .children(secret.map(|r| self.secret_card(r, cx)))
                 .into_any_element(),
         )
@@ -2189,6 +2208,15 @@ impl ThreadView {
             entries.first().map(Arc::as_ref),
             Some(Entry::AutoTurn { .. })
         );
+        let cause = match entries.first().map(Arc::as_ref) {
+            Some(Entry::AutoTurn { cause: Some(c), .. }) => Some(shown_cause(c)),
+            _ => None,
+        };
+        if slice != TurnSlice::Tail
+            && let Some(divider) = self.unread_divider(ix, t)
+        {
+            col = col.child(divider);
+        }
         if slice != TurnSlice::Tail
             && let Some(Entry::User { text, at, .. }) = entries.first().map(Arc::as_ref)
         {
@@ -2201,8 +2229,9 @@ impl ThreadView {
         }
 
         let body = &entries[body_start..];
-        // A turn the agent started by itself and ended with nothing to show.
-        if !live && body.is_empty() && auto {
+        // A turn the agent started by itself and ended with nothing to show,
+        // nor what woke it; one that says is its row alone.
+        if !live && body.is_empty() && auto && cause.is_none() {
             return div().into_any_element();
         }
         let content = &body[..body.len() - trailing_notices];
@@ -2308,6 +2337,7 @@ impl ThreadView {
                                         )),
                                 ),
                         )
+                        .when_some(cause.clone(), |d, c| d.child(woke_by(c)))
                         .child(
                             div()
                                 .flex_1()
@@ -2340,6 +2370,7 @@ impl ThreadView {
                         .px(crate::ui::sp(16.))
                         .py(crate::ui::sp(4.))
                         .child(div().size(px(14.)).flex_none().child(kind.icon(14.)))
+                        .when_some(cause, |d, c| d.child(woke_by(c)))
                         .child(
                             div()
                                 .flex_1()
@@ -2417,6 +2448,14 @@ impl ThreadView {
             }
         }
 
+        for (k, e) in content.iter().enumerate() {
+            if let Entry::Tool(tc) = &**e
+                && let Some(answer) = answered_with(tc)
+            {
+                col = col.child(answered_line(base + k, &answer));
+            }
+        }
+
         if let Some(p) = plan
             && let Entry::Plan { entries: plan } = &*content[p]
         {
@@ -2487,12 +2526,9 @@ impl ThreadView {
             );
         }
 
+        // The card itself waits above the input.
         if live && let Some(q) = &question {
-            col = col.child(
-                div()
-                    .px(crate::ui::sp(16.))
-                    .child(self.question_card(q, cx)),
-            );
+            col = col.child(asked_line(q.asked));
         }
 
         if live && let Some(r) = &secret {
@@ -3186,6 +3222,7 @@ fn turn_stamp(e: &Entry) -> Option<TurnStamp> {
             at,
             elapsed_ms,
             tokens,
+            ..
         } => Some(TurnStamp {
             at,
             elapsed_ms,
@@ -3407,6 +3444,62 @@ fn compaction_divider(removed: u64, before: Option<u64>, after: Option<u64>) -> 
         (None, None) => {}
     }
     let label = parts.join(" · ");
+    rule_divider(
+        div()
+            .flex()
+            .flex_none()
+            .items_center()
+            .gap(crate::ui::sp(6.))
+            .ty(Type::Caption)
+            .text_color(theme::text_subtle())
+            .child(icon("archive02", 13.).text_color(theme::text_subtle()))
+            .child(label)
+            .into_any_element(),
+    )
+}
+
+/// What woke the agent, in a turn's row: "cuota finished" for Claude Code's
+/// `Agent "cuota" completed`, else its words as they are.
+fn shown_cause(cause: &str) -> String {
+    let cause = crate::redact::chat_text(cause).0.into_owned();
+    match finished_name(&cause) {
+        Some(name) => t!("agent-view-turn-cause-finished", name = name).to_string(),
+        None => cause,
+    }
+}
+
+/// The name in a summary of the form `<kind> "<name>" completed…`, as
+/// Claude Code says a subagent, a command or a workflow ended.
+fn finished_name(cause: &str) -> Option<&str> {
+    let (kind, rest) = cause.split_once(" \"")?;
+    let (name, after) = rest.rsplit_once("\" completed")?;
+    let plain = |s: &str| !s.contains('"');
+    (plain(kind) && !name.is_empty() && plain(after)).then_some(name)
+}
+
+/// What woke the agent, ahead of its turn's "Worked for": brighter than the
+/// row, as the part that differs from turn to turn.
+fn woke_by(cause: String) -> AnyElement {
+    div()
+        .flex()
+        .flex_shrink(1.)
+        .min_w_0()
+        .items_center()
+        .gap(crate::ui::sp(6.))
+        .ty(Type::Body)
+        .child(
+            div()
+                .min_w_0()
+                .truncate()
+                .text_color(theme::text_muted())
+                .child(cause),
+        )
+        .child(div().flex_none().text_color(theme::text_faint()).child("·"))
+        .into_any_element()
+}
+
+/// A rule across the transcript with `label` in its middle.
+fn rule_divider(label: AnyElement) -> AnyElement {
     let rule = || div().flex_1().h(px(1.)).bg(theme::fill_selected());
     div()
         .flex()
@@ -3415,17 +3508,7 @@ fn compaction_divider(removed: u64, before: Option<u64>, after: Option<u64>) -> 
         .px(crate::ui::sp(16.))
         .py(crate::ui::sp(12.))
         .child(rule())
-        .child(
-            div()
-                .flex()
-                .flex_none()
-                .items_center()
-                .gap(crate::ui::sp(6.))
-                .ty(Type::Caption)
-                .text_color(theme::text_subtle())
-                .child(icon("archive02", 13.).text_color(theme::text_subtle()))
-                .child(label),
-        )
+        .child(label)
         .child(rule())
         .into_any_element()
 }
@@ -3484,9 +3567,44 @@ impl Render for ThreadView {
             self.list.remeasure();
         }
         self.refresh_search(cx);
+        self.sync_unread(window, cx);
         let search_bar = self.render_search_bar(cx);
         let scrolled_away = !self.following && self.list.is_scrolled_to_end() == Some(false);
         let queue = self.render_queue(cx);
+        let pinned = self.pinned_question(window, cx);
+        let live_work = self.render_live_work(cx);
+        if pinned.is_none() && live_work.is_none() {
+            self.above_input.set(0.);
+        }
+        let above = self.above_input.get();
+        if (above - self.perched_on).abs() >= 0.5 {
+            self.perched_on = above;
+            self.sync_mascot(cx);
+        }
+        let above_input = (pinned.is_some() || live_work.is_some()).then(|| {
+            let measured = self.above_input.clone();
+            let me = cx.entity_id();
+            div()
+                .relative()
+                .flex()
+                .flex_col()
+                .children(pinned)
+                .children(live_work)
+                .child(
+                    gpui::canvas(
+                        move |bounds, _, cx| {
+                            let h = f32::from(bounds.size.height);
+                            // Drawn again, the raccoon moves to the new height.
+                            if (h - measured.replace(h)).abs() >= 0.5 {
+                                cx.notify(me);
+                            }
+                        },
+                        |_, _, _, _| {},
+                    )
+                    .absolute()
+                    .size_full(),
+                )
+        });
         let menu = self.render_selection_menu(cx);
         let note = self.render_note_box(cx);
         let outline_room = self.outline_room(window, cx);
@@ -3573,6 +3691,7 @@ impl Render for ThreadView {
                         )
                     }),
             )
+            .when_some(above_input, |d, a| d.child(a))
             .when_some(queue, |d, q| d.child(q))
             .when_some(menu, |d, m| d.child(m))
             .when_some(note, |d, n| d.child(n))
@@ -3679,6 +3798,47 @@ mod tests {
             }))
             .unwrap(),
         )
+    }
+
+    #[test]
+    fn a_finished_task_is_named_by_its_name() {
+        assert_eq!(finished_name("Agent \"cuota\" completed"), Some("cuota"));
+        assert_eq!(
+            finished_name("Background command \"npm test\" completed (exit code 0)"),
+            Some("npm test")
+        );
+        assert_eq!(
+            finished_name("Agent \"say \"hi\" twice\" completed"),
+            Some("say \"hi\" twice")
+        );
+        assert_eq!(finished_name("A scheduled wakeup fired"), None);
+        assert_eq!(
+            finished_name("Background command \"x\" failed with exit code 1"),
+            None
+        );
+        assert_eq!(
+            shown_cause("A scheduled wakeup fired"),
+            "A scheduled wakeup fired"
+        );
+    }
+
+    #[test]
+    fn only_work_that_is_to_end_keeps_the_view_redrawing() {
+        let work = |open_ended: bool| super::super::LiveWork {
+            name: "x".into(),
+            started: 0,
+            subagent: None,
+            open_ended,
+        };
+        assert!(!ticks_for(&ThreadStatus::Idle, &[]));
+        assert!(ticks_for(&ThreadStatus::Working, &[]));
+        assert!(ticks_for(&ThreadStatus::NeedsInput, &[]));
+        assert!(ticks_for(&ThreadStatus::Idle, &[work(false)]));
+        assert!(
+            !ticks_for(&ThreadStatus::Idle, &[work(true)]),
+            "a dev server in the background"
+        );
+        assert!(ticks_for(&ThreadStatus::Idle, &[work(true), work(false)]));
     }
 
     #[test]
@@ -3794,6 +3954,7 @@ mod tests {
                 at,
                 elapsed_ms: Some(ms),
                 tokens: None,
+                cause: None,
             })
         };
         let entries = vec![

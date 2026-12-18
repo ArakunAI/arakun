@@ -44,7 +44,7 @@ pub use native::{
     AskUserRequest, Backend, ModelInfo, NativeSettings, Question, RewindPlan, Setting,
     SettingOption, SpecPlan, apply_setting, effort_name, fmt_count, setting_label, setting_options,
 };
-pub use subagents::{Subagent, SubagentRecord, SubagentState};
+pub use subagents::{LiveWork, Subagent, SubagentRecord, SubagentState};
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum ThreadStatus {
@@ -385,6 +385,10 @@ pub enum Entry {
         /// Tokens the turn used, when the agent reports usage.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         tokens: Option<u64>,
+        /// What woke the agent, as it says it: a background task's end, a
+        /// wakeup.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        cause: Option<String>,
     },
     Agent {
         text: String,
@@ -895,7 +899,8 @@ impl Transcript {
 
 /// Ends the turn the agent took by itself from the [`Entry::AutoTurn`] at
 /// `ix`: stamps how long it took and the tokens it used, or drops the entry
-/// when nothing came after it. False when the entry there is not one.
+/// when nothing came after it and it says nothing of what woke the agent.
+/// False when the entry there is not one.
 fn close_auto_turn(
     entries: &mut Vec<Arc<Entry>>,
     ix: usize,
@@ -905,7 +910,8 @@ fn close_auto_turn(
     if !matches!(entries.get(ix).map(|e| &**e), Some(Entry::AutoTurn { .. })) {
         return false;
     }
-    if ix + 1 == entries.len() {
+    let said_why = matches!(&*entries[ix], Entry::AutoTurn { cause: Some(_), .. });
+    if ix + 1 == entries.len() && !said_why {
         entries.pop();
     } else if let Entry::AutoTurn {
         elapsed_ms, tokens, ..
@@ -3503,6 +3509,7 @@ impl Thread {
                 at: unix_now(),
                 elapsed_ms: None,
                 tokens: None,
+                cause: self.tasks.turn_cause().map(str::to_string),
             },
             cx,
         );
@@ -3556,7 +3563,11 @@ impl Thread {
     fn task_update(&mut self, u: &Value, cx: &mut Context<Self>) {
         use super::tasks::Change;
         match self.tasks.update(u) {
-            Change::TurnStarted => self.wake(cx),
+            Change::TurnStarted => {
+                self.wake(cx);
+                self.stamp_cause(cx);
+            }
+            Change::Cause => self.stamp_cause(cx),
             Change::TurnEnded if self.auto_turn && !self.prompt_running() => self.end_auto_turn(cx),
             Change::Work => {
                 self.meta_changed(cx);
@@ -3571,6 +3582,21 @@ impl Thread {
                 }
             }
             Change::TurnEnded | Change::Nothing => {}
+        }
+    }
+
+    /// Puts what woke the agent on the turn it takes by itself, which output
+    /// may have opened before the agent said.
+    fn stamp_cause(&mut self, cx: &mut Context<Self>) {
+        let (Some(ix), Some(new)) = (self.auto_entry, self.tasks.turn_cause()) else {
+            return;
+        };
+        let new = new.to_string();
+        if let Some(Entry::AutoTurn { cause, .. }) = self.entries.get_mut(ix).map(Arc::make_mut)
+            && cause.as_ref() != Some(&new)
+        {
+            *cause = Some(new);
+            self.entries_changed(ix, cx);
         }
     }
 
@@ -5144,7 +5170,9 @@ impl Thread {
             "subagent_spawned" | "subagent_state_update" | "subagent_update" => {
                 self.subagent_update(u, None, cx)
             }
-            "async_task_spawned" | "async_task_state_update" if !self.replaying => {
+            "async_task_spawned" | "async_task_state_update" | "async_task_progress"
+                if !self.replaying =>
+            {
                 self.task_update(u, cx)
             }
             "session_message" => self.session_message(u, cx),
@@ -7146,6 +7174,7 @@ mod tests {
             at: 2,
             elapsed_ms,
             tokens,
+            cause: None,
         }
     }
 
@@ -7184,6 +7213,18 @@ mod tests {
         assert!(close_auto_turn(&mut entries, 4, Some(1_000), 0));
         assert_eq!(entries.len(), 4);
         assert_eq!(last_turn_ms(&entries), Some(12_000));
+
+        // One that says what woke the agent stays, as its row.
+        let said = |elapsed_ms| Entry::AutoTurn {
+            at: 2,
+            elapsed_ms,
+            tokens: None,
+            cause: Some("A scheduled wakeup fired".into()),
+        };
+        entries.push(Arc::new(said(None)));
+        assert!(close_auto_turn(&mut entries, 4, Some(1_000), 0));
+        assert_eq!(entries.len(), 5);
+        assert_eq!(*entries[4], said(Some(1_000)));
     }
 
     #[test]
@@ -7213,10 +7254,22 @@ mod tests {
             at: 5,
             elapsed_ms: Some(3_000),
             tokens: None,
+            cause: None,
         };
         let v = serde_json::to_value(&e).unwrap();
         assert_eq!(v, json!({"type": "auto_turn", "at": 5, "elapsed_ms": 3000}));
         assert_eq!(serde_json::from_value::<Entry>(v).unwrap(), e);
+        // What woke the agent is kept, and left out when there is none, so
+        // a transcript saved before it reads the same.
+        let woke = Entry::AutoTurn {
+            at: 5,
+            elapsed_ms: None,
+            tokens: None,
+            cause: Some("Agent \"cuota\" completed".into()),
+        };
+        let v = serde_json::to_value(&woke).unwrap();
+        assert_eq!(v["cause"], "Agent \"cuota\" completed");
+        assert_eq!(serde_json::from_value::<Entry>(v).unwrap(), woke);
     }
 
     #[test]

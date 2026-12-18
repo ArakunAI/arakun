@@ -509,14 +509,12 @@ impl ThreadView {
     /// top of it. Its rows are 28 px unless their text wraps.
     pub fn queue_height(&self, cx: &App) -> f32 {
         let t = self.thread.read(cx);
-        let background = !t.is_subagent_view() && !t.is_busy() && t.running_subagents() > 0;
         // The queued messages scroll past five rows (`QUEUE_LIST_H`).
         let rows = t.queued().len().min(5)
             + usize::from(t.limit_due().is_some())
             + usize::from(t.stuck().is_some())
             + usize::from(t.check_offer().is_some())
-            + usize::from(t.watch_offer().is_some())
-            + usize::from(background);
+            + usize::from(t.watch_offer().is_some());
         if rows == 0 {
             return 0.;
         }
@@ -531,17 +529,12 @@ impl ThreadView {
         let stuck = t.stuck().map(|s| s.message());
         let offer = t.check_offer().map(str::to_string);
         let watch = t.watch_offer().map(watch_label);
-        // Subagents left running once the turn was handed back.
-        let background = (!t.is_subagent_view() && !t.is_busy())
-            .then(|| t.running_subagents())
-            .filter(|&n| n > 0);
         let limit = t.limit_due().map(crate::when::clock);
         if queue.is_empty()
             && limit.is_none()
             && stuck.is_none()
             && offer.is_none()
             && watch.is_none()
-            && background.is_none()
         {
             return None;
         }
@@ -593,8 +586,7 @@ impl ThreadView {
                                             .gap(crate::ui::sp(8.))
                                             .min_h(px(28.))
                                             .when(
-                                                background.is_some()
-                                                    || stuck.is_some()
+                                                stuck.is_some()
                                                     || offer.is_some()
                                                     || watch.is_some()
                                                     || paused
@@ -642,60 +634,6 @@ impl ThreadView {
                                                 .on_click(cx.listener(|this, _, _, cx| {
                                                     this.thread
                                                         .update(cx, |t, cx| t.dont_continue(cx))
-                                                })),
-                                            )
-                                            // The buttons stay by the words, clear of the raccoon on the right.
-                                            .child(div().flex_1()),
-                                    )
-                                })
-                                .when_some(background, |d, n| {
-                                    d.child(
-                                        div()
-                                            .flex()
-                                            .items_center()
-                                            .gap(crate::ui::sp(8.))
-                                            .min_h(px(28.))
-                                            .when(
-                                                stuck.is_some()
-                                                    || offer.is_some()
-                                                    || watch.is_some()
-                                                    || paused
-                                                    || !queue.is_empty(),
-                                                |d| {
-                                                    d.border_b_1()
-                                                        .border_color(theme::border_subtle())
-                                                },
-                                            )
-                                            .child(spinner(self.active, 14., theme::text_subtle()))
-                                            .child(
-                                                div()
-                                                    .id("background-subagents")
-                                                    .min_w_0()
-                                                    .truncate()
-                                                    .text_color(theme::text_muted())
-                                                    .child(t!(
-                                                        "agent-view-footer-background-subagents",
-                                                        count = n
-                                                    )),
-                                            )
-                                            .child(
-                                                button(
-                                                    "background-view",
-                                                    Some("sidebar-right01"),
-                                                    t!("agent-view-footer-view"),
-                                                )
-                                                .on_click(cx.listener(|_, _, _, cx| {
-                                                    cx.emit(ThreadViewEvent::OpenSubagent(None))
-                                                })),
-                                            )
-                                            .child(
-                                                button(
-                                                    "background-stop",
-                                                    Some("square"),
-                                                    t!("agent-view-footer-stop"),
-                                                )
-                                                .on_click(cx.listener(|this, _, _, cx| {
-                                                    this.thread.update(cx, |t, cx| t.cancel(cx))
                                                 })),
                                             )
                                             // The buttons stay by the words, clear of the raccoon on the right.

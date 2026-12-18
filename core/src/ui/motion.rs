@@ -26,6 +26,9 @@ pub const BASE: Duration = Duration::from_millis(220);
 /// Things that travel: a row sliding to its new place.
 pub const SLOW: Duration = Duration::from_millis(280);
 
+/// One slow beat of a working ring (`motion.pulse`).
+pub const PULSE: Duration = Duration::from_millis(1200);
+
 /// A hover color coming in: quick enough that a row under the pointer
 /// answers at once, slow enough that sweeping over a list glides.
 pub const HOVER: Duration = Duration::from_millis(90);

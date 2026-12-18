@@ -6,7 +6,7 @@ core/src/agent/view/artifact_cards.rs 1
 core/src/agent/view/cards.rs 17
 core/src/agent/view/diffs.rs 1
 core/src/agent/view/find_bar.rs 3
-core/src/agent/view/footer.rs 19
+core/src/agent/view/footer.rs 17
 core/src/agent/view/note_box.rs 5
 core/src/agent/view/tool_rows.rs 7
 core/src/browser/chrome.rs 1

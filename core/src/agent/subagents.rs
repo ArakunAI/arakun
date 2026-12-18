@@ -117,6 +117,19 @@ pub struct SubagentRecord {
     pub entries: Vec<Arc<Entry>>,
 }
 
+/// A subagent or a background task that runs, for the line above the input.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LiveWork {
+    /// Its name; empty when the agent gave it none.
+    pub name: String,
+    /// Unix seconds.
+    pub started: u64,
+    /// The subagent's id, which opens its transcript; None for a task.
+    pub subagent: Option<String>,
+    /// A command or monitor left in the background, which may never end.
+    pub open_ended: bool,
+}
+
 pub struct Subagent {
     /// Its child session's id; for a mirrored one, its Task call's.
     pub id: String,
@@ -249,6 +262,35 @@ impl Thread {
             .iter()
             .filter(|s| s.state.is_running())
             .count()
+    }
+
+    /// What runs on its own: the subagents, then the background tasks, each
+    /// group oldest first. A subagent's view has none: its parent shows them.
+    pub fn live_work(&self) -> Vec<LiveWork> {
+        if self.is_subagent_view() {
+            return Vec::new();
+        }
+        let subagents = self
+            .subagents
+            .iter()
+            .filter(|s| s.state.is_running())
+            .map(|s| LiveWork {
+                name: s.name.clone(),
+                started: s.started,
+                subagent: Some(s.id.clone()),
+                open_ended: false,
+            });
+        let tasks = self
+            .tasks
+            .running_work()
+            .into_iter()
+            .map(|(name, started, open_ended)| LiveWork {
+                name,
+                started,
+                subagent: None,
+                open_ended,
+            });
+        subagents.chain(tasks).collect()
     }
 
     /// The user has the session back while the agent still works: subagents
