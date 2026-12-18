@@ -608,6 +608,8 @@ impl Shell {
             let recent = now.saturating_sub(s.updated) < RECENT_SECS;
             let status = match s.status {
                 Status::Working => isl::Status::Working,
+                // Its opener answers it: it works on, as far as the person goes.
+                Status::NeedsInput if s.attention() != Status::NeedsInput => isl::Status::Working,
                 Status::NeedsInput => isl::Status::Waiting,
                 Status::Error if recent => isl::Status::Error,
                 Status::Idle if recent && link.seen.contains_key(&s.id) => isl::Status::Done,

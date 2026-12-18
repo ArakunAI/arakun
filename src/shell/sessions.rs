@@ -2478,6 +2478,15 @@ impl Shell {
             }
             _ => return,
         };
+        // A session folded under its opener tells that opener (`arakun agent
+        // wait`), not the person, unless it asks what the opener can't answer.
+        let nest = self
+            .find_env(env_path)
+            .and_then(|e| e.sessions.get(e.session_index(id)?))
+            .and_then(|s| s.nest.as_ref());
+        if nest.is_some_and(|n| kind != Kind::Input || n.answered) {
+            return;
+        }
         // A failing turn reports both a status change and its end; one notice is enough.
         let repeated = NOTIFIED.with(|n| n.borrow_mut().insert(id.to_string(), kind) == Some(kind));
         if repeated {

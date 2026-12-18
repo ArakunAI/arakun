@@ -321,6 +321,10 @@ pub struct Session {
     /// The session whose agent started this one with `arakun agent`: its
     /// opener, which watches it.
     pub opened_by: Option<SharedString>,
+    /// Where it sits under its opener, worked out on each draw
+    /// (`Shell::sync_families`); `None` while it has none in the list or
+    /// the sidebar lists such sessions like the rest.
+    pub nest: Option<crate::family::Nest>,
     pub live: Option<LiveSession>,
 }
 
@@ -364,6 +368,7 @@ impl Session {
             settled_at: 0,
             unread: false,
             opened_by: None,
+            nest: None,
             live: None,
         }
     }
@@ -380,6 +385,16 @@ impl Session {
             Status::NeedsInput
         } else {
             self.status
+        }
+    }
+
+    /// What it asks of the person: its shown state, or, under an opener
+    /// that watches it, only a question that opener can't answer
+    /// (`family::attention`). Needs you and the counts go by this.
+    pub fn attention(&self) -> Status {
+        match &self.nest {
+            Some(nest) => crate::family::attention(self.status, nest.answered),
+            None => self.shown_status(),
         }
     }
 }
@@ -1442,7 +1457,7 @@ impl Environment {
 
     /// The most urgent state of any session, for the sidebar dot.
     pub fn aggregate_status(&self) -> Status {
-        let any = |st: Status| self.sessions.iter().any(|s| s.shown_status() == st);
+        let any = |st: Status| self.sessions.iter().any(|s| s.attention() == st);
         if any(Status::NeedsInput) {
             Status::NeedsInput
         } else if any(Status::Working) {

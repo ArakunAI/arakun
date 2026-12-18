@@ -2965,6 +2965,28 @@ impl SettingsDialog {
                 )
                 .into_any_element()
         };
+        let agent_sessions = {
+            use crate::settings::AgentSessions;
+            let chosen = crate::settings::read(|s| s.general.agent_sessions);
+            let mut seg = ui::segmented();
+            for (i, choice) in AgentSessions::ALL.into_iter().enumerate() {
+                seg = seg.child(
+                    ui::segment(
+                        (reg::entry(Id::AgentSessions).key, i),
+                        None,
+                        choice.label(),
+                        choice == chosen,
+                    )
+                    // action: none, a setting of this dialog.
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        let saving = crate::settings::change(|s| s.general.agent_sessions = choice);
+                        this.watch_save(Id::AgentSessions, saving, cx);
+                        cx.notify();
+                    })),
+                );
+            }
+            seg.into_any_element()
+        };
         let dim = |on: bool, r: gpui::Div| r.when(!on, |d| d.opacity(0.6)).into_any_element();
         let opt = |id: Id, control: AnyElement| {
             let e = reg::entry(id);
@@ -2995,6 +3017,13 @@ impl SettingsDialog {
             (
                 Id::LongTitles,
                 dim(layout.applies(Opt::Titles), opt(Id::LongTitles, titles)),
+            ),
+            (
+                Id::AgentSessions,
+                self.with_save_error(
+                    Id::AgentSessions,
+                    opt(Id::AgentSessions, agent_sessions).into_any_element(),
+                ),
             ),
             (
                 Id::SidebarWidth,

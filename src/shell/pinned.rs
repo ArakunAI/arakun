@@ -555,7 +555,7 @@ impl Shell {
             .iter()
             .flat_map(|p| &p.environments)
             .flat_map(|e| &e.sessions)
-            .filter(|s| !s.settled && s.shown_status() == Status::NeedsInput)
+            .filter(|s| !s.settled && self.row_status(s) == Some(Status::NeedsInput))
             .count();
         let label = match waiting {
             0 => t!("pinned-sessions"),

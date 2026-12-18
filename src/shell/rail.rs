@@ -47,6 +47,14 @@ pub(super) struct Rail {
     /// The id of the active row under the pointer, which shows its archive
     /// button.
     pub active_hover: Option<SharedString>,
+    /// The sessions folded under each opener's row, by the opener's id
+    /// (`Shell::sync_families`).
+    pub families: std::collections::HashMap<SharedString, super::family::Family>,
+    /// The openers' rows whose folded sessions show under them.
+    pub family_open: std::collections::HashSet<SharedString>,
+    /// What each session's row shows, by id; `None` for one folded under
+    /// its opener's row (`Shell::sync_families`).
+    pub rows: std::collections::HashMap<SharedString, Option<Status>>,
     /// The folded sidebar's project whose sessions show beside its tile.
     pub flyout: session_tree::folded::Flyout,
     /// The row Alt+1 to Alt+9 put the keys on, in the flyout or the tree.
@@ -90,6 +98,9 @@ impl Rail {
             extra_hover: None,
             tree_sort_select: false,
             active_hover: None,
+            families: Default::default(),
+            family_open: Default::default(),
+            rows: Default::default(),
             flyout: Default::default(),
             keys: None,
             chats_tab: false,
@@ -1562,7 +1573,7 @@ impl Shell {
         let named: Vec<&model::Session> = env
             .sessions
             .iter()
-            .filter(|s| !active_above || !super::active::is_active(s.shown_status()))
+            .filter(|s| !active_above || !self.row_status(s).is_some_and(super::active::is_active))
             .collect();
         let titles: Vec<(&str, u64)> = named
             .iter()
