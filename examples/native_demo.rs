@@ -161,6 +161,7 @@ fn print_entries(entries: &[std::sync::Arc<Entry>], printed: &mut Vec<String>) {
             Entry::Compacted { before, after, .. } => {
                 format!("[compacted {before:?}% -> {after:?}%]")
             }
+            Entry::AutoTurn { elapsed_ms, .. } => format!("[auto turn {elapsed_ms:?} ms]"),
         };
         // Streaming text is printed once it stops changing (on the next event or the end).
         if printed.get(i) != Some(&line) {

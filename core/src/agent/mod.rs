@@ -73,7 +73,7 @@ pub use thread::{
     PlanLimit, PlanStatus, Question, RemoteAction, Restored, RewindPlan, SessionMeta, Setting,
     SettingOption, SpecPlan, Subagent, SubagentRecord, SubagentState, Thread, ThreadEvent,
     ThreadStatus, ToolCall, ToolContent, ToolStatus, Transcript, Usage, acp_label, acp_option,
-    acp_setting_options, apply_setting, edited_files, fmt_cost, fmt_count, setting_label,
-    setting_options, staged_notice,
+    acp_setting_options, apply_setting, edited_files, fmt_cost, fmt_count, last_turn_ms,
+    setting_label, setting_options, staged_notice,
 };
 pub use view::{ThreadView, ThreadViewEvent};

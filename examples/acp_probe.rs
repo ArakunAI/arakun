@@ -170,6 +170,13 @@ impl Printer {
                     }
                     continue;
                 }
+                Entry::AutoTurn { .. } => {
+                    if self.printed[i].1 == 0 {
+                        println!("[auto turn]");
+                        self.printed[i].1 = 1;
+                    }
+                    continue;
+                }
             };
             let (_, done) = self.printed[i];
             if done == 0 {

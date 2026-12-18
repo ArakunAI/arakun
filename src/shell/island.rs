@@ -752,15 +752,7 @@ fn seen(s: &model::Session, t: &Thread) -> Seen {
     let elapsed = if t.is_busy() {
         t.turn_elapsed()
     } else {
-        t.entries()
-            .iter()
-            .rev()
-            .find_map(|e| match &**e {
-                Entry::User { elapsed_ms, .. } => Some(*elapsed_ms),
-                _ => None,
-            })
-            .flatten()
-            .map(Duration::from_millis)
+        crate::agent::last_turn_ms(t.entries()).map(Duration::from_millis)
     };
     let doing = match t.status() {
         ThreadStatus::Error(_) => error_line(t, one_line),

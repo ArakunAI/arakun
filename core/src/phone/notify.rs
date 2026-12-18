@@ -439,10 +439,7 @@ pub fn ask(
 
 /// How long the last turn took, in whole seconds, once it has settled.
 pub fn turn_secs(entries: &[Arc<Entry>]) -> Option<u64> {
-    entries.iter().rev().find_map(|e| match &**e {
-        Entry::User { elapsed_ms, .. } => Some(elapsed_ms.map(|ms| ms / 1000)),
-        _ => None,
-    })?
+    crate::agent::last_turn_ms(entries).map(|ms| ms / 1000)
 }
 
 /// The command, address or file a tool call works on.
@@ -769,6 +766,13 @@ mod tests {
         let entries = [user(Some(1000)), agent("x"), user(None)];
         assert_eq!(turn_secs(&entries), None);
         assert_eq!(turn_secs(&[agent("x")]), None);
+        // A turn the agent took by itself is the last one, not the prompt before it.
+        let woke = Arc::new(Entry::AutoTurn {
+            at: 0,
+            elapsed_ms: Some(3_000),
+            tokens: None,
+        });
+        assert_eq!(turn_secs(&[user(Some(65_400)), agent("x"), woke]), Some(3));
     }
 
     #[test]
