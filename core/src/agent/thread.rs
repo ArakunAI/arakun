@@ -904,8 +904,6 @@ fn close_auto_turn(
     true
 }
 
-/// Takes the notes out of saved prompts. Older servers saved a prompt
-/// together with the notes it arrived with, and the chat showed them.
 /// Where the latest turn's plan is: a new plan replaces it. A turn the agent
 /// took by itself has its own, and leaves the prompt's alone.
 fn turn_plan(entries: &[Arc<Entry>]) -> Option<usize> {
@@ -916,6 +914,8 @@ fn turn_plan(entries: &[Arc<Entry>]) -> Option<usize> {
         .map(|i| i + start)
 }
 
+/// Takes the notes out of saved prompts. Older servers saved a prompt
+/// together with the notes it arrived with, and the chat showed them.
 fn strip_saved_hints(entries: &mut [Arc<Entry>]) {
     for e in entries {
         if let Entry::User { text, .. } = &**e
