@@ -325,6 +325,12 @@ pub struct Session {
     /// (`Shell::sync_families`); `None` while it has none in the list or
     /// the sidebar lists such sessions like the rest.
     pub nest: Option<crate::family::Nest>,
+    /// One line under its row that says what its last turn did or asks
+    /// (`crate::headline`).
+    pub headline: Option<SharedString>,
+    /// The headline a model is writing for its last turn; dropping it stops
+    /// that write, which a newer turn has made stale.
+    pub headline_job: Option<crate::pr_writer::StopOnDrop>,
     pub live: Option<LiveSession>,
 }
 
@@ -369,6 +375,8 @@ impl Session {
             unread: false,
             opened_by: None,
             nest: None,
+            headline: None,
+            headline_job: None,
             live: None,
         }
     }

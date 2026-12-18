@@ -543,6 +543,9 @@ pub struct SessionState {
     /// The session whose agent started it with `arakun agent`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub opened_by: Option<String>,
+    /// The line its sidebar row shows under the title.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub headline: Option<String>,
 }
 
 fn is_session(t: &Tab) -> bool {
@@ -1360,6 +1363,7 @@ pub fn snapshot_with(
                                     settled_at: s.settled_at,
                                     unread: s.unread,
                                     opened_by: s.opened_by.as_ref().map(|o| o.to_string()),
+                                    headline: s.headline.as_ref().map(|h| h.to_string()),
                                 })
                                 .collect(),
                             open: tabs_of(strip, e)
@@ -1565,6 +1569,7 @@ pub fn restore(state: State) -> (Vec<Project>, usize, Layout, TabStrip, Drafts) 
                             session.settled_at = s.settled_at;
                             session.unread = s.unread;
                             session.opened_by = s.opened_by.map(Into::into);
+                            session.headline = s.headline.map(Into::into);
                             session.status = Status::Idle;
                             session
                         })
@@ -2406,6 +2411,28 @@ mod tests {
                 .get("opened_by")
                 .is_none()
         );
+    }
+
+    #[test]
+    fn a_session_keeps_its_headline_after_a_restart() {
+        let mut space = new_space(Path::new("/tmp/arakun-headline-test"));
+        let env = &mut space.environments[0];
+        let mut session = Session::new("s1".into(), "Fix login".into(), AgentKind::Claude);
+        session.headline = Some("Asks whether to drop migration 0042".into());
+        env.sessions.push(session);
+        env.sessions
+            .push(Session::new("s2".into(), "New".into(), AgentKind::Codex));
+        let bytes = snapshot(std::slice::from_ref(&space), 0, test_layout());
+        let (projects, _, _, _, _) = restore(serde_json::from_slice(&bytes).unwrap());
+        let sessions = &projects[0].environments[0].sessions;
+        assert_eq!(
+            sessions[0].headline.as_deref(),
+            Some("Asks whether to drop migration 0042")
+        );
+        assert_eq!(sessions[1].headline, None);
+        // A session without one writes nothing, as older files have.
+        let json = String::from_utf8(bytes).unwrap();
+        assert_eq!(json.matches("\"headline\"").count(), 1);
     }
 
     #[test]

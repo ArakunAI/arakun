@@ -816,8 +816,20 @@ fn doing_now(entries: &[Arc<Entry>]) -> Option<String> {
     None
 }
 
+/// What a live session's row says under its title while its turn runs or
+/// waits: its question, its failure or its latest step. None once the turn
+/// ended: the session's headline says that.
+pub(super) fn live_line(t: &Thread) -> Option<String> {
+    match t.status() {
+        ThreadStatus::Error(_) => error_line(t, one_line),
+        ThreadStatus::NeedsInput => waiting_on(t, one_line),
+        _ if t.is_busy() => doing_now(t.entries()),
+        _ => None,
+    }
+}
+
 /// The turn's last reply, whole.
-fn last_text(entries: &[Arc<Entry>]) -> Option<&str> {
+pub(super) fn last_text(entries: &[Arc<Entry>]) -> Option<&str> {
     entries
         .iter()
         .rev()
@@ -829,7 +841,7 @@ fn last_text(entries: &[Arc<Entry>]) -> Option<&str> {
 }
 
 /// The first line of the turn's last reply: what a finished turn's row says.
-fn last_reply(entries: &[Arc<Entry>]) -> Option<String> {
+pub(super) fn last_reply(entries: &[Arc<Entry>]) -> Option<String> {
     last_text(entries).and_then(|text| text.lines().map(one_line).find(|l| !l.is_empty()))
 }
 

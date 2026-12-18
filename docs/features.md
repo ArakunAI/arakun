@@ -28,7 +28,18 @@ copy of it, rename it back, and start a version that can read it.
   its project, archived ones aside (the archived toggle shows them). Each row has a mark for its state: a ring while it works, `!` when it needs
   you, a cross when it failed or its checks failed, a check when its checks passed, a
   faint dot when idle. The end of the row says what wants you, or the pull request's
-  number. By default a project with nothing running folds (Settings can keep it open or
+  number. A second line, the headline, says what the session is doing or what it asks
+  (its latest step, the permission or question it waits on), and once a turn ends,
+  what the turn did: the reply itself when it fits in a line, else one line written by
+  the session's own agent with a small model (`haiku` for Claude Code, and Workers AI,
+  through the same locked-down one-shot run as branch naming). Other agents show the
+  reply's first line. Settings › Appearance › Session headlines turns the line, and its
+  model calls, off. **Quick view**: with the keys on a session (Alt+1…9, then the
+  arrows), Space opens a dialog with what it asks or its last reply and a box to answer
+  without opening it. A permission or a question with choices lists them by number:
+  click one, or type its number and press Enter. Other text goes to the session as a
+  reply, an empty Enter opens the session, Up and Down show the session above or below,
+  and Esc closes it. By default a project with nothing running folds (Settings can keep it open or
   hide it); the project on screen and
   any project with a session that works or needs you stay open. Click a project to
   fold or open it. `Ctrl`+click or `Shift`+click picks rows, as described below. This
@@ -1539,7 +1550,7 @@ are made on POEditor (see `docs/adr/0004-arb-and-poeditor.md`).
   it; a click on a session opens it, and Esc or moving the pointer away closes the list.
   Alt+1 to Alt+9 open that list for the first nine projects, in the sidebar's order,
   from the keyboard: Up and Down move through it, Enter opens a session or starts
-  one, and Esc closes it. With the sidebar open, the same keys go to the project in
+  one, Space shows a session in the quick view, and Esc closes it. With the sidebar open, the same keys go to the project in
   the tree of sessions; Left and Right fold and open it there. A hidden sidebar
   opens first. Screen readers hear the list and each row as you reach it.
   Search, the Inbox, Add project, More views, Settings and the account stay; the other
