@@ -41,6 +41,8 @@ mobile/
   targets/watch/        the Apple Watch app (SwiftUI), which @bacons/apple-targets adds
                         to the generated project; targets/watch-widget is its
                         complication, and targets/Package.swift tests its pure Swift
+  wear/                 the Wear OS app (Kotlin, Compose for Wear OS), a Gradle module
+                        that plugins/wear.js adds to the generated Android project
   modules/crash/        the native crash filter: what of a native crash report may
                         leave the phone, as src/telemetry decides for JavaScript's
   plugins/              other config plugins: release signing, and Firebase from

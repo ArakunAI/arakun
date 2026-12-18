@@ -81,18 +81,23 @@ and `stop`.
 ## Part 3: the Wear OS app (`feat(mobile): add the wear os app`)
 
 1. `mobile/wear/`: a Gradle module (`com.android.application`, package
-   `com.arakun.app`, `minSdk` 30), Compose for Wear OS, the Horologist rotary list.
+   `com.arakun.app`, `minSdk` 30), Compose for Wear OS with `ScalingLazyColumn`. The
+   Compose and serialization compiler plugins come at the project's Kotlin version,
+   as `expo-modules-core` adds Compose's. The launcher icon is copied from
+   `assets/brand` at build time.
 2. `plugins/wear.js`: adds `include ':wear'` to `settings.gradle` and points it at
-   `../wear`, with the same signing config as the app (`plugins/release-signing.js`).
-   Test: `plugins/wear.test.js`, as `release-signing.test.js` does.
-3. `Phone.kt` (the Data Layer side: listens to `/arakun/snapshot`, sends to
-   `/arakun/cmd`, waits for `/arakun/reply` by `rid`), `Format.kt`
-   (`kotlinx.serialization`), `SessionsScreen.kt`, `SessionScreen.kt`, reply by
-   `RemoteInput` (voice, then keyboard), `strings.xml`, and
-   `src/main/res/values/tokens.xml`, which `tools/design-tokens.py` now also writes.
+   `../wear`, and writes the version into `gradle.properties` (the phone's name, its
+   code plus one). `wear/build.gradle` signs as the app does. Test:
+   `plugins/wear.test.js`.
+3. `Phone.kt` (the Data Layer side: data items at `/arakun/snapshot` and
+   `/arakun/session`, commands to `/arakun/cmd`, replies on `/arakun/reply` by
+   `rid`), `PhoneListenerService.kt`, `Format.kt` (`kotlinx.serialization`),
+   `Kept.kt`, `Screens.kt` with the reply by `RemoteInput` (voice, then keyboard),
+   `Strings.kt`, and `src/main/res/values/tokens.xml`, which `tools/design-tokens.py`
+   now also writes.
 4. The Tile: `SessionsTileService.kt`, the count of sessions that need the person.
 5. Tests: JVM unit tests that decode every fixture. CI's Android build runs
-   `:wear:testDebugUnitTest`.
+   `:wear:testDebugUnitTest` and builds `:wear:bundleRelease` next to the app.
 6. Check: `npx expo prebuild --no-install`; `./gradlew :wear:assembleDebug` where the
    SDK is present, CI otherwise.
 
