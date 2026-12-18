@@ -1182,19 +1182,45 @@ fn summarize(text: &str) -> String {
     attach::title(text, 80)
 }
 
-/// The settings Arakun lays over Claude Code's own for a session.
-fn claude_settings() -> Value {
-    claude_settings_with(crate::settings::claude_idle_compaction())
+/// The settings Arakun lays over Claude Code's own for a session in `cwd`.
+fn claude_settings(cwd: &Path) -> Value {
+    let own = claude_settings_files(cwd)
+        .iter()
+        .any(|f| sets_idle_compaction(f));
+    claude_settings_with((!own).then(crate::settings::claude_idle_compaction))
 }
 
-fn claude_settings_with(idle_compaction: bool) -> Value {
+fn claude_settings_with(idle_compaction: Option<bool>) -> Value {
     // Claude's Read tool reads from disk, never through
     // `fs/read_text_file`: only its own rules make it ask first.
     let mut settings = super::secret_reads::claude_settings();
     // The adapter compacts an idle session unless told not to; that changes
-    // the conversation while nobody is looking, so it waits for a yes.
-    settings["idleCompaction"] = idle_compaction.into();
+    // the session while nobody is looking, so it waits for a yes. What is
+    // sent here outranks Claude Code's own settings files, so nothing is
+    // sent when one of them decides it.
+    if let Some(on) = idle_compaction {
+        settings["idleCompaction"] = on.into();
+    }
     settings
+}
+
+/// Claude Code's settings files for `cwd`: the user's, the project's and
+/// the project's local one.
+fn claude_settings_files(cwd: &Path) -> [PathBuf; 3] {
+    let project = cwd.join(".claude");
+    [
+        super::sandbox::claude_dir(&crate::platform::home()).join("settings.json"),
+        project.join("settings.json"),
+        project.join("settings.local.json"),
+    ]
+}
+
+/// Whether the settings file at `path` sets `idleCompaction`.
+fn sets_idle_compaction(path: &Path) -> bool {
+    std::fs::read(path)
+        .ok()
+        .and_then(|b| serde_json::from_slice::<Value>(&b).ok())
+        .is_some_and(|v| v.get("idleCompaction").is_some_and(Value::is_boolean))
 }
 
 /// What Claude's adapter appends to its system prompt: the window's commands
@@ -2519,7 +2545,7 @@ impl Thread {
         let meta = match self.kind {
             AgentKind::Claude => json!({
                 "systemPrompt": {"append": claude_system_hint(&self.cwd, self.meta.focus)},
-                "claudeCode": {"options": {"settings": claude_settings()}},
+                "claudeCode": {"options": {"settings": claude_settings(&self.cwd)}},
             }),
             // Arakun's own agent words its system prompt for the focus (`workers_ai::focus_in`).
             AgentKind::WorkersAi => json!({"arakun": {"focus": self.meta.focus}}),
@@ -6401,10 +6427,41 @@ mod tests {
 
     #[test]
     fn idle_compaction_waits_for_the_setting() {
-        assert_eq!(claude_settings_with(false)["idleCompaction"], json!(false));
-        assert_eq!(claude_settings_with(true)["idleCompaction"], json!(true));
+        let sent = |on| claude_settings_with(on)["idleCompaction"].clone();
+        assert_eq!(sent(Some(false)), json!(false));
+        assert_eq!(sent(Some(true)), json!(true));
+        assert_eq!(sent(None), Value::Null, "Claude Code's own setting decides");
         // The secret-file rules stay.
-        assert!(claude_settings_with(false)["permissions"]["ask"].is_array());
+        assert!(claude_settings_with(None)["permissions"]["ask"].is_array());
+    }
+
+    #[test]
+    fn claude_codes_own_idle_compaction_setting_is_found() {
+        let dir = std::env::temp_dir().join(format!("arakun-idle-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = |name: &str, text: &str| {
+            let p = dir.join(name);
+            std::fs::write(&p, text).unwrap();
+            p
+        };
+        assert!(sets_idle_compaction(&file(
+            "off.json",
+            r#"{"idleCompaction": false}"#
+        )));
+        assert!(sets_idle_compaction(&file(
+            "on.json",
+            r#"{"idleCompaction": true}"#
+        )));
+        assert!(!sets_idle_compaction(&file(
+            "other.json",
+            r#"{"model": "opus"}"#
+        )));
+        assert!(!sets_idle_compaction(&file("broken.json", "{")));
+        assert!(!sets_idle_compaction(&dir.join("missing.json")));
+        let files = claude_settings_files(Path::new("/p"));
+        assert_eq!(files[1], Path::new("/p/.claude/settings.json"));
+        assert_eq!(files[2], Path::new("/p/.claude/settings.local.json"));
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

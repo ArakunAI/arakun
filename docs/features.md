@@ -1609,5 +1609,7 @@ the 5-hour window cost at API prices, against how full the window is.
 
 Settings › Claude Code › Compact idle sessions, off by default, lets Claude Code compact a
 session over 200k tokens that sat idle for almost an hour, before its cache expires. The
-session then says it was compacted while idle. Sessions already running keep the setting
-they started with.
+session then says it was compacted while idle. An `idleCompaction` value in Claude Code's
+own settings (`~/.claude/settings.json`, or the project's `.claude/settings.json` or
+`settings.local.json`) wins over it. Sessions already running keep the setting they
+started with.

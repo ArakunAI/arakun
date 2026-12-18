@@ -8507,7 +8507,7 @@
   "@settings-row-idle-compaction-title": {
     "description": "Settings › Claude Code › Context: the name of a setting."
   },
-  "settings-row-idle-compaction-description": "A session over 200k tokens left idle for almost an hour is compacted before its prompt cache expires, so your next message takes less of your limit. Sessions already running keep what they started with.",
+  "settings-row-idle-compaction-description": "A session over 200k tokens left idle for almost an hour is compacted before its prompt cache expires, so your next message takes less of your limit. An idleCompaction value in Claude Code's own settings wins. Sessions already running keep what they started with.",
   "@settings-row-idle-compaction-description": {
     "description": "Settings › Claude Code › Context: the help text under Compact idle sessions. The prompt cache is the provider's copy of the conversation, which expires an hour after its last use; compacting summarizes the conversation."
   },
