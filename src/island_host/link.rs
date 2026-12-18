@@ -243,6 +243,7 @@ fn start_island() -> std::io::Result<()> {
         .open(dir.join("island.log"))?;
     let mut cmd = std::process::Command::new(exe);
     cmd.arg("island-host")
+        .env(crate::island::SHOW_VAR, crate::island::show().id())
         .stdin(std::process::Stdio::null())
         .stdout(log.try_clone()?)
         .stderr(log);

@@ -38,8 +38,8 @@ pub enum ToIsland {
     Pin {
         on: Option<bool>,
     },
-    /// Brings out an island that hides while nothing needs the user, for a
-    /// few seconds (`isl::REVEAL_FOR`), without changing the setting.
+    /// Brings out an island that hides while nothing needs the user for
+    /// `isl::REVEAL_FOR` (8 s) and its 2 s grace, without changing the setting.
     Reveal,
     /// Presses a button of the card showing.
     Press {

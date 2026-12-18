@@ -202,6 +202,16 @@ impl Show {
     }
 }
 
+/// The choice a host the app starts opens with (`island_host::link`), so
+/// one that hides doesn't show until the first feed comes.
+pub const SHOW_VAR: &str = "ARAKUN_ISLAND_SHOW";
+
+/// What a new island shows by `SHOW_VAR`'s value; Always without it, as
+/// for a host an agent started without the app.
+fn starting_show(var: Option<&str>) -> Show {
+    var.and_then(Show::from_id).unwrap_or_default()
+}
+
 static SHOW: AtomicU8 = AtomicU8::new(Show::Always as u8);
 
 /// When the island shows (Settings › General, `island` in the state file).
@@ -1458,6 +1468,7 @@ impl Island {
         })
         .detach();
         let edge = screen_edge();
+        let show = starting_show(std::env::var(SHOW_VAR).ok().as_deref());
         let view = View::Compact(Phase::Sleeping);
         let (w, h) = view.size(edge);
         let mut island = Island {
@@ -1500,9 +1511,9 @@ impl Island {
             tick_asleep,
             call: None,
             recording: None,
-            show: Show::Always,
+            show,
             presence: Presence::default(),
-            out: true,
+            out: show == Show::Always,
             revealed_until: None,
             small: cx.new(|cx| Mascot::new(SMALL_W, cx).awake().color(gpui::white())),
             big: cx.new(|cx| Mascot::new(BIG_W, cx).awake().color(gpui::white())),
@@ -1636,6 +1647,8 @@ impl Island {
     /// Something the user should see, or something they asked for: what
     /// brings a hiding island out.
     fn calling(&self, now: Instant) -> bool {
+        // A recording doesn't refresh the island when it starts, so it
+        // isn't promised here though it counts once something else does.
         self.alerts.front().is_some()
             || needs_you(&self.feed.rows)
             || self.call.is_some()
@@ -3823,6 +3836,16 @@ mod tests {
         assert!(p.out(Show::Attention, false, at(4_000)));
         assert!(p.out(Show::Attention, false, at(5_900)));
         assert!(!p.out(Show::Attention, false, at(6_000)));
+    }
+
+    #[test]
+    fn a_new_island_starts_as_the_app_said() {
+        assert_eq!(starting_show(None), Show::Always);
+        assert_eq!(starting_show(Some("attention")), Show::Attention);
+        assert_eq!(starting_show(Some("later")), Show::Always);
+        // Hiding from the start: no blink before the first feed.
+        let mut p = Presence::default();
+        assert!(!p.out(starting_show(Some("attention")), false, Instant::now()));
     }
 
     #[test]
