@@ -350,6 +350,22 @@ fn merge_problem(p: Error, head: &str) -> Error {
     }
 }
 
+/// A failed `enqueuePullRequest`. GitHub does not document what it says when
+/// `expectedHeadOid` is no longer the head, so any refusal that names the head
+/// or an oid counts as a branch that moved.
+fn queue_problem(p: Error, head: &str) -> Error {
+    match &p {
+        Error::Other(text)
+            if ["head", "oid"]
+                .iter()
+                .any(|w| text.to_lowercase().contains(w)) =>
+        {
+            Error::Other(t!("pr-merge-moved", commit = short_sha(head)).to_string())
+        }
+        _ => merge_problem(p, head),
+    }
+}
+
 #[allow(dead_code)] // Not offered in the view yet.
 fn request_review_cmd(item: &ItemRef, logins: &[String]) -> Result<Cmd, Error> {
     pulls_only(item)?;
@@ -648,12 +664,12 @@ fn merge_with(
     let merge = merge_cmd(item, method, head)?;
     // Unread, the merge goes the way it always did: `gh pr merge`.
     let route = read_route(item, &mut run).unwrap_or_default();
-    let send = if route.enqueues() {
-        enqueue_cmd(&route.id, head)
+    if route.enqueues() {
+        act_with(false, enqueue_cmd(&route.id, head), &mut run)
+            .map_err(|p| queue_problem(p, head))?;
     } else {
-        Ok(merge)
-    };
-    act_with(false, send, &mut run).map_err(|p| merge_problem(p, head))?;
+        act_with(false, Ok(merge), &mut run).map_err(|p| merge_problem(p, head))?;
+    }
     // The merge is done or queued by now: a failed read is not a failed merge.
     let outcome = act_with(false, merge_state_cmd(item), &mut run)
         .map_or(MergeOutcome::Sent, |state| merge_outcome(&state));
@@ -1153,6 +1169,45 @@ mod tests {
             assert_eq!(merge_route(answer), MergeRoute::default(), "{answer}");
         }
         assert!(pull_query_cmd(&item(ItemKind::Issue), MERGE_ROUTE).is_err());
+    }
+
+    #[test]
+    fn a_queue_refusal_about_the_head_says_the_branch_moved() {
+        let moved = Error::Other(t!("pr-merge-moved", commit = short_sha(SHA)).to_string());
+        for text in [
+            "GraphQL: Expected head oid does not match (enqueuePullRequest)",
+            "GraphQL: Head branch was modified. Review and try the merge again. (enqueuePullRequest)",
+            "GraphQL: expectedHeadOid is stale",
+        ] {
+            assert_eq!(
+                queue_problem(Error::Other(text.into()), SHA),
+                moved,
+                "{text}"
+            );
+        }
+        let other = Error::Other(
+            "GraphQL: Required status check \"test\" is expected. (enqueuePullRequest)".into(),
+        );
+        assert_eq!(queue_problem(other.clone(), SHA), other);
+        // Through the merge: the queue mutation refused, nothing more is read.
+        let mut seen = Vec::new();
+        let refused = merge_with(
+            false,
+            &item(ItemKind::Pull),
+            MergeMethod::Squash,
+            SHA,
+            |cmd| {
+                seen.push(call(cmd));
+                match call(cmd) {
+                    "route" => Ok(STACKED.as_bytes().to_vec()),
+                    _ => Err(Error::Other(
+                        "GraphQL: Expected head oid does not match".into(),
+                    )),
+                }
+            },
+        );
+        assert_eq!(refused, Err(moved));
+        assert_eq!(seen, ["route", "enqueue"]);
     }
 
     #[test]
