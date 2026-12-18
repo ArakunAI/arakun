@@ -205,8 +205,8 @@ pub const COMMANDS: &[Command] = &[
         "restart",
         "restart [--now]",
         "quit and start again, on the installed build, once other sessions' running turns \
-         finish (10 minutes at most); agent turns it cuts off go on by themselves after it; \
-         --now restarts at once",
+         finish (10 minutes at most); the island starts again too; agent turns it cuts off go \
+         on by themselves after it; --now restarts at once",
     ),
     user(
         "update",
