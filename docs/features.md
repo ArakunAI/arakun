@@ -1605,7 +1605,10 @@ session again. When that is a large share of the 5-hour limit (5% or more), or a
 of 200k tokens or more when the share is not known yet, the composer holds the message
 and says how long the session was idle and what sending costs: Cancel, "Compact, then
 send" or "Send anyway". The share is measured from the seat's own use: what its turns in
-the 5-hour window cost at API prices, against how full the window is.
+the 5-hour window cost at API prices, against how full the window is. When those turns
+explain too little of the window, because most of it was used on claude.ai, in the CLI
+or in Claude Desktop, the notice gives the tokens only. Sessions on an API key get no
+notice.
 
 Settings › Claude Code › Compact idle sessions, off by default, lets Claude Code compact a
 session over 200k tokens that sat idle for almost an hour, before its cache expires. The

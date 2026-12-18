@@ -28,6 +28,13 @@ const NOTABLE_TOKENS: u64 = 200_000;
 const MIN_MEASURED_PERCENT: u64 = 3;
 /// A cache write that lasts an hour costs twice the model's input price.
 const HOUR_WRITE: f64 = 2.;
+/// About half of what one percent of a Pro plan's 5-hour window holds at API
+/// prices; Max 5x and 20x hold five and twenty times as much. The log has
+/// only Arakun's turns, while claude.ai, the CLI and Claude Desktop fill the
+/// same window: a measure below this says Arakun's turns explain less than
+/// about half of the window, and a share worked out from them would read
+/// far too high (a small resume as "100%"). Then the notice gives tokens only.
+const LEAST_USD_PER_PERCENT: f64 = 0.03;
 
 /// A resume worth a word before it goes.
 #[derive(Clone, Debug, PartialEq)]
@@ -92,7 +99,30 @@ pub fn usd_per_percent(
         .filter(|t| (start..=usage.at).contains(&t.at) && on_seat(&t.session))
         .map(|t| t.cost)
         .sum();
-    (cost > 0.).then(|| cost / window.percent as f64)
+    let rate = cost / window.percent as f64;
+    (rate >= LEAST_USD_PER_PERCENT * plan_scale(&usage.tier)).then_some(rate)
+}
+
+/// How many times Pro's 5-hour window the plan's holds, from its tier
+/// (`default_claude_max_5x`); 1 when the tier says nothing.
+fn plan_scale(tier: &str) -> f64 {
+    if tier.contains("max_20x") {
+        20.
+    } else if tier.contains("max_5x") {
+        5.
+    } else {
+        1.
+    }
+}
+
+/// The seat a session saved without one runs on: the one Claude Code runs on
+/// now, so its turns count with that seat's.
+pub fn seat_name(seat: Option<&str>, borrowed_active: bool) -> &str {
+    match seat {
+        Some(name) => name,
+        None if borrowed_active => seats::BORROWED,
+        None => seats::OWN,
+    }
 }
 
 /// Where the 5-hour window starts, for reading only the turns in it.
@@ -178,6 +208,25 @@ mod tests {
     }
 
     #[test]
+    fn use_outside_arakun_gives_tokens_only() {
+        // 40% of a Max 5x window, $2 of it in Arakun: $0.05 a percent, under
+        // the $0.15 floor, so most of the window was used elsewhere.
+        let mut u = usage(40, NOW);
+        u.tier = "default_claude_max_5x".into();
+        let turns = [turn(NOW - 60, "a", 2.)];
+        assert_eq!(usd_per_percent(&u, &turns, |_| true), None);
+        // 150k tokens of Opus would have read as 30%; now nothing is said...
+        assert_eq!(check(NOW, session(NOW - 2 * 3_600, 150_000), None), None);
+        // ...and a large context gets the tokens-only notice.
+        let cold = check(NOW, session(NOW - 2 * 3_600, 250_000), None).unwrap();
+        assert_eq!(cold.percent, None);
+        // With $12 of it in Arakun the measure stands.
+        let turns = [turn(NOW - 60, "a", 12.)];
+        let rate = usd_per_percent(&u, &turns, |_| true).unwrap();
+        assert!((rate - 0.3).abs() < 1e-9, "{rate}");
+    }
+
+    #[test]
     fn a_warm_cache_or_a_small_resume_says_nothing() {
         // Opus 4.7 input is $5 per million: 400k tokens rewritten for an hour
         // cost $4, 8% at $0.50 a percent.
@@ -232,5 +281,12 @@ mod tests {
             Some(40)
         );
         assert_eq!(seat_usage(&all, Some("gone")), None);
+        assert_eq!(
+            seat_name(None, false),
+            seats::OWN,
+            "a session saved without a seat is on the active one"
+        );
+        assert_eq!(seat_name(None, true), seats::BORROWED);
+        assert_eq!(seat_name(Some("work"), true), "work");
     }
 }

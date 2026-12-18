@@ -233,6 +233,15 @@ pub(super) enum Resume {
     CompactFirst,
 }
 
+impl Resume {
+    /// Whether the send stops a running turn (Ctrl+Enter). Never after a
+    /// compaction asked for first: the compaction is that turn, and stopping
+    /// it would send the whole session after all.
+    fn sends_now(self, now: bool) -> bool {
+        now && self != Resume::CompactFirst
+    }
+}
+
 /// A draft taken out of the composer to be sent.
 pub(super) struct Outgoing {
     pub text: String,
@@ -1157,7 +1166,7 @@ impl Shell {
                 cx.notify();
             });
         }
-        self.send_prompt(out.text, now, window, cx);
+        self.send_prompt(out.text, resume.sends_now(now), window, cx);
     }
 
     /// What sending to the active session costs, when its prompt cache has
@@ -1178,7 +1187,8 @@ impl Shell {
         let seat = t.meta().seat;
         let seats = crate::agent::plan::known_seats();
         let plan = cold::seat_usage(&seats, seat.as_deref());
-        if plan.is_none() && !usage.cost_estimate {
+        // An API key pays per token: there is no 5-hour limit to speak of.
+        if !usage.cost_estimate {
             return None;
         }
         let session = cold::Session {
@@ -1200,14 +1210,18 @@ impl Shell {
         cold::check(now, session, rate)
     }
 
-    /// The ids of the Claude Code sessions saved on `seat`.
+    /// The ids of the Claude Code sessions on `seat`, those saved without
+    /// one on the seat Claude Code runs on now.
     fn sessions_on_seat(&self, seat: Option<&str>) -> std::collections::HashSet<String> {
+        let borrowed = crate::agent::plan::active_is_borrowed();
+        let name = |seat| crate::cold_resume::seat_name(seat, borrowed);
+        let seat = name(seat);
         self.projects
             .iter()
             .flat_map(|p| &p.environments)
             .flat_map(|e| &e.sessions)
             .filter_map(|s| s.meta.as_ref())
-            .filter(|m| m.agent == AgentKind::Claude && m.seat.as_deref() == seat)
+            .filter(|m| m.agent == AgentKind::Claude && name(m.seat.as_deref()) == seat)
             .filter_map(|m| m.session_id.clone())
             .collect()
     }
@@ -1364,6 +1378,16 @@ pub(super) fn focus_icon(focus: crate::agent::Focus) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn compacting_first_never_stops_its_own_compaction() {
+        // Ctrl+Enter stops the running turn for the message; after "Compact,
+        // then send" that turn is the compaction, so the message waits for it.
+        assert!(!Resume::CompactFirst.sends_now(true));
+        assert!(Resume::Send.sends_now(true));
+        assert!(Resume::Ask.sends_now(true));
+        assert!(!Resume::Send.sends_now(false));
+    }
 
     #[test]
     fn the_placeholder_names_the_agent_and_queues_while_it_works() {
