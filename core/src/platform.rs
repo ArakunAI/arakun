@@ -489,7 +489,9 @@ fn spawn_notification(
         if critical {
             cmd.args(["-u", "critical"]);
         }
-        cmd.arg("--").arg(title).arg(body);
+        // The body is markup to the notification server (links, images): text
+        // from a program or an agent must show as written.
+        cmd.arg("--").arg(title).arg(markup_escape(body));
         cmd
     };
     cmd.stdin(Stdio::null())
@@ -498,6 +500,21 @@ fn spawn_notification(
     cmd.spawn()
         .inspect_err(|e| eprintln!("arakun: notification: {e}"))
         .ok()
+}
+
+/// `text` as plain text in freedesktop notification markup.
+#[cfg(not(any(windows, target_os = "macos")))]
+fn markup_escape(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for c in text.chars() {
+        match c {
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            c => out.push(c),
+        }
+    }
+    out
 }
 
 /// Starts playing a WAV file; the child ends when the sound does, and killing it stops
@@ -2574,6 +2591,15 @@ mod tests {
     use super::*;
     #[cfg(unix)]
     use std::time::{Duration, Instant};
+
+    #[cfg(not(any(windows, target_os = "macos")))]
+    #[test]
+    fn a_notification_body_shows_markup_as_text() {
+        assert_eq!(
+            markup_escape(r#"<a href="https://x">Tom & Jerry</a> <img src="/p">"#),
+            r#"&lt;a href="https://x"&gt;Tom &amp; Jerry&lt;/a&gt; &lt;img src="/p"&gt;"#
+        );
+    }
 
     #[test]
     fn agent_home_is_the_variable_only_when_it_is_a_full_path() {
