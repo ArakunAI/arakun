@@ -22,6 +22,7 @@ use super::auth;
 use super::diff;
 use super::launch;
 use super::ledger;
+use super::limit_wait;
 use super::loops::{self, Stuck};
 use super::rpc::{Connection, Dialect, Incoming, RpcError, unix_now, uuid_v4};
 use super::seats;
@@ -715,6 +716,9 @@ pub enum ThreadEvent {
     /// The work held past a turn's end (a held prompt, subagents) is done, and
     /// no turn followed it.
     Settled,
+    /// The turn a usage limit ended will not continue after all (Stop, Don't
+    /// continue): what waited for its end goes now.
+    LimitWaitDropped,
     /// `Thread::fork` made a copy of the session under a new id.
     Forked(SessionMeta),
     /// `Thread::confirm_rewind` forked the session before `prompt`, which goes
@@ -1111,6 +1115,13 @@ pub struct Thread {
     stuck_dismissed: Vec<String>,
     /// Sent once the turn "Stop and rethink" cancelled has stopped.
     rethink: Option<String>,
+    /// When the turn a usage limit ended continues (unix seconds): just after
+    /// the limit resets. The queue waits for it.
+    limit_due: Option<u64>,
+    /// Turns that continued by themselves after a usage limit since the user
+    /// last sent a prompt.
+    limit_continues: u8,
+    _limit_wait: Option<Task<()>>,
     /// A check arakun offers to set up for a project that has none, until answered.
     check_offer: Option<String>,
     check_offered: bool,
@@ -1723,6 +1734,9 @@ impl Thread {
             stuck: None,
             stuck_dismissed: Vec::new(),
             rethink: None,
+            limit_due: None,
+            limit_continues: 0,
+            _limit_wait: None,
             check_offer: None,
             check_offered: false,
             watch_offer: None,
@@ -2978,6 +2992,7 @@ impl Thread {
         if !self.can_retry() {
             return;
         }
+        self.stop_limit_wait();
         match (
             &self.status,
             self.conn.is_some() && self.session_id.is_some(),
@@ -3174,6 +3189,10 @@ impl Thread {
         if prompt.is_empty() {
             return;
         }
+        // The user's prompt goes now, and the turns after it may continue by
+        // themselves again.
+        self.stop_limit_wait();
+        self.limit_continues = 0;
         // The user moved on: the card's question is no longer theirs to answer.
         self.cancel_secrets(super::secret::Why::NewMessage, cx);
         if !self.title_locked && self.meta.title.is_empty() {
@@ -3877,6 +3896,8 @@ impl Thread {
         self.settle_turn(cx);
         self.tool_started.clear();
         let cancelled = std::mem::take(&mut self.cancelling);
+        // When the usage limit that ended the turn resets.
+        let mut limit_reset = None;
         let stop_reason = match result {
             Ok(v) => {
                 // Claude's adapter puts a turn's terminal failure (usage limit, API
@@ -3884,6 +3905,7 @@ impl Thread {
                 // error text out of the transcript.
                 let failure = &v["_meta"]["jetbrains"]["air"]["sessionFailure"];
                 if failure.is_object() {
+                    limit_reset = limit_wait::failure_reset(failure, self.rejected_reset());
                     self.session_failure(failure, cx);
                 }
                 let stop = str_of(&v, "stopReason").unwrap_or_else(|| "end_turn".into());
@@ -3907,6 +3929,7 @@ impl Thread {
                 "cancelled".into()
             }
             Err(e) => {
+                limit_reset = limit_wait::error_reset(&e);
                 let (at, msg) = if e.code == RpcError::DISCONNECTED {
                     let msg = t!("agent-thread-stopped-responding", agent = self.kind.label())
                         .to_string();
@@ -3926,6 +3949,9 @@ impl Thread {
         {
             self.notice(failure, true, cx);
         }
+        if let Some(at) = limit_reset.filter(|_| !cancelled) {
+            self.wait_for_limit(at, cx);
+        }
         // A subagent still running may still be asking.
         if self.status == ThreadStatus::Idle && !self.permissions.is_empty() {
             self.set_status(ThreadStatus::NeedsInput, cx);
@@ -3939,7 +3965,8 @@ impl Thread {
     }
 
     fn drain_queue(&mut self, cx: &mut Context<Self>) {
-        if self.status != ThreadStatus::Idle || self.applying_config {
+        // A prompt sent before the limit resets would only hit it again.
+        if self.status != ThreadStatus::Idle || self.applying_config || self.limit_due.is_some() {
             return;
         }
         if let Some(prompt) = self.rethink.take() {
@@ -3961,6 +3988,10 @@ impl Thread {
             return;
         }
         self.urgent = 0;
+        if self.stop_limit_wait() {
+            cx.emit(ThreadEvent::LimitWaitDropped);
+            self.meta_changed(cx);
+        }
         let stopping = self.is_busy() || self.in_background();
         if pauses_on_cancel(stopping, self.queue.len()) {
             self.queue_paused = true;
@@ -4128,6 +4159,101 @@ impl Thread {
             self.stuck_dismissed.push(stuck.key);
             cx.notify();
         }
+    }
+
+    /// When the turn a usage limit ended continues by itself (unix seconds).
+    pub fn limit_due(&self) -> Option<u64> {
+        self.limit_due
+    }
+
+    /// The reset of the plan window the turn's `rate_limit_event` rejected.
+    fn rejected_reset(&self) -> Option<u64> {
+        self.usage
+            .limit
+            .as_ref()
+            .filter(|l| l.status == LimitStatus::Rejected)
+            .and_then(|l| l.resets_at)
+    }
+
+    /// The usage limit ended the turn and resets at `resets_at`: the turn
+    /// continues then, and the chat says so, since it spends the plan's usage
+    /// while nobody watches.
+    fn wait_for_limit(&mut self, resets_at: u64, cx: &mut Context<Self>) {
+        let due = match limit_wait::next(resets_at, unix_now(), self.limit_continues) {
+            limit_wait::Next::Wait { due } => due,
+            limit_wait::Next::TooMany => {
+                let text = t!(
+                    "agent-thread-limit-stopped-continuing",
+                    count = limit_wait::MAX_CONTINUES
+                );
+                self.notice(text.to_string(), false, cx);
+                return;
+            }
+            // The failure's own notice says when it resets.
+            limit_wait::Next::TooFar => return,
+        };
+        self.limit_due = Some(due);
+        let time = crate::when::clock(due);
+        let text = t!(
+            "agent-thread-limit-waiting",
+            agent = self.kind.label(),
+            time = time
+        );
+        self.notice(text.to_string(), false, cx);
+        self._limit_wait = Some(cx.spawn(async move |this, cx| {
+            while let Some(wait) = limit_wait::sleep(due, unix_now()) {
+                cx.background_executor().timer(wait).await;
+            }
+            let _ = this.update(cx, |t, cx| t.continue_after_limit(false, cx));
+        }));
+        self.meta_changed(cx);
+    }
+
+    /// Continues the turn the usage limit ended: once the limit reset, or
+    /// `now` when the user asks, which does not count toward the
+    /// continuations in a row.
+    pub fn continue_after_limit(&mut self, now: bool, cx: &mut Context<Self>) {
+        if !self.stop_limit_wait() {
+            return;
+        }
+        self.meta_changed(cx);
+        if !now {
+            self.limit_continues += 1;
+        }
+        let text = t!("agent-thread-limit-continuing", agent = self.kind.label());
+        self.notice(text.to_string(), false, cx);
+        let prompt = limit_wait::PROMPT.to_string();
+        let free = matches!(self.status, ThreadStatus::Idle | ThreadStatus::Error(_));
+        if free && self.ready() {
+            // A turn of its own, so the notices above stay in sight and what it
+            // spends is counted apart.
+            return self.start_turn(prompt, true, cx);
+        }
+        // A turn the agent took by itself, or a restart, is under way: the
+        // prompt goes once that is over.
+        self.rethink = Some(prompt);
+        if matches!(self.status, ThreadStatus::Error(_)) && self.conn.is_none() {
+            self.connect(cx);
+        }
+    }
+
+    /// The turn the usage limit ended stays stopped. The queue waits too,
+    /// paused, for the user to send it.
+    pub fn dont_continue(&mut self, cx: &mut Context<Self>) {
+        if !self.stop_limit_wait() {
+            return;
+        }
+        if !self.queue.is_empty() {
+            self.queue_paused = true;
+        }
+        cx.emit(ThreadEvent::LimitWaitDropped);
+        self.meta_changed(cx);
+    }
+
+    /// Ends the wait for the usage limit; whether there was one.
+    fn stop_limit_wait(&mut self) -> bool {
+        self._limit_wait = None;
+        self.limit_due.take().is_some()
     }
 
     pub fn check_offer(&self) -> Option<&str> {

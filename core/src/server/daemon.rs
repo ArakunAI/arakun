@@ -2495,13 +2495,14 @@ impl Daemon {
         };
         let t = live.thread.read(cx);
         // A command left in the background keeps it too, as its end may wake
-        // the agent, unless the session was archived: then it goes with it.
+        // the agent, unless the session was archived: then it goes with it. So
+        // does a turn waiting for the usage limit to reset.
         let archived = self.store.session(id).is_some_and(|s| s.settled);
         let busy = matches!(status_of(t), Status::Working | Status::NeedsInput)
             || if archived {
                 t.in_background()
             } else {
-                t.keeps_agent()
+                t.keeps_agent() || t.limit_due().is_some()
             };
         if busy || self.watched(id) {
             return;

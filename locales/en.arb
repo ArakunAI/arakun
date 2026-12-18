@@ -252,6 +252,18 @@
   "@agent-thread-limit-near": {
     "description": "Chat footer: a usage limit is almost used up. {name} is the limit's name, such as \"5h limit\"."
   },
+  "agent-thread-limit-waiting": "Usage limit reached. {agent} continues this turn at {time}, when the limit resets. Keep Arakun open until then.",
+  "@agent-thread-limit-waiting": {
+    "description": "Chat notice: a usage limit stopped the turn, and Arakun will send the agent on by itself once the limit resets. {agent} is the agent's name, such as Claude; {time} is a clock time, such as 15:40."
+  },
+  "agent-thread-limit-continuing": "{agent} continues the turn that the usage limit stopped.",
+  "@agent-thread-limit-continuing": {
+    "description": "Chat notice: Arakun sends the agent on with the turn a usage limit stopped, at the reset or because the person clicked Continue now. {agent} is the agent's name, such as Claude."
+  },
+  "agent-thread-limit-stopped-continuing": "The usage limit stopped this turn again after {count, plural, one {# automatic continuation} other {# automatic continuations}}. Send a message to go on.",
+  "@agent-thread-limit-stopped-continuing": {
+    "description": "Chat notice: the turn hit the usage limit again after Arakun continued it by itself {count} times in a row, so Arakun stops continuing it."
+  },
   "agent-thread-continued-with": "Continued with {agent}",
   "@agent-thread-continued-with": {
     "description": "Chat › notice: a session's history was handed to another agent, which goes on from here. {agent} is that agent's name, such as Codex."
@@ -667,6 +679,18 @@
   "agent-view-footer-keep-going": "Keep going",
   "@agent-view-footer-keep-going": {
     "description": "Chat › above the composer: when the agent seems stuck in a loop, lets it go on."
+  },
+  "agent-view-footer-limit-waiting": "Continues at {time}, after the usage limit resets",
+  "@agent-view-footer-limit-waiting": {
+    "description": "Chat › above the composer: a usage limit stopped the turn, and it continues by itself at {time}, a clock time such as 15:40."
+  },
+  "agent-view-footer-continue-now": "Continue now",
+  "@agent-view-footer-continue-now": {
+    "description": "Chat › above the composer: button. Sends the agent on with the turn the usage limit stopped without waiting for the reset."
+  },
+  "agent-view-footer-dont-continue": "Don't continue",
+  "@agent-view-footer-dont-continue": {
+    "description": "Chat › above the composer: button. Cancels the automatic continuation of the turn the usage limit stopped."
   },
   "agent-view-footer-check-offer": "No check here yet. Run “{command}” after turns that edit files?",
   "@agent-view-footer-check-offer": {

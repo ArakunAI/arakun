@@ -88,6 +88,20 @@ fn listed_status(t: &Thread) -> Status {
     status_of(t).listed(t.in_background())
 }
 
+/// The agent's last words in `t`, handed to the sessions chained after it.
+fn last_reply(t: &Thread) -> String {
+    t.entries()
+        .iter()
+        .rev()
+        .find_map(|e| match &**e {
+            crate::agent::Entry::Agent { text } if !text.trim().is_empty() => {
+                Some(text.trim().to_string())
+            }
+            _ => None,
+        })
+        .unwrap_or_default()
+}
+
 pub fn status_of(t: &Thread) -> Status {
     match t.status() {
         ThreadStatus::NeedsInput => Status::NeedsInput,
@@ -766,6 +780,12 @@ impl Shell {
                     cx.notify();
                 }
             }
+            ThreadEvent::LimitWaitDropped => {
+                let t = thread.read(cx);
+                let (status, last_reply) = (listed_status(t), last_reply(t));
+                self.run_chains_after(id, status, &last_reply, window, cx);
+                self.retire_if_hidden(env_path, id, cx);
+            }
             ThreadEvent::Finished { stop_reason } => {
                 let t = thread.read(cx);
                 let seconds = t.last_turn_ms().map(|ms| ("seconds", ms / 1000));
@@ -774,17 +794,7 @@ impl Shell {
                     &[("agent", t.kind().id()), ("stop_reason", stop_reason)],
                     seconds.as_slice(),
                 );
-                let last_reply = t
-                    .entries()
-                    .iter()
-                    .rev()
-                    .find_map(|e| match &**e {
-                        crate::agent::Entry::Agent { text } if !text.trim().is_empty() => {
-                            Some(text.trim().to_string())
-                        }
-                        _ => None,
-                    })
-                    .unwrap_or_default();
+                let last_reply = last_reply(t);
                 let (status, (added, removed), meta) = (listed_status(t), t.diff_stats(), t.meta());
                 let transcript = t.transcript(cx);
                 let mut turns: Vec<crate::memory::Turn> = Vec::new();
@@ -854,8 +864,12 @@ impl Shell {
                 })
                 .detach();
                 self.save(cx);
-                self.check_after_turn(env_path, id, thread, stop_reason, window, cx);
-                self.run_chains_after(id, status, &last_reply, window, cx);
+                // A turn waiting for the usage limit to reset is not over: the
+                // check and the chained sessions wait for the turn it continues.
+                if thread.read(cx).limit_due().is_none() {
+                    self.check_after_turn(env_path, id, thread, stop_reason, window, cx);
+                    self.run_chains_after(id, status, &last_reply, window, cx);
+                }
                 // The island keeps how the turn ended, for after the thread is retired.
                 self.feed_island(window, cx);
                 self.retire_if_hidden(env_path, id, cx);
@@ -882,7 +896,8 @@ impl Shell {
             return;
         };
         // A command left in the background keeps the agent, whose turn its end
-        // may start, unless the session was archived: then it goes with it.
+        // may start, unless the session was archived: then it goes with it. So
+        // does a turn waiting for the usage limit to reset.
         let archived = env.sessions[i].settled;
         let busy = matches!(env.sessions[i].status, Status::Working | Status::NeedsInput)
             || env.sessions[i].live.as_ref().is_some_and(|l| {
@@ -890,7 +905,7 @@ impl Shell {
                 if archived {
                     t.in_background()
                 } else {
-                    t.keeps_agent()
+                    t.keeps_agent() || t.limit_due().is_some()
                 }
             });
         if open || busy || self.check_running(id) || self.phone_watching(env_path, id) {
