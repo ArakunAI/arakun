@@ -500,6 +500,10 @@
   "@agent-view-work-thought": {
     "description": "Chat › a finished turn's fold: the summary when the agent only thought and used no tools."
   },
+  "agent-view-turn-cause-finished": "{name} finished",
+  "@agent-view-turn-cause-finished": {
+    "description": "Chat › the row heading a turn the agent took by itself, before \"Worked for 14s\": what woke it. {name} is the subagent, command or workflow that ended, in the agent's words."
+  },
   "agent-view-unread": "{count, plural, one {# update since you left} other {# updates since you left}}",
   "@agent-view-unread": {
     "description": "Chat › the divider above the first turn that came while the user was in another session or app: how many turns came since."

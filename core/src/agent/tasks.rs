@@ -34,6 +34,9 @@ struct Work {
     name: String,
     /// Unix seconds.
     started: u64,
+    /// A command or monitor left in the background, such as a dev server,
+    /// which may run for as long as the session does.
+    open_ended: bool,
 }
 
 /// The running tasks of one session.
@@ -89,6 +92,7 @@ impl Tasks {
                     call: u["toolCallId"].as_str().map(str::to_string),
                     name: text("name").or(text("description")).unwrap_or("").into(),
                     started: super::rpc::unix_now(),
+                    open_ended: open_ended(u["taskType"].as_str()),
                 };
                 self.work.insert(id.to_string(), work);
                 Change::Work
@@ -119,13 +123,13 @@ impl Tasks {
         self.work.len()
     }
 
-    /// The background tasks that run, as names and when each started (Unix
-    /// seconds), oldest first.
-    pub(super) fn running_work(&self) -> Vec<(String, u64)> {
-        let mut work: Vec<(String, u64)> = self
+    /// The background tasks that run, oldest first: each one's name, when it
+    /// started (Unix seconds), and whether it may run without end.
+    pub(super) fn running_work(&self) -> Vec<(String, u64, bool)> {
+        let mut work: Vec<(String, u64, bool)> = self
             .work
             .values()
-            .map(|w| (w.name.clone(), w.started))
+            .map(|w| (w.name.clone(), w.started, w.open_ended))
             .collect();
         work.sort_by(|a, b| a.1.cmp(&b.1).then_with(|| a.0.cmp(&b.0)));
         work
@@ -177,6 +181,17 @@ fn cause_of(description: &Value) -> Option<String> {
 /// The description Claude's adapter gives a turn when nothing names its cause.
 // l10n: the adapter's own words, matched, never shown.
 const NO_CAUSE: &str = "Claude Code started a turn without a prompt.";
+
+/// Whether a task of `kind` may run without end: a command sent to the
+/// background (a dev server) or a monitor. Claude's adapter 0.118.1 names
+/// them `shell` and `monitor` (`dist/async-tasks.js:922`); the raw kinds
+/// come from older ones.
+fn open_ended(kind: Option<&str>) -> bool {
+    matches!(
+        kind,
+        Some("shell" | "monitor" | "local_bash" | "local_monitor" | "mcp")
+    )
+}
 
 fn ends(state: Option<&str>) -> bool {
     matches!(state, Some("completed" | "failed" | "stopped"))
@@ -299,10 +314,12 @@ mod tests {
         workflow["name"] = json!("");
         workflow["description"] = json!("Review the diff");
         t.update(&workflow);
-        let names: Vec<String> = t.running_work().into_iter().map(|(n, _)| n).collect();
+        let names: Vec<String> = t.running_work().into_iter().map(|w| w.0).collect();
         assert_eq!(names, ["Review the diff", "b1"]);
+        let open: Vec<bool> = t.running_work().into_iter().map(|w| w.2).collect();
+        assert_eq!(open, [false, true], "a background command may never end");
         t.update(&state("b1", "completed"));
-        let names: Vec<String> = t.running_work().into_iter().map(|(n, _)| n).collect();
+        let names: Vec<String> = t.running_work().into_iter().map(|w| w.0).collect();
         assert_eq!(names, ["Review the diff"]);
         let started = t.running_work()[0].1;
         assert!(crate::agent::rpc::unix_now().abs_diff(started) < 5);

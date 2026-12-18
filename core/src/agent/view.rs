@@ -147,6 +147,16 @@ fn waiting_on(content: &[Arc<Entry>], cwd: &Path) -> Option<(String, Option<Stri
     }
 }
 
+/// Whether the view redraws on a timer: the session works or waits, or
+/// work that is to end runs on. A dev server left in the background would
+/// otherwise keep it redrawing for as long as it runs.
+fn ticks_for(status: &ThreadStatus, work: &[super::LiveWork]) -> bool {
+    matches!(
+        status,
+        ThreadStatus::Working | ThreadStatus::NeedsInput | ThreadStatus::Connecting
+    ) || work.iter().any(|w| !w.open_ended)
+}
+
 fn fmt_clock(unix: u64) -> String {
     match crate::schedule::local(unix) {
         Some(tm) => format!("{:02}:{:02}", tm.hour, tm.minute),
@@ -491,11 +501,8 @@ pub struct ThreadView {
     /// the raccoon sits on top of, and the height it was last told.
     above_input: Rc<Cell<f32>>,
     perched_on: f32,
-    /// How many turns there were when the user last saw the session; None
-    /// until it is first drawn in a focused window.
-    seen_turns: Option<usize>,
-    /// The first turn the user has not seen, under the unread divider.
-    unread_from: Option<usize>,
+    /// Where the turns the user has not seen start.
+    unread: unread::Unread,
     /// Secrets the user clicked to see here, forgotten when the view closes.
     shown: HashSet<String>,
     /// The selection holds a hidden secret and Copy asked what to copy.
@@ -632,8 +639,7 @@ impl ThreadView {
             mascot: cx.new(|cx| Mascot::new(MASCOT_W, cx).dancer().shy()),
             above_input: Rc::new(Cell::new(0.)),
             perched_on: 0.,
-            seen_turns: None,
-            unread_from: None,
+            unread: unread::Unread::default(),
             _subs: subs,
         };
         this.sync_outline(None, cx);
@@ -860,10 +866,7 @@ impl ThreadView {
 
     fn is_busy_for_tick(&self, cx: &App) -> bool {
         let t = self.thread.read(cx);
-        matches!(
-            t.status(),
-            ThreadStatus::Working | ThreadStatus::NeedsInput | ThreadStatus::Connecting
-        ) || !t.live_work().is_empty()
+        ticks_for(&t.status(), &t.live_work())
     }
 
     pub fn mascot(&self) -> Entity<Mascot> {
@@ -2206,9 +2209,7 @@ impl ThreadView {
             Some(Entry::AutoTurn { .. })
         );
         let cause = match entries.first().map(Arc::as_ref) {
-            Some(Entry::AutoTurn { cause: Some(c), .. }) => {
-                Some(crate::redact::chat_text(c).0.into_owned())
-            }
+            Some(Entry::AutoTurn { cause: Some(c), .. }) => Some(shown_cause(c)),
             _ => None,
         };
         if slice != TurnSlice::Tail
@@ -2228,8 +2229,9 @@ impl ThreadView {
         }
 
         let body = &entries[body_start..];
-        // A turn the agent started by itself and ended with nothing to show.
-        if !live && body.is_empty() && auto {
+        // A turn the agent started by itself and ended with nothing to show,
+        // nor what woke it; one that says is its row alone.
+        if !live && body.is_empty() && auto && cause.is_none() {
             return div().into_any_element();
         }
         let content = &body[..body.len() - trailing_notices];
@@ -3456,6 +3458,25 @@ fn compaction_divider(removed: u64, before: Option<u64>, after: Option<u64>) -> 
     )
 }
 
+/// What woke the agent, in a turn's row: "cuota finished" for Claude Code's
+/// `Agent "cuota" completed`, else its words as they are.
+fn shown_cause(cause: &str) -> String {
+    let cause = crate::redact::chat_text(cause).0.into_owned();
+    match finished_name(&cause) {
+        Some(name) => t!("agent-view-turn-cause-finished", name = name).to_string(),
+        None => cause,
+    }
+}
+
+/// The name in a summary of the form `<kind> "<name>" completed…`, as
+/// Claude Code says a subagent, a command or a workflow ended.
+fn finished_name(cause: &str) -> Option<&str> {
+    let (kind, rest) = cause.split_once(" \"")?;
+    let (name, after) = rest.rsplit_once("\" completed")?;
+    let plain = |s: &str| !s.contains('"');
+    (plain(kind) && !name.is_empty() && plain(after)).then_some(name)
+}
+
 /// What woke the agent, ahead of its turn's "Worked for": brighter than the
 /// row, as the part that differs from turn to turn.
 fn woke_by(cause: String) -> AnyElement {
@@ -3562,6 +3583,7 @@ impl Render for ThreadView {
         }
         let above_input = (pinned.is_some() || live_work.is_some()).then(|| {
             let measured = self.above_input.clone();
+            let me = cx.entity_id();
             div()
                 .relative()
                 .flex()
@@ -3570,7 +3592,13 @@ impl Render for ThreadView {
                 .children(live_work)
                 .child(
                     gpui::canvas(
-                        move |bounds, _, _| measured.set(f32::from(bounds.size.height)),
+                        move |bounds, _, cx| {
+                            let h = f32::from(bounds.size.height);
+                            // Drawn again, the raccoon moves to the new height.
+                            if (h - measured.replace(h)).abs() >= 0.5 {
+                                cx.notify(me);
+                            }
+                        },
                         |_, _, _, _| {},
                     )
                     .absolute()
@@ -3770,6 +3798,47 @@ mod tests {
             }))
             .unwrap(),
         )
+    }
+
+    #[test]
+    fn a_finished_task_is_named_by_its_name() {
+        assert_eq!(finished_name("Agent \"cuota\" completed"), Some("cuota"));
+        assert_eq!(
+            finished_name("Background command \"npm test\" completed (exit code 0)"),
+            Some("npm test")
+        );
+        assert_eq!(
+            finished_name("Agent \"say \"hi\" twice\" completed"),
+            Some("say \"hi\" twice")
+        );
+        assert_eq!(finished_name("A scheduled wakeup fired"), None);
+        assert_eq!(
+            finished_name("Background command \"x\" failed with exit code 1"),
+            None
+        );
+        assert_eq!(
+            shown_cause("A scheduled wakeup fired"),
+            "A scheduled wakeup fired"
+        );
+    }
+
+    #[test]
+    fn only_work_that_is_to_end_keeps_the_view_redrawing() {
+        let work = |open_ended: bool| super::super::LiveWork {
+            name: "x".into(),
+            started: 0,
+            subagent: None,
+            open_ended,
+        };
+        assert!(!ticks_for(&ThreadStatus::Idle, &[]));
+        assert!(ticks_for(&ThreadStatus::Working, &[]));
+        assert!(ticks_for(&ThreadStatus::NeedsInput, &[]));
+        assert!(ticks_for(&ThreadStatus::Idle, &[work(false)]));
+        assert!(
+            !ticks_for(&ThreadStatus::Idle, &[work(true)]),
+            "a dev server in the background"
+        );
+        assert!(ticks_for(&ThreadStatus::Idle, &[work(true), work(false)]));
     }
 
     #[test]

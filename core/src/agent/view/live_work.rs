@@ -5,9 +5,6 @@
 use super::*;
 use crate::ui::motion;
 
-/// One slow beat of the working ring (`motion.pulse` in design/tokens.json).
-const PULSE: Duration = Duration::from_millis(1200);
-
 impl ThreadView {
     pub(super) fn render_live_work(&self, cx: &Context<Self>) -> Option<AnyElement> {
         let t = self.thread.read(cx);
@@ -64,14 +61,18 @@ impl ThreadView {
                                 .min_w_0()
                                 .items_center()
                                 .gap(crate::ui::sp(6.))
-                                .child(working_ring(self.active))
+                                // Work that may never end holds still and asks
+                                // for no redraws: its time would go stale.
+                                .child(working_ring(self.active && !w.open_ended))
                                 .child(div().min_w_0().truncate().child(shown_name(&w.name)))
-                                .child(
-                                    div()
-                                        .flex_none()
-                                        .text_color(theme::text_faint())
-                                        .child(fmt_waited(now.saturating_sub(w.started))),
-                                )
+                                .when(!w.open_ended, |d| {
+                                    d.child(
+                                        div()
+                                            .flex_none()
+                                            .text_color(theme::text_faint())
+                                            .child(fmt_waited(now.saturating_sub(w.started))),
+                                    )
+                                })
                         }))
                         .when(background, |d| {
                             d.child(div().flex_1())
@@ -140,7 +141,7 @@ fn working_ring(moving: bool) -> AnyElement {
     if !moving {
         return ring(1.).into_any_element();
     }
-    motion::looping(PULSE, move |t| {
+    motion::looping(motion::PULSE, move |t| {
         ring(0.7 + 0.3 * (t * std::f32::consts::TAU).cos())
     })
 }

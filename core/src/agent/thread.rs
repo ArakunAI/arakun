@@ -899,7 +899,8 @@ impl Transcript {
 
 /// Ends the turn the agent took by itself from the [`Entry::AutoTurn`] at
 /// `ix`: stamps how long it took and the tokens it used, or drops the entry
-/// when nothing came after it. False when the entry there is not one.
+/// when nothing came after it and it says nothing of what woke the agent.
+/// False when the entry there is not one.
 fn close_auto_turn(
     entries: &mut Vec<Arc<Entry>>,
     ix: usize,
@@ -909,7 +910,8 @@ fn close_auto_turn(
     if !matches!(entries.get(ix).map(|e| &**e), Some(Entry::AutoTurn { .. })) {
         return false;
     }
-    if ix + 1 == entries.len() {
+    let said_why = matches!(&*entries[ix], Entry::AutoTurn { cause: Some(_), .. });
+    if ix + 1 == entries.len() && !said_why {
         entries.pop();
     } else if let Entry::AutoTurn {
         elapsed_ms, tokens, ..
@@ -3164,13 +3166,7 @@ impl Thread {
                 secret: permission["secret"].as_str().map(str::to_string),
                 fs_read: None,
             });
-        let mut question = native::remote_question(question);
-        // The same questionnaire again keeps how long it has waited.
-        if let (Some(q), Some(old)) = (question.as_mut(), self.native.questions.front())
-            && q.remote_key() == old.remote_key()
-        {
-            q.asked = old.asked;
-        }
+        let question = native::remote_question(question);
         let asked = permission.is_some() && self.permissions.is_empty();
         self.permissions = permission.into_iter().collect();
         self.native.questions = question.into_iter().collect();
@@ -7217,6 +7213,18 @@ mod tests {
         assert!(close_auto_turn(&mut entries, 4, Some(1_000), 0));
         assert_eq!(entries.len(), 4);
         assert_eq!(last_turn_ms(&entries), Some(12_000));
+
+        // One that says what woke the agent stays, as its row.
+        let said = |elapsed_ms| Entry::AutoTurn {
+            at: 2,
+            elapsed_ms,
+            tokens: None,
+            cause: Some("A scheduled wakeup fired".into()),
+        };
+        entries.push(Arc::new(said(None)));
+        assert!(close_auto_turn(&mut entries, 4, Some(1_000), 0));
+        assert_eq!(entries.len(), 5);
+        assert_eq!(*entries[4], said(Some(1_000)));
     }
 
     #[test]

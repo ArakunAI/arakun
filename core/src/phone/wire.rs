@@ -247,6 +247,7 @@ pub fn permission(p: &PermissionRequest) -> Value {
 pub fn question(q: &AskUserRequest) -> Value {
     json!({
         "tool_call_id": q.tool_call_id,
+        "asked": q.asked,
         "questions": q.questions.iter().map(|q| json!({
             "index": q.index, "topic": q.topic, "question": q.question, "options": q.options, "multi": q.multi,
             "secret": q.secret,

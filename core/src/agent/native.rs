@@ -227,6 +227,7 @@ pub struct AskUserRequest {
     /// The subagent session asking, when it is not this one.
     pub session: Option<String>,
     /// When it came, in Unix seconds: the card says how long it has waited.
+    /// 0 when not known.
     pub asked: u64,
 }
 
@@ -258,7 +259,8 @@ pub(super) fn remote_question(v: &Value) -> Option<AskUserRequest> {
             .collect(),
         fields: Vec::new(),
         session: None,
-        asked: super::unix_now(),
+        // The server's clock; 0 from a server that does not say.
+        asked: v["asked"].as_u64().unwrap_or(0),
     })
 }
 
@@ -2687,6 +2689,11 @@ mod tests {
         let wire = crate::phone::wire::question(&req);
         let back = remote_question(&wire).unwrap();
         assert!(!back.questions[0].secret && back.questions[1].secret);
+        // It waits since the server asked, not since it reached this computer.
+        assert_eq!(back.asked, req.asked);
+        let mut older = wire.clone();
+        older.as_object_mut().unwrap().remove("asked");
+        assert_eq!(remote_question(&older).unwrap().asked, 0, "not known");
     }
 
     fn percent(v: Value) -> Option<u64> {

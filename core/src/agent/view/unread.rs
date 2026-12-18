@@ -10,50 +10,89 @@
 
 use super::*;
 
+/// What the user has seen of the session, and where the unread turns start.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) struct Unread {
+    /// How many turns there were when the user last saw the session; None
+    /// until it is first drawn in a focused window.
+    seen: Option<usize>,
+    /// The first turn the user has not seen, under the divider.
+    from: Option<usize>,
+}
+
+impl Unread {
+    /// The user went away: the turns from the last ones they saw on are
+    /// unread. Gives the turns whose rows change: the old place, the new.
+    fn mark(&mut self) -> Option<(Option<usize>, usize)> {
+        let seen = self.seen?;
+        if self.from == Some(seen) {
+            return None;
+        }
+        Some((self.from.replace(seen), seen))
+    }
+
+    /// The view drew `turns` turns, in the focused window or not. The divider
+    /// goes once the user wrote after it (`wrote_from(from)`), or when they
+    /// look and no turn came after it: one that comes while they look is no
+    /// news. Gives the turn whose row loses it.
+    fn drawn(
+        &mut self,
+        turns: usize,
+        active: bool,
+        wrote_from: impl FnOnce(usize) -> bool,
+    ) -> Option<usize> {
+        if active {
+            self.seen = Some(turns);
+        }
+        let from = self.from?;
+        if (active && from >= turns) || from > turns || wrote_from(from) {
+            self.from = None;
+            return Some(from);
+        }
+        None
+    }
+}
+
 impl ThreadView {
     /// The agent finished or asked while the user was away: what came since
     /// they last saw this session is unread.
     pub fn mark_unread(&mut self, cx: &mut Context<Self>) {
-        let Some(seen) = self.seen_turns else {
+        let Some((old, new)) = self.unread.mark() else {
             return;
         };
-        if self.unread_from == Some(seen) {
-            return;
-        }
-        if let Some(old) = self.unread_from.replace(seen) {
+        if let Some(old) = old {
             self.remeasure_turn_rows(old);
         }
-        self.remeasure_turn_rows(seen);
+        self.remeasure_turn_rows(new);
         cx.notify();
     }
 
-    /// Notes what the user sees, and drops the divider once they wrote
-    /// after it. Called on each draw.
+    /// Notes what the user sees, and drops the divider when it is done with.
+    /// Called on each draw.
     pub(super) fn sync_unread(&mut self, window: &Window, cx: &App) {
-        if window.is_window_active() {
-            self.seen_turns = Some(self.turns.len());
-        }
-        let Some(from) = self.unread_from else {
-            return;
-        };
         let t = self.thread.read(cx);
-        let wrote = self.turns.get(from..).is_some_and(|turns| {
-            turns.iter().any(|r| {
-                matches!(
-                    t.entries().get(r.start).map(Arc::as_ref),
-                    Some(Entry::User { .. })
-                )
+        let turns = &self.turns;
+        let wrote_from = |from: usize| {
+            turns.get(from..).is_some_and(|turns| {
+                turns.iter().any(|r| {
+                    matches!(
+                        t.entries().get(r.start).map(Arc::as_ref),
+                        Some(Entry::User { .. })
+                    )
+                })
             })
-        });
-        if wrote || from > self.turns.len() {
-            self.unread_from = None;
-            self.remeasure_turn_rows(from);
+        };
+        if let Some(gone) = self
+            .unread
+            .drawn(turns.len(), window.is_window_active(), wrote_from)
+        {
+            self.remeasure_turn_rows(gone);
         }
     }
 
     /// The divider above turn `ix`, when the unread turns start there.
     pub(super) fn unread_divider(&self, ix: usize, t: &Thread) -> Option<AnyElement> {
-        if self.unread_from != Some(ix) {
+        if self.unread.from != Some(ix) {
             return None;
         }
         let turns = shown_turns(t.entries(), self.turns.get(ix..)?);
@@ -68,7 +107,7 @@ impl ThreadView {
 }
 
 /// How many of `turns` show something: a turn the agent took by itself and
-/// left empty draws nothing.
+/// left empty draws nothing, unless it says what woke the agent.
 fn shown_turns(entries: &[Arc<Entry>], turns: &[Range<usize>]) -> usize {
     turns
         .iter()
@@ -76,7 +115,7 @@ fn shown_turns(entries: &[Arc<Entry>], turns: &[Range<usize>]) -> usize {
             r.len() > 1
                 || matches!(
                     entries.get(r.start).map(Arc::as_ref),
-                    Some(Entry::User { .. })
+                    Some(Entry::User { .. } | Entry::AutoTurn { cause: Some(_), .. })
                 )
         })
         .count()
@@ -122,6 +161,39 @@ mod tests {
     }
 
     #[test]
+    fn the_divider_goes_above_what_came_since_the_user_last_looked() {
+        let mut u = Unread::default();
+        assert_eq!(u.mark(), None, "never seen: nothing to mark");
+        assert_eq!(u.drawn(2, true, |_| false), None);
+        // Away in another session: hidden, the view does not draw.
+        assert_eq!(u.mark(), Some((None, 2)));
+        assert_eq!(u.mark(), None, "marked already");
+        // Back, with two turns that came meanwhile: the divider stays.
+        assert_eq!(u.drawn(4, true, |_| false), None);
+        assert_eq!(u.from, Some(2));
+        // Away again, in another app: the window draws, but not seen.
+        assert_eq!(u.drawn(5, false, |_| false), None);
+        assert_eq!(u.mark(), Some((Some(2), 4)));
+        // The user writes: it goes.
+        assert_eq!(u.drawn(6, true, |from| from <= 5), Some(4));
+        assert_eq!(u.from, None);
+    }
+
+    #[test]
+    fn a_divider_with_no_turn_under_it_goes_once_the_user_looks() {
+        let mut u = Unread::default();
+        u.drawn(3, true, |_| false);
+        // The prompt's own turn ended while the user was away: nothing new.
+        assert_eq!(u.mark(), Some((None, 3)));
+        // Drawn in a window in the background, it waits.
+        assert_eq!(u.drawn(3, false, |_| false), None);
+        // The user looks: it goes, so a turn the agent starts now is no news.
+        assert_eq!(u.drawn(3, true, |_| false), Some(3));
+        assert_eq!(u.drawn(4, true, |_| false), None);
+        assert_eq!(u.from, None);
+    }
+
+    #[test]
     fn a_turn_that_shows_nothing_is_not_counted() {
         let entries = vec![
             user(),
@@ -151,5 +223,14 @@ mod tests {
         );
         assert_eq!(shown_turns(&entries, &turns[1..]), 1);
         assert_eq!(shown_turns(&entries, &turns[3..]), 0);
+        // An empty one that says what woke the agent draws its row.
+        let mut entries = entries;
+        entries[2] = Arc::new(Entry::AutoTurn {
+            at: 0,
+            elapsed_ms: None,
+            tokens: None,
+            cause: Some("A scheduled wakeup fired".into()),
+        });
+        assert_eq!(shown_turns(&entries, &turns), 3);
     }
 }

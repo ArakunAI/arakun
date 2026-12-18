@@ -126,6 +126,8 @@ pub struct LiveWork {
     pub started: u64,
     /// The subagent's id, which opens its transcript; None for a task.
     pub subagent: Option<String>,
+    /// A command or monitor left in the background, which may never end.
+    pub open_ended: bool,
 }
 
 pub struct Subagent {
@@ -276,15 +278,17 @@ impl Thread {
                 name: s.name.clone(),
                 started: s.started,
                 subagent: Some(s.id.clone()),
+                open_ended: false,
             });
         let tasks = self
             .tasks
             .running_work()
             .into_iter()
-            .map(|(name, started)| LiveWork {
+            .map(|(name, started, open_ended)| LiveWork {
                 name,
                 started,
                 subagent: None,
+                open_ended,
             });
         subagents.chain(tasks).collect()
     }

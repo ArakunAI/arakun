@@ -88,12 +88,15 @@ impl ThreadView {
 /// Where the question was asked in its turn, while the card waits above the
 /// input.
 pub(super) fn asked_line(asked: u64) -> AnyElement {
-    let waited = crate::agent::rpc::unix_now().saturating_sub(asked);
-    let label = format!(
-        "{} · {}",
-        t!("agent-view-asked-you"),
-        t!("agent-view-question-waiting", time = fmt_waited(waited))
-    );
+    let mut label = t!("agent-view-asked-you").to_string();
+    // A server that does not say when it asked leaves the wait out.
+    if asked > 0 {
+        let waited = crate::agent::rpc::unix_now().saturating_sub(asked);
+        label = format!(
+            "{label} · {}",
+            t!("agent-view-question-waiting", time = fmt_waited(waited))
+        );
+    }
     div()
         .id("asked-you")
         .flex()
