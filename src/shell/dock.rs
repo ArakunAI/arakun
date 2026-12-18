@@ -1,6 +1,8 @@
 //! The terminal dock: opening, focusing and closing terminals, and drawing it.
 
+use super::island::Open;
 use super::*;
+use crate::island::AlertKind;
 use crate::t;
 use crate::ui::Type;
 
@@ -500,6 +502,14 @@ impl Shell {
                     }
                 }
                 TerminalEvent::TitleChanged | TerminalEvent::Bell => cx.notify(),
+                TerminalEvent::ProgramStatus => {
+                    let record = terminal.read(cx).program_status().cloned();
+                    this.program_changed(&cwd, terminal.entity_id(), record, window, cx);
+                }
+                TerminalEvent::Notice { title, body } => {
+                    let id = terminal.entity_id();
+                    this.program_notice(&cwd, id, title.clone(), body, window, cx);
+                }
             },
         );
         let env = self.find_env_mut(env_path)?;
@@ -510,6 +520,7 @@ impl Shell {
             number: env.terminals_opened,
             command: None,
             unseen: !visible,
+            program: None,
             _events: events,
         });
         env.active_terminal = env.terminals.len() - 1;
@@ -522,6 +533,98 @@ impl Shell {
         }
         cx.notify();
         Some(index)
+    }
+
+    /// A dock terminal's program said how it is doing. Its tab, the
+    /// environment's mark and the island follow it, and one that starts to
+    /// wait on the person out of their sight says so.
+    fn program_changed(
+        &mut self,
+        env_path: &std::path::Path,
+        id: gpui::EntityId,
+        record: Option<crate::terminal::osc::Record>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        use crate::terminal::osc::State;
+        let seen = self.terminal_on_screen(env_path, id) && window.is_window_active();
+        let Some(tab) = self.find_env_mut(env_path).and_then(|e| {
+            e.terminals
+                .iter_mut()
+                .find(|t| t.terminal.entity_id() == id)
+        }) else {
+            return;
+        };
+        let was = tab.program.as_ref().map(|(r, since)| (r.state(), *since));
+        let state = record.as_ref().map(|r| r.state());
+        let since = match was {
+            Some((before, since)) if Some(before) == state => since,
+            _ => model::unix_now(),
+        };
+        let asks = state == Some(State::Blocked) && was.map(|(s, _)| s) != state;
+        let body = record.as_ref().and_then(|r| r.msg.clone());
+        tab.program = record.map(|r| (r, since));
+        let (number, title) = (tab.number, tab.terminal.read(cx).title());
+        if asks && !seen {
+            let body = body.unwrap_or_else(|| t!("dock-program-waits").to_string());
+            let open = Open::Terminal {
+                env: env_path.to_path_buf(),
+                number,
+            };
+            self.notify(AlertKind::Input, &title, &body, Some(open), cx);
+        }
+        self.feed_island(window, cx);
+        cx.notify();
+    }
+
+    /// A dock terminal's program asked for a notification (OSC 9 or OSC
+    /// 777). None while the person looks at that terminal.
+    fn program_notice(
+        &mut self,
+        env_path: &std::path::Path,
+        id: gpui::EntityId,
+        title: Option<String>,
+        body: &str,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.terminal_on_screen(env_path, id) && window.is_window_active() {
+            return;
+        }
+        let Some(tab) = self
+            .find_env(env_path)
+            .and_then(|e| e.terminals.iter().find(|t| t.terminal.entity_id() == id))
+        else {
+            return;
+        };
+        let title = title.unwrap_or_else(|| tab.terminal.read(cx).title().to_string());
+        let open = Open::Terminal {
+            env: env_path.to_path_buf(),
+            number: tab.number,
+        };
+        self.notify(AlertKind::Info, &title, body, Some(open), cx);
+    }
+
+    /// The dock terminal numbered `number` in the environment at `env_path`,
+    /// on screen and focused.
+    pub(super) fn show_terminal(
+        &mut self,
+        env_path: &std::path::Path,
+        number: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some((pi, ei)) = self.env_position(env_path) else {
+            return;
+        };
+        if (pi, ei) != (self.active_project, self.projects[pi].active_env) {
+            self.select_env(pi, ei, window, cx);
+        }
+        let Some(i) = self.env().terminals.iter().position(|t| t.number == number) else {
+            return;
+        };
+        self.dock_open = true;
+        self.select_terminal(i, window, cx);
     }
 
     pub(super) fn terminal_on_screen(
@@ -626,10 +729,20 @@ impl Shell {
             let terminal = tab.terminal.read(cx);
             let title = terminal.title();
             let exited = terminal.has_exited().is_some();
+            let status = tab.program_status();
+            let label: SharedString = match status.and_then(super::rail::status_words) {
+                Some(words) => t!(
+                    "dock-terminal-status",
+                    title = title.to_string(),
+                    status = words.to_string()
+                ),
+                None => title.clone(),
+            };
+            let asks = tab.program.as_ref().and_then(|(r, _)| r.msg.clone());
             let id = tab.terminal.entity_id();
             let close_path = env_path.clone();
             tabs = tabs.child(
-                ui::tab(("term", i), title.clone(), active)
+                ui::tab(("term", i), label, active)
                     .w(px(DOCK_TAB_W))
                     .min_w(px(ui::TAB_MIN_W))
                     .h(px(ui::DOCK_TAB_H))
@@ -648,7 +761,9 @@ impl Shell {
                             .child(tab.number.to_string()),
                     )
                     .child(div().flex_1().min_w_0().truncate().child(title.clone()))
-                    .when(tab.unseen && !active, |d| {
+                    .when_some(asks, |d, msg| d.tooltip(ui::tip_text(msg)))
+                    .when_some(status, |d, status| d.child(super::rail::status_dot(status)))
+                    .when(tab.unseen && !active && status.is_none(), |d| {
                         d.child(
                             div()
                                 .flex_none()

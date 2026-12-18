@@ -1,5 +1,6 @@
 //! Needs you rows that are no session's: a pull request whose review is
-//! asked of the person, and a project whose default branch's checks failed.
+//! asked of the person, a project whose default branch's checks failed, and a
+//! program in a dock terminal that waits on the person.
 //! Both kinds show in the tree and in the classic Active list. Here too:
 //! what the user dismissed from Needs you, and when it comes back.
 
@@ -24,6 +25,16 @@ pub(super) enum Extra {
         branch: String,
         run: u64,
     },
+    /// A program in dock terminal `number` of the environment at `env` waits
+    /// on the person since `since` (OSC 7501).
+    Terminal {
+        env: std::path::PathBuf,
+        number: usize,
+        /// What it asks, else the terminal's title.
+        title: String,
+        place: SharedString,
+        since: u64,
+    },
 }
 
 /// A Needs you row the user dismissed, as it was then. The same row in
@@ -43,6 +54,12 @@ pub(super) enum Dismissal {
         path: std::path::PathBuf,
         branch: String,
         run: u64,
+    },
+    /// Comes back when the program's state changes.
+    Terminal {
+        env: std::path::PathBuf,
+        number: usize,
+        since: u64,
     },
 }
 
@@ -102,6 +119,33 @@ fn red_run(repo: &ci::Repo, base: Option<&str>) -> Option<(String, u64)> {
 }
 
 impl Shell {
+    /// The dock terminals whose program waits on the person, with what it asks.
+    fn waiting_programs(&self, cx: &App) -> Vec<Extra> {
+        let mut out = Vec::new();
+        for env in self.projects.iter().flat_map(|p| &p.environments) {
+            for tab in &env.terminals {
+                let Some((record, since)) = &tab.program else {
+                    continue;
+                };
+                if tab.program_status() != Some(Status::NeedsInput) {
+                    continue;
+                }
+                let title = record
+                    .msg
+                    .clone()
+                    .unwrap_or_else(|| tab.terminal.read(cx).title().to_string());
+                out.push(Extra::Terminal {
+                    env: env.path.clone(),
+                    number: tab.number,
+                    title,
+                    place: env.name.clone(),
+                    since: *since,
+                });
+            }
+        }
+        out
+    }
+
     /// The rows Needs you shows besides its sessions: review requests, then
     /// red default branches. None in the Chats tab: they are work.
     pub(super) fn needs_extras(&self, cx: &App) -> Vec<Extra> {
@@ -149,6 +193,12 @@ impl Shell {
                 run,
             });
         }
+        let programs = self.waiting_programs(cx);
+        out.extend(
+            programs
+                .into_iter()
+                .filter(|e| !self.dismissals_of(e).iter().any(|d| dismissed.contains(d))),
+        );
         out
     }
 
@@ -181,6 +231,8 @@ impl Shell {
                     })
                 }),
         );
+        let programs = self.waiting_programs(cx);
+        live.extend(programs.iter().flat_map(|e| self.dismissals_of(e)));
         forget_changed(&mut self.rail.needs_dismissed, &live);
     }
 
@@ -209,6 +261,12 @@ impl Shell {
                 t!("needs-you-red-branch", branch = branch.clone()).to_string(),
                 name.to_string(),
                 t!("needs-you-red-branch-tip"),
+            ),
+            Extra::Terminal { title, place, .. } => (
+                "computer-terminal01",
+                title.clone(),
+                place.to_string(),
+                t!("needs-you-terminal-tip"),
             ),
         };
         let name = format!("{title}, {place}");
@@ -307,6 +365,13 @@ impl Shell {
                 })
                 .into_iter()
                 .collect(),
+            Extra::Terminal {
+                env, number, since, ..
+            } => vec![Dismissal::Terminal {
+                env: env.clone(),
+                number: *number,
+                since: *since,
+            }],
         }
     }
 
@@ -333,6 +398,7 @@ impl Shell {
                 }
                 self.open_runs_tab(Some(run), window, cx);
             }
+            Extra::Terminal { env, number, .. } => self.show_terminal(&env, number, window, cx),
         }
     }
 

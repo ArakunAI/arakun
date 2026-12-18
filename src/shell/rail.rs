@@ -470,7 +470,7 @@ fn mark(shape: Shape, color: Hsla) -> gpui::Div {
 }
 
 /// What a status dot says, for screen readers: nothing when idle.
-fn status_words(status: Status) -> Option<SharedString> {
+pub(super) fn status_words(status: Status) -> Option<SharedString> {
     match status {
         Status::Idle => None,
         Status::Working => Some(t!("sidebar-status-working")),

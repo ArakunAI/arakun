@@ -80,7 +80,10 @@ impl Demo {
                     this.focus_active(window, cx);
                 }
                 TerminalEvent::TitleChanged => cx.notify(),
-                TerminalEvent::Bell | TerminalEvent::Activity => {}
+                TerminalEvent::Bell
+                | TerminalEvent::Activity
+                | TerminalEvent::ProgramStatus
+                | TerminalEvent::Notice { .. } => {}
             },
         );
         self.tabs.push(Tab {

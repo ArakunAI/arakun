@@ -16679,6 +16679,10 @@
   "@needs-you-red-branch-tip": {
     "description": "Sidebar › Needs you: tooltip of a row for a project whose default branch failed its checks."
   },
+  "needs-you-terminal-tip": "Open the terminal",
+  "@needs-you-terminal-tip": {
+    "description": "Sidebar › Needs you: tooltip of a row for a program in a dock terminal (such as Claude Code) that waits on the person."
+  },
   "needs-you-dismiss": "Dismiss",
   "@needs-you-dismiss": {
     "description": "Sidebar › Needs you: button on a row under the pointer that takes the row out of Needs you until it changes (new activity, a newer failed run)."
@@ -17214,6 +17218,14 @@
   "dock-close-terminal": "Close {title}",
   "@dock-close-terminal": {
     "description": "Dock › terminal tab: its close button, as screen readers name it. title is the terminal's title."
+  },
+  "dock-terminal-status": "{title}, {status}",
+  "@dock-terminal-status": {
+    "description": "Dock › terminal tab: its name for screen readers while the program in it reports a state. title is the terminal's title; status is the state's word, such as Working or Needs you."
+  },
+  "dock-program-waits": "Waiting on you",
+  "@dock-program-waits": {
+    "description": "Notification when a program in a dock terminal (such as Claude Code) says it waits on the person and gave no message of its own. Its title is the terminal's title."
   },
   "dock-show-in-branches": "Show in Branches",
   "@dock-show-in-branches": {

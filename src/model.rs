@@ -437,7 +437,30 @@ pub struct TermTab {
     pub command: Option<SharedString>,
     /// Output arrived while this tab was not on screen.
     pub unseen: bool,
+    /// What the program in it last said about itself (OSC 7501 or OSC 9;4),
+    /// and since when, in Unix seconds.
+    pub program: Option<(crate::terminal::osc::Record, u64)>,
     pub _events: Subscription,
+}
+
+impl TermTab {
+    /// The program's state as a session's. Done needs the person until the tab
+    /// was looked at, as an unread turn does.
+    pub fn program_status(&self) -> Option<Status> {
+        let (record, _) = self.program.as_ref()?;
+        program_status(record.state(), self.unseen)
+    }
+}
+
+fn program_status(state: crate::terminal::osc::State, unseen: bool) -> Option<Status> {
+    use crate::terminal::osc::State;
+    Some(match state {
+        State::Working => Status::Working,
+        State::Blocked => Status::NeedsInput,
+        State::Error => Status::Error,
+        State::Done if unseen => Status::NeedsInput,
+        State::Done | State::Idle => return None,
+    })
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -1464,9 +1487,16 @@ impl Environment {
         !self.sessions.is_empty() && self.sessions.iter().all(|s| s.settled)
     }
 
-    /// The most urgent state of any session, for the sidebar dot.
+    /// The most urgent state of any session, or of a program in a dock
+    /// terminal, for the sidebar dot.
     pub fn aggregate_status(&self) -> Status {
-        let any = |st: Status| self.sessions.iter().any(|s| s.attention() == st);
+        let any = |st: Status| {
+            self.sessions.iter().any(|s| s.attention() == st)
+                || self
+                    .terminals
+                    .iter()
+                    .any(|t| t.program_status() == Some(st))
+        };
         if any(Status::NeedsInput) {
             Status::NeedsInput
         } else if any(Status::Working) {
@@ -1844,6 +1874,21 @@ pub fn unique_icon(icon: u64, taken: impl Fn(u64) -> bool) -> u64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_terminal_program_shows_as_a_session_would() {
+        use crate::terminal::osc::State;
+        assert_eq!(program_status(State::Working, false), Some(Status::Working));
+        assert_eq!(
+            program_status(State::Blocked, false),
+            Some(Status::NeedsInput)
+        );
+        assert_eq!(program_status(State::Error, false), Some(Status::Error));
+        // Done is like an unread turn until the tab is looked at.
+        assert_eq!(program_status(State::Done, true), Some(Status::NeedsInput));
+        assert_eq!(program_status(State::Done, false), None);
+        assert_eq!(program_status(State::Idle, true), None);
+    }
 
     #[test]
     fn a_repository_gives_each_new_session_a_worktree() {
