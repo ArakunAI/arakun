@@ -457,7 +457,8 @@ fn main() {
                 | ThreadEvent::WatchOffer { .. }
                 | ThreadEvent::SecretsSaved(_)
                 | ThreadEvent::Remote(_)
-                | ThreadEvent::Settled => {}
+                | ThreadEvent::Settled
+                | ThreadEvent::LimitWaitDropped => {}
                 ThreadEvent::Finished { stop_reason } => {
                     let t = thread.read(cx);
                     let mut r = run.borrow_mut();

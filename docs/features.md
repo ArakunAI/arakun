@@ -1079,6 +1079,19 @@ Arakun starts, any draft that has not changed for 90 days goes.
   so, sessions start as before, and one that was on a seat says so. The same goes
   while Claude Code runs on an API key, a gateway or a cloud provider, which win over
   any seat's token. Without a saved seat nothing changes.
+- **Continue after a usage limit.** When a plan's usage limit stops a turn and the agent
+  says when the limit resets, Arakun continues the turn on its own shortly after that
+  time. Claude Code says it; another agent does when its error is ACP's Quota exceeded
+  (`-32003`) with a reset time. The chat says when the turn will continue, and the
+  card above the composer shows the time with **Continue now** and **Don't continue**.
+  Queued messages wait for it. At the reset, Arakun sends the agent a short message,
+  shown in the chat, to go on where it stopped; the first message is not sent again.
+  Arakun has to stay open: the wait is not kept across a restart. It does not wait for
+  a reset more than a day away, and after three automatic continuations in a row it
+  stops until you send a message. Stop, Retry, a rewind or a new message ends the
+  wait. While a turn waits, its project check, its notifications and the sessions
+  chained after it with `--after` wait too. On `arakun server` the wait runs on the
+  server, and a desktop following the session sees only the chat's notices (#2966).
 - **Marketplace.** Plugins, MCP servers, skills and widgets to add (Discover), the MCP
   servers, plugins, skills and permission rules the agents load now (Installed), and
   community widgets (Community). A switch under the title picks the three, and the search

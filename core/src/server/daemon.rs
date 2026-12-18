@@ -1993,11 +1993,26 @@ impl Daemon {
             ev,
             ThreadEvent::StatusChanged | ThreadEvent::NeedsPermission
         ) && self.install_missing_adapter(id, thread, cx);
-        if !installing {
-            self.notify(id, thread, ev, cx);
+        // A turn that waits for the usage limit to reset has not ended yet;
+        // once its wait is dropped, it has.
+        let waiting = thread.read(cx).limit_due().is_some();
+        let waits = waiting
+            && matches!(
+                ev,
+                ThreadEvent::Finished { .. } | ThreadEvent::StatusChanged
+            );
+        let end = ThreadEvent::Finished {
+            stop_reason: "end_turn".into(),
+        };
+        let heard = match ev {
+            ThreadEvent::LimitWaitDropped => &end,
+            _ => ev,
+        };
+        if !installing && !waits {
+            self.notify(id, thread, heard, cx);
             // The error that asks for the install is not the session's
             // failure: Linear hears only what the devices hear.
-            self.linear_thread_event(id, thread, ev, cx);
+            self.linear_thread_event(id, thread, heard, cx);
         }
         match ev {
             ThreadEvent::TitleChanged => {
@@ -2073,6 +2088,10 @@ impl Daemon {
                 eprintln!("arakun server: {id} ended its turn ({stop_reason})");
                 self.save_transcript(id, cx);
                 self.save_store();
+                self.retire_if_unwatched(id, cx);
+            }
+            ThreadEvent::LimitWaitDropped => {
+                self.save_transcript(id, cx);
                 self.retire_if_unwatched(id, cx);
             }
             _ => {}
@@ -2495,13 +2514,14 @@ impl Daemon {
         };
         let t = live.thread.read(cx);
         // A command left in the background keeps it too, as its end may wake
-        // the agent, unless the session was archived: then it goes with it.
+        // the agent, unless the session was archived: then it goes with it. So
+        // does a turn waiting for the usage limit to reset.
         let archived = self.store.session(id).is_some_and(|s| s.settled);
         let busy = matches!(status_of(t), Status::Working | Status::NeedsInput)
             || if archived {
                 t.in_background()
             } else {
-                t.keeps_agent()
+                t.keeps_agent() || t.limit_due().is_some()
             };
         if busy || self.watched(id) {
             return;
