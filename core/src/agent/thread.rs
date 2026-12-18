@@ -416,6 +416,21 @@ pub enum Entry {
     },
 }
 
+impl Entry {
+    /// Whether a turn starts here: a prompt, or the agent going on by itself.
+    pub fn opens_turn(&self) -> bool {
+        matches!(self, Entry::User { .. } | Entry::AutoTurn { .. })
+    }
+}
+
+/// How long the latest turn took, once it settled.
+pub fn last_turn_ms(entries: &[Arc<Entry>]) -> Option<u64> {
+    match entries.iter().rev().find(|e| e.opens_turn()).map(|e| &**e) {
+        Some(Entry::User { elapsed_ms, .. } | Entry::AutoTurn { elapsed_ms, .. }) => *elapsed_ms,
+        _ => None,
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct PermissionOption {
     pub id: String,
@@ -865,18 +880,23 @@ impl Transcript {
     }
 }
 
-/// Stamps the [`Entry::AutoTurn`] at `ix` with how long its turn took and
-/// the tokens it used. False when the entry there is not one.
-fn stamp_auto_turn(entries: &mut [Arc<Entry>], ix: usize, elapsed: Option<u64>, used: u64) -> bool {
-    let Some(entry) = entries
-        .get_mut(ix)
-        .filter(|e| matches!(&***e, Entry::AutoTurn { .. }))
-    else {
+/// Ends the turn the agent took by itself from the [`Entry::AutoTurn`] at
+/// `ix`: stamps how long it took and the tokens it used, or drops the entry
+/// when nothing came after it. False when the entry there is not one.
+fn close_auto_turn(
+    entries: &mut Vec<Arc<Entry>>,
+    ix: usize,
+    elapsed: Option<u64>,
+    used: u64,
+) -> bool {
+    if !matches!(entries.get(ix).map(|e| &**e), Some(Entry::AutoTurn { .. })) {
         return false;
-    };
-    if let Entry::AutoTurn {
+    }
+    if ix + 1 == entries.len() {
+        entries.pop();
+    } else if let Entry::AutoTurn {
         elapsed_ms, tokens, ..
-    } = Arc::make_mut(entry)
+    } = Arc::make_mut(&mut entries[ix])
     {
         *elapsed_ms = elapsed;
         *tokens = (used > 0).then_some(used);
@@ -886,6 +906,16 @@ fn stamp_auto_turn(entries: &mut [Arc<Entry>], ix: usize, elapsed: Option<u64>, 
 
 /// Takes the notes out of saved prompts. Older servers saved a prompt
 /// together with the notes it arrived with, and the chat showed them.
+/// Where the latest turn's plan is: a new plan replaces it. A turn the agent
+/// took by itself has its own, and leaves the prompt's alone.
+fn turn_plan(entries: &[Arc<Entry>]) -> Option<usize> {
+    let start = entries.iter().rposition(|e| e.opens_turn()).unwrap_or(0);
+    entries[start..]
+        .iter()
+        .position(|e| matches!(&**e, Entry::Plan { .. }))
+        .map(|i| i + start)
+}
+
 fn strip_saved_hints(entries: &mut [Arc<Entry>]) {
     for e in entries {
         if let Entry::User { text, .. } = &**e
@@ -2924,6 +2954,10 @@ impl Thread {
             (ThreadStatus::Error(_), false) | (ThreadStatus::Connecting, false) => self.connect(cx),
             (ThreadStatus::Error(_), true) => {
                 if let Some(text) = self.last_prompt.clone() {
+                    // Reuses the prompt's entry: what the retry brings shows
+                    // after any turn the agent took by itself since, in that
+                    // turn's segment. Pushing the prompt again would show it
+                    // twice and send its notes again.
                     self.start_turn(text, false, cx);
                 } else {
                     self.set_status(ThreadStatus::Idle, cx);
@@ -3513,13 +3547,13 @@ impl Thread {
     }
 
     /// Stamps the turn the agent took by itself with how long it took and
-    /// what it used.
+    /// what it used, or drops its entry if the turn left nothing.
     fn close_auto_entry(&mut self, elapsed: Option<u64>, cx: &mut Context<Self>) {
         let Some(ix) = self.auto_entry.take() else {
             return;
         };
         let used = self.usage.total_tokens().saturating_sub(self.turn_tokens);
-        if stamp_auto_turn(&mut self.entries, ix, elapsed, used) {
+        if close_auto_turn(&mut self.entries, ix, elapsed, used) {
             self.entries_changed(ix, cx);
         }
     }
@@ -4974,16 +5008,7 @@ impl Thread {
 
     /// The plan lives once per turn: a newer one replaces it in place.
     fn set_plan(&mut self, entries: Vec<PlanEntry>, cx: &mut Context<Self>) {
-        let turn_start = self
-            .entries
-            .iter()
-            .rposition(|e| matches!(&**e, Entry::User { .. }))
-            .unwrap_or(0);
-        let existing = self.entries[turn_start..]
-            .iter()
-            .position(|e| matches!(&**e, Entry::Plan { .. }))
-            .map(|i| i + turn_start);
-        match existing {
+        match turn_plan(&self.entries) {
             Some(ix) => {
                 self.entries[ix] = Arc::new(Entry::Plan { entries });
                 self.entries_changed(ix, cx);
@@ -6817,6 +6842,14 @@ mod tests {
         assert_eq!(t.cut_off(), q(&["`cargo build`"]));
     }
 
+    fn woke(elapsed_ms: Option<u64>, tokens: Option<u64>) -> Entry {
+        Entry::AutoTurn {
+            at: 2,
+            elapsed_ms,
+            tokens,
+        }
+    }
+
     #[test]
     fn a_turn_the_agent_took_by_itself_keeps_its_own_duration() {
         let user = Entry::User {
@@ -6827,39 +6860,52 @@ mod tests {
             tokens: Some(50),
             shell_changes: Vec::new(),
         };
-        let woke = Entry::AutoTurn {
-            at: 2,
-            elapsed_ms: None,
-            tokens: None,
-        };
+        let agent = |t: &str| Entry::Agent { text: t.into() };
         let mut entries: Vec<Arc<Entry>> = [
             user.clone(),
-            Entry::Agent {
-                text: "on it".into(),
-            },
-            woke,
-            Entry::Agent {
-                text: "done".into(),
-            },
+            agent("on it"),
+            woke(None, None),
+            agent("done"),
         ]
         .into_iter()
         .map(Arc::new)
         .collect();
-        assert!(stamp_auto_turn(&mut entries, 2, Some(12_000), 30));
-        assert_eq!(
-            *entries[2],
-            Entry::AutoTurn {
-                at: 2,
-                elapsed_ms: Some(12_000),
-                tokens: Some(30),
-            }
-        );
+        assert!(close_auto_turn(&mut entries, 2, Some(12_000), 30));
+        assert_eq!(*entries[2], woke(Some(12_000), Some(30)));
         // The prompt before it keeps what its own turn took.
         assert_eq!(*entries[0], user);
-        // An index that moved stamps nothing.
-        assert!(!stamp_auto_turn(&mut entries, 0, Some(1), 0));
-        assert!(!stamp_auto_turn(&mut entries, 9, Some(1), 0));
-        assert_eq!(*entries[0], user);
+        assert_eq!(last_turn_ms(&entries), Some(12_000));
+        // An index that moved touches nothing.
+        assert!(!close_auto_turn(&mut entries, 0, Some(1), 0));
+        assert!(!close_auto_turn(&mut entries, 9, Some(1), 0));
+        assert_eq!((entries.len(), &*entries[0]), (4, &user));
+
+        // A turn that left nothing leaves no entry either.
+        entries.push(Arc::new(woke(None, None)));
+        assert!(close_auto_turn(&mut entries, 4, Some(1_000), 0));
+        assert_eq!(entries.len(), 4);
+        assert_eq!(last_turn_ms(&entries), Some(12_000));
+    }
+
+    #[test]
+    fn a_plan_in_a_turn_the_agent_took_by_itself_is_its_own() {
+        let user = Entry::User {
+            text: "go".into(),
+            at: 1,
+            elapsed_ms: None,
+            message_id: None,
+            tokens: None,
+            shell_changes: Vec::new(),
+        };
+        let plan = Entry::Plan {
+            entries: Vec::new(),
+        };
+        let mut entries: Vec<Arc<Entry>> = [user, plan.clone()].into_iter().map(Arc::new).collect();
+        assert_eq!(turn_plan(&entries), Some(1));
+        entries.push(Arc::new(woke(None, None)));
+        assert_eq!(turn_plan(&entries), None);
+        entries.push(Arc::new(plan));
+        assert_eq!(turn_plan(&entries), Some(3));
     }
 
     #[test]
