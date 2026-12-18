@@ -130,11 +130,13 @@ mod tests {
                 at: 0,
                 elapsed_ms: None,
                 tokens: None,
+                cause: None,
             }),
             Arc::new(Entry::AutoTurn {
                 at: 0,
                 elapsed_ms: None,
                 tokens: None,
+                cause: None,
             }),
             Arc::new(Entry::Agent {
                 text: "ya entregó".into(),

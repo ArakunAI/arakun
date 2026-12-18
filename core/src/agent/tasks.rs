@@ -22,6 +22,8 @@ pub(super) enum Change {
     TurnEnded,
     /// A background task started or ended.
     Work,
+    /// The agent said what woke it for the turn it takes by itself.
+    Cause,
 }
 
 /// A background task that runs.
@@ -41,6 +43,8 @@ pub(super) struct Tasks {
     work: HashMap<String, Work>,
     /// The task that stands for the turn the agent takes by itself.
     turn: Option<String>,
+    /// What woke the agent for that turn, as it says it.
+    cause: Option<String>,
     /// Tasks that ended: a late update must not bring one back.
     ended: HashSet<String>,
     /// When the last background task ended. The agent's turn about it comes
@@ -63,7 +67,18 @@ impl Tasks {
                     return Change::Nothing;
                 }
                 self.turn = Some(id.to_string());
+                self.cause = cause_of(&u["description"]);
                 Change::TurnStarted
+            }
+            // The agent names what woke it once it knows, for a turn already open.
+            Some("async_task_progress") if self.turn.as_deref() == Some(id) => {
+                match cause_of(&u["description"]) {
+                    Some(cause) if self.cause.as_ref() != Some(&cause) => {
+                        self.cause = Some(cause);
+                        Change::Cause
+                    }
+                    _ => Change::Nothing,
+                }
             }
             Some("async_task_spawned") => {
                 if self.work.contains_key(id) {
@@ -82,6 +97,7 @@ impl Tasks {
                 self.ended.insert(id.to_string());
                 if self.turn.as_deref() == Some(id) {
                     self.turn = None;
+                    self.cause = None;
                     return Change::TurnEnded;
                 }
                 match self.work.remove(id) {
@@ -124,6 +140,11 @@ impl Tasks {
                 .is_some_and(|at| now.duration_since(at) < QUIET)
     }
 
+    /// What woke the agent for the turn it takes by itself, when it said.
+    pub(super) fn turn_cause(&self) -> Option<&str> {
+        self.cause.as_deref()
+    }
+
     /// The agent says when the turn it took by itself ends.
     pub(super) fn owns_turn(&self) -> bool {
         self.turn.is_some()
@@ -139,9 +160,23 @@ impl Tasks {
     pub(super) fn clear(&mut self) {
         self.work.clear();
         self.turn = None;
+        self.cause = None;
         self.last_end = None;
     }
 }
+
+/// What woke the agent, from its turn task's description: the summary of the
+/// task that ended, or a wakeup. Claude's adapter 0.118.1 says
+/// [`NO_CAUSE`] when it knows nothing (`dist/async-tasks.js:359`).
+fn cause_of(description: &Value) -> Option<String> {
+    let text = description.as_str()?.trim();
+    let text = text.strip_suffix('.').unwrap_or(text).trim();
+    (!text.is_empty() && text != NO_CAUSE.trim_end_matches('.')).then(|| text.to_string())
+}
+
+/// The description Claude's adapter gives a turn when nothing names its cause.
+// l10n: the adapter's own words, matched, never shown.
+const NO_CAUSE: &str = "Claude Code started a turn without a prompt.";
 
 fn ends(state: Option<&str>) -> bool {
     matches!(state, Some("completed" | "failed" | "stopped"))
@@ -228,6 +263,32 @@ mod tests {
         assert_eq!(t.running(), 0);
         assert!(!t.is_background_call("call-b1"));
         assert_eq!(t.update(&state("b1", "failed")), Change::Nothing);
+    }
+
+    #[test]
+    fn a_turn_task_says_what_woke_the_agent() {
+        let mut t = Tasks::default();
+        let mut turn = spawned("turn-1", "turn");
+        turn["description"] = json!("Agent \"cuota\" completed.");
+        assert_eq!(t.update(&turn), Change::TurnStarted);
+        assert_eq!(t.turn_cause(), Some("Agent \"cuota\" completed"));
+        let progress = |d: &str| json!({"sessionUpdate": "async_task_progress", "asyncTaskId": "turn-1", "description": d});
+        assert_eq!(
+            t.update(&progress("A scheduled wakeup fired.")),
+            Change::Cause
+        );
+        assert_eq!(t.turn_cause(), Some("A scheduled wakeup fired"));
+        assert_eq!(
+            t.update(&progress("A scheduled wakeup fired.")),
+            Change::Nothing
+        );
+        t.update(&state("turn-1", "completed"));
+        assert_eq!(t.turn_cause(), None);
+        // Nothing named: the adapter's stand-in is no cause.
+        let mut bare = spawned("turn-2", "turn");
+        bare["description"] = json!(NO_CAUSE);
+        t.update(&bare);
+        assert_eq!(t.turn_cause(), None);
     }
 
     #[test]

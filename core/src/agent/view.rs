@@ -2205,6 +2205,12 @@ impl ThreadView {
             entries.first().map(Arc::as_ref),
             Some(Entry::AutoTurn { .. })
         );
+        let cause = match entries.first().map(Arc::as_ref) {
+            Some(Entry::AutoTurn { cause: Some(c), .. }) => {
+                Some(crate::redact::chat_text(c).0.into_owned())
+            }
+            _ => None,
+        };
         if slice != TurnSlice::Tail
             && let Some(divider) = self.unread_divider(ix, t)
         {
@@ -2329,6 +2335,7 @@ impl ThreadView {
                                         )),
                                 ),
                         )
+                        .when_some(cause.clone(), |d, c| d.child(woke_by(c)))
                         .child(
                             div()
                                 .flex_1()
@@ -2361,6 +2368,7 @@ impl ThreadView {
                         .px(crate::ui::sp(16.))
                         .py(crate::ui::sp(4.))
                         .child(div().size(px(14.)).flex_none().child(kind.icon(14.)))
+                        .when_some(cause, |d, c| d.child(woke_by(c)))
                         .child(
                             div()
                                 .flex_1()
@@ -3212,6 +3220,7 @@ fn turn_stamp(e: &Entry) -> Option<TurnStamp> {
             at,
             elapsed_ms,
             tokens,
+            ..
         } => Some(TurnStamp {
             at,
             elapsed_ms,
@@ -3445,6 +3454,27 @@ fn compaction_divider(removed: u64, before: Option<u64>, after: Option<u64>) -> 
             .child(label)
             .into_any_element(),
     )
+}
+
+/// What woke the agent, ahead of its turn's "Worked for": brighter than the
+/// row, as the part that differs from turn to turn.
+fn woke_by(cause: String) -> AnyElement {
+    div()
+        .flex()
+        .flex_shrink(1.)
+        .min_w_0()
+        .items_center()
+        .gap(crate::ui::sp(6.))
+        .ty(Type::Body)
+        .child(
+            div()
+                .min_w_0()
+                .truncate()
+                .text_color(theme::text_muted())
+                .child(cause),
+        )
+        .child(div().flex_none().text_color(theme::text_faint()).child("·"))
+        .into_any_element()
 }
 
 /// A rule across the transcript with `label` in its middle.
@@ -3855,6 +3885,7 @@ mod tests {
                 at,
                 elapsed_ms: Some(ms),
                 tokens: None,
+                cause: None,
             })
         };
         let entries = vec![

@@ -771,6 +771,7 @@ mod tests {
             at: 0,
             elapsed_ms: Some(3_000),
             tokens: None,
+            cause: None,
         });
         assert_eq!(turn_secs(&[user(Some(65_400)), agent("x"), woke]), Some(3));
     }
