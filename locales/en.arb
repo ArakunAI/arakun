@@ -21480,6 +21480,10 @@
   "@github-merge-queued": {
     "description": "GitHub tab › pull request: a short note after a merge that GitHub only put in the merge queue. {base} is the branch it will go into."
   },
+  "github-merge-queued-stack": "Added to the merge queue for {base} with the {count, plural, one {pull request} other {# pull requests}} below it, in order. Not merged yet.",
+  "@github-merge-queued-stack": {
+    "description": "GitHub tab › pull request: a short note after a stacked pull request joined the merge queue. GitHub queues the pull requests below it in its stack with it, bottom first. {base} is the branch the stack goes into; {count} how many pull requests are below it."
+  },
   "github-merge-queued-later": "Joins the merge queue for {base} once its checks pass. Not merged yet.",
   "@github-merge-queued-later": {
     "description": "GitHub tab › pull request: a short note after a merge that GitHub set to join the merge queue when the pull request's checks pass. {base} is the branch it will go into."
@@ -21743,6 +21747,18 @@
   "github-item-merge-question": "{method} {sha} into {base}?",
   "@github-item-merge-question": {
     "description": "GitHub tab › sheet › confirm strip: the question before a merge. {method} is the merge button's words, such as \"Squash and merge\", {sha} the short commit, {base} the base branch."
+  },
+  "github-item-merge-stack-question": "{method} {sha} into {base} with the {count, plural, one {pull request} other {# pull requests}} below it in its stack?",
+  "@github-item-merge-stack-question": {
+    "description": "GitHub tab › sheet › confirm strip: the question before merging a pull request that sits above others in a GitHub stack; GitHub merges them together. {method} is the merge button's words, such as \"Squash and merge\", {sha} the short commit, {base} the branch the stack goes into, {count} how many pull requests are below it."
+  },
+  "github-item-queue-question": "{count, plural, =0 {Add {sha} to the merge queue for {base}?} one {Add {sha} and the pull request below it in its stack to the merge queue for {base}, in order?} other {Add {sha} and the # pull requests below it in its stack to the merge queue for {base}, in order?}}",
+  "@github-item-queue-question": {
+    "description": "GitHub tab › sheet › confirm strip: the question before a merge when the branch uses a merge queue, so the pull request waits in line instead of merging now. {sha} is the short commit, {base} the branch it goes into, {count} how many pull requests below it in its GitHub stack join the queue with it, bottom first."
+  },
+  "github-item-queue": "Add to merge queue",
+  "@github-item-queue": {
+    "description": "GitHub tab › sheet › confirm strip: the button that adds the pull request to the merge queue."
   },
   "github-item-close-question": "Close this issue?",
   "@github-item-close-question": {

@@ -356,6 +356,9 @@ pub struct GitHubView {
     /// The draft as it was when its post was asked: an agent may write a new
     /// one before the second click, and that one wasn't read.
     confirm_draft: Option<Draft>,
+    /// How a merge of this pull request would go (a merge queue, a stack),
+    /// read when its merge is asked; None until then.
+    merge_route: Option<(ItemRef, pr::MergeRoute)>,
     editing_draft: bool,
     busy: Option<&'static str>,
     /// The comment last sent and its item, to tell a second Enter on it
@@ -589,6 +592,7 @@ impl GitHubView {
             confirm: None,
             confirm_head: String::new(),
             confirm_draft: None,
+            merge_route: None,
             editing_draft: false,
             busy: None,
             posting: None,
@@ -1395,7 +1399,41 @@ impl GitHubView {
         let method = self.merge_method();
         if let Some(m) = method {
             self.ask_confirm(Confirm::Merge(m), cx);
+            self.load_merge_route(cx);
         }
+    }
+
+    /// Reads whether the merge would join a merge queue and take a stack
+    /// along, so the question before it says so.
+    fn load_merge_route(&mut self, cx: &mut Context<Self>) {
+        let Some(item) = self.item() else { return };
+        if self.merge_route.as_ref().is_some_and(|(i, _)| *i == item) {
+            return;
+        }
+        self.merge_route = None;
+        cx.spawn(async move |this, cx| {
+            let it = item.clone();
+            let read = cx
+                .background_spawn(crate::guard::task(async move { pr::read_merge_route(&it) }))
+                .await;
+            let _ = this.update(cx, |this, cx| {
+                // Unread, the question stays the plain merge one.
+                if let Ok(route) = read {
+                    this.merge_route = Some((item, route));
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
+    }
+
+    /// The route read for the item shown, if any.
+    fn merge_route(&self) -> Option<&pr::MergeRoute> {
+        let item = self.item()?;
+        self.merge_route
+            .as_ref()
+            .filter(|(i, _)| *i == item)
+            .map(|(_, r)| r)
     }
 
     /// The method the merge button uses: squash when allowed, else the first
@@ -1493,7 +1531,7 @@ impl GitHubView {
                     cx.notify();
                     return;
                 }
-                let done = move |outcome| merge_note(outcome, m, &base);
+                let done = move |merged: pr::Merge| merge_note(&merged, m, &base);
                 self.write_saying("merge", done, move |i| pr::merge(i, m, &head), clear, cx)
             }
             Confirm::Close => self.write(
@@ -2701,17 +2739,70 @@ fn body_style() -> MdStyle {
 }
 
 /// What the note says after GitHub took a merge: only a pull request that is
-/// in `base` is called merged.
-fn merge_note(outcome: pr::MergeOutcome, method: MergeMethod, base: &str) -> String {
-    match outcome {
+/// in `base` is called merged. A stacked one goes into its stack's base.
+fn merge_note(merged: &pr::Merge, method: MergeMethod, base: &str) -> String {
+    let base = merged
+        .stack
+        .as_ref()
+        .map_or(base, |s| s.base.as_str())
+        .to_string();
+    let below = merged.stack.as_ref().map_or(0, pr::StackPlace::below);
+    match merged.outcome {
         pr::MergeOutcome::Merged => {
             t!("github-merged-into", how = method_id(method), base = base)
+        }
+        pr::MergeOutcome::Queued if below > 0 => {
+            t!("github-merge-queued-stack", base = base, count = below)
         }
         pr::MergeOutcome::Queued => t!("github-merge-queued", base = base),
         pr::MergeOutcome::QueuedWhenChecksPass => t!("github-merge-queued-later", base = base),
         pr::MergeOutcome::Sent => t!("github-merge-sent", base = base),
     }
     .to_string()
+}
+
+/// The question before a merge and the word on its button. A branch with a
+/// merge queue gets the pull request in line; a stacked one takes the pull
+/// requests below it, into the stack's base.
+fn merge_question(
+    method: MergeMethod,
+    sha: &str,
+    base: &str,
+    route: Option<&pr::MergeRoute>,
+) -> (String, String) {
+    let stack = route.and_then(|r| r.stack.as_ref());
+    let base = stack.map_or(base, |s| s.base.as_str()).to_string();
+    let below = stack.map_or(0, pr::StackPlace::below);
+    if route.is_some_and(|r| r.queue) {
+        return (
+            t!(
+                "github-item-queue-question",
+                sha = sha,
+                base = base,
+                count = below
+            )
+            .to_string(),
+            t!("github-item-queue").to_string(),
+        );
+    }
+    let method = merge_label(method).to_string();
+    let question = if below > 0 {
+        t!(
+            "github-item-merge-stack-question",
+            method = method.as_str(),
+            sha = sha,
+            base = base,
+            count = below
+        )
+    } else {
+        t!(
+            "github-item-merge-question",
+            method = method.as_str(),
+            sha = sha,
+            base = base
+        )
+    };
+    (question.to_string(), method)
 }
 
 /// A merge method as a select case in the messages.
@@ -3027,9 +3118,22 @@ impl Render for GitHubView {
 mod tests {
     use super::*;
 
+    fn merged(outcome: pr::MergeOutcome, stack: Option<pr::StackPlace>) -> pr::Merge {
+        pr::Merge { outcome, stack }
+    }
+
+    /// Third of three in a stack on `main`.
+    fn third_on_main() -> pr::StackPlace {
+        pr::StackPlace {
+            position: 3,
+            size: 3,
+            base: "main".into(),
+        }
+    }
+
     #[test]
     fn only_a_merged_pull_request_is_called_merged() {
-        let note = |o| merge_note(o, MergeMethod::Squash, "main");
+        let note = |o| merge_note(&merged(o, None), MergeMethod::Squash, "main");
         assert_eq!(
             note(pr::MergeOutcome::Merged),
             "Squashed and merged into main."
@@ -3042,6 +3146,73 @@ mod tests {
             assert!(!note(waiting).contains("merged into"), "{waiting:?}");
         }
         assert!(note(pr::MergeOutcome::Queued).contains("merge queue for main"));
+    }
+
+    #[test]
+    fn a_queued_stack_names_its_base_and_the_pull_requests_below() {
+        // Its own base is the branch of the pull request below it.
+        let stacked = merged(pr::MergeOutcome::Queued, Some(third_on_main()));
+        assert_eq!(
+            merge_note(&stacked, MergeMethod::Squash, "fix/below"),
+            "Added to the merge queue for main with the 2 pull requests below it, in order. Not merged yet."
+        );
+        // The bottom of a stack has none below it.
+        let bottom = pr::StackPlace {
+            position: 1,
+            ..third_on_main()
+        };
+        assert_eq!(
+            merge_note(
+                &merged(pr::MergeOutcome::Queued, Some(bottom)),
+                MergeMethod::Squash,
+                "main"
+            ),
+            "Added to the merge queue for main. Not merged yet."
+        );
+    }
+
+    #[test]
+    fn the_merge_question_says_what_joins_the_queue() {
+        let ask = |route: Option<&pr::MergeRoute>| {
+            merge_question(MergeMethod::Squash, "abc1234", "fix/below", route)
+        };
+        // Not read yet: the plain merge.
+        assert_eq!(
+            ask(None),
+            (
+                "Squash and merge abc1234 into fix/below?".to_string(),
+                "Squash and merge".to_string()
+            )
+        );
+        let stacked = pr::MergeRoute {
+            queue: true,
+            stack: Some(third_on_main()),
+            ..Default::default()
+        };
+        assert_eq!(
+            ask(Some(&stacked)),
+            (
+                "Add abc1234 and the 2 pull requests below it in its stack to the merge queue for main, in order?".to_string(),
+                "Add to merge queue".to_string()
+            )
+        );
+        let alone = pr::MergeRoute {
+            queue: true,
+            ..Default::default()
+        };
+        assert_eq!(
+            ask(Some(&alone)).0,
+            "Add abc1234 to the merge queue for fix/below?"
+        );
+        // A stack on a branch with no queue merges together.
+        let no_queue = pr::MergeRoute {
+            queue: false,
+            ..stacked
+        };
+        assert_eq!(
+            ask(Some(&no_queue)).0,
+            "Squash and merge abc1234 into main with the 2 pull requests below it in its stack?"
+        );
     }
 
     #[test]
