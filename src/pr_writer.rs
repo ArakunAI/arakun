@@ -5,8 +5,7 @@
 //! GitHub.
 //! [`commit`] does the same for the message of the Commit changes dialog.
 
-use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::AtomicBool;
 use std::time::Duration;
 
 use anyhow::{Result, anyhow};
@@ -21,23 +20,7 @@ pub const DIFF_CHARS: usize = 60_000;
 /// Longer than naming a branch: there is a diff to read.
 const TIMEOUT: Duration = Duration::from_secs(180);
 
-/// Stops what a dialog asked an agent to write once the dialog is gone:
-/// nobody reads the answer, and the agent would spend tokens for nothing.
-#[derive(Default)]
-pub struct StopOnDrop(Arc<AtomicBool>);
-
-impl StopOnDrop {
-    /// The flag a write watches.
-    pub fn flag(&self) -> Arc<AtomicBool> {
-        self.0.clone()
-    }
-}
-
-impl Drop for StopOnDrop {
-    fn drop(&mut self) {
-        self.0.store(true, Ordering::Relaxed);
-    }
-}
+pub use crate::platform::StopOnDrop;
 
 /// What the model writes from.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]

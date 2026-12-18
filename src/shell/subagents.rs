@@ -401,6 +401,8 @@ impl Shell {
                     this.open_subagent(sid.clone(), id.clone(), window, cx)
                 }
                 ThreadViewEvent::AddNote { .. } => {}
+                // Only a session's own view gets the unread divider.
+                ThreadViewEvent::Recap { .. } => {}
                 // A subagent takes no prompts: with nothing to connect with,
                 // the Marketplace's search shows that.
                 ThreadViewEvent::Connect { service } => {

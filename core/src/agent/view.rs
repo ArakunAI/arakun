@@ -385,6 +385,17 @@ pub enum ThreadViewEvent {
         error_event: Option<String>,
         agent: String,
     },
+    /// The user came back to unread turns worth a recap: `agent` should
+    /// answer `prompt` once with `model`, and the answer go to
+    /// [`ThreadView::set_recap`] with `from`.
+    Recap {
+        from: usize,
+        agent: AgentKind,
+        model: String,
+        prompt: String,
+        /// Set once nobody waits for the recap: the agent writing it stops.
+        stop: Arc<std::sync::atomic::AtomicBool>,
+    },
 }
 
 /// Ctrl+F over the conversation: prompts, replies, and thoughts.

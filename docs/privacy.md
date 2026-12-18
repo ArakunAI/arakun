@@ -37,6 +37,22 @@ looks like a plain word still shows. The choice is kept in
 [`settings.json`](storage-and-env.md#the-data-folder), so it is still on after a restart.
 `ARAKUN_REDACTED=1` turns it on for one run without changing that file.
 
+## Recaps when you come back
+
+When you come back to a session with unread turns, Arakun can ask an agent to recap
+them (see [Recap when you come back](features.md#stay-in-the-loop)). It sends that
+agent's CLI the last 12,000 characters of those turns: your prompts, the agent's
+replies, the plan, errors and the titles of the tools it ran, never thoughts or tool
+output. Secrets are replaced with `[secret]` first. The CLI runs once, in an empty
+folder, with its tools turned off.
+
+Which agent reads them follows Settings › Branches: the agent picked there to name
+branches, for every session; with naming off or following the session, only the
+session's own agent, and only when that is Claude Code or Droid, so the turns reach no
+other service. Other agents' sessions get no recap. Settings › General › Recap when you
+come back turns it off; the choice is kept in
+[`settings.json`](storage-and-env.md#the-data-folder).
+
 ## Agents in browser tabs
 
 Agents drive pages on localhost and only read the others. Settings › Privacy › Agents

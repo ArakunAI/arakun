@@ -35,6 +35,7 @@ pub mod plan;
 pub mod plan_block;
 pub mod plugins;
 pub mod publishers;
+pub mod recap;
 pub mod registry;
 mod rpc;
 pub mod sandbox;

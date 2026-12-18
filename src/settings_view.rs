@@ -1755,6 +1755,7 @@ impl SettingsDialog {
                         vec![
                             (Id::Memory, self.switch_row(Id::Memory, cx)),
                             (Id::AgentNotes, self.switch_row(Id::AgentNotes, cx)),
+                            (Id::Recaps, self.switch_row(Id::Recaps, cx)),
                         ],
                     ),
                     Self::card(&q, self.update_rows(cx)),
