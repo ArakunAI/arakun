@@ -2027,6 +2027,14 @@ impl Daemon {
             ThreadEvent::Rewound { meta, prompt } => {
                 self.add_fork(id, meta.clone(), Some(prompt.clone()), cx)
             }
+            ThreadEvent::RewoundInPlace { prompt } => {
+                self.save_transcript(id, cx);
+                if let Some(client) = self.asked.remove(id) {
+                    let msg =
+                        json!({ "type": "rewound", "id": id, "session": id, "prompt": prompt });
+                    self.transport.send(client, msg.to_string());
+                }
+            }
             ThreadEvent::ShellChanges => {
                 let stats = thread.read(cx).diff_stats();
                 if let Some(s) = self.store.session_mut(id) {
@@ -5461,6 +5469,7 @@ fn rewind_plan_message(session: &str, plan: &agent::RewindPlan) -> String {
     json!({
         "type": "rewind_plan", "id": session, "entry": plan.entry,
         "restore": plan.restore, "delete": plan.delete, "evicted": evicted,
+        "inPlace": plan.in_place,
     })
     .to_string()
 }
@@ -6538,6 +6547,7 @@ mod tests {
             restore: vec![json!({ "filePath": "/p/a.rs" })],
             delete: vec![json!({ "filePath": "/p/new.rs" })],
             evicted: vec![("/p/big.bin".into(), "too large".into())],
+            in_place: true,
             loading: false,
             running: false,
         };
@@ -6548,6 +6558,7 @@ mod tests {
         assert_eq!(msg["restore"][0]["filePath"], "/p/a.rs");
         assert_eq!(msg["delete"][0]["filePath"], "/p/new.rs");
         assert_eq!(msg["evicted"][0], json!(["/p/big.bin", "too large"]));
+        assert_eq!(msg["inPlace"], true);
         assert!(msg.get("gone").is_none());
 
         let gone: serde_json::Value =

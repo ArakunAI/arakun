@@ -2,10 +2,11 @@
 //! way native Droid has them (see `native.rs`). Claude's adapter takes
 //! `/compact` as a prompt and reports it with `compaction_update`, forks with
 //! `session/fork` and renames with the AIR `_session/rename` extension. A
-//! rewind puts back the files from the transcript's own diffs, then forks the
-//! session at the message before the prompt.
+//! rewind puts back the files from the transcript's own diffs, then takes the
+//! same session back with `session/rewind`, or forks it at the message before
+//! the prompt when the adapter offers no rewind there.
 
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -357,6 +358,7 @@ impl Thread {
             restore,
             delete,
             evicted: Vec::new(),
+            in_place: self.acp_rewind_cursor(ix).is_some(),
             loading: false,
             running: false,
         });
@@ -364,8 +366,19 @@ impl Thread {
         cx.notify();
     }
 
-    /// Puts the files back, then forks the session at the message before the
-    /// prompt (a new session for the first one); emits [`ThreadEvent::Rewound`].
+    /// The cursor `session/rewind` takes the session back to, for the
+    /// prompt at `ix`. None while subagents or background tasks run: the
+    /// rewind restarts Claude's query, which ends them.
+    fn acp_rewind_cursor(&self, ix: usize) -> Option<&str> {
+        let busy = self.in_background() || self.tasks.running() > 0;
+        self.native.cursors.get(ix).filter(|_| !busy)
+    }
+
+    /// Takes the session back to before the prompt: in place with
+    /// `session/rewind` when the agent gave the prompt a cursor (emits
+    /// [`ThreadEvent::RewoundInPlace`]), else by forking it at the message
+    /// before, or with a new session for the first prompt (emits
+    /// [`ThreadEvent::Rewound`]). The files go back only once the agent did.
     pub(super) fn acp_confirm_rewind(&mut self, cx: &mut Context<Self>) {
         let (Some(conn), Some(session_id)) = (self.conn.clone(), self.session_id.clone()) else {
             return;
@@ -373,39 +386,43 @@ impl Thread {
         let Some(plan) = self
             .native
             .rewind
-            .as_mut()
+            .as_ref()
             .filter(|p| !p.loading && !p.running)
         else {
             return;
         };
-        plan.running = true;
         let (entry, point) = (plan.entry, plan.message_id.clone());
         let (restore, delete) = (plan.restore.clone(), plan.delete.clone());
+        let cursor = self.acp_rewind_cursor(entry);
+        let requests = rewind_requests(&session_id, &self.cwd, cursor, &point);
+        if let Some(plan) = self.native.rewind.as_mut() {
+            plan.running = true;
+        }
         let title = format!("{} (rewind)", self.meta.title);
-        let cwd = self.cwd.clone();
         cx.emit(ThreadEvent::RewindChanged { entry });
         cx.notify();
         cx.spawn(async move |this, cx| {
+            let mut answer = Ok(None);
+            for (method, params) in requests {
+                answer = conn
+                    .request(method, params)
+                    .await
+                    .map(|v| Some((method, v)));
+                if answer.is_ok() {
+                    break;
+                }
+            }
             // If it breaks half way, no file is known to be back.
             let all = restore.len() + delete.len();
-            let failed = cx
-                .background_spawn(crate::guard::task_or(
-                    async move { put_back(&restore, &delete) },
-                    move |_| all,
-                ))
-                .await;
-            let new_id = if point.is_empty() {
-                Ok(None)
-            } else {
-                let params = json!({
-                    "sessionId": session_id,
-                    "cwd": cwd,
-                    "mcpServers": [],
-                    "_meta": {"jetbrains": {"air": {"fork": {"version": 1, "messageId": point}}}},
-                });
-                conn.request("session/fork", params)
+            let failed = match answer {
+                Ok(_) => {
+                    cx.background_spawn(crate::guard::task_or(
+                        async move { put_back(&restore, &delete) },
+                        move |_| all,
+                    ))
                     .await
-                    .map(|v| str_of(&v, "sessionId"))
+                }
+                Err(_) => 0,
             };
             let _ = this.update(cx, |t, cx| {
                 let plan = t.native.rewind.take();
@@ -418,35 +435,57 @@ impl Thread {
                         cx,
                     );
                 }
-                let session_id = match new_id {
-                    Ok(id) => id,
+                let prompt = plan.map(|p| p.text).unwrap_or_default();
+                match answer {
                     Err(e) => {
-                        return t.notice(
-                            t!("agent-acp-rewind-fork-failed", why = e.to_string()).to_string(),
-                            true,
-                            cx,
-                        );
+                        let text = t!("agent-acp-rewind-failed", why = e.to_string());
+                        t.notice(text.to_string(), true, cx);
                     }
-                };
-                let now = unix_now();
-                cx.emit(ThreadEvent::Rewound {
-                    meta: SessionMeta {
-                        agent: t.kind,
-                        session_id,
-                        title,
-                        cwd: t.cwd.clone(),
-                        created: now,
-                        updated: now,
-                        pr: None,
-                        seat: None,
-                        seat_key: None,
-                        focus: t.meta.focus,
-                    },
-                    prompt: plan.map(|p| p.text).unwrap_or_default(),
-                });
+                    Ok(Some(("session/rewind", _))) => t.acp_rewound(entry, prompt, cx),
+                    Ok(forked) => {
+                        let now = unix_now();
+                        cx.emit(ThreadEvent::Rewound {
+                            meta: SessionMeta {
+                                agent: t.kind,
+                                session_id: forked.and_then(|(_, v)| str_of(&v, "sessionId")),
+                                title,
+                                cwd: t.cwd.clone(),
+                                created: now,
+                                updated: now,
+                                pr: None,
+                                seat: None,
+                                seat_key: None,
+                                focus: t.meta.focus,
+                            },
+                            prompt,
+                        });
+                    }
+                }
+                // What the user sent while it ran.
+                t.drain_queue(cx);
             });
         })
         .detach();
+    }
+
+    /// The agent dropped the prompt at `entry` and what came after it, so the
+    /// chat does too. The adapter's `session_rewound` says the same, but the
+    /// answer is what tells a rewind that worked.
+    fn acp_rewound(&mut self, entry: usize, prompt: String, cx: &mut Context<Self>) {
+        let Some((kept, point)) = rewound_history(&self.entries, entry) else {
+            return;
+        };
+        let mut cursors = std::mem::take(&mut self.native.cursors);
+        cursors.cut(entry);
+        self.set_entries(kept);
+        self.native.cursors = cursors;
+        self.fork_point = Some(point);
+        self.last_message_id = None;
+        self.turn_user = self.turn_user.filter(|&ix| ix < entry);
+        self.meta.updated = unix_now();
+        cx.emit(ThreadEvent::Reset);
+        cx.emit(ThreadEvent::RewoundInPlace { prompt });
+        cx.notify();
     }
 }
 
@@ -489,6 +528,111 @@ pub(super) fn rewind_files(entries: &[Arc<Entry>], cwd: &Path) -> (Vec<Value>, V
         }
     }
     (restore, delete)
+}
+
+/// What confirming a rewind asks the agent, in order until one works:
+/// `session/rewind` to the prompt's `cursor` when it has one, then
+/// `session/fork` at `point`, the message before the prompt. The adapter
+/// refuses a rewind to before its newest compaction, for one. Nothing for
+/// the first prompt without a cursor: the rewind is then a new session.
+pub(super) fn rewind_requests(
+    session_id: &str,
+    cwd: &Path,
+    cursor: Option<&str>,
+    point: &str,
+) -> Vec<(&'static str, Value)> {
+    let rewind = cursor.map(|c| {
+        let params = json!({"sessionId": session_id, "cursorId": c});
+        ("session/rewind", params)
+    });
+    let fork = (!point.is_empty()).then(|| {
+        let params = json!({
+            "sessionId": session_id,
+            "cwd": cwd,
+            "mcpServers": [],
+            "_meta": {"jetbrains": {"air": {"fork": {"version": 1, "messageId": point}}}},
+        });
+        ("session/fork", params)
+    });
+    rewind.into_iter().chain(fork).collect()
+}
+
+/// The history once the agent dropped the prompt at `ix` and what came after
+/// it, and the agent's message before that prompt, which the next prompt
+/// rewinds to.
+pub(super) fn rewound_history(
+    entries: &[Arc<Entry>],
+    ix: usize,
+) -> Option<(Vec<Arc<Entry>>, String)> {
+    let Some(Entry::User {
+        message_id: Some(point),
+        ..
+    }) = entries.get(ix).map(Arc::as_ref)
+    else {
+        return None;
+    };
+    Some((entries[..ix].to_vec(), point.clone()))
+}
+
+/// The cursor before each prompt that `session/rewind` takes, by the
+/// prompt's entry. Claude's adapter announces it in a `cursor_update` right
+/// after the prompt: once Claude takes a live one in, or after a replayed
+/// one. It marks with `capabilities.rewind` only the cursors a rewind can
+/// act on, and withdraws one by sending it again without them.
+#[derive(Default, Debug)]
+pub(super) struct Cursors {
+    by_prompt: BTreeMap<usize, String>,
+    /// The prompt the next cursor belongs to: the one sent or replayed last.
+    next: Option<usize>,
+}
+
+impl Cursors {
+    /// The prompt at `ix` was sent or replayed; `None` for one the chat does
+    /// not show, such as an image alone, whose cursor must not land on the
+    /// prompt before it.
+    pub(super) fn prompt_shown(&mut self, ix: Option<usize>) {
+        self.next = ix;
+    }
+
+    /// Takes a `session/update`. A replay that the chat skipped, as it shows
+    /// a saved transcript, says nothing about the prompts on screen.
+    pub(super) fn update(&mut self, u: &Value, replay_skipped: bool) {
+        if replay_skipped {
+            return;
+        }
+        match u["sessionUpdate"].as_str() {
+            Some("cursor_update") => self.announce(u),
+            // The adapter cannot go back to before a compaction and does not
+            // withdraw the cursors it announced there.
+            Some("compaction_update") if u["status"] == "completed" => {
+                self.by_prompt.clear();
+            }
+            _ => {}
+        }
+    }
+
+    fn announce(&mut self, u: &Value) {
+        let Some(id) = u["cursorId"].as_str() else {
+            return;
+        };
+        if !u["capabilities"]["rewind"].is_object() {
+            self.by_prompt.retain(|_, c| c != id);
+            return;
+        }
+        if let Some(ix) = self.next.take() {
+            self.by_prompt.entry(ix).or_insert_with(|| id.to_string());
+        }
+    }
+
+    pub(super) fn get(&self, ix: usize) -> Option<&str> {
+        self.by_prompt.get(&ix).map(String::as_str)
+    }
+
+    /// The entries from `ix` on are gone.
+    pub(super) fn cut(&mut self, ix: usize) {
+        self.by_prompt.split_off(&ix);
+        self.next = self.next.filter(|&n| n < ix);
+    }
 }
 
 /// Writes back and deletes what [`rewind_files`] listed; how many failed.
@@ -558,5 +702,133 @@ mod tests {
             vec![json!({"filePath": at("a.rs"), "content": "one"})]
         );
         assert_eq!(delete, vec![json!({"filePath": at("b.rs")})]);
+    }
+
+    fn user(point: &str) -> Arc<Entry> {
+        Arc::new(Entry::User {
+            text: "p".into(),
+            at: 0,
+            elapsed_ms: None,
+            message_id: Some(point.into()),
+            tokens: None,
+            shell_changes: Vec::new(),
+        })
+    }
+
+    fn agent() -> Arc<Entry> {
+        Arc::new(Entry::Agent { text: "a".into() })
+    }
+
+    fn cursor(id: &str, capabilities: Value) -> Value {
+        json!({"sessionUpdate": "cursor_update", "cursorId": id, "capabilities": capabilities})
+    }
+
+    fn methods(requests: &[(&'static str, Value)]) -> Vec<&'static str> {
+        requests.iter().map(|(m, _)| *m).collect()
+    }
+
+    /// Cursors after prompt `ix` was shown and its cursor came.
+    fn announced(pairs: &[(usize, &str)]) -> Cursors {
+        let mut cursors = Cursors::default();
+        for &(ix, id) in pairs {
+            cursors.prompt_shown(Some(ix));
+            cursors.update(&cursor(id, json!({"fork": {}, "rewind": {}})), false);
+        }
+        cursors
+    }
+
+    #[test]
+    fn a_prompt_with_a_rewind_cursor_rewinds_the_same_session_then_forks() {
+        let requests = rewind_requests("s1", Path::new("/p"), Some("before:u2"), "m1");
+        assert_eq!(methods(&requests), ["session/rewind", "session/fork"]);
+        assert_eq!(
+            requests[0].1,
+            json!({"sessionId": "s1", "cursorId": "before:u2"})
+        );
+        assert_eq!(
+            requests[1].1["_meta"]["jetbrains"]["air"]["fork"]["messageId"],
+            "m1"
+        );
+    }
+
+    #[test]
+    fn a_prompt_without_a_cursor_forks_at_the_message_before_it() {
+        let requests = rewind_requests("s1", Path::new("/p"), None, "m1");
+        assert_eq!(methods(&requests), ["session/fork"]);
+        assert_eq!(requests[0].1["sessionId"], "s1");
+    }
+
+    #[test]
+    fn the_first_prompt_without_a_cursor_starts_a_new_session() {
+        assert!(rewind_requests("s1", Path::new("/p"), None, "").is_empty());
+    }
+
+    #[test]
+    fn going_back_keeps_what_came_before_the_prompt() {
+        let entries = [user(""), agent(), user("m1"), agent()];
+        let (kept, point) = rewound_history(&entries, 2).unwrap();
+        assert_eq!(kept.len(), 2);
+        assert_eq!(point, "m1");
+        assert!(rewound_history(&entries, 1).is_none());
+    }
+
+    #[test]
+    fn a_cursor_that_can_rewind_belongs_to_the_prompt_shown_last() {
+        let cursors = announced(&[(2, "before:u2")]);
+        assert_eq!(cursors.get(2), Some("before:u2"));
+        assert_eq!(cursors.get(0), None);
+    }
+
+    #[test]
+    fn a_cursor_that_cannot_rewind_is_not_kept() {
+        let mut cursors = Cursors::default();
+        cursors.prompt_shown(Some(2));
+        cursors.update(&cursor("after:a2", json!({"fork": {}})), false);
+        assert_eq!(cursors.get(2), None);
+    }
+
+    #[test]
+    fn a_cursor_after_a_prompt_the_chat_does_not_show_is_dropped() {
+        let mut cursors = announced(&[(2, "before:u2")]);
+        // An image alone: no entry, so no cursor for the prompt before it.
+        cursors.prompt_shown(None);
+        cursors.update(&cursor("before:u3", json!({"rewind": {}})), false);
+        assert_eq!(cursors.get(2), Some("before:u2"));
+        // A second cursor without a prompt between them lands nowhere.
+        cursors.update(&cursor("before:u4", json!({"rewind": {}})), false);
+        assert_eq!(cursors.get(2), Some("before:u2"));
+    }
+
+    #[test]
+    fn a_cursor_the_agent_withdraws_is_forgotten() {
+        let mut cursors = announced(&[(2, "before:u2")]);
+        cursors.update(&cursor("before:u2", Value::Null), false);
+        assert_eq!(cursors.get(2), None);
+    }
+
+    #[test]
+    fn a_skipped_replay_leaves_the_cursors_alone() {
+        let mut cursors = Cursors::default();
+        cursors.prompt_shown(Some(4));
+        cursors.update(&cursor("before:u1", json!({"rewind": {}})), true);
+        assert_eq!(cursors.get(4), None);
+    }
+
+    #[test]
+    fn a_compaction_ends_the_cursors_before_it() {
+        let mut cursors = announced(&[(2, "before:u2")]);
+        let compacting = json!({"sessionUpdate": "compaction_update", "status": "in_progress"});
+        cursors.update(&compacting, false);
+        assert_eq!(cursors.get(2), Some("before:u2"));
+        let done = json!({"sessionUpdate": "compaction_update", "status": "completed"});
+        cursors.update(&done, false);
+        assert_eq!(cursors.get(2), None);
+    }
+
+    #[test]
+    fn going_back_drops_the_cursors_from_that_prompt_on() {
+        let mut cursors = announced(&[(2, "before:u2"), (4, "before:u3")]);
+        cursors.cut(2);
+        assert_eq!((cursors.get(2), cursors.get(4)), (None, None));
     }
 }

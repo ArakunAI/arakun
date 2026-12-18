@@ -444,6 +444,9 @@ fn main() {
                 ThreadEvent::Rewound { meta, prompt } => {
                     println!("[rewound] {} prompt={prompt:?}", serde_json::to_string(meta).unwrap_or_default());
                 }
+                ThreadEvent::RewoundInPlace { prompt } => {
+                    println!("[rewound in place] prompt={prompt:?}");
+                }
                 ThreadEvent::RewindChanged { .. }
                 | ThreadEvent::LoginRequested
                 | ThreadEvent::TerminalSignIn { .. }

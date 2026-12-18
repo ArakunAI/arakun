@@ -691,6 +691,11 @@ pub enum ThreadEvent {
         meta: SessionMeta,
         prompt: String,
     },
+    /// `Thread::confirm_rewind` took this session back to before `prompt`
+    /// (`session/rewind`), which goes back to the composer.
+    RewoundInPlace {
+        prompt: String,
+    },
     /// The user asked to sign in to the agent (see [`Thread::request_login`]).
     LoginRequested,
     /// A registry agent's sign-in to run in a terminal: `command` with `env`
@@ -2161,6 +2166,7 @@ impl Thread {
         }
         self.entries = entries;
         self.native.blocks.clear();
+        self.native.cursors = Default::default();
         self.tool_index = self
             .entries
             .iter()
@@ -2437,29 +2443,7 @@ impl Thread {
                     "initialize",
                     json!({
                         "protocolVersion": 1,
-                        "clientCapabilities": {
-                            "fs": {"readTextFile": true, "writeTextFile": true},
-                            "terminal": false,
-                            // Claude's adapter then asks AskUserQuestion as a form.
-                            "elicitation": {"form": {}},
-                            // Claude's adapter then reports compactions as
-                            // `compaction_update` instead of a tool call.
-                            "session": {"compaction": {}},
-                            // Claude's adapter then runs each subagent as a child
-                            // session (AIR's form, given the extension below) and
-                            // answers the prompt the user may go on past.
-                            "subagents": {},
-                            // Claude's adapter then sends command output as data
-                            // instead of a fenced block in the tool's content.
-                            "_meta": {
-                                "terminal_output": true,
-                                // Claude's adapter reports API retries and failures
-                                // only to clients that take this extension, and
-                                // with `asyncTasks` the background work and the
-                                // turns it takes by itself, each with its end.
-                                "jetbrains": {"air": {"version": 1, "capabilities": ["sessionFailure", "sessionIndex", "asyncTasks"]}}
-                            }
-                        },
+                        "clientCapabilities": client_capabilities(),
                         "clientInfo": {"name": "arakun", "title": "arakun", "version": env!("ARAKUN_VERSION")}
                     }),
                 )
@@ -3081,7 +3065,13 @@ impl Thread {
         let ready = self.ready();
         // A turn the agent took by itself takes the prompt in (Claude's adapter queues it).
         let free = self.auto_turn && !self.cancelling && self.status == ThreadStatus::Working;
+        // A rewind under way would drop it with the prompts it goes back over.
+        let rewinding = self.native.rewind.as_ref().is_some_and(|p| p.running);
         match self.status {
+            _ if rewinding => {
+                self.queue.push(prompt);
+                self.meta_changed(cx);
+            }
             ThreadStatus::Idle | ThreadStatus::Error(_) if ready => {
                 self.start_turn(prompt, true, cx)
             }
@@ -3137,6 +3127,7 @@ impl Thread {
             self.turn_user
         };
         self.turn_user = user_ix;
+        self.native.cursors.prompt_shown(user_ix);
         // A retry resends `last_prompt`, which already carries it.
         let handoff = self.handoff.as_ref().filter(|_| push_user);
         let first_here = handoff.is_some();
@@ -4773,8 +4764,17 @@ impl Thread {
         if super::tasks::starts_turn(kind) && !self.replaying {
             self.wake(cx);
         }
+        self.native
+            .cursors
+            .update(u, self.replaying && self.suppress_replay);
         match kind {
-            "user_message_chunk" => self.append_text(0, u, cx),
+            "user_message_chunk" => {
+                self.append_text(0, u, cx);
+                // An image alone adds no entry.
+                let shown = !content_text(&u["content"]).is_empty();
+                let last = self.entries.len().checked_sub(1).filter(|_| shown);
+                self.native.cursors.prompt_shown(last);
+            }
             "agent_message_chunk" => self.append_text(1, u, cx),
             "agent_thought_chunk" => self.append_text(2, u, cx),
             "tool_call" | "tool_call_update" => self.upsert_tool(u, cx),
@@ -5614,6 +5614,34 @@ pub fn staged_notice(staged: Result<Vec<String>, String>) -> (String, bool) {
     }
 }
 
+/// What arakun tells an ACP agent it can do, in `initialize`.
+fn client_capabilities() -> Value {
+    json!({
+        "fs": {"readTextFile": true, "writeTextFile": true},
+        "terminal": false,
+        // Claude's adapter then asks AskUserQuestion as a form.
+        "elicitation": {"form": {}},
+        // Claude's adapter then reports compactions as
+        // `compaction_update` instead of a tool call, announces the cursor
+        // before each prompt, and takes `session/rewind` to one of them.
+        "session": {"compaction": {}, "cursors": {}, "rewind": {}},
+        // Claude's adapter then runs each subagent as a child
+        // session (AIR's form, given the extension below) and
+        // answers the prompt the user may go on past.
+        "subagents": {},
+        // Claude's adapter then sends command output as data
+        // instead of a fenced block in the tool's content.
+        "_meta": {
+            "terminal_output": true,
+            // Claude's adapter reports API retries and failures
+            // only to clients that take this extension, and
+            // with `asyncTasks` the background work and the
+            // turns it takes by itself, each with its end.
+            "jetbrains": {"air": {"version": 1, "capabilities": ["sessionFailure", "sessionIndex", "asyncTasks"]}}
+        }
+    })
+}
+
 /// Whether a `session/update` of this kind shows the agent at work: what it
 /// says or thinks, its tool calls, its plan, its subagents. The commands it
 /// offers, its mode or its usage say nothing about progress.
@@ -5633,6 +5661,13 @@ fn is_agent_event(kind: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_client_takes_cursors_and_rewinds() {
+        let session = &super::client_capabilities()["session"];
+        assert!(session["cursors"].is_object());
+        assert!(session["rewind"].is_object());
+    }
+
     #[test]
     fn only_the_agents_work_counts_as_an_event() {
         use super::is_agent_event;

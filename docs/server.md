@@ -166,7 +166,8 @@ reach each other this way. There are two ways to use it:
   relative path still names a file in the server's folder. An older arakun-server
   takes images only. Merging into the main checkout and GitHub's form stay with this machine's
   folders. Fork, compact, rewind and `/stage` in a server's session run on the server, with its
-  agent and its git: a fork or a rewind opens as a new session there. "Continue with"
+  agent and its git: a fork opens as a new session there, and so does a rewind unless
+  the agent takes the same session back (Claude Code does). "Continue with"
   hands a server's session to another of the agents on that server, in the same tab.
   In a server's environment, the model menu lists the models and reasoning levels that
   server offers. A new session starts with what you pick there, and picking in a running

@@ -286,9 +286,10 @@ pub enum ClientMsg {
     },
     /// Rewinding the session to before its prompt at `entry`. Without
     /// `confirm`, what it would undo, answered with `rewind_plan`; with it,
-    /// the rewind itself: the files go back, and the session before the
-    /// prompt is a new one, answered with `rewound`. A `rewind_plan` with
-    /// `gone` ends either, and says why when it failed.
+    /// the rewind itself: the files go back, and the session goes back to
+    /// before the prompt, answered with `rewound`: in place (its `session` is
+    /// this one) when the plan said `inPlace`, else as a new session. A
+    /// `rewind_plan` with `gone` ends either, and says why when it failed.
     Rewind {
         session: String,
         entry: usize,

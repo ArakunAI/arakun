@@ -719,6 +719,14 @@ impl Shell {
                 self.save(cx);
                 cx.notify();
             }
+            ThreadEvent::RewoundInPlace { prompt } => {
+                self.edit_draft(env_path, cx, |d| d.set(prompt.clone()));
+                self.composer_changed(cx);
+                self.focus_composer(window, cx);
+                self.save_transcript(env_path, id, cx);
+                self.save(cx);
+                cx.notify();
+            }
             ThreadEvent::TitleChanged => {
                 let title = thread.read(cx).title();
                 if title.is_empty() {
