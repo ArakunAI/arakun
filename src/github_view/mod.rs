@@ -1424,15 +1424,9 @@ impl GitHubView {
                 if this.merge_route_read != read_id {
                     return;
                 }
-                match read {
-                    Ok(route) => this.merge_route = Some((item, route)),
-                    Err(p) => {
-                        this.note = Some(Note::failed(t!(
-                            "github-merge-route-failed",
-                            reason = p.text()
-                        )))
-                    }
-                }
+                // Unread (a GitHub without stacks, or offline), the merge is
+                // the plain one: gh pr merge, as before stacks.
+                this.merge_route = Some((item, read.unwrap_or_default()));
                 cx.notify();
             });
         })

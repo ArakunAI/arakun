@@ -670,9 +670,12 @@ fn merge_with(
         return Err(Error::Other(READ_ONLY.into()));
     }
     let merge = merge_cmd(item, method, head)?;
+    let plain = MergeRoute::default();
     let route = match (read_route(item, &mut run), asked) {
-        // Unread and unasked, the merge goes the way it always did: `gh pr merge`.
-        (Err(_), None) => MergeRoute::default(),
+        // Unread, and nothing else was asked: the merge goes the way it
+        // always did, `gh pr merge`.
+        (Err(_), None) => plain,
+        (Err(_), Some(asked)) if asked.as_asked() == plain.as_asked() => plain,
         (Err(p), Some(_)) => return Err(p),
         (Ok(route), Some(asked)) if route.as_asked() != asked.as_asked() => {
             return Err(invalid(&t!("pr-merge-route-changed")));
@@ -1288,7 +1291,29 @@ mod tests {
             )
             .is_err()
         );
-        // Asked, but the fresh read failed: nothing is sent.
+        // Asked plain because the read failed then too (a GitHub with no
+        // stacks): gh pr merge, as before.
+        let mut seen = Vec::new();
+        let plain = merge_with(
+            false,
+            &pr,
+            MergeMethod::Squash,
+            SHA,
+            Some(&MergeRoute::default()),
+            |cmd| {
+                seen.push(call(cmd));
+                match call(cmd) {
+                    "route" => Err(Error::Other(
+                        "Field 'stackEntry' doesn't exist on type 'PullRequest'".into(),
+                    )),
+                    "state" => Ok(IN_QUEUE.as_bytes().to_vec()),
+                    _ => Ok(Vec::new()),
+                }
+            },
+        );
+        assert_eq!(plain.unwrap().outcome, MergeOutcome::Queued);
+        assert_eq!(seen, ["route", "merge", "state"]);
+        // Asked as a stack in the queue, but the fresh read failed: nothing is sent.
         let mut seen = Vec::new();
         let unread = merge_with(false, &pr, MergeMethod::Squash, SHA, Some(&asked), |cmd| {
             seen.push(call(cmd));

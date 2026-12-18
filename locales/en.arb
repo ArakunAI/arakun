@@ -21492,10 +21492,6 @@
   "@github-merge-queued-stack": {
     "description": "GitHub tab › pull request: a short note after a stacked pull request joined the merge queue. GitHub queues the pull requests below it in its stack with it, bottom first. {base} is the branch the stack goes into; {count} how many pull requests are below it."
   },
-  "github-merge-route-failed": "Could not read how this pull request merges: {reason}",
-  "@github-merge-route-failed": {
-    "description": "GitHub tab › pull request: shown when Arakun could not read whether the branch uses a merge queue and where the pull request sits in its GitHub stack, so the merge button stays off. {reason} is GitHub's error."
-  },
   "github-merge-queued-later": "Joins the merge queue for {base} once its checks pass. Not merged yet.",
   "@github-merge-queued-later": {
     "description": "GitHub tab › pull request: a short note after a merge that GitHub set to join the merge queue when the pull request's checks pass. {base} is the branch it will go into."
