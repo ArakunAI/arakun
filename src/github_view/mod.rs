@@ -357,8 +357,11 @@ pub struct GitHubView {
     /// one before the second click, and that one wasn't read.
     confirm_draft: Option<Draft>,
     /// How a merge of this pull request would go (a merge queue, a stack),
-    /// read when its merge is asked; None until then.
+    /// read each time its merge is asked; None until then. The merge holds
+    /// to it, as it does to `confirm_head`.
     merge_route: Option<(ItemRef, pr::MergeRoute)>,
+    /// Counts the route reads, so an older one that answers late is dropped.
+    merge_route_read: u64,
     editing_draft: bool,
     busy: Option<&'static str>,
     /// The comment last sent and its item, to tell a second Enter on it
@@ -593,6 +596,7 @@ impl GitHubView {
             confirm_head: String::new(),
             confirm_draft: None,
             merge_route: None,
+            merge_route_read: 0,
             editing_draft: false,
             busy: None,
             posting: None,
@@ -1404,27 +1408,41 @@ impl GitHubView {
     }
 
     /// Reads whether the merge would join a merge queue and take a stack
-    /// along, so the question before it says so.
+    /// along, so the question before it says so. Read again on every ask:
+    /// a stack or a queue can change between two merges.
     fn load_merge_route(&mut self, cx: &mut Context<Self>) {
         let Some(item) = self.item() else { return };
-        if self.merge_route.as_ref().is_some_and(|(i, _)| *i == item) {
-            return;
-        }
         self.merge_route = None;
+        self.merge_route_read += 1;
+        let read_id = self.merge_route_read;
         cx.spawn(async move |this, cx| {
             let it = item.clone();
             let read = cx
                 .background_spawn(crate::guard::task(async move { pr::read_merge_route(&it) }))
                 .await;
             let _ = this.update(cx, |this, cx| {
-                // Unread, the question stays the plain merge one.
-                if let Ok(route) = read {
-                    this.merge_route = Some((item, route));
-                    cx.notify();
+                if this.merge_route_read != read_id {
+                    return;
                 }
+                match read {
+                    Ok(route) => this.merge_route = Some((item, route)),
+                    Err(p) => {
+                        this.note = Some(Note::failed(t!(
+                            "github-merge-route-failed",
+                            reason = p.text()
+                        )))
+                    }
+                }
+                cx.notify();
             });
         })
         .detach();
+    }
+
+    /// Whether the confirmation can go: a merge waits for its route, so the
+    /// user never confirms a question that was not the real one.
+    fn can_confirm(&self, c: Confirm) -> bool {
+        !matches!(c, Confirm::Merge(_)) || self.merge_route().is_some()
     }
 
     /// The route read for the item shown, if any.
@@ -1522,6 +1540,9 @@ impl GitHubView {
                 )
             }
             Confirm::Merge(m) => {
+                let Some(route) = self.merge_route().cloned() else {
+                    return;
+                };
                 let head = self.confirm_head.clone();
                 // A read between the two clicks brought new commits: the
                 // user hasn't seen them, so this merge would fail anyway.
@@ -1532,7 +1553,13 @@ impl GitHubView {
                     return;
                 }
                 let done = move |merged: pr::Merge| merge_note(&merged, m, &base);
-                self.write_saying("merge", done, move |i| pr::merge(i, m, &head), clear, cx)
+                self.write_saying(
+                    "merge",
+                    done,
+                    move |i| pr::merge(i, m, &head, Some(&route)),
+                    clear,
+                    cx,
+                )
             }
             Confirm::Close => self.write(
                 "close",
@@ -2773,7 +2800,9 @@ fn merge_question(
     let stack = route.and_then(|r| r.stack.as_ref());
     let base = stack.map_or(base, |s| s.base.as_str()).to_string();
     let below = stack.map_or(0, |s| s.below);
-    if route.is_some_and(|r| r.queue) {
+    // Only a stack joins the queue here; a pull request alone keeps gh's
+    // merge, which may wait for its checks before it joins.
+    if route.is_some_and(pr::MergeRoute::enqueues) {
         return (
             t!(
                 "github-item-queue-question",
@@ -3187,9 +3216,9 @@ mod tests {
             )
         );
         let stacked = pr::MergeRoute {
+            id: "PR_41".into(),
             queue: true,
             stack: Some(third_on_main()),
-            ..Default::default()
         };
         assert_eq!(
             ask(Some(&stacked)),
@@ -3198,14 +3227,14 @@ mod tests {
                 "Add to merge queue".to_string()
             )
         );
+        // Alone on a branch with a queue, gh merges it as before: it may
+        // only join the queue once its checks pass.
         let alone = pr::MergeRoute {
+            id: "PR_41".into(),
             queue: true,
-            ..Default::default()
+            stack: None,
         };
-        assert_eq!(
-            ask(Some(&alone)).0,
-            "Add abc1234 to the merge queue for fix/below?"
-        );
+        assert_eq!(ask(Some(&alone)), ask(None));
         // A stack on a branch with no queue merges together.
         let no_queue = pr::MergeRoute {
             queue: false,

@@ -21484,6 +21484,10 @@
   "@github-merge-queued-stack": {
     "description": "GitHub tab › pull request: a short note after a stacked pull request joined the merge queue. GitHub queues the pull requests below it in its stack with it, bottom first. {base} is the branch the stack goes into; {count} how many pull requests are below it."
   },
+  "github-merge-route-failed": "Could not read how this pull request merges: {reason}",
+  "@github-merge-route-failed": {
+    "description": "GitHub tab › pull request: shown when Arakun could not read whether the branch uses a merge queue and where the pull request sits in its GitHub stack, so the merge button stays off. {reason} is GitHub's error."
+  },
   "github-merge-queued-later": "Joins the merge queue for {base} once its checks pass. Not merged yet.",
   "@github-merge-queued-later": {
     "description": "GitHub tab › pull request: a short note after a merge that GitHub set to join the merge queue when the pull request's checks pass. {base} is the branch it will go into."
@@ -23095,6 +23099,10 @@
   "pr-merge-moved": "New commits were pushed after {commit}: nothing was merged. Look at them, then merge again.",
   "@pr-merge-moved": {
     "description": "GitHub tab › error when the branch moved after the user looked, so the merge was refused. {commit} is the short commit the user saw."
+  },
+  "pr-merge-route-changed": "The merge queue or the stack of this pull request changed after you asked: nothing was merged. Look again, then merge.",
+  "@pr-merge-route-changed": {
+    "description": "GitHub tab › error when, between the question and the click, the branch's merge queue or the pull request's GitHub stack changed (for example a pull request below it merged), so the merge was refused."
   },
   "pr-name-reviewer": "Name who should review it.",
   "@pr-name-reviewer": {

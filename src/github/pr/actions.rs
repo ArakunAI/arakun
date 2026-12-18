@@ -600,8 +600,15 @@ impl MergeRoute {
     /// `gh pr merge` asks for auto-merge on a branch with a merge queue, and
     /// GitHub refuses auto-merge for a stacked pull request; the queue itself
     /// takes stacks, so those go in with `enqueuePullRequest`.
-    fn enqueues(&self) -> bool {
+    pub fn enqueues(&self) -> bool {
         self.queue && self.stack.is_some() && !self.id.is_empty()
+    }
+
+    /// What the question before the merge told the user: whether it joins
+    /// the queue, and the stack's base and pull requests below.
+    fn as_asked(&self) -> (bool, Option<(&str, u32)>) {
+        let stack = self.stack.as_ref().map(|s| (s.base.as_str(), s.below));
+        (self.enqueues(), stack)
     }
 }
 
@@ -656,14 +663,22 @@ fn merge_with(
     item: &ItemRef,
     method: MergeMethod,
     head: &str,
+    asked: Option<&MergeRoute>,
     mut run: impl FnMut(&Cmd) -> Result<Vec<u8>, Error>,
 ) -> Result<Merge, Error> {
     if read_only {
         return Err(Error::Other(READ_ONLY.into()));
     }
     let merge = merge_cmd(item, method, head)?;
-    // Unread, the merge goes the way it always did: `gh pr merge`.
-    let route = read_route(item, &mut run).unwrap_or_default();
+    let route = match (read_route(item, &mut run), asked) {
+        // Unread and unasked, the merge goes the way it always did: `gh pr merge`.
+        (Err(_), None) => MergeRoute::default(),
+        (Err(p), Some(_)) => return Err(p),
+        (Ok(route), Some(asked)) if route.as_asked() != asked.as_asked() => {
+            return Err(invalid(&t!("pr-merge-route-changed")));
+        }
+        (Ok(route), _) => route,
+    };
     if route.enqueues() {
         act_with(false, enqueue_cmd(&route.id, head), &mut run)
             .map_err(|p| queue_problem(p, head))?;
@@ -689,10 +704,22 @@ fn read_route(
 /// Merges only if the head is still `head`, the commit the user saw. Says
 /// whether it merged or only joined the merge queue. A stacked pull request
 /// on a branch with a merge queue joins the queue, with the ones below it.
-pub fn merge(item: &ItemRef, method: MergeMethod, head: &str) -> Result<Merge, Error> {
-    merge_with(crate::github::read_only(), item, method, head, |cmd| {
-        gh_run(cmd, crate::platform::GIT_REMOTE)
-    })
+/// `asked` is the route the user confirmed: a merge that would now go
+/// another way (a stack or a queue that changed since) is refused.
+pub fn merge(
+    item: &ItemRef,
+    method: MergeMethod,
+    head: &str,
+    asked: Option<&MergeRoute>,
+) -> Result<Merge, Error> {
+    merge_with(
+        crate::github::read_only(),
+        item,
+        method,
+        head,
+        asked,
+        |cmd| gh_run(cmd, crate::platform::GIT_REMOTE),
+    )
 }
 
 /// How a merge of `item` would go: whether its branch uses a merge queue and
@@ -1040,6 +1067,7 @@ mod tests {
             &item(ItemKind::Pull),
             MergeMethod::Squash,
             SHA,
+            None,
             |cmd| {
                 let kind = call(cmd);
                 seen.push(kind);
@@ -1196,6 +1224,7 @@ mod tests {
             &item(ItemKind::Pull),
             MergeMethod::Squash,
             SHA,
+            None,
             |cmd| {
                 seen.push(call(cmd));
                 match call(cmd) {
@@ -1208,6 +1237,65 @@ mod tests {
         );
         assert_eq!(refused, Err(moved));
         assert_eq!(seen, ["route", "enqueue"]);
+    }
+
+    #[test]
+    fn a_merge_goes_only_the_way_it_was_asked() {
+        let pr = item(ItemKind::Pull);
+        let run = |route: &'static str| {
+            move |cmd: &Cmd| match call(cmd) {
+                "route" => Ok(route.as_bytes().to_vec()),
+                "state" => Ok(IN_QUEUE.as_bytes().to_vec()),
+                _ => Ok(Vec::new()),
+            }
+        };
+        let asked = merge_route(STACKED);
+        let same = merge_with(
+            false,
+            &pr,
+            MergeMethod::Squash,
+            SHA,
+            Some(&asked),
+            run(STACKED),
+        );
+        assert_eq!(same.unwrap().outcome, MergeOutcome::Queued);
+        // Asked as a stack in the queue; the queue went away since.
+        let changed = merge_with(
+            false,
+            &pr,
+            MergeMethod::Squash,
+            SHA,
+            Some(&asked),
+            run(PLAIN),
+        );
+        assert_eq!(
+            changed,
+            Err(Error::Other(t!("pr-merge-route-changed").to_string()))
+        );
+        // One more pull request below than the user was told.
+        let fewer = MergeRoute {
+            stack: asked.stack.clone().map(|s| StackPlace { below: 1, ..s }),
+            ..asked.clone()
+        };
+        assert!(
+            merge_with(
+                false,
+                &pr,
+                MergeMethod::Squash,
+                SHA,
+                Some(&fewer),
+                run(STACKED)
+            )
+            .is_err()
+        );
+        // Asked, but the fresh read failed: nothing is sent.
+        let mut seen = Vec::new();
+        let unread = merge_with(false, &pr, MergeMethod::Squash, SHA, Some(&asked), |cmd| {
+            seen.push(call(cmd));
+            Err(Error::Other("offline".into()))
+        });
+        assert_eq!(unread, Err(Error::Other("offline".into())));
+        assert_eq!(seen, ["route"]);
     }
 
     #[test]
@@ -1232,7 +1320,7 @@ mod tests {
     fn a_refused_merge_reads_no_state() {
         let pr = item(ItemKind::Pull);
         let mut seen = Vec::new();
-        let refused = merge_with(false, &pr, MergeMethod::Squash, SHA, |cmd| {
+        let refused = merge_with(false, &pr, MergeMethod::Squash, SHA, None, |cmd| {
             seen.push(call(cmd));
             match call(cmd) {
                 "route" => Ok(PLAIN.as_bytes().to_vec()),
@@ -1244,12 +1332,12 @@ mod tests {
             Err(Error::Other("Pull request is not mergeable".into()))
         );
         assert_eq!(seen, ["route", "merge"]);
-        let read_only = merge_with(true, &pr, MergeMethod::Squash, SHA, |_| {
+        let read_only = merge_with(true, &pr, MergeMethod::Squash, SHA, None, |_| {
             unreachable!("a read-only Arakun never starts gh")
         });
         assert!(refused_read_only(&read_only.unwrap_err()));
         // Without the commit the user saw, nothing is read or sent.
-        let no_head = merge_with(false, &pr, MergeMethod::Squash, "", |_| {
+        let no_head = merge_with(false, &pr, MergeMethod::Squash, "", None, |_| {
             unreachable!("no head, no gh")
         });
         assert!(no_head.is_err());

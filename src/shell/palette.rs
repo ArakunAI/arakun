@@ -463,7 +463,7 @@ impl Shell {
                 ))
             } else {
                 cx.background_spawn(crate::guard::task(async move {
-                    pr::merge(&it, pr::MergeMethod::Squash, &head).map(|m| m.outcome)
+                    pr::merge(&it, pr::MergeMethod::Squash, &head, None).map(|m| m.outcome)
                 }))
                 .await
             };
@@ -2063,7 +2063,7 @@ impl Shell {
                                 let it = item.clone();
                                 let sent = cx
                                     .background_spawn(crate::guard::task(async move {
-                                        pr::merge(&it, method, &head).map(|m| m.outcome)
+                                        pr::merge(&it, method, &head, None).map(|m| m.outcome)
                                     }))
                                     .await;
                                 // A merge that GitHub refused was already told.

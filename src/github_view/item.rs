@@ -276,7 +276,7 @@ impl GitHubView {
                             },
                             None,
                             PillKind::Primary,
-                            !busy,
+                            !busy && self.can_confirm(c),
                         )
                         .on_click(cx.listener(move |this, _, _, cx| this.run_confirm(c, cx))),
                     )
