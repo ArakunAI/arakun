@@ -397,6 +397,9 @@ pub struct RewindPlan {
     pub delete: Vec<Value>,
     /// Files Droid no longer has a snapshot of, with the reason.
     pub evicted: Vec<(String, String)>,
+    /// The agent goes back in this session (`session/rewind`) instead of
+    /// forking a new one.
+    pub in_place: bool,
     pub loading: bool,
     pub running: bool,
 }
@@ -442,6 +445,8 @@ pub(super) struct State {
     /// Fork or compact asked for before the session was loaded.
     pub deferred: Vec<Deferred>,
     pub rewind: Option<RewindPlan>,
+    /// ACP: the cursors that `session/rewind` takes, by prompt.
+    pub cursors: super::acp::Cursors,
     /// Context used (percent) when Droid started compacting on its own.
     pub compact_before: Option<u64>,
     /// arakun asked for the compaction in progress, and marks it itself.
@@ -1431,6 +1436,7 @@ impl Thread {
             restore: Vec::new(),
             delete: Vec::new(),
             evicted: Vec::new(),
+            in_place: false,
             loading: true,
             running: false,
         });
@@ -1586,6 +1592,7 @@ impl Thread {
             restore: Vec::new(),
             delete: Vec::new(),
             evicted: Vec::new(),
+            in_place: false,
             loading: true,
             running: false,
         });
@@ -1612,13 +1619,14 @@ impl Thread {
 
     /// What the server said rewinding to before the prompt at `entry` would
     /// undo: the files it puts back (`restore`) and deletes (`delete`), as
-    /// Droid words them, and the ones it cannot put back. `None` ends the
+    /// Droid words them, and the ones it cannot put back; with whether it
+    /// stays in this session ([`RewindPlan::in_place`]). `None` ends the
     /// rewind shown for `entry`, or any with no entry: it ran, failed or
     /// was dropped there.
     pub fn set_remote_rewind_plan(
         &mut self,
         entry: Option<usize>,
-        plan: Option<RewindFiles>,
+        plan: Option<(RewindFiles, bool)>,
         cx: &mut Context<Self>,
     ) {
         let Some(shown) = self
@@ -1632,8 +1640,9 @@ impl Thread {
         let at = shown.entry;
         match plan {
             // An answer to a plan asked for; a rewind under way has its own.
-            Some((restore, delete, evicted)) if shown.loading => {
+            Some(((restore, delete, evicted), in_place)) if shown.loading => {
                 (shown.restore, shown.delete, shown.evicted) = (restore, delete, evicted);
+                shown.in_place = in_place;
                 shown.loading = false;
             }
             Some(_) => return,

@@ -691,6 +691,11 @@ pub enum ThreadEvent {
         meta: SessionMeta,
         prompt: String,
     },
+    /// `Thread::confirm_rewind` took this session back to before `prompt`
+    /// (`session/rewind`), which goes back to the composer.
+    RewoundInPlace {
+        prompt: String,
+    },
     /// The user asked to sign in to the agent (see [`Thread::request_login`]).
     LoginRequested,
     /// A registry agent's sign-in to run in a terminal: `command` with `env`
@@ -2159,6 +2164,7 @@ impl Thread {
         }
         self.entries = entries;
         self.native.blocks.clear();
+        self.native.cursors = Default::default();
         self.tool_index = self
             .entries
             .iter()
@@ -2435,29 +2441,7 @@ impl Thread {
                     "initialize",
                     json!({
                         "protocolVersion": 1,
-                        "clientCapabilities": {
-                            "fs": {"readTextFile": true, "writeTextFile": true},
-                            "terminal": false,
-                            // Claude's adapter then asks AskUserQuestion as a form.
-                            "elicitation": {"form": {}},
-                            // Claude's adapter then reports compactions as
-                            // `compaction_update` instead of a tool call.
-                            "session": {"compaction": {}},
-                            // Claude's adapter then runs each subagent as a child
-                            // session (AIR's form, given the extension below) and
-                            // answers the prompt the user may go on past.
-                            "subagents": {},
-                            // Claude's adapter then sends command output as data
-                            // instead of a fenced block in the tool's content.
-                            "_meta": {
-                                "terminal_output": true,
-                                // Claude's adapter reports API retries and failures
-                                // only to clients that take this extension, and
-                                // with `asyncTasks` the background work and the
-                                // turns it takes by itself, each with its end.
-                                "jetbrains": {"air": {"version": 1, "capabilities": ["sessionFailure", "sessionIndex", "asyncTasks"]}}
-                            }
-                        },
+                        "clientCapabilities": client_capabilities(),
                         "clientInfo": {"name": "arakun", "title": "arakun", "version": env!("ARAKUN_VERSION")}
                     }),
                 )
@@ -4824,6 +4808,10 @@ impl Thread {
                 }
             }
             "compaction_update" => self.acp_compaction_update(u, cx),
+            // A skipped replay's cursors would land on the saved transcript's last prompt.
+            "cursor_update" if !(self.replaying && self.suppress_replay) => {
+                self.native.cursors.announce(&self.entries, u)
+            }
             "subagent_spawned" | "subagent_state_update" | "subagent_update" => {
                 self.subagent_update(u, None, cx)
             }
@@ -5609,6 +5597,34 @@ pub fn staged_notice(staged: Result<Vec<String>, String>) -> (String, bool) {
     }
 }
 
+/// What arakun tells an ACP agent it can do, in `initialize`.
+fn client_capabilities() -> Value {
+    json!({
+        "fs": {"readTextFile": true, "writeTextFile": true},
+        "terminal": false,
+        // Claude's adapter then asks AskUserQuestion as a form.
+        "elicitation": {"form": {}},
+        // Claude's adapter then reports compactions as
+        // `compaction_update` instead of a tool call, announces the cursor
+        // before each prompt, and takes `session/rewind` to one of them.
+        "session": {"compaction": {}, "cursors": {}, "rewind": {}},
+        // Claude's adapter then runs each subagent as a child
+        // session (AIR's form, given the extension below) and
+        // answers the prompt the user may go on past.
+        "subagents": {},
+        // Claude's adapter then sends command output as data
+        // instead of a fenced block in the tool's content.
+        "_meta": {
+            "terminal_output": true,
+            // Claude's adapter reports API retries and failures
+            // only to clients that take this extension, and
+            // with `asyncTasks` the background work and the
+            // turns it takes by itself, each with its end.
+            "jetbrains": {"air": {"version": 1, "capabilities": ["sessionFailure", "sessionIndex", "asyncTasks"]}}
+        }
+    })
+}
+
 /// Whether a `session/update` of this kind shows the agent at work: what it
 /// says or thinks, its tool calls, its plan, its subagents. The commands it
 /// offers, its mode or its usage say nothing about progress.
@@ -5628,6 +5644,13 @@ fn is_agent_event(kind: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_client_takes_cursors_and_rewinds() {
+        let session = &super::client_capabilities()["session"];
+        assert!(session["cursors"].is_object());
+        assert!(session["rewind"].is_object());
+    }
+
     #[test]
     fn only_the_agents_work_counts_as_an_event() {
         use super::is_agent_event;

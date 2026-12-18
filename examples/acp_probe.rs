@@ -465,6 +465,7 @@ fn main() {
                     | ThreadEvent::CommandsChanged
                     | ThreadEvent::Forked(_)
                     | ThreadEvent::Rewound { .. }
+                    | ThreadEvent::RewoundInPlace { .. }
                     | ThreadEvent::RewindChanged { .. }
                     | ThreadEvent::LoginRequested
                     | ThreadEvent::TerminalSignIn { .. }

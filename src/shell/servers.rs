@@ -4232,8 +4232,11 @@ impl Shell {
                         Some((e[0].as_str()?.to_string(), why))
                     })
                     .collect();
-                let plan =
-                    (msg["gone"] != true).then(|| (list("restore"), list("delete"), evicted));
+                // An older server leaves `inPlace` out: it always forks.
+                let plan = (msg["gone"] != true).then(|| {
+                    let files = (list("restore"), list("delete"), evicted);
+                    (files, msg["inPlace"] == true)
+                });
                 let entry = msg["entry"].as_u64().map(|e| e as usize);
                 let error = msg["error"]
                     .as_str()

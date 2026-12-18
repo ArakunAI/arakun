@@ -90,7 +90,11 @@ impl ThreadView {
                 div()
                     .ty(Type::Caption)
                     .text_color(theme::text_subtle())
-                    .child(t!("agent-view-cards-rewind-body", summary = summary)),
+                    .child(if plan.in_place {
+                        t!("agent-view-cards-rewind-body-in-place", summary = summary)
+                    } else {
+                        t!("agent-view-cards-rewind-body", summary = summary)
+                    }),
             )
             .when(!rows.is_empty(), |d| {
                 d.child(
