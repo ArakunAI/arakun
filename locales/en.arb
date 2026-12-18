@@ -516,7 +516,7 @@
   "@agent-view-cards-rewind-body": {
     "description": "Chat › rewind card: what a rewind does. {summary} is one sentence about the files, such as \"No files changed since; only the messages go back.\""
   },
-  "agent-view-cards-rewind-body-in-place": "{summary} This session goes back to before the message, which returns to the composer; what came after it is dropped.",
+  "agent-view-cards-rewind-body-in-place": "{summary} The message goes back to the composer. This session drops it and everything after it.",
   "@agent-view-cards-rewind-body-in-place": {
     "description": "Chat › rewind card: what a rewind does when the agent takes this same session back instead of opening a new one. {summary} is one sentence about the files, such as \"No files changed since; only the messages go back.\""
   },
@@ -1136,13 +1136,9 @@
   "@agent-acp-rewind-files-failed": {
     "description": "Session › notice: after a rewind, some files could not be put back as they were."
   },
-  "agent-acp-rewind-fork-failed": "Rewind put the files back, but forking failed: {why}",
-  "@agent-acp-rewind-fork-failed": {
-    "description": "Session › notice: a rewind restored the files but could not fork the session. {why} is the agent's error."
-  },
-  "agent-acp-rewind-session-failed": "Rewind put the files back, but {agent} could not go back to that message: {why}",
-  "@agent-acp-rewind-session-failed": {
-    "description": "Session › notice: a rewind restored the files, but the agent could not take the session back to before the message, so the chat stays as it was. {agent} is the agent's name; {why} is its error."
+  "agent-acp-rewind-failed": "Could not rewind the session: {why}. The files did not change.",
+  "@agent-acp-rewind-failed": {
+    "description": "Session › notice: the agent could not take the session back to before the message or fork it there, so the files were not put back and the chat stays as it was. {why} is the agent's error."
   },
   "agent-anthropic-key-missing": "Claude models in this loop need an Anthropic API key (pay per use). Put it in {path} (one line, chmod 600) or set ARAKUN_ANTHROPIC_KEY.",
   "@agent-anthropic-key-missing": {

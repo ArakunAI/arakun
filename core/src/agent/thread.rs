@@ -3061,7 +3061,13 @@ impl Thread {
         let ready = self.ready();
         // A turn the agent took by itself takes the prompt in (Claude's adapter queues it).
         let free = self.auto_turn && !self.cancelling && self.status == ThreadStatus::Working;
+        // A rewind under way would drop it with the prompts it goes back over.
+        let rewinding = self.native.rewind.as_ref().is_some_and(|p| p.running);
         match self.status {
+            _ if rewinding => {
+                self.queue.push(prompt);
+                self.meta_changed(cx);
+            }
             ThreadStatus::Idle | ThreadStatus::Error(_) if ready => {
                 self.start_turn(prompt, true, cx)
             }
@@ -3117,6 +3123,7 @@ impl Thread {
             self.turn_user
         };
         self.turn_user = user_ix;
+        self.native.cursors.prompt_shown(user_ix);
         // A retry resends `last_prompt`, which already carries it.
         let handoff = self.handoff.as_ref().filter(|_| push_user);
         let first_here = handoff.is_some();
@@ -4752,8 +4759,17 @@ impl Thread {
         if super::tasks::starts_turn(kind) && !self.replaying {
             self.wake(cx);
         }
+        self.native
+            .cursors
+            .update(u, self.replaying && self.suppress_replay);
         match kind {
-            "user_message_chunk" => self.append_text(0, u, cx),
+            "user_message_chunk" => {
+                self.append_text(0, u, cx);
+                // An image alone adds no entry.
+                let shown = !content_text(&u["content"]).is_empty();
+                let last = self.entries.len().checked_sub(1).filter(|_| shown);
+                self.native.cursors.prompt_shown(last);
+            }
             "agent_message_chunk" => self.append_text(1, u, cx),
             "agent_thought_chunk" => self.append_text(2, u, cx),
             "tool_call" | "tool_call_update" => self.upsert_tool(u, cx),
@@ -4808,10 +4824,6 @@ impl Thread {
                 }
             }
             "compaction_update" => self.acp_compaction_update(u, cx),
-            // A skipped replay's cursors would land on the saved transcript's last prompt.
-            "cursor_update" if !(self.replaying && self.suppress_replay) => {
-                self.native.cursors.announce(&self.entries, u)
-            }
             "subagent_spawned" | "subagent_state_update" | "subagent_update" => {
                 self.subagent_update(u, None, cx)
             }

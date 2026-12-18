@@ -1567,6 +1567,8 @@ impl Thread {
                     prompt: plan.map(|p| p.text).unwrap_or_default(),
                 });
             });
+            // What the user sent while it ran.
+            let _ = this.update(cx, |t, cx| t.drain_queue(cx));
         })
         .detach();
     }
