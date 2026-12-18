@@ -4159,6 +4159,14 @@
   "@palette-cmd-merged": {
     "description": "Command palette, after a merge: $number is the pull request's number."
   },
+  "palette-cmd-merge-queued": "Added #{number} to the merge queue",
+  "@palette-cmd-merge-queued": {
+    "description": "Command palette, after a merge that GitHub only put in the merge queue: $number is the pull request's number."
+  },
+  "palette-cmd-merge-sent": "Sent the merge of #{number}. It may not be merged yet",
+  "@palette-cmd-merge-sent": {
+    "description": "Command palette, after GitHub took a merge but Arakun could not read whether it merged or is waiting in the queue: $number is the pull request's number."
+  },
   "palette-cmd-merge-not-loaded": "its latest commit isn't loaded yet; open it in the GitHub tab",
   "@palette-cmd-merge-not-loaded": {
     "description": "Command palette: why a merge didn't start, when the pull request's latest commit isn't read yet."
@@ -21319,6 +21327,14 @@
   "github-merged-into": "{how, select, squash {Squashed and merged into {base}.} rebase {Rebased and merged into {base}.} other {Merged into {base}.}}",
   "@github-merged-into": {
     "description": "GitHub tab › pull request: a short note after a merge. {how} is the merge method; {base} is the branch it went into."
+  },
+  "github-merge-queued": "Added to the merge queue for {base}. Not merged yet.",
+  "@github-merge-queued": {
+    "description": "GitHub tab › pull request: a short note after a merge that GitHub only put in the merge queue. {base} is the branch it will go into."
+  },
+  "github-merge-sent": "Merge sent to GitHub. It may not be in {base} yet.",
+  "@github-merge-sent": {
+    "description": "GitHub tab › pull request: a short note after GitHub took a merge but Arakun could not read whether it merged or is waiting in the queue. {base} is the branch it was meant for."
   },
   "github-closed": "Closed.",
   "@github-closed": {

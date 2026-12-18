@@ -48,6 +48,18 @@ pub(super) fn repo_slug(dir: &Path) -> Option<String> {
     (slug.split('/').count() == 2).then(|| slug.to_string())
 }
 
+/// What a merge that GitHub took says: only a merged pull request is called
+/// merged.
+fn merge_text(outcome: pr::MergeOutcome, item: &ItemRef) -> String {
+    let number = item.number.to_string();
+    match outcome {
+        pr::MergeOutcome::Merged => t!("palette-cmd-merged", number = number),
+        pr::MergeOutcome::Queued => t!("palette-cmd-merge-queued", number = number),
+        pr::MergeOutcome::Sent => t!("palette-cmd-merge-sent", number = number),
+    }
+    .to_string()
+}
+
 fn local_hour() -> usize {
     crate::schedule::local(crate::memory::now()).map_or(12, |t| t.hour.clamp(0, 23) as usize)
 }
@@ -414,10 +426,7 @@ impl Shell {
                 .await
             };
             let (text, ok) = match result {
-                Ok(()) => (
-                    t!("palette-cmd-merged", number = item.number.to_string()).to_string(),
-                    true,
-                ),
+                Ok(outcome) => (merge_text(outcome, &item), true),
                 Err(p) if pr::refused_read_only(&p) => {
                     (t!("palette-cmd-merge-read-only").to_string(), false)
                 }
@@ -2069,12 +2078,12 @@ impl Shell {
     }
 
     /// Says how a rule's merge went and reads the pull request again.
-    /// Ok only when GitHub merged it; Err says why it didn't.
+    /// Ok when GitHub merged it or queued it; Err says why it didn't.
     fn merged_by_rule(
         &mut self,
         rule: &palette::rules::Rule,
         item: &ItemRef,
-        sent: Result<(), crate::github::Error>,
+        sent: Result<pr::MergeOutcome, crate::github::Error>,
         cx: &mut Context<Self>,
     ) -> Result<(), String> {
         let notify = rule
@@ -2082,9 +2091,13 @@ impl Shell {
             .iter()
             .any(|s| matches!(s, palette::rules::Step::Notify { .. }));
         let (kind, text, done) = match sent {
-            Ok(()) => (
-                AlertKind::Success,
-                t!("palette-cmd-merged", number = item.number.to_string()).to_string(),
+            // Waiting in the merge queue is no failure, so the rule goes on.
+            Ok(outcome) => (
+                match outcome {
+                    pr::MergeOutcome::Merged => AlertKind::Success,
+                    _ => AlertKind::Info,
+                },
+                merge_text(outcome, item),
                 Ok(()),
             ),
             Err(p) if pr::refused_read_only(&p) => (
