@@ -208,17 +208,15 @@ impl GitHubView {
                     t!("github-item-request-changes").to_string(),
                     true,
                 ),
-                Confirm::Merge(m) => (
-                    t!(
-                        "github-item-merge-question",
-                        method = super::merge_label(m).to_string(),
-                        sha = crate::github::pr::short_sha(&self.confirm_head),
-                        base = base.as_str()
-                    )
-                    .to_string(),
-                    super::merge_label(m).to_string(),
-                    false,
-                ),
+                Confirm::Merge(m) => {
+                    let (question, verb) = super::merge_question(
+                        m,
+                        crate::github::pr::short_sha(&self.confirm_head),
+                        &base,
+                        self.merge_route(),
+                    );
+                    (question, verb, false)
+                }
                 Confirm::Close => (
                     t!("github-item-close-question").to_string(),
                     t!("github-item-close").to_string(),
@@ -278,7 +276,7 @@ impl GitHubView {
                             },
                             None,
                             PillKind::Primary,
-                            !busy,
+                            !busy && self.can_confirm(c),
                         )
                         .on_click(cx.listener(move |this, _, _, cx| this.run_confirm(c, cx))),
                     )

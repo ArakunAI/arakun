@@ -4251,9 +4251,17 @@
   "@palette-cmd-merged": {
     "description": "Command palette, after a merge: $number is the pull request's number."
   },
+  "palette-cmd-merged-stack": "Merged #{number} with the {count, plural, one {pull request} other {# pull requests}} below it",
+  "@palette-cmd-merged-stack": {
+    "description": "Command palette, after a merge of a pull request that sits above others in a GitHub stack; GitHub merged them together. $number is the pull request's number, $count how many pull requests below it went with it."
+  },
   "palette-cmd-merge-queued": "Added #{number} to the merge queue",
   "@palette-cmd-merge-queued": {
     "description": "Command palette, after a merge that GitHub only put in the merge queue: $number is the pull request's number."
+  },
+  "palette-cmd-merge-queued-stack": "Added #{number} and the {count, plural, one {pull request} other {# pull requests}} below it to the merge queue",
+  "@palette-cmd-merge-queued-stack": {
+    "description": "Command palette, after a stacked pull request joined the merge queue; GitHub queues the pull requests below it in its stack with it. $number is the pull request's number, $count how many pull requests below it joined."
   },
   "palette-cmd-merge-queued-later": "#{number} joins the merge queue once its checks pass",
   "@palette-cmd-merge-queued-later": {
@@ -21480,6 +21488,10 @@
   "@github-merge-queued": {
     "description": "GitHub tab › pull request: a short note after a merge that GitHub only put in the merge queue. {base} is the branch it will go into."
   },
+  "github-merge-queued-stack": "Added to the merge queue for {base} with the {count, plural, one {pull request} other {# pull requests}} below it, in order. Not merged yet.",
+  "@github-merge-queued-stack": {
+    "description": "GitHub tab › pull request: a short note after a stacked pull request joined the merge queue. GitHub queues the pull requests below it in its stack with it, bottom first. {base} is the branch the stack goes into; {count} how many pull requests are below it."
+  },
   "github-merge-queued-later": "Joins the merge queue for {base} once its checks pass. Not merged yet.",
   "@github-merge-queued-later": {
     "description": "GitHub tab › pull request: a short note after a merge that GitHub set to join the merge queue when the pull request's checks pass. {base} is the branch it will go into."
@@ -21743,6 +21755,18 @@
   "github-item-merge-question": "{method} {sha} into {base}?",
   "@github-item-merge-question": {
     "description": "GitHub tab › sheet › confirm strip: the question before a merge. {method} is the merge button's words, such as \"Squash and merge\", {sha} the short commit, {base} the base branch."
+  },
+  "github-item-merge-stack-question": "{method} {sha} into {base} with the {count, plural, one {pull request} other {# pull requests}} below it in its stack?",
+  "@github-item-merge-stack-question": {
+    "description": "GitHub tab › sheet › confirm strip: the question before merging a pull request that sits above others in a GitHub stack; GitHub merges them together. {method} is the merge button's words, such as \"Squash and merge\", {sha} the short commit, {base} the branch the stack goes into, {count} how many pull requests are below it."
+  },
+  "github-item-queue-question": "{count, plural, =0 {Add {sha} to the merge queue for {base}?} one {Add {sha} and the pull request below it in its stack to the merge queue for {base}, in order?} other {Add {sha} and the # pull requests below it in its stack to the merge queue for {base}, in order?}}",
+  "@github-item-queue-question": {
+    "description": "GitHub tab › sheet › confirm strip: the question before a merge when the branch uses a merge queue, so the pull request waits in line instead of merging now. {sha} is the short commit, {base} the branch it goes into, {count} how many pull requests below it in its GitHub stack join the queue with it, bottom first."
+  },
+  "github-item-queue": "Add to merge queue",
+  "@github-item-queue": {
+    "description": "GitHub tab › sheet › confirm strip: the button that adds the pull request to the merge queue."
   },
   "github-item-close-question": "Close this issue?",
   "@github-item-close-question": {
@@ -23079,6 +23103,10 @@
   "pr-merge-moved": "New commits were pushed after {commit}: nothing was merged. Look at them, then merge again.",
   "@pr-merge-moved": {
     "description": "GitHub tab › error when the branch moved after the user looked, so the merge was refused. {commit} is the short commit the user saw."
+  },
+  "pr-merge-route-changed": "The merge queue or the stack of this pull request changed after you asked: nothing was merged. Look again, then merge.",
+  "@pr-merge-route-changed": {
+    "description": "GitHub tab › error when, between the question and the click, the branch's merge queue or the pull request's GitHub stack changed (for example a pull request below it merged), so the merge was refused."
   },
   "pr-name-reviewer": "Name who should review it.",
   "@pr-name-reviewer": {

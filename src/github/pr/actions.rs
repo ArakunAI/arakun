@@ -350,6 +350,22 @@ fn merge_problem(p: Error, head: &str) -> Error {
     }
 }
 
+/// A failed `enqueuePullRequest`. GitHub does not document what it says when
+/// `expectedHeadOid` is no longer the head, so any refusal that names the head
+/// or an oid counts as a branch that moved.
+fn queue_problem(p: Error, head: &str) -> Error {
+    match &p {
+        Error::Other(text)
+            if ["head", "oid"]
+                .iter()
+                .any(|w| text.to_lowercase().contains(w)) =>
+        {
+            Error::Other(t!("pr-merge-moved", commit = short_sha(head)).to_string())
+        }
+        _ => merge_problem(p, head),
+    }
+}
+
 #[allow(dead_code)] // Not offered in the view yet.
 fn request_review_cmd(item: &ItemRef, logins: &[String]) -> Result<Cmd, Error> {
     pulls_only(item)?;
@@ -480,11 +496,17 @@ pub enum MergeOutcome {
 /// Reads the state of pull request `$number` and whether it is in the queue.
 const MERGE_STATE: &str = "query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){pullRequest(number:$number){state,isInMergeQueue,autoMergeRequest{enabledAt}}}}";
 
-/// `gh pr merge` exits 0 when it merges, when it adds the pull request to
-/// the merge queue and when it only sets it to join the queue later; the
-/// pull request's state tells them apart. `gh pr view` has no
-/// `isInMergeQueue`, so this asks GraphQL.
-fn merge_state_cmd(item: &ItemRef) -> Result<Cmd, Error> {
+/// Reads what decides how pull request `$number` merges: its node id, whether
+/// its base uses a merge queue, and its place in a native GitHub stack. The
+/// bottom entry says whether the stack's base uses a queue, whatever branch
+/// this pull request is based on.
+const MERGE_ROUTE: &str = "query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){pullRequest(number:$number){id,isMergeQueueEnabled,stackEntry{position,stack{baseRefName,size,entries(first:100){nodes{position,pullRequest{state,isMergeQueueEnabled}}}}}}}}";
+
+/// Adds pull request `$id` to its base's merge queue, only while its head is `$head`.
+const ENQUEUE: &str = "mutation($id:ID!,$head:GitObjectID!){enqueuePullRequest(input:{pullRequestId:$id,expectedHeadOid:$head}){mergeQueueEntry{position}}}";
+
+/// A GraphQL query about pull request `item`, answered with `.data.repository.pullRequest`.
+fn pull_query_cmd(item: &ItemRef, query: &str) -> Result<Cmd, Error> {
     pulls_only(item)?;
     let Some((owner, name)) = item.repo.split_once('/') else {
         return Err(invalid(&item.repo));
@@ -494,7 +516,7 @@ fn merge_state_cmd(item: &ItemRef) -> Result<Cmd, Error> {
             "api",
             "graphql",
             "-f",
-            &format!("query={MERGE_STATE}"),
+            &format!("query={query}"),
             "-f",
             &format!("owner={owner}"),
             "-f",
@@ -503,6 +525,35 @@ fn merge_state_cmd(item: &ItemRef) -> Result<Cmd, Error> {
             &format!("number={}", item.number),
             "--jq",
             ".data.repository.pullRequest",
+        ]),
+        stdin: None,
+    })
+}
+
+/// `gh pr merge` exits 0 when it merges, when it adds the pull request to
+/// the merge queue and when it only sets it to join the queue later; the
+/// pull request's state tells them apart. `gh pr view` has no
+/// `isInMergeQueue`, so this asks GraphQL.
+fn merge_state_cmd(item: &ItemRef) -> Result<Cmd, Error> {
+    pull_query_cmd(item, MERGE_STATE)
+}
+
+/// `head` plays the part of `--match-head-commit`: GitHub refuses to queue
+/// a pull request whose branch moved after the user looked.
+fn enqueue_cmd(id: &str, head: &str) -> Result<Cmd, Error> {
+    if !is_sha(head) {
+        return Err(invalid(&t!("pr-merge-no-head")));
+    }
+    Ok(Cmd {
+        args: strings(&[
+            "api",
+            "graphql",
+            "-f",
+            &format!("query={ENQUEUE}"),
+            "-f",
+            &format!("id={id}"),
+            "-f",
+            &format!("head={head}"),
         ]),
         stdin: None,
     })
@@ -522,26 +573,162 @@ fn merge_outcome(state: &str) -> MergeOutcome {
     }
 }
 
+/// Where a pull request sits in a native GitHub stack.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StackPlace {
+    /// 1 is the pull request on the stack's base branch, 2 the one on top of it.
+    pub position: u32,
+    pub size: u32,
+    /// The pull requests under this one still open, which GitHub merges or
+    /// queues with it. Merged ones keep their place in the stack.
+    pub below: u32,
+    /// The branch the whole stack goes into.
+    pub base: String,
+}
+
+/// What decides how a merge goes, read just before it.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct MergeRoute {
+    /// The pull request's node id, which the queue mutation takes.
+    pub(crate) id: String,
+    /// The branch it goes into uses a merge queue.
+    pub queue: bool,
+    pub stack: Option<StackPlace>,
+}
+
+impl MergeRoute {
+    /// `gh pr merge` asks for auto-merge on a branch with a merge queue, and
+    /// GitHub refuses auto-merge for a stacked pull request; the queue itself
+    /// takes stacks, so those go in with `enqueuePullRequest`.
+    pub fn enqueues(&self) -> bool {
+        self.queue && self.stack.is_some() && !self.id.is_empty()
+    }
+
+    /// What the question before the merge told the user: whether it joins
+    /// the queue, and the stack's base and pull requests below.
+    fn as_asked(&self) -> (bool, Option<(&str, u32)>) {
+        let stack = self.stack.as_ref().map(|s| (s.base.as_str(), s.below));
+        (self.enqueues(), stack)
+    }
+}
+
+fn merge_route(answer: &str) -> MergeRoute {
+    let Ok(pr) = serde_json::from_str::<Value>(answer) else {
+        return MergeRoute::default();
+    };
+    let num = |v: &Value| v.as_u64().and_then(|n| u32::try_from(n).ok());
+    let entry = &pr["stackEntry"];
+    let entries = || {
+        entry["stack"]["entries"]["nodes"]
+            .as_array()
+            .into_iter()
+            .flatten()
+    };
+    let stack = match (num(&entry["position"]), num(&entry["stack"]["size"])) {
+        (Some(position), Some(size)) if position >= 1 => Some(StackPlace {
+            position,
+            size,
+            below: entries()
+                .filter(|e| num(&e["position"]).is_some_and(|p| p < position))
+                .filter(|e| e["pullRequest"]["state"] == "OPEN")
+                .count()
+                .try_into()
+                .unwrap_or(u32::MAX),
+            base: entry["stack"]["baseRefName"]
+                .as_str()
+                .unwrap_or_default()
+                .to_string(),
+        }),
+        _ => None,
+    };
+    let bottom_queues = entries()
+        .find(|e| num(&e["position"]) == Some(1))
+        .is_some_and(|e| e["pullRequest"]["isMergeQueueEnabled"] == Value::Bool(true));
+    MergeRoute {
+        id: pr["id"].as_str().unwrap_or_default().to_string(),
+        queue: pr["isMergeQueueEnabled"] == Value::Bool(true) || bottom_queues,
+        stack,
+    }
+}
+
+/// What a merge GitHub accepted did, and the stack it took along.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Merge {
+    pub outcome: MergeOutcome,
+    pub stack: Option<StackPlace>,
+}
+
 fn merge_with(
     read_only: bool,
     item: &ItemRef,
     method: MergeMethod,
     head: &str,
+    asked: Option<&MergeRoute>,
     mut run: impl FnMut(&Cmd) -> Result<Vec<u8>, Error>,
-) -> Result<MergeOutcome, Error> {
-    act_with(read_only, merge_cmd(item, method, head), &mut run)
-        .map_err(|p| merge_problem(p, head))?;
+) -> Result<Merge, Error> {
+    if read_only {
+        return Err(Error::Other(READ_ONLY.into()));
+    }
+    let merge = merge_cmd(item, method, head)?;
+    let plain = MergeRoute::default();
+    let route = match (read_route(item, &mut run), asked) {
+        // Unread, and nothing else was asked: the merge goes the way it
+        // always did, `gh pr merge`.
+        (Err(_), None) => plain,
+        (Err(_), Some(asked)) if asked.as_asked() == plain.as_asked() => plain,
+        (Err(p), Some(_)) => return Err(p),
+        (Ok(route), Some(asked)) if route.as_asked() != asked.as_asked() => {
+            return Err(invalid(&t!("pr-merge-route-changed")));
+        }
+        (Ok(route), _) => route,
+    };
+    if route.enqueues() {
+        act_with(false, enqueue_cmd(&route.id, head), &mut run)
+            .map_err(|p| queue_problem(p, head))?;
+    } else {
+        act_with(false, Ok(merge), &mut run).map_err(|p| merge_problem(p, head))?;
+    }
     // The merge is done or queued by now: a failed read is not a failed merge.
-    Ok(act_with(read_only, merge_state_cmd(item), &mut run)
-        .map_or(MergeOutcome::Sent, |state| merge_outcome(&state)))
+    let outcome = act_with(false, merge_state_cmd(item), &mut run)
+        .map_or(MergeOutcome::Sent, |state| merge_outcome(&state));
+    Ok(Merge {
+        outcome,
+        stack: route.stack,
+    })
+}
+
+fn read_route(
+    item: &ItemRef,
+    run: impl FnOnce(&Cmd) -> Result<Vec<u8>, Error>,
+) -> Result<MergeRoute, Error> {
+    act_with(false, pull_query_cmd(item, MERGE_ROUTE), run).map(|answer| merge_route(&answer))
 }
 
 /// Merges only if the head is still `head`, the commit the user saw. Says
-/// whether it merged or only joined the merge queue.
-pub fn merge(item: &ItemRef, method: MergeMethod, head: &str) -> Result<MergeOutcome, Error> {
-    merge_with(crate::github::read_only(), item, method, head, |cmd| {
-        gh_run(cmd, crate::platform::GIT_REMOTE)
-    })
+/// whether it merged or only joined the merge queue. A stacked pull request
+/// on a branch with a merge queue joins the queue, with the ones below it.
+/// `asked` is the route the user confirmed: a merge that would now go
+/// another way (a stack or a queue that changed since) is refused.
+pub fn merge(
+    item: &ItemRef,
+    method: MergeMethod,
+    head: &str,
+    asked: Option<&MergeRoute>,
+) -> Result<Merge, Error> {
+    merge_with(
+        crate::github::read_only(),
+        item,
+        method,
+        head,
+        asked,
+        |cmd| gh_run(cmd, crate::platform::GIT_REMOTE),
+    )
+}
+
+/// How a merge of `item` would go: whether its branch uses a merge queue and
+/// where it sits in a stack. For the question before the merge.
+pub fn read_merge_route(item: &ItemRef) -> Result<MergeRoute, Error> {
+    read_route(item, |cmd| gh_run(cmd, crate::platform::GIT_REMOTE))
 }
 
 /// Asks these people (`login`) or teams (`org/team`) for a review.
@@ -859,24 +1046,61 @@ mod tests {
         )));
     }
 
-    /// Runs a merge against a gh that answers the state read with `state`.
-    fn merge_when(state: Result<&str, ()>) -> (Result<MergeOutcome, Error>, Vec<String>) {
+    /// What `gh` was asked, by kind: the route read, the merge, the queue
+    /// mutation, the state read.
+    fn call(cmd: &Cmd) -> &'static str {
+        let query = cmd.args.get(3).map(String::as_str).unwrap_or_default();
+        match cmd.args[1].as_str() {
+            "merge" => "merge",
+            _ if query.contains("enqueuePullRequest") => "enqueue",
+            _ if query.contains("stackEntry") => "route",
+            _ => "state",
+        }
+    }
+
+    /// Runs a merge against a gh whose route read answers `route` (or fails)
+    /// and whose state read answers `state` (or fails).
+    fn merge_on(
+        route: Result<&str, ()>,
+        state: Result<&str, ()>,
+    ) -> (Result<Merge, Error>, Vec<&'static str>) {
         let mut seen = Vec::new();
         let out = merge_with(
             false,
             &item(ItemKind::Pull),
             MergeMethod::Squash,
             SHA,
+            None,
             |cmd| {
-                seen.push(cmd.args[..2].join(" "));
-                match (cmd.args[1].as_str(), state) {
-                    ("merge", _) => Ok(Vec::new()),
-                    (_, Ok(state)) => Ok(format!("{state}\n").into_bytes()),
-                    (_, Err(())) => Err(Error::Other("offline".into())),
-                }
+                let kind = call(cmd);
+                seen.push(kind);
+                let answer = match kind {
+                    "merge" | "enqueue" => Ok(""),
+                    "route" => route,
+                    _ => state,
+                };
+                answer
+                    .map(|a| format!("{a}\n").into_bytes())
+                    .map_err(|()| Error::Other("offline".into()))
             },
         );
         (out, seen)
+    }
+
+    /// A pull request alone, on a branch with no merge queue.
+    const PLAIN: &str = r#"{"id":"PR_41","isMergeQueueEnabled":false,"stackEntry":null}"#;
+
+    /// Pull request 41 third in a stack of three on `main`, which has a merge queue.
+    const STACKED: &str = r#"{"id":"PR_41","isMergeQueueEnabled":false,"stackEntry":{"position":3,"stack":{"baseRefName":"main","size":3,"entries":{"nodes":[
+        {"position":1,"pullRequest":{"state":"OPEN","isMergeQueueEnabled":true}},
+        {"position":2,"pullRequest":{"state":"OPEN","isMergeQueueEnabled":false}},
+        {"position":3,"pullRequest":{"state":"OPEN","isMergeQueueEnabled":false}}]}}}}"#;
+
+    const IN_QUEUE: &str = r#"{"state":"OPEN","isInMergeQueue":true,"autoMergeRequest":null}"#;
+
+    fn merge_when(state: Result<&str, ()>) -> (Result<MergeOutcome, Error>, Vec<&'static str>) {
+        let (out, seen) = merge_on(Ok(PLAIN), state);
+        (out.map(|m| m.outcome), seen)
     }
 
     #[test]
@@ -886,7 +1110,7 @@ mod tests {
             r#"{"state":"MERGED","isInMergeQueue":false,"autoMergeRequest":null}"#,
         ));
         assert_eq!(merged, Ok(MergeOutcome::Merged));
-        assert_eq!(seen, ["pr merge", "api graphql"]);
+        assert_eq!(seen, ["route", "merge", "state"]);
         assert_eq!(
             merge_when(Ok(r#"{"state":"OPEN","isInMergeQueue":true,"autoMergeRequest":{"enabledAt":"2026-12-18T01:00:00Z"}}"#)).0,
             Ok(MergeOutcome::Queued)
@@ -909,22 +1133,239 @@ mod tests {
     }
 
     #[test]
+    fn a_stacked_pull_request_joins_the_merge_queue_without_auto_merge() {
+        let (merged, seen) = merge_on(Ok(STACKED), Ok(IN_QUEUE));
+        assert_eq!(seen, ["route", "enqueue", "state"]);
+        let merged = merged.unwrap();
+        assert_eq!(merged.outcome, MergeOutcome::Queued);
+        let stack = merged.stack.unwrap();
+        assert_eq!((stack.position, stack.size, stack.below), (3, 3, 2));
+        assert_eq!(stack.base, "main");
+    }
+
+    #[test]
+    fn a_merge_without_a_stack_or_a_queue_keeps_gh_pr_merge() {
+        // A stack on a branch with no queue: GitHub merges it with `gh pr merge`.
+        let no_queue = STACKED.replace("true", "false");
+        // A pull request alone on a queue branch: gh's auto-merge works there.
+        let alone = PLAIN.replace("false", "true");
+        for route in [
+            Ok(PLAIN),
+            Ok(no_queue.as_str()),
+            Ok(alone.as_str()),
+            Ok("null"),
+            Err(()),
+        ] {
+            let (merged, seen) = merge_on(route, Ok(IN_QUEUE));
+            assert_eq!(seen, ["route", "merge", "state"], "{route:?}");
+            assert_eq!(merged.unwrap().outcome, MergeOutcome::Queued);
+        }
+    }
+
+    #[test]
+    fn the_queue_mutation_is_bound_to_the_commit_seen() {
+        let cmd = enqueue_cmd("PR_41", SHA).unwrap();
+        assert_eq!(cmd.args[..2], ["api", "graphql"]);
+        assert!(cmd.args[3].contains("enqueuePullRequest"));
+        assert!(cmd.args[3].contains("expectedHeadOid:$head"));
+        assert_eq!(cmd.args[5], "id=PR_41");
+        assert_eq!(cmd.args[7], format!("head={SHA}"));
+        assert_eq!(cmd.stdin, None);
+        assert!(enqueue_cmd("PR_41", "").is_err());
+        assert!(enqueue_cmd("PR_41", &SHA[..7]).is_err());
+    }
+
+    #[test]
+    fn the_route_reads_the_stack_and_its_queue() {
+        let route = merge_route(STACKED);
+        assert!(route.queue && route.enqueues());
+        assert_eq!(
+            route.stack,
+            Some(StackPlace {
+                position: 3,
+                size: 3,
+                below: 2,
+                base: "main".into()
+            })
+        );
+        let plain = merge_route(PLAIN);
+        assert!(!plain.queue && plain.stack.is_none() && !plain.enqueues());
+        // The bottom of the stack decides; an entry above it does not.
+        let top_only = STACKED.replacen("true", "false", 1).replace(
+            r#"{"position":3,"pullRequest":{"state":"OPEN","isMergeQueueEnabled":false}}"#,
+            r#"{"position":3,"pullRequest":{"state":"OPEN","isMergeQueueEnabled":true}}"#,
+        );
+        assert!(!merge_route(&top_only).queue);
+        for answer in ["null", "", "not json", r#"{"stackEntry":{"position":0}}"#] {
+            assert_eq!(merge_route(answer), MergeRoute::default(), "{answer}");
+        }
+        assert!(pull_query_cmd(&item(ItemKind::Issue), MERGE_ROUTE).is_err());
+    }
+
+    #[test]
+    fn a_queue_refusal_about_the_head_says_the_branch_moved() {
+        let moved = Error::Other(t!("pr-merge-moved", commit = short_sha(SHA)).to_string());
+        for text in [
+            "GraphQL: Expected head oid does not match (enqueuePullRequest)",
+            "GraphQL: Head branch was modified. Review and try the merge again. (enqueuePullRequest)",
+            "GraphQL: expectedHeadOid is stale",
+        ] {
+            assert_eq!(
+                queue_problem(Error::Other(text.into()), SHA),
+                moved,
+                "{text}"
+            );
+        }
+        let other = Error::Other(
+            "GraphQL: Required status check \"test\" is expected. (enqueuePullRequest)".into(),
+        );
+        assert_eq!(queue_problem(other.clone(), SHA), other);
+        // Through the merge: the queue mutation refused, nothing more is read.
+        let mut seen = Vec::new();
+        let refused = merge_with(
+            false,
+            &item(ItemKind::Pull),
+            MergeMethod::Squash,
+            SHA,
+            None,
+            |cmd| {
+                seen.push(call(cmd));
+                match call(cmd) {
+                    "route" => Ok(STACKED.as_bytes().to_vec()),
+                    _ => Err(Error::Other(
+                        "GraphQL: Expected head oid does not match".into(),
+                    )),
+                }
+            },
+        );
+        assert_eq!(refused, Err(moved));
+        assert_eq!(seen, ["route", "enqueue"]);
+    }
+
+    #[test]
+    fn a_merge_goes_only_the_way_it_was_asked() {
+        let pr = item(ItemKind::Pull);
+        let run = |route: &'static str| {
+            move |cmd: &Cmd| match call(cmd) {
+                "route" => Ok(route.as_bytes().to_vec()),
+                "state" => Ok(IN_QUEUE.as_bytes().to_vec()),
+                _ => Ok(Vec::new()),
+            }
+        };
+        let asked = merge_route(STACKED);
+        let same = merge_with(
+            false,
+            &pr,
+            MergeMethod::Squash,
+            SHA,
+            Some(&asked),
+            run(STACKED),
+        );
+        assert_eq!(same.unwrap().outcome, MergeOutcome::Queued);
+        // Asked as a stack in the queue; the queue went away since.
+        let changed = merge_with(
+            false,
+            &pr,
+            MergeMethod::Squash,
+            SHA,
+            Some(&asked),
+            run(PLAIN),
+        );
+        assert_eq!(
+            changed,
+            Err(Error::Other(t!("pr-merge-route-changed").to_string()))
+        );
+        // One more pull request below than the user was told.
+        let fewer = MergeRoute {
+            stack: asked.stack.clone().map(|s| StackPlace { below: 1, ..s }),
+            ..asked.clone()
+        };
+        assert!(
+            merge_with(
+                false,
+                &pr,
+                MergeMethod::Squash,
+                SHA,
+                Some(&fewer),
+                run(STACKED)
+            )
+            .is_err()
+        );
+        // Asked plain because the read failed then too (a GitHub with no
+        // stacks): gh pr merge, as before.
+        let mut seen = Vec::new();
+        let plain = merge_with(
+            false,
+            &pr,
+            MergeMethod::Squash,
+            SHA,
+            Some(&MergeRoute::default()),
+            |cmd| {
+                seen.push(call(cmd));
+                match call(cmd) {
+                    "route" => Err(Error::Other(
+                        "Field 'stackEntry' doesn't exist on type 'PullRequest'".into(),
+                    )),
+                    "state" => Ok(IN_QUEUE.as_bytes().to_vec()),
+                    _ => Ok(Vec::new()),
+                }
+            },
+        );
+        assert_eq!(plain.unwrap().outcome, MergeOutcome::Queued);
+        assert_eq!(seen, ["route", "merge", "state"]);
+        // Asked as a stack in the queue, but the fresh read failed: nothing is sent.
+        let mut seen = Vec::new();
+        let unread = merge_with(false, &pr, MergeMethod::Squash, SHA, Some(&asked), |cmd| {
+            seen.push(call(cmd));
+            Err(Error::Other("offline".into()))
+        });
+        assert_eq!(unread, Err(Error::Other("offline".into())));
+        assert_eq!(seen, ["route"]);
+    }
+
+    #[test]
+    fn a_merged_pull_request_below_is_not_counted() {
+        // #2974 at position 2 once #2967 under it was merged.
+        let route = merge_route(
+            r#"{"id":"PR_2974","isMergeQueueEnabled":true,"stackEntry":{"position":2,"stack":{"baseRefName":"main","size":2,"entries":{"nodes":[
+                {"position":1,"pullRequest":{"state":"MERGED","isMergeQueueEnabled":true}},
+                {"position":2,"pullRequest":{"state":"OPEN","isMergeQueueEnabled":true}}]}}}}"#,
+        );
+        let stack = route.stack.unwrap();
+        assert_eq!((stack.position, stack.below), (2, 0));
+        let middle_merged = STACKED.replacen(
+            r#"{"position":2,"pullRequest":{"state":"OPEN""#,
+            r#"{"position":2,"pullRequest":{"state":"MERGED""#,
+            1,
+        );
+        assert_eq!(merge_route(&middle_merged).stack.unwrap().below, 1);
+    }
+
+    #[test]
     fn a_refused_merge_reads_no_state() {
         let pr = item(ItemKind::Pull);
-        let mut calls = 0;
-        let refused = merge_with(false, &pr, MergeMethod::Squash, SHA, |_| {
-            calls += 1;
-            Err(Error::Other("Pull request is not mergeable".into()))
+        let mut seen = Vec::new();
+        let refused = merge_with(false, &pr, MergeMethod::Squash, SHA, None, |cmd| {
+            seen.push(call(cmd));
+            match call(cmd) {
+                "route" => Ok(PLAIN.as_bytes().to_vec()),
+                _ => Err(Error::Other("Pull request is not mergeable".into())),
+            }
         });
         assert_eq!(
             refused,
             Err(Error::Other("Pull request is not mergeable".into()))
         );
-        assert_eq!(calls, 1);
-        let read_only = merge_with(true, &pr, MergeMethod::Squash, SHA, |_| {
+        assert_eq!(seen, ["route", "merge"]);
+        let read_only = merge_with(true, &pr, MergeMethod::Squash, SHA, None, |_| {
             unreachable!("a read-only Arakun never starts gh")
         });
         assert!(refused_read_only(&read_only.unwrap_err()));
+        // Without the commit the user saw, nothing is read or sent.
+        let no_head = merge_with(false, &pr, MergeMethod::Squash, "", None, |_| {
+            unreachable!("no head, no gh")
+        });
+        assert!(no_head.is_err());
     }
 
     #[test]
