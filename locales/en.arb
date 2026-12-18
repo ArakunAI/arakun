@@ -17223,6 +17223,14 @@
   "@dock-terminal-status": {
     "description": "Dock › terminal tab: its name for screen readers while the program in it reports a state. title is the terminal's title; status is the state's word, such as Working or Needs you."
   },
+  "dock-program-notice-title": "{terminal}: {title}",
+  "@dock-program-notice-title": {
+    "description": "Title of a notification a program in a dock terminal sent with a title of its own. terminal is the terminal's title; title is the program's."
+  },
+  "dock-program-more-notices": "{count, plural, one {# more notice} other {# more notices}}",
+  "@dock-program-more-notices": {
+    "description": "Body of one notification that stands for those a program in a dock terminal sent too fast to show one by one. Its title is the terminal's title."
+  },
   "dock-program-waits": "Waiting on you",
   "@dock-program-waits": {
     "description": "Notification when a program in a dock terminal (such as Claude Code) says it waits on the person and gave no message of its own. Its title is the terminal's title."

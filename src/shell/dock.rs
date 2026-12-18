@@ -521,6 +521,7 @@ impl Shell {
             command: None,
             unseen: !visible,
             program: None,
+            notices: model::NoticeGate::default(),
             _events: events,
         });
         env.active_terminal = env.terminals.len() - 1;
@@ -591,18 +592,71 @@ impl Shell {
         if self.terminal_on_screen(env_path, id) && window.is_window_active() {
             return;
         }
-        let Some(tab) = self
-            .find_env(env_path)
-            .and_then(|e| e.terminals.iter().find(|t| t.terminal.entity_id() == id))
-        else {
+        let Some(tab) = self.find_env_mut(env_path).and_then(|e| {
+            e.terminals
+                .iter_mut()
+                .find(|t| t.terminal.entity_id() == id)
+        }) else {
             return;
         };
-        let title = title.unwrap_or_else(|| tab.terminal.read(cx).title().to_string());
+        let terminal = tab.terminal.read(cx).title().to_string();
+        // The program writes its title: the terminal's own says where it is from.
+        let title = match title {
+            Some(title) => t!(
+                "dock-program-notice-title",
+                terminal = terminal,
+                title = title
+            )
+            .to_string(),
+            None => terminal,
+        };
         let open = Open::Terminal {
             env: env_path.to_path_buf(),
             number: tab.number,
         };
-        self.notify(AlertKind::Info, &title, body, Some(open), cx);
+        match tab
+            .notices
+            .offer(&format!("{title}\n{body}"), std::time::Instant::now())
+        {
+            model::Gate::Show => self.notify(AlertKind::Info, &title, body, Some(open), cx),
+            model::Gate::Hold { first: true } => {
+                let env = env_path.to_path_buf();
+                cx.spawn(async move |this, cx| {
+                    cx.background_executor().timer(model::NOTICE_EVERY).await;
+                    let _ = this.update(cx, |this, cx| this.release_notices(&env, id, cx));
+                })
+                .detach();
+            }
+            model::Gate::Hold { first: false } | model::Gate::Drop => {}
+        }
+    }
+
+    /// One notice for those a terminal's program sent while [`program_notice`]
+    /// held them back.
+    fn release_notices(
+        &mut self,
+        env_path: &std::path::Path,
+        id: gpui::EntityId,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(tab) = self.find_env_mut(env_path).and_then(|e| {
+            e.terminals
+                .iter_mut()
+                .find(|t| t.terminal.entity_id() == id)
+        }) else {
+            return;
+        };
+        let held = tab.notices.release(std::time::Instant::now());
+        if held == 0 {
+            return;
+        }
+        let title = tab.terminal.read(cx).title().to_string();
+        let open = Open::Terminal {
+            env: env_path.to_path_buf(),
+            number: tab.number,
+        };
+        let body = t!("dock-program-more-notices", count = held).to_string();
+        self.notify(AlertKind::Info, &title, &body, Some(open), cx);
     }
 
     /// The dock terminal numbered `number` in the environment at `env_path`,
@@ -696,6 +750,8 @@ impl Shell {
                 self.focus_terminal(window, cx);
             }
         }
+        // Its program's row leaves the island now, not at the next feed.
+        self.feed_island(window, cx);
         cx.notify();
     }
 
