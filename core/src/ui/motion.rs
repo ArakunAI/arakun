@@ -668,6 +668,52 @@ pub const CLOCK_FPS: f32 = 30.;
 /// drawing anyway, loops redraw too and turn at the full [`CLOCK_FPS`].
 pub const LOOP_FPS: f32 = CLOCK_FPS / 2.;
 
+/// The clock's rate when the window draws on the CPU. Each frame then costs
+/// tens of milliseconds of CPU spread over the renderer's threads: on a cloud
+/// Windows machine without a GPU (WARP), text streaming at [`CLOCK_FPS`] held
+/// about 1.6 cores for as long as the agent wrote (#2977).
+pub const SOFTWARE_CLOCK_FPS: f32 = 10.;
+
+static SOFTWARE: AtomicBool = AtomicBool::new(false);
+
+/// Whether the windows draw on the CPU (WARP, llvmpipe), as `note_renderer` found.
+fn software_renderer() -> bool {
+    SOFTWARE.load(Ordering::Relaxed)
+}
+
+/// Reads which renderer `window` draws with. Call it once the first window is open.
+pub fn note_renderer(window: &Window) {
+    let Some(specs) = window.gpu_specs().filter(draws_on_cpu) else {
+        return;
+    };
+    eprintln!(
+        "arakun: the window draws on the CPU ({}), so motion runs at {SOFTWARE_CLOCK_FPS} fps",
+        specs.device_name
+    );
+    SOFTWARE.store(true, Ordering::Relaxed);
+}
+
+/// Windows without a GPU draw through the Microsoft Basic Render Driver: WARP
+/// behind a regular adapter, which DXGI does not flag as software.
+fn draws_on_cpu(specs: &gpui::GpuSpecs) -> bool {
+    specs.is_software_emulated || specs.device_name.contains("Basic Render Driver")
+}
+
+/// Whether streamed text waits for the clock's next tick to redraw: on a
+/// software renderer, once the clock runs (it does not in a test app).
+pub fn streams_on_tick() -> bool {
+    software_renderer() && CLOCK_STARTED.with(Cell::get)
+}
+
+fn clock_period() -> Duration {
+    let fps = if software_renderer() {
+        SOFTWARE_CLOCK_FPS
+    } else {
+        CLOCK_FPS
+    };
+    Duration::from_secs_f32(1. / fps)
+}
+
 thread_local! {
     /// The views that drew a loop since the clock last ticked.
     static LOOP_VIEWS: RefCell<Vec<EntityId>> = const { RefCell::new(Vec::new()) };
@@ -863,13 +909,12 @@ pub(crate) fn start_loop_clock(cx: &mut App) {
     if CLOCK_STARTED.with(|s| s.replace(true)) {
         return;
     }
-    let period = Duration::from_secs_f32(1. / CLOCK_FPS);
     cx.spawn(async move |cx| {
         let mut n = TICKS.with(Cell::get);
         loop {
             loop_drawn().await;
             loop {
-                cx.background_executor().timer(period).await;
+                cx.background_executor().timer(clock_period()).await;
                 if !clock_wanted() {
                     break;
                 }
@@ -967,6 +1012,22 @@ mod tests {
     use std::sync::Arc;
     use std::sync::atomic::AtomicUsize;
     use std::task::{Context, Wake};
+
+    #[test]
+    fn a_window_without_a_gpu_draws_on_the_cpu() {
+        let specs = |software, name: &str| gpui::GpuSpecs {
+            is_software_emulated: software,
+            device_name: name.into(),
+            driver_name: String::new(),
+            driver_info: String::new(),
+        };
+        assert!(draws_on_cpu(&specs(
+            true,
+            "llvmpipe (LLVM 19.1.7, 256 bits)"
+        )));
+        assert!(draws_on_cpu(&specs(false, "Microsoft Basic Render Driver")));
+        assert!(!draws_on_cpu(&specs(false, "NVIDIA GeForce RTX 4090")));
+    }
 
     #[test]
     fn the_loop_clock_sleeps_until_a_loop_is_drawn() {
