@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Write design/tokens.json into the Expo app.
+"""Write design/tokens.json into the Expo app and the Wear OS app.
 
     tools/design-tokens.py           write the generated files
     tools/design-tokens.py --check   fail if one differs from what it would write
@@ -16,6 +16,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 SOURCE = ROOT / "design" / "tokens.json"
 TS = ROOT / "mobile" / "src" / "theme" / "tokens.ts"
+WEAR = ROOT / "mobile" / "wear" / "src" / "main" / "res" / "values" / "tokens.xml"
 
 NOTE = "Generated from design/tokens.json by tools/design-tokens.py; do not edit."
 
@@ -92,15 +93,35 @@ def typescript(t):
     return "\n".join(out)
 
 
+# --- The Wear OS app ---------------------------------------------------------
+
+
+def android_colors(t):
+    """The dark colors as Android color resources: a watch is always dark."""
+    out = [
+        '<?xml version="1.0" encoding="utf-8"?>',
+        f"<!-- {NOTE} -->",
+        "<resources>",
+    ]
+    for name, value in t["color"]["dark"].items():
+        if name.startswith("$"):
+            continue
+        rgb, alpha = color(value)
+        out.append(f'  <color name="{name.replace("-", "_")}">#{round(alpha * 255):02x}{rgb:06x}</color>')
+    out.append("</resources>")
+    return "\n".join(out) + "\n"
+
+
 def main():
     check = "--check" in sys.argv[1:]
     tokens = json.loads(SOURCE.read_text())
     stale = []
-    for path, text in ((TS, typescript(tokens)),):
+    for path, text in ((TS, typescript(tokens)), (WEAR, android_colors(tokens))):
         if check:
             if not path.exists() or path.read_text() != text:
                 stale.append(path.relative_to(ROOT))
         else:
+            path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(text)
     if stale:
         for p in stale:
