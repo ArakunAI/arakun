@@ -159,9 +159,10 @@ Words come from `GLOSSARY.md` and follow the phone app's copy (`ui-copy`). The E
 app is English only, so the watch apps are too, with their strings in one file each
 (`Strings.swift`, `strings.xml`) so they can be translated later.
 
-The colors and corner sizes come from `design/tokens.json`. `tools/design-tokens.py`
-gains two more outputs, `Tokens.swift` and `tokens.xml`, so no color is written in a
-watch app by hand.
+The colors come from `design/tokens.json`'s dark set, so no color is written in a
+watch app by hand. On Apple Watch, `targets/watch/expo-target.config.js` reads the file
+at prebuild and `@bacons/apple-targets` makes color sets of it. On Wear OS,
+`tools/design-tokens.py` gains a `tokens.xml` output.
 
 ## Where it lives
 

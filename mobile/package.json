@@ -7,7 +7,7 @@
   "expo": {
     "autolinking": {
       "apple": {
-        "exclude": ["crash"]
+        "exclude": ["crash", "@bacons/apple-targets"]
       }
     }
   },
@@ -39,6 +39,7 @@
     ]
   },
   "dependencies": {
+    "@bacons/apple-targets": "^5.0.0",
     "@noble/ciphers": "^2.4.0",
     "@noble/curves": "^2.4.0",
     "@noble/hashes": "^2.4.0",
@@ -129,6 +130,9 @@
       "test-exclude": {
         "minimatch": "^11.0.10"
       }
+    },
+    "@bacons/xcode": {
+      "@expo/plist": "^0.10.2"
     }
   }
 }

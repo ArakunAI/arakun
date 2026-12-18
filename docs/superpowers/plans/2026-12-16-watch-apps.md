@@ -19,7 +19,8 @@ and `stop`.
   either side.
 - Swift and Kotlin read the fixtures in `mobile/test/watch/`. A change to the format
   changes the fixtures, `format.ts` and both decoders in the same pull request.
-- Colors and corners come from `design/tokens.json` through `tools/design-tokens.py`.
+- Colors come from `design/tokens.json`: on Apple Watch through the target's config at
+  prebuild, on Wear OS through `tools/design-tokens.py`.
 - Packages through `npx expo install`, `package-lock.json` with them (`deps` skill).
 - Per AGENTS.md: Conventional Commits, one pull request per part, stacked on the
   one before, `Refs` the part's issue. Before each commit:
@@ -63,16 +64,18 @@ and `stop`.
    `targets/watch/expo-target.config.js` (type `watch`, bundle id
    `com.arakun.ios.watchkitapp`, deployment target 10.0).
 2. `targets/watch/`: `ArakunWatchApp.swift`, `Phone.swift` (the `WCSession` side:
-   reads the application context, sends commands with a 25 s timeout), `Format.swift`
-   (`Codable` types for the format), `SessionsView.swift`, `SessionView.swift`,
-   `ReplyView.swift` (a `TextField`, which offers dictation, Scribble and the keyboard),
-   `Strings.swift`, and `Tokens.swift`, which `tools/design-tokens.py` now also writes
-   (`--check` covers it).
-3. The complication: a WidgetKit extension in the same target folder, showing the count
-   of sessions that need the person, fed from the snapshot through an App Group.
-4. Tests: a Swift package in `targets/watch/Tests` that decodes every fixture and checks
-   the ordering and the stale label. It runs in CI's Mac job next to the push module's
-   `swift test`.
+   reads the application context, sends commands and waits for the phone's reply),
+   `Format.swift` (`Codable` types for the format), `Kept.swift` (what stays between
+   launches), `SessionsView.swift`, `SessionView.swift` (a `TextField` for the reply,
+   which offers dictation, Scribble and the keyboard), `Strings.swift` and
+   `Palette.swift`, whose color sets the target's config makes from
+   `design/tokens.json` at prebuild.
+3. The complication: `targets/watch-widget`, a WidgetKit extension embedded in the
+   watch app, showing the count of sessions that need the person, which the app writes
+   to the App Group they share.
+4. Tests: `targets/Package.swift` builds the pure files (`Format.swift`, `Kept.swift`,
+   `Strings.swift`) and `targets/watch-tests` checks them against every fixture. It
+   runs in CI's Mac job next to the push module's `swift test`.
 5. Check: `npx expo prebuild --no-install` makes the target; the iOS build in CI passes.
 
 ## Part 3: the Wear OS app (`feat(mobile): add the wear os app`)

@@ -38,6 +38,9 @@ mobile/
   src/watch/            the bridge to a paired watch: the format the watch apps read
                         (format.ts), and the commands it runs over a link of its own
                         (bridge.ts); test/watch has the format's fixtures
+  targets/watch/        the Apple Watch app (SwiftUI), which @bacons/apple-targets adds
+                        to the generated project; targets/watch-widget is its
+                        complication, and targets/Package.swift tests its pure Swift
   modules/crash/        the native crash filter: what of a native crash report may
                         leave the phone, as src/telemetry decides for JavaScript's
   plugins/              other config plugins: release signing, and Firebase from

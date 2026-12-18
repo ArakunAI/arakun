@@ -7,7 +7,7 @@ import { writeGoogleServices } from "./plugins/google-services";
 //
 // The ids are the store apps' own, so the switch reaches people as an update.
 // Notices with the app closed come through modules/push on iOS and Firebase
-// on Android (plugins/google-services.js).
+// on Android (plugins/google-services.js). The Apple Watch app is in targets/.
 //
 // mobile-release.yml sets the version and the build numbers: the tag's
 // version, and a number from the time that only goes up.
@@ -92,6 +92,9 @@ const config: ExpoConfig = {
         barcodeScannerEnabled: true,
       },
     ],
+    // The Apple Watch app and its complication, from targets/ (their
+    // expo-target.config.js); they talk to modules/watch.
+    "@bacons/apple-targets",
   ],
   experiments: {
     typedRoutes: true,
