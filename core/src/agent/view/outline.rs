@@ -520,7 +520,11 @@ impl ThreadView {
             if let Some(Entry::User { text, .. }) = entries.first().map(|e| e.as_ref()) {
                 s.prompt(text, turn == 0, open);
             }
-            if !parts.work.is_empty() {
+            let auto = matches!(
+                entries.first().map(|e| e.as_ref()),
+                Some(Entry::AutoTurn { .. })
+            );
+            if !parts.work.is_empty() || auto {
                 s.work_line();
             }
         };

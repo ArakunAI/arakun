@@ -2185,6 +2185,10 @@ impl ThreadView {
         } = turn_parts(entries, live);
         let stamp = entries.first().and_then(|e| turn_stamp(e));
         let elapsed_ms = stamp.and_then(|s| s.elapsed_ms);
+        let auto = matches!(
+            entries.first().map(Arc::as_ref),
+            Some(Entry::AutoTurn { .. })
+        );
         if slice != TurnSlice::Tail
             && let Some(Entry::User { text, at, .. }) = entries.first().map(Arc::as_ref)
         {
@@ -2198,13 +2202,7 @@ impl ThreadView {
 
         let body = &entries[body_start..];
         // A turn the agent started by itself and ended with nothing to show.
-        if !live
-            && body.is_empty()
-            && matches!(
-                entries.first().map(Arc::as_ref),
-                Some(Entry::AutoTurn { .. })
-            )
-        {
+        if !live && body.is_empty() && auto {
             return div().into_any_element();
         }
         let content = &body[..body.len() - trailing_notices];
@@ -2225,11 +2223,11 @@ impl ThreadView {
             }
 
             let show_work = live || self.folds.contains(&range.start);
+            let label = match elapsed_ms {
+                Some(ms) => t!("agent-view-worked-for", time = fmt_elapsed(ms)).to_string(),
+                None => t!("agent-view-worked").to_string(),
+            };
             if !live && !work.is_empty() {
-                let label = match elapsed_ms {
-                    Some(ms) => t!("agent-view-worked-for", time = fmt_elapsed(ms)).to_string(),
-                    None => t!("agent-view-worked").to_string(),
-                };
                 let turn_start = range.start;
                 let group: SharedString = format!("fold-{turn_start}").into();
                 let shell = match entries.first().map(Arc::as_ref) {
@@ -2331,6 +2329,27 @@ impl ThreadView {
                     let changes = self.turn_changes(&edits, turn_start, base, &cwd, cx);
                     col = col.child(self.unfold(Fold::Changes, turn_start, changes, cx));
                 }
+            } else if !live && auto {
+                // With no prompt above it, the row is what sets the turn apart
+                // from the one before, even with no work to fold.
+                col = col.child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(crate::ui::sp(6.))
+                        .px(crate::ui::sp(16.))
+                        .py(crate::ui::sp(4.))
+                        .child(div().size(px(14.)).flex_none().child(kind.icon(14.)))
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .truncate()
+                                .ty(Type::Body)
+                                .text_color(theme::text_subtle())
+                                .child(label),
+                        ),
+                );
             }
 
             if live && content.is_empty() && status == ThreadStatus::Working && !cancelling {
@@ -2447,7 +2466,8 @@ impl ThreadView {
                 .collect::<Vec<_>>()
                 .join("\n\n");
             if !reply.is_empty() {
-                let elapsed = work.is_empty().then_some(elapsed_ms).flatten();
+                // Shown once: on the "Worked for" row when the turn has one.
+                let elapsed = (work.is_empty() && !auto).then_some(elapsed_ms).flatten();
                 let latest = ix + 1 == self.turns.len();
                 col = col.child(turn_footer(ix, reply, at, tokens, elapsed, latest));
             }
