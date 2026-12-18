@@ -603,12 +603,13 @@ Arakun starts, any draft that has not changed for 90 days goes.
   count as read when you close it. Arakun keeps the last 300. `arakun notices [--unseen]` prints them.
 - **Recap when you come back.** When an agent finishes or asks while you are in another
   session or app, a divider marks the first turn you have not seen ("3 updates since you
-  left · 1 needs you"). When you come back and those turns are long, the agent that names
+  left · 1 needs you"). When you come back to two or more long turns, the agent that names
   branches (Settings › Branches) writes two or three sentences on what they did, under the
   divider; the turns stay as they are. It is written once per divider, from those turns
-  alone, with secrets taken out first. With naming off, or set to follow the session, only
-  the session's own agent writes it, when that is Claude Code or Droid. Turn it off in
-  Settings › General.
+  alone, with secrets taken out first; at most two are written at once. With naming off,
+  or set to follow the session, only the session's own agent writes it, when that is
+  Claude Code or Droid. What it sends where is in [Privacy](privacy.md#recaps-when-you-come-back).
+  Turn it off in Settings › General.
 - **Phone remote.** A web page served by Arakun, or the Arakun app for iOS and
   Android, lets a phone follow sessions, send prompts and answer the agent. While the agent works, a prompt you send waits for the
   turn to end, listed over the box; Take back puts one back in the box. With something
