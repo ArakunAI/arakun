@@ -26,6 +26,7 @@ impl Render for Composer {
         let context = self.render_context_row(cx);
         let limits = self.render_limits(cx);
         let secret = self.render_secret_notice(cx);
+        let cold = self.render_cold_notice(cx);
         let flash = self.flash.clone().map(|f| {
             div()
                 .px(crate::ui::sp(12.))
@@ -97,10 +98,59 @@ impl Render for Composer {
             .children(context)
             .children(limits)
             .children(secret)
+            .children(cold)
             .children(flash)
             .child(text)
             .child(bar)
     }
+}
+
+/// A notice that holds the draft until it is answered: an alert, what it is
+/// about with more `lines` under it, and its `buttons` on the right.
+pub(super) fn held_notice(
+    id: &'static str,
+    what: SharedString,
+    lines: Vec<AnyElement>,
+    buttons: Vec<AnyElement>,
+) -> AnyElement {
+    div()
+        .id(id)
+        .flex()
+        .flex_col()
+        .gap(crate::ui::sp(8.))
+        .mx(px(8.))
+        .mt(px(8.))
+        .px(crate::ui::sp(10.))
+        .py(crate::ui::sp(8.))
+        .rounded(crate::ui::rad(ui::RADIUS))
+        .bg(Hsla::from(theme::attention()).opacity(0.10))
+        .ty(Type::Caption)
+        .text_color(theme::text_muted())
+        .child(
+            div()
+                .flex()
+                .items_start()
+                .gap(crate::ui::sp(8.))
+                .child(icon("alert-circle", 14.).text_color(theme::attention()))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .flex()
+                        .flex_col()
+                        .gap(crate::ui::sp(2.))
+                        .child(div().text_color(theme::content()).child(what))
+                        .children(lines),
+                ),
+        )
+        .child(
+            div()
+                .flex()
+                .justify_end()
+                .gap(crate::ui::sp(6.))
+                .children(buttons),
+        )
+        .into_any_element()
 }
 
 impl Composer {

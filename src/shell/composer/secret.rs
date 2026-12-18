@@ -4,11 +4,11 @@
 //! secret, to send it anyway, or to go back, and the secret shows as stars
 //! until the notice is gone.
 
-use crate::ui::Type;
 use std::collections::{HashMap, HashSet};
 use std::hash::{BuildHasher as _, RandomState};
 use std::ops::Range;
 
+use super::view::held_notice;
 use super::*;
 use crate::agent::secret as handles;
 use crate::t;
@@ -297,75 +297,39 @@ impl Composer {
             .error
             .clone()
             .map(|e| div().text_color(theme::error()).child(e).into_any_element());
-        Some(
-            div()
-                .id("composer-secret-notice")
-                .flex()
-                .flex_col()
-                .gap(crate::ui::sp(8.))
-                .mx(px(8.))
-                .mt(px(8.))
-                .px(crate::ui::sp(10.))
-                .py(crate::ui::sp(8.))
-                .rounded(crate::ui::rad(ui::RADIUS))
-                .bg(Hsla::from(theme::attention()).opacity(0.10))
-                .ty(Type::Caption)
-                .text_color(theme::text_muted())
-                .child(
-                    div()
-                        .flex()
-                        .items_start()
-                        .gap(crate::ui::sp(8.))
-                        .child(icon("alert-circle", 14.).text_color(theme::attention()))
-                        .child(
-                            div()
-                                .flex_1()
-                                .min_w_0()
-                                .flex()
-                                .flex_col()
-                                .gap(crate::ui::sp(2.))
-                                .child(div().text_color(theme::content()).child(what))
-                                .child(then)
-                                .children(error),
-                        ),
+        let mut buttons = vec![
+            ui::button(
+                "composer-secret-cancel",
+                t!("composer-secret-cancel"),
+                ui::ButtonKind::Ghost,
+                true,
+            )
+            .on_click(cx.listener(|this, _, _, cx| this.close_secret_notice(cx)))
+            .into_any_element(),
+            ui::button(
+                "composer-secret-send",
+                t!("composer-secret-send-anyway"),
+                ui::ButtonKind::Outline,
+                true,
+            )
+            .on_click(cx.listener(|this, _, _, cx| this.send_anyway(cx)))
+            .into_any_element(),
+        ];
+        if can_save {
+            buttons.push(
+                ui::button(
+                    "composer-secret-save",
+                    t!("composer-secret-save"),
+                    ui::ButtonKind::Primary,
+                    true,
                 )
-                .child(
-                    div()
-                        .flex()
-                        .justify_end()
-                        .gap(crate::ui::sp(6.))
-                        .child(
-                            ui::button(
-                                "composer-secret-cancel",
-                                t!("composer-secret-cancel"),
-                                ui::ButtonKind::Ghost,
-                                true,
-                            )
-                            .on_click(cx.listener(|this, _, _, cx| this.close_secret_notice(cx))),
-                        )
-                        .child(
-                            ui::button(
-                                "composer-secret-send",
-                                t!("composer-secret-send-anyway"),
-                                ui::ButtonKind::Outline,
-                                true,
-                            )
-                            .on_click(cx.listener(|this, _, _, cx| this.send_anyway(cx))),
-                        )
-                        .when(can_save, |d| {
-                            d.child(
-                                ui::button(
-                                    "composer-secret-save",
-                                    t!("composer-secret-save"),
-                                    ui::ButtonKind::Primary,
-                                    true,
-                                )
-                                .on_click(cx.listener(|this, _, _, cx| this.save_secrets(cx))),
-                            )
-                        }),
-                )
+                .on_click(cx.listener(|this, _, _, cx| this.save_secrets(cx)))
                 .into_any_element(),
-        )
+            );
+        }
+        let mut lines = vec![then.into_any_element()];
+        lines.extend(error);
+        Some(held_notice("composer-secret-notice", what, lines, buttons))
     }
 }
 

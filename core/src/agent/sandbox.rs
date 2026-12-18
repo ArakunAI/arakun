@@ -359,7 +359,7 @@ const CACHES: &[&str] = &[
 ];
 
 /// Claude Code's folder: `CLAUDE_CONFIG_DIR`, or `~/.claude`.
-fn claude_dir(home: &Path) -> PathBuf {
+pub(super) fn claude_dir(home: &Path) -> PathBuf {
     std::env::var_os("CLAUDE_CONFIG_DIR")
         .map(PathBuf::from)
         .filter(|p| p.is_absolute())

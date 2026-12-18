@@ -201,6 +201,15 @@ impl Thread {
                     },
                     cx,
                 );
+                if !self.replaying {
+                    // The summary was just sent: the cache is warm again.
+                    self.usage.replied_at = Some(unix_now());
+                    // The adapter compacts an idle session by itself; say so,
+                    // as nobody asked for it in this chat.
+                    if facts["trigger"].as_str() == Some("idle") {
+                        self.notice(t!("agent-acp-compacted-idle").to_string(), false, cx);
+                    }
+                }
                 self.meta_changed(cx);
             }
             "failed" => {

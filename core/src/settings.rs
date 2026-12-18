@@ -52,6 +52,10 @@ pub struct General {
     /// Agents Arakun starts are told about the `arakun` command in their
     /// system prompt.
     pub agent_notes: bool,
+    /// Claude Code compacts a conversation left idle before its prompt cache
+    /// expires, so the next message does not re-send all of it. Its adapter
+    /// does this unless told not to; off, Arakun tells it not to.
+    pub claude_idle_compaction: bool,
     /// What a plain click on an image in a session does; the command key
     /// with the click does the other one (`image_viewer::pick`).
     pub open_images: OpenImages,
@@ -71,6 +75,7 @@ impl Default for General {
             notifications: true,
             memory: true,
             agent_notes: true,
+            claude_idle_compaction: false,
             open_images: OpenImages::Viewer,
             language: None,
         }
@@ -425,6 +430,14 @@ pub fn agent_notes() -> bool {
 
 pub fn set_agent_notes(on: bool) -> Saving {
     change(|s| s.general.agent_notes = on)
+}
+
+pub fn claude_idle_compaction() -> bool {
+    read(|s| s.general.claude_idle_compaction)
+}
+
+pub fn set_claude_idle_compaction(on: bool) -> Saving {
+    change(|s| s.general.claude_idle_compaction = on)
 }
 
 // ---- loading and saving ----------------------------------------------------------

@@ -1108,6 +1108,10 @@
   "@agent-acp-compacting": {
     "description": "Session: the status line while Claude Code compacts the session."
   },
+  "agent-acp-compacted-idle": "Compacted while idle, before the prompt cache expired, so the next message sends a summary instead of the whole session.",
+  "@agent-acp-compacted-idle": {
+    "description": "Session › notice under the compacted marker: Claude Code compacted the session by itself after it sat idle for almost an hour (Settings › Claude Code › Compact idle sessions). The prompt cache is the provider's copy of the conversation, which expires after an hour."
+  },
   "agent-acp-compact-failed": "Compacting failed: {why}",
   "@agent-acp-compact-failed": {
     "description": "Session › notice: compacting the session failed. {why} is the agent's error, in its own words."
@@ -1746,6 +1750,30 @@
   "composer-command-stage": "Stage only the files this session changed",
   "@composer-command-stage": {
     "description": "Composer › / menu: what the /stage command does. /stage stays as it is."
+  },
+  "composer-cold-idle-hours": "{count, plural, one {Idle for an hour, so its prompt cache has expired.} other {Idle for # hours, so its prompt cache has expired.}}",
+  "@composer-cold-idle-hours": {
+    "description": "Composer › cold session notice: the first sentence, before a message goes to a Claude Code session that has had no reply for over an hour. The prompt cache is the provider's copy of the conversation; it expires an hour after its last use. {count} is the hours."
+  },
+  "composer-cold-idle-days": "{count, plural, one {Idle for a day, so its prompt cache has expired.} other {Idle for # days, so its prompt cache has expired.}}",
+  "@composer-cold-idle-days": {
+    "description": "Composer › cold session notice: the first sentence, as composer-cold-idle-hours, after two days or more. {count} is the days."
+  },
+  "composer-cold-cost": "Sending re-reads all {tokens} tokens, about {percent}% of your 5-hour limit.",
+  "@composer-cold-cost": {
+    "description": "Composer › cold session notice: follows the idle sentence. {tokens} is the conversation's size, such as 412k; {percent} is how much of the claude.ai plan's 5-hour usage limit sending again takes, measured from this seat's recent use."
+  },
+  "composer-cold-cost-tokens": "Sending re-reads all {tokens} tokens of the session.",
+  "@composer-cold-cost-tokens": {
+    "description": "Composer › cold session notice: composer-cold-cost when the share of the 5-hour limit can't be worked out yet. {tokens} is the conversation's size, such as 412k."
+  },
+  "composer-cold-compact-hint": "Compacting first uses some of the limit now, and less on every message after.",
+  "@composer-cold-compact-hint": {
+    "description": "Composer › cold session notice: the second line, about the Compact, then send button."
+  },
+  "composer-cold-compact": "Compact, then send",
+  "@composer-cold-compact": {
+    "description": "Composer › cold session notice: compacts the session (summarizes the conversation), then sends the message."
   },
   "composer-secret-found": "{count, plural, one {This message holds what looks like a secret.} other {This message holds what looks like # secrets.}}",
   "@composer-secret-found": {
@@ -8474,6 +8502,22 @@
   "settings-row-read-aloud-description": "When Droid asks you something, Arakun says the question and its options, even with the session on screen. It stops once you answer.",
   "@settings-row-read-aloud-description": {
     "description": "Settings › Droid › Read aloud: the help text under Read questions aloud. Droid is an agent's name."
+  },
+  "settings-row-idle-compaction-title": "Compact idle sessions",
+  "@settings-row-idle-compaction-title": {
+    "description": "Settings › Claude Code › Context: the name of a setting."
+  },
+  "settings-row-idle-compaction-description": "A session over 200k tokens left idle for almost an hour is compacted before its prompt cache expires, so your next message takes less of your limit. An idleCompaction value in Claude Code's own settings wins. Sessions already running keep what they started with.",
+  "@settings-row-idle-compaction-description": {
+    "description": "Settings › Claude Code › Context: the help text under Compact idle sessions. The prompt cache is the provider's copy of the conversation, which expires an hour after its last use; compacting summarizes the conversation."
+  },
+  "settings-card-claude-context": "Context",
+  "@settings-card-claude-context": {
+    "description": "Settings › Claude Code: the caption of a card of settings, above Compact idle sessions. Context is what the agent holds of the session."
+  },
+  "settings-row-idle-compaction-keywords": "compact summarize idle cache prompt limit usage tokens context",
+  "@settings-row-idle-compaction-keywords": {
+    "description": "Settings search: more words that find Compact idle sessions, in Claude Code, besides its name and help text. Space-separated search words in lower case: keep them short, and add the words a reader of your language would type. English still finds it."
   },
   "settings-card-droid-read-aloud": "Read aloud",
   "@settings-card-droid-read-aloud": {

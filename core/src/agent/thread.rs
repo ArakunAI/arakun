@@ -523,6 +523,10 @@ pub struct Usage {
     /// The claude.ai plan limit Claude Code last warned about.
     #[serde(skip)]
     pub limit: Option<PlanLimit>,
+    /// Unix seconds when a turn last used the model, so a reopened session
+    /// knows whether the provider's prompt cache has expired since.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub replied_at: Option<u64>,
 }
 
 /// A claude.ai plan window (5 hours, a week) as a `rate_limit_event` reports it.
@@ -1176,6 +1180,47 @@ impl EventEmitter<ThreadEvent> for Thread {}
 
 fn summarize(text: &str) -> String {
     attach::title(text, 80)
+}
+
+/// The settings Arakun lays over Claude Code's own for a session in `cwd`.
+fn claude_settings(cwd: &Path) -> Value {
+    let own = claude_settings_files(cwd)
+        .iter()
+        .any(|f| sets_idle_compaction(f));
+    claude_settings_with((!own).then(crate::settings::claude_idle_compaction))
+}
+
+fn claude_settings_with(idle_compaction: Option<bool>) -> Value {
+    // Claude's Read tool reads from disk, never through
+    // `fs/read_text_file`: only its own rules make it ask first.
+    let mut settings = super::secret_reads::claude_settings();
+    // The adapter compacts an idle session unless told not to; that changes
+    // the session while nobody is looking, so it waits for a yes. What is
+    // sent here outranks Claude Code's own settings files, so nothing is
+    // sent when one of them decides it.
+    if let Some(on) = idle_compaction {
+        settings["idleCompaction"] = on.into();
+    }
+    settings
+}
+
+/// Claude Code's settings files for `cwd`: the user's, the project's and
+/// the project's local one.
+fn claude_settings_files(cwd: &Path) -> [PathBuf; 3] {
+    let project = cwd.join(".claude");
+    [
+        super::sandbox::claude_dir(&crate::platform::home()).join("settings.json"),
+        project.join("settings.json"),
+        project.join("settings.local.json"),
+    ]
+}
+
+/// Whether the settings file at `path` sets `idleCompaction`.
+fn sets_idle_compaction(path: &Path) -> bool {
+    std::fs::read(path)
+        .ok()
+        .and_then(|b| serde_json::from_slice::<Value>(&b).ok())
+        .is_some_and(|v| v.get("idleCompaction").is_some_and(Value::is_boolean))
 }
 
 /// What Claude's adapter appends to its system prompt: the window's commands
@@ -2500,9 +2545,7 @@ impl Thread {
         let meta = match self.kind {
             AgentKind::Claude => json!({
                 "systemPrompt": {"append": claude_system_hint(&self.cwd, self.meta.focus)},
-                // Claude's Read tool reads from disk, never through
-                // `fs/read_text_file`: only its own rules make it ask first.
-                "claudeCode": {"options": {"settings": super::secret_reads::claude_settings()}},
+                "claudeCode": {"options": {"settings": claude_settings(&self.cwd)}},
             }),
             // Arakun's own agent words its system prompt for the focus (`workers_ai::focus_in`).
             AgentKind::WorkersAi => json!({"arakun": {"focus": self.meta.focus}}),
@@ -3818,6 +3861,7 @@ impl Thread {
         if turn.is_empty() {
             return;
         }
+        self.usage.replied_at = Some(turn.at);
         cx.background_spawn(crate::guard::task(async move {
             if let Err(e) = ledger::append(&turn) {
                 eprintln!("arakun: could not log usage: {e}");
@@ -6379,6 +6423,58 @@ mod tests {
         );
         t.add_turn_tokens(&json!({"usage": {"inputTokens": 1, "outputTokens": 2, "cachedReadTokens": 3, "cachedWriteTokens": 4}}));
         assert_eq!(t.usage.cache_write_tokens, 44);
+    }
+
+    #[test]
+    fn idle_compaction_waits_for_the_setting() {
+        let sent = |on| claude_settings_with(on)["idleCompaction"].clone();
+        assert_eq!(sent(Some(false)), json!(false));
+        assert_eq!(sent(Some(true)), json!(true));
+        assert_eq!(sent(None), Value::Null, "Claude Code's own setting decides");
+        // The secret-file rules stay.
+        assert!(claude_settings_with(None)["permissions"]["ask"].is_array());
+    }
+
+    #[test]
+    fn claude_codes_own_idle_compaction_setting_is_found() {
+        let dir = std::env::temp_dir().join(format!("arakun-idle-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = |name: &str, text: &str| {
+            let p = dir.join(name);
+            std::fs::write(&p, text).unwrap();
+            p
+        };
+        assert!(sets_idle_compaction(&file(
+            "off.json",
+            r#"{"idleCompaction": false}"#
+        )));
+        assert!(sets_idle_compaction(&file(
+            "on.json",
+            r#"{"idleCompaction": true}"#
+        )));
+        assert!(!sets_idle_compaction(&file(
+            "other.json",
+            r#"{"model": "opus"}"#
+        )));
+        assert!(!sets_idle_compaction(&file("broken.json", "{")));
+        assert!(!sets_idle_compaction(&dir.join("missing.json")));
+        let files = claude_settings_files(Path::new("/p"));
+        assert_eq!(files[1], Path::new("/p/.claude/settings.json"));
+        assert_eq!(files[2], Path::new("/p/.claude/settings.local.json"));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn the_last_reply_is_saved_and_older_usage_still_reads() {
+        let old: Usage = serde_json::from_str(r#"{"input_tokens": 5}"#).unwrap();
+        assert_eq!(old.replied_at, None);
+        assert!(!serde_json::to_string(&old).unwrap().contains("replied_at"));
+        let u = Usage {
+            replied_at: Some(1_800_000_000),
+            ..Usage::default()
+        };
+        let back: Usage = serde_json::from_str(&serde_json::to_string(&u).unwrap()).unwrap();
+        assert_eq!(back.replied_at, Some(1_800_000_000));
     }
 
     #[test]

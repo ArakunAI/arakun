@@ -45,6 +45,7 @@ mod cloudflare;
 mod cloudflare_view;
 #[cfg(feature = "coderlabs")]
 mod coderspace;
+mod cold_resume;
 mod connections;
 mod connections_view;
 mod control;

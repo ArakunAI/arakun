@@ -1598,3 +1598,21 @@ already has, and Undo puts it back. The footer says what each message would carr
 every fix. Past half the window "N% context" turns amber, and the dialog offers to start a
 new session in the same project. Other agents show the percentage only, and so do sessions
 on a server.
+
+On a claude.ai plan, the provider keeps a Claude Code session's prompt cache for an hour
+after the session last used the model. After that, the next message sends the whole
+session again. When that is a large share of the 5-hour limit (5% or more), or a context
+of 200k tokens or more when the share is not known yet, the composer holds the message
+and says how long the session was idle and what sending costs: Cancel, "Compact, then
+send" or "Send anyway". The share is measured from the seat's own use: what its turns in
+the 5-hour window cost at API prices, against how full the window is. When those turns
+explain too little of the window, because most of it was used on claude.ai, in the CLI
+or in Claude Desktop, the notice gives the tokens only. Sessions on an API key get no
+notice.
+
+Settings › Claude Code › Compact idle sessions, off by default, lets Claude Code compact a
+session over 200k tokens that sat idle for almost an hour, before its cache expires. The
+session then says it was compacted while idle. An `idleCompaction` value in Claude Code's
+own settings (`~/.claude/settings.json`, or the project's `.claude/settings.json` or
+`settings.local.json`) wins over it. Sessions already running keep the setting they
+started with.

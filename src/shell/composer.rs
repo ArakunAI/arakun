@@ -14,6 +14,7 @@ use crate::agent::notes::ChatNote;
 use crate::t;
 
 mod coach;
+mod cold;
 mod completion;
 mod input;
 mod paste;
@@ -53,6 +54,9 @@ pub(super) struct EnvDraft {
     pub notes: Vec<ChatNote>,
     /// The draft holds a secret, and the notice about it is on show.
     pub secret_notice: Option<secret::SecretNotice>,
+    /// The session's prompt cache has expired, and the notice about what
+    /// sending costs is on show.
+    pub cold_notice: Option<cold::ColdNotice>,
 }
 
 impl EnvDraft {
@@ -181,6 +185,12 @@ pub(super) enum ComposerEvent {
     Submit {
         now: bool,
     },
+    /// An answer to the notice about a cold session: send the held draft,
+    /// compacting the session first with `compact`.
+    Resume {
+        now: bool,
+        compact: bool,
+    },
     /// The send button, while a turn runs and nothing is written.
     Stop,
     /// Escape with nothing selected.
@@ -210,6 +220,26 @@ pub enum SkillSource {
     Here,
     /// From the server it is on, which reads its folder there.
     Server,
+}
+
+/// What a send does when the session's prompt cache has expired.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Resume {
+    /// Hold the draft and say what sending costs.
+    Ask,
+    /// The user saw the cost: send.
+    Send,
+    /// Compact the session, then send.
+    CompactFirst,
+}
+
+impl Resume {
+    /// Whether the send stops a running turn (Ctrl+Enter). Never after a
+    /// compaction asked for first: the compaction is that turn, and stopping
+    /// it would send the whole session after all.
+    fn sends_now(self, now: bool) -> bool {
+        now && self != Resume::CompactFirst
+    }
 }
 
 /// A draft taken out of the composer to be sent.
@@ -392,6 +422,7 @@ impl Composer {
         d.notes.clear();
         d.text.clear();
         d.secret_notice = None;
+        d.cold_notice = None;
         self.completion = None;
         self.changed(cx);
         self.history_at = None;
@@ -582,6 +613,7 @@ impl Composer {
             self.vertical(key == "up", extend);
         } else {
             let notice = self.secret_notice_open();
+            let cold = self.cold_notice_open();
             let draft = &mut self.here_mut().text;
             match key {
                 "left" => draft.left(word, extend),
@@ -600,6 +632,7 @@ impl Composer {
                 }
                 // Escape is the notice's Cancel.
                 "escape" if notice => self.here_mut().secret_notice = None,
+                "escape" if cold => self.here_mut().cold_notice = None,
                 "escape" => cx.emit(ComposerEvent::Escape),
                 _ => return,
             }
@@ -935,6 +968,14 @@ impl Shell {
             }
             ComposerEvent::Save => self.save(cx),
             ComposerEvent::Submit { now } => self.submit_with(*now, window, cx),
+            ComposerEvent::Resume { now, compact } => {
+                let resume = if *compact {
+                    Resume::CompactFirst
+                } else {
+                    Resume::Send
+                };
+                self.submit_resuming(*now, resume, window, cx)
+            }
             ComposerEvent::Stop => {
                 self.cancel_active(cx);
             }
@@ -1055,6 +1096,18 @@ impl Shell {
     /// Sends the draft; with `now`, a running turn is stopped for it instead of
     /// the draft waiting in the queue.
     pub(super) fn submit_with(&mut self, now: bool, window: &mut Window, cx: &mut Context<Self>) {
+        self.submit_resuming(now, Resume::Ask, window, cx)
+    }
+
+    /// [`Self::submit_with`], with what to do when the session's prompt cache
+    /// has expired.
+    fn submit_resuming(
+        &mut self,
+        now: bool,
+        resume: Resume,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let env_path = self.env().path.clone();
         // A dropped session still being read would miss this prompt.
         if self.dropping.contains_key(&env_path) {
@@ -1085,12 +1138,25 @@ impl Shell {
         {
             return;
         }
+        if resume == Resume::Ask
+            && let Some(cold) = self.cold_resume(cx)
+        {
+            self.composer
+                .update(cx, |c, cx| c.hold_for_cold(now, cold, cx));
+            return;
+        }
         let Some(out) = self
             .composer
             .update(cx, |c, cx| c.take_prompt(&env_path, cx))
         else {
             return;
         };
+        // The compaction runs first; the prompt waits in the queue for it.
+        if resume == Resume::CompactFirst
+            && let Some(thread) = self.active_thread(cx)
+        {
+            thread.update(cx, |t, cx| t.compact(None, cx));
+        }
         if out.had_notes {
             self.sync_note_marks(&env_path, cx);
         }
@@ -1100,7 +1166,64 @@ impl Shell {
                 cx.notify();
             });
         }
-        self.send_prompt(out.text, now, window, cx);
+        self.send_prompt(out.text, resume.sends_now(now), window, cx);
+    }
+
+    /// What sending to the active session costs, when its prompt cache has
+    /// expired and that is worth a word: Claude Code on a claude.ai plan,
+    /// on this computer, not in a turn.
+    fn cold_resume(&self, cx: &App) -> Option<crate::cold_resume::Cold> {
+        use crate::cold_resume as cold;
+        let thread = self.active_thread(cx)?;
+        let t = thread.read(cx);
+        if t.kind() != AgentKind::Claude
+            || t.backend() != crate::agent::Backend::Acp
+            || t.is_remote()
+            || t.is_busy()
+        {
+            return None;
+        }
+        let usage = t.usage();
+        let seat = t.meta().seat;
+        let seats = crate::agent::plan::known_seats();
+        let plan = cold::seat_usage(&seats, seat.as_deref());
+        // An API key pays per token: there is no 5-hour limit to speak of.
+        if !usage.cost_estimate {
+            return None;
+        }
+        let session = cold::Session {
+            replied_at: usage.replied_at,
+            context_tokens: usage.context_used,
+            model: usage.model.as_deref(),
+        };
+        let now = crate::model::unix_now();
+        // The usage log is read only for a session that went cold.
+        if now.saturating_sub(usage.replied_at?) <= cold::CACHE_TTL {
+            return None;
+        }
+        let rate = plan.and_then(|plan| {
+            let turns = crate::agent::ledger::read_since(cold::window_start(plan)?);
+            let on_seat = self.sessions_on_seat(seat.as_deref());
+            let several = cold::several_seats(&seats);
+            cold::usd_per_percent(plan, &turns, |id| !several || on_seat.contains(id))
+        });
+        cold::check(now, session, rate)
+    }
+
+    /// The ids of the Claude Code sessions on `seat`, those saved without
+    /// one on the seat Claude Code runs on now.
+    fn sessions_on_seat(&self, seat: Option<&str>) -> std::collections::HashSet<String> {
+        let borrowed = crate::agent::plan::active_is_borrowed();
+        let name = |seat| crate::cold_resume::seat_name(seat, borrowed);
+        let seat = name(seat);
+        self.projects
+            .iter()
+            .flat_map(|p| &p.environments)
+            .flat_map(|e| &e.sessions)
+            .filter_map(|s| s.meta.as_ref())
+            .filter(|m| m.agent == AgentKind::Claude && name(m.seat.as_deref()) == seat)
+            .filter_map(|m| m.session_id.clone())
+            .collect()
     }
 
     /// The tab the composer writes to: the active tab, or the nearest session showing
@@ -1255,6 +1378,16 @@ pub(super) fn focus_icon(focus: crate::agent::Focus) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn compacting_first_never_stops_its_own_compaction() {
+        // Ctrl+Enter stops the running turn for the message; after "Compact,
+        // then send" that turn is the compaction, so the message waits for it.
+        assert!(!Resume::CompactFirst.sends_now(true));
+        assert!(Resume::Send.sends_now(true));
+        assert!(Resume::Ask.sends_now(true));
+        assert!(!Resume::Send.sends_now(false));
+    }
 
     #[test]
     fn the_placeholder_names_the_agent_and_queues_while_it_works() {
