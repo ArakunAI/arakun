@@ -1178,6 +1178,21 @@ fn summarize(text: &str) -> String {
     attach::title(text, 80)
 }
 
+/// The settings Arakun lays over Claude Code's own for a session.
+fn claude_settings() -> Value {
+    claude_settings_with(crate::settings::claude_idle_compaction())
+}
+
+fn claude_settings_with(idle_compaction: bool) -> Value {
+    // Claude's Read tool reads from disk, never through
+    // `fs/read_text_file`: only its own rules make it ask first.
+    let mut settings = super::secret_reads::claude_settings();
+    // The adapter compacts an idle session unless told not to; that changes
+    // the conversation while nobody is looking, so it waits for a yes.
+    settings["idleCompaction"] = idle_compaction.into();
+    settings
+}
+
 /// What Claude's adapter appends to its system prompt: the window's commands
 /// when there is a window, and always how to draw a picture in the chat.
 fn claude_system_hint(cwd: &Path, focus: super::Focus) -> String {
@@ -2500,9 +2515,7 @@ impl Thread {
         let meta = match self.kind {
             AgentKind::Claude => json!({
                 "systemPrompt": {"append": claude_system_hint(&self.cwd, self.meta.focus)},
-                // Claude's Read tool reads from disk, never through
-                // `fs/read_text_file`: only its own rules make it ask first.
-                "claudeCode": {"options": {"settings": super::secret_reads::claude_settings()}},
+                "claudeCode": {"options": {"settings": claude_settings()}},
             }),
             // Arakun's own agent words its system prompt for the focus (`workers_ai::focus_in`).
             AgentKind::WorkersAi => json!({"arakun": {"focus": self.meta.focus}}),
@@ -6379,6 +6392,14 @@ mod tests {
         );
         t.add_turn_tokens(&json!({"usage": {"inputTokens": 1, "outputTokens": 2, "cachedReadTokens": 3, "cachedWriteTokens": 4}}));
         assert_eq!(t.usage.cache_write_tokens, 44);
+    }
+
+    #[test]
+    fn idle_compaction_waits_for_the_setting() {
+        assert_eq!(claude_settings_with(false)["idleCompaction"], json!(false));
+        assert_eq!(claude_settings_with(true)["idleCompaction"], json!(true));
+        // The secret-file rules stay.
+        assert!(claude_settings_with(false)["permissions"]["ask"].is_array());
     }
 
     #[test]

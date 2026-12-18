@@ -1598,3 +1598,8 @@ already has, and Undo puts it back. The footer says what each message would carr
 every fix. Past half the window "N% context" turns amber, and the dialog offers to start a
 new session in the same project. Other agents show the percentage only, and so do sessions
 on a server.
+
+Settings › Claude Code › Compact idle sessions, off by default, lets Claude Code compact a
+session over 200k tokens that sat idle for almost an hour, before its cache expires. The
+session then says it was compacted while idle. Sessions already running keep the setting
+they started with.

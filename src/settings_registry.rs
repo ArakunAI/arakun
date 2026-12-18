@@ -294,6 +294,7 @@ pub enum Id {
     SentLog,
     Feedback,
     Pilot,
+    IdleCompaction,
     #[cfg(feature = "voice")]
     ReadAloud,
     #[cfg(feature = "voice")]
@@ -992,6 +993,20 @@ pub static ALL: &[Entry] = &[
         card: Text::Key("settings-card-account-pull-request-agent"),
         keywords: Text::Key("settings-row-pilot-keywords"),
         switch: None,
+    },
+    // Claude Code
+    Entry {
+        id: Id::IdleCompaction,
+        key: "set-claude-idle-compaction",
+        label: Text::Key("settings-row-idle-compaction-title"),
+        hint: Text::Key("settings-row-idle-compaction-description"),
+        section: S::Claude,
+        card: Text::Key("settings-card-claude-context"),
+        keywords: Text::Key("settings-row-idle-compaction-keywords"),
+        switch: sw(
+            crate::settings::claude_idle_compaction,
+            crate::settings::set_claude_idle_compaction,
+        ),
     },
     // Droid: its questions read aloud (the `voice` feature)
     #[cfg(feature = "voice")]

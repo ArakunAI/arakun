@@ -1955,7 +1955,13 @@ impl SettingsDialog {
                     );
                 }
                 rows.push(no_sign_in_row(AgentKind::Claude));
-                stack(vec![titled(&t!("settings-agent-account"), rows)])
+                stack_cards(vec![
+                    Some(titled(&t!("settings-agent-account"), rows)),
+                    Self::card(
+                        &q,
+                        vec![(Id::IdleCompaction, self.switch_row(Id::IdleCompaction, cx))],
+                    ),
+                ])
             }
             Section::Codex => {
                 let signed_in = self.codex.is_some();
