@@ -633,6 +633,9 @@ pub fn quota_due(seat: Option<&str>) -> bool {
 /// [`note_quota`] on `out`. Only a snapshot with the 5-hour and weekly
 /// windows counts as a read of the seat: Claude's adapter sends fewer when
 /// its own usage read failed, and then the probes still run when due.
+/// That is no proof the read is new: when a later read fails, the adapter
+/// keeps sending the last good one, and nothing in the snapshot says how old
+/// it is. Its windows still reset on their own (`Window::reset_by`).
 fn note_quota_in(out: &mut Seats, seat: &str, key: Option<&str>, fresh: PlanUsage) {
     let complete = fresh.five_hour_window().is_some() && fresh.weekly().is_some();
     let at = fresh.at;
@@ -680,13 +683,23 @@ fn note_quota_in(out: &mut Seats, seat: &str, key: Option<&str>, fresh: PlanUsag
     }
 }
 
-/// `fresh` over `old`: a window `fresh` reports replaces the one of the same
-/// name (either name of the weekly one), and the others stay as last read.
+/// `fresh` over `old`. A `complete` snapshot is the seat's whole picture: a
+/// window or spend it leaves out has reset or been turned off, so the old
+/// one goes. A partial one replaces only the windows it reports (either name
+/// of the weekly one), and the others stay as last read.
 fn merge_quota(old: Option<&PlanUsage>, fresh: PlanUsage, complete: bool) -> PlanUsage {
     let Some(old) = old else {
         return fresh;
     };
     let or_old = |new: String, old: &str| if new.is_empty() { old.to_string() } else { new };
+    if complete {
+        return PlanUsage {
+            subscription: or_old(fresh.subscription, &old.subscription),
+            tier: or_old(fresh.tier, &old.tier),
+            borrowed: old.borrowed,
+            ..fresh
+        };
+    }
     let mut windows = old.windows.clone();
     for w in fresh.windows {
         let weekly = |l: &str| WEEKLY.contains(&l);
@@ -697,7 +710,7 @@ fn merge_quota(old: Option<&PlanUsage>, fresh: PlanUsage, complete: bool) -> Pla
         }
     }
     PlanUsage {
-        at: if complete { fresh.at } else { old.at },
+        at: old.at,
         subscription: or_old(fresh.subscription, &old.subscription),
         tier: or_old(fresh.tier, &old.tier),
         windows,
@@ -744,6 +757,9 @@ fn quota_window(pool: &Value, meter: &Value) -> Option<Window> {
     let label = match (pool_id, meter["meterId"].as_str()) {
         ("plan", Some("five_hour")) => FIVE_HOUR.to_string(),
         ("plan", Some("seven_day")) => WEEKLY[0].to_string(),
+        // The weekly window again, counting extra usage: the endpoint never
+        // showed it, and it would crowd the rail's three windows.
+        ("plan", Some("seven_day_overage_included")) => return None,
         ("plan", _) => meter_label,
         // "Opus weekly" is the pool of Opus's weekly window.
         _ => match text_of(pool, "label") {
@@ -1693,9 +1709,10 @@ mod tests {
 
     #[test]
     fn quota_snapshot_becomes_plan_windows_and_spend() {
-        let p = parse_quota(&adapter_snapshot()).unwrap();
+        let mut json = adapter_snapshot();
+        json["pools"][0]["meters"][2]["usedPercent"] = 90.into();
+        let p = parse_quota(&json).unwrap();
         let labels: Vec<_> = p.windows.iter().map(|w| w.label.as_str()).collect();
-        // The overage-included window came without a percentage.
         assert_eq!(labels, ["5-hour limit", "Weekly limit", "Weekly · Opus"]);
         let five = p.five_hour_window().unwrap();
         assert_eq!((five.percent, five.severity.as_str()), (43, "normal"));
@@ -1790,6 +1807,30 @@ mod tests {
             .collect();
         assert_eq!(opus.len(), 1);
         assert_eq!(opus[0].percent, 10);
+    }
+
+    #[test]
+    fn a_full_snapshot_drops_the_windows_and_spend_it_leaves_out() {
+        let mut seats = cached_own();
+        let own = seats.own.as_mut().unwrap();
+        // Read by the endpoint before Sonnet's week reset and extra usage went off.
+        own.windows.push(window("Weekly · Sonnet", 95));
+        own.spend = Some(Spend {
+            used: 40.,
+            limit: Some(50.),
+            percent: 80,
+            currency: "USD".into(),
+        });
+        let mut json = adapter_snapshot();
+        json["pools"].as_array_mut().unwrap().truncate(2);
+        let mut fresh = parse_quota(&json).unwrap();
+        fresh.at = 500;
+        note_quota_in(&mut seats, crate::agent::seats::OWN, None, fresh);
+        let own = seats.own.unwrap();
+        let labels: Vec<_> = own.windows.iter().map(|w| w.label.as_str()).collect();
+        assert_eq!(labels, [FIVE_HOUR, "Weekly limit", "Weekly · Opus"]);
+        assert_eq!(own.spend, None);
+        assert_eq!(own.plan_label(), "Team · Max 5x");
     }
 
     #[test]
