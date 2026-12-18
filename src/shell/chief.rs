@@ -43,6 +43,7 @@ impl Shell {
                         status: s.status,
                         updated: s.updated,
                         thread: s.live.as_ref().map(|l| l.thread.clone()),
+                        opened_by: s.opened_by.clone(),
                     });
                 }
             }

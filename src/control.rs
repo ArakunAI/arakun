@@ -818,6 +818,9 @@ fn cli_with(args: Vec<String>, send: Sender) -> Cli {
                         Err(e) => return fail(&e),
                     }
                 }
+                if args[0] == "new" {
+                    with_opener(&mut args, std::env::var(crate::agent::SESSION_VAR).ok());
+                }
                 request("agent", args)
             }
             Ok(AgentCmd::Wait { ids, any, timeout }) => {
@@ -1313,6 +1316,17 @@ enum AgentCmd {
 /// `arakun agent …`. `new [--model m] [--effort e] [--dir d] [--title t] [--ask] prompt…`
 /// is sent as `[new, model, dir, title, "ask" or "", prompt, effort]`, its flags only
 /// before the prompt; `log [-n N] id` as `[log, id, N]`; the others as typed.
+/// Adds to `agent new`'s arguments the session the command runs in, from
+/// the agent's `ARAKUN_SESSION`, so the window keeps it as the new session's
+/// opener. It goes last, after the optional `worktree` and `after` slots.
+fn with_opener(args: &mut Vec<String>, opener: Option<String>) {
+    let Some(opener) = opener.filter(|o| !o.trim().is_empty()) else {
+        return;
+    };
+    args.resize(10, String::new());
+    args.push(opener.trim().to_string());
+}
+
 fn agent_args(rest: &[String]) -> Result<AgentCmd, Stop> {
     let bad = || Stop::Usage;
     let (sub, rest) = rest.split_first().ok_or_else(bad)?;
@@ -2855,6 +2869,27 @@ mod tests {
             reply_wait(&req(&["make", "", "80", "300"])),
             Duration::from_secs(315)
         );
+    }
+
+    #[test]
+    fn agent_new_says_which_session_opened_it() {
+        let v = |a: &[&str]| a.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        let mut args = v(&["new", "", "", "", "", "fix", "", ""]);
+        with_opener(&mut args, Some("1733".into()));
+        assert_eq!(
+            args,
+            v(&["new", "", "", "", "", "fix", "", "", "", "", "1733"])
+        );
+        // After the `worktree` and `after` slots, which keep their place.
+        let mut args = v(&["new", "", "", "", "", "fix", "", "", "worktree", "1700"]);
+        with_opener(&mut args, Some("1733".into()));
+        assert_eq!(args[8..], v(&["worktree", "1700", "1733"]));
+        // Outside an Arakun session there is none to send.
+        for none in [None, Some(String::new()), Some("  ".into())] {
+            let mut args = v(&["new", "", "", "", "", "fix", "", ""]);
+            with_opener(&mut args, none);
+            assert_eq!(args.len(), 8);
+        }
     }
 
     #[test]

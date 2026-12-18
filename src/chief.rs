@@ -1,7 +1,8 @@
 //! What the Chief tab shows, worked out from session state the window already
 //! holds: the role a worker's title names, the tools a session called, a call
-//! repeated back to back, the sessions an orchestrator started and the
-//! follow-ups queued with `--after`. No storage of its own; `chief_view` draws it.
+//! repeated back to back, the sessions an orchestrator started (their
+//! `opened_by`, else its transcript) and the follow-ups queued with `--after`.
+//! No storage of its own; `chief_view` draws it.
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -302,6 +303,28 @@ pub fn dispatched(entries: &[Arc<Entry>], known: &[&str]) -> Option<Vec<Dispatch
     any.then_some(started)
 }
 
+/// The sessions `id` started: those that name it as their opener (`opened_by`
+/// pairs a session with the one that opened it), then the ones only its
+/// transcript shows (`parsed`, from [`dispatched`]), which is all a session
+/// from before Arakun kept openers has. A title comes from the transcript,
+/// where the `--title` asked for is. `None` when it started none.
+pub fn started_by(
+    id: &str,
+    opened_by: &[(&str, Option<&str>)],
+    parsed: Option<&[Dispatch]>,
+) -> Option<Vec<Dispatch>> {
+    let mut started: Vec<Dispatch> = parsed.map(<[Dispatch]>::to_vec).unwrap_or_default();
+    for (child, _) in opened_by.iter().filter(|(_, o)| *o == Some(id)) {
+        if !started.iter().any(|d| d.id == *child) {
+            started.push(Dispatch {
+                id: child.to_string(),
+                title: None,
+            });
+        }
+    }
+    (parsed.is_some() || !started.is_empty()).then_some(started)
+}
+
 /// Every value of `flag` in a shell command, in order: `--title 'A: b'`,
 /// `--title="A: b"` or `--title word`.
 fn flag_values(command: &str, flag: &str) -> Vec<String> {
@@ -554,6 +577,32 @@ mod tests {
             }])
         );
         assert_eq!(dispatched(&[done("Read", "a.rs")], &["1733"]), None);
+    }
+
+    #[test]
+    fn the_sessions_an_orchestrator_opened_come_from_their_opener() {
+        let opened_by = [("1733", Some("17")), ("1744", Some("17")), ("18", None)];
+        let ids =
+            |d: Option<Vec<Dispatch>>| d.map(|d| d.into_iter().map(|d| d.id).collect::<Vec<_>>());
+        assert_eq!(
+            ids(started_by("17", &opened_by, None)),
+            Some(vec!["1733".to_string(), "1744".to_string()])
+        );
+        assert_eq!(started_by("18", &opened_by, None), None);
+        // The transcript's title stays; a session it doesn't show is added.
+        let parsed = [Dispatch {
+            id: "1733".into(),
+            title: Some("TUERCA: fix main".into()),
+        }];
+        let both = started_by("17", &opened_by, Some(&parsed)).unwrap();
+        assert_eq!(both[0], parsed[0]);
+        assert_eq!(both[1].id, "1744");
+        assert_eq!(both.len(), 2);
+        // An older orchestrator, known only from its transcript.
+        assert_eq!(
+            started_by("9", &opened_by, Some(&parsed)),
+            Some(parsed.to_vec())
+        );
     }
 
     #[test]

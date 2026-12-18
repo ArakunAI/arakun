@@ -318,6 +318,9 @@ pub struct Session {
     /// It finished a turn while the user looked elsewhere. Until they open
     /// it, it waits on them like a question would.
     pub unread: bool,
+    /// The session whose agent started this one with `arakun agent`: its
+    /// opener, which watches it.
+    pub opened_by: Option<SharedString>,
     pub live: Option<LiveSession>,
 }
 
@@ -360,6 +363,7 @@ impl Session {
             settled: false,
             settled_at: 0,
             unread: false,
+            opened_by: None,
             live: None,
         }
     }

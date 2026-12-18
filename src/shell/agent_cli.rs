@@ -166,8 +166,8 @@ impl Shell {
         }
     }
 
-    /// `arakun agent new`, from `[new, model, dir, title, ask, prompt, effort, mode, worktree, after]`
-    /// (older clients omit trailing optional elements).
+    /// `arakun agent new`, from `[new, model, dir, title, ask, prompt, effort, mode, worktree, after,
+    /// opener]` (older clients omit trailing optional elements; see `control::with_opener`).
     ///
     /// With `--worktree` and no `made` environment yet, everything is checked
     /// and `deferred` is set instead of starting: the caller makes the worktree
@@ -180,57 +180,15 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Reply {
-        let (model, dir, title, ask, prompt, effort, mode, worktree, after) = match &req.args[..] {
-            [_, model, dir, title, ask, prompt] => {
-                (model, dir, title, ask, prompt, "", "", false, "")
+        let (model, dir, title, ask, prompt, rest) = match &req.args[..] {
+            [_, model, dir, title, ask, prompt, rest @ ..] if rest.len() <= 5 => {
+                (model, dir, title, ask, prompt, rest)
             }
-            [_, model, dir, title, ask, prompt, effort] => (
-                model,
-                dir,
-                title,
-                ask,
-                prompt,
-                effort.as_str(),
-                "",
-                false,
-                "",
-            ),
-            [_, model, dir, title, ask, prompt, effort, mode] => (
-                model,
-                dir,
-                title,
-                ask,
-                prompt,
-                effort.as_str(),
-                mode.as_str(),
-                false,
-                "",
-            ),
-            [_, model, dir, title, ask, prompt, effort, mode, wt] => (
-                model,
-                dir,
-                title,
-                ask,
-                prompt,
-                effort.as_str(),
-                mode.as_str(),
-                wt == "worktree",
-                "",
-            ),
-            [_, model, dir, title, ask, prompt, effort, mode, wt, after] => (
-                model,
-                dir,
-                title,
-                ask,
-                prompt,
-                effort.as_str(),
-                mode.as_str(),
-                wt == "worktree",
-                after.as_str(),
-            ),
             // l10n: a reply to `arakun agent`, printed in the terminal.
             _ => return Reply::err("arakun agent new: bad request (see arakun help)"),
         };
+        let more = |i: usize| rest.get(i).map_or("", String::as_str);
+        let (effort, mode, worktree, after) = (more(0), more(1), more(2) == "worktree", more(3));
         if !after.is_empty() {
             return self.queue_chain(req, after, model, dir, made, deferred, window, cx);
         }
@@ -302,6 +260,7 @@ impl Shell {
                     env_path.display()
                 ));
             };
+            self.mark_opener(&env_path, &id, more(4));
             self.save(cx);
             cx.notify();
             let model = format!("claude/{claude}");
@@ -408,6 +367,7 @@ impl Shell {
                 env_path.display()
             ));
         };
+        self.mark_opener(&env_path, &id, more(4));
         let auto_allow = ask.is_empty();
         if let Some(s) = self.session_mut(&env_path, &id) {
             s.cli_model = Some(picked.clone());
@@ -439,9 +399,10 @@ impl Shell {
             Err(e) => return Reply::err(e),
         };
         let mut stripped = req.clone();
-        // Drop the trailing `after` arg so launching the chain executes directly.
-        if stripped.args.len() >= 10 {
-            stripped.args.truncate(9);
+        // Clear `after` so launching the chain executes directly; the opener
+        // after it stays.
+        if let Some(after) = stripped.args.get_mut(9) {
+            after.clear();
         }
         let target = if dir.is_empty() {
             req.cwd.display().to_string()
@@ -950,6 +911,24 @@ impl Shell {
     }
 
     /// The session `id` names, by its id or the start of one, in any environment.
+    /// Remembers `opener`, the session whose agent ran `arakun agent new`,
+    /// as session `id`'s opener. Only a session of this window by its whole
+    /// id: a value made up in the variable names nobody.
+    fn mark_opener(&mut self, env_path: &Path, id: &str, opener: &str) {
+        let known = self
+            .projects
+            .iter()
+            .flat_map(|p| &p.environments)
+            .flat_map(|e| &e.sessions)
+            .any(|s| s.id.as_ref() == opener);
+        if !known || opener == id {
+            return;
+        }
+        if let Some(s) = self.session_mut(env_path, id) {
+            s.opened_by = Some(opener.to_string().into());
+        }
+    }
+
     fn find_session(&self, id: &str) -> Result<(PathBuf, SharedString), String> {
         if id.is_empty() {
             // l10n: a reply to `arakun agent`, printed in the terminal.
