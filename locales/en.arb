@@ -4163,6 +4163,10 @@
   "@palette-cmd-merge-queued": {
     "description": "Command palette, after a merge that GitHub only put in the merge queue: $number is the pull request's number."
   },
+  "palette-cmd-merge-queued-later": "#{number} joins the merge queue once its checks pass",
+  "@palette-cmd-merge-queued-later": {
+    "description": "Command palette, after a merge that GitHub set to join the merge queue when the pull request's checks pass: $number is the pull request's number."
+  },
   "palette-cmd-merge-sent": "Sent the merge of #{number}. It may not be merged yet",
   "@palette-cmd-merge-sent": {
     "description": "Command palette, after GitHub took a merge but Arakun could not read whether it merged or is waiting in the queue: $number is the pull request's number."
@@ -4226,6 +4230,10 @@
   "palette-cmd-rule-read-only-why": "read-only here: did not merge",
   "@palette-cmd-rule-read-only-why": {
     "description": "Why an automation stopped: the same as palette-cmd-rule-read-only, inside a sentence."
+  },
+  "palette-cmd-rule-not-merged": "#{number} is not merged yet",
+  "@palette-cmd-rule-not-merged": {
+    "description": "Why an automation stopped after its merge step: GitHub only put the pull request in the merge queue, so the later steps did not run. $number is the pull request's number."
   },
   "palette-cmd-rule-merge-failed": "Could not merge #{number}: {reason}",
   "@palette-cmd-rule-merge-failed": {
@@ -21331,6 +21339,10 @@
   "github-merge-queued": "Added to the merge queue for {base}. Not merged yet.",
   "@github-merge-queued": {
     "description": "GitHub tab › pull request: a short note after a merge that GitHub only put in the merge queue. {base} is the branch it will go into."
+  },
+  "github-merge-queued-later": "Joins the merge queue for {base} once its checks pass. Not merged yet.",
+  "@github-merge-queued-later": {
+    "description": "GitHub tab › pull request: a short note after a merge that GitHub set to join the merge queue when the pull request's checks pass. {base} is the branch it will go into."
   },
   "github-merge-sent": "Merge sent to GitHub. It may not be in {base} yet.",
   "@github-merge-sent": {

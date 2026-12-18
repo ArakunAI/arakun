@@ -2708,6 +2708,7 @@ fn merge_note(outcome: pr::MergeOutcome, method: MergeMethod, base: &str) -> Str
             t!("github-merged-into", how = method_id(method), base = base)
         }
         pr::MergeOutcome::Queued => t!("github-merge-queued", base = base),
+        pr::MergeOutcome::QueuedWhenChecksPass => t!("github-merge-queued-later", base = base),
         pr::MergeOutcome::Sent => t!("github-merge-sent", base = base),
     }
     .to_string()
@@ -3033,7 +3034,11 @@ mod tests {
             note(pr::MergeOutcome::Merged),
             "Squashed and merged into main."
         );
-        for waiting in [pr::MergeOutcome::Queued, pr::MergeOutcome::Sent] {
+        for waiting in [
+            pr::MergeOutcome::Queued,
+            pr::MergeOutcome::QueuedWhenChecksPass,
+            pr::MergeOutcome::Sent,
+        ] {
             assert!(!note(waiting).contains("merged into"), "{waiting:?}");
         }
         assert!(note(pr::MergeOutcome::Queued).contains("merge queue for main"));
