@@ -1238,6 +1238,13 @@ fn claude_todo_tools_env(user: Option<OsString>) -> Option<(String, OsString)> {
         .then(|| (CLAUDE_TODO_TOOLS.to_string(), OsString::from("1")))
 }
 
+/// Whether [`resolve`] starts Claude's adapter as it is: a command of the user's
+/// own, or the pinned version installed whole, so nothing runs npm first.
+pub fn claude_adapter_ready() -> bool {
+    std::env::var_os("ARAKUN_CLAUDE_ACP").is_some()
+        || (is_executable(&claude_adapter_bin()) && claude_binary_ok() && claude_adapter_current())
+}
+
 /// Whether the installed adapter is the pinned [`CLAUDE_ACP_PACKAGE`] version.
 fn claude_adapter_current() -> bool {
     adapter_current(&agents_dir(), CLAUDE_ACP_PACKAGE)

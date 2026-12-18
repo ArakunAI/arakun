@@ -1,14 +1,17 @@
 //! Claude's saved sessions as its adapter lists them, with ACP's `session/list`
 //! (stable in protocol v1), instead of reading Claude Code's project folder.
 //!
-//! The adapter answers newest first, hides archived sessions and sends a
-//! `nextCursor` while more remain. Arakun asks it in a short-lived process of
-//! its own, because the import dialog has no session to ask through, and falls
-//! back to the folder when the adapter is missing, does not list, or fails.
+//! The adapter answers newest first and sends a `nextCursor` while more remain.
+//! It hides archived sessions only from a client that declares JetBrains AIR's
+//! `_meta`, so `initialize` declares it. Arakun asks in a short-lived process
+//! of its own, because the import dialog has no session to ask through, and
+//! falls back to the folder when the adapter is missing, out of date, does not
+//! list, or fails.
 
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use anyhow::{Result, anyhow};
 use serde_json::{Value, json};
@@ -20,7 +23,7 @@ use super::{AgentKind, launch};
 /// Pages read before giving up: a cursor that never ends must not hang the dialog.
 const MAX_PAGES: usize = 50;
 
-/// How long one request may take. A cold adapter needs a few seconds to start.
+/// How long the whole listing may take. A cold adapter needs a few seconds to start.
 const ANSWER: Duration = Duration::from_secs(30);
 
 /// Longest title kept, in characters.
@@ -41,15 +44,29 @@ fn lists_sessions(init: &Value) -> bool {
     !list.is_null()
 }
 
+/// Whether `title` carries Claude Code's archive prefix, as the adapter's
+/// `isArchivedTitle` reads it: `[archived]`, whitespace, then the title.
+fn is_archived(title: &str) -> bool {
+    title
+        .trim_start()
+        .strip_prefix("[archived]")
+        .is_some_and(|rest| rest.starts_with(char::is_whitespace) && !rest.trim().is_empty())
+}
+
 /// The reply to one `session/list` request. A row without an id, a folder or
-/// a title (a session with no prompt) is left out, as the folder read does.
+/// a title (a session with no prompt) is left out, as the folder read does,
+/// and so is an archived one the adapter let through.
 fn parse_page(result: &Value) -> Page {
     let sessions = result["sessions"]
         .as_array()
         .into_iter()
         .flatten()
         .filter_map(|row| {
-            let title = row["title"].as_str()?.lines().next()?.trim();
+            let title = row["title"].as_str()?;
+            if is_archived(title) {
+                return None;
+            }
+            let title = title.lines().next()?.trim();
             if title.is_empty() {
                 return None;
             }
@@ -72,19 +89,26 @@ fn parse_page(result: &Value) -> Page {
     Page { sessions, next }
 }
 
-/// Every session `fetch` returns, following `nextCursor` until the last page.
-/// `fetch` gets the cursor of the page it must return, `None` for the first.
+/// Every session `fetch` returns, following `nextCursor` until the last page,
+/// each once. `fetch` gets the cursor of the page it must return, `None` for
+/// the first.
 fn collect_pages(
     mut fetch: impl FnMut(Option<&str>) -> Result<Value>,
 ) -> Result<Vec<AgentSession>> {
     let mut out = Vec::new();
+    let mut ids = HashSet::new();
+    let mut cursors = HashSet::new();
     let mut cursor: Option<String> = None;
     for _ in 0..MAX_PAGES {
         let page = parse_page(&fetch(cursor.as_deref())?);
-        out.extend(page.sessions);
+        out.extend(
+            page.sessions
+                .into_iter()
+                .filter(|s| ids.insert(s.id.clone())),
+        );
         match page.next {
-            // The same cursor twice would loop for ever.
-            Some(next) if cursor.as_deref() != Some(&next) => cursor = Some(next),
+            // A cursor seen before would loop for ever.
+            Some(next) if cursors.insert(next.clone()) => cursor = Some(next),
             _ => return Ok(out),
         }
     }
@@ -95,6 +119,11 @@ fn collect_pages(
 /// it cannot say: not installed, no `list` capability, or an error. Blocking;
 /// run it off the main thread.
 pub fn claude_sessions(cwd: &Path) -> Option<Vec<AgentSession>> {
+    // `resolve` would repair or update an adapter that is not ready, running
+    // npm behind a dialog that only reads; the folder answers instead.
+    if !launch::claude_adapter_ready() {
+        return None;
+    }
     let spec = launch::resolve(AgentKind::Claude, None, false, &|_| {}).ok()?;
     // Dropping the connection stops the adapter.
     let (conn, _incoming) = Connection::spawn(
@@ -110,17 +139,26 @@ pub fn claude_sessions(cwd: &Path) -> Option<Vec<AgentSession>> {
 /// The sessions `conn`'s agent lists for `cwd`, newest first; `None` when it
 /// does not list them or a request fails.
 fn list(conn: &Connection, cwd: &Path) -> Option<Vec<AgentSession>> {
+    // A path the protocol's JSON cannot carry is left to the folder read.
+    let folder = cwd.to_str()?;
+    let deadline = Instant::now() + ANSWER;
+    // AIR's `_meta`, without its capabilities: the adapter then hides archived
+    // sessions and keeps its plain `offset:N` list.
     let init = ask(
         conn,
         "initialize",
-        json!({"protocolVersion": 1, "clientCapabilities": {}}),
+        json!({"protocolVersion": 1, "clientCapabilities": {
+            "_meta": {"jetbrains": {"air": {"version": 1}}}
+        }}),
+        deadline,
     )
     .ok()?;
     if !lists_sessions(&init) {
         return None;
     }
     let mut found =
-        collect_pages(|cursor| ask(conn, "session/list", list_params(cwd, cursor))).ok()?;
+        collect_pages(|cursor| ask(conn, "session/list", list_params(folder, cursor), deadline))
+            .ok()?;
     // Folders that share Claude's project folder name are not this folder.
     found.retain(|s| s.cwd == cwd);
     found.sort_by_key(|s| std::cmp::Reverse(s.updated));
@@ -128,7 +166,7 @@ fn list(conn: &Connection, cwd: &Path) -> Option<Vec<AgentSession>> {
 }
 
 /// The params of one `session/list` request: no `cursor` for the first page.
-fn list_params(cwd: &Path, cursor: Option<&str>) -> Value {
+fn list_params(cwd: &str, cursor: Option<&str>) -> Value {
     let mut params = json!({"cwd": cwd});
     if let Some(cursor) = cursor {
         params["cursor"] = json!(cursor);
@@ -136,8 +174,8 @@ fn list_params(cwd: &Path, cursor: Option<&str>) -> Value {
     params
 }
 
-/// Sends one request and waits for its result, at most `ANSWER`.
-fn ask(conn: &Connection, method: &str, params: Value) -> Result<Value> {
+/// Sends one request and waits for its result until `deadline`.
+fn ask(conn: &Connection, method: &str, params: Value, deadline: Instant) -> Result<Value> {
     let reply = conn.request(method, params);
     let (tx, rx) = mpsc::channel();
     // The reply is a future; once the connection drops it ends with an error,
@@ -145,7 +183,7 @@ fn ask(conn: &Connection, method: &str, params: Value) -> Result<Value> {
     std::thread::spawn(move || {
         let _ = tx.send(futures::executor::block_on(reply));
     });
-    rx.recv_timeout(ANSWER)
+    rx.recv_timeout(deadline.saturating_duration_since(Instant::now()))
         .map_err(|_| anyhow!("{method}: no answer"))?
         .map_err(|e| anyhow!("{method}: {}", e.message))
 }
@@ -209,6 +247,11 @@ mod tests {
         let ids: Vec<_> = found.iter().map(|s| s.id.as_str()).collect();
         assert_eq!(ids, ["new", "old"]);
         let asked = asked.lock().unwrap();
+        // Declaring AIR is what makes the adapter hide archived sessions.
+        assert_eq!(
+            asked[0].1["clientCapabilities"]["_meta"]["jetbrains"]["air"],
+            json!({"version": 1})
+        );
         let lists: Vec<_> = asked
             .iter()
             .filter(|(m, _)| m == "session/list")
@@ -241,18 +284,31 @@ mod tests {
         assert_eq!(methods, ["initialize"]);
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn a_folder_that_is_not_utf8_is_left_to_the_folder_read() {
+        use std::os::unix::ffi::OsStrExt as _;
+        let (conn, asked) = fake_adapter(listing(), vec![]);
+        let cwd = Path::new(std::ffi::OsStr::from_bytes(b"/p/\xff"));
+        assert!(list(&conn, cwd).is_none());
+        assert!(asked.lock().unwrap().is_empty());
+    }
+
     #[test]
     fn a_failed_list_leaves_it_to_the_folder() {
         let (conn, _) = fake_adapter(listing(), vec![Err("Internal error")]);
         assert!(list(&conn, Path::new("/p")).is_none());
     }
 
-    /// Asks the Claude adapter installed on this machine about this checkout
-    /// and expects the sessions the folder read finds.
+    /// Asks the Claude adapter installed on this machine about this checkout,
+    /// or the folder in `ARAKUN_LIST_CWD`, and expects the sessions the folder
+    /// read finds.
     #[test]
     #[ignore = "starts the Claude adapter installed on this machine"]
     fn the_installed_adapter_lists_what_the_folder_holds() {
-        let cwd = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+        let checkout = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+        let cwd = std::env::var_os("ARAKUN_LIST_CWD").map_or(checkout.to_path_buf(), PathBuf::from);
+        let cwd = cwd.as_path();
         let ids = |found: &[AgentSession]| {
             let mut ids: Vec<_> = found.iter().map(|s| s.id.clone()).collect();
             ids.sort();
@@ -387,7 +443,40 @@ mod tests {
         .unwrap();
         // The first page, then the one the cursor named, which names itself again.
         assert_eq!(asks, 2);
-        assert_eq!(found.len(), 2);
+        assert_eq!(found.len(), 1);
+    }
+
+    #[test]
+    fn a_cursor_cycle_ends_and_keeps_each_session_once() {
+        let mut asked = Vec::new();
+        let found = collect_pages(|cursor| {
+            asked.push(cursor.map(str::to_string));
+            Ok(match cursor {
+                Some("b") => {
+                    json!({"sessions": [row("b", "B", "2026-12-17T00:00:01Z")], "nextCursor": "a"})
+                }
+                _ => {
+                    json!({"sessions": [row("a", "A", "2026-12-17T00:00:02Z")], "nextCursor": "b"})
+                }
+            })
+        })
+        .unwrap();
+        let ids: Vec<_> = found.iter().map(|s| s.id.as_str()).collect();
+        assert_eq!(ids, ["a", "b"]);
+        // None → b → a, and a's own `b` is not asked again.
+        assert_eq!(asked.len(), 3);
+    }
+
+    #[test]
+    fn archived_sessions_are_left_out() {
+        let page = parse_page(&json!({"sessions": [
+            row("a", "[archived] Old work", "2026-12-17T00:00:00Z"),
+            row("b", "  [archived]\tTabbed", "2026-12-17T00:00:00Z"),
+            row("c", "[archived]Not a prefix", "2026-12-17T00:00:00Z"),
+            row("d", "Notes on [archived] logs", "2026-12-17T00:00:00Z"),
+        ]}));
+        let ids: Vec<_> = page.sessions.iter().map(|s| s.id.as_str()).collect();
+        assert_eq!(ids, ["c", "d"]);
     }
 
     #[test]
