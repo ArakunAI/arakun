@@ -108,9 +108,11 @@ struct Program {
     /// no shell Arakun starts sends OSC 133;A to say so. Unix only: ConPTY and
     /// a server's terminal have no process group to ask, and there they end
     /// with the next OSC 133;A, a report, or the shell.
+    #[cfg(unix)]
     foreground: Option<i32>,
 }
 
+#[cfg(unix)]
 impl Program {
     /// `pgrp` holds the terminal now. True when that ended live records.
     fn foreground_is(&mut self, pgrp: i32) -> bool {
@@ -1520,6 +1522,7 @@ mod tests {
         unsafe { libc::kill(spawned.pid as i32, libc::SIGKILL) };
     }
 
+    #[cfg(unix)]
     #[test]
     fn a_program_that_leaves_the_foreground_stops_working() {
         let mut program = Program::default();
