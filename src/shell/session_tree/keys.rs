@@ -5,7 +5,8 @@
 //!
 //! The rows have no focus of their own: a cursor in the rail marks one, and
 //! the shell reads those keys for it while it is set (see `rail_key`). So
-//! the composer keeps the focus, and any other key goes on to it. Screen readers hear each row as the cursor comes to it.
+//! the composer keeps the focus, and any other key goes on to it. Screen
+//! readers hear each row as the cursor comes to it.
 
 use super::*;
 use crate::actions::{Act, Caller};

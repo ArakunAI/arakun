@@ -37,9 +37,11 @@ copy of it, rename it back, and start a version that can read it.
   model calls, off. **Quick view**: with the keys on a session (Alt+1…9, then the
   arrows), Space opens a dialog with what it asks or its last reply and a box to answer
   without opening it. A permission or a question with choices lists them by number:
-  click one, or type its number and press Enter. Other text goes to the session as a
-  reply, an empty Enter opens the session, Up and Down show the session above or below,
-  and Esc closes it. By default a project with nothing running folds (Settings can keep it open or
+  click one, or type its number and press Enter. A plan to approve, several questions
+  or a secret are answered in the session: the quick view shows what is asked, and for
+  a secret it has no box at all. With nothing waiting, text goes to the session as a
+  reply. An empty Enter opens the session, Up and Down show the session above or
+  below, and Esc closes it. By default a project with nothing running folds (Settings can keep it open or
   hide it); the project on screen and
   any project with a session that works or needs you stay open. Click a project to
   fold or open it. `Ctrl`+click or `Shift`+click picks rows, as described below. This

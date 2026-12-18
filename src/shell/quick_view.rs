@@ -5,15 +5,16 @@
 
 use std::path::{Path, PathBuf};
 
+use gpui::prelude::FluentBuilder as _;
 use gpui::{
     App, AppContext as _, Context, Entity, EventEmitter, FocusHandle, Focusable,
-    InteractiveElement as _, IntoElement, ParentElement as _, Render, SharedString,
+    InteractiveElement as _, IntoElement, KeyDownEvent, ParentElement as _, Render, SharedString,
     StatefulInteractiveElement as _, Styled as _, Subscription, Window, div, px,
 };
 
 use super::session_tree::keys::KeyRow;
 use super::{Modal, Shell};
-use crate::agent::Thread;
+use crate::agent::{PermissionOption, Question, Thread};
 use crate::input::{InputEvent, TextInput};
 use crate::t;
 use crate::theme;
@@ -31,72 +32,117 @@ pub enum QuickViewEvent {
     Dismissed,
 }
 
-/// What Enter does with the reply box holding `text`, when the session waits
-/// on a choice among `choices`: a choice's number picks it, other text is a
-/// reply, and an empty box opens the session.
+/// What the session waits on, as the view shows it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Waits {
+    /// The request's id: a choice answers only the request it was drawn for.
+    call: String,
+    asks: String,
+    answer: Answer,
+}
+
+/// How the view can answer what the session waits on.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Answer {
+    /// A permission's option ids and names.
+    Permission(Vec<(String, String)>),
+    /// The choices of a single question.
+    Question(Vec<String>),
+    /// Only in the session: a plan to read before it is approved, several
+    /// questions, or several answers to pick.
+    InSession,
+    /// A secret. The view has no box for it, so nothing typed there can reach
+    /// the agent or the transcript.
+    Secret,
+}
+
+impl Waits {
+    fn choices(&self) -> Vec<String> {
+        match &self.answer {
+            Answer::Permission(options) => options.iter().map(|(_, n)| n.clone()).collect(),
+            Answer::Question(options) => options.clone(),
+            Answer::InSession | Answer::Secret => Vec::new(),
+        }
+    }
+}
+
+fn permission_waits(call: &str, title: &str, plan: bool, options: &[PermissionOption]) -> Waits {
+    Waits {
+        call: call.to_string(),
+        asks: title.to_string(),
+        answer: if plan {
+            Answer::InSession
+        } else {
+            Answer::Permission(
+                options
+                    .iter()
+                    .map(|o| (o.id.clone(), o.name.clone()))
+                    .collect(),
+            )
+        },
+    }
+}
+
+fn question_waits(call: &str, questions: &[Question]) -> Option<Waits> {
+    let first = questions.first()?;
+    let answer = if first.secret || questions.iter().any(|q| q.secret) {
+        Answer::Secret
+    } else if questions.len() == 1 && !first.multi && !first.options.is_empty() {
+        Answer::Question(first.options.clone())
+    } else {
+        Answer::InSession
+    };
+    Some(Waits {
+        call: call.to_string(),
+        asks: first.question.clone(),
+        answer,
+    })
+}
+
+/// In the order the session's cards come: a permission, a secret, a question.
+fn waits(t: &Thread) -> Option<Waits> {
+    if let Some(p) = t.pending_permission() {
+        return Some(permission_waits(
+            &p.tool_call_id,
+            &p.title,
+            p.plan.is_some(),
+            &p.options,
+        ));
+    }
+    if let Some(r) = t.pending_secret() {
+        return Some(Waits {
+            call: format!("secret-{}", r.id),
+            asks: t!("island-asks-secret", secret = &r.label).to_string(),
+            answer: Answer::Secret,
+        });
+    }
+    let q = t.pending_question()?;
+    question_waits(&q.tool_call_id, &q.questions)
+}
+
+/// What Enter does with the reply box holding `text`, given what the session
+/// waits on.
 #[derive(Debug, PartialEq, Eq)]
 enum Enter {
     Open,
     Choose(usize),
+    /// Text while the session waits on an answer: sent as a prompt it would
+    /// queue behind the question, so the view says so instead.
+    NotAChoice,
     Reply(String),
 }
 
-fn on_enter(text: &str, choices: usize) -> Enter {
+fn on_enter(text: &str, waits: Option<&Waits>) -> Enter {
     let text = text.trim();
-    if text.is_empty() {
+    if text.is_empty() || waits.is_some_and(|w| w.answer == Answer::Secret) {
         return Enter::Open;
     }
+    let Some(waits) = waits else {
+        return Enter::Reply(text.to_string());
+    };
     match text.parse::<usize>() {
-        Ok(n) if (1..=choices).contains(&n) => Enter::Choose(n - 1),
-        _ => Enter::Reply(text.to_string()),
-    }
-}
-
-/// What the session waits on, with the choices the view can answer.
-enum Waits {
-    Permission {
-        title: String,
-        /// Option ids and names.
-        options: Vec<(String, String)>,
-    },
-    Question {
-        text: String,
-        /// Empty when the view can't answer it: several questions, several
-        /// answers to pick, or a password.
-        options: Vec<String>,
-    },
-}
-
-fn waits(t: &Thread) -> Option<Waits> {
-    if let Some(p) = t.pending_permission() {
-        return Some(Waits::Permission {
-            title: p.title.clone(),
-            options: p
-                .options
-                .iter()
-                .map(|o| (o.id.clone(), o.name.clone()))
-                .collect(),
-        });
-    }
-    let q = t.pending_question()?;
-    let first = q.questions.first()?;
-    let one = q.questions.len() == 1 && !first.multi && !first.secret;
-    Some(Waits::Question {
-        text: first.question.clone(),
-        options: if one {
-            first.options.clone()
-        } else {
-            Vec::new()
-        },
-    })
-}
-
-impl Waits {
-    fn choices(&self) -> usize {
-        match self {
-            Waits::Permission { options, .. } => options.len(),
-            Waits::Question { options, .. } => options.len(),
-        }
+        Ok(n) if (1..=waits.choices().len()).contains(&n) => Enter::Choose(n - 1),
+        _ => Enter::NotAChoice,
     }
 }
 
@@ -110,6 +156,12 @@ pub struct QuickView {
     /// None for a session whose agent isn't running: replying starts it.
     thread: Option<Entity<Thread>>,
     input: Entity<TextInput>,
+    /// The dialog's own focus, for when it shows no box.
+    focus: FocusHandle,
+    /// The request last drawn, which a click or a number answers.
+    shown: Option<String>,
+    /// Enter got text that is not a choice's number.
+    not_a_choice: bool,
     _subs: Vec<Subscription>,
 }
 
@@ -133,7 +185,10 @@ impl QuickView {
                     InputEvent::Up | InputEvent::Down if this.text(cx).is_empty() => {
                         cx.emit(QuickViewEvent::Step(matches!(ev, InputEvent::Down)))
                     }
-                    InputEvent::Changed => cx.notify(),
+                    InputEvent::Changed => {
+                        this.not_a_choice = false;
+                        cx.notify()
+                    }
                     _ => {}
                 }),
             ];
@@ -149,6 +204,9 @@ impl QuickView {
             headline,
             thread,
             input,
+            focus: cx.focus_handle(),
+            shown: None,
+            not_a_choice: false,
             _subs: subs,
         }
     }
@@ -162,10 +220,14 @@ impl QuickView {
     }
 
     fn enter(&mut self, cx: &mut Context<Self>) {
-        let choices = self.waits(cx).map_or(0, |w| w.choices());
-        match on_enter(&self.text(cx), choices) {
+        let waits = self.waits(cx);
+        match on_enter(&self.text(cx), waits.as_ref()) {
             Enter::Open => cx.emit(QuickViewEvent::Open),
             Enter::Choose(i) => self.choose(i, cx),
+            Enter::NotAChoice => {
+                self.not_a_choice = true;
+                cx.notify();
+            }
             Enter::Reply(text) => {
                 self.input.update(cx, |i, cx| i.set_text(String::new(), cx));
                 cx.emit(QuickViewEvent::Reply(text));
@@ -174,39 +236,40 @@ impl QuickView {
     }
 
     /// Answers what the session waits on with its choice `i`, as the card in
-    /// the session would. The view stays, to show what comes next.
+    /// the session would, if that is still the request on screen: another
+    /// may have come first in the meantime. The view stays, to show what
+    /// comes next.
     fn choose(&mut self, i: usize, cx: &mut Context<Self>) {
         let (Some(thread), Some(waits)) = (self.thread.clone(), self.waits(cx)) else {
             return;
         };
+        if self.shown.as_ref() != Some(&waits.call) {
+            cx.notify();
+            return;
+        }
         self.input.update(cx, |i, cx| i.set_text(String::new(), cx));
-        thread.update(cx, |t, cx| match waits {
-            Waits::Permission { options, .. } => {
+        thread.update(cx, |t, cx| match waits.answer {
+            Answer::Permission(options) => {
                 if let Some((id, _)) = options.get(i) {
                     t.respond_permission(id, cx);
                 }
             }
-            Waits::Question { options, .. } => {
+            Answer::Question(options) => {
                 if let Some(answer) = options.get(i) {
                     t.answer_question(vec![answer.clone()], cx);
                 }
             }
+            Answer::InSession | Answer::Secret => {}
         });
         cx.notify();
     }
 
-    fn body(&self, cx: &mut Context<Self>) -> gpui::Div {
+    fn body(&self, waits: Option<Waits>, cx: &mut Context<Self>) -> gpui::Div {
         let mut body = div().flex().flex_col().gap(ui::sp(12.));
-        let thread = self.thread.as_ref().map(|t| t.read(cx));
-        if let Some(waits) = thread.and_then(waits) {
-            let (asks, options): (String, Vec<String>) = match waits {
-                Waits::Permission { title, options } => {
-                    (title, options.into_iter().map(|(_, name)| name).collect())
-                }
-                Waits::Question { text, options } => (text, options),
-            };
-            body = body.child(ui::text(Type::Body, theme::content(), asks));
-            if options.is_empty() {
+        if let Some(waits) = waits {
+            let choices = waits.choices();
+            body = body.child(ui::text(Type::Body, theme::content(), waits.asks));
+            if choices.is_empty() {
                 body = body.child(ui::text(
                     Type::Caption,
                     theme::text_subtle(),
@@ -214,7 +277,7 @@ impl QuickView {
                 ));
             } else {
                 let mut row = div().flex().flex_wrap().gap(ui::sp(8.));
-                for (i, name) in options.into_iter().enumerate() {
+                for (i, name) in choices.into_iter().enumerate() {
                     let label = t!("quick-view-choice", number = i + 1, choice = name);
                     row = row.child(
                         ui::button(
@@ -231,6 +294,7 @@ impl QuickView {
             }
             return body;
         }
+        let thread = self.thread.as_ref().map(|t| t.read(cx));
         let doing = thread.and_then(super::island::live_line);
         let reply = thread
             .filter(|t| !t.is_busy())
@@ -257,6 +321,21 @@ impl QuickView {
             },
         }
     }
+
+    /// Keys while the dialog itself has the focus, with no box shown: what
+    /// the box does for them otherwise.
+    fn own_key(&mut self, ev: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.focus.is_focused(window) {
+            return;
+        }
+        match ev.keystroke.key.as_str() {
+            "enter" => cx.emit(QuickViewEvent::Open),
+            "escape" => cx.emit(QuickViewEvent::Dismissed),
+            "up" | "down" => cx.emit(QuickViewEvent::Step(ev.keystroke.key == "down")),
+            _ => return,
+        }
+        cx.stop_propagation();
+    }
 }
 
 /// `text` cut to `max` characters, marked as cut.
@@ -274,9 +353,26 @@ impl Focusable for QuickView {
 }
 
 impl Render for QuickView {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let choices = self.waits(cx).is_some_and(|w| w.choices() > 0);
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let waits = self.waits(cx);
+        self.shown = waits.as_ref().map(|w| w.call.clone());
+        let boxed = !waits.as_ref().is_some_and(|w| w.answer == Answer::Secret);
+        // No box while a secret waits; the box again once it is answered.
+        let input_focus = self.input.focus_handle(cx);
+        if !boxed && input_focus.contains_focused(window, cx) {
+            self.input.update(cx, |i, cx| i.set_text(String::new(), cx));
+            window.focus(&self.focus, cx);
+        } else if boxed && self.focus.is_focused(window) {
+            window.focus(&input_focus, cx);
+        }
+        let hint = match waits.as_ref().map(|w| &w.answer) {
+            None => t!("quick-view-hint-send"),
+            Some(Answer::Permission(_) | Answer::Question(_)) => t!("quick-view-hint-choose"),
+            Some(Answer::InSession | Answer::Secret) => t!("quick-view-hint-open"),
+        };
         ui::modal_panel("quick-view", WIDTH, self.title.clone())
+            .track_focus(&self.focus)
+            .on_key_down(cx.listener(Self::own_key))
             .child(ui::modal_header(
                 self.title.clone(),
                 Some(self.place.clone()),
@@ -290,8 +386,15 @@ impl Render for QuickView {
                     .flex_col()
                     .gap(ui::sp(16.))
                     .p(ui::sp(16.))
-                    .child(self.body(cx))
-                    .child(ui::field().child(self.input.clone()))
+                    .child(self.body(waits, cx))
+                    .when(boxed, |d| d.child(ui::field().child(self.input.clone())))
+                    .when(self.not_a_choice, |d| {
+                        d.child(ui::text(
+                            Type::Caption,
+                            theme::text_muted(),
+                            t!("quick-view-not-a-choice"),
+                        ))
+                    })
                     .child(
                         div()
                             .flex()
@@ -299,14 +402,7 @@ impl Render for QuickView {
                             .gap(ui::sp(12.))
                             .ty(Type::Caption)
                             .text_color(theme::text_subtle())
-                            .child(ui::key_hint(
-                                &["↵"],
-                                if choices {
-                                    t!("quick-view-hint-choose")
-                                } else {
-                                    t!("quick-view-hint-send")
-                                },
-                            ))
+                            .child(ui::key_hint(&["↵"], hint))
                             .child(ui::key_hint(&["↑", "↓"], t!("quick-view-hint-move")))
                             .child(ui::key_hint(&["Esc"], t!("quick-view-hint-close")))
                             .child(div().flex_1())
@@ -365,7 +461,12 @@ impl Shell {
         } else {
             s.title.clone()
         };
-        let place: SharedString = format!("{}/{}", project.name, env.name).into();
+        // A project's main checkout carries the project's name.
+        let place: SharedString = if env.name == project.name {
+            project.name.clone()
+        } else {
+            format!("{}/{}", project.name, env.name).into()
+        };
         let headline = self.row_headline(s, cx);
         let thread = s.live.as_ref().map(|l| l.thread.clone());
         let view = cx.new(|cx| {
@@ -425,19 +526,96 @@ impl Shell {
 mod tests {
     use super::*;
 
+    fn option(id: &str, name: &str) -> PermissionOption {
+        PermissionOption {
+            id: id.into(),
+            name: name.into(),
+            kind: "allow_once".into(),
+        }
+    }
+
+    fn question(text: &str, options: &[&str], multi: bool, secret: bool) -> Question {
+        Question {
+            index: 1,
+            topic: String::new(),
+            question: text.into(),
+            options: options.iter().map(|o| o.to_string()).collect(),
+            multi,
+            secret,
+        }
+    }
+
+    fn permission() -> Waits {
+        permission_waits(
+            "c1",
+            "Run rm",
+            false,
+            &[option("a", "Allow"), option("r", "Reject")],
+        )
+    }
+
     #[test]
     fn enter_opens_picks_or_replies() {
-        assert_eq!(on_enter("  ", 3), Enter::Open);
-        assert_eq!(on_enter("2", 3), Enter::Choose(1));
-        assert_eq!(on_enter(" 1 ", 1), Enter::Choose(0));
-        // A number past the choices, or with nothing to choose, is a reply.
-        assert_eq!(on_enter("4", 3), Enter::Reply("4".into()));
-        assert_eq!(on_enter("0", 3), Enter::Reply("0".into()));
-        assert_eq!(on_enter("2", 0), Enter::Reply("2".into()));
-        assert_eq!(
-            on_enter("use the second one", 2),
-            Enter::Reply("use the second one".into())
-        );
+        let waits = permission();
+        assert_eq!(on_enter("  ", Some(&waits)), Enter::Open);
+        assert_eq!(on_enter("2", Some(&waits)), Enter::Choose(1));
+        assert_eq!(on_enter(" 1 ", Some(&waits)), Enter::Choose(0));
+        // With nothing waiting, any text is a reply.
+        assert_eq!(on_enter("2", None), Enter::Reply("2".into()));
+        assert_eq!(on_enter("go on", None), Enter::Reply("go on".into()));
+        assert_eq!(on_enter("", None), Enter::Open);
+    }
+
+    #[test]
+    fn text_that_is_no_choice_is_not_queued_behind_the_question() {
+        let waits = permission();
+        for text in ["3", "0", "use the second one"] {
+            assert_eq!(on_enter(text, Some(&waits)), Enter::NotAChoice, "{text}");
+        }
+    }
+
+    #[test]
+    fn a_secret_has_no_box_and_enter_opens_the_session() {
+        let token = format!("ghp_{}", "a".repeat(36));
+        let secret = question_waits("c2", &[question("Token?", &[], false, true)]).unwrap();
+        assert_eq!(secret.answer, Answer::Secret);
+        assert_eq!(on_enter(&token, Some(&secret)), Enter::Open);
+        // One secret among several questions is enough.
+        let mixed = question_waits(
+            "c3",
+            &[
+                question("Name?", &["a"], false, false),
+                question("Password?", &[], false, true),
+            ],
+        )
+        .unwrap();
+        assert_eq!(mixed.answer, Answer::Secret);
+    }
+
+    #[test]
+    fn a_plan_is_read_in_the_session_not_approved_by_number() {
+        let plan = permission_waits("c4", "Plan ready", true, &[option("a", "Approve")]);
+        assert_eq!(plan.answer, Answer::InSession);
+        assert!(plan.choices().is_empty());
+        assert_eq!(on_enter("1", Some(&plan)), Enter::NotAChoice);
+    }
+
+    #[test]
+    fn only_one_plain_question_is_answered_by_number() {
+        let one = question_waits("c5", &[question("Which?", &["x", "y"], false, false)]).unwrap();
+        assert_eq!(one.answer, Answer::Question(vec!["x".into(), "y".into()]));
+        let multi = question_waits("c6", &[question("Which?", &["x"], true, false)]).unwrap();
+        assert_eq!(multi.answer, Answer::InSession);
+        let two = question_waits(
+            "c7",
+            &[
+                question("A?", &["x"], false, false),
+                question("B?", &["y"], false, false),
+            ],
+        )
+        .unwrap();
+        assert_eq!(two.answer, Answer::InSession);
+        assert_eq!(question_waits("c8", &[]), None);
     }
 
     #[test]

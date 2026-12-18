@@ -5490,7 +5490,8 @@ impl Render for Shell {
                         cx.stop_propagation();
                     } else if this.drop_menu.take().is_some()
                         || this.menu.take().is_some()
-                        || this.rail.flyout.close()
+                        // A dialog over the flyout (the quick view) closes first.
+                        || (this.modal.is_none() && this.rail.flyout.close())
                         || this.drop_pick()
                     {
                         cx.stop_propagation();
