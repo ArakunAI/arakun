@@ -29,6 +29,7 @@ use gpui::{
 };
 
 use super::colors;
+use super::osc::{self, Osc, Records, Scanner};
 
 pub type AlacTerm = Term<Listener>;
 
@@ -49,6 +50,13 @@ pub enum TerminalEvent {
     /// New output. Sent at most once per painted frame, and once in total while the
     /// terminal is not painted, so it doubles as an "unseen output" signal.
     Activity,
+    /// `program_status()` changed (OSC 7501 or OSC 9;4).
+    ProgramStatus,
+    /// The program asked for a notification (OSC 9 or OSC 777).
+    Notice {
+        title: Option<String>,
+        body: String,
+    },
 }
 
 /// What a terminal whose shell runs on a server sends there.
@@ -69,6 +77,7 @@ pub type RemoteSink = Arc<dyn Fn(RemoteOut) + Send + Sync>;
 /// A terminal on a server: no PTY here, its output arrives through [`Terminal::feed`].
 struct Remote {
     parser: Processor,
+    scanner: Scanner,
     /// The offset in the server's output just past what was drawn.
     next: u64,
 }
@@ -80,13 +89,84 @@ struct Shared {
     title_pending: AtomicBool,
     bell_pending: AtomicBool,
     title: Mutex<Option<String>>,
+    program_pending: AtomicBool,
+    program: Mutex<Program>,
     window_size: Mutex<WindowSize>,
     sender: OnceLock<EventLoopSender>,
     /// Set instead of `sender` for a terminal on a server.
     remote: OnceLock<RemoteSink>,
 }
 
+/// What the programs in a terminal said about themselves, for the UI to read.
+#[derive(Default)]
+struct Program {
+    records: Records,
+    notices: Vec<(Option<String>, String)>,
+    /// The foreground process group while a record was working or blocked.
+    /// When another one takes the terminal (the shell's prompt after the
+    /// program exits, crashes or is stopped with Ctrl+Z), those records end:
+    /// no shell Arakun starts sends OSC 133;A to say so. Unix only: ConPTY and
+    /// a server's terminal have no process group to ask, and there they end
+    /// with the next OSC 133;A, a report, or the shell.
+    #[cfg(unix)]
+    foreground: Option<i32>,
+}
+
+#[cfg(unix)]
+impl Program {
+    /// `pgrp` holds the terminal now. True when that ended live records.
+    fn foreground_is(&mut self, pgrp: i32) -> bool {
+        if !self.records.live() {
+            self.foreground = None;
+            return false;
+        }
+        match self.foreground {
+            Some(had) if had != pgrp => {
+                self.foreground = None;
+                self.records.settle()
+            }
+            Some(_) => false,
+            None => {
+                self.foreground = Some(pgrp);
+                false
+            }
+        }
+    }
+}
+
+/// Notices kept for the UI at once; a program that sends more is cut short.
+const MAX_NOTICES: usize = 8;
+
 impl Shared {
+    /// Takes in what [`Scanner`] found. True when the UI has something new to read.
+    fn program_said(&self, found: impl IntoIterator<Item = Osc>) -> bool {
+        let mut program = self.program.lock().unwrap();
+        let mut changed = false;
+        for osc in found {
+            changed |= match osc {
+                Osc::StatusQuery => {
+                    // Answered to anything that asks, as a terminal answers
+                    // CSI c: the reply is fixed and says only that the protocol
+                    // is understood, so a `cat` of a file that holds the query
+                    // types nothing that could run.
+                    self.write(Cow::Borrowed(osc::STATUS_REPLY));
+                    false
+                }
+                Osc::Status(report) => program.records.apply(report),
+                Osc::Progress(progress) => program.records.progress(progress),
+                Osc::Prompt => program.records.settle(),
+                Osc::Notify { title, body } => {
+                    let room = program.notices.len() < MAX_NOTICES;
+                    if room {
+                        program.notices.push((title, body));
+                    }
+                    room
+                }
+            };
+        }
+        changed
+    }
+
     fn write(&self, bytes: Cow<'static, [u8]>) {
         if bytes.is_empty() {
             return;
@@ -99,11 +179,24 @@ impl Shared {
     }
 }
 
+/// What the I/O thread tells the UI.
+enum Inbound {
+    Alac(AlacEvent),
+    /// [`Shared::program`] has news.
+    Program,
+}
+
 /// Runs on alacritty's reader thread, while it holds the terminal lock.
 #[derive(Clone)]
 pub struct Listener {
     shared: Arc<Shared>,
-    tx: mpsc::UnboundedSender<AlacEvent>,
+    tx: mpsc::UnboundedSender<Inbound>,
+}
+
+impl Listener {
+    fn send(&self, event: AlacEvent) {
+        let _ = self.tx.unbounded_send(Inbound::Alac(event));
+    }
 }
 
 impl EventListener for Listener {
@@ -112,7 +205,7 @@ impl EventListener for Listener {
         match event {
             AlacEvent::Wakeup => {
                 if flag(&self.shared.dirty) {
-                    let _ = self.tx.unbounded_send(AlacEvent::Wakeup);
+                    self.send(AlacEvent::Wakeup);
                 }
             }
             AlacEvent::PtyWrite(text) => self.shared.write(Cow::Owned(text.into_bytes())),
@@ -123,25 +216,96 @@ impl EventListener for Listener {
             AlacEvent::Title(title) => {
                 *self.shared.title.lock().unwrap() = Some(title);
                 if flag(&self.shared.title_pending) {
-                    let _ = self.tx.unbounded_send(AlacEvent::ResetTitle);
+                    self.send(AlacEvent::ResetTitle);
                 }
             }
             AlacEvent::ResetTitle => {
                 *self.shared.title.lock().unwrap() = None;
                 if flag(&self.shared.title_pending) {
-                    let _ = self.tx.unbounded_send(AlacEvent::ResetTitle);
+                    self.send(AlacEvent::ResetTitle);
                 }
             }
             AlacEvent::Bell => {
                 if flag(&self.shared.bell_pending) {
-                    let _ = self.tx.unbounded_send(AlacEvent::Bell);
+                    self.send(AlacEvent::Bell);
                 }
             }
             AlacEvent::MouseCursorDirty | AlacEvent::CursorBlinkingChange => {}
-            other => {
-                let _ = self.tx.unbounded_send(other);
-            }
+            other => self.send(other),
         }
+    }
+}
+
+/// alacritty's PTY, whose output passes through a [`Scanner`] on its way to the
+/// parser, which drops the sequences the scanner looks for.
+struct Tapped {
+    pty: tty::Pty,
+    scanner: Scanner,
+    found: Vec<Osc>,
+    listener: Listener,
+}
+
+impl std::io::Read for Tapped {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        use alacritty_terminal::tty::EventedReadWrite as _;
+        let read = self.pty.reader().read(buf)?;
+        self.scanner.scan(&buf[..read], &mut self.found);
+        let shared = &self.listener.shared;
+        if !self.found.is_empty()
+            && shared.program_said(self.found.drain(..))
+            && !shared.program_pending.swap(true, Ordering::AcqRel)
+        {
+            let _ = self.listener.tx.unbounded_send(Inbound::Program);
+        }
+        Ok(read)
+    }
+}
+
+impl alacritty_terminal::tty::EventedReadWrite for Tapped {
+    type Reader = Self;
+    type Writer = <tty::Pty as alacritty_terminal::tty::EventedReadWrite>::Writer;
+
+    unsafe fn register(
+        &mut self,
+        poller: &Arc<polling::Poller>,
+        event: polling::Event,
+        mode: polling::PollMode,
+    ) -> std::io::Result<()> {
+        // SAFETY: the caller's promise about the sources holds for the PTY's own.
+        unsafe { self.pty.register(poller, event, mode) }
+    }
+
+    fn reregister(
+        &mut self,
+        poller: &Arc<polling::Poller>,
+        event: polling::Event,
+        mode: polling::PollMode,
+    ) -> std::io::Result<()> {
+        self.pty.reregister(poller, event, mode)
+    }
+
+    fn deregister(&mut self, poller: &Arc<polling::Poller>) -> std::io::Result<()> {
+        self.pty.deregister(poller)
+    }
+
+    fn reader(&mut self) -> &mut Self {
+        self
+    }
+
+    fn writer(&mut self) -> &mut Self::Writer {
+        self.pty.writer()
+    }
+}
+
+impl alacritty_terminal::tty::EventedPty for Tapped {
+    fn next_child_event(&mut self) -> Option<alacritty_terminal::tty::ChildEvent> {
+        self.pty.next_child_event()
+    }
+}
+
+impl alacritty_terminal::event::OnResize for Tapped {
+    fn on_resize(&mut self, size: WindowSize) {
+        self.pty.on_resize(size);
     }
 }
 
@@ -183,6 +347,8 @@ pub struct Terminal {
     typed: AtomicBool,
     /// Set for a terminal whose shell runs on a server.
     remote: Option<Remote>,
+    /// What [`Program::records`] last said, as the UI shows it.
+    program_status: Option<osc::Record>,
     _events: Task<()>,
 }
 
@@ -191,7 +357,7 @@ impl EventEmitter<TerminalEvent> for Terminal {}
 struct Spawned {
     term: Arc<FairMutex<AlacTerm>>,
     shared: Arc<Shared>,
-    rx: mpsc::UnboundedReceiver<AlacEvent>,
+    rx: mpsc::UnboundedReceiver<Inbound>,
     pid: u32,
     #[cfg(unix)]
     pty_fd: i32,
@@ -211,7 +377,7 @@ const START_SIZE: WindowSize = WindowSize {
 type Emulator = (
     Arc<FairMutex<AlacTerm>>,
     Arc<Shared>,
-    mpsc::UnboundedReceiver<AlacEvent>,
+    mpsc::UnboundedReceiver<Inbound>,
     Listener,
 );
 
@@ -222,6 +388,8 @@ fn emulator(size: WindowSize) -> Emulator {
         title_pending: AtomicBool::new(false),
         bell_pending: AtomicBool::new(false),
         title: Mutex::new(None),
+        program_pending: AtomicBool::new(false),
+        program: Mutex::default(),
         window_size: Mutex::new(size),
         sender: OnceLock::new(),
         remote: OnceLock::new(),
@@ -296,6 +464,12 @@ fn spawn_pty(
     let pid = pty.child_watcher().pid().map_or(0, |p| p.get());
 
     let (term, shared, rx, listener) = emulator(size);
+    let pty = Tapped {
+        pty,
+        scanner: Scanner::default(),
+        found: Vec::new(),
+        listener: listener.clone(),
+    };
     let event_loop = EventLoop::new(term.clone(), listener, pty, true, false)?;
     let _ = shared.sender.set(event_loop.channel());
     event_loop.spawn();
@@ -368,6 +542,7 @@ impl Terminal {
             let mut terminal = Self::from_spawned(spawned, cx);
             terminal.remote = Some(Remote {
                 parser: Processor::new(),
+                scanner: Scanner::default(),
                 next: 0,
             });
             terminal
@@ -386,6 +561,8 @@ impl Terminal {
             return remote.next;
         }
         let skip = remote.next.saturating_sub(at) as usize;
+        let mut found = Vec::new();
+        remote.scanner.scan(&bytes[skip..], &mut found);
         {
             let mut term = self.term.lock();
             remote.parser.advance(&mut *term, &bytes[skip..]);
@@ -396,6 +573,9 @@ impl Terminal {
             }
         }
         remote.next = end;
+        if self.shared.program_said(found) {
+            self.take_program(cx);
+        }
         if !self.shared.dirty.swap(true, Ordering::AcqRel) {
             cx.emit(TerminalEvent::Activity);
             cx.notify();
@@ -434,7 +614,10 @@ impl Terminal {
                 }
                 let alive = this.update(cx, |this, cx| {
                     for event in batch {
-                        this.handle_event(event, cx);
+                        match event {
+                            Inbound::Alac(event) => this.handle_event(event, cx),
+                            Inbound::Program => this.take_program(cx),
+                        }
                     }
                 });
                 if alive.is_err() {
@@ -459,6 +642,7 @@ impl Terminal {
             hung_up: AtomicBool::new(false),
             typed: AtomicBool::new(false),
             remote: None,
+            program_status: None,
             _events: events,
         }
     }
@@ -466,6 +650,7 @@ impl Terminal {
     fn handle_event(&mut self, event: AlacEvent, cx: &mut Context<Self>) {
         match event {
             AlacEvent::Wakeup => {
+                self.check_foreground(cx);
                 self.refresh_process_name(cx);
                 cx.emit(TerminalEvent::Activity);
                 cx.notify();
@@ -524,10 +709,56 @@ impl Terminal {
                 show_ended(&mut self.term.lock(), code);
             }
             self.process_name = None;
+            if self.shared.program.lock().unwrap().records.settle() {
+                self.take_program(cx);
+            }
             cx.emit(TerminalEvent::Exited);
             cx.emit(TerminalEvent::TitleChanged);
             cx.notify();
         }
+    }
+
+    /// Reads what the I/O thread or [`Self::feed`] put in [`Shared::program`].
+    fn take_program(&mut self, cx: &mut Context<Self>) {
+        self.shared.program_pending.store(false, Ordering::Release);
+        let (status, notices) = {
+            let mut program = self.shared.program.lock().unwrap();
+            (
+                program.records.status(),
+                std::mem::take(&mut program.notices),
+            )
+        };
+        if status != self.program_status {
+            self.program_status = status;
+            cx.emit(TerminalEvent::ProgramStatus);
+            cx.notify();
+        }
+        for (title, body) in notices {
+            cx.emit(TerminalEvent::Notice { title, body });
+        }
+    }
+
+    /// Ends the working and blocked records of a program that no longer holds
+    /// the terminal. On every wakeup: tcgetpgrp is one cheap call.
+    #[cfg(unix)]
+    fn check_foreground(&mut self, cx: &mut Context<Self>) {
+        if self.remote.is_some() || self.exit_code.is_some() {
+            return;
+        }
+        // SAFETY: tcgetpgrp only reads the descriptor, which the PTY keeps open.
+        let pgrp = unsafe { libc::tcgetpgrp(self.pty_fd) };
+        if pgrp > 0 && self.shared.program.lock().unwrap().foreground_is(pgrp) {
+            self.take_program(cx);
+        }
+    }
+
+    #[cfg(not(unix))]
+    fn check_foreground(&mut self, _cx: &mut Context<Self>) {}
+
+    /// What the program running here last said about itself with OSC 7501 or
+    /// OSC 9;4, if it said anything.
+    pub fn program_status(&self) -> Option<&osc::Record> {
+        self.program_status.as_ref()
     }
 
     /// Name of the foreground process (e.g. "cargo" while `cargo run` runs), checked at
@@ -1227,5 +1458,130 @@ mod tests {
         assert_eq!(left, [spared]);
         unsafe { libc::kill(spared, libc::SIGKILL) };
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// Waits for what the I/O thread of `spawned` says about its program.
+    #[cfg(unix)]
+    fn program_news(spawned: &mut Spawned) -> (Option<osc::Record>, Vec<(Option<String>, String)>) {
+        let started = Instant::now();
+        loop {
+            while let Ok(event) = spawned.rx.try_recv() {
+                if let Inbound::Program = event {
+                    spawned
+                        .shared
+                        .program_pending
+                        .store(false, Ordering::Release);
+                    let mut program = spawned.shared.program.lock().unwrap();
+                    return (
+                        program.records.status(),
+                        std::mem::take(&mut program.notices),
+                    );
+                }
+            }
+            assert!(started.elapsed() < Duration::from_secs(5), "no news");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_program_in_a_pty_reports_its_status() {
+        let script = r"printf '\033]7501;state=blocked:kind=permission:app=test\033\\'; sleep 5";
+        let mut spawned = spawn_pty(
+            std::env::temp_dir(),
+            Some(vec!["sh".into(), "-c".into(), script.into()]),
+            Vec::new(),
+        )
+        .unwrap();
+        let (status, _) = program_news(&mut spawned);
+        let status = status.expect("a status");
+        assert_eq!(status.state, Some(osc::State::Blocked));
+        assert_eq!(status.kind, Some(osc::Kind::Permission));
+        assert_eq!(status.app.as_deref(), Some("test"));
+        unsafe { libc::kill(spawned.pid as i32, libc::SIGKILL) };
+    }
+
+    /// The probe is answered on the PTY, where the program reads it: here it
+    /// sends what it read back as a notification.
+    #[cfg(unix)]
+    #[test]
+    fn the_status_probe_is_answered_on_the_pty() {
+        let script = r"stty raw -echo; printf '\033]7501;?\033\\'; r=$(dd bs=1 count=10 2>/dev/null | od -An -tx1 | tr -d ' \n'); printf '\033]9;%s\007' $r; sleep 5";
+        let mut spawned = spawn_pty(
+            std::env::temp_dir(),
+            Some(vec!["sh".into(), "-c".into(), script.into()]),
+            Vec::new(),
+        )
+        .unwrap();
+        let (_, notices) = program_news(&mut spawned);
+        let reply: String = osc::STATUS_REPLY
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect();
+        assert_eq!(notices, [(None, reply)]);
+        unsafe { libc::kill(spawned.pid as i32, libc::SIGKILL) };
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_program_that_leaves_the_foreground_stops_working() {
+        let mut program = Program::default();
+        // Nothing live: nothing to watch.
+        assert!(!program.foreground_is(10));
+        assert_eq!(program.foreground, None);
+        program.records.apply(osc::Report {
+            id: String::new(),
+            record: osc::Record {
+                state: Some(osc::State::Blocked),
+                ..osc::Record::default()
+            },
+        });
+        assert!(!program.foreground_is(20));
+        assert!(!program.foreground_is(20));
+        // The shell took the terminal back.
+        assert!(program.foreground_is(10));
+        assert_eq!(program.records.status(), None);
+        assert_eq!(program.foreground, None);
+    }
+
+    /// With job control the shell gives the program its own process group, and
+    /// takes the terminal back when it ends.
+    #[cfg(unix)]
+    #[test]
+    fn the_foreground_changes_when_a_job_ends() {
+        let script = r"set -m; sh -c 'sleep 1'; set +m; sleep 10";
+        let spawned = spawn_pty(
+            std::env::temp_dir(),
+            Some(vec!["sh".into(), "-c".into(), script.into()]),
+            Vec::new(),
+        )
+        .unwrap();
+        // The shell leads its session, so its process group is its pid.
+        let shell = spawned.pid as i32;
+        let (mut job, mut back) = (None, false);
+        let started = Instant::now();
+        while !back && started.elapsed() < Duration::from_secs(15) {
+            let pgrp = unsafe { libc::tcgetpgrp(spawned.pty_fd) };
+            if pgrp > 0 && pgrp != shell {
+                job = Some(pgrp);
+            }
+            back = job.is_some() && pgrp == shell;
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        unsafe { libc::kill(-shell, libc::SIGKILL) };
+        assert!(job.is_some(), "the job never held the terminal");
+        assert!(back, "the shell never took it back");
+    }
+
+    #[test]
+    fn notices_past_the_limit_are_dropped() {
+        let (_, shared, _, _) = emulator(START_SIZE);
+        let notify = |body: &str| Osc::Notify {
+            title: None,
+            body: body.into(),
+        };
+        assert!(shared.program_said((0..MAX_NOTICES + 3).map(|i| notify(&i.to_string()))));
+        assert!(!shared.program_said([notify("more")]));
+        assert_eq!(shared.program.lock().unwrap().notices.len(), MAX_NOTICES);
     }
 }

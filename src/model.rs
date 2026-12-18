@@ -437,7 +437,89 @@ pub struct TermTab {
     pub command: Option<SharedString>,
     /// Output arrived while this tab was not on screen.
     pub unseen: bool,
+    /// What the program in it last said about itself (OSC 7501 or OSC 9;4),
+    /// and since when, in Unix seconds.
+    pub program: Option<(crate::terminal::osc::Record, u64)>,
+    /// Paces the notices its programs ask for (OSC 9, OSC 777).
+    pub notices: NoticeGate,
     pub _events: Subscription,
+}
+
+/// The least time between two notices from one terminal. A log full of OSC 9
+/// would otherwise fill the desktop and push real notices out of the Inbox.
+pub const NOTICE_EVERY: std::time::Duration = std::time::Duration::from_secs(5);
+/// A notice the same as the last one shown is dropped for this long.
+const NOTICE_REPEAT: std::time::Duration = std::time::Duration::from_secs(60);
+
+/// What [`NoticeGate::offer`] lets through.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Gate {
+    Show,
+    /// Counted for one notice once [`NOTICE_EVERY`] is over. `first`: the
+    /// first held since then, which sets the timer for [`NoticeGate::release`].
+    Hold {
+        first: bool,
+    },
+    /// The same as the last one shown.
+    Drop,
+}
+
+/// One notice per [`NOTICE_EVERY`] for a terminal; those in between become one
+/// "n more".
+#[derive(Debug, Default)]
+pub struct NoticeGate {
+    shown: Option<(std::time::Instant, String)>,
+    held: usize,
+}
+
+impl NoticeGate {
+    pub fn offer(&mut self, text: &str, now: std::time::Instant) -> Gate {
+        if let Some((at, last)) = &self.shown {
+            let since = now.saturating_duration_since(*at);
+            if last == text && since < NOTICE_REPEAT {
+                return Gate::Drop;
+            }
+            if since < NOTICE_EVERY || self.held > 0 {
+                self.held += 1;
+                return Gate::Hold {
+                    first: self.held == 1,
+                };
+            }
+        }
+        self.shown = Some((now, text.to_string()));
+        Gate::Show
+    }
+
+    /// How many were held, for the one notice that counts them.
+    pub fn release(&mut self, now: std::time::Instant) -> usize {
+        let held = std::mem::take(&mut self.held);
+        if held > 0
+            && let Some((at, _)) = &mut self.shown
+        {
+            *at = now;
+        }
+        held
+    }
+}
+
+impl TermTab {
+    /// The program's state as a session's. Done needs the person until the tab
+    /// was looked at, as an unread turn does.
+    pub fn program_status(&self) -> Option<Status> {
+        let (record, _) = self.program.as_ref()?;
+        program_status(record.state(), self.unseen)
+    }
+}
+
+fn program_status(state: crate::terminal::osc::State, unseen: bool) -> Option<Status> {
+    use crate::terminal::osc::State;
+    Some(match state {
+        State::Working => Status::Working,
+        State::Blocked => Status::NeedsInput,
+        State::Error => Status::Error,
+        State::Done if unseen => Status::NeedsInput,
+        State::Done | State::Idle => return None,
+    })
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -1464,9 +1546,16 @@ impl Environment {
         !self.sessions.is_empty() && self.sessions.iter().all(|s| s.settled)
     }
 
-    /// The most urgent state of any session, for the sidebar dot.
+    /// The most urgent state of any session, or of a program in a dock
+    /// terminal, for the sidebar dot.
     pub fn aggregate_status(&self) -> Status {
-        let any = |st: Status| self.sessions.iter().any(|s| s.attention() == st);
+        let any = |st: Status| {
+            self.sessions.iter().any(|s| s.attention() == st)
+                || self
+                    .terminals
+                    .iter()
+                    .any(|t| t.program_status() == Some(st))
+        };
         if any(Status::NeedsInput) {
             Status::NeedsInput
         } else if any(Status::Working) {
@@ -1844,6 +1933,44 @@ pub fn unique_icon(icon: u64, taken: impl Fn(u64) -> bool) -> u64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_flood_of_notices_shows_one_then_counts_the_rest() {
+        let start = std::time::Instant::now();
+        let at = |s: u64| start + std::time::Duration::from_secs(s);
+        let mut gate = NoticeGate::default();
+        assert_eq!(gate.offer("a", at(0)), Gate::Show);
+        assert_eq!(gate.offer("a", at(1)), Gate::Drop);
+        assert_eq!(gate.offer("b", at(1)), Gate::Hold { first: true });
+        assert_eq!(gate.offer("c", at(2)), Gate::Hold { first: false });
+        // Until the held ones are counted, the rest wait with them.
+        assert_eq!(gate.offer("d", at(9)), Gate::Hold { first: false });
+        assert_eq!(gate.release(at(9)), 3);
+        assert_eq!(gate.release(at(9)), 0);
+        assert_eq!(gate.offer("e", at(10)), Gate::Hold { first: true });
+        gate.release(at(14));
+        assert_eq!(gate.offer("f", at(20)), Gate::Show);
+        assert_eq!(gate.offer("a", at(22)), Gate::Hold { first: true });
+        gate.release(at(22));
+        // A repeat of the last one shown stays away for a minute.
+        assert_eq!(gate.offer("f", at(80)), Gate::Drop);
+        assert_eq!(gate.offer("f", at(83)), Gate::Show);
+    }
+
+    #[test]
+    fn a_terminal_program_shows_as_a_session_would() {
+        use crate::terminal::osc::State;
+        assert_eq!(program_status(State::Working, false), Some(Status::Working));
+        assert_eq!(
+            program_status(State::Blocked, false),
+            Some(Status::NeedsInput)
+        );
+        assert_eq!(program_status(State::Error, false), Some(Status::Error));
+        // Done is like an unread turn until the tab is looked at.
+        assert_eq!(program_status(State::Done, true), Some(Status::NeedsInput));
+        assert_eq!(program_status(State::Done, false), None);
+        assert_eq!(program_status(State::Idle, true), None);
+    }
 
     #[test]
     fn a_repository_gives_each_new_session_a_worktree() {

@@ -66,6 +66,11 @@ pub(super) enum Open {
     Branches {
         root: PathBuf,
     },
+    /// A dock terminal, by its number in the environment at `env`.
+    Terminal {
+        env: PathBuf,
+        number: usize,
+    },
     /// A GitHub notification, by thread id; the inbox when a notice was about several.
     GitHub(Option<String>),
     /// A card of the user's PR agent in the GitHub tab, by item id.
@@ -111,6 +116,9 @@ impl Open {
                 run: Some(run),
             } => format!("open:run:{run}:{}", root.display()).into(),
             Open::Branches { root } => format!("open:branches:{}", root.display()).into(),
+            Open::Terminal { env, number } => {
+                format!("open:terminal:{number}:{}", env.display()).into()
+            }
             Open::GitHub(None) => "open:github".into(),
             Open::GitHub(Some(thread)) => format!("open:github:{thread}").into(),
             Open::Pilot(id) => format!("open:pilot:{id}").into(),
@@ -168,6 +176,13 @@ impl Open {
                 })
             }
             ("branches", root) if !root.is_empty() => Some(Open::Branches { root: root.into() }),
+            ("terminal", rest) => {
+                let (number, env) = rest.split_once(':')?;
+                Some(Open::Terminal {
+                    env: env.into(),
+                    number: number.parse().ok()?,
+                })
+            }
             ("github", "") => Some(Open::GitHub(None)),
             ("github", thread) => Some(Open::GitHub(Some(thread.to_string()))),
             ("pilot", id) if !id.is_empty() => Some(Open::Pilot(id.to_string())),
@@ -390,6 +405,7 @@ impl Shell {
                     self.open_branches_tab(window, cx);
                 }
             }
+            Some(Open::Terminal { env, number }) => self.show_terminal(&env, number, window, cx),
             Some(Open::GitHub(thread)) => self.open_github_notice(thread, window, cx),
             Some(Open::Pilot(id)) => self.open_pilot_notice(&id, window, cx),
             #[cfg(feature = "coderlabs")]
@@ -632,6 +648,7 @@ impl Shell {
                 updated: s.updated,
             });
         }
+        rows.extend(self.program_rows(now, cx));
         isl::sort_rows(&mut rows);
         let today = crate::platform::local_time(now).map(|t| (t.year, t.month, t.day));
         let spent: f64 = self
@@ -669,6 +686,46 @@ impl Shell {
             let _ = link.wake_feed.unbounded_send(());
         }
         self.island = Some(link);
+    }
+
+    /// The programs in dock terminals that said how they are doing, as the
+    /// island lists sessions.
+    fn program_rows(&self, now: u64, cx: &App) -> Vec<isl::Row> {
+        use crate::terminal::osc::State;
+        let mut rows = Vec::new();
+        for env in self.projects.iter().flat_map(|p| &p.environments) {
+            for tab in &env.terminals {
+                let Some((record, since)) = &tab.program else {
+                    continue;
+                };
+                let recent = now.saturating_sub(*since) < RECENT_SECS;
+                let status = match record.state() {
+                    State::Working => isl::Status::Working,
+                    State::Blocked => isl::Status::Waiting,
+                    State::Error if recent => isl::Status::Error,
+                    State::Done if recent => isl::Status::Done,
+                    _ => continue,
+                };
+                let title: SharedString = tab.terminal.read(cx).title();
+                let text = |t: &Option<String>| t.clone().map(SharedString::from);
+                rows.push(isl::Row {
+                    key: Open::Terminal {
+                        env: env.path.clone(),
+                        number: tab.number,
+                    }
+                    .key(),
+                    status,
+                    model: text(&record.app).unwrap_or_else(|| title.clone()),
+                    doing: text(&record.msg)
+                        .or_else(|| text(&record.title))
+                        .unwrap_or(title),
+                    elapsed: SharedString::default(),
+                    cost: SharedString::default(),
+                    updated: *since,
+                });
+            }
+        }
+        rows
     }
 
     /// The card for a turn that ended, a question, or a failure.
@@ -1003,6 +1060,10 @@ mod tests {
             Open::Branches {
                 root: "/home/k/app".into(),
             },
+            Open::Terminal {
+                env: "/home/k/my:app".into(),
+                number: 3,
+            },
             Open::GitHub(None),
             Open::GitHub(Some("27219075342".into())),
             Open::Pilot("brief-95-40a1b2c".into()),
@@ -1065,6 +1126,8 @@ mod tests {
             "open:deploys",
             "open:run:x:/r",
             "open:run:7",
+            "open:terminal:x:/r",
+            "open:terminal:3",
             "open:task:",
             "open:usage:more",
             "open:pilot:",

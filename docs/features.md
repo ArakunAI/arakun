@@ -270,6 +270,17 @@ copy of it, rename it back, and start a version that can read it.
   the server (see [Arakun server](server.md)).
 - **Terminals.** A dock of terminals per environment (alacritty_terminal; ConPTY on
   Windows), numbered so agents and scripts can read them with `arakun logs`.
+  A program in a dock terminal can say how it is doing with the
+  [Program Status Protocol](https://www.superlogical.com/rex/docs/build/program-status)
+  (OSC 7501), as Claude Code 2.1.295 and later do, or with OSC 9;4 progress. Its tab
+  shows the same mark a session does, a program that waits on you shows in Needs you
+  and on the environment's mark, and the island lists it with the sessions. A
+  notification it sends with OSC 9 or OSC 777 becomes a notice (island, desktop
+  notification and Inbox) unless that terminal is on screen. No hooks needed.
+  On Linux and macOS, a program that stops holding the terminal (it ends, crashes or
+  is stopped with Ctrl+Z) stops showing as working or waiting. On Windows and in a
+  server's terminals there is no way to tell, so that state stays until the program
+  reports again or the terminal closes.
 - **Running servers.** While a local server runs in one of your projects, the status
   bar says how many do and the memory they hold (**2 running · 780 MB**). A click
   lists them by project: the port, the command, who started it (a dock terminal, an
@@ -581,7 +592,9 @@ Arakun starts, any draft that has not changed for 90 days goes.
   [docs/windows.md](windows.md). There it also shows agents that run outside
   Arakun, such as Claude Code in another terminal: their hooks call
   `arakun island hook`, and any other agent can use `arakun island session <id> <state>`.
-  The setup is in docs/windows.md. On a MacBook it grows out of the notch, or out of
+  The setup is in docs/windows.md. On every platform it also lists a program in a dock
+  terminal that reports its state with OSC 7501, such as Claude Code, with no hooks
+  (see **Terminals**). On a MacBook it grows out of the notch, or out of
   the screen's own Dynamic Island on the models that have one, and sits on the built-in
   screen. On a Mac without
   either it hangs from the top of the main screen. Turning it off in Settings ends that
