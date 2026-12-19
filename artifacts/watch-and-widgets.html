@@ -1,0 +1,376 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Watch app and widgets</title>
+<meta name="description" content="Mockups of the redesigned Apple Watch and Wear OS apps and the new widgets on the watch, iPhone and Android.">
+<style>
+  :root {
+    --ground: #0b0b0b; --ink: #ebebeb; --mute: #9a9a9a; --line: #2a2a2a; --panel: #141414;
+    /* design/tokens.json, the dark set: a watch is always dark. */
+    --w-bg: #000; --w-raised: #1a1a1a; --w-text: #ebebeb; --w-subtle: rgba(235,235,235,.6); --w-faint: rgba(235,235,235,.42);
+    --w-accent: #ffb547; --w-on-accent: #0b0b0b; --w-link: #86a6f2; --w-error: #f85149; --w-success: #3fb950; --w-border: rgba(235,235,235,.13);
+    color-scheme: dark;
+  }
+  @media (prefers-color-scheme: light) {
+    :root { --ground: #ffffff; --ink: #121212; --mute: #5c5c5c; --line: #e3e3e3; --panel: #f6f6f4; color-scheme: light; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 32px 24px 64px; background: var(--ground); color: var(--ink); font: 15px/1.5 Geist, system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 1180px; margin: 0 auto; }
+  .eyebrow { font: 500 12px/1 "Geist Mono", ui-monospace, monospace; letter-spacing: .08em; text-transform: uppercase; color: var(--mute); }
+  h1 { margin: 10px 0 6px; font-size: 32px; line-height: 1.15; font-weight: 600; letter-spacing: -.02em; }
+  h2 { margin: 48px 0 4px; font-size: 20px; font-weight: 600; letter-spacing: -.01em; }
+  p.lead { margin: 0 0 8px; color: var(--mute); max-width: 68ch; }
+  .grid { display: flex; flex-wrap: wrap; gap: 28px 24px; margin-top: 20px; align-items: flex-start; }
+  figure { margin: 0; width: 208px; }
+  figure.wide { width: 340px; }
+  figcaption { margin-top: 10px; font-size: 13px; line-height: 1.4; color: var(--mute); }
+  figcaption b { display: block; color: var(--ink); font-weight: 600; }
+
+  /* An Apple Watch: 45 mm is 198 by 242 points. */
+  .watch { width: 208px; height: 252px; padding: 5px; border-radius: 46px; background: #1c1c1e; box-shadow: 0 0 0 1px #3a3a3c inset, 0 6px 24px rgba(0,0,0,.25); }
+  .screen { position: relative; width: 198px; height: 242px; border-radius: 41px; overflow: hidden; background: var(--w-bg); color: var(--w-text);
+    font: 15px/1.25 -apple-system, "SF Pro Text", Geist, system-ui, sans-serif; padding: 38px 8px 8px; display: flex; flex-direction: column; gap: 5px; }
+  .screen.dim { filter: brightness(.45) saturate(.6); }
+  .bar { position: absolute; top: 7px; height: 26px; left: 14px; right: 16px; display: flex; justify-content: space-between; align-items: center; font-size: 13px; font-weight: 600; }
+  .bar .time { color: var(--w-subtle); font-weight: 500; }
+  .bar .where { color: var(--w-accent); display: flex; align-items: center; gap: 3px; }
+  .round { width: 26px; height: 26px; border-radius: 50%; background: var(--w-raised); display: grid; place-items: center; font-size: 17px; line-height: 1; color: var(--w-text); }
+  .head { font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--w-faint); padding: 3px 6px 0; }
+  .row { background: var(--w-raised); border-radius: 14px; padding: 7px 9px; display: grid; grid-template-columns: 10px 1fr; column-gap: 6px; align-items: start; }
+  .row .t { font-weight: 500; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+  .row .s { grid-column: 2; font-size: 12px; color: var(--w-subtle); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .row .s.ask { color: var(--w-accent); }
+  .row .s.bad { color: var(--w-error); }
+  .mark { width: 8px; height: 8px; border-radius: 50%; margin-top: 5px; }
+  .mark.needs { background: var(--w-accent); }
+  .mark.failed { background: var(--w-error); }
+  .mark.working { border: 1.5px solid var(--w-link); animation: pulse 1.2s ease-in-out infinite; }
+  @keyframes pulse { 50% { opacity: .35; } }
+  @media (prefers-reduced-motion: reduce) { .mark.working { animation: none; } }
+  .swipe { display: grid; grid-template-columns: 1fr 44px 44px; gap: 4px; }
+  .swipe .row .t { display: block; white-space: nowrap; text-overflow: ellipsis; }
+  .act { border-radius: 14px; display: grid; place-items: center; font-size: 11px; font-weight: 600; }
+  .act.yes { background: var(--w-accent); color: var(--w-on-accent); }
+  .act.no { background: #3a1c1a; color: var(--w-error); }
+  .me { align-self: flex-end; max-width: 86%; background: var(--w-raised); border-radius: 14px 14px 4px 14px; padding: 6px 9px; }
+  .agent { padding: 0 4px; }
+  .tool { padding: 0 4px; font-size: 12px; color: var(--w-faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tool::before { content: "› "; }
+  .state { display: flex; align-items: center; gap: 6px; padding: 0 4px; font-size: 12px; color: var(--w-link); }
+  .state .mark { margin: 0; }
+  .card { border: 1px solid rgba(255,181,71,.45); background: rgba(255,181,71,.08); border-radius: 14px; padding: 7px 9px; }
+  .card .k { font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--w-accent); }
+  .btn { border-radius: 999px; padding: 8px 10px; text-align: center; font-weight: 600; background: var(--w-raised); }
+  .btn.main { background: var(--w-accent); color: var(--w-on-accent); }
+  .btn.red { color: var(--w-error); }
+  .btn.small { padding: 6px 10px; font-size: 13px; }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
+  .foot { margin-top: auto; display: grid; grid-template-columns: 1fr 40px; gap: 5px; }
+  .foot .btn { padding: 7px 8px; }
+  .center { margin: auto 0; text-align: center; padding: 0 8px; display: flex; flex-direction: column; align-items: center; gap: 5px; }
+  .center img { width: 74px; }
+  .center .h { font-weight: 600; }
+  .center .p { font-size: 12px; color: var(--w-subtle); }
+  .note { font-size: 12px; color: var(--w-subtle); padding: 0 6px; }
+  .check { margin-left: auto; color: var(--w-accent); font-weight: 700; }
+  .line { display: flex; align-items: center; gap: 7px; background: var(--w-raised); border-radius: 14px; padding: 8px 10px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--w-success); flex: none; }
+  .dot.off { background: transparent; border: 1.5px solid var(--w-faint); }
+
+  /* Watch faces and the Smart Stack. */
+  .face { background: radial-gradient(circle at 50% 40%, #16202f, #000 70%); padding: 14px; justify-content: space-between; }
+  .clock { font-size: 54px; font-weight: 300; letter-spacing: -.03em; text-align: right; line-height: 1; margin-top: 14px; }
+  .stack { background: rgba(255,255,255,.1); border-radius: 18px; padding: 9px 11px; backdrop-filter: blur(8px); }
+  .stack .app { font-size: 11px; font-weight: 700; color: var(--w-accent); display: flex; justify-content: space-between; }
+  .stack .app span { color: var(--w-subtle); font-weight: 500; }
+  .stack .t { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .stack .s { font-size: 12px; color: var(--w-subtle); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .comps { display: flex; justify-content: space-between; align-items: flex-end; }
+  .circ { width: 46px; height: 46px; border-radius: 50%; background: rgba(255,255,255,.12); display: grid; place-items: center; text-align: center; line-height: 1; }
+  .circ b { font-size: 19px; color: var(--w-accent); display: block; }
+  .circ small { font-size: 8px; color: var(--w-subtle); letter-spacing: .04em; text-transform: uppercase; }
+  .inline { font-size: 12px; color: var(--w-accent); font-weight: 600; text-align: right; }
+
+  /* The phones' widgets. */
+  .wall { border-radius: 28px; padding: 18px; background: linear-gradient(160deg, #27364b, #131a26); display: flex; flex-wrap: wrap; gap: 14px; }
+  .wall.lock { background: linear-gradient(170deg, #3b2f4a, #0f1320); flex-direction: column; align-items: center; color: #fff; }
+  .wg { border-radius: 22px; background: #0b0b0b; color: var(--w-text); padding: 13px; font: 13px/1.3 -apple-system, "SF Pro Text", Geist, system-ui, sans-serif; display: flex; flex-direction: column; }
+  .wg.light { background: #fff; color: #121212; --w-subtle: rgba(18,18,18,.72); --w-accent: #d47f00; --w-link: #3b5fc0; --w-error: #cf222e; --w-border: rgba(18,18,18,.13); }
+  .wg.small { width: 142px; height: 142px; }
+  .wg.medium { width: 304px; height: 142px; }
+  .wg .top { display: flex; justify-content: space-between; align-items: center; font-size: 11px; font-weight: 700; letter-spacing: .03em; color: var(--w-subtle); }
+  .wg .n { font-size: 38px; font-weight: 600; line-height: 1; color: var(--w-accent); letter-spacing: -.03em; }
+  .wg .lbl { font-size: 12px; color: var(--w-subtle); }
+  .wg .t { font-weight: 600; margin-top: auto; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+  .wg.small .t { display: block; white-space: nowrap; text-overflow: ellipsis; }
+  .wg.small .n { font-size: 32px; }
+  .wg .s { font-size: 12px; color: var(--w-accent); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .wg .li { display: grid; grid-template-columns: 10px 1fr auto; column-gap: 7px; align-items: center; padding: 5px 0; border-top: 1px solid var(--w-border); }
+  .wg .li:first-of-type { margin-top: 7px; }
+  .wg .li .mark { margin: 0; }
+  .wg .li .x { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 500; }
+  .wg .li .y { font-size: 11px; color: var(--w-subtle); }
+  .wg .li .y.ask { color: var(--w-accent); }
+  .lockclock { font-size: 58px; font-weight: 600; letter-spacing: -.03em; line-height: 1; }
+  .lockrow { display: flex; gap: 12px; align-items: center; }
+  .lockrect { width: 150px; font: 12px/1.3 -apple-system, system-ui, sans-serif; }
+  .lockrect b { display: block; font-size: 13px; }
+  .lockrect span { opacity: .75; display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .lockcirc { width: 52px; height: 52px; border-radius: 50%; background: rgba(255,255,255,.16); display: grid; place-items: center; font-weight: 700; font-size: 20px; }
+  .android { border-radius: 26px; }
+
+  /* Wear OS is round. */
+  .wear { width: 216px; height: 216px; padding: 6px; border-radius: 50%; background: #1c1c1e; box-shadow: 0 0 0 1px #3a3a3c inset, 0 6px 24px rgba(0,0,0,.25); }
+  .wear .screen { width: 204px; height: 204px; border-radius: 50%; padding: 22px 20px 10px; }
+  .wear .title { text-align: center; font-size: 13px; font-weight: 600; color: var(--w-accent); }
+  .wear .row { border-radius: 20px; }
+  .tile { align-items: center; justify-content: center; text-align: center; gap: 3px; }
+  .tile .k { font-size: 11px; font-weight: 700; color: var(--w-accent); letter-spacing: .04em; text-transform: uppercase; }
+  .tile .t { font-weight: 600; padding: 0 6px; }
+  .tile .s { font-size: 12px; color: var(--w-subtle); }
+  .tile .btn { margin-top: 5px; padding: 6px 16px; font-size: 13px; }
+  table { border-collapse: collapse; margin-top: 16px; width: 100%; max-width: 860px; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 12px 8px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { font-weight: 600; color: var(--mute); font-size: 12px; letter-spacing: .04em; text-transform: uppercase; }
+</style>
+<main>
+  <div class="eyebrow">Design proposal · not approved yet</div>
+  <h1>A better watch app, and widgets</h1>
+  <p class="lead">What the Apple Watch app would look like after the redesign, the four new things it can do, and the widgets for the watch, the iPhone and Android. Made-up sessions, the real colors of <code>design/tokens.json</code>. The working mark pulses, as on the phone.</p>
+
+  <h2>Apple Watch: sessions</h2>
+  <p class="lead">The list is grouped the way the phone groups it, and each row says what it waits for. Status uses the phone's marks: an amber dot needs you, a blue ring is working, red failed, nothing when done.</p>
+  <div class="grid">
+    <figure>
+      <div class="watch"><div class="screen" role="img" aria-label="The sessions list, grouped into Needs you and Working">
+        <div class="bar"><span class="round" aria-hidden="true">+</span><span class="where">studio ▾</span><span class="time">10:09</span></div>
+        <div class="head">Needs you · 2</div>
+        <div class="row"><span class="mark needs"></span><span class="t">Fix the login redirect</span><span class="s ask">Run: npm test</span></div>
+        <div class="row"><span class="mark failed"></span><span class="t">Bump the parser</span><span class="s bad">Stopped with an error</span></div>
+        <div class="head">Working</div>
+        <div class="row"><span class="mark working"></span><span class="t">Write the release notes</span><span class="s">web · 2 min</span></div>
+      </div></div>
+      <figcaption><b>Sessions</b>Plus starts a session. The computer's name opens the list of computers.</figcaption>
+    </figure>
+    <figure>
+      <div class="watch"><div class="screen" role="img" aria-label="A waiting session swiped left to show Allow and Deny">
+        <div class="bar"><span class="round" aria-hidden="true">+</span><span class="where">studio ▾</span><span class="time">10:09</span></div>
+        <div class="head">Needs you · 2</div>
+        <div class="swipe"><div class="row"><span class="mark needs"></span><span class="t">Fix the login redirect</span><span class="s ask">Run: npm test</span></div><div class="act no">Deny</div><div class="act yes">Allow</div></div>
+        <div class="row"><span class="mark failed"></span><span class="t">Bump the parser</span><span class="s bad">Stopped with an error</span></div>
+        <div class="head">Working</div>
+        <div class="row"><span class="mark working"></span><span class="t">Write the release notes</span><span class="s">web · 2 min</span></div>
+      </div></div>
+      <figcaption><b>Answer from the list</b>Swipe a permission to allow it once or deny it. A question still opens the session.</figcaption>
+    </figure>
+    <figure>
+      <div class="watch"><div class="screen" role="img" aria-label="The list of computers with studio picked">
+        <div class="bar"><span>Computers</span><span class="time">10:09</span></div>
+        <div class="line"><span class="dot"></span>studio<span class="check">✓</span></div>
+        <div class="line"><span class="dot"></span>macbook</div>
+        <div class="line" style="color:var(--w-subtle)"><span class="dot off"></span>cloud-1</div>
+        <div class="note">The phone follows: both show the same computer.</div>
+      </div></div>
+      <figcaption><b>Switch computer</b>Green is online. Picking one changes the phone's pick too.</figcaption>
+    </figure>
+    <figure>
+      <div class="watch"><div class="screen" role="img" aria-label="Choosing a project for a new session">
+        <div class="bar"><span>New session</span><span class="time">10:09</span></div>
+        <div class="head">Where</div>
+        <div class="line">web<span class="check" style="color:var(--w-faint);font-weight:500;font-size:12px">main</span></div>
+        <div class="line">core<span class="check" style="color:var(--w-faint);font-weight:500;font-size:12px">main</span></div>
+        <div class="line">web<span class="check" style="color:var(--w-faint);font-weight:500;font-size:12px">fix-login</span></div>
+        <div class="note">Then say the prompt.</div>
+      </div></div>
+      <figcaption><b>New session</b>Pick where, dictate the prompt, and the new session opens. It starts with that environment's own agent and model.</figcaption>
+    </figure>
+  </div>
+
+  <h2>Apple Watch: one session</h2>
+  <p class="lead">Your prompts are bubbles, the agent's words are plain text, tool calls are one faint line each. What it asks sits in a card above the buttons, and Reply offers the common answers before dictation.</p>
+  <div class="grid">
+    <figure>
+      <div class="watch"><div class="screen" role="img" aria-label="A working session with its transcript, a Reply button and Stop">
+        <div class="bar"><span>‹ Release notes</span><span class="time">10:09</span></div>
+        <div class="me">Write the notes for 0.45</div>
+        <div class="tool">Ran git log v0.44.0..HEAD</div>
+        <div class="agent">Found 31 changes. Grouping them now.</div>
+        <div class="state"><span class="mark working"></span>Working · 2 min</div>
+        <div class="foot"><div class="btn">Reply</div><div class="btn red" aria-label="Stop">■</div></div>
+      </div></div>
+      <figcaption><b>Working</b>Stop asks once more in a dialog before it stops the turn.</figcaption>
+    </figure>
+    <figure>
+      <div class="watch"><div class="screen" role="img" aria-label="A session asking permission to run npm test, with Allow and Deny">
+        <div class="bar"><span>‹ Login redirect</span><span class="time">10:09</span></div>
+        <div class="agent">The fix is in login.ts. I'd like to run the tests.</div>
+        <div class="card"><div class="k">Run</div>npm test</div>
+        <div class="btn main">Allow</div>
+        <div class="two"><div class="btn small">Deny</div><div class="btn small">Reply</div></div>
+      </div></div>
+      <figcaption><b>It asks</b>Allow is the main button: Double Tap presses it. A tap plays the success or failure haptic.</figcaption>
+    </figure>
+    <figure>
+      <div class="watch"><div class="screen" role="img" aria-label="Quick replies: Continue, Yes, No, and Dictate">
+        <div class="bar"><span>Reply</span><span class="time">10:09</span></div>
+        <div class="btn main">Dictate…</div>
+        <div class="btn small">Continue</div>
+        <div class="two"><div class="btn small">Yes</div><div class="btn small">No</div></div>
+        <div class="btn small">Run the tests</div>
+      </div></div>
+      <figcaption><b>Quick replies</b>One tap sends it. Dictate opens the system's input, with Scribble and the keyboard.</figcaption>
+    </figure>
+    <figure>
+      <div class="watch"><div class="screen dim" role="img" aria-label="The same session dimmed for Always-On">
+        <div class="bar"><span>‹ Release notes</span><span class="time">10:09</span></div>
+        <div class="me">Write the notes for 0.45</div>
+        <div class="tool">Ran git log v0.44.0..HEAD</div>
+        <div class="agent">Found 31 changes. Grouping them now.</div>
+        <div class="state"><span class="mark" style="border:1.5px solid var(--w-link)"></span>Working · 2 min</div>
+      </div></div>
+      <figcaption><b>Wrist down</b>Always-On dims it, hides the buttons and holds the mark still.</figcaption>
+    </figure>
+  </div>
+
+  <h2>Apple Watch: when there is nothing to show</h2>
+  <div class="grid">
+    <figure>
+      <div class="watch"><div class="screen" role="img" aria-label="Signed out: the raccoon and Sign in on your phone">
+        <div class="center"><img src="data:image/svg+xml;base64,PD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0iVVRGLTgiPz4KPHN2ZyBpZD0iQ2FwYV8yIiBkYXRhLW5hbWU9IkNhcGEgMiIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIiB2aWV3Qm94PSIwIDAgMTc4LjU0IDEzNy4xNiI+CiAgPGRlZnM+CiAgICA8c3R5bGU+CiAgICAgIC5jbHMtMSB7CiAgICAgICAgZmlsbDogI2ZmYjU0NzsKICAgICAgfQoKICAgICAgLmNscy0yIHsKICAgICAgICBmaWxsOiAjZjFlZmU4OwogICAgICB9CgogICAgICAuY2xzLTMsIHBhdGg6bm90KFtjbGFzc10pIHsKICAgICAgICBmaWxsOiAjMTUxNTE1OwogICAgICB9CgogICAgICAuY2xzLTMsIC5jbHMtMiB7CiAgICAgICAgZmlsbC1ydWxlOiBldmVub2RkOwogICAgICB9CiAgICA8L3N0eWxlPgogIDwvZGVmcz4KICA8ZyBpZD0iQ2FwYV8xLTIiIGRhdGEtbmFtZT0iQ2FwYSAxIj4KICAgIDxnPgogICAgICA8cGF0aCBjbGFzcz0iY2xzLTIiIGQ9Ik04OS4yNyw3LjI1Yy03LjkzLjAxLTE1LjgzLDEuMzYtMjMuMzUsMy44OC0yLjI3Ljc2LTQuNTYsMS42LTYuNzIsMi42My0uNDYuMjEtMi4xNywxLjMtMi43LDEuMjQtLjMzLS4wMy00LjU4LTQuMjUtNS42LTUuMTNDNDQuMjgsNC4xOSwzMS4zNS0zLjE5LDIyLjYxLDEuNDhjLTguNDgsNC41My04Ljc2LDE1Ljc1LTYuOTEsMjQuMDEuODEsMy42MiwyLjA5LDcuMDksMy41OCwxMC40Ny4zMS43LDMuMTksNS45NiwzLjE4LDYuMDEtLjEzLjY2LTIuNTIsNC42OC0yLjgsNS4yMy0yLjkxLDUuNzctNS42MiwxMy44OS05LjkxLDE4LjU1LTIuMTIsMi4zMS00LjM4LDQuMjgtNy4yLDUuNjMtLjM5LjE5LTEuNzguNDgtMS45MS45OS0uMDYuMjUuMTcuNjQuMjUuODUsMS4wMSwyLjc1LDQuNzQsMy44LDQuNiw2LjcyQzUuMzQsODMuMTEtLjA0LDg0LjczLDAsODUuNDNjLjA1Ljk5LjQ2LDEuOTguNzgsMi45MSwxLjI5LDMuODEsMy4xNyw3LjI1LDUuMjUsMTAuNjcsMi45NCw0LjgxLDExLjAxLDEzLjI1LDExLjE5LDEzLjQxLjY3LjYzLDEuNDUsMS4yNSwyLjE3LDEuODQuOTguNzksMi4xMiwxLjQ3LDMuMTUsMi4yNCw2LjY2LDUuMDMsMTMuNjksOS4wMiwyMS40NiwxMi4xLjMyLjEzLDEuMzYuNjIsMS42Mi42OC41NC4xNSwxLjA3LjQsMS41OS41OSwxMy41LDUuMDMsMjcuNjgsNy4xNiw0Mi4wNiw3LjI5LDE0LjM4LS4xMywyOC41Ni0yLjI2LDQyLjA2LTcuMjkuNTItLjE5LDEuMDUtLjQ0LDEuNTktLjU5LjI2LS4wNiwxLjMtLjU1LDEuNjItLjY4LDcuNzctMy4wOCwxNC44LTcuMDcsMjEuNDYtMTIuMSwxLjAzLS43NywyLjE3LTEuNDUsMy4xNS0yLjI0LjcyLS41OSwxLjUtMS4yMSwyLjE3LTEuODQuMTgtLjE2LDguMjUtOC42LDExLjE5LTEzLjQxLDIuMDgtMy40MiwzLjk2LTYuODYsNS4yNS0xMC42Ny4zMi0uOTMuNzMtMS45Mi43OC0yLjkxLjA0LS43LTUuMzQtMi4zMi01LjQ5LTUuNDktLjE0LTIuOTIsMy41OS0zLjk3LDQuNi02LjcyLjA4LS4yMS4zMS0uNi4yNS0uODUtLjEzLS41MS0xLjUyLS44LTEuOTEtLjk5LTIuODItMS4zNS01LjA4LTMuMzItNy4yLTUuNjMtNC4yOS00LjY2LTctMTIuNzgtOS45MS0xOC41NS0uMjgtLjU1LTIuNjctNC41Ny0yLjgtNS4yMywwLS4wNSwyLjg3LTUuMzEsMy4xOC02LjAxLDEuNDktMy4zOCwyLjc3LTYuODUsMy41OC0xMC40NywxLjg1LTguMjYsMS41Ny0xOS40OC02LjkxLTI0LjAxLTguNzQtNC42Ny0yMS42NywyLjcxLTI4LjI5LDguMzktMS4wMi44OC01LjI3LDUuMS01LjYsNS4xMy0uNTMuMDYtMi4yNC0xLjAzLTIuNy0xLjI0LTIuMTYtMS4wMy00LjQ1LTEuODctNi43Mi0yLjYzLTcuNTItMi41Mi0xNS40Mi0zLjg3LTIzLjM1LTMuODhaIi8+CiAgICAgIDxwYXRoIGNsYXNzPSJjbHMtMyIgZD0iTTI1LjYxLDM1LjE0Yy0uNTItLjk5LS44LTEuNTItLjg0LTEuNi0xLjUyLTMuNDQtMi41OS02LjU2LTMuMjItOS4zNi0yLjA0LTkuMTMtLjc1LTE0LjkzLDMuODktMTcuNDEsMi4zMi0xLjI0LDUuNjQtMS4wMyw5Ljk3LjYzLDQuMDgsMS41Niw3Ljk0LDMuOSwxMS41Nyw3LjAxLjE3LjE1Ljc4LjczLDEuODMsMS43My43Ni43MiwxLjQ3LDEuMzYsMi4xMywxLjkzLTYuMzgsOC4yOS0xNC44MiwxMy45OC0yNS4zMywxNy4wN1oiLz4KICAgICAgPHBhdGggY2xhc3M9ImNscy0zIiBkPSJNMTI3LjYsMTguMDZjLjY2LS41NiwxLjM3LTEuMiwyLjEzLTEuOTIsMS4wNS0xLDEuNjUtMS41OCwxLjgyLTEuNzIsMy42My0zLjEyLDcuNS01LjQ2LDExLjU4LTcuMDIsNC4zMy0xLjY2LDcuNjUtMS44Nyw5Ljk3LS42Myw0LjY0LDIuNDgsNS45Myw4LjI4LDMuODgsMTcuNDEtLjYyLDIuOC0xLjY5LDUuOTEtMy4yMSw5LjM1LS4wMy4wOC0uMzIuNjItLjg0LDEuNjEtMTAuNTEtMy4wOS0xOC45Ni04Ljc4LTI1LjMzLTE3LjA4WiIvPgogICAgICA8cGF0aCBjbGFzcz0iY2xzLTMiIGQ9Ik0xNjIuOTgsODQuNTdjLS4zNS0uNzgtLjc5LTEuNTMtMS4yMy0yLjI2LTQuMzktNy4zMy05LjM5LTEzLjk5LTE1LjgxLTE5LjczLTcuODEtNi45OC0xNy45MS0xMi40Ni0yOC42NC0xMS4yMi00LjEyLjQ3LTguMDgsMS44Ni0xMS45NCwzLjM4LTMuMjksMS4zLTYuNDksMi43Ni05LjgzLDMuNjgtMi41NS03LjEtNC44NC0xNC42NC01LjE2LTIyLjA5LS4xMi0xLjIxLTIuMTQtMS4wMS0yLjIsMC0uMzIsNy40Ny0yLjY1LDE0Ljk3LTUuMjEsMjIuMDgtMy4zMy0uOTItNi41MS0yLjM4LTkuNzgtMy42Ny0zLjg2LTEuNTItNy44Mi0yLjkxLTExLjk0LTMuMzgtMTAuNzMtMS4yNC0yMC44Myw0LjI0LTI4LjY0LDExLjIyLTYuNDIsNS43NC0xMS40MiwxMi40LTE1LjgxLDE5LjczLS40NC43My0uODgsMS40OC0xLjIzLDIuMjYtLjQxLjkzLjg5LjI0LDEuMjkuMTIsOS45MS0zLjA1LDE3LjMxLDQuOTUsMjUuNDksOC44NSwzLjIzLDEuNTQsNi43OSwyLjM0LDEwLjM0LDIuNDUuNTguMDIsMS4xNS0uMTQsMS43My0uMTcsNi4yNS0uMzMsMTEuODctMi43NywxNy4zLTUuODQsNS41Ni0zLjE0LDEwLjk2LTYuODUsMTcuNTYtNi44NXMxMiwzLjcxLDE3LjU2LDYuODVjNS40MywzLjA3LDExLjA1LDUuNTEsMTcuMyw1Ljg0LjU4LjAzLDEuMTUuMTksMS43My4xNywzLjU1LS4xMSw3LjExLS45MSwxMC4zNC0yLjQ1LDguMTgtMy45LDE1LjU4LTExLjksMjUuNDktOC44NS40LjEyLDEuNy44MSwxLjI5LS4xMloiLz4KICAgICAgPHJlY3QgY2xhc3M9ImNscy0xIiB4PSI1Mi4zIiB5PSI2MS42NyIgd2lkdGg9IjEyLjA5IiBoZWlnaHQ9IjI1LjU1IiByeD0iNi4wNCIgcnk9IjYuMDQiLz4KICAgICAgPHJlY3QgY2xhc3M9ImNscy0xIiB4PSIxMTQuMTQiIHk9IjYxLjY3IiB3aWR0aD0iMTIuMDkiIGhlaWdodD0iMjUuNTUiIHJ4PSI2LjA0IiByeT0iNi4wNCIvPgogICAgICA8cGF0aCBkPSJNOTkuODksOTYuNDJjMCwzLjI3LTQuNzUsOC42NC0xMC42Miw4LjY0cy0xMC42Mi01LjM2LTEwLjYyLTguNjQsNC43NS01LjkzLDEwLjYyLTUuOTMsMTAuNjIsMi42NSwxMC42Miw1LjkzWiIvPgogICAgPC9nPgogIDwvZz4KPC9zdmc+" alt=""><div class="h">Sign in on your phone</div><div class="p">Open Arakun on your iPhone and pick a computer.</div></div>
+      </div></div>
+      <figcaption><b>Signed out</b>The raccoon, once, on the screens with nothing else.</figcaption>
+    </figure>
+    <figure>
+      <div class="watch"><div class="screen" role="img" aria-label="The phone is out of reach, showing the last list">
+        <div class="bar"><span class="round" aria-hidden="true">+</span><span class="where">studio ▾</span><span class="time">10:09</span></div>
+        <div class="note" style="color:var(--w-accent)">Couldn't reach your phone · updated 12 min ago</div>
+        <div class="row" style="opacity:.6"><span class="mark needs"></span><span class="t">Fix the login redirect</span><span class="s ask">Run: npm test</span></div>
+        <div class="btn small">Try again</div>
+      </div></div>
+      <figcaption><b>Phone out of reach</b>The last list stays, faded, with how old it is.</figcaption>
+    </figure>
+    <figure>
+      <div class="watch"><div class="screen" role="img" aria-label="No sessions yet, with a New session button">
+        <div class="bar"><span class="round" aria-hidden="true">+</span><span class="where">studio ▾</span><span class="time">10:09</span></div>
+        <div class="center"><div class="h">No sessions yet</div><div class="p">Start one here or on your computer.</div><div class="btn main small" style="margin-top:4px;padding:7px 16px">New session</div></div>
+      </div></div>
+      <figcaption><b>Empty</b>The first action is on the screen.</figcaption>
+    </figure>
+    <figure>
+      <div class="watch"><div class="screen" role="img" aria-label="The computer is offline">
+        <div class="bar"><span class="round" aria-hidden="true">+</span><span class="where" style="color:var(--w-subtle)">studio ▾</span><span class="time">10:09</span></div>
+        <div class="center"><div class="h">studio is offline</div><div class="p">Arakun must be running on it.</div><div class="btn small" style="margin-top:4px;padding:7px 16px">Computers</div></div>
+      </div></div>
+      <figcaption><b>Computer offline</b>The way out is another computer.</figcaption>
+    </figure>
+  </div>
+
+  <h2>Widgets on the Apple Watch</h2>
+  <p class="lead">Today the complication is a bare number. The widgets name the session that waits and what it asks, a tap opens that session, and the Smart Stack brings the card up while something waits.</p>
+  <div class="grid">
+    <figure>
+      <div class="watch"><div class="screen face" role="img" aria-label="A watch face with the Smart Stack card for a waiting session">
+        <div class="clock">10:09</div>
+        <div class="stack"><div class="app">Arakun <span>2 need you</span></div><div class="t">Fix the login redirect</div><div class="s">Run: npm test</div></div>
+      </div></div>
+      <figcaption><b>Smart Stack</b>The first waiting session, and how many more.</figcaption>
+    </figure>
+    <figure>
+      <div class="watch"><div class="screen face" role="img" aria-label="A watch face with a circular and an inline complication">
+        <div class="inline">2 sessions need you</div>
+        <div class="clock" style="margin-top:0">10:09</div>
+        <div class="comps"><div class="circ"><div><b>2</b><small>need you</small></div></div><div class="circ"><div><b style="color:var(--w-link)">1</b><small>working</small></div></div></div>
+      </div></div>
+      <figcaption><b>Complications</b>Circular, corner and inline: waiting sessions, or working ones when none wait.</figcaption>
+    </figure>
+    <figure>
+      <div class="watch"><div class="screen face" role="img" aria-label="The Smart Stack card when nothing needs you">
+        <div class="clock">10:09</div>
+        <div class="stack"><div class="app">Arakun <span>studio</span></div><div class="t">Nothing needs you</div><div class="s">1 working · updated 4 min ago</div></div>
+      </div></div>
+      <figcaption><b>Quiet</b>It sinks in the stack and says how old the list is.</figcaption>
+    </figure>
+  </div>
+
+  <h2>Widgets on the iPhone</h2>
+  <p class="lead">Home Screen in small and medium, Lock Screen in three shapes. They follow light and dark, open the session you tap, and update when the app runs and the moment a notice arrives.</p>
+  <div class="grid">
+    <figure class="wide">
+      <div class="wall">
+        <div class="wg small" role="img" aria-label="Small widget: 2 need you, Fix the login redirect">
+          <div class="top"><span>ARAKUN</span><span>studio</span></div>
+          <div class="n" style="margin-top:8px">2</div><div class="lbl">need you</div>
+          <div class="t">Fix the login redirect</div><div class="s">Run: npm test</div>
+        </div>
+        <div class="wg small light" role="img" aria-label="Small widget in light: nothing needs you, 1 working">
+          <div class="top"><span>ARAKUN</span><span>studio</span></div>
+          <div class="n" style="margin-top:8px;color:var(--w-link)">1</div><div class="lbl">working</div>
+          <div class="t">Nothing needs you</div><div class="lbl">Updated 4 min ago</div>
+        </div>
+        <div class="wg medium" role="img" aria-label="Medium widget listing three sessions">
+          <div class="top"><span>ARAKUN · 2 NEED YOU</span><span>studio</span></div>
+          <div class="li"><span class="mark needs"></span><span class="x">Fix the login redirect</span><span class="y ask">Run: npm test</span></div>
+          <div class="li"><span class="mark failed"></span><span class="x">Bump the parser</span><span class="y" style="color:var(--w-error)">Failed</span></div>
+          <div class="li"><span class="mark working"></span><span class="x">Write the release notes</span><span class="y">2 min</span></div>
+        </div>
+      </div>
+      <figcaption><b>Home Screen</b>Small shows the count and the first session. Medium lists three; each row opens its session.</figcaption>
+    </figure>
+    <figure class="wide">
+      <div class="wall lock" style="height:338px;justify-content:center">
+        <div style="font-size:13px;opacity:.8">2 sessions need you</div>
+        <div class="lockclock">10:09</div>
+        <div class="lockrow">
+          <div class="lockrect"><b>Fix the login redirect</b><span>Run: npm test</span><span>+1 more needs you</span></div>
+          <div class="lockcirc">2</div>
+        </div>
+      </div>
+      <figcaption><b>Lock Screen</b>Inline above the clock, rectangular and circular below it. Session titles hide while the phone is locked if you turn that on in iOS.</figcaption>
+    </figure>
+  </div>
+
+  <h2>Android and Wear OS</h2>
+  <p class="lead">The Android phone gets the same list as a home screen widget. The Wear OS Tile names the waiting session, and the Wear OS app takes the Apple Watch design in a second step, in its own round controls.</p>
+  <div class="grid">
+    <figure class="wide">
+      <div class="wall">
+        <div class="wg medium android" role="img" aria-label="Android home screen widget listing three sessions">
+          <div class="top"><span>ARAKUN · 2 NEED YOU</span><span>studio</span></div>
+          <div class="li"><span class="mark needs"></span><span class="x">Fix the login redirect</span><span class="y ask">Run: npm test</span></div>
+          <div class="li"><span class="mark failed"></span><span class="x">Bump the parser</span><span class="y" style="color:var(--w-error)">Failed</span></div>
+          <div class="li"><span class="mark working"></span><span class="x">Write the release notes</span><span class="y">2 min</span></div>
+        </div>
+      </div>
+      <figcaption><b>Android home screen</b>Resizable from two rows to five. A row opens its session.</figcaption>
+    </figure>
+    <figure style="width:216px">
+      <div class="wear"><div class="screen tile" role="img" aria-label="Wear OS Tile naming the waiting session with an Open button">
+        <div class="k">2 need you</div><div class="t">Fix the login redirect</div><div class="s">Run: npm test</div><div class="btn main">Open</div>
+      </div></div>
+      <figcaption><b>Wear OS Tile</b>Was a number; now the session and a way in.</figcaption>
+    </figure>
+    <figure style="width:216px">
+      <div class="wear"><div class="screen" role="img" aria-label="The Wear OS sessions list in the new design">
+        <div class="title">studio</div>
+        <div class="head" style="text-align:center">Needs you · 2</div>
+        <div class="row"><span class="mark needs"></span><span class="t">Fix the login redirect</span><span class="s ask">Run: npm test</span></div>
+        <div class="row"><span class="mark failed"></span><span class="t">Bump the parser</span><span class="s bad">Stopped with an error</span></div>
+      </div></div>
+      <figcaption><b>Wear OS app</b>The same groups, marks and functions, after the Apple Watch app is right on the wrist.</figcaption>
+    </figure>
+  </div>
+
+  <h2>How fresh a widget is</h2>
+  <p class="lead">A widget cannot reach your computer by itself: the phone app does that. So a widget shows what the phone last learned, and says how old it is.</p>
+  <table>
+    <tr><th>When</th><th>iPhone and Android widgets</th><th>Watch widgets</th></tr>
+    <tr><td>The phone app is open</td><td>Live, within a second</td><td>Live, within a second</td></tr>
+    <tr><td>You open the watch app</td><td>Fresh: the watch wakes the phone app</td><td>Fresh</td></tr>
+    <tr><td>A notice arrives (needs you, done, failed)</td><td>At once: the notice itself updates that session's row</td><td>Wear OS: at once. Apple Watch: when the phone app next runs, because iOS lets a notice update the phone's widget but not reach the watch</td></tr>
+    <tr><td>Nothing is open and no notice came</td><td>As it was, with its age shown</td><td>As it was, with its age shown</td></tr>
+    <tr><td>You answer on the computer</td><td>Clears at the next of the above</td><td>Clears at the next of the above</td></tr>
+  </table>
+</main>
+</html>
