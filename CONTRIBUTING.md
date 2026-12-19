@@ -1,6 +1,7 @@
 # Contributing to Arakun
 
-Thanks for helping out. Issues, ideas and pull requests are all welcome.
+Thanks for helping out. Issues, ideas and pull requests are all welcome. Everyone who
+takes part follows the [Code of Conduct](CODE_OF_CONDUCT.md).
 
 ## Ways to help
 
@@ -79,7 +80,7 @@ powershell -ExecutionPolicy Bypass -File tools\setup-dev.ps1 -Hooks
 first, and elsewhere it says how to install it if it is missing. It also installs
 [gitleaks](https://github.com/gitleaks/gitleaks), which the secret scan before a commit
 needs (winget on Windows, a release binary in Cargo's `bin` folder elsewhere).
-`--relay` (`-Relay`) adds Node 24 and the relay's npm packages, `--display` adds Xvfb and
+`--relay` (`-Relay`) adds Node 24 and the npm packages of `cloud/`, `--display` adds Xvfb and
 tesseract for `arakun dev` (on macOS only tesseract, through Homebrew), `--browser`
 fetches the CEF SDK a macOS build with the browser needs and links it at `.cef-sdk`,
 `--ci-tools` (`-CiTools`) adds cargo-deny and zizmor (the version CI pins) with
@@ -131,9 +132,10 @@ source without CEF, use `--no-default-features --features shipped`.
 The Cloudflare Worker in [`cloud/`](cloud), with the phone relay and the teams API, is a
 separate TypeScript project. It needs Node 24 or newer; see
 [cloud/README.md](cloud/README.md). The Expo app in [`mobile/`](mobile) is the iOS
-and Android app and will replace the phone page too. It needs Node 22.13 or newer,
-and its native builds need Xcode on macOS or JDK 17 and the Android SDK; see
-[mobile/README.md](mobile/README.md).
+and Android app, and its web export is the phone page. The Apple Watch app
+(`mobile/targets`) and the Wear OS app (`mobile/wear`) are built with it. It needs
+Node 22.13 or newer, and its native builds need Xcode on macOS or JDK 17 and the
+Android SDK; see [mobile/README.md](mobile/README.md).
 
 ### Features you can ignore
 
@@ -156,7 +158,8 @@ jobs), cargo-deny runs only
 when `Cargo.toml`, `Cargo.lock` or `deny.toml` changes, and zizmor runs only when
 `.github/` or `.depot/` changes. Every pull request also checks that the relative links and
 `#anchors` in the AGENTS.md and CLAUDE.md files, CONTRIBUTING.md and `docs/agents/`
-still point at a file and heading (`tools/check-doc-links.py`). Every pull request is scanned for secrets by TruffleHog, a required
+still point at a file and heading (`tools/check-doc-links.py`), and runs the tests of
+the Claude Code hooks in `.claude/hooks`. Every pull request is scanned for secrets by TruffleHog, a required
 check: it fails on a secret in the new commits that it verified as live, and on any
 secret, verified or not, in a file the pull request adds. A fake secret in a new file,
 such as a test fixture, ends its line with a `trufflehog:ignore` comment. A pull request that changes a manifest,
@@ -209,7 +212,7 @@ cargo test --locked --no-default-features --features canvas --bin arakun canvas
 cargo deny check
 
 # cloud/ or mobile/dist changed
-(cd cloud && npm ci && npx tsc --noEmit && npx vitest run)
+(cd cloud && npm ci && npm run check && npm test)
 (cd cloud/admin && npm ci && npm run check && npm test && npm run build)
 (cd cloud/artifacts && npm ci && npm run check && npm test && npm run build)
 (cd cloud/canvas && npm ci && npm run check && npm test)
@@ -219,17 +222,23 @@ cargo deny check
 tools/mobile-icons.py
 # artifacts-kit/ changed
 (cd artifacts-kit && npm ci && npm test && npm run check)
-# design/tokens.json changed: regenerate the Expo tokens, then rebuild
-# mobile/dist and run the theme test
+# design/tokens.json changed: regenerate the Expo and Wear OS tokens, then
+# rebuild mobile/dist and run the theme test
 tools/design-tokens.py
 cargo test --locked --no-default-features -p arakun-core theme
 
-# mobile/modules/push/ios changed (macOS with Xcode)
+# mobile/modules/push/ios or the Apple Watch app (mobile/targets) changed (macOS with Xcode)
 (cd mobile/modules/push/ios && swift test)
-# CI also generates the native projects and builds them for iOS and Android.
+(cd mobile/targets && swift test)
+# CI also generates the native projects, builds them for iOS and Android, and
+# runs the Wear OS app's tests in the Android job.
 
 # AGENTS.md, CLAUDE.md, CONTRIBUTING.md or docs/agents/ changed, or a file they link to moved
 python3 tools/check-doc-links.py
+
+# .claude/hooks changed, or a skill was added or renamed
+sh .claude/hooks/route-mode.test.sh
+sh .claude/hooks/block-shared-hazards.test.sh
 
 # .github/ or .depot/ changed (tools/setup-dev.sh --ci-tools, brew install zizmor or pipx install zizmor)
 zizmor .github .depot/workflows/*.yml
@@ -401,6 +410,10 @@ tools/bench/releases.sh v0.10.0 v0.11.1       # the same on your own Linux machi
   `mobile/src/push` and `core/src/phone/push.rs`.
 - The session and the push keys stay in the Keychain or the Keystore. Never log keys,
   tokens or message contents.
+- The watch apps (`mobile/targets` for the Apple Watch, `mobile/wear` for Wear OS)
+  draw only what `mobile/src/watch/format.ts` writes. A change to that format changes
+  its fixtures in `mobile/test/watch` and every reader of it together. Never send a
+  watch a secret, a push key or the session.
 
 ### UI changes
 
@@ -424,9 +437,9 @@ tools/bench/releases.sh v0.10.0 v0.11.1       # the same on your own Linux machi
   `ARAKUN_BLESS=1 cargo test --no-default-features --features extras --bin arakun design_lint`.
 - **One set of tokens for every surface.** `design/tokens.json` holds the default
   theme's colors, corners, spacing, type and motion. `tools/design-tokens.py` writes
-  it into the Expo app (`mobile/src/theme/tokens.ts`), which is the phone page too;
-  never edit it by hand, CI runs
-  `tools/design-tokens.py --check`. The desktop derives its colors in `theme.rs`, and
+  it into the Expo app (`mobile/src/theme/tokens.ts`), which is the phone page too,
+  and the Wear OS app (`mobile/wear/src/main/res/values/tokens.xml`); never edit
+  either by hand, CI runs `tools/design-tokens.py --check`. The desktop derives its colors in `theme.rs`, and
   a test there fails when they no longer match the file: change both together.
 - **Follow the shared patterns.** [docs/design.md](docs/design.md) has one rule each for
   the page header, the empty, loading, error and offline states, status, the
@@ -657,6 +670,10 @@ as the project's description says. Only proofread text ships, and a language shi
 - **Keep the branch up to date** with `main`, and make sure the required checks pass before you
   ask for a review. If a check fails and you think it is not your change, say so in the pull
   request.
+- **A maintainer merges it** through the merge queue on `main`. The queue squashes the
+  pull request onto the ones queued before it and runs the required checks again on
+  that commit, so a pull request that passed on its own can still fail there. One
+  that fails leaves the queue: push the fix, and a maintainer queues it again.
 - **A version bump** also adds the release's changelog entry,
   `release-notes/v<version>.md`, written for people who use the app. The **Changelog
   entry** check fails the pull request without it. See
@@ -742,7 +759,8 @@ merges, GitHub moves the next one to `main` and rebases the rest for you.
    `gh stack rebase --continue`, or `gh stack rebase --abort` to restore every branch.
 4. Merge from the bottom, always into `main`. Merging a pull request in a stack on
    GitHub (or with `gh stack merge`) merges every one below it too, each squashed into
-   its own commit on `main`. Don't merge a pull request into the branch below it: its
+   its own commit on `main`; they join the merge queue in order. Don't
+   merge a pull request into the branch below it: its
    title then never becomes a commit on `main`, and the release notes lose it.
 5. When the bottom one merges, GitHub moves the next pull request to `main` and rebases
    the branches above. Bring your local branches up to date and delete the merged one:
