@@ -106,10 +106,12 @@ class Phone private constructor(private val context: Context) {
     when (path) {
       SNAPSHOT -> when (val d = readSnapshot(text)) {
         is Decoded.Value -> {
-          val before = tile(kept.snapshot())
-          kept.save(d.value)
-          _snapshot.value = d.value.takeIf { it.computer != null }
-          if (d.value.computer == null) _session.value = null
+          val old = kept.snapshot()
+          val s = keepingExtras(d.value, old)
+          val before = tile(old)
+          kept.save(s)
+          _snapshot.value = s.takeIf { it.computer != null }
+          if (s.computer == null) _session.value = null
           if (tile(kept.snapshot()) != before) TileService.getUpdater(context).requestUpdate(SessionsTileService::class.java)
         }
         Decoded.Update -> _needsUpdate.value = true

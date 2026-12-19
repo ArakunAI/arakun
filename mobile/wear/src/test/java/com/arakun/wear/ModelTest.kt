@@ -87,6 +87,22 @@ class ModelTest {
     assertEquals("Couldn't reach your phone.", notice(away, reachable = false, now = NOW))
   }
 
+  @Test fun keepsThePlacesAndComputersWhenAListForTheWidgetsComes() {
+    val place = WatchPlace(path = "/w/web", project = "web", env = null)
+    val full = WatchSnapshot(v = 1, at = NOW, computer = "studio", online = true, sessions = emptyList(), label = "studio-7f3a", places = listOf(place))
+    val list = snapshot(at = NOW + 60, sessions = listOf(row("a", SessionStatus.NeedsInput)))
+    val kept = keepingExtras(list, full)
+    assertEquals("studio-7f3a", kept.label)
+    assertEquals(listOf(place), kept.places)
+    assertEquals(listOf("a"), kept.sessions.map { it.id })
+    assertEquals(NOW + 60, kept.at)
+    // Another computer's list, or the first one, stands as it came.
+    val other = WatchSnapshot(v = 1, at = NOW, computer = "macbook", online = true, sessions = emptyList())
+    assertEquals(other, keepingExtras(other, full))
+    assertEquals(list, keepingExtras(list, null))
+    assertEquals(full, keepingExtras(full, list))
+  }
+
   @Test fun triesAgainOnlyWhatNeverArrived() {
     assertTrue(canRetry(Why.Offline))
     assertFalse(canRetry(Why.Gone))

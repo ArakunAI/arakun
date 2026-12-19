@@ -79,6 +79,17 @@ fun notice(s: WatchSnapshot, reachable: Boolean, now: Long): String? {
   return old
 }
 
+/**
+ * A list the phone sent for the widgets and the Tile has no places,
+ * computers or label: those are the watch app's own (src/watch/format.ts
+ * `widgetSnapshot`). It takes them from the list kept, so New session and the
+ * computer row do not come and go.
+ */
+fun keepingExtras(list: WatchSnapshot, old: WatchSnapshot?): WatchSnapshot {
+  if (old == null || list.label != null || old.label == null || list.computer != old.computer) return list
+  return list.copy(label = old.label, places = list.places ?: old.places, computers = list.computers ?: old.computers)
+}
+
 /** Whether a failed command is worth sending again: only when it never arrived. */
 fun canRetry(why: Why?): Boolean = why == Why.Offline || why == null
 
