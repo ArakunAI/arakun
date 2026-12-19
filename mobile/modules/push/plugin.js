@@ -1,6 +1,8 @@
 // Notices with the app closed on iOS: `expo prebuild` adds the notification
 // service extension that opens them (ios/Notifications/NotificationService.swift),
 // and the Keychain group the app and the extension share for the push keys.
+// The extension also gets the App Group the widgets read, to change a
+// session's row when its notice comes.
 // What the SwiftUI app's project.yml did. Android opens a notice in
 // JavaScript (src/push/task.android.ts) and only needs its icon here.
 const fs = require("fs");
@@ -61,8 +63,15 @@ function infoPlist(config) {
 	</dict>`);
 }
 
+/** The App Group the app, the extension and the widgets share: the list the widgets draw (Shared/WidgetPatch.swift). */
+const appGroup = (bundleId) => `group.${bundleId}`;
+
 function entitlements(bundleId) {
-  return plist(`	<key>keychain-access-groups</key>
+  return plist(`	<key>com.apple.security.application-groups</key>
+	<array>
+		<string>${appGroup(bundleId)}</string>
+	</array>
+	<key>keychain-access-groups</key>
 	<array>
 		<string>${sharedGroup(bundleId)}</string>
 	</array>`);
@@ -174,4 +183,5 @@ const withNoticeIcon = (config) =>
 
 module.exports = (config) => withNoticeIcon(withExtensionTarget(withExtensionFiles(withGroups(withGroupName(config)))));
 module.exports.infoPlist = infoPlist;
+module.exports.entitlements = entitlements;
 module.exports.extensionFiles = extensionFiles;

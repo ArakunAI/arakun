@@ -58,15 +58,12 @@ struct CountView: View {
     @Environment(\.widgetFamily) private var family
     let model: WidgetModel
 
-    private var count: Int { model.waiting > 0 ? model.waiting : model.working }
-    private var label: String { model.waiting > 0 ? WidgetWords.waitingLabel : WidgetWords.workingLabel }
-
     var body: some View {
         switch family {
         case .accessoryInline:
             Text(model.inline)
         case .accessoryCorner:
-            Text("\(count)")
+            Text("\(model.count)")
                 .font(.title2)
                 .widgetAccentable()
                 .widgetLabel(model.inline)
@@ -74,8 +71,8 @@ struct CountView: View {
             ZStack {
                 AccessoryWidgetBackground()
                 VStack(spacing: -2) {
-                    Text("\(count)").font(.title2).widgetAccentable()
-                    if count > 0 { Text(label).font(.system(size: 8)).textCase(.uppercase) }
+                    Text("\(model.count)").font(.title2).widgetAccentable()
+                    if model.count > 0 { Text(model.countLabel).font(.system(size: 8)).textCase(.uppercase) }
                 }
             }
             .accessibilityElement(children: .ignore)

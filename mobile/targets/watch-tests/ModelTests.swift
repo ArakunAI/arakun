@@ -84,6 +84,22 @@ struct ModelTests {
         #expect(notice(away, reachable: false, now: now) == "Couldn't reach your phone.")
     }
 
+    @Test func keepsThePlacesAndComputersWhenAListForTheWidgetsComes() {
+        let place = WatchPlace(path: "/w/web", project: "web", env: nil)
+        let full = WatchSnapshot(at: now, computer: "studio", online: true, sessions: [], label: "studio-7f3a", places: [place], computers: nil)
+        let list = WatchSnapshot(at: now + 60, computer: "studio", online: true, sessions: [row("a", .needsInput)])
+        let kept = keepingExtras(list, of: full)
+        #expect(kept.label == "studio-7f3a")
+        #expect(kept.places == [place])
+        #expect(kept.sessions.map(\.id) == ["a"])
+        #expect(kept.at == now + 60)
+        // Another computer's list, or the first one, stands as it came.
+        let other = WatchSnapshot(at: now, computer: "macbook", online: true, sessions: [])
+        #expect(keepingExtras(other, of: full) == other)
+        #expect(keepingExtras(list, of: nil) == list)
+        #expect(keepingExtras(full, of: list) == full)
+    }
+
     @Test func triesAgainOnlyWhatNeverArrived() {
         #expect(canRetry(.offline))
         #expect(!canRetry(.gone))

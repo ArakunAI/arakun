@@ -1,7 +1,7 @@
 // The Apple Watch app's widgets: the session that waits on you and what it
 // asks, in the Smart Stack and on the watch face. @bacons/apple-targets embeds
 // them in the watch app (targets/watch).
-const tokens = require("../../../design/tokens.json");
+const colors = require("../colors");
 const share = require("../share");
 
 // The format, what the watch kept and what a widget says of it: the watch app's own files.
@@ -16,7 +16,7 @@ module.exports = () => ({
   bundleIdentifier: ".watchkitapp.widget",
   deploymentTarget: "10.0",
   frameworks: ["SwiftUI", "WidgetKit"],
-  colors: { $accent: tokens.color.dark.accent, link: tokens.color.dark.link },
+  colors: { $accent: colors.tokens.color.dark.accent, ...colors.dark(["link"]) },
   // The watch app keeps the phone's last list here (targets/watch/Kept.swift).
   entitlements: { "com.apple.security.application-groups": ["group.com.arakun.ios.watch"] },
 });

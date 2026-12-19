@@ -69,6 +69,14 @@ struct WidgetModel: Equatable {
         }
     }
 
+    /// The number a small shape shows: what waits, or what runs when nothing does.
+    var count: Int { waiting > 0 ? waiting : working }
+    /// The words under that number.
+    var countLabel: String {
+        if waiting == 1 { return WidgetWords.oneWaitingLabel }
+        return waiting == 0 && working > 0 ? WidgetWords.workingLabel : WidgetWords.waitingLabel
+    }
+
     var updated: Date { Date(timeIntervalSince1970: TimeInterval(at)) }
 
     /// How much the Smart Stack should want to show it: on top while something waits.
@@ -99,6 +107,21 @@ struct WidgetModel: Equatable {
     }
 }
 
+/// How a row's note is colored.
+enum WidgetTone: Equatable {
+    case asks, failed, working
+}
+
+/// What a list widget says beside a row's title: what it asks, that it failed or that it runs. A done session has none.
+func note(for row: WatchRow) -> (text: String, tone: WidgetTone)? {
+    switch row.status {
+    case .needsInput: return (row.asks ?? WidgetWords.needsYou, .asks)
+    case .error: return (WidgetWords.failed, .failed)
+    case .working: return (WidgetWords.workingWord, .working)
+    case .idle: return nil
+    }
+}
+
 /// The widgets' words, as the phone's list says them (src/lib/format.ts).
 enum WidgetWords {
     static let app = "Arakun"
@@ -110,7 +133,13 @@ enum WidgetWords {
     static let description = "The session that needs you, and what it asks."
     static let countDescription = "How many sessions need you."
     static let waitingLabel = "need you"
+    static let oneWaitingLabel = "needs you"
     static let workingLabel = "working"
+    static let workingWord = "Working"
+    static let failed = "Failed"
+    /// On the iPhone, where the widget is on the phone itself.
+    static let signInHere = "Open Arakun to sign in"
+    static let listDescription = "The sessions that need you, and what they ask."
 
     static func needYou(_ count: Int) -> String { count == 1 ? "1 needs you" : "\(count) need you" }
     static func sessions(_ count: Int) -> String { "\(count) sessions need you" }

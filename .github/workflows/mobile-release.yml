@@ -43,7 +43,10 @@ name: Mobile release
 # the group and the target's app id once, at developer.apple.com under
 # Identifiers, with App Groups on for the id and the group ticked. The watch
 # app (com.arakun.ios.watchkitapp) and its complication
-# (com.arakun.ios.watchkitapp.widget) share group.com.arakun.ios.watch.
+# (com.arakun.ios.watchkitapp.widget) share group.com.arakun.ios.watch. The
+# app (com.arakun.ios), its notification service extension
+# (com.arakun.ios.notifications) and its Home and Lock Screen widgets
+# (com.arakun.ios.widget) share group.com.arakun.ios.
 #
 #   ANDROID_UPLOAD_KEYSTORE           the upload keystore (.jks), base64
 #   ANDROID_UPLOAD_KEYSTORE_PASSWORD  its password

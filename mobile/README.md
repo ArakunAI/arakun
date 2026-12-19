@@ -43,6 +43,13 @@ mobile/
                         Stack and watch-face widgets, which get the Swift they share
                         with it copied in at prebuild (targets/share.js), and
                         targets/Package.swift tests its pure Swift
+  targets/widget/       the iPhone's Home and Lock Screen widgets (SwiftUI, WidgetKit),
+                        which draw the same list as the watch
+  modules/widgets/      the native part of the phone's widgets: it keeps the list
+                        where the widgets read it and asks the system to redraw them
+  src/widgets/          what the phone's widgets draw: the feed that writes the list
+                        while the app runs (feed.ts), and a notice applied to it with
+                        the app closed (patch.ts)
   wear/                 the Wear OS app (Kotlin, Compose for Wear OS), a Gradle module
                         that plugins/wear.js adds to the generated Android project
   modules/crash/        the native crash filter: what of a native crash report may

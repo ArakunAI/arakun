@@ -56,10 +56,19 @@ export function postToWatch(m: WatchSnapshot | WatchSession): void {
   const json = JSON.stringify(m);
   if ("entries" in m) return native.post("session", json);
   native.post("snapshot", json);
-  const key = widgetKey(m);
+  wakeWatchWidgets(m);
+}
+
+/**
+ * Wakes the watch's widgets with `list` when what they show changed. The
+ * widgets' own feed calls it too (src/widgets/start.ts), so they follow the
+ * phone app while the watch app is closed.
+ */
+export function wakeWatchWidgets(list: WatchSnapshot): void {
+  const key = widgetKey(list);
   if (key === shown) return;
   shown = key;
-  native.complication?.(json);
+  ArakunWatch?.complication?.(JSON.stringify(list));
 }
 
 let bridge: Bridge | null = null;
