@@ -55,7 +55,9 @@ which the desktop app embeds and the Worker in `cloud/` serves
   Never send the watch a secret, a push key or the session. The Apple Watch app is in
   `targets/` (`@bacons/apple-targets`): prebuild writes each target's
   `Assets.xcassets` and `Info.plist` there (ignored), and `swift test` in `targets/`
-  checks its pure Swift. The Wear OS app is `wear/`, which `plugins/wear.js` builds as
+  checks its pure Swift. A widget target gets the Swift it shares with the watch app
+  copied into its `Shared` folder at prebuild (`targets/share.js`, ignored too): edit
+  the file in `targets/watch`. The Wear OS app is `wear/`, which `plugins/wear.js` builds as
   a module of `android/`, signed with the phone app's key (the Data Layer needs it).
   Its colors come from `tools/design-tokens.py` (`res/values/tokens.xml`); its tests
   run in CI's Android job.

@@ -68,11 +68,12 @@ final class Phone: NSObject, ObservableObject {
         if let text = context["snapshot"] as? String {
             switch decode(WatchSnapshot.self, from: Data(text.utf8)) {
             case .value(let s):
-                let before = kept.waiting
+                // The widgets are redrawn for what they show, not for a list that only got newer.
+                let before = WidgetModel(kept.snapshot()).key
                 kept.save(s)
                 snapshot = s.computer == nil ? nil : s
                 if s.computer == nil { session = nil }
-                if kept.waiting != before { WidgetCenter.shared.reloadAllTimelines() }
+                if WidgetModel(s).key != before { WidgetCenter.shared.reloadAllTimelines() }
             case .update: needsUpdate = true
             case .bad: break
             }

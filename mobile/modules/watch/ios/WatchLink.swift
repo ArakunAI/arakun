@@ -55,6 +55,24 @@ final class WatchLink: NSObject, WCSessionDelegate {
         if session.isReachable { session.sendMessage([kind: json], replyHandler: nil) }
     }
 
+    /// Wakes the watch app with the snapshot, so its widgets follow while it is
+    /// closed. The system allows 50 such wakes a day for a complication on the
+    /// face; JavaScript asks only when what the widgets show changed
+    /// (src/watch/start.ts).
+    func complication(json: String) {
+        let session = WCSession.default
+        guard WCSession.isSupported(), session.activationState == .activated, session.isPaired, session.isWatchAppInstalled else { return }
+        let info = ["snapshot": json]
+        if session.isComplicationEnabled, session.remainingComplicationUserInfoTransfers > 0 {
+            session.transferCurrentComplicationUserInfo(info)
+            return
+        }
+        // No complication on the face, or the day's wakes are spent: it waits
+        // for the system to deliver it. Only the newest is worth delivering.
+        for old in session.outstandingUserInfoTransfers { old.cancel() }
+        session.transferUserInfo(info)
+    }
+
     func session(_ session: WCSession, didReceiveMessage message: [String: Any], replyHandler: @escaping ([String: Any]) -> Void) {
         guard let json = message["cmd"] as? String else {
             replyHandler(["reply": #"{"ok":false,"why":"bad"}"#])

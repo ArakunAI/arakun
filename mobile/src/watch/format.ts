@@ -113,6 +113,18 @@ export function widgetSnapshot(state: LinkState | null, computer: string | null,
   return { v: WATCH_V, at, computer, online: state.connected && state.pcOffline === null, sessions: rows };
 }
 
+/**
+ * What a widget shows of a snapshot: the counts, the first session that waits
+ * and what it asks. The watch's widgets are woken for a change in this, not
+ * for a list that only got newer (the system allows 50 wakes a day).
+ */
+export function widgetKey(s: WatchSnapshot): string {
+  const waits = s.sessions.filter((r) => needsYou(r));
+  const working = s.sessions.filter((r) => r.status === "working").length;
+  const first = waits[0];
+  return JSON.stringify([waits.length, working, first?.id ?? "", first?.asks ?? "", s.computer ?? ""]);
+}
+
 /** The most entries a session carries, and the longest an entry's text may be. */
 export const MAX_ENTRIES = 30;
 export const MAX_TEXT = 2000;

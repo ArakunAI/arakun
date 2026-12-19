@@ -24,5 +24,9 @@ public class ArakunWatchModule: Module {
         Function("post") { (kind: String, json: String) in
             WatchLink.shared.post(kind: kind, json: json)
         }
+
+        Function("complication") { (json: String) in
+            WatchLink.shared.complication(json: json)
+        }
     }
 }

@@ -16,7 +16,7 @@ let package = Package(
             // What prebuild writes into the folder (ignored by git); an asset
             // catalog would otherwise be a resource, which needs Xcode's actool.
             exclude: ["Assets.xcassets", "Info.plist"],
-            sources: ["Format.swift", "Kept.swift", "Model.swift", "Strings.swift"]
+            sources: ["Format.swift", "Kept.swift", "Model.swift", "Strings.swift", "WidgetModel.swift"]
         ),
         .testTarget(name: "WatchFormatTests", dependencies: ["WatchFormat"], path: "watch-tests"),
     ]
