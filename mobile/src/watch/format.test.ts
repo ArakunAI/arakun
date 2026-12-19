@@ -3,7 +3,9 @@ import snapshotFixture from "../../test/watch/snapshot.json";
 import sessionFixture from "../../test/watch/session.json";
 import commandsFixture from "../../test/watch/commands.json";
 import signedOutFixture from "../../test/watch/signed-out.json";
-import { MAX_TEXT, plainText, readCommand, snapshot, watchSession } from "./format";
+import snapshotFullFixture from "../../test/watch/snapshot-full.json";
+import snapshotOldFixture from "../../test/watch/snapshot-old.json";
+import { MAX_TEXT, plainText, readCommand, snapshot, watchSession, widgetSnapshot } from "./format";
 
 const AT = 1765900000;
 
@@ -136,6 +138,58 @@ describe("readCommand", () => {
 
   it("refuses what is not a command", () => {
     for (const bad of [null, "list", { v: 1 }, { v: 1, do: "delete", id: "s1" }, { v: 1, do: "open" }, { v: 1, do: "send", id: "s1" }, { v: 1, do: "send", id: "s1", text: "  " }, { v: 1, do: "answer", id: "s1", call: "t1" }, { v: 1, do: "answer", id: "s1", call: "t1", option: "a", text: "b" }]) {
+      expect(readCommand(bad)).toBeNull();
+    }
+  });
+});
+
+describe("what the watch app gets on top of the list", () => {
+  const places = [
+    { path: "/w/web", project: "web", env: "web", branch: "main" },
+    { path: "/w/core", project: "core" },
+    { path: "/w/web-fix-login", project: "web", env: "fix-login" },
+  ];
+  const computers = [
+    { label: "studio-7f3a", name: "studio", online: true },
+    { label: "macbook-22c1", name: "macbook", online: false },
+  ];
+
+  it("names the picked computer, where a session can start and the account's computers, as the fixture says", () => {
+    expect(snapshot(live({ places }), "studio", AT, { label: "studio-7f3a", computers })).toEqual(snapshotFullFixture);
+  });
+
+  it("names the permission a row waits on, and nothing for a question or a failed run", () => {
+    const rows = snapshot(live({ inbox: [...inbox, { id: "s5", status: "needs_input", updated: 1, asks: { kind: "question", text: "Which?", call: "q1" } }] }), "studio", AT).sessions;
+    expect(rows.filter((r) => r.call).map((r) => r.id)).toEqual(["s2"]);
+  });
+
+  it("carries at most 12 places and 12 computers", () => {
+    const many = Array.from({ length: 20 }, (_, i) => ({ path: `/w/${i}`, project: `p${i}` }));
+    const lots = Array.from({ length: 20 }, (_, i) => ({ label: `c${i}`, name: `c${i}`, online: true }));
+    const out = snapshot(live({ places: many }), "studio", AT, { computers: lots });
+    expect(out.places).toHaveLength(12);
+    expect(out.computers).toHaveLength(12);
+  });
+
+  it("gives the widgets the list alone", () => {
+    expect(widgetSnapshot(live({ places }), "studio", AT)).toEqual(snapshotFixture);
+  });
+
+  it("still reads as the snapshot an older watch knows, with fields added", () => {
+    const { call: _call, ...first } = snapshotFixture.sessions[0];
+    expect({ ...snapshotFixture, sessions: [first, ...snapshotFixture.sessions.slice(1)] }).toEqual(snapshotOldFixture);
+  });
+});
+
+describe("the new commands", () => {
+  it("refuses a start without a place or words, a pick without a label and an answer with two answers", () => {
+    for (const bad of [
+      { v: 1, do: "start", env: "/w/web" },
+      { v: 1, do: "start", text: "hi" },
+      { v: 1, do: "pick" },
+      { v: 1, do: "answer", id: "s1", call: "t1", choice: "always" },
+      { v: 1, do: "answer", id: "s1", call: "t1", choice: "allow", option: "yes" },
+    ]) {
       expect(readCommand(bad)).toBeNull();
     }
   });

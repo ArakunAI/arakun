@@ -4,7 +4,7 @@
 // Kotlin read the same fixtures in test/watch; change them together.
 
 import type { SessionStatus } from "../lib/format";
-import type { Entry, LinkState } from "../lib/model";
+import type { Entry, LinkState, Place } from "../lib/model";
 import { asksLine, needsYou } from "../lib/sessions";
 
 /** The format's version. A side that gets another one asks for an update. */
@@ -12,6 +12,8 @@ export const WATCH_V = 1;
 
 /** The most rows a snapshot carries. */
 export const MAX_ROWS = 30;
+/** The most places and computers it carries: what a watch can list. */
+export const MAX_CHOICES = 12;
 
 export interface WatchRow {
   id: string;
@@ -21,6 +23,33 @@ export interface WatchRow {
   updated?: number;
   /** What a waiting session asks, as the phone's list says it. */
   asks?: string;
+  /** The permission it waits on, which the list can allow or deny without opening it. */
+  call?: string;
+}
+
+/** Where a session can start. */
+export interface WatchPlace {
+  /** What `start` names as `env`. */
+  path: string;
+  project: string;
+  /** The environment's name, when it is not the project's. */
+  env?: string;
+}
+
+/** One of the account's computers. */
+export interface WatchComputer {
+  /** What `pick` names. */
+  label: string;
+  name: string;
+  online: boolean;
+}
+
+/** What only the watch app reads of a snapshot; the widgets get none of it. */
+export interface WatchExtras {
+  /** The picked computer's label. */
+  label?: string;
+  /** The account's computers, once the watch asked for them. */
+  computers?: WatchComputer[];
 }
 
 export interface WatchSnapshot {
@@ -31,6 +60,10 @@ export interface WatchSnapshot {
   computer: string | null;
   online: boolean;
   sessions: WatchRow[];
+  label?: string;
+  /** Absent from a computer that names none: the watch then offers no new session. */
+  places?: WatchPlace[];
+  computers?: WatchComputer[];
 }
 
 // What waits on you, then what runs, then the rest; the most recent first in each.
@@ -39,8 +72,26 @@ function rank(status: SessionStatus | undefined): number {
   return status === "working" ? 1 : 2;
 }
 
+// The environment only where it says more than the project, as the phone's list does (placeLabel).
+function place(p: Place): WatchPlace {
+  return { path: p.path, project: p.project, ...(p.env && p.env !== p.project ? { env: p.env } : {}) };
+}
+
 /** What the watch shows of `state`, the link to `computer`, at unix second `at`. */
-export function snapshot(state: LinkState | null, computer: string | null, at: number): WatchSnapshot {
+export function snapshot(state: LinkState | null, computer: string | null, at: number, extras: WatchExtras = {}): WatchSnapshot {
+  const list = widgetSnapshot(state, computer, at);
+  if (!state || list.computer === null) return list;
+  const places = state.places.slice(0, MAX_CHOICES).map(place);
+  return {
+    ...list,
+    ...(extras.label ? { label: extras.label } : {}),
+    ...(places.length ? { places } : {}),
+    ...(extras.computers ? { computers: extras.computers.slice(0, MAX_CHOICES) } : {}),
+  };
+}
+
+/** The list alone, which the phone's own widgets draw (src/widgets): no places, no computers. */
+export function widgetSnapshot(state: LinkState | null, computer: string | null, at: number): WatchSnapshot {
   if (!state || computer === null) return { v: WATCH_V, at, computer: null, online: false, sessions: [] };
   const rows = state.inbox
     .slice()
@@ -56,6 +107,7 @@ export function snapshot(state: LinkState | null, computer: string | null, at: n
         status,
         ...(s.updated !== undefined ? { updated: s.updated } : {}),
         ...(asks ? { asks } : {}),
+        ...(s.asks?.kind === "permission" && s.asks.call ? { call: s.asks.call } : {}),
       };
     });
   return { v: WATCH_V, at, computer, online: state.connected && state.pcOffline === null, sessions: rows };
@@ -83,7 +135,14 @@ export interface WatchAsk {
   kind: "permission" | "question" | "reply" | "phone";
   call?: string;
   text: string;
-  options?: { id: string; label: string }[];
+  options?: WatchOption[];
+}
+
+export interface WatchOption {
+  id: string;
+  label: string;
+  /** A permission's option lets the tool call go ahead or not; a question's has none. */
+  kind?: "allow" | "deny";
 }
 
 export interface WatchSession {
@@ -137,16 +196,22 @@ function entry(e: Entry, n: number): WatchEntry | null {
 interface Permission {
   tool_call_id: string;
   title: string;
-  options: { id: string; name: string }[];
+  options: { id: string; name: string; kind?: string }[];
 }
 interface Question {
   tool_call_id: string;
   questions: { question: string; options: string[]; multi?: boolean }[];
 }
 
+// `allow_once` and `allow_always` allow; `reject_once` and `reject_always` deny.
+function option(o: Permission["options"][number]): WatchOption {
+  const kind = o.kind?.startsWith("allow") ? "allow" : o.kind?.startsWith("reject") ? "deny" : undefined;
+  return { id: o.id, label: o.name, ...(kind ? { kind } : {}) };
+}
+
 function ask(s: NonNullable<LinkState["session"]>): WatchAsk | undefined {
   const p = s.permission as Permission | null;
-  if (p) return { kind: "permission", call: p.tool_call_id, text: `Run: ${p.title}`, options: p.options.map((o) => ({ id: o.id, label: o.name })) };
+  if (p) return { kind: "permission", call: p.tool_call_id, text: `Run: ${p.title}`, options: p.options.map(option) };
   const q = s.question as Question | null;
   if (q) {
     const [one, ...more] = q.questions;
@@ -183,14 +248,20 @@ export function watchSession(state: LinkState): WatchSession | null {
 
 /** What the watch asks; `rid` names it on Android, where the reply is a message of its own. */
 export type WatchCommand = { v: number; rid?: string } & (
-  | { do: "list" }
+  | { do: "list" | "computers" }
   | { do: "open" | "close" | "stop"; id: string }
   | { do: "send"; id: string; text: string }
   | { do: "answer"; id: string; call: string; option: string }
   | { do: "answer"; id: string; call: string; text: string }
+  /** From the list, where the watch has no options: the permission's allow-once or reject-once one. */
+  | { do: "answer"; id: string; call: string; choice: "allow" | "deny" }
+  /** A new session in the place at `env`, with `text` as its first prompt. */
+  | { do: "start"; env: string; text: string }
+  | { do: "pick"; label: string }
 );
 
-export type WatchReply = { ok: true; rid?: string } | { ok: false; why: "offline" | "gone" | "taken" | "update" | "bad"; rid?: string };
+/** `id` is the session a `start` made. */
+export type WatchReply = { ok: true; rid?: string; id?: string } | { ok: false; why: "offline" | "gone" | "taken" | "update" | "bad"; rid?: string };
 
 const word = (v: unknown): v is string => typeof v === "string" && v.trim() !== "";
 
@@ -202,7 +273,9 @@ export function readCommand(json: unknown): WatchCommand | "update" | null {
   if (c.v !== WATCH_V) return "update";
   if (c.rid !== undefined && typeof c.rid !== "string") return null;
   const rid = c.rid === undefined ? {} : { rid: c.rid };
-  if (c.do === "list") return { v: WATCH_V, do: "list", ...rid };
+  if (c.do === "list" || c.do === "computers") return { v: WATCH_V, do: c.do, ...rid };
+  if (c.do === "start") return word(c.env) && word(c.text) ? { v: WATCH_V, do: "start", env: c.env, text: c.text, ...rid } : null;
+  if (c.do === "pick") return word(c.label) ? { v: WATCH_V, do: "pick", label: c.label, ...rid } : null;
   if (!word(c.id)) return null;
   const id = c.id;
   switch (c.do) {
@@ -213,9 +286,11 @@ export function readCommand(json: unknown): WatchCommand | "update" | null {
     case "send":
       return word(c.text) ? { v: WATCH_V, do: "send", id, text: c.text, ...rid } : null;
     case "answer":
-      if (!word(c.call)) return null;
-      if (word(c.option) && c.text === undefined) return { v: WATCH_V, do: "answer", id, call: c.call, option: c.option, ...rid };
-      if (word(c.text) && c.option === undefined) return { v: WATCH_V, do: "answer", id, call: c.call, text: c.text, ...rid };
+      // Exactly one of an option, words or a choice.
+      if (!word(c.call) || [c.option, c.text, c.choice].filter((x) => x !== undefined).length !== 1) return null;
+      if (word(c.option)) return { v: WATCH_V, do: "answer", id, call: c.call, option: c.option, ...rid };
+      if (word(c.text)) return { v: WATCH_V, do: "answer", id, call: c.call, text: c.text, ...rid };
+      if (c.choice === "allow" || c.choice === "deny") return { v: WATCH_V, do: "answer", id, call: c.call, choice: c.choice, ...rid };
       return null;
     default:
       return null;

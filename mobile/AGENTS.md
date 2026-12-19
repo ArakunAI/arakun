@@ -47,7 +47,8 @@ which the desktop app embeds and the Worker in `cloud/` serves
   `ARAKUN_FCM_*` variables at prebuild (`plugins/google-services.js`), or it has no
   notices.
 - **The watch apps** draw only what `src/watch/format.ts` writes, and send only the
-  commands it reads ([the spec](../docs/superpowers/specs/2026-12-16-watch-apps-design.md)).
+  commands it reads ([the spec](../docs/superpowers/specs/2026-12-16-watch-apps-design.md),
+  and [what was added](../docs/superpowers/specs/2026-12-19-watch-redesign-and-widgets-design.md)).
   The protocol, the encryption and the model stay here. The Swift and Kotlin read the
   same fixtures in `test/watch`: a change to the format changes the fixtures,
   `format.ts` and every reader of it together, and a breaking one bumps `WATCH_V`.

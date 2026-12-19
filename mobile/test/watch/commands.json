@@ -6,5 +6,10 @@
   { "v": 1, "do": "answer", "id": "s1", "call": "t1", "option": "yes" },
   { "v": 1, "do": "answer", "id": "s1", "call": "q2", "text": "Use the staging database" },
   { "v": 1, "do": "stop", "id": "s1" },
-  { "v": 1, "do": "open", "id": "s1", "rid": "r7" }
+  { "v": 1, "do": "open", "id": "s1", "rid": "r7" },
+  { "v": 1, "do": "answer", "id": "s2", "call": "t1", "choice": "allow" },
+  { "v": 1, "do": "answer", "id": "s2", "call": "t1", "choice": "deny" },
+  { "v": 1, "do": "start", "env": "/w/web", "text": "Fix the flaky test" },
+  { "v": 1, "do": "computers" },
+  { "v": 1, "do": "pick", "label": "macbook-22c1" }
 ]
