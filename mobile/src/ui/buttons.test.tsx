@@ -73,6 +73,15 @@ describe("Button", () => {
     await fireEvent.press(screen.getByRole("button", { name: "Back" }));
     expect(onPress).toHaveBeenCalled();
   });
+
+  it("keeps the name and the off state of an amber icon button", async () => {
+    const onPress = jest.fn();
+    await render(<IconButton primary icon="arrow-up02" label="Send" disabled onPress={onPress} />);
+    const send = screen.getByRole("button", { name: "Send" });
+    expect(send).toBeDisabled();
+    await fireEvent.press(send);
+    expect(onPress).not.toHaveBeenCalled();
+  });
 });
 
 describe("Hold to allow", () => {

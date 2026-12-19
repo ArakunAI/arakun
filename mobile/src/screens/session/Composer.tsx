@@ -5,7 +5,7 @@
 // sends.
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Image, Keyboard, Pressable, ScrollView, StyleSheet, TextInput, View, type TextInputInstance } from "react-native";
+import { Image, Keyboard, Platform, Pressable, ScrollView, StyleSheet, TextInput, View, type TextInputInstance } from "react-native";
 
 import { accept, complete, wants, type Command, type Completion } from "../../lib/complete";
 import { BLANK, cutSends, type Cut } from "../../lib/drafts";
@@ -141,6 +141,7 @@ export function Composer({
       <View
         style={[
           styles.bar,
+          Platform.OS === "web" ? styles.fixed : styles.grows,
           {
             gap: theme.space.md,
             marginHorizontal: theme.space.lg,
@@ -179,7 +180,8 @@ export function Composer({
             { color: theme.color.text, maxHeight: textStyles.body.lineHeight * MAX_LINES + theme.space.md * 2, paddingVertical: theme.space.md },
           ]}
         />
-        <Button label="Send" icon="arrow-up01" small disabled={!hasDraft} onPress={send} />
+        {/* The arrow alone: a word here took a quarter of the box from the message. */}
+        <IconButton primary icon="arrow-up02" label="Send" disabled={!hasDraft} onPress={send} />
       </View>
     </View>
   );
@@ -263,7 +265,11 @@ function Completions({ completion: c, onPick, onDismiss }: { completion: Complet
 }
 
 const styles = StyleSheet.create({
-  bar: { flexDirection: "row", alignItems: "center", borderWidth: StyleSheet.hairlineWidth },
+  bar: { flexDirection: "row", borderWidth: StyleSheet.hairlineWidth },
+  // The buttons stay at the bottom as the message grows to several lines.
+  grows: { alignItems: "flex-end" },
+  // The page's box is two rows from the start and does not grow: the buttons sit level with its middle.
+  fixed: { alignItems: "center" },
   item: { flexDirection: "row", alignItems: "center" },
   line: { flexDirection: "row", alignItems: "center" },
   grow: { flex: 1, minWidth: 0 },
