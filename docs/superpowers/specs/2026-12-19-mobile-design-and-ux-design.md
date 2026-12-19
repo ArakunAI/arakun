@@ -73,18 +73,19 @@ of them. Nothing is hidden or folded.
 ## 2. Answer from the list
 
 A Needs you card whose session waits on a permission, and whose `asks` carries the
-request's id (`call`), shows who asks and what ("Claude Code asks to run"), the
-command or path in mono on one line, and two buttons: **Deny** on the left and **Hold
+request's id (`call`), shows who asks ("Claude Code asks permission"), the
+request's title, a command or a path, in mono on one line, and two buttons: **Deny** on the left and **Hold
 to allow** on the right, the `HoldButton` of the session. Allow sends the request's
 allow-once option and Deny its reject-once option through `replyFromNotice`, as a
-notice's buttons and the watch do. "Always allow" stays in the session. Tapping the
-card anywhere else opens the session.
+notice's buttons and the watch do. "Always allow" stays in the session. The top of
+the card, down to the request, opens the session. The list has no options, so the
+session is opened to read them and closed again, as the watch's bridge does.
 
 | State | What the person sees |
 | --- | --- |
 | A question or a secret | One line, as today; the card opens the session |
 | An older computer (no `call`) | One line, as today |
-| Sent | The buttons give way to a spinner; the card leaves when the inbox says so |
+| Sent | The buttons give way to "Sending"; the card leaves when the inbox says so |
 | Answered elsewhere first | The card leaves; a toast says "Already answered" |
 | Could not send | The buttons come back; a toast says "Not sent. Open the session to answer." |
 | Offline | The request stays readable; both buttons are off |

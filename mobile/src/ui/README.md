@@ -12,7 +12,7 @@ control a role and a name.
 | `Button` | `label`, `onPress`, `kind` (`primary`, `outline`, `ghost`, `danger`), `small`, `icon`, `disabled`, `busy`, `accessibilityLabel` (where several buttons have the same words) | `<Button label="Try again" kind="outline" onPress={retry} />` |
 | `IconButton` | `icon`, `label`, `onPress`, `disabled` | `<IconButton icon="arrow-left01" label="Back" onPress={back} />` |
 | `Fab` | `icon`, `label`, `onPress`, `onLongPress`, `disabled` | `<Fab icon="add01" label="New session" onPress={start} onLongPress={menu} />`, once per screen, placed by its parent at the bottom right |
-| `HoldButton` | `onDone`, `verb` ("allow"), `holdMs` (`motion.hold`), `disabled` | `<HoldButton onDone={() => answer(allow.id)} />` |
+| `HoldButton` | `onDone`, `verb` ("allow"), `holdMs` (`motion.hold`), `disabled`, `subject` (what it allows, for a screen reader, where several are on screen) | `<HoldButton onDone={() => answer(allow.id)} />` |
 | `Glass`, `useLiquidGlass` | `fill` (the color without glass), `tint`, `interactive`, and View props | The surface of what floats over the content. Liquid Glass on iOS 26 and later (`Glass.ios.tsx`), the solid `fill` on Android, the web, an older iOS or with Reduce Transparency on. `IconButton`, `Fab`, `Sheet` and toasts are made with it; `useLiquidGlass()` says whether to leave out a solid edge |
 | `Spinner` | none | `<Spinner />`, only inside a control or a loading row |
 | `Sheet` | `open`, `title`, `onClose`, `children` | `<Sheet open={open} title="Account" onClose={close}>…</Sheet>` |

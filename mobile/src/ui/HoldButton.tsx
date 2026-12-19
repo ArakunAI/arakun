@@ -16,6 +16,8 @@ export interface HoldButtonProps {
   /** How long to hold, in ms; motion.hold (700) when left out. */
   holdMs?: number;
   disabled?: boolean;
+  /** What it allows, for a screen reader, where several holds are on one screen: the session's title. */
+  subject?: string;
 }
 
 /** Whether a press came from a key (Enter or Space on the web), not a finger or a mouse. */
@@ -31,7 +33,7 @@ function byKey(e: GestureResponderEvent): boolean {
  * them two presses do it: the first one arms, and the button then says "Press
  * again to allow".
  */
-export function HoldButton({ onDone, verb = "allow", holdMs, disabled }: HoldButtonProps) {
+export function HoldButton({ onDone, verb = "allow", holdMs, disabled, subject }: HoldButtonProps) {
   const theme = useTheme();
   const ms = holdMs ?? theme.motion.hold;
   // Half way through the fill: the words turn to the ink that reads on amber.
@@ -102,7 +104,7 @@ export function HoldButton({ onDone, verb = "allow", holdMs, disabled }: HoldBut
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={armed ? word : `Hold to ${verb}, or press twice`}
+      accessibilityLabel={[armed ? word : `Hold to ${verb}, or press twice`, subject].filter(Boolean).join(", ")}
       accessibilityState={{ disabled: !!disabled }}
       // A screen reader's double tap comes here, with no finger to hold.
       accessibilityActions={[{ name: "activate" }]}

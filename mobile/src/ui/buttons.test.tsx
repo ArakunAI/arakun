@@ -116,6 +116,11 @@ describe("Hold to allow", () => {
     expect(lastToast()).toBe("Hold to allow");
   });
 
+  it("names what it allows, where several are on one screen", async () => {
+    await render(<HoldButton onDone={() => {}} subject="Fix the relay" />);
+    expect(screen.getByRole("button", { name: "Hold to allow, or press twice, Fix the relay" })).toBeTruthy();
+  });
+
   it("fires on a screen reader's second activation, not its first", async () => {
     const onDone = jest.fn();
     await render(<HoldButton onDone={onDone} />);
