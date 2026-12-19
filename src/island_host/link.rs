@@ -206,26 +206,44 @@ fn session(
     alive
 }
 
+/// How long a quitting island gets to let go of its socket.
+const QUIT_WAIT: Duration = Duration::from_secs(2);
+
+/// Asks the island to quit and waits for it to let go of its socket, so the
+/// next one can take it: a new host that finds the old one still answering
+/// quits at once. `false` when none was running or it did not quit in time.
+pub fn quit() -> bool {
+    if proto::request(&ToIsland::Quit).is_err() {
+        return false;
+    }
+    if !let_go(&proto::socket_path(), QUIT_WAIT) {
+        eprintln!("arakun: island: the old island did not quit; it stays until it does");
+        return false;
+    }
+    true
+}
+
+/// Whether nothing answers on `path` any more, waiting up to `within`.
+fn let_go(path: &std::path::Path, within: Duration) -> bool {
+    let until = Instant::now() + within;
+    while UnixStream::connect(path).is_ok() {
+        if Instant::now() >= until {
+            return false;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    true
+}
+
 /// After an update is installed on Windows. The island outlives the app, so it
 /// would go on with the old version, and keep its .exe in use. Asks it to quit
 /// and starts the new one: Windows still names the running app by the path it
 /// started from, where the new .exe now is. Does nothing when no island runs.
 #[cfg(windows)]
 pub fn restart_after_update() {
-    if proto::request(&ToIsland::Quit).is_err() {
-        return;
-    }
-    // A new host that finds the old one still answering would quit at once.
-    let path = proto::socket_path();
-    let until = Instant::now() + Duration::from_secs(2);
-    while UnixStream::connect(&path).is_ok() {
-        if Instant::now() > until {
-            eprintln!("arakun: island: the old island did not quit; it stays until it does");
-            return;
-        }
-        std::thread::sleep(Duration::from_millis(50));
-    }
-    if let Err(e) = start_island() {
+    if quit()
+        && let Err(e) = start_island()
+    {
         eprintln!("arakun: island: could not start the new version: {e}");
     }
 }
@@ -249,4 +267,46 @@ fn start_island() -> std::io::Result<()> {
     let mut child = crate::platform::detach(&mut cmd).spawn()?;
     std::thread::spawn(move || child.wait());
     Ok(())
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use std::os::unix::net::UnixListener;
+
+    use super::*;
+
+    fn socket(name: &str) -> std::path::PathBuf {
+        let path =
+            std::env::temp_dir().join(format!("arakun-island-{name}-{}.sock", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        path
+    }
+
+    #[test]
+    fn a_free_socket_is_let_go_at_once() {
+        let path = socket("free");
+        assert!(let_go(&path, Duration::ZERO));
+    }
+
+    #[test]
+    fn waits_for_the_island_to_let_go() {
+        let path = socket("quits");
+        let listener = UnixListener::bind(&path).unwrap();
+        let gone = path.clone();
+        let island = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(150));
+            drop(listener);
+            let _ = std::fs::remove_file(gone);
+        });
+        assert!(let_go(&path, Duration::from_secs(5)));
+        island.join().unwrap();
+    }
+
+    #[test]
+    fn gives_up_on_an_island_that_stays() {
+        let path = socket("stays");
+        let _listener = UnixListener::bind(&path).unwrap();
+        assert!(!let_go(&path, Duration::from_millis(200)));
+        let _ = std::fs::remove_file(&path);
+    }
 }

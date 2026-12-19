@@ -1290,10 +1290,11 @@ impl Shell {
                         Ok(None) => {}
                         Err(e) => eprintln!("arakun: {e}"),
                     }
-                    if this.restarting
-                        && let Err(e) = crate::platform::relaunch()
-                    {
-                        eprintln!("arakun: could not start again: {e}");
+                    if this.restarting {
+                        match crate::platform::relaunch() {
+                            Ok(()) => this.restart_island(),
+                            Err(e) => eprintln!("arakun: could not start again: {e}"),
+                        }
                     }
                     async {}
                 }),

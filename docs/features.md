@@ -611,8 +611,9 @@ Arakun starts, any draft that has not changed for 90 days goes.
   the screen's own Dynamic Island on the models that have one, and sits on the built-in
   screen. On a Mac without
   either it hangs from the top of the main screen. Turning it off in Settings ends that
-  process. If it reads the cutout wrong, set
-  `ARAKUN_ISLAND_EDGE` to `flat`, `notch:<width>x<height>` or
+  process. It outlives the app; `arakun restart` and the other restarts start it again
+  on the installed build (on Linux and macOS; on Windows an installed update does). If
+  it reads the cutout wrong, set `ARAKUN_ISLAND_EDGE` to `flat`, `notch:<width>x<height>` or
   `pill:<width>x<height>+<gap to the top>`, in points.
 - **Keep running in the background** (Linux). Off by default; turn it on in Settings ›
   General. Closing the window then hides it instead of quitting, so agents, terminals and
