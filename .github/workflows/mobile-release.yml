@@ -37,6 +37,14 @@ name: Mobile release
 # "Cloud signing permission error". The archive's development certificate is
 # made fresh each run and revoked after it (mobile/store/revoke-ci-certificates.py).
 #
+# The key cannot register an App Group, so a target that asks for a new one
+# fails the archive with "Authentication failed: Make sure a bearer token was
+# provided" and "No profiles for '<its id>' were found". A person registers
+# the group and the target's app id once, at developer.apple.com under
+# Identifiers, with App Groups on for the id and the group ticked. The watch
+# app (com.arakun.ios.watchkitapp) and its complication
+# (com.arakun.ios.watchkitapp.widget) share group.com.arakun.ios.watch.
+#
 #   ANDROID_UPLOAD_KEYSTORE           the upload keystore (.jks), base64
 #   ANDROID_UPLOAD_KEYSTORE_PASSWORD  its password
 #   ANDROID_UPLOAD_KEY_ALIAS          the key's alias in it

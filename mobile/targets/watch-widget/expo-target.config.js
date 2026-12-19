@@ -6,8 +6,9 @@ const tokens = require("../../../design/tokens.json");
 module.exports = () => ({
   type: "watch-widget",
   name: "ArakunComplication",
-  // com.arakun.ios.watchkitapp.complication: inside the watch app's id, as watchOS requires.
-  bundleIdentifier: ".watchkitapp.complication",
+  // com.arakun.ios.watchkitapp.widget: inside the watch app's id, as watchOS requires.
+  // Not ".complication": Apple's portal says that id is taken.
+  bundleIdentifier: ".watchkitapp.widget",
   deploymentTarget: "10.0",
   frameworks: ["SwiftUI", "WidgetKit"],
   colors: { $accent: tokens.color.dark.accent },
