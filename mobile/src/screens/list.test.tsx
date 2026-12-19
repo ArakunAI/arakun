@@ -1,13 +1,13 @@
 import { act, fireEvent, renderRouter, screen, within } from "expo-router/testing-library";
 import { Text } from "react-native";
 
-import { pick } from "../account/picked";
+import { pick, pickedComputer } from "../account/picked";
 import { LinkContext } from "../lib/link";
 import type { LinkState } from "../lib/model";
 import { needsYou } from "../lib/sessions";
 import { LOADING_DELAY_MS } from "../ui";
 import { heldLink, type HeldLink } from "./demo";
-import { SessionList } from "./SessionList";
+import { changeWords, placeLine, REFRESH_WAIT_MS, SessionList } from "./SessionList";
 import { testAccount } from "./test-account";
 
 // The list has the account button; these tests have no account.
@@ -42,14 +42,15 @@ async function show(link: HeldLink) {
   );
 }
 
-/** Each group's heading, then the titles of its rows. */
-const groups = () =>
-  screen.queryAllByTestId(/^group-/).map((g) => [
-    within(g).getByRole("header").props.children,
-    ...within(g)
-      .getAllByRole("button")
-      .map((b) => String(b.props.accessibilityLabel).split(", ")[0]),
-  ]);
+/** Each group's heading, then the titles of its rows. The list is flat: a heading, then its rows. */
+const groups = () => {
+  const out: string[][] = [];
+  for (const el of screen.queryAllByTestId(/^(group|row)-/)) {
+    if (String(el.props.testID).startsWith("group-")) out.push([within(el).getByRole("header").props.children]);
+    else out.at(-1)?.push(String(el.props.accessibilityLabel).split(", ")[0]);
+  }
+  return out;
+};
 
 const rowOf = (id: string) => screen.getByRole("button", { name: new RegExp(`^t-${id},`) });
 
@@ -75,7 +76,7 @@ describe("the list", () => {
     expect(rowOf("a").props.accessibilityLabel).toContain("Working · Claude Code");
     expect(within(rowOf("a")).getByTestId("mark-working", { includeHiddenElements: true })).toBeTruthy();
     expect(within(rowOf("d")).getByText("Failed")).toBeTruthy();
-    expect(within(rowOf("d")).getByText("Codex · 2m ago")).toBeTruthy();
+    expect(within(rowOf("d")).getByText("Codex · 2m ago · web")).toBeTruthy();
     expect(within(rowOf("d")).getByTestId("mark-failed", { includeHiddenElements: true })).toBeTruthy();
     expect(within(rowOf("e")).getByText("Done · 2m ago")).toBeTruthy();
     expect(within(rowOf("e")).queryByTestId(/^mark-/, { includeHiddenElements: true })).toBeNull();
@@ -158,6 +159,132 @@ describe("the list", () => {
   it("marks a muted session", async () => {
     await show(heldLink({ inbox, host: "mbp", me: { muted: ["b"] } as LinkState["me"] }));
     expect(rowOf("b").props.accessibilityLabel).toBe("t-b, Muted, Done · 2m ago");
+  });
+});
+
+describe("a row", () => {
+  it("ends its line with the branch, and with the project where rows of several mix", async () => {
+    const rows = [
+      row("a", "working", { env: "env/quiet-heron" }),
+      row("b", "working", { env: "web" }),
+      row("c", "needs_input", { env: "env/brave-otter", asks: { kind: "question", text: "Which plan?" } }),
+    ] as LinkState["inbox"];
+    await show(heldLink({ inbox: rows, host: "mbp" }));
+    expect(within(rowOf("a")).getByText("Working · Claude Code · env/quiet-heron")).toBeTruthy();
+    // The project's own folder: the heading over the row has said it.
+    expect(within(rowOf("b")).getByText("Working · Claude Code")).toBeTruthy();
+    expect(within(rowOf("c")).getByText("Needs you · Which plan? · web · env/brave-otter")).toBeTruthy();
+  });
+
+  it("says how much the session changed, in the row and to a screen reader", async () => {
+    await show(heldLink({ inbox: [row("a", "working", { added: 24, removed: 6 }), row("b", "idle")] as LinkState["inbox"], host: "mbp" }));
+    expect(within(rowOf("a")).getByText("+24")).toBeTruthy();
+    expect(within(rowOf("a")).getByText("−6")).toBeTruthy();
+    expect(rowOf("a").props.accessibilityLabel).toBe("t-a, Working · Claude Code, 24 lines added, 6 removed");
+    expect(within(rowOf("b")).queryByText(/^[+−]/)).toBeNull();
+  });
+
+  it("names where a session runs", () => {
+    expect(placeLine({ project: "web", env: "env/a" })).toBe("env/a");
+    expect(placeLine({ project: "web", env: "env/a" }, true)).toBe("web · env/a");
+    expect(placeLine({ project: "web", env: "web" }, true)).toBe("web");
+    expect(placeLine({ project: "web" })).toBe("");
+    expect(placeLine({ env: "scratch" }, true)).toBe("scratch");
+  });
+
+  it("words a change", () => {
+    expect(changeWords({ added: 1, removed: 0 })).toBe("1 line added");
+    expect(changeWords({ added: 0, removed: 3 })).toBe("3 lines removed");
+    expect(changeWords({ added: 2, removed: 1 })).toBe("2 lines added, 1 removed");
+    expect(changeWords({})).toBe("");
+  });
+});
+
+describe("a long list", () => {
+  it("draws only the rows near the screen", async () => {
+    const many = Array.from({ length: 500 }, (_, i) => row(`n${i}`, "idle")) as LinkState["inbox"];
+    await show(heldLink({ inbox: many, host: "mbp" }));
+    const drawn = screen.queryAllByTestId(/^row-/).length;
+    expect(drawn).toBeGreaterThan(0);
+    expect(drawn).toBeLessThan(100);
+  });
+});
+
+describe("pulling the list down", () => {
+  // The test renderer keeps the control as a prop of the list, not as an element of its own.
+  const pull = () => screen.getByTestId("sessions").props.refreshControl;
+
+  it("starts the link over, and spins until the computer's list comes", async () => {
+    const link = heldLink({ inbox, host: "mbp" });
+    link.retryNow = jest.fn();
+    await show(link);
+    expect(pull().props.refreshing).toBe(false);
+    await act(async () => pull().props.onRefresh());
+    expect(link.retryNow).toHaveBeenCalled();
+    expect(pull().props.refreshing).toBe(true);
+    await act(async () => link.set({ inbox: [...inbox] }));
+    expect(pull().props.refreshing).toBe(false);
+  });
+
+  it("stops spinning when no list comes", async () => {
+    jest.useFakeTimers();
+    try {
+      const link = heldLink({ inbox, host: "mbp" });
+      await show(link);
+      await act(async () => pull().props.onRefresh());
+      expect(pull().props.refreshing).toBe(true);
+      await act(async () => jest.advanceTimersByTime(REFRESH_WAIT_MS));
+      expect(pull().props.refreshing).toBe(false);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+});
+
+describe("the computer's name", () => {
+  const machines = (n: number) =>
+    JSON.stringify(
+      [
+        { label: "aaaaaaaaaaaaaaaa", name: "mbp", pub: "AAAA", kind: "app", online: true },
+        { label: "bbbbbbbbbbbbbbbb", name: "Build box", pub: "BBBB", kind: "server", online: true },
+      ].slice(0, n),
+    );
+  const me = JSON.stringify({ github_id: 1, login: "octo", flags: [], plan: "free", notices: [] });
+
+  async function signedIn(computers: number) {
+    const account = testAccount({ "/me": [200, me], "/machines": [200, machines(computers)] });
+    await renderRouter(
+      {
+        index: () => (
+          <account.Provider>
+            <LinkContext.Provider value={heldLink({ inbox, host: "mbp" })}>
+              <SessionList />
+            </LinkContext.Provider>
+          </account.Provider>
+        ),
+        all: () => <Text>every computer</Text>,
+      },
+      { initialUrl: "/" },
+    );
+    for (let i = 0; i < 10; i++) await act(async () => {});
+  }
+
+  afterEach(() => pick(null));
+
+  it("opens the computers when the account has several, and switches to the one tapped", async () => {
+    pick({ label: "aaaaaaaaaaaaaaaa", name: "mbp", pub: "AAAA" });
+    await signedIn(2);
+    await fireEvent.press(screen.getByRole("button", { name: "mbp, switch computers" }));
+    for (let i = 0; i < 10; i++) await act(async () => {});
+    expect(screen.getByRole("button", { name: /^All computers/ })).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: /^Build box/ }));
+    expect(pickedComputer()?.label).toBe("bbbbbbbbbbbbbbbb");
+  });
+
+  it("is plain text with one computer", async () => {
+    await signedIn(1);
+    expect(screen.getByRole("header", { name: "mbp" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /switch computers/ })).toBeNull();
   });
 });
 

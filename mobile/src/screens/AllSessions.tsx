@@ -134,7 +134,7 @@ export function AllSessions() {
           ) : null}
           {computers.map(({ computer, rows, line }) => (
             <View key={computer.label}>
-              <SessionGroup name={computer.name} rows={rows} muted={mutedOn(computer)} onOpen={(id) => open(computer, id)} />
+              <SessionGroup name={computer.name} mixed rows={rows} muted={mutedOn(computer)} onOpen={(id) => open(computer, id)} />
               {line ? (
                 <Text variant="callout" tone="textSubtle" style={{ paddingHorizontal: theme.space.xxs, marginTop: rows.length ? theme.space.sm : 0 }}>
                   {line}

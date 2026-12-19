@@ -146,7 +146,9 @@ agent's name is the display name the app shows everywhere else ("Claude Code",
 The phone page, iOS and Android all use one model:
 
 - **One list.** The home screen is the list of sessions on the computer: Needs you
-  first, then the rest by project, with search above it.
+  first, then the rest by project, with search above it. A row ends with the branch
+  the session runs on and shows the lines it added and removed. On iOS and Android,
+  pulling the list down asks the computer for it again.
 - **New session** is a floating + button at the bottom right, within reach of the
   thumb. It is turned off while no computer is connected.
 - **The computer's name** is the title. With an account and more than one computer,
