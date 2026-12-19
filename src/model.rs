@@ -942,6 +942,45 @@ impl TabStrip {
                 .any(|(i, t)| i != index && t.is_in(env))
     }
 
+    /// Whether the user may close the tab at `index` while `env` is on screen.
+    /// Not a blank New session tab that `env` shows alone: `close_on_screen`
+    /// would only put another one in its place. In a split its pane closes.
+    pub fn can_close(&self, index: usize, env: &Path) -> bool {
+        let Some(tab) = self.tabs.get(index) else {
+            return false;
+        };
+        !matches!(tab.kind, TabKind::NewSession)
+            || !self.is_last_on_screen(index, env)
+            || self.split_other().is_some()
+    }
+
+    /// Takes out the tab at `index` while `here` is the environment on screen.
+    /// In place of the active tab comes the front tab of `here`, else the
+    /// other pane of a split, else a blank New session tab of `here` in its spot.
+    pub fn close_on_screen(&mut self, index: usize, here: &Path) -> Option<Tab> {
+        let was_active = index == self.active_tab;
+        let tab = self.remove(index)?;
+        // A closed view, or the last tab of the environment, must not land
+        // on a neighbour that works elsewhere and bring that one in, nor on a
+        // view that would leave the environment without a tab.
+        let strays = tab.env.is_none()
+            || self.find_in(here, |_| true).is_none()
+            || !self
+                .active()
+                .is_some_and(|t| t.env.as_deref().is_none_or(|e| e == here));
+        if was_active && strays {
+            self.active_tab = match self.front_of(here).or_else(|| self.unsplit_to_other(here)) {
+                Some(i) => i,
+                None => {
+                    let at = index.min(self.tabs.len());
+                    self.tabs.insert(at, Tab::new_session(here));
+                    at
+                }
+            };
+        }
+        Some(tab)
+    }
+
     /// Whether tab `id` is a pane of a split, the one on screen or one put
     /// aside: closing it would change that split.
     pub fn in_split(&self, id: u64) -> bool {
@@ -2449,6 +2488,80 @@ mod tests {
         assert!(!strip.is_last_on_screen(0, a));
         strip.active_tab = 1;
         assert!(!strip.is_last_on_screen(1, a));
+    }
+
+    #[test]
+    fn the_last_tab_on_screen_can_close_unless_it_is_blank() {
+        let p = Path::new("/p");
+        // A session alone on screen.
+        let strip = TabStrip {
+            tabs: vec![session("a")],
+            ..Default::default()
+        };
+        assert!(strip.can_close(0, p));
+        assert!(!strip.can_close(1, p));
+        // A blank New session tab alone on screen stays.
+        let mut strip = TabStrip {
+            tabs: vec![Tab::new_session(p)],
+            ..Default::default()
+        };
+        assert!(!strip.can_close(0, p));
+        // In a split, its pane closes.
+        strip.tabs.push(Tab::new("Notes", TabKind::Notes));
+        strip.split = Some(Split::pair(strip.tabs[1].id, SplitDir::Right, true, 0.5));
+        assert!(strip.can_close(0, p));
+        // With another tab of its environment, or not on screen, it can go.
+        let mut strip = TabStrip {
+            tabs: vec![Tab::new_session(p), session("a")],
+            ..Default::default()
+        };
+        assert!(strip.can_close(0, p));
+        strip.tabs.remove(1);
+        strip.tabs.push(Tab::new("Notes", TabKind::Notes));
+        strip.active_tab = 1;
+        assert!(strip.can_close(0, p));
+        // A view on screen while the environment has no tab.
+        assert!(strip.can_close(1, Path::new("/q")));
+    }
+
+    #[test]
+    fn closing_the_last_tab_on_screen_leaves_a_blank_one_of_its_environment() {
+        let p = Path::new("/p");
+        let mut strip = strip_of(&["b"]);
+        strip.tabs.insert(0, session("a"));
+        let closed = strip.close_on_screen(0, p).unwrap();
+        assert_eq!(closed.session_id().map(|id| id.as_ref()), Some("a"));
+        let active = strip.active().unwrap();
+        assert!(matches!(active.kind, TabKind::NewSession));
+        assert!(active.is_in(p));
+        assert_eq!(envs(&strip), ["/p", "b"]);
+        // A view beside it is not of the environment: the blank one comes anyway.
+        let mut strip = TabStrip {
+            tabs: vec![session("a"), Tab::new("Notes", TabKind::Notes)],
+            ..Default::default()
+        };
+        strip.close_on_screen(0, p);
+        assert!(matches!(strip.active().unwrap().kind, TabKind::NewSession));
+        assert_eq!(envs(&strip), ["/p", "view"]);
+        // A neighbour of the same environment takes its place instead.
+        let mut strip = TabStrip {
+            tabs: vec![session("a"), session("b")],
+            ..Default::default()
+        };
+        strip.close_on_screen(0, p);
+        assert_eq!(
+            strip.active().and_then(Tab::session_id).unwrap().as_ref(),
+            "b"
+        );
+        assert_eq!(strip.tabs.len(), 1);
+        // In a split, the other pane is left to show.
+        let mut strip = strip_of(&["b"]);
+        strip.tabs.insert(0, session("a"));
+        strip.split = Some(Split::pair(strip.tabs[1].id, SplitDir::Right, true, 0.5));
+        strip.close_on_screen(0, p);
+        assert_eq!(envs(&strip), ["b"]);
+        assert_eq!(strip.active_tab, 0);
+        assert!(strip.split.is_none());
     }
 
     #[test]
