@@ -16,13 +16,13 @@ public class ArakunWidgetsModule: Module {
         Name("ArakunWidgets")
 
         Function("set") { (json: String) in
-            guard let store = UserDefaults(suiteName: Self.group) else { return }
-            store.set(json, forKey: Self.key)
+            guard let store = UserDefaults(suiteName: ArakunWidgetsModule.group) else { return }
+            store.set(json, forKey: ArakunWidgetsModule.key)
             WidgetCenter.shared.reloadAllTimelines()
         }
 
         Function("get") { () -> String? in
-            UserDefaults(suiteName: Self.group)?.string(forKey: Self.key)
+            UserDefaults(suiteName: ArakunWidgetsModule.group)?.string(forKey: ArakunWidgetsModule.key)
         }
     }
 }
