@@ -64,7 +64,7 @@ Scribble and the keyboard), then **Continue**, **Yes**, **No** and **Run the tes
 One tap sends. The four are fixed in this version.
 
 **New session.** **+** lists where a session can start (the computer's `places`:
-project and branch), then asks for the prompt. The new session opens when the
+project and environment), then asks for the prompt. The new session opens when the
 computer says it started.
 
 **Computers.** The account's computers with an online mark and a check on the picked
@@ -147,7 +147,7 @@ change together.
 
 ```json
 { "label": "studio-7f3a",
-  "places": [ { "path": "/w/web", "project": "web", "branch": "main" } ],
+  "places": [ { "path": "/w/web-fix-login", "project": "web", "env": "fix-login" } ],
   "computers": [ { "label": "studio-7f3a", "name": "studio", "online": true } ],
   "sessions": [ { "id": "s2", "…": "…", "call": "t1" } ] }
 ```

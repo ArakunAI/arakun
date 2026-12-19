@@ -74,7 +74,17 @@ data class WatchRow(
   val status: SessionStatus,
   val updated: Long? = null,
   val asks: String? = null,
+  /** The permission it waits on, which the list can allow or deny without opening it. */
+  val call: String? = null,
 )
+
+/** Where a session can start; `path` is what `start` names. `env` is the environment's name, when it is not the project's. */
+@Serializable
+data class WatchPlace(val path: String, val project: String, val env: String? = null)
+
+/** One of the account's computers; `label` is what `pick` names. */
+@Serializable
+data class WatchComputer(val label: String, val name: String, val online: Boolean)
 
 @Serializable
 data class WatchSnapshot(
@@ -85,6 +95,12 @@ data class WatchSnapshot(
   val computer: String?,
   val online: Boolean,
   val sessions: List<WatchRow>,
+  /** The picked computer's label. Null from a phone that can't switch computers. */
+  val label: String? = null,
+  /** Null from a phone or a computer that can't start a session for the watch. */
+  val places: List<WatchPlace>? = null,
+  /** The account's computers, once the watch asked for them. */
+  val computers: List<WatchComputer>? = null,
 ) {
   /** How many sessions wait on the person, which the Tile shows. */
   val waiting get() = sessions.count { it.status.needsYou }
@@ -93,8 +109,12 @@ data class WatchSnapshot(
 @Serializable
 data class WatchEntry(val n: Int, val kind: EntryKind, val text: String)
 
+/** `kind` is `allow` or `deny` on a permission's option; null on a question's. */
 @Serializable
-data class WatchOption(val id: String, val label: String)
+data class WatchOption(val id: String, val label: String, val kind: String? = null) {
+  val allows get() = kind == "allow"
+  val denies get() = kind == "deny"
+}
 
 @Serializable
 data class WatchAsk(val kind: AskKind, val call: String? = null, val text: String, val options: List<WatchOption>? = null)
@@ -138,6 +158,14 @@ sealed interface WatchCommand {
   data class AnswerWords(val id: String, val call: String, val text: String) : WatchCommand
   data class Stop(val id: String) : WatchCommand
 
+  /** From the list, which has no options: the permission's allow-once or reject-once one. */
+  data class Choose(val id: String, val call: String, val allow: Boolean) : WatchCommand
+
+  /** A new session in the place at `env`, with `text` as its first prompt. */
+  data class Start(val env: String, val text: String) : WatchCommand
+  data object Computers : WatchCommand
+  data class Pick(val label: String) : WatchCommand
+
   /** The command as the phone reads it; `rid` names it, so its reply can be found. */
   fun json(rid: String? = null): String = buildJsonObject {
     put("v", WATCH_VERSION)
@@ -149,13 +177,17 @@ sealed interface WatchCommand {
       is Answer -> { put("do", "answer"); put("id", c.id); put("call", c.call); put("option", c.option) }
       is AnswerWords -> { put("do", "answer"); put("id", c.id); put("call", c.call); put("text", c.text) }
       is Stop -> { put("do", "stop"); put("id", c.id) }
+      is Choose -> { put("do", "answer"); put("id", c.id); put("call", c.call); put("choice", if (c.allow) "allow" else "deny") }
+      is Start -> { put("do", "start"); put("env", c.env); put("text", c.text) }
+      Computers -> put("do", "computers")
+      is Pick -> { put("do", "pick"); put("label", c.label) }
     }
     if (rid != null) put("rid", rid)
   }.toString()
 }
 
 @Serializable
-data class WatchReply(val ok: Boolean, val why: Why? = null, val rid: String? = null)
+data class WatchReply(val ok: Boolean, val why: Why? = null, val rid: String? = null, /** The session a `start` made. */ val id: String? = null)
 
 /** The phone's answer; one that can't be read counts as not reaching it. */
 fun readReply(text: String): WatchReply = runCatching { json.decodeFromString<WatchReply>(text) }.getOrElse { WatchReply(ok = false, why = Why.Offline) }

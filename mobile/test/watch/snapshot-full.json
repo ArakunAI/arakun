@@ -1,0 +1,22 @@
+{
+  "v": 1,
+  "at": 1765900000,
+  "computer": "studio",
+  "label": "studio-7f3a",
+  "online": true,
+  "sessions": [
+    { "id": "s2", "title": "Fix the login redirect", "project": "web", "status": "needs_input", "updated": 1765899990, "asks": "Run: npm test", "call": "t1" },
+    { "id": "s4", "title": "Bump the parser", "project": "core", "status": "error", "updated": 1765899000, "asks": "Stopped with an error" },
+    { "id": "s1", "title": "Write the release notes", "project": "web", "status": "working", "updated": 1765899500 },
+    { "id": "s3", "title": "Untitled session", "status": "idle", "updated": 1765890000 }
+  ],
+  "places": [
+    { "path": "/w/web", "project": "web" },
+    { "path": "/w/core", "project": "core" },
+    { "path": "/w/web-fix-login", "project": "web", "env": "fix-login" }
+  ],
+  "computers": [
+    { "label": "studio-7f3a", "name": "studio", "online": true },
+    { "label": "macbook-22c1", "name": "macbook", "online": false }
+  ]
+}

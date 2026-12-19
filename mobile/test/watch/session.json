@@ -13,8 +13,8 @@
     "call": "t1",
     "text": "Run: Bash: npm test",
     "options": [
-      { "id": "yes", "label": "Allow" },
-      { "id": "no", "label": "Deny" }
+      { "id": "yes", "label": "Allow", "kind": "allow" },
+      { "id": "no", "label": "Deny", "kind": "deny" }
     ]
   },
   "queue": 0

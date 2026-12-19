@@ -25,6 +25,26 @@ class FormatTest {
     assertEquals("Run: npm test", s.sessions[0].asks)
     assertNull(s.sessions[3].project)
     assertEquals(2, s.waiting)
+    assertEquals(listOf("t1", null, null, null), s.sessions.map { it.call })
+    assertNull(s.label)
+    assertNull(s.places)
+    assertNull(s.computers)
+  }
+
+  /** What an older phone sends: no `call`, no places, no computers. */
+  @Test fun readsTheSnapshotOfAnOlderPhone() {
+    val s = value(readSnapshot(fixture("snapshot-old.json")))
+    assertEquals(listOf("s2", "s4", "s1", "s3"), s.sessions.map { it.id })
+    assertNull(s.sessions[0].call)
+  }
+
+  @Test fun readsThePlacesAndTheComputers() {
+    val s = value(readSnapshot(fixture("snapshot-full.json")))
+    assertEquals("studio-7f3a", s.label)
+    assertEquals(listOf("/w/web", "/w/core", "/w/web-fix-login"), s.places?.map { it.path })
+    assertEquals(listOf(null, null, "fix-login"), s.places?.map { it.env })
+    assertEquals(listOf("studio-7f3a", "macbook-22c1"), s.computers?.map { it.label })
+    assertEquals(listOf(true, false), s.computers?.map { it.online })
   }
 
   @Test fun readsTheSignedOutSnapshot() {
@@ -40,6 +60,8 @@ class FormatTest {
     assertEquals(AskKind.Permission, s.ask?.kind)
     assertEquals("t1", s.ask?.call)
     assertEquals(listOf("Allow", "Deny"), s.ask?.options?.map { it.label })
+    assertEquals(listOf(true, false), s.ask?.options?.map { it.allows })
+    assertEquals(listOf(false, true), s.ask?.options?.map { it.denies })
     assertEquals(0, s.queue)
   }
 
@@ -71,13 +93,20 @@ class FormatTest {
     commands.forEachIndexed { i, c -> assertEquals(want[i], Json.parseToJsonElement(c.json())) }
     // The last one carries `rid`, which is how a reply finds its command on Android.
     assertEquals(want[7], Json.parseToJsonElement(WatchCommand.Open("s1").json(rid = "r7")))
+    val later = listOf(
+      WatchCommand.Choose("s2", "t1", allow = true), WatchCommand.Choose("s2", "t1", allow = false),
+      WatchCommand.Start("/w/web", "Fix the flaky test"), WatchCommand.Computers, WatchCommand.Pick("macbook-22c1"),
+    )
+    assertEquals(8 + later.size, want.size)
+    later.forEachIndexed { i, c -> assertEquals(want[8 + i], Json.parseToJsonElement(c.json())) }
   }
 
   @Test fun readsEveryReply() {
     val replies = (Json.parseToJsonElement(fixture("replies.json")) as JsonArray).map { readReply((it as JsonObject).toString()) }
-    assertEquals(listOf(true, false, false, false, false, false, true), replies.map { it.ok })
-    assertEquals(listOf(null, Why.Offline, Why.Gone, Why.Taken, Why.Update, Why.Bad, null), replies.map { it.why })
-    assertEquals("r7", replies.last().rid)
+    assertEquals(listOf(true, false, false, false, false, false, true, true), replies.map { it.ok })
+    assertEquals(listOf(null, Why.Offline, Why.Gone, Why.Taken, Why.Update, Why.Bad, null, null), replies.map { it.why })
+    assertEquals("r7", replies[6].rid)
+    assertEquals("s9", replies.last().id)
   }
 
   @Test fun takesAReplyThatIsNoneAsOffline() {

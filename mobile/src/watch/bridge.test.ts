@@ -37,14 +37,28 @@ function fakeLink(state: Partial<LinkState> = {}) {
 
 const waiting: InboxSession = { id: "s1", title: "Fix the login redirect", status: "needs_input", updated: 1765899990, asks: { kind: "permission", text: "npm test", call: "t1" } };
 
+const account = [
+  { label: "studio-7f3a", name: "studio", online: true },
+  { label: "macbook-22c1", name: "macbook", online: false },
+];
+
 function setup(state: Partial<LinkState> = { connected: true, host: "studio", inbox: [waiting] }, signedIn = true) {
   const f = fakeLink(state);
+  // The link a pick dials: another computer's, with sessions of its own.
+  const other = fakeLink({ connected: true, host: "macbook", inbox: [] });
   const posted: (WatchSnapshot | WatchSession)[] = [];
-  const dial = jest.fn(async () => (signedIn ? { link: f.link, computer: "studio" } : null));
-  const bridge = createBridge({ dial, post: (m) => posted.push(m) });
+  let picked = account[0];
+  const dial = jest.fn(async () => (signedIn ? { link: picked === account[0] ? f.link : other.link, computer: picked.name, label: picked.label } : null));
+  const computers = jest.fn(async (): Promise<typeof account | null> => (signedIn ? account : null));
+  const pick = jest.fn(async (label: string) => {
+    const found = account.find((c) => c.label === label);
+    if (found) picked = found;
+    return !!found;
+  });
+  const bridge = createBridge({ dial, computers, pick, post: (m) => posted.push(m) });
   const snapshots = () => posted.filter((m): m is WatchSnapshot => "sessions" in m);
   const sessions = () => posted.filter((m): m is WatchSession => "entries" in m);
-  return { f, bridge, dial, posted, snapshots, sessions };
+  return { f, other, bridge, dial, computers, pick, posted, snapshots, sessions };
 }
 
 beforeEach(() => jest.useFakeTimers({ now: 1765900000_000 }));
@@ -55,7 +69,9 @@ describe("list", () => {
     const t = setup();
     expect(await t.bridge.command({ v: 1, do: "list" })).toEqual({ ok: true });
     expect(t.dial).toHaveBeenCalledTimes(1);
-    expect(t.snapshots()).toEqual([{ v: 1, at: 1765900000, computer: "studio", online: true, sessions: [{ id: "s1", title: "Fix the login redirect", status: "needs_input", updated: 1765899990, asks: "Run: npm test" }] }]);
+    expect(t.snapshots()).toEqual([
+      { v: 1, at: 1765900000, computer: "studio", label: "studio-7f3a", online: true, sessions: [{ id: "s1", title: "Fix the login redirect", status: "needs_input", updated: 1765899990, asks: "Run: npm test", call: "t1" }] },
+    ]);
   });
 
   it("sends the empty snapshot when the phone is signed out", async () => {
@@ -236,6 +252,133 @@ describe("send, answer and stop", () => {
     const t = setup();
     expect(await t.bridge.command({ v: 1, do: "stop", id: "s1" })).toEqual({ ok: true });
     expect(t.f.sent).toEqual([{ type: "cancel", session: "s1", keep_queue: true }]);
+  });
+});
+
+const asked = { tool_call_id: "t1", title: "Bash: npm test", options: [{ id: "always", name: "Always allow", kind: "allow_always" }, { id: "yes", name: "Allow", kind: "allow_once" }, { id: "no", name: "Deny", kind: "reject_once" }] };
+
+describe("answer from the list", () => {
+  /** The computer sends the session the bridge opened, waiting on `permission`. */
+  const load = (t: ReturnType<typeof setup>, permission: unknown) => t.f.set({ session: { ...t.f.link.getState().session!, loaded: true, permission } });
+
+  it("opens the session to learn its options, allows once, and closes it again", async () => {
+    const t = setup();
+    const reply = t.bridge.command({ v: 1, do: "answer", id: "s1", call: "t1", choice: "allow" });
+    await jest.advanceTimersByTimeAsync(0);
+    expect(t.f.sent).toEqual([{ type: "open", session: "s1" }]);
+    load(t, asked);
+    await jest.advanceTimersByTimeAsync(0);
+    expect(t.f.sent).toEqual([{ type: "open", session: "s1" }, { type: "close" }, { type: "permission", session: "s1", option: "yes", call: "t1" }]);
+    t.f.set({ inbox: [{ ...waiting, status: "working", asks: undefined }] });
+    expect(await reply).toEqual({ ok: true });
+  });
+
+  it("denies with the option that rejects once", async () => {
+    const t = setup();
+    const reply = t.bridge.command({ v: 1, do: "answer", id: "s1", call: "t1", choice: "deny" });
+    await jest.advanceTimersByTimeAsync(0);
+    load(t, asked);
+    await jest.advanceTimersByTimeAsync(0);
+    expect(t.f.sent.at(-1)).toEqual({ type: "permission", session: "s1", option: "no", call: "t1" });
+    await jest.advanceTimersByTimeAsync(5000);
+    expect(await reply).toEqual({ ok: true });
+  });
+
+  it("says taken when the session waits on another request by then, and sends no answer", async () => {
+    const t = setup();
+    const reply = t.bridge.command({ v: 1, do: "answer", id: "s1", call: "t1", choice: "allow" });
+    await jest.advanceTimersByTimeAsync(0);
+    load(t, { ...asked, tool_call_id: "t2" });
+    expect(await reply).toEqual({ ok: false, why: "taken" });
+    expect(t.f.sent.some((m) => m.type === "permission")).toBe(false);
+  });
+
+  it("says taken when the request has no option that does it once", async () => {
+    const t = setup();
+    const reply = t.bridge.command({ v: 1, do: "answer", id: "s1", call: "t1", choice: "deny" });
+    await jest.advanceTimersByTimeAsync(0);
+    load(t, { ...asked, options: asked.options.slice(0, 2) });
+    expect(await reply).toEqual({ ok: false, why: "taken" });
+  });
+
+  it("leaves the session open when the watch has it open", async () => {
+    const t = setup();
+    const opening = t.bridge.command({ v: 1, do: "open", id: "s1" });
+    await jest.advanceTimersByTimeAsync(0);
+    load(t, asked);
+    await opening;
+    const reply = t.bridge.command({ v: 1, do: "answer", id: "s1", call: "t1", choice: "allow" });
+    await jest.advanceTimersByTimeAsync(5000);
+    expect(await reply).toEqual({ ok: true });
+    expect(t.f.sent.some((m) => m.type === "close")).toBe(false);
+  });
+
+  it("says offline when the computer never sends the session", async () => {
+    const t = setup();
+    const reply = t.bridge.command({ v: 1, do: "answer", id: "s1", call: "t1", choice: "allow" });
+    await jest.advanceTimersByTimeAsync(WAIT_MS);
+    expect(await reply).toEqual({ ok: false, why: "offline" });
+  });
+});
+
+describe("start", () => {
+  it("starts a session in the place with the words, and says which one it is", async () => {
+    const t = setup();
+    const reply = t.bridge.command({ v: 1, do: "start", env: "/w/web", text: "Fix the flaky test" });
+    await jest.advanceTimersByTimeAsync(0);
+    expect(t.f.sent).toEqual([{ type: "start", env: "/w/web", text: "Fix the flaky test" }]);
+    t.f.emit({ type: "started", id: "s9" });
+    expect(await reply).toEqual({ ok: true, id: "s9" });
+  });
+
+  it("says offline when the computer does not start it in time", async () => {
+    const t = setup();
+    const reply = t.bridge.command({ v: 1, do: "start", env: "/w/web", text: "hi" });
+    await jest.advanceTimersByTimeAsync(WAIT_MS);
+    expect(await reply).toEqual({ ok: false, why: "offline" });
+  });
+});
+
+describe("computers and pick", () => {
+  it("sends the account's computers with the list once the watch asks", async () => {
+    const t = setup();
+    await t.bridge.command({ v: 1, do: "list" });
+    expect(t.snapshots().at(-1)).not.toHaveProperty("computers");
+    expect(await t.bridge.command({ v: 1, do: "computers" })).toEqual({ ok: true });
+    await jest.advanceTimersByTimeAsync(1000);
+    expect(t.snapshots().at(-1)?.computers).toEqual(account);
+  });
+
+  it("says offline when the account can't be asked", async () => {
+    const t = setup();
+    t.computers.mockResolvedValueOnce(null);
+    expect(await t.bridge.command({ v: 1, do: "computers" })).toEqual({ ok: false, why: "offline" });
+  });
+
+  it("picks another computer: the old link goes and the list is the new one's", async () => {
+    const t = setup();
+    await t.bridge.command({ v: 1, do: "computers" });
+    expect(await t.bridge.command({ v: 1, do: "pick", label: "macbook-22c1" })).toEqual({ ok: true });
+    expect(t.pick).toHaveBeenCalledWith("macbook-22c1");
+    expect(t.f.link.close).toHaveBeenCalledTimes(1);
+    await jest.advanceTimersByTimeAsync(1000);
+    expect(t.snapshots().at(-1)).toEqual({ v: 1, at: 1765900001, computer: "macbook", label: "macbook-22c1", online: true, sessions: [], computers: account });
+  });
+
+  it("says gone for a computer the account does not have, and keeps the link", async () => {
+    const t = setup();
+    await t.bridge.command({ v: 1, do: "list" });
+    expect(await t.bridge.command({ v: 1, do: "pick", label: "nope" })).toEqual({ ok: false, why: "gone" });
+    expect(t.f.link.close).not.toHaveBeenCalled();
+  });
+
+  it("forgets the computers on sign-out", async () => {
+    const t = setup();
+    await t.bridge.command({ v: 1, do: "computers" });
+    t.bridge.signedOut();
+    await t.bridge.command({ v: 1, do: "list" });
+    await jest.advanceTimersByTimeAsync(1000);
+    expect(t.snapshots().at(-1)).not.toHaveProperty("computers");
   });
 });
 

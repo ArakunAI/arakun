@@ -6,7 +6,7 @@ import { AppRegistry, Platform } from "react-native";
 
 import { ArakunWatch, WATCH_TASK } from "../../modules/watch";
 import { AccountClient } from "../account/client";
-import { loadPicked, pickedComputer } from "../account/picked";
+import { type Computer, loadPicked, pick, pickedComputer } from "../account/picked";
 import { relayLink } from "../account/relay";
 import { AccountSession } from "../account/session";
 import { pickedComputerStore, secureSessionStore } from "../account/store";
@@ -17,7 +17,32 @@ async function dialPicked() {
   const [session] = await Promise.all([AccountSession.open(new AccountClient(), secureSessionStore), loadPicked(pickedComputerStore)]);
   const computer = pickedComputer();
   if (!session.signedIn || !computer) return null;
-  return { link: relayLink(computer, session.client.base, () => session.token), computer: computer.name || computer.label };
+  return { link: relayLink(computer, session.client.base, () => session.token), computer: computer.name || computer.label, label: computer.label };
+}
+
+/** The account's computers; null when signed out or the account can't be reached. */
+async function askComputers(): Promise<Computer[] | null> {
+  const session = await AccountSession.open(new AccountClient(), secureSessionStore);
+  if (!session.signedIn) return null;
+  try {
+    return (await session.call((c, t) => c.machines(t))) as Computer[];
+  } catch {
+    return null;
+  }
+}
+
+async function computers() {
+  const all = await askComputers();
+  return all && all.map((c) => ({ label: c.label, name: c.name || c.label, online: c.online === true }));
+}
+
+/** Picks the account's computer `label`, for the phone and its watch alike. */
+async function pickLabel(label: string): Promise<boolean> {
+  const found = (await askComputers())?.find((c) => c.label === label);
+  if (!found) return false;
+  await loadPicked(pickedComputerStore);
+  pick(found);
+  return true;
 }
 
 let bridge: Bridge | null = null;
@@ -25,7 +50,7 @@ let bridge: Bridge | null = null;
 function theBridge(): Bridge | null {
   const native = ArakunWatch;
   if (!native) return null;
-  bridge ??= createBridge({ dial: dialPicked, post: (m) => native.post("entries" in m ? "session" : "snapshot", JSON.stringify(m)) });
+  bridge ??= createBridge({ dial: dialPicked, computers, pick: pickLabel, post: (m) => native.post("entries" in m ? "session" : "snapshot", JSON.stringify(m)) });
   return bridge;
 }
 
