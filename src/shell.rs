@@ -4360,26 +4360,12 @@ impl Shell {
     fn close_tab(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
         if self.can_close_tab(index) {
             self.remove_tab(index, true, window, cx);
-        } else if crate::tab_layout::current().pinned_bar()
-            && let Some(tab) = self.strip.tabs.get(index).filter(|t| t.pinned)
-        {
-            // The last tab of the environment on screen stays open, but
-            // closing it still takes it off the bar.
-            let id = tab.id;
-            self.unpin_tab(id, cx);
         }
     }
 
-    /// Whether the user may close the tab at `index`. Not the active tab when
-    /// the environment on screen has no other: `remove_tab` would only put a
-    /// blank New session tab in its place, which the user can open themselves.
+    /// Whether the user may close the tab at `index` (`TabStrip::can_close`).
     fn can_close_tab(&self, index: usize) -> bool {
-        if !self.has_projects() || index >= self.strip.tabs.len() {
-            return false;
-        }
-        // In a split, the other pane's tab is left to show.
-        !self.strip.is_last_on_screen(index, &self.env().path)
-            || (index == self.strip.active_tab && self.split_other().is_some())
+        self.has_projects() && self.strip.can_close(index, &self.env().path)
     }
 
     /// Closes a tab that went away by itself (its session or diff is gone, the
@@ -4401,26 +4387,7 @@ impl Shell {
         let mut closed_session = None;
         let mut closed_servers = false;
         let here = self.env().path.clone();
-        let was_active = index == self.strip.active_tab;
-        if let Some(tab) = self.strip.remove(index) {
-            // Closing the tab on screen keeps its environment on screen: a
-            // closed view, or the last tab of the environment, must not land
-            // on a neighbour that works elsewhere and bring that one in.
-            let strays = tab.env.is_none()
-                || !self
-                    .strip
-                    .active()
-                    .is_some_and(|t| t.env.as_deref().is_none_or(|e| e == here));
-            if was_active && strays {
-                self.strip.active_tab = match self
-                    .strip
-                    .front_of(&here)
-                    .or_else(|| self.strip.unsplit_to_other(&here))
-                {
-                    Some(i) => i,
-                    None => self.strip.add(Tab::new_session(&here)),
-                };
-            }
+        if let Some(tab) = self.strip.close_on_screen(index, &here) {
             if let Some(kind) = reopenable(&tab, cx).filter(|_| remember) {
                 self.strip.remember_closed(index, kind, tab.env.clone());
             }
