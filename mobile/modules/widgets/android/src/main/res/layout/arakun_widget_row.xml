@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- One session: its mark, its title, and the note in its tone's color. SessionsWidget.kt shows one note. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+  android:id="@+id/arakun_row"
+  android:layout_width="match_parent"
+  android:layout_height="wrap_content"
+  android:orientation="vertical">
+
+  <ImageView
+    android:layout_width="match_parent"
+    android:layout_height="1dp"
+    android:background="@color/arakun_widget_border"
+    android:importantForAccessibility="no" />
+
+  <LinearLayout
+    android:layout_width="match_parent"
+    android:layout_height="33dp"
+    android:gravity="center_vertical"
+    android:orientation="horizontal">
+
+    <ImageView
+      android:id="@+id/arakun_row_mark"
+      android:layout_width="8dp"
+      android:layout_height="8dp"
+      android:importantForAccessibility="no" />
+
+    <TextView
+      android:id="@+id/arakun_row_title"
+      android:layout_width="0dp"
+      android:layout_height="wrap_content"
+      android:layout_marginStart="8dp"
+      android:layout_weight="1"
+      android:ellipsize="end"
+      android:maxLines="1"
+      android:textColor="@color/arakun_widget_text"
+      android:textSize="14sp" />
+
+    <TextView
+      android:id="@+id/arakun_row_asks"
+      style="@style/ArakunWidgetNote"
+      android:textColor="@color/arakun_widget_accent" />
+
+    <TextView
+      android:id="@+id/arakun_row_failed"
+      style="@style/ArakunWidgetNote"
+      android:textColor="@color/arakun_widget_error" />
+
+    <TextView
+      android:id="@+id/arakun_row_working"
+      style="@style/ArakunWidgetNote"
+      android:textColor="@color/arakun_widget_text_subtle" />
+  </LinearLayout>
+</LinearLayout>

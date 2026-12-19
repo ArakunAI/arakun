@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Write design/tokens.json into the Expo app and the Wear OS app.
+"""Write design/tokens.json into the Expo app, the Wear OS app and the home screen widget.
 
     tools/design-tokens.py           write the generated files
     tools/design-tokens.py --check   fail if one differs from what it would write
@@ -17,6 +17,7 @@ ROOT = Path(__file__).resolve().parent.parent
 SOURCE = ROOT / "design" / "tokens.json"
 TS = ROOT / "mobile" / "src" / "theme" / "tokens.ts"
 WEAR = ROOT / "mobile" / "wear" / "src" / "main" / "res" / "values" / "tokens.xml"
+WIDGET = ROOT / "mobile" / "modules" / "widgets" / "android" / "src" / "main" / "res"
 
 NOTE = "Generated from design/tokens.json by tools/design-tokens.py; do not edit."
 
@@ -93,30 +94,46 @@ def typescript(t):
     return "\n".join(out)
 
 
-# --- The Wear OS app ---------------------------------------------------------
+# --- The Wear OS app and the home screen widget -----------------------------
 
 
-def android_colors(t):
-    """The dark colors as Android color resources: a watch is always dark."""
+def android_colors(colors, prefix=""):
+    """`colors` as Android color resources, each name after `prefix`."""
     out = [
         '<?xml version="1.0" encoding="utf-8"?>',
         f"<!-- {NOTE} -->",
         "<resources>",
     ]
-    for name, value in t["color"]["dark"].items():
+    for name, value in colors.items():
         if name.startswith("$"):
             continue
         rgb, alpha = color(value)
-        out.append(f'  <color name="{name.replace("-", "_")}">#{round(alpha * 255):02x}{rgb:06x}</color>')
+        out.append(f'  <color name="{prefix}{name.replace("-", "_")}">#{round(alpha * 255):02x}{rgb:06x}</color>')
     out.append("</resources>")
     return "\n".join(out) + "\n"
+
+
+def widget_colors(t, mode):
+    """The home screen widget's colors, which follow the phone's light and dark.
+    Prefixed, since they merge into the app's own resources."""
+    dark = t["color"]["dark"]
+    # The full set, so a key light mode leaves out still has a value.
+    colors = dark if mode == "dark" else {k: t["color"]["light"].get(k, v) for k, v in dark.items()}
+    return android_colors(colors, "arakun_widget_")
 
 
 def main():
     check = "--check" in sys.argv[1:]
     tokens = json.loads(SOURCE.read_text())
     stale = []
-    for path, text in ((TS, typescript(tokens)), (WEAR, android_colors(tokens))):
+    outputs = (
+        (TS, typescript(tokens)),
+        # A watch is always dark.
+        (WEAR, android_colors(tokens["color"]["dark"])),
+        (WIDGET / "values" / "tokens.xml", widget_colors(tokens, "light")),
+        (WIDGET / "values-night" / "tokens.xml", widget_colors(tokens, "dark")),
+    )
+    for path, text in outputs:
         if check:
             if not path.exists() or path.read_text() != text:
                 stale.append(path.relative_to(ROOT))

@@ -232,8 +232,9 @@ the phone, as if you had done it there.
 
 ## Widgets
 
-The iPhone's Home and Lock Screen widgets show the sessions that need you. The app
-keeps what they show on the phone, where the widgets can read it: the computer's name
+The iPhone's Home and Lock Screen widgets and Android's home screen widget show the
+sessions that need you. The app keeps what they show on the phone, where the widgets
+can read it (on Android, in the app's own storage): the computer's name
 and the sessions' titles, projects, states and what they ask. A notice updates it when
 it arrives. Nothing is sent anywhere for a widget, and the list is erased when you
 sign out. A widget on the Lock Screen shows a session's title and what it asks there;

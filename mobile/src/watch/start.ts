@@ -11,7 +11,8 @@ import { relayLink } from "../account/relay";
 import { AccountSession } from "../account/session";
 import { pickedComputerStore, secureSessionStore } from "../account/store";
 import { type Bridge, createBridge } from "./bridge";
-import { type WatchSession, type WatchSnapshot, widgetKey } from "./format";
+import type { WatchSession, WatchSnapshot } from "./format";
+import { postedSnapshot } from "./widgets";
 
 /** A link of the watch's own to the computer picked, as a notice's answer opens one (src/push/notices.ts). */
 async function dialPicked() {
@@ -46,9 +47,6 @@ async function pickLabel(label: string): Promise<boolean> {
   return true;
 }
 
-/** What the watch's widgets last showed (`widgetKey`). */
-let shown = "";
-
 /** Hands the watch a snapshot or the open session, and wakes its widgets when what they show changed. */
 export function postToWatch(m: WatchSnapshot | WatchSession): void {
   const native = ArakunWatch;
@@ -56,19 +54,7 @@ export function postToWatch(m: WatchSnapshot | WatchSession): void {
   const json = JSON.stringify(m);
   if ("entries" in m) return native.post("session", json);
   native.post("snapshot", json);
-  wakeWatchWidgets(m);
-}
-
-/**
- * Wakes the watch's widgets with `list` when what they show changed. The
- * widgets' own feed calls it too (src/widgets/start.ts), so they follow the
- * phone app while the watch app is closed.
- */
-export function wakeWatchWidgets(list: WatchSnapshot): void {
-  const key = widgetKey(list);
-  if (key === shown) return;
-  shown = key;
-  ArakunWatch?.complication?.(JSON.stringify(list));
+  postedSnapshot(m);
 }
 
 let bridge: Bridge | null = null;

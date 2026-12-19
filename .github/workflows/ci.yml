@@ -852,9 +852,11 @@ jobs:
         # over from main. Prebuild sets a 2 GB heap, too small for R8 next to
         # eight workers.
         # The Wear OS app (mobile/wear) builds with it, signed with the same
-        # key, and its tests read the format's fixtures in mobile/test/watch.
+        # key, and its tests read the format's fixtures in mobile/test/watch,
+        # as the home screen widget's do (modules/widgets, which autolinking
+        # names :widgets).
         run: |
-          ./gradlew :app:bundleRelease :wear:bundleRelease :wear:testDebugUnitTest --build-cache \
+          ./gradlew :app:bundleRelease :wear:bundleRelease :wear:testDebugUnitTest :widgets:testDebugUnitTest --build-cache \
             "-Dorg.gradle.jvmargs=-Xmx6g -XX:MaxMetaspaceSize=1g"
           for aab in app/build/outputs/bundle/release/app-release.aab ../wear/build/outputs/bundle/release/wear-release.aab; do
             jarsigner -verify -verbose -certs "$aab" | grep -q "CN=Arakun CI" || { echo "::error::$aab is not signed with the throwaway key"; exit 1; }

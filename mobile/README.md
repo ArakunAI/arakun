@@ -46,7 +46,9 @@ mobile/
   targets/widget/       the iPhone's Home and Lock Screen widgets (SwiftUI, WidgetKit),
                         which draw the same list as the watch
   modules/widgets/      the native part of the phone's widgets: it keeps the list
-                        where the widgets read it and asks the system to redraw them
+                        where the widgets read it and asks the system to redraw them;
+                        on Android it is the home screen widget too (RemoteViews,
+                        android/), with its own unit tests
   src/widgets/          what the phone's widgets draw: the feed that writes the list
                         while the app runs (feed.ts), and a notice applied to it with
                         the app closed (patch.ts)

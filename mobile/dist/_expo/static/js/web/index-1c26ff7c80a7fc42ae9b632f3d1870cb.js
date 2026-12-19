@@ -1,6 +1,6 @@
 __d(function(g,r,i,a,m,e,d){"use strict";r(d[0]),r(d[1]),r(d[2]),r(d[3]),r(d[4])},0,[1,2,3,4,6]);
 __d(function(g,r,i,a,m,e,d){},1,[]);
-__d(function(g,r,i,a,m,e,d){"use strict";Object.defineProperty(e,'__esModule',{value:!0}),e.watchSignedOut=function(){},e.wakeWatchWidgets=function(){}},2,[]);
+__d(function(g,r,i,a,m,e,d){"use strict";Object.defineProperty(e,'__esModule',{value:!0}),e.watchSignedOut=function(){}},2,[]);
 __d(function(g,r,i,a,m,e,d){"use strict";Object.defineProperty(e,'__esModule',{value:!0}),e.widgetsSignedOut=function(){}},3,[]);
 __d(function(g,r,i,a,m,e,d){"use strict";const t=(0,r(d[0]).pathOfOldAddress)(location.hash);t&&"/"===location.pathname&&history.replaceState(null,"",t+(t.includes("?")?"":location.search))},4,[5]);
 __d(function(g,r,i,a,m,e,d){"use strict";Object.defineProperty(e,'__esModule',{value:!0}),e.pathOfOldAddress=function(s){const n=/^#s=([^/&]+)$/.exec(s);if(n)return`/s/${n[1]}`;if(!s.startsWith("#/"))return null;const[u,c=""]=s.slice(1).split("?"),o=c?`?${c}`:"";return/^\/s\/[^/]+$/.test(u)||t.has(u)?u+o:"/"};const t=new Set(["/signin","/computers","/new","/usage","/settings","/pair"])},5,[]);
