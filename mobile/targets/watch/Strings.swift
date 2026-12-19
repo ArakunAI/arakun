@@ -5,13 +5,31 @@ import Foundation
 enum Strings {
     static let sessions = "Sessions"
     static let noSessions = "No sessions yet"
+    static let noSessionsHint = "Start one here or on your computer."
+    static let needsYou = "Needs you"
+    static let working = "Working"
+    static let done = "Done"
+    static let newSession = "New session"
+    static let computers = "Computers"
+    static let whereToStart = "Where"
+    static let prompt = "What should it do?"
+    static let starting = "Starting"
+    static let noPlaces = "Open a project in Arakun on your computer first."
+    static let allow = "Allow"
+    static let deny = "Deny"
+    static let dictate = "Dictate"
+    static let quickReplies = ["Continue", "Yes", "No", "Run the tests"]
+    static let now = "now"
+    static let picked = "Picked"
+    static let online = "Online"
     static let signIn = "Sign in on your phone"
     static let signInHint = "Open Arakun on your iPhone and pick a computer."
     static let update = "Update Arakun on your phone."
     static let offline = "Offline"
     static let reply = "Reply"
     static let stop = "Stop"
-    static let stopConfirm = "Stop?"
+    static let stopTitle = "Stop this turn?"
+    static let cancel = "Cancel"
     static let sent = "Sent"
     static let tryAgain = "Try again"
     static let onPhone = "Answer this on your phone."
@@ -36,6 +54,18 @@ enum Strings {
         case .offline, nil: return "Couldn't reach your phone."
         }
     }
+
+    static func minutes(_ n: Int) -> String { "\(n) min" }
+    static func hours(_ n: Int) -> String { "\(n) h" }
+    static func days(_ n: Int) -> String { "\(n) d" }
+
+    /// A group's heading, with its count when it is the one that waits.
+    static func needsYou(_ count: Int) -> String { "\(needsYou) · \(count)" }
+
+    static func computerOffline(_ name: String) -> String { name.isEmpty ? offline : "\(name) is offline" }
+    static let computerOfflineHint = "Arakun must be running on it."
+
+    static func queued(_ count: Int) -> String { count == 1 ? "1 prompt waits for its turn" : "\(count) prompts wait for their turn" }
 
     /// "Updated 5 min ago", once a snapshot is more than two minutes old.
     static func updated(minutes: Int) -> String {

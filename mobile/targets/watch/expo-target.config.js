@@ -15,7 +15,7 @@ function css(value) {
 }
 
 /** The tokens the app uses, by the name Palette.swift reads. */
-const COLORS = ["background", "raised", "text", "text-subtle", "text-faint", "success", "error", "attention", "accent", "on-accent"];
+const COLORS = ["background", "raised", "border", "text", "text-subtle", "text-faint", "success", "error", "link", "accent", "on-accent"];
 const camel = (name) => name.replace(/-(\w)/g, (_, c) => c.toUpperCase());
 
 /** @type {import('@bacons/apple-targets/app.plugin').ConfigFunction} */
@@ -29,6 +29,8 @@ module.exports = (config) => ({
   icon: "../../../assets/brand/arakun-mobile.png",
   frameworks: ["WatchConnectivity", "WidgetKit"],
   colors: { $accent: css(dark.accent), ...Object.fromEntries(COLORS.map((n) => [camel(n), css(dark[n])])) },
+  // The raccoon, on the screens with nothing else to show.
+  images: { mascot: "../../../assets/brand/arakun-small.png" },
   // Shared with the complication (targets/watch-widget), which reads the waiting count (Kept.swift).
   entitlements: { "com.apple.security.application-groups": ["group.com.arakun.ios.watch"] },
 });
