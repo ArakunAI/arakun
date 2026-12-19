@@ -45,7 +45,9 @@ describe("the gallery", () => {
     });
     // Open the sheet too, so its rows are counted.
     await fireEvent.press(screen.getByRole("button", { name: "Open a sheet" }));
-    const controls = nodes(toJSON() as Node | Node[]).filter((n) => n.props.onClick || n.props.onResponderRelease);
+    // A control takes a touch from its start. What takes one only once it moves is a surface
+    // to drag, as a sheet is: it always has a control beside it that does the same.
+    const controls = nodes(toJSON() as Node | Node[]).filter((n) => n.props.onClick || (n.props.onResponderRelease && n.props.onStartShouldSetResponder));
     expect(controls.length).toBeGreaterThan(20);
     const bare = controls
       .filter((n) => !n.props.accessibilityRole && !n.props.role)

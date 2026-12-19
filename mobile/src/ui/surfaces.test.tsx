@@ -1,11 +1,11 @@
-import { fireEvent, render, screen } from "@testing-library/react-native";
-import { AccessibilityInfo, Animated } from "react-native";
+import { act, fireEvent, render, screen } from "@testing-library/react-native";
+import { AccessibilityInfo, Animated, Dimensions } from "react-native";
 
 import { Card } from "./Card";
 import { Chip } from "./Chip";
 import { Group, Row, Toggle } from "./List";
 import { Overlay } from "./Overlay";
-import { Sheet } from "./Sheet";
+import { closesOnRelease, Sheet } from "./Sheet";
 import { Status, StatusMark } from "./Status";
 import { Text } from "./Text";
 
@@ -36,6 +36,102 @@ describe("Sheet", () => {
       </Sheet>,
     );
     expect(screen.queryByText("Signed in")).toBeNull();
+  });
+});
+
+describe("Sheet, dragged down", () => {
+  beforeEach(() => jest.useFakeTimers());
+  afterEach(() => {
+    jest.useRealTimers();
+    jest.restoreAllMocks();
+  });
+
+  // A touch at `y` points down the screen, `t` ms after the first.
+  const at = (y: number, t: number, x = 100) => ({ nativeEvent: { pageX: x, pageY: y, timestamp: t } });
+  const grip = () => screen.getByTestId("sheet-grip");
+  /** A finger put down at 100, moved to each of `to` in turn, and lifted at the last. */
+  async function drag(to: [number, number][]) {
+    await fireEvent(grip(), "startShouldSetResponderCapture", at(100, 0));
+    for (const [y, t] of to) await fireEvent(grip(), "responderMove", at(y, t));
+    const [y, t] = to[to.length - 1];
+    await fireEvent(grip(), "responderRelease", at(y, t));
+    await act(async () => jest.advanceTimersByTime(1000));
+  }
+  async function open(onClose: () => void) {
+    await render(
+      <Sheet open title="Account" onClose={onClose}>
+        <Text>Signed in</Text>
+      </Sheet>,
+    );
+    await act(async () => jest.advanceTimersByTime(1000));
+  }
+
+  it("takes a touch that goes down, not one that goes across or stays", async () => {
+    await open(() => {});
+    const takes = (x: number, y: number) => {
+      const view = grip();
+      view.props.onStartShouldSetResponderCapture(at(100, 0));
+      return view.props.onMoveShouldSetResponder(at(y, 16, x));
+    };
+    expect(takes(100, 120)).toBe(true);
+    expect(takes(140, 110)).toBe(false);
+    expect(takes(100, 103)).toBe(false);
+    expect(takes(100, 60)).toBe(false);
+  });
+
+  it("closes when let go past a third of the way down", async () => {
+    const onClose = jest.fn();
+    await open(onClose);
+    // The test's sheet has no height of its own, so the window's counts.
+    const third = Dimensions.get("window").height / 3;
+    await drag([
+      [100 + third / 2, 200],
+      [110 + third, 400],
+    ]);
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("settles back from a short, slow drag", async () => {
+    const onClose = jest.fn();
+    await open(onClose);
+    await drag([
+      [130, 300],
+      [150, 600],
+    ]);
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it("closes on a flick, short as it is", async () => {
+    const onClose = jest.fn();
+    await open(onClose);
+    await drag([
+      [120, 10],
+      [150, 20],
+    ]);
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("closes at once with Reduce Motion, where nothing slides", async () => {
+    jest.spyOn(AccessibilityInfo, "isReduceMotionEnabled").mockResolvedValue(true);
+    const onClose = jest.fn();
+    await open(onClose);
+    const third = Dimensions.get("window").height / 3;
+    await fireEvent(grip(), "startShouldSetResponderCapture", at(100, 0));
+    await fireEvent(grip(), "responderMove", at(110 + third, 400));
+    await fireEvent(grip(), "responderRelease", at(110 + third, 400));
+    expect(onClose).toHaveBeenCalledTimes(1);
+    // The kit remembers the system's last answer: leave it as the next test expects it.
+    jest.spyOn(AccessibilityInfo, "isReduceMotionEnabled").mockResolvedValue(false);
+    await open(() => {});
+  });
+
+  it("says when a drag closes", () => {
+    expect(closesOnRelease(301, 0, 900)).toBe(true);
+    expect(closesOnRelease(300, 0, 900)).toBe(false);
+    expect(closesOnRelease(30, 0.7, 900)).toBe(true);
+    // A tap that slipped, however fast, and a drag upward close nothing.
+    expect(closesOnRelease(10, 2, 900)).toBe(false);
+    expect(closesOnRelease(-200, 0, 900)).toBe(false);
   });
 });
 
