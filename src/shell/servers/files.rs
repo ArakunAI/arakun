@@ -382,7 +382,7 @@ impl Shell {
                 .update(cx, |c, cx| c.skill_index_failed(&env_path, cx)),
             _ => self
                 .composer
-                .update(cx, |c, _| c.file_index_failed(&env_path)),
+                .update(cx, |c, cx| c.file_index_failed(&env_path, cx)),
         }
         cx.notify();
     }
@@ -420,9 +420,9 @@ impl Shell {
                 e.path.clone()
             })
             .collect();
-        self.composer.update(cx, |c, _| {
+        self.composer.update(cx, |c, cx| {
             for env in &envs {
-                c.file_index_failed(env);
+                c.file_index_failed(env, cx);
             }
         });
         for tab in self.strip.tabs.iter_mut() {

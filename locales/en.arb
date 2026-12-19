@@ -1835,9 +1835,73 @@
   "@composer-prompts-no-match": {
     "description": "Composer › ! menu: the only row when no saved prompt matches what was typed after !."
   },
-  "composer-prompts-how-to-save": "Write a prompt, then Ctrl+S saves it for !",
-  "@composer-prompts-how-to-save": {
-    "description": "Composer › ! menu: the line under \"No saved prompts yet\" or \"No prompt matches\". Keep Ctrl+S and !: they are what you press and type."
+  "composer-list-files": "Files",
+  "@composer-list-files": {
+    "description": "Composer › @ list: the title of the list of the environment's files, also its screen reader name."
+  },
+  "composer-list-commands": "Commands and skills",
+  "@composer-list-commands": {
+    "description": "Composer › / list: the title of the list of the agent's commands and the skills it reads, also its screen reader name."
+  },
+  "composer-list-prompts": "Saved prompts",
+  "@composer-list-prompts": {
+    "description": "Composer › ! list: the title of the list of saved prompts, also its screen reader name."
+  },
+  "composer-files-reading": "Reading the files of this environment…",
+  "@composer-files-reading": {
+    "description": "Composer › @ list: shown in place of rows while the environment's files are still being listed."
+  },
+  "composer-files-failed": "This environment's files could not be listed. Type the path instead.",
+  "@composer-files-failed": {
+    "description": "Composer › @ list: shown in place of rows when the list of the environment's files could not be read, for example from a server that did not answer."
+  },
+  "composer-files-none": "This environment has no files yet",
+  "@composer-files-none": {
+    "description": "Composer › @ list: shown in place of rows when the environment holds no files to mention."
+  },
+  "composer-files-no-match": "No file matches",
+  "@composer-files-no-match": {
+    "description": "Composer › @ list: shown in place of rows when no file matches what was typed after @."
+  },
+  "composer-commands-reading": "Reading the skills of this environment…",
+  "@composer-commands-reading": {
+    "description": "Composer › / list: shown in place of rows while the environment's skills are still being read."
+  },
+  "composer-commands-later": "{agent} lists its commands once the session starts",
+  "@composer-commands-later": {
+    "description": "Composer › / list: shown in place of rows before the first message, for an agent that only says which commands it has after it starts. {agent} is the agent's name, such as Codex."
+  },
+  "composer-commands-no-match": "No command matches",
+  "@composer-commands-no-match": {
+    "description": "Composer › / list: shown in place of rows when no command or skill matches what was typed after /."
+  },
+  "composer-source-skill": "skill",
+  "@composer-source-skill": {
+    "description": "Composer › / list: at the end of a row, says the row is a skill read from the environment's folders and not a command of the agent."
+  },
+  "composer-keys-move": "move",
+  "@composer-keys-move": {
+    "description": "Composer › completion list footer: shown after the up and down arrow keys, which move the selection."
+  },
+  "composer-keys-insert": "insert",
+  "@composer-keys-insert": {
+    "description": "Composer › completion list footer: shown after the Enter key, which puts the selected row in the draft."
+  },
+  "composer-keys-close": "close",
+  "@composer-keys-close": {
+    "description": "Composer › completion list footer: shown after the Esc key, which closes the list."
+  },
+  "composer-keys-pin": "pin",
+  "@composer-keys-pin": {
+    "description": "Composer › ! list footer: shown after the Alt+P keys, which pin the selected prompt to the top or unpin it."
+  },
+  "composer-keys-delete": "delete",
+  "@composer-keys-delete": {
+    "description": "Composer › ! list footer: shown after the Alt+D keys, which delete the selected prompt."
+  },
+  "composer-keys-save": "save the draft",
+  "@composer-keys-save": {
+    "description": "Composer › ! list footer: shown after the Ctrl+S keys, which save the draft as a prompt."
   },
   "composer-command-stage": "Stage only the files this session changed",
   "@composer-command-stage": {
@@ -1922,10 +1986,6 @@
   "composer-context-chip": "Context",
   "@composer-context-chip": {
     "description": "Composer: the word on the chip of a chat's context attached to the draft, before its title."
-  },
-  "composer-prompts-keys": "Enter inserts · Alt+P pins · Alt+D deletes · Ctrl+S saves the draft",
-  "@composer-prompts-keys": {
-    "description": "Composer › ! menu: the keys at the bottom of the saved prompts menu. Keep the key names."
   },
   "composer-use-agent": "Use {agent}",
   "@composer-use-agent": {

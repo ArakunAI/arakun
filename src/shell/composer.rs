@@ -25,7 +25,7 @@ mod view;
 pub(super) use paste::save_image;
 
 pub(super) use coach::{Coach, ContextDialog};
-use completion::Completion;
+use completion::{Completion, Kind};
 pub(super) use completion::{SkillIndex, host_skills_reach};
 
 /// What an empty composer says: the agent's name, or, while it works, that a
@@ -212,6 +212,8 @@ pub(super) enum ComposerEvent {
     ListFiles(PathBuf),
     /// `/` completion wants the skills of a server's environment.
     ListSkills(PathBuf),
+    /// Something for screen readers to say: the row the list moved to.
+    Announce(SharedString),
 }
 
 /// Where `/` completion reads the skills of the composer's environment.
@@ -279,6 +281,13 @@ pub(super) struct Composer {
     caret: Rc<RefCell<crate::caret::Caret>>,
     /// Open `@`/`/` completion of the composer.
     completion: Option<Completion>,
+    /// The token whose list Escape closed: where it starts and its text. The
+    /// list stays closed until either changes.
+    dismissed: Option<(usize, String)>,
+    /// Keeps the selected row of the completion list in view.
+    completion_scroll: ScrollHandle,
+    /// The completion list on its way out.
+    completion_leaving: ui::motion::Leaving<Completion>,
     /// `git ls-files` of an environment, cached briefly for `@` completion.
     file_index: Option<(PathBuf, Instant, Arc<Vec<String>>)>,
     /// The environment whose file index is being read, if any.
@@ -332,6 +341,9 @@ impl Composer {
             draft_save: None,
             caret: Default::default(),
             completion: None,
+            dismissed: None,
+            completion_scroll: ScrollHandle::new(),
+            completion_leaving: Default::default(),
             file_index: None,
             file_index_loading: None,
             skill_index: None,
@@ -494,7 +506,10 @@ impl Composer {
             self.pin_or_delete_prompt(i, pin, cx);
             return;
         }
-        let comp_key = if self.completion.is_some() {
+        let comp_key = if self.completion.as_ref().is_some_and(|c| !c.takes_keys()) {
+            // A list that only says something has no keys of its own.
+            None
+        } else if self.completion.is_some() {
             match k.key.as_str() {
                 "up" => Some(CompKey::Up),
                 "down" => Some(CompKey::Down),
@@ -516,17 +531,25 @@ impl Composer {
                     if let Some(c) = &mut self.completion {
                         c.step(false);
                     }
+                    self.selection_moved(cx);
                 }
                 CompKey::Down => {
                     if let Some(c) = &mut self.completion {
                         c.step(true);
                     }
+                    self.selection_moved(cx);
                 }
                 CompKey::Accept => self.accept_completion(cx),
-                CompKey::Close => self.completion = None,
+                CompKey::Close => self.dismiss_completion(),
             }
             cx.notify();
             return;
+        }
+        // Escape takes a list that only says something with it, and goes on
+        // to do what it did before there was such a list: stop the turn.
+        if k.key == "escape" && self.completion.is_some() {
+            self.dismiss_completion();
+            cx.notify();
         }
         let m = &k.modifiers;
         // Ctrl, or Cmd on macOS, with nothing but Shift.
@@ -808,7 +831,20 @@ impl Composer {
         if let Some(c) = &mut self.completion {
             c.select(selected);
         }
+        self.selection_moved(cx);
         cx.notify();
+    }
+
+    /// The selected row of the completion list changed: bring it into view
+    /// and say it, since the focus stays in the text.
+    fn selection_moved(&mut self, cx: &mut Context<Self>) {
+        let Some(c) = &self.completion else {
+            return;
+        };
+        self.completion_scroll.scroll_to_item(c.selected);
+        if let Some(item) = c.selected_item() {
+            cx.emit(ComposerEvent::Announce(item.spoken()));
+        }
     }
 
     /// Keeps the draft as a saved prompt, named after its first words.
@@ -1032,9 +1068,11 @@ impl Shell {
             ComposerEvent::NotesChanged(env) => self.sync_note_marks(env, cx),
             ComposerEvent::ListFiles(env) => {
                 if !self.server_list_files(env) {
-                    self.composer.update(cx, |c, _| c.file_index_failed(env));
+                    self.composer
+                        .update(cx, |c, cx| c.file_index_failed(env, cx));
                 }
             }
+            ComposerEvent::Announce(text) => self.announce(text.to_string(), cx),
             ComposerEvent::ListSkills(env) => {
                 if !self.server_list_skills(env) {
                     self.composer
