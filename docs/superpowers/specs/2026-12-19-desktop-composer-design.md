@@ -107,13 +107,20 @@ row of pictures and two of chips the tray scrolls.
 
 ### Long drafts, drops and narrow panes
 
-- The text grows to 40% of the pane's height, never under 160 px, then scrolls with a
-  thin scrollbar and a fade at the edge where text is hidden.
+- The text grows to 40% of the pane's height (of the window's, on the start screen),
+  never under 160 px, then scrolls. A thin bar at its right edge shows where the view
+  is in the draft; it is a mark, not a handle: the wheel and the keys scroll. The text
+  fades at an edge it is hidden behind.
 - A drag over the card covers it with what the drop does: "Drop to attach" for files,
   "Drop to add this session as context" for a session.
-- When the bar runs out of room, these give way in order: the hint, the token count,
-  the chips' words (icons stay, with tooltip and name). The context share stays: it
-  is the one that asks for something. The bar never wraps.
+- When the bar runs out of room, these give way in order: what it says beside the
+  buttons (the key hints, the token count), then the chips' words (icons stay, with
+  tooltip and name). The context share stays: it is the one that asks for something.
+  The bar never wraps. Widths are taken from the bar as it was last drawn, since a
+  label's width is only known once it is.
+- A note is never cut short. Where it does not fit beside the chips they fold to
+  icons for it, and where even that leaves no room it takes a line of its own over
+  the bar until the next key.
 
 ## States
 

@@ -19,6 +19,7 @@ mod cold;
 mod completion;
 mod input;
 mod paste;
+mod room;
 mod secret;
 mod tray;
 mod view;
@@ -110,6 +111,9 @@ pub(super) struct Frame {
     pub has_projects: bool,
     /// On the start screen, with more room around the text.
     pub home: bool,
+    /// How tall the pane the composer sits in is, when it is in one: the
+    /// text may take a share of it.
+    pub room: Option<f32>,
     pub agent: AgentKind,
     /// The composer writes to a session, not a new one.
     pub in_session: bool,
@@ -145,6 +149,7 @@ impl Default for Frame {
             env: PathBuf::new(),
             has_projects: false,
             home: false,
+            room: None,
             agent: AgentKind::Claude,
             in_session: false,
             session: None,
@@ -289,6 +294,8 @@ pub(super) struct Composer {
     completion_scroll: ScrollHandle,
     /// The completion list on its way out.
     completion_leaving: ui::motion::Leaving<Completion>,
+    /// How wide the bar's parts were last drawn (`view::Measured`).
+    measured: view::Measured,
     /// The kind of note whose list is open over the card, from its chip.
     notes_open: Option<crate::agent::notes::NoteKind>,
     notes_leaving: ui::motion::Leaving<crate::agent::notes::NoteKind>,
@@ -348,6 +355,7 @@ impl Composer {
             dismissed: None,
             completion_scroll: ScrollHandle::new(),
             completion_leaving: Default::default(),
+            measured: Default::default(),
             notes_open: None,
             notes_leaving: Default::default(),
             file_index: None,
@@ -966,6 +974,7 @@ impl Shell {
             env: env.path.clone(),
             has_projects: self.has_projects(),
             home,
+            room: (!home).then(|| self.pane_height.get()).filter(|h| *h > 0.),
             agent,
             in_session: session_id.is_some(),
             session: session_id,
