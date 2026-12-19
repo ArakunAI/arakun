@@ -123,11 +123,11 @@ cargo test --locked --no-default-features --features canvas --bin arakun canvas
 tools/mobile-icons.py
 # artifacts-kit/ changed: commit the rebuilt artifacts-kit/dist with it
 (cd artifacts-kit && npm ci && npm test && npm run build)
-# design/tokens.json changed: regenerate the Expo tokens, then rebuild
-# mobile/dist and run the theme test
+# design/tokens.json changed: regenerate the Expo and Wear OS tokens, then
+# rebuild mobile/dist and run the theme test
 tools/design-tokens.py
 cargo test --locked --no-default-features -p arakun-core theme
-# mobile/modules/push/ios changed, on macOS: (cd mobile/modules/push/ios && swift test)
+# mobile/modules/push/ios or mobile/targets changed, on macOS: `swift test` in that folder
 ```
 
 - **Qlty**: run `qlty check` (installed at `~/.qlty/bin/qlty`) to lint the scripts,
