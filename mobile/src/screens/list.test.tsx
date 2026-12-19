@@ -5,7 +5,7 @@ import { pick, pickedComputer } from "../account/picked";
 import { LinkContext } from "../lib/link";
 import type { LinkState } from "../lib/model";
 import { needsYou } from "../lib/sessions";
-import { LOADING_DELAY_MS } from "../ui";
+import { lastToast, LOADING_DELAY_MS } from "../ui";
 import { heldLink, type HeldLink } from "./demo";
 import { changeWords, placeLine, REFRESH_WAIT_MS, SessionList } from "./SessionList";
 import { testAccount } from "./test-account";
@@ -52,7 +52,7 @@ const groups = () => {
   return out;
 };
 
-const rowOf = (id: string) => screen.getByRole("button", { name: new RegExp(`^t-${id},`) });
+const rowOf = (id: string) => screen.getByRole("button", { name: new RegExp(`^(t-)?${id},`) });
 
 describe("the list", () => {
   it("puts what needs you first, then the rest by project", async () => {
@@ -197,6 +197,86 @@ describe("a row", () => {
     expect(changeWords({ added: 0, removed: 3 })).toBe("3 lines removed");
     expect(changeWords({ added: 2, removed: 1 })).toBe("2 lines added, 1 removed");
     expect(changeWords({})).toBe("");
+  });
+});
+
+describe("a permission in the list", () => {
+  const asking = [
+    row("p", "needs_input", { title: "Fix the relay", env: "env/brave-otter", asks: { kind: "permission", text: "cargo test", call: "c1" } }),
+    row("q", "needs_input", { asks: { kind: "question", text: "Which plan?", call: "c2" } }),
+  ] as LinkState["inbox"];
+  // The session as the computer sends it once opened: the request and its options.
+  const options = [
+    { id: "yes", name: "Allow", kind: "allow_once" },
+    { id: "no", name: "Deny", kind: "reject_once" },
+  ];
+  const arrive = (link: HeldLink) =>
+    act(async () => link.set({ session: { ...link.getState().session!, loaded: true, permission: { tool_call_id: "c1", title: "cargo test", options } } }));
+  const settle = async () => {
+    for (let i = 0; i < 10; i++) await act(async () => {});
+  };
+
+  it("shows what is asked, with Deny and Hold to allow", async () => {
+    await show(heldLink({ inbox: asking, host: "mbp" }));
+    const card = screen.getByRole("button", { name: "Fix the relay, Claude Code asks permission · web · env/brave-otter, cargo test" });
+    expect(within(card).getByText("cargo test")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Deny, Fix the relay" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Hold to allow, or press twice, Fix the relay" })).toBeTruthy();
+    // A question is answered in the session: its row has one line and no buttons.
+    expect(rowOf("q").props.accessibilityLabel).toContain("Needs you · Which plan?");
+    expect(screen.getAllByRole("button", { name: /^Deny/ })).toHaveLength(1);
+  });
+
+  it("denies with the request's reject-once option, without leaving the list", async () => {
+    const link = heldLink({ inbox: asking, host: "mbp" });
+    const router = await show(link);
+    await fireEvent.press(screen.getByRole("button", { name: "Deny, Fix the relay" }));
+    expect(link.sent).toEqual([{ type: "open", session: "p" }]);
+    expect(screen.getByText("Sending")).toBeTruthy();
+    await arrive(link);
+    await settle();
+    expect(link.sent).toEqual([{ type: "open", session: "p" }, { type: "close" }, { type: "permission", session: "p", option: "no", call: "c1" }]);
+    expect(router.getPathname()).toBe("/");
+    // The computer's list drops the request: the card goes.
+    await act(async () => link.set({ inbox: [row("p", "working"), asking[1]] as LinkState["inbox"] }));
+    expect(screen.queryByRole("button", { name: "Deny, Fix the relay" })).toBeNull();
+  });
+
+  it("allows on the second press of a screen reader or a keyboard", async () => {
+    const link = heldLink({ inbox: asking, host: "mbp" });
+    await show(link);
+    const hold = screen.getByRole("button", { name: /^Hold to allow/ });
+    await fireEvent(hold, "accessibilityAction", { nativeEvent: { actionName: "activate" } });
+    expect(link.sent).toEqual([]);
+    await fireEvent(screen.getByRole("button", { name: /^Press again to allow/ }), "accessibilityAction", { nativeEvent: { actionName: "activate" } });
+    await arrive(link);
+    await settle();
+    expect(link.sent.at(-1)).toEqual({ type: "permission", session: "p", option: "yes", call: "c1" });
+  });
+
+  it("opens the session from the top of the card", async () => {
+    const link = heldLink({ inbox: asking, host: "mbp" });
+    const router = await show(link);
+    await fireEvent.press(rowOf("Fix the relay"));
+    expect(router.getPathname()).toBe("/s/p");
+  });
+
+  it("turns both buttons off while the computer is away", async () => {
+    await show(heldLink({ inbox: asking, host: "mbp", connected: false }));
+    expect(screen.getByRole("button", { name: "Deny, Fix the relay" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: /^Hold to allow/ })).toBeDisabled();
+  });
+
+  it("says so when the request was answered elsewhere first, and gives the buttons back", async () => {
+    const link = heldLink({ inbox: asking, host: "mbp" });
+    await show(link);
+    await fireEvent.press(screen.getByRole("button", { name: "Deny, Fix the relay" }));
+    // The session opens and asks nothing any more.
+    await act(async () => link.set({ session: { ...link.getState().session!, loaded: true, permission: null } }));
+    await settle();
+    expect(lastToast()).toBe("Already answered");
+    expect(screen.getByRole("button", { name: "Deny, Fix the relay" })).toBeTruthy();
+    expect(link.sent.some((m) => (m as { type: string }).type === "permission")).toBe(false);
   });
 });
 

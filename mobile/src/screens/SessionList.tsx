@@ -16,10 +16,12 @@ import type { InboxSession } from "../lib/model";
 import { useMuted } from "../lib/mute";
 import { offlineLine, offlineSince } from "../lib/offline";
 import { agentName } from "../lib/places";
+import { answerOnce } from "../lib/reply";
 import { asksLine, connecting, connectingHint, listGroups } from "../lib/sessions";
 import { openSession } from "../lib/start";
+import { isOnScreen } from "../push/onScreen";
 import { textStyles, tokens, useTheme } from "../theme";
-import { Empty, Failed, Icon, Loading, OfflineBanner, Sheet, StatusMark, Text, type SessionState } from "../ui";
+import { Button, Empty, Failed, HoldButton, Icon, Loading, OfflineBanner, Sheet, Spinner, StatusMark, Text, toast, type SessionState } from "../ui";
 import { AccountButton, ComputerSwitcher } from "./AccountSheet";
 import { askComputers } from "./Computers";
 import { PlusButton } from "./PlusButton";
@@ -136,6 +138,104 @@ export function SessionRow({ s, muted, onOpen, where, mixed }: SessionRowProps) 
         {line}
       </Text>
     </Pressable>
+  );
+}
+
+/** The request a row can answer in place: a permission the computer named. Null for a question, a secret, or an older computer. */
+export function askedCall(s: InboxSession): string | null {
+  return s.status === "needs_input" && s.asks?.kind === "permission" && s.asks.call ? s.asks.call : null;
+}
+
+/**
+ * A session that waits on a permission: what it asks, with Deny and Hold to
+ * allow under it, so it is answered without opening the session, as a notice
+ * and the watch answer it. The top of the card opens the session. The two
+ * answers are the request's once options; "always" is only in the session.
+ */
+export function AskRow({ s, call, muted, onOpen, link }: { s: InboxSession; call: string; muted: boolean; onOpen: (id: string) => void; link: Link }) {
+  const theme = useTheme();
+  const connected = useLink((st) => st.connected);
+  const [sending, setSending] = useState(false);
+  const title = s.title || "Untitled session";
+  const what = s.asks?.text ?? "";
+  const who = [`${s.agent ? agentName(s.agent) : "The agent"} asks permission`, placeLine(s, true)].filter(Boolean).join(" · ");
+  const indent = MARK + theme.space.md;
+
+  const answer = async (want: "allow" | "deny") => {
+    if (sending) return;
+    setSending(true);
+    const out = await answerOnce(link, { session: s.id, call }, want, () => isOnScreen(s.id));
+    // Sent: the card stays as it is until the computer's list drops the request.
+    if (out === "done") return;
+    setSending(false);
+    toast(out === "answered" ? "Already answered" : "Not sent. Open the session to answer.");
+  };
+
+  return (
+    <View
+      style={[
+        styles.row,
+        { borderRadius: theme.radius.lg, backgroundColor: theme.color.raised, borderColor: theme.color[tokens.status.needsYou], paddingBottom: theme.space.lg },
+      ]}
+    >
+      <Pressable
+        testID={`row-${s.id}`}
+        accessibilityRole="button"
+        accessibilityLabel={[title, muted ? "Muted" : "", who, what].filter(Boolean).join(", ")}
+        onPress={() => onOpen(s.id)}
+        style={({ pressed }) => [
+          { gap: theme.space.xs, paddingTop: theme.space.md, paddingBottom: theme.space.lg, paddingHorizontal: theme.space.lg, borderRadius: theme.radius.lg },
+          pressed && { backgroundColor: theme.color.fillHover },
+        ]}
+      >
+        <View style={[styles.line, { columnGap: theme.space.md }]}>
+          <View style={styles.mark}>
+            <StatusMark state="needsYou" />
+          </View>
+          <Text variant="bodyStrong" numberOfLines={2} style={styles.grow}>
+            {title}
+          </Text>
+          {muted ? (
+            <View style={styles.level}>
+              <Icon name="notification-off01" size={12} tone="textFaint" />
+            </View>
+          ) : null}
+        </View>
+        <Text variant="callout" tone="textSubtle" numberOfLines={2} style={{ paddingLeft: indent }}>
+          {who}
+        </Text>
+        <View
+          style={{
+            marginLeft: indent,
+            marginTop: theme.space.xs,
+            paddingVertical: theme.space.md,
+            paddingHorizontal: theme.space.lg,
+            borderRadius: theme.radius.md,
+            backgroundColor: theme.color.sunk,
+          }}
+        >
+          {/* One line: a long command is read whole in the session. */}
+          <Text variant="code" tone="textMuted" numberOfLines={1}>
+            {what}
+          </Text>
+        </View>
+      </Pressable>
+      <View style={[styles.line, styles.answers, { gap: theme.space.md, paddingLeft: theme.space.lg + indent, paddingRight: theme.space.lg, minHeight: theme.size.touch + theme.space.xs }]}>
+        {sending ? (
+          <>
+            <Spinner />
+            <Text variant="callout" tone="textSubtle" accessibilityLiveRegion="polite">
+              Sending
+            </Text>
+          </>
+        ) : (
+          <>
+            <Button kind="outline" label="Deny" accessibilityLabel={`Deny, ${title}`} disabled={!connected} onPress={() => void answer("deny")} />
+            <HoldButton subject={title} disabled={!connected} onDone={() => void answer("allow")} />
+          </>
+        )}
+      </View>
+    </View>
   );
 }
 
@@ -323,7 +423,12 @@ export function SessionList() {
             <GroupHead name={section.name} needs={section.needs} count={section.data.length} />
           </View>
         )}
-        renderItem={({ item, section }) => <SessionRow s={item} muted={muted.includes(item.id)} onOpen={open} mixed={section.mixed} />}
+        renderItem={({ item, section }) => {
+          const call = link ? askedCall(item) : null;
+          // Keyed by the request: a new one starts with its buttons, whatever the last one was doing.
+          if (link && call) return <AskRow key={call} s={item} call={call} muted={muted.includes(item.id)} onOpen={open} link={link} />;
+          return <SessionRow s={item} muted={muted.includes(item.id)} onOpen={open} mixed={section.mixed} />;
+        }}
         ItemSeparatorComponent={() => <View style={{ height: theme.space.sm }} />}
         ListEmptyComponent={<Nothing query={query} />}
         // A heading that stayed at the top would lie over the rows: it has no ground of its own.
@@ -349,6 +454,7 @@ const styles = StyleSheet.create({
   row: { borderWidth: StyleSheet.hairlineWidth },
   line: { flexDirection: "row", alignItems: "flex-start" },
   wrap: { flexWrap: "wrap" },
+  answers: { alignItems: "center" },
   // Level with the first line of the title.
   mark: { width: MARK, height: textStyles.bodyStrong.lineHeight, justifyContent: "center" },
   level: { height: textStyles.bodyStrong.lineHeight, justifyContent: "center" },

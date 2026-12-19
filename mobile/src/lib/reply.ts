@@ -100,6 +100,41 @@ export async function replyFromNotice(link: Link, r: NoticeReply, wait = REPLY_W
   );
 }
 
+/**
+ * The id of the option that allows or denies request `call` once. A list of
+ * sessions has no options, so the session is opened to read them, and closed
+ * again unless `shown` says a screen has it open.
+ */
+export async function onceOption(
+  link: Link,
+  id: string,
+  call: string,
+  want: "allow" | "deny",
+  shown: () => boolean,
+  wait = REPLY_WAIT_MS
+): Promise<string | { why: "offline" | "gone" | "taken" }> {
+  if (link.getState().session?.id !== id) link.send({ type: "open", session: id });
+  const out = await until<"ok" | "gone" | "offline">(link, wait, "offline", (s) =>
+    s.session?.id !== id ? "offline" : s.session.gone ? "gone" : s.session.loaded ? "ok" : undefined
+  );
+  const asked = link.getState().session?.permission as { tool_call_id?: string; options?: { id: string; kind?: string }[] } | null | undefined;
+  if (!shown() && link.getState().session?.id === id) link.send({ type: "close" });
+  if (out !== "ok") return { why: out };
+  const kind = want === "allow" ? "allow_once" : "reject_once";
+  const option = asked?.tool_call_id === call ? asked.options?.find((o) => o.kind === kind) : undefined;
+  return option ? option.id : { why: "taken" };
+}
+
+/**
+ * Allows or denies, once, the request `call` of a session in a list: its
+ * option is read from the session, then sent as a notice's button sends it.
+ */
+export async function answerOnce(link: Link, r: { session: string; call: string }, want: "allow" | "deny", shown: () => boolean, wait = REPLY_WAIT_MS, taken = TAKEN_WAIT_MS): Promise<ReplyOutcome> {
+  const option = await onceOption(link, r.session, r.call, want, shown, wait);
+  if (typeof option !== "string") return option.why === "offline" ? "offline" : "answered";
+  return replyFromNotice(link, { ...r, option }, wait, taken);
+}
+
 /** What the computer says to an answer for a request that went (`ANSWERED` in core/src/phone/host.rs). */
 const ANSWERED = "That was already answered";
 

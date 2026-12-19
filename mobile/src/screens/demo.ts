@@ -64,7 +64,7 @@ export function heldLink(over: Partial<LinkState> = {}): HeldLink {
 export function demoLink(): HeldLink {
   const now = Math.floor(Date.now() / 1000);
   const inbox: InboxSession[] = [
-    { id: "a", title: "Fix the relay reconnect", agent: "claude", status: "needs_input", project: "arakun", env: "env/brave-otter", updated: now - 60, asks: { kind: "permission", text: "cargo test --locked relay" } },
+    { id: "a", title: "Fix the relay reconnect", agent: "claude", status: "needs_input", project: "arakun", env: "env/brave-otter", updated: now - 60, asks: { kind: "permission", text: "cargo test --locked relay", call: "p1" } },
     { id: "b", title: "Pairing code expiry", agent: "codex", status: "error", project: "arakun", env: "feat/pair-expiry", updated: now - 240 },
     { id: "c", title: "Phone tab empty state", agent: "claude", status: "working", project: "arakun", env: "env/quiet-heron", updated: now - 5, added: 24, removed: 6 },
     { id: "d", title: "Deploy the relay worker", agent: "droid", status: "working", project: "relay", env: "main", updated: now - 20 },
@@ -82,11 +82,27 @@ export function demoLink(): HeldLink {
   link.send = (m) => {
     send(m);
     const s = link.getState().session;
-    if (m.type === "open" && s) link.set({ session: { ...s, loaded: true, count: DEMO_TURN.length, entries: DEMO_TURN } });
+    if (m.type === "open" && s) {
+      const asks = link.getState().inbox.find((r) => r.id === s.id)?.asks;
+      const permission = asks?.call ? { tool_call_id: asks.call, title: asks.text, options: DEMO_OPTIONS } : null;
+      link.set({ session: { ...s, loaded: true, count: DEMO_TURN.length, entries: DEMO_TURN, permission } });
+    }
+    // An answer is taken at once: the session goes on working.
+    if (m.type === "permission") {
+      const inbox = link.getState().inbox.map((r): InboxSession => (r.id === m.session ? { ...r, status: "working", asks: undefined } : r));
+      const open = link.getState().session;
+      link.set({ inbox, session: open && open.id === m.session ? { ...open, permission: null } : open });
+    }
     if (m.type === "usage") link.set({ usage: { type: "usage", agents: demoUsage(now) } });
   };
   return link;
 }
+
+const DEMO_OPTIONS = [
+  { id: "allow", name: "Allow", kind: "allow_once" },
+  { id: "always", name: "Always allow", kind: "allow_always" },
+  { id: "deny", name: "Deny", kind: "reject_once" },
+];
 
 const DEMO_TURN: Entry[] = [
   { type: "user", text: "The relay drops the phone after a laptop sleeps. Find out why.", elapsed_ms: 94_000 },

@@ -1,6 +1,6 @@
 import type { Link } from "./link";
 import { emptyLink, type InboxSession, type LinkEvent, type LinkState } from "./model";
-import { isNoticeReply, replyFromNotice } from "./reply";
+import { answerOnce, isNoticeReply, onceOption, replyFromNotice } from "./reply";
 
 // The little of a link an answer uses: its state, its events, what it sent.
 function fakeLink(state: Partial<LinkState> = {}) {
@@ -96,6 +96,79 @@ describe("replyFromNotice", () => {
     const out = replyFromNotice(f.link, allow, 1000);
     await jest.advanceTimersByTimeAsync(1000);
     expect(await out).toBe("offline");
+    expect(f.sent).toEqual([]);
+  });
+});
+
+// A session as the computer sends it once opened, waiting on request `call`.
+const opened = (call: string) =>
+  ({
+    id: "s1",
+    loaded: true,
+    permission: {
+      tool_call_id: call,
+      options: [
+        { id: "yes", kind: "allow_once" },
+        { id: "ever", kind: "allow_always" },
+        { id: "no", kind: "reject_once" },
+      ],
+    },
+  }) as unknown as LinkState["session"];
+
+describe("onceOption", () => {
+  beforeEach(() => jest.useFakeTimers());
+  afterEach(() => jest.useRealTimers());
+
+  it("opens the session to read the once option, and closes it again", async () => {
+    const f = fakeLink({ connected: true });
+    // As the link does: an opened session is in the state at once, empty until the computer sends it.
+    const send = f.link.send;
+    f.link.send = (m) => {
+      send(m);
+      if (m.type === "open") f.set({ session: { id: "s1" } as LinkState["session"] });
+    };
+    const out = onceOption(f.link, "s1", "c1", "deny", () => false);
+    expect(f.sent).toEqual([{ type: "open", session: "s1" }]);
+    f.set({ session: opened("c1") });
+    expect(await out).toBe("no");
+    expect(f.sent).toEqual([{ type: "open", session: "s1" }, { type: "close" }]);
+  });
+
+  it("leaves open a session a screen shows", async () => {
+    const f = fakeLink({ connected: true, session: opened("c1") });
+    expect(await onceOption(f.link, "s1", "c1", "allow", () => true)).toBe("yes");
+    expect(f.sent).toEqual([]);
+  });
+
+  it("says the request was taken when the session asks another", async () => {
+    const f = fakeLink({ connected: true, session: opened("c9") });
+    expect(await onceOption(f.link, "s1", "c1", "allow", () => true)).toEqual({ why: "taken" });
+  });
+
+  it("gives up when the session does not come", async () => {
+    const f = fakeLink({ connected: true });
+    const out = onceOption(f.link, "s1", "c1", "allow", () => false, 1000);
+    await jest.advanceTimersByTimeAsync(1000);
+    expect(await out).toEqual({ why: "offline" });
+  });
+});
+
+describe("answerOnce", () => {
+  beforeEach(() => jest.useFakeTimers());
+  afterEach(() => jest.useRealTimers());
+
+  it("sends the request's allow-once option", async () => {
+    const f = fakeLink({ connected: true, inbox: [waiting("c1")], session: opened("c1") });
+    const out = answerOnce(f.link, { session: "s1", call: "c1" }, "allow", () => true);
+    await jest.advanceTimersByTimeAsync(0);
+    expect(f.sent).toEqual([{ type: "permission", session: "s1", option: "yes", call: "c1" }]);
+    f.set({ inbox: [{ id: "s1", status: "working" }] });
+    expect(await out).toBe("done");
+  });
+
+  it("says a request answered elsewhere was answered, and sends nothing", async () => {
+    const f = fakeLink({ connected: true, inbox: [waiting("c1")], session: opened("c9") });
+    expect(await answerOnce(f.link, { session: "s1", call: "c1" }, "deny", () => true)).toBe("answered");
     expect(f.sent).toEqual([]);
   });
 });

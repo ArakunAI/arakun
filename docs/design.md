@@ -127,6 +127,9 @@ thumb.
   With a keyboard on the phone page, pressing the button twice also works, and the
   button then says "Press again to allow". "Always allow…" takes a second step
   before it allows the rest of the session.
+- **The list on a phone**: a session that waits on a permission shows the request
+  with Deny and "Hold to allow" in its row, so it is answered without opening the
+  session. "Always allow…" is only in the session.
 - **Desktop**: the card has keyboard focus, so Enter allows and Esc denies. The card
   shows "Enter allow · Esc deny".
 

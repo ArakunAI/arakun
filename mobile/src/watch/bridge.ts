@@ -5,7 +5,7 @@
 
 import type { Link } from "../lib/link";
 import type { LinkEvent, LinkState } from "../lib/model";
-import { replyFromNotice } from "../lib/reply";
+import { onceOption, replyFromNotice } from "../lib/reply";
 import { snapshot, readCommand, type WatchCommand, type WatchComputer, type WatchReply, type WatchSession, type WatchSnapshot, watchSession } from "./format";
 
 /** How long the link stays up after the watch's last command. The watch asks again while it is on screen. */
@@ -166,23 +166,8 @@ export function createBridge(deps: BridgeDeps): Bridge {
     return dialing;
   }
 
-  /**
-   * The id of the option that allows or denies request `call` once. The list
-   * has no options, so the session is opened to read them, and closed again
-   * unless the watch has it open.
-   */
-  async function choice(link: Link, id: string, call: string, want: "allow" | "deny"): Promise<string | { why: "offline" | "gone" | "taken" }> {
-    if (link.getState().session?.id !== id) link.send({ type: "open", session: id });
-    const out = await until<"ok" | "gone" | "offline">(link, WAIT_MS, "offline", (s) =>
-      s.session?.id !== id ? "offline" : s.session.gone ? "gone" : s.session.loaded ? "ok" : undefined
-    );
-    const asked = link.getState().session?.permission as { tool_call_id?: string; options?: { id: string; kind?: string }[] } | null | undefined;
-    if (watching !== id && link.getState().session?.id === id) link.send({ type: "close" });
-    if (out !== "ok") return { why: out };
-    const kind = want === "allow" ? "allow_once" : "reject_once";
-    const option = asked?.tool_call_id === call ? asked.options?.find((o) => o.kind === kind) : undefined;
-    return option ? option.id : { why: "taken" };
-  }
+  /** The option that allows or denies request `call` once; the session stays open only while the watch shows it. */
+  const choice = (link: Link, id: string, call: string, want: "allow" | "deny") => onceOption(link, id, call, want, () => watching === id, WAIT_MS);
 
   async function run(c: WatchCommand): Promise<WatchReply> {
     const h = await hold();
