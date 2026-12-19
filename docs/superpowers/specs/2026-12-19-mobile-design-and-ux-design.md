@@ -1,6 +1,6 @@
 # Phone app design and UX
 
-Status: not approved yet. Mockups: `artifacts/mobile-design-and-ux.html`.
+Status: approved on 2026-12-19. Mockups: `artifacts/mobile-design-and-ux.html`.
 
 ## Why
 
@@ -159,14 +159,15 @@ web, which React warns about on every screen. Part 1 fixes it.
 
 ## Parts
 
-Six pull requests, each on `origin/main` unless it says otherwise:
+Six pull requests in one stack, in this order. Only 2 needs 1, and 6 needs 2 and 5;
+the rest are stacked because each rebuilds the same `mobile/dist`.
 
 1. **The list**: the row, pull to refresh, the computer's name, `SectionList`.
-2. **Answer from the list.** On 1, which lays the card out.
+2. **Answer from the list.**
 3. **The message box.**
 4. **New session**: the sheet and the full form.
 5. **Sheets**: the drag, the slide, the keyboard.
-6. **Touch feedback.** On 2 and 5, which have the moments it marks.
+6. **Touch feedback.**
 
 Each rebuilds `mobile/dist`, adds what it draws to the gallery where it is a part of
 the kit, and is checked in the browser at 390 and 1280 points, dark and light. None
