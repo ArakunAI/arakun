@@ -1,4 +1,5 @@
 import { createElement, useId, type ComponentType } from "react";
+import { Platform } from "react-native";
 import Svg, { Circle, Defs, Ellipse, Mask, Path, Rect } from "react-native-svg";
 
 import { useTheme, type Colors } from "../theme";
@@ -45,6 +46,8 @@ export function Icon({ name, size = 16, tone = "text", label }: IconProps) {
     }
     return createElement(SHAPES[tag], props, ...(kids ?? []).map(draw));
   };
+  // The DOM knows neither of these, and React warns for each icon drawn; there aria-hidden says it.
+  const native = Platform.OS === "web" ? null : ({ accessible: label != null, importantForAccessibility: label != null ? "yes" : "no-hide-descendants" } as const);
   return (
     <Svg
       width={size}
@@ -52,10 +55,9 @@ export function Icon({ name, size = 16, tone = "text", label }: IconProps) {
       viewBox={`0 0 ${icon.box} ${icon.box}`}
       color={theme.color[tone]}
       fill={icon.filled ? "currentColor" : "none"}
-      accessible={label != null}
+      {...native}
       accessibilityRole={label != null ? "image" : undefined}
       accessibilityLabel={label}
-      importantForAccessibility={label != null ? "yes" : "no-hide-descendants"}
       aria-hidden={label == null}
     >
       {icon.body.map(draw)}
