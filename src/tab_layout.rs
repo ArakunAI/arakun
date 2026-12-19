@@ -293,6 +293,17 @@ pub fn set(layout: TabLayout) {
     *CURRENT.lock().unwrap_or_else(PoisonError::into_inner) = Some(layout.with(|_| {}));
 }
 
+/// Whether the title bar has the Sessions button while the sidebar is
+/// hidden. Not part of a preset: it lives in `settings.json`, beside the
+/// options no preset sets.
+pub fn sessions_button() -> bool {
+    crate::settings::read(|s| s.general.sessions_button)
+}
+
+pub fn set_sessions_button(on: bool) -> crate::settings::Saving {
+    crate::settings::change(|s| s.general.sessions_button = on)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

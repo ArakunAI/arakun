@@ -142,7 +142,11 @@ impl Shell {
         // Pinned tabs carry their project's icon, so no run of tabs needs a label.
         let pinned_bar = layout.pinned_bar();
         // While the sidebar is hidden, its tree is a menu here.
-        if layout.tree() && !self.rail_body_shown() {
+        if pinned::shows_sessions_button(
+            layout.tree(),
+            self.rail_body_shown(),
+            crate::tab_layout::sessions_button(),
+        ) {
             strip = strip.child(self.render_sessions_button(cx));
         }
         let in_other_pane = self.strip.split_others();

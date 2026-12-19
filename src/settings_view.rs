@@ -3068,6 +3068,9 @@ impl SettingsDialog {
         if Self::shows(Id::Headlines, q) {
             own.push(self.switch_row(Id::Headlines, cx));
         }
+        if Self::shows(Id::SessionsButton, q) {
+            own.push(self.switch_row(Id::SessionsButton, cx));
+        }
         let presets = Self::shows(Id::TabsPreset, q);
         if !presets && options.is_empty() && own.is_empty() {
             return None;

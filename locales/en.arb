@@ -27563,6 +27563,18 @@
   "@settings-row-headlines-keywords": {
     "description": "Settings search: more words that find Session headlines, in Appearance, besides its name and help text. Space-separated search words in lower case: keep them short, and add the words a reader of your language would type. English still finds it."
   },
+  "settings-row-sessions-button-title": "Sessions button",
+  "@settings-row-sessions-button-title": {
+    "description": "Settings › Appearance › Tabs and sessions: the name of a setting: the Sessions button in the title bar, shown while the sidebar is hidden. Use the same word for Sessions as the button itself (pinned-sessions)."
+  },
+  "settings-row-sessions-button-description": "While the sidebar is hidden, a button in the title bar opens the sessions as a menu and counts the ones that need you",
+  "@settings-row-sessions-button-description": {
+    "description": "Settings › Appearance › Tabs and sessions: the help text under Sessions button."
+  },
+  "settings-row-sessions-button-keywords": "sessions button menu title bar count needs you hide",
+  "@settings-row-sessions-button-keywords": {
+    "description": "Settings search: more words that find Sessions button, in Appearance, besides its name and help text. Space-separated search words in lower case: keep them short, and add the words a reader of your language would type. English still finds it."
+  },
   "quick-view-reply-placeholder": "Reply to the session",
   "@quick-view-reply-placeholder": {
     "description": "Quick view (Space on a session row in the sidebar): the placeholder of the box that sends a reply to the session without opening it."
