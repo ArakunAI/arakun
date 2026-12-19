@@ -103,11 +103,11 @@ ARAKUN-1371 (Wear OS app and Tile).
 
 `feat(mobile): name the waiting session in the apple watch widgets` · on part 2
 
-1. **`targets/_shared/`**: move `Format.swift` and `Kept.swift` there and add
-   `WidgetModel.swift` (from a snapshot and a time: the count, the first waiting
-   session, the working count, the age, the relevance, the URL). `Package.swift`
-   points at the new folder; tests for the model against the fixtures, a signed-out
-   snapshot and an empty one.
+1. **`targets/watch/WidgetModel.swift`** (from a snapshot: the count, the first
+   waiting session, the working count, the relevance, the URL), with tests against the
+   fixtures, a signed-out snapshot and an empty one. `targets/share.js` copies it,
+   `Format.swift` and `Kept.swift` into the widget target at prebuild; the plugin's
+   `_shared` folder would link them into the iOS app too.
 2. **`watch-widget/Complication.swift`**: reads the kept snapshot through `Kept`
    (the duplicated group and key go), the rectangular card with title and ask,
    the count shapes, `TimelineEntryRelevance` from the model, `.widgetURL`.

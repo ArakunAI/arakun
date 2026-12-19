@@ -61,6 +61,14 @@ which the desktop app embeds and the Worker in `cloud/` serves
   a module of `android/`, signed with the phone app's key (the Data Layer needs it).
   Its colors come from `tools/design-tokens.py` (`res/values/tokens.xml`); its tests
   run in CI's Android job.
+- **The phone's widgets** (`targets/widget`, `modules/widgets`, `src/widgets`) draw the
+  watch format's snapshot, which the app keeps in the App Group `group.com.arakun.ios`
+  while it runs (`feed.ts`). With the app closed a notice changes its session's row:
+  Android in JavaScript (`patch.ts`), iOS in the notification service extension
+  (`modules/push/ios/Shared/WidgetPatch.swift`); the two read `test/watch/patch.json`,
+  so change them together. Four places name the group, and `modules/groups.test.ts`
+  fails when one differs. A new id that uses an App Group is registered by a person at
+  developer.apple.com (the comment in `mobile-release.yml` lists them).
 - **Crash reports** go only after the person says yes (`src/telemetry`). A native crash
   skips JavaScript's `before_send`, so `modules/crash` filters it natively: its
   `CrashFilter.swift` and `CrashFilter.kt` keep the same fields and scrub the same way as

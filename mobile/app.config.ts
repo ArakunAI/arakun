@@ -39,6 +39,13 @@ const config: ExpoConfig = {
     // Xcode signs with this team.
     appleTeamId: "V9JGU28UV7",
     supportsTablet: true,
+    // The list the Home and Lock Screen widgets draw is kept here
+    // (modules/widgets); the notification service extension and the widget
+    // target (targets/widget) share it. A person registers the group and each
+    // id that uses it at developer.apple.com: CI's key cannot.
+    entitlements: {
+      "com.apple.security.application-groups": ["group.com.arakun.ios"],
+    },
     infoPlist: {
       // The only encryption is HTTPS, the end-to-end encryption and the
       // opening of notices (RFC 8291), from Apple's CryptoKit and @noble,

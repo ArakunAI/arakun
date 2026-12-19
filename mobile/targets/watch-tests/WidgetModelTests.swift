@@ -57,6 +57,27 @@ struct WidgetModelTests {
         #expect(m.more == nil)
     }
 
+    @Test func showsTheNumberThatWaitsOrElseTheNumberThatRuns() {
+        #expect(model([row("a", .needsInput), row("b", .error), row("c", .working)]).count == 2)
+        #expect(model([row("a", .needsInput), row("b", .error)]).countLabel == "need you")
+        #expect(model([row("a", .needsInput)]).countLabel == "needs you")
+        let running = model([row("a", .working), row("b", .working)])
+        #expect(running.count == 2)
+        #expect(running.countLabel == "working")
+        #expect(model([]).count == 0)
+        #expect(model([]).countLabel == "need you")
+    }
+
+    @Test func saysBesideARowWhatItAsksThatItFailedOrThatItRuns() {
+        #expect(note(for: row("a", .needsInput, asks: "Run: x"))?.text == "Run: x")
+        #expect(note(for: row("a", .needsInput))?.text == "Needs you")
+        #expect(note(for: row("a", .needsInput))?.tone == .asks)
+        #expect(note(for: row("a", .error, asks: "Stopped with an error"))?.text == "Failed")
+        #expect(note(for: row("a", .error))?.tone == .failed)
+        #expect(note(for: row("a", .working))?.text == "Working")
+        #expect(note(for: row("a", .idle)) == nil)
+    }
+
     @Test func asksToSignInWhenThePhoneIsSignedOut() throws {
         let m = WidgetModel(json: try json("signed-out.json"))
         #expect(m.signedOut)

@@ -80,5 +80,15 @@ func notice(_ s: WatchSnapshot, reachable: Bool, now: Int) -> String? {
     return old
 }
 
+/// A list the phone sent for the widgets has no places, computers or label:
+/// those are the watch app's own (src/watch/format.ts `widgetSnapshot`). It
+/// takes them from the list on screen, so the plus button and the computer
+/// switch do not come and go.
+func keepingExtras(_ list: WatchSnapshot, of old: WatchSnapshot?) -> WatchSnapshot {
+    guard let old, list.label == nil, old.label != nil, list.computer == old.computer else { return list }
+    return WatchSnapshot(v: list.v, at: list.at, computer: list.computer, online: list.online, sessions: list.sessions,
+                         label: old.label, places: list.places ?? old.places, computers: list.computers ?? old.computers)
+}
+
 /// Whether a failed command is worth sending again: only when it never arrived.
 func canRetry(_ why: Why?) -> Bool { why == .offline || why == nil }

@@ -1,0 +1,459 @@
+[
+  {
+    "name": "a working session that asks moves up, with the notice's words as what it asks",
+    "snapshot": {
+      "v": 1,
+      "at": 1765900000,
+      "computer": "studio",
+      "online": true,
+      "sessions": [
+        {
+          "id": "s2",
+          "title": "Fix the login redirect",
+          "project": "web",
+          "status": "needs_input",
+          "updated": 1765899990,
+          "asks": "Run: npm test",
+          "call": "t1"
+        },
+        {
+          "id": "s1",
+          "title": "Write the release notes",
+          "project": "web",
+          "status": "working",
+          "updated": 1765899500
+        },
+        {
+          "id": "s3",
+          "title": "Untitled session",
+          "status": "idle",
+          "updated": 1765890000
+        }
+      ]
+    },
+    "notice": {
+      "kind": "input",
+      "session": "s1",
+      "title": "Write the release notes",
+      "body": "Wants to run git push"
+    },
+    "at": 1765900600,
+    "want": {
+      "v": 1,
+      "at": 1765900600,
+      "computer": "studio",
+      "online": true,
+      "sessions": [
+        {
+          "id": "s1",
+          "title": "Write the release notes",
+          "project": "web",
+          "status": "needs_input",
+          "updated": 1765900600,
+          "asks": "Wants to run git push"
+        },
+        {
+          "id": "s2",
+          "title": "Fix the login redirect",
+          "project": "web",
+          "status": "needs_input",
+          "updated": 1765899990,
+          "asks": "Run: npm test",
+          "call": "t1"
+        },
+        {
+          "id": "s3",
+          "title": "Untitled session",
+          "status": "idle",
+          "updated": 1765890000
+        }
+      ]
+    }
+  },
+  {
+    "name": "a session that failed says so",
+    "snapshot": {
+      "v": 1,
+      "at": 1765900000,
+      "computer": "studio",
+      "online": true,
+      "sessions": [
+        {
+          "id": "s2",
+          "title": "Fix the login redirect",
+          "project": "web",
+          "status": "needs_input",
+          "updated": 1765899990,
+          "asks": "Run: npm test",
+          "call": "t1"
+        },
+        {
+          "id": "s1",
+          "title": "Write the release notes",
+          "project": "web",
+          "status": "working",
+          "updated": 1765899500
+        },
+        {
+          "id": "s3",
+          "title": "Untitled session",
+          "status": "idle",
+          "updated": 1765890000
+        }
+      ]
+    },
+    "notice": {
+      "kind": "error",
+      "session": "s1",
+      "title": "Write the release notes",
+      "body": "The agent stopped: out of credit"
+    },
+    "at": 1765900600,
+    "want": {
+      "v": 1,
+      "at": 1765900600,
+      "computer": "studio",
+      "online": true,
+      "sessions": [
+        {
+          "id": "s1",
+          "title": "Write the release notes",
+          "project": "web",
+          "status": "error",
+          "updated": 1765900600,
+          "asks": "Stopped with an error"
+        },
+        {
+          "id": "s2",
+          "title": "Fix the login redirect",
+          "project": "web",
+          "status": "needs_input",
+          "updated": 1765899990,
+          "asks": "Run: npm test",
+          "call": "t1"
+        },
+        {
+          "id": "s3",
+          "title": "Untitled session",
+          "status": "idle",
+          "updated": 1765890000
+        }
+      ]
+    }
+  },
+  {
+    "name": "a session that is done no longer asks, and what it waited on is forgotten",
+    "snapshot": {
+      "v": 1,
+      "at": 1765900000,
+      "computer": "studio",
+      "online": true,
+      "sessions": [
+        {
+          "id": "s2",
+          "title": "Fix the login redirect",
+          "project": "web",
+          "status": "needs_input",
+          "updated": 1765899990,
+          "asks": "Run: npm test",
+          "call": "t1"
+        },
+        {
+          "id": "s1",
+          "title": "Write the release notes",
+          "project": "web",
+          "status": "working",
+          "updated": 1765899500
+        },
+        {
+          "id": "s3",
+          "title": "Untitled session",
+          "status": "idle",
+          "updated": 1765890000
+        }
+      ]
+    },
+    "notice": {
+      "kind": "done",
+      "session": "s2",
+      "title": "Fix the login redirect",
+      "body": "Done."
+    },
+    "at": 1765900600,
+    "want": {
+      "v": 1,
+      "at": 1765900600,
+      "computer": "studio",
+      "online": true,
+      "sessions": [
+        {
+          "id": "s1",
+          "title": "Write the release notes",
+          "project": "web",
+          "status": "working",
+          "updated": 1765899500
+        },
+        {
+          "id": "s2",
+          "title": "Fix the login redirect",
+          "project": "web",
+          "status": "idle",
+          "updated": 1765900600
+        },
+        {
+          "id": "s3",
+          "title": "Untitled session",
+          "status": "idle",
+          "updated": 1765890000
+        }
+      ]
+    }
+  },
+  {
+    "name": "a session the list did not have joins it",
+    "snapshot": {
+      "v": 1,
+      "at": 1765900000,
+      "computer": "studio",
+      "online": true,
+      "sessions": [
+        {
+          "id": "s2",
+          "title": "Fix the login redirect",
+          "project": "web",
+          "status": "needs_input",
+          "updated": 1765899990,
+          "asks": "Run: npm test",
+          "call": "t1"
+        },
+        {
+          "id": "s1",
+          "title": "Write the release notes",
+          "project": "web",
+          "status": "working",
+          "updated": 1765899500
+        },
+        {
+          "id": "s3",
+          "title": "Untitled session",
+          "status": "idle",
+          "updated": 1765890000
+        }
+      ]
+    },
+    "notice": {
+      "kind": "input",
+      "session": "s9",
+      "title": "Bump the parser",
+      "body": "Needs your input."
+    },
+    "at": 1765900600,
+    "want": {
+      "v": 1,
+      "at": 1765900600,
+      "computer": "studio",
+      "online": true,
+      "sessions": [
+        {
+          "id": "s9",
+          "title": "Bump the parser",
+          "status": "needs_input",
+          "updated": 1765900600,
+          "asks": "Needs your input."
+        },
+        {
+          "id": "s2",
+          "title": "Fix the login redirect",
+          "project": "web",
+          "status": "needs_input",
+          "updated": 1765899990,
+          "asks": "Run: npm test",
+          "call": "t1"
+        },
+        {
+          "id": "s1",
+          "title": "Write the release notes",
+          "project": "web",
+          "status": "working",
+          "updated": 1765899500
+        },
+        {
+          "id": "s3",
+          "title": "Untitled session",
+          "status": "idle",
+          "updated": 1765890000
+        }
+      ]
+    }
+  },
+  {
+    "name": "a notice without a title keeps the row's own",
+    "snapshot": {
+      "v": 1,
+      "at": 1765900000,
+      "computer": "studio",
+      "online": true,
+      "sessions": [
+        {
+          "id": "s2",
+          "title": "Fix the login redirect",
+          "project": "web",
+          "status": "needs_input",
+          "updated": 1765899990,
+          "asks": "Run: npm test",
+          "call": "t1"
+        },
+        {
+          "id": "s1",
+          "title": "Write the release notes",
+          "project": "web",
+          "status": "working",
+          "updated": 1765899500
+        },
+        {
+          "id": "s3",
+          "title": "Untitled session",
+          "status": "idle",
+          "updated": 1765890000
+        }
+      ]
+    },
+    "notice": {
+      "kind": "input",
+      "session": "s3",
+      "title": "",
+      "body": ""
+    },
+    "at": 1765900600,
+    "want": {
+      "v": 1,
+      "at": 1765900600,
+      "computer": "studio",
+      "online": true,
+      "sessions": [
+        {
+          "id": "s3",
+          "title": "Untitled session",
+          "status": "needs_input",
+          "updated": 1765900600
+        },
+        {
+          "id": "s2",
+          "title": "Fix the login redirect",
+          "project": "web",
+          "status": "needs_input",
+          "updated": 1765899990,
+          "asks": "Run: npm test",
+          "call": "t1"
+        },
+        {
+          "id": "s1",
+          "title": "Write the release notes",
+          "project": "web",
+          "status": "working",
+          "updated": 1765899500
+        }
+      ]
+    }
+  },
+  {
+    "name": "a signed-out phone stays empty",
+    "snapshot": {
+      "v": 1,
+      "at": 1765900000,
+      "computer": null,
+      "online": false,
+      "sessions": []
+    },
+    "notice": {
+      "kind": "input",
+      "session": "s1",
+      "title": "x",
+      "body": "y"
+    },
+    "at": 1765900600,
+    "want": null
+  },
+  {
+    "name": "a kind this app does not know changes nothing",
+    "snapshot": {
+      "v": 1,
+      "at": 1765900000,
+      "computer": "studio",
+      "online": true,
+      "sessions": [
+        {
+          "id": "s2",
+          "title": "Fix the login redirect",
+          "project": "web",
+          "status": "needs_input",
+          "updated": 1765899990,
+          "asks": "Run: npm test",
+          "call": "t1"
+        },
+        {
+          "id": "s1",
+          "title": "Write the release notes",
+          "project": "web",
+          "status": "working",
+          "updated": 1765899500
+        },
+        {
+          "id": "s3",
+          "title": "Untitled session",
+          "status": "idle",
+          "updated": 1765890000
+        }
+      ]
+    },
+    "notice": {
+      "kind": "paused",
+      "session": "s1",
+      "title": "x",
+      "body": "y"
+    },
+    "at": 1765900600,
+    "want": null
+  },
+  {
+    "name": "another version of the format is left alone",
+    "snapshot": {
+      "v": 2,
+      "at": 1765900000,
+      "computer": "studio",
+      "online": true,
+      "sessions": [
+        {
+          "id": "s2",
+          "title": "Fix the login redirect",
+          "project": "web",
+          "status": "needs_input",
+          "updated": 1765899990,
+          "asks": "Run: npm test",
+          "call": "t1"
+        },
+        {
+          "id": "s1",
+          "title": "Write the release notes",
+          "project": "web",
+          "status": "working",
+          "updated": 1765899500
+        },
+        {
+          "id": "s3",
+          "title": "Untitled session",
+          "status": "idle",
+          "updated": 1765890000
+        }
+      ]
+    },
+    "notice": {
+      "kind": "done",
+      "session": "s1",
+      "title": "x",
+      "body": "y"
+    },
+    "at": 1765900600,
+    "want": null
+  }
+]

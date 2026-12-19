@@ -1,5 +1,6 @@
 import Foundation
 import UserNotifications
+import WidgetKit
 
 /// Reads a notice before iOS shows it. The account host sends APNs an alert
 /// that says only "Open Arakun to see what changed.", with the computer's
@@ -9,6 +10,9 @@ import UserNotifications
 ///
 /// A notice the computer says can be answered (`ask`) gets buttons, or a
 /// reply field; the app sends what is pressed (src/push/answer.ts).
+///
+/// The notice also changes its session's row in the list the widgets draw
+/// (Shared/WidgetPatch.swift), kept in the App Group the app shares.
 ///
 /// Copied into the extension target by the app's config plugin
 /// (modules/push/plugin), with the files in Shared/.
@@ -23,6 +27,8 @@ final class NotificationService: UNNotificationServiceExtension {
               let keys = PushKeyStore(accessGroup: group).load(),
               let notice = try? WebPush.open(e, keys: keys)
         else { return contentHandler(content) }
+        // The Home and Lock Screen widgets say it too, without the app running.
+        if WidgetPatch.apply(notice) { WidgetCenter.shared.reloadAllTimelines() }
         if !notice.title.isEmpty { content.title = notice.title }
         if !notice.body.isEmpty { content.body = notice.body }
         content.subtitle = notice.subtitle

@@ -77,6 +77,11 @@ function place(p: Place): WatchPlace {
   return { path: p.path, project: p.project, ...(p.env && p.env !== p.project ? { env: p.env } : {}) };
 }
 
+/** The list's order, which a row changed by a notice is put back in (src/widgets/patch.ts). */
+export function byRank(a: { status?: SessionStatus; updated?: number }, b: { status?: SessionStatus; updated?: number }): number {
+  return rank(a.status) - rank(b.status) || (b.updated ?? 0) - (a.updated ?? 0);
+}
+
 /** What the watch shows of `state`, the link to `computer`, at unix second `at`. */
 export function snapshot(state: LinkState | null, computer: string | null, at: number, extras: WatchExtras = {}): WatchSnapshot {
   const list = widgetSnapshot(state, computer, at);
@@ -95,7 +100,7 @@ export function widgetSnapshot(state: LinkState | null, computer: string | null,
   if (!state || computer === null) return { v: WATCH_V, at, computer: null, online: false, sessions: [] };
   const rows = state.inbox
     .slice()
-    .sort((a, b) => rank(a.status) - rank(b.status) || (b.updated ?? 0) - (a.updated ?? 0))
+    .sort(byRank)
     .slice(0, MAX_ROWS)
     .map((s): WatchRow => {
       const status = s.status ?? "idle";

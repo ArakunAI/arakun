@@ -29,6 +29,7 @@ describe("the local modules' pods", () => {
       "ArakunCrash.podspec",
       "ArakunPush.podspec",
       "ArakunWatch.podspec",
+      "ArakunWidgets.podspec",
     ]);
   });
 

@@ -67,7 +67,8 @@ final class Phone: NSObject, ObservableObject {
     fileprivate func take(_ context: [String: Any]) {
         if let text = context["snapshot"] as? String {
             switch decode(WatchSnapshot.self, from: Data(text.utf8)) {
-            case .value(let s):
+            case .value(let new):
+                let s = keepingExtras(new, of: snapshot)
                 // The widgets are redrawn for what they show, not for a list that only got newer.
                 let before = WidgetModel(kept.snapshot()).key
                 kept.save(s)

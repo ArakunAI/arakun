@@ -210,9 +210,10 @@ mobile/
   src/widgets/             feed.ts, patch.ts, their tests
   modules/widgets/         ios/ (App Group, WidgetKit reload), android/ (the home
                            screen widget and its store)
-  targets/_shared/         Format.swift, Kept.swift, WidgetModel.swift: what the watch
-                           app, its widgets and the iPhone widgets all read
-  targets/watch/           the redesigned watch app
+  targets/watch/           the redesigned watch app, with Format.swift, Kept.swift and
+                           WidgetModel.swift, which its widgets and the iPhone's read
+                           too: targets/share.js copies them into those targets at
+                           prebuild
   targets/watch-widget/    the watch's widgets
   targets/widget/          the iPhone's Home and Lock Screen widgets (new target,
                            com.arakun.ios.widget)
@@ -262,9 +263,9 @@ This Mac has no Xcode and no Android SDK, so no watch or widget can be run here.
   watch until it lands.
 - **Stale widgets.** Covered above; the widget always shows its age. Approach 3 or a
   background refresh are the next steps if it is not enough.
-- **`targets/_shared`** links its files into the iOS app target as well. They are
-  small and pure; if a name clashes there, the files move to a folder each target's
-  config lists.
+- **Sharing Swift between targets.** The plugin's `_shared` folder links its files
+  into the iOS app target as well, so the widget targets get copies at prebuild
+  instead (`targets/share.js`). A copy is never edited: it is ignored by git.
 - **Play's Wear OS review** and **Apple's review** see new surfaces; the listings
   gain widget screenshots (ARAKUN-1337).
 
@@ -275,7 +276,7 @@ One Linear project, six pull requests, stacked where one needs another:
 1. **The format and the bridge**: the four functions on the phone side, the readers
    in Swift and Kotlin, the fixtures.
 2. **The Apple Watch app**: the redesign and the functions. On 1.
-3. **The Apple Watch widgets**: `targets/_shared`, the Smart Stack card, the deep
+3. **The Apple Watch widgets**: the widget model, the Smart Stack card, the deep
    link, the complication transfer. On 2.
 4. **The iPhone widgets**: `modules/widgets` (iOS), the feed, the notice patch, the
    new target, signing notes. On 3.

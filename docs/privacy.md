@@ -230,6 +230,15 @@ watch: a secret is named there and answered on the phone. Prompts and answers yo
 on the watch, a session you start there and a computer you pick there go back through
 the phone, as if you had done it there.
 
+## Widgets
+
+The iPhone's Home and Lock Screen widgets show the sessions that need you. The app
+keeps what they show on the phone, where the widgets can read it: the computer's name
+and the sessions' titles, projects, states and what they ask. A notice updates it when
+it arrives. Nothing is sent anywhere for a widget, and the list is erased when you
+sign out. A widget on the Lock Screen shows a session's title and what it asks there;
+iOS hides both while the phone is locked if you have turned that on for the Lock Screen.
+
 ## Cloud environments
 
 <!--
