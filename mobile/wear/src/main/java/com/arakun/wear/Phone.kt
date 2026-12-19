@@ -6,9 +6,14 @@ import com.google.android.gms.wearable.DataMapItem
 import com.google.android.gms.wearable.Wearable
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -23,30 +28,45 @@ class Phone private constructor(private val context: Context) {
   private val replies = ConcurrentHashMap<String, CompletableDeferred<WatchReply>>()
   /** The session on screen: only its updates are shown. */
   @Volatile private var watching: String? = null
+  /** For what the phone should hear after the screen that sent it is gone. */
+  private val later = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
   private val _snapshot = MutableStateFlow(kept.snapshot())
   private val _session = MutableStateFlow<WatchSession?>(null)
   private val _needsUpdate = MutableStateFlow(false)
+  private val _reachable = MutableStateFlow(true)
   val snapshot: StateFlow<WatchSnapshot?> = _snapshot
   val session: StateFlow<WatchSession?> = _session
   /** The phone speaks another version of the format. */
   val needsUpdate: StateFlow<Boolean> = _needsUpdate
+  /** Whether the last command got an answer from the phone. */
+  val reachable: StateFlow<Boolean> = _reachable
 
   /** Sends `command` to the phone and waits for its reply. */
   suspend fun send(command: WatchCommand): WatchReply {
     val offline = WatchReply(ok = false, why = Why.Offline)
     val nodes = runCatching { Wearable.getNodeClient(context).connectedNodes.await() }.getOrNull().orEmpty()
-    val phone = nodes.firstOrNull { it.isNearby } ?: nodes.firstOrNull() ?: return offline
+    val phone = nodes.firstOrNull { it.isNearby } ?: nodes.firstOrNull()
+    if (phone == null) {
+      _reachable.value = false
+      return offline
+    }
     val rid = UUID.randomUUID().toString()
     val reply = CompletableDeferred<WatchReply>()
     replies[rid] = reply
     try {
       Wearable.getMessageClient(context).sendMessage(phone.id, COMMAND, command.json(rid).toByteArray()).await()
       // The phone answers within 25 s (src/watch/bridge.ts and its headless task).
-      val got = withTimeoutOrNull(REPLY_WITHIN_MS) { reply.await() } ?: offline
-      if (got.why == Why.Update) _needsUpdate.value = true
-      return got
+      // No answer at all means the phone is out of reach; its own "offline" means the computer.
+      val got = withTimeoutOrNull(REPLY_WITHIN_MS) { reply.await() }
+      _reachable.value = got != null
+      if (got?.why == Why.Update) _needsUpdate.value = true
+      return got ?: offline
+    } catch (e: CancellationException) {
+      // The screen that asked went away: that says nothing of the phone.
+      throw e
     } catch (e: Exception) {
+      _reachable.value = false
       return offline
     } finally {
       replies.remove(rid)
@@ -61,6 +81,11 @@ class Phone private constructor(private val context: Context) {
   fun close() {
     watching = null
     _session.value = null
+  }
+
+  /** Tells the phone the watch left session `id`, without waiting for it. */
+  fun closeLater(id: String) {
+    later.launch { send(WatchCommand.Close(id)) }
   }
 
   /** What the phone kept for the watch while the app was closed. */
@@ -81,11 +106,11 @@ class Phone private constructor(private val context: Context) {
     when (path) {
       SNAPSHOT -> when (val d = readSnapshot(text)) {
         is Decoded.Value -> {
-          val before = kept.waiting
+          val before = tile(kept.snapshot())
           kept.save(d.value)
           _snapshot.value = d.value.takeIf { it.computer != null }
           if (d.value.computer == null) _session.value = null
-          if (kept.waiting != before) TileService.getUpdater(context).requestUpdate(SessionsTileService::class.java)
+          if (tile(kept.snapshot()) != before) TileService.getUpdater(context).requestUpdate(SessionsTileService::class.java)
         }
         Decoded.Update -> _needsUpdate.value = true
         Decoded.Bad -> {}

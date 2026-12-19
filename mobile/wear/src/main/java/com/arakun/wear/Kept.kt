@@ -8,8 +8,8 @@ interface Store {
 }
 
 /**
- * What the watch keeps between launches: the last snapshot, the session
- * open, and the number of waiting sessions, which the Tile reads.
+ * What the watch keeps between launches: the last snapshot, which the Tile
+ * reads, the session open, and the number of waiting sessions.
  */
 class Kept(private val store: Store) {
   fun save(s: WatchSnapshot) {
@@ -35,15 +35,4 @@ class Kept(private val store: Store) {
     const val SESSION = "session"
     const val WAITING = "waiting"
   }
-}
-
-/**
- * What the list says of how current it is: nothing while fresh, "Offline"
- * while the computer is away, "Updated 5 min ago" once the phone has been
- * quiet for more than two minutes.
- */
-fun freshness(s: WatchSnapshot, now: Long): String? {
-  if (!s.online) return Strings.OFFLINE
-  val minutes = (now - s.at) / 60
-  return if (minutes >= 2) Strings.updated(minutes) else null
 }
