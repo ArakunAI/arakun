@@ -39,8 +39,10 @@ mobile/
                         (format.ts), and the commands it runs over a link of its own
                         (bridge.ts); test/watch has the format's fixtures
   targets/watch/        the Apple Watch app (SwiftUI), which @bacons/apple-targets adds
-                        to the generated project; targets/watch-widget is its
-                        complication, and targets/Package.swift tests its pure Swift
+                        to the generated project; targets/watch-widget is its Smart
+                        Stack and watch-face widgets, which get the Swift they share
+                        with it copied in at prebuild (targets/share.js), and
+                        targets/Package.swift tests its pure Swift
   wear/                 the Wear OS app (Kotlin, Compose for Wear OS), a Gradle module
                         that plugins/wear.js adds to the generated Android project
   modules/crash/        the native crash filter: what of a native crash report may

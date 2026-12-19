@@ -1,12 +1,11 @@
 import Foundation
 
-/// What the watch keeps between launches: the last snapshot, the session open,
-/// and the number of waiting sessions, which the complication reads
-/// (targets/watch-widget). On the watch they live in the App Group the two share.
+/// What the watch keeps between launches: the last snapshot, which its widgets
+/// draw (targets/watch-widget), the session open, and the number of waiting
+/// sessions. On the watch they live in the App Group the app and the widgets share.
 struct Kept {
     /// The App Group's name; expo-target.config.js of both targets gives them it.
     static let group = "group.com.arakun.ios.watch"
-    /// The complication reads this key; its Complication.swift names it too.
     static let waitingKey = "waiting"
 
     let defaults: UserDefaults

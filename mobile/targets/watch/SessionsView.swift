@@ -40,6 +40,13 @@ struct SessionsView: View {
             NewSessionView { id, title in path = [SessionRoute(id: id, title: title)] }
         }
         .sheet(isPresented: $pickingComputer) { ComputersView() }
+        // A widget's link: the session it names, over whatever was open.
+        .onOpenURL { url in
+            guard let id = WidgetModel.session(in: url) else { return }
+            startingNew = false
+            pickingComputer = false
+            path = [SessionRoute(id: id, title: phone.snapshot?.sessions.first { $0.id == id }?.title ?? "")]
+        }
         .sensoryFeedback(.success, trigger: sent)
         .sensoryFeedback(.error, trigger: failed)
         .task(id: phase) {

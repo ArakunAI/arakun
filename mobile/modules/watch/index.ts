@@ -12,6 +12,8 @@ interface ArakunWatchModule {
   reply(id: string, json: string): void;
   /** Hands the watch `json`, the latest of its kind; dropped when no watch has the app. */
   post(kind: WatchPostKind, json: string): void;
+  /** iOS only: wakes the watch app with the snapshot `json`, so its widgets follow with the app closed. */
+  complication?(json: string): void;
   addListener(event: "command", fn: (e: { id: string; json: string }) => void): EventSubscription;
 }
 

@@ -5,7 +5,7 @@ import commandsFixture from "../../test/watch/commands.json";
 import signedOutFixture from "../../test/watch/signed-out.json";
 import snapshotFullFixture from "../../test/watch/snapshot-full.json";
 import snapshotOldFixture from "../../test/watch/snapshot-old.json";
-import { MAX_TEXT, plainText, readCommand, snapshot, watchSession, widgetSnapshot } from "./format";
+import { MAX_TEXT, plainText, readCommand, snapshot, watchSession, widgetKey, widgetSnapshot } from "./format";
 
 const AT = 1765900000;
 
@@ -178,6 +178,18 @@ describe("what the watch app gets on top of the list", () => {
   it("still reads as the snapshot an older watch knows, with fields added", () => {
     const { call: _call, ...first } = snapshotFixture.sessions[0];
     expect({ ...snapshotFixture, sessions: [first, ...snapshotFixture.sessions.slice(1)] }).toEqual(snapshotOldFixture);
+  });
+});
+
+describe("widgetKey", () => {
+  it("changes with what a widget shows, and not with the list's time or a row further down", () => {
+    const a = snapshot(live(), "studio", AT);
+    expect(widgetKey(snapshot(live(), "studio", AT + 600))).toBe(widgetKey(a));
+    const renamed = inbox.map((s) => (s.id === "s3" ? { ...s, title: "Renamed" } : s));
+    expect(widgetKey(snapshot(live({ inbox: renamed }), "studio", AT))).toBe(widgetKey(a));
+    const answered = inbox.map((s) => (s.id === "s2" ? { ...s, status: "working" as const, asks: undefined } : s));
+    expect(widgetKey(snapshot(live({ inbox: answered }), "studio", AT))).not.toBe(widgetKey(a));
+    expect(widgetKey(snapshot(null, null, AT))).not.toBe(widgetKey(a));
   });
 });
 

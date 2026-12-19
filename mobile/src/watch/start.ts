@@ -11,6 +11,7 @@ import { relayLink } from "../account/relay";
 import { AccountSession } from "../account/session";
 import { pickedComputerStore, secureSessionStore } from "../account/store";
 import { type Bridge, createBridge } from "./bridge";
+import { type WatchSession, type WatchSnapshot, widgetKey } from "./format";
 
 /** A link of the watch's own to the computer picked, as a notice's answer opens one (src/push/notices.ts). */
 async function dialPicked() {
@@ -45,12 +46,28 @@ async function pickLabel(label: string): Promise<boolean> {
   return true;
 }
 
+/** What the watch's widgets last showed (`widgetKey`). */
+let shown = "";
+
+/** Hands the watch a snapshot or the open session, and wakes its widgets when what they show changed. */
+export function postToWatch(m: WatchSnapshot | WatchSession): void {
+  const native = ArakunWatch;
+  if (!native) return;
+  const json = JSON.stringify(m);
+  if ("entries" in m) return native.post("session", json);
+  native.post("snapshot", json);
+  const key = widgetKey(m);
+  if (key === shown) return;
+  shown = key;
+  native.complication?.(json);
+}
+
 let bridge: Bridge | null = null;
 
 function theBridge(): Bridge | null {
   const native = ArakunWatch;
   if (!native) return null;
-  bridge ??= createBridge({ dial: dialPicked, computers, pick: pickLabel, post: (m) => native.post("entries" in m ? "session" : "snapshot", JSON.stringify(m)) });
+  bridge ??= createBridge({ dial: dialPicked, computers, pick: pickLabel, post: postToWatch });
   return bridge;
 }
 
