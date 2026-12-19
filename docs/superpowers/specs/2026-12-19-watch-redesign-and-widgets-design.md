@@ -1,6 +1,6 @@
 # A better watch app, and widgets
 
-Status: proposed, not approved yet. Mockups: `artifacts/watch-and-widgets.html`.
+Status: approved on 2026-12-19. Mockups: `artifacts/watch-and-widgets.html`.
 
 ## Why
 
@@ -45,7 +45,7 @@ and how long ago it changed. The marks are the phone's
 ([docs/design.md](../../design.md) "Status"): an amber dot needs you, a blue ring
 pulses while working, a red dot failed, no mark when done. Today the watch uses amber
 for working and green for done, which the phone does not. The top bar has **+** (new
-session) and the computer's name, which opens Computers.
+session); the list's first row is the computer's name, which opens Computers.
 
 **Answer from the list.** A row whose session waits on a permission swipes to
 **Allow** and **Deny**. Allow is the request's allow-once option and Deny its
