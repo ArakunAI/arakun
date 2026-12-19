@@ -1,0 +1,25 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'com.arakun'
+version = '1.0.0'
+
+android {
+  namespace "com.arakun.widgets"
+
+  testOptions {
+    unitTests.all {
+      // The format's fixtures, which src/watch/format.test.ts and the watch apps read too.
+      systemProperty "fixtures", file("../../../test/watch").absolutePath
+    }
+  }
+}
+
+dependencies {
+  // Reads the list the app keeps; the Wear OS app (wear/) reads it with the same library.
+  implementation "org.jetbrains.kotlinx:kotlinx-serialization-json:1.9.0"
+
+  testImplementation "junit:junit:4.13.2"
+}

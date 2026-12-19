@@ -4,7 +4,7 @@ import { ArakunWidgets } from "../../modules/widgets";
 import { pickedComputer } from "../account/picked";
 import { activeLink, subscribeActiveLink } from "../lib/api";
 import type { WatchSnapshot } from "../watch/format";
-import { wakeWatchWidgets } from "../watch/start";
+import { wakeWatchWidgets } from "../watch/widgets";
 import { type Feed, startFeed } from "./feed";
 
 /** Hands the list to the phone's widgets, and to the watch's when what they show changed. */

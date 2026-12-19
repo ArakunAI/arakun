@@ -3,9 +3,15 @@
 // then starts this task without a screen. It opens the notice with this
 // phone's keys and shows it, with buttons when it can be answered; a button
 // pressed comes back here too. Anything that does not open is dropped
-// without a word, and nothing of it is logged.
+// without a word, and nothing of it is logged. A notice also updates the list
+// the home screen widget and the Wear OS Tile draw.
 import * as Notifications from "expo-notifications";
 import * as TaskManager from "expo-task-manager";
+
+import { ArakunWidgets } from "../../modules/widgets";
+import type { WatchSnapshot } from "../watch/format";
+import { wakeWatchWidgets } from "../watch/widgets";
+import { patch } from "../widgets/patch";
 
 import { keptKeys } from "./keys.android";
 import { actions, category, readNotice, subtitle, type PushNotice } from "./notice";
@@ -27,6 +33,26 @@ export function sealedOf(data: Record<string, unknown> | undefined): string | nu
   } catch {
     return null;
   }
+}
+
+/**
+ * The kept list with notice `n`'s session as it says, at unix second `at`,
+ * handed to the home screen widget and the watch. A list that can't be read,
+ * or a notice that changes nothing, leaves both alone.
+ */
+export function patchWidgets(n: Pick<PushNotice, "kind" | "session" | "title" | "body">, at: number): void {
+  const kept = ArakunWidgets?.get();
+  if (!kept) return;
+  let list: WatchSnapshot;
+  try {
+    list = JSON.parse(kept) as WatchSnapshot;
+  } catch {
+    return;
+  }
+  const next = patch(list, n, at);
+  if (!next) return;
+  ArakunWidgets?.set(JSON.stringify(next));
+  wakeWatchWidgets(next);
 }
 
 async function show(n: PushNotice): Promise<void> {
@@ -77,7 +103,9 @@ TaskManager.defineTask<Notifications.NotificationTaskPayload>(NOTICE_TASK, async
   } catch {
     return;
   }
-  if (n && !isOnScreen(n.session)) await show(n);
+  if (!n) return;
+  patchWidgets(n, Math.floor(Date.now() / 1000));
+  if (!isOnScreen(n.session)) await show(n);
 });
 
 void Notifications.registerTaskAsync(NOTICE_TASK).catch(() => {});

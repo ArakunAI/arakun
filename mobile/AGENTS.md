@@ -62,11 +62,16 @@ which the desktop app embeds and the Worker in `cloud/` serves
   Its colors come from `tools/design-tokens.py` (`res/values/tokens.xml`); its tests
   run in CI's Android job.
 - **The phone's widgets** (`targets/widget`, `modules/widgets`, `src/widgets`) draw the
-  watch format's snapshot, which the app keeps in the App Group `group.com.arakun.ios`
-  while it runs (`feed.ts`). With the app closed a notice changes its session's row:
-  Android in JavaScript (`patch.ts`), iOS in the notification service extension
-  (`modules/push/ios/Shared/WidgetPatch.swift`); the two read `test/watch/patch.json`,
-  so change them together. Four places name the group, and `modules/groups.test.ts`
+  watch format's snapshot, which the app keeps while it runs (`feed.ts`): on iOS in the
+  App Group `group.com.arakun.ios`, on Android in the app's own preferences, where the
+  home screen widget (`modules/widgets/android`, `RemoteViews`) reads it. Its
+  `WidgetModel.kt` says what `targets/watch/WidgetModel.swift` says, and its unit tests
+  read `test/watch` too: change the two together. Its colors come from
+  `tools/design-tokens.py`, light and dark. With the app closed a notice changes its
+  session's row: Android in JavaScript (`patch.ts`, from `src/push/task.android.ts`,
+  which hands the list to the Wear OS Tile too), iOS in the notification service
+  extension (`modules/push/ios/Shared/WidgetPatch.swift`); the two read
+  `test/watch/patch.json`, so change them together. Four places name the group, and `modules/groups.test.ts`
   fails when one differs. A new id that uses an App Group is registered by a person at
   developer.apple.com (the comment in `mobile-release.yml` lists them).
 - **Crash reports** go only after the person says yes (`src/telemetry`). A native crash

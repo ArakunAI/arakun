@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The widget's name and description in the launcher's list; the words it draws are in WidgetModel.kt. -->
+<resources>
+  <string name="arakun_widget_name">Arakun</string>
+  <string name="arakun_widget_description">The sessions that need you, and what they ask.</string>
+</resources>

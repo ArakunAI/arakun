@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Generated from design/tokens.json by tools/design-tokens.py; do not edit. -->
+<resources>
+  <color name="arakun_widget_background">#ffffffff</color>
+  <color name="arakun_widget_sheet">#ffffffff</color>
+  <color name="arakun_widget_raised">#fff9f9f9</color>
+  <color name="arakun_widget_sunk">#fff5f5f5</color>
+  <color name="arakun_widget_text">#ff121212</color>
+  <color name="arakun_widget_text_muted">#f5121212</color>
+  <color name="arakun_widget_text_subtle">#b8121212</color>
+  <color name="arakun_widget_text_faint">#80121212</color>
+  <color name="arakun_widget_border_subtle">#14121212</color>
+  <color name="arakun_widget_border">#21121212</color>
+  <color name="arakun_widget_border_strong">#33121212</color>
+  <color name="arakun_widget_fill_raised">#0a121212</color>
+  <color name="arakun_widget_fill_hover">#12121212</color>
+  <color name="arakun_widget_fill_selected">#1f121212</color>
+  <color name="arakun_widget_success">#ff1a7f37</color>
+  <color name="arakun_widget_error">#ffcf222e</color>
+  <color name="arakun_widget_attention">#ff9a6700</color>
+  <color name="arakun_widget_link">#ff3b5fc0</color>
+  <color name="arakun_widget_diff_add">#ff1a7f37</color>
+  <color name="arakun_widget_diff_del">#ffcf222e</color>
+  <color name="arakun_widget_diff_add_bg">#1f2da44e</color>
+  <color name="arakun_widget_diff_del_bg">#1fcf222e</color>
+  <color name="arakun_widget_accent">#ffd47f00</color>
+  <color name="arakun_widget_on_accent">#ff121212</color>
+  <color name="arakun_widget_accent_ink">#ff995c00</color>
+  <color name="arakun_widget_agent_claude">#ffd97757</color>
+  <color name="arakun_widget_scrim">#66000000</color>
+</resources>
