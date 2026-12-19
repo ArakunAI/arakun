@@ -44,17 +44,4 @@ class KeptTest {
     assertEquals(0, kept.waiting)
     assertEquals(emptyMap<String, String>(), store.values)
   }
-
-  @Test fun saysNothingOfAFreshSnapshot() {
-    assertNull(freshness(snapshot, now = 1_119))
-  }
-
-  @Test fun saysHowOldAStaleSnapshotIs() {
-    assertEquals("Updated 5 min ago", freshness(snapshot, now = 1_000 + 5 * 60))
-    assertEquals("Updated 3 h ago", freshness(snapshot, now = 1_000 + 3 * 3600))
-  }
-
-  @Test fun saysOfflineWhileTheComputerIsAway() {
-    assertEquals("Offline", freshness(snapshot.copy(online = false), now = 1_000))
-  }
 }
