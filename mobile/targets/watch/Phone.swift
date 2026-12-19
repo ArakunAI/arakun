@@ -11,12 +11,18 @@ final class Phone: NSObject, ObservableObject {
     @Published private(set) var session: WatchSession?
     /// The phone speaks another version of the format.
     @Published private(set) var needsUpdate = false
+    /// Whether the last command got an answer from the phone.
+    @Published private(set) var reachable = true
+
+    /// One for the app's life, made at launch: WatchConnectivity must be up
+    /// when the system starts the app in the background to hand it a snapshot.
+    static let shared = Phone()
 
     private let kept = Kept.shared
     /// The session on screen: only its updates are shown.
     private var watching: String?
 
-    override init() {
+    private override init() {
         super.init()
         snapshot = kept.snapshot()
         guard WCSession.isSupported() else { return }
@@ -28,16 +34,22 @@ final class Phone: NSObject, ObservableObject {
     func send(_ command: WatchCommand) async -> WatchReply {
         let session = WCSession.default
         // Not reachable: the phone is out of range, or the session is not up yet.
-        guard session.activationState == .activated, session.isReachable else { return WatchReply(ok: false, why: .offline) }
+        guard session.activationState == .activated, session.isReachable else {
+            reachable = false
+            return WatchReply(ok: false, why: .offline)
+        }
         let message = ["cmd": String(decoding: command.json(), as: UTF8.self)]
-        let reply = await withCheckedContinuation { (done: CheckedContinuation<WatchReply, Never>) in
+        // Nil when the message never got there; the phone's own "offline" means the computer.
+        let answer = await withCheckedContinuation { (done: CheckedContinuation<WatchReply?, Never>) in
             session.sendMessage(message, replyHandler: { answer in
                 let text = answer["reply"] as? String ?? ""
                 done.resume(returning: WatchReply.read(Data(text.utf8)))
             }, errorHandler: { _ in
-                done.resume(returning: WatchReply(ok: false, why: .offline))
+                done.resume(returning: nil)
             })
         }
+        reachable = answer != nil
+        let reply = answer ?? WatchReply(ok: false, why: .offline)
         if reply.why == .update { needsUpdate = true }
         return reply
     }
@@ -91,5 +103,10 @@ extension Phone: WCSessionDelegate {
     /// Sent at once while the watch app is on screen.
     nonisolated func session(_ session: WCSession, didReceiveMessage message: [String: Any]) {
         Task { @MainActor in self.take(message) }
+    }
+
+    /// Sent for the widgets, with the app closed (modules/watch, WatchLink.swift).
+    nonisolated func session(_ session: WCSession, didReceiveUserInfo userInfo: [String: Any] = [:]) {
+        Task { @MainActor in self.take(userInfo) }
     }
 }

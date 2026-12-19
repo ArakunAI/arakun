@@ -2,7 +2,7 @@ import SwiftUI
 
 @main
 struct ArakunWatchApp: App {
-    @StateObject private var phone = Phone()
+    @StateObject private var phone = Phone.shared
 
     var body: some Scene {
         WindowGroup {

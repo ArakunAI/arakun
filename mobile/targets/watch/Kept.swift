@@ -36,12 +36,3 @@ struct Kept {
         defaults.data(forKey: key).flatMap { try? JSONDecoder().decode(T.self, from: $0) }
     }
 }
-
-/// What the list says of how current it is: nothing while fresh, "Offline"
-/// while the computer is away, "Updated 5 min ago" once the phone has been
-/// quiet for more than two minutes.
-func freshness(_ s: WatchSnapshot, now: Int) -> String? {
-    if !s.online { return Strings.offline }
-    let minutes = (now - s.at) / 60
-    return minutes >= 2 ? Strings.updated(minutes: minutes) : nil
-}

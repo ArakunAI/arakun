@@ -40,18 +40,4 @@ struct KeptTests {
         #expect(kept.session() == nil)
         #expect(kept.waiting == 0)
     }
-
-    @Test func saysNothingOfAFreshSnapshot() {
-        #expect(freshness(snapshot, now: 1_119) == nil)
-    }
-
-    @Test func saysHowOldAStaleSnapshotIs() {
-        #expect(freshness(snapshot, now: 1_000 + 5 * 60) == "Updated 5 min ago")
-        #expect(freshness(snapshot, now: 1_000 + 3 * 3600) == "Updated 3 h ago")
-    }
-
-    @Test func saysOfflineWhileTheComputerIsAway() {
-        let away = WatchSnapshot(v: 1, at: 1_000, computer: "studio", online: false, sessions: [])
-        #expect(freshness(away, now: 1_000) == "Offline")
-    }
 }
