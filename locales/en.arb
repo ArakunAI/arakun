@@ -1745,11 +1745,43 @@
   },
   "composer-hint-commands": "commands",
   "@composer-hint-commands": {
-    "description": "Composer › bar, while the composer is empty: shown after a / key, which lists commands and skills."
+    "description": "Composer › bar, beside the send button while the composer is empty: shown after a / key, which lists commands and skills."
   },
   "composer-hint-files": "files",
   "@composer-hint-files": {
-    "description": "Composer › bar, while the composer is empty: shown after an @ key, which lists the environment's files."
+    "description": "Composer › bar, beside the send button while the composer is empty: shown after an @ key, which lists the environment's files."
+  },
+  "composer-hint-prompts": "prompts",
+  "@composer-hint-prompts": {
+    "description": "Composer › bar, while the composer is empty: shown after a ! key, which lists the saved prompts."
+  },
+  "composer-hint-send-now": "sends now",
+  "@composer-hint-send-now": {
+    "description": "Composer › bar, with a draft while the agent works: shown after the Ctrl+Enter keys, which stop the agent's turn and send the message at once."
+  },
+  "composer-send": "Send (Enter)",
+  "@composer-send": {
+    "description": "Composer: the name and tooltip of the send button. Keep (Enter): it is the key."
+  },
+  "composer-queue": "Queue (Enter)",
+  "@composer-queue": {
+    "description": "Composer: the name and tooltip of the send button while the agent works, when the message waits until the agent's turn ends. Keep (Enter): it is the key."
+  },
+  "composer-stop": "Stop (Esc)",
+  "@composer-stop": {
+    "description": "Composer: the name and tooltip of the button that stops the agent's turn, shown while the agent works. Keep (Esc): it is the key."
+  },
+  "composer-model-name": "Agent, model and reasoning: {value}",
+  "@composer-model-name": {
+    "description": "Composer: the screen reader name of the chip that picks the agent, its model and its reasoning effort. {value} is what is picked now, such as Opus 5.5 High."
+  },
+  "composer-focus-name": "Focus: {value}",
+  "@composer-focus-name": {
+    "description": "Composer: the screen reader name of the chip that picks what a new session is for. {value} is the focus picked now, such as Research."
+  },
+  "composer-permissions-name": "Permissions: {value}",
+  "@composer-permissions-name": {
+    "description": "Composer: the screen reader name of the permissions chip. {value} is the level picked now, such as Ask first."
   },
   "composer-prompt-deleted": "Deleted !{name}",
   "@composer-prompt-deleted": {
@@ -7642,6 +7674,10 @@
   "keymap-composer-history": "Earlier prompts, on an empty composer",
   "@keymap-composer-history": {
     "description": "Settings › Keyboard shortcuts: what a shortcut does, beside its keys."
+  },
+  "keymap-composer-bar": "Move to the buttons under the text; Esc comes back",
+  "@keymap-composer-bar": {
+    "description": "Settings › Keyboard shortcuts: what a shortcut does, beside its keys. Tab in the composer moves the focus from the text to the buttons under it (attach, the agent and permissions, stop, send)."
   },
   "keymap-composer-save-prompt": "Save the draft as a ! prompt",
   "@keymap-composer-save-prompt": {

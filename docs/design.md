@@ -145,6 +145,13 @@ agent's name is the display name the app shows everywhere else ("Claude Code",
 On a phone, Send is a round amber button with an arrow at the end of the box, so the
 message keeps the width. A screen reader still hears "Send".
 
+On the desktop, Send and Stop are two buttons at the end of the bar under the text.
+Send is filled with the text color when there is something to send, so it reads in
+light and dark, and it never turns into Stop. Stop shows for as long as the agent
+works. Both are icons with a name and a tooltip ("Send", "Queue" while the agent
+works, "Stop"), and with a draft while the agent works the bar says that Ctrl+Enter
+sends now.
+
 ![The composer, waiting and working, on each surface](design/composer.svg)
 
 ### Touch feedback

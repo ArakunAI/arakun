@@ -1,0 +1,334 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The composer on desktop</title>
+<meta name="description" content="Mockups of the desktop composer: today beside the proposal, for send and stop, completion, what waits with a draft, long drafts and narrow panes.">
+<style>
+  :root {
+    --ground: #0b0b0b; --ink: #ebebeb; --mute: #9a9a9a; --line: #2a2a2a; --panel: #141414;
+    color-scheme: dark;
+  }
+  body.light { --ground: #f3f3f1; --ink: #121212; --mute: #5c5c5c; --line: #dedede; --panel: #ffffff; color-scheme: light; }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 32px 24px 72px; background: var(--ground); color: var(--ink); font: 15px/1.5 Geist, system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 1240px; margin: 0 auto; }
+  .eyebrow { font: 500 12px/1 "Geist Mono", ui-monospace, monospace; letter-spacing: .08em; text-transform: uppercase; color: var(--mute); }
+  h1 { margin: 10px 0 6px; font-size: 32px; line-height: 1.15; font-weight: 600; letter-spacing: -.02em; }
+  h2 { margin: 56px 0 4px; font-size: 20px; font-weight: 600; letter-spacing: -.01em; }
+  p.lead { margin: 0 0 8px; color: var(--mute); max-width: 72ch; }
+  .top { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; flex-wrap: wrap; }
+  .mode { display: inline-flex; padding: 3px; border: 1px solid var(--line); border-radius: 10px; }
+  .mode button { font: inherit; font-size: 13px; padding: 4px 12px; border: 0; border-radius: 7px; background: none; color: var(--mute); cursor: pointer; }
+  .mode button[aria-pressed=true] { background: var(--line); color: var(--ink); }
+  .mode button:focus-visible { outline: 2px solid #ffb547; outline-offset: 2px; }
+  .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-top: 20px; align-items: start; }
+  .trio { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; margin-top: 20px; align-items: start; }
+  @media (max-width: 900px) { .pair, .trio { grid-template-columns: 1fr; } }
+  figure { margin: 0; min-width: 0; }
+  figcaption { margin-top: 10px; font-size: 13px; line-height: 1.45; color: var(--mute); }
+  figcaption b { display: block; color: var(--ink); font-weight: 600; }
+  .tag { display: inline-block; margin-bottom: 8px; font: 500 11px/1 "Geist Mono", ui-monospace, monospace; letter-spacing: .06em; text-transform: uppercase; color: var(--mute); }
+  .tag.new { color: #ffb547; }
+  body.light .tag.new { color: #995c00; }
+  table { width: 100%; border-collapse: collapse; margin-top: 16px; font-size: 14px; }
+  th, td { text-align: left; vertical-align: top; padding: 9px 12px 9px 0; border-bottom: 1px solid var(--line); }
+  th { font-weight: 500; color: var(--mute); font-size: 12px; }
+  td:first-child { white-space: nowrap; font-weight: 500; }
+  td code, p code { font: 12.5px "Geist Mono", ui-monospace, monospace; }
+
+  /* A slice of the app's sheet. Colors are design/tokens.json, dark then light. */
+  .app {
+    --i: 235,235,235; --sheet: #131313; --raised: #1a1a1a; --dialog: #1f1f1f; --on: #0b0b0b;
+    --text: rgb(var(--i)); --muted: rgba(var(--i),.8); --subtle: rgba(var(--i),.6); --faint: rgba(var(--i),.42);
+    --b0: rgba(var(--i),.08); --b1: rgba(var(--i),.13); --b2: rgba(var(--i),.2);
+    --hover: rgba(var(--i),.07); --sel: rgba(var(--i),.12);
+    --accent: #ffb547; --attention: #d29922; --claude: #d97757; --shadow: rgba(0,0,0,.45);
+    position: relative; background: var(--sheet); color: var(--text); border: 1px solid var(--line); border-radius: 14px;
+    padding: 16px 10px 10px; font: 13px/1.4 Geist, system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  body.light .app {
+    --i: 18,18,18; --sheet: #ffffff; --raised: #f9f9f9; --dialog: #ffffff; --on: #ffffff;
+    --muted: rgba(var(--i),.96); --subtle: rgba(var(--i),.72); --faint: rgba(var(--i),.5);
+    --accent: #d47f00; --attention: #9a6700; --shadow: rgba(0,0,0,.14);
+  }
+  .app.narrow { max-width: 360px; }
+  .stub { padding: 0 12px 14px; display: grid; gap: 7px; }
+  .stub i { display: block; height: 8px; border-radius: 4px; background: var(--b0); }
+  .work { padding: 0 12px 12px; font-size: 12px; color: var(--subtle); display: flex; align-items: center; gap: 8px; }
+  .ring { width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid #86a6f2; }
+  svg.ic { width: 14px; height: 14px; flex: none; }
+  svg.s { width: 12px; height: 12px; }
+  svg.xs { width: 11px; height: 11px; }
+
+  .cmp { position: relative; display: flex; flex-direction: column; background: var(--raised); border: 1px solid var(--b0); border-radius: 16px; }
+  .cmp.focus { border-color: var(--b2); }
+  .cmp.old { border-color: transparent; }
+  .cmp.old.focus { border-color: var(--b1); }
+  .cmp.drop { border-style: dashed; border-color: var(--text); }
+  .txt { position: relative; padding: 12px; font-size: 14.5px; line-height: 22px; min-height: 46px; white-space: pre-wrap; overflow: hidden; }
+  .ph { color: var(--subtle); }
+  .old .ph { color: var(--faint); }
+  .caret { display: inline-block; width: 1.5px; height: 16px; margin-right: -1.5px; vertical-align: -3px; border-radius: 1px; background: var(--text); }
+  .bar { display: flex; align-items: flex-end; gap: 4px; padding: 0 8px 8px; }
+  .chips { display: flex; flex: 1; min-width: 0; flex-wrap: nowrap; align-items: center; gap: 4px; }
+  .old .chips { flex-wrap: wrap; }
+  .chip { display: flex; align-items: center; gap: 5px; height: 26px; padding: 0 7px; border-radius: 8px; font-size: 12px; color: var(--muted); white-space: nowrap; }
+  .chip .dim { color: var(--subtle); }
+  .chip .car { color: var(--faint); }
+  .chip.ring2 { outline: 2px solid var(--accent); outline-offset: -1px; }
+  .dot { width: 9px; height: 9px; border-radius: 3px; background: var(--claude); flex: none; }
+  .ib { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 8px; background: var(--sel); color: var(--subtle); }
+  .old .ib { width: 26px; height: 26px; }
+  .send.on { background: var(--text); color: var(--on); }
+  .send.off { background: var(--sel); color: var(--faint); }
+  .send.wide { width: auto; display: flex; align-items: center; gap: 6px; padding: 0 8px 0 10px; font-size: 12px; font-weight: 600; }
+  .old .send.on { background: #fff; color: #000; }
+  .old .send.off { background: rgba(var(--i),.14); color: var(--subtle); }
+  .stop { background: none; border: 1px solid var(--b2); color: var(--text); }
+  .stop i, .old .send i { display: block; width: 9px; height: 9px; border-radius: 2px; background: currentColor; }
+  .side { flex: none; display: flex; align-items: center; gap: 10px; height: 28px; padding: 0 6px; font-size: 12px; color: var(--subtle); white-space: nowrap; }
+  .old .side { color: var(--faint); height: 26px; }
+  .side .warn { color: var(--attention); }
+  .hk { display: inline-flex; align-items: center; gap: 4px; }
+  .key { display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 5px; border: 1px solid var(--b1); background: var(--hover); font: 11px/1 "Geist Mono", ui-monospace, monospace; color: var(--subtle); }
+  .tip { position: absolute; right: 6px; bottom: 44px; padding: 5px 8px; border-radius: 8px; background: var(--dialog); border: 1px solid var(--b1); box-shadow: 0 6px 18px var(--shadow); font-size: 12px; color: var(--muted); white-space: nowrap; z-index: 3; }
+
+  /* Completion: today inside the card, proposed over it. */
+  .inpop { margin: 8px 8px 0; padding: 4px 0; border: 1px solid var(--b1); border-radius: 12px; background: var(--hover); }
+  .inpop div { height: 26px; padding: 0 10px; display: flex; align-items: center; border-radius: 8px; font: 12.5px "Geist Mono", ui-monospace, monospace; color: var(--muted); white-space: nowrap; overflow: hidden; }
+  .inpop div.sel { background: var(--sel); color: var(--text); }
+  .pop { position: absolute; left: 8px; bottom: calc(100% + 6px); width: min(440px, calc(100% - 16px)); padding: 4px; border-radius: 12px; background: var(--dialog); border: 1px solid var(--b1); box-shadow: 0 12px 32px var(--shadow); z-index: 2; }
+  .pop .hd { display: flex; justify-content: space-between; padding: 5px 8px 4px; font-size: 11px; color: var(--subtle); }
+  .row { display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 8px; border-radius: 8px; font-size: 13px; color: var(--subtle); min-width: 0; }
+  .row.sel { background: var(--sel); }
+  .row .nm { flex: none; color: var(--muted); }
+  .row.sel .nm { color: var(--text); }
+  .row .nm b { font-weight: 600; color: var(--text); }
+  .row .nm.mono { font: 12.5px "Geist Mono", ui-monospace, monospace; }
+  .row .dir { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
+  .row .end { margin-left: auto; flex: none; font-size: 11px; color: var(--faint); }
+  .row.quiet { color: var(--subtle); font-size: 12px; }
+  .pop .ft { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 4px; padding: 6px 8px 4px; border-top: 1px solid var(--b0); font-size: 11px; color: var(--subtle); }
+
+  /* What waits with the draft. */
+  .tray { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 10px 12px 0; }
+  .oldrow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 10px 12px 0; }
+  .att { display: flex; align-items: center; gap: 6px; height: 28px; max-width: 250px; padding: 0 4px 0 8px; border-radius: 8px; border: 1px solid var(--b1); background: var(--hover); font-size: 12px; color: var(--muted); min-width: 0; }
+  .att span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .att .d { color: var(--subtle); flex: none; }
+  .att .x { flex: none; display: grid; place-items: center; width: 20px; height: 20px; border-radius: 5px; color: var(--subtle); }
+  .att.ctx { border-color: rgba(var(--i),.3); background: rgba(var(--i),.08); }
+  .old .att { height: 26px; }
+  .old .att .x { width: 18px; height: 18px; }
+  .thumb { position: relative; flex: none; width: 48px; height: 48px; border-radius: 10px; border: 1px solid var(--b2); background: linear-gradient(135deg, #3b5fc0, #86a6f2 55%, #ffb547); }
+  .thumb.b { background: linear-gradient(160deg, #1a7f37, #6ee7b7); }
+  .old .thumb { width: 64px; height: 64px; border-radius: 12px; }
+  .tile { flex: none; width: 120px; height: 64px; border-radius: 12px; border: 1px solid var(--b2); background: var(--hover); display: flex; flex-direction: column; justify-content: center; gap: 4px; padding: 0 10px; font-size: 12px; color: var(--muted); }
+  .pill { display: flex; align-items: center; gap: 4px; height: 20px; padding: 0 8px; border-radius: 10px; background: rgba(255,181,71,.14); color: var(--accent); font-size: 12px; font-weight: 500; }
+  .grow { flex: 1; }
+  .btn { height: 24px; padding: 0 8px; border-radius: 8px; display: flex; align-items: center; font-size: 12px; font-weight: 600; background: var(--text); color: var(--on); }
+  .lnk { font-size: 12px; color: var(--subtle); }
+  .note { margin: 8px 8px 0; padding: 8px 10px; border-radius: 8px; background: rgba(210,153,34,.1); font-size: 12px; color: var(--muted); }
+  .scroll { position: absolute; right: 3px; top: 10px; width: 4px; height: 38%; border-radius: 2px; background: var(--b2); }
+  .fade { position: absolute; left: 0; right: 0; bottom: 0; height: 22px; background: linear-gradient(transparent, var(--raised)); }
+  .over { position: absolute; inset: 0; display: grid; place-items: center; border-radius: 15px; background: color-mix(in srgb, var(--raised) 88%, transparent); font-size: 13px; color: var(--text); }
+</style>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="i-add01" viewBox="0 0 24 24" fill="none"><path d="M12.001 5.00003V19.002" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75"/><path d="M19.002 12.002L4.99998 12.002" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75"/></symbol><symbol id="i-arrow-up01" viewBox="0 0 24 24" fill="none"><path d="M17.9998 15C17.9998 15 13.5809 9.00001 11.9998 9C10.4187 8.99999 5.99985 15 5.99985 15" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75"/></symbol><symbol id="i-arrow-down01" viewBox="0 0 24 24" fill="none"><path d="M18 9.00005C18 9.00005 13.5811 15 12 15C10.4188 15 6 9 6 9" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75"/></symbol><symbol id="i-square-lock02" viewBox="0 0 24 24" fill="none"><path d="M12 14.5V17.5M13 14.5C13 15.0523 12.5523 15.5 12 15.5C11.4477 15.5 11 15.0523 11 14.5C11 13.9477 11.4477 13.5 12 13.5C12.5523 13.5 13 13.9477 13 14.5Z" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75"/><path d="M16.5 9V6.5C16.5 4.01472 14.4853 2 12 2C9.51471 2 7.49999 4.01472 7.49999 6.5V9" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75"/><path d="M4.2678 18.8447C4.49268 20.515 5.87612 21.8235 7.55965 21.9009C8.97627 21.966 10.4153 22 12 22C13.5847 22 15.0237 21.966 16.4403 21.9009C18.1239 21.8235 19.5073 20.515 19.7322 18.8447C19.8789 17.7547 20 16.6376 20 15.5C20 14.3624 19.8789 13.2453 19.7322 12.1553C19.5073 10.485 18.1239 9.17649 16.4403 9.09909C15.0237 9.03397 13.5847 9 12 9C10.4153 9 8.97627 9.03397 7.55965 9.09909C5.87612 9.17649 4.49268 10.485 4.2678 12.1553C4.12104 13.2453 3.99999 14.3624 3.99999 15.5C3.99999 16.6376 4.12104 17.7547 4.2678 18.8447Z" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75"/></symbol><symbol id="i-file01" viewBox="0 0 24 24" fill="none"><path d="M8 7L16 7" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75"/><path d="M8 11L12 11" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75"/><path d="M13 21.5V21C13 18.1716 13 16.7574 13.8787 15.8787C14.7574 15 16.1716 15 19 15H19.5M20 13.3431V10C20 6.22876 20 4.34315 18.8284 3.17157C17.6569 2 15.7712 2 12 2C8.22877 2 6.34315 2 5.17157 3.17157C4 4.34314 4 6.22876 4 10L4 14.5442C4 17.7892 4 19.4117 4.88607 20.5107C5.06508 20.7327 5.26731 20.9349 5.48933 21.1139C6.58831 22 8.21082 22 11.4558 22C12.1614 22 12.5141 22 12.8372 21.886C12.9044 21.8623 12.9702 21.835 13.0345 21.8043C13.3436 21.6564 13.593 21.407 14.0919 20.9081L18.8284 16.1716C19.4065 15.5935 19.6955 15.3045 19.8478 14.9369C20 14.5694 20 14.1606 20 13.3431Z" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75"/></symbol><symbol id="i-file-code" viewBox="0 0 24 24" fill="none"><path d="M10 18C10 18 7.50004 16.1588 7.50003 15.5C7.50003 14.8412 10 13 10 13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75"/><path d="M14 18C14 18 16.5 16.1588 16.5 15.5C16.5 14.8412 14 13 14 13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75"/><path d="M13 2.5V3C13 5.82843 13 7.24264 13.8787 8.12132C14.7574 9 16.1716 9 19 9H19.5M20 10.6569V14C20 17.7712 20 19.6569 18.8284 20.8284C17.6569 22 15.7712 22 12 22C8.22876 22 6.34315 22 5.17157 20.8284C4 19.6569 4 17.7712 4 14V9.45584C4 6.21082 4 4.58831 4.88607 3.48933C5.06508 3.26731 5.26731 3.06508 5.48933 2.88607C6.58831 2 8.21082 2 11.4558 2C12.1614 2 12.5141 2 12.8372 2.11401C12.9044 2.13772 12.9702 2.165 13.0345 2.19575C13.3436 2.34355 13.593 2.593 14.0919 3.09188L18.8284 7.82843C19.4065 8.40649 19.6955 8.69552 19.8478 9.06306C20 9.4306 20 9.83935 20 10.6569Z" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75"/></symbol><symbol id="i-image01" viewBox="0 0 24 24" fill="none"><circle cx="7.5" cy="7.5" r="1.5" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75"/><path d="M2.5 12C2.5 7.52166 2.5 5.28249 3.89124 3.89124C5.28249 2.5 7.52166 2.5 12 2.5C16.4783 2.5 18.7175 2.5 20.1088 3.89124C21.5 5.28249 21.5 7.52166 21.5 12C21.5 16.4783 21.5 18.7175 20.1088 20.1088C18.7175 21.5 16.4783 21.5 12 21.5C7.52166 21.5 5.28249 21.5 3.89124 20.1088C2.5 18.7175 2.5 16.4783 2.5 12Z" stroke="currentColor" stroke-width="1.75"/><path d="M5 21C9.37246 15.775 14.2741 8.88406 21.4975 13.5424" stroke="currentColor" stroke-width="1.75"/></symbol><symbol id="i-cancel01" viewBox="0 0 24 24" fill="none"><path d="M18 6L6.00081 17.9992M17.9992 18L6 6.00085" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75"/></symbol><symbol id="i-comment01" viewBox="0 0 24 24" fill="none"><path d="M8 13.5H16M8 8.5H12" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75"/><path d="M6.09881 19C4.7987 18.8721 3.82475 18.4816 3.17157 17.8284C2 16.6569 2 14.7712 2 11V10.5C2 6.72876 2 4.84315 3.17157 3.67157C4.34315 2.5 6.22876 2.5 10 2.5H14C17.7712 2.5 19.6569 2.5 20.8284 3.67157C22 4.84315 22 6.72876 22 10.5V11C22 14.7712 22 16.6569 20.8284 17.8284C19.6569 19 17.7712 19 14 19C13.4395 19.0125 12.9931 19.0551 12.5546 19.155C11.3562 19.4309 10.2465 20.0441 9.14987 20.5789C7.58729 21.3408 6.806 21.7218 6.31569 21.3651C5.37769 20.6665 6.29454 18.5019 6.5 17.5" stroke="currentColor" stroke-linecap="round" stroke-width="1.75"/></symbol><symbol id="i-chatting01" viewBox="0 0 24 24" fill="none"><path d="M20 9C19.2048 5.01455 15.5128 2 11.0793 2C6.06549 2 2 5.85521 2 10.61C2 12.8946 2.93819 14.9704 4.46855 16.5108C4.80549 16.85 5.03045 17.3134 4.93966 17.7903C4.78982 18.5701 4.45026 19.2975 3.95305 19.9037C5.26123 20.1449 6.62147 19.9277 7.78801 19.3127C8.20039 19.0954 8.40657 18.9867 8.55207 18.9646C8.65392 18.9492 8.78659 18.9636 9 19.0002" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75"/><path d="M11 16.2617C11 19.1674 13.4628 21.5234 16.5 21.5234C16.8571 21.5238 17.2132 21.4908 17.564 21.425C17.8165 21.3775 17.9428 21.3538 18.0309 21.3673C18.119 21.3807 18.244 21.4472 18.4938 21.58C19.2004 21.9558 20.0244 22.0885 20.8169 21.9411C20.5157 21.5707 20.31 21.1262 20.2192 20.6496C20.1642 20.3582 20.3005 20.075 20.5046 19.8677C21.4317 18.9263 22 17.6578 22 16.2617C22 13.356 19.5372 11 16.5 11C13.4628 11 11 13.356 11 16.2617Z" stroke="currentColor" stroke-linejoin="round" stroke-width="1.75"/></symbol><symbol id="i-pin" viewBox="0 0 24 24" fill="none"><path d="M3 21L8 16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75"/><path d="M13.2585 18.8714C9.51516 18.0215 5.97844 14.4848 5.12853 10.7415C4.99399 10.1489 4.92672 9.85266 5.12161 9.37197C5.3165 8.89129 5.55457 8.74255 6.03071 8.44509C7.10705 7.77265 8.27254 7.55888 9.48209 7.66586C11.1793 7.81598 12.0279 7.89104 12.4512 7.67048C12.8746 7.44991 13.1622 6.93417 13.7376 5.90269L14.4664 4.59604C14.9465 3.73528 15.1866 3.3049 15.7513 3.10202C16.316 2.89913 16.6558 3.02199 17.3355 3.26771C18.9249 3.84236 20.1576 5.07505 20.7323 6.66449C20.978 7.34417 21.1009 7.68401 20.898 8.2487C20.6951 8.8134 20.2647 9.05346 19.4039 9.53358L18.0672 10.2792C17.0376 10.8534 16.5229 11.1406 16.3024 11.568C16.0819 11.9955 16.162 12.8256 16.3221 14.4859C16.4399 15.7068 16.2369 16.88 15.5555 17.9697C15.2577 18.4458 15.1088 18.6839 14.6283 18.8786C14.1477 19.0733 13.8513 19.006 13.2585 18.8714Z" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75"/></symbol><symbol id="i-pdf01" viewBox="0 0 24 24" fill="none"><path d="M20 13V10.6569C20 9.83935 20 9.4306 19.8478 9.06306C19.6955 8.69552 19.4065 8.40649 18.8284 7.82843L14.0919 3.09188C13.593 2.593 13.3436 2.34355 13.0345 2.19575C12.9702 2.165 12.9044 2.13772 12.8372 2.11401C12.5141 2 12.1614 2 11.4558 2C8.21082 2 6.58831 2 5.48933 2.88607C5.26731 3.06508 5.06508 3.26731 4.88607 3.48933C4 4.58831 4 6.21082 4 9.45584V13M13 2.5V3C13 5.82843 13 7.24264 13.8787 8.12132C14.7574 9 16.1716 9 19 9H19.5" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75"/><path d="M19.75 16H17.25C16.6977 16 16.25 16.4477 16.25 17V19M16.25 19V22M16.25 19H19.25M4.25 22V19.5M4.25 19.5V16H6C6.9665 16 7.75 16.7835 7.75 17.75C7.75 18.7165 6.9665 19.5 6 19.5H4.25ZM10.25 16H11.75C12.8546 16 13.75 16.8954 13.75 18V20C13.75 21.1046 12.8546 22 11.75 22H10.25V16Z" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75"/></symbol></svg>
+
+<main>
+  <div class="top">
+    <div>
+      <div class="eyebrow">Design · approved 2026-12-19</div>
+      <h1>The composer on desktop</h1>
+      <p class="lead">The composer is where every session starts and goes on. Today's is on the left of each pair and the proposal on the right, in the app's own colors.</p>
+    </div>
+    <div class="mode" role="group" aria-label="Mode">
+      <button type="button" data-mode="dark" aria-pressed="true">Dark</button>
+      <button type="button" data-mode="light" aria-pressed="false">Light</button>
+    </div>
+  </div>
+
+  <h2>1 · Send, stop and queue</h2>
+  <p class="lead">One button is Send, Stop or nothing, depending on the draft and the agent. With a draft while the agent works there is no Stop to click, and nothing says that Enter queues. In light mode the button is white on a near-white card: switch this page to Light.</p>
+  <div class="pair" id="s1"></div>
+
+  <h2>2 · Completion</h2>
+  <p class="lead">The list for <code>@</code>, <code>/</code> and <code>!</code> opens inside the card. The card grows by up to 230 px and pushes what is above it: on the start screen the raccoon's face folds away. Rows are bare paths. While files are read, or when an agent has no commands yet, nothing shows at all.</p>
+  <div class="pair" id="s2"></div>
+  <div class="trio" id="s2b"></div>
+
+  <h2>3 · What waits with the draft</h2>
+  <p class="lead">Files, pasted text, dropped sessions and review notes each get a row and a chip of their own, in four sizes. The cross on a picture only shows under the pointer, so the keyboard cannot reach it.</p>
+  <div class="pair" id="s3"></div>
+
+  <h2>4 · Long drafts, dropping files, short notes</h2>
+  <p class="lead">The text stops growing at six lines and scrolls without a scrollbar. A file dragged over the card only changes its border. A note such as "Saved as !retry" appears above the text and moves it down a line.</p>
+  <div class="trio" id="s4"></div>
+
+  <h2>5 · A narrow pane</h2>
+  <p class="lead">In a split, the chips wrap onto a second line and the usage text squeezes the rest.</p>
+  <div class="pair" id="s5"></div>
+
+  <h2>Keyboard and screen readers</h2>
+  <table>
+    <tr><th>Control</th><th>Today</th><th>Proposed</th></tr>
+    <tr><td>Send</td><td>No name, no tooltip, pointer only</td><td>Button "Send" (tooltip "Send (Enter)"); while the agent works "Queue (Enter)", and the hint names Ctrl+Enter</td></tr>
+    <tr><td>Stop</td><td>Esc, or the send button when the draft is empty</td><td>Its own button "Stop" (tooltip "Stop (Esc)") for as long as a turn runs</td></tr>
+    <tr><td>Attach, chips</td><td>No role or name; not reached with Tab</td><td>Buttons with a name ("Agent, model and reasoning: Claude Code, Opus 5.5 High"); Tab goes text → attach → chips → stop → send, with the focus ring</td></tr>
+    <tr><td>Completion</td><td>Rows are unnamed; ↑ ↓ Tab Enter Esc</td><td>A list named after what it holds, the selected row announced; same keys, shown in its footer</td></tr>
+    <tr><td>Waiting items</td><td>The cross on a picture is hover-only</td><td>Every item is a button named "Open …" with a "Remove …" button that Tab reaches</td></tr>
+  </table>
+
+  <h2>How it would be built</h2>
+  <table>
+    <tr><th>Part</th><th>What changes</th></tr>
+    <tr><td>1 · Send, stop and the bar</td><td>Send in the text color (visible in both modes), a separate Stop, the hint beside them, names and Tab stops, the placeholder at readable contrast, a border at rest</td></tr>
+    <tr><td>2 · Completion</td><td>A list over the card with icons, the name before the folder, the match marked, a footer of keys, and rows for loading, no match and no commands yet</td></tr>
+    <tr><td>3 · One tray</td><td>One row and one chip for everything that waits; pictures stay pictures</td></tr>
+    <tr><td>4 · Long drafts and narrow panes</td><td>The text grows to 40% of the pane with a scrollbar, a drop target that says what it does, notes in the bar, chips that fold to icons</td></tr>
+  </table>
+</main>
+
+<script type="module">
+const ic = (n, c = "") => `<svg class="ic ${c}"><use href="#i-${n}"/></svg>`;
+const key = (k) => `<span class="key">${k}</span>`;
+const hk = (k, w) => `<span class="hk">${key(k)}${w}</span>`;
+const chip = (lead, label, dim, o = {}) =>
+  `<div class="chip ${o.ring ? "ring2" : ""}">${lead}${o.icon ? "" : `<span>${label}</span>`}${dim && !o.icon ? `<span class="dim">${dim}</span>` : ""}${ic("arrow-down01", "xs car")}</div>`;
+const agent = (o) => chip(`<span class="dot"></span>`, "Opus 5.5", "High", o);
+const perms = (o) => chip(ic("square-lock02", "s"), "Ask first", "", o);
+const focusChip = (o) => chip(ic("file-code", "s"), "Code", "", o);
+const hints = `${hk("/", "commands")}${hk("@", "files")}`;
+const hints3 = `${hk("/", "commands")}${hk("@", "files")}${hk("!", "prompts")}`;
+const caret = `<span class="caret"></span>`;
+const draft = "Wait for Retry-After on a 429 instead of the fixed two seconds";
+
+// One composer. `o.old` draws today's; the rest is what shows in it.
+function cmp(o) {
+  const old = o.old ? "old" : "";
+  const text = o.text ? `${o.text}${o.focus === false ? "" : caret}` : `${o.focus === false ? "" : caret}<span class="ph">${o.ph || "Message Claude Code"}</span>`;
+  const send = o.old
+    ? `<div class="ib send ${o.send === "off" ? "off" : "on"}">${o.send === "stop" ? "<i></i>" : ic("arrow-up01")}</div>`
+    : `${o.stop ? `<div class="ib stop"><i></i></div>` : ""}<div class="ib send ${o.send === "off" ? "off" : "on"} ${o.label ? "wide" : ""}">${o.label || ""}${ic("arrow-up01")}</div>`;
+  return `<div class="app ${o.narrow ? "narrow" : ""}" style="${o.pad ? `padding-top:${o.pad}px` : ""}">
+    ${o.above || ""}
+    <div class="cmp ${old} ${o.focus === false ? "" : "focus"} ${o.drop ? "drop" : ""}">
+      ${o.pop || ""}${o.top || ""}
+      <div class="txt" style="${o.h ? `height:${o.h}px` : ""}">${text}${o.intxt || ""}</div>
+      <div class="bar">
+        <div class="ib">${ic("add01")}</div>
+        <div class="chips">${o.chips || agent() + perms()}${o.old && !o.text && !o.nohint ? `<div class="side">${hints}</div>` : ""}</div>
+        ${o.side ? `<div class="side">${o.side}</div>` : ""}
+        ${send}
+      </div>
+      ${o.tip ? `<div class="tip">${o.tip}</div>` : ""}${o.over ? `<div class="over">${o.over}</div>` : ""}
+    </div>
+  </div>`;
+}
+const fig = (tag, body, title, text) =>
+  `<figure><div class="tag ${tag === "Proposed" ? "new" : ""}">${tag}</div>${body}<figcaption><b>${title}</b>${text}</figcaption></figure>`;
+const stack = (...a) => `<div style="display:grid;gap:10px">${a.join("")}</div>`;
+const stub = `<div class="stub"><i style="width:82%"></i><i style="width:64%"></i></div>`;
+const working = `<div class="work"><span class="ring"></span>Working · 4 min · Reading src/upload/retry.rs</div>`;
+const usage = `12.4k tokens`;
+
+// 1 · Send, stop and queue
+document.querySelector("#s1").innerHTML =
+  fig("Today", stack(
+    cmp({ old: 1, send: "off" }),
+    cmp({ old: 1, text: draft }),
+    cmp({ old: 1, above: working, ph: "Queue a follow-up", send: "stop", nohint: 1, side: `${usage} <span>38% context</span>` }),
+    cmp({ old: 1, above: working, text: draft, side: `${usage} <span>38% context</span>` }),
+  ), "One button, three meanings",
+    "Waiting, ready, working with an empty draft (it is Stop), working with a draft (it is Send again, and Stop is gone). The hints sit among the chips.") +
+  fig("Proposed", stack(
+    cmp({ send: "off", side: hints3 }),
+    cmp({ text: draft, tip: "Send (Enter)" }),
+    cmp({ above: working, ph: "Queue a follow-up", send: "off", stop: 1, side: `${usage} <span>38% context</span>` }),
+    cmp({ above: working, text: draft, stop: 1, side: hk("Ctrl+Enter", "sends now"), tip: "Queue (Enter)" }),
+  ), "Send is Send, Stop is Stop",
+    "Send takes the text color, as the app's primary buttons do, so it reads in both modes. Stop has its own place while a turn runs. The hints move beside them and list <code>!</code> too; in a session the usage takes their place. With a draft while the agent works, the hint is the one key nobody finds today: Ctrl+Enter stops the turn and sends now.");
+
+// 2 · Completion
+const oldFiles = ["src/shell/composer.rs", "docs/design/composer.svg", "assets/icons/computer.svg", "mobile/src/lib/complete.ts", "mobile/src/app/computers.tsx", "mobile/src/lib/complete.test.ts"];
+const file = (icon, pre, hit, post, dir, sel) =>
+  `<div class="row ${sel ? "sel" : ""}">${ic(icon, "s")}<span class="nm">${pre}<b>${hit}</b>${post}</span><span class="dir">${dir}</span></div>`;
+const foot = (...k) => `<div class="ft">${k.join("")}</div>`;
+const filesPop = `<div class="pop"><div class="hd"><span>Files</span><span>6 of 41</span></div>
+  ${file("file-code", "", "comp", "oser.rs", "src/shell", 1)}
+  ${file("image01", "", "comp", "oser.svg", "docs/design")}
+  ${file("image01", "", "comp", "uter.svg", "assets/icons")}
+  ${file("file-code", "", "comp", "lete.ts", "mobile/src/lib")}
+  ${file("file-code", "", "comp", "uters.tsx", "mobile/src/app")}
+  ${file("file-code", "", "comp", "lete.test.ts", "mobile/src/lib")}
+  ${foot(hk("↑↓", "move"), hk("Enter", "insert"), hk("Esc", "close"))}</div>`;
+document.querySelector("#s2").innerHTML =
+  fig("Today", cmp({ old: 1, above: stub, text: "@comp", top: `<div class="inpop">${oldFiles.map((f, i) => `<div class="${i ? "" : "sel"}">${f}</div>`).join("")}</div>` }),
+    "The card grows", "Everything above the composer moves up when the list opens and back down when it closes.") +
+  fig("Proposed", cmp({ pad: 282, text: "@comp", pop: filesPop }),
+    "A list over the card", "Nothing moves. The file's name comes first with the match marked, then its folder. Past eight rows the list scrolls. The footer shows the keys.");
+const cmdPop = `<div class="pop"><div class="hd"><span>Commands and skills</span><span>4</span></div>
+  <div class="row sel"><span class="nm mono">/<b>re</b>view</span><span class="dir">Review a diff or a pull request</span><span class="end">skill</span></div>
+  <div class="row"><span class="nm mono">/<b>re</b>factor</span><span class="dir">Change the structure, keep the behavior</span><span class="end">skill</span></div>
+  <div class="row"><span class="nm mono">/<b>re</b>lease-notes</span><span class="dir">A version bump and its changelog entry</span><span class="end">skill</span></div>
+  <div class="row"><span class="nm mono">/<b>re</b>sume</span><span class="dir">Continue an earlier session</span><span class="end">Claude Code</span></div>
+  ${foot(hk("↑↓", "move"), hk("Enter", "insert"), hk("Esc", "close"))}</div>`;
+const promptPop = `<div class="pop"><div class="hd"><span>Saved prompts</span><span>3</span></div>
+  <div class="row sel">${ic("pin", "s")}<span class="nm mono">!ship</span><span class="dir">Run the checks, commit, and tell me what is left</span></div>
+  <div class="row"><span class="nm mono" style="margin-left:20px">!retry</span><span class="dir">Rework the retry loop so a 429 waits for…</span></div>
+  <div class="row"><span class="nm mono" style="margin-left:20px">!explain</span><span class="dir">Explain this file to someone new to the code</span></div>
+  ${foot(hk("Enter", "insert"), hk("Alt+P", "pin"), hk("Alt+D", "delete"), hk("Ctrl+S", "save the draft"))}</div>`;
+const quiet = (title, line) => `<div class="pop"><div class="hd"><span>${title}</span></div><div class="row quiet">${line}</div></div>`;
+document.querySelector("#s2b").innerHTML =
+  fig("Proposed", cmp({ pad: 222, text: "/re", pop: cmdPop }), "Commands and skills", "The description beside the name, and where it comes from at the end of the row.") +
+  fig("Proposed", cmp({ pad: 214, text: "!", pop: promptPop }), "Saved prompts", "Pinned first. The keys that pin, delete and save are in the footer, as today.") +
+  fig("Proposed", stack(
+    cmp({ pad: 92, text: "@", pop: quiet("Files", "Reading the files of this environment…") }),
+    cmp({ pad: 92, text: "@zzz", pop: quiet("Files", "No file matches “zzz”") }),
+    cmp({ pad: 92, text: "/", chips: chip(`<span class="dot" style="background:var(--subtle)"></span>`, "Codex", "") + perms(), pop: quiet("Commands", "Codex lists its commands once the session starts") }),
+  ), "Loading, no match, nothing yet", "Today each of these shows nothing, so <code>/</code> looks broken before the first message to some agents.");
+
+// 3 · What waits with the draft
+const x = `<span class="x">${ic("cancel01", "xs")}</span>`;
+const att = (icon, name, d, cls = "") => `<div class="att ${cls}">${ic(icon, "s")}<span>${name}</span>${d ? `<span class="d">${d}</span>` : ""}${x}</div>`;
+document.querySelector("#s3").innerHTML =
+  fig("Today", cmp({ old: 1, text: "Fix what the review found",
+    top: `<div class="oldrow"><div class="thumb"></div><div class="thumb b"></div><div class="tile">${ic("pdf01")}<span>spec-v3.pdf</span></div></div>
+      <div class="oldrow">${att("file01", "Pasted text", "212 lines · 9.4k chars")}</div>
+      <div class="oldrow"><span class="pill">${ic("comment01", "xs")}3 review comments</span><span class="grow"></span><span class="btn">Submit review</span><span class="lnk">Clear</span></div>
+      <div class="oldrow">${att("comment01", "retry.rs:48 backoff is unbounded")}${att("comment01", "retry.rs:71 missing jitter")}${att("comment01", "upload.rs:12 unused import")}</div>
+      <div class="oldrow">${att("chatting01", "Context", "", "ctx").replace("<span>Context</span>", `<span class="d">Context</span><span>Billing page</span><span class="d">18.2k</span>`)}</div>` }),
+    "Four rows, four kinds of chip", "Pictures and files are 64 px tiles, pastes and notes 26 px chips, a dropped session an outlined chip in another color.") +
+  fig("Proposed", cmp({ text: "Fix what the review found", label: "Submit review",
+    top: `<div class="tray"><div class="thumb"></div><div class="thumb b"></div>${att("pdf01", "spec-v3.pdf")}${att("file01", "Pasted text", "212 lines")}${att("chatting01", "Billing page", "session · 18k")}${att("comment01", "3 review comments")}<span class="grow"></span><span class="lnk">Clear notes</span></div>` }),
+    "One tray, one chip", "Pictures stay pictures, a little smaller. Everything else is the same chip: icon, name, size, and a cross that is always there. Review comments fold into one chip that opens their list, and Send carries the words \"Submit review\", so there is one button for it and not two.");
+
+// 4 · Long drafts, dropping files, short notes
+const long = "Rework the retry loop in the uploader so a 429 waits for the Retry-After header instead of the fixed two seconds.\n\nKeep the public API as it is. Add a test with a server that answers 429 three times before it accepts the part, and one where the header is missing.\n\nThen update docs/upload.md: the table of timeouts is wrong since";
+document.querySelector("#s4").innerHTML =
+  fig("Proposed", cmp({ text: long, h: 200, intxt: `<div class="fade"></div><div class="scroll"></div>` }),
+    "Long drafts", "The text grows to 40% of the pane's height (160 px today), then scrolls with a thin scrollbar and a fade where text is hidden.") +
+  fig("Proposed", cmp({ drop: 1, text: draft, over: "Drop to attach" }),
+    "Dropping files or a session", "The card says what a drop does. A dragged session reads \"Drop to add this session as context\".") +
+  fig("Proposed", cmp({ text: draft, chips: agent({ icon: 1 }) + perms({ icon: 1 }), side: "Saved as !wait. Type ! to use it." }),
+    "Short notes", "A note takes the hint's place in the bar until the next key, so the text stays where it is. Where room is short, as here, the chips fold to icons for it.");
+
+// 5 · A narrow pane
+const chips3 = (o) => agent(o) + focusChip(o) + perms(o);
+document.querySelector("#s5").innerHTML =
+  fig("Today", cmp({ old: 1, narrow: 1, text: "Add the missing test", chips: chips3(), side: `${usage} <span class="warn">62% context</span>` }),
+    "Chips wrap", "The bar becomes two lines, and the buttons sit on the second.") +
+  fig("Proposed", cmp({ narrow: 1, text: "Add the missing test", chips: chips3({ icon: 1 }), side: `<span class="warn">62% context</span>` }),
+    "Chips fold to icons", "What gives way, in order: the hint, the token count, then the chips' words. The context share stays, since it is the one that needs you. Each icon keeps its tooltip and name.");
+
+// The page's Dark and Light switch.
+for (const b of document.querySelectorAll(".mode button")) {
+  b.addEventListener("click", () => {
+    document.body.classList.toggle("light", b.dataset.mode === "light");
+    for (const o of document.querySelectorAll(".mode button")) o.setAttribute("aria-pressed", String(o === b));
+  });
+}
+</script>
+</html>
