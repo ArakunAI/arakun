@@ -86,10 +86,12 @@ export interface IconButtonProps {
   label: string;
   onPress: () => void;
   disabled?: boolean;
+  /** The one main action of its bar, in amber: Send in the message box. */
+  primary?: boolean;
 }
 
 /** A round button with only an icon, as in a page header; glass on iOS, as the system's own. */
-export function IconButton({ icon, label, onPress, disabled }: IconButtonProps) {
+export function IconButton({ icon, label, onPress, disabled, primary }: IconButtonProps) {
   const theme = useTheme();
   const glass = useLiquidGlass();
   const side = theme.size.bar;
@@ -101,15 +103,21 @@ export function IconButton({ icon, label, onPress, disabled }: IconButtonProps) 
       disabled={disabled}
       onPress={onPress}
       hitSlop={(theme.size.touch - side) / 2}
-      style={[{ width: side, height: side }, disabled && styles.faint]}
+      // The main action stays easy to find while it is off.
+      style={({ pressed }) => [{ width: side, height: side }, disabled && (primary ? styles.disabled : styles.faint), primary && pressed && styles.pressed]}
     >
       {({ pressed }) => (
         <Glass
           interactive
-          fill={pressed ? theme.color.fillSelected : theme.color.raised}
-          style={[styles.round, styles.face, { borderRadius: side / 2, borderColor: glass ? "transparent" : theme.color.borderSubtle }]}
+          fill={primary ? theme.color.accent : pressed ? theme.color.fillSelected : theme.color.raised}
+          tint={primary ? theme.color.accent : undefined}
+          style={[
+            styles.round,
+            styles.face,
+            { borderRadius: side / 2, borderColor: glass ? "transparent" : primary ? theme.color.accent : theme.color.borderSubtle },
+          ]}
         >
-          <Icon name={icon} size={18} />
+          <Icon name={icon} size={18} tone={primary ? "onAccent" : undefined} />
         </Glass>
       )}
     </Pressable>

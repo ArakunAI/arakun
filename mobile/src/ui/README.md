@@ -10,7 +10,7 @@ control a role and a name.
 | --- | --- | --- |
 | `Text` | `variant` (`largeTitle`, `title`, `headline`, `body`, `bodyStrong`, `button`, `buttonSmall`, `callout`, `caption`, `eyebrow`, `code`), `tone` (a theme color's name), and React Native's `Text` props | `<Text variant="headline">No sessions yet</Text>` |
 | `Button` | `label`, `onPress`, `kind` (`primary`, `outline`, `ghost`, `danger`), `small`, `icon`, `disabled`, `busy`, `accessibilityLabel` (where several buttons have the same words) | `<Button label="Try again" kind="outline" onPress={retry} />` |
-| `IconButton` | `icon`, `label`, `onPress`, `disabled` | `<IconButton icon="arrow-left01" label="Back" onPress={back} />` |
+| `IconButton` | `icon`, `label`, `onPress`, `disabled`, `primary` (amber: the one main action of its bar) | `<IconButton icon="arrow-left01" label="Back" onPress={back} />`, `<IconButton primary icon="arrow-up02" label="Send" onPress={send} />` |
 | `Fab` | `icon`, `label`, `onPress`, `onLongPress`, `disabled` | `<Fab icon="add01" label="New session" onPress={start} onLongPress={menu} />`, once per screen, placed by its parent at the bottom right |
 | `HoldButton` | `onDone`, `verb` ("allow"), `holdMs` (`motion.hold`), `disabled`, `subject` (what it allows, for a screen reader, where several are on screen) | `<HoldButton onDone={() => answer(allow.id)} />` |
 | `Glass`, `useLiquidGlass` | `fill` (the color without glass), `tint`, `interactive`, and View props | The surface of what floats over the content. Liquid Glass on iOS 26 and later (`Glass.ios.tsx`), the solid `fill` on Android, the web, an older iOS or with Reduce Transparency on. `IconButton`, `Fab`, `Sheet` and toasts are made with it; `useLiquidGlass()` says whether to leave out a solid edge |

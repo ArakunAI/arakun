@@ -142,6 +142,9 @@ says "Queue a follow-up", because a message sent then waits for the turn to end.
 agent's name is the display name the app shows everywhere else ("Claude Code",
 "Codex"), not its id.
 
+On a phone, Send is a round amber button with an arrow at the end of the box, so the
+message keeps the width. A screen reader still hears "Send".
+
 ![The composer, waiting and working, on each surface](design/composer.svg)
 
 ### Navigation on mobile

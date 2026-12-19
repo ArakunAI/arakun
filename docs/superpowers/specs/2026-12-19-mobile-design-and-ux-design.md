@@ -98,8 +98,9 @@ Words go through `ui-copy` when it is built.
 
 Send becomes a round button the size of Add photos, with the arrow alone. Its name for
 a screen reader stays "Send", and it stays off while there is nothing to send. The
-box gets about 40 points more. `docs/design/composer.svg` and "Composer" in docs/design.md
-change with it.
+box gets about 40 points more. The arrow is a new icon, `arrow-up02`: `arrow-up01` is a
+chevron, which alone reads as "expand". "Composer" in docs/design.md says it; its
+drawing shows no Send and stays.
 
 ## 4. New session
 
