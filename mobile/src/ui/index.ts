@@ -2,6 +2,7 @@
 export { ask } from "./ask";
 export { Button, Fab, IconButton, Spinner, type ButtonKind, type ButtonProps, type FabProps, type IconButtonProps } from "./Button";
 export { Card, type CardProps } from "./Card";
+export { Chip, type ChipProps } from "./Chip";
 export { Markdown, type MarkdownProps, type TableData } from "./markdown/Markdown";
 export { Mascot, type MascotProps, type Mood } from "./mascot/Mascot";
 export { Glass, useLiquidGlass, type GlassProps } from "./Glass";

@@ -3,9 +3,11 @@
 
 import { useRouter } from "expo-router";
 import { useContext, useEffect } from "react";
+import { StyleSheet, TextInput } from "react-native";
 
 import { LinkContext } from "../lib/link";
-import type { SettingSet, StartForm } from "../lib/places";
+import { agentName, type SettingSet, type StartForm } from "../lib/places";
+import { textStyles, useTheme } from "../theme";
 import { Group, Row } from "../ui";
 
 // What the quick sheet held when More options opened the full form. A route's
@@ -42,14 +44,50 @@ export function useReplaceOnStarted(): void {
   useOnStarted(true, router.replace);
 }
 
-/** One setting the agent offers (model, reasoning), as a list with the current one checked. */
-export function Choices({ set, picked, onPick }: { set: SettingSet; picked?: string; onPick: (key: string, id: string) => void }) {
+/** One setting the agent offers (model, reasoning), as a list with the current one checked. `bare` when what is around it names it already. */
+export function Choices({ set, picked, onPick, bare }: { set: SettingSet; picked?: string; onPick: (key: string, id: string) => void; bare?: boolean }) {
   const current = picked ?? set.current;
   return (
-    <Group label={set.label}>
+    <Group label={bare ? undefined : set.label}>
       {set.options.map((o) => (
         <Row key={o.id} title={o.name} detail={o.detail} selected={o.id === current} disabled={o.disabled} onPress={() => onPick(set.key, o.id)} />
       ))}
     </Group>
   );
 }
+
+/**
+ * The first message of a new session: the one thing every start needs, so it
+ * comes first in both forms and has the cursor. `lines` is how tall it starts.
+ */
+export function FirstMessage({ agent, value, onChange, lines }: { agent: string; value: string; onChange: (text: string) => void; lines: number }) {
+  const theme = useTheme();
+  return (
+    <TextInput
+      accessibilityLabel="First message"
+      placeholder={`What should ${agentName(agent)} do?`}
+      placeholderTextColor={theme.color.textFaint}
+      value={value}
+      onChangeText={onChange}
+      multiline
+      autoFocus
+      textAlignVertical="top"
+      style={[
+        textStyles.body,
+        styles.field,
+        {
+          color: theme.color.text,
+          backgroundColor: theme.color.raised,
+          borderColor: theme.color.borderSubtle,
+          borderRadius: theme.radius.lg,
+          padding: theme.space.lg,
+          minHeight: theme.size.touch * lines,
+        },
+      ]}
+    />
+  );
+}
+
+const styles = StyleSheet.create({
+  field: { borderWidth: StyleSheet.hairlineWidth },
+});

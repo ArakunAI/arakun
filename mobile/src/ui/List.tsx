@@ -43,6 +43,8 @@ export interface RowProps {
   title: string;
   /** The line under the title. */
   detail?: string;
+  /** What a setting is set to, at the end of the row: "Claude Code". */
+  value?: string;
   icon?: IconName;
   /** Makes the row a button. */
   onPress?: () => void;
@@ -59,7 +61,7 @@ export interface RowProps {
 }
 
 /** One row in a `Group`. With `onPress` it is a button named by its title. */
-export function Row({ title, detail, icon, onPress, chevron, danger, trailing, selected, disabled }: RowProps) {
+export function Row({ title, detail, value, icon, onPress, chevron, danger, trailing, selected, disabled }: RowProps) {
   const theme = useTheme();
   const tone = danger ? "error" : "text";
   const inner = (
@@ -75,6 +77,11 @@ export function Row({ title, detail, icon, onPress, chevron, danger, trailing, s
           </Text>
         ) : null}
       </View>
+      {value ? (
+        <Text tone="textSubtle" numberOfLines={1} style={styles.value}>
+          {value}
+        </Text>
+      ) : null}
       {trailing}
       {selected ? <Icon name="tick02" tone="accentInk" /> : null}
       {chevron ? <Icon name="arrow-right01" tone="textSubtle" /> : null}
@@ -85,7 +92,7 @@ export function Row({ title, detail, icon, onPress, chevron, danger, trailing, s
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={detail ? `${title}, ${detail}` : title}
+      accessibilityLabel={[title, value, detail].filter(Boolean).join(", ")}
       accessibilityState={selected === undefined ? { disabled: !!disabled } : { selected, disabled: !!disabled }}
       disabled={disabled}
       onPress={onPress}
@@ -148,5 +155,7 @@ const styles = StyleSheet.create({
   line: { height: StyleSheet.hairlineWidth },
   row: { flexDirection: "row", alignItems: "center" },
   grow: { flex: 1, minWidth: 0 },
+  // A long value gives way to the title, and is cut at its end.
+  value: { flexShrink: 1, maxWidth: "60%" },
   faint: { opacity: 0.4 },
 });
