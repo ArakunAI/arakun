@@ -66,8 +66,7 @@ src/settings_view.rs 12
 src/shell.rs 7
 src/shell/arrange.rs 1
 src/shell/composer/coach.rs 6
-src/shell/composer/paste.rs 2
-src/shell/composer/view.rs 6
+src/shell/composer/view.rs 3
 src/shell/dock.rs 1
 src/shell/documents.rs 1
 src/shell/drag.rs 3

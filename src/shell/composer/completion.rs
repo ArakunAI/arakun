@@ -285,6 +285,9 @@ impl Composer {
             self.dismissed = None;
         }
         if let Some(c) = &self.completion {
+            // It takes the place of the notes' list, which would stay open
+            // unseen under it.
+            self.notes_open = None;
             // A new list starts at its first row.
             self.completion_scroll.scroll_to_item(0);
             // Why it has no rows, once: the list never takes the focus.

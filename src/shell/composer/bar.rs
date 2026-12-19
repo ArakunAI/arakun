@@ -8,14 +8,18 @@ pub(super) enum Button {
     Send,
     /// The agent works, so the message waits for the turn to end.
     Queue,
+    /// Review comments wait with the draft: the button says what it sends.
+    Review,
 }
 
-/// `ready`: there is text, or something waits with it.
-pub(super) fn send(busy: bool, ready: bool) -> Button {
-    match (ready, busy) {
-        (false, _) => Button::Off,
-        (true, false) => Button::Send,
-        (true, true) => Button::Queue,
+/// `ready`: there is text, or something waits with it. `reviews`: review
+/// comments are among what waits.
+pub(super) fn send(busy: bool, ready: bool, reviews: bool) -> Button {
+    match (ready, reviews, busy) {
+        (false, _, _) => Button::Off,
+        (true, true, _) => Button::Review,
+        (true, false, false) => Button::Send,
+        (true, false, true) => Button::Queue,
     }
 }
 
@@ -55,11 +59,18 @@ mod tests {
 
     #[test]
     fn send_queues_while_the_agent_works_and_is_off_with_nothing_to_send() {
-        assert_eq!(send(false, false), Button::Off);
-        assert_eq!(send(false, true), Button::Send);
-        assert_eq!(send(true, true), Button::Queue);
+        assert_eq!(send(false, false, false), Button::Off);
+        assert_eq!(send(false, true, false), Button::Send);
+        assert_eq!(send(true, true, false), Button::Queue);
         // An empty draft never turns Send into Stop: Stop is its own button.
-        assert_eq!(send(true, false), Button::Off);
+        assert_eq!(send(true, false, false), Button::Off);
+    }
+
+    #[test]
+    fn send_names_the_review_it_submits() {
+        // One button for it: the tray has no second "Submit review".
+        assert_eq!(send(false, true, true), Button::Review);
+        assert_eq!(send(true, true, true), Button::Review);
     }
 
     #[test]

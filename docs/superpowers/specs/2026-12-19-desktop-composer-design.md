@@ -97,11 +97,13 @@ is always there. Each item is a button named "Open …" with a "Remove …" butt
 Tab reaches.
 
 Review comments and annotations fold into one chip each ("3 review comments") that
-opens their list in the completion list's component, a cross on each row. "Clear
-notes" sits at the tray's right. With review comments waiting, Send carries the words
-"Submit review"; the separate button goes, since both did the same.
+opens their list over the card, on the completion list's panel, with a cross on each
+row. Esc or a click elsewhere closes it. "Clear notes" sits at the tray's right. With
+review comments waiting, Send carries the words "Submit review"; the separate button
+goes, since both did the same.
 
-Past three rows the tray scrolls.
+A picture's cross sits on its corner and is always there, as the chips' are. Past a
+row of pictures and two of chips the tray scrolls.
 
 ### Long drafts, drops and narrow panes
 

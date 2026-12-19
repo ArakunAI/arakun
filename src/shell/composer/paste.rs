@@ -3,22 +3,13 @@
 //! nothing is selected. Pasted images are saved under arakun's data dir and
 //! attached, the same way the attach picker attaches files.
 
-use crate::ui::{Type, Typography as _};
 use std::path::{Path, PathBuf};
 
-use gpui::prelude::FluentBuilder as _;
-use gpui::{
-    AnyElement, ClipboardEntry, ClipboardItem, Context, InteractiveElement as _, IntoElement as _,
-    ObjectFit, ParentElement as _, Role, SharedString, StatefulInteractiveElement as _,
-    Styled as _, StyledImage as _, div, img, px,
-};
+use gpui::{ClipboardEntry, ClipboardItem, Context};
 
-use super::{Composer, ComposerEvent};
+use super::Composer;
 use crate::agent::attach;
 use crate::state;
-use crate::t;
-use crate::theme;
-use crate::ui::{self, icon};
 
 /// A large paste waiting in the composer. The counts are taken once when it
 /// lands, because a paste can be megabytes and the chip shows them every frame.
@@ -123,124 +114,6 @@ impl Composer {
         }
         self.reveal.set(true);
     }
-
-    /// The files waiting in the composer, images as thumbnails and other
-    /// files as chips: a click shows one beside the chat, the cross takes it out.
-    pub(super) fn render_file_row(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let files = &self.here().files;
-        if files.is_empty() {
-            return None;
-        }
-        Some(
-            ui::labelled(
-                div().id("composer-files"),
-                Role::List,
-                t!("composer-attached-files"),
-            )
-            .flex()
-            .flex_wrap()
-            .gap(crate::ui::sp(8.))
-            .px(crate::ui::sp(12.))
-            .pt(crate::ui::sp(10.))
-            .children(files.iter().enumerate().map(|(i, path)| {
-                let image = attach::mime_type(path).is_some();
-                let name = file_name(path);
-                let group: SharedString = format!("composer-image-{i}").into();
-                let open = path.clone();
-                ui::labelled(
-                    div().id(("composer-image", i)),
-                    Role::Button,
-                    t!("composer-attachment-open", name = &name),
-                )
-                .group(group.clone())
-                .relative()
-                .h(px(64.))
-                .flex_none()
-                .rounded(crate::ui::rad(12.))
-                .overflow_hidden()
-                .border_1()
-                .border_color(theme::border_strong())
-                .bg(theme::fill_hover())
-                .cursor_pointer()
-                .map(|d| {
-                    if !image {
-                        d.max_w(px(200.)).child(file_chip(path, name.clone()))
-                    } else {
-                        d.w(px(64.)).child(
-                            img(path.clone())
-                                .size_full()
-                                .object_fit(ObjectFit::Cover)
-                                .with_fallback(|| {
-                                    icon("image01", 16.)
-                                        .text_color(theme::text_subtle())
-                                        .into_any_element()
-                                }),
-                        )
-                    }
-                })
-                .on_click(cx.listener(move |_, _, _, cx| {
-                    cx.emit(ComposerEvent::OpenAttachment(open.clone()))
-                }))
-                .child(
-                    ui::labelled(
-                        div().id(("composer-image-remove", i)),
-                        Role::Button,
-                        t!("composer-attachment-remove", name = &name),
-                    )
-                    .absolute()
-                    .top(px(3.))
-                    .right(px(3.))
-                    .size(px(18.))
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .rounded(crate::ui::rad(8.))
-                    .bg(gpui::black().opacity(0.65))
-                    .opacity(0.)
-                    .group_hover(group, |s| s.opacity(1.))
-                    .hover(|s| s.bg(gpui::black().opacity(0.85)))
-                    .child(icon("cancel01", 10.).text_color(gpui::white()))
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        cx.stop_propagation();
-                        let files = &mut this.here_mut().files;
-                        if i < files.len() {
-                            files.remove(i);
-                        }
-                        this.changed(cx);
-                        cx.notify();
-                    })),
-                )
-            }))
-            .into_any_element(),
-        )
-    }
-}
-
-fn file_name(path: &Path) -> String {
-    path.file_name()
-        .unwrap_or_default()
-        .to_string_lossy()
-        .into_owned()
-}
-
-/// A file that is not an image, waiting in the composer: the icon for its
-/// kind over its name.
-fn file_chip(path: &Path, name: String) -> gpui::Div {
-    div()
-        .size_full()
-        .flex()
-        .flex_col()
-        .justify_center()
-        .gap(crate::ui::sp(4.))
-        .px(crate::ui::sp(10.))
-        .child(icon(file_icon(path), 16.).text_color(theme::text_subtle()))
-        .child(
-            div()
-                .truncate()
-                .ty(Type::Caption)
-                .text_color(theme::text_muted())
-                .child(name),
-        )
 }
 
 /// The icon for a kind of file, by its extension.

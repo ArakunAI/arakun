@@ -20,6 +20,7 @@ mod completion;
 mod input;
 mod paste;
 mod secret;
+mod tray;
 mod view;
 
 pub(super) use paste::save_image;
@@ -288,6 +289,9 @@ pub(super) struct Composer {
     completion_scroll: ScrollHandle,
     /// The completion list on its way out.
     completion_leaving: ui::motion::Leaving<Completion>,
+    /// The kind of note whose list is open over the card, from its chip.
+    notes_open: Option<crate::agent::notes::NoteKind>,
+    notes_leaving: ui::motion::Leaving<crate::agent::notes::NoteKind>,
     /// `git ls-files` of an environment, cached briefly for `@` completion.
     file_index: Option<(PathBuf, Instant, Arc<Vec<String>>)>,
     /// The environment whose file index is being read, if any.
@@ -344,6 +348,8 @@ impl Composer {
             dismissed: None,
             completion_scroll: ScrollHandle::new(),
             completion_leaving: Default::default(),
+            notes_open: None,
+            notes_leaving: Default::default(),
             file_index: None,
             file_index_loading: None,
             skill_index: None,
@@ -369,6 +375,7 @@ impl Composer {
         self.drafts.entry(env.to_path_buf()).or_default();
         self.frame.env = env.to_path_buf();
         self.completion = None;
+        self.notes_open = None;
     }
 
     pub fn draft(&self, env: &Path) -> Option<&EnvDraft> {
@@ -438,6 +445,7 @@ impl Composer {
         d.secret_notice = None;
         d.cold_notice = None;
         self.completion = None;
+        self.notes_open = None;
         self.changed(cx);
         self.history_at = None;
         if self.history.push(&typed) {
@@ -482,9 +490,16 @@ impl Composer {
                 let draft = self.here_mut();
                 draft.secret_notice = None;
                 draft.cold_notice = None;
+                self.notes_open = None;
                 window.focus(&self.focus, cx);
                 cx.notify();
             }
+            return;
+        }
+        // Escape closes the list of notes before anything else.
+        if k.key == "escape" && self.notes_open.take().is_some() {
+            cx.stop_propagation();
+            cx.notify();
             return;
         }
         // The completion popup owns these keys while it is open.
@@ -871,6 +886,16 @@ impl Composer {
     }
 
     // ---- what waits with the draft ----------------------------------------
+
+    /// Takes a waiting file out of the draft.
+    fn remove_file(&mut self, ix: usize, cx: &mut Context<Self>) {
+        let files = &mut self.here_mut().files;
+        if ix < files.len() {
+            files.remove(ix);
+        }
+        self.changed(cx);
+        cx.notify();
+    }
 
     pub fn remove_note(&mut self, ix: usize, cx: &mut Context<Self>) {
         let notes = &mut self.here_mut().notes;
