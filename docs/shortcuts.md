@@ -121,7 +121,8 @@ More about some of them:
 - A middle click closes a tab, dragging it left or right moves it there (a line marks
   where it lands, and the order stays after a restart), and its right-click menu also
   opens a new session or closes the other tabs of its environment or those to its
-  right. The tab on screen stays open when its environment has no other. `Alt+P` pins
+  right. Closing the only tab of the environment on screen puts a New session tab in
+  its place; a New session tab alone there stays. `Alt+P` pins
   or unpins a session (see Pinned tabs). GNOME, Ubuntu and some KDE setups keep
   `Ctrl+Alt+T` to open their own terminal; there, use Reopen closed tab in the
   palette or a tab's right-click menu

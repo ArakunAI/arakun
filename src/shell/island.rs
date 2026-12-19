@@ -295,6 +295,18 @@ fn changed(sent: &mut Option<isl::Feed>, feed: isl::Feed) -> Option<isl::Feed> {
 }
 
 impl Shell {
+    /// As the app quits to start again: the island outlives the app and would
+    /// go on with the old build (on Linux a deleted binary), so it quits and
+    /// the next app starts the installed one. An island this app never linked
+    /// to is left alone. The link goes first, or its thread would start an
+    /// island of its own. Windows does not start the app again.
+    pub(super) fn restart_island(&mut self) {
+        #[cfg(unix)]
+        if self.island.take().is_some() {
+            crate::island_host::link::quit();
+        }
+    }
+
     /// Connects to the island to match Settings, starting it when none runs.
     pub(crate) fn sync_island(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         // On Windows the island is a window of its own, above all others: the

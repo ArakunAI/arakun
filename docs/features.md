@@ -619,7 +619,9 @@ Arakun starts, any draft that has not changed for 90 days goes.
   island** (or `arakun island show`) brings it out for a few seconds without changing
   the setting. Cards keep going to the
   island while it hides; a desktop notification stands in only when it isn't running.
-  Turning it off ends that process. If it reads the cutout wrong, set
+  Turning it off ends that process. It outlives the app; `arakun restart` and the other
+  restarts start it again on the installed build (on Linux and macOS; on Windows an
+  installed update does). If it reads the cutout wrong, set
   `ARAKUN_ISLAND_EDGE` to `flat`, `notch:<width>x<height>` or
   `pill:<width>x<height>+<gap to the top>`, in points.
 - **Keep running in the background** (Linux). Off by default; turn it on in Settings ›

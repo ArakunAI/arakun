@@ -150,8 +150,9 @@ Usage:
   arakun quit                  quit Arakun
   arakun restart [--now]       quit and start again, on the installed build,
                                once other sessions' running turns finish (10
-                               minutes at most); agent turns it cuts off go on
-                               by themselves after it; --now restarts at once
+                               minutes at most); the island starts again too;
+                               agent turns it cuts off go on by themselves after
+                               it; --now restarts at once
   arakun update [--check] [--channel [nightly|stable]]
                                download the latest release and install it (a
                                running Arakun installs it when it quits);

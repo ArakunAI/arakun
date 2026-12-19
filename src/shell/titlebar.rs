@@ -358,8 +358,7 @@ impl Shell {
             let shell = shell.clone();
             let active = i == strip_tabs.active_tab;
             let shown_beside = in_other_pane.contains(&i);
-            // A pinned tab can always be closed: that unpins it.
-            let closable = self.can_close_tab(i) || (pinned_bar && tab.pinned);
+            let closable = self.can_close_tab(i);
             let tab_icon = self.tab_lead(tab, cx);
             let group: SharedString = format!("tab-{i}").into();
             // One child per tab, so `tab_scroll` finds a tab by its index.
