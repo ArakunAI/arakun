@@ -15,7 +15,7 @@ control a role and a name.
 | `HoldButton` | `onDone`, `verb` ("allow"), `holdMs` (`motion.hold`), `disabled`, `subject` (what it allows, for a screen reader, where several are on screen) | `<HoldButton onDone={() => answer(allow.id)} />` |
 | `Glass`, `useLiquidGlass` | `fill` (the color without glass), `tint`, `interactive`, and View props | The surface of what floats over the content. Liquid Glass on iOS 26 and later (`Glass.ios.tsx`), the solid `fill` on Android, the web, an older iOS or with Reduce Transparency on. `IconButton`, `Fab`, `Sheet` and toasts are made with it; `useLiquidGlass()` says whether to leave out a solid edge |
 | `Spinner` | none | `<Spinner />`, only inside a control or a loading row |
-| `Sheet` | `open`, `title`, `onClose`, `children` | `<Sheet open={open} title="Account" onClose={close}>…</Sheet>` |
+| `Sheet` | `open`, `title`, `onClose`, `children` | `<Sheet open={open} title="Account" onClose={close}>…</Sheet>`. It slides up, closes on a drag down as on its scrim, and stays above the keyboard |
 | `Overlay` | `open`, `title`, `detail`, `onClose`, `back` (Back on the left, not Close on the right), `closeLabel`, `children` | `<Overlay open={!!table} title="Table" onClose={close}>…</Overlay>`, for what needs the whole screen: a table, a picture, an artifact |
 | `Group` | `label`, `children` (rows) | `<Group label="Computers">…</Group>` |
 | `Row` | `title`, `detail`, `value` (what a setting is set to, at the end), `icon`, `onPress`, `chevron`, `danger`, `trailing`, `selected` (one of a set of choices), `disabled` | `<Row title="Studio" detail="Connected" icon="computer" chevron onPress={open} />` |

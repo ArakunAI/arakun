@@ -124,18 +124,21 @@ sheet. Start session stays at the bottom edge, above the keyboard.
 
 ## 5. Sheets
 
-- **Opening.** The sheet slides up from the bottom edge in `motion.base`.
+- **Opening.** The sheet slides up from the bottom edge in `motion.base`, while the
+  dimming fades in.
 - **Closing.** The scrim, Back and Escape as today, and a drag down: the sheet follows
   the finger, closes past a third of its height or on a flick, and settles back
-  otherwise. The scrim fades with it. In a sheet that scrolls, a drag closes only
-  when the content is at its top.
-- **The keyboard.** A sheet moves up by the keyboard's height.
+  otherwise. The dimming fades with it. While everything in the sheet fits, a drag
+  anywhere on it pulls it. Once its content scrolls, a drag there scrolls, and the
+  grabber and the title are what pulls the sheet.
+- **The keyboard.** A sheet moves up by what the keyboard covers.
 - **Reduce Motion.** Nothing slides; a drag still closes on release.
 - **A wide window.** The card in the middle is unchanged and does not drag.
 - **Screen readers.** The grabber is hidden from them; the escape gesture and the
   Close button of the scrim stay.
 
-This is `PanResponder` and `Animated` in `src/ui/Sheet.tsx`, with no new package.
+This is the responder handlers of a `View` and `Animated` in `src/ui/Sheet.tsx`, with
+no new package.
 
 ## 6. Touch feedback
 
