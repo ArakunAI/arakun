@@ -42,8 +42,9 @@ ARAKUN-1385 (long drafts, drops and narrow panes).
    control returns to the text.
 4. **Words:** `composer-send`, `-queue`, `-stop` and their tooltips, `-hint-prompts`,
    `-hint-send-now`, the chips' names.
-5. **Docs:** `docs/design.md` "Composer", `docs/design/composer.svg` (desktop panel),
-   `docs/features.md`, `docs/shortcuts.md` (Tab).
+5. **Docs:** `docs/design.md` "Composer" gains the rule for Send and Stop (its picture
+   draws no buttons on any surface, so it stays), and `docs/shortcuts.md` gains Tab
+   from `src/keymap.rs`.
 
 ## Part 2: Completion
 

@@ -5,6 +5,7 @@ use super::*;
 use crate::agent::notes::NoteKind;
 use crate::t;
 use crate::ui::Type;
+use gpui::Role;
 
 /// The composer caret, in pixels.
 pub(super) const CARET_WIDTH: f32 = 1.5;
@@ -27,14 +28,6 @@ impl Render for Composer {
         let limits = self.render_limits(cx);
         let secret = self.render_secret_notice(cx);
         let cold = self.render_cold_notice(cx);
-        let flash = self.flash.clone().map(|f| {
-            div()
-                .px(crate::ui::sp(12.))
-                .pt(crate::ui::sp(8.))
-                .ty(Type::Caption)
-                .text_color(theme::text_subtle())
-                .child(f)
-        });
         let text = self.render_text(focused, cx);
         let bar = self.render_bar(ready, cx);
         div()
@@ -81,14 +74,15 @@ impl Render for Composer {
             .flex_col()
             .w_full()
             // As round as the window's cards; its buttons sit 8 px in. Raised
-            // off the sheet by its tone; the border only shows while typing
-            // (and lights up when something is dragged over).
+            // off the sheet by its tone, which light mode barely shows, so it
+            // keeps a border; a stronger one while typing (and it lights up
+            // when something is dragged over).
             .rounded(crate::ui::rad(ui::RADIUS_XL))
             .border_1()
             .border_color(if focused {
-                theme::border()
+                theme::border_strong()
             } else {
-                gpui::transparent_black()
+                theme::border_subtle()
             })
             .bg(theme::raised())
             .children(completion)
@@ -99,7 +93,6 @@ impl Render for Composer {
             .children(limits)
             .children(secret)
             .children(cold)
-            .children(flash)
             .child(text)
             .child(bar)
     }
@@ -547,7 +540,7 @@ impl Composer {
         let text: AnyElement = if draft.is_empty() {
             div()
                 .relative()
-                .text_color(theme::text_faint())
+                .text_color(theme::text_subtle())
                 .child(placeholder(self.frame.agent, self.frame.busy))
                 .into_any_element()
         } else {
@@ -711,9 +704,9 @@ impl Composer {
         .size_full()
     }
 
-    /// The bar under the text: attach, the agent and permission chips, the
-    /// session's usage and the send (or stop) button. `ready` is whether
-    /// there is anything to send.
+    /// The bar under the text: attach, the agent and permission chips, what
+    /// there is to say beside them, the session's context, and the stop and
+    /// send buttons. `ready` is whether there is anything to send.
     fn render_bar(&self, ready: bool, cx: &mut Context<Self>) -> AnyElement {
         div()
             .flex()
@@ -724,44 +717,77 @@ impl Composer {
             .pb(crate::ui::sp(8.))
             .child(
                 // Opens the attach picker; picked files become `@` mentions.
-                div()
-                    .id("composer-add")
-                    .group("composer-add")
-                    .flex_none()
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .size(px(26.))
-                    .rounded(ui::nested(ui::RADIUS_XL, 8.))
-                    .bg(theme::fill_selected())
-                    .cursor_pointer()
-                    .hover(|s| s.bg(theme::selection_hover()))
-                    .tooltip(ui::tip_text(t!("composer-attach-files")))
-                    .child(hover_icon(
-                        "add01",
-                        14.,
-                        theme::text_subtle(),
-                        theme::content(),
-                        "composer-add",
-                    ))
-                    .on_click(cx.listener(|_, _, _, cx| cx.emit(ComposerEvent::AttachFiles))),
+                ui::labelled(
+                    div().id("composer-add"),
+                    Role::Button,
+                    t!("composer-attach-files"),
+                )
+                .group("composer-add")
+                .flex_none()
+                .flex()
+                .items_center()
+                .justify_center()
+                .size(px(ui::BUTTON_H))
+                .rounded(ui::nested(ui::RADIUS_XL, 8.))
+                .bg(theme::fill_selected())
+                .cursor_pointer()
+                .map(ui::focusable)
+                .hover(|s| s.bg(theme::selection_hover()))
+                .tooltip(ui::tip_text(t!("composer-attach-files")))
+                .child(hover_icon(
+                    "add01",
+                    14.,
+                    theme::text_subtle(),
+                    theme::content(),
+                    "composer-add",
+                ))
+                .on_click(cx.listener(|_, _, _, cx| cx.emit(ComposerEvent::AttachFiles))),
             )
             .child(self.render_chips(cx))
-            .when_some(self.frame.usage_line.clone(), |d, line| {
-                d.child(
-                    div()
-                        .flex_none()
-                        .px(crate::ui::sp(6.))
-                        .ty(Type::Caption)
-                        .text_color(theme::text_subtle())
-                        .child(line),
-                )
-            })
+            .children(self.render_side(ready))
             .when_some(self.frame.context.clone(), |d, gauge| {
                 d.child(self.render_context(gauge, cx))
             })
-            .child(self.render_send(ready, cx))
+            .child(self.render_buttons(ready, cx))
             .into_any_element()
+    }
+
+    /// What the bar says beside its buttons (`bar::side`): a note, the key
+    /// that sends now, the session's usage, or the keys worth learning.
+    fn render_side(&self, ready: bool) -> Option<AnyElement> {
+        let side = bar::side(
+            self.flash.is_some(),
+            self.frame.busy,
+            ready,
+            self.here().text.bare().is_empty(),
+            self.frame.usage_line.is_some(),
+        );
+        let line = div()
+            .flex()
+            .items_center()
+            .h(px(ui::BUTTON_H))
+            .px(crate::ui::sp(6.))
+            .ty(Type::Caption)
+            .text_color(theme::text_subtle());
+        let el = match side {
+            bar::Side::Nothing => return None,
+            // The one that may be long: it gives up room before the chips do.
+            bar::Side::Note => line
+                .min_w_0()
+                .child(div().truncate().child(self.flash.clone()?)),
+            bar::Side::SendNow => line.flex_none().child(ui::key_hint(
+                &["Ctrl", "Enter"],
+                t!("composer-hint-send-now"),
+            )),
+            bar::Side::Usage => line.flex_none().child(self.frame.usage_line.clone()?),
+            bar::Side::Keys => line
+                .flex_none()
+                .gap(crate::ui::sp(12.))
+                .child(ui::key_hint(&["/"], t!("composer-hint-commands")))
+                .child(ui::key_hint(&["@"], t!("composer-hint-files")))
+                .child(ui::key_hint(&["!"], t!("composer-hint-prompts"))),
+        };
+        Some(el.into_any_element())
     }
 
     /// "N% context": past half the window in the attention color. For a
@@ -779,7 +805,7 @@ impl Composer {
             .flex_none()
             .flex()
             .items_center()
-            .h(px(22.))
+            .h(px(ui::BUTTON_H))
             .px(crate::ui::sp(6.))
             .rounded(crate::ui::rad(ui::RADIUS))
             .ty(Type::Caption)
@@ -792,7 +818,7 @@ impl Composer {
         }
         ui::labelled(
             base,
-            gpui::Role::Button,
+            Role::Button,
             t!("composer-context-open-name", label = &*label),
         )
         .cursor_pointer()
@@ -816,6 +842,8 @@ impl Composer {
             .flex()
             .flex_1()
             .min_w_0()
+            // As tall as the buttons, so one line of chips centers on them.
+            .min_h(px(ui::BUTTON_H))
             .flex_wrap()
             .items_center()
             .gap(crate::ui::sp(4.))
@@ -840,6 +868,14 @@ impl Composer {
                     f.effort_label.clone(),
                     true,
                 )
+                .map(|d| {
+                    let value = match (&f.model_label, &f.effort_label) {
+                        (Some(model), Some(effort)) => format!("{model} {effort}"),
+                        (Some(model), None) => model.clone(),
+                        (None, _) => agent.label().to_string(),
+                    };
+                    named(d, t!("composer-model-name", value = value))
+                })
                 .tooltip(ui::tip_text(t!("composer-model-tip")))
                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                 .on_click(cx.listener(|_, ev: &gpui::ClickEvent, _, cx| {
@@ -875,8 +911,10 @@ impl Composer {
                     pick,
                 )
                 .tooltip(ui::tip_text(t!("composer-focus-tip")));
+                let label = focus_label(focus);
                 d.child(if pick {
-                    chip.on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                    named(chip, t!("composer-focus-name", value = &*label))
+                        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                         // action: none, opens the chip's own menu where the click was
                         .on_click(cx.listener(|_, ev: &gpui::ClickEvent, _, cx| {
                             cx.emit(ComposerEvent::FocusMenu(ev.position()))
@@ -886,6 +924,7 @@ impl Composer {
                 })
             })
             .when_some(f.permissions.clone(), |d, (label, risky)| {
+                let name = t!("composer-permissions-name", value = &*label);
                 d.child(
                     chip(
                         "composer-permissions",
@@ -909,6 +948,7 @@ impl Composer {
                         None,
                         true,
                     )
+                    .map(|d| named(d, name))
                     .tooltip(ui::tip_text(crate::platform::shortcut_label(&t!(
                         "composer-permissions-tip"
                     ))))
@@ -920,68 +960,94 @@ impl Composer {
                     )),
                 )
             })
-            .when(self.here().text.bare().is_empty(), |d| {
-                d.child(render_keys_hint())
-            })
     }
 
-    /// Sends what is written, or stops the running turn when nothing is.
-    fn render_send(&self, ready: bool, cx: &mut Context<Self>) -> impl IntoElement {
-        let stop = self.frame.busy && !ready;
-        let lit = ready || stop;
+    /// Stop, while a turn runs, and Send. Each keeps its place and its
+    /// meaning: Send never turns into Stop.
+    fn render_buttons(&self, ready: bool, cx: &mut Context<Self>) -> impl IntoElement {
+        let radius = ui::nested(ui::RADIUS_XL, 8.);
+        let button = |id: &'static str, name: SharedString| {
+            ui::labelled(div().id(id), Role::Button, name.clone())
+                .tooltip(ui::tip_text(crate::platform::shortcut_label(&name)))
+                .flex_none()
+                .flex()
+                .items_center()
+                .justify_center()
+                .size(px(ui::BUTTON_H))
+                .rounded(ui::nested(ui::RADIUS_XL, 8.))
+                .cursor_pointer()
+                .map(ui::focusable)
+                // A click here must not move the caret in the text.
+                .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+        };
+        let stop = self.frame.busy.then(|| {
+            button("composer-stop", t!("composer-stop"))
+                .border_1()
+                .border_color(theme::border_strong())
+                .child(ui::hover_fill(
+                    ui::motion::Fills::hover(theme::fill_hover()),
+                    radius,
+                ))
+                .child(
+                    div()
+                        .size(px(9.))
+                        .rounded(crate::ui::rad(2.))
+                        .bg(theme::content()),
+                )
+                // Back to the text: Stop goes when the turn does, and focus
+                // on a button that is gone is focus nowhere.
+                // action: none, the shell stops the turn from this event, as its `stop` action does
+                .on_click(cx.listener(|this, _, window, cx| {
+                    cx.emit(ComposerEvent::Stop);
+                    window.focus(&this.focus, cx);
+                }))
+        });
+        let send = match bar::send(self.frame.busy, ready) {
+            // Nothing to send: a mark of where Send is, not a button.
+            bar::Button::Off => div()
+                .flex_none()
+                .flex()
+                .items_center()
+                .justify_center()
+                .size(px(ui::BUTTON_H))
+                .rounded(ui::nested(ui::RADIUS_XL, 8.))
+                .bg(theme::fill_selected())
+                .child(icon("arrow-up01", 14.).text_color(theme::text_faint()))
+                .into_any_element(),
+            state => button(
+                "composer-send",
+                if state == bar::Button::Queue {
+                    t!("composer-queue")
+                } else {
+                    t!("composer-send")
+                },
+            )
+            // The text color, as the kit's primary button: it reads on the
+            // card in light and dark. Its own background, not a fill drawn
+            // over it, which would cover the focus ring.
+            .bg(theme::content())
+            .hover(|s| s.bg(theme::mix(0.8)))
+            .child(icon("arrow-up01", 14.).text_color(theme::background()))
+            // Back to the text, for the next message: sent, the draft is
+            // empty and this is no longer a button to hold the focus.
+            .on_click(cx.listener(|this, _, window, cx| {
+                cx.emit(ComposerEvent::Submit { now: false });
+                window.focus(&this.focus, cx);
+            }))
+            .into_any_element(),
+        };
         div()
-            .id("composer-send")
             .flex_none()
             .flex()
             .items_center()
-            .justify_center()
-            .size(px(26.))
-            .rounded(ui::nested(ui::RADIUS_XL, 8.))
-            .bg(if lit { gpui::white() } else { theme::mix(0.14) })
-            .when(lit, |d| {
-                d.cursor_pointer()
-                    .hover(|s| s.bg(gpui::white().opacity(0.9)))
-            })
-            .child(
-                icon(
-                    if stop { "square" } else { "arrow-up01" },
-                    if stop { 11. } else { 14. },
-                )
-                .text_color(if lit {
-                    gpui::black()
-                } else {
-                    theme::text_subtle()
-                }),
-            )
-            .on_click(cx.listener(move |_, _, _, cx| {
-                cx.emit(if stop {
-                    ComposerEvent::Stop
-                } else {
-                    ComposerEvent::Submit { now: false }
-                })
-            }))
+            .gap(crate::ui::sp(4.))
+            .children(stop)
+            .child(send)
     }
 }
 
-/// Where `/` and `@` are learned, now that the placeholder names the agent:
-/// shown with the chips while the draft is empty, as the old placeholder was.
-fn render_keys_hint() -> impl IntoElement {
-    let key = |k: &str, what: SharedString| {
-        div()
-            .flex()
-            .items_center()
-            .gap(crate::ui::sp(4.))
-            .child(ui::shortcut(&[k]))
-            .child(what)
-    };
-    div()
-        .flex_none()
-        .flex()
-        .items_center()
-        .gap(crate::ui::sp(10.))
-        .px(crate::ui::sp(6.))
-        .ty(Type::Caption)
-        .text_color(theme::text_faint())
-        .child(key("/", t!("composer-hint-commands")))
-        .child(key("@", t!("composer-hint-files")))
+/// A chip of the bar as a button with a name that Tab reaches. The name is
+/// what it sets and its value, since a chip's own text is not read out.
+fn named(chip: gpui::Stateful<gpui::Div>, name: SharedString) -> gpui::Stateful<gpui::Div> {
+    ui::labelled(chip, Role::Button, name).map(ui::focusable)
 }

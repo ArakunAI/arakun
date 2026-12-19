@@ -479,6 +479,7 @@ pub const SHORTCUTS: &[Shortcut] = &[
         &[by_view("stop")],
     ),
     shown(COMPOSER, Text::Key("keymap-composer-history"), &["up"]),
+    shown(COMPOSER, Text::Key("keymap-composer-bar"), &["tab"]),
     shown(
         COMPOSER,
         Text::Key("keymap-composer-save-prompt"),

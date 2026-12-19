@@ -174,8 +174,8 @@
   <h2>Keyboard and screen readers</h2>
   <table>
     <tr><th>Control</th><th>Today</th><th>Proposed</th></tr>
-    <tr><td>Send</td><td>No name, no tooltip, pointer only</td><td>Button "Send" (tooltip "Send · Enter"); while the agent works "Queue · Enter", and the hint names Ctrl+Enter</td></tr>
-    <tr><td>Stop</td><td>Esc, or the send button when the draft is empty</td><td>Its own button "Stop" (tooltip "Stop · Esc") for as long as a turn runs</td></tr>
+    <tr><td>Send</td><td>No name, no tooltip, pointer only</td><td>Button "Send" (tooltip "Send (Enter)"); while the agent works "Queue (Enter)", and the hint names Ctrl+Enter</td></tr>
+    <tr><td>Stop</td><td>Esc, or the send button when the draft is empty</td><td>Its own button "Stop" (tooltip "Stop (Esc)") for as long as a turn runs</td></tr>
     <tr><td>Attach, chips</td><td>No role or name; not reached with Tab</td><td>Buttons with a name ("Agent, model and reasoning: Claude Code, Opus 5.5 High"); Tab goes text → attach → chips → stop → send, with the focus ring</td></tr>
     <tr><td>Completion</td><td>Rows are unnamed; ↑ ↓ Tab Enter Esc</td><td>A list named after what it holds, the selected row announced; same keys, shown in its footer</td></tr>
     <tr><td>Waiting items</td><td>The cross on a picture is hover-only</td><td>Every item is a button named "Open …" with a "Remove …" button that Tab reaches</td></tr>
@@ -245,9 +245,9 @@ document.querySelector("#s1").innerHTML =
     "Waiting, ready, working with an empty draft (it is Stop), working with a draft (it is Send again, and Stop is gone). The hints sit among the chips.") +
   fig("Proposed", stack(
     cmp({ send: "off", side: hints3 }),
-    cmp({ text: draft, tip: "Send · Enter" }),
+    cmp({ text: draft, tip: "Send (Enter)" }),
     cmp({ above: working, ph: "Queue a follow-up", send: "off", stop: 1, side: `${usage} <span>38% context</span>` }),
-    cmp({ above: working, text: draft, stop: 1, side: hk("Ctrl+Enter", "sends now"), tip: "Queue · Enter" }),
+    cmp({ above: working, text: draft, stop: 1, side: hk("Ctrl+Enter", "sends now"), tip: "Queue (Enter)" }),
   ), "Send is Send, Stop is Stop",
     "Send takes the text color, as the app's primary buttons do, so it reads in both modes. Stop has its own place while a turn runs. The hints move beside them and list <code>!</code> too; in a session the usage takes their place. With a draft while the agent works, the hint is the one key nobody finds today: Ctrl+Enter stops the turn and sends now.");
 

@@ -47,10 +47,10 @@ write a message and send it. A look at the running app (0.45.1, macOS) and at
 - **Send** is 28 px, filled with `theme::content()` and drawn in `theme::background()`
   when there is something to send, as `ui::button`'s primary kind is. With nothing to
   send it is `fill_selected` with a `text_faint` arrow and is not a button. Its name is
-  "Send" and its tooltip "Send · Enter". While the agent works they are "Queue" and
-  "Queue · Enter".
+  "Send" and its tooltip "Send (Enter)", as the kit writes a shortcut. While the agent
+  works they are "Queue" and "Queue (Enter)".
 - **Stop** is its own outlined button left of Send for as long as a turn runs, named
-  "Stop", tooltip "Stop · Esc". Send no longer turns into it.
+  "Stop", tooltip "Stop (Esc)". Send no longer turns into it.
 - **The hint** moves out of the chips to the right of the bar. Empty draft:
   `/ commands  @ files  ! prompts`. A draft while the agent works: `Ctrl+Enter sends
   now` (⌘ on macOS, through `platform::shortcut_label`). In a session the usage and
@@ -127,7 +127,7 @@ Past three rows the tray scrolls.
 ## Words
 
 New keys in `locales/en.arb`, each with its description: "Send", "Queue", "Stop",
-"Send · Enter", "Queue · Enter", "Stop · Esc", "prompts", "sends now", "Files",
+"Send (Enter)", "Queue (Enter)", "Stop (Esc)", "prompts", "sends now", "Files",
 "Commands and skills", "Saved prompts", "move", "insert", "close", "Reading the files
 of this environment…", "No file matches “{query}”", "No command matches “{query}”",
 "No prompt matches “{query}”", "{agent} lists its commands once the session starts",
@@ -139,8 +139,8 @@ of the chips. `composer-prompts-none` and `composer-prompts-how-to-save` stay.
 Each is one pull request, stacked in this order.
 
 1. **Send, stop and the bar.** `view.rs` (`render_bar`, `render_send`, `render_chips`),
-   the `chip` in `shell.rs`, the flash. `docs/design.md` "Composer" and
-   `docs/design/composer.svg` gain the desktop's Send and Stop; `docs/features.md`.
+   the flash. `docs/design.md` "Composer" gains the rule for Send and Stop, and
+   `docs/shortcuts.md` gains Tab.
 2. **Completion.** `render_completion` becomes a list over the card; `completion.rs`
    keeps the match ranges and gains the loading and empty rows.
 3. **One tray.** `render_file_row`, `render_paste_row`, `render_note_row` and

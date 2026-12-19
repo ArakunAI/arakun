@@ -13,6 +13,7 @@ use super::*;
 use crate::agent::notes::ChatNote;
 use crate::t;
 
+mod bar;
 mod coach;
 mod cold;
 mod completion;
@@ -316,7 +317,8 @@ impl Composer {
             .collect();
         drafts.entry(PathBuf::new()).or_default();
         Self {
-            focus: cx.focus_handle(),
+            // A tab stop, so Tab goes on from the text to the bar's controls.
+            focus: cx.focus_handle().tab_stop(true),
             frame: Frame::default(),
             drafts,
             prompts: crate::prompts::load(),
@@ -457,8 +459,22 @@ impl Composer {
 
     // ---- keys -------------------------------------------------------------
 
-    fn key_down(&mut self, ev: &KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) {
+    fn key_down(&mut self, ev: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         let k = &ev.keystroke;
+        // A control of the bar has the focus, reached with Tab: the keys are
+        // its own, and Escape goes back to the text.
+        if !self.focus.is_focused(window) {
+            if k.key == "escape" && !k.modifiers.modified() {
+                cx.stop_propagation();
+                // Escape is a notice's Cancel from its own buttons too.
+                let draft = self.here_mut();
+                draft.secret_notice = None;
+                draft.cold_notice = None;
+                window.focus(&self.focus, cx);
+                cx.notify();
+            }
+            return;
+        }
         // The completion popup owns these keys while it is open.
         enum CompKey {
             Up,
@@ -524,6 +540,13 @@ impl Composer {
         }
         if self.flash.take().is_some() {
             cx.notify();
+        }
+        // Tab leaves the text for the bar's controls; with a list open it
+        // took the row above.
+        if k.key == "tab" && !m.modified() {
+            cx.stop_propagation();
+            window.focus_next(cx);
+            return;
         }
         if ctrl_only && !m.shift && k.key == "enter" {
             cx.stop_propagation();
@@ -1280,6 +1303,10 @@ impl Shell {
         let Some(chat) = self.composer_chat() else {
             return;
         };
+        // Tab went from the text to the composer's own buttons: still here.
+        if self.composer_focus.contains_focused(window, cx) {
+            return;
+        }
         let env = self.env();
         let dir = if env
             .terminals

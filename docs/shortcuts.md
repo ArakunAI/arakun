@@ -85,6 +85,7 @@ Most shortcuts run an action of the window; [actions.md](actions.md) lists every
 | `Ctrl+Enter` | Stop the turn and send now |
 | `Esc` | Stop the running agent turn |
 | `Up` | Earlier prompts, on an empty composer |
+| `Tab` | Move to the buttons under the text; Esc comes back |
 | `Ctrl+S` | Save the draft as a ! prompt |
 
 **In the Changes tab**
