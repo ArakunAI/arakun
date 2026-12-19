@@ -30,7 +30,8 @@ struct SessionsView: View {
                 .toolbar {
                     if canStart {
                         ToolbarItem(placement: .topBarLeading) {
-                            Button { startingNew = true } label: { Image(systemName: "plus") }
+                            // watchOS fills a toolbar button with the amber tint, so its icon takes the ink that shows on amber.
+                            Button { startingNew = true } label: { Image(systemName: "plus").foregroundStyle(Palette.onAccent) }
                                 .accessibilityLabel(Strings.newSession)
                         }
                     }

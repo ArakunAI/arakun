@@ -43,10 +43,12 @@ struct SessionView: View {
         .toolbar {
             if let session = phone.session, !wristDown {
                 ToolbarItemGroup(placement: .bottomBar) {
+                    // watchOS fills a toolbar button with its tint; an icon left in the tint vanishes into it.
                     replyButton(session)
                     Spacer()
                     if session.status == .working {
-                        Button(role: .destructive) { confirmStop = true } label: { Image(systemName: "stop.fill") }
+                        Button(role: .destructive) { confirmStop = true } label: { Image(systemName: "stop.fill").foregroundStyle(Palette.text) }
+                            .tint(Palette.error)
                             .accessibilityLabel(Strings.stop)
                     }
                 }
@@ -81,7 +83,7 @@ struct SessionView: View {
 
     /// Reply is what Double Tap presses, unless a permission's Allow is on screen.
     @ViewBuilder private func replyButton(_ session: WatchSession) -> some View {
-        let button = Button { replying = true } label: { Label(Strings.reply, systemImage: "mic.fill") }
+        let button = Button { replying = true } label: { Label(Strings.reply, systemImage: "mic.fill").foregroundStyle(Palette.onAccent) }
         if session.ask.flatMap(mainOption) == nil { button.doubleTap() } else { button }
     }
 
