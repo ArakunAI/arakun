@@ -21,7 +21,7 @@ import { asksLine, connecting, connectingHint, listGroups } from "../lib/session
 import { openSession } from "../lib/start";
 import { isOnScreen } from "../push/onScreen";
 import { textStyles, tokens, useTheme } from "../theme";
-import { Button, Empty, Failed, HoldButton, Icon, Loading, OfflineBanner, Sheet, Spinner, StatusMark, Text, toast, type SessionState } from "../ui";
+import { Button, Empty, Failed, feel, HoldButton, Icon, Loading, OfflineBanner, Sheet, Spinner, StatusMark, Text, toast, type SessionState } from "../ui";
 import { AccountButton, ComputerSwitcher } from "./AccountSheet";
 import { askComputers } from "./Computers";
 import { PlusButton } from "./PlusButton";
@@ -164,10 +164,13 @@ export function AskRow({ s, call, muted, onOpen, link }: { s: InboxSession; call
   const answer = async (want: "allow" | "deny") => {
     if (sending) return;
     setSending(true);
+    // Allow was felt when its hold completed.
+    if (want === "deny") feel("light");
     const out = await answerOnce(link, { session: s.id, call }, want, () => isOnScreen(s.id));
     // Sent: the card stays as it is until the computer's list drops the request.
     if (out === "done") return;
     setSending(false);
+    if (out === "offline") feel("error");
     toast(out === "answered" ? "Already answered" : "Not sent. Open the session to answer.");
   };
 

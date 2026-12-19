@@ -4,6 +4,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useTheme } from "../theme";
 import { Glass, useLiquidGlass } from "./Glass";
+import { feel } from "./haptics";
 import { useReduceMotion } from "./motion";
 import { Text } from "./Text";
 
@@ -103,16 +104,27 @@ export function Sheet({ open, title, onClose, children }: SheetProps) {
   const settle = () => {
     if (!still) Animated.timing(drag, { toValue: 0, duration: theme.motion.fast, easing: Easing.out(Easing.cubic), useNativeDriver: false }).start();
   };
+  // Whether the drag is past the point where letting go closes it: felt once, on the way down.
+  const past = useRef(false);
   const pull = useDragDown({
-    // With Reduce Motion the sheet holds still under the finger; letting go still closes it.
-    move: (dy) => void (still || drag.setValue(Math.max(0, dy))),
+    move: (dy) => {
+      const over = closesOnRelease(dy, 0, far);
+      if (over && !past.current) feel("soft");
+      past.current = over;
+      // With Reduce Motion the sheet holds still under the finger; letting go still closes it.
+      if (!still) drag.setValue(Math.max(0, dy));
+    },
     release: (dy, vy) => {
+      past.current = false;
       if (!closesOnRelease(dy, vy, far)) return settle();
       if (still) return onClose();
       // The rest of the way down, then gone.
       Animated.timing(drag, { toValue: far, duration: theme.motion.fast, easing: Easing.in(Easing.quad), useNativeDriver: false }).start(() => onClose());
     },
-    cancel: settle,
+    cancel: () => {
+      past.current = false;
+      settle();
+    },
   });
   // A card in a wide window does not drag: it has no edge to go back to.
   const grip = wide ? undefined : pull;

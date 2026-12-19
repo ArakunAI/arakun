@@ -1,3 +1,4 @@
+import * as Haptics from "expo-haptics";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
 
 import { tokens } from "../theme";
@@ -106,6 +107,8 @@ describe("Hold to allow", () => {
       jest.advanceTimersByTime(1);
     });
     expect(onDone).toHaveBeenCalledTimes(1);
+    // The hand feels that it went through.
+    expect(Haptics.notificationAsync).toHaveBeenCalledWith(Haptics.NotificationFeedbackType.Success);
     // Letting go after it answered answers nothing more.
     await fireEvent(button, "pressOut");
     await fireEvent.press(button);

@@ -35,3 +35,12 @@ jest.mock("expo-camera", () => {
   const CameraView = (props) => require("react").createElement(View, { testID: "camera", ...props });
   return { CameraView, useCameraPermissions: () => [{ granted: true, canAskAgain: true }, jest.fn()] };
 });
+
+// No motor in a test: each tap is a call a test can count.
+jest.mock("expo-haptics", () => ({
+  NotificationFeedbackType: { Success: "success", Warning: "warning", Error: "error" },
+  ImpactFeedbackStyle: { Light: "light", Medium: "medium", Heavy: "heavy", Rigid: "rigid", Soft: "soft" },
+  notificationAsync: jest.fn(async () => {}),
+  impactAsync: jest.fn(async () => {}),
+  selectionAsync: jest.fn(async () => {}),
+}));

@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Animated, Easing, Pressable, StyleSheet, Vibration, type GestureResponderEvent } from "react-native";
+import { Animated, Easing, Pressable, StyleSheet, type GestureResponderEvent } from "react-native";
 
 import { useTheme } from "../theme";
+import { feel } from "./haptics";
 import { Text } from "./Text";
 import { toast } from "./toast";
 
@@ -76,7 +77,7 @@ export function HoldButton({ onDone, verb = "allow", holdMs, disabled, subject }
       done.current = true;
       setLate(false);
       stopFill();
-      Vibration.vibrate(15);
+      feel("success");
       latest.current();
     }, ms);
   };

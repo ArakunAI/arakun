@@ -1,3 +1,4 @@
+import * as Haptics from "expo-haptics";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import { AccessibilityInfo, Animated, Dimensions } from "react-native";
 
@@ -84,11 +85,15 @@ describe("Sheet, dragged down", () => {
     await open(onClose);
     // The test's sheet has no height of its own, so the window's counts.
     const third = Dimensions.get("window").height / 3;
+    jest.mocked(Haptics.impactAsync).mockClear();
     await drag([
       [100 + third / 2, 200],
       [110 + third, 400],
+      [120 + third, 450],
     ]);
     expect(onClose).toHaveBeenCalledTimes(1);
+    // Felt once, where letting go starts to close it, not at every move past it.
+    expect(jest.mocked(Haptics.impactAsync).mock.calls).toEqual([[Haptics.ImpactFeedbackStyle.Soft]]);
   });
 
   it("settles back from a short, slow drag", async () => {
