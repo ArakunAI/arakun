@@ -369,6 +369,12 @@ sees the project's skills.
   `Up` and `Down` move, `Enter` or `Tab` puts the selected row in the draft and `Esc`
   closes it. A list with no rows says why: the files are still being read, nothing
   matches, or the agent lists its commands only once the session starts.
+- **What goes with a message.** Attached files, long pastes, sessions dropped on the
+  composer and your annotations and review comments wait in one row above the text,
+  each with a cross that takes it out. A picture shows as a picture; a click on it or
+  on a file opens it beside the session. Notes of a kind are one chip, such as
+  "3 review comments", which opens their list; **Clear notes** takes them all out.
+  While review comments wait, the send button reads **Submit review**.
 - **Saved prompts.** `Ctrl+S` in the composer saves the draft as a prompt, named after
   its first words. Type `!` at the start of an empty composer to list them, then more
   letters to narrow it; `Enter` puts the selected one in the draft. In that list `Alt+P`

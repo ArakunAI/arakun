@@ -1815,17 +1815,17 @@
   "@composer-server-not-connected": {
     "description": "Session › notice: a prompt to a session on another machine could not be sent. {machine} is that machine's name."
   },
-  "composer-attached-files": "Attached files",
-  "@composer-attached-files": {
-    "description": "Composer: the screen reader name of the row of files attached to the draft."
+  "composer-tray-name": "Attached to this message",
+  "@composer-tray-name": {
+    "description": "Composer: the screen reader name of the row of what waits with the draft: pictures, files, pasted text, other sessions and notes."
   },
   "composer-attachment-open": "Open {name}",
   "@composer-attachment-open": {
-    "description": "Composer › attached files: the screen reader name of a file's chip, which opens it beside the chat. {name} is the file's name."
+    "description": "Composer › what waits with the draft: the screen reader name of a file's chip or picture, which opens it beside the chat. {name} is the file's name."
   },
   "composer-attachment-remove": "Remove {name}",
   "@composer-attachment-remove": {
-    "description": "Composer › attached files: the screen reader name of the cross that takes a file out of the draft. {name} is the file's name."
+    "description": "Composer › what waits with the draft: the name and tooltip of the cross that takes one thing out of the draft. {name} is what it is: a file's name, Pasted text, a session's title, or a count such as 3 review comments."
   },
   "composer-prompts-none": "No saved prompts yet",
   "@composer-prompts-none": {
@@ -1969,23 +1969,23 @@
   },
   "composer-notes-annotations": "{count, plural, one {# annotation} other {# annotations}}",
   "@composer-notes-annotations": {
-    "description": "Composer › notes: how many annotations wait with the draft."
+    "description": "Composer › what waits with the draft: the chip that stands for the annotations, with how many there are. It opens their list."
   },
   "composer-notes-reviews": "{count, plural, one {# review comment} other {# review comments}}",
   "@composer-notes-reviews": {
-    "description": "Composer › notes: how many review comments on files wait with the draft."
+    "description": "Composer › what waits with the draft: the chip that stands for the review comments on files, with how many there are. It opens their list."
   },
   "composer-notes-submit-review": "Submit review",
   "@composer-notes-submit-review": {
-    "description": "Composer › notes: the button that sends the review comments."
+    "description": "Composer: the words on the send button while review comments wait with the draft."
   },
-  "composer-notes-clear": "Clear",
+  "composer-send-review": "Submit review (Enter)",
+  "@composer-send-review": {
+    "description": "Composer: the name and tooltip of the send button while review comments wait with the draft. Keep (Enter): it is the key."
+  },
+  "composer-notes-clear": "Clear notes",
   "@composer-notes-clear": {
-    "description": "Composer › notes: takes every waiting annotation and review comment out of the draft."
-  },
-  "composer-context-chip": "Context",
-  "@composer-context-chip": {
-    "description": "Composer: the word on the chip of a chat's context attached to the draft, before its title."
+    "description": "Composer › what waits with the draft: takes every waiting annotation and review comment out of the draft."
   },
   "composer-use-agent": "Use {agent}",
   "@composer-use-agent": {

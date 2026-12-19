@@ -49,10 +49,37 @@ impl Render for Composer {
             }
             (None, None) => None,
         };
-        let images = self.render_file_row(cx);
-        let pastes = self.render_paste_row(cx);
-        let notes = self.render_note_row(cx);
-        let context = self.render_context_row(cx);
+        // The list of notes a chip opened takes the same place; completion,
+        // which follows the typing, goes first.
+        if self
+            .notes_open
+            .is_some_and(|kind| !self.here().notes.iter().any(|n| n.kind == kind))
+        {
+            self.notes_open = None;
+        }
+        let notes_gone = self.notes_leaving.track(self.notes_open.as_ref(), window);
+        let completion = completion.or_else(|| match (self.notes_open, notes_gone) {
+            (Some(kind), _) => Some(
+                ui::motion::rise(
+                    self.render_notes_list(kind, cx),
+                    "notes-list-in",
+                    LIST_TRAVEL,
+                    ui::motion::FAST,
+                )
+                .into_any_element(),
+            ),
+            (None, Some((kind, t))) => {
+                let (opacity, offset) =
+                    ui::motion::leave_at(t, ui::motion::From::Below, LIST_TRAVEL);
+                Some(ui::motion::inert(
+                    self.render_notes_list(kind, cx)
+                        .opacity(opacity)
+                        .mb(px(-offset)),
+                ))
+            }
+            (None, None) => None,
+        });
+        let tray = self.render_tray(cx);
         let limits = self.render_limits(cx);
         let secret = self.render_secret_notice(cx);
         let cold = self.render_cold_notice(cx);
@@ -128,10 +155,7 @@ impl Render for Composer {
                         .child(list),
                 )
             }))
-            .children(images)
-            .children(pastes)
-            .children(notes)
-            .children(context)
+            .children(tray)
             .children(limits)
             .children(secret)
             .children(cold)
@@ -189,270 +213,6 @@ pub(super) fn held_notice(
 }
 
 impl Composer {
-    /// The large pastes waiting, as chips with a cross.
-    fn render_paste_row(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let pastes = &self.here().pastes;
-        if pastes.is_empty() {
-            return None;
-        }
-        Some(
-            div()
-                .flex()
-                .flex_wrap()
-                .gap(crate::ui::sp(6.))
-                .px(crate::ui::sp(12.))
-                .pt(crate::ui::sp(10.))
-                .children(pastes.iter().enumerate().map(|(i, p)| {
-                    div()
-                        .id(("paste-chip", i))
-                        .flex()
-                        .items_center()
-                        .gap(crate::ui::sp(6.))
-                        .h(px(26.))
-                        .pl(crate::ui::sp(8.))
-                        .pr(crate::ui::sp(4.))
-                        .rounded(crate::ui::rad(8.))
-                        .border_1()
-                        .border_color(theme::border())
-                        .bg(theme::fill_hover())
-                        .ty(Type::Caption)
-                        .child(icon("file01", 12.).text_color(theme::text_subtle()))
-                        .child(
-                            div()
-                                .text_color(theme::text_muted())
-                                .child(t!("composer-paste-title")),
-                        )
-                        .child(div().text_color(theme::text_subtle()).child(t!(
-                            "composer-paste-size",
-                            lines = p.lines,
-                            chars = format!("{:.1}", p.chars as f32 / 1000.)
-                        )))
-                        .child(
-                            div()
-                                .id(("paste-remove", i))
-                                .size(px(18.))
-                                .flex()
-                                .items_center()
-                                .justify_center()
-                                .rounded(crate::ui::rad(4.))
-                                .cursor_pointer()
-                                .hover(|s| s.bg(theme::fill_selected()))
-                                .child(icon("cancel01", 11.).text_color(theme::text_subtle()))
-                                .on_click(cx.listener(move |this, _, _, cx| {
-                                    cx.stop_propagation();
-                                    let pastes = &mut this.here_mut().pastes;
-                                    if i < pastes.len() {
-                                        pastes.remove(i);
-                                    }
-                                    cx.notify();
-                                })),
-                        )
-                }))
-                .into_any_element(),
-        )
-    }
-
-    /// The annotations and review comments waiting, with "Submit review".
-    fn render_note_row(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let notes = Some(&self.here().notes).filter(|v| !v.is_empty())?;
-        let annotations = notes
-            .iter()
-            .filter(|n| n.kind == NoteKind::Annotation)
-            .count();
-        let reviews = notes.len() - annotations;
-        let mut summary = Vec::new();
-        if annotations > 0 {
-            summary.push(t!("composer-notes-annotations", count = annotations).to_string());
-        }
-        if reviews > 0 {
-            summary.push(t!("composer-notes-reviews", count = reviews).to_string());
-        }
-        Some(
-            div()
-                .flex()
-                .flex_col()
-                .gap(crate::ui::sp(6.))
-                .px(crate::ui::sp(12.))
-                .pt(crate::ui::sp(10.))
-                .child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap(crate::ui::sp(8.))
-                        .child(
-                            div()
-                                .flex()
-                                .items_center()
-                                .gap(crate::ui::sp(4.))
-                                .h(px(20.))
-                                .px(crate::ui::sp(8.))
-                                .rounded_full()
-                                .bg(crate::agent::mark_color().opacity(0.14))
-                                .ty(Type::Caption)
-                                .font_weight(FontWeight::MEDIUM)
-                                .text_color(crate::agent::mark_color())
-                                .child(
-                                    icon("comment01", 11.).text_color(crate::agent::mark_color()),
-                                )
-                                .child(summary.join(" · ")),
-                        )
-                        .child(div().flex_1())
-                        .when(reviews > 0, |d| {
-                            d.child(
-                                div()
-                                    .id("submit-review")
-                                    .flex()
-                                    .items_center()
-                                    .gap(crate::ui::sp(6.))
-                                    .h(px(24.))
-                                    .px(crate::ui::sp(8.))
-                                    .rounded(crate::ui::rad(8.))
-                                    .cursor_pointer()
-                                    .bg(theme::content())
-                                    .text_color(theme::background())
-                                    .ty(Type::Caption)
-                                    .font_weight(FontWeight::SEMIBOLD)
-                                    .child(t!("composer-notes-submit-review"))
-                                    .on_click(cx.listener(|_, _, _, cx| {
-                                        cx.stop_propagation();
-                                        cx.emit(ComposerEvent::Submit { now: false });
-                                    })),
-                            )
-                        })
-                        .child(
-                            div()
-                                .id("notes-clear")
-                                .ty(Type::Caption)
-                                .text_color(theme::text_subtle())
-                                .cursor_pointer()
-                                .hover(|s| s.text_color(theme::text_muted()))
-                                .child(t!("composer-notes-clear"))
-                                .on_click(cx.listener(|this, _, _, cx| {
-                                    cx.stop_propagation();
-                                    this.clear_notes(cx);
-                                })),
-                        ),
-                )
-                .child(div().flex().flex_wrap().gap(crate::ui::sp(6.)).children(
-                    notes.iter().enumerate().map(|(i, n)| {
-                        let review = n.kind == NoteKind::Review;
-                        div()
-                            .id(("note-chip", i))
-                            .flex()
-                            .items_center()
-                            .gap(crate::ui::sp(6.))
-                            .h(px(26.))
-                            .max_w(px(320.))
-                            .pl(crate::ui::sp(8.))
-                            .pr(crate::ui::sp(4.))
-                            .rounded(crate::ui::rad(8.))
-                            .border_1()
-                            .border_color(theme::border())
-                            .bg(theme::fill_hover())
-                            .ty(Type::Label)
-                            .child(
-                                icon(if review { "comment-add01" } else { "note01" }, 12.)
-                                    .text_color(theme::text_subtle()),
-                            )
-                            .child(
-                                div()
-                                    .min_w_0()
-                                    .truncate()
-                                    .text_color(theme::text_muted())
-                                    .child(n.label()),
-                            )
-                            .child(
-                                div()
-                                    .id(("note-remove", i))
-                                    .flex_none()
-                                    .size(px(18.))
-                                    .flex()
-                                    .items_center()
-                                    .justify_center()
-                                    .rounded(crate::ui::rad(4.))
-                                    .cursor_pointer()
-                                    .hover(|s| s.bg(theme::fill_selected()))
-                                    .child(icon("cancel01", 11.).text_color(theme::text_subtle()))
-                                    .on_click(cx.listener(move |this, _, _, cx| {
-                                        cx.stop_propagation();
-                                        this.remove_note(i, cx);
-                                    })),
-                            )
-                    }),
-                ))
-                .into_any_element(),
-        )
-    }
-
-    /// The other sessions' conversations dropped on the composer.
-    fn render_context_row(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let list = Some(&self.here().attached).filter(|v| !v.is_empty())?;
-        Some(
-            div()
-                .flex()
-                .flex_wrap()
-                .gap(crate::ui::sp(6.))
-                .px(crate::ui::sp(12.))
-                .pt(crate::ui::sp(10.))
-                .children(list.iter().enumerate().map(|(i, c)| {
-                    div()
-                        .id(("context-chip", i))
-                        .flex()
-                        .items_center()
-                        .gap(crate::ui::sp(6.))
-                        .h(px(26.))
-                        .max_w(px(320.))
-                        .pl(crate::ui::sp(8.))
-                        .pr(crate::ui::sp(4.))
-                        .rounded(crate::ui::rad(8.))
-                        .border_1()
-                        .border_color(theme::active().opacity(0.3))
-                        .bg(theme::active().opacity(0.08))
-                        .ty(Type::Label)
-                        .child(icon("chatting01", 12.).text_color(theme::active()))
-                        .child(
-                            div()
-                                .text_color(theme::text_subtle())
-                                .child(t!("composer-context-chip")),
-                        )
-                        .child(
-                            div()
-                                .min_w_0()
-                                .truncate()
-                                .text_color(theme::text_muted())
-                                .child(c.title.clone()),
-                        )
-                        .child(
-                            div()
-                                .text_color(theme::text_subtle())
-                                .child(format!("{:.1}k", c.block.len() as f32 / 1000.)),
-                        )
-                        .child(
-                            div()
-                                .id(("context-remove", i))
-                                .flex_none()
-                                .size(px(18.))
-                                .flex()
-                                .items_center()
-                                .justify_center()
-                                .rounded(crate::ui::rad(4.))
-                                .cursor_pointer()
-                                .hover(|s| s.bg(theme::fill_selected()))
-                                .child(icon("cancel01", 11.).text_color(theme::text_subtle()))
-                                .on_click(cx.listener(move |this, _, _, cx| {
-                                    cx.stop_propagation();
-                                    let list = &mut this.here_mut().attached;
-                                    if i < list.len() {
-                                        list.remove(i);
-                                    }
-                                    cx.notify();
-                                })),
-                        )
-                }))
-                .into_any_element(),
-        )
-    }
-
     /// The completion list: what it holds and how many match, its rows or
     /// why it has none, and the keys that work in it.
     fn render_completion(
@@ -568,76 +328,53 @@ impl Composer {
                 keys(&["Esc"], t!("composer-keys-close")),
             ],
         };
-        ui::labelled(div().id("completion"), Role::ListBox, title.clone())
-            .occlude()
-            .flex()
-            .flex_col()
-            .w_full()
-            .max_w(px(LIST_W))
-            .p(crate::ui::sp(4.))
-            .rounded(crate::ui::rad(ui::MENU_RADIUS))
-            .border_1()
-            .border_color(theme::border())
-            .bg(theme::dialog())
-            .shadow_xl()
-            // A press on the list leaves the caret and the focus in the text.
-            .on_mouse_down(MouseButton::Left, |_, window, cx| {
-                window.prevent_default();
-                cx.stop_propagation();
-            })
-            .child(
+        list_panel(
+            "completion",
+            title,
+            (comp.total > 0).then(|| comp.total.to_string().into()),
+        )
+        .role(Role::ListBox)
+        .map(|d| match &comp.note {
+            Some(note) => d.child(
                 div()
                     .flex()
                     .items_center()
-                    .justify_between()
+                    .min_h(px(ui::MENU_ROW_H))
                     .px(crate::ui::sp(8.))
-                    .py(crate::ui::sp(4.))
                     .ty(Type::Caption)
                     .text_color(theme::text_subtle())
-                    .child(title)
-                    .when(comp.total > 0, |d| d.child(comp.total.to_string())),
+                    .child(note.clone()),
+            ),
+            None => d.child(
+                div()
+                    .id("completion-rows")
+                    .flex()
+                    .flex_col()
+                    .max_h(px(ui::MENU_ROW_H * completion::COMPLETION_ROWS as f32))
+                    .overflow_y_scroll()
+                    .track_scroll(&self.completion_scroll)
+                    .children(rows),
+            ),
+        })
+        .when(!footer.is_empty(), |d| {
+            d.child(
+                div()
+                    .flex()
+                    .flex_wrap()
+                    .items_center()
+                    .gap_x(crate::ui::sp(12.))
+                    .gap_y(crate::ui::sp(4.))
+                    .mt(crate::ui::sp(4.))
+                    .px(crate::ui::sp(8.))
+                    .pt(crate::ui::sp(6.))
+                    .pb(crate::ui::sp(4.))
+                    .border_t_1()
+                    .border_color(theme::border_subtle())
+                    .ty(Type::Caption)
+                    .text_color(theme::text_subtle())
+                    .children(footer),
             )
-            .map(|d| match &comp.note {
-                Some(note) => d.child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .min_h(px(ui::MENU_ROW_H))
-                        .px(crate::ui::sp(8.))
-                        .ty(Type::Caption)
-                        .text_color(theme::text_subtle())
-                        .child(note.clone()),
-                ),
-                None => d.child(
-                    div()
-                        .id("completion-rows")
-                        .flex()
-                        .flex_col()
-                        .max_h(px(ui::MENU_ROW_H * completion::COMPLETION_ROWS as f32))
-                        .overflow_y_scroll()
-                        .track_scroll(&self.completion_scroll)
-                        .children(rows),
-                ),
-            })
-            .when(!footer.is_empty(), |d| {
-                d.child(
-                    div()
-                        .flex()
-                        .flex_wrap()
-                        .items_center()
-                        .gap_x(crate::ui::sp(12.))
-                        .gap_y(crate::ui::sp(4.))
-                        .mt(crate::ui::sp(4.))
-                        .px(crate::ui::sp(8.))
-                        .pt(crate::ui::sp(6.))
-                        .pb(crate::ui::sp(4.))
-                        .border_t_1()
-                        .border_color(theme::border_subtle())
-                        .ty(Type::Caption)
-                        .text_color(theme::text_subtle())
-                        .children(footer),
-                )
-            })
+        })
     }
 
     /// The agent is out of its limits: why, and the other agent when it can run.
@@ -1154,7 +891,8 @@ impl Composer {
                     window.focus(&this.focus, cx);
                 }))
         });
-        let send = match bar::send(self.frame.busy, ready) {
+        let reviews = self.here().notes.iter().any(|n| n.kind == NoteKind::Review);
+        let send = match bar::send(self.frame.busy, ready, reviews) {
             // Nothing to send: a mark of where Send is, not a button.
             bar::Button::Off => div()
                 .flex_none()
@@ -1168,10 +906,10 @@ impl Composer {
                 .into_any_element(),
             state => button(
                 "composer-send",
-                if state == bar::Button::Queue {
-                    t!("composer-queue")
-                } else {
-                    t!("composer-send")
+                match state {
+                    bar::Button::Queue => t!("composer-queue"),
+                    bar::Button::Review => t!("composer-send-review"),
+                    _ => t!("composer-send"),
                 },
             )
             // The text color, as the kit's primary button: it reads on the
@@ -1179,6 +917,21 @@ impl Composer {
             // over it, which would cover the focus ring.
             .bg(theme::content())
             .hover(|s| s.bg(theme::mix(0.8)))
+            // With review comments waiting it says what it sends, in place
+            // of a second button for the same thing.
+            .when(state == bar::Button::Review, |d| {
+                d.w_auto()
+                    .gap(crate::ui::sp(6.))
+                    .pl(crate::ui::sp(12.))
+                    .pr(crate::ui::sp(8.))
+                    .child(
+                        div()
+                            .ty(Type::Label)
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(theme::background())
+                            .child(t!("composer-notes-submit-review")),
+                    )
+            })
             .child(icon("arrow-up01", 14.).text_color(theme::background()))
             // Back to the text, for the next message: sent, the draft is
             // empty and this is no longer a button to hold the focus.
@@ -1196,6 +949,44 @@ impl Composer {
             .children(stop)
             .child(send)
     }
+}
+
+/// A list over the card: the completion list, or the notes a chip opens. On
+/// the menu's surface, under a line that names it and may count its rows.
+pub(super) fn list_panel(
+    id: &'static str,
+    title: SharedString,
+    count: Option<SharedString>,
+) -> gpui::Stateful<gpui::Div> {
+    ui::labelled(div().id(id), Role::List, title.clone())
+        .occlude()
+        .flex()
+        .flex_col()
+        .w_full()
+        .max_w(px(LIST_W))
+        .p(crate::ui::sp(4.))
+        .rounded(crate::ui::rad(ui::MENU_RADIUS))
+        .border_1()
+        .border_color(theme::border())
+        .bg(theme::dialog())
+        .shadow_xl()
+        // A press on the list leaves the caret and the focus in the text.
+        .on_mouse_down(MouseButton::Left, |_, window, cx| {
+            window.prevent_default();
+            cx.stop_propagation();
+        })
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .justify_between()
+                .px(crate::ui::sp(8.))
+                .py(crate::ui::sp(4.))
+                .ty(Type::Caption)
+                .text_color(theme::text_subtle())
+                .child(title)
+                .children(count),
+        )
 }
 
 /// A chip of the bar as a button with a name that Tab reaches. The name is
