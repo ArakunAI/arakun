@@ -37,6 +37,7 @@
   .bar .time { color: var(--w-subtle); font-weight: 500; }
   .bar .where { color: var(--w-accent); display: flex; align-items: center; gap: 3px; }
   .round { width: 26px; height: 26px; border-radius: 50%; background: var(--w-raised); display: grid; place-items: center; font-size: 17px; line-height: 1; color: var(--w-text); }
+  .pick { font-size: 13px; font-weight: 600; color: var(--w-accent); padding: 0 6px; }
   .head { font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--w-faint); padding: 3px 6px 0; }
   .row { background: var(--w-raised); border-radius: 14px; padding: 7px 9px; display: grid; grid-template-columns: 10px 1fr; column-gap: 6px; align-items: start; }
   .row .t { font-weight: 500; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
@@ -136,7 +137,7 @@
   th { font-weight: 600; color: var(--mute); font-size: 12px; letter-spacing: .04em; text-transform: uppercase; }
 </style>
 <main>
-  <div class="eyebrow">Design proposal · not approved yet</div>
+  <div class="eyebrow">Design · approved 19 December 2026</div>
   <h1>A better watch app, and widgets</h1>
   <p class="lead">What the Apple Watch app would look like after the redesign, the four new things it can do, and the widgets for the watch, the iPhone and Android. Made-up sessions, the real colors of <code>design/tokens.json</code>. The working mark pulses, as on the phone.</p>
 
@@ -145,18 +146,20 @@
   <div class="grid">
     <figure>
       <div class="watch"><div class="screen" role="img" aria-label="The sessions list, grouped into Needs you and Working">
-        <div class="bar"><span class="round" aria-hidden="true">+</span><span class="where">studio ▾</span><span class="time">10:09</span></div>
+        <div class="bar"><span class="round" aria-hidden="true">+</span><span class="time">10:09</span></div>
+        <div class="pick">studio ▾</div>
         <div class="head">Needs you · 2</div>
         <div class="row"><span class="mark needs"></span><span class="t">Fix the login redirect</span><span class="s ask">Run: npm test</span></div>
         <div class="row"><span class="mark failed"></span><span class="t">Bump the parser</span><span class="s bad">Stopped with an error</span></div>
         <div class="head">Working</div>
         <div class="row"><span class="mark working"></span><span class="t">Write the release notes</span><span class="s">web · 2 min</span></div>
       </div></div>
-      <figcaption><b>Sessions</b>Plus starts a session. The computer's name opens the list of computers.</figcaption>
+      <figcaption><b>Sessions</b>Plus starts a session. The computer's name, the first row, opens the list of computers.</figcaption>
     </figure>
     <figure>
       <div class="watch"><div class="screen" role="img" aria-label="A waiting session swiped left to show Allow and Deny">
-        <div class="bar"><span class="round" aria-hidden="true">+</span><span class="where">studio ▾</span><span class="time">10:09</span></div>
+        <div class="bar"><span class="round" aria-hidden="true">+</span><span class="time">10:09</span></div>
+        <div class="pick">studio ▾</div>
         <div class="head">Needs you · 2</div>
         <div class="swipe"><div class="row"><span class="mark needs"></span><span class="t">Fix the login redirect</span><span class="s ask">Run: npm test</span></div><div class="act no">Deny</div><div class="act yes">Allow</div></div>
         <div class="row"><span class="mark failed"></span><span class="t">Bump the parser</span><span class="s bad">Stopped with an error</span></div>
@@ -243,8 +246,9 @@
       <figcaption><b>Signed out</b>The raccoon, once, on the screens with nothing else.</figcaption>
     </figure>
     <figure>
-      <div class="watch"><div class="screen" role="img" aria-label="The phone is out of reach, showing the last list">
-        <div class="bar"><span class="round" aria-hidden="true">+</span><span class="where">studio ▾</span><span class="time">10:09</span></div>
+      <div class="watch"><div class="screen" role="img" aria-label="The phone is out of reach, showing the last list, faded">
+        <div class="bar"><span class="round" aria-hidden="true">+</span><span class="time">10:09</span></div>
+        <div class="pick">studio ▾</div>
         <div class="note" style="color:var(--w-accent)">Couldn't reach your phone · updated 12 min ago</div>
         <div class="row" style="opacity:.6"><span class="mark needs"></span><span class="t">Fix the login redirect</span><span class="s ask">Run: npm test</span></div>
         <div class="btn small">Try again</div>
@@ -253,14 +257,16 @@
     </figure>
     <figure>
       <div class="watch"><div class="screen" role="img" aria-label="No sessions yet, with a New session button">
-        <div class="bar"><span class="round" aria-hidden="true">+</span><span class="where">studio ▾</span><span class="time">10:09</span></div>
+        <div class="bar"><span class="round" aria-hidden="true">+</span><span class="time">10:09</span></div>
+        <div class="pick">studio ▾</div>
         <div class="center"><div class="h">No sessions yet</div><div class="p">Start one here or on your computer.</div><div class="btn main small" style="margin-top:4px;padding:7px 16px">New session</div></div>
       </div></div>
       <figcaption><b>Empty</b>The first action is on the screen.</figcaption>
     </figure>
     <figure>
       <div class="watch"><div class="screen" role="img" aria-label="The computer is offline">
-        <div class="bar"><span class="round" aria-hidden="true">+</span><span class="where" style="color:var(--w-subtle)">studio ▾</span><span class="time">10:09</span></div>
+        <div class="bar"><span class="round" aria-hidden="true">+</span><span class="time">10:09</span></div>
+        <div class="pick" style="color:var(--w-subtle)">studio ▾</div>
         <div class="center"><div class="h">studio is offline</div><div class="p">Arakun must be running on it.</div><div class="btn small" style="margin-top:4px;padding:7px 16px">Computers</div></div>
       </div></div>
       <figcaption><b>Computer offline</b>The way out is another computer.</figcaption>
