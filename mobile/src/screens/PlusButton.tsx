@@ -5,15 +5,15 @@
 
 import { useRouter } from "expo-router";
 import { useCallback, useRef, useState } from "react";
-import { StyleSheet, TextInput, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 
 import { ago } from "../lib/format";
 import { useLink } from "../lib/link";
 import type { Place } from "../lib/model";
 import { AGENTS, agentName, branchOf, currentSetting, formAt, lastPlace, placeFor, projectList, useStartForm, type StartForm } from "../lib/places";
-import { textStyles, useTheme } from "../theme";
-import { Button, Fab, Group, Loading, Row, Sheet, Text } from "../ui";
-import { carryForm, Choices, useOnStarted } from "./start";
+import { useTheme } from "../theme";
+import { Button, Chip, Fab, Group, Loading, Row, Sheet, Text } from "../ui";
+import { carryForm, Choices, FirstMessage, useOnStarted } from "./start";
 
 type Layer = null | { kind: "menu" } | { kind: "pick" } | { kind: "quick"; form: StartForm; n: number };
 
@@ -59,8 +59,9 @@ function Menu({ onQuick, onFull }: { onQuick: (p: Place) => void; onFull: () => 
   );
 }
 
-// What to do, with where and with whom already set: the place used last, its
-// agent, and the model it would start with.
+// What to do first, then where and with whom: the place used last, its agent
+// and the model it would start with are right most of the time, so they are
+// three chips under the message, each opening its choices under them.
 function Quick({ init, onProjects, onMore }: { init: StartForm; onProjects: () => void; onMore: (f: StartForm) => void }) {
   const theme = useTheme();
   const places = useLink((s) => s.places);
@@ -75,11 +76,12 @@ function Quick({ init, onProjects, onMore }: { init: StartForm; onProjects: () =
 
   return (
     <>
-      <Group>
-        <Row title="Project" detail={place?.project ?? ""} chevron={others} onPress={others ? onProjects : undefined} />
-        <Row title="Branch" detail={place ? branchOf(place) : ""} chevron={branches.length > 1} onPress={branches.length > 1 ? () => toggle("place") : undefined} />
-        <Row title="Agent" detail={[agentName(form.agent), model, effort].filter(Boolean).join(" · ")} chevron onPress={() => toggle("agent")} />
-      </Group>
+      <FirstMessage agent={form.agent} value={form.text} onChange={setText} lines={2} />
+      <View style={[styles.chips, { gap: theme.space.md }]}>
+        <Chip name="Project" label={place?.project ?? ""} onPress={others ? onProjects : undefined} />
+        <Chip name="Branch" label={place ? branchOf(place) : ""} open={open === "place"} onPress={branches.length > 1 ? () => toggle("place") : undefined} />
+        <Chip name="Agent" label={agentName(form.agent)} detail={[model, effort].filter(Boolean).join(" · ")} open={open === "agent"} onPress={() => toggle("agent")} />
+      </View>
       {open === "place" ? (
         <Group label="Branch">
           {branches.map((p) => (
@@ -106,28 +108,6 @@ function Quick({ init, onProjects, onMore }: { init: StartForm; onProjects: () =
           {options ? options.map((set) => <Choices key={set.key} set={set} picked={form.picked[set.key]} onPick={pick} />) : <Loading what="Reading models" />}
         </>
       ) : null}
-      <TextInput
-        accessibilityLabel="First message"
-        placeholder={`What should ${agentName(form.agent)} do?`}
-        placeholderTextColor={theme.color.textFaint}
-        value={form.text}
-        onChangeText={setText}
-        multiline
-        autoFocus
-        textAlignVertical="top"
-        style={[
-          textStyles.body,
-          styles.field,
-          {
-            color: theme.color.text,
-            backgroundColor: theme.color.raised,
-            borderColor: theme.color.borderSubtle,
-            borderRadius: theme.radius.lg,
-            padding: theme.space.lg,
-            minHeight: theme.size.touch * 2,
-          },
-        ]}
-      />
       <View style={[styles.bar, { gap: theme.space.md }]}>
         <Button label="More options" kind="ghost" onPress={() => onMore(form)} />
         <View style={styles.grow} />
@@ -198,7 +178,7 @@ export function PlusButton() {
 }
 
 const styles = StyleSheet.create({
-  field: { borderWidth: StyleSheet.hairlineWidth },
+  chips: { flexDirection: "row", flexWrap: "wrap" },
   bar: { flexDirection: "row", alignItems: "center" },
   grow: { flex: 1 },
 });

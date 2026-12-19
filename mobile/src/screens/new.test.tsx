@@ -81,12 +81,17 @@ describe("new session", () => {
   it("sends the start message for the project, agent and model picked, and keeps the place", async () => {
     const link = heldLink({ places });
     await show(link, "/new");
+    // Each setting is one row with its value; its choices open in a sheet and a pick closes it.
+    await press("Project, web");
     await press("api");
     expect(last(link)).toEqual({ type: "options", env: "/w/api", agent: "codex" });
+    await press("Agent, Codex");
     await press("Droid");
     expect(last(link)).toEqual({ type: "options", env: "/w/api", agent: "droid" });
     await act(async () => link.set({ options: models }));
+    await press("Model, One");
     await press("Two");
+    expect(screen.getByRole("button", { name: "Model, Two" })).toBeTruthy();
     await fireEvent.changeText(screen.getByLabelText("First message"), "Fix the login");
     await press("Start session");
     expect(last(link)).toEqual({ type: "start", env: "/w/api", agent: "droid", text: "Fix the login", settings: [["modelId", "m2"]] });
@@ -97,7 +102,9 @@ describe("new session", () => {
   it("offers only the agents the computer lists for the folder, and the one picked", async () => {
     const link = heldLink({ places });
     await show(link, "/new");
+    await press("Project, web");
     await press("api");
+    await press("Agent, Codex");
     expect(screen.getByRole("button", { name: "Devin" })).toBeTruthy();
     await act(async () => link.set({ options: { type: "options", env: "/w/api", agent: "codex", settings: [], agents: ["claude"] } }));
     const chips = ["Claude Code", "Droid", "OpenCode", "Codex", "Devin", "Cursor", "Antigravity"].filter((name) => screen.queryByRole("button", { name }));
@@ -107,8 +114,34 @@ describe("new session", () => {
   it("starts on the place used last, with its agent", async () => {
     localStorage.setItem("arakun.place", "/w/api");
     await show(heldLink({ places }), "/new");
-    expect(screen.getByRole("button", { name: "api" })).toBeSelected();
-    expect(screen.getByRole("button", { name: "Codex" })).toBeSelected();
+    expect(screen.getByRole("button", { name: "Project, api" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Agent, Codex" })).toBeTruthy();
+  });
+
+  it("picks another branch of the project", async () => {
+    localStorage.setItem("arakun.place", "/w/api");
+    const link = heldLink({ places });
+    await show(link, "/new");
+    await press("Branch, api");
+    await press("fix");
+    expect(last(link)).toEqual({ type: "options", env: "/w/api-fix", agent: "claude" });
+    expect(screen.getByRole("button", { name: "Branch, fix" })).toBeTruthy();
+  });
+
+  it("says the one project and the one branch without offering a choice", async () => {
+    await show(heldLink({ places: places.slice(0, 1) }), "/new");
+    // The project's own folder: both rows say "web".
+    expect(screen.getAllByText("web")).toHaveLength(2);
+    expect(screen.queryByRole("button", { name: /^Project/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Branch/ })).toBeNull();
+  });
+
+  it("names the agent in the message box, which comes with the cursor", async () => {
+    localStorage.setItem("arakun.place", "/w/api");
+    await show(heldLink({ places }), "/new");
+    const box = screen.getByLabelText("First message");
+    expect(box.props.placeholder).toBe("What should Codex do?");
+    expect(box.props.autoFocus).toBe(true);
   });
 
   it("waits for the computer's projects", async () => {
@@ -119,7 +152,7 @@ describe("new session", () => {
       await act(async () => jest.advanceTimersByTime(500));
       expect(screen.getByText("Reading projects")).toBeTruthy();
       await act(async () => link.set({ places }));
-      expect(screen.getByRole("button", { name: "web" })).toBeSelected();
+      expect(screen.getByRole("button", { name: "Project, web" })).toBeTruthy();
     } finally {
       jest.useRealTimers();
     }
@@ -184,6 +217,26 @@ describe("the + over the list", () => {
     await press("New session");
     expect(screen.queryByText("Which project?")).toBeNull();
     expect(screen.getByPlaceholderText("What should Claude Code do?")).toBeTruthy();
+    // One project, one branch: their chips say so and open nothing.
+    expect(screen.getByLabelText("Project, web")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Project, web" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Branch, web" })).toBeNull();
+  });
+
+  it("says the agent's model on its chip once the computer names it", async () => {
+    const link = heldLink({ places: places.slice(0, 1) });
+    await show(link);
+    await press("New session");
+    await act(async () => link.set({ options: { ...models, env: "/w/web", agent: "claude" } }));
+    expect(screen.getByRole("button", { name: "Agent, Claude Code · One" })).toBeTruthy();
+  });
+
+  it("goes back to the projects from the project's chip", async () => {
+    await show(heldLink({ places }));
+    await press("New session");
+    await press(/^api,/);
+    await press("Project, api");
+    expect(screen.getByText("Which project?")).toBeTruthy();
   });
 
   it("picks another branch of the project in the quick sheet", async () => {

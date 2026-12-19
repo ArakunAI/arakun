@@ -117,7 +117,7 @@ sheet. Start session stays at the bottom edge, above the keyboard.
 
 | State | What the person sees |
 | --- | --- |
-| Reading models | The agent's settings rows say "Reading…"; Start works with the agent's default |
+| Reading models | Under Agent, one line says "Reading models"; Start works with the agent's default |
 | The agent offers no settings | No rows under Agent |
 | A long project or branch name | Cut at the end in a chip or a row; whole in its list |
 | Offline | Start is off, as today |

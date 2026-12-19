@@ -10,6 +10,7 @@ import { textStyles, useTheme, type TextVariant } from "../theme";
 import {
   Button,
   Card,
+  Chip,
   Empty,
   Fab,
   Failed,
@@ -136,6 +137,15 @@ export default function Gallery() {
           <Row title="Codex" selected={false} onPress={() => toast("Codex")} />
           <Row title="Devin" detail="Not on this computer" selected={false} disabled onPress={() => {}} />
         </Group>
+        <Group label="Who">
+          <Row title="Agent" value="Claude Code" chevron onPress={() => toast("Agent")} />
+          <Row title="Model" value="Sonnet 5.5" chevron onPress={() => toast("Model")} />
+        </Group>
+        <View style={wrap}>
+          <Chip name="Project" label="arakun" />
+          <Chip name="Branch" label="env/brave-otter" onPress={() => toast("Branch")} />
+          <Chip name="Agent" label="Claude Code" detail="Sonnet 5.5" open onPress={() => toast("Agent")} />
+        </View>
         <Group label="Notifications">
           <Toggle title="Turn finished" detail="When an agent is done and waits for you." icon="tick02" on={on} onChange={setOn} />
           <Toggle title="Something went wrong" on={false} disabled onChange={() => {}} />

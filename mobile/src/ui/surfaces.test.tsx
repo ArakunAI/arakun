@@ -2,6 +2,7 @@ import { fireEvent, render, screen } from "@testing-library/react-native";
 import { AccessibilityInfo, Animated } from "react-native";
 
 import { Card } from "./Card";
+import { Chip } from "./Chip";
 import { Group, Row, Toggle } from "./List";
 import { Overlay } from "./Overlay";
 import { Sheet } from "./Sheet";
@@ -53,6 +54,37 @@ describe("Group and Row", () => {
     // A row that does nothing is not a button.
     expect(screen.getAllByRole("button")).toHaveLength(1);
     expect(screen.getByText("0.1.0")).toBeTruthy();
+  });
+});
+
+describe("Row as a setting", () => {
+  it("says what it is set to, in the row and in its name", async () => {
+    const onPress = jest.fn();
+    await render(
+      <Group label="Who">
+        <Row title="Agent" value="Claude Code" chevron onPress={onPress} />
+      </Group>,
+    );
+    await fireEvent.press(screen.getByRole("button", { name: "Agent, Claude Code" }));
+    expect(onPress).toHaveBeenCalled();
+    expect(screen.getByText("Claude Code")).toBeTruthy();
+  });
+});
+
+describe("Chip", () => {
+  it("is a button named by what it sets and its value, and says whether its choices show", async () => {
+    const onPress = jest.fn();
+    await render(<Chip name="Agent" label="Claude Code" detail="Sonnet" open onPress={onPress} />);
+    const chip = screen.getByRole("button", { name: "Agent, Claude Code · Sonnet" });
+    expect(chip).toBeExpanded();
+    await fireEvent.press(chip);
+    expect(onPress).toHaveBeenCalled();
+  });
+
+  it("only says its value when there is nothing to choose", async () => {
+    await render(<Chip name="Project" label="arakun" />);
+    expect(screen.getByLabelText("Project, arakun")).toBeTruthy();
+    expect(screen.queryByRole("button")).toBeNull();
   });
 });
 

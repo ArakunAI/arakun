@@ -18,7 +18,8 @@ control a role and a name.
 | `Sheet` | `open`, `title`, `onClose`, `children` | `<Sheet open={open} title="Account" onClose={close}>…</Sheet>` |
 | `Overlay` | `open`, `title`, `detail`, `onClose`, `back` (Back on the left, not Close on the right), `closeLabel`, `children` | `<Overlay open={!!table} title="Table" onClose={close}>…</Overlay>`, for what needs the whole screen: a table, a picture, an artifact |
 | `Group` | `label`, `children` (rows) | `<Group label="Computers">…</Group>` |
-| `Row` | `title`, `detail`, `icon`, `onPress`, `chevron`, `danger`, `trailing`, `selected` (one of a set of choices), `disabled` | `<Row title="Studio" detail="Connected" icon="computer" chevron onPress={open} />` |
+| `Row` | `title`, `detail`, `value` (what a setting is set to, at the end), `icon`, `onPress`, `chevron`, `danger`, `trailing`, `selected` (one of a set of choices), `disabled` | `<Row title="Studio" detail="Connected" icon="computer" chevron onPress={open} />` |
+| `Chip` | `name` (what it sets, for a screen reader), `label` (its value), `detail`, `onPress`, `open` | `<Chip name="Branch" label="main" open={open} onPress={toggle} />`, a setting as a pill under what it belongs to; without `onPress` it only says its value |
 | `Toggle` | `title`, `detail`, `icon`, `on`, `onChange`, `disabled` | `<Toggle title="Turn finished" on={done} onChange={setDone} />`, a row in a `Group` that turns one thing on or off |
 | `Card` | `children`, `tone` (`plain`, `needsYou`), `onPress`, `label` | `<Card tone="needsYou" onPress={open}>…</Card>` |
 | `Status` | `state` (`working`, `needsYou`, `done`, `failed`), `detail` | `<Status state="working" detail="2 min" />` |
