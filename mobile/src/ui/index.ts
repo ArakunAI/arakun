@@ -6,6 +6,7 @@ export { Chip, type ChipProps } from "./Chip";
 export { Markdown, type MarkdownProps, type TableData } from "./markdown/Markdown";
 export { Mascot, type MascotProps, type Mood } from "./mascot/Mascot";
 export { Glass, useLiquidGlass, type GlassProps } from "./Glass";
+export { feel, type Touch } from "./haptics";
 export { HoldButton, type HoldButtonProps } from "./HoldButton";
 export { Icon, type IconName, type IconProps } from "./Icon";
 export { Group, Row, Toggle, type GroupProps, type RowProps, type ToggleProps } from "./List";

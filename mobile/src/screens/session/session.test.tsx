@@ -1,13 +1,14 @@
 /**
  * @jest-environment ./src/lib/page-environment.js
  */
+import * as Haptics from "expo-haptics";
 import { router, Stack } from "expo-router";
 import { act, fireEvent, renderRouter, screen } from "expo-router/testing-library";
 import { Text } from "react-native";
 
 import { LinkContext } from "../../lib/link";
 import type { Session } from "../../lib/model";
-import { LOADING_DELAY_MS } from "../../ui";
+import { lastToast, LOADING_DELAY_MS } from "../../ui";
 import { heldLink, type HeldLink } from "../demo";
 import { GONE_AFTER_MS, SessionScreen } from "./SessionScreen";
 import { STOP_WINDOW } from "./StopRow";
@@ -322,6 +323,23 @@ describe("the composer", () => {
     expect(screen.getByText("Sending…")).toBeTruthy();
     await act(async () => link.set({ session: session({ count: 2, entries: [{ type: "agent", text: "ok" }, { type: "user", text: "run the tests" }] }) }));
     expect(screen.queryByText("Sending…")).toBeNull();
+  });
+
+  it("gives a light tap when a message goes, and the error's when an act needs the computer and it is away", async () => {
+    jest.mocked(Haptics.impactAsync).mockClear();
+    jest.mocked(Haptics.notificationAsync).mockClear();
+    const link = heldLink({ session: session({ status: "working" }) });
+    await show(link);
+    await write("one more thing");
+    await press("Send");
+    expect(Haptics.impactAsync).toHaveBeenCalledWith(Haptics.ImpactFeedbackStyle.Light);
+    expect(Haptics.notificationAsync).not.toHaveBeenCalled();
+    // Stopping needs the link now: away, the phone says so in the hand and in words.
+    await act(async () => link.set({ connected: false }));
+    await press("Stop");
+    await press("Tap again to stop");
+    expect(Haptics.notificationAsync).toHaveBeenCalledWith(Haptics.NotificationFeedbackType.Error);
+    expect(lastToast()).toBe("Not connected. Try again once it reconnects.");
   });
 
   it("turns Send off with nothing written", async () => {

@@ -147,6 +147,20 @@ message keeps the width. A screen reader still hears "Send".
 
 ![The composer, waiting and working, on each surface](design/composer.svg)
 
+### Touch feedback
+
+On iOS and Android a few acts are felt as well as seen. Each goes through `feel` in
+the Expo app's kit, the phone's own setting turns them off, and the phone page gives
+none. Feedback never stands alone: what it marks is also on screen.
+
+| When | What is felt |
+| --- | --- |
+| A hold to allow completes | Success |
+| Deny, Stop, a message sent | One light tap |
+| What was asked could not go out | Error, with the toast that says why |
+| A dragged sheet passes the point where letting go closes it | One soft tap |
+| Scrolling, typing, opening a row | Nothing |
+
 ### Navigation on mobile
 
 The phone page, iOS and Android all use one model:

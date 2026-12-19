@@ -7,7 +7,7 @@ import { AccessibilityInfo, View } from "react-native";
 
 import type { ClientMessage, Session } from "../../lib/model";
 import { useTheme } from "../../theme";
-import { toast } from "../../ui";
+import { feel, toast } from "../../ui";
 import { type Permission, PermissionCard } from "./PermissionCard";
 import { type Question, QuestionCard } from "./QuestionCard";
 import { type SecretRequest, SecretCard } from "./SecretCard";
@@ -61,7 +61,10 @@ export function Asks({ session: s, place, onAnswer, answered }: AsksProps) {
           tool={s.entries.find((e) => e.type === "tool" && e.id === showP.tool_call_id)}
           onAnswer={(option) => {
             const o = showP.options.find((x) => x.id === option);
-            if (onAnswer({ type: "permission", session: s.id, option }, showP.tool_call_id) && o) toast(o.kind.startsWith("allow") ? `${o.name} ✓` : o.name);
+            if (!onAnswer({ type: "permission", session: s.id, option }, showP.tool_call_id) || !o) return;
+            // Allow was felt when its hold completed.
+            if (!o.kind.startsWith("allow")) feel("light");
+            toast(o.kind.startsWith("allow") ? `${o.name} ✓` : o.name);
           }}
         />
       ) : null}

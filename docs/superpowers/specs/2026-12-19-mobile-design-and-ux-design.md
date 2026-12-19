@@ -143,8 +143,9 @@ no new package.
 ## 6. Touch feedback
 
 One file in the kit, `src/ui/haptics.ts`, over `expo-haptics` (a new package, added
-with `npx expo install`). It does nothing on the web, and the system's own setting
-turns it off.
+with `npx expo install`), with `haptics.web.ts` beside it that does nothing, so the
+page's bundle leaves the package out. The system's own setting turns it off. On
+Android the package adds the `VIBRATE` permission, which asks the person nothing.
 
 | When | What is felt |
 | --- | --- |

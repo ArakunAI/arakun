@@ -20,7 +20,7 @@ import { sendShot, type Shot } from "../../lib/shots";
 import { openSession } from "../../lib/start";
 import { useOnScreen } from "../../push/onScreen";
 import { useTheme } from "../../theme";
-import { Empty, IconButton, Loading, OfflineBanner, Status, Text, toast, type SessionState } from "../../ui";
+import { Empty, feel, IconButton, Loading, OfflineBanner, Status, Text, toast, type SessionState } from "../../ui";
 import { Asks } from "./Asks";
 import { Composer } from "./Composer";
 import { ChangesChip, EntryContext } from "./Entry";
@@ -195,6 +195,7 @@ function SessionView({ link, s }: { link: Link; s: Session }) {
   // An answer only counts once the computer has it: offline it stays, and says why.
   const stillLinked = () => {
     if (connected) return true;
+    feel("error");
     toast("Not connected. Try again once it reconnects.");
     return false;
   };
@@ -208,6 +209,7 @@ function SessionView({ link, s }: { link: Link; s: Session }) {
     // reconnect; photos cannot, they need the link now.
     const queued = !connected;
     if (queued && pics.length) {
+      feel("error");
       toast("Photos wait for a connection");
       return false;
     }
@@ -237,6 +239,7 @@ function SessionView({ link, s }: { link: Link; s: Session }) {
     if (!body && !pics.length) return;
     if (now && !stillLinked()) return;
     if (!deliver(body, pics, now)) return;
+    feel("light");
     if (text === undefined) {
       setDraft("");
       setShots([]);
@@ -263,6 +266,7 @@ function SessionView({ link, s }: { link: Link; s: Session }) {
     if (!stillLinked()) return;
     // The queue waits, paused, as Esc leaves it in the app.
     send({ type: "cancel", session: s.id, keep_queue: true });
+    feel("light");
     toast("Stopping…");
   };
 
