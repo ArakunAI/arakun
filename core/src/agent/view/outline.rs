@@ -5,12 +5,14 @@
 //! click on a turn outside the box brings its prompt to the top.
 //!
 //! It is one column of short lines at a fixed pitch, against the right edge:
-//! a long one where a prompt is and short ones for what follows it. The long
-//! lines count the turns, and the short ones between two of them say how long
-//! a turn is. What is on screen is the brightest, and the lines fade from the
-//! box toward both ends. The whole outline rests a step dimmer, and wakes
-//! while the pointer is on it or the session scrolls. Every line lands on
-//! whole screen pixels, so it stays sharp at any display scale.
+//! a long one where a prompt is and short ones for what the agent does after
+//! it. The long lines count the turns, and the short ones between two of them
+//! say how long a turn is. A prompt's line is the color of text and the
+//! agent's are grey, wherever they are. Of each kind, what is on screen is the
+//! brightest, and the lines fade from the box toward both ends. The whole
+//! outline rests a step dimmer, and wakes while the pointer is on it or the
+//! session scrolls. Every line lands on whole screen pixels, so it stays sharp
+//! at any display scale.
 //!
 //! The miniature keeps one size and grows down from the top as the session
 //! does. Once it fills the lane it is squeezed to fit. It shows only when the
@@ -36,7 +38,7 @@ const LANE_RIGHT: f32 = 4.;
 /// A mark is a line this tall, against the right of the lane: long for a
 /// prompt, short for the rest.
 const MARK_H: f32 = 2.;
-const MARK_W: f32 = 6.;
+const MARK_W: f32 = 4.;
 const PROMPT_W: f32 = 10.;
 const MARK_RIGHT: f32 = 1.;
 /// From one mark to the next: a line of text while the miniature still fits,
@@ -69,14 +71,20 @@ struct Tones {
     lit: f32,
 }
 
-// A prompt's line takes the same tone as the rest: its length sets it apart.
-// Awake, a mark outside the box stays under what the box holds at rest: what
-// is on screen is always the brightest.
-const MARKS: Tones = Tones {
-    seen: [0.85, 0.95],
-    edge: [0.42, 0.55],
-    far: [0.04, 0.08],
-    lit: 0.95,
+// A prompt's line reads as text and the agent's as grey: each of a prompt's
+// tones is above the agent's, so a prompt is the brighter line anywhere. Awake,
+// a mark outside the box stays under what the box holds at rest for its kind.
+const PROMPTS: Tones = Tones {
+    seen: [0.95, 1.],
+    edge: [0.62, 0.72],
+    far: [0.18, 0.26],
+    lit: 1.,
+};
+const AGENT: Tones = Tones {
+    seen: [0.5, 0.6],
+    edge: [0.24, 0.32],
+    far: [0.03, 0.06],
+    lit: 0.72,
 };
 
 impl Tones {
@@ -485,10 +493,11 @@ fn paint(bounds: Bounds<Pixels>, frame: &Frame, window: &mut Window) {
     let h = (MARK_H * s).round().max(1.) / s;
     let right = snap(ox + LANE_W - MARK_RIGHT);
     for m in &laid.marks {
+        let tones = if m.prompt { &PROMPTS } else { &AGENT };
         let tone = if frame.hover == Some(m.turn) {
-            MARKS.lit
+            tones.lit
         } else {
-            MARKS.at(m.y, frame.span, laid.extent, frame.awake)
+            tones.at(m.y, frame.span, laid.extent, frame.awake)
         };
         let w = (if m.prompt { PROMPT_W } else { MARK_W } * s).round() / s;
         let top = snap(oy + m.y - MARK_H / 2.);
@@ -1356,24 +1365,44 @@ mod tests {
     fn marks_fade_from_the_box_and_what_is_on_screen_stays_the_brightest() {
         let (seen, extent) = (Some((300., 400.)), 800.);
         let close = |a: f32, b: f32| (a - b).abs() < 1e-5;
-        let tones = &MARKS;
-        let at = |y: f32, awake: f32| tones.at(y, seen, extent, awake);
-        assert!(close(at(350., 0.), tones.seen[0]));
-        // Fainter the farther from the box, on both sides, down to the
-        // far tone at the ends.
-        assert!(at(299., 0.) < at(350., 0.));
-        assert!(at(150., 0.) < at(299., 0.));
-        assert!(at(600., 0.) < at(401., 0.));
-        assert!(close(at(0., 0.), tones.far[0]));
-        assert!(close(at(800., 0.), tones.far[0]));
-        // Awake it is a step up, and still under what is on screen.
-        assert!(at(299., 1.) > at(299., 0.));
-        assert!(at(299., 1.) < at(350., 0.));
-        // A short side fades as slowly as a long one, so it stays well above
-        // the far tone.
-        let near_top = Some((40., 140.));
-        assert!(MARKS.at(0., near_top, 800., 0.) > MARKS.far[0] + 0.15);
+        for tones in [&PROMPTS, &AGENT] {
+            let at = |y: f32, awake: f32| tones.at(y, seen, extent, awake);
+            assert!(close(at(350., 0.), tones.seen[0]));
+            // Fainter the farther from the box, on both sides, down to the
+            // far tone at the ends.
+            assert!(at(299., 0.) < at(350., 0.));
+            assert!(at(150., 0.) < at(299., 0.));
+            assert!(at(600., 0.) < at(401., 0.));
+            assert!(close(at(0., 0.), tones.far[0]));
+            assert!(close(at(800., 0.), tones.far[0]));
+            // Awake it is a step up, and still under what is on screen.
+            assert!(at(299., 1.) > at(299., 0.));
+            assert!(at(299., 1.) < at(350., 0.));
+            // A short side fades as slowly as a long one, so it stays well
+            // above the far tone.
+            let near_top = Some((40., 140.));
+            let (edge, far) = (tones.edge[0], tones.far[0]);
+            assert!(tones.at(0., near_top, 800., 0.) > far + (edge - far) / 2.);
+        }
     }
+
+    #[test]
+    fn a_prompt_is_brighter_than_the_agent_everywhere() {
+        let extent = 800.;
+        for seen in [None, Some((300., 400.)), Some((0., 100.))] {
+            for awake in [0., 0.5, 1.] {
+                for y in (0..=800).step_by(10).map(|y| y as f32) {
+                    let prompt = PROMPTS.at(y, seen, extent, awake);
+                    let agent = AGENT.at(y, seen, extent, awake);
+                    assert!(prompt > agent + 0.1, "y {y}, awake {awake}");
+                }
+            }
+        }
+    }
+
+    // Under the pointer an agent line still stands out from the box, and
+    // stays under a prompt.
+    const _: () = assert!(PROMPTS.lit > AGENT.lit && AGENT.lit > AGENT.seen[1]);
 
     #[test]
     fn the_outline_wakes_fast_and_settles_back() {
