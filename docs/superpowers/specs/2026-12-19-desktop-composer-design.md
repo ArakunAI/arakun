@@ -1,7 +1,8 @@
 # The composer on desktop
 
-Status: not approved yet. Mockups: `artifacts/desktop-composer.html`, today beside the
-proposal for every state, in dark and light.
+Status: approved on 2026-12-19. Mockups: `artifacts/desktop-composer.html`, today
+beside the proposal for every state, in dark and light. Plan:
+`docs/superpowers/plans/2026-12-19-desktop-composer.md`.
 
 ## Why
 
