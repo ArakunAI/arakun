@@ -14,13 +14,41 @@ const CARET_HEIGHT: f32 = 16.;
 const PLACEHOLDER_LINE: f32 = 22.;
 /// Space above and below the composer's text, kept around the caret when it scrolls.
 const COMPOSER_PAD: f32 = 12.;
+/// How wide the completion list gets, and how far it travels as it opens.
+const LIST_W: f32 = 440.;
+const LIST_TRAVEL: f32 = 6.;
 
 impl Render for Composer {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let focused = self.focus.is_focused(window);
         let here = self.here();
         let ready = !here.text.bare().trim().is_empty() || here.has_extras();
-        let completion = self.render_completion(cx);
+        // The list over the card: open, or fading out for a moment after it
+        // closed (gpui drops an element the frame it leaves the tree).
+        let gone = self
+            .completion_leaving
+            .track(self.completion.as_ref(), window);
+        let completion = match (&self.completion, gone) {
+            (Some(open), _) => Some(
+                ui::motion::rise(
+                    self.render_completion(open, cx),
+                    "completion-in",
+                    LIST_TRAVEL,
+                    ui::motion::FAST,
+                )
+                .into_any_element(),
+            ),
+            (None, Some((closed, t))) => {
+                let (opacity, offset) =
+                    ui::motion::leave_at(t, ui::motion::From::Below, LIST_TRAVEL);
+                Some(ui::motion::inert(
+                    self.render_completion(&closed, cx)
+                        .opacity(opacity)
+                        .mb(px(-offset)),
+                ))
+            }
+            (None, None) => None,
+        };
         let images = self.render_file_row(cx);
         let pastes = self.render_paste_row(cx);
         let notes = self.render_note_row(cx);
@@ -70,6 +98,7 @@ impl Render for Composer {
                 }),
             )
             .cursor_text()
+            .relative()
             .flex()
             .flex_col()
             .w_full()
@@ -85,7 +114,20 @@ impl Render for Composer {
                 theme::border_subtle()
             })
             .bg(theme::raised())
-            .children(completion)
+            // Over the card and whatever is above it, so nothing moves when
+            // it opens. Deferred, to paint over the session's transcript.
+            .children(completion.map(|list| {
+                gpui::deferred(
+                    div()
+                        .absolute()
+                        .left_0()
+                        .right_0()
+                        .bottom(gpui::relative(1.))
+                        .px(crate::ui::sp(8.))
+                        .pb(crate::ui::sp(6.))
+                        .child(list),
+                )
+            }))
             .children(images)
             .children(pastes)
             .children(notes)
@@ -411,81 +453,191 @@ impl Composer {
         )
     }
 
-    /// The `@`/`/` completion popup, right above the text line.
-    fn render_completion(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let comp = self.completion.as_ref()?;
-        Some(
-            div()
-                .id("completion")
+    /// The completion list: what it holds and how many match, its rows or
+    /// why it has none, and the keys that work in it.
+    fn render_completion(
+        &self,
+        comp: &Completion,
+        cx: &mut Context<Self>,
+    ) -> gpui::Stateful<gpui::Div> {
+        let title = match comp.kind {
+            Kind::Files => t!("composer-list-files"),
+            Kind::Commands => t!("composer-list-commands"),
+            Kind::Prompts => t!("composer-list-prompts"),
+        };
+        let rows = comp.items.iter().enumerate().map(|(i, item)| {
+            let selected = i == comp.selected;
+            let name = StyledText::new(item.label.clone()).with_highlights(
+                item.matched.clone().map(|range| {
+                    (
+                        range,
+                        HighlightStyle {
+                            color: Some(theme::content()),
+                            font_weight: Some(FontWeight::SEMIBOLD),
+                            ..Default::default()
+                        },
+                    )
+                }),
+            );
+            ui::labelled(div().id(("compl", i)), Role::ListBoxOption, item.spoken())
+                .aria_selected(selected)
                 .flex()
-                .flex_col()
-                .mx(px(8.))
-                .mt(px(8.))
-                .py(crate::ui::sp(4.))
-                .rounded(crate::ui::rad(12.))
-                .border_1()
-                .border_color(theme::border())
-                .bg(theme::fill_hover())
-                .children(comp.items.iter().enumerate().map(|(i, item)| {
-                    let selected = i == comp.selected;
+                .flex_none()
+                .items_center()
+                .gap(crate::ui::sp(8.))
+                .h(px(ui::MENU_ROW_H))
+                .px(crate::ui::sp(8.))
+                .rounded(ui::menu_row_radius())
+                .cursor_pointer()
+                .map(|d| {
+                    if selected {
+                        d.bg(theme::fill_selected())
+                    } else {
+                        d.hover(|s| s.bg(theme::fill_hover()))
+                    }
+                })
+                .map(|d| match item.icon {
+                    Some(name) => {
+                        d.child(icon(name, 14.).flex_none().text_color(theme::text_subtle()))
+                    }
+                    // A prompt without a pin keeps the pin's room, so names line up.
+                    None if comp.kind == Kind::Prompts => d.child(div().flex_none().w(px(14.))),
+                    None => d,
+                })
+                .child(
                     div()
-                        .id(("compl", i))
-                        .flex()
-                        .items_center()
-                        .gap(crate::ui::sp(8.))
-                        .h(px(26.))
-                        .px(crate::ui::sp(10.))
-                        .rounded(crate::ui::rad(8.))
-                        .cursor_pointer()
-                        .when(selected, |d| d.bg(theme::fill_selected()))
-                        .child(
-                            div()
-                                .flex_none()
-                                .font_family(theme::FONT_MONO)
-                                .ty(Type::Mono)
-                                .text_color(if selected {
-                                    theme::content()
-                                } else {
-                                    theme::text_muted()
-                                })
-                                .child(item.label.clone()),
-                        )
-                        .when_some(item.detail.clone(), |d, det| {
-                            d.child(
-                                div()
-                                    .flex_1()
-                                    .min_w_0()
-                                    .truncate()
-                                    .ty(Type::Caption)
-                                    .text_color(theme::text_subtle())
-                                    .child(det),
-                            )
-                        })
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            if let Some(c) = &mut this.completion {
-                                c.selected = i;
+                        .flex_none()
+                        .max_w(gpui::relative(0.7))
+                        .overflow_hidden()
+                        .whitespace_nowrap()
+                        .map(|d| {
+                            // Paths read as words; commands and prompts are typed.
+                            if comp.kind == Kind::Files {
+                                d.ty(Type::Body)
+                            } else {
+                                d.font_family(theme::FONT_MONO).ty(Type::Mono)
                             }
-                            this.accept_completion(cx);
-                        }))
-                }))
-                .when(comp.prompts, |d| {
+                        })
+                        .text_color(if selected {
+                            theme::content()
+                        } else {
+                            theme::text_muted()
+                        })
+                        .child(name),
+                )
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .truncate()
+                        .ty(Type::Caption)
+                        .text_color(theme::text_subtle())
+                        .children(item.detail.clone()),
+                )
+                .when_some(item.source.clone(), |d, source| {
                     d.child(
                         div()
-                            .px(crate::ui::sp(10.))
-                            .pt(crate::ui::sp(4.))
-                            .pb(crate::ui::sp(2.))
-                            .mt(px(2.))
-                            .border_t_1()
-                            .border_color(theme::border_subtle())
+                            .flex_none()
                             .ty(Type::Caption)
                             .text_color(theme::text_faint())
-                            .child(crate::platform::shortcut_label(&t!(
-                                "composer-prompts-keys"
-                            ))),
+                            .child(source),
                     )
                 })
-                .into_any_element(),
-        )
+                // action: none, puts the row in this composer's draft
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    if let Some(c) = &mut this.completion {
+                        c.selected = i;
+                    }
+                    this.accept_completion(cx);
+                }))
+        });
+        let keys = |keys: &[&str], what: SharedString| ui::key_hint(keys, what);
+        let footer = match (comp.kind, comp.items.is_empty()) {
+            // Nothing to pick: only how a prompt gets saved.
+            (Kind::Prompts, true) => vec![keys(&["Ctrl", "S"], t!("composer-keys-save"))],
+            (_, true) => Vec::new(),
+            (Kind::Prompts, false) => vec![
+                keys(&["Enter"], t!("composer-keys-insert")),
+                keys(&["Alt", "P"], t!("composer-keys-pin")),
+                keys(&["Alt", "D"], t!("composer-keys-delete")),
+                keys(&["Ctrl", "S"], t!("composer-keys-save")),
+            ],
+            (_, false) => vec![
+                keys(&["↑", "↓"], t!("composer-keys-move")),
+                keys(&["Enter"], t!("composer-keys-insert")),
+                keys(&["Esc"], t!("composer-keys-close")),
+            ],
+        };
+        ui::labelled(div().id("completion"), Role::ListBox, title.clone())
+            .occlude()
+            .flex()
+            .flex_col()
+            .w_full()
+            .max_w(px(LIST_W))
+            .p(crate::ui::sp(4.))
+            .rounded(crate::ui::rad(ui::MENU_RADIUS))
+            .border_1()
+            .border_color(theme::border())
+            .bg(theme::dialog())
+            .shadow_xl()
+            // A press on the list leaves the caret and the focus in the text.
+            .on_mouse_down(MouseButton::Left, |_, window, cx| {
+                window.prevent_default();
+                cx.stop_propagation();
+            })
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .px(crate::ui::sp(8.))
+                    .py(crate::ui::sp(4.))
+                    .ty(Type::Caption)
+                    .text_color(theme::text_subtle())
+                    .child(title)
+                    .when(comp.total > 0, |d| d.child(comp.total.to_string())),
+            )
+            .map(|d| match &comp.note {
+                Some(note) => d.child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .min_h(px(ui::MENU_ROW_H))
+                        .px(crate::ui::sp(8.))
+                        .ty(Type::Caption)
+                        .text_color(theme::text_subtle())
+                        .child(note.clone()),
+                ),
+                None => d.child(
+                    div()
+                        .id("completion-rows")
+                        .flex()
+                        .flex_col()
+                        .max_h(px(ui::MENU_ROW_H * completion::COMPLETION_ROWS as f32))
+                        .overflow_y_scroll()
+                        .track_scroll(&self.completion_scroll)
+                        .children(rows),
+                ),
+            })
+            .when(!footer.is_empty(), |d| {
+                d.child(
+                    div()
+                        .flex()
+                        .flex_wrap()
+                        .items_center()
+                        .gap_x(crate::ui::sp(12.))
+                        .gap_y(crate::ui::sp(4.))
+                        .mt(crate::ui::sp(4.))
+                        .px(crate::ui::sp(8.))
+                        .pt(crate::ui::sp(6.))
+                        .pb(crate::ui::sp(4.))
+                        .border_t_1()
+                        .border_color(theme::border_subtle())
+                        .ty(Type::Caption)
+                        .text_color(theme::text_subtle())
+                        .children(footer),
+                )
+            })
     }
 
     /// The agent is out of its limits: why, and the other agent when it can run.

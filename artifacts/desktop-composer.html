@@ -256,7 +256,7 @@ const oldFiles = ["src/shell/composer.rs", "docs/design/composer.svg", "assets/i
 const file = (icon, pre, hit, post, dir, sel) =>
   `<div class="row ${sel ? "sel" : ""}">${ic(icon, "s")}<span class="nm">${pre}<b>${hit}</b>${post}</span><span class="dir">${dir}</span></div>`;
 const foot = (...k) => `<div class="ft">${k.join("")}</div>`;
-const filesPop = `<div class="pop"><div class="hd"><span>Files</span><span>6 of 41</span></div>
+const filesPop = `<div class="pop"><div class="hd"><span>Files</span><span>6</span></div>
   ${file("file-code", "", "comp", "oser.rs", "src/shell", 1)}
   ${file("image01", "", "comp", "oser.svg", "docs/design")}
   ${file("image01", "", "comp", "uter.svg", "assets/icons")}
@@ -268,7 +268,7 @@ document.querySelector("#s2").innerHTML =
   fig("Today", cmp({ old: 1, above: stub, text: "@comp", top: `<div class="inpop">${oldFiles.map((f, i) => `<div class="${i ? "" : "sel"}">${f}</div>`).join("")}</div>` }),
     "The card grows", "Everything above the composer moves up when the list opens and back down when it closes.") +
   fig("Proposed", cmp({ pad: 282, text: "@comp", pop: filesPop }),
-    "A list over the card", "Nothing moves. The file's name comes first with the match marked, then its folder. Past eight rows the list scrolls. The footer shows the keys.");
+    "A list over the card", "Nothing moves. The file's name comes first with the match marked, then its folder. Past eight rows the list scrolls, and the number is how many match. The footer shows the keys.");
 const cmdPop = `<div class="pop"><div class="hd"><span>Commands and skills</span><span>4</span></div>
   <div class="row sel"><span class="nm mono">/<b>re</b>view</span><span class="dir">Review a diff or a pull request</span><span class="end">skill</span></div>
   <div class="row"><span class="nm mono">/<b>re</b>factor</span><span class="dir">Change the structure, keep the behavior</span><span class="end">skill</span></div>
@@ -286,7 +286,7 @@ document.querySelector("#s2b").innerHTML =
   fig("Proposed", cmp({ pad: 214, text: "!", pop: promptPop }), "Saved prompts", "Pinned first. The keys that pin, delete and save are in the footer, as today.") +
   fig("Proposed", stack(
     cmp({ pad: 92, text: "@", pop: quiet("Files", "Reading the files of this environment…") }),
-    cmp({ pad: 92, text: "@zzz", pop: quiet("Files", "No file matches “zzz”") }),
+    cmp({ pad: 92, text: "@zzz", pop: quiet("Files", "No file matches") }),
     cmp({ pad: 92, text: "/", chips: chip(`<span class="dot" style="background:var(--subtle)"></span>`, "Codex", "") + perms(), pop: quiet("Commands", "Codex lists its commands once the session starts") }),
   ), "Loading, no match, nothing yet", "Today each of these shows nothing, so <code>/</code> looks broken before the first message to some agents.");
 

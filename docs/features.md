@@ -363,6 +363,12 @@ sees the project's skills.
   site, and opens in a browser tab instead. `Ctrl+click` (`Cmd+click` on macOS) opens the image
   beside the chat as a tab instead. Settings › General › Open images swaps the two: with
   Beside, as a tab, a plain click opens the tab and `Ctrl+click` the viewer.
+- **Completion.** In the composer, `@` in any word lists the environment's files, and
+  `/` as the first word lists the agent's commands and the skills it reads, each with
+  where it comes from. The list opens over the composer, so nothing under it moves.
+  `Up` and `Down` move, `Enter` or `Tab` puts the selected row in the draft and `Esc`
+  closes it. A list with no rows says why: the files are still being read, nothing
+  matches, or the agent lists its commands only once the session starts.
 - **Saved prompts.** `Ctrl+S` in the composer saves the draft as a prompt, named after
   its first words. Type `!` at the start of an empty composer to list them, then more
   letters to narrow it; `Enter` puts the selected one in the draft. In that list `Alt+P`

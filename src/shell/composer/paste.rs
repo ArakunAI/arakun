@@ -244,7 +244,7 @@ fn file_chip(path: &Path, name: String) -> gpui::Div {
 }
 
 /// The icon for a kind of file, by its extension.
-fn file_icon(path: &Path) -> &'static str {
+pub(super) fn file_icon(path: &Path) -> &'static str {
     let ext = path
         .extension()
         .and_then(|e| e.to_str())

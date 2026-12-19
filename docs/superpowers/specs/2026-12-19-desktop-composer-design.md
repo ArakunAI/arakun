@@ -67,24 +67,27 @@ write a message and send it. A look at the running app (0.45.1, macOS) and at
 ### Completion
 
 A list over the card, anchored to its top left, on the `dialog` surface with the
-menu's radius and shadow. Nothing under it moves. Up to eight rows show; more scroll.
+menu's radius and shadow. Nothing under it moves. Up to eight rows show; more scroll,
+up to the first fifty matches.
 
 - **Header:** what the list holds ("Files", "Commands and skills", "Saved prompts")
   and how many match.
 - **A file row:** the icon for its kind (`file_icon`), its name with the typed letters
-  in `content` and semibold, then its folder in `text_subtle`, cut at the start when
-  it is long, so the name always shows.
+  in `content` and semibold, then its folder in `text_subtle`. The folder is what gets
+  cut when the row is short of room, so the name always shows.
 - **A command or skill row:** `/name` in mono, its description, and where it comes
-  from at the end ("skill", the agent's name).
+  from at the end ("skill", the agent's name, "Arakun" for `/stage`).
 - **A prompt row:** a pin when pinned, `!name` in mono, its first words.
 - **Footer:** `↑↓ move · Enter insert · Esc close`; for prompts also `Alt+P pin ·
   Alt+D delete · Ctrl+S save the draft`, as today.
-- **Loading:** "Reading the files of this environment…". **No match:** "No file
-  matches “zzz”", and the same for commands and prompts. **Nothing yet:** "Codex lists
-  its commands once the session starts".
-- It comes in with `motion::enter` and leaves with `motion::Leaving`; nothing loops.
-- The list has the role of a list box named by its header; the selected row is
-  announced. Keys are unchanged: ↑ ↓ Tab Enter Esc, and Ctrl+Enter sends past it.
+- **Loading:** "Reading the files of this environment…", and the same for skills.
+  **No match:** "No file matches", "No command matches", "No prompt matches": what
+  was typed is in the text right under it. **Nothing yet:** "Codex lists its commands
+  once the session starts". With no rows, Enter still sends, except after `!`.
+- It comes in with `motion::rise` and leaves with `motion::Leaving`; nothing loops.
+- The list has the role of a list box named by its header. The focus stays in the
+  text, so the selected row and an empty list's reason go to the announcer. Keys are
+  unchanged: ↑ ↓ Tab Enter Esc, and Ctrl+Enter sends past it.
 
 ### One tray for what waits
 
@@ -128,11 +131,14 @@ Past three rows the tray scrolls.
 
 New keys in `locales/en.arb`, each with its description: "Send", "Queue", "Stop",
 "Send (Enter)", "Queue (Enter)", "Stop (Esc)", "prompts", "sends now", "Files",
-"Commands and skills", "Saved prompts", "move", "insert", "close", "Reading the files
-of this environment…", "No file matches “{query}”", "No command matches “{query}”",
-"No prompt matches “{query}”", "{agent} lists its commands once the session starts",
+"Commands and skills", "Saved prompts", "skill", "move", "insert", "close", "pin",
+"delete", "save the draft", "Reading the files of this environment…", "Reading the
+skills of this environment…", "This environment has no files yet", "No file matches",
+"No command matches", "{agent} lists its commands once the session starts",
 "Drop to attach", "Drop to add this session as context", "Clear notes", and the names
-of the chips. `composer-prompts-none` and `composer-prompts-how-to-save` stay.
+of the chips. `composer-prompts-none` and `composer-prompts-no-match` stay;
+`composer-prompts-keys` and `composer-prompts-how-to-save` go, since the footer's
+keys say both.
 
 ## Parts
 
