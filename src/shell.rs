@@ -493,6 +493,9 @@ pub struct Shell {
     composer: Entity<composer::Composer>,
     /// The composer's focus, kept here to focus it without reading the entity.
     composer_focus: FocusHandle,
+    /// How tall the pane with the composer was last drawn: the composer's
+    /// text takes a share of it (`composer::Frame::room`).
+    pane_height: Rc<Cell<f32>>,
     /// The composer's events, and its focus: focusing it claims its tab,
     /// leaving it lets the tab go.
     _composer: [Subscription; 3],
@@ -1131,6 +1134,7 @@ impl Shell {
             focus,
             composer,
             composer_focus,
+            pane_height: Rc::default(),
             _composer: composer_subs,
             _activation: activation,
             window_state: layout.window,
@@ -4630,10 +4634,34 @@ impl Shell {
                 if alone {
                     self.note_shown(&id, live.is_some());
                 }
+                let composer_here = index == self.composer_tab();
+                let height = self.pane_height.clone();
                 div()
+                    .relative()
                     .flex()
                     .flex_col()
                     .size_full()
+                    .when(composer_here, |d| {
+                        // Draws nothing: notes how tall the pane is.
+                        d.child(
+                            canvas(
+                                move |bounds, window, _| {
+                                    let now: f32 = bounds.size.height.into();
+                                    if (height.get() - now).abs() > 0.5 {
+                                        height.set(now);
+                                        // The composer was laid out with the
+                                        // height before: draw once more.
+                                        window.on_next_frame(|window, _| window.refresh());
+                                    }
+                                },
+                                |_, _, _, _| {},
+                            )
+                            .absolute()
+                            .top_0()
+                            .left_0()
+                            .size_full(),
+                        )
+                    })
                     .child(
                         div()
                             .relative()
@@ -4642,7 +4670,7 @@ impl Shell {
                             .child(transcript)
                             .when(alone, |d| d.children(self.render_fade())),
                     )
-                    .when(index == self.composer_tab(), |d| {
+                    .when(composer_here, |d| {
                         d.child(
                             div()
                                 .relative()
@@ -5717,53 +5745,6 @@ impl Shell {
             })
             .child(list)
     }
-}
-
-/// A composer chip: flat text that lights up on hover, with an optional dim
-/// second part ("Opus 5.5 High") and a caret when it opens a menu.
-fn chip(
-    id: &'static str,
-    leading: Option<AnyElement>,
-    label: String,
-    dim: Option<String>,
-    enabled: bool,
-) -> gpui::Stateful<gpui::Div> {
-    div()
-        .id(id)
-        .flex()
-        .min_w_0()
-        .max_w(px(260.))
-        .items_center()
-        .gap(crate::ui::sp(5.))
-        .h(px(ui::CONTROL_H))
-        .px(crate::ui::sp(7.))
-        .rounded(crate::ui::rad(ui::RADIUS))
-        .ty(Type::Caption)
-        .text_color(theme::text_muted())
-        .when(enabled, |d| {
-            d.cursor_pointer()
-                .hover(|s| s.bg(theme::selection_hover()).text_color(theme::content()))
-        })
-        .when_some(leading, |d, l| {
-            d.child(div().flex_none().flex().items_center().child(l))
-        })
-        .child(div().flex_none().child(label))
-        .when_some(dim, |d, dim| {
-            d.child(
-                div()
-                    .min_w_0()
-                    .truncate()
-                    .text_color(theme::text_subtle())
-                    .child(dim),
-            )
-        })
-        .when(enabled, |d| {
-            d.child(
-                icon("arrow-down01", 11.)
-                    .flex_none()
-                    .text_color(theme::text_faint()),
-            )
-        })
 }
 
 /// The server environment of `project` a new one is made from: the open one,

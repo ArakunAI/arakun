@@ -1815,6 +1815,14 @@
   "@composer-server-not-connected": {
     "description": "Session › notice: a prompt to a session on another machine could not be sent. {machine} is that machine's name."
   },
+  "composer-drop-files": "Drop to attach",
+  "@composer-drop-files": {
+    "description": "Composer: shown over the composer while files are dragged over it. Dropped, they are attached to the message."
+  },
+  "composer-drop-session": "Drop to add this session as context",
+  "@composer-drop-session": {
+    "description": "Composer: shown over the composer while a session is dragged over it from the sidebar. Dropped, its conversation goes with the message."
+  },
   "composer-tray-name": "Attached to this message",
   "@composer-tray-name": {
     "description": "Composer: the screen reader name of the row of what waits with the draft: pictures, files, pasted text, other sessions and notes."

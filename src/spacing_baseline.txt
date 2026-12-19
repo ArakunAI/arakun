@@ -63,7 +63,7 @@ src/runs_view/detail.rs 2
 src/runs_view/graph.rs 1
 src/runs_view/mod.rs 1
 src/settings_view.rs 12
-src/shell.rs 7
+src/shell.rs 5
 src/shell/arrange.rs 1
 src/shell/composer/coach.rs 6
 src/shell/composer/view.rs 3

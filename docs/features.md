@@ -375,6 +375,11 @@ sees the project's skills.
   on a file opens it beside the session. Notes of a kind are one chip, such as
   "3 review comments", which opens their list; **Clear notes** takes them all out.
   While review comments wait, the send button reads **Submit review**.
+- **A long message.** The composer's text grows to two fifths of its pane, then
+  scrolls, with a thin bar at its right edge that shows where you are and a fade where
+  text is out of sight. Files or a session dragged over the composer cover it with
+  what a drop does. In a narrow pane the bar under the text stays on one line: the key
+  hints and the token count go first, then the chips show only their icons.
 - **Saved prompts.** `Ctrl+S` in the composer saves the draft as a prompt, named after
   its first words. Type `!` at the start of an empty composer to list them, then more
   letters to narrow it; `Enter` puts the selected one in the draft. In that list `Alt+P`

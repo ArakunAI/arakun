@@ -17,6 +17,106 @@ const COMPOSER_PAD: f32 = 12.;
 /// How wide the completion list gets, and how far it travels as it opens.
 const LIST_W: f32 = 440.;
 const LIST_TRAVEL: f32 = 6.;
+/// About how wide a letter of a note in the bar is, to know its width before
+/// it is drawn: drawn, it may already be cut short.
+const NOTE_LETTER_W: f32 = 6.5;
+
+/// How wide the bar and its parts were last drawn. What the bar shows next
+/// depends on them (`bar::fit`), since a label's width is only known drawn.
+#[derive(Default)]
+pub(super) struct Measured {
+    bar: Rc<Cell<f32>>,
+    /// The chips with their words; kept while they are folded to icons.
+    chips: Rc<Cell<f32>>,
+    /// What the chips said when `chips` was taken (`signature`). A width
+    /// kept for other words says nothing about these.
+    chips_for: Cell<u64>,
+    /// The chips as icons; kept while they show their words.
+    icons: Rc<Cell<f32>>,
+    /// What the side said; kept while it is left out.
+    side: Rc<Cell<f32>>,
+    side_for: Cell<u64>,
+    context: Rc<Cell<f32>>,
+    buttons: Rc<Cell<f32>>,
+    /// The text's scroll as the last render saw it: its box, what is hidden,
+    /// and how far it is scrolled.
+    scroll: Rc<Cell<(f32, f32, f32)>>,
+}
+
+/// A number that changes when what a part of the bar says does.
+fn signature(said: impl std::hash::Hash) -> u64 {
+    use std::hash::Hasher as _;
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    said.hash(&mut hasher);
+    hasher.finish()
+}
+
+/// Notes how wide its parent is drawn, and draws once more when that
+/// changed. Its parent is `relative`; it draws nothing itself.
+fn measure(width: Rc<Cell<f32>>) -> impl IntoElement {
+    canvas(
+        move |bounds, window, _| {
+            let now: f32 = bounds.size.width.into();
+            if (width.get() - now).abs() > 0.5 {
+                width.set(now);
+                // A refresh asked for while drawing is dropped.
+                window.on_next_frame(|window, _| window.refresh());
+            }
+        },
+        |_, _, _, _| {},
+    )
+    .absolute()
+    .top_0()
+    .left_0()
+    .size_full()
+}
+
+/// The text's scroll box: how tall it is, how much text is out of sight, and
+/// how much of that is above.
+fn scroll_state(scroll: &ScrollHandle) -> (f32, f32, f32) {
+    (
+        scroll.bounds().size.height.into(),
+        scroll.max_offset().y.into(),
+        (-scroll.offset().y).into(),
+    )
+}
+
+/// The text fading out at the edge it scrolls under.
+fn fade(top: bool) -> gpui::Div {
+    let (solid, clear) = (theme::raised(), theme::raised().opacity(0.));
+    div()
+        .absolute()
+        .left_0()
+        .right(px(10.))
+        .h(px(18.))
+        .map(|d| if top { d.top_0() } else { d.bottom_0() })
+        .bg(gpui::linear_gradient(
+            if top { 180. } else { 0. },
+            gpui::linear_color_stop(solid, 0.),
+            gpui::linear_color_stop(clear, 1.),
+        ))
+}
+
+/// Covers the card while something is dragged over it, and says what a drop
+/// does. Drawn all the time and see-through until then: gpui styles a drag
+/// target, and has no other way to tell a view a drag is over it.
+fn drop_cover<T: 'static>(what: SharedString) -> gpui::Div {
+    div()
+        .absolute()
+        .top_0()
+        .left_0()
+        .size_full()
+        .flex()
+        .items_center()
+        .justify_center()
+        .rounded(crate::ui::rad(ui::RADIUS_XL))
+        .bg(theme::raised())
+        .ty(Type::Label)
+        .text_color(theme::content())
+        .opacity(0.)
+        .drag_over::<T>(|s, _, _, _| s.opacity(1.))
+        .child(what)
+}
 
 impl Render for Composer {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
@@ -83,7 +183,13 @@ impl Render for Composer {
         let limits = self.render_limits(cx);
         let secret = self.render_secret_notice(cx);
         let cold = self.render_cold_notice(cx);
-        let text = self.render_text(focused, cx);
+        // In a pane the text takes a share of it; on the start screen, of the window.
+        let room = room::text_room(
+            self.frame
+                .room
+                .unwrap_or_else(|| window.viewport_size().height.into()),
+        );
+        let text = self.render_text(focused, room, cx);
         let bar = self.render_bar(ready, cx);
         div()
             .id("composer")
@@ -161,6 +267,10 @@ impl Render for Composer {
             .children(cold)
             .child(text)
             .child(bar)
+            .child(drop_cover::<gpui::ExternalPaths>(t!("composer-drop-files")))
+            .child(drop_cover::<drag::DraggedSession>(t!(
+                "composer-drop-session"
+            )))
     }
 }
 
@@ -415,7 +525,7 @@ impl Composer {
 
     /// The draft, or the placeholder, with the caret and the input method's
     /// canvas over it.
-    fn render_text(&self, focused: bool, cx: &mut Context<Self>) -> AnyElement {
+    fn render_text(&self, focused: bool, room: f32, cx: &mut Context<Self>) -> AnyElement {
         let draft = self.here().text.bare();
         let home = self.frame.home;
         // The caret is painted at the end of the laid-out draft rather than typed
@@ -468,7 +578,13 @@ impl Composer {
             show_caret = focused && sel.is_empty();
             styled.into_any_element()
         };
-        div()
+        // From the frame before: the scroll box is laid out after this runs.
+        // The caret's canvas draws again when the frame proves it stale.
+        let scroll = scroll_state(&self.scroll);
+        self.measured.scroll.set(scroll);
+        let (view, hidden, scrolled) = scroll;
+        let thumb = room::thumb(view, hidden, scrolled);
+        let text_box = div()
             .id("composer-text")
             .relative()
             .px(crate::ui::sp(12.))
@@ -477,7 +593,7 @@ impl Composer {
             // Typed text at the size of the replies it answers.
             .text_size(px(crate::agent::markdown::MdStyle::reply().size))
             .line_height(px(22.))
-            .max_h(px(160.))
+            .max_h(px(room))
             .overflow_y_scroll()
             .track_scroll(&self.scroll)
             .on_mouse_down(
@@ -508,7 +624,24 @@ impl Composer {
                     .relative()
                     .child(text)
                     .child(self.caret_canvas(painted, show_caret, cx)),
-            )
+            );
+        div()
+            .relative()
+            .child(text_box)
+            // Text is hidden above, below, or both.
+            .when(scrolled >= 1., |d| d.child(fade(true)))
+            .when(hidden - scrolled >= 1., |d| d.child(fade(false)))
+            // Where the view is in the draft. The wheel and the keys scroll it.
+            .children(thumb.map(|(top, height)| {
+                div()
+                    .absolute()
+                    .right(px(3.))
+                    .top(px(top + 3.))
+                    .w(px(4.))
+                    .h(px((height - 6.).max(8.)))
+                    .rounded_full()
+                    .bg(theme::border_strong())
+            }))
             .into_any_element()
     }
 
@@ -528,10 +661,20 @@ impl Composer {
             self.reveal.clone(),
             self.scroll.clone(),
         );
+        let seen = self.measured.scroll.clone();
         canvas(
             |_, _, _| {},
             move |bounds, _, window, cx| {
                 window.handle_input(&focus, ElementInputHandler::new(bounds, entity.clone()), cx);
+                // The scrollbar and the fades were drawn from the frame
+                // before: draw again when this one moved the scroll.
+                let (now, then) = (scroll_state(&scroll), seen.get());
+                if (now.0 - then.0).abs() > 0.5
+                    || (now.1 - then.1).abs() > 0.5
+                    || (now.2 - then.2).abs() > 0.5
+                {
+                    window.on_next_frame(|window, _| window.refresh());
+                }
                 // The text is laid out and placed by now: keep it for
                 // clicks and the IME, paint the caret, and bring the
                 // caret into view after an edit.
@@ -595,15 +738,82 @@ impl Composer {
 
     /// The bar under the text: attach, the agent and permission chips, what
     /// there is to say beside them, the session's context, and the stop and
-    /// send buttons. `ready` is whether there is anything to send.
+    /// send buttons. `ready` is whether there is anything to send. It never
+    /// wraps: what does not fit is left out, in `bar::fit`'s order.
     fn render_bar(&self, ready: bool, cx: &mut Context<Self>) -> AnyElement {
-        div()
+        let m = &self.measured;
+        let flash = self.flash.clone();
+        let side = bar::side(
+            self.flash.is_some(),
+            self.frame.busy,
+            ready,
+            self.here().text.bare().is_empty(),
+            self.frame.usage_line.is_some(),
+        );
+        let (gap, pad): (f32, f32) = (crate::ui::sp(4.).into(), crate::ui::sp(8.).into());
+        let context = self.frame.context.clone();
+        // A width is only good for the words it was taken with: a shorter
+        // model name or usage line may fit where the last one did not.
+        let f = &self.frame;
+        let chips_say = signature((
+            f.agent.label(),
+            &f.model_label,
+            &f.effort_label,
+            f.fast,
+            &f.seat,
+            f.focus.map(|(focus, pick)| (focus_label(focus), pick)),
+            &f.permissions,
+        ));
+        let side_says = signature((side as u8, &f.usage_line));
+        // Attach, the chips and the buttons, and the context when it shows.
+        let parts = 3 + usize::from(context.is_some());
+        let need = bar::Need {
+            // Not drawn with these words yet: they show once, and the next
+            // frame knows their width.
+            chips: if m.chips_for.get() == chips_say {
+                m.chips.get()
+            } else {
+                0.
+            },
+            icons: m.icons.get(),
+            side: match side {
+                bar::Side::Nothing => 0.,
+                bar::Side::Note => self.flash.as_ref().map_or(0., |note| {
+                    note.chars().count() as f32 * NOTE_LETTER_W + 2. * pad
+                }),
+                _ if m.side_for.get() == side_says => m.side.get(),
+                _ => 0.,
+            },
+            rest: ui::BUTTON_H
+                + m.buttons.get()
+                + context.as_ref().map_or(0., |_| m.context.get())
+                + gap * (parts - 1) as f32,
+            gap,
+        };
+        let fit = bar::fit(m.bar.get() - 2. * pad, need, side == bar::Side::Note);
+        if fit.words {
+            m.chips_for.set(chips_say);
+        }
+        if fit.side {
+            m.side_for.set(side_says);
+        }
+        // A note the bar has no room for, in full, on a line over it.
+        let note_line = flash.filter(|_| fit.note_line).map(|note| {
+            div()
+                .px(crate::ui::sp(12.))
+                .pb(crate::ui::sp(6.))
+                .ty(Type::Caption)
+                .text_color(theme::text_subtle())
+                .child(note)
+        });
+        let bar = div()
+            .relative()
             .flex()
-            // With the chips wrapped, + and send sit on their last line.
-            .items_end()
+            .items_center()
             .gap(crate::ui::sp(4.))
             .px(crate::ui::sp(8.))
             .pb(crate::ui::sp(8.))
+            .child(measure(m.bar.clone()))
             .child(
                 // Opens the attach picker; picked files become `@` mentions.
                 ui::labelled(
@@ -632,25 +842,38 @@ impl Composer {
                 ))
                 .on_click(cx.listener(|_, _, _, cx| cx.emit(ComposerEvent::AttachFiles))),
             )
-            .child(self.render_chips(cx))
-            .children(self.render_side(ready))
-            .when_some(self.frame.context.clone(), |d, gauge| {
-                d.child(self.render_context(gauge, cx))
+            .child(self.render_chips(fit.words, cx))
+            // Folded, the chips no longer fill the bar: this keeps the
+            // buttons at its end.
+            .when(!fit.words, |d| d.child(div().flex_1()))
+            .children(fit.side.then(|| self.render_side(side)).flatten())
+            .when_some(context, |d, gauge| {
+                d.child(
+                    div()
+                        .relative()
+                        .flex_none()
+                        .child(self.render_context(gauge, cx))
+                        .child(measure(m.context.clone())),
+                )
             })
-            .child(self.render_buttons(ready, cx))
+            .child(
+                div()
+                    .relative()
+                    .flex_none()
+                    .child(self.render_buttons(ready, cx))
+                    .child(measure(m.buttons.clone())),
+            );
+        div()
+            .flex()
+            .flex_col()
+            .children(note_line)
+            .child(bar)
             .into_any_element()
     }
 
     /// What the bar says beside its buttons (`bar::side`): a note, the key
     /// that sends now, the session's usage, or the keys worth learning.
-    fn render_side(&self, ready: bool) -> Option<AnyElement> {
-        let side = bar::side(
-            self.flash.is_some(),
-            self.frame.busy,
-            ready,
-            self.here().text.bare().is_empty(),
-            self.frame.usage_line.is_some(),
-        );
+    fn render_side(&self, side: bar::Side) -> Option<AnyElement> {
         let line = div()
             .flex()
             .items_center()
@@ -658,25 +881,35 @@ impl Composer {
             .px(crate::ui::sp(6.))
             .ty(Type::Caption)
             .text_color(theme::text_subtle());
-        let el = match side {
+        let said = match side {
             bar::Side::Nothing => return None,
-            // The one that may be long: it gives up room before the chips do.
-            bar::Side::Note => line
-                .min_w_0()
-                .child(div().truncate().child(self.flash.clone()?)),
-            bar::Side::SendNow => line.flex_none().child(ui::key_hint(
+            // The one that may be long: it is cut short before it pushes the
+            // buttons out.
+            bar::Side::Note => {
+                return Some(
+                    line.min_w_0()
+                        .child(div().truncate().child(self.flash.clone()?))
+                        .into_any_element(),
+                );
+            }
+            bar::Side::SendNow => line.child(ui::key_hint(
                 &["Ctrl", "Enter"],
                 t!("composer-hint-send-now"),
             )),
-            bar::Side::Usage => line.flex_none().child(self.frame.usage_line.clone()?),
+            bar::Side::Usage => line.child(self.frame.usage_line.clone()?),
             bar::Side::Keys => line
-                .flex_none()
                 .gap(crate::ui::sp(12.))
                 .child(ui::key_hint(&["/"], t!("composer-hint-commands")))
                 .child(ui::key_hint(&["@"], t!("composer-hint-files")))
                 .child(ui::key_hint(&["!"], t!("composer-hint-prompts"))),
         };
-        Some(el.into_any_element())
+        // Its width, for when the bar has to decide whether it fits.
+        Some(
+            said.relative()
+                .flex_none()
+                .child(measure(self.measured.side.clone()))
+                .into_any_element(),
+        )
     }
 
     /// "N% context": past half the window in the attention color. For a
@@ -721,24 +954,24 @@ impl Composer {
     }
 
     /// The agent, model and reasoning chip, the seat and the permissions
-    /// chip. Narrow panes wrap them onto a second line rather than push the
-    /// send button out of the composer.
-    fn render_chips(&self, cx: &mut Context<Self>) -> impl IntoElement {
+    /// chip. With `words` they say what is picked; without, where the bar is
+    /// short of room, they are their icons, each with its tooltip and name.
+    fn render_chips(&self, words: bool, cx: &mut Context<Self>) -> impl IntoElement {
         let f = &self.frame;
         let agent = f.agent;
         let fast = f.fast;
-        div()
+        let row = div()
+            .relative()
             .flex()
-            .flex_1()
-            .min_w_0()
-            // As tall as the buttons, so one line of chips centers on them.
+            // Its own width, whatever room there is: that is what is measured.
+            .flex_none()
+            // As tall as the buttons, so the chips center on them.
             .min_h(px(ui::BUTTON_H))
-            .flex_wrap()
             .items_center()
             .gap(crate::ui::sp(4.))
             .child(
                 // One chip for the agent, its model and reasoning.
-                chip(
+                bar_chip(
                     "composer-model",
                     Some(
                         div()
@@ -756,6 +989,7 @@ impl Composer {
                         .unwrap_or_else(|| agent.label().into()),
                     f.effort_label.clone(),
                     true,
+                    words,
                 )
                 .map(|d| {
                     let value = match (&f.model_label, &f.effort_label) {
@@ -763,7 +997,7 @@ impl Composer {
                         (Some(model), None) => model.clone(),
                         (None, _) => agent.label().to_string(),
                     };
-                    named(d, t!("composer-model-name", value = value))
+                    chip_labelled(d, t!("composer-model-name", value = value))
                 })
                 .tooltip(ui::tip_text(t!("composer-model-tip")))
                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
@@ -783,12 +1017,12 @@ impl Composer {
                         .ty(Type::Caption)
                         .text_color(theme::text_subtle())
                         .child(icon("user", 11.).text_color(theme::text_faint()))
-                        .child(seat)
+                        .when(words, |d| d.child(seat))
                         .tooltip(ui::tip_text(t!("composer-seat-tip"))),
                 )
             })
             .when_some(f.focus, |d, (focus, pick)| {
-                let chip = chip(
+                let chip = bar_chip(
                     "composer-focus",
                     Some(
                         icon(focus_icon(focus), 12.)
@@ -798,11 +1032,12 @@ impl Composer {
                     focus_label(focus).to_string(),
                     None,
                     pick,
+                    words,
                 )
                 .tooltip(ui::tip_text(t!("composer-focus-tip")));
                 let label = focus_label(focus);
                 d.child(if pick {
-                    named(chip, t!("composer-focus-name", value = &*label))
+                    chip_labelled(chip, t!("composer-focus-name", value = &*label))
                         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                         // action: none, opens the chip's own menu where the click was
                         .on_click(cx.listener(|_, ev: &gpui::ClickEvent, _, cx| {
@@ -815,7 +1050,7 @@ impl Composer {
             .when_some(f.permissions.clone(), |d, (label, risky)| {
                 let name = t!("composer-permissions-name", value = &*label);
                 d.child(
-                    chip(
+                    bar_chip(
                         "composer-permissions",
                         Some(
                             icon(
@@ -836,8 +1071,9 @@ impl Composer {
                         label,
                         None,
                         true,
+                        words,
                     )
-                    .map(|d| named(d, name))
+                    .map(|d| chip_labelled(d, name))
                     .tooltip(ui::tip_text(crate::platform::shortcut_label(&t!(
                         "composer-permissions-tip"
                     ))))
@@ -849,6 +1085,22 @@ impl Composer {
                     )),
                 )
             })
+            // Each width is kept while the other is drawn.
+            .child(measure(if words {
+                self.measured.chips.clone()
+            } else {
+                self.measured.icons.clone()
+            }));
+        div().flex().child(row).map(|d| {
+            if words {
+                // The room that is left; a row wider than it is cut, not
+                // wrapped, for the one frame before it folds.
+                d.flex_1().min_w_0().overflow_hidden()
+            } else {
+                // Icons are the least it gets: what is beside it gives way.
+                d.flex_none()
+            }
+        })
     }
 
     /// Stop, while a turn runs, and Send. Each keeps its place and its
@@ -989,8 +1241,59 @@ pub(super) fn list_panel(
         )
 }
 
+/// A chip of the bar: flat text that lights up on hover, with an optional dim
+/// second part ("Opus 5.5 High") and a caret when it opens a menu. Without
+/// `words` it is its icon and the caret.
+fn bar_chip(
+    id: &'static str,
+    leading: Option<AnyElement>,
+    label: String,
+    dim: Option<String>,
+    enabled: bool,
+    words: bool,
+) -> gpui::Stateful<gpui::Div> {
+    div()
+        .id(id)
+        .flex()
+        .min_w_0()
+        .max_w(px(260.))
+        .items_center()
+        .gap(crate::ui::sp(4.))
+        .h(px(ui::CONTROL_H))
+        .px(crate::ui::sp(8.))
+        .rounded(crate::ui::rad(ui::RADIUS))
+        .ty(Type::Caption)
+        .text_color(theme::text_muted())
+        .when(enabled, |d| {
+            d.cursor_pointer()
+                .hover(|s| s.bg(theme::selection_hover()).text_color(theme::content()))
+        })
+        .when_some(leading, |d, l| {
+            d.child(div().flex_none().flex().items_center().child(l))
+        })
+        .when(words, |d| {
+            d.child(div().flex_none().child(label))
+                .when_some(dim, |d, dim| {
+                    d.child(
+                        div()
+                            .min_w_0()
+                            .truncate()
+                            .text_color(theme::text_subtle())
+                            .child(dim),
+                    )
+                })
+        })
+        .when(enabled, |d| {
+            d.child(
+                icon("arrow-down01", 11.)
+                    .flex_none()
+                    .text_color(theme::text_faint()),
+            )
+        })
+}
+
 /// A chip of the bar as a button with a name that Tab reaches. The name is
 /// what it sets and its value, since a chip's own text is not read out.
-fn named(chip: gpui::Stateful<gpui::Div>, name: SharedString) -> gpui::Stateful<gpui::Div> {
+fn chip_labelled(chip: gpui::Stateful<gpui::Div>, name: SharedString) -> gpui::Stateful<gpui::Div> {
     ui::labelled(chip, Role::Button, name).map(ui::focusable)
 }
