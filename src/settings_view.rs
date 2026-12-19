@@ -1507,6 +1507,35 @@ impl SettingsDialog {
         self.with_save_error(Id::Language, reg_row(Id::Language, seg))
     }
 
+    /// When the Dynamic Island shows: always, when something needs you, or never.
+    fn island_row(&self, cx: &mut Context<Self>) -> AnyElement {
+        use crate::island::Show;
+        let chosen = crate::island::show();
+        let mut seg = ui::segmented();
+        for (i, choice) in Show::ALL.into_iter().enumerate() {
+            seg = seg.child(
+                ui::segment(
+                    (reg::entry(Id::Island).key, i),
+                    None,
+                    choice.label(),
+                    choice == chosen,
+                )
+                // action: none, a setting of this dialog.
+                .on_click(cx.listener(move |_, _, _, cx| {
+                    if crate::island::show() != choice {
+                        crate::island::set_show(choice);
+                        crate::telemetry::count(crate::telemetry::Counter::SettingChanged(
+                            reg::entry(Id::Island).key,
+                        ));
+                        cx.emit(SettingsEvent::Switched(Id::Island));
+                    }
+                    cx.notify();
+                })),
+            );
+        }
+        reg_stacked(Id::Island, seg)
+    }
+
     /// A registry switch, as the palette turns it too.
     fn switch_row(&self, id: Id, cx: &mut Context<Self>) -> AnyElement {
         self.switch_row_hint(id, reg::entry(id).hint, cx)
@@ -1694,7 +1723,7 @@ impl SettingsDialog {
         let body: AnyElement = match s {
             Section::General => {
                 #[allow(unused_mut)]
-                let mut island = vec![(Id::Island, self.switch_row(Id::Island, cx))];
+                let mut island = vec![(Id::Island, self.island_row(cx))];
                 #[cfg(feature = "coderlabs")]
                 island.push((
                     Id::Island,

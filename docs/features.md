@@ -610,10 +610,19 @@ Arakun starts, any draft that has not changed for 90 days goes.
   (see **Terminals**). On a MacBook it grows out of the notch, or out of
   the screen's own Dynamic Island on the models that have one, and sits on the built-in
   screen. On a Mac without
-  either it hangs from the top of the main screen. Turning it off in Settings ends that
-  process. It outlives the app; `arakun restart` and the other restarts start it again
-  on the installed build (on Linux and macOS; on Windows an installed update does). If
-  it reads the cutout wrong, set `ARAKUN_ISLAND_EDGE` to `flat`, `notch:<width>x<height>` or
+  either it hangs from the top of the main screen. Settings › General › Dynamic Island
+  shows it **Always** (the default), **When something needs you** or **Off**. When
+  something needs you, it tucks into the top edge and lets clicks through while agents
+  are idle or work without trouble. It comes out for a card, a session or dock program
+  waiting on you or failed, or a voice call, stays out while the pointer is on it, and
+  tucks away a couple of seconds after the last of these. The palette's **Show the
+  island** (or `arakun island show`) brings it out for a few seconds without changing
+  the setting. Cards keep going to the
+  island while it hides; a desktop notification stands in only when it isn't running.
+  Turning it off ends that process. It outlives the app; `arakun restart` and the other
+  restarts start it again on the installed build (on Linux and macOS; on Windows an
+  installed update does). If it reads the cutout wrong, set
+  `ARAKUN_ISLAND_EDGE` to `flat`, `notch:<width>x<height>` or
   `pill:<width>x<height>+<gap to the top>`, in points.
 - **Keep running in the background** (Linux). Off by default; turn it on in Settings ›
   General. Closing the window then hides it instead of quitting, so agents, terminals and

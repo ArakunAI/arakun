@@ -3755,6 +3755,8 @@ impl Shell {
             }
             Id::Island => {
                 self.sync_island(window, cx);
+                // A link already up hears the new choice with the feed.
+                self.feed_island(window, cx);
                 self.save(cx);
             }
             Id::Background => self.save(cx),

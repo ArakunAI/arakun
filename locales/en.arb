@@ -3939,6 +3939,14 @@
   "@palette-cmd-customize-sidebar-blurb": {
     "description": "Command palette: help text in the preview of \"Customize sidebar…\"."
   },
+  "palette-cmd-show-island": "Show the island",
+  "@palette-cmd-show-island": {
+    "description": "Command palette: the command that brings the Dynamic Island out for a few seconds."
+  },
+  "palette-cmd-show-island-blurb": "Brings the Dynamic Island out for a few seconds, even when nothing needs you.",
+  "@palette-cmd-show-island-blurb": {
+    "description": "Command palette: help text in the preview of \"Show the island\"."
+  },
   "palette-cmd-zoom-in": "Zoom in",
   "@palette-cmd-zoom-in": {
     "description": "Command palette: the command that makes the interface bigger."
@@ -7911,13 +7919,25 @@
   "@settings-row-island-title": {
     "description": "Settings › General › Dynamic Island: the name of a setting. Also the caption of its card."
   },
-  "settings-row-island-description": "What every agent is doing, at the top of the screen, and a card when one finishes, needs you or fails. On Linux it needs Wayland.",
+  "settings-row-island-description": "What every agent is doing, at the top of the screen, and a card when one finishes, needs you or fails. Set to \"When something needs you\", it hides until then. On Linux it needs Wayland.",
   "@settings-row-island-description": {
     "description": "Settings › General › Dynamic Island: the help text under Dynamic Island. Wayland is a name; keep it."
   },
-  "settings-row-island-keywords": "notch top bar overlay agents alerts notices wake word voice microphone",
+  "settings-row-island-keywords": "notch top bar overlay agents alerts notices wake word voice microphone hide auto attention",
   "@settings-row-island-keywords": {
     "description": "Settings search: more words that find Dynamic Island, in General, besides its name and help text. Space-separated search words in lower case: keep them short, and add the words a reader of your language would type. English still finds it."
+  },
+  "settings-island-always": "Always",
+  "@settings-island-always": {
+    "description": "Settings › General › Dynamic Island: a choice, meaning the island is always on screen."
+  },
+  "settings-island-attention": "When something needs you",
+  "@settings-island-attention": {
+    "description": "Settings › General › Dynamic Island: a choice, meaning the island hides while agents work without trouble and comes out when one finishes, waits for an answer or fails."
+  },
+  "settings-island-off": "Off",
+  "@settings-island-off": {
+    "description": "Settings › General › Dynamic Island: a choice, meaning no island at all."
   },
   "settings-row-background-title": "Keep running in the background",
   "@settings-row-background-title": {

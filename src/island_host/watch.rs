@@ -225,6 +225,7 @@ pub fn merge(app: Option<&Feed>, headless: &Seen) -> Feed {
         },
         viewing: app.and_then(|f| f.viewing.clone()),
         reduce_motion: app.and_then(|f| f.reduce_motion),
+        show: app.and_then(|f| f.show),
     }
 }
 
@@ -456,8 +457,10 @@ mod tests {
             today: Some("$3.00".into()),
             viewing: Some("s1".into()),
             reduce_motion: None,
+            show: Some(isl::Show::Attention),
         };
         let both = merge(Some(&app), &headless);
+        assert_eq!(both.show, Some(isl::Show::Attention));
         let rows: Vec<(&str, &str)> = both
             .rows
             .iter()
@@ -470,8 +473,13 @@ mod tests {
         );
         let alone = merge(None, &headless);
         assert_eq!(
-            (alone.rows.len(), alone.today.as_deref(), alone.viewing),
-            (1, Some("$0.50"), None)
+            (
+                alone.rows.len(),
+                alone.today.as_deref(),
+                alone.viewing,
+                alone.show
+            ),
+            (1, Some("$0.50"), None, None)
         );
         assert_eq!(merge(None, &Seen::default()), Feed::default());
     }

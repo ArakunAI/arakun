@@ -483,9 +483,10 @@ pub const COMMANDS: &[Command] = &[
     ),
     internal(
         "island",
-        "island [sleeping|idle|working|speaking|listening|list|auto|fps]",
+        "island [sleeping|idle|working|speaking|listening|list|auto|show|fps]",
         "show the island in a state, to try it; list pins or unpins the agents' list; auto \
-         follows the agents again; fps prints the frames it painted in the last 2 s; with no \
+         follows the agents again; show brings out an island that hides while nothing needs \
+         you, for a few seconds; fps prints the frames it painted in the last 2 s; with no \
          state, print the one it shows. The island is a program of its own, so these work \
          with arakun closed",
     ),

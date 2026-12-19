@@ -1190,6 +1190,7 @@ fn act_from(
         "toggle-redacted" => Act::ToggleRedacted,
         "customize" => Act::Customize,
         "customize-sidebar" => Act::CustomizeSidebar,
+        "show-island" => Act::ShowIsland,
         "zoom-in" => Act::ZoomIn,
         "zoom-out" => Act::ZoomOut,
         "zoom-reset" => Act::ZoomReset,

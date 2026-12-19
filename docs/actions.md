@@ -113,6 +113,7 @@ agent asks for. `arakun quit` and `arakun restart` are not actions and still wor
 | `toggle-redacted` | Redacted mode: hide emails, keys and codes on screen | — | guarded | `Ctrl+Shift+H` |
 | `customize` | Colors, color schemes, corners, spacing and text size, beside the app | — | plain | — |
 | `customize-sidebar` | Which views and blocks the sidebar shows, and in what order | — | plain | — |
+| `show-island` | Brings the Dynamic Island out for a few seconds, even when nothing needs you | — | plain | — |
 | `zoom-in` | Makes the whole interface larger | — | plain | `Ctrl+=` / `Ctrl++` |
 | `zoom-out` | Makes the whole interface smaller | — | plain | `Ctrl+-` |
 | `zoom-reset` | The interface back at 100% | — | plain | `Ctrl+0` |

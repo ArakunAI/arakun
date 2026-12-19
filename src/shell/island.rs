@@ -386,6 +386,14 @@ impl Shell {
         }
     }
 
+    /// "Show the island": brings out one that hides while nothing needs
+    /// the user, for a few seconds. The link drops it while the island is away.
+    pub(super) fn reveal_island(&self) {
+        if let Some(link) = &self.island {
+            link.tx.send(ToIsland::Reveal);
+        }
+    }
+
     /// "View", a row or a click on a desktop notification: the window in front, at the
     /// session or what the notice is about.
     pub(crate) fn open_from_island(
@@ -688,6 +696,7 @@ impl Shell {
                 .then(|| self.active_session_id())
                 .flatten(),
             reduce_motion: Some(cx.reduce_motion()),
+            show: Some(crate::island::show()),
         };
         let wake =
             !feed.rows.is_empty() && link.sent.as_ref().is_none_or(|prev| prev.rows.is_empty());
@@ -1037,6 +1046,7 @@ mod tests {
             today: None,
             viewing: None,
             reduce_motion: None,
+            show: None,
         };
         let mut sent = None;
         assert!(changed(&mut sent, feed(isl::Status::Working)).is_some());

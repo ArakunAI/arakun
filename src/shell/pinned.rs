@@ -119,6 +119,7 @@ impl Shell {
     /// bar: on, and the window spread over its screen's top edge. A window
     /// on Wayland can't tell where it is otherwise.
     pub(super) fn bar_notch(&self, window: &Window) -> Option<f32> {
+        // Kept while a hiding island is tucked away: it comes out at any time.
         let over = cfg!(any(target_os = "linux", target_os = "macos"))
             && crate::island::enabled()
             && (window.is_maximized() || window.is_fullscreen());

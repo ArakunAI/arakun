@@ -1538,6 +1538,16 @@ impl Shell {
             Text::Key("palette-cmd-customize-sidebar-blurb"),
             Target::CustomizeSidebar,
         );
+        if crate::island::enabled() {
+            add(
+                "show-island",
+                "view",
+                Text::Key("palette-cmd-show-island"),
+                &[],
+                Text::Key("palette-cmd-show-island-blurb"),
+                Target::ShowIsland,
+            );
+        }
         add(
             "zoom-in",
             "add-square",
@@ -2452,6 +2462,7 @@ fn act_for(
         Target::TogglePanel => Act::TogglePanel,
         Target::Customize => Act::Customize,
         Target::CustomizeSidebar => Act::CustomizeSidebar,
+        Target::ShowIsland => Act::ShowIsland,
         Target::ToggleSubagents => Act::ToggleSubagents,
         Target::CloseTab => Act::CloseTab,
         Target::ReopenClosedTab => Act::ReopenTab,
@@ -2675,6 +2686,7 @@ mod tests {
             Target::TogglePanel,
             Target::Customize,
             Target::CustomizeSidebar,
+            Target::ShowIsland,
             Target::ToggleSubagents,
             Target::CloseTab,
             Target::ReopenClosedTab,
@@ -2756,6 +2768,7 @@ mod tests {
                     Target::TogglePanel => "TogglePanel",
                     Target::Customize => "Customize",
                     Target::CustomizeSidebar => "CustomizeSidebar",
+                    Target::ShowIsland => "ShowIsland",
                     Target::ToggleSubagents => "ToggleSubagents",
                     Target::CloseTab => "CloseTab",
                     Target::ReopenClosedTab => "ReopenClosedTab",

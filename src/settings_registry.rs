@@ -465,11 +465,6 @@ fn set_animated(on: bool) -> Saving {
     Saving::done()
 }
 
-fn set_island(on: bool) -> Saving {
-    crate::island::set_enabled(on);
-    Saving::done()
-}
-
 use Section as S;
 
 /// A switch no variable decides.
@@ -521,7 +516,8 @@ pub static ALL: &[Entry] = &[
         section: S::General,
         card: Text::Key("settings-row-island-title"),
         keywords: Text::Key("settings-row-island-keywords"),
-        switch: sw(crate::island::enabled, set_island),
+        // Three choices, so the palette opens Settings on it.
+        switch: None,
     },
     Entry {
         id: Id::Background,
