@@ -271,6 +271,7 @@ pub enum Id {
     LongTitles,
     AgentSessions,
     Headlines,
+    SessionsButton,
     SidebarWidth,
     Colors,
     Shape,
@@ -740,6 +741,19 @@ pub static ALL: &[Entry] = &[
         card: Text::Key("settings-card-appearance-tabs-and-sessions"),
         keywords: Text::Key("settings-row-headlines-keywords"),
         switch: sw(crate::headline::on, crate::headline::set),
+    },
+    Entry {
+        id: Id::SessionsButton,
+        key: "tabs-sessions-button",
+        label: Text::Key("settings-row-sessions-button-title"),
+        hint: Text::Key("settings-row-sessions-button-description"),
+        section: S::Appearance,
+        card: Text::Key("settings-card-appearance-tabs-and-sessions"),
+        keywords: Text::Key("settings-row-sessions-button-keywords"),
+        switch: sw(
+            crate::tab_layout::sessions_button,
+            crate::tab_layout::set_sessions_button,
+        ),
     },
     Entry {
         id: Id::SidebarWidth,

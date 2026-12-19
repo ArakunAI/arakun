@@ -69,6 +69,9 @@ pub struct General {
     /// what the session does or asks; a small model writes it when a turn ends
     /// (see the app's `headline`).
     pub headlines: bool,
+    /// While the sidebar is hidden, the title bar has a Sessions button that
+    /// opens the sidebar's tree as a menu (see the app's `pinned`).
+    pub sessions_button: bool,
     /// The interface's language as a tag such as `nl`; `None` follows the
     /// system (see `l10n`).
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -90,6 +93,7 @@ impl Default for General {
             open_images: OpenImages::Viewer,
             agent_sessions: AgentSessions::Nested,
             headlines: true,
+            sessions_button: true,
             language: None,
         }
     }
@@ -736,6 +740,8 @@ mod tests {
             serde_json::from_str(r#"{"privacy": {"redacted": true}, "unknown": 1}"#).unwrap();
         assert!(s.privacy.redacted);
         assert!(s.privacy.hide_secrets);
+        // A file from before the Sessions button could be turned off keeps it.
+        assert!(s.general.sessions_button);
     }
 
     #[test]
@@ -746,6 +752,7 @@ mod tests {
         s.general.open_images = OpenImages::Beside;
         s.general.agent_sessions = AgentSessions::Listed;
         s.general.headlines = false;
+        s.general.sessions_button = false;
         s.branches.namer = Namer {
             choice: NamerChoice::Claude,
             model: "haiku".into(),

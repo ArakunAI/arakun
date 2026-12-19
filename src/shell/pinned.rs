@@ -602,9 +602,26 @@ impl Shell {
     }
 }
 
+/// Whether the title bar shows the Sessions button: only while the sidebar
+/// holds the tree and is hidden, and only if the button is turned on.
+pub(super) fn shows_sessions_button(tree: bool, sidebar_shown: bool, turned_on: bool) -> bool {
+    tree && !sidebar_shown && turned_on
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_sessions_button_shows_only_while_the_sidebar_is_hidden_and_it_is_on() {
+        assert!(shows_sessions_button(true, false, true));
+        // Turned off: the tabs take its place.
+        assert!(!shows_sessions_button(true, false, false));
+        // The sidebar on screen shows the tree itself.
+        assert!(!shows_sessions_button(true, true, true));
+        // Sessions only in the title bar: no tree to show.
+        assert!(!shows_sessions_button(false, false, true));
+    }
 
     #[test]
     fn tabs_keep_their_width_while_the_bar_has_room() {

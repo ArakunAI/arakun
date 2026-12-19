@@ -94,7 +94,8 @@ copy of it, rename it back, and start a version that can read it.
   when the window fills the screen, shrink when the bar fills, and the rest go under
   **N more**, which can also unpin the ones that are done. With the sidebar hidden, a
   **Sessions** button with the count of sessions that need you opens the tree as a
-  menu with a search. A state file from before pins keeps every open session pinned.
+  menu with a search; Settings › Appearance › Sessions button turns it off, and the
+  tabs take its place. A state file from before pins keeps every open session pinned.
 - **Active.** The top of the sidebar lists the sessions of every project that need
   you (waiting for an answer, or failed), then the ones running. A click opens the
   session in its project. It stays the same whichever project is open. The open
@@ -1505,11 +1506,13 @@ Sessions live in (Sidebar, Title bar, Both), Title bar shows (Pinned, This proje
 open), State (Icon, Dot, Word), Group by project, Sort sessions (Recent, Name,
 Manual), Projects with nothing running (Open, Folded, Hidden), Long titles (Cut, Two
 lines), Sessions an agent starts (Under its session, With the rest; see
-[Sessions an agent starts](#workspace)) and Sidebar width. Sort sessions starts on Recent, the session that moved last
-on top of its project, or of the whole tree without project headings, whether its
-agent or you moved it. Sessions pinned to the title bar go first in every order, with
-a pin at the end of the row and a rule under them. Recent and Name put the sessions
-with a tab open next, a rule under them; a session with no tab open is dimmed. Manual is the order you drag the
+[Sessions an agent starts](#workspace)), Sessions button (on by default; kept in
+`settings.json` as `general.sessions_button`) and Sidebar width. Sort sessions starts
+on Recent, the session that moved last on top of its project, or of the whole tree
+without project headings, whether its agent or you moved it. Sessions pinned to the
+title bar go first in every order, with a pin at the end of the row and a rule under
+them. Recent and Name put the sessions with a tab open next, a rule under them; a
+session with no tab open is dimmed. Manual is the order you drag the
 sessions into within each project, kept for each project in `state.json`; dragging a
 session onto another switches its project to Manual from the order on screen. The rows
 hold still while the pointer is over the tree. The sort button in the tree's heading
