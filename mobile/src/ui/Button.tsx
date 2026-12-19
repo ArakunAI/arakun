@@ -175,7 +175,7 @@ export function Fab({ icon, label, onPress, onLongPress, disabled }: FabProps) {
 export function Spinner() {
   const theme = useTheme();
   return (
-    <View accessible={false} importantForAccessibility="no-hide-descendants">
+    <View accessible={false} aria-hidden>
       <ActivityIndicator size="small" color={theme.color.link} />
     </View>
   );

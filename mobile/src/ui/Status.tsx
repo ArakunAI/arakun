@@ -54,8 +54,8 @@ export function StatusMark({ state }: StatusMarkProps) {
   return (
     <Animated.View
       testID={`mark-${state}`}
-      importantForAccessibility="no-hide-descendants"
-      accessibilityElementsHidden
+      // One prop for every platform: the web's DOM does not know the two native ones.
+      aria-hidden
       style={[
         styles.mark,
         working ? { borderWidth: 1.5, borderColor: color, opacity: pulse } : { backgroundColor: color },

@@ -1,0 +1,451 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Phone app design and UX</title>
+<meta name="description" content="Mockups of six changes to the phone app: the session list, answering from it, the message box, New session, sheets and touch feedback, each next to how it is now.">
+<style>
+  :root {
+    --ground: #0b0b0b; --ink: #ebebeb; --mute: #9a9a9a; --line: #2a2a2a; --panel: #141414;
+    /* design/tokens.json, the dark set. */
+    --bg: #0b0b0b; --sheet: #131313; --raised: #1a1a1a; --sunk: #0e0e0e; --text: #ebebeb;
+    --muted: rgba(235,235,235,.8); --subtle: rgba(235,235,235,.6); --faint: rgba(235,235,235,.42);
+    --b-subtle: rgba(235,235,235,.08); --border: rgba(235,235,235,.13); --b-strong: rgba(235,235,235,.2);
+    --hover: rgba(235,235,235,.07); --accent: #ffb547; --on-accent: #0b0b0b; --accent-ink: #ffb547;
+    --link: #86a6f2; --error: #f85149; --add: #6ee7b7; --del: #fda4af; --scrim: rgba(0,0,0,.55); --keys: #2b2b2d; --key: #5a5a5e;
+    color-scheme: dark;
+  }
+  @media (prefers-color-scheme: light) {
+    :root {
+      --ground: #ffffff; --ink: #121212; --mute: #5c5c5c; --line: #e3e3e3; --panel: #f6f6f4;
+      --bg: #ffffff; --sheet: #ffffff; --raised: #f9f9f9; --sunk: #f5f5f5; --text: #121212;
+      --muted: rgba(18,18,18,.96); --subtle: rgba(18,18,18,.72); --faint: rgba(18,18,18,.5);
+      --b-subtle: rgba(18,18,18,.08); --border: rgba(18,18,18,.13); --b-strong: rgba(18,18,18,.2);
+      --hover: rgba(18,18,18,.07); --accent: #d47f00; --on-accent: #121212; --accent-ink: #995c00;
+      --link: #3b5fc0; --error: #cf222e; --add: #1a7f37; --del: #cf222e; --scrim: rgba(0,0,0,.4); --keys: #d3d5da; --key: #ffffff;
+      color-scheme: light;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 32px 24px 72px; background: var(--ground); color: var(--ink); font: 15px/1.5 Geist, system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 1180px; margin: 0 auto; }
+  .eyebrow { font: 500 12px/1 "Geist Mono", ui-monospace, monospace; letter-spacing: .08em; text-transform: uppercase; color: var(--mute); }
+  h1 { margin: 10px 0 6px; font-size: 32px; line-height: 1.15; font-weight: 600; letter-spacing: -.02em; }
+  h2 { margin: 56px 0 4px; font-size: 20px; font-weight: 600; letter-spacing: -.01em; }
+  h2 span { color: var(--mute); font-weight: 500; margin-right: 8px; }
+  p.lead { margin: 0 0 8px; color: var(--mute); max-width: 70ch; }
+  nav { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
+  nav a { color: var(--ink); text-decoration: none; font-size: 13px; padding: 5px 11px; border: 1px solid var(--line); border-radius: 999px; }
+  nav a:hover { background: var(--panel); }
+  a:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .grid { display: flex; flex-wrap: wrap; gap: 28px 24px; margin-top: 20px; align-items: flex-start; }
+  figure { margin: 0; width: 281px; }
+  figcaption { margin-top: 10px; font-size: 13px; line-height: 1.4; color: var(--mute); }
+  figcaption b { display: block; color: var(--ink); font-weight: 600; }
+  .tag { display: inline-block; font: 500 11px/1 "Geist Mono", ui-monospace, monospace; letter-spacing: .06em; text-transform: uppercase; padding: 4px 7px; border-radius: 5px; margin-bottom: 6px; border: 1px solid var(--line); color: var(--mute); }
+  .tag.new { border-color: var(--accent); color: var(--accent-ink); }
+  table { border-collapse: collapse; margin-top: 16px; font-size: 14px; max-width: 760px; width: 100%; }
+  th, td { text-align: left; padding: 9px 12px 9px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { font-weight: 600; color: var(--mute); font-size: 12px; }
+  ul.out { margin: 14px 0 0; padding-left: 18px; color: var(--mute); max-width: 72ch; }
+  ul.out li { margin: 4px 0; }
+  ul.out b { color: var(--ink); font-weight: 600; }
+
+  /* A phone: 390 by 800 points, drawn at 72%. */
+  .ph { width: 281px; height: 576px; border-radius: 30px; overflow: hidden; box-shadow: 0 0 0 1px var(--line), 0 8px 28px rgba(0,0,0,.18); background: var(--bg); }
+  .ph.short { height: 252px; }
+  .scr { position: relative; width: 390px; height: 800px; transform: scale(.72); transform-origin: 0 0; background: var(--bg); color: var(--text); overflow: hidden; font-size: 15px; line-height: 21px; }
+  .ph.short .scr { height: 350px; }
+  .top { display: flex; align-items: center; gap: 8px; padding: 14px 16px 8px; }
+  .big { font-size: 34px; line-height: 44px; font-weight: 600; letter-spacing: -.02em; flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; }
+  .big svg { margin-top: 6px; }
+  .round { width: 44px; height: 44px; border-radius: 50%; background: var(--raised); border: 1px solid var(--b-subtle); display: grid; place-items: center; flex: none; }
+  .round.s { width: 40px; height: 40px; }
+  .search { margin: 0 16px; height: 44px; border-radius: 12px; background: var(--raised); border: 1px solid var(--b-subtle); display: flex; align-items: center; gap: 8px; padding: 0 14px; color: var(--faint); }
+  .list { padding: 0 16px; }
+  .grp { margin: 20px 2px 6px; font: 500 11px/15px "Geist Mono", ui-monospace, monospace; letter-spacing: .1em; text-transform: uppercase; color: var(--faint); }
+  .grp.needs { color: var(--accent-ink); }
+  .card { background: var(--raised); border: 1px solid var(--b-subtle); border-radius: 12px; padding: 8px 12px; margin-top: 6px; }
+  .card.needs { border-color: var(--accent); }
+  .l1 { display: flex; align-items: flex-start; gap: 8px; }
+  .slot { width: 8px; height: 21px; display: grid; place-items: center; flex: none; }
+  .mark { width: 8px; height: 8px; border-radius: 50%; }
+  .mark.n { background: var(--accent); } .mark.f { background: var(--error); }
+  .mark.w { border: 1.5px solid var(--link); animation: pulse 1.2s ease-in-out infinite; }
+  @keyframes pulse { 50% { opacity: .35; } }
+  .t { font-weight: 500; flex: 1; min-width: 0; }
+  .l2 { font-size: 13px; line-height: 18px; color: var(--subtle); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; }
+  .l2.in { padding-left: 16px; }
+  .bad { font-size: 13px; color: var(--error); }
+  .diff { font: 500 12px/21px "Geist Mono", ui-monospace, monospace; white-space: nowrap; }
+  .diff i { font-style: normal; color: var(--add); } .diff u { text-decoration: none; color: var(--del); margin-left: 5px; }
+  .fab { position: absolute; right: 16px; bottom: 24px; width: 56px; height: 56px; border-radius: 16px; background: var(--accent); display: grid; place-items: center; box-shadow: 0 8px 24px var(--scrim); }
+  .pull { display: flex; justify-content: center; align-items: center; gap: 8px; height: 46px; color: var(--subtle); font-size: 13px; }
+  .spin { width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--b-strong); border-top-color: var(--link); animation: turn .9s linear infinite; }
+  @keyframes turn { to { transform: rotate(360deg); } }
+
+  /* The ask in a Needs you card. */
+  .ask { margin: 6px 0 0 16px; }
+  .who { font-size: 13px; line-height: 18px; color: var(--subtle); }
+  .cmd { margin-top: 6px; background: var(--sunk); border: 1px solid var(--b-subtle); border-radius: 8px; padding: 7px 10px; font: 13px/18px "Geist Mono", ui-monospace, monospace; color: var(--muted); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .acts { display: flex; gap: 8px; margin: 10px 0 4px; }
+  .btn { height: 40px; border-radius: 10px; border: 1px solid var(--border); background: transparent; color: var(--text); font: 600 13px/1 inherit; font-family: inherit; padding: 0 14px; display: grid; place-items: center; cursor: pointer; }
+  .btn.pri { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+  .btn.off { opacity: .4; }
+  .hold { position: relative; flex: 1; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; }
+  .hold::before { content: ""; position: absolute; inset: 0; background: var(--text); opacity: .28; transform: scaleX(var(--fill, 0)); transform-origin: left; }
+  .hold span { position: relative; }
+  .banner { display: flex; gap: 8px; align-items: center; padding: 8px 16px; background: var(--raised); border-bottom: 1px solid var(--b-subtle); font-size: 13px; color: var(--subtle); }
+
+  /* Sheets. */
+  .dim { position: absolute; inset: 0; background: var(--scrim); }
+  .sheet { position: absolute; left: 0; right: 0; bottom: 0; background: var(--sheet); border: 1px solid var(--border); border-bottom: 0; border-radius: 28px 28px 0 0; padding: 0 16px 22px; }
+  .grab { width: 38px; height: 5px; border-radius: 4px; background: var(--b-strong); margin: 8px auto 14px; }
+  .sheet h3 { margin: 0 0 14px; font-size: 17px; line-height: 24px; font-weight: 600; }
+  .rows { border: 1px solid var(--b-subtle); border-radius: 12px; background: var(--raised); overflow: hidden; }
+  .r { display: flex; align-items: center; gap: 12px; padding: 9px 14px; min-height: 44px; border-top: 1px solid var(--b-subtle); }
+  .r:first-child { border-top: 0; }
+  .r .g { flex: 1; min-width: 0; }
+  .r .d { font-size: 13px; line-height: 18px; color: var(--subtle); }
+  .field { border: 1px solid var(--b-subtle); background: var(--raised); border-radius: 12px; padding: 12px; min-height: 88px; color: var(--faint); margin-top: 12px; }
+  .field.first { margin-top: 0; min-height: 96px; }
+  .foot { display: flex; align-items: center; margin-top: 12px; gap: 8px; }
+  .foot .sp { flex: 1; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+  .chip { height: 34px; border-radius: 17px; border: 1px solid var(--border); background: var(--raised); padding: 0 11px; display: flex; align-items: center; gap: 5px; font-size: 13px; font-weight: 500; white-space: nowrap; flex: none; }
+  .chip small { font-size: 13px; color: var(--subtle); font-weight: 400; }
+  .keys { position: absolute; left: 0; right: 0; bottom: 0; height: 292px; background: var(--keys); padding: 10px 4px; display: grid; grid-template-rows: repeat(4, 1fr); gap: 9px; }
+  .keys div { display: flex; gap: 5px; justify-content: center; }
+  .keys i { flex: 1; max-width: 34px; border-radius: 5px; background: var(--key); opacity: .9; }
+  .keys div:last-child i { max-width: 190px; }
+  .lost { position: absolute; left: 50%; transform: translateX(-50%); bottom: 124px; white-space: nowrap; font-size: 13px; padding: 7px 12px; border-radius: 8px; background: var(--bg); border: 1px solid var(--error); color: var(--error); }
+
+  /* The message box. */
+  .said { margin: 16px 16px 0; }
+  .comp { position: absolute; left: 12px; right: 12px; bottom: 10px; border: 1px solid var(--border); background: var(--raised); border-radius: 16px; display: flex; align-items: flex-end; gap: 8px; padding: 6px 6px 6px 10px; }
+  .comp .txt { flex: 1; min-width: 0; padding: 8px 0; }
+  .comp .txt.ph { color: var(--faint); }
+  .send { height: 40px; border-radius: 10px; background: var(--accent); color: var(--on-accent); font-weight: 600; font-size: 13px; display: flex; align-items: center; gap: 5px; padding: 0 12px; flex: none; min-width: 80px; justify-content: center; }
+  .send.dot { width: 40px; min-width: 0; padding: 0; border-radius: 50%; justify-content: center; }
+  .measure { position: absolute; bottom: 96px; font: 500 11px/1 "Geist Mono", ui-monospace, monospace; color: var(--mute); border-top: 1px solid var(--mute); padding-top: 5px; text-align: center; }
+
+  .try { cursor: grab; touch-action: none; }
+  .try:active { cursor: grabbing; }
+  @media (prefers-reduced-motion: reduce) { .mark.w, .spin { animation: none; } .sheet, .hold::before { transition: none !important; } }
+</style>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.6" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M5 20c.6-3.6 3.4-5.6 7-5.6s6.4 2 7 5.6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></symbol>
+    <symbol id="find" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="m16 16 4 4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></symbol>
+    <symbol id="plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+    <symbol id="down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="right" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="up" viewBox="0 0 24 24"><path d="M12 19V6m-6 6 6-6 6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="tick" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.500L19 7.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="pic" viewBox="0 0 24 24"><rect x="3.5" y="5" width="15" height="14" rx="3" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="m4 16 4-4 4 4 2.5-2.5 4 4M19 2.500v5M16.5 5h5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="pc" viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M8.5 20h7M12 16.500V20" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></symbol>
+  </defs>
+</svg>
+
+<main>
+  <div class="eyebrow">Phone app · design · approved 2026-12-19</div>
+  <h1>Phone app design and UX</h1>
+  <p class="lead">Six changes to the app on iOS, Android and the phone page, each drawn next to how it is now. The colors, type and parts are the kit's; nothing here adds a token. Sample data throughout.</p>
+  <nav aria-label="Parts">
+    <a href="#list">1 The list</a><a href="#answer">2 Answer from the list</a><a href="#box">3 The message box</a><a href="#new">4 New session</a><a href="#sheets">5 Sheets</a><a href="#touch">6 Touch feedback</a><a href="#not">Left out</a>
+  </nav>
+
+  <h2 id="list"><span>1</span>The list says where and how much</h2>
+  <p class="lead">A row names the session and its state, but not the branch it runs on or what it changed, though the computer sends both. The only way to ask the computer again is Reconnect, three taps deep.</p>
+  <div class="grid">
+    <figure>
+      <div class="ph"><div class="scr">
+        <div class="top"><div class="big">studio</div><div class="round"><svg width="18" height="18"><use href="#user"/></svg></div></div>
+        <div class="search"><svg width="18" height="18"><use href="#find"/></svg>Search sessions</div>
+        <div class="list">
+          <div class="grp needs">Needs you · 2</div>
+          <div class="card needs"><div class="l1"><span class="slot"><span class="mark n"></span></span><span class="t">Fix the relay reconnect</span></div><div class="l2">Needs you · Run: cargo test --locked relay</div></div>
+          <div class="card"><div class="l1"><span class="slot"><span class="mark f"></span></span><span class="t">Pairing code expiry</span><span class="bad">Failed</span></div><div class="l2">Codex · 4m ago</div></div>
+          <div class="grp">arakun</div>
+          <div class="card"><div class="l1"><span class="slot"><span class="mark w"></span></span><span class="t">Phone tab empty state</span></div><div class="l2">Working · Claude Code</div></div>
+          <div class="card"><div class="l1"><span class="slot"><span class="mark w"></span></span><span class="t">Sidebar drag and drop</span></div><div class="l2">Working · Claude Code</div></div>
+          <div class="grp">iso</div>
+          <div class="card"><div class="l1"><span class="slot" style="width:0"></span><span class="t" style="margin-left:-4px">Windows ISO build</span></div><div class="l2">Done · 1h ago</div></div>
+        </div>
+        <div class="fab"><svg width="24" height="24" style="color:var(--on-accent)"><use href="#plus"/></svg></div>
+      </div></div>
+      <figcaption><span class="tag">Now</span><b>Two sessions, one line</b>Both arakun sessions read "Working · Claude Code". A done row's title sits out of line with the rest.</figcaption>
+    </figure>
+    <figure>
+      <div class="ph"><div class="scr">
+        <div class="top"><div class="big">studio <svg width="22" height="22" style="color:var(--subtle)"><use href="#down"/></svg></div><div class="round"><svg width="18" height="18"><use href="#user"/></svg></div></div>
+        <div class="search"><svg width="18" height="18"><use href="#find"/></svg>Search sessions</div>
+        <div class="list">
+          <div class="grp needs">Needs you · 2</div>
+          <div class="card needs"><div class="l1"><span class="slot"><span class="mark n"></span></span><span class="t">Fix the relay reconnect</span></div><div class="l2 in">Needs you · arakun · env/brave-otter</div></div>
+          <div class="card"><div class="l1"><span class="slot"><span class="mark f"></span></span><span class="t">Pairing code expiry</span><span class="bad">Failed</span></div><div class="l2 in">Codex · 4m ago · arakun · feat/pair-expiry</div></div>
+          <div class="grp">arakun</div>
+          <div class="card"><div class="l1"><span class="slot"><span class="mark w"></span></span><span class="t">Phone tab empty state</span><span class="diff"><i>+24</i><u>−6</u></span></div><div class="l2 in">Working · Claude Code · env/quiet-heron</div></div>
+          <div class="card"><div class="l1"><span class="slot"><span class="mark w"></span></span><span class="t">Sidebar drag and drop</span><span class="diff"><i>+310</i><u>−88</u></span></div><div class="l2 in">Working · Claude Code · env/calm-ibis</div></div>
+          <div class="grp">iso</div>
+          <div class="card"><div class="l1"><span class="slot"></span><span class="t">Windows ISO build</span><span class="diff"><i>+3</i><u>−1</u></span></div><div class="l2 in">Done · 1h ago</div></div>
+        </div>
+        <div class="fab"><svg width="24" height="24" style="color:var(--on-accent)"><use href="#plus"/></svg></div>
+      </div></div>
+      <figcaption><span class="tag new">Proposed</span><b>The branch and the change</b>The line ends with the branch, where it differs from the project. Lines added and removed sit right of the title. Every title starts on one edge.</figcaption>
+    </figure>
+    <figure>
+      <div class="ph"><div class="scr">
+        <div class="top"><div class="big">studio <svg width="22" height="22" style="color:var(--subtle)"><use href="#down"/></svg></div><div class="round"><svg width="18" height="18"><use href="#user"/></svg></div></div>
+        <div class="search"><svg width="18" height="18"><use href="#find"/></svg>Search sessions</div>
+        <div class="pull"><span class="spin"></span>Asking studio</div>
+        <div class="list">
+          <div class="grp needs" style="margin-top:4px">Needs you · 2</div>
+          <div class="card needs"><div class="l1"><span class="slot"><span class="mark n"></span></span><span class="t">Fix the relay reconnect</span></div><div class="l2 in">Needs you · arakun · env/brave-otter</div></div>
+          <div class="card"><div class="l1"><span class="slot"><span class="mark f"></span></span><span class="t">Pairing code expiry</span><span class="bad">Failed</span></div><div class="l2 in">Codex · 4m ago · arakun · feat/pair-expiry</div></div>
+        </div>
+        <div class="dim" style="top:430px;background:linear-gradient(transparent,var(--scrim) 30%)"></div>
+        <div class="sheet"><div class="grab"></div><h3>Computers</h3>
+          <div class="rows">
+            <div class="r"><svg width="20" height="20" style="color:var(--subtle)"><use href="#pc"/></svg><div class="g"><div class="t">studio</div><div class="d">Connected</div></div><svg width="18" height="18" style="color:var(--accent-ink)"><use href="#tick"/></svg></div>
+            <div class="r"><svg width="20" height="20" style="color:var(--subtle)"><use href="#pc"/></svg><div class="g"><div class="t">laptop</div><div class="d">Seen 2h ago</div></div></div>
+            <div class="r"><div class="g"><div class="t">All computers</div><div class="d">Every computer's sessions in one list</div></div><svg width="18" height="18" style="color:var(--faint)"><use href="#right"/></svg></div>
+          </div>
+        </div>
+      </div></div>
+      <figcaption><span class="tag new">Proposed</span><b>Pull to ask again, tap the name to switch</b>Pulling the list down asks the computer for it again. With more than one computer the name opens them, as the design doc already says it should.</figcaption>
+    </figure>
+  </div>
+
+  <h2 id="answer"><span>2</span>Answer a permission from the list</h2>
+  <p class="lead">The watch and a notification can allow or deny without opening the session. The phone's own list cannot: every permission is open, read, hold, back. The card now carries the request and both buttons. Try the hold.</p>
+  <div class="grid">
+    <figure>
+      <div class="ph"><div class="scr">
+        <div class="top"><div class="big">studio</div><div class="round"><svg width="18" height="18"><use href="#user"/></svg></div></div>
+        <div class="search"><svg width="18" height="18"><use href="#find"/></svg>Search sessions</div>
+        <div class="list">
+          <div class="grp needs" id="needsHead">Needs you · 2</div>
+          <div class="card needs" id="askCard">
+            <div class="l1"><span class="slot"><span class="mark n"></span></span><span class="t">Fix the relay reconnect</span></div>
+            <div class="ask"><div class="who">Claude Code asks to run · arakun · env/brave-otter</div><div class="cmd">cargo test --locked relay</div>
+              <div class="acts"><button class="btn" id="deny" type="button">Deny</button><button class="btn pri hold" id="hold" type="button" aria-describedby="holdHelp"><span id="holdWord">Hold to allow</span></button></div>
+            </div>
+          </div>
+          <div class="card needs"><div class="l1"><span class="slot"><span class="mark n"></span></span><span class="t">Billing page copy</span></div><div class="l2 in">Asks: Which plan names should the page use?</div></div>
+          <div class="grp">arakun</div>
+          <div class="card"><div class="l1"><span class="slot"><span class="mark w"></span></span><span class="t">Phone tab empty state</span><span class="diff"><i>+24</i><u>−6</u></span></div><div class="l2 in">Working · Claude Code · env/quiet-heron</div></div>
+        </div>
+        <div class="fab"><svg width="24" height="24" style="color:var(--on-accent)"><use href="#plus"/></svg></div>
+      </div></div>
+      <figcaption><span class="tag new">Proposed · try it</span><b>Deny, or hold to allow</b><span id="holdHelp">Hold the button for 700 ms, as in the session; with a keyboard, press it twice.</span> A question keeps its one line and opens the session. Tapping the card anywhere else opens it too. <button type="button" id="again" style="font:inherit;color:var(--accent-ink);background:none;border:0;padding:0;cursor:pointer;text-decoration:underline" hidden>Show it again</button><span id="said" role="status"></span></figcaption>
+    </figure>
+    <figure>
+      <div class="ph"><div class="scr">
+        <div class="banner"><span class="mark f"></span>studio is offline since 14:02</div>
+        <div class="top"><div class="big">studio</div><div class="round"><svg width="18" height="18"><use href="#user"/></svg></div></div>
+        <div class="search"><svg width="18" height="18"><use href="#find"/></svg>Search sessions</div>
+        <div class="list">
+          <div class="grp needs">Needs you · 1</div>
+          <div class="card needs">
+            <div class="l1"><span class="slot"><span class="mark n"></span></span><span class="t">Fix the relay reconnect</span></div>
+            <div class="ask"><div class="who">Claude Code asks to run · arakun · env/brave-otter</div><div class="cmd">cargo test --locked relay</div>
+              <div class="acts"><div class="btn off">Deny</div><div class="btn pri off" style="flex:1">Hold to allow</div></div>
+            </div>
+          </div>
+          <div class="grp">arakun</div>
+          <div class="card"><div class="l1"><span class="slot"><span class="mark w"></span></span><span class="t">Phone tab empty state</span><span class="diff"><i>+24</i><u>−6</u></span></div><div class="l2 in">Working · Claude Code · env/quiet-heron</div></div>
+        </div>
+      </div></div>
+      <figcaption><span class="tag new">Proposed</span><b>Offline</b>The request stays readable and the buttons are off until the computer is back. An answer never waits on the phone.</figcaption>
+    </figure>
+    <figure>
+      <div class="ph"><div class="scr">
+        <div class="top"><div class="big">studio</div><div class="round"><svg width="18" height="18"><use href="#user"/></svg></div></div>
+        <div class="search"><svg width="18" height="18"><use href="#find"/></svg>Search sessions</div>
+        <div class="list">
+          <div class="grp needs">Needs you · 3</div>
+          <div class="card needs"><div class="l1"><span class="slot"><span class="mark n"></span></span><span class="t">Migrate the settings store to the new schema and keep the old keys readable</span></div>
+            <div class="ask"><div class="who">Codex asks to edit · arakun · feat/settings-schema-v2</div><div class="cmd">core/src/settings/migrate/v2/from_legacy_store.rs</div>
+              <div class="acts"><div class="btn">Deny</div><div class="btn pri" style="flex:1">Hold to allow</div></div></div></div>
+          <div class="card needs"><div class="l1"><span class="slot"><span class="mark n"></span></span><span class="t">Deploy the relay worker</span></div>
+            <div class="ask"><div class="who">Droid asks to run · relay</div><div class="cmd">npx wrangler deploy --env production</div>
+              <div class="acts"><div class="btn">Deny</div><div class="btn pri" style="flex:1">Hold to allow</div></div></div></div>
+          <div class="card needs"><div class="l1"><span class="slot"><span class="mark n"></span></span><span class="t">Release notes for 0.46</span></div><div class="l2 in">Asks for a secret: the POEditor token</div></div>
+        </div>
+        <div class="fab"><svg width="24" height="24" style="color:var(--on-accent)"><use href="#plus"/></svg></div>
+      </div></div>
+      <figcaption><span class="tag new">Proposed</span><b>Several, and long ones</b>A title wraps to two lines; a long command or path is cut at the end and read whole in the session. A secret is only ever typed in the session.</figcaption>
+    </figure>
+  </div>
+
+  <h2 id="box"><span>3</span>More room to write</h2>
+  <p class="lead">The Send button is a word and an arrow, 80 points wide. On a 390-point screen that leaves the message 210 points, under thirty characters a line.</p>
+  <div class="grid">
+    <figure>
+      <div class="ph short"><div class="scr">
+        <div class="said">The socket stays <b>half open</b> after the laptop sleeps: no close event comes, so the phone waits on a dead link.</div>
+        <div class="measure" style="left:70px;right:106px">210 pt</div>
+        <div class="comp"><div class="round s"><svg width="18" height="18"><use href="#pic"/></svg></div><div class="txt">Add a test that sleeps the socket for 60 s and checks</div><div class="send"><svg width="14" height="14"><use href="#up"/></svg>Send</div></div>
+      </div></div>
+      <figcaption><span class="tag">Now</span><b>Send takes 80 points</b>The same words wrap sooner, and a long prompt is read through a narrow slot.</figcaption>
+    </figure>
+    <figure>
+      <div class="ph short"><div class="scr">
+        <div class="said">The socket stays <b>half open</b> after the laptop sleeps: no close event comes, so the phone waits on a dead link.</div>
+        <div class="measure" style="left:70px;right:66px">250 pt</div>
+        <div class="comp"><div class="round s"><svg width="18" height="18"><use href="#pic"/></svg></div><div class="txt">Add a test that sleeps the socket for 60 s and checks</div><div class="send dot"><svg width="18" height="18"><use href="#up"/></svg></div></div>
+      </div></div>
+      <figcaption><span class="tag new">Proposed</span><b>A round Send</b>The arrow alone, still named "Send" for a screen reader, still off while the box is empty. The box gets a fifth more width.</figcaption>
+    </figure>
+  </div>
+
+  <h2 id="new"><span>4</span>New session starts with the message</h2>
+  <p class="lead">The sheet opens with three tall rows and puts the message, the one thing every start needs, under them, where the keyboard comes up. On the full form it is below eleven rows of projects and agents. Read from the code, not yet seen on a phone: nothing lifts a sheet above the keyboard on iOS.</p>
+  <div class="grid">
+    <figure>
+      <div class="ph"><div class="scr">
+        <div class="top"><div class="big">studio</div></div>
+        <div class="dim"></div>
+        <div class="sheet"><div class="grab"></div><h3>New session</h3>
+          <div class="rows">
+            <div class="r"><div class="g"><div class="t">Project</div><div class="d">arakun</div></div><svg width="18" height="18" style="color:var(--faint)"><use href="#right"/></svg></div>
+            <div class="r"><div class="g"><div class="t">Branch</div><div class="d">env/brave-otter</div></div><svg width="18" height="18" style="color:var(--faint)"><use href="#right"/></svg></div>
+            <div class="r"><div class="g"><div class="t">Agent</div><div class="d">Claude Code · Sonnet 5.5 · High</div></div><svg width="18" height="18" style="color:var(--faint)"><use href="#right"/></svg></div>
+          </div>
+          <div class="field">What should Claude Code do?</div>
+          <div class="foot"><div class="btn" style="border-color:transparent">More options</div><span class="sp"></span><div class="btn pri off">Start</div></div>
+        </div>
+        <div class="keys" aria-hidden="true"><div><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><div><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><div><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><div><i></i></div></div>
+        <div class="lost">The message and Start are under the keyboard</div>
+      </div></div>
+      <figcaption><span class="tag">Now</span><b>The settings first</b>Project, branch and agent are right most of the time: they are the ones used last.</figcaption>
+    </figure>
+    <figure>
+      <div class="ph"><div class="scr">
+        <div class="top"><div class="big">studio</div></div>
+        <div class="dim"></div>
+        <div class="sheet" style="bottom:292px;padding-bottom:12px"><div class="grab"></div><h3>New session</h3>
+          <div class="field first" style="color:var(--text)">Make the pairing code expire after ten minutes</div>
+          <div class="chips"><div class="chip">arakun<svg width="13" height="13" style="color:var(--faint)"><use href="#down"/></svg></div><div class="chip">env/brave-otter<svg width="13" height="13" style="color:var(--faint)"><use href="#down"/></svg></div><div class="chip">Claude Code <small>Sonnet 5.5</small><svg width="13" height="13" style="color:var(--faint)"><use href="#down"/></svg></div></div>
+          <div class="foot"><div class="btn" style="border-color:transparent;padding-left:4px">More options</div><span class="sp"></span><div class="btn pri">Start</div></div>
+        </div>
+        <div class="keys" aria-hidden="true"><div><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><div><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><div><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><div><i></i></div></div>
+      </div></div>
+      <figcaption><span class="tag new">Proposed</span><b>The message, then where and who</b>The box is first and has the cursor. Project, branch and agent are three chips under it; a chip opens its choices in place, as its row does today, and they wrap to a second line when they are long. The sheet rides above the keyboard.</figcaption>
+    </figure>
+    <figure>
+      <div class="ph"><div class="scr">
+        <div class="top" style="padding-bottom:4px"><div class="round s"><svg width="18" height="18" style="transform:rotate(180deg)"><use href="#right"/></svg></div><div style="flex:1"><div style="font-size:22px;line-height:30px;font-weight:600">New session</div></div></div>
+        <div class="list">
+          <div class="field first" style="margin-top:8px">What should Claude Code do?</div>
+          <div class="grp">Where</div>
+          <div class="rows">
+            <div class="r"><div class="g t">Project</div><span class="d">arakun</span><svg width="18" height="18" style="color:var(--faint)"><use href="#right"/></svg></div>
+            <div class="r"><div class="g t">Branch</div><span class="d">env/brave-otter</span><svg width="18" height="18" style="color:var(--faint)"><use href="#right"/></svg></div>
+          </div>
+          <div class="grp">Who</div>
+          <div class="rows">
+            <div class="r"><div class="g t">Agent</div><span class="d">Claude Code</span><svg width="18" height="18" style="color:var(--faint)"><use href="#right"/></svg></div>
+            <div class="r"><div class="g t">Model</div><span class="d">Sonnet 5.5</span><svg width="18" height="18" style="color:var(--faint)"><use href="#right"/></svg></div>
+            <div class="r"><div class="g t">Reasoning</div><span class="d">High</span><svg width="18" height="18" style="color:var(--faint)"><use href="#right"/></svg></div>
+          </div>
+        </div>
+        <div style="position:absolute;left:16px;right:16px;bottom:24px"><div class="btn pri off" style="height:48px;font-size:15px;border-radius:12px">Start session</div></div>
+      </div></div>
+      <figcaption><span class="tag new">Proposed</span><b>The full form, on one screen</b>The same order. Each setting is one row with its value; a tap opens that list. Start session stays at the bottom edge instead of the end of the scroll.</figcaption>
+    </figure>
+  </div>
+
+  <h2 id="sheets"><span>5</span>Sheets that can be pulled down</h2>
+  <p class="lead">Every sheet draws a grabber, and nothing happens when it is dragged: a sheet closes only from the dimmed strip above it. It also fades in over 24 points where a sheet on a phone slides up from the edge. Drag this one.</p>
+  <div class="grid">
+    <figure>
+      <div class="ph"><div class="scr" id="stage">
+        <div class="top"><div class="big">studio</div><div class="round"><svg width="18" height="18"><use href="#user"/></svg></div></div>
+        <div class="search"><svg width="18" height="18"><use href="#find"/></svg>Search sessions</div>
+        <div class="list"><div class="grp needs">Needs you · 1</div><div class="card needs"><div class="l1"><span class="slot"><span class="mark n"></span></span><span class="t">Fix the relay reconnect</span></div><div class="l2 in">Needs you · arakun · env/brave-otter</div></div>
+          <div style="margin-top:24px"><button class="btn" type="button" id="openSheet">Open the sheet</button></div></div>
+        <div class="dim" id="scrim"></div>
+        <div class="sheet try" id="sheet" role="dialog" aria-label="Account"><div class="grab"></div><h3>Account</h3>
+          <div class="rows">
+            <div class="r"><svg width="20" height="20" style="color:var(--subtle)"><use href="#pc"/></svg><div class="g"><div class="t">studio</div><div class="d">Connected</div></div><svg width="18" height="18" style="color:var(--accent-ink)"><use href="#tick"/></svg></div>
+            <div class="r"><div class="g"><div class="t">Plan limits</div><div class="d">How much of each agent's plan is used</div></div><svg width="18" height="18" style="color:var(--faint)"><use href="#right"/></svg></div>
+            <div class="r"><div class="g t">Settings</div><svg width="18" height="18" style="color:var(--faint)"><use href="#right"/></svg></div>
+            <div class="r"><div class="g t">Reconnect</div></div>
+          </div>
+          <div class="foot"><span class="sp"></span><button class="btn" type="button" id="closeSheet">Close</button></div>
+        </div>
+      </div></div>
+      <figcaption><span class="tag new">Proposed · try it</span><b>Follows the finger</b>Past a third of its height, or flicked, it closes; short of that it settles back. The dimming fades with it. The Close button here stands in for the scrim, Back and Escape, which stay.</figcaption>
+    </figure>
+    <figure style="width:auto;max-width:520px">
+      <table>
+        <tr><th>What</th><th>Now</th><th>Proposed</th></tr>
+        <tr><td>Opening</td><td>Fades in, moving 24 pt</td><td>Slides up from the bottom edge in 220 ms</td></tr>
+        <tr><td>Closing</td><td>Scrim, Back, Escape</td><td>Those, and a drag or flick down</td></tr>
+        <tr><td>Keyboard up</td><td>The sheet stays where it is</td><td>The sheet rides above the keyboard</td></tr>
+        <tr><td>Long content</td><td>Scrolls inside</td><td>Scrolls inside; a drag closes only from the top of the scroll</td></tr>
+        <tr><td>Reduce Motion</td><td>No movement</td><td>No movement; a drag still closes</td></tr>
+        <tr><td>Wide window</td><td>A card in the middle</td><td>Unchanged, no drag</td></tr>
+      </table>
+    </figure>
+  </div>
+
+  <h2 id="touch"><span>6</span>Touch feedback that fits what happened</h2>
+  <p class="lead">The one tap the app gives today, when a hold completes, is the system's long buzz on an iPhone, which cannot be shortened. Nothing else is felt. These go through one helper in the kit, are silent on the web, and follow the phone's own setting for touch feedback.</p>
+  <table>
+    <tr><th>When</th><th>What is felt</th></tr>
+    <tr><td>A hold to allow completes</td><td>Success: two quick taps</td></tr>
+    <tr><td>Deny, Stop</td><td>One light tap</td></tr>
+    <tr><td>A message is sent</td><td>One light tap</td></tr>
+    <tr><td>An answer or a message could not be sent</td><td>Error: three short taps, with the toast that says why</td></tr>
+    <tr><td>A sheet passes the point where letting go closes it</td><td>One soft tap</td></tr>
+    <tr><td>Scrolling, typing, opening a row</td><td>Nothing</td></tr>
+  </table>
+
+  <h2 id="not">Left out, on purpose</h2>
+  <ul class="out">
+    <li><b>A tab bar.</b> The design doc settled on one list with the account sheet; nothing found here argues against it.</li>
+    <li><b>Swiping a row to allow.</b> A swipe is easy to make by accident while scrolling; the hold exists so a stray touch cannot allow anything.</li>
+    <li><b>New colors, type or corners.</b> Every screen already takes them from the theme, in dark and light. This changes layout and behavior only.</li>
+    <li><b>Agent logos in rows.</b> They are other companies' marks; a row's words are enough.</li>
+    <li><b>The session's transcript, Settings, Plan limits, sign-in and pairing.</b> Looked at and left as they are.</li>
+  </ul>
+</main>
+
+<script type="module">
+// The hold to allow, as HoldButton does it: 700 ms, or two presses with a keyboard.
+const hold = document.getElementById("hold"), word = document.getElementById("holdWord"), said = document.getElementById("said");
+const card = document.getElementById("askCard"), again = document.getElementById("again"), head = document.getElementById("needsHead");
+const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+let from = 0, frame = 0, armed = false;
+const answer = (text) => { card.hidden = true; head.textContent = "Needs you · 1"; said.textContent = " " + text; again.hidden = false; };
+const fill = (n) => hold.style.setProperty("--fill", String(n));
+const tick = () => { const n = Math.min(1, (performance.now() - from) / 700); if (!still) fill(n); if (n >= 1) { fill(0); answer("Allowed once."); } else frame = requestAnimationFrame(tick); };
+hold.addEventListener("pointerdown", (e) => { try { hold.setPointerCapture(e.pointerId); } catch {} from = performance.now(); frame = requestAnimationFrame(tick); });
+for (const up of ["pointerup", "pointercancel"]) hold.addEventListener(up, () => { cancelAnimationFrame(frame); fill(0); });
+hold.addEventListener("keydown", (e) => { if (e.key !== "Enter" && e.key !== " ") return; e.preventDefault(); if (armed) answer("Allowed once."); else { armed = true; word.textContent = "Press again to allow"; } });
+hold.addEventListener("blur", () => { armed = false; word.textContent = "Hold to allow"; });
+document.getElementById("deny").addEventListener("click", () => answer("Denied."));
+again.addEventListener("click", () => { card.hidden = false; head.textContent = "Needs you · 2"; said.textContent = ""; again.hidden = true; armed = false; word.textContent = "Hold to allow"; });
+
+// The sheet: it follows the pointer down, and closes past a third of its height or on a flick.
+const sheet = document.getElementById("sheet"), scrim = document.getElementById("scrim"), stage = document.getElementById("stage");
+const ease = still ? "none" : "transform 220ms cubic-bezier(.2,.8,.2,1), opacity 220ms";
+let y0 = 0, t0 = 0, dy = 0, dragging = false;
+const place = (d, moving) => { const h = sheet.offsetHeight; sheet.style.transition = moving ? "none" : ease; scrim.style.transition = moving ? "none" : ease; sheet.style.transform = `translateY(${d}px)`; scrim.style.opacity = String(1 - Math.min(1, d / h)); };
+const shut = () => { place(sheet.offsetHeight + 4, false); scrim.style.pointerEvents = "none"; sheet.inert = true; };
+const show = () => { sheet.inert = false; scrim.style.pointerEvents = ""; place(0, false); };
+// The stage is drawn at 72%: a pointer's distance is that much shorter than the sheet's.
+const scale = () => stage.getBoundingClientRect().width / stage.offsetWidth;
+sheet.addEventListener("pointerdown", (e) => { if (e.target.closest("button")) return; dragging = true; y0 = e.clientY; t0 = performance.now(); dy = 0; try { sheet.setPointerCapture(e.pointerId); } catch {} });
+sheet.addEventListener("pointermove", (e) => { if (!dragging) return; dy = Math.max(0, (e.clientY - y0) / scale()); place(dy, true); });
+for (const up of ["pointerup", "pointercancel"]) sheet.addEventListener(up, () => { if (!dragging) return; dragging = false; const fast = dy / Math.max(1, performance.now() - t0) > 0.6; if (dy > sheet.offsetHeight / 3 || (fast && dy > 24)) shut(); else place(0, false); });
+scrim.addEventListener("click", shut);
+document.getElementById("closeSheet").addEventListener("click", () => { shut(); document.getElementById("openSheet").focus(); });
+document.getElementById("openSheet").addEventListener("click", show);
+sheet.addEventListener("keydown", (e) => { if (e.key === "Escape") { shut(); document.getElementById("openSheet").focus(); } });
+</script>
+</html>

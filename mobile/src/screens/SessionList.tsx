@@ -3,13 +3,15 @@
 // by project, with search above. The computer's name is the title.
 
 import { useRouter } from "expo-router";
-import { useContext, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { useContext, useEffect, useMemo, useState } from "react";
+import { Platform, Pressable, RefreshControl, SectionList, StyleSheet, View } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { useAccount } from "../account/AccountProvider";
 import { usePicked } from "../account/picked";
+import { useAccountCall } from "../account/useAccountCall";
 import { agoText, clock } from "../lib/format";
-import { LinkContext, useLink } from "../lib/link";
+import { LinkContext, useLink, type Link } from "../lib/link";
 import type { InboxSession } from "../lib/model";
 import { useMuted } from "../lib/mute";
 import { offlineLine, offlineSince } from "../lib/offline";
@@ -17,10 +19,12 @@ import { agentName } from "../lib/places";
 import { asksLine, connecting, connectingHint, listGroups } from "../lib/sessions";
 import { openSession } from "../lib/start";
 import { textStyles, tokens, useTheme } from "../theme";
-import { Empty, Failed, Icon, Loading, OfflineBanner, StatusMark, Text, type SessionState } from "../ui";
-import { AccountButton } from "./AccountSheet";
+import { Empty, Failed, Icon, Loading, OfflineBanner, Sheet, StatusMark, Text, type SessionState } from "../ui";
+import { AccountButton, ComputerSwitcher } from "./AccountSheet";
+import { askComputers } from "./Computers";
 import { PlusButton } from "./PlusButton";
 import { SearchField } from "./SearchField";
+import { Counts } from "./session/Entry";
 
 const STATE: Record<NonNullable<InboxSession["status"]>, SessionState> = {
   working: "working",
@@ -28,6 +32,9 @@ const STATE: Record<NonNullable<InboxSession["status"]>, SessionState> = {
   error: "failed",
   idle: "done",
 };
+
+// The status mark's width, kept free on a done row too, so every title starts on one edge.
+const MARK = 8;
 
 /** The line under a row's title: the state's word first, then what it asks, who runs it or when. */
 export function rowLine(s: InboxSession, now?: number): string {
@@ -45,16 +52,45 @@ export function rowLine(s: InboxSession, now?: number): string {
   }
 }
 
-/** A session in the list: its mark and title, "Failed" when it failed, and its line; `where` first in the line, in a list of several computers. */
-export function SessionRow({ s, muted, onOpen, where }: { s: InboxSession; muted: boolean; onOpen: (id: string) => void; where?: string }) {
+/**
+ * Where a session runs, at the end of its line: its environment when that is
+ * not the project's own folder, after the project when the rows around it are
+ * of several (`mixed`). "" when the heading over the row says it all.
+ */
+export function placeLine(s: Pick<InboxSession, "project" | "env">, mixed = false): string {
+  const env = s.env && s.env !== s.project ? s.env : "";
+  return [mixed ? (s.project ?? "") : "", env].filter(Boolean).join(" · ");
+}
+
+/** "24 lines added, 6 removed", for a screen reader; "" when nothing changed. */
+export function changeWords(s: Pick<InboxSession, "added" | "removed">): string {
+  const lines = (n: number) => `${n} line${n === 1 ? "" : "s"}`;
+  if (s.added && s.removed) return `${lines(s.added)} added, ${s.removed} removed`;
+  if (s.added) return `${lines(s.added)} added`;
+  return s.removed ? `${lines(s.removed)} removed` : "";
+}
+
+export interface SessionRowProps {
+  s: InboxSession;
+  muted: boolean;
+  onOpen: (id: string) => void;
+  /** Its computer, first in the line, in a list of several computers. */
+  where?: string;
+  /** The rows around it are of several projects: the line names its own. */
+  mixed?: boolean;
+}
+
+/** A session in the list: its mark, title and change, "Failed" when it failed, and its line. */
+export function SessionRow({ s, muted, onOpen, where, mixed }: SessionRowProps) {
   const theme = useTheme();
   const status = s.status ?? "idle";
   const title = s.title || "Untitled session";
-  const line = [where, rowLine(s)].filter(Boolean).join(" · ");
+  const line = [where, rowLine(s), placeLine(s, mixed)].filter(Boolean).join(" · ");
   const failed = status === "error";
-  const label = [title, failed ? "Failed" : "", muted ? "Muted" : "", line].filter(Boolean).join(", ");
+  const label = [title, failed ? "Failed" : "", muted ? "Muted" : "", line, changeWords(s)].filter(Boolean).join(", ");
   return (
     <Pressable
+      testID={`row-${s.id}`}
       accessibilityRole="button"
       accessibilityLabel={label}
       onPress={() => onOpen(s.id)}
@@ -72,24 +108,44 @@ export function SessionRow({ s, muted, onOpen, where }: { s: InboxSession; muted
         },
       ]}
     >
-      <View style={[styles.line, { gap: theme.space.md }]}>
+      {/* Wraps: with large text the change drops under the title before the title loses width. */}
+      <View style={[styles.line, styles.wrap, { columnGap: theme.space.md }]}>
         <View style={styles.mark}>
           <StatusMark state={STATE[status]} />
         </View>
-        <Text variant="bodyStrong" numberOfLines={2} style={styles.grow}>
+        <Text variant="bodyStrong" numberOfLines={2} style={styles.title}>
           {title}
         </Text>
-        {muted ? <Icon name="notification-off01" size={12} tone="textFaint" /> : null}
+        {muted ? (
+          <View style={styles.level}>
+            <Icon name="notification-off01" size={12} tone="textFaint" />
+          </View>
+        ) : null}
+        {s.added || s.removed ? (
+          <View style={styles.level}>
+            <Counts added={s.added} removed={s.removed} />
+          </View>
+        ) : null}
         {failed ? (
           <Text variant="callout" tone="error">
             Failed
           </Text>
         ) : null}
       </View>
-      <Text variant="callout" tone="textSubtle" numberOfLines={2}>
+      <Text variant="callout" tone="textSubtle" numberOfLines={2} style={{ paddingLeft: MARK + theme.space.md }}>
         {line}
       </Text>
     </Pressable>
+  );
+}
+
+/** The heading over a group of sessions; what needs you says how many. */
+function GroupHead({ name, needs, count }: { name: string; needs?: boolean; count: number }) {
+  const theme = useTheme();
+  return (
+    <Text variant="eyebrow" accessibilityRole="header" tone={needs ? "accentInk" : "textFaint"} style={{ paddingHorizontal: theme.space.xxs }}>
+      {needs ? `${name} · ${count}` : name}
+    </Text>
   );
 }
 
@@ -97,6 +153,7 @@ export function SessionRow({ s, muted, onOpen, where }: { s: InboxSession; muted
 export function SessionGroup({
   name,
   needs,
+  mixed = needs,
   rows,
   muted,
   onOpen,
@@ -104,6 +161,8 @@ export function SessionGroup({
 }: {
   name: string;
   needs?: boolean;
+  /** The rows are of several projects. What needs you always is. */
+  mixed?: boolean;
   rows: InboxSession[];
   muted: string[];
   onOpen: (id: string) => void;
@@ -112,24 +171,21 @@ export function SessionGroup({
   const theme = useTheme();
   return (
     <View testID={`group-${name}`} style={{ marginTop: theme.space.xl, gap: theme.space.sm }}>
-      <Text variant="eyebrow" accessibilityRole="header" tone={needs ? "accentInk" : "textFaint"} style={{ paddingHorizontal: theme.space.xxs }}>
-        {needs ? `${name} · ${rows.length}` : name}
-      </Text>
+      <GroupHead name={name} needs={needs} count={rows.length} />
       {rows.map((s) => (
-        <SessionRow key={s.id} s={s} muted={muted.includes(s.id)} onOpen={onOpen} where={where?.(s)} />
+        <SessionRow key={s.id} s={s} muted={muted.includes(s.id)} onOpen={onOpen} where={where?.(s)} mixed={mixed} />
       ))}
     </View>
   );
 }
 
-/** What the list holds: the sessions, or why there are none. */
-function Body({ query, onOpen }: { query: string; onOpen: (id: string) => void }) {
+/** Why the list has no rows: it is still coming, the computer is away, or there are none. */
+function Nothing({ query }: { query: string }) {
   const link = useContext(LinkContext);
   const inbox = useLink((s) => s.inbox);
   const connected = useLink((s) => s.connected);
   const host = useLink((s) => s.host);
   const pcOffline = useLink((s) => s.pcOffline);
-  const muted = useMuted();
   // The native app's link goes through the relay to the computer picked.
   const through = usePicked();
   // The computer names itself with its first list: till then nothing is known.
@@ -151,19 +207,69 @@ function Body({ query, onOpen }: { query: string; onOpen: (id: string) => void }
     );
   }
   if (!inbox.length) return <Empty title="No sessions yet" hint="Start one with +, or on the computer." />;
-
-  const { needs, projects, loose, found } = listGroups(inbox, query);
   // What found nothing, with no button: the search box is the way out.
-  if (!found) return <Empty icon="search01" title={`No sessions match “${query.trim()}”`} />;
-  return (
-    <>
-      {needs.length ? <SessionGroup name="Needs you" needs rows={needs} muted={muted} onOpen={onOpen} /> : null}
-      {projects.map((p) => (
-        <SessionGroup key={p.name} name={p.name || "No project"} rows={p.rows} muted={muted} onOpen={onOpen} />
-      ))}
-      {loose.length ? <SessionGroup name="Other" rows={loose} muted={muted} onOpen={onOpen} /> : null}
-    </>
+  return <Empty icon="search01" title={`No sessions match “${query.trim()}”`} />;
+}
+
+// How long a pull waits for the computer's list before the spinner goes;
+// the banner says what is wrong by then.
+export const REFRESH_WAIT_MS = 8000;
+
+/** Pulling the list down: the link starts over, and the spinner stays until a list comes. */
+function useRefresh(link: Link | null, inbox: InboxSession[]) {
+  // The list as it was when the pull asked; a new one ends the wait.
+  const [asked, setAsked] = useState<InboxSession[] | null>(null);
+  useEffect(() => {
+    if (!asked) return;
+    const timer = setTimeout(() => setAsked(null), REFRESH_WAIT_MS);
+    return () => clearTimeout(timer);
+  }, [asked]);
+  return {
+    refreshing: asked === inbox,
+    refresh: () => {
+      if (!link) return;
+      setAsked(inbox);
+      link.retryNow();
+    },
+  };
+}
+
+/** The computer's name over the list. With several computers it is the button that switches between them. */
+function Title({ name }: { name: string }) {
+  const theme = useTheme();
+  const { signedIn } = useAccount();
+  const computers = useAccountCall(askComputers).answer;
+  const [open, setOpen] = useState(false);
+  const title = (
+    <Text variant="largeTitle" accessibilityRole="header" numberOfLines={1} style={styles.shrink}>
+      {name}
+    </Text>
   );
+  if (!signedIn || computers.k !== "done" || computers.value.length < 2) return <View style={styles.grow}>{title}</View>;
+  return (
+    <View style={styles.grow}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`${name}, switch computers`}
+        accessibilityState={{ expanded: open }}
+        onPress={() => setOpen(true)}
+        style={({ pressed }) => [styles.line, styles.name, { gap: theme.space.sm }, pressed && styles.pressed]}
+      >
+        {title}
+        <Icon name="arrow-down01" size={20} tone="textSubtle" />
+      </Pressable>
+      <Sheet open={open} title="Computers" onClose={() => setOpen(false)}>
+        {open ? <ComputerSwitcher close={() => setOpen(false)} /> : null}
+      </Sheet>
+    </View>
+  );
+}
+
+interface Section {
+  name: string;
+  needs?: boolean;
+  mixed?: boolean;
+  data: InboxSession[];
 }
 
 export function SessionList() {
@@ -171,14 +277,26 @@ export function SessionList() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const link = useContext(LinkContext);
+  const inbox = useLink((s) => s.inbox);
   const connected = useLink((s) => s.connected);
   const host = useLink((s) => s.host);
   const pcOffline = useLink((s) => s.pcOffline);
   const waking = useLink((s) => s.waking);
   const wakeRefused = useLink((s) => s.wakeRefused);
+  const muted = useMuted();
   const [query, setQuery] = useState("");
   const since = offlineSince(link, connected);
   const offline = connected ? "" : offlineLine({ pcOffline, host, waking, wakeRefused }, since);
+  const { refreshing, refresh } = useRefresh(link, inbox);
+
+  const sections = useMemo<Section[]>(() => {
+    const { needs, projects, loose } = listGroups(inbox, query);
+    return [
+      { name: "Needs you", needs: true, mixed: true, data: needs },
+      ...projects.map((p) => ({ name: p.name || "No project", data: p.rows })),
+      { name: "Other", data: loose },
+    ].filter((g) => g.data.length);
+  }, [inbox, query]);
 
   // Through the link first, so the session screen finds it open.
   const open = (id: string) => {
@@ -191,20 +309,34 @@ export function SessionList() {
     <SafeAreaView edges={["top"]} style={styles.page}>
       <OfflineBanner line={offline} />
       <View style={[styles.head, { gap: theme.space.md, paddingHorizontal: side, paddingTop: theme.space.xs, paddingBottom: theme.space.md }]}>
-        <Text variant="largeTitle" accessibilityRole="header" numberOfLines={1} style={styles.grow}>
-          {host || "Sessions"}
-        </Text>
+        <Title name={host || "Sessions"} />
         <AccountButton />
       </View>
       <SearchField value={query} onChange={setQuery} />
-      <ScrollView
+      {/* A list that draws only the rows near the screen: an inbox can hold hundreds. */}
+      <SectionList
+        testID="sessions"
+        sections={sections}
+        keyExtractor={(s) => s.id}
+        renderSectionHeader={({ section }) => (
+          <View testID={`group-${section.name}`} style={{ paddingTop: theme.space.xl, paddingBottom: theme.space.sm }}>
+            <GroupHead name={section.name} needs={section.needs} count={section.data.length} />
+          </View>
+        )}
+        renderItem={({ item, section }) => <SessionRow s={item} muted={muted.includes(item.id)} onOpen={open} mixed={section.mixed} />}
+        ItemSeparatorComponent={() => <View style={{ height: theme.space.sm }} />}
+        ListEmptyComponent={<Nothing query={query} />}
+        // A heading that stayed at the top would lie over the rows: it has no ground of its own.
+        stickySectionHeadersEnabled={false}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
+        // The browser's own reload does this on the web.
+        refreshControl={
+          Platform.OS === "web" ? undefined : <RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={theme.color.link} colors={[theme.color.link]} />
+        }
         // The last row clears the +, which floats over the end of the list.
-        contentContainerStyle={[styles.grow, { paddingHorizontal: side, paddingBottom: theme.space.xxxl * 3 }]}
-      >
-        <Body query={query} onOpen={open} />
-      </ScrollView>
+        contentContainerStyle={[styles.fill, { paddingHorizontal: side, paddingBottom: theme.space.xxxl * 3 }]}
+      />
       <View style={[styles.fab, { right: side, bottom: Math.max(insets.bottom, theme.space.xl) + theme.space.md }]}>
         <PlusButton />
       </View>
@@ -216,9 +348,17 @@ const styles = StyleSheet.create({
   page: { flex: 1 },
   row: { borderWidth: StyleSheet.hairlineWidth },
   line: { flexDirection: "row", alignItems: "flex-start" },
+  wrap: { flexWrap: "wrap" },
   // Level with the first line of the title.
-  mark: { height: textStyles.bodyStrong.lineHeight, justifyContent: "center" },
+  mark: { width: MARK, height: textStyles.bodyStrong.lineHeight, justifyContent: "center" },
+  level: { height: textStyles.bodyStrong.lineHeight, justifyContent: "center" },
+  // Half the row at least: what follows it wraps before the title gets narrower.
+  title: { flexGrow: 1, flexShrink: 1, flexBasis: "50%", minWidth: 0 },
   grow: { flexGrow: 1, flexShrink: 1, minWidth: 0 },
+  shrink: { flexShrink: 1, minWidth: 0 },
+  fill: { flexGrow: 1 },
+  name: { alignItems: "center", alignSelf: "flex-start", maxWidth: "100%" },
+  pressed: { opacity: 0.6 },
   fab: { position: "absolute" },
   head: { flexDirection: "row", alignItems: "center" },
 });
