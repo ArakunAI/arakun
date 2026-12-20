@@ -55,11 +55,13 @@ in and out, compact. Errors are `{"error":{"code","message",…}}`.
 | `POST /canvases/:id/ops` `{client?, base?, ops:[…]}`                  | apply a batch atomically; `{seq, results:[{seq, id?}]}`; errors below                                           |
 | `GET /canvases/:id/ops?since=N`                                       | the ops after N, or `{reset:true}` when they are gone                                                           |
 | `GET /canvases/:id/ws[?client=C&since=N]`                             | WebSocket, see `src/protocol.ts`                                                                                |
+| `GET /canvases/:id/versions`                                          | its snapshots, newest first: `{versions:[{id, seq, label, bytes, createdAt, createdBy}]}`                       |
 | `POST /canvases/:id/versions` `{label?}`                              | snapshot the whole canvas to R2; no body for no label                                                           |
 | `GET /canvases/:id/access`                                            | owner only: who has a role: `{access:[{account, role, createdAt}]}`                                             |
 | `PUT /canvases/:id/access` `{account, role}`                          | owner only: give a GitHub id `editor` or `viewer` (or change it); 409 `not_allowed` if not let in               |
 | `DELETE /canvases/:id/access/:account`                                | owner only: take that account's role away; 409 `last_owner` for the only owner                                  |
 | `GET /frames/:id[?canvas=C][&raw=1]`                                  | a frame with its source; `raw=1` answers only the HTML; 409 `ambiguous` in several canvases                     |
+| `GET /frames/:id?at=SEQ[&canvas=C][&raw=1]`                           | the frame as it was at that seq, with `at` and the `version` it was rebuilt from; see [History](#history)       |
 | `POST /assets[?name=N]`                                               | upload the body with its `Content-Type`; `{hash, path, url, type, bytes, deduped}`                              |
 | `GET /assets/:sha256[.ext]`                                           | the file; no session, immutable                                                                                 |
 | `DELETE /assets/:sha256[.ext]`                                        | the uploader only; 409 `in_use` while any canvas mentions the hash (names only yours, `others` counts the rest) |
@@ -91,6 +93,29 @@ free again afterwards.
 
 `DELETE /assets/:sha256` looks for the hash in every canvas (frames, components, tokens and
 web fonts) and refuses while one uses it. Snapshots are not searched.
+
+### History
+
+`GET /frames/:id?at=SEQ` rebuilds the frame as it was at that seq, in the Worker: it takes the
+latest version at or before SEQ (or, with none, the empty canvas, when the op log goes back to
+seq 1), asks the Durable Object only for the ops after it up to SEQ, and replays them with
+`model.applyOp`. It counts against the ops rate limit.
+
+- 400 `future`: SEQ is after the canvas's seq.
+- 404: the frame did not exist at SEQ. The index has only the frames there now, so a frame
+  deleted since needs `?canvas=`.
+- 410 `history_gone`: an op between the version and SEQ is no longer kept (the log keeps the
+  last 1000; an import empties it, so a range that crosses the import is gone), the version's
+  snapshot is missing from R2, or the snapshot is from another generation. A version taken
+  later makes the seqs after it readable again.
+- 413 `too_large`: the version is over 2 MiB gzipped.
+
+Each life of a canvas id has a generation, kept in the Durable Object and in every snapshot.
+A deleted canvas's versions keep their rows and snapshots, and a canvas made again under its id
+neither lists them (they predate it) nor rebuilds from them (another generation). Snapshots from
+before generations have none and are never rebuilt from. Versions are taken only by
+`POST /canvases/:id/versions` and before a delete, not on a timer; once a delete has started,
+no other snapshot is taken.
 
 ### Operations
 
