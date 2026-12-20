@@ -1019,6 +1019,43 @@ fn secret_command(req: &Request, done: oneshot::Sender<Reply>, cx: &mut gpui::As
     .detach();
 }
 
+/// Where `open-canvas` goes: a canvas by its id or its link, and a page and a
+/// frame on it by id. A page or a frame needs the canvas, as ids are only
+/// looked up in the open one.
+#[cfg(feature = "canvas")]
+fn canvas_at(
+    canvas: Option<String>,
+    page: Option<String>,
+    frame: Option<String>,
+) -> Result<Option<actions::CanvasAt>, Refusal> {
+    let Some(canvas) = canvas.map(|c| c.trim().to_string()) else {
+        if page.is_some() || frame.is_some() {
+            return Err(Refusal::BadArgument(
+                // l10n: CLI reply to `arakun action`, printed in a terminal.
+                "open-canvas needs --canvas with --page or --frame".into(),
+            ));
+        }
+        return Ok(None);
+    };
+    let base = crate::canvas::client::base_url();
+    let canvas = crate::canvas::client::canvas_in(&canvas, &base)
+        .map(str::to_string)
+        .unwrap_or(canvas);
+    if canvas.is_empty() || canvas.contains(['/', ' ']) {
+        return Err(Refusal::BadArgument(format!(
+            // l10n: CLI reply to `arakun action`, printed in a terminal.
+            "--canvas of open-canvas is a canvas id or its link, not `{canvas}`; \
+             arakun canvas open takes a name"
+        )));
+    }
+    let id = |v: Option<String>| v.map(|v| v.trim().to_string()).filter(|v| !v.is_empty());
+    Ok(Some(actions::CanvasAt {
+        canvas,
+        page: id(page),
+        frame: id(frame),
+    }))
+}
+
 /// The act an action request names, from its `--<name> <value>` arguments.
 /// A path is taken from `cwd`, where the command ran; the objects of the
 /// window are looked up in `window`, and a CI run in the project of `env`,
@@ -1162,7 +1199,11 @@ fn act_from(
         "open-github" => Act::OpenGitHub,
         "open-memory" => Act::OpenMemory,
         #[cfg(feature = "canvas")]
-        "open-canvas" => Act::OpenCanvas,
+        "open-canvas" => Act::OpenCanvas(canvas_at(
+            optional("canvas"),
+            optional("page"),
+            optional("frame"),
+        )?),
         #[cfg(feature = "canvas")]
         "canvas-open" => Act::CanvasOpen,
         "toggle-todo" => Act::ToggleTodo(u64::from(actions::number(def, "todo", &text("todo"))?)),
@@ -1674,6 +1715,39 @@ mod tests {
                 assert_eq!(suggest.first(), Some(&"split-right"));
             }
             other => panic!("{other:?}"),
+        }
+    }
+
+    #[cfg(feature = "canvas")]
+    #[test]
+    fn open_canvas_takes_a_canvas_and_where_on_it() {
+        use crate::actions::CanvasAt;
+        assert_eq!(build("open-canvas", &[]), Ok(Act::OpenCanvas(None)));
+        assert_eq!(
+            build("open-canvas", &[("canvas", "cv1"), ("frame", "f3")]),
+            Ok(Act::OpenCanvas(Some(CanvasAt {
+                canvas: "cv1".into(),
+                page: None,
+                frame: Some("f3".into()),
+            })))
+        );
+        let link = format!("{}/cv1", crate::canvas::client::base_url());
+        assert_eq!(
+            build("open-canvas", &[("canvas", &link), ("page", "p2")]),
+            Ok(Act::OpenCanvas(Some(CanvasAt {
+                canvas: "cv1".into(),
+                page: Some("p2".into()),
+                frame: None,
+            })))
+        );
+        for args in [
+            &[("frame", "f3")][..],
+            &[("page", "p2")],
+            &[("canvas", "Demo App")],
+            &[("canvas", "https://example.com/a/b")],
+        ] {
+            let refused = build("open-canvas", args).unwrap_err();
+            assert_eq!(refused.code(), "bad-argument", "{args:?}");
         }
     }
 

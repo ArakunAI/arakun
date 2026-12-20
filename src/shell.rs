@@ -2956,6 +2956,24 @@ impl Shell {
         cx.notify();
     }
 
+    /// Opens the Canvas tab on a canvas from the backend, at the page and frame `at`
+    /// names: how `arakun canvas open` shows a person what an agent made.
+    #[cfg(feature = "canvas")]
+    pub(super) fn open_canvas_at(
+        &mut self,
+        at: crate::actions::CanvasAt,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if !self.has_projects() {
+            self.open_picker(window, cx);
+            return;
+        }
+        self.open_canvas_tab(None, window, cx);
+        self.canvas_view
+            .update(cx, |v, cx| v.open_at(at.canvas, at.page, at.frame, cx));
+    }
+
     /// Gives the Usage tab the session titles and project names it shows.
     fn sync_usage_view(&self, cx: &mut Context<Self>) {
         let mut titles = std::collections::HashMap::new();

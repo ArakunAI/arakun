@@ -19,6 +19,7 @@ mod el;
 mod guide;
 mod images;
 mod lookup;
+mod open;
 mod page;
 mod read;
 mod scene;
@@ -37,7 +38,7 @@ use table::{num, size, table};
 pub const COMMANDS: &[&str] = &[
     "ls", "show", "pages", "cat", "tokens", "comp", "shot", "create", "new", "put", "edit",
     "apply", "mv", "rm", "dup", "page", "share", "unshare", "access", "up", "find", "el", "set",
-    "mv-el", "guide", "scene", "help",
+    "mv-el", "guide", "scene", "open", "help",
 ];
 
 /// The overview's first line.
@@ -45,7 +46,10 @@ const TITLE: &str = "arakun canvas — design canvases on canvas.arakun.ai, for 
 
 /// The overview's sections: a heading, then the lines of each group in this order.
 const SECTIONS: &[(&str, &[&str])] = &[
-    ("Read", &[read::HELP, comp::HELP_READ, shot::HELP]),
+    (
+        "Read",
+        &[read::HELP, comp::HELP_READ, shot::HELP, open::HELP],
+    ),
     (
         "Write",
         &[
@@ -105,6 +109,7 @@ const COMMAND_HELP: &[&[(&str, &str)]] = &[
     el::COMMAND_HELP,
     scene::COMMAND_HELP,
     guide::COMMAND_HELP,
+    open::COMMAND_HELP,
     &[(
         "help",
         "arakun canvas help [command]\n  This help, or a command's.\n",
@@ -253,6 +258,7 @@ fn dispatch<W: std::io::Write>(ctx: &mut Ctx<W>, args: &[String]) -> Res {
         "mv-el" => el::mv_el(ctx, rest),
         "page" => page::page(ctx, rest),
         "up" => up::up(ctx, rest),
+        "open" => open::open(ctx, rest),
         _ => Err(Fail::Usage("help", format!("no command {cmd}"))),
     }
 }
@@ -293,6 +299,7 @@ mod tests {
         assert!(handles(&s(&["--help"])));
         assert!(handles(&s(&["ls"])));
         assert!(handles(&s(&["edit", "f1"])));
+        assert!(handles(&s(&["open", "Demo App", "--frame", "f1"])));
         assert!(!handles(&s(&["--stats"])));
         assert!(!handles(&s(&["./canvas.json"])));
         assert!(!handles(&s(&["https://doop.arakun.dev/c/x"])));

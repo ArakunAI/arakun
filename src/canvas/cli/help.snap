@@ -12,6 +12,8 @@ Read
                                       render locally; prints path WxH size
   shot --page P --canvas C [--scale 0.5] [-o sheet.png]
                                       one contact sheet of the page's frames
+  open <canvas> [--page P] [--frame F]
+                                      show it in the app, the frame selected
 Write
   create <name>                       new canvas; prints its id
   share <canvas> <github-id> --role editor|viewer
@@ -71,6 +73,8 @@ Read
                                       render locally; prints path WxH size
   shot --page P --canvas C [--scale 0.5] [-o sheet.png]
                                       one contact sheet of the page's frames
+  open <canvas> [--page P] [--frame F]
+                                      show it in the app, the frame selected
 Write
   create <name>                       new canvas; prints its id
   share <canvas> <github-id> --role editor|viewer
@@ -130,6 +134,8 @@ Read
                                       render locally; prints path WxH size
   shot --page P --canvas C [--scale 0.5] [-o sheet.png]
                                       one contact sheet of the page's frames
+  open <canvas> [--page P] [--frame F]
+                                      show it in the app, the frame selected
 Write
   create <name>                       new canvas; prints its id
   share <canvas> <github-id> --role editor|viewer
@@ -499,6 +505,20 @@ script that fails; new without stdin starts from a small template. new prints:
 id page x,y wxh seq. shot draws the moment --t seconds into the loop (default 0)
 at --scale (default 1) to $TMPDIR/arakun-canvas/ and prints: path WxH size; a
 local .rhai draws at --size (default 800x600). `guide scene` has the format.
+==== arakun canvas help open
+arakun canvas open <canvas> [--page P] [--frame F]
+arakun canvas open --frame F
+  Shows the canvas in the Canvas tab of the running Arakun and brings its window
+  up: on page P (id, name or number), or the page frame F is on, with F zoomed
+  to fit and selected. Prints: opened <canvas> [page <id>] [frame <id>].
+  Fails when the app is not running; nothing else needs it.
+==== arakun canvas open --help
+arakun canvas open <canvas> [--page P] [--frame F]
+arakun canvas open --frame F
+  Shows the canvas in the Canvas tab of the running Arakun and brings its window
+  up: on page P (id, name or number), or the page frame F is on, with F zoomed
+  to fit and selected. Prints: opened <canvas> [page <id>] [frame <id>].
+  Fails when the app is not running; nothing else needs it.
 ==== arakun canvas help help
 arakun canvas help [command]
   This help, or a command's.

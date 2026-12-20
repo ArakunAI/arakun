@@ -517,6 +517,8 @@ pub struct CanvasView {
     drag: Option<Point<Pixels>>,
     /// Selected frames by id, on the page on the stage.
     selection: Vec<String>,
+    /// The frame the next fit frames instead of the whole page (`arakun canvas open`).
+    fit_to: Option<String>,
     /// A canvas from the backend: its live copy, socket, lazy loading and history.
     remote: Option<edit::Remote>,
     /// The account's canvases on the backend, listed when nothing is open.
@@ -671,6 +673,7 @@ impl CanvasView {
             space: false,
             drag: None,
             selection: Vec::new(),
+            fit_to: None,
             remote: None,
             home: edit::Home::default(),
             home_loads: 0,
@@ -928,6 +931,7 @@ impl CanvasView {
         // the last canvas's renders still land (and stop early): they count until then
         self.rendered_ms = 0.;
         self.selection.clear();
+        self.fit_to = None;
         self.gesture = None;
         self.leave_frame();
         self.scenes.borrow_mut().clear();
@@ -1935,6 +1939,7 @@ impl CanvasView {
 
     fn fit(&mut self, cx: &mut Context<Self>) {
         self.glide.set(None);
+        self.fit_to = None;
         let mut cam = self.camera.get();
         cam.fit = true;
         self.camera.set(cam);
@@ -2618,6 +2623,8 @@ struct Scene {
     button: Option<usize>,
     /// The entered frame's hovered and selected elements.
     marks: Option<elements::Marks>,
+    /// The frame a fit frames instead of the whole page.
+    fit_to: Option<usize>,
 }
 
 fn paint_stage(
@@ -2670,8 +2677,12 @@ fn paint_stage(
     if bench.borrow().as_ref().is_some_and(|b| b.zoom == 0.) {
         bench.replace(None);
     }
+    let fit_box = match scene.fit_to.and_then(|i| scene.canvas.frames.get(i)) {
+        Some(f) => Some((f.x, f.y, f.w as f32, f.h as f32)),
+        None => scene.canvas.extent(),
+    };
     if cam.fit
-        && let Some((x, y, w, h)) = scene.canvas.extent()
+        && let Some((x, y, w, h)) = fit_box
     {
         let (bw, bh) = (
             bounds.size.width.as_f32() - 2. * FIT_PAD,
@@ -3323,6 +3334,10 @@ impl Render for CanvasView {
                     present: presenting,
                     button: self.present_button_frame(),
                     marks: self.marks().filter(|_| presenting.is_none()),
+                    fit_to: self
+                        .fit_to
+                        .as_ref()
+                        .and_then(|id| index.get(id.as_str()).copied()),
                 };
                 let (camera, stage, gpu, stats) = (
                     self.camera.clone(),
