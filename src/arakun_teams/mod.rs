@@ -482,7 +482,7 @@ impl Teams {
                 self.forget_request();
                 self.error = Some(t!("teams-account-session-ended"));
                 self.stop_retrying();
-                cx.background_spawn(async move { keyring::clear(&session_account()) })
+                cx.background_spawn(async move { forget_stored_session() })
                     .detach();
             }
             // Asking again failed: what the server said before still stands.
@@ -807,7 +807,7 @@ impl Teams {
             end_session(
                 &session,
                 base.as_deref(),
-                || keyring::clear(&session_account()),
+                forget_stored_session,
                 api::logout,
             );
         })
@@ -1076,7 +1076,23 @@ fn keep_session(signed: &api::SignedIn) -> Result<(), String> {
         "arakun: Teams session",
         signed.session.expose(),
     )
-    .map_err(String::from)
+    .map_err(String::from)?;
+    forget_canvas_copy();
+    Ok(())
+}
+
+/// Forgets the stored session, and the copy `arakun canvas` keeps of it.
+fn forget_stored_session() {
+    keyring::clear(&session_account());
+    forget_canvas_copy();
+}
+
+/// `arakun canvas` keeps the session for ten minutes in a private file so its runs need
+/// not each open the keyring. Without this, a run would still act with a session the app
+/// signed out of, or replaced, until that copy expired.
+fn forget_canvas_copy() {
+    #[cfg(feature = "canvas")]
+    crate::canvas::session::Store::user().forget();
 }
 
 /// What went wrong with an email sign-in, as a sentence: the server's own
