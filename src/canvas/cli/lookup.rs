@@ -67,8 +67,17 @@ pub(super) fn find_page<'a>(state: &'a CanvasState, arg: &str) -> Res<&'a PageRe
     )))
 }
 
-/// The canvas a frame is on: `--canvas`, or what an earlier run learned, or the server's
-/// index.
+/// What a frame is looked up for.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(super) enum For {
+    /// May go where an earlier run saw the frame.
+    Read,
+    /// Asks the server's index every time: only it knows whether the id is now on a
+    /// second canvas, and then refuses to choose (see `known`).
+    Write,
+}
+
+/// The canvas a frame is to be changed on: `--canvas`, or the server's index.
 pub(super) fn frame_canvas<W: std::io::Write>(
     ctx: &mut Ctx<W>,
     frame: &str,
@@ -77,23 +86,22 @@ pub(super) fn frame_canvas<W: std::io::Write>(
     if let Some(c) = a.val("--canvas") {
         return canvas_id(ctx, c);
     }
-    if let Some(c) = ctx.known()?.canvas_of(frame) {
-        return Ok(c.to_string());
-    }
-    Ok(fetch_frame(ctx, frame, None)?.value.canvas)
+    Ok(fetch_frame(ctx, frame, None, For::Write)?.value.canvas)
 }
 
-/// A frame with its source. Without a canvas it is found through what an earlier run
-/// learned, or the server's index; a frame made a moment ago may not be in the index
-/// yet, so a miss there is asked again twice.
+/// A frame with its source. Without a canvas, a read goes where an earlier run saw the
+/// frame, and falls back to the server's index when it is not there; a write always asks
+/// the index. A frame made a moment ago may not be in the index yet, so a miss there is
+/// asked again twice.
 pub(super) fn fetch_frame<W: std::io::Write>(
     ctx: &mut Ctx<W>,
     frame: &str,
     canvas: Option<&str>,
+    use_: For,
 ) -> Res<client::Answer<client::Frame>> {
-    let learned = match canvas {
-        Some(_) => None,
-        None => ctx.known()?.canvas_of(frame).map(str::to_string),
+    let learned = match (canvas, use_) {
+        (None, For::Read) => ctx.known()?.canvas_of(frame).map(str::to_string),
+        _ => None,
     };
     if let Some(c) = learned {
         match ctx.client()?.frame(frame, Some(&c)) {
@@ -109,13 +117,17 @@ pub(super) fn fetch_frame<W: std::io::Write>(
                 tries += 1;
                 std::thread::sleep(Duration::from_millis(800));
             }
-            r => break r?,
+            r => break r,
         }
     };
     if canvas.is_none() {
-        ctx.known.add_frame(frame, &found.value.canvas);
+        // What the index says replaces what an earlier run learned, a miss or a refusal too.
+        match &found {
+            Ok(f) => ctx.known.add_frame(frame, &f.value.canvas),
+            Err(_) => ctx.known.drop_frame(frame),
+        }
     }
-    Ok(found)
+    Ok(found?)
 }
 
 /// Records the frames a batch made on `canvas` and forgets the ones it deleted.
@@ -127,7 +139,9 @@ pub(super) fn learn<W: std::io::Write>(
 ) {
     for (op, made) in ops.iter().zip(&done.results) {
         match op.get("op").and_then(serde_json::Value::as_str) {
-            Some("create_frame" | "create_scene_frame") => {
+            // An id the batch chose may already be on another canvas; only one the server
+            // made is known to be on this one alone.
+            Some("create_frame" | "create_scene_frame") if op.get("id").is_none() => {
                 if let Some(id) = &made.id {
                     ctx.known.add_frame(id, canvas);
                 }
@@ -202,16 +216,17 @@ mod tests {
         assert_eq!(canvas_id(&mut c, "cv1").unwrap(), "cv1");
     }
 
+    const F1_ON_CV1: &str = r#"{"canvas":"cv1","id":"f1","page":"p1","name":"F","kind":"html","x":0,"y":0,"w":10,"h":10,"z":0,"locked":false,"bytes":1,"rev":1,"source":"<p>"}"#;
+    const F1_ON_CV2: &str = r#"{"canvas":"cv2","id":"f1","page":"p1","name":"F","kind":"html","x":0,"y":0,"w":10,"h":10,"z":0,"locked":false,"bytes":1,"rev":1,"source":"<p>"}"#;
+
     #[test]
-    fn a_frame_found_once_is_not_looked_up_again() {
-        let frame = r#"{"canvas":"cv1","id":"f1","page":"p1","name":"F","kind":"html","x":0,"y":0,"w":10,"h":10,"z":0,"locked":false,"bytes":1,"rev":1,"source":"<p>"}"#;
-        let (url, seen) = serve(vec![(200, frame), (200, frame)]);
+    fn a_frame_found_once_is_read_where_it_was_found() {
+        let (url, seen) = serve(vec![(200, F1_ON_CV1), (200, F1_ON_CV1)]);
         let mut c = ctx(&url);
-        assert_eq!(frame_canvas(&mut c, "f1", &args(&["f1"])).unwrap(), "cv1");
+        fetch_frame(&mut c, "f1", None, For::Read).unwrap();
         assert!(seen.recv().unwrap().starts_with("GET /frames/f1 "));
-        assert_eq!(frame_canvas(&mut c, "f1", &args(&["f1"])).unwrap(), "cv1");
-        // A read now names the canvas, so the server skips its index.
-        fetch_frame(&mut c, "f1", None).unwrap();
+        // The second read names the canvas, so the server skips its index.
+        fetch_frame(&mut c, "f1", None, For::Read).unwrap();
         assert!(
             seen.recv()
                 .unwrap()
@@ -220,13 +235,39 @@ mod tests {
     }
 
     #[test]
+    fn a_write_asks_the_index_whatever_an_earlier_run_learned() {
+        let (url, seen) = serve(vec![(200, F1_ON_CV2)]);
+        let mut c = ctx(&url);
+        c.known.add_frame("f1", "cv1");
+        assert_eq!(frame_canvas(&mut c, "f1", &args(&["f1"])).unwrap(), "cv2");
+        assert!(seen.recv().unwrap().starts_with("GET /frames/f1 "));
+        assert_eq!(c.known.canvas_of("f1"), Some("cv2"));
+    }
+
+    #[test]
+    fn a_write_to_an_id_on_two_canvases_is_refused_and_the_entry_dropped() {
+        let ambiguous = r#"{"error":{"code":"ambiguous","message":"frame f1 is in more than one canvas; add ?canvas="}}"#;
+        let (url, _seen) = serve(vec![(409, ambiguous)]);
+        let mut c = ctx(&url);
+        c.known.add_frame("f1", "cv1");
+        assert!(frame_canvas(&mut c, "f1", &args(&["f1"])).is_err());
+        assert_eq!(c.known.canvas_of("f1"), None);
+    }
+
+    #[test]
     fn a_frame_gone_from_its_canvas_is_asked_of_the_index() {
-        let frame = r#"{"canvas":"cv2","id":"f1","page":"p1","name":"F","kind":"html","x":0,"y":0,"w":10,"h":10,"z":0,"locked":false,"bytes":1,"rev":1,"source":"<p>"}"#;
+        let frame = F1_ON_CV2;
         let missing = r#"{"error":{"code":"not_found","message":"frame f1 not found"}}"#;
         let (url, seen) = serve(vec![(404, missing), (200, frame)]);
         let mut c = ctx(&url);
         c.known.add_frame("f1", "cv1");
-        assert_eq!(fetch_frame(&mut c, "f1", None).unwrap().value.canvas, "cv2");
+        assert_eq!(
+            fetch_frame(&mut c, "f1", None, For::Read)
+                .unwrap()
+                .value
+                .canvas,
+            "cv2"
+        );
         assert!(
             seen.recv()
                 .unwrap()
@@ -244,14 +285,17 @@ mod tests {
             json!({"op": "create_frame", "name": "A"}),
             json!({"op": "delete", "frame": "old"}),
             json!({"op": "set_name", "frame": "x", "name": "B"}),
+            json!({"op": "create_frame", "id": "hero", "name": "C"}),
         ];
-        let done: Applied = serde_json::from_value(
-            json!({"seq": 3, "results": [{"id": "new"}, {"id": null}, {"id": "x"}]}),
-        )
+        let done: Applied = serde_json::from_value(json!({"seq": 3, "results": [
+            {"id": "new"}, {"id": null}, {"id": "x"}, {"id": "hero"}
+        ]}))
         .unwrap();
         learn(&mut c, "cv1", &ops, &done);
         assert_eq!(c.known.canvas_of("new"), Some("cv1"));
         assert_eq!(c.known.canvas_of("old"), None);
         assert_eq!(c.known.canvas_of("x"), None);
+        // An id the batch chose may be on another canvas too.
+        assert_eq!(c.known.canvas_of("hero"), None);
     }
 }

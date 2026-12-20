@@ -10,7 +10,9 @@ use lienzo::embed::{Edit, NodeRef, Page, source};
 use rayon::prelude::*;
 use serde_json::{Value, json};
 
-use super::{Args, Ctx, Fail, Res, canvas_id, canvas_state, client, fetch_frame, find_page, parse};
+use super::{
+    Args, Ctx, Fail, For, Res, canvas_id, canvas_state, client, fetch_frame, find_page, parse,
+};
 use crate::canvas::element::{self, Session};
 use crate::canvas::props::{self, Kind};
 use crate::canvas::query::{self, Selector, fmt_path};
@@ -134,12 +136,17 @@ impl Laid {
     }
 }
 
-pub(super) fn lay_out<W: std::io::Write>(ctx: &mut Ctx<W>, frame: &str, a: &Args) -> Res<Laid> {
+pub(super) fn lay_out<W: std::io::Write>(
+    ctx: &mut Ctx<W>,
+    frame: &str,
+    a: &Args,
+    use_: For,
+) -> Res<Laid> {
     let canvas = match a.val("--canvas") {
         Some(c) => Some(canvas_id(ctx, c)?),
         None => None,
     };
-    let f = fetch_frame(ctx, frame, canvas.as_deref())?.value;
+    let f = fetch_frame(ctx, frame, canvas.as_deref(), use_)?.value;
     if f.info.kind == "scene" {
         return Err(Fail::Msg(format!(
             "{frame} is a scene frame; elements are in HTML frames only"
@@ -320,7 +327,7 @@ pub(super) fn find<W: std::io::Write>(ctx: &mut Ctx<W>, args: &[String]) -> Res 
             "--page goes with --canvas C and no frame".into(),
         ));
     }
-    let laid = lay_out(ctx, &frame, &a)?;
+    let laid = lay_out(ctx, &frame, &a, For::Read)?;
     let page = laid.page();
     let found = q.run(page);
     if found.is_empty() {
@@ -635,7 +642,7 @@ pub(super) fn el<W: std::io::Write>(ctx: &mut Ctx<W>, args: &[String]) -> Res {
             format!("--styles {group}: key, box, text or all"),
         ));
     }
-    let laid = lay_out(ctx, &frame, &a)?;
+    let laid = lay_out(ctx, &frame, &a, For::Read)?;
     let n = laid.node(&path)?;
     let page = laid.page();
     let outer = page
@@ -899,7 +906,7 @@ pub(super) fn set<W: std::io::Write>(ctx: &mut Ctx<W>, args: &[String]) -> Res {
     }
     let mut plans = Vec::new();
     for (frame, paths) in &targets {
-        let laid = lay_out(ctx, frame, &a)?;
+        let laid = lay_out(ctx, frame, &a, For::Write)?;
         if laid.info.locked {
             return Err(Fail::Msg(format!(
                 "frame {frame} is locked; unlock it in the Canvas tab first"
@@ -1042,7 +1049,7 @@ pub(super) fn mv_el<W: std::io::Write>(ctx: &mut Ctx<W>, args: &[String]) -> Res
                 .map_err(|_| Fail::Usage("mv-el", format!("--index {s}: a position from 0")))
         })
         .transpose()?;
-    let mut laid = lay_out(ctx, &frame, &a)?;
+    let mut laid = lay_out(ctx, &frame, &a, For::Write)?;
     if laid.info.locked {
         return Err(Fail::Msg(format!(
             "frame {frame} is locked; unlock it in the Canvas tab first"

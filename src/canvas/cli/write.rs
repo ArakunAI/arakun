@@ -5,8 +5,9 @@ use std::io::{IsTerminal as _, Write as _};
 use serde_json::Value;
 
 use super::{
-    Args, Ctx, Fail, Res, applied, canvas_id, canvas_state, fetch_frame, find_page, frame_canvas,
-    learn, need_point, need_seq, need_size, num, one_pos, parse, parse_point, stdin_text, table,
+    Args, Ctx, Fail, For, Res, applied, canvas_id, canvas_state, fetch_frame, find_page,
+    frame_canvas, learn, need_point, need_seq, need_size, num, one_pos, parse, parse_point,
+    stdin_text, table,
 };
 use crate::canvas::client::{self, Applied, CanvasState, Op};
 
@@ -403,7 +404,7 @@ pub(super) fn rm<W: std::io::Write>(ctx: &mut Ctx<W>, args: &[String]) -> Res {
             Some(c) => Some(canvas_id(ctx, c)?),
             None => None,
         };
-        let f = fetch_frame(ctx, &frame, given.as_deref())?.value;
+        let f = fetch_frame(ctx, &frame, given.as_deref(), For::Write)?.value;
         eprint!(
             "delete frame {} \"{}\" ({}x{}) from canvas {}? [y/N] ",
             f.info.id,

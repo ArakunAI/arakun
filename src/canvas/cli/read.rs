@@ -3,8 +3,8 @@
 use serde_json::{Value, json};
 
 use super::{
-    Ctx, Fail, Res, canvas_id, canvas_state, fetch_frame, find_page, num, one_pos, parse, size,
-    table,
+    Ctx, Fail, For, Res, canvas_id, canvas_state, fetch_frame, find_page, num, one_pos, parse,
+    size, table,
 };
 use crate::canvas::client::{self, CanvasState, CanvasSummary, Token};
 
@@ -96,7 +96,7 @@ pub(super) fn cat<W: std::io::Write>(ctx: &mut Ctx<W>, args: &[String]) -> Res {
         None => None,
     };
     if ctx.json {
-        let f = fetch_frame(ctx, &frame, canvas.as_deref())?;
+        let f = fetch_frame(ctx, &frame, canvas.as_deref(), For::Read)?;
         return ctx.json(&f.json);
     }
     let learned = match &canvas {
@@ -110,7 +110,7 @@ pub(super) fn cat<W: std::io::Write>(ctx: &mut Ctx<W>, args: &[String]) -> Res {
         // Gone from where an earlier run saw it: ask the index, which says what is true.
         Err(client::Error::NotFound(_)) if learned.is_some() => {
             ctx.known.drop_frame(&frame);
-            ctx.client()?.frame_source(&frame, None)?
+            fetch_frame(ctx, &frame, None, For::Read)?.value.source
         }
         r => r?,
     };

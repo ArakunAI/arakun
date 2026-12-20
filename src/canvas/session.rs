@@ -96,16 +96,25 @@ impl Store {
         }
     }
 
-    /// What runs learned about the server's ids (`cli::known`), unless unused for a day.
+    /// What runs learned about the server's ids (`cli::known`), unless nothing was
+    /// learned for a day (the age is the last write's).
     pub fn known(&self) -> Option<String> {
         fresh(&self.dir.as_ref()?.join(KNOWN), KNOWN_TTL)
     }
 
-    pub fn set_known(&self, text: &str) {
-        if let Some(dir) = &self.dir {
-            // Like the session: a run that can't write it asks the server again next time.
-            let _ = write_private(&dir.join(KNOWN), text);
-        }
+    /// Rewrites what runs learned from what is there now, holding the lock, so runs side
+    /// by side don't undo each other's changes. `change` gets the current text and
+    /// returns the new one.
+    pub fn update_known(&self, change: impl FnOnce(Option<String>) -> String) {
+        let Some(dir) = &self.dir else {
+            return;
+        };
+        // Like the session: a run that can't write it asks the server again next time.
+        let Ok(_lock) = self.lock(dir) else {
+            return;
+        };
+        let text = change(fresh(&dir.join(KNOWN), KNOWN_TTL));
+        let _ = write_private(&dir.join(KNOWN), &text);
     }
 
     fn read_in_time<F>(&self, read: F) -> Result<Option<String>, Error>
@@ -277,7 +286,10 @@ mod tests {
         s.ttl = Duration::ZERO;
         assert_eq!(s.get(|| Ok(Some("new".into()))), Ok(Some("new".into())));
         s.ttl = Duration::from_secs(60);
-        s.set_known("{}");
+        s.update_known(|old| {
+            assert_eq!(old, None);
+            "{}".into()
+        });
         assert_eq!(s.known().as_deref(), Some("{}"));
         s.forget();
         assert!(!dir.join("session").exists());

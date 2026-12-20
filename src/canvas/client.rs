@@ -551,6 +551,11 @@ impl Client {
         }
     }
 
+    /// Whether the session is the app's, from the keyring or the cache beside it.
+    pub(crate) fn shared_session(&self) -> bool {
+        self.shared_session
+    }
+
     /// The session, for the canvas's WebSocket handshake. Never print it.
     pub(crate) fn session(&self) -> &str {
         &self.session

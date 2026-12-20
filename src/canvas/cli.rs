@@ -31,7 +31,7 @@ mod up;
 mod write;
 
 use args::{Args, need_point, need_seq, need_size, one_pos, parse, parse_point, stdin_text};
-use lookup::{applied, canvas_id, canvas_state, fetch_frame, find_page, frame_canvas, learn};
+use lookup::{For, applied, canvas_id, canvas_state, fetch_frame, find_page, frame_canvas, learn};
 use table::{num, size, table};
 
 /// The words after `arakun canvas` this module answers; anything else opens the tab.
