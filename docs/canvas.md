@@ -113,6 +113,11 @@ with the zoom it made: what to send when Ctrl+wheel zooms oddly with your mouse.
 prints each frame render that fails. A frame that fails at a scale is tried once more,
 then renders at half that scale, so it stays as sharp as lienzo can make it.
 
+`arakun canvas --bench [zoom] [px/s]` pans the open canvas over every frame by itself,
+and `arakun canvas --stats` then gives its frame times. `tools/bench/canvas.sh` measures
+opening, panning and editing a 300-frame canvas against the tab's budget (16 ms an edit,
+120 frames a second while it moves); the `bench` skill says how to read it.
+
 Inside a frame, as in Figma: with a frame selected, double-click it (or Ctrl/Cmd+click
 any frame) to enter it and select the element under the pointer. A click then selects
 the deepest element there that stands on its own (a paragraph rather than a `b` in it),

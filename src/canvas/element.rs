@@ -1252,27 +1252,29 @@ mod tests {
             moved.html
         );
     }
-    /// `CANVAS_EDIT_BENCH=<exported folder> cargo test … -- --ignored edit_bench`: what
-    /// hit tests and edits cost on real frames, as the tab makes them (2x rasters).
-    /// `CANVAS_EDIT_BENCH_N` frames (12 by default).
+    /// `CANVAS_BENCH=<saved canvas> cargo test --profile release-local … -- --ignored
+    /// _bench --nocapture` (`tools/bench/canvas.sh` runs it): what hit tests and edits
+    /// cost on `CANVAS_BENCH_N` frames (30 by default) spread over the whole canvas, as
+    /// the tab makes them (2x rasters), against the budget of an edit repainted in 16 ms.
     #[test]
     #[ignore]
     fn edit_bench() {
-        let Ok(dir) = std::env::var("CANVAS_EDIT_BENCH") else {
+        let Ok(dir) = std::env::var("CANVAS_BENCH") else {
             return;
         };
-        let n: usize = std::env::var("CANVAS_EDIT_BENCH_N")
+        let n: usize = std::env::var("CANVAS_BENCH_N")
             .ok()
             .and_then(|v| v.parse().ok())
-            .unwrap_or(12);
-        let doc = crate::canvas::load::load(&dir).expect("the export loads");
-        let frames: Vec<_> = doc
+            .unwrap_or(30);
+        let doc = crate::canvas::load::load(&dir).expect("the canvas loads");
+        let all: Vec<_> = doc
             .pages
             .iter()
             .flat_map(|p| &p.frames)
             .filter(|f| !f.scene)
-            .take(n)
             .collect();
+        let step = all.len().div_ceil(n.max(1)).max(1);
+        let frames: Vec<_> = all.into_iter().step_by(step).collect();
         let (mut hits, mut opens) = (Vec::new(), Vec::new());
         let mut edits: Vec<(&str, f32, f32, f32, usize, usize)> = Vec::new();
         for f in frames {
@@ -1358,5 +1360,16 @@ mod tests {
                 q(&mut tiles, 1.),
             );
         }
+        // the whole edit, from the new HTML to the raster with its tiles cut again
+        const BUDGET_MS: f32 = 16.;
+        let mut total: Vec<f32> = edits.iter().map(|e| e.1 + e.2).collect();
+        let over = total.iter().filter(|&&t| t > BUDGET_MS).count();
+        eprintln!(
+            "edit (layout + repaint) x{}: p50 {:.1} p95 {:.1} max {:.1} ms; {over} over the {BUDGET_MS} ms budget",
+            total.len(),
+            q(&mut total, 0.5),
+            q(&mut total, 0.95),
+            q(&mut total, 1.),
+        );
     }
 }
