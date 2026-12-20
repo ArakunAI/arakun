@@ -29,6 +29,7 @@ use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use futures::channel::mpsc;
@@ -342,6 +343,8 @@ enum Done {
         /// dropped, and one of a frame that moved in the list still finds it.
         job: u64,
         first: Box<raster::First>,
+        /// The raster bytes it counted in `flying`.
+        bytes: usize,
     },
     Tick {
         canvas: u64,
@@ -371,6 +374,7 @@ enum Done {
         key: sharp::FrameKey,
         scale: f32,
         raster: Option<Box<Raster>>,
+        bytes: usize,
     },
     /// A frame's page for the element tools, opened or laid out again (None: lienzo
     /// panicked on it).
@@ -385,6 +389,8 @@ enum Done {
         tick: bool,
         job: u64,
         epoch: u64,
+        /// A render's raster bytes counted in `flying` (0 for a tick).
+        bytes: usize,
     },
 }
 
@@ -483,7 +489,14 @@ pub struct CanvasView {
     present: Option<present::Present>,
     present_out: ui::motion::Leaving<()>,
     wake: mpsc::UnboundedSender<()>,
+    /// Renders and exact renders on the pool, of this canvas or one shown before: those
+    /// stop early (`live`), but hold threads and memory until they land.
     in_flight: usize,
+    /// The raster bytes of the renders in `in_flight` (`schedule::IN_FLIGHT_BYTES`).
+    flying: usize,
+    /// `generation`, for the renders on the pool: one of a canvas no longer shown
+    /// returns before it rasterizes.
+    live: Arc<AtomicU64>,
     rendered_ms: f32,
     camera: Rc<Cell<Camera>>,
     stage: Rc<Cell<Option<Bounds<Pixels>>>>,
@@ -634,6 +647,8 @@ impl CanvasView {
             present_out: ui::motion::Leaving::default(),
             wake,
             in_flight: 0,
+            flying: 0,
+            live: Arc::new(AtomicU64::new(0)),
             rendered_ms: 0.,
             camera: Rc::new(Cell::new(Camera {
                 pan: point(0., 0.),
@@ -886,6 +901,7 @@ impl CanvasView {
 
     fn show(&mut self, canvas: Canvas) {
         self.generation += 1;
+        self.live.store(self.generation, Ordering::Relaxed);
         self.rasters = vec![None; canvas.frames.len()];
         self.rendering = vec![None; canvas.frames.len()];
         self.epochs = vec![0; canvas.frames.len()];
@@ -898,7 +914,7 @@ impl CanvasView {
         self.anim_busy = 0;
         self.clock = Instant::now();
         self.anim_stats = AnimStats::default();
-        self.in_flight = 0;
+        // the last canvas's renders still land (and stop early): they count until then
         self.rendered_ms = 0.;
         self.selection.clear();
         self.gesture = None;
@@ -1076,23 +1092,28 @@ impl CanvasView {
         self.schedule_fetches();
         self.pump_sharp(&canvas);
         let threads = raster::pool().current_num_threads();
-        if !schedule::may_start(0, self.in_flight, threads) {
+        if !schedule::may_start(0, self.in_flight, threads, self.flying, 0) {
             return;
         }
         todo.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
         let now = Instant::now();
         for (order, _, i, scale, exact) in todo {
+            let f = &canvas.frames[i];
+            let bytes =
+                (sharp::device_len(f.w, scale) * sharp::device_len(f.h, scale)) as usize * 4;
             // in order, and a later order never has more slots: nothing after this starts
-            if !schedule::may_start(order, self.in_flight, threads) {
+            // (nor a smaller frame further down the list, ahead of this one)
+            if !schedule::may_start(order, self.in_flight, threads, self.flying, bytes) {
                 break;
             }
             let page_now = self.page_ms(i, now);
+            self.in_flight += 1;
+            self.flying += bytes;
             if exact {
-                self.start_exact(&canvas, i, scale, page_now);
+                self.start_exact(&canvas, i, scale, page_now, bytes);
                 continue;
             }
             self.rendering[i] = Some(scale);
-            self.in_flight += 1;
             let job = self.next_token();
             self.jobs[i] = job;
             self.stale[i] = false;
@@ -1101,7 +1122,21 @@ impl CanvasView {
             let base = f.base_url.clone().or_else(|| canvas.base_url.clone());
             let tx = self.done_tx.clone();
             let generation = self.generation;
+            let live = self.live.clone();
             raster::pool().spawn(move || {
+                let failed = Done::Failed {
+                    canvas: generation,
+                    index: i,
+                    tick: false,
+                    job,
+                    epoch: 0,
+                    bytes,
+                };
+                // another canvas opened while it waited for a thread
+                if live.load(Ordering::Relaxed) != generation {
+                    let _ = tx.unbounded_send(failed);
+                    return;
+                }
                 let first = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                     raster::rasterize(&f.html, f.w, f.h, base.as_deref(), scale, page_now)
                 }));
@@ -1111,14 +1146,9 @@ impl CanvasView {
                         index: i,
                         job,
                         first: Box::new(first),
+                        bytes,
                     },
-                    Err(_) => Done::Failed {
-                        canvas: generation,
-                        index: i,
-                        tick: false,
-                        job,
-                        epoch: 0,
-                    },
+                    Err(_) => failed,
                 });
             });
         }
@@ -1163,26 +1193,33 @@ impl CanvasView {
         }
     }
 
-    /// Starts frame `i`'s exact render at `scale` on the pool.
-    fn start_exact(&mut self, canvas: &Canvas, i: usize, scale: f32, page_now: f64) {
+    /// Starts frame `i`'s exact render at `scale` on the pool (`pump` counted it in
+    /// `in_flight`, its raster's `bytes` in `flying`).
+    fn start_exact(&mut self, canvas: &Canvas, i: usize, scale: f32, page_now: f64, bytes: usize) {
         let f = canvas.frames[i].clone();
         let key = sharp::FrameKey::of(&f, canvas.base_url.as_deref());
         self.exact.borrow_mut().start(key.clone(), scale);
-        self.in_flight += 1;
         let base = f.base_url.clone().or_else(|| canvas.base_url.clone());
         let tx = self.done_tx.clone();
         let generation = self.generation;
+        let live = self.live.clone();
         raster::pool().spawn(move || {
-            let raster = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                raster::rasterize_exact(&f.html, f.w, f.h, base.as_deref(), scale, page_now)
-            }))
-            .ok()
-            .map(Box::new);
+            // another canvas opened while it waited for a thread: nothing to render
+            let raster = (live.load(Ordering::Relaxed) == generation)
+                .then(|| {
+                    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                        raster::rasterize_exact(&f.html, f.w, f.h, base.as_deref(), scale, page_now)
+                    }))
+                    .ok()
+                })
+                .flatten()
+                .map(Box::new);
             let _ = tx.unbounded_send(Done::Exact {
                 canvas: generation,
                 key,
                 scale,
                 raster,
+                bytes,
             });
         });
     }
@@ -1320,6 +1357,12 @@ impl CanvasView {
         }
     }
 
+    /// A render of `bytes` left the pool, of this canvas or an earlier one.
+    fn landed(&mut self, bytes: usize) {
+        self.in_flight = self.in_flight.saturating_sub(1);
+        self.flying = self.flying.saturating_sub(bytes);
+    }
+
     fn rendered(&mut self, d: Done, cx: &mut Context<Self>) {
         match d {
             Done::Element { canvas, landed } => {
@@ -1333,11 +1376,13 @@ impl CanvasView {
                 key,
                 scale,
                 raster,
+                bytes,
             } => {
+                self.landed(bytes);
+                // the clock pumps the freed slot once the new canvas has fitted
                 if canvas != self.generation {
                     return;
                 }
-                self.in_flight = self.in_flight.saturating_sub(1);
                 let live = self.canvas.as_ref().is_some_and(|c| {
                     c.frames
                         .iter()
@@ -1391,7 +1436,11 @@ impl CanvasView {
                 tick,
                 job,
                 epoch,
+                bytes,
             } => {
+                if !tick {
+                    self.landed(bytes);
+                }
                 if canvas != self.generation {
                     return;
                 }
@@ -1402,7 +1451,6 @@ impl CanvasView {
                         self.anims[index] = None;
                     }
                 } else {
-                    self.in_flight = self.in_flight.saturating_sub(1);
                     if let Some(index) = Self::slot(&self.jobs, index, job) {
                         let scale = self.rendering[index].take().unwrap_or(1.);
                         self.jobs[index] = 0;
@@ -1427,11 +1475,13 @@ impl CanvasView {
                 index,
                 job,
                 first,
+                bytes,
             } => {
+                self.landed(bytes);
+                // the clock pumps the freed slot once the new canvas has fitted
                 if canvas != self.generation {
                     return;
                 }
-                self.in_flight = self.in_flight.saturating_sub(1);
                 let Some(index) = Self::slot(&self.jobs, index, job) else {
                     // its frame changed or left while it rendered
                     self.pump();
@@ -1631,6 +1681,7 @@ impl CanvasView {
                         tick: true,
                         job: 0,
                         epoch,
+                        bytes: 0,
                     },
                 });
             });
