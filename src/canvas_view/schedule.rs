@@ -28,7 +28,7 @@ pub(super) fn may_start(
         AHEAD
     };
     // a frame on screen larger than the budget still renders, alone; one off screen
-    // waits until nothing is in flight, so it never holds up what is on screen
+    // never starts, so it never holds up what is on screen
     (in_flight == 0 && order <= 1) || (in_flight < cap && flying + bytes <= IN_FLIGHT_BYTES)
 }
 

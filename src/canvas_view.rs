@@ -1112,6 +1112,11 @@ impl CanvasView {
             let f = &canvas.frames[i];
             let bytes =
                 (sharp::device_len(f.w, scale) * sharp::device_len(f.h, scale)) as usize * 4;
+            // an off-screen frame over the whole budget never starts; skipped, so the
+            // smaller ones after it still render ahead
+            if order > 1 && bytes > schedule::IN_FLIGHT_BYTES {
+                continue;
+            }
             // in order, and a later order never has more slots: nothing after this starts
             // (nor a smaller frame further down the list, ahead of this one)
             if !self.flight.may_start(order, threads, bytes) {
