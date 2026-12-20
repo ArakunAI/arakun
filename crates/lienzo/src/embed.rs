@@ -1283,6 +1283,18 @@ mod tests {
         );
         let a = drawn(&mut moving, 0.);
         assert!(!Arc::ptr_eq(&a, &drawn(&mut moving, 500.)));
+        // moving at 0 and still once it ended: the frozen end is not the start
+        let mut frozen = Page::new(
+            &page(
+                "<animate attributeName=%22r%22 from=%221%22 to=%224%22 dur=%221s%22 \
+                 fill=%22freeze%22/>",
+            ),
+            &Options::default(),
+        );
+        let a = drawn(&mut frozen, 0.);
+        let b = drawn(&mut frozen, 5000.);
+        assert!(!Arc::ptr_eq(&a, &b));
+        assert!(Arc::ptr_eq(&b, &drawn(&mut frozen, 6000.)));
     }
 
     #[test]

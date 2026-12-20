@@ -2502,12 +2502,13 @@ impl Painter<'_> {
             return d.clone();
         }
         // an SVG rasterizes at the device scale factor, and its animations at the page
-        // time; one that changes nothing from then on looks the same at any later time
+        // time; one that changes nothing from then on looks the same at any later time.
+        // A still one has no time in its key, so it never meets one moving at 0
         let moving = self
             .svg(url)
             .is_some_and(|d| d.activity(self.time_ms).changes);
-        let at = if moving { self.time_ms } else { 0. };
-        let key = format!("{url}#{size:?}#{}#{at}", crate::value::dsf());
+        let at = moving.then_some(self.time_ms);
+        let key = format!("{url}#{size:?}#{}#{at:?}", crate::value::dsf());
         if let Some(d) = self.images.get(&key) {
             return d.clone();
         }
