@@ -99,8 +99,10 @@ does to the largest canvases, against the tab's budget: an edit repainted in 16 
 120 frames a second while the plane moves.
 
 ```sh
-CARGO=agent-cargo tools/bench/canvas.sh --app /tmp/arakun-main/target/release/arakun
+tools/bench/canvas.sh --app /tmp/arakun-main/target/release/arakun --runs 3
 ```
+
+It runs plain `cargo`; `CARGO=<command>` runs another one in its place.
 
 - Without `--canvas DIR` it writes a synthetic saved canvas of 300 frames
   (`tools/bench/canvas_export.py`: phone screens, desktop and landing pages, components
@@ -112,12 +114,15 @@ CARGO=agent-cargo tools/bench/canvas.sh --app /tmp/arakun-main/target/release/ar
   were ready; `edit_bench` (`src/canvas/element.rs`) makes color, text and padding edits
   on 30 frames spread over the canvas and gives layout plus repaint against 16 ms.
 - With `--app` it runs the `canvas` scenario of `bench.py perf` (long-only, so
-  `--only canvas`): opens the canvas in a test Arakun, waits for every frame
-  (`first_paint_ms`), pans over all of them with `arakun canvas --bench`, and reads
+  `--only canvas`; `--runs` times): opens the canvas in a test Arakun, waits until no
+  new frame renders for 5 s (`first_paint_ms` is the last one; scene frames and frames
+  that fail never count), pans over all of them with `arakun canvas --bench`, and reads
   `arakun canvas --stats` into `pan_fps`, `pan_interval_p99_ms`, `pan_dropped` and
   `pan_paint_p99_ms` (the stage's paint; 8.3 ms is the most a frame at 120 Hz can take).
-  On Xvfb the interval follows its virtual display's pace, so read `pan_paint_p99_ms`
-  for the headroom; `compare` it against main as in the steps above.
+  On Xvfb only `pan_paint_p50_ms` and `pan_paint_p99_ms` count: the interval follows
+  the virtual display's 60 Hz and its CPU-drawn frames, so `pan_fps`, the interval and
+  `pan_dropped` are noise there. `compare` against main as in the steps above. A run
+  that reads no pan fails instead of saving zeros.
 
 ## Perf: compare two releases
 

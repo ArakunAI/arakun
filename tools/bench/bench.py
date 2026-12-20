@@ -404,6 +404,8 @@ CANVAS_FRAMES = 300
 CANVAS_PAN = ("0.3", "2400")
 # The Canvas tab's budget while the plane moves.
 CANVAS_FPS = 120
+# Seconds without a new frame rendered after which the first paint is over.
+CANVAS_SETTLE_S = 5
 CANVAS_STATS = {
     "pan_frames": r"moving frames (\d+):",
     "pan_interval_p50_ms": r"interval p10 [0-9.]+ p50 ([0-9.]+)",
@@ -436,29 +438,49 @@ def wait_quiet(log_file, quiet_s=1.5, timeout=300):
 
 
 def scenario_canvas(dev):
-    # Opens the canvas and waits for every frame of its page to render (the
-    # page fits the view, so all of them are on screen), then pans over every
-    # frame with the tab's own `--bench` and reads its frame times.
+    # Opens the canvas and waits for its page's frames to render (the page fits
+    # the view, so all of them are on screen), then pans over every frame with
+    # the tab's own `--bench` and reads its frame times.
     t0 = time.monotonic()
     dev.run("canvas", CANVAS["path"])
     focus_window(dev)
-    deadline = t0 + 300
     done, total = canvas_rendered(dev)
+    # The count leaves out scene frames, frames not loaded yet and frames that
+    # failed, so it can stop short of the total: past CANVAS_SETTLE_S without a
+    # new frame, the first paint is the last frame that came in.
+    painted_at, deadline = time.monotonic(), t0 + 300
     while not total or done < total:
-        if time.monotonic() > deadline:
+        now = time.monotonic()
+        if done and now - painted_at > CANVAS_SETTLE_S:
+            log(f"    {done} of {total} frames rendered; the rest are scenes, not loaded or failed")
+            break
+        if now > deadline:
             raise RuntimeError(f"the canvas rendered {done} of {total} frames in 300 s")
         time.sleep(0.1)
+        last = done
         done, total = canvas_rendered(dev)
-    out = {"canvas_frames": total, "first_paint_ms": round((time.monotonic() - t0) * 1000, 1)}
+        if done > last:
+            painted_at = time.monotonic()
+    out = {"canvas_frames": done, "first_paint_ms": round((painted_at - t0) * 1000, 1)}
     dev.run("canvas", "--bench", *CANVAS_PAN)
     wait_quiet(dev.log_file)
     stats = dev.run("canvas", "--stats")
+    missing = []
     for key, pattern in CANVAS_STATS.items():
         m = re.search(pattern, stats)
-        out[key] = float(m[1]) if m else 0.0
+        if m:
+            out[key] = float(m[1])
+        else:
+            missing.append(key)
+    # Zeros would read as an improvement in compare: no number is better than a wrong one.
+    if missing or not out.get("pan_frames"):
+        raise RuntimeError(f"no pan measured ({', '.join(missing) or 'no moving frames'}); "
+                           f"`arakun canvas --stats` said:\n{stats}")
+    if not rss_mb(dev.pid()):
+        raise RuntimeError("the test Arakun is gone; its CPU and memory can't be read")
     p50 = out["pan_interval_p50_ms"]
     out["pan_fps"] = round(1000 / p50, 1) if p50 else 0.0
-    log(f"    {total} frames painted in {out['first_paint_ms']:.0f} ms; panning {out['pan_fps']} frames/s "
+    log(f"    {done} frames painted in {out['first_paint_ms']:.0f} ms; panning {out['pan_fps']} frames/s "
         f"(budget {CANVAS_FPS}), stage paint p99 {out['pan_paint_p99_ms']} ms "
         f"(budget {1000 / CANVAS_FPS:.1f}), {out['pan_dropped']:.0f} dropped")
     return out

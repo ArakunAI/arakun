@@ -2,7 +2,7 @@
 # What the largest canvases cost in the Canvas tab, against its budget: an edit
 # repainted in 16 ms, and 120 frames a second while the plane moves.
 #
-#   tools/bench/canvas.sh [--canvas DIR] [--frames N] [--app BIN]
+#   tools/bench/canvas.sh [--canvas DIR] [--frames N] [--app BIN] [--runs N]
 #
 # Without --canvas it writes a synthetic saved canvas of N frames (300) to
 # target/bench/canvas-N with canvas_export.py. Then:
@@ -11,17 +11,19 @@
 #      edits on frames spread over it (raster.rs open_bench, element.rs
 #      edit_bench);
 #   2. with --app, a release build of arakun: the `canvas` scenario of bench.py
-#      in a test Arakun, which times the first paint and pans over every frame.
-# CARGO picks the cargo to run (agent-cargo on a shared machine).
+#      in a test Arakun (--runs times, 1 by default), which times the first
+#      paint and pans over every frame.
+# It runs plain cargo; set CARGO to run another one.
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/../.." && pwd)"
-canvas="" frames=300 app=""
+canvas="" frames=300 app="" runs=1
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --canvas) canvas="$2"; shift 2 ;;
     --frames) frames="$2"; shift 2 ;;
     --app) app="$2"; shift 2 ;;
+    --runs) runs="$2"; shift 2 ;;
     -h|--help) sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "unknown argument: $1" >&2; exit 2 ;;
   esac
@@ -40,5 +42,5 @@ echo "== engine: $canvas"
 
 if [[ -n "$app" ]]; then
   echo "== app: $app"
-  "$root/tools/bench/bench.py" perf --bin "$app" --only canvas --runs 1 --canvas "$canvas"
+  "$root/tools/bench/bench.py" perf --bin "$app" --only canvas --runs "$runs" --canvas "$canvas"
 fi
