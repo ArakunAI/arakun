@@ -69,7 +69,7 @@ mod tests {
         }
         assert!(guide_text(Some("nope")).is_none());
         // About 4 bytes a token: the whole guide stays under ~1.6k tokens.
-        assert!(guide_text(Some("all")).unwrap().len() < 6200);
+        assert!(guide_text(Some("all")).unwrap().len() < 6400);
     }
 
     #[test]

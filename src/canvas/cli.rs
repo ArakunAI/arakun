@@ -14,6 +14,7 @@ use serde_json::Value;
 use super::client::{self, Client};
 
 mod args;
+mod brief;
 mod comp;
 mod el;
 mod guide;
@@ -37,7 +38,7 @@ use table::{num, size, table};
 pub const COMMANDS: &[&str] = &[
     "ls", "show", "pages", "cat", "tokens", "comp", "shot", "create", "new", "put", "edit",
     "apply", "mv", "rm", "dup", "page", "share", "unshare", "access", "up", "find", "el", "set",
-    "mv-el", "guide", "scene", "help",
+    "mv-el", "guide", "scene", "brief", "decide", "help",
 ];
 
 /// The overview's first line.
@@ -45,7 +46,10 @@ const TITLE: &str = "arakun canvas — design canvases on canvas.arakun.ai, for 
 
 /// The overview's sections: a heading, then the lines of each group in this order.
 const SECTIONS: &[(&str, &[&str])] = &[
-    ("Read", &[read::HELP, comp::HELP_READ, shot::HELP]),
+    (
+        "Read",
+        &[read::HELP, brief::HELP_READ, comp::HELP_READ, shot::HELP],
+    ),
     (
         "Write",
         &[
@@ -53,6 +57,7 @@ const SECTIONS: &[(&str, &[&str])] = &[
             write::HELP,
             page::HELP,
             comp::HELP_WRITE,
+            brief::HELP_WRITE,
             up::HELP,
         ],
     ),
@@ -96,6 +101,7 @@ static HELP: LazyLock<String> = LazyLock::new(|| {
 /// Each group's command help, as `help <command>` prints it.
 const COMMAND_HELP: &[&[(&str, &str)]] = &[
     read::COMMAND_HELP,
+    brief::COMMAND_HELP,
     comp::COMMAND_HELP,
     shot::COMMAND_HELP,
     share::COMMAND_HELP,
@@ -234,6 +240,8 @@ fn dispatch<W: std::io::Write>(ctx: &mut Ctx<W>, args: &[String]) -> Res {
         "pages" => read::pages(ctx, rest),
         "cat" => read::cat(ctx, rest),
         "tokens" => read::tokens(ctx, rest),
+        "brief" => brief::brief(ctx, rest),
+        "decide" => brief::decide(ctx, rest),
         "comp" => comp::comp(ctx, rest),
         "shot" => shot::shot(ctx, rest),
         "create" => share::create(ctx, rest),

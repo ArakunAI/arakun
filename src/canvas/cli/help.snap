@@ -7,6 +7,7 @@ Read
   pages <canvas>                      pages: # id frames name
   cat <frame>                         a frame's HTML to stdout
   tokens <canvas> [--css] [--theme T] design tokens, or CSS for a <style>
+  brief <canvas>                      guidelines and decisions; read first
   comp ls|get <canvas> …              components
   shot <frame|file.html> [--scale 2] [--el <path> [--pad 16]] [-o out.png]
                                       render locally; prints path WxH size
@@ -32,6 +33,8 @@ Write
                                       copies; prints: id x,y wxh name
   page new|rename|mv <canvas> …       pages
   comp new|set <canvas> …             components
+  brief set|rm <canvas> <name> …      a guideline
+  decide <canvas> --title T …         record a decision
   up <file…>                          upload images/fonts; prints URLs
 Elements (paths like 1.0.5 come from find; <frame>:<path> works too)
   find <frame> <text> | --css SEL     path tag#id.class x,y wxh "own text"
@@ -66,6 +69,7 @@ Read
   pages <canvas>                      pages: # id frames name
   cat <frame>                         a frame's HTML to stdout
   tokens <canvas> [--css] [--theme T] design tokens, or CSS for a <style>
+  brief <canvas>                      guidelines and decisions; read first
   comp ls|get <canvas> …              components
   shot <frame|file.html> [--scale 2] [--el <path> [--pad 16]] [-o out.png]
                                       render locally; prints path WxH size
@@ -91,6 +95,8 @@ Write
                                       copies; prints: id x,y wxh name
   page new|rename|mv <canvas> …       pages
   comp new|set <canvas> …             components
+  brief set|rm <canvas> <name> …      a guideline
+  decide <canvas> --title T …         record a decision
   up <file…>                          upload images/fonts; prints URLs
 Elements (paths like 1.0.5 come from find; <frame>:<path> works too)
   find <frame> <text> | --css SEL     path tag#id.class x,y wxh "own text"
@@ -125,6 +131,7 @@ Read
   pages <canvas>                      pages: # id frames name
   cat <frame>                         a frame's HTML to stdout
   tokens <canvas> [--css] [--theme T] design tokens, or CSS for a <style>
+  brief <canvas>                      guidelines and decisions; read first
   comp ls|get <canvas> …              components
   shot <frame|file.html> [--scale 2] [--el <path> [--pad 16]] [-o out.png]
                                       render locally; prints path WxH size
@@ -150,6 +157,8 @@ Write
                                       copies; prints: id x,y wxh name
   page new|rename|mv <canvas> …       pages
   comp new|set <canvas> …             components
+  brief set|rm <canvas> <name> …      a guideline
+  decide <canvas> --title T …         record a decision
   up <file…>                          upload images/fonts; prints URLs
 Elements (paths like 1.0.5 come from find; <frame>:<path> works too)
   find <frame> <text> | --css SEL     path tag#id.class x,y wxh "own text"
@@ -499,6 +508,32 @@ script that fails; new without stdin starts from a small template. new prints:
 id page x,y wxh seq. shot draws the moment --t seconds into the loop (default 0)
 at --scale (default 1) to $TMPDIR/arakun-canvas/ and prints: path WxH size; a
 local .rhai draws at --size (default 800x600). `guide scene` has the format.
+==== arakun canvas help brief
+arakun canvas brief <canvas>
+arakun canvas brief set <canvas> <name> [--title T] [--summary S] [< body.md]
+arakun canvas brief rm <canvas> <name>
+  The canvas's guidelines (brand, voice, layout rules: what to follow) and its
+  decisions (what was chosen and why), as Markdown. Read it before designing.
+  set writes the guideline <name>: what it is given changes, the rest stays.
+  The body comes from stdin; an empty stdin leaves it as it was. rm deletes
+  the guideline.
+==== arakun canvas brief --help
+arakun canvas brief <canvas>
+arakun canvas brief set <canvas> <name> [--title T] [--summary S] [< body.md]
+arakun canvas brief rm <canvas> <name>
+  The canvas's guidelines (brand, voice, layout rules: what to follow) and its
+  decisions (what was chosen and why), as Markdown. Read it before designing.
+  set writes the guideline <name>: what it is given changes, the rest stays.
+  The body comes from stdin; an empty stdin leaves it as it was. rm deletes
+  the guideline.
+==== arakun canvas help decide
+arakun canvas decide <canvas> --title T [--frame F] < body.md
+  Records a decision and why, about frame F if given; `brief` lists them.
+  Prints: id seq.
+==== arakun canvas decide --help
+arakun canvas decide <canvas> --title T [--frame F] < body.md
+  Records a decision and why, about frame F if given; `brief` lists them.
+  Prints: id seq.
 ==== arakun canvas help help
 arakun canvas help [command]
   This help, or a command's.
