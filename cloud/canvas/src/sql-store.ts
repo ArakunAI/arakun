@@ -300,6 +300,18 @@ export class SqlStore implements Store {
         }
       : null;
   }
+  guidelines(): Guideline[] {
+    return this.sql
+      .exec("SELECT * FROM guidelines ORDER BY name")
+      .toArray()
+      .map((r) => ({
+        name: String(r.name),
+        title: String(r.title),
+        summary: str(r.summary),
+        body: str(r.body),
+        updatedAt: num(r.updated_at),
+      }));
+  }
   putGuideline(g: Guideline) {
     this.sql.exec(
       "INSERT OR REPLACE INTO guidelines (name, title, summary, body, updated_at) VALUES (?, ?, ?, ?, ?)",
@@ -316,6 +328,19 @@ export class SqlStore implements Store {
     this.dirty("guideline", name);
   }
 
+  decisions(): Decision[] {
+    return this.sql
+      .exec("SELECT * FROM decisions ORDER BY created_at, id")
+      .toArray()
+      .map((r) => ({
+        id: String(r.id),
+        title: String(r.title),
+        body: String(r.body),
+        frame: str(r.frame),
+        createdAt: num(r.created_at),
+        createdBy: str(r.created_by),
+      }));
+  }
   putDecision(d: Decision) {
     this.sql.exec(
       "INSERT OR REPLACE INTO decisions (id, title, body, frame, created_at, created_by) VALUES (?, ?, ?, ?, ?, ?)",

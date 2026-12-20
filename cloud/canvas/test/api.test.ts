@@ -314,6 +314,38 @@ describe("reads for clients and deletes", () => {
     expect((await api(`/canvases/${c.id}/components/nope`)).status).toBe(404);
   });
 
+  it("answers the guidelines and decisions with their text", async () => {
+    const c = await newCanvas("Brief");
+    await ops(c.id, [
+      { op: "create_frame", id: "fb", name: "Hero", w: 10, h: 10, html: "<p>" },
+      {
+        op: "set_guideline",
+        name: "brand",
+        title: "Brand",
+        summary: "Amber",
+        body: "Amber marks actions.",
+      },
+      { op: "set_guideline", name: "voice", body: "Plain." },
+      { op: "save_decision", id: "d1", title: "One CTA", body: "Two competed.", frame: "fb" },
+    ]);
+    const r = await apiJson(`/canvases/${c.id}/brief`);
+    expect(r.status).toBe(200);
+    expect(r.body.guidelines).toMatchObject([
+      { name: "brand", title: "Brand", summary: "Amber", body: "Amber marks actions." },
+      { name: "voice", title: "voice", summary: null, body: "Plain." },
+    ]);
+    expect(r.body.decisions).toMatchObject([
+      { id: "d1", title: "One CTA", body: "Two competed.", frame: "fb" },
+    ]);
+    expect(typeof r.body.decisions[0].createdAt).toBe("number");
+    expect((await api(`/canvases/nope/brief`)).status).toBe(404);
+    // Another allowlisted account without a role on it: as if it did not exist.
+    await env.DB.prepare(
+      "INSERT OR IGNORE INTO allowlist (account_id, created_at) VALUES ('777', 0)",
+    ).run();
+    expect((await api(`/canvases/${c.id}/brief`, { token: "viewer-token" })).status).toBe(404);
+  });
+
   it("deletes a canvas for its owner only, keeping a last snapshot", async () => {
     await env.DB.prepare(
       "INSERT OR IGNORE INTO allowlist (account_id, created_at) VALUES ('777', 0)",
