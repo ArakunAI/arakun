@@ -21,6 +21,7 @@ arakun canvas access "Demo App"                    # who has access: account rol
 arakun canvas unshare "Demo App" 65110807          # take it away
 arakun canvas show "Demo App" --page Onboarding      # id x,y wxh kb name
 arakun canvas cat <frame> > frame.html
+arakun canvas log "Demo App" --since 40 --frame Hero  # seq when who op frame name
 arakun canvas shot page.html --size 1440x900       # check a local file before sending it
 arakun canvas new "Demo App" --name Hero --size 1440x900 --page 3 < page.html
 arakun canvas new "Demo App" --name Later --size 1440x900 --empty  # blank; nothing on stdin is an error
@@ -76,6 +77,18 @@ arakun canvas scene shot <frame> --t 1.5 --scale 2 # one moment of a scene frame
   a drag in the Canvas tab (no block in a paragraph, list items only in lists, nothing
   into itself). It prints the element's line at its new path.
 - `apply` takes one JSON op per line (or a JSON array); `guide ops` lists them.
+- `log <canvas>` lists what changed, oldest first, one line per op: seq, how long ago
+  (`45s`, `3m`, `2h`, `4d`, `5mo`), who sent it, the op, its frame and a name (the frame's, or the page, component,
+  guideline or decision it names). `who` is the client id the op came with: `cli-…` is
+  one `arakun canvas` run (each run has its own) and `app-…` the Canvas tab, so it
+  tells an agent's edits from the tab's but not one agent from another. `--since SEQ`
+  starts after that seq and `--frame F` (id or name; the id of a deleted frame works
+  too) keeps only that frame's ops. It prints the newest 50 and a line saying how many
+  it left out; `--last N` changes that and `--last 0` prints them all. The backend
+  keeps the last 1,000 ops and starts over at an import; when older ones are gone, the
+  first line says `history before seq N is gone`, followed by
+  `: an import at seq M started it over` when an import did it. `--json` adds
+  `goneBefore`, `importAt` and `earlier` (how many it left out).
 - Pictures in frames: `new`, `put` and `edit` (in its `--replace` text) upload a local file
   that a `src="…"` or CSS `url(…)` names (an absolute path, `~/…` or a path relative to the
   current folder, as `up` would) and write `/assets/<hash>.<ext>` in its place. A path that

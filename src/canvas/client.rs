@@ -305,6 +305,35 @@ pub struct Applied {
     pub results: Vec<OpResult>,
 }
 
+/// One op as a canvas's log keeps it.
+#[derive(Debug, Clone, Deserialize)]
+pub struct LoggedOp {
+    pub seq: u64,
+    /// Milliseconds since the epoch.
+    #[serde(default)]
+    pub at: u64,
+    /// The id the sender gave: `cli-…` for one `arakun canvas` run, `app-…` for the
+    /// Canvas tab.
+    #[serde(default)]
+    pub client: Option<String>,
+    /// The account that sent it.
+    #[serde(default)]
+    pub account: Option<String>,
+    /// The op as applied, with the ids the server made filled in.
+    pub op: Value,
+}
+
+/// The ops after a seq. `reset` means some of them are gone: the log keeps only the
+/// last ones, and an import starts it over.
+#[derive(Debug, Clone, Deserialize)]
+pub struct OpLog {
+    pub seq: u64,
+    #[serde(default)]
+    pub reset: bool,
+    #[serde(default)]
+    pub ops: Vec<LoggedOp>,
+}
+
 #[derive(Debug, Clone, Deserialize)]
 pub struct Asset {
     pub url: String,
@@ -649,6 +678,16 @@ impl Client {
     #[cfg_attr(not(test), allow(dead_code))]
     pub fn delete_canvas(&self, canvas: &str) -> Result<Value> {
         self.call_json("DELETE", &format!("/canvases/{}", seg(canvas)), Body::None)
+    }
+
+    /// The ops applied on `canvas` after seq `since`.
+    pub fn ops_since(&self, canvas: &str, since: u64) -> Result<Answer<OpLog>> {
+        let path = format!("/canvases/{}/ops?since={since}", seg(canvas));
+        let json = self.call_json("GET", &path, Body::None)?;
+        Ok(Answer {
+            value: decode(json.clone())?,
+            json,
+        })
     }
 
     /// Who has a role on a canvas (owner only): `{access:[{account, role, createdAt}]}`.

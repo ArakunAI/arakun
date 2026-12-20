@@ -7,6 +7,8 @@ Read
   pages <canvas>                      pages: # id frames name
   cat <frame>                         a frame's HTML to stdout
   tokens <canvas> [--css] [--theme T] design tokens, or CSS for a <style>
+  log <canvas> [--since SEQ] [--frame F] [--last N]
+                                      what changed: seq when who op frame name
   comp ls|get <canvas> …              components
   shot <frame|file.html> [--scale 2] [--el <path> [--pad 16]] [-o out.png]
                                       render locally; prints path WxH size
@@ -66,6 +68,8 @@ Read
   pages <canvas>                      pages: # id frames name
   cat <frame>                         a frame's HTML to stdout
   tokens <canvas> [--css] [--theme T] design tokens, or CSS for a <style>
+  log <canvas> [--since SEQ] [--frame F] [--last N]
+                                      what changed: seq when who op frame name
   comp ls|get <canvas> …              components
   shot <frame|file.html> [--scale 2] [--el <path> [--pad 16]] [-o out.png]
                                       render locally; prints path WxH size
@@ -125,6 +129,8 @@ Read
   pages <canvas>                      pages: # id frames name
   cat <frame>                         a frame's HTML to stdout
   tokens <canvas> [--css] [--theme T] design tokens, or CSS for a <style>
+  log <canvas> [--since SEQ] [--frame F] [--last N]
+                                      what changed: seq when who op frame name
   comp ls|get <canvas> …              components
   shot <frame|file.html> [--scale 2] [--el <path> [--pad 16]] [-o out.png]
                                       render locally; prints path WxH size
@@ -213,6 +219,26 @@ arakun canvas tokens <canvas> [--css] [--theme T]
   Tokens: name type value, after a line listing the themes.
   --theme T: that theme's values. --css: a :root block and one
   [data-doop-theme="T"] block per theme, ready for a <style>.
+==== arakun canvas help log
+arakun canvas log <canvas> [--since SEQ] [--frame F] [--last N]
+  What changed, oldest first: seq when who op frame name. when is how long ago
+  (45s, 3m, 2h, 4d, 5mo). who is the client that sent it (cli-… for one
+  arakun canvas run, app-… for the Canvas tab).
+  --since: only after that seq. --frame: id or name, only its changes.
+  --last: only the newest N (50 by default, 0 for all).
+  The server keeps the last 1,000 changes and an import starts over; when
+  older ones are gone the first line says `history before seq N is gone`,
+  and names the import when one did it.
+==== arakun canvas log --help
+arakun canvas log <canvas> [--since SEQ] [--frame F] [--last N]
+  What changed, oldest first: seq when who op frame name. when is how long ago
+  (45s, 3m, 2h, 4d, 5mo). who is the client that sent it (cli-… for one
+  arakun canvas run, app-… for the Canvas tab).
+  --since: only after that seq. --frame: id or name, only its changes.
+  --last: only the newest N (50 by default, 0 for all).
+  The server keeps the last 1,000 changes and an import starts over; when
+  older ones are gone the first line says `history before seq N is gone`,
+  and names the import when one did it.
 ==== arakun canvas help comp
 arakun canvas comp ls <canvas>
 arakun canvas comp get <canvas> <comp> [--html]
