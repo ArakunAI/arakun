@@ -42,6 +42,8 @@ Elements (paths like 1.0.5 come from find; <frame>:<path> works too)
                                       one patch; prints the new lines
   mv-el <frame> <path> --into <path> [--index N]
                                       move it in the HTML; prints its new path
+  rm-el <frame> <path…>               remove them from the HTML, in one patch
+  dup-el <frame> <path>               copy it after itself; prints the copy
   e.g. find F 'Sign in', then: set F 1.0.5 --style color=#f00
 Scenes (animations as Rhai scripts of isometric shapes)
   scene new <canvas> --name N --size WxH [--at x,y] [--page P] < scene.rhai
@@ -101,6 +103,8 @@ Elements (paths like 1.0.5 come from find; <frame>:<path> works too)
                                       one patch; prints the new lines
   mv-el <frame> <path> --into <path> [--index N]
                                       move it in the HTML; prints its new path
+  rm-el <frame> <path…>               remove them from the HTML, in one patch
+  dup-el <frame> <path>               copy it after itself; prints the copy
   e.g. find F 'Sign in', then: set F 1.0.5 --style color=#f00
 Scenes (animations as Rhai scripts of isometric shapes)
   scene new <canvas> --name N --size WxH [--at x,y] [--page P] < scene.rhai
@@ -160,6 +164,8 @@ Elements (paths like 1.0.5 come from find; <frame>:<path> works too)
                                       one patch; prints the new lines
   mv-el <frame> <path> --into <path> [--index N]
                                       move it in the HTML; prints its new path
+  rm-el <frame> <path…>               remove them from the HTML, in one patch
+  dup-el <frame> <path>               copy it after itself; prints the copy
   e.g. find F 'Sign in', then: set F 1.0.5 --style color=#f00
 Scenes (animations as Rhai scripts of isometric shapes)
   scene new <canvas> --name N --size WxH [--at x,y] [--page P] < scene.rhai
@@ -469,6 +475,28 @@ arakun canvas mv-el <frame> <path> --into <path> [--index N] [--canvas C]
   rules apply as when dragging in the Canvas tab: no block in a paragraph, list
   items only in lists, nothing into itself. Prints the element's line at its new
   path, then the seq. Other paths after it in the old or new parent shift.
+==== arakun canvas help rm-el
+arakun canvas rm-el <frame> <path…> [--canvas C]
+arakun canvas rm-el <frame>:<path>… [--canvas C]
+  Removes the elements' HTML (with their line when one is alone on it) in one
+  patch, as Delete does in the Canvas tab; what is inside one goes with it. Prints
+  the line each had, then the seq. Later siblings' paths drop by one.
+==== arakun canvas rm-el --help
+arakun canvas rm-el <frame> <path…> [--canvas C]
+arakun canvas rm-el <frame>:<path>… [--canvas C]
+  Removes the elements' HTML (with their line when one is alone on it) in one
+  patch, as Delete does in the Canvas tab; what is inside one goes with it. Prints
+  the line each had, then the seq. Later siblings' paths drop by one.
+==== arakun canvas help dup-el
+arakun canvas dup-el <frame> <path> [--canvas C]
+  Puts a copy of the element's HTML right after it (on its own line when the
+  element has one) in one patch, as Ctrl+D does in the Canvas tab. Prints the
+  copy's line at its path, then the seq. Later siblings' paths grow by one.
+==== arakun canvas dup-el --help
+arakun canvas dup-el <frame> <path> [--canvas C]
+  Puts a copy of the element's HTML right after it (on its own line when the
+  element has one) in one patch, as Ctrl+D does in the Canvas tab. Prints the
+  copy's line at its path, then the seq. Later siblings' paths grow by one.
 ==== arakun canvas help guide
 arakun canvas guide [overview|html|edit|ops|comp|assets|scene|all]
   Short guidance for writing frames that render. Default: overview and html.

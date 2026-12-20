@@ -37,7 +37,7 @@ use table::{num, size, table};
 pub const COMMANDS: &[&str] = &[
     "ls", "show", "pages", "cat", "tokens", "comp", "shot", "create", "new", "put", "edit",
     "apply", "mv", "rm", "dup", "page", "share", "unshare", "access", "up", "find", "el", "set",
-    "mv-el", "guide", "scene", "help",
+    "mv-el", "rm-el", "dup-el", "guide", "scene", "help",
 ];
 
 /// The overview's first line.
@@ -251,6 +251,8 @@ fn dispatch<W: std::io::Write>(ctx: &mut Ctx<W>, args: &[String]) -> Res {
         "el" => el::el(ctx, rest),
         "set" => el::set(ctx, rest),
         "mv-el" => el::mv_el(ctx, rest),
+        "rm-el" => el::rm_el(ctx, rest),
+        "dup-el" => el::dup_el(ctx, rest),
         "page" => page::page(ctx, rest),
         "up" => up::up(ctx, rest),
         _ => Err(Fail::Usage("help", format!("no command {cmd}"))),
