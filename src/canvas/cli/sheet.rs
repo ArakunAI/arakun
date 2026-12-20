@@ -8,7 +8,8 @@ use std::path::{Path, PathBuf};
 use rayon::prelude::*;
 use serde_json::json;
 
-use super::{Args, Ctx, Fail, MAX_SHOT_PX, Res, canvas_id, client, find_page, num, size};
+use super::shot::MAX_SHOT_PX;
+use super::{Args, Ctx, Fail, Res, canvas_id, client, find_page, num, size};
 
 /// What `shot --page` scales by without `--scale`.
 pub(super) const SHEET_SCALE: f32 = 0.5;
