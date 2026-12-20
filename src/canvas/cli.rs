@@ -2658,6 +2658,48 @@ mod tests {
         assert!(HELP.lines().all(|l| l.chars().count() <= 80));
     }
 
+    /// The help of every command, as printed, against `cli/help.snap`. Run with
+    /// `ARAKUN_BLESS=1` to write it after changing the help on purpose.
+    #[test]
+    fn help_matches_the_snapshot() {
+        let mut calls = vec![vec![], s(&["--help"]), s(&["help"])];
+        for c in COMMANDS {
+            calls.push(s(&["help", c]));
+            calls.push(s(&[c, "--help"]));
+        }
+        let mut got = String::new();
+        for args in calls {
+            let mut ctx = Ctx {
+                json: false,
+                client: None,
+                out: Vec::new(),
+            };
+            let res = dispatch(&mut ctx, &args);
+            got.push_str("==== arakun canvas");
+            for a in &args {
+                got.push_str(&format!(" {a}"));
+            }
+            got.push('\n');
+            got.push_str(&String::from_utf8(ctx.out).unwrap());
+            if let Err(e) = res {
+                got.push_str(&format!("{e:?}\n"));
+            }
+        }
+        let path =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/canvas/cli/help.snap");
+        if crate::env_flag::on("ARAKUN_BLESS") {
+            std::fs::write(&path, &got).unwrap();
+            return;
+        }
+        let want = std::fs::read_to_string(&path).unwrap_or_default();
+        assert!(
+            got == want,
+            "arakun canvas help changed; if on purpose, write src/canvas/cli/help.snap with \
+             `ARAKUN_BLESS=1 cargo test --no-default-features --features canvas --bin arakun \
+             canvas::cli`"
+        );
+    }
+
     #[test]
     fn help_and_guide_need_no_session() {
         let mut ctx = Ctx {
