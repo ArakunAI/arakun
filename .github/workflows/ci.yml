@@ -687,6 +687,16 @@ jobs:
           NODE_OPTIONS: --test-reporter=spec --test-reporter-destination=stdout --test-reporter=junit --test-reporter-destination=${{ github.workspace }}/test-results/mobile.xml
         run: npm ci && npm run check && npm test && tools/check-dist.sh
 
+      # The iOS JavaScript bundle, compiled with Hermes as a store build does
+      # it. The iOS job builds Debug for the simulator, which leaves it out,
+      # and skips when only JavaScript changed; the Android bundle never reads
+      # the .ios files.
+      - name: mobile iOS bundle
+        working-directory: mobile
+        env:
+          EXPO_NO_TELEMETRY: "1"
+        run: npx expo export --platform ios --output-dir "$RUNNER_TEMP/mobile-ios-export"
+
       # The artifact kit's helpers, and the committed artifacts-kit/dist
       # against a fresh build: the app embeds that copy.
       - name: artifact kit tests and dist
@@ -775,8 +785,8 @@ jobs:
       # Hashes what goes into the native project: the native packages,
       # app.config.ts, its plugins, modules/ and targets/
       # (mobile/fingerprint.config.js). A change to JavaScript alone keeps the
-      # hash; the Android job's release bundle still compiles it with Hermes.
-      # Before the Swift tests, whose .build folders would change it.
+      # hash; the cloud job compiles the iOS bundle (`expo export --platform
+      # ios`). Before the Swift tests, whose .build folders would change it.
       - name: Fingerprint the native project
         id: fingerprint
         working-directory: mobile
@@ -789,13 +799,15 @@ jobs:
 
       # A build that passed saves an entry under this key, holding only the
       # commit it built. ci.yml's hash is in the key, so a change to the steps
-      # below builds again.
+      # below builds again. So is package-lock.json's: the fingerprint misses
+      # the versions of what writes the native project (config plugins,
+      # prebuild, autolinking, codegen) and of the pods they pull in.
       - name: Look for a build that passed
         id: passed
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/mobile-ios-passed
-          key: mobile-ios-passed-${{ steps.fingerprint.outputs.xcode }}-${{ hashFiles('.github/workflows/ci.yml') }}-${{ steps.fingerprint.outputs.hash }}
+          key: mobile-ios-passed-${{ steps.fingerprint.outputs.xcode }}-${{ hashFiles('.github/workflows/ci.yml', 'mobile/package-lock.json') }}-${{ steps.fingerprint.outputs.hash }}
           lookup-only: true
 
       - name: Skip the build
@@ -820,7 +832,9 @@ jobs:
 
       # The pods and React Native's prebuilt core, which prebuild downloads.
       # package-lock.json pins them: the Podfile.lock is written by prebuild.
-      # Only main saves; Depot Cache does not keep branches apart.
+      # Saved by the same runs as the passed marker, not only main's: main
+      # rarely builds, since its pull request already saved the marker. Only
+      # this check reads them; no release does.
       - name: Restore the CocoaPods and React Native downloads
         id: downloads
         if: steps.passed.outputs.cache-hit != 'true'
@@ -839,7 +853,7 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/Library/Caches/ccache
-          key: mobile-ios-ccache-${{ steps.fingerprint.outputs.xcode }}-${{ steps.fingerprint.outputs.hash }}
+          key: mobile-ios-ccache-${{ steps.fingerprint.outputs.xcode }}-${{ github.run_id }}
           restore-keys: mobile-ios-ccache-${{ steps.fingerprint.outputs.xcode }}-
 
       - name: Generate the native project
@@ -871,17 +885,19 @@ jobs:
 
       - name: ccache statistics
         if: ${{ !cancelled() && steps.passed.outputs.cache-hit != 'true' }}
-        run: ccache --show-stats
+        run: |
+          if command -v ccache >/dev/null; then ccache --show-stats; else echo "ccache was not installed"; fi
 
+      # A key per run: the newest entry, restored by its prefix, has the most.
       - name: Save ccache
-        if: steps.passed.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main'
+        if: steps.passed.outputs.cache-hit != 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/Library/Caches/ccache
-          key: mobile-ios-ccache-${{ steps.fingerprint.outputs.xcode }}-${{ steps.fingerprint.outputs.hash }}
+          key: mobile-ios-ccache-${{ steps.fingerprint.outputs.xcode }}-${{ github.run_id }}
 
       - name: Save the CocoaPods and React Native downloads
-        if: steps.passed.outputs.cache-hit != 'true' && steps.downloads.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main'
+        if: steps.passed.outputs.cache-hit != 'true' && steps.downloads.outputs.cache-hit != 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
