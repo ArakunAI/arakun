@@ -15,6 +15,70 @@ use crate::canvas::element::{self, Session};
 use crate::canvas::props::{self, Kind};
 use crate::canvas::query::{self, Selector, fmt_path};
 
+/// This group's lines in `arakun canvas --help`, under "Elements".
+pub(super) const HELP: &str =
+    "  find <frame> <text> | --css SEL     path tag#id.class x,y wxh \"own text\"
+  find --canvas C [--page P] <text>   every frame of it: frame:path …
+  el <frame> <path> [--styles key|box|text|all] [--full]
+                                      its HTML and computed styles
+  set <frame> <path…> [--style p=v]… [--text T] [--attr n=v]…
+                                      one patch; prints the new lines
+  mv-el <frame> <path> --into <path> [--index N]
+                                      move it in the HTML; prints its new path
+  e.g. find F 'Sign in', then: set F 1.0.5 --style color=#f00
+";
+
+/// Each command's help: its usage lines, then what it prints.
+pub(super) const COMMAND_HELP: &[(&str, &str)] = &[
+    (
+        "find",
+        "arakun canvas find <frame> <text> [--limit N] [--canvas C]\n\
+arakun canvas find <frame> --css SELECTOR [--limit N] [--canvas C]\n\
+arakun canvas find --canvas C [--page P] <text> | --css SELECTOR [--limit N]\n  \
+Elements whose own text holds <text> (any case), or that SELECTOR matches, in\n  \
+document order; one line each: path tag#id.class x,y wxh \"text\". The path\n  \
+(1.0.2: child indices from <html>) is what el, set, mv-el and shot --el take;\n  \
+edits to style or text keep it. Selectors: tag * .class #id [attr] [attr=v]\n  \
+(^= $= *= ~=) :first-child :last-child :only-child :nth-child(an+b|odd|even),\n  \
+descendant (space), child (>) and lists (,). x,y wxh is the border box in the\n  \
+frame's px. With --canvas and no frame, every HTML frame (of page P) is\n  \
+searched and lines start with frame:path. 20 lines by default (--limit 0: all).\n  \
+Nothing found exits 1.\n",
+    ),
+    (
+        "el",
+        "arakun canvas el <frame> <path> [--styles key|box|text|all] [--full] [--canvas C]\n  \
+The element's line (as find prints it), its HTML as the frame has it (cut at\n  \
+2000 bytes unless --full) and computed styles as prop:value. key (default): the\n  \
+usual ones, initial values left out; box: layout; text: type; all: everything.\n  \
+Colors print as hex.\n",
+    ),
+    (
+        "set",
+        "arakun canvas set <frame> <path…> [--style prop=value]… [--text T]\n                  \
+[--attr name=value | --attr name=]… [--canvas C]\n\
+arakun canvas set <frame>:<path>… [same flags]\n  \
+Changes the elements at the paths (from find) in one patch_html of exactly\n  \
+the bytes it changes: --style sets a declaration of the inline style (an\n  \
+empty value removes it; a bare number is px for lengths, hex needs no #),\n  \
+--text replaces the element's text (only an element without child\n  \
+elements; a newline is a <br>), --attr sets an attribute (name= removes it).\n  \
+Every path gets the same changes; frame:path targets may span frames of one\n  \
+canvas, in one batch. Prints each element's new line with the computed value\n  \
+of each property set (an inline style a stylesheet !important beats shows\n  \
+here), then the seq. Paths stay valid after it.\n",
+    ),
+    (
+        "mv-el",
+        "arakun canvas mv-el <frame> <path> --into <path> [--index N] [--canvas C]\n  \
+Moves the element's HTML into the element at --into, before its child N\n  \
+(counted from 0 as they are now; default: after the last), as one patch. HTML\n  \
+rules apply as when dragging in the Canvas tab: no block in a paragraph, list\n  \
+items only in lists, nothing into itself. Prints the element's line at its new\n  \
+path, then the seq. Other paths after it in the old or new parent shift.\n",
+    ),
+];
+
 /// The most of an element's HTML `el` prints without `--full`.
 const OUTER_MAX: usize = 2000;
 /// The longest text snippet on a line.

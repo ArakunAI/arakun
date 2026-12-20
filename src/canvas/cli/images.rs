@@ -7,7 +7,8 @@ use std::collections::HashMap;
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 
-use super::{Ctx, Fail, Res, client, content_type};
+use super::up::content_type;
+use super::{Ctx, Fail, Res, client};
 
 /// What a reference in a frame is.
 #[derive(Debug, PartialEq)]
