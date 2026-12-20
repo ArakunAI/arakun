@@ -334,6 +334,20 @@ impl Bench {
     }
 }
 
+impl Done {
+    /// The raster bytes a render counted in `CanvasView::flight`, whichever canvas it
+    /// belongs to; None for what doesn't count (ticks, sharp tiles, element pages).
+    fn flight(&self) -> Option<usize> {
+        match *self {
+            Done::First { bytes, .. } | Done::Exact { bytes, .. } => Some(bytes),
+            Done::Failed {
+                tick: false, bytes, ..
+            } => Some(bytes),
+            _ => None,
+        }
+    }
+}
+
 /// A render back from the pool.
 enum Done {
     First {
@@ -343,7 +357,7 @@ enum Done {
         /// dropped, and one of a frame that moved in the list still finds it.
         job: u64,
         first: Box<raster::First>,
-        /// The raster bytes it counted in `flying`.
+        /// The raster bytes it counted in `flight`.
         bytes: usize,
     },
     Tick {
@@ -389,7 +403,7 @@ enum Done {
         tick: bool,
         job: u64,
         epoch: u64,
-        /// A render's raster bytes counted in `flying` (0 for a tick).
+        /// A render's raster bytes counted in `flight` (0 for a tick).
         bytes: usize,
     },
 }
@@ -489,11 +503,9 @@ pub struct CanvasView {
     present: Option<present::Present>,
     present_out: ui::motion::Leaving<()>,
     wake: mpsc::UnboundedSender<()>,
-    /// Renders and exact renders on the pool, of this canvas or one shown before: those
-    /// stop early (`live`), but hold threads and memory until they land.
-    in_flight: usize,
-    /// The raster bytes of the renders in `in_flight` (`schedule::IN_FLIGHT_BYTES`).
-    flying: usize,
+    /// Renders and exact renders on the pool, of this canvas or one shown before (those
+    /// stop early, `live`).
+    flight: schedule::Flight,
     /// `generation`, for the renders on the pool: one of a canvas no longer shown
     /// returns before it rasterizes.
     live: Arc<AtomicU64>,
@@ -646,8 +658,7 @@ impl CanvasView {
             present: None,
             present_out: ui::motion::Leaving::default(),
             wake,
-            in_flight: 0,
-            flying: 0,
+            flight: schedule::Flight::default(),
             live: Arc::new(AtomicU64::new(0)),
             rendered_ms: 0.,
             camera: Rc::new(Cell::new(Camera {
@@ -1092,7 +1103,7 @@ impl CanvasView {
         self.schedule_fetches();
         self.pump_sharp(&canvas);
         let threads = raster::pool().current_num_threads();
-        if !schedule::may_start(0, self.in_flight, threads, self.flying, 0) {
+        if !self.flight.may_start(0, threads, 0) {
             return;
         }
         todo.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
@@ -1103,12 +1114,11 @@ impl CanvasView {
                 (sharp::device_len(f.w, scale) * sharp::device_len(f.h, scale)) as usize * 4;
             // in order, and a later order never has more slots: nothing after this starts
             // (nor a smaller frame further down the list, ahead of this one)
-            if !schedule::may_start(order, self.in_flight, threads, self.flying, bytes) {
+            if !self.flight.may_start(order, threads, bytes) {
                 break;
             }
             let page_now = self.page_ms(i, now);
-            self.in_flight += 1;
-            self.flying += bytes;
+            self.flight.start(bytes);
             if exact {
                 self.start_exact(&canvas, i, scale, page_now, bytes);
                 continue;
@@ -1194,7 +1204,7 @@ impl CanvasView {
     }
 
     /// Starts frame `i`'s exact render at `scale` on the pool (`pump` counted it in
-    /// `in_flight`, its raster's `bytes` in `flying`).
+    /// `flight`).
     fn start_exact(&mut self, canvas: &Canvas, i: usize, scale: f32, page_now: f64, bytes: usize) {
         let f = canvas.frames[i].clone();
         let key = sharp::FrameKey::of(&f, canvas.base_url.as_deref());
@@ -1357,13 +1367,11 @@ impl CanvasView {
         }
     }
 
-    /// A render of `bytes` left the pool, of this canvas or an earlier one.
-    fn landed(&mut self, bytes: usize) {
-        self.in_flight = self.in_flight.saturating_sub(1);
-        self.flying = self.flying.saturating_sub(bytes);
-    }
-
     fn rendered(&mut self, d: Done, cx: &mut Context<Self>) {
+        // a render left the pool, of this canvas or an earlier one: its slot is free
+        if let Some(bytes) = d.flight() {
+            self.flight.land(bytes);
+        }
         match d {
             Done::Element { canvas, landed } => {
                 if canvas != self.generation {
@@ -1376,11 +1384,11 @@ impl CanvasView {
                 key,
                 scale,
                 raster,
-                bytes,
+                bytes: _,
             } => {
-                self.landed(bytes);
-                // the clock pumps the freed slot once the new canvas has fitted
                 if canvas != self.generation {
+                    // the new canvas's frames take the freed slot now, not at the next tick
+                    self.pump();
                     return;
                 }
                 let live = self.canvas.as_ref().is_some_and(|c| {
@@ -1436,12 +1444,12 @@ impl CanvasView {
                 tick,
                 job,
                 epoch,
-                bytes,
+                bytes: _,
             } => {
-                if !tick {
-                    self.landed(bytes);
-                }
                 if canvas != self.generation {
+                    if !tick {
+                        self.pump();
+                    }
                     return;
                 }
                 if tick {
@@ -1475,11 +1483,11 @@ impl CanvasView {
                 index,
                 job,
                 first,
-                bytes,
+                bytes: _,
             } => {
-                self.landed(bytes);
-                // the clock pumps the freed slot once the new canvas has fitted
                 if canvas != self.generation {
+                    // the new canvas's frames take the freed slot now, not at the next tick
+                    self.pump();
                     return;
                 }
                 let Some(index) = Self::slot(&self.jobs, index, job) else {
@@ -3472,6 +3480,47 @@ fn canvas_element(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_render_of_an_earlier_canvas_frees_its_slot_and_a_tick_frees_none() {
+        let failed = |tick, bytes| Done::Failed {
+            canvas: 1,
+            index: 0,
+            tick,
+            job: 0,
+            epoch: 0,
+            bytes,
+        };
+        let mut flight = schedule::Flight::default();
+        flight.start(100);
+        flight.start(40);
+        // the canvas shown now is generation 2: these landed for generation 1
+        for d in [failed(false, 100), failed(true, 0)] {
+            if let Some(bytes) = d.flight() {
+                flight.land(bytes);
+            }
+        }
+        assert_eq!(
+            flight,
+            schedule::Flight {
+                renders: 1,
+                bytes: 40
+            }
+        );
+        let exact = Done::Exact {
+            canvas: 1,
+            key: sharp::FrameKey::of(
+                &crate::canvas::Frame::new("a".into(), "a".into(), 0., 0., 10, 10, "".into()),
+                None,
+            ),
+            scale: 1.,
+            raster: None,
+            bytes: 40,
+        };
+        assert_eq!(exact.flight(), Some(40));
+        flight.land(40);
+        assert_eq!(flight, schedule::Flight::default());
+    }
 
     #[test]
     fn stand_ins_go_nearest_first_and_sharper_first() {

@@ -27,7 +27,34 @@ pub(super) fn may_start(
     } else {
         AHEAD
     };
-    in_flight == 0 || (in_flight < cap && flying + bytes <= IN_FLIGHT_BYTES)
+    // a frame on screen larger than the budget still renders, alone; one off screen
+    // waits until nothing is in flight, so it never holds up what is on screen
+    (in_flight == 0 && order <= 1) || (in_flight < cap && flying + bytes <= IN_FLIGHT_BYTES)
+}
+
+/// The renders on the pool and their raster bytes, of this canvas or one shown before:
+/// those hold threads and memory until they land, like the canvas's own.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(super) struct Flight {
+    pub renders: usize,
+    pub bytes: usize,
+}
+
+impl Flight {
+    /// Whether a render of `order` with a raster of `bytes` may start on `threads`.
+    pub fn may_start(&self, order: u8, threads: usize, bytes: usize) -> bool {
+        may_start(order, self.renders, threads, self.bytes, bytes)
+    }
+
+    pub fn start(&mut self, bytes: usize) {
+        self.renders += 1;
+        self.bytes += bytes;
+    }
+
+    pub fn land(&mut self, bytes: usize) {
+        self.renders = self.renders.saturating_sub(1);
+        self.bytes = self.bytes.saturating_sub(bytes);
+    }
 }
 
 /// What a frame's render state calls for.
@@ -194,9 +221,12 @@ mod tests {
         assert!(fit < 22);
         assert!(may_start(0, fit - 1, 22, (fit - 1) * tall, tall));
         assert!(!may_start(0, fit, 22, fit * tall, tall));
-        // a frame larger than the whole budget still renders, alone
+        // a frame on screen larger than the whole budget still renders, alone
         assert!(may_start(0, 0, 22, 0, 2 * IN_FLIGHT_BYTES));
         assert!(!may_start(0, 1, 22, 1, 2 * IN_FLIGHT_BYTES));
+        // off screen, it never starts: it would hold up every frame on screen
+        assert!(!may_start(3, 0, 22, 0, 2 * IN_FLIGHT_BYTES));
+        assert!(may_start(3, 0, 22, 0, tall));
     }
 
     #[test]
