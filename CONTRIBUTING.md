@@ -62,9 +62,9 @@ without chasing every past contributor. Unsigned pull requests can't be merged.
 ## Setting up
 
 A script installs what you need to build Arakun and run the checks CI runs: the
-system libraries, Rust with clippy, and with the flags below Node for the relay and the
-[Git hooks](#git-hooks). It asks before it installs anything, and you can run it again
-safely.
+system libraries, the fonts the lienzo tests lay text out with, Rust with clippy, and
+with the flags below Node for the relay and the [Git hooks](#git-hooks). It asks before
+it installs anything, and you can run it again safely.
 
 ```sh
 tools/setup-dev.sh --hooks             # Linux (apt, dnf or pacman) and macOS

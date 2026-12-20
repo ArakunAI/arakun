@@ -18,7 +18,9 @@
 #   --build    build the tests once, so the first clippy or test run is quick
 #
 # Always: the system libraries GPUI needs (apt, dnf or pacman; on macOS the Xcode Command
-# Line Tools), and the Rust version in rust-toolchain.toml with clippy and rustfmt, through rustup.
+# Line Tools), fontconfig and fonts metric-compatible with Arial, Times and Courier for the
+# lienzo tests (on macOS fontconfig through Homebrew), and the Rust version in
+# rust-toolchain.toml with clippy and rustfmt, through rustup.
 # It builds without the browser, as CI does; for CEF see --browser and docs/browser.md.
 # Running it again is safe.
 set -eu
@@ -42,7 +44,7 @@ while [ $# -gt 0 ]; do
     --ci-tools) ci_tools=1 ;;
     --hooks) hooks=1 ;;
     --build) build=1 ;;
-    -h|--help) sed -n '2,23p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,25p' "$0"; exit 0 ;;
     *) echo "setup-dev: unknown option $1" >&2; exit 2 ;;
   esac
   shift
@@ -90,20 +92,26 @@ if [ "$os" = Linux ]; then
   fi
 fi
 
-# The packages from docs/building.md; CI installs the same on Ubuntu.
+# The packages from docs/building.md; CI installs the same libraries on Ubuntu. The last
+# line of each list is for the lienzo tests (pacman's fontconfig is above): lienzo looks
+# fonts up with fc-match and, as Chrome does, asks for Arial, Times New Roman and
+# Courier, which Liberation stands in for.
 case $pm in
   apt) pkgs="build-essential pkg-config git curl ca-certificates
     libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libx11-xcb-dev libxcb1-dev
-    libfontconfig1-dev libfreetype-dev libvulkan-dev libssl-dev libturbojpeg0-dev"
+    libfontconfig1-dev libfreetype-dev libvulkan-dev libssl-dev libturbojpeg0-dev
+    fontconfig fonts-liberation"
     display_pkgs="xvfb tesseract-ocr" ;;
   # libX11-devel has x11-xcb.pc; vulkan-loader-devel pulls in vulkan-headers.
   dnf) pkgs="gcc gcc-c++ make pkgconf-pkg-config git curl ca-certificates
     libxkbcommon-devel libxkbcommon-x11-devel wayland-devel libX11-devel libxcb-devel
-    fontconfig-devel freetype-devel vulkan-loader-devel openssl-devel turbojpeg-devel"
+    fontconfig-devel freetype-devel vulkan-loader-devel openssl-devel turbojpeg-devel
+    fontconfig liberation-sans-fonts liberation-serif-fonts liberation-mono-fonts"
     display_pkgs="xorg-x11-server-Xvfb tesseract tesseract-langpack-eng" ;;
   pacman) pkgs="base-devel pkgconf git curl
     libxkbcommon libxkbcommon-x11 wayland libxcb fontconfig freetype2
-    vulkan-icd-loader vulkan-headers openssl libjpeg-turbo"
+    vulkan-icd-loader vulkan-headers openssl libjpeg-turbo
+    ttf-liberation"
     display_pkgs="xorg-server-xvfb tesseract tesseract-data-eng" ;;
   *) pkgs='' display_pkgs='' ;;
 esac
@@ -139,6 +147,18 @@ if [ "$os" = Darwin ]; then
     xcode-select --install || true
     say "finish the Xcode Command Line Tools install in its window, then run this again" >&2
     exit 1
+  fi
+  # macOS ships Arial, Times and Courier, but not fc-match, which lienzo looks them up with.
+  if command -v fc-match >/dev/null; then
+    ok fontconfig
+  elif [ $check = 1 ]; then
+    lack "fontconfig (brew install fontconfig)"
+  elif ! command -v brew >/dev/null; then
+    lack "fontconfig: install Homebrew (https://brew.sh), then brew install fontconfig"
+  elif ask "install fontconfig with Homebrew?" && brew install fontconfig; then
+    ok fontconfig
+  else
+    lack "fontconfig (brew install fontconfig)"
   fi
 elif [ -z "$pm" ]; then
   # No list for other distributions yet: they need the same libraries under their names.
