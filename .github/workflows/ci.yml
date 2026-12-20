@@ -687,6 +687,16 @@ jobs:
           NODE_OPTIONS: --test-reporter=spec --test-reporter-destination=stdout --test-reporter=junit --test-reporter-destination=${{ github.workspace }}/test-results/mobile.xml
         run: npm ci && npm run check && npm test && tools/check-dist.sh
 
+      # The iOS JavaScript bundle, compiled with Hermes as a store build does
+      # it. The iOS job builds Debug for the simulator, which leaves it out,
+      # and skips when only JavaScript changed; the Android bundle never reads
+      # the .ios files.
+      - name: mobile iOS bundle
+        working-directory: mobile
+        env:
+          EXPO_NO_TELEMETRY: "1"
+        run: npx expo export --platform ios --output-dir "$RUNNER_TEMP/mobile-ios-export"
+
       # The artifact kit's helpers, and the committed artifacts-kit/dist
       # against a fresh build: the app embeds that copy.
       - name: artifact kit tests and dist
@@ -732,25 +742,31 @@ jobs:
           path: ${{ runner.temp }}/pr-report/report.json
           retention-days: 90
 
-  # The Expo app (mobile/) as the stores will get it: `expo prebuild`, then an
-  # unsigned build for the simulator, so a change that breaks the native
-  # project fails here, not at a release. Not a required check: it runs only
-  # when the app or what it reads changes, and tools/wait-checks.sh waits for
-  # it then. mobile-release.yml signs and uploads.
+  # The Expo app (mobile/): `expo prebuild`, then an unsigned build for the
+  # simulator, so a change that breaks the native project fails here, not at a
+  # release. Not a required check: it runs only when the app or what it reads
+  # changes, and tools/wait-checks.sh waits for it then. mobile-release.yml
+  # signs and uploads.
   mobile-ios:
     name: Expo app, iOS (prebuild and simulator build)
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.mobile != 'false' }}
-    # The image mobile-release.yml uses, for the SDK that ships.
-    runs-on: xcode-27
-    # A clean Release build takes 24 to 44 minutes on this image.
+    # Depot's macOS 27 runners run the image of mobile-release.yml's xcode-27
+    # runner (Xcode 27.1, the iOS 27 SDK that ships). If they stop taking jobs,
+    # as Depot's macOS runners did on 19 Nov 2026 (#426), switch back to xcode-27.
+    runs-on: depot-macos-27
+    # A clean Release build took 24 to 44 minutes on xcode-27.
     timeout-minutes: 75
     env:
       CI: "1"
       EXPO_NO_TELEMETRY: "1"
+      HOMEBREW_NO_AUTO_UPDATE: "1"
       # CocoaPods fails without a UTF-8 locale, and hides why.
       LANG: en_US.UTF-8
       LC_ALL: en_US.UTF-8
+      # The path to the checkout stays out of ccache's keys.
+      CCACHE_BASEDIR: ${{ github.workspace }}
+      CCACHE_MAXSIZE: 2G
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -762,6 +778,45 @@ jobs:
           cache: npm
           cache-dependency-path: mobile/package-lock.json
 
+      - name: Install the app's packages
+        working-directory: mobile
+        run: npm ci
+
+      # Hashes what goes into the native project: the native packages,
+      # app.config.ts, its plugins, modules/ and targets/
+      # (mobile/fingerprint.config.js). A change to JavaScript alone keeps the
+      # hash; the cloud job compiles the iOS bundle (`expo export --platform
+      # ios`). Before the Swift tests, whose .build folders would change it.
+      - name: Fingerprint the native project
+        id: fingerprint
+        working-directory: mobile
+        run: |
+          hash=$(npx --no-install @expo/fingerprint fingerprint:generate --platform ios | jq -r .hash)
+          xcode=$(xcodebuild -version | awk '/Build version/ { print $3 }')
+          [ -n "$hash" ] && [ -n "$xcode" ] || { echo "::error::No fingerprint ($hash) or Xcode build ($xcode)"; exit 1; }
+          echo "Fingerprint $hash, Xcode build $xcode"
+          { echo "hash=$hash"; echo "xcode=$xcode"; } >> "$GITHUB_OUTPUT"
+
+      # A build that passed saves an entry under this key, holding only the
+      # commit it built. ci.yml's hash is in the key, so a change to the steps
+      # below builds again. So is package-lock.json's: the fingerprint misses
+      # the versions of what writes the native project (config plugins,
+      # prebuild, autolinking, codegen) and of the pods they pull in.
+      - name: Look for a build that passed
+        id: passed
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/mobile-ios-passed
+          key: mobile-ios-passed-${{ steps.fingerprint.outputs.xcode }}-${{ hashFiles('.github/workflows/ci.yml', 'mobile/package-lock.json') }}-${{ steps.fingerprint.outputs.hash }}
+          lookup-only: true
+
+      - name: Skip the build
+        if: steps.passed.outputs.cache-hit == 'true'
+        env:
+          HASH: ${{ steps.fingerprint.outputs.hash }}
+          XCODE: ${{ steps.fingerprint.outputs.xcode }}
+        run: echo "::notice::iOS build skipped, the native project is unchanged (fingerprint $HASH already built with Xcode $XCODE)"
+
       # What the notification service extension and the push module share:
       # opening a notice, against RFC 8291's vectors, and its buttons.
       - name: Push module tests
@@ -769,29 +824,102 @@ jobs:
         run: swift test
 
       # The Apple Watch app reading the format the phone writes, against the
-      # fixtures src/watch/format.test.ts reads too.
+      # fixtures src/watch/format.test.ts reads too. These run on a skipped
+      # build as well: the fixtures are not in the fingerprint.
       - name: Watch app tests
         working-directory: mobile/targets
         run: swift test
 
+      # The pods and React Native's prebuilt core, which prebuild downloads.
+      # package-lock.json pins them: the Podfile.lock is written by prebuild.
+      # Saved by the same runs as the passed marker, not only main's: main
+      # rarely builds, since its pull request already saved the marker. Only
+      # this check reads them; no release does.
+      - name: Restore the CocoaPods and React Native downloads
+        id: downloads
+        if: steps.passed.outputs.cache-hit != 'true'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/Library/Caches/CocoaPods
+            ~/Library/Caches/ReactNative
+          key: mobile-ios-downloads-${{ hashFiles('mobile/package-lock.json') }}
+          restore-keys: mobile-ios-downloads-
+
+      # The C, C++ and Objective-C of the pods (React Native's Podfile sets
+      # it up with USE_CCACHE=1); Swift does not go through it.
+      - name: Restore ccache
+        if: steps.passed.outputs.cache-hit != 'true'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/Library/Caches/ccache
+          key: mobile-ios-ccache-${{ steps.fingerprint.outputs.xcode }}-${{ github.run_id }}
+          restore-keys: mobile-ios-ccache-${{ steps.fingerprint.outputs.xcode }}-
+
       - name: Generate the native project
+        if: steps.passed.outputs.cache-hit != 'true'
         working-directory: mobile
+        env:
+          USE_CCACHE: "1"
         run: |
           command -v pod >/dev/null || brew install cocoapods
-          npm ci
+          command -v ccache >/dev/null || brew install ccache
+          ccache --zero-stats
           npx expo prebuild --platform ios --clean
 
+      # Debug: this checks that the native project compiles, and Debug skips
+      # the optimizer and the JavaScript bundle. The store build, in Release,
+      # is mobile-release.yml's.
       # arm64 only: a generic simulator destination builds x86_64 as well,
       # which doubles the build and checks nothing the arm64 slice does not.
       - name: Build for the simulator
+        if: steps.passed.outputs.cache-hit != 'true'
         working-directory: mobile/ios
         run: >-
           xcodebuild build -quiet
-          -workspace Arakun.xcworkspace -scheme Arakun -configuration Release
+          -workspace Arakun.xcworkspace -scheme Arakun -configuration Debug
           -destination "generic/platform=iOS Simulator"
           -derivedDataPath build
           ARCHS=arm64 ONLY_ACTIVE_ARCH=YES
           CODE_SIGNING_ALLOWED=NO
+
+      - name: ccache statistics
+        if: ${{ !cancelled() && steps.passed.outputs.cache-hit != 'true' }}
+        run: |
+          if command -v ccache >/dev/null; then ccache --show-stats; else echo "ccache was not installed"; fi
+
+      # A key per run: the newest entry, restored by its prefix, has the most.
+      - name: Save ccache
+        if: steps.passed.outputs.cache-hit != 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/Library/Caches/ccache
+          key: mobile-ios-ccache-${{ steps.fingerprint.outputs.xcode }}-${{ github.run_id }}
+
+      - name: Save the CocoaPods and React Native downloads
+        if: steps.passed.outputs.cache-hit != 'true' && steps.downloads.outputs.cache-hit != 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/Library/Caches/CocoaPods
+            ~/Library/Caches/ReactNative
+          key: ${{ steps.downloads.outputs.cache-primary-key }}
+
+      # Any branch saves this one, so a pull request's next push that changes
+      # only JavaScript skips, and so does its merge group. Not a fork's: an
+      # entry under a key it chose would skip someone else's build.
+      - name: Write the passed marker
+        if: steps.passed.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p "$RUNNER_TEMP/mobile-ios-passed"
+          echo "$GITHUB_SHA" > "$RUNNER_TEMP/mobile-ios-passed/commit"
+
+      - name: Save the passed marker
+        if: steps.passed.outputs.cache-hit != 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/mobile-ios-passed
+          key: ${{ steps.passed.outputs.cache-primary-key }}
 
   # The Expo app's Android release bundle, built and signed as
   # mobile-release.yml does it, with a throwaway key made here: a change that
