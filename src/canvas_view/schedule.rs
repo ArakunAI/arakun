@@ -1,6 +1,61 @@
 //! The render decisions of `CanvasView::pump`, apart from the view so they can be
-//! tested: what a frame needs next, what a failed render leaves of it, and which frames
-//! presenting keeps ready.
+//! tested: what a frame needs next, how many render at once, what a failed render
+//! leaves of it, and which frames presenting keeps ready.
+
+/// Renders of frames off screen (and those presenting keeps ready) running at once: a
+/// few, so a pan finds threads free for the frames it brings on screen.
+pub(super) const AHEAD: usize = 3;
+
+/// The rasters of the renders running at once, in bytes at the scale they render at.
+/// A render also holds its tiles and smaller levels while it cuts them, so it takes
+/// about twice its raster: tall frames at once stay near a gigabyte, not one per thread.
+pub(super) const IN_FLIGHT_BYTES: usize = 512 << 20;
+
+/// Whether a render of `order` (`Need::Render`) whose raster takes `bytes` may start with
+/// `in_flight` renders of `flying` bytes running on a pool of `threads`. Frames on screen
+/// take every thread: each render spends most of its time on one, so fewer would leave
+/// cores idle while a large page opens. The first render always starts, however large.
+pub(super) fn may_start(
+    order: u8,
+    in_flight: usize,
+    threads: usize,
+    flying: usize,
+    bytes: usize,
+) -> bool {
+    let cap = if order <= 1 {
+        threads.max(AHEAD)
+    } else {
+        AHEAD
+    };
+    // a frame on screen larger than the budget still renders, alone; one off screen
+    // never starts, so it never holds up what is on screen
+    (in_flight == 0 && order <= 1) || (in_flight < cap && flying + bytes <= IN_FLIGHT_BYTES)
+}
+
+/// The renders on the pool and their raster bytes, of this canvas or one shown before:
+/// those hold threads and memory until they land, like the canvas's own.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(super) struct Flight {
+    pub renders: usize,
+    pub bytes: usize,
+}
+
+impl Flight {
+    /// Whether a render of `order` with a raster of `bytes` may start on `threads`.
+    pub fn may_start(&self, order: u8, threads: usize, bytes: usize) -> bool {
+        may_start(order, self.renders, threads, self.bytes, bytes)
+    }
+
+    pub fn start(&mut self, bytes: usize) {
+        self.renders += 1;
+        self.bytes += bytes;
+    }
+
+    pub fn land(&mut self, bytes: usize) {
+        self.renders = self.renders.saturating_sub(1);
+        self.bytes = self.bytes.saturating_sub(bytes);
+    }
+}
 
 /// What a frame's render state calls for.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -141,6 +196,37 @@ mod tests {
             presented: false,
             animated: false,
         }
+    }
+
+    #[test]
+    fn frames_on_screen_fill_the_pool_and_the_rest_wait_for_a_few_slots() {
+        // opening a page: every thread renders a frame on screen
+        assert!(may_start(0, 21, 22, 0, 1));
+        assert!(!may_start(0, 22, 22, 0, 1));
+        assert!(may_start(1, 21, 22, 0, 1));
+        // off screen, only a few at once, so a pan's frames don't queue behind them
+        assert!(may_start(3, AHEAD - 1, 22, 0, 1));
+        assert!(!may_start(3, AHEAD, 22, 0, 1));
+        assert!(!may_start(2, AHEAD, 22, 0, 1));
+        // a small pool still renders as many on screen as off it
+        assert!(may_start(0, AHEAD - 1, 2, 0, 1));
+        assert!(!may_start(0, AHEAD, 2, 0, 1));
+    }
+
+    #[test]
+    fn tall_frames_on_screen_stop_at_the_memory_budget() {
+        // a 1440×8000 landing at 1x: about 46 MB of raster
+        let tall = 1440 * 8000 * 4;
+        let fit = IN_FLIGHT_BYTES / tall;
+        assert!(fit < 22);
+        assert!(may_start(0, fit - 1, 22, (fit - 1) * tall, tall));
+        assert!(!may_start(0, fit, 22, fit * tall, tall));
+        // a frame on screen larger than the whole budget still renders, alone
+        assert!(may_start(0, 0, 22, 0, 2 * IN_FLIGHT_BYTES));
+        assert!(!may_start(0, 1, 22, 1, 2 * IN_FLIGHT_BYTES));
+        // off screen, it never starts: it would hold up every frame on screen
+        assert!(!may_start(3, 0, 22, 0, 2 * IN_FLIGHT_BYTES));
+        assert!(may_start(3, 0, 22, 0, tall));
     }
 
     #[test]
