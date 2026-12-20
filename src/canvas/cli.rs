@@ -44,7 +44,8 @@ Write
                                       give an account access (owner only)
   unshare <canvas> <github-id>        take it away
   access <canvas>                     who has access: account role
-  new <canvas> --name N --size WxH [--at x,y] [--page P] < frame.html
+  new <canvas> --name N --size WxH [--at x,y] [--page P]
+                                      < frame.html | --empty
   put <frame> < frame.html            replace the HTML
   edit <frame> --find A --replace B [--find C --replace D …]
                                       find/replace pairs, all or nothing
@@ -137,7 +138,7 @@ WxH size, then one line per frame: id name. Scene frames are skipped.\n",
     ),
     (
         "new",
-        "arakun canvas new <canvas> --name N --size WxH [--at x,y] [--page P] [--strict]\n                   < frame.html\n  Adds an HTML frame; prints: id page x,y wxh seq.\n  Without --at it goes right of the page's frames; without --page, on the first.\n  Pictures: see `put`.\n",
+        "arakun canvas new <canvas> --name N --size WxH [--at x,y] [--page P] [--strict]\n                   < frame.html | --empty\n  Adds an HTML frame; prints: id page x,y wxh seq.\n  The HTML comes on stdin; an empty stdin is an error. --empty makes a blank\n  frame instead and does not read stdin.\n  Without --at it goes right of the page's frames; without --page, on the first.\n  Pictures: see `put`.\n",
     ),
     (
         "put",
@@ -1341,12 +1342,26 @@ fn next_spot(state: &CanvasState, page: &str) -> (f64, f64) {
     ((right + 100.).round(), top)
 }
 
+/// The HTML for `new`: what was piped on stdin, or nothing with `--empty`, which
+/// does not read stdin so an open but silent pipe cannot hang it.
+fn new_html(empty: bool, stdin: impl FnOnce() -> Res<Option<String>>) -> Res<String> {
+    if empty {
+        return Ok(String::new());
+    }
+    stdin()?.filter(|s| !s.trim().is_empty()).ok_or_else(|| {
+        Fail::Usage(
+            "new",
+            "no HTML on stdin: pipe it in (< frame.html), or pass --empty for a blank frame".into(),
+        )
+    })
+}
+
 fn new_frame<W: std::io::Write>(ctx: &mut Ctx<W>, args: &[String]) -> Res {
     let a = parse(
         "new",
         args,
         &["--name", "--size", "--at", "--page"],
-        &["--strict"],
+        &["--strict", "--empty"],
     )?;
     let canvas = one_pos("new", &a, "canvas")?;
     let name = a
@@ -1356,7 +1371,7 @@ fn new_frame<W: std::io::Write>(ctx: &mut Ctx<W>, args: &[String]) -> Res {
     let (w, h) =
         need_size("new", &a)?.ok_or_else(|| Fail::Usage("new", "--size is required".into()))?;
     let at = need_point("new", &a)?;
-    let html = stdin_text()?.unwrap_or_default();
+    let html = new_html(a.has("--empty"), stdin_text)?;
     let html = images::ready(ctx, &html, a.has("--strict"))?;
     let state = canvas_state(ctx, &canvas)?.value;
     let page = match a.val("--page") {
@@ -2325,6 +2340,22 @@ mod tests {
         assert!(!handles(&s(&["--stats"])));
         assert!(!handles(&s(&["./canvas.json"])));
         assert!(!handles(&s(&["https://doop.arakun.dev/c/x"])));
+    }
+
+    #[test]
+    fn new_refuses_an_empty_stdin_unless_empty_is_asked_for() {
+        for stdin in [None, Some(""), Some(" \n\t")] {
+            match new_html(false, || Ok(stdin.map(str::to_string))) {
+                Err(Fail::Usage("new", why)) => assert!(why.contains("--empty"), "{why}"),
+                other => panic!("{stdin:?}: {other:?}"),
+            }
+        }
+        assert_eq!(
+            new_html(false, || Ok(Some("<h1>Hi</h1>".into()))).unwrap(),
+            "<h1>Hi</h1>"
+        );
+        let html = new_html(true, || panic!("--empty must not read stdin")).unwrap();
+        assert_eq!(html, "");
     }
 
     #[test]
