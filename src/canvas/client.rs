@@ -2,12 +2,17 @@
 //! that say what went wrong and what to do about it, and retries with backoff when the
 //! server is busy or failing. `arakun canvas …` runs on it; the Canvas tab can too.
 //!
+//! When canvas.arakun.ai does not resolve, the default server is reached by its former
+//! name, canvas.arakun.dev, which stays an alias (docs/adr/0008) for the rest of the
+//! process.
+//!
 //! The session is the one the app keeps for the Arakun account, read from the keyring
 //! the same way (`crate::arakun_teams::canvas_session`), through `session` so parallel
 //! runs share one read. It goes only in the
 //! `Authorization` header and never in an error or the output.
 
 use std::fmt;
+use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
 
 use serde::Deserialize;
@@ -494,6 +499,8 @@ impl Op {
 
 pub struct Client {
     base: String,
+    /// Where to go when `base`'s name does not resolve: only the default server has one.
+    fallback: Option<String>,
     session: String,
     /// The session came from the keyring (or its shared cache), not from the caller.
     shared_session: bool,
@@ -515,7 +522,10 @@ enum Body<'a> {
 impl Client {
     /// The client for the configured server, signed in with the app's session.
     pub fn from_env() -> Result<Client> {
-        let mut c = Client::new(&base_url(), session()?);
+        let explicit = configured_url();
+        let base = explicit.as_deref().unwrap_or(DEFAULT_URL);
+        let mut c = Client::new(base, session()?);
+        c.fallback = fallback_for(base, explicit.is_some());
         c.shared_session = std::env::var_os(SESSION_FILE_ENV).is_none_or(|p| p.is_empty());
         Ok(c)
     }
@@ -533,8 +543,12 @@ impl Client {
         &self.client
     }
 
+    /// The server this client talks to now: its fallback once its name did not resolve.
     pub fn base(&self) -> &str {
-        &self.base
+        match &self.fallback {
+            Some(f) if has_moved(&self.base) => f,
+            _ => &self.base,
+        }
     }
 
     /// The session, for the canvas's WebSocket handshake. Never print it.
@@ -549,6 +563,7 @@ impl Client {
             .into();
         Client {
             base: base.trim_end_matches('/').to_string(),
+            fallback: None,
             session,
             shared_session: false,
             agent,
@@ -769,7 +784,21 @@ impl Client {
         loop {
             tries += 1;
             let last = tries > self.retries;
-            match self.send(method, path, body, headers) {
+            let base = self.base();
+            let sent = match self.send(base, method, path, body, headers) {
+                // Nothing was sent, so a write can go to the fallback too. It is remembered
+                // only when the fallback answers: without a network both fail, and a
+                // second later the default name may resolve again.
+                Err(e) if e.unresolved && base == self.base => match &self.fallback {
+                    Some(fallback) => self
+                        .send(fallback, method, path, body, headers)
+                        .inspect(|_| remember_moved(&self.base))
+                        .map_err(|_| e),
+                    None => Err(e),
+                },
+                sent => sent,
+            };
+            match sent {
                 Ok((status, bytes, retry_after)) => {
                     let again = match status {
                         429 | 503 => true,
@@ -794,7 +823,7 @@ impl Client {
                     std::thread::sleep(pause);
                 }
                 Err(_) if idempotent && !last => std::thread::sleep(wait),
-                Err(e) => return Err(Error::Network(e)),
+                Err(e) => return Err(Error::Network(e.message)),
             }
             wait = wait.saturating_mul(2);
         }
@@ -803,14 +832,15 @@ impl Client {
     /// One request: (status, body, Retry-After in seconds).
     fn send(
         &self,
+        base: &str,
         method: &str,
         path: &str,
         body: &Body,
         headers: &[(&str, &str)],
-    ) -> std::result::Result<(u16, Vec<u8>, Option<u64>), String> {
+    ) -> std::result::Result<(u16, Vec<u8>, Option<u64>), Unsent> {
         let mut request = ureq::http::Request::builder()
             .method(method)
-            .uri(format!("{}{path}", self.base))
+            .uri(format!("{base}{path}"))
             .header("Authorization", format!("Bearer {}", self.session));
         for (name, value) in headers {
             request = request.header(*name, *value);
@@ -818,18 +848,18 @@ impl Client {
         let sent = match body {
             Body::None => request
                 .body(())
-                .map_err(|e| e.to_string())
-                .and_then(|r| self.agent.run(r).map_err(|e| e.to_string())),
+                .map_err(Unsent::other)
+                .and_then(|r| self.agent.run(r).map_err(Unsent::from)),
             Body::Json(s) => request
                 .header("Content-Type", "application/json")
                 .body(s.as_str())
-                .map_err(|e| e.to_string())
-                .and_then(|r| self.agent.run(r).map_err(|e| e.to_string())),
+                .map_err(Unsent::other)
+                .and_then(|r| self.agent.run(r).map_err(Unsent::from)),
             Body::Bytes(data, kind) => request
                 .header("Content-Type", *kind)
                 .body(*data)
-                .map_err(|e| e.to_string())
-                .and_then(|r| self.agent.run(r).map_err(|e| e.to_string())),
+                .map_err(Unsent::other)
+                .and_then(|r| self.agent.run(r).map_err(Unsent::from)),
         }?;
         let (parts, mut body) = sent.into_parts();
         let retry_after = parts
@@ -841,23 +871,100 @@ impl Client {
             .with_config()
             .limit(BODY_LIMIT)
             .read_to_vec()
-            .map_err(|e| format!("the answer was cut short: {e}"))?;
+            .map_err(|e| Unsent::other(format!("the answer was cut short: {e}")))?;
         Ok((parts.status.as_u16(), bytes, retry_after))
     }
 }
 
-/// The server: `ARAKUN_CANVAS_URL`, or canvas.arakun.ai. No slash at the end.
-pub fn base_url() -> String {
+/// Why a request got no answer.
+struct Unsent {
+    message: String,
+    /// The server's name did not resolve.
+    unresolved: bool,
+}
+
+impl Unsent {
+    fn other(e: impl fmt::Display) -> Unsent {
+        Unsent {
+            message: e.to_string(),
+            unresolved: false,
+        }
+    }
+}
+
+impl From<ureq::Error> for Unsent {
+    fn from(e: ureq::Error) -> Unsent {
+        Unsent {
+            unresolved: unresolved(&e),
+            message: e.to_string(),
+        }
+    }
+}
+
+/// Whether `e` says the host name did not resolve. std words a failed getaddrinfo as
+/// "failed to lookup address information: …" (for no network, EAI_AGAIN, too); Windows
+/// answers WSAHOST_NOT_FOUND or WSANO_DATA.
+fn unresolved(e: &ureq::Error) -> bool {
+    match e {
+        ureq::Error::HostNotFound => true,
+        ureq::Error::Io(io) => {
+            io.to_string().starts_with("failed to lookup address")
+                || (cfg!(windows) && matches!(io.raw_os_error(), Some(11001 | 11004)))
+        }
+        _ => false,
+    }
+}
+
+/// Servers whose name did not resolve in this process. Their clients use their fallback
+/// from then on, so the run pays for the failed lookup once.
+static MOVED: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+fn has_moved(base: &str) -> bool {
+    MOVED
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .iter()
+        .any(|b| b == base)
+}
+
+fn remember_moved(base: &str) {
+    let mut moved = MOVED.lock().unwrap_or_else(PoisonError::into_inner);
+    if !moved.iter().any(|b| b == base) {
+        moved.push(base.to_string());
+    }
+}
+
+/// The fallback for `base`: the default server's former name, unless `ARAKUN_CANVAS_URL`
+/// chose the server (`explicit`), which then is the only one tried.
+fn fallback_for(base: &str, explicit: bool) -> Option<String> {
+    (!explicit && base == DEFAULT_URL).then(|| FORMER_DEFAULT_URL.to_string())
+}
+
+/// `ARAKUN_CANVAS_URL`, without the slash at the end, when set.
+fn configured_url() -> Option<String> {
     std::env::var(URL_ENV)
         .ok()
         .map(|u| u.trim().trim_end_matches('/').to_string())
         .filter(|u| !u.is_empty())
-        .unwrap_or_else(|| DEFAULT_URL.to_string())
+}
+
+/// The server: `ARAKUN_CANVAS_URL`, or canvas.arakun.ai (canvas.arakun.dev once that did
+/// not resolve in this process). No slash at the end.
+pub fn base_url() -> String {
+    configured_url().unwrap_or_else(|| {
+        let base = if has_moved(DEFAULT_URL) {
+            FORMER_DEFAULT_URL
+        } else {
+            DEFAULT_URL
+        };
+        base.to_string()
+    })
 }
 
 /// The canvas id in `url` when it is a canvas on the server `base`: `<base>/<id>`.
-/// On the default server a link to its former name counts too: links and stored sources
-/// from before the move name it, and it still serves the API (docs/adr/0008).
+/// On the default server a link to either of its names counts: links and stored sources
+/// from before the move name canvas.arakun.dev, which still serves the API
+/// (docs/adr/0008), and `base` is that name once canvas.arakun.ai did not resolve.
 pub fn canvas_in<'a>(url: &'a str, base: &str) -> Option<&'a str> {
     let on = |base: &str| {
         url.strip_prefix(base)?
@@ -865,9 +972,11 @@ pub fn canvas_in<'a>(url: &'a str, base: &str) -> Option<&'a str> {
             .map(|rest| rest.trim_end_matches('/'))
             .filter(|id| !id.is_empty() && !id.contains('/'))
     };
+    let names = [DEFAULT_URL, FORMER_DEFAULT_URL];
     on(base).or_else(|| {
-        (base == DEFAULT_URL)
-            .then(|| on(FORMER_DEFAULT_URL))
+        names
+            .contains(&base)
+            .then(|| names.iter().find_map(|n| on(n)))
             .flatten()
     })
 }
@@ -1428,5 +1537,116 @@ mod tests {
         assert_eq!(canvas_in(old, DEFAULT_URL), Some("c1x9"));
         // only the default server had that name
         assert_eq!(canvas_in(old, "http://127.0.0.1:8790"), None);
+        // after a fallback the server goes by its former name, and new links still open
+        let new = "https://canvas.arakun.ai/c1x9";
+        assert_eq!(canvas_in(new, FORMER_DEFAULT_URL), Some("c1x9"));
+    }
+
+    /// A resolver that finds no host name, so the tests never touch the network. IP
+    /// addresses still connect, so a fallback to a local server works.
+    #[derive(Debug)]
+    struct NoNames;
+
+    impl ureq::unversioned::resolver::Resolver for NoNames {
+        fn resolve(
+            &self,
+            uri: &ureq::http::Uri,
+            config: &ureq::config::Config,
+            timeout: ureq::unversioned::transport::NextTimeout,
+        ) -> std::result::Result<ureq::unversioned::resolver::ResolvedSocketAddrs, ureq::Error>
+        {
+            let host = uri.host().unwrap_or_default();
+            if host.parse::<std::net::IpAddr>().is_ok() {
+                return ureq::unversioned::resolver::DefaultResolver::default()
+                    .resolve(uri, config, timeout);
+            }
+            // What std says when getaddrinfo answers NXDOMAIN.
+            Err(ureq::Error::Io(std::io::Error::other(
+                "failed to lookup address information: Name or service not known",
+            )))
+        }
+    }
+
+    /// A client for `base` that cannot resolve names and falls back to `fallback`.
+    fn unresolved_client(base: &str, fallback: Option<&str>) -> Client {
+        let mut c = client(base);
+        c.fallback = fallback.map(str::to_string);
+        c.agent = ureq::Agent::with_parts(
+            crate::http::builder().build(),
+            ureq::unversioned::transport::DefaultConnector::default(),
+            NoNames,
+        );
+        c
+    }
+
+    #[test]
+    fn a_default_server_that_does_not_resolve_falls_back_once_and_stays_there() {
+        let (url, got) = serve(vec![
+            reply(200, r#"{"canvases":[]}"#),
+            reply(201, r#"{"id":"cv","name":"Fallback","seq":1}"#),
+        ]);
+        // its own name, so no other test shares the process's memory of it
+        let c = unresolved_client("https://moved.canvas.test", Some(&url));
+        assert_eq!(c.base(), "https://moved.canvas.test");
+        assert!(c.canvases().unwrap().value.is_empty());
+        assert_eq!(c.base(), url);
+        // a write, never retried on its own, goes to the fallback straight away
+        c.create_canvas("Fallback", None).unwrap();
+        // and a client made later in the process starts there
+        let later = unresolved_client("https://moved.canvas.test", Some(&url));
+        assert_eq!(later.base(), url);
+        let reqs = got.lock().unwrap();
+        assert!(reqs[0].starts_with("GET /canvases "));
+        assert!(reqs[1].starts_with("POST /canvases "));
+    }
+
+    #[test]
+    fn an_explicit_server_that_does_not_resolve_never_falls_back() {
+        let mut c = unresolved_client("https://explicit.canvas.test", None);
+        c.retries = 0;
+        let e = c.canvases().err().unwrap();
+        assert!(matches!(e, Error::Network(_)), "{e:?}");
+        assert!(e.to_string().contains("failed to lookup address"), "{e}");
+        assert_eq!(c.base(), "https://explicit.canvas.test");
+    }
+
+    #[test]
+    fn when_the_fallback_fails_too_nothing_is_remembered() {
+        // offline: the fallback does not resolve either; or it refuses the connection
+        for (base, fallback) in [
+            ("https://offline.canvas.test", "https://also.offline.test"),
+            ("https://refused.canvas.test", "http://127.0.0.1:1"),
+        ] {
+            let mut c = unresolved_client(base, Some(fallback));
+            c.retries = 0;
+            let e = c.canvases().err().unwrap();
+            // the default name's error, not the fallback's
+            assert!(e.to_string().contains("failed to lookup address"), "{e}");
+            assert_eq!(c.base(), base);
+            assert!(!has_moved(base));
+        }
+    }
+
+    #[test]
+    fn tells_a_failed_lookup_from_other_network_errors() {
+        assert!(unresolved(&ureq::Error::HostNotFound));
+        assert!(unresolved(&ureq::Error::Io(std::io::Error::other(
+            "failed to lookup address information: Name or service not known"
+        ))));
+        assert!(!unresolved(&ureq::Error::Io(std::io::Error::from(
+            std::io::ErrorKind::ConnectionRefused
+        ))));
+        assert!(!unresolved(&ureq::Error::ConnectionFailed));
+    }
+
+    #[test]
+    fn only_the_default_server_has_a_fallback() {
+        assert_eq!(
+            fallback_for(DEFAULT_URL, false),
+            Some(FORMER_DEFAULT_URL.to_string())
+        );
+        // ARAKUN_CANVAS_URL set, even to the default server's own name
+        assert_eq!(fallback_for(DEFAULT_URL, true), None);
+        assert_eq!(fallback_for("http://127.0.0.1:8790", false), None);
     }
 }
