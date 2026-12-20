@@ -1,6 +1,22 @@
 //! The render decisions of `CanvasView::pump`, apart from the view so they can be
-//! tested: what a frame needs next, what a failed render leaves of it, and which frames
-//! presenting keeps ready.
+//! tested: what a frame needs next, how many render at once, what a failed render
+//! leaves of it, and which frames presenting keeps ready.
+
+/// Renders of frames off screen (and those presenting keeps ready) running at once: a
+/// few, so a pan finds threads free for the frames it brings on screen.
+pub(super) const AHEAD: usize = 3;
+
+/// Whether a render of `order` (`Need::Render`) may start with `in_flight` running on a
+/// pool of `threads`. Frames on screen take every thread: each render spends most of its
+/// time on one, so fewer would leave cores idle while a large page opens.
+pub(super) fn may_start(order: u8, in_flight: usize, threads: usize) -> bool {
+    let cap = if order <= 1 {
+        threads.max(AHEAD)
+    } else {
+        AHEAD
+    };
+    in_flight < cap
+}
 
 /// What a frame's render state calls for.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -141,6 +157,21 @@ mod tests {
             presented: false,
             animated: false,
         }
+    }
+
+    #[test]
+    fn frames_on_screen_fill_the_pool_and_the_rest_wait_for_a_few_slots() {
+        // opening a page: every thread renders a frame on screen
+        assert!(may_start(0, 21, 22));
+        assert!(!may_start(0, 22, 22));
+        assert!(may_start(1, 21, 22));
+        // off screen, only a few at once, so a pan's frames don't queue behind them
+        assert!(may_start(3, AHEAD - 1, 22));
+        assert!(!may_start(3, AHEAD, 22));
+        assert!(!may_start(2, AHEAD, 22));
+        // a small pool still renders as many on screen as off it
+        assert!(may_start(0, AHEAD - 1, 2));
+        assert!(!may_start(0, AHEAD, 2));
     }
 
     #[test]

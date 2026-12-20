@@ -61,9 +61,6 @@ use crate::t;
 use crate::theme;
 use crate::ui::{self, ButtonKind, Type};
 
-/// Frames rendering at once. Each render already spreads its raster over the pool, so
-/// more would only make the first frames wait longer.
-const JOBS: usize = 3;
 /// Animated frames repainting at once (a third of the cores, 2 to 8): each tick also spreads over the pool, and a cap
 /// keeps the UI thread's share of the machine while many animations are on screen (the
 /// rest wait their turn, oldest first, so each plays slower instead of all stalling).
@@ -929,11 +926,11 @@ impl CanvasView {
         self.moved_at.is_some_and(|t| t.elapsed() < MOVING)
     }
 
-    /// Starts renders up to `JOBS`: frames on screen without a raster first, then those
-    /// on screen blurrier than the screen (once the camera settles), then the ones
-    /// presenting keeps ready, then the nearest ones off screen. Rasters far sharper than
-    /// needed drop their extra levels (an animated one renders again smaller, as its
-    /// player keeps one scale).
+    /// Starts renders while `schedule::may_start` lets them: frames on screen without a
+    /// raster first, then those on screen blurrier than the screen (once the camera
+    /// settles), then the ones presenting keeps ready, then the nearest ones off screen.
+    /// Rasters far sharper than needed drop their extra levels (an animated one renders
+    /// again smaller, as its player keeps one scale).
     fn pump(&mut self) {
         let Some(canvas) = self.canvas.clone() else {
             return;
@@ -1078,12 +1075,17 @@ impl CanvasView {
         self.want_exact(&canvas, exact_want, trim, &mut todo);
         self.schedule_fetches();
         self.pump_sharp(&canvas);
-        if self.in_flight >= JOBS {
+        let threads = raster::pool().current_num_threads();
+        if !schedule::may_start(0, self.in_flight, threads) {
             return;
         }
         todo.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
         let now = Instant::now();
-        for (_, _, i, scale, exact) in todo.into_iter().take(JOBS - self.in_flight) {
+        for (order, _, i, scale, exact) in todo {
+            // in order, and a later order never has more slots: nothing after this starts
+            if !schedule::may_start(order, self.in_flight, threads) {
+                break;
+            }
             let page_now = self.page_ms(i, now);
             if exact {
                 self.start_exact(&canvas, i, scale, page_now);
