@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Benchmarks Arakun: how fast the app is, and how well Claude works in it.
 
-    tools/bench/bench.py perf  [--bin B] [--runs N] [--only a,b | --all] [--label L] [--out F]
+    tools/bench/bench.py perf  [--bin B] [--runs N] [--only a,b | --all] [--label L] [--canvas DIR] [--out F]
     tools/bench/bench.py agent [--bin B] [--model M] [--runner arakun,claude]
                                [--tasks a,b] [--repeat N] [--timeout S] [--out F]
     tools/bench/bench.py compare <before.json> <after.json> [--markdown]
@@ -14,8 +14,8 @@ panel and tabs coming and going, a terminal flood, a long file scrolled,
 untracked files, the Artifacts tab, a fake agent's long transcript)
 and reads, per scenario, the frames from the log and the CPU time and memory of
 the process. `large` starts it again from a large saved state. --all adds the
-long scenarios (the mascot asleep, a soak). Linux runs it on Xvfb; macOS in an
-unfocused window.
+long scenarios (the mascot asleep, a soak, a 300-frame canvas opened and panned
+over). Linux runs it on Xvfb; macOS in an unfocused window.
 
 agent copies each task in tools/bench/tasks/ to a scratch git repository and
 gives its prompt to Claude Code, then runs the task's hidden check. The arakun
@@ -396,6 +396,74 @@ def close_tab(dev):
     time.sleep(0.5)
 
 
+# The canvas the canvas scenario opens: --canvas, else a synthetic one of
+# CANVAS_FRAMES frames that cmd_perf writes once with canvas_export.py.
+CANVAS = {"path": None}
+CANVAS_FRAMES = 300
+# `arakun canvas --bench`'s own defaults: zoom, and screen pixels a second.
+CANVAS_PAN = ("0.3", "2400")
+# The Canvas tab's budget while the plane moves.
+CANVAS_FPS = 120
+CANVAS_STATS = {
+    "pan_frames": r"moving frames (\d+):",
+    "pan_interval_p50_ms": r"interval p10 [0-9.]+ p50 ([0-9.]+)",
+    "pan_interval_p99_ms": r" p99 ([0-9.]+) max",
+    "pan_dropped": r"dropped (\d+)",
+    "pan_paint_p50_ms": r"stage paint p50 ([0-9.]+) ms",
+    "pan_paint_p99_ms": r"stage paint p50 [0-9.]+ ms, p99 ([0-9.]+) ms",
+}
+
+
+def canvas_rendered(dev):
+    """(frames rendered, frames on the page) from `arakun canvas --stats`, which
+    also starts its samples again."""
+    m = re.search(r"rendered (\d+)/(\d+) frames", dev.run("canvas", "--stats"))
+    return (int(m[1]), int(m[2])) if m else (0, 0)
+
+
+def wait_quiet(log_file, quiet_s=1.5, timeout=300):
+    """Waits until GPUI logs no frame for quiet_s: the plane stopped moving."""
+    deadline = time.monotonic() + timeout
+    last, at = log_size(log_file), time.monotonic()
+    while time.monotonic() < deadline:
+        time.sleep(0.25)
+        size = log_size(log_file)
+        if size != last:
+            last, at = size, time.monotonic()
+        elif time.monotonic() - at >= quiet_s:
+            return
+    raise RuntimeError("the canvas never stopped drawing")
+
+
+def scenario_canvas(dev):
+    # Opens the canvas and waits for every frame of its page to render (the
+    # page fits the view, so all of them are on screen), then pans over every
+    # frame with the tab's own `--bench` and reads its frame times.
+    t0 = time.monotonic()
+    dev.run("canvas", CANVAS["path"])
+    focus_window(dev)
+    deadline = t0 + 300
+    done, total = canvas_rendered(dev)
+    while not total or done < total:
+        if time.monotonic() > deadline:
+            raise RuntimeError(f"the canvas rendered {done} of {total} frames in 300 s")
+        time.sleep(0.1)
+        done, total = canvas_rendered(dev)
+    out = {"canvas_frames": total, "first_paint_ms": round((time.monotonic() - t0) * 1000, 1)}
+    dev.run("canvas", "--bench", *CANVAS_PAN)
+    wait_quiet(dev.log_file)
+    stats = dev.run("canvas", "--stats")
+    for key, pattern in CANVAS_STATS.items():
+        m = re.search(pattern, stats)
+        out[key] = float(m[1]) if m else 0.0
+    p50 = out["pan_interval_p50_ms"]
+    out["pan_fps"] = round(1000 / p50, 1) if p50 else 0.0
+    log(f"    {total} frames painted in {out['first_paint_ms']:.0f} ms; panning {out['pan_fps']} frames/s "
+        f"(budget {CANVAS_FPS}), stage paint p99 {out['pan_paint_p99_ms']} ms "
+        f"(budget {1000 / CANVAS_FPS:.1f}), {out['pan_dropped']:.0f} dropped")
+    return out
+
+
 # The mascot falls asleep after this long without input (SLEEP_AFTER in
 # core/src/mascot.rs).
 MASCOT_SLEEPS_S = 150
@@ -457,6 +525,7 @@ SCENARIOS = {
     "terminal": scenario_terminal,
     "changes": scenario_changes,
     "artifacts": scenario_artifacts,
+    "canvas": scenario_canvas,
     # Only Linux can give the test window the focus (focus_window); on macOS the
     # session would still its loops and the numbers would mean nothing.
     **({
@@ -471,9 +540,10 @@ SCENARIOS = {
 }
 # Run before and after a scenario, outside the time it is measured.
 SETUP = {"transitions": open_tabs, "changes": make_untracked, "asleep": wait_for_sleep}
-TEARDOWN = {"transitions": close_tabs, "changes": remove_untracked, "artifacts": close_tab}
-# Minutes each: they run only when --only names them, or with --all.
-LONG = {"asleep", "soak"}
+TEARDOWN = {"transitions": close_tabs, "changes": remove_untracked, "artifacts": close_tab, "canvas": close_tab}
+# Minutes each: they run only when --only names them, or with --all. `canvas`
+# also needs a build with the Canvas tab, which releases before it don't have.
+LONG = {"asleep", "soak", "canvas"}
 
 
 def watch_first_frame(log_file, t0, found):
@@ -642,6 +712,14 @@ def cmd_perf(args):
     with tempfile.TemporaryDirectory(prefix="arakun-bench-") as tmp:
         fixture = Path(tmp) / "project"
         make_fixture(fixture)
+        if "canvas" in only:
+            CANVAS["path"] = str(Path(args.canvas).resolve()) if args.canvas else None
+            if not CANVAS["path"]:
+                sys.path.insert(0, str(Path(__file__).resolve().parent))
+                import canvas_export
+
+                log(f"  writing a canvas of {CANVAS_FRAMES} frames")
+                CANVAS["path"] = str(canvas_export.write(Path(tmp) / "canvas", CANVAS_FRAMES).parent)
         agent = fake_agent(tmp)
         seed = None
         if "large" in only:
@@ -881,7 +959,8 @@ WORSE_UP = {"frame_p50_ms", "frame_p95_ms", "frame_p99_ms", "frame_mean_ms", "fr
             "cpu_pct", "cpu_s", "child_cpu_pct", "rss_mb", "first_frame_ms", "ready_ms",
             "startup_rss_mb", "rss_max_mb", "rss_growth_mb", "idle_frame_p50_ms", "idle_frame_p95_ms",
             "idle_frame_p99_ms", "idle_frame_mean_ms", "idle_frames_over_budget", "idle_cpu_pct",
-            "idle_cpu_s", "idle_child_cpu_pct", "idle_rss_mb"}
+            "idle_cpu_s", "idle_child_cpu_pct", "idle_rss_mb", "first_paint_ms", "pan_interval_p50_ms",
+            "pan_interval_p99_ms", "pan_dropped", "pan_paint_p50_ms", "pan_paint_p99_ms"}
 # Where the app should sit still, so any frame drawn is worse.
 QUIET = {"idle", "asleep"}
 
@@ -993,6 +1072,7 @@ def main():
     p.add_argument("--only", help=f"scenarios, comma-separated: {','.join(SCENARIOS)}")
     p.add_argument("--all", action="store_true", help=f"also the long scenarios: {','.join(sorted(LONG))}")
     p.add_argument("--label", help="a name for the build, such as its release tag; compare shows it")
+    p.add_argument("--canvas", help=f"a saved canvas for the canvas scenario (default: {CANVAS_FRAMES} synthetic frames)")
     p.add_argument("--out")
     p.set_defaults(fn=cmd_perf)
     p = sub.add_parser("agent", help="Claude Code on the tasks, in Arakun and bare")

@@ -32,6 +32,7 @@ They run in this order, in one test Arakun per run, except `large`.
 | `asleep` (long) | Waits 160 s untouched for the mascot to sleep, then measures 30 s | An idle window that keeps drawing (#602) |
 | `soak` (long) | 3 minutes of rounds of the actions above, sampling memory | `rss_growth_mb` after the first round: leaks |
 | `large` | Starts again from a seed: 60 sessions with long transcripts, 300 headless sessions, 500 prompts of history; then 10 s idle | Startup and idle cost of a large state (#605, #606) |
+| `canvas` (long) | Opens a 300-frame canvas in the Canvas tab, waits for every frame, then pans over all of them with `arakun canvas --bench` | First paint and frame times of a large canvas (see below) |
 
 `working`, `transcript`, `permission`, `asleep` and `soak` run on Linux only, where the
 bench can give the window the focus. The long ones run only with `--all` or when
@@ -90,6 +91,33 @@ Read `frames_over_budget` (dropped frames) and `frame_p95_ms` for `transitions`,
 `frames` for `idle`, which should not grow. A new transition the scenario doesn't
 reach yet gets added to `scenario_transitions`, with a pause after it long enough
 for the animation to end.
+
+## Perf: the Canvas tab on a large canvas
+
+A change to the Canvas tab (`src/canvas_view*`, `src/canvas`) or to lienzo shows what it
+does to the largest canvases, against the tab's budget: an edit repainted in 16 ms, and
+120 frames a second while the plane moves.
+
+```sh
+CARGO=agent-cargo tools/bench/canvas.sh --app /tmp/arakun-main/target/release/arakun
+```
+
+- Without `--canvas DIR` it writes a synthetic saved canvas of 300 frames
+  (`tools/bench/canvas_export.py`: phone screens, desktop and landing pages, components
+  and share cards, with photos) to `target/bench/canvas-300`. `--canvas` takes a real one
+  (a folder with `canvas.json`).
+- The engine half is two ignored tests in a `release-local` build, on the app's own
+  code: `open_bench` (`src/canvas/raster.rs`) renders every frame of the largest page at
+  once on the tab's pool, at 1x and 2x, and says when the first, half and all of them
+  were ready; `edit_bench` (`src/canvas/element.rs`) makes color, text and padding edits
+  on 30 frames spread over the canvas and gives layout plus repaint against 16 ms.
+- With `--app` it runs the `canvas` scenario of `bench.py perf` (long-only, so
+  `--only canvas`): opens the canvas in a test Arakun, waits for every frame
+  (`first_paint_ms`), pans over all of them with `arakun canvas --bench`, and reads
+  `arakun canvas --stats` into `pan_fps`, `pan_interval_p99_ms`, `pan_dropped` and
+  `pan_paint_p99_ms` (the stage's paint; 8.3 ms is the most a frame at 120 Hz can take).
+  On Xvfb the interval follows its virtual display's pace, so read `pan_paint_p99_ms`
+  for the headroom; `compare` it against main as in the steps above.
 
 ## Perf: compare two releases
 

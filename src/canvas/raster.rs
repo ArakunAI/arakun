@@ -780,6 +780,85 @@ mod tests {
         }
     }
 
+    /// `CANVAS_BENCH=<saved canvas> cargo test --profile release-local … -- --ignored
+    /// _bench --nocapture` (`tools/bench/canvas.sh` runs it): what opening the canvas's
+    /// largest page costs, as the tab does it. The files read, then every frame through
+    /// `rasterize` at once on `pool()`, at 1x (the scale a whole page fits at) and at 2x
+    /// (100 % on a HiDPI screen).
+    #[test]
+    #[ignore]
+    fn open_bench() {
+        let Ok(dir) = std::env::var("CANVAS_BENCH") else {
+            return;
+        };
+        let ms = |t: Instant| t.elapsed().as_secs_f32() * 1000.;
+        let t = Instant::now();
+        let doc = crate::canvas::load::load(&dir).expect("the canvas loads");
+        let load_ms = ms(t);
+        let all: usize = doc.pages.iter().map(|p| p.frames.len()).sum();
+        let largest = (0..doc.pages.len())
+            .max_by_key(|&i| doc.pages[i].frames.len())
+            .expect("a page");
+        let canvas = crate::canvas::Canvas::page(&doc, largest);
+        let frames: Vec<_> = canvas.frames.iter().filter(|f| !f.scene).collect();
+        eprintln!(
+            "open: {} frames on \"{}\" ({all} in the canvas), files read in {load_ms:.0} ms",
+            frames.len(),
+            canvas.name
+        );
+        for scale in [1., 2.] {
+            let t0 = Instant::now();
+            // (render ms, ms since the start when it was ready, tile bytes), None if it panicked
+            let done: Vec<Option<(f32, f32, usize)>> = pool().install(|| {
+                frames
+                    .par_iter()
+                    .map(|f| {
+                        let base_url = f.base_url.as_deref().or(canvas.base_url.as_deref());
+                        let s = f32::min(scale, max_scale(f.w, f.h));
+                        let t = Instant::now();
+                        std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                            rasterize(&f.html, f.w, f.h, base_url, s, 0.)
+                        }))
+                        .ok()
+                        .map(|first| (ms(t), ms(t0), first.raster.bytes()))
+                    })
+                    .collect()
+            });
+            let ok: Vec<_> = done.iter().flatten().collect();
+            let failed = done.len() - ok.len();
+            let mut render: Vec<f32> = ok.iter().map(|d| d.0).collect();
+            let mut ready: Vec<f32> = ok.iter().map(|d| d.1).collect();
+            render.sort_by(f32::total_cmp);
+            ready.sort_by(f32::total_cmp);
+            let q = |v: &[f32], p: f32| {
+                v.get(((v.len().max(1) - 1) as f32 * p).round() as usize)
+                    .copied()
+                    .unwrap_or(0.)
+            };
+            let slowest = done
+                .iter()
+                .zip(&frames)
+                .filter_map(|(d, f)| d.map(|d| (d.0, f)))
+                .max_by(|a, b| a.0.total_cmp(&b.0))
+                .map_or(String::new(), |(ms, f)| {
+                    format!(", slowest {} {}×{} {ms:.0} ms", f.id, f.w, f.h)
+                });
+            let wall = q(&ready, 1.);
+            eprintln!(
+                "{scale}x on {} threads: first frame ready at {:.0} ms, half at {:.0}, all at {wall:.0} ms \
+                 ({:.0} frames/s); a frame p50 {:.0} p95 {:.0} max {:.0} ms{slowest}; {:.0} MB of tiles; {failed} failed",
+                pool().current_num_threads(),
+                q(&ready, 0.),
+                q(&ready, 0.5),
+                ok.len() as f32 / (wall / 1000.).max(1e-3),
+                q(&render, 0.5),
+                q(&render, 0.95),
+                q(&render, 1.),
+                ok.iter().map(|d| d.2).sum::<usize>() as f32 / 1048576.,
+            );
+        }
+    }
+
     #[test]
     fn tiles_cover_the_image_with_gutters_inside_it() {
         let (w, h) = (TILE + 7, 3);
