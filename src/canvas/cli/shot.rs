@@ -264,6 +264,7 @@ mod tests {
         let mut ctx = Ctx {
             json: false,
             client: None,
+            known: Default::default(),
             out: Vec::new(),
         };
         let args = s(&[
@@ -338,6 +339,7 @@ mod tests {
         let mut ctx = Ctx {
             json: false,
             client: Some(Client::new(&url, "test-session".into())),
+            known: Default::default(),
             out: Vec::new(),
         };
         let args = s(&[
@@ -374,6 +376,7 @@ mod tests {
             let mut ctx = Ctx {
                 json: false,
                 client: None,
+                known: Default::default(),
                 out: Vec::new(),
             };
             shot(&mut ctx, &s(args))
@@ -420,6 +423,7 @@ mod tests {
             let mut ctx = Ctx {
                 json: false,
                 client: None,
+                known: Default::default(),
                 out: Vec::new(),
             };
             shot(&mut ctx, &s(args)).map(|_| String::from_utf8(ctx.out).unwrap())

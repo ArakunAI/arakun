@@ -1386,6 +1386,7 @@ mod tests {
         let mut ctx = Ctx {
             json: false,
             client: None,
+            known: Default::default(),
             out: Vec::new(),
         };
         let v = |x: &[&str]| x.iter().map(|s| s.to_string()).collect::<Vec<_>>();

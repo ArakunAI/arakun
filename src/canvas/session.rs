@@ -26,6 +26,11 @@ const KEYRING_TIMEOUT: Duration = Duration::from_secs(8);
 /// After a read failed, runs fail at once for this long instead of each waiting.
 const FAILURE_MEMORY: Duration = Duration::from_secs(2);
 
+/// The file of ids runs learned, and how long it lasts unused. Ids don't change, so this
+/// only bounds what a forgotten folder keeps.
+const KNOWN: &str = "known";
+const KNOWN_TTL: Duration = Duration::from_secs(24 * 3600);
+
 const LOCKED: &str = "the keyring is locked; unlock it and try again"; // l10n: terminal output, English like the CLI's other errors
 
 /// Where the cache lives and how long things wait. Tests use their own.
@@ -82,10 +87,24 @@ impl Store {
         }
     }
 
-    /// Drops the cached session, after the server refused it.
+    /// Drops the cached session, after the server refused it or the app signed out, and
+    /// what runs learned with it.
     pub fn forget(&self) {
         if let Some(dir) = &self.dir {
             let _ = remove(&dir.join("session"));
+            let _ = remove(&dir.join(KNOWN));
+        }
+    }
+
+    /// What runs learned about the server's ids (`cli::known`), unless unused for a day.
+    pub fn known(&self) -> Option<String> {
+        fresh(&self.dir.as_ref()?.join(KNOWN), KNOWN_TTL)
+    }
+
+    pub fn set_known(&self, text: &str) {
+        if let Some(dir) = &self.dir {
+            // Like the session: a run that can't write it asks the server again next time.
+            let _ = write_private(&dir.join(KNOWN), text);
         }
     }
 
@@ -258,8 +277,11 @@ mod tests {
         s.ttl = Duration::ZERO;
         assert_eq!(s.get(|| Ok(Some("new".into()))), Ok(Some("new".into())));
         s.ttl = Duration::from_secs(60);
+        s.set_known("{}");
+        assert_eq!(s.known().as_deref(), Some("{}"));
         s.forget();
         assert!(!dir.join("session").exists());
+        assert_eq!(s.known(), None);
         assert_eq!(s.get(|| Ok(Some("again".into()))), Ok(Some("again".into())));
         let _ = fs::remove_dir_all(dir);
     }

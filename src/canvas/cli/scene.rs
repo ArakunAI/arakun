@@ -258,6 +258,7 @@ mod tests {
         let mut ctx = Ctx {
             json: false,
             client: None,
+            known: Default::default(),
             out: Vec::new(),
         };
         let args = s(&[
@@ -285,6 +286,7 @@ mod tests {
         let mut ctx = Ctx {
             json: false,
             client: None,
+            known: Default::default(),
             out: Vec::new(),
         };
         let e = scene(&mut ctx, &s(&["shot", rhai.to_str().unwrap()])).unwrap_err();
@@ -297,6 +299,7 @@ mod tests {
         let mut ctx = Ctx {
             json: false,
             client: None,
+            known: Default::default(),
             out: Vec::new(),
         };
         assert!(matches!(

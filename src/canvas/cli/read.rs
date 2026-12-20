@@ -6,7 +6,7 @@ use super::{
     Ctx, Fail, Res, canvas_id, canvas_state, fetch_frame, find_page, num, one_pos, parse, size,
     table,
 };
-use crate::canvas::client::{CanvasState, CanvasSummary, Token};
+use crate::canvas::client::{self, CanvasState, CanvasSummary, Token};
 
 /// This group's lines in `arakun canvas --help`, under "Read".
 pub(super) const HELP: &str =
@@ -49,6 +49,8 @@ pub(super) fn ls<W: std::io::Write>(ctx: &mut Ctx<W>, args: &[String]) -> Res {
             .ok_or(Fail::Usage("ls", "takes no arguments".into()))
     })?;
     let list = ctx.client()?.canvases()?;
+    ctx.known
+        .add_canvases(list.value.iter().map(|c| c.id.as_str()));
     if ctx.json {
         ctx.json(&list.json)
     } else {
@@ -97,7 +99,21 @@ pub(super) fn cat<W: std::io::Write>(ctx: &mut Ctx<W>, args: &[String]) -> Res {
         let f = fetch_frame(ctx, &frame, canvas.as_deref())?;
         return ctx.json(&f.json);
     }
-    let html = ctx.client()?.frame_source(&frame, canvas.as_deref())?;
+    let learned = match &canvas {
+        Some(_) => None,
+        None => ctx.known()?.canvas_of(&frame).map(str::to_string),
+    };
+    let html = match ctx
+        .client()?
+        .frame_source(&frame, canvas.as_deref().or(learned.as_deref()))
+    {
+        // Gone from where an earlier run saw it: ask the index, which says what is true.
+        Err(client::Error::NotFound(_)) if learned.is_some() => {
+            ctx.known.drop_frame(&frame);
+            ctx.client()?.frame_source(&frame, None)?
+        }
+        r => r?,
+    };
     ctx.print(&html)
 }
 

@@ -6,7 +6,7 @@ use serde_json::Value;
 
 use super::{
     Args, Ctx, Fail, Res, applied, canvas_id, canvas_state, fetch_frame, find_page, frame_canvas,
-    need_point, need_seq, need_size, num, one_pos, parse, parse_point, stdin_text, table,
+    learn, need_point, need_seq, need_size, num, one_pos, parse, parse_point, stdin_text, table,
 };
 use crate::canvas::client::{self, Applied, CanvasState, Op};
 
@@ -120,15 +120,18 @@ pub(super) fn new_frame<W: std::io::Write>(ctx: &mut Ctx<W>, args: &[String]) ->
         html,
     };
     let r = ctx.client()?.apply(&state.id, &[op])?;
-    if ctx.json {
-        return ctx.json(&r.json);
-    }
     let id = r
         .value
         .results
         .first()
         .and_then(|x| x.id.clone())
         .unwrap_or_default();
+    if !id.is_empty() {
+        ctx.known.add_frame(&id, &state.id);
+    }
+    if ctx.json {
+        return ctx.json(&r.json);
+    }
     ctx.print(&format!(
         "{id} page {} at {},{} {}x{} seq {}\n",
         page.id,
@@ -278,10 +281,11 @@ pub(super) fn apply<W: std::io::Write>(ctx: &mut Ctx<W>, args: &[String]) -> Res
                     )
                 })?
                 .to_string();
-            fetch_frame(ctx, &frame, None)?.value.canvas
+            frame_canvas(ctx, &frame, &a)?
         }
     };
     let r = ctx.client()?.submit(&canvas, &ops, base)?;
+    learn(ctx, &canvas, &ops, &r.value);
     if ctx.json {
         return ctx.json(&r.json);
     }
@@ -416,7 +420,13 @@ pub(super) fn rm<W: std::io::Write>(ctx: &mut Ctx<W>, args: &[String]) -> Res {
         }
         f.canvas
     };
-    let r = ctx.client()?.apply(&canvas, &[Op::Delete { frame }])?;
+    let r = ctx.client()?.apply(
+        &canvas,
+        &[Op::Delete {
+            frame: frame.clone(),
+        }],
+    )?;
+    ctx.known.drop_frame(&frame);
     applied(ctx, &r)
 }
 
@@ -531,6 +541,11 @@ pub(super) fn dup<W: std::io::Write>(ctx: &mut Ctx<W>, args: &[String]) -> Res {
         });
     }
     let r = ctx.client()?.apply(&state.id, &ops)?;
+    for made in &r.value.results {
+        if let Some(id) = &made.id {
+            ctx.known.add_frame(id, &state.id);
+        }
+    }
     if ctx.json {
         return ctx.json(&r.json);
     }
@@ -651,6 +666,7 @@ mod tests {
         let mut ctx = Ctx {
             json: false,
             client: None,
+            known: Default::default(),
             out: Vec::new(),
         };
         let usage = |ctx: &mut Ctx<Vec<u8>>, v: &[&str]| {
