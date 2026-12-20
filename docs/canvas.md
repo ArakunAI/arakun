@@ -19,6 +19,8 @@ arakun canvas ls                                   # id frames pages size role n
 arakun canvas share "Demo App" 65110807 --role editor  # give a GitHub account access (owner only)
 arakun canvas access "Demo App"                    # who has access: account role
 arakun canvas unshare "Demo App" 65110807          # take it away
+arakun canvas snapshot "Demo App" --label before-hero  # save a version: version seq size
+arakun canvas drop "Demo App"                      # delete it for good (owner only; asks first)
 arakun canvas show "Demo App" --page Onboarding      # id x,y wxh kb name
 arakun canvas cat <frame> > frame.html
 arakun canvas shot page.html --size 1440x900       # check a local file before sending it
@@ -49,6 +51,10 @@ arakun canvas scene shot <frame> --t 1.5 --scale 2 # one moment of a scene frame
   already be let in to the backend (its operator adds it to the allowlist or gives it the
   `canvas` flag); if it is not, `share` says so and nothing changes. Viewers read, editors
   edit. `ls` shows your own role on each canvas.
+- `snapshot` saves the whole canvas as a version on the server (editors and owners can),
+  with an optional `--label`. `drop` deletes a canvas: only its owner can, it asks on the
+  terminal first and needs `--yes` without one. The server keeps a last version labelled
+  `deleted`, so a dropped canvas can still be restored by hand.
 - `edit` sends one `patch_html` with every pair. Each find must occur exactly once, or
   nothing changes and the error names the pair that failed.
 - `dup` copies frames in one batch (the backend has no copy op, so it reads them and

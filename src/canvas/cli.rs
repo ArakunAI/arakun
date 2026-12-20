@@ -27,6 +27,7 @@ mod sheet;
 mod shot;
 mod table;
 mod up;
+mod versions;
 mod write;
 
 use args::{Args, need_point, need_seq, need_size, one_pos, parse, parse_point, stdin_text};
@@ -37,7 +38,7 @@ use table::{num, size, table};
 pub const COMMANDS: &[&str] = &[
     "ls", "show", "pages", "cat", "tokens", "comp", "shot", "create", "new", "put", "edit",
     "apply", "mv", "rm", "dup", "page", "share", "unshare", "access", "up", "find", "el", "set",
-    "mv-el", "guide", "scene", "help",
+    "mv-el", "guide", "scene", "snapshot", "drop", "help",
 ];
 
 /// The overview's first line.
@@ -50,6 +51,7 @@ const SECTIONS: &[(&str, &[&str])] = &[
         "Write",
         &[
             share::HELP,
+            versions::HELP,
             write::HELP,
             page::HELP,
             comp::HELP_WRITE,
@@ -99,6 +101,7 @@ const COMMAND_HELP: &[&[(&str, &str)]] = &[
     comp::COMMAND_HELP,
     shot::COMMAND_HELP,
     share::COMMAND_HELP,
+    versions::COMMAND_HELP,
     write::COMMAND_HELP,
     page::COMMAND_HELP,
     up::COMMAND_HELP,
@@ -240,6 +243,8 @@ fn dispatch<W: std::io::Write>(ctx: &mut Ctx<W>, args: &[String]) -> Res {
         "share" => share::share(ctx, rest),
         "unshare" => share::unshare(ctx, rest),
         "access" => share::access(ctx, rest),
+        "snapshot" => versions::snapshot(ctx, rest),
+        "drop" => versions::drop_canvas(ctx, rest),
         "new" => write::new_frame(ctx, rest),
         "put" => write::put(ctx, rest),
         "edit" => write::edit(ctx, rest),
@@ -367,8 +372,8 @@ mod tests {
     }
 
     /// Against the real backend, with the app's session: ARAKUN_CANVAS_E2E=<canvas name>
-    /// (made when missing; the backend has no route to delete a canvas, so reuse one).
-    /// Adds a frame, edits, reads and shoots it, then deletes it.
+    /// (made when missing and kept for the next run; `arakun canvas drop` deletes it).
+    /// Adds a frame, edits, reads and shoots it, saves a version, then deletes the frame.
     #[test]
     fn end_to_end_against_the_backend() {
         let Some(name) = std::env::var("ARAKUN_CANVAS_E2E")
@@ -444,6 +449,8 @@ mod tests {
         assert!(out.contains(" 600x400 "), "{out}");
         let out = run_cmd(&["show", &canvas]);
         assert!(out.contains(&frame), "{out}");
+        let out = run_cmd(&["snapshot", &canvas, "--label", "e2e"]);
+        assert!(out.contains(" seq "), "{out}");
         run_cmd(&["rm", &frame, "--canvas", &canvas, "--yes"]);
         let _ = std::fs::remove_file(ops);
     }

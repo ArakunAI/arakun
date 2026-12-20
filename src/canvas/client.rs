@@ -644,11 +644,19 @@ impl Client {
         })
     }
 
-    /// Deletes a canvas for good (owner only); the server keeps a last snapshot. Only
-    /// the end-to-end test uses it so far, to clean up its canvas.
-    #[cfg_attr(not(test), allow(dead_code))]
+    /// Deletes a canvas for good (owner only); the server keeps a last snapshot:
+    /// `{deleted, snapshot:{id, seq, key}}`.
     pub fn delete_canvas(&self, canvas: &str) -> Result<Value> {
         self.call_json("DELETE", &format!("/canvases/{}", seg(canvas)), Body::None)
+    }
+
+    /// Saves the whole canvas as a version on the server: `{id, seq, bytes}`.
+    pub fn snapshot(&self, canvas: &str, label: Option<&str>) -> Result<Value> {
+        let body = match label {
+            Some(l) => Body::Json(json!({"label": l}).to_string()),
+            None => Body::None,
+        };
+        self.call_json("POST", &format!("/canvases/{}/versions", seg(canvas)), body)
     }
 
     /// Who has a role on a canvas (owner only): `{access:[{account, role, createdAt}]}`.
