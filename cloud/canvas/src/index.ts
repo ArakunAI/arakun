@@ -10,6 +10,7 @@
  *   DELETE /canvases/:id                owner only: snapshot to R2, then delete everything else
  *   GET  /canvases/:id/frames?ids=a,b   several frames' sources at once (lazy loading)
  *   GET  /canvases/:id/components/:c    a component with its source, description and usage
+ *   GET  /canvases/:id/brief            guidelines and decisions with their text
  *   POST /canvases/:id/ops              apply a batch of ops atomically {client?, base?, ops}
  *   GET  /canvases/:id/ops?since=N      the ops after N (or {reset:true})
  *   GET  /canvases/:id/ws               WebSocket (protocol.ts)
@@ -186,6 +187,7 @@ const routes: [string, RegExp, (c: Ctx, m: string[]) => Promise<Response>][] = [
   ["DELETE", new RegExp(`^/canvases/${ID}$`), deleteCanvas],
   ["GET", new RegExp(`^/canvases/${ID}/frames$`), getFrames],
   ["GET", new RegExp(`^/canvases/${ID}/components/([^/]{1,600})$`), getComponent],
+  ["GET", new RegExp(`^/canvases/${ID}/brief$`), getBrief],
   ["POST", new RegExp(`^/canvases/${ID}/ops$`), postOps],
   ["GET", new RegExp(`^/canvases/${ID}/ops$`), getOps],
   ["GET", new RegExp(`^/canvases/${ID}/ws$`), socket],
@@ -472,6 +474,11 @@ async function getComponent({ env, db, account }: Ctx, [, id, name]: string[]) {
   const c = await canvasStub(env, id as string).component(which);
   if (!c) return fail(404, "not_found", `component ${which} not found`);
   return json(c);
+}
+
+async function getBrief({ env, db, account }: Ctx, [, id]: string[]) {
+  await need(db, id as string, account.id, false);
+  return json(await canvasStub(env, id as string).brief());
 }
 
 async function getFrame({ url, env, db, account }: Ctx, [, fid]: string[]) {

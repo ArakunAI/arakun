@@ -51,6 +51,7 @@ in and out, compact. Errors are `{"error":{"code","message",…}}`.
 | `DELETE /canvases/:id`                                                | owner only; deletes it for good after a last snapshot (see below)                                               |
 | `GET /canvases/:id/frames?ids=a,b,…`                                  | up to 100 frames' sources at once: `{frames:[{id, kind, rev, source}]}`; unknown ids are left out               |
 | `GET /canvases/:id/components/:idOrName`                              | a component with its source, signature, description, usage, code and frame                                      |
+| `GET /canvases/:id/brief`                                             | every guideline and decision with its body                                                                      |
 | `POST /canvases/:id/ops` `{client?, base?, ops:[…]}`                  | apply a batch atomically; `{seq, results:[{seq, id?}]}`; errors below                                           |
 | `GET /canvases/:id/ops?since=N`                                       | the ops after N, or `{reset:true}` when they are gone                                                           |
 | `GET /canvases/:id/ws[?client=C&since=N]`                             | WebSocket, see `src/protocol.ts`                                                                                |

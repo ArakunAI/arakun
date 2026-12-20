@@ -267,6 +267,11 @@ export class CanvasDO extends DurableObject<Env> {
     return this.store.guideline(name);
   }
 
+  /** The guidelines and decisions with their text, which the snapshot leaves out. */
+  async brief() {
+    return { guidelines: this.store.guidelines(), decisions: this.store.decisions() };
+  }
+
   /** The ops after `since`, or `reset` when they are no longer all here. */
   async since(since: number): Promise<{ seq: number; reset: boolean; ops: NumberedOp[] }> {
     const seq = this.seq();
