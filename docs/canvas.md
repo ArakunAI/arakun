@@ -23,6 +23,7 @@ arakun canvas show "Demo App" --page Onboarding      # id x,y wxh kb name
 arakun canvas cat <frame> > frame.html
 arakun canvas shot page.html --size 1440x900       # check a local file before sending it
 arakun canvas new "Demo App" --name Hero --size 1440x900 --page 3 < page.html
+arakun canvas new "Demo App" --name Later --size 1440x900 --empty  # blank; nothing on stdin is an error
 arakun canvas edit <frame> --find 'Old title' --replace 'New title' --find '#ffb547' --replace '#7c5cff'
 arakun canvas apply ops.jsonl                      # many ops, one transaction
 arakun canvas dup <frame> [<frame>…]               # copies right of them; prints id x,y wxh name
