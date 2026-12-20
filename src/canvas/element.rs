@@ -1277,13 +1277,24 @@ mod tests {
         let frames: Vec<_> = all.into_iter().step_by(step).collect();
         let (mut hits, mut opens) = (Vec::new(), Vec::new());
         let mut edits: Vec<(&str, f32, f32, f32, usize, usize)> = Vec::new();
+        // the page time moves on between edits, as the tab's clock does
+        let clock = Instant::now();
+        let now = || clock.elapsed().as_secs_f64() * 1000.;
         for f in frames {
             let scale = 2f32.min(raster::max_scale(f.w, f.h));
             let base_url = f.base_url.as_deref().or(doc.base_url.as_deref());
             let first = raster::rasterize(&f.html, f.w, f.h, base_url, scale, 0.);
             let mut base = Arc::new(first.raster);
             let t = Instant::now();
-            let mut s = Session::open(f.id.clone(), f.html.clone(), f.w, f.h, base_url, scale, 0.);
+            let mut s = Session::open(
+                f.id.clone(),
+                f.html.clone(),
+                f.w,
+                f.h,
+                base_url,
+                scale,
+                now(),
+            );
             opens.push(t.elapsed().as_secs_f32() * 1000.);
             for i in 0..400 {
                 let (x, y) = (
@@ -1315,7 +1326,13 @@ mod tests {
                 };
                 let Some(e) = e else { continue };
                 let next = patch(s.html(), &[e]).unwrap().html;
-                let a = s.apply(Arc::from(next.as_str()), f.w, f.h, Some(base.clone()), 0.);
+                let a = s.apply(
+                    Arc::from(next.as_str()),
+                    f.w,
+                    f.h,
+                    Some(base.clone()),
+                    now(),
+                );
                 let all: usize = base.levels.iter().map(|l| l.tiles.len()).sum();
                 edits.push((what, a.layout_ms, a.paint_ms, a.dirty * 100., a.tiles, all));
                 if let Some(r) = a.raster {

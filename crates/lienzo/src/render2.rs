@@ -226,6 +226,9 @@ pub struct Prepared {
     pub anim_images: crate::anim::AnimCache,
     /// still raster images by URL, decoded once
     still_images: HashMap<String, Option<Decoded>>,
+    /// the images the last recording drew (SVGs rasterized at their size), kept for the
+    /// next one: an edit records the page again with the same images
+    pub(crate) painted: HashMap<String, Option<Decoded>>,
     /// SVG documents loaded as images, parsed once
     svg_docs: HashMap<String, Option<std::rc::Rc<crate::svg::Document>>>,
     /// glyph scalers and coverage masks, kept across frames
@@ -348,6 +351,7 @@ pub fn prepare_with(
         fonts,
         anim_images: HashMap::new(),
         still_images: HashMap::new(),
+        painted: HashMap::new(),
         svg_docs: HashMap::new(),
         glyphs: Glyphs::default(),
         layout_cache: None,
@@ -721,6 +725,7 @@ fn record_in(p: &mut Prepared, w: i32, h: i32, res: &dyn Resources, time_ms: f64
         els,
         res,
         images: HashMap::new(),
+        painted: std::mem::take(&mut p.painted),
         decoded,
         svgs,
         svg_sheet,
@@ -751,6 +756,7 @@ fn record_in(p: &mut Prepared, w: i32, h: i32, res: &dyn Resources, time_ms: f64
         regions: std::mem::take(&mut painter.regions),
     };
     let svg_docs = std::mem::take(&mut painter.svgs);
+    let painted = std::mem::take(&mut painter.images);
     let glyphs = Glyphs {
         scalers: std::mem::take(&mut painter.scalers),
         masks: std::mem::take(&mut painter.masks),
@@ -759,6 +765,7 @@ fn record_in(p: &mut Prepared, w: i32, h: i32, res: &dyn Resources, time_ms: f64
     };
     drop(painter);
     p.svg_docs = svg_docs;
+    p.painted = painted;
     p.glyphs = glyphs;
     paint2::preserve_lcd_text(&mut ops);
     let ops = paint2::scale_root(ops, scale);
@@ -1139,6 +1146,8 @@ struct Painter<'a> {
     els: Vec<scraper::ElementRef<'a>>,
     res: &'a dyn Resources,
     images: HashMap<String, Option<Decoded>>,
+    /// `Prepared::painted`: the last recording's images, taken as this one uses them
+    painted: HashMap<String, Option<Decoded>>,
     /// SVG documents loaded as images, by URL
     /// raster images decoded ahead of recording, by URL
     decoded: HashMap<String, Option<Decoded>>,
@@ -2492,9 +2501,20 @@ impl Painter<'_> {
         if let Some(d) = self.decoded.get(url) {
             return d.clone();
         }
-        let key = format!("{url}#{size:?}");
+        // an SVG rasterizes at the device scale factor, and its animations at the page
+        // time; one that changes nothing from then on looks the same at any later time.
+        // A still one has no time in its key, so it never meets one moving at 0
+        let moving = self
+            .svg(url)
+            .is_some_and(|d| d.activity(self.time_ms).changes);
+        let at = moving.then_some(self.time_ms);
+        let key = format!("{url}#{size:?}#{}#{at:?}", crate::value::dsf());
         if let Some(d) = self.images.get(&key) {
             return d.clone();
+        }
+        if let Some(d) = self.painted.remove(&key) {
+            self.images.insert(key, d.clone());
+            return d;
         }
         let d = self
             .res

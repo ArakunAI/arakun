@@ -1206,6 +1206,98 @@ mod tests {
     }
 
     #[test]
+    fn an_edit_draws_the_last_recordings_images_again() {
+        use std::sync::Arc;
+        let html = |text: &str| {
+            format!(
+                "<!doctype html><body style='margin:0;font:14px sans-serif'>\
+                 <div style=\"width:40px;height:40px;background:url('data:image/svg+xml,\
+                 <svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 10 10%22>\
+                 <circle cx=%225%22 cy=%225%22 r=%224%22 fill=%22%23f80%22/></svg>') 0 0/40px 40px\"></div>\
+                 <p>{text}</p>"
+            )
+        };
+        let bitmaps = |page: &Page| -> Vec<Arc<crate::paint2::image::Bitmap>> {
+            page.prepared
+                .painted
+                .values()
+                .flatten()
+                .map(|d| d.bitmap.clone())
+                .collect()
+        };
+        let mut page = Page::new(&html("One"), &Options::default());
+        let _ = page.record(120, 80, 0., 2.);
+        let first = bitmaps(&page);
+        assert_eq!(
+            first.len(),
+            1,
+            "the SVG background is kept for the next recording"
+        );
+        edit_and_patch(&mut page, &html("Two"), 120, 80, 2.);
+        let again = bitmaps(&page);
+        assert_eq!(again.len(), 1);
+        assert!(
+            Arc::ptr_eq(&first[0], &again[0]),
+            "the edit drew the same bitmap"
+        );
+        // the same pixels as a page that starts from the edited HTML
+        let edited = page.record(120, 80, 0., 2.).render_region([0, 0, 240, 160]);
+        let mut fresh = Page::new(&html("Two"), &Options::default());
+        let fresh = fresh
+            .record(120, 80, 0., 2.)
+            .render_region([0, 0, 240, 160]);
+        assert!(edited.pixels == fresh.pixels);
+        // at another scale it rasterizes again
+        let _ = page.record(120, 80, 0., 1.);
+        assert!(!bitmaps(&page).iter().any(|b| Arc::ptr_eq(b, &first[0])));
+    }
+
+    #[test]
+    fn a_still_svg_is_drawn_again_at_another_time_and_an_animated_one_is_not() {
+        use std::sync::Arc;
+        let page = |circle: &str| {
+            format!(
+                "<!doctype html><body style='margin:0'>\
+                 <div style=\"width:40px;height:40px;background:url('data:image/svg+xml,\
+                 <svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 10 10%22>\
+                 <circle cx=%225%22 cy=%225%22 r=%224%22 fill=%22%23f80%22>{circle}</circle>\
+                 </svg>') 0 0/40px 40px\"></div>"
+            )
+        };
+        // the one image a recording at `t_ms` drew
+        let drawn = |page: &mut Page, t_ms: f64| -> Arc<crate::paint2::image::Bitmap> {
+            let _ = page.record(120, 80, t_ms, 2.);
+            let d: Vec<_> = page.prepared.painted.values().flatten().collect();
+            assert_eq!(d.len(), 1);
+            d[0].bitmap.clone()
+        };
+        let mut still = Page::new(&page(""), &Options::default());
+        let a = drawn(&mut still, 0.);
+        assert!(Arc::ptr_eq(&a, &drawn(&mut still, 1234.5)));
+        let mut moving = Page::new(
+            &page(
+                "<animate attributeName=%22r%22 values=%221;4;1%22 dur=%221s%22 \
+                 repeatCount=%22indefinite%22/>",
+            ),
+            &Options::default(),
+        );
+        let a = drawn(&mut moving, 0.);
+        assert!(!Arc::ptr_eq(&a, &drawn(&mut moving, 500.)));
+        // moving at 0 and still once it ended: the frozen end is not the start
+        let mut frozen = Page::new(
+            &page(
+                "<animate attributeName=%22r%22 from=%221%22 to=%224%22 dur=%221s%22 \
+                 fill=%22freeze%22/>",
+            ),
+            &Options::default(),
+        );
+        let a = drawn(&mut frozen, 0.);
+        let b = drawn(&mut frozen, 5000.);
+        assert!(!Arc::ptr_eq(&a, &b));
+        assert!(Arc::ptr_eq(&b, &drawn(&mut frozen, 6000.)));
+    }
+
+    #[test]
     fn an_edit_repaints_only_what_it_changes() {
         let base = "<!doctype html><style>.card{margin:10px;padding:12px;border-radius:8px;background:#eef;font:15px sans-serif}</style>\
             <body style='margin:0;background:#fff'>\
