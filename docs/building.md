@@ -5,8 +5,11 @@ installs the Rust version named in `rust-toolchain.toml`, the one CI uses.
 
 On Linux the build also needs a C compiler, pkg-config and the development packages of
 libxkbcommon, Wayland, X11 (xcb), fontconfig, FreeType, Vulkan and OpenSSL; on macOS,
-the Xcode Command Line Tools. `tools/setup-dev.sh` installs them on Debian and Ubuntu
-(apt), Fedora (dnf), Arch (pacman) and macOS; see
+the Xcode Command Line Tools. The lienzo and Canvas tests also need `fc-match` (the
+`fontconfig` package; on macOS `brew install fontconfig`) and fonts metric-compatible
+with Arial, Times New Roman and Courier, such as Liberation (`fonts-liberation`,
+`ttf-liberation`); macOS and Windows ship the originals. `tools/setup-dev.sh` installs
+them on Debian and Ubuntu (apt), Fedora (dnf), Arch (pacman) and macOS; see
 [CONTRIBUTING.md](../CONTRIBUTING.md#setting-up). To install them yourself,
 `tools/setup-dev.sh --check` names the packages that are missing, and the script has
 the list for each package manager.
