@@ -100,6 +100,9 @@ arakun canvas scene shot <frame> --t 1.5 --scale 2 # one moment of a scene frame
 - Errors say what to do: sign in again on 401, re-read the frame on a 409 conflict, and
   which op failed on a 422. Busy (429) and failing (5xx) servers are retried with
   backoff; a write is retried only when the server surely did not apply it.
+- When canvas.arakun.ai does not resolve, the request goes once more to its former name,
+  canvas.arakun.dev; when that answers, the rest of the run stays there. A server set with
+  `ARAKUN_CANVAS_URL` is never swapped for another.
 
 `ARAKUN_CANVAS_URL` points at another server (a `cf dev` one, say), and
 `ARAKUN_CANVAS_SESSION_FILE` names a file with a session to use instead of the keyring's.

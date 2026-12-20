@@ -2110,8 +2110,6 @@ fn shot<W: std::io::Write>(ctx: &mut Ctx<W>, args: &[String]) -> Res {
         && local
             .extension()
             .is_some_and(|e| e.eq_ignore_ascii_case("html") || e.eq_ignore_ascii_case("htm"));
-    // Relative asset paths (`/assets/<hash>.png`) load from the server, as in the app.
-    let base = format!("{}/", client::base_url());
     let (html, w, h, stem) = if is_file {
         let (w, h) = need_size("shot", &a)?.unwrap_or((1440., 900.));
         let html =
@@ -2155,6 +2153,9 @@ fn shot<W: std::io::Write>(ctx: &mut Ctx<W>, args: &[String]) -> Res {
             dir.join(format!("{stem}{part}@{}x.png", num(scale as f64)))
         }
     };
+    // Relative asset paths (`/assets/<hash>.png`) load from the server, as in the app.
+    // Read after the fetch: it may have moved to the server's former name.
+    let base = format!("{}/", client::base_url());
     let t0 = std::time::Instant::now();
     let (pw, ph, bytes) = match &el {
         Some(path) => render_element_png(&html, w, h, scale, &base, path, pad, &out),
