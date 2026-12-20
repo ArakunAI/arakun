@@ -206,4 +206,141 @@ describe("GET /frames/:id?at=SEQ", () => {
     expect(r.status).toBe(200);
     expect(r.body.source).toBe("<p>x</p>");
   });
+
+  it("matches the real frame after components are inserted and changed, from a version or none", async () => {
+    const c = await newCanvas("Components history");
+    await ops(c.id, [
+      { op: "create_frame", id: "cf", name: "F", w: 10, h: 10, html: "<body><p>x</p></body>" },
+      { op: "upsert_component", id: "cmp", name: "Card", source: "<b>{{title}}</b>" },
+    ]);
+    const v = await snapshot(c.id);
+    const seen: { seq: number; body: Record<string, unknown> }[] = [];
+    const record = async () => {
+      const now = await apiJson(`/frames/cf?canvas=${c.id}`);
+      const { body } = await apiJson(`/canvases/${c.id}`);
+      seen.push({ seq: body.seq, body: now.body });
+    };
+    await ops(c.id, [
+      { op: "insert_instance", component: "Card", frame: "cf", id: "i1", props: { title: "A" } },
+    ]);
+    await record();
+    await ops(c.id, [{ op: "upsert_component", name: "Card", source: "<i>{{title}}</i>" }]);
+    await ops(c.id, [
+      {
+        op: "insert_instance",
+        component: "cmp",
+        frame: "cf",
+        before: "<p>",
+        props: { title: "B" },
+      },
+    ]);
+    await record();
+    await ops(c.id, [{ op: "set_html", frame: "cf", html: "<p>later</p>" }]);
+
+    for (const { seq, body } of seen) {
+      const r = await apiJson(`/frames/cf?canvas=${c.id}&at=${seq}`);
+      expect(r.body).toEqual({ ...body, at: seq, version: v.body.id });
+    }
+    // The same without the version: from the empty canvas.
+    await env.DB.prepare("DELETE FROM versions WHERE id = ?").bind(v.body.id).run();
+    for (const { seq, body } of seen) {
+      const r = await apiJson(`/frames/cf?canvas=${c.id}&at=${seq}`);
+      expect(r.body).toEqual({ ...body, at: seq, version: null });
+    }
+  });
+
+  it("answers 410 when a version's snapshot is missing from R2", async () => {
+    const c = await newCanvas("Missing snapshot");
+    await ops(c.id, [{ op: "create_frame", id: "ms", name: "F", w: 1, h: 1, html: "<p>1</p>" }]);
+    const v = await snapshot(c.id);
+    await ops(c.id, [{ op: "set_html", frame: "ms", html: "<p>2</p>" }]);
+    const row = await env.DB.prepare("SELECT r2_key FROM versions WHERE id = ?")
+      .bind(v.body.id)
+      .first<{ r2_key: string }>();
+    await env.ASSETS.delete(row?.r2_key as string);
+    const r = await apiJson(`/frames/ms?canvas=${c.id}&at=1`);
+    expect(r.status).toBe(410);
+    expect(r.body.error).toMatchObject({ code: "history_gone" });
+    expect(r.body.error.message).toContain("missing its snapshot");
+  });
+
+  it("refuses a snapshot from another life of the canvas id, or from before generations", async () => {
+    const c = await newCanvas("Generations");
+    await ops(c.id, [{ op: "create_frame", id: "gn", name: "F", w: 1, h: 1, html: "<p>mine</p>" }]);
+    await ops(c.id, [{ op: "set_html", frame: "gn", html: "<p>now</p>" }]);
+    const plant = async (vid: string, generation?: string) => {
+      const state = {
+        format: "lienzo-canvas/1",
+        id: c.id,
+        seq: 1,
+        ...(generation ? { generation } : {}),
+        pages: c.pages.map((p, position) => ({ ...p, position })),
+        frames: [
+          {
+            ...{ id: "gn", page: c.pages[0]?.id, name: "F", kind: "html", x: 0, y: 0, w: 1, h: 1 },
+            ...{ z: 0, locked: false, source: "<p>someone else's</p>", rev: 1, revClient: null },
+            ...{ updatedAt: 0, updatedBy: "4242" },
+          },
+        ],
+        components: [],
+        instances: [],
+        tokens: [],
+        themes: [],
+        guidelines: [],
+        decisions: [],
+      };
+      const gz = await new Response(
+        new Blob([JSON.stringify(state)]).stream().pipeThrough(new CompressionStream("gzip")),
+      ).arrayBuffer();
+      const key = `versions/${c.id}/1-${vid}.json.gz`;
+      await env.ASSETS.put(key, gz);
+      // Recorded after the canvas was made, as a same-millisecond reuse would be.
+      await env.DB.prepare(
+        "INSERT INTO versions (id, canvas_id, seq, label, r2_key, bytes, created_at, created_by) VALUES (?, ?, 1, 'deleted', ?, ?, ?, '4242')",
+      )
+        .bind(vid, c.id, key, gz.byteLength, Date.now() + 1000)
+        .run();
+    };
+    await plant("foreignGen", "not-this-one");
+    const foreign = await apiJson(`/frames/gn?canvas=${c.id}&at=1`);
+    expect(foreign.status).toBe(410);
+    expect(foreign.body.error.message).toContain("current life");
+
+    await env.DB.prepare("DELETE FROM versions WHERE id = 'foreignGen'").run();
+    await plant("legacyGen");
+    expect((await apiJson(`/frames/gn?canvas=${c.id}&at=1`)).status).toBe(410);
+
+    // This canvas's own version is used.
+    await env.DB.prepare("DELETE FROM versions WHERE id = 'legacyGen'").run();
+    const own = await snapshot(c.id);
+    await ops(c.id, [{ op: "set_html", frame: "gn", html: "<p>after</p>" }]);
+    const r = await apiJson(`/frames/gn?canvas=${c.id}&at=${own.body.seq}`);
+    expect(r.body).toMatchObject({ source: "<p>now</p>", version: own.body.id });
+  });
+
+  it("refuses to rebuild from a version over the size limit", async () => {
+    const c = await newCanvas("Too big");
+    await ops(c.id, [{ op: "create_frame", id: "tb", name: "F", w: 1, h: 1, html: "<p>1</p>" }]);
+    const v = await snapshot(c.id);
+    await ops(c.id, [{ op: "set_html", frame: "tb", html: "<p>2</p>" }]);
+    await env.DB.prepare("UPDATE versions SET bytes = ? WHERE id = ?")
+      .bind(3 * 1024 * 1024, v.body.id)
+      .run();
+    const r = await apiJson(`/frames/tb?canvas=${c.id}&at=1`);
+    expect(r.status).toBe(413);
+    expect(r.body.error.code).toBe("too_large");
+    // The current seq needs no version.
+    expect((await apiJson(`/frames/tb?canvas=${c.id}&at=2`)).body.source).toBe("<p>2</p>");
+  });
+});
+
+describe("snapshots during a delete", () => {
+  it("refuses a snapshot once the canvas is being deleted", async () => {
+    const c = await newCanvas("Deleting");
+    const stub = env.CANVAS.getByName(c.id);
+    expect(await stub.snapshot()).not.toBeNull();
+    expect((await api(`/canvases/${c.id}`, { method: "DELETE" })).status).toBe(200);
+    expect(await stub.snapshot()).toBeNull();
+    expect(await stub.snapshot({ freeze: true })).toBeNull();
+  });
 });

@@ -95,17 +95,26 @@ web fonts) and refuses while one uses it. Snapshots are not searched.
 
 ### History
 
-`GET /frames/:id?at=SEQ` rebuilds the frame as it was at that seq: the Durable Object takes the
+`GET /frames/:id?at=SEQ` rebuilds the frame as it was at that seq, in the Worker: it takes the
 latest version at or before SEQ (or, with none, the empty canvas, when the op log goes back to
-seq 1) and replays the ops after it with `model.applyOp`. The log keeps the last 1000 ops and an
-import empties it, so a seq between the latest version and the first kept op answers 410
-`history_gone`; a version taken after it makes the next ones readable. A seq after the canvas's
-answers 400 `future`, and one where the frame did not exist 404. The index has only the frames
-there now, so a frame deleted since needs `?canvas=`.
+seq 1), asks the Durable Object only for the ops after it up to SEQ, and replays them with
+`model.applyOp`. It counts against the ops rate limit.
 
-Versions are taken only by `POST /canvases/:id/versions` and before a delete, not on a timer.
-A deleted canvas's versions keep their rows, but a canvas made again under its id does not see
-them.
+- 400 `future`: SEQ is after the canvas's seq.
+- 404: the frame did not exist at SEQ. The index has only the frames there now, so a frame
+  deleted since needs `?canvas=`.
+- 410 `history_gone`: an op between the version and SEQ is no longer kept (the log keeps the
+  last 1000; an import empties it, so a range that crosses the import is gone), the version's
+  snapshot is missing from R2, or the snapshot is from another generation. A version taken
+  later makes the seqs after it readable again.
+- 413 `too_large`: the version is over 2 MiB gzipped.
+
+Each life of a canvas id has a generation, kept in the Durable Object and in every snapshot.
+A deleted canvas's versions keep their rows and snapshots, and a canvas made again under its id
+neither lists them (they predate it) nor rebuilds from them (another generation). Snapshots from
+before generations have none and are never rebuilt from. Versions are taken only by
+`POST /canvases/:id/versions` and before a delete, not on a timer; once a delete has started,
+no other snapshot is taken.
 
 ### Operations
 

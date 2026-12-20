@@ -4,8 +4,9 @@
  * canvas POST /canvases makes) with the kept ops after it replayed over a MemoryStore. Ops are
  * stored normalized, so the replay gives what the server had at each seq.
  */
+
+import { report } from "../../src/telemetry";
 import { applyOp, type Component, type Frame, MemoryStore, type Page, type Token } from "./model";
-import type { Op } from "./ops";
 import type { NumberedOp } from "./protocol";
 import { rowToInstance } from "./sql-store";
 
@@ -17,6 +18,8 @@ type Row = Record<string, SqlStorageValue>;
  */
 export interface SnapshotState {
   seq: number;
+  /** Missing in snapshots from before generations. */
+  generation?: string;
   pages: Page[];
   frames: Frame[];
   components: Component[];
@@ -57,39 +60,10 @@ export function storeFromSnapshot(s: SnapshotState): MemoryStore {
   return store;
 }
 
-/** The pages an op names. */
-function pagesOf(op: Op): string[] {
-  switch (op.op) {
-    case "create_frame":
-    case "create_scene_frame":
-      return op.page ? [op.page] : [];
-    case "set_page":
-    case "rename_page":
-    case "delete_page":
-      return [op.page];
-    case "reorder_pages":
-      return op.order;
-    default:
-      return [];
-  }
-}
-
-/**
- * The canvas POST /canvases made, before seq 1: one page, "Page 1", made without an op. Its id
- * is the one page that no create_page in the log made but that an op names or the canvas still
- * has. Only valid when the log goes back to seq 1. Null when it cannot be told apart.
- */
-export function emptyStart(log: NumberedOp[], pagesNow: string[]): MemoryStore | null {
-  const made = new Set<string>();
-  const named = new Set(pagesNow);
-  for (const { op } of log) {
-    if (op.op === "create_page" && op.id) made.add(op.id);
-    for (const p of pagesOf(op)) named.add(p);
-  }
-  const first = [...named].filter((p) => !made.has(p));
-  if (first.length !== 1) return null;
+/** The empty canvas POST /canvases makes: one page, "Page 1", made without an op. */
+export function emptyStart(firstPage: string): MemoryStore {
   const store = new MemoryStore();
-  store.putPage({ id: first[0] as string, name: "Page 1", position: 0 });
+  store.putPage({ id: firstPage, name: "Page 1", position: 0 });
   return store;
 }
 
@@ -102,6 +76,95 @@ export function replay(store: MemoryStore, log: NumberedOp[], at: number): Memor
   return store;
 }
 
+/** What CanvasDO.history() answers. */
+export interface History {
+  seq: number;
+  generation: string;
+  /** Whether every op between the starting point and `at` is still in the log. */
+  kept: boolean;
+  ops: NumberedOp[];
+  /** At the current seq: the frame as it is, without a replay. */
+  now?: Frame | null;
+  /** Starting from the empty canvas: its first page, or null when it cannot be told. */
+  firstPage?: string | null;
+}
+
+/**
+ * Snapshots bigger than this (gzipped) are not loaded to rebuild from: unpacked and parsed they
+ * would come close to a Worker's memory.
+ */
+export const MAX_REBUILD_BYTES = 2 * 1024 * 1024;
+
+export interface Base {
+  id: string;
+  seq: number;
+  key: string;
+  /** Gzipped. */
+  bytes: number;
+}
+
 export type FrameAt =
   | { ok: true; frame: Frame; version: string | null }
-  | { ok: false; code: "future" | "history_gone" | "not_found"; message: string };
+  | { ok: false; code: "future" | "history_gone" | "not_found" | "too_large"; message: string };
+
+/**
+ * The frame as it was at `at`, rebuilt here in the Worker from `base` (or the empty canvas) and
+ * the ops `history` brings.
+ */
+export async function frameAt(
+  assets: R2Bucket,
+  id: string,
+  at: number,
+  base: Base | null,
+  history: History,
+): Promise<FrameAt> {
+  if (at > history.seq)
+    return {
+      ok: false,
+      code: "future",
+      message: `seq ${at} is after the canvas's seq ${history.seq}`,
+    };
+  const gone = (why: string) =>
+    ({
+      ok: false,
+      code: "history_gone",
+      message: `the canvas's history at seq ${at} is no longer kept: ${why}`,
+    }) as const;
+  let frame: Frame | null;
+  if (history.now !== undefined) {
+    frame = history.now;
+    base = null;
+  } else {
+    if (!history.kept)
+      return gone("the ops between the latest version at or before it and it are gone");
+    let store: MemoryStore;
+    if (base) {
+      if (base.bytes > MAX_REBUILD_BYTES)
+        return {
+          ok: false,
+          code: "too_large",
+          message: `version ${base.id} is ${base.bytes} bytes gzipped; frames are rebuilt only from versions up to ${MAX_REBUILD_BYTES}`,
+        };
+      const obj = await assets.get(base.key);
+      if (!obj) {
+        report("a version's snapshot is missing", new Error(base.key));
+        return gone(`version ${base.id} is missing its snapshot`);
+      }
+      const state = (await new Response(
+        obj.body.pipeThrough(new DecompressionStream("gzip")),
+      ).json()) as SnapshotState;
+      // A snapshot without a generation predates them and could belong to an earlier canvas
+      // under this id, so it is not used.
+      if (state.generation !== history.generation)
+        return gone(`version ${base.id} is not from this canvas's current life`);
+      store = storeFromSnapshot(state);
+    } else {
+      if (!history.firstPage) return gone("there is no version at or before it");
+      store = emptyStart(history.firstPage);
+    }
+    frame = replay(store, history.ops, at).frame(id);
+  }
+  if (!frame)
+    return { ok: false, code: "not_found", message: `frame ${id} not found at seq ${at}` };
+  return { ok: true, frame, version: base?.id ?? null };
+}

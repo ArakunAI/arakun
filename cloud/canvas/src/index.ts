@@ -38,6 +38,7 @@ import { type Account, bearer, CANVAS_FLAG, verifierFor, verifyCached } from "./
 import { type ImportCounts, importRequest, MAX_IMPORT_BYTES } from "./bundle";
 import type { Snapshot } from "./canvas-do";
 import { createDb, type Db, schema } from "./db/client";
+import { frameAt } from "./history";
 import { type Frame, newId } from "./model";
 import { submitSchema } from "./ops";
 import type { SubmitResult } from "./protocol";
@@ -328,6 +329,7 @@ async function postVersion({ request, env, db, account }: Ctx, [, id]: string[])
     : {};
   const label = input.label ?? null;
   const s = await canvasStub(env, id as string).snapshot();
+  if (!s) return fail(410, "gone", "the canvas is being deleted");
   await recordVersion(db, id as string, s, label, account.id);
   return json({ id: s.id, seq: s.seq, bytes: s.bytes }, 201);
 }
@@ -379,6 +381,7 @@ async function deleteCanvas({ env, db, account }: Ctx, [, id]: string[]) {
   const stub = canvasStub(env, canvasId);
   // Frozen from the snapshot on, so no edit lands after it only to be wiped.
   const kept = await stub.snapshot({ freeze: true });
+  if (!kept) return fail(410, "gone", "the canvas is being deleted");
   try {
     await recordVersion(db, canvasId, kept, "deleted", account.id);
   } catch (e) {
@@ -550,14 +553,18 @@ async function getFrame({ url, env, db, account }: Ctx, [, fid]: string[]) {
     if (!now) return fail(404, "not_found", `frame ${fid} not found`);
     f = now;
   } else {
+    // A rebuild reads a snapshot and replays up to 1000 ops: it costs like a write.
+    await limit(env.OPS_LIMITER, `history:${account.id}`);
     const [v] = await ownVersions(db, canvasId, at).limit(1);
-    const r = await stub.frameAt(
-      fid as string,
-      at,
-      v ? { id: v.id, seq: v.seq, key: v.key } : null,
-    );
+    const base = v ? { id: v.id, seq: v.seq, key: v.key, bytes: v.bytes } : null;
+    const history = await stub.history(base?.seq ?? 0, at, fid as string);
+    const r = await frameAt(env.ASSETS, fid as string, at, base, history);
     if (!r.ok)
-      return fail({ future: 400, history_gone: 410, not_found: 404 }[r.code], r.code, r.message);
+      return fail(
+        { future: 400, history_gone: 410, not_found: 404, too_large: 413 }[r.code],
+        r.code,
+        r.message,
+      );
     f = r.frame;
     past = { at, version: r.version };
   }
