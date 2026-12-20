@@ -13,18 +13,21 @@
  *   POST /canvases/:id/ops              apply a batch of ops atomically {client?, base?, ops}
  *   GET  /canvases/:id/ops?since=N      the ops after N (or {reset:true})
  *   GET  /canvases/:id/ws               WebSocket (protocol.ts)
+ *   GET  /canvases/:id/versions         its snapshots, newest first
  *   POST /canvases/:id/versions         snapshot to R2 {label?}
  *   GET  /canvases/:id/access           owner only: who has a role {access:[{account, role, createdAt}]}
  *   PUT  /canvases/:id/access           owner only: give an account a role {account, role}
  *   DELETE /canvases/:id/access/:acct   owner only: take an account's role away
- *   GET  /frames/:id[?canvas=C][&raw=1] a frame with its source (raw=1: just the source)
+ *   GET  /frames/:id[?canvas=C][&raw=1][&at=SEQ]
+ *                                       a frame with its source (raw=1: just the source), or as
+ *                                       it was at a seq
  *   POST /assets[?name=N]               upload the body (Content-Type required)
  *   GET  /assets/:hash[.ext]            an asset (no session needed; see assets.ts)
  *   DELETE /assets/:hash                its uploader only, and only when no canvas uses it (the 409
  *                                       names only the canvases the caller has a role on)
  *   POST /import                        load a canvas bundle (bundle.ts)
  */
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, gte, lte } from "drizzle-orm";
 import { z } from "zod";
 import { openReplicas } from "../../src/d1_replicas";
 import { retrying } from "../../src/d1_retry";
@@ -35,7 +38,7 @@ import { type Account, bearer, CANVAS_FLAG, verifierFor, verifyCached } from "./
 import { type ImportCounts, importRequest, MAX_IMPORT_BYTES } from "./bundle";
 import type { Snapshot } from "./canvas-do";
 import { createDb, type Db, schema } from "./db/client";
-import { newId } from "./model";
+import { type Frame, newId } from "./model";
 import { submitSchema } from "./ops";
 import type { SubmitResult } from "./protocol";
 
@@ -189,6 +192,7 @@ const routes: [string, RegExp, (c: Ctx, m: string[]) => Promise<Response>][] = [
   ["POST", new RegExp(`^/canvases/${ID}/ops$`), postOps],
   ["GET", new RegExp(`^/canvases/${ID}/ops$`), getOps],
   ["GET", new RegExp(`^/canvases/${ID}/ws$`), socket],
+  ["GET", new RegExp(`^/canvases/${ID}/versions$`), listVersions],
   ["POST", new RegExp(`^/canvases/${ID}/versions$`), postVersion],
   ["GET", new RegExp(`^/canvases/${ID}/access$`), listAccess],
   ["PUT", new RegExp(`^/canvases/${ID}/access$`), putAccess],
@@ -326,6 +330,41 @@ async function postVersion({ request, env, db, account }: Ctx, [, id]: string[])
   const s = await canvasStub(env, id as string).snapshot();
   await recordVersion(db, id as string, s, label, account.id);
   return json({ id: s.id, seq: s.seq, bytes: s.bytes }, 201);
+}
+
+/**
+ * The canvas's versions, newest first; with `upTo`, those at or before that seq. A deleted
+ * canvas's last snapshot keeps its row and its id can be taken again: only versions taken
+ * since this canvas was made are its own.
+ */
+function ownVersions(db: Db, canvasId: string, upTo?: number) {
+  const v = schema.versions;
+  return db
+    .select({
+      id: v.id,
+      seq: v.seq,
+      label: v.label,
+      bytes: v.bytes,
+      createdAt: v.createdAt,
+      createdBy: v.createdBy,
+      key: v.r2Key,
+    })
+    .from(v)
+    .innerJoin(schema.canvases, eq(schema.canvases.id, v.canvasId))
+    .where(
+      and(
+        eq(v.canvasId, canvasId),
+        gte(v.createdAt, schema.canvases.createdAt),
+        upTo === undefined ? undefined : lte(v.seq, upTo),
+      ),
+    )
+    .orderBy(desc(v.seq), desc(v.createdAt));
+}
+
+async function listVersions({ db, account }: Ctx, [, id]: string[]) {
+  await need(db, id as string, account.id, false);
+  const rows = await ownVersions(db, id as string);
+  return json({ versions: rows.map(({ key: _, ...r }) => r) });
 }
 
 /**
@@ -475,6 +514,10 @@ async function getComponent({ env, db, account }: Ctx, [, id, name]: string[]) {
 }
 
 async function getFrame({ url, env, db, account }: Ctx, [, fid]: string[]) {
+  const atParam = url.searchParams.get("at");
+  if (atParam !== null && !/^\d{1,15}$/.test(atParam))
+    return fail(400, "invalid", "at must be a seq");
+  const at = atParam === null ? null : Number(atParam);
   let canvasId = url.searchParams.get("canvas");
   if (!canvasId) {
     // The index can lag a new frame by a second; `?canvas=` skips the lookup. Frame ids are
@@ -490,11 +533,34 @@ async function getFrame({ url, env, db, account }: Ctx, [, fid]: string[]) {
         canvases: rows.map((r) => r.canvasId),
       });
     canvasId = rows[0]?.canvasId ?? null;
-    if (!canvasId) return fail(404, "not_found", `frame ${fid} not found`);
+    // The index has only the frames there now; one deleted since needs ?canvas=.
+    if (!canvasId)
+      return fail(
+        404,
+        "not_found",
+        `frame ${fid} not found${at === null ? "" : "; for a frame deleted since, add ?canvas="}`,
+      );
   }
   await need(db, canvasId, account.id, false);
-  const f = await canvasStub(env, canvasId).frame(fid as string);
-  if (!f) return fail(404, "not_found", `frame ${fid} not found`);
+  const stub = canvasStub(env, canvasId);
+  let f: Frame;
+  let past: { at: number; version: string | null } | null = null;
+  if (at === null) {
+    const now = await stub.frame(fid as string);
+    if (!now) return fail(404, "not_found", `frame ${fid} not found`);
+    f = now;
+  } else {
+    const [v] = await ownVersions(db, canvasId, at).limit(1);
+    const r = await stub.frameAt(
+      fid as string,
+      at,
+      v ? { id: v.id, seq: v.seq, key: v.key } : null,
+    );
+    if (!r.ok)
+      return fail({ future: 400, history_gone: 410, not_found: 404 }[r.code], r.code, r.message);
+    f = r.frame;
+    past = { at, version: r.version };
+  }
   if (url.searchParams.has("raw"))
     return new Response(f.source, {
       headers: {
@@ -504,7 +570,7 @@ async function getFrame({ url, env, db, account }: Ctx, [, fid]: string[]) {
       },
     });
   const { revClient: _, ...frame } = f;
-  return json({ canvas: canvasId, ...frame });
+  return json({ canvas: canvasId, ...frame, ...past });
 }
 
 async function postAsset({ request, url, env, account }: Ctx) {

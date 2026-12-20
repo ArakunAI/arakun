@@ -54,11 +54,13 @@ in and out, compact. Errors are `{"error":{"code","message",…}}`.
 | `POST /canvases/:id/ops` `{client?, base?, ops:[…]}`                  | apply a batch atomically; `{seq, results:[{seq, id?}]}`; errors below                                           |
 | `GET /canvases/:id/ops?since=N`                                       | the ops after N, or `{reset:true}` when they are gone                                                           |
 | `GET /canvases/:id/ws[?client=C&since=N]`                             | WebSocket, see `src/protocol.ts`                                                                                |
+| `GET /canvases/:id/versions`                                          | its snapshots, newest first: `{versions:[{id, seq, label, bytes, createdAt, createdBy}]}`                       |
 | `POST /canvases/:id/versions` `{label?}`                              | snapshot the whole canvas to R2; no body for no label                                                           |
 | `GET /canvases/:id/access`                                            | owner only: who has a role: `{access:[{account, role, createdAt}]}`                                             |
 | `PUT /canvases/:id/access` `{account, role}`                          | owner only: give a GitHub id `editor` or `viewer` (or change it); 409 `not_allowed` if not let in               |
 | `DELETE /canvases/:id/access/:account`                                | owner only: take that account's role away; 409 `last_owner` for the only owner                                  |
 | `GET /frames/:id[?canvas=C][&raw=1]`                                  | a frame with its source; `raw=1` answers only the HTML; 409 `ambiguous` in several canvases                     |
+| `GET /frames/:id?at=SEQ[&canvas=C][&raw=1]`                           | the frame as it was at that seq, with `at` and the `version` it was rebuilt from; see [History](#history)       |
 | `POST /assets[?name=N]`                                               | upload the body with its `Content-Type`; `{hash, path, url, type, bytes, deduped}`                              |
 | `GET /assets/:sha256[.ext]`                                           | the file; no session, immutable                                                                                 |
 | `DELETE /assets/:sha256[.ext]`                                        | the uploader only; 409 `in_use` while any canvas mentions the hash (names only yours, `others` counts the rest) |
@@ -90,6 +92,20 @@ free again afterwards.
 
 `DELETE /assets/:sha256` looks for the hash in every canvas (frames, components, tokens and
 web fonts) and refuses while one uses it. Snapshots are not searched.
+
+### History
+
+`GET /frames/:id?at=SEQ` rebuilds the frame as it was at that seq: the Durable Object takes the
+latest version at or before SEQ (or, with none, the empty canvas, when the op log goes back to
+seq 1) and replays the ops after it with `model.applyOp`. The log keeps the last 1000 ops and an
+import empties it, so a seq between the latest version and the first kept op answers 410
+`history_gone`; a version taken after it makes the next ones readable. A seq after the canvas's
+answers 400 `future`, and one where the frame did not exist 404. The index has only the frames
+there now, so a frame deleted since needs `?canvas=`.
+
+Versions are taken only by `POST /canvases/:id/versions` and before a delete, not on a timer.
+A deleted canvas's versions keep their rows, but a canvas made again under its id does not see
+them.
 
 ### Operations
 

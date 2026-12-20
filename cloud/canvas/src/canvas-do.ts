@@ -21,7 +21,8 @@ import { guardClass, report } from "../../src/telemetry";
 import { type TransferOp, transferOp } from "../../src/transfer";
 import type { Bundle, BundleFrame, ImportCounts } from "./bundle";
 import { flushToD1 } from "./flush";
-import { applyOp, checkSize, type Frame, newId } from "./model";
+import { emptyStart, type FrameAt, replay, type SnapshotState, storeFromSnapshot } from "./history";
+import { applyOp, checkSize, type Frame, type MemoryStore, newId } from "./model";
 import { type Op, OpError, parseOp } from "./ops";
 import {
   type NumberedOp,
@@ -270,12 +271,20 @@ export class CanvasDO extends DurableObject<Env> {
   /** The ops after `since`, or `reset` when they are no longer all here. */
   async since(since: number): Promise<{ seq: number; reset: boolean; ops: NumberedOp[] }> {
     const seq = this.seq();
+    if (!this.keptSince(since, seq)) return { seq, reset: true, ops: [] };
+    return { seq, reset: false, ops: this.opsAfter(since) };
+  }
+
+  /** Whether the log still holds every op after `since` up to `until`. */
+  private keptSince(since: number, until: number): boolean {
     const resetAt = Number(this.meta("reset_seq") ?? 0);
     const oldest = this.ctx.storage.sql.exec("SELECT MIN(seq) AS s FROM ops").one().s;
-    const firstKept = oldest === null ? seq + 1 : Number(oldest);
-    if (since < resetAt || (since < seq && since + 1 < firstKept))
-      return { seq, reset: true, ops: [] };
-    const ops = this.ctx.storage.sql
+    const firstKept = oldest === null ? this.seq() + 1 : Number(oldest);
+    return !(since < resetAt || (since < until && since + 1 < firstKept));
+  }
+
+  private opsAfter(since: number): NumberedOp[] {
+    return this.ctx.storage.sql
       .exec("SELECT seq, at, client, account, op FROM ops WHERE seq > ? ORDER BY seq", since)
       .toArray()
       .map((r) => ({
@@ -285,7 +294,58 @@ export class CanvasDO extends DurableObject<Env> {
         account: r.account === null ? null : String(r.account),
         op: JSON.parse(String(r.op)) as Op,
       }));
-    return { seq, reset: false, ops };
+  }
+
+  /**
+   * A frame as it was at seq `at`: the kept ops replayed over `base`, the latest snapshot at or
+   * before `at` (the Worker finds it in D1), or over the empty canvas when there is none and the
+   * log goes back to seq 1.
+   */
+  async frameAt(
+    id: string,
+    at: number,
+    base: { id: string; seq: number; key: string } | null,
+  ): Promise<FrameAt> {
+    const seq = this.seq();
+    if (at > seq)
+      return { ok: false, code: "future", message: `seq ${at} is after the canvas's seq ${seq}` };
+    let frame: Frame | null;
+    let version: string | null = null;
+    if (at === seq) {
+      frame = this.store.frame(id);
+    } else {
+      const from = base?.seq ?? 0;
+      const gone = {
+        ok: false,
+        code: "history_gone",
+        message: `the canvas's history at seq ${at} is no longer kept: no version at or before it is followed by every op up to it`,
+      } as const;
+      if (!this.keptSince(from, at)) return gone;
+      const log = this.opsAfter(from);
+      let store: MemoryStore | null;
+      if (base) {
+        const obj = await this.env.ASSETS.get(base.key);
+        if (!obj) {
+          report("a version's snapshot is missing", new Error(base.key));
+          return gone;
+        }
+        const state = (await new Response(
+          obj.body.pipeThrough(new DecompressionStream("gzip")),
+        ).json()) as SnapshotState;
+        store = storeFromSnapshot(state);
+        version = base.id;
+      } else {
+        store = emptyStart(
+          log,
+          this.store.pages().map((p) => p.id),
+        );
+        if (!store) return gone;
+      }
+      frame = replay(store, log, at).frame(id);
+    }
+    if (!frame)
+      return { ok: false, code: "not_found", message: `frame ${id} not found at seq ${at}` };
+    return { ok: true, frame, version };
   }
 
   // ── writes ──────────────────────────────────────────────────────────────
@@ -351,6 +411,10 @@ export class CanvasDO extends DurableObject<Env> {
             JSON.stringify(n.op),
           );
         const seq = start + numbered.length;
+        // Past here frameAt() can rebuild a seq only from a version taken after it. Automatic
+        // versions, once there is a rule for how often, belong before this trim: a snapshot
+        // and its D1 row (index.ts recordVersion) whenever the oldest kept op passes the
+        // latest version.
         sql.exec("DELETE FROM ops WHERE seq <= ?", seq - OP_LOG_KEEP);
         this.setMeta("seq", seq);
       });
