@@ -394,9 +394,50 @@ pub fn claude_code_binary() -> Option<PathBuf> {
     if let Some(p) = std::env::var_os("CLAUDE_CODE_EXECUTABLE") {
         return Some(PathBuf::from(p));
     }
-    bundled_claude_candidates()
-        .and_then(|c| c.into_iter().find(|p| is_executable(p)))
+    newer_installed_claude()
+        .or_else(|| {
+            bundled_claude_candidates()?
+                .into_iter()
+                .find(|p| is_executable(p))
+        })
         .or_else(|| which("claude"))
+}
+
+/// The Claude Code on the PATH when it is newer than the one bundled with the
+/// adapter. The adapter's model list is that binary's, so a model Claude Code
+/// added since the pinned adapter (Opus 5.6) shows up once the user updates it.
+fn newer_installed_claude() -> Option<PathBuf> {
+    let bundled = bundled_claude_version()?;
+    let cli = which(if cfg!(windows) {
+        "claude.exe"
+    } else {
+        "claude"
+    })?;
+    let out = crate::platform::output_within(
+        crate::platform::command(&cli).arg("--version"),
+        None,
+        std::time::Duration::from_secs(5),
+    )
+    .ok()
+    .filter(|o| o.status.success())?;
+    let installed = version_parts(
+        String::from_utf8_lossy(&out.stdout)
+            .split_whitespace()
+            .next()?,
+    )?;
+    (installed > bundled).then_some(cli)
+}
+
+/// The Claude Code version the adapter's SDK bundles, from its `package.json`.
+fn bundled_claude_version() -> Option<Vec<u64>> {
+    let path = agents_dir().join("node_modules/@anthropic-ai/claude-agent-sdk/package.json");
+    let v: serde_json::Value = serde_json::from_slice(&std::fs::read(path).ok()?).ok()?;
+    version_parts(v["claudeCodeVersion"].as_str()?)
+}
+
+/// `2.1.354` → `[2, 1, 354]`; `None` for anything that isn't dotted numbers.
+fn version_parts(v: &str) -> Option<Vec<u64>> {
+    v.split('.').map(|p| p.parse().ok()).collect()
 }
 
 /// Whether the adapter will find a Claude Code binary to run. npm skips optional
@@ -1089,6 +1130,10 @@ pub fn resolve(
                     };
                     let cli = which(name).ok_or_else(|| anyhow!(missing_claude_binary()))?;
                     env.push(("CLAUDE_CODE_EXECUTABLE".to_string(), cli.into_os_string()));
+                } else if std::env::var_os("CLAUDE_CODE_EXECUTABLE").is_none()
+                    && let Some(cli) = newer_installed_claude()
+                {
+                    env.push(("CLAUDE_CODE_EXECUTABLE".to_string(), cli.into_os_string()));
                 }
                 env.extend(claude_extra_model_env());
                 env.extend(claude_todo_tools_env(std::env::var_os(CLAUDE_TODO_TOOLS)));
@@ -1472,6 +1517,15 @@ fn npm_install(npm: &Path, dir: &Path, package: &str, kind: AgentKind) -> Result
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn claude_versions_compare_as_numbers() {
+        assert!(version_parts("2.1.354") > version_parts("2.1.347"));
+        assert!(version_parts("2.1.1000") > version_parts("2.1.999"));
+        assert_eq!(version_parts("2.1.354"), Some(vec![2, 1, 354]));
+        assert_eq!(version_parts("2.1.354-beta"), None);
+        assert_eq!(version_parts(""), None);
+    }
 
     #[test]
     fn an_agent_runs_with_its_cli_an_override_or_an_adapter_npm_installs() {
