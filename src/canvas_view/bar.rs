@@ -155,6 +155,7 @@ impl CanvasView {
                     // action: none, opens a menu of this view.
                     .on_click(cx.listener(|this, _, _, cx| {
                         this.zoom_menu = !this.zoom_menu;
+                        this.device.open = false;
                         cx.notify();
                     })),
             )
@@ -235,6 +236,9 @@ impl CanvasView {
             })
             .child(divider())
             .child(zoom_button)
+            .when_some(self.device_button(cx), |d, b| {
+                d.child(b.children(self.device_popover(cx)))
+            })
             .child(divider())
             .child(
                 icon_control(

@@ -252,3 +252,11 @@ frame. Export opens beside the menu: PNG at 1x or 2x and the HTML are saved to t
 downloads folder (`XDG_DOWNLOAD_DIR` on Linux, else `~/Downloads`), and Copy as PNG puts
 a 2x image on the clipboard. A right click on the empty canvas offers Paste, Add frame,
 Zoom to fit and Present. Esc or a click elsewhere closes the menu.
+
+With one frame selected, the bottom bar shows its device and width. Its button opens the
+device popover: size the frame to a desktop (1440 × 900), laptop (1280 × 800), tablet
+(834 × 1194) or phone (390 × 844), or turn it; type its width and height, with the lock
+keeping the ratio; set the zoom with the slider or a typed percentage; and set Start, how
+far down a tall frame Present begins (not saved). Each resize is one step Ctrl+Z takes
+back. The map on the right shows the frame with the part on the canvas outlined: press or
+drag on it to move there.

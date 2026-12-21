@@ -10159,6 +10159,66 @@
   "@canvas-menu-add-frame": {
     "description": "Canvas tab \u203a right-click menu on the empty canvas: adds an empty frame."
   },
+  "canvas-device-button": "{device} \u00b7 {width}",
+  "@canvas-device-button": {
+    "description": "Canvas tab \u203a bottom bar: the button that opens the device popover for the selected frame. {device} is a device such as Desktop, {width} the frame's width in pixels."
+  },
+  "canvas-device-custom": "{w} \u00d7 {h}",
+  "@canvas-device-custom": {
+    "description": "Canvas tab \u203a bottom bar: the device button when the selected frame is no device's size. {w} and {h} are its width and height in pixels."
+  },
+  "canvas-device-open": "Frame size and view",
+  "@canvas-device-open": {
+    "description": "Canvas tab \u203a bottom bar: the screen reader name of the button that opens the device popover."
+  },
+  "canvas-device-title": "Device",
+  "@canvas-device-title": {
+    "description": "Canvas tab \u203a device popover: the label of the row that sizes the frame to a device."
+  },
+  "canvas-device-desktop": "Desktop",
+  "@canvas-device-desktop": {
+    "description": "Canvas tab \u203a device popover: a desktop screen, 1440 \u00d7 900."
+  },
+  "canvas-device-laptop": "Laptop",
+  "@canvas-device-laptop": {
+    "description": "Canvas tab \u203a device popover: a laptop screen, 1280 \u00d7 800."
+  },
+  "canvas-device-tablet": "Tablet",
+  "@canvas-device-tablet": {
+    "description": "Canvas tab \u203a device popover: a tablet, 834 \u00d7 1194."
+  },
+  "canvas-device-phone": "Phone",
+  "@canvas-device-phone": {
+    "description": "Canvas tab \u203a device popover: a phone, 390 \u00d7 844."
+  },
+  "canvas-device-turn": "Turn the frame",
+  "@canvas-device-turn": {
+    "description": "Canvas tab \u203a device popover: the tooltip of the button that swaps the frame's width and height."
+  },
+  "canvas-device-size": "Size",
+  "@canvas-device-size": {
+    "description": "Canvas tab \u203a device popover: the label of the row with the frame's width and height."
+  },
+  "canvas-device-lock": "Keep the ratio",
+  "@canvas-device-lock": {
+    "description": "Canvas tab \u203a device popover: the tooltip of the switch that makes the width and height change together."
+  },
+  "canvas-device-scale": "Zoom",
+  "@canvas-device-scale": {
+    "description": "Canvas tab \u203a device popover: the label of the row with the canvas's zoom."
+  },
+  "canvas-device-scroll": "Start",
+  "@canvas-device-scroll": {
+    "description": "Canvas tab \u203a device popover: the label of the row that sets how far down a tall frame Present starts, in pixels."
+  },
+  "canvas-device-view": "On screen",
+  "@canvas-device-view": {
+    "description": "Canvas tab \u203a device popover: the heading over the small map of the frame, with the part shown on the canvas outlined."
+  },
+  "canvas-device-locked": "The frame is locked. Unlock it to resize it.",
+  "@canvas-device-locked": {
+    "description": "Canvas tab: shown when the device popover tries to resize a locked frame."
+  },
   "canvas-view-chrome-hidden": "Interface hidden · {key} to show",
   "@canvas-view-chrome-hidden": {
     "description": "Canvas tab: a hint shown for a moment after the toolbar and panels are hidden so the canvas fills the tab. {key} is the shortcut that shows them again, such as Ctrl+/."

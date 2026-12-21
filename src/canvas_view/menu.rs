@@ -192,6 +192,7 @@ impl CanvasView {
     /// stage.
     pub(super) fn open_menu(&mut self, at: Point<Pixels>, cx: &mut Context<Self>) {
         self.zoom_menu = false;
+        self.device.open = false;
         let Some(b) = self.stage.get() else { return };
         let local = at - b.origin;
         let under = self.frame_at(point(local.x.as_f32(), local.y.as_f32()));
@@ -217,7 +218,10 @@ impl CanvasView {
     }
 
     pub(super) fn close_menu(&mut self, cx: &mut Context<Self>) {
-        if self.menu.take().is_some() || std::mem::take(&mut self.zoom_menu) {
+        let open = self.menu.take().is_some()
+            | std::mem::take(&mut self.zoom_menu)
+            | std::mem::take(&mut self.device.open);
+        if open {
             cx.notify();
         }
     }
