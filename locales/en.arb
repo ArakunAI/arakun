@@ -10071,6 +10071,94 @@
   "@canvas-view-zoom-selection": {
     "description": "Canvas tab \u203a zoom menu: zooms so the selected frames fill the canvas."
   },
+  "canvas-menu-frame-heading": "Frame",
+  "@canvas-menu-frame-heading": {
+    "description": "Canvas tab \u203a right-click menu on a frame: the small heading at its top, shown in capitals."
+  },
+  "canvas-menu-copy": "Copy",
+  "@canvas-menu-copy": {
+    "description": "Canvas tab \u203a right-click menu on a frame: copies the frame's HTML, which Paste turns into a new frame."
+  },
+  "canvas-menu-duplicate": "Duplicate",
+  "@canvas-menu-duplicate": {
+    "description": "Canvas tab \u203a right-click menu on a frame: makes a copy of the frame next to it."
+  },
+  "canvas-menu-rename": "Rename",
+  "@canvas-menu-rename": {
+    "description": "Canvas tab \u203a right-click menu on a frame: puts the cursor in the frame's name in the panel on the right."
+  },
+  "canvas-menu-present-here": "Present from here",
+  "@canvas-menu-present-here": {
+    "description": "Canvas tab \u203a right-click menu on a frame: shows this frame full size, then the next ones in order."
+  },
+  "canvas-menu-copy-id": "Copy frame ID",
+  "@canvas-menu-copy-id": {
+    "description": "Canvas tab \u203a right-click menu on a frame: copies the frame's ID, which arakun canvas commands take."
+  },
+  "canvas-menu-copied-id": "Copied {id}",
+  "@canvas-menu-copied-id": {
+    "description": "Canvas tab: the short line shown after Copy frame ID. {id} is the frame's ID, such as hU94a7Nacl."
+  },
+  "canvas-menu-export": "Export",
+  "@canvas-menu-export": {
+    "description": "Canvas tab \u203a right-click menu on a frame: opens a menu beside it with the ways to export the frame. A verb."
+  },
+  "canvas-menu-export-as": "Export as",
+  "@canvas-menu-export-as": {
+    "description": "Canvas tab \u203a right-click menu \u203a Export: the small heading over the formats, shown in capitals."
+  },
+  "canvas-menu-export-png": "PNG \u00b7 {scale}x",
+  "@canvas-menu-export-png": {
+    "description": "Canvas tab \u203a right-click menu \u203a Export: saves the frame as a PNG image. {scale} is 1 or 2: the image is that many times the frame's size."
+  },
+  "canvas-menu-export-html": "HTML",
+  "@canvas-menu-export-html": {
+    "description": "Canvas tab \u203a right-click menu \u203a Export: saves the frame's HTML as a file."
+  },
+  "canvas-menu-copy-png": "Copy as PNG",
+  "@canvas-menu-copy-png": {
+    "description": "Canvas tab \u203a right-click menu \u203a Export: puts the frame on the clipboard as a PNG image at twice its size."
+  },
+  "canvas-menu-saved-to": "Saved to {dir}",
+  "@canvas-menu-saved-to": {
+    "description": "Canvas tab \u203a right-click menu \u203a Export: the small line at the bottom that says where the files go. {dir} is a folder, such as ~/Downloads."
+  },
+  "canvas-menu-saved": "Saved {file} to {dir}",
+  "@canvas-menu-saved": {
+    "description": "Canvas tab: the short line shown after an export. {file} is the file's name, {dir} its folder, such as ~/Downloads."
+  },
+  "canvas-menu-copied": "Copied {name}",
+  "@canvas-menu-copied": {
+    "description": "Canvas tab: the short line shown after Copy. {name} is the frame's name."
+  },
+  "canvas-menu-copied-png": "Copied {name} as PNG",
+  "@canvas-menu-copied-png": {
+    "description": "Canvas tab: the short line shown after Copy as PNG. {name} is the frame's name."
+  },
+  "canvas-menu-export-failed": "Could not export the frame: {error}",
+  "@canvas-menu-export-failed": {
+    "description": "Canvas tab: shown when an export fails. {error} is the reason, in English."
+  },
+  "canvas-menu-lock": "Lock",
+  "@canvas-menu-lock": {
+    "description": "Canvas tab \u203a right-click menu on a frame: stops the frame from being moved, resized or deleted."
+  },
+  "canvas-menu-unlock": "Unlock",
+  "@canvas-menu-unlock": {
+    "description": "Canvas tab \u203a right-click menu on a locked frame: lets it be moved, resized and deleted again."
+  },
+  "canvas-menu-delete": "Delete frame",
+  "@canvas-menu-delete": {
+    "description": "Canvas tab \u203a right-click menu on a frame: deletes the frame. Undo brings it back."
+  },
+  "canvas-menu-paste": "Paste",
+  "@canvas-menu-paste": {
+    "description": "Canvas tab \u203a right-click menu on the empty canvas: adds a frame from HTML on the clipboard."
+  },
+  "canvas-menu-add-frame": "Add frame",
+  "@canvas-menu-add-frame": {
+    "description": "Canvas tab \u203a right-click menu on the empty canvas: adds an empty frame."
+  },
   "canvas-view-chrome-hidden": "Interface hidden · {key} to show",
   "@canvas-view-chrome-hidden": {
     "description": "Canvas tab: a hint shown for a moment after the toolbar and panels are hidden so the canvas fills the tab. {key} is the shortcut that shows them again, such as Ctrl+/."
