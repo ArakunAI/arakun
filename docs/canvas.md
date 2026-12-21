@@ -195,9 +195,11 @@ at, so a step shows them sharp. While presenting, `arakun canvas --stats` says t
 scale of the frame's render, the scale the screen wants, and whether a render of it
 failed.
 
-Ctrl+\ or Ctrl+. (Cmd+\ on macOS) hides the toolbar, the side panels and the notice so
-the canvas fills the tab, and shows them again; a hint says so for a moment. Ctrl+Shift+\
-or the panel button at the left of the toolbar hides only the Pages or Layers panel. The
+Ctrl+/ or Ctrl+. (Cmd+/ on macOS), or the eye button at the right of the toolbar, hides
+the toolbar, the side panels and the notice so the canvas fills the tab; a hint says so
+for a moment, and the same keys or the eye button in the corner show them again.
+Ctrl+Alt+/ or the panel button at the left of the toolbar hides only the Pages or Layers
+panel. The
 point in the middle of the canvas stays there as it grows. Neither is saved, and Esc
 leaves them as they are. Shift+1 fits every frame, Shift+2 zooms to the selected frames,
 and Shift+0 shows 100 %.

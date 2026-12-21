@@ -2611,6 +2611,9 @@ impl CanvasView {
                     .on_click(cx.listener(|this, _, _, cx| this.open_dialog(cx))),
                 )
             })
+            .when(self.canvas.is_some(), |d| {
+                d.child(self.hide_chrome_button(cx))
+            })
             .when(self.doc.is_some(), |d| {
                 d.child(
                     ui::icon_button("canvas-home", "home01", 14., "Canvases").on_click(
@@ -3403,6 +3406,7 @@ impl Render for CanvasView {
         // with the chrome hidden the stage has the tab to itself
         let hidden = self.chrome.hidden && self.canvas.is_some();
         let hint = self.chrome_hint(window);
+        let show_chrome = self.show_chrome_button(cx);
         let notice = self
             .notice
             .clone()
@@ -3473,7 +3477,8 @@ impl Render for CanvasView {
                             .flex_1()
                             .min_w_0()
                             .child(body)
-                            .children(hint),
+                            .children(hint)
+                            .children(show_chrome),
                     )
                     .children(inspector),
             )

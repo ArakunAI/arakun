@@ -1,8 +1,9 @@
-//! What sits around the stage, and hiding it: Ctrl+\ (Cmd+\ on macOS) or Ctrl+. hides
-//! the toolbar, the side panels and the notice so the stage fills the tab, as in Figma.
-//! It is the view's own state, not saved, and Escape leaves it as it is (Escape still
-//! clears the selection). Ctrl+Shift+\ or the toolbar's panel button hides only the
-//! Pages or Layers panel on the left.
+//! What sits around the stage, and hiding it: Ctrl+/ (Cmd+/ on macOS), Ctrl+. or the
+//! toolbar's button hides the toolbar, the side panels and the notice so the stage fills
+//! the tab, as in Figma; a button in the corner brings them back. It is the view's own
+//! state, not saved, and Escape leaves it as it is (Escape still clears the selection).
+//! Ctrl+Alt+/ or the toolbar's panel button hides only the Pages or Layers panel on the
+//! left.
 
 use gpui::{
     Context, IntoElement, ParentElement as _, StatefulInteractiveElement as _, Styled as _, Window,
@@ -53,8 +54,15 @@ impl CanvasView {
         }
         let m = ev.keystroke.modifiers;
         let cmd = m.control || m.platform;
+        // Shift is not checked for "/": on Spanish and other layouts it takes Shift.
         match ev.keystroke.key.as_str() {
-            "\\" | "." if cmd && !m.shift && !m.alt => {
+            "/" if cmd && m.alt => {
+                if !ev.is_held {
+                    self.toggle_left_panel(cx);
+                }
+                true
+            }
+            "/" | "." if cmd && !m.alt => {
                 if !ev.is_held {
                     self.toggle_chrome(cx);
                 }
@@ -70,7 +78,7 @@ impl CanvasView {
         }
     }
 
-    fn toggle_chrome(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn toggle_chrome(&mut self, cx: &mut Context<Self>) {
         let c = &mut self.chrome;
         c.hidden = !c.hidden;
         c.hint_at = c.hidden.then(Instant::now);
@@ -104,6 +112,41 @@ impl CanvasView {
             .on_click(cx.listener(|this, _, _, cx| this.toggle_left_panel(cx)))
     }
 
+    /// The toolbar's button that hides the toolbar and the panels.
+    pub(super) fn hide_chrome_button(&self, cx: &mut Context<Self>) -> gpui::Stateful<gpui::Div> {
+        ui::icon_button(
+            "canvas-hide-ui",
+            "view-off",
+            14.,
+            t!("canvas-view-chrome-hide"),
+        )
+        // action: none, hides the chrome of this view, which is not saved.
+        .on_click(cx.listener(|this, _, _, cx| this.toggle_chrome(cx)))
+    }
+
+    /// With the chrome hidden, the button in the stage's top right corner that brings it
+    /// back, for those who don't know the keys.
+    pub(super) fn show_chrome_button(&self, cx: &mut Context<Self>) -> Option<gpui::AnyElement> {
+        if !self.chrome.hidden || self.present.is_some() {
+            return None;
+        }
+        let button = ui::icon_button("canvas-show-ui", "view", 14., t!("canvas-view-chrome-show"))
+            // action: none, shows the chrome of this view again.
+            .on_click(cx.listener(|this, _, _, cx| this.toggle_chrome(cx)));
+        Some(
+            div()
+                .absolute()
+                .top(ui::sp(12.))
+                .right(ui::sp(12.))
+                .rounded(ui::rad(ui::RADIUS))
+                .bg(theme::raised())
+                .border_1()
+                .border_color(theme::border_subtle())
+                .child(button)
+                .into_any_element(),
+        )
+    }
+
     /// The "interface hidden" hint over the top of the stage, while it is up and as it
     /// fades out.
     pub(super) fn chrome_hint(&mut self, window: &mut Window) -> Option<gpui::AnyElement> {
@@ -129,7 +172,7 @@ impl CanvasView {
                 theme::text_muted(),
                 t!(
                     "canvas-view-chrome-hidden",
-                    key = crate::platform::shortcut_label("Ctrl+\\")
+                    key = crate::platform::shortcut_label("Ctrl+/")
                 ),
             ));
         let row = div()
