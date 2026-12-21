@@ -9713,7 +9713,7 @@
   },
   "canvas-view-present": "Present (Shift+Space)",
   "@canvas-view-present": {
-    "description": "Canvas tab: the tooltip and screen reader name of the button that shows the selected frame full size, one frame after another. Keep the shortcut in brackets."
+    "description": "Canvas tab: the tooltip and screen reader name of the button that shows the selected frame (or the first one) full size, one frame after another. Keep the shortcut in brackets."
   },
   "canvas-view-ago-now": "just now",
   "@canvas-view-ago-now": {
@@ -9979,17 +9979,13 @@
   "@canvas-view-present-previous": {
     "description": "Canvas tab › presenting: the tooltip and screen reader name of the button that shows the previous frame. The word in brackets is the Left arrow key."
   },
-  "canvas-view-present-position": "{name} · {at} of {total}",
-  "@canvas-view-present-position": {
-    "description": "Canvas tab › presenting: the frame shown. {name} is its name, {at} its place among the {total} frames."
-  },
   "canvas-view-present-next": "Next frame (Right)",
   "@canvas-view-present-next": {
     "description": "Canvas tab › presenting: the tooltip and screen reader name of the button that shows the next frame. The word in brackets is the Right arrow key."
   },
   "canvas-view-present-fit": "Fit",
   "@canvas-view-present-fit": {
-    "description": "Canvas tab › presenting: the button that fits the frame to the screen again, after it is shown at 100%."
+    "description": "Canvas tab › presenting: the button that scales the frame so all of it fits the screen."
   },
   "canvas-view-present-exit": "Exit presentation (Esc)",
   "@canvas-view-present-exit": {
@@ -10002,6 +9998,14 @@
   "canvas-view-panel-show": "Show the panel (Ctrl+Shift+\\)",
   "@canvas-view-panel-show": {
     "description": "Canvas tab › toolbar: the tooltip and screen reader name of the button that shows the Pages or Layers panel on the left again. Keep the keys in brackets."
+  },
+  "canvas-view-present-fit-width": "Fit width",
+  "@canvas-view-present-fit-width": {
+    "description": "Canvas tab › presenting: the button that scales the frame so its width fills the screen; a taller frame then scrolls."
+  },
+  "canvas-view-present-count": "{at} of {total}",
+  "@canvas-view-present-count": {
+    "description": "Canvas tab › presenting: which frame is shown, beside its name. {at} is its place among the {total} frames."
   },
   "canvas-view-chrome-hidden": "Interface hidden · {key} to show",
   "@canvas-view-chrome-hidden": {

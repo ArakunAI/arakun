@@ -24,7 +24,7 @@ use std::time::Instant;
 use super::{Camera, CanvasView, ZOOM_MAX, ZOOM_MIN};
 use crate::t;
 use crate::theme;
-use crate::ui::{self, ButtonKind, Type, motion};
+use crate::ui::{self, Type, motion};
 
 /// A frame being presented.
 #[derive(Clone)]
@@ -40,6 +40,15 @@ pub(super) struct Present {
     /// When the frame's page time 0 was, so its animations play from the start each
     /// time it is shown. None while its first moment is still rendering.
     pub started: Option<Instant>,
+    /// When the mouse last moved: the bar shows until [`BAR_IDLE`] after it.
+    moved: Instant,
+    /// The mouse is over the bar: it stays.
+    bar_hovered: bool,
+    /// How many times the bar came up, so each time fades it in.
+    bar_ups: usize,
+    bar_was_up: bool,
+    /// A timer to hide the bar is set.
+    bar_timer: bool,
 }
 
 impl Present {
@@ -52,7 +61,26 @@ impl Present {
             restore,
             fullscreen: !window_fullscreen,
             started: None,
+            moved: Instant::now(),
+            bar_hovered: false,
+            bar_ups: 0,
+            bar_was_up: false,
+            bar_timer: false,
         }
+    }
+
+    fn bar_up(&self) -> bool {
+        self.bar_hovered || self.moved.elapsed() < BAR_IDLE
+    }
+
+    /// The bar's showing count while it is up (one more each time it comes up), or 0.
+    fn bar_shown(&mut self) -> usize {
+        let up = self.bar_up();
+        if up && !self.bar_was_up {
+            self.bar_ups += 1;
+        }
+        self.bar_was_up = up;
+        if up { self.bar_ups } else { 0 }
     }
 
     /// Ends it: the canvas's camera back, and whether to leave full screen (only if
@@ -303,6 +331,7 @@ impl CanvasView {
             window.toggle_fullscreen();
         }
         self.show_presented();
+        self.present_moved(cx);
         self.focus(window, cx);
         let _ = self.wake.unbounded_send(());
         cx.notify();
@@ -417,6 +446,40 @@ impl CanvasView {
         self.present_scroll(-dy, None, cx);
     }
 
+    /// The mouse moved while presenting: the bar comes up, and goes [`BAR_IDLE`] after
+    /// it stops.
+    pub(super) fn present_moved(&mut self, cx: &mut Context<Self>) {
+        let Some(p) = self.present.as_mut() else {
+            return;
+        };
+        let was_up = p.bar_up();
+        p.moved = Instant::now();
+        if !was_up {
+            cx.notify();
+        }
+        if !p.bar_timer {
+            p.bar_timer = true;
+            cx.spawn(async move |this, cx| {
+                loop {
+                    let wait = this.update(cx, |v, cx| {
+                        let p = v.present.as_mut()?;
+                        let left = BAR_IDLE.saturating_sub(p.moved.elapsed());
+                        if left.is_zero() {
+                            // over the bar it stays; leaving it starts a new timer
+                            p.bar_timer = false;
+                            cx.notify();
+                            return None;
+                        }
+                        Some(left)
+                    });
+                    let Ok(Some(wait)) = wait else { break };
+                    cx.background_executor().timer(wait).await;
+                }
+            })
+            .detach();
+        }
+    }
+
     /// A key while presenting: every key stops here, so none edits the canvas behind.
     pub(super) fn present_key(
         &mut self,
@@ -454,9 +517,9 @@ impl CanvasView {
     }
 
     /// The presentation over the whole window: the `stage` showing frame `index`, and a
-    /// bar to step, zoom and leave.
+    /// bar at the top to step, scale and leave, there while the mouse moves.
     pub(super) fn present_overlay(
-        &self,
+        &mut self,
         stage: AnyElement,
         index: usize,
         window: &mut Window,
@@ -464,32 +527,66 @@ impl CanvasView {
     ) -> AnyElement {
         let order = self.order();
         let at = order.iter().position(|&i| i == index).unwrap_or(0);
-        let name = self
-            .canvas
-            .as_ref()
-            .and_then(|c| c.frames.get(index))
-            .map(|f| f.name.clone())
-            .unwrap_or_default();
-        let actual = self
-            .present
-            .as_ref()
-            .is_some_and(|p| p.view.scale == Some(Scale::Actual));
-        let last = order.len().saturating_sub(1);
+        let frame = self.canvas.as_ref().and_then(|c| c.frames.get(index));
+        let name = frame.map(|f| f.name.clone()).unwrap_or_default();
         let size = window.viewport_size();
+        let scale = match (frame, self.present.as_ref()) {
+            (Some(f), Some(p)) => p.view.scale.unwrap_or_else(|| {
+                auto(
+                    size.width.as_f32(),
+                    size.height.as_f32(),
+                    f.w as f32,
+                    f.h as f32,
+                )
+            }),
+            _ => Scale::Fit,
+        };
+        let last = order.len().saturating_sub(1);
+        let shown = self.present.as_mut().map(|p| p.bar_shown());
+        let up = shown.filter(|&n| n > 0);
+        let leaving = self.present_bar_out.track(up.as_ref(), window);
+        let mut scales = ui::segmented();
+        for (i, (s, label)) in [
+            (Scale::Fit, t!("canvas-view-present-fit")),
+            (Scale::Width, t!("canvas-view-present-fit-width")),
+            (Scale::Actual, "100%".into()),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            scales = scales.child(
+                ui::segment(("canvas-present-scale", i), None, label, s == scale).on_click(
+                    cx.listener(move |this, _, window, cx| {
+                        this.present_zoom(s, cx);
+                        this.focus(window, cx);
+                    }),
+                ),
+            );
+        }
         let bar = div()
             .id("canvas-present-bar")
             .occlude()
+            .on_hover(cx.listener(|this, over: &bool, _, cx| {
+                if let Some(p) = this.present.as_mut() {
+                    p.bar_hovered = *over;
+                }
+                this.present_moved(cx);
+            }))
             .flex()
             .items_center()
             .gap(ui::sp(6.))
-            .px(ui::sp(10.))
+            .pl(ui::sp(12.))
+            .pr(ui::sp(4.))
             .py(ui::sp(4.))
-            .rounded(ui::rad(ui::RADIUS))
+            .rounded(ui::rad(ui::RADIUS_LG))
             .bg(theme::raised())
             .border_1()
             .border_color(theme::border_subtle())
-            .opacity(0.6)
-            .hover(|s| s.opacity(1.))
+            .child(
+                ui::text(Type::Label, theme::text(), name)
+                    .max_w(px(320.))
+                    .truncate(),
+            )
             .child(
                 ui::icon_button(
                     "canvas-present-prev",
@@ -508,14 +605,12 @@ impl CanvasView {
                     Type::Caption,
                     theme::text_subtle(),
                     t!(
-                        "canvas-view-present-position",
-                        name = name.clone(),
+                        "canvas-view-present-count",
                         at = at + 1,
                         total = order.len()
                     ),
                 )
-                .max_w(px(360.))
-                .truncate(),
+                .flex_none(),
             )
             .child(
                 ui::icon_button(
@@ -530,22 +625,7 @@ impl CanvasView {
                     this.focus(window, cx);
                 })),
             )
-            .child(
-                ui::button(
-                    "canvas-present-zoom",
-                    if actual {
-                        t!("canvas-view-present-fit")
-                    } else {
-                        "100%".into()
-                    },
-                    ButtonKind::Ghost,
-                    true,
-                )
-                .on_click(cx.listener(move |this, _, window, cx| {
-                    this.present_zoom(if actual { Scale::Fit } else { Scale::Actual }, cx);
-                    this.focus(window, cx);
-                })),
-            )
+            .child(scales)
             .child(
                 ui::icon_button(
                     "canvas-present-exit",
@@ -555,6 +635,16 @@ impl CanvasView {
                 )
                 .on_click(cx.listener(|this, _, window, cx| this.stop_present(window, cx))),
             );
+        let bar = match (up, leaving) {
+            (Some(n), _) => Some(
+                motion::fade_in(bar, ("canvas-present-bar-in", n), motion::FAST).into_any_element(),
+            ),
+            (None, Some((_, t))) => {
+                let (opacity, _) = motion::leave_at(t, motion::From::Above, 0.);
+                Some(motion::inert(bar.opacity(opacity)))
+            }
+            (None, None) => None,
+        };
         let surface = div()
             .id("canvas-present")
             .occlude()
@@ -563,16 +653,16 @@ impl CanvasView {
             .flex()
             .bg(theme::brand_ink())
             .child(stage)
-            .child(
+            .children(bar.map(|bar| {
                 div()
                     .absolute()
-                    .bottom(ui::sp(16.))
+                    .top(ui::sp(16.))
                     .left_0()
                     .right_0()
                     .flex()
                     .justify_center()
-                    .child(bar),
-            );
+                    .child(bar)
+            }));
         gpui::deferred(
             gpui::anchored()
                 .position(point(px(0.), px(0.)))
@@ -649,6 +739,9 @@ const PRESENT_BUTTON_MIN_W: f32 = 120.;
 
 /// How far Up and Down scroll a frame presented, in screen pixels.
 const PRESENT_LINE: f32 = 80.;
+
+/// How long the bar stays after the mouse stops.
+const BAR_IDLE: std::time::Duration = std::time::Duration::from_secs(2);
 
 #[cfg(test)]
 mod tests {

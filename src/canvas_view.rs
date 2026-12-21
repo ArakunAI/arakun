@@ -503,6 +503,7 @@ pub struct CanvasView {
     /// fading out.
     present: Option<present::Present>,
     present_out: ui::motion::Leaving<()>,
+    present_bar_out: ui::motion::Leaving<usize>,
     /// The toolbar and panels around the stage, and whether they are hidden.
     chrome: chrome::Chrome,
     wake: mpsc::UnboundedSender<()>,
@@ -660,6 +661,7 @@ impl CanvasView {
             glide: Rc::default(),
             present: None,
             present_out: ui::motion::Leaving::default(),
+            present_bar_out: ui::motion::Leaving::default(),
             chrome: chrome::Chrome::default(),
             wake,
             flight: schedule::Flight::default(),
@@ -1995,7 +1997,7 @@ impl CanvasView {
 
     fn on_move(&mut self, e: &MouseMoveEvent, cx: &mut Context<Self>) {
         if self.present.is_some() {
-            return;
+            return self.present_moved(cx);
         }
         if let Some(b) = self.stage.get() {
             let at = e.position - b.origin;
@@ -2534,14 +2536,17 @@ impl CanvasView {
                         .on_click(cx.listener(|this, _, _, cx| this.new_scene_frame(cx))),
                 )
             })
-            .when(one.is_some(), |d| {
-                d.child(
-                    ui::icon_button("canvas-present", "play", 14., t!("canvas-view-present"))
-                        .on_click(
-                            cx.listener(|this, _, window, cx| this.start_present(window, cx)),
-                        ),
-                )
-            })
+            .when(
+                self.canvas.as_ref().is_some_and(|c| !c.frames.is_empty()),
+                |d| {
+                    d.child(
+                        ui::icon_button("canvas-present", "play", 14., t!("canvas-view-present"))
+                            .on_click(
+                                cx.listener(|this, _, window, cx| this.start_present(window, cx)),
+                            ),
+                    )
+                },
+            )
             .child(tools)
             .child(
                 ui::text(
