@@ -19,6 +19,7 @@ mod el;
 mod guide;
 mod images;
 mod known;
+mod log;
 mod lookup;
 mod page;
 mod read;
@@ -36,7 +37,7 @@ use table::{num, size, table};
 
 /// The words after `arakun canvas` this module answers; anything else opens the tab.
 pub const COMMANDS: &[&str] = &[
-    "ls", "show", "pages", "cat", "tokens", "comp", "shot", "create", "new", "put", "edit",
+    "ls", "show", "pages", "cat", "tokens", "log", "comp", "shot", "create", "new", "put", "edit",
     "apply", "mv", "rm", "dup", "page", "share", "unshare", "access", "up", "find", "el", "set",
     "mv-el", "guide", "scene", "help",
 ];
@@ -46,7 +47,10 @@ const TITLE: &str = "arakun canvas — design canvases on canvas.arakun.ai, for 
 
 /// The overview's sections: a heading, then the lines of each group in this order.
 const SECTIONS: &[(&str, &[&str])] = &[
-    ("Read", &[read::HELP, comp::HELP_READ, shot::HELP]),
+    (
+        "Read",
+        &[read::HELP, log::HELP, comp::HELP_READ, shot::HELP],
+    ),
     (
         "Write",
         &[
@@ -97,6 +101,7 @@ static HELP: LazyLock<String> = LazyLock::new(|| {
 /// Each group's command help, as `help <command>` prints it.
 const COMMAND_HELP: &[&[(&str, &str)]] = &[
     read::COMMAND_HELP,
+    log::COMMAND_HELP,
     comp::COMMAND_HELP,
     shot::COMMAND_HELP,
     share::COMMAND_HELP,
@@ -248,6 +253,7 @@ fn dispatch<W: std::io::Write>(ctx: &mut Ctx<W>, args: &[String]) -> Res {
         "pages" => read::pages(ctx, rest),
         "cat" => read::cat(ctx, rest),
         "tokens" => read::tokens(ctx, rest),
+        "log" => log::log(ctx, rest),
         "comp" => comp::comp(ctx, rest),
         "shot" => shot::shot(ctx, rest),
         "create" => share::create(ctx, rest),
