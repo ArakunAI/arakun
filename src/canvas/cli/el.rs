@@ -11,7 +11,9 @@ use lienzo::embed::{Edit, NodeRef, Page, source};
 use rayon::prelude::*;
 use serde_json::{Value, json};
 
-use super::{Args, Ctx, Fail, Res, canvas_id, canvas_state, client, fetch_frame, find_page, parse};
+use super::{
+    Args, Ctx, Fail, For, Res, canvas_id, canvas_state, client, fetch_frame, find_page, parse,
+};
 use crate::canvas::element::{self, Session};
 use crate::canvas::props::{self, Kind};
 use crate::canvas::query::{self, Selector, fmt_path};
@@ -152,12 +154,17 @@ impl Laid {
     }
 }
 
-pub(super) fn lay_out<W: std::io::Write>(ctx: &mut Ctx<W>, frame: &str, a: &Args) -> Res<Laid> {
+pub(super) fn lay_out<W: std::io::Write>(
+    ctx: &mut Ctx<W>,
+    frame: &str,
+    a: &Args,
+    use_: For,
+) -> Res<Laid> {
     let canvas = match a.val("--canvas") {
         Some(c) => Some(canvas_id(ctx, c)?),
         None => None,
     };
-    let f = fetch_frame(ctx, frame, canvas.as_deref())?.value;
+    let f = fetch_frame(ctx, frame, canvas.as_deref(), use_)?.value;
     if f.info.kind == "scene" {
         return Err(Fail::Msg(format!(
             "{frame} is a scene frame; elements are in HTML frames only"
@@ -338,7 +345,7 @@ pub(super) fn find<W: std::io::Write>(ctx: &mut Ctx<W>, args: &[String]) -> Res 
             "--page goes with --canvas C and no frame".into(),
         ));
     }
-    let laid = lay_out(ctx, &frame, &a)?;
+    let laid = lay_out(ctx, &frame, &a, For::Read)?;
     let page = laid.page();
     let found = q.run(page);
     if found.is_empty() {
@@ -653,7 +660,7 @@ pub(super) fn el<W: std::io::Write>(ctx: &mut Ctx<W>, args: &[String]) -> Res {
             format!("--styles {group}: key, box, text or all"),
         ));
     }
-    let laid = lay_out(ctx, &frame, &a)?;
+    let laid = lay_out(ctx, &frame, &a, For::Read)?;
     let n = laid.node(&path)?;
     let page = laid.page();
     let outer = page
@@ -917,7 +924,7 @@ pub(super) fn set<W: std::io::Write>(ctx: &mut Ctx<W>, args: &[String]) -> Res {
     }
     let mut plans = Vec::new();
     for (frame, paths) in &targets {
-        let laid = lay_out(ctx, frame, &a)?;
+        let laid = lay_out(ctx, frame, &a, For::Write)?;
         if laid.info.locked {
             return Err(Fail::Msg(format!(
                 "frame {frame} is locked; unlock it in the Canvas tab first"
@@ -1108,7 +1115,7 @@ fn send_patch<W: std::io::Write>(
 
 /// A frame with elements to change, laid out; refused when it is locked.
 fn lay_out_unlocked<W: std::io::Write>(ctx: &mut Ctx<W>, frame: &str, a: &Args) -> Res<Laid> {
-    let laid = lay_out(ctx, frame, a)?;
+    let laid = lay_out(ctx, frame, a, For::Write)?;
     if laid.info.locked {
         return Err(Fail::Msg(format!(
             "frame {frame} is locked; unlock it in the Canvas tab first"
@@ -1475,6 +1482,7 @@ mod tests {
         let mut ctx = Ctx {
             json: false,
             client: None,
+            known: Default::default(),
             out: Vec::new(),
         };
         let v = |x: &[&str]| x.iter().map(|s| s.to_string()).collect::<Vec<_>>();
@@ -1497,6 +1505,7 @@ mod tests {
             json: false,
             client: None,
             out: Vec::new(),
+            known: Default::default(),
         };
         let v = |x: &[&str]| x.iter().map(|s| s.to_string()).collect::<Vec<_>>();
         for bad in [&[][..], &["F"], &["F", "x"], &["F:1.0", "G:1.1"]] {

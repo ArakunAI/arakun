@@ -36,6 +36,7 @@ pub(super) fn create<W: std::io::Write>(ctx: &mut Ctx<W>, args: &[String]) -> Re
     let a = parse("create", args, &["--id"], &[])?;
     let name = one_pos("create", &a, "name")?;
     let r = ctx.client()?.create_canvas(&name, a.val("--id"))?;
+    ctx.known.add_canvases([r.value.id.as_str()]);
     if ctx.json {
         return ctx.json(&r.json);
     }

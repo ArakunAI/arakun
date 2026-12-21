@@ -13,6 +13,12 @@ the session. Runs in parallel (`xargs -P 8 arakun canvas shot ...`) take turns: 
 reads the keyring and leaves the session for ten minutes in a private file (mode 0600, in
 `$XDG_RUNTIME_DIR`), so the rest do not each open a keyring session. A keyring that does
 not answer in 8 seconds fails with "the keyring is locked; unlock it and try again".
+Beside it, a second private file keeps the canvas ids `ls` listed and the canvas each
+frame was found on, so a command given a canvas id skips listing the canvases, and a read
+of a frame seen before (`cat`, `find`, `el`, `shot`) goes straight to its canvas. Commands
+that change a frame still ask the server where it is: a frame id is unique only within a
+canvas, and the server refuses to choose when it is on two. The file goes with the
+session, and a run with `ARAKUN_CANVAS_SESSION_FILE` does not use it.
 
 ```sh
 arakun canvas ls                                   # id frames pages size role name

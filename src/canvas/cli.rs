@@ -18,6 +18,7 @@ mod comp;
 mod el;
 mod guide;
 mod images;
+mod known;
 mod lookup;
 mod page;
 mod read;
@@ -30,7 +31,7 @@ mod up;
 mod write;
 
 use args::{Args, need_point, need_seq, need_size, one_pos, parse, parse_point, stdin_text};
-use lookup::{applied, canvas_id, canvas_state, fetch_frame, find_page, frame_canvas};
+use lookup::{For, applied, canvas_id, canvas_state, fetch_frame, find_page, frame_canvas, learn};
 use table::{num, size, table};
 
 /// The words after `arakun canvas` this module answers; anything else opens the tab.
@@ -126,9 +127,12 @@ pub fn run(args: &[String]) -> i32 {
     let mut ctx = Ctx {
         json,
         client: None,
+        known: known::Known::default(),
         out: std::io::stdout().lock(),
     };
-    match dispatch(&mut ctx, &args) {
+    let done = dispatch(&mut ctx, &args);
+    ctx.known.save();
+    match done {
         Ok(()) => 0,
         Err(Fail::Usage(cmd, why)) => {
             if !why.is_empty() {
@@ -167,6 +171,8 @@ type Res<T = ()> = Result<T, Fail>;
 struct Ctx<W: std::io::Write> {
     json: bool,
     client: Option<Client>,
+    /// Ids earlier runs learned; loaded with the client made from the app's session.
+    known: known::Known,
     out: W,
 }
 
@@ -174,9 +180,17 @@ impl<W: std::io::Write> Ctx<W> {
     /// The client, made on first use: help, guide and local shots need no session.
     fn client(&mut self) -> Res<&Client> {
         if self.client.is_none() {
-            self.client = Some(Client::from_env()?);
+            let client = Client::from_env()?;
+            self.known = known::Known::load(&client);
+            self.client = Some(client);
         }
         Ok(self.client.as_ref().expect("just set"))
+    }
+
+    /// The ids earlier runs learned, which come with the client.
+    fn known(&mut self) -> Res<&mut known::Known> {
+        self.client()?;
+        Ok(&mut self.known)
     }
 
     fn print(&mut self, text: &str) -> Res {
@@ -325,6 +339,7 @@ mod tests {
             let mut ctx = Ctx {
                 json: false,
                 client: None,
+                known: Default::default(),
                 out: Vec::new(),
             };
             let res = dispatch(&mut ctx, &args);
@@ -358,6 +373,7 @@ mod tests {
         let mut ctx = Ctx {
             json: false,
             client: None,
+            known: Default::default(),
             out: Vec::new(),
         };
         dispatch(&mut ctx, &s(&["edit", "--help"])).unwrap();
@@ -384,6 +400,7 @@ mod tests {
             let mut ctx = Ctx {
                 json: false,
                 client: None,
+                known: Default::default(),
                 out: Vec::new(),
             };
             dispatch(&mut ctx, &s(args)).unwrap_or_else(|e| panic!("{args:?}: {e:?}"));

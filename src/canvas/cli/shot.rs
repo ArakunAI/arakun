@@ -4,7 +4,9 @@ use std::path::{Path, PathBuf};
 
 use serde_json::json;
 
-use super::{Args, Ctx, Fail, Res, canvas_id, fetch_frame, need_size, num, one_pos, parse, size};
+use super::{
+    Args, Ctx, Fail, For, Res, canvas_id, fetch_frame, need_size, num, one_pos, parse, size,
+};
 use crate::canvas::client;
 
 /// This group's lines in `arakun canvas --help`, under "Read".
@@ -98,7 +100,7 @@ pub(super) fn shot<W: std::io::Write>(ctx: &mut Ctx<W>, args: &[String]) -> Res 
             Some(c) => Some(canvas_id(ctx, c)?),
             None => None,
         };
-        let f = fetch_frame(ctx, &target, canvas.as_deref())?.value;
+        let f = fetch_frame(ctx, &target, canvas.as_deref(), For::Read)?.value;
         if f.info.kind == "scene" {
             return Err(Fail::Msg(format!(
                 "{target} is a scene frame; use `arakun canvas scene shot {target}`"
@@ -264,6 +266,7 @@ mod tests {
         let mut ctx = Ctx {
             json: false,
             client: None,
+            known: Default::default(),
             out: Vec::new(),
         };
         let args = s(&[
@@ -338,6 +341,7 @@ mod tests {
         let mut ctx = Ctx {
             json: false,
             client: Some(Client::new(&url, "test-session".into())),
+            known: Default::default(),
             out: Vec::new(),
         };
         let args = s(&[
@@ -374,6 +378,7 @@ mod tests {
             let mut ctx = Ctx {
                 json: false,
                 client: None,
+                known: Default::default(),
                 out: Vec::new(),
             };
             shot(&mut ctx, &s(args))
@@ -420,6 +425,7 @@ mod tests {
             let mut ctx = Ctx {
                 json: false,
                 client: None,
+                known: Default::default(),
                 out: Vec::new(),
             };
             shot(&mut ctx, &s(args)).map(|_| String::from_utf8(ctx.out).unwrap())
