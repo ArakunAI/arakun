@@ -322,11 +322,13 @@ impl CanvasView {
         self.drag = None;
         self.space = false;
         let fullscreen = window.is_fullscreen();
-        self.present = Some(Present::new(
+        let mut present = Present::new(
             canvas.frames[index].id.clone(),
             self.camera.get(),
             fullscreen,
-        ));
+        );
+        present.view.scroll = self.present_start(&canvas.frames[index].id);
+        self.present = Some(present);
         if !fullscreen {
             window.toggle_fullscreen();
         }
@@ -335,6 +337,11 @@ impl CanvasView {
         self.focus(window, cx);
         let _ = self.wake.unbounded_send(());
         cx.notify();
+    }
+
+    /// Where present starts on frame `id`, set in the device popover: the top by default.
+    fn present_start(&self, id: &str) -> f32 {
+        self.device.starts.get(id).copied().unwrap_or(0.)
     }
 
     /// Back to the canvas, with its camera where it was and the last frame shown
@@ -369,9 +376,10 @@ impl CanvasView {
         if let (Some(p), Some(c)) = (self.present.as_mut(), self.canvas.as_ref())
             && let Some(f) = c.frames.get(next)
         {
+            let start = self.device.starts.get(&f.id).copied().unwrap_or(0.);
             p.frame = f.id.clone();
             if next != current {
-                p.view.scroll = 0.;
+                p.view.scroll = start;
             }
         }
         if next != current {

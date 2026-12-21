@@ -45,6 +45,7 @@ use gpui::{
 
 mod bar;
 mod chrome;
+mod device;
 mod edit;
 mod elements;
 mod home;
@@ -522,6 +523,8 @@ pub struct CanvasView {
     zoom_pending: bool,
     /// The bottom bar's zoom menu is open.
     zoom_menu: bool,
+    /// The bottom bar's device popover.
+    device: device::Device,
     /// The menu a right click opened, and the export it asked for while the frame's
     /// source loads.
     menu: Option<menu::Menu>,
@@ -688,6 +691,7 @@ impl CanvasView {
             side: side::Side::default(),
             zoom_pending: false,
             zoom_menu: false,
+            device: device::Device::default(),
             menu: None,
             export: None,
             flash: None,
@@ -2202,7 +2206,9 @@ impl CanvasView {
             cx.notify();
             return;
         }
-        if (self.menu.is_some() || self.zoom_menu) && ev.keystroke.key == "escape" {
+        if (self.menu.is_some() || self.zoom_menu || self.device.open)
+            && ev.keystroke.key == "escape"
+        {
             return self.close_menu(cx);
         }
         if self.chrome_key(ev, cx) {
@@ -2987,6 +2993,7 @@ impl Render for CanvasView {
         self.sync_elements();
         let order = self.order();
         let side = self.side_panel(&order, cx);
+        self.sync_device(window, cx);
         let bar = self.bottom_bar(cx);
         let inspector = match self.element_inspector(window, cx) {
             Some(i) => Some(i),
@@ -3161,8 +3168,8 @@ impl Render for CanvasView {
                     )
                     .children(inspector),
             )
-            .children(self.zoom_menu.then(|| {
-                // a click anywhere else closes the zoom menu
+            .children((self.zoom_menu || self.device.open).then(|| {
+                // a click anywhere else closes the zoom menu or the device popover
                 div()
                     .id("canvas-menu-backdrop")
                     .absolute()
@@ -3174,6 +3181,7 @@ impl Render for CanvasView {
                         MouseButton::Left,
                         cx.listener(|this, _, _, cx| {
                             this.zoom_menu = false;
+                            this.device.open = false;
                             cx.notify();
                         }),
                     )
