@@ -9939,37 +9939,13 @@
   "@canvas-view-text-hint": {
     "description": "Canvas tab › inspector: under the field with an element's text. Keep Ctrl+Enter."
   },
-  "canvas-view-field-pad-top": "Pad top",
-  "@canvas-view-field-pad-top": {
-    "description": "Canvas tab › inspector: label of the field for an element's top padding. Keep it short: the label has little room."
+  "canvas-view-field-padding": "Padding",
+  "@canvas-view-field-padding": {
+    "description": "Canvas tab \u203a inspector: label of the field for an element's padding, written as CSS writes it (8, or 8 16 for top and bottom, then the sides). Keep it short: the label has little room."
   },
-  "canvas-view-field-pad-right": "Pad right",
-  "@canvas-view-field-pad-right": {
-    "description": "Canvas tab › inspector: label of the field for an element's right padding. Keep it short: the label has little room."
-  },
-  "canvas-view-field-pad-bottom": "Pad bottom",
-  "@canvas-view-field-pad-bottom": {
-    "description": "Canvas tab › inspector: label of the field for an element's bottom padding. Keep it short: the label has little room."
-  },
-  "canvas-view-field-pad-left": "Pad left",
-  "@canvas-view-field-pad-left": {
-    "description": "Canvas tab › inspector: label of the field for an element's left padding. Keep it short: the label has little room."
-  },
-  "canvas-view-field-margin-top": "Margin top",
-  "@canvas-view-field-margin-top": {
-    "description": "Canvas tab › inspector: label of the field for an element's top margin. Keep it short: the label has little room."
-  },
-  "canvas-view-field-margin-right": "Margin right",
-  "@canvas-view-field-margin-right": {
-    "description": "Canvas tab › inspector: label of the field for an element's right margin. Keep it short: the label has little room."
-  },
-  "canvas-view-field-margin-bottom": "Margin bottom",
-  "@canvas-view-field-margin-bottom": {
-    "description": "Canvas tab › inspector: label of the field for an element's bottom margin. Keep it short: the label has little room."
-  },
-  "canvas-view-field-margin-left": "Margin left",
-  "@canvas-view-field-margin-left": {
-    "description": "Canvas tab › inspector: label of the field for an element's left margin. Keep it short: the label has little room."
+  "canvas-view-field-margin": "Margin",
+  "@canvas-view-field-margin": {
+    "description": "Canvas tab \u203a inspector: label of the field for an element's margin, written as CSS writes it (8, or 8 16 for top and bottom, then the sides). Keep it short: the label has little room."
   },
   "canvas-view-field-z-index": "Z index",
   "@canvas-view-field-z-index": {

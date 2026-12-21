@@ -67,54 +67,9 @@ static SECTIONS: &[(&str, &[Prop])] = &[
             prop("width", Text::Plain("W"), Kind::Px),
             prop("height", Text::Plain("H"), Kind::Px),
             prop("gap", Text::Plain("Gap"), Kind::Px),
-            side(
-                "padding-top",
-                Text::Key("canvas-view-field-pad-top"),
-                "padding",
-                0,
-            ),
-            side(
-                "padding-right",
-                Text::Key("canvas-view-field-pad-right"),
-                "padding",
-                1,
-            ),
-            side(
-                "padding-bottom",
-                Text::Key("canvas-view-field-pad-bottom"),
-                "padding",
-                2,
-            ),
-            side(
-                "padding-left",
-                Text::Key("canvas-view-field-pad-left"),
-                "padding",
-                3,
-            ),
-            side(
-                "margin-top",
-                Text::Key("canvas-view-field-margin-top"),
-                "margin",
-                0,
-            ),
-            side(
-                "margin-right",
-                Text::Key("canvas-view-field-margin-right"),
-                "margin",
-                1,
-            ),
-            side(
-                "margin-bottom",
-                Text::Key("canvas-view-field-margin-bottom"),
-                "margin",
-                2,
-            ),
-            side(
-                "margin-left",
-                Text::Key("canvas-view-field-margin-left"),
-                "margin",
-                3,
-            ),
+            // one field per shorthand, `8 16` style, as people write them in CSS
+            prop("padding", Text::Key("canvas-view-field-padding"), Kind::Px),
+            prop("margin", Text::Key("canvas-view-field-margin"), Kind::Px),
         ],
     ),
     (
@@ -292,6 +247,7 @@ impl CanvasView {
                     let input = cx.new(|cx| {
                         let mut i = TextInput::new(p.label.get(), cx);
                         i.set_text(v, cx);
+                        i.caret_to_start(cx);
                         i
                     });
                     let sub = cx.subscribe(
@@ -306,7 +262,10 @@ impl CanvasView {
                                     .inspected()
                                     .map(|(page, n)| value(p, &computed(page, n)))
                                     .unwrap_or_default();
-                                input.update(cx, |i, cx| i.set_text(now, cx));
+                                input.update(cx, |i, cx| {
+                                    i.set_text(now, cx);
+                                    i.caret_to_start(cx);
+                                });
                             }
                             _ => {}
                         },
@@ -340,7 +299,10 @@ impl CanvasView {
         for (p, input) in &self.elements.fields.inputs {
             let v = value(p, &c);
             if !input.focus_handle(cx).is_focused(window) && input.read(cx).text() != v {
-                input.update(cx, |i, cx| i.set_text(v, cx));
+                input.update(cx, |i, cx| {
+                    i.set_text(v, cx);
+                    i.caret_to_start(cx);
+                });
             }
         }
         if let (Some(input), Some(t)) = (&self.elements.fields.text, text)
@@ -525,15 +487,15 @@ impl CanvasView {
                 .filter(|(p, _)| list.iter().any(|q| std::ptr::eq(*p, q)))
                 .cloned()
                 .collect();
-            for pair in inputs.chunks(2) {
+            for line in rows(&inputs) {
                 let mut row = div().flex().gap(ui::sp(8.));
-                for (p, input) in pair {
+                for (p, input) in line {
                     let swatch = (p.kind == Kind::Color)
                         .then(|| props::parse_color(&value(p, &c)))
                         .flatten();
                     row = row.child(field(p.label.get(), input.clone(), swatch));
                 }
-                if pair.len() == 1 {
+                if line.len() == 1 && !wide(line[0].0) {
                     row = row.child(div().flex_1());
                 }
                 body = body.child(row);
@@ -562,6 +524,27 @@ impl CanvasView {
     }
 }
 
+/// A field that holds words or a color, which need the whole row to be read.
+fn wide(p: &Prop) -> bool {
+    matches!(p.kind, Kind::Color | Kind::Plain)
+}
+
+/// The fields in rows: numbers two to a row, a wide field alone in its own.
+fn rows<'a, T>(fields: &'a [(&'static Prop, T)]) -> Vec<&'a [(&'static Prop, T)]> {
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < fields.len() {
+        let pair = i + 1 < fields.len() && !wide(fields[i].0) && !wide(fields[i + 1].0);
+        let n = if pair { 2 } else { 1 };
+        out.push(&fields[i..i + n]);
+        i += n;
+    }
+    out
+}
+
+/// The labels' column: wide enough for the longest, "Transform", on one line.
+const LABEL_W: f32 = 64.;
+
 /// A labelled field, with a swatch of its color when it holds one.
 fn field(label: SharedString, input: Entity<TextInput>, swatch: Option<[u8; 4]>) -> gpui::Div {
     div()
@@ -572,7 +555,7 @@ fn field(label: SharedString, input: Entity<TextInput>, swatch: Option<[u8; 4]>)
         .gap(ui::sp(6.))
         .child(
             ui::text(Type::Caption, theme::text_subtle(), label)
-                .w(px(48.))
+                .w(px(LABEL_W))
                 .flex_none(),
         )
         .child(
@@ -621,24 +604,29 @@ fn choice(
         .gap(ui::sp(6.))
         .child(
             ui::text(Type::Caption, theme::text_subtle(), label)
-                .w(px(48.))
+                .w(px(LABEL_W))
                 .flex_none(),
         )
         .child(
-            ui::segmented().children(options.iter().cloned().enumerate().map(|(i, (v, label))| {
-                ui::segment((key, i), None, label, v == current).on_click(cx.listener(
-                    move |this, _, _, cx| {
-                        this.element_edit(
-                            Cmd::Style {
-                                prop: key,
-                                value: v.to_string(),
-                            },
-                            cx,
-                        );
-                        cx.notify();
-                    },
-                ))
-            })),
+            // the track fills the row and its segments share it, so every row ends
+            // where the fields do
+            ui::segmented()
+                .flex_1()
+                .children(options.iter().cloned().enumerate().map(|(i, (v, label))| {
+                    ui::segment((key, i), None, label, v == current)
+                        .flex_1()
+                        .justify_center()
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.element_edit(
+                                Cmd::Style {
+                                    prop: key,
+                                    value: v.to_string(),
+                                },
+                                cx,
+                            );
+                            cx.notify();
+                        }))
+                })),
         )
 }
 
@@ -654,19 +642,18 @@ mod tests {
     fn fields_read_their_side_of_a_shorthand() {
         let computed = c(&[
             ("padding", "8px 16px"),
+            ("margin", "0px"),
             ("color", "rgb(255, 0, 0)"),
             ("border-color", "rgb(0, 0, 0) rgb(1, 2, 3)"),
             ("font-size", "14px"),
         ]);
         let all: Vec<&Prop> = SECTIONS.iter().flat_map(|(_, l)| l.iter()).collect();
         let get = |k: &str| value(all.iter().find(|p| p.key == k).unwrap(), &computed);
-        assert_eq!(get("padding-top"), "8");
-        assert_eq!(get("padding-right"), "16");
-        assert_eq!(get("padding-left"), "16");
+        assert_eq!(get("padding"), "8 16");
         assert_eq!(get("color"), "#ff0000");
         assert_eq!(get("border-color"), "#000000");
         assert_eq!(get("font-size"), "14");
-        assert_eq!(get("margin-top"), "0");
+        assert_eq!(get("margin"), "0");
     }
 
     #[test]
@@ -691,13 +678,38 @@ mod tests {
                 .find(|(_, l)| l.iter().any(|p| p.key == k))
                 .map(|(t, _)| *t)
         };
-        assert_eq!(group("padding-left"), Some("LAYOUT"));
-        assert_eq!(group("margin-top"), Some("LAYOUT"));
+        assert_eq!(group("padding"), Some("LAYOUT"));
+        assert_eq!(group("margin"), Some("LAYOUT"));
         assert_eq!(group("font-size"), Some("TYPE"));
         assert_eq!(group("background-color"), Some("FILL"));
         assert_eq!(group("border-radius"), Some("BORDER"));
         assert_eq!(group("box-shadow"), Some("EFFECTS"));
         assert_eq!(group("opacity"), Some("EFFECTS"));
+    }
+
+    #[test]
+    fn numbers_pair_up_and_words_and_colors_take_a_row() {
+        let all: Vec<(&'static Prop, ())> = SECTIONS
+            .iter()
+            .find(|(t, _)| *t == "TYPE")
+            .unwrap()
+            .1
+            .iter()
+            .map(|p| (p, ()))
+            .collect();
+        let keys: Vec<Vec<&str>> = rows(&all)
+            .iter()
+            .map(|r| r.iter().map(|(p, _)| p.key).collect())
+            .collect();
+        assert_eq!(
+            keys,
+            [
+                vec!["color"],
+                vec!["font-size", "font-weight"],
+                vec!["font-family"],
+                vec!["line-height", "letter-spacing"],
+            ]
+        );
     }
 
     #[test]

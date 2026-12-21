@@ -174,8 +174,9 @@ threads as soon as the frame is selected, so hovering and clicking only read tha
 
 The Element panel on the right edits the selected element: its text (Ctrl+Enter), color,
 font, line height, letter spacing and alignment, fill and opacity, size, display and
-flex settings, gap, padding, margin, radius and border. Enter applies a value (a bare
-number is px), Esc puts the field back. Each change sets a declaration of the element's
+flex settings, gap, padding, margin, radius and border. Padding and margin take the CSS
+shorthand: `8` for every side, `8 16` for top and bottom then the sides. Enter applies a
+value (a bare number is px), Esc puts the field back. Each change sets a declaration of the element's
 inline style (or its text) and goes to the server as a `patch_html` of exactly the bytes
 it changes, so it can't land on a frame that changed elsewhere; if it doesn't apply, the
 tab says so and loads the frame again. The frame shows the change at once: lienzo lays it
