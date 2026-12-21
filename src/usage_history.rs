@@ -151,6 +151,14 @@ const PRICES: &[(&str, Price)] = &[
         },
     ),
     (
+        "claude-opus-5-6",
+        Price {
+            input: 4.,
+            output: 20.,
+            cache_read: 0.2,
+        },
+    ),
+    (
         "claude-opus-5-5",
         Price {
             input: 4.,
@@ -196,6 +204,14 @@ const PRICES: &[(&str, Price)] = &[
             input: 5.,
             output: 25.,
             cache_read: 0.5,
+        },
+    ),
+    (
+        "claude-sonnet-5-6",
+        Price {
+            input: 2.,
+            output: 10.,
+            cache_read: 0.1,
         },
     ),
     (
@@ -875,6 +891,9 @@ mod tests {
     fn prices_match_the_longest_id() {
         assert_eq!(price("claude-opus-5-5").unwrap().input, 4.);
         assert_eq!(price("claude-opus-5").unwrap().input, 5.);
+        assert_eq!(price("claude-opus-5-6").unwrap().input, 4.);
+        assert_eq!(price("claude-opus-5-6").unwrap().cache_read, 0.2);
+        assert_eq!(price("claude-sonnet-5-6").unwrap().cache_read, 0.1);
         assert_eq!(price("claude-haiku-4-5-20251001").unwrap().input, 1.);
         assert_eq!(price("claude-fable-5-1").unwrap().cache_read, 0.25);
         // Fable 5.2 is cheaper than Fable 5, which its id also starts with.
