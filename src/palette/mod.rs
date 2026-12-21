@@ -75,7 +75,7 @@ pub struct Seed {
     /// The head commit GitHub last showed for each pull request read in full.
     /// A merge from here is pinned to the one the confirmation shows.
     pub heads: HashMap<crate::github::pr::ItemRef, String>,
-    /// The agent new sessions start with, as it reads: "Opus 5.5".
+    /// The agent new sessions start with, as it reads: "Opus 5.6".
     pub agent: String,
     /// The latest failed run per branch.
     pub failures: Vec<Failure>,

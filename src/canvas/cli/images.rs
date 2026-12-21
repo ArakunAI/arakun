@@ -259,7 +259,7 @@ fn asset_path(a: &client::Asset) -> String {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
 
     fn got(text: &str) -> Vec<&str> {
@@ -402,7 +402,9 @@ mod tests {
     use std::io::{Read as _, Write as _};
 
     /// A server that gives each connection the next (status, body); the requests it saw.
-    fn serve(answers: Vec<(u16, &'static str)>) -> (String, std::sync::mpsc::Receiver<String>) {
+    pub(in crate::canvas::cli) fn serve(
+        answers: Vec<(u16, &'static str)>,
+    ) -> (String, std::sync::mpsc::Receiver<String>) {
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let url = format!("http://{}", listener.local_addr().unwrap());
         let (tx, rx) = std::sync::mpsc::channel();
@@ -449,6 +451,7 @@ mod tests {
         Ctx {
             json: false,
             client: Some(Client::new(url, "test-session".into())),
+            known: Default::default(),
             out: Vec::new(),
         }
     }
@@ -503,6 +506,7 @@ mod tests {
         let mut c = Ctx {
             json: false,
             client: None,
+            known: Default::default(),
             out: Vec::new(),
         };
         assert_eq!(ready(&mut c, "<p>hi</p>", true).unwrap(), "<p>hi</p>");
