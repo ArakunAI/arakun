@@ -50,7 +50,7 @@ impl Scope {
 /// A word that turned into a chip before the query.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Chip {
-    /// A model to ask, by its id (`claude-opus-5-5`) and how it reads.
+    /// A model to ask, by its id (`claude-opus-5-6`) and how it reads.
     Model { id: String, label: String },
     /// A branch or worktree to work in.
     Branch(String),
@@ -59,9 +59,9 @@ pub enum Chip {
 /// Models one can name with `@`: the word typed, the id, the label.
 pub const MODELS: &[(&str, &str, &str)] = &[
     // l10n: product names
-    ("opus", "claude-opus-5-5", "Opus 5.5"),
+    ("opus", "claude-opus-5-6", "Opus 5.6"),
     // l10n: product names
-    ("sonnet", "claude-sonnet-5-5", "Sonnet 5.5"),
+    ("sonnet", "claude-sonnet-5-6", "Sonnet 5.6"),
     // l10n: product names
     ("haiku", "claude-haiku-5-5", "Haiku 5.5"),
     // l10n: product names
@@ -194,8 +194,8 @@ mod tests {
             take("@opus fix it", false, &[]),
             Some((
                 Lead::Chip(Chip::Model {
-                    id: "claude-opus-5-5".into(),
-                    label: "Opus 5.5".into()
+                    id: "claude-opus-5-6".into(),
+                    label: "Opus 5.6".into()
                 }),
                 "fix it".into()
             ))
@@ -239,8 +239,8 @@ mod tests {
     #[test]
     fn a_model_word_typed_key_by_key_becomes_a_chip() {
         let opus = Chip::Model {
-            id: "claude-opus-5-5".into(),
-            label: "Opus 5.5".into(),
+            id: "claude-opus-5-6".into(),
+            label: "Opus 5.6".into(),
         };
         // A bare `@` opens People at once.
         assert_eq!(type_keys("@"), (Some(Scope::People), vec![], String::new()));
