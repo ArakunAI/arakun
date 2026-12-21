@@ -9995,6 +9995,10 @@
   "@canvas-view-present-exit": {
     "description": "Canvas tab › presenting: the tooltip and screen reader name of the button that stops presenting. Keep the key in brackets."
   },
+  "canvas-view-chrome-hidden": "Interface hidden · {key} to show",
+  "@canvas-view-chrome-hidden": {
+    "description": "Canvas tab: a hint shown for a moment after the toolbar and panels are hidden so the canvas fills the tab. {key} is the shortcut that shows them again, such as Ctrl+\\."
+  },
   "canvas-view-scene-crashed": "the scene engine stopped on this script",
   "@canvas-view-scene-crashed": {
     "description": "Canvas tab: shown on a scene frame whose script made the scene engine stop while reading it."

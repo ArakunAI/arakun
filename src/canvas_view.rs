@@ -43,6 +43,7 @@ use gpui::{
     Window, canvas, div, point, px, size,
 };
 
+mod chrome;
 mod edit;
 mod elements;
 mod home;
@@ -502,6 +503,8 @@ pub struct CanvasView {
     /// fading out.
     present: Option<present::Present>,
     present_out: ui::motion::Leaving<()>,
+    /// The toolbar and panels around the stage, and whether they are hidden.
+    chrome: chrome::Chrome,
     wake: mpsc::UnboundedSender<()>,
     /// Renders and exact renders on the pool, of this canvas or one shown before (those
     /// stop early, `live`).
@@ -657,6 +660,7 @@ impl CanvasView {
             glide: Rc::default(),
             present: None,
             present_out: ui::motion::Leaving::default(),
+            chrome: chrome::Chrome::default(),
             wake,
             flight: schedule::Flight::default(),
             live: Arc::new(AtomicU64::new(0)),
@@ -2117,6 +2121,9 @@ impl CanvasView {
             cx.notify();
             return;
         }
+        if self.chrome_key(ev, cx) {
+            return;
+        }
         if self.element_key(ev, cx) {
             cx.notify();
             return;
@@ -2614,6 +2621,8 @@ struct Scene {
     glide: Rc<Cell<Option<zoom::Glide>>>,
     /// The frame presented, alone, and whether at 100 % rather than fitted.
     present: Option<(usize, bool)>,
+    /// The stage changed size with the chrome: keep the point in its middle there.
+    keep_center: bool,
     /// The frame whose name leaves room for the play button at its end.
     button: Option<usize>,
     /// The entered frame's hovered and selected elements.
@@ -3321,6 +3330,7 @@ impl Render for CanvasView {
                     exact: self.exact.clone(),
                     glide: self.glide.clone(),
                     present: presenting,
+                    keep_center: std::mem::take(&mut self.chrome.keep_center),
                     button: self.present_button_frame(),
                     marks: self.marks().filter(|_| presenting.is_none()),
                 };
@@ -3358,10 +3368,19 @@ impl Render for CanvasView {
                 }
             }
         };
+        // with the chrome hidden the stage has the tab to itself
+        let hidden = self.chrome.hidden && self.canvas.is_some();
+        let hint = self.chrome_hint(window);
         let notice = self
             .notice
             .clone()
-            .or_else(|| self.error.clone().filter(|_| self.canvas.is_some()));
+            .or_else(|| self.error.clone().filter(|_| self.canvas.is_some()))
+            .filter(|_| !hidden);
+        let (toolbar, pages, inspector) = if hidden {
+            (None, None, None)
+        } else {
+            (Some(toolbar), pages, inspector)
+        };
         div()
             .id("canvas-view")
             .key_context("Canvas")
@@ -3384,7 +3403,7 @@ impl Render for CanvasView {
             .flex()
             .flex_col()
             .bg(theme::background())
-            .child(toolbar)
+            .children(toolbar)
             .when_some(notice, |d, text| {
                 d.child(
                     div()
@@ -3414,7 +3433,16 @@ impl Render for CanvasView {
                     .flex_1()
                     .min_h_0()
                     .children(pages)
-                    .child(div().flex().flex_col().flex_1().min_w_0().child(body))
+                    .child(
+                        div()
+                            .relative()
+                            .flex()
+                            .flex_col()
+                            .flex_1()
+                            .min_w_0()
+                            .child(body)
+                            .children(hint),
+                    )
                     .children(inspector),
             )
             .children(leaving)
@@ -3435,6 +3463,13 @@ fn canvas_element(
     canvas(
         |bounds, window, _| window.insert_hitbox(bounds, HitboxBehavior::Normal),
         move |bounds, hitbox: Hitbox, window, cx| {
+            if scene.keep_center
+                && let Some(old) = stage.get()
+                && old.size != bounds.size
+            {
+                let size = |b: Bounds<Pixels>| (b.size.width.as_f32(), b.size.height.as_f32());
+                camera.set(chrome::keep_center(camera.get(), size(old), size(bounds)));
+            }
             stage.set(Some(bounds));
             paint_stage(&scene, bounds, &camera, &gpu, &stats, &bench, window, cx);
             window.set_cursor_style(cursor, &hitbox);
