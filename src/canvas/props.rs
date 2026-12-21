@@ -167,7 +167,7 @@ fn short(v: f32) -> String {
 
 /// Four sides (top, right, bottom, left) as the shortest shorthand that says them,
 /// as CSS writes `8px 16px` for `8px 16px 8px 16px`.
-fn collapse(mut v: Vec<String>) -> Vec<String> {
+pub fn collapse(mut v: Vec<String>) -> Vec<String> {
     if v.len() == 4 && v[1] == v[3] {
         v.pop();
     }

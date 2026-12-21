@@ -22,7 +22,7 @@ src/artifacts_view.rs 4
 src/branches_view.rs 1
 src/canvas_view/edit.rs 2
 src/canvas_view/home.rs 12
-src/canvas_view/inspect.rs 2
+src/canvas_view/inspect.rs 1
 src/cloudflare_view.rs 1
 src/cloudflare_view/overview.rs 3
 src/customize_view.rs 1

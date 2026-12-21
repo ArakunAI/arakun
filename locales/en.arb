@@ -9951,6 +9951,66 @@
   "@canvas-view-field-z-index": {
     "description": "Canvas tab › inspector: label of the field for an element's stacking order (CSS z-index). Keep it short: the label has little room."
   },
+  "canvas-view-each-side": "Each side",
+  "@canvas-view-each-side": {
+    "description": "Canvas tab › inspector: tooltip of the button beside the padding or margin fields that shows one field per side instead of a vertical and a horizontal pair."
+  },
+  "canvas-view-each-corner": "Each corner",
+  "@canvas-view-each-corner": {
+    "description": "Canvas tab › inspector: tooltip of the button beside the corner radius that shows one field per corner."
+  },
+  "canvas-view-clip": "Clip content",
+  "@canvas-view-clip": {
+    "description": "Canvas tab › inspector: tooltip of the button that hides what overflows the element (CSS overflow: hidden)."
+  },
+  "canvas-view-shadow": "Shadow",
+  "@canvas-view-shadow": {
+    "description": "Canvas tab › inspector: label of the row that picks an element's drop shadow in steps, none to large."
+  },
+  "canvas-view-shadow-step": "Shadow {step}",
+  "@canvas-view-shadow-step": {
+    "description": "Canvas tab › inspector: name of one step of the shadow, read by screen readers. {step} is 0 for none up to 4 for the largest."
+  },
+  "canvas-view-shadow-adjust": "Adjust shadow",
+  "@canvas-view-shadow-adjust": {
+    "description": "Canvas tab › inspector: tooltip of the button that opens the field with the shadow's CSS."
+  },
+  "canvas-view-fill-add": "Add fill",
+  "@canvas-view-fill-add": {
+    "description": "Canvas tab › inspector: tooltip of the + beside the Fill heading, which gives the element a background color."
+  },
+  "canvas-view-fill-remove": "Remove fill",
+  "@canvas-view-fill-remove": {
+    "description": "Canvas tab › inspector: tooltip of the − beside the Fill heading, which takes the element's background color away."
+  },
+  "canvas-view-border-add": "Add border",
+  "@canvas-view-border-add": {
+    "description": "Canvas tab › inspector: tooltip of the + beside the Stroke heading, which gives the element a 1 px border."
+  },
+  "canvas-view-border-remove": "Remove border",
+  "@canvas-view-border-remove": {
+    "description": "Canvas tab › inspector: tooltip of the − beside the Stroke heading, which takes the element's border away."
+  },
+  "canvas-view-wrap": "Wrap",
+  "@canvas-view-wrap": {
+    "description": "Canvas tab › inspector: tooltip of the button that lets a flex box's items wrap onto more lines."
+  },
+  "canvas-view-packed": "Packed",
+  "@canvas-view-packed": {
+    "description": "Canvas tab › inspector: option that keeps a flex box's items together. Keep it short: it shares a small control with Spread."
+  },
+  "canvas-view-spread": "Spread",
+  "@canvas-view-spread": {
+    "description": "Canvas tab › inspector: option that spreads a flex box's items out to fill its room (CSS space-between). Keep it short."
+  },
+  "canvas-view-advanced": "Advanced",
+  "@canvas-view-advanced": {
+    "description": "Canvas tab › inspector: the line that opens the fields rarely changed (stacking order, transform), shown in capitals."
+  },
+  "canvas-view-align-cell": "Align to row {row}, column {column}",
+  "@canvas-view-align-cell": {
+    "description": "Canvas tab › inspector: name of a cell of the 3×3 alignment pad, read by screen readers. {row} and {column} are 1 to 3, from the top left."
+  },
   "canvas-view-multi-note": "{count} elements selected. Changes apply to the first one only.",
   "@canvas-view-multi-note": {
     "description": "Canvas tab › inspector: under the fields when several elements are selected. {count} is how many, at least 2."
