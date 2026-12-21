@@ -213,11 +213,19 @@ at, so a step shows them sharp. While presenting, `arakun canvas --stats` says t
 scale of the frame's render, the scale the screen wants, and whether a render of it
 failed.
 
-Ctrl+/ or Ctrl+. (Cmd+/ on macOS), or the eye button at the right of the toolbar, hides
-the toolbar, the side panels and the notice so the canvas fills the tab; a hint says so
-for a moment, and the same keys or the eye button in the corner show them again.
-Ctrl+Alt+/ or the panel button at the left of the toolbar hides only the Pages or Layers
-panel. The
-point in the middle of the canvas stays there as it grows. Neither is saved, and Esc
-leaves them as they are. Shift+1 fits every frame, Shift+2 zooms to the selected frames,
-and Shift+0 shows 100 %.
+The canvas fills the tab, and the rest floats over it. The panel on the left has the
+canvas's name and whether it is live, a search over the frames, the pages, and the page's
+frames numbered in the order Present shows them, each with a small picture: a click
+selects a frame and zooms to it, a double-click enters it. The same number starts each
+frame's name on the canvas. The bar at the bottom has the tools, new frames, undo and
+redo, the zoom (its menu zooms in and out, fits, shows 100 % or the selection), the eye
+button and Present; on a narrow canvas it drops its labels and the new-frame buttons. The Frame panel stays on the
+right while something is selected. Fitting leaves the floating panel and bar clear.
+
+Ctrl+/ or Ctrl+. (Cmd+/ on macOS), or the eye button in the bottom bar, hides the bar,
+the side panels and the notice so the canvas fills the tab; a hint says so for a moment,
+and the same keys or the eye button in the corner show them again. Ctrl+Alt+/ or the
+panel button at the top of the panel hides only the panel on the left (the bar then has
+the button that shows it). The point in the middle of the canvas stays there as it grows.
+Neither is saved, and Esc leaves them as they are. Shift+1 fits every frame, Shift+2 zooms
+to the selected frames, and Shift+0 shows 100 %.

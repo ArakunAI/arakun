@@ -9647,10 +9647,6 @@
   "@canvas-view-page-delete": {
     "description": "Canvas tab › pages panel: the tooltip and screen reader name of the button that deletes an empty page."
   },
-  "canvas-view-pages-heading": "Pages · {pages} · {count, plural, one {# frame} other {# frames}}",
-  "@canvas-view-pages-heading": {
-    "description": "Canvas tab › pages panel: the small heading over the list of pages, shown in capitals. {pages} is the number of pages; the count is the frames on all of them."
-  },
   "canvas-view-page-new": "New page",
   "@canvas-view-page-new": {
     "description": "Canvas tab › pages panel: the tooltip and screen reader name of the button that adds a page."
@@ -9690,10 +9686,6 @@
   "canvas-view-selected": "{count, plural, one {# frame selected} other {# frames selected}}",
   "@canvas-view-selected": {
     "description": "Canvas tab: in the toolbar and the inspector when more than one frame is selected."
-  },
-  "canvas-view-tick-cost": " · {ms} ms a tick",
-  "@canvas-view-tick-cost": {
-    "description": "Canvas tab › toolbar: after the selected animated frame's name, what one tick of its animation takes. Keep the leading space and dot."
   },
   "canvas-view-undo": "Undo (Ctrl+Z)",
   "@canvas-view-undo": {
@@ -10026,6 +10018,58 @@
   "canvas-view-chrome-show": "Show the interface (Ctrl+/)",
   "@canvas-view-chrome-show": {
     "description": "Canvas tab: the tooltip and screen reader name of the button in the corner of the canvas, shown while the toolbar and panels are hidden, that brings them back. Keep the keys in brackets."
+  },
+  "canvas-view-search-frames": "Search frames",
+  "@canvas-view-search-frames": {
+    "description": "Canvas tab \u203a panel on the left: the placeholder of the field that filters the list of frames by name."
+  },
+  "canvas-view-open": "Open a canvas folder or file\u2026",
+  "@canvas-view-open": {
+    "description": "Canvas tab \u203a panel on the left: the tooltip and screen reader name of the button that asks for a canvas folder, JSON or HTML file to open."
+  },
+  "canvas-view-home": "All canvases",
+  "@canvas-view-home": {
+    "description": "Canvas tab \u203a panel on the left: the tooltip and screen reader name of the button that leaves this canvas for the list of canvases."
+  },
+  "canvas-view-pages-title": "Pages",
+  "@canvas-view-pages-title": {
+    "description": "Canvas tab \u203a panel on the left: the small heading over the list of pages, shown in capitals."
+  },
+  "canvas-view-frames-title": "Frames \u00b7 present order",
+  "@canvas-view-frames-title": {
+    "description": "Canvas tab \u203a panel on the left: the small heading over the list of the page's frames, shown in capitals. The list is numbered in the order Present shows them."
+  },
+  "canvas-view-frames-empty": "No frames on this page yet.",
+  "@canvas-view-frames-empty": {
+    "description": "Canvas tab \u203a panel on the left: shown under the frames heading when the page has no frames."
+  },
+  "canvas-view-present-label": "Present",
+  "@canvas-view-present-label": {
+    "description": "Canvas tab \u203a bottom bar: the button that shows the selected frame (or the first one) full size, one frame after another. A verb."
+  },
+  "canvas-view-zoom-menu": "Zoom",
+  "@canvas-view-zoom-menu": {
+    "description": "Canvas tab \u203a bottom bar: the screen reader name of the button that shows the zoom level and opens the zoom menu."
+  },
+  "canvas-view-zoom-in": "Zoom in",
+  "@canvas-view-zoom-in": {
+    "description": "Canvas tab \u203a zoom menu: zooms in one step."
+  },
+  "canvas-view-zoom-out": "Zoom out",
+  "@canvas-view-zoom-out": {
+    "description": "Canvas tab \u203a zoom menu: zooms out one step."
+  },
+  "canvas-view-zoom-fit": "Zoom to fit",
+  "@canvas-view-zoom-fit": {
+    "description": "Canvas tab \u203a zoom menu: zooms so every frame on the page shows."
+  },
+  "canvas-view-zoom-100": "Zoom to 100%",
+  "@canvas-view-zoom-100": {
+    "description": "Canvas tab \u203a zoom menu: shows the frames at their real size."
+  },
+  "canvas-view-zoom-selection": "Zoom to selection",
+  "@canvas-view-zoom-selection": {
+    "description": "Canvas tab \u203a zoom menu: zooms so the selected frames fill the canvas."
   },
   "canvas-view-chrome-hidden": "Interface hidden · {key} to show",
   "@canvas-view-chrome-hidden": {

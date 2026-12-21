@@ -112,18 +112,6 @@ impl CanvasView {
             .on_click(cx.listener(|this, _, _, cx| this.toggle_left_panel(cx)))
     }
 
-    /// The toolbar's button that hides the toolbar and the panels.
-    pub(super) fn hide_chrome_button(&self, cx: &mut Context<Self>) -> gpui::Stateful<gpui::Div> {
-        ui::icon_button(
-            "canvas-hide-ui",
-            "view-off",
-            14.,
-            t!("canvas-view-chrome-hide"),
-        )
-        // action: none, hides the chrome of this view, which is not saved.
-        .on_click(cx.listener(|this, _, _, cx| this.toggle_chrome(cx)))
-    }
-
     /// With the chrome hidden, the button in the stage's top right corner that brings it
     /// back, for those who don't know the keys.
     pub(super) fn show_chrome_button(&self, cx: &mut Context<Self>) -> Option<gpui::AnyElement> {
