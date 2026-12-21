@@ -178,11 +178,26 @@ and the instruction to edit only with `arakun canvas cat`/`edit`/`shot`. Its lat
 session takes it, so the canvas stays in front and shows the edit as it lands; without a
 session, a new one starts.
 
-In the Canvas tab, Shift+Space (or the play button by a selected frame's name) presents
-that frame over the whole window, full screen and fitted to it. Left and Right (Page Up
-and Page Down) step through the page's frames in reading order, 1 fits the frame, 0
-shows it at 100 %, a click goes to the next frame, and Esc goes back to the canvas.
+In the Canvas tab, Shift+Space (or the play button in the toolbar or by a selected
+frame's name) presents the selected frame, or the page's first without one, over the
+whole window, full screen. A wide frame more than two screens tall at its width (a
+landing page) starts fitted to the width, at its top; any other frame starts fitted
+whole. Left
+and Right (Page Up and Page Down) step through the page's frames in reading order, 1
+fits the frame, 2 fits its width, 0 shows it at 100 %, and a click goes to the next
+frame. A frame taller than the screen scrolls with the wheel or touchpad, Up and Down,
+Space and Shift+Space (a screen at a time), and Home and End. Esc goes back to the
+canvas; Shift+Space does too when the frame does not scroll. The bar at the top shows
+the frame's name, its place, the scale and a button to leave, and fades 2 s after the
+mouse stops; moving it brings the bar back.
 The next and the previous frames render ahead at the scale the presentation shows them
 at, so a step shows them sharp. While presenting, `arakun canvas --stats` says the
 scale of the frame's render, the scale the screen wants, and whether a render of it
 failed.
+
+Ctrl+\ or Ctrl+. (Cmd+\ on macOS) hides the toolbar, the side panels and the notice so
+the canvas fills the tab, and shows them again; a hint says so for a moment. Ctrl+Shift+\
+or the panel button at the left of the toolbar hides only the Pages or Layers panel. The
+point in the middle of the canvas stays there as it grows. Neither is saved, and Esc
+leaves them as they are. Shift+1 fits every frame, Shift+2 zooms to the selected frames,
+and Shift+0 shows 100 %.
