@@ -1002,7 +1002,10 @@ impl CanvasView {
                         stage.0,
                         stage.1,
                         (f.x, f.y, f.w as f32, f.h as f32),
-                        present.actual,
+                        present::View {
+                            scroll: if i == p { present.view.scroll } else { 0. },
+                            ..present.view
+                        },
                     );
                     (i, c.zoom * sf)
                 })
@@ -2048,7 +2051,7 @@ impl CanvasView {
 
     fn on_scroll(&mut self, e: &ScrollEvent, cx: &mut Context<Self>) {
         if self.present.is_some() {
-            return;
+            return self.present_wheel(e, cx);
         }
         let Some(b) = self.stage.get() else { return };
         let mut cam = self.camera.get();
@@ -2621,8 +2624,8 @@ struct Scene {
     exact: Rc<RefCell<Exact>>,
     /// The wheel's zoom on its way: each paint takes it a step further.
     glide: Rc<Cell<Option<zoom::Glide>>>,
-    /// The frame presented, alone, and whether at 100 % rather than fitted.
-    present: Option<(usize, bool)>,
+    /// The frame presented, alone, and how it is scaled and scrolled.
+    present: Option<(usize, present::View)>,
     /// The stage changed size with the chrome: keep the point in its middle there.
     keep_center: bool,
     /// The frame whose name leaves room for the play button at its end.
@@ -2699,14 +2702,14 @@ fn paint_stage(
             camera.set(cam);
         }
     }
-    if let Some((i, actual)) = scene.present
+    if let Some((i, view)) = scene.present
         && let Some(f) = scene.canvas.frames.get(i)
     {
         cam = present::camera(
             bounds.size.width.as_f32(),
             bounds.size.height.as_f32(),
             (f.x, f.y, f.w as f32, f.h as f32),
-            actual,
+            view,
         );
         camera.set(cam);
     }
@@ -3260,7 +3263,7 @@ impl Render for CanvasView {
         let leaving = self.present_leaving(window);
         let presenting = self
             .present_index()
-            .map(|i| (i, self.present.as_ref().is_some_and(|p| p.actual)));
+            .zip(self.present.as_ref().map(|p| p.view));
         let mut overlay = None;
         self.sync_elements();
         let pages = match self.layers_panel(cx) {
