@@ -50,16 +50,8 @@ const fn prop(key: &'static str, label: Text, kind: Kind) -> Prop {
     }
 }
 
-const fn side(key: &'static str, label: Text, of: &'static str, i: usize) -> Prop {
-    Prop {
-        key,
-        label,
-        kind: Kind::Px,
-        read: Read::Side(of, i),
-    }
-}
-
-/// The fields, by group: layout, type, fill, border, effects.
+/// The fields, by group, in the order a design tool lists them: the box, how it looks,
+/// its text, its fill, its stroke, then effects.
 static SECTIONS: &[(&str, &[Prop])] = &[
     (
         "LAYOUT",
@@ -70,28 +62,39 @@ static SECTIONS: &[(&str, &[Prop])] = &[
             // one field per shorthand, `8 16` style, as people write them in CSS
             prop("padding", Text::Key("canvas-view-field-padding"), Kind::Px),
             prop("margin", Text::Key("canvas-view-field-margin"), Kind::Px),
+            prop(
+                "z-index",
+                Text::Key("canvas-view-field-z-index"),
+                Kind::Number,
+            ),
+        ],
+    ),
+    (
+        "APPEARANCE",
+        &[
+            prop("opacity", Text::Plain("Opacity"), Kind::Number),
+            prop("border-radius", Text::Plain("Radius"), Kind::Px),
         ],
     ),
     (
         "TYPE",
         &[
-            prop("color", Text::Plain("Color"), Kind::Color),
+            prop("font-family", Text::Plain("Font"), Kind::Plain),
             prop("font-size", Text::Plain("Size"), Kind::Px),
             prop("font-weight", Text::Plain("Weight"), Kind::Number),
-            prop("font-family", Text::Plain("Font"), Kind::Plain),
             prop("line-height", Text::Plain("Line"), Kind::Px),
             prop("letter-spacing", Text::Plain("Spacing"), Kind::Px),
+            prop("color", Text::Plain("Color"), Kind::Color),
         ],
     ),
     (
         "FILL",
-        &[prop("background-color", Text::Plain("Fill"), Kind::Color)],
+        &[prop("background-color", Text::Plain("Color"), Kind::Color)],
     ),
     (
-        "BORDER",
+        "STROKE",
         &[
-            side("border-radius", Text::Plain("Radius"), "border-radius", 0),
-            side("border-width", Text::Plain("Width"), "border-width", 0),
+            prop("border-width", Text::Plain("Width"), Kind::Px),
             Prop {
                 key: "border-color",
                 label: Text::Plain("Color"),
@@ -103,18 +106,28 @@ static SECTIONS: &[(&str, &[Prop])] = &[
     (
         "EFFECTS",
         &[
-            prop("opacity", Text::Plain("Opacity"), Kind::Number),
-            prop(
-                "z-index",
-                Text::Key("canvas-view-field-z-index"),
-                Kind::Number,
-            ),
-            prop("overflow", Text::Plain("Overflow"), Kind::Plain),
             prop("box-shadow", Text::Plain("Shadow"), Kind::Plain),
             prop("transform", Text::Plain("Transform"), Kind::Plain),
         ],
     ),
 ];
+
+/// Whether a field means anything for the element as it is: a gap only between the items
+/// of a flex or grid box, a stroke's color only once it has a width.
+fn applies(p: &Prop, computed: &HashMap<&str, String>) -> bool {
+    let display = computed.get("display").map_or("", String::as_str);
+    match p.key {
+        "gap" => display.contains("flex") || display.contains("grid"),
+        "border-color" => props::sides(computed.get("border-width").map_or("", String::as_str))
+            .iter()
+            .any(|w| {
+                w.trim_end_matches("px")
+                    .parse::<f32>()
+                    .is_ok_and(|n| n > 0.)
+            }),
+        _ => true,
+    }
+}
 
 /// What the panel says when several elements are selected: edits go to the primary one.
 fn multi_note(extra: usize) -> Option<SharedString> {
@@ -136,6 +149,16 @@ const TEXT_ALIGN: Choice = (
         ("center", "Center"),
         ("right", "Right"),
         ("justify", "Justify"),
+    ],
+);
+const OVERFLOW: Choice = (
+    "overflow",
+    "Overflow",
+    &[
+        ("visible", "Visible"),
+        ("hidden", "Hidden"),
+        ("scroll", "Scroll"),
+        ("auto", "Auto"),
     ],
 );
 const DISPLAY: Choice = (
@@ -484,7 +507,7 @@ impl CanvasView {
                 .fields
                 .inputs
                 .iter()
-                .filter(|(p, _)| list.iter().any(|q| std::ptr::eq(*p, q)))
+                .filter(|(p, _)| list.iter().any(|q| std::ptr::eq(*p, q)) && applies(p, &c))
                 .cloned()
                 .collect();
             for line in rows(&inputs) {
@@ -499,6 +522,9 @@ impl CanvasView {
                     row = row.child(div().flex_1());
                 }
                 body = body.child(row);
+            }
+            if *title == "APPEARANCE" {
+                body = body.child(choice(OVERFLOW, &c, cx));
             }
         }
         Some(
@@ -671,7 +697,10 @@ mod tests {
     #[test]
     fn fields_come_in_five_groups_in_order() {
         let titles: Vec<&str> = SECTIONS.iter().map(|(t, _)| *t).collect();
-        assert_eq!(titles, ["LAYOUT", "TYPE", "FILL", "BORDER", "EFFECTS"]);
+        assert_eq!(
+            titles,
+            ["LAYOUT", "APPEARANCE", "TYPE", "FILL", "STROKE", "EFFECTS"]
+        );
         let group = |k: &str| {
             SECTIONS
                 .iter()
@@ -682,9 +711,10 @@ mod tests {
         assert_eq!(group("margin"), Some("LAYOUT"));
         assert_eq!(group("font-size"), Some("TYPE"));
         assert_eq!(group("background-color"), Some("FILL"));
-        assert_eq!(group("border-radius"), Some("BORDER"));
+        assert_eq!(group("border-radius"), Some("APPEARANCE"));
+        assert_eq!(group("border-color"), Some("STROKE"));
         assert_eq!(group("box-shadow"), Some("EFFECTS"));
-        assert_eq!(group("opacity"), Some("EFFECTS"));
+        assert_eq!(group("opacity"), Some("APPEARANCE"));
     }
 
     #[test]
@@ -704,12 +734,25 @@ mod tests {
         assert_eq!(
             keys,
             [
-                vec!["color"],
-                vec!["font-size", "font-weight"],
                 vec!["font-family"],
+                vec!["font-size", "font-weight"],
                 vec!["line-height", "letter-spacing"],
+                vec!["color"],
             ]
         );
+    }
+
+    #[test]
+    fn a_gap_needs_items_and_a_stroke_color_needs_a_width() {
+        let all: Vec<&Prop> = SECTIONS.iter().flat_map(|(_, l)| l.iter()).collect();
+        let at = |k: &str| *all.iter().find(|p| p.key == k).unwrap();
+        let block = c(&[("display", "block"), ("border-width", "0px")]);
+        assert!(!applies(at("gap"), &block));
+        assert!(!applies(at("border-color"), &block));
+        let flex = c(&[("display", "flex"), ("border-width", "0px 1px")]);
+        assert!(applies(at("gap"), &flex));
+        assert!(applies(at("border-color"), &flex));
+        assert!(applies(at("width"), &block));
     }
 
     #[test]
