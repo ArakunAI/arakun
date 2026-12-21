@@ -1950,6 +1950,28 @@ impl CanvasView {
         cx.notify();
     }
 
+    /// Shift+2: the selected frames fill the stage.
+    fn zoom_to_selection(&mut self, cx: &mut Context<Self>) {
+        let (Some(b), Some(c)) = (self.stage.get(), self.canvas.as_ref()) else {
+            return;
+        };
+        let rect = c
+            .frames
+            .iter()
+            .filter(|f| self.selection.contains(&f.id))
+            .map(|f| (f.x, f.y, f.x + f.w as f32, f.y + f.h as f32))
+            .reduce(|a, b| (a.0.min(b.0), a.1.min(b.1), a.2.max(b.2), a.3.max(b.3)));
+        let Some((x0, y0, x1, y1)) = rect else { return };
+        self.glide.set(None);
+        self.camera.set(fit_camera(
+            (b.size.width.as_f32(), b.size.height.as_f32()),
+            (x0, y0, x1 - x0, y1 - y0),
+            ZOOM_MAX,
+        ));
+        self.pump();
+        cx.notify();
+    }
+
     fn panning(&self) -> bool {
         self.tool == Tool::Hand || self.space
     }
@@ -2156,6 +2178,7 @@ impl CanvasView {
             "v" if !k.modifiers.modified() => self.tool = Tool::Select,
             "1" | "!" if shift => return self.fit(cx),
             "0" | ")" if shift => return self.set_zoom(1., cx),
+            "2" | "@" if shift => return self.zoom_to_selection(cx),
             "=" | "+" => return self.set_zoom(zoom * 1.25, cx),
             "-" => return self.set_zoom(zoom / 1.25, cx),
             "escape" => {
@@ -2697,13 +2720,11 @@ fn paint_stage(
             bounds.size.height.as_f32() - 2. * FIT_PAD,
         );
         if bw > 0. && bh > 0. {
-            let zoom = (bw / w).min(bh / h).clamp(ZOOM_MIN, 1.);
-            cam.zoom = zoom;
-            cam.pan = point(
-                (bounds.size.width.as_f32() - w * zoom) / 2. - x * zoom,
-                (bounds.size.height.as_f32() - h * zoom) / 2. - y * zoom,
+            cam = fit_camera(
+                (bounds.size.width.as_f32(), bounds.size.height.as_f32()),
+                (x, y, w, h),
+                1.,
             );
-            cam.fit = false;
             camera.set(cam);
         }
     }
@@ -3461,6 +3482,26 @@ impl Render for CanvasView {
     }
 }
 
+/// The camera that shows the rect (x, y, w, h) whole in the middle of a stage of `size`,
+/// [`FIT_PAD`] in from its edges, zoomed in to `max` at most.
+fn fit_camera(size: (f32, f32), rect: (f32, f32, f32, f32), max: f32) -> Camera {
+    let (x, y, w, h) = rect;
+    let (bw, bh) = (size.0 - 2. * FIT_PAD, size.1 - 2. * FIT_PAD);
+    let zoom = if w > 0. && h > 0. && bw > 0. && bh > 0. {
+        (bw / w).min(bh / h).clamp(ZOOM_MIN, max)
+    } else {
+        1.
+    };
+    Camera {
+        pan: point(
+            (size.0 - w * zoom) / 2. - x * zoom,
+            (size.1 - h * zoom) / 2. - y * zoom,
+        ),
+        zoom,
+        fit: false,
+    }
+}
+
 fn canvas_element(
     scene: Scene,
     camera: Rc<Cell<Camera>>,
@@ -3571,6 +3612,19 @@ mod tests {
         assert_eq!(exact.flight(), Some(40));
         flight.land(40);
         assert_eq!(flight, schedule::Flight::default());
+    }
+
+    #[test]
+    fn a_selection_fills_the_stage_in_its_middle() {
+        // two phone frames side by side on a 1000×800 stage
+        let cam = fit_camera((1000., 800.), (100., 0., 800., 844.), ZOOM_MAX);
+        assert!((cam.zoom - (800. - 2. * FIT_PAD) / 844.).abs() < 1e-6);
+        // the rect's middle on the stage's
+        assert!((cam.pan.x + 500. * cam.zoom - 500.).abs() < 1e-3);
+        assert!((cam.pan.y + 422. * cam.zoom - 400.).abs() < 1e-3);
+        // a small frame zooms in past 100 %, up to the cap
+        assert!(fit_camera((1000., 800.), (0., 0., 100., 50.), ZOOM_MAX).zoom > 1.);
+        assert_eq!(fit_camera((1000., 800.), (0., 0., 10., 5.), 1.).zoom, 1.);
     }
 
     #[test]
