@@ -1,15 +1,17 @@
-//! The inspector for the element selected inside a frame: its text, type, fill, layout,
-//! spacing and border, read from lienzo's computed styles and edited as inline styles
-//! (`elements::Cmd`). A value typed and confirmed with Enter is one edit, shown at once
-//! and undone with Ctrl+Z.
+//! The inspector for the element selected inside a frame: its text, layout, look, type,
+//! fill and stroke, read from lienzo's computed styles and edited as inline styles
+//! (`elements::Cmd`). The controls are the values: a number with a range is a row you
+//! drag (a click types in it), alignment is a 3×3 pad, padding and margin come in pairs
+//! that open to one field per side. Each change is one edit, shown at once and undone
+//! with Ctrl+Z.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use gpui::prelude::FluentBuilder as _;
 use gpui::{
     AppContext as _, Context, Entity, Focusable as _, InteractiveElement as _, IntoElement,
-    ParentElement as _, SharedString, StatefulInteractiveElement as _, Styled as _, Window, div,
-    px,
+    ParentElement as _, Role, SharedString, StatefulInteractiveElement as _, Styled as _, Window,
+    div, px, relative,
 };
 use lienzo::embed::{NodeRef, Page};
 
@@ -33,12 +35,24 @@ enum Read {
     Side(&'static str, usize),
 }
 
-/// A field: the property it sets, its label, how its value reads.
+/// Where a confirmed value goes.
+#[derive(Clone, Copy)]
+enum Write {
+    /// The property of that name.
+    Own,
+    /// These sides (or corners) of a shorthand; the others keep their value.
+    Sides(&'static str, &'static [usize]),
+}
+
+/// A field: the property it sets, its label, how its value reads and writes, and for a
+/// number one drags, its range and step.
 struct Prop {
     key: &'static str,
     label: Text,
     kind: Kind,
     read: Read,
+    write: Write,
+    range: Option<(f32, f32, f32)>,
 }
 
 const fn prop(key: &'static str, label: Text, kind: Kind) -> Prop {
@@ -47,85 +61,195 @@ const fn prop(key: &'static str, label: Text, kind: Kind) -> Prop {
         label,
         kind,
         read: Read::Own,
+        write: Write::Own,
+        range: None,
     }
 }
 
-/// The fields, by group, in the order a design tool lists them: the box, how it looks,
-/// its text, its fill, its stroke, then effects.
-static SECTIONS: &[(&str, &[Prop])] = &[
-    (
-        "LAYOUT",
-        &[
-            prop("width", Text::Plain("W"), Kind::Px),
-            prop("height", Text::Plain("H"), Kind::Px),
-            prop("gap", Text::Plain("Gap"), Kind::Px),
-            // one field per shorthand, `8 16` style, as people write them in CSS
-            prop("padding", Text::Key("canvas-view-field-padding"), Kind::Px),
-            prop("margin", Text::Key("canvas-view-field-margin"), Kind::Px),
-            prop(
-                "z-index",
-                Text::Key("canvas-view-field-z-index"),
-                Kind::Number,
-            ),
-        ],
+/// A number one drags between `min` and `max` (a typed one may go past them).
+const fn slider(
+    key: &'static str,
+    label: &'static str,
+    kind: Kind,
+    range: (f32, f32, f32),
+) -> Prop {
+    Prop {
+        range: Some(range),
+        ..prop(key, Text::Plain(label), kind)
+    }
+}
+
+/// A field for some sides of a shorthand, read from the first of them.
+const fn sides(
+    key: &'static str,
+    label: &'static str,
+    shorthand: &'static str,
+    which: &'static [usize],
+) -> Prop {
+    Prop {
+        key,
+        label: Text::Plain(label),
+        kind: Kind::Px,
+        read: Read::Side(shorthand, which[0]),
+        write: Write::Sides(shorthand, which),
+        range: None,
+    }
+}
+
+const VERTICAL: &[usize] = &[0, 2];
+const HORIZONTAL: &[usize] = &[1, 3];
+const ALL: &[usize] = &[0, 1, 2, 3];
+
+/// Every field the inspector has. The arrows name a side; ↕ and ↔ a pair of them.
+static PROPS: &[Prop] = &[
+    prop("width", Text::Plain("W"), Kind::Px),
+    prop("height", Text::Plain("H"), Kind::Px),
+    slider("gap", "Gap", Kind::Px, (0., 64., 1.)),
+    sides("padding-y", "↕", "padding", VERTICAL),
+    sides("padding-x", "↔", "padding", HORIZONTAL),
+    sides("padding-top", "↑", "padding", &[0]),
+    sides("padding-right", "→", "padding", &[1]),
+    sides("padding-bottom", "↓", "padding", &[2]),
+    sides("padding-left", "←", "padding", &[3]),
+    sides("margin-y", "↕", "margin", VERTICAL),
+    sides("margin-x", "↔", "margin", HORIZONTAL),
+    sides("margin-top", "↑", "margin", &[0]),
+    sides("margin-right", "→", "margin", &[1]),
+    sides("margin-bottom", "↓", "margin", &[2]),
+    sides("margin-left", "←", "margin", &[3]),
+    slider("opacity", "Opacity", Kind::Number, (0., 1., 0.01)),
+    Prop {
+        read: Read::Side("border-radius", 0),
+        write: Write::Sides("border-radius", ALL),
+        ..slider("border-radius", "Radius", Kind::Px, (0., 64., 1.))
+    },
+    sides("border-top-left-radius", "↖", "border-radius", &[0]),
+    sides("border-top-right-radius", "↗", "border-radius", &[1]),
+    sides("border-bottom-right-radius", "↘", "border-radius", &[2]),
+    sides("border-bottom-left-radius", "↙", "border-radius", &[3]),
+    prop("box-shadow", Text::Plain("Shadow"), Kind::Plain),
+    prop("font-family", Text::Plain("Font"), Kind::Plain),
+    slider("font-size", "Size", Kind::Px, (8., 96., 1.)),
+    slider("font-weight", "Weight", Kind::Number, (100., 900., 100.)),
+    slider("line-height", "Line", Kind::Px, (8., 96., 1.)),
+    slider("letter-spacing", "Letters", Kind::Px, (-5., 20., 0.1)),
+    prop("color", Text::Plain("Color"), Kind::Color),
+    prop("background-color", Text::Plain("Color"), Kind::Color),
+    Prop {
+        read: Read::Side("border-width", 0),
+        write: Write::Sides("border-width", ALL),
+        ..slider("border-width", "Width", Kind::Px, (0., 16., 1.))
+    },
+    Prop {
+        read: Read::Side("border-color", 0),
+        ..prop("border-color", Text::Plain("Color"), Kind::Color)
+    },
+    prop(
+        "z-index",
+        Text::Key("canvas-view-field-z-index"),
+        Kind::Number,
     ),
-    (
-        "APPEARANCE",
-        &[
-            prop("opacity", Text::Plain("Opacity"), Kind::Number),
-            prop("border-radius", Text::Plain("Radius"), Kind::Px),
-        ],
-    ),
-    (
-        "TYPE",
-        &[
-            prop("font-family", Text::Plain("Font"), Kind::Plain),
-            prop("font-size", Text::Plain("Size"), Kind::Px),
-            prop("font-weight", Text::Plain("Weight"), Kind::Number),
-            prop("line-height", Text::Plain("Line"), Kind::Px),
-            prop("letter-spacing", Text::Plain("Spacing"), Kind::Px),
-            prop("color", Text::Plain("Color"), Kind::Color),
-        ],
-    ),
-    (
-        "FILL",
-        &[prop("background-color", Text::Plain("Color"), Kind::Color)],
-    ),
-    (
-        "STROKE",
-        &[
-            prop("border-width", Text::Plain("Width"), Kind::Px),
-            Prop {
-                key: "border-color",
-                label: Text::Plain("Color"),
-                kind: Kind::Color,
-                read: Read::Side("border-color", 0),
-            },
-        ],
-    ),
-    (
-        "EFFECTS",
-        &[
-            prop("box-shadow", Text::Plain("Shadow"), Kind::Plain),
-            prop("transform", Text::Plain("Transform"), Kind::Plain),
-        ],
-    ),
+    prop("transform", Text::Plain("Transform"), Kind::Plain),
 ];
 
-/// Whether a field means anything for the element as it is: a gap only between the items
-/// of a flex or grid box, a stroke's color only once it has a width.
-fn applies(p: &Prop, computed: &HashMap<&str, String>) -> bool {
-    let display = computed.get("display").map_or("", String::as_str);
-    match p.key {
-        "gap" => display.contains("flex") || display.contains("grid"),
-        "border-color" => props::sides(computed.get("border-width").map_or("", String::as_str))
-            .iter()
-            .any(|w| {
-                w.trim_end_matches("px")
-                    .parse::<f32>()
-                    .is_ok_and(|n| n > 0.)
-            }),
-        _ => true,
+fn at(key: &str) -> &'static Prop {
+    PROPS
+        .iter()
+        .find(|p| p.key == key)
+        .unwrap_or_else(|| panic!("no inspector field {key}"))
+}
+
+/// The longhands of a shorthand the inspector writes, in its sides' order. Writing the
+/// shorthand removes them, or one set earlier would still win over it.
+fn longhands(shorthand: &str) -> [&'static str; 4] {
+    match shorthand {
+        "padding" => [
+            "padding-top",
+            "padding-right",
+            "padding-bottom",
+            "padding-left",
+        ],
+        "margin" => ["margin-top", "margin-right", "margin-bottom", "margin-left"],
+        "border-radius" => [
+            "border-top-left-radius",
+            "border-top-right-radius",
+            "border-bottom-right-radius",
+            "border-bottom-left-radius",
+        ],
+        _ => [
+            "border-top-width",
+            "border-right-width",
+            "border-bottom-width",
+            "border-left-width",
+        ],
+    }
+}
+
+/// The shorthand with `typed` on the sides `which` and the computed value elsewhere,
+/// as short as CSS writes it: `8 16` for the vertical pair of `0 16`.
+fn with_sides(computed: &str, which: &[usize], typed: &str) -> String {
+    let mut v: Vec<String> = props::sides(computed)
+        .iter()
+        .map(|s| props::shown(Kind::Px, s))
+        .collect();
+    for &i in which {
+        v[i] = typed.trim().to_string();
+    }
+    props::collapse(v).join(" ")
+}
+
+/// The steps of the shadow, none to the largest.
+const SHADOWS: &[&str] = &[
+    "none",
+    "0 1px 2px rgba(0, 0, 0, 0.2)",
+    "0 4px 12px rgba(0, 0, 0, 0.25)",
+    "0 12px 32px rgba(0, 0, 0, 0.3)",
+    "0 24px 64px rgba(0, 0, 0, 0.35)",
+];
+
+/// The step closest to a computed shadow, by its blur: none, then small to large.
+fn shadow_step(computed: &str) -> usize {
+    if computed.trim().is_empty() || computed.trim() == "none" {
+        return 0;
+    }
+    // the lengths of the first shadow, the color aside: x, y, blur, spread
+    let first = computed.split("),").next().unwrap_or(computed);
+    let lengths: Vec<f32> = first
+        .split_whitespace()
+        .filter_map(|w| w.strip_suffix("px").and_then(|n| n.parse().ok()))
+        .collect();
+    let blur = lengths.get(2).copied().unwrap_or(0.);
+    [2., 12., 32., 64.]
+        .iter()
+        .enumerate()
+        .min_by(|a, b| (a.1 - blur).abs().total_cmp(&(b.1 - blur).abs()))
+        .map_or(1, |(i, _)| i + 1)
+}
+
+/// Whether some side of `border-width` is wider than nothing.
+fn has_border(computed: &HashMap<&str, String>) -> bool {
+    props::sides(computed.get("border-width").map_or("", String::as_str))
+        .iter()
+        .any(|w| {
+            w.trim_end_matches("px")
+                .parse::<f32>()
+                .is_ok_and(|n| n > 0.)
+        })
+}
+
+/// Whether the element paints a background color.
+fn has_fill(computed: &HashMap<&str, String>) -> bool {
+    props::parse_color(computed.get("background-color").map_or("", String::as_str))
+        .is_some_and(|c| c[3] > 0)
+}
+
+/// Whether a shorthand's sides differ, so a pair of fields can't say them.
+fn uneven(shorthand: &str, computed: &HashMap<&str, String>) -> bool {
+    let s = props::sides(computed.get(shorthand).map_or("", String::as_str));
+    if shorthand == "border-radius" {
+        s.iter().any(|x| *x != s[0])
+    } else {
+        s[0] != s[2] || s[1] != s[3]
     }
 }
 
@@ -135,68 +259,49 @@ fn multi_note(extra: usize) -> Option<SharedString> {
 }
 
 /// Properties picked from a few values, shown as segmented controls.
-type Choice = (
-    &'static str,
-    &'static str,
-    &'static [(&'static str, &'static str)],
-);
+type Choice = &'static [(&'static str, &'static str)];
 
-const TEXT_ALIGN: Choice = (
-    "text-align",
-    "Align",
-    &[
-        ("left", "Left"),
-        ("center", "Center"),
-        ("right", "Right"),
-        ("justify", "Justify"),
-    ],
-);
-const OVERFLOW: Choice = (
-    "overflow",
-    "Overflow",
-    &[
-        ("visible", "Visible"),
-        ("hidden", "Hidden"),
-        ("scroll", "Scroll"),
-        ("auto", "Auto"),
-    ],
-);
-const DISPLAY: Choice = (
-    "display",
-    "Display",
-    &[
-        ("block", "Block"),
-        ("flex", "Flex"),
-        ("grid", "Grid"),
-        ("inline-block", "Inline"),
-        ("none", "None"),
-    ],
-);
-const DIRECTION: Choice = (
-    "flex-direction",
-    "Direction",
-    &[("row", "Row"), ("column", "Column")],
-);
-const JUSTIFY: Choice = (
-    "justify-content",
-    "Justify",
-    &[
-        ("flex-start", "Start"),
-        ("center", "Center"),
-        ("flex-end", "End"),
-        ("space-between", "Between"),
-    ],
-);
-const ALIGN: Choice = (
-    "align-items",
-    "Items",
-    &[
-        ("stretch", "Stretch"),
-        ("flex-start", "Start"),
-        ("center", "Center"),
-        ("flex-end", "End"),
-    ],
-);
+const DISPLAY: Choice = &[
+    ("block", "Block"),
+    ("flex", "Flex"),
+    ("grid", "Grid"),
+    ("inline-block", "Inline"),
+    ("none", "None"),
+];
+const TEXT_ALIGN: Choice = &[
+    ("left", "Left"),
+    ("center", "Center"),
+    ("right", "Right"),
+    ("justify", "Justify"),
+];
+
+/// Where a pad cell puts the items on one axis, for flex and for grid.
+const FLEX_AT: [&str; 3] = ["flex-start", "center", "flex-end"];
+const GRID_AT: [&str; 3] = ["start", "center", "end"];
+
+/// Which third (0 start, 1 center, 2 end) a computed alignment puts the items in.
+fn third(v: &str) -> Option<usize> {
+    match v {
+        "flex-start" | "start" | "normal" | "stretch" | "legacy" | "left" | "self-start" => Some(0),
+        "center" => Some(1),
+        "flex-end" | "end" | "right" | "self-end" => Some(2),
+        _ => None,
+    }
+}
+
+/// A number dragged in a row: which field, where the drag began and the value then,
+/// and the value now once the pointer has moved.
+pub(super) struct Scrub {
+    key: &'static str,
+    x0: f32,
+    v0: f32,
+    now: Option<f32>,
+}
+
+/// How far the pointer goes to drag a number across its whole range.
+const SCRUB_SPAN: f32 = 240.;
+/// How far it moves before a press is a drag, not a click to type.
+const SCRUB_SLOP: f32 = 3.;
 
 /// The inspector's fields for the element they were made for.
 #[derive(Default)]
@@ -209,15 +314,100 @@ pub(super) struct Fields {
     subs: Vec<gpui::Subscription>,
     /// What to ask an agent about the element; it stays while the selection moves.
     ask: Option<(Entity<TextInput>, gpui::Subscription)>,
+    /// The number being dragged, and the one being typed in.
+    scrub: Option<Scrub>,
+    editing: Option<&'static str>,
+    /// The shorthands shown one field per side though their sides match.
+    split: HashSet<&'static str>,
+    /// The shadow's own field, and the advanced fields, are open.
+    shadow_open: bool,
+    advanced: bool,
+}
+
+impl Fields {
+    fn input(&self, key: &str) -> Option<&Entity<TextInput>> {
+        self.inputs
+            .iter()
+            .find(|(p, _)| p.key == key)
+            .map(|(_, i)| i)
+    }
 }
 
 /// A field's value as the inspector shows it, from `computed`.
 fn value(p: &Prop, computed: &HashMap<&str, String>) -> String {
-    match p.read {
-        Read::Own => props::shown(p.kind, computed.get(p.key).map_or("", String::as_str)),
+    let raw = match p.read {
+        Read::Own => computed.get(p.key).map_or("", String::as_str),
         Read::Side(of, i) => {
             let sides = props::sides(computed.get(of).map_or("", String::as_str));
-            props::shown(p.kind, &sides[i])
+            return props::shown(p.kind, &sides[i]);
+        }
+    };
+    if p.key == "opacity" {
+        return raw.trim().parse::<f32>().map_or_else(
+            |_| raw.to_string(),
+            |o| format!("{}%", props::num(o * 100.)),
+        );
+    }
+    props::shown(p.kind, raw)
+}
+
+/// A field's value as a number to drag from: its first length, a percent as a fraction.
+fn number(p: &Prop, shown: &str) -> Option<f32> {
+    let first = shown.split_whitespace().next()?;
+    let n: f32 = first.trim_end_matches(['%', 'x', 'p']).parse().ok()?;
+    Some(if first.ends_with('%') { n / 100. } else { n })
+        .filter(|n| n.is_finite())
+        .map(|n| {
+            if p.key == "opacity" {
+                n.clamp(0., 1.)
+            } else {
+                n
+            }
+        })
+}
+
+/// A dragged number as one types it: opacity in percent.
+fn typed(p: &Prop, v: f32) -> String {
+    if p.key == "opacity" {
+        format!("{}%", props::num((v * 100.).round()))
+    } else {
+        props::num(v)
+    }
+}
+
+/// Where a drag that began at `v0` puts the value after `dx` px: it moves the whole range
+/// in `SCRUB_SPAN`, keeps to the step, and stays in the range unless it began outside.
+fn scrubbed((min, max, step): (f32, f32, f32), v0: f32, dx: f32) -> f32 {
+    let v = v0 + dx * (max - min) / SCRUB_SPAN;
+    let v = (v / step).round() * step;
+    v.clamp(min.min(v0), max.max(v0))
+}
+
+/// The style edit a confirmed value makes, or None when it is not a value.
+fn edit(p: &Prop, typed: &str, computed: &HashMap<&str, String>) -> Option<Cmd> {
+    let typed = if p.key == "opacity" {
+        match typed
+            .trim()
+            .strip_suffix('%')
+            .map(|n| n.trim().parse::<f32>())
+        {
+            Some(Ok(n)) => props::num(n / 100.),
+            _ => typed.to_string(),
+        }
+    } else {
+        typed.to_string()
+    };
+    match p.write {
+        Write::Own => Some(Cmd::Style {
+            prop: p.key,
+            value: props::css(p.kind, &typed)?,
+        }),
+        Write::Sides(shorthand, which) => {
+            let now = computed.get(shorthand).map_or("", String::as_str);
+            let v = props::css(Kind::Px, &with_sides(now, which, &typed))?;
+            let mut decls = vec![(shorthand, v)];
+            decls.extend(longhands(shorthand).map(|l| (l, String::new())));
+            Some(Cmd::Styles(decls))
         }
     }
 }
@@ -262,40 +452,42 @@ impl CanvasView {
                 of,
                 version: self.elements.version,
                 ask: Some(ask),
+                advanced: self.elements.fields.advanced,
                 ..Fields::default()
             };
-            for (_, list) in SECTIONS {
-                for p in *list {
-                    let v = value(p, &c);
-                    let input = cx.new(|cx| {
-                        let mut i = TextInput::new(p.label.get(), cx);
-                        i.set_text(v, cx);
-                        i.caret_to_start(cx);
-                        i
-                    });
-                    let sub = cx.subscribe(
-                        &input,
-                        move |this: &mut Self, input, ev: &InputEvent, cx| match ev {
-                            InputEvent::Submit => {
-                                let typed = input.read(cx).text().to_string();
-                                this.submit_prop(p, &typed, cx);
-                            }
-                            InputEvent::Cancel => {
-                                let now = this
-                                    .inspected()
-                                    .map(|(page, n)| value(p, &computed(page, n)))
-                                    .unwrap_or_default();
-                                input.update(cx, |i, cx| {
-                                    i.set_text(now, cx);
-                                    i.caret_to_start(cx);
-                                });
-                            }
-                            _ => {}
-                        },
-                    );
-                    fields.subs.push(sub);
-                    fields.inputs.push((p, input));
-                }
+            for p in PROPS {
+                let v = value(p, &c);
+                let input = cx.new(|cx| {
+                    let mut i = TextInput::new(p.label.get(), cx);
+                    i.set_text(v, cx);
+                    i.caret_to_start(cx);
+                    i
+                });
+                let sub = cx.subscribe(
+                    &input,
+                    move |this: &mut Self, input, ev: &InputEvent, cx| match ev {
+                        InputEvent::Submit => {
+                            let typed = input.read(cx).text().to_string();
+                            this.elements.fields.editing = None;
+                            this.submit_prop(p, &typed, cx);
+                        }
+                        InputEvent::Cancel => {
+                            let now = this
+                                .inspected()
+                                .map(|(page, n)| value(p, &computed(page, n)))
+                                .unwrap_or_default();
+                            this.elements.fields.editing = None;
+                            input.update(cx, |i, cx| {
+                                i.set_text(now, cx);
+                                i.caret_to_start(cx);
+                            });
+                            cx.notify();
+                        }
+                        _ => {}
+                    },
+                );
+                fields.subs.push(sub);
+                fields.inputs.push((p, input));
             }
             if let Some(t) = text {
                 let input = cx.new(|cx| {
@@ -314,6 +506,16 @@ impl CanvasView {
             }
             self.elements.fields = fields;
             return;
+        }
+        // a number typed in and left without Enter goes back to its row
+        if let Some(key) = self.elements.fields.editing
+            && self
+                .elements
+                .fields
+                .input(key)
+                .is_none_or(|i| !i.focus_handle(cx).is_focused(window))
+        {
+            self.elements.fields.editing = None;
         }
         if self.elements.fields.version == self.elements.version {
             return;
@@ -340,17 +542,13 @@ impl CanvasView {
         let Some((page, n)) = self.inspected() else {
             return;
         };
-        if typed.trim() == value(p, &computed(page, n)) {
+        let c = computed(page, n);
+        if typed.trim() == value(p, &c) {
+            cx.notify();
             return;
         }
-        match props::css(p.kind, typed) {
-            Some(v) => self.element_edit(
-                Cmd::Style {
-                    prop: p.key,
-                    value: v,
-                },
-                cx,
-            ),
+        match edit(p, typed, &c) {
+            Some(cmd) => self.element_edit(cmd, cx),
             None => {
                 self.notice = Some(
                     t!(
@@ -374,6 +572,50 @@ impl CanvasView {
         }
         self.element_edit(Cmd::Text(typed.to_string()), cx);
         cx.notify();
+    }
+
+    /// Sets declarations of the selected element in one edit.
+    fn set_styles(&mut self, decls: Vec<(&'static str, String)>, cx: &mut Context<Self>) {
+        self.element_edit(Cmd::Styles(decls), cx);
+        cx.notify();
+    }
+
+    /// Follows the pointer while a number is dragged.
+    fn scrub_to(&mut self, x: f32, cx: &mut Context<Self>) {
+        let Some(s) = self.elements.fields.scrub.as_mut() else {
+            return;
+        };
+        let dx = x - s.x0;
+        if s.now.is_none() && dx.abs() < SCRUB_SLOP {
+            return;
+        }
+        let Some(range) = at(s.key).range else {
+            return;
+        };
+        let v = scrubbed(range, s.v0, dx);
+        if s.now != Some(v) {
+            s.now = Some(v);
+            cx.notify();
+        }
+    }
+
+    /// Ends a drag: a moved one sets the value, a click opens the field to type in.
+    fn scrub_release(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(s) = self.elements.fields.scrub.take() else {
+            return;
+        };
+        let p = at(s.key);
+        match s.now {
+            Some(v) => self.submit_prop(p, &typed(p, v), cx),
+            None => {
+                self.elements.fields.editing = Some(s.key);
+                if let Some(input) = self.elements.fields.input(s.key).cloned() {
+                    window.focus(&input.focus_handle(cx), cx);
+                    input.update(cx, |i, cx| i.select_all_text(cx));
+                }
+                cx.notify();
+            }
+        }
     }
 
     /// Asks an agent for `request` on the selected element (`CanvasEvent::Ask`). False
@@ -428,10 +670,10 @@ impl CanvasView {
         let c = computed(page, n);
         let name = page.display_name(n);
         let tag = page.tag(n).to_string();
-        let flex = c.get("display").is_some_and(|d| d.contains("flex"));
-        let grid = c.get("display").is_some_and(|d| d.contains("grid"));
+        let display = c.get("display").map_or("", String::as_str);
+        let (flex, grid) = (display.contains("flex"), display.contains("grid"));
         let editable = self.remote.is_some();
-        let mut body = div().flex().flex_col().gap(ui::sp(10.)).p(ui::sp(12.));
+        let mut body = div().flex().flex_col().gap(ui::sp(8.)).p(ui::sp(12.));
         body = body.child(
             div()
                 .flex()
@@ -461,7 +703,7 @@ impl CanvasView {
         }
         if let Some((input, _)) = self.elements.fields.ask.as_ref().filter(|_| editable) {
             body = body
-                .child(ui::overline(&t!("canvas-view-ask-heading")))
+                .child(heading(&t!("canvas-view-ask-heading")))
                 .child(
                     ui::field()
                         .flex()
@@ -478,7 +720,7 @@ impl CanvasView {
         }
         if let Some(input) = self.elements.fields.text.clone() {
             body = body
-                .child(ui::overline(&t!("canvas-view-text-heading")))
+                .child(heading(&t!("canvas-view-text-heading")))
                 .child(ui::field().child(input))
                 .child(ui::text(
                     Type::Caption,
@@ -486,47 +728,194 @@ impl CanvasView {
                     crate::platform::shortcut_label(&t!("canvas-view-text-hint")),
                 ));
         }
-        for (title, list) in SECTIONS {
-            body = body.child(ui::overline(title));
-            if *title == "TYPE" {
-                body = body.child(choice(TEXT_ALIGN, &c, cx));
-            }
-            if *title == "LAYOUT" {
-                body = body.child(choice(DISPLAY, &c, cx));
-                if flex {
-                    body = body.child(choice(DIRECTION, &c, cx));
-                }
-                if flex || grid {
-                    body = body
-                        .child(choice(JUSTIFY, &c, cx))
-                        .child(choice(ALIGN, &c, cx));
-                }
-            }
-            let inputs: Vec<(&'static Prop, Entity<TextInput>)> = self
-                .elements
-                .fields
-                .inputs
-                .iter()
-                .filter(|(p, _)| list.iter().any(|q| std::ptr::eq(*p, q)) && applies(p, &c))
-                .cloned()
-                .collect();
-            for line in rows(&inputs) {
-                let mut row = div().flex().gap(ui::sp(8.));
-                for (p, input) in line {
-                    let swatch = (p.kind == Kind::Color)
-                        .then(|| props::parse_color(&value(p, &c)))
-                        .flatten();
-                    row = row.child(field(p.label.get(), input.clone(), swatch));
-                }
-                if line.len() == 1 && !wide(line[0].0) {
-                    row = row.child(div().flex_1());
-                }
-                body = body.child(row);
-            }
-            if *title == "APPEARANCE" {
-                body = body.child(choice(OVERFLOW, &c, cx));
-            }
+
+        // the box: how it lays out its items, its size, its space inside and around
+        body = body
+            .child(heading("LAYOUT"))
+            .child(choice("display", DISPLAY, &c, cx));
+        if flex {
+            body = body.child(self.direction(&c, cx));
         }
+        if flex || grid {
+            body = body.child(
+                div()
+                    .flex()
+                    .gap(ui::sp(8.))
+                    .child(self.align_pad(flex, &c, cx))
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .flex_1()
+                            .min_w_0()
+                            .gap(ui::sp(4.))
+                            .child(self.slider("gap", &c, cx))
+                            .when(flex, |d| d.child(spread(&c, cx))),
+                    ),
+            );
+        }
+        body = body
+            .child(
+                div()
+                    .flex()
+                    .gap(ui::sp(8.))
+                    .child(cell(self.boxed("width", &c)))
+                    .child(cell(self.boxed("height", &c))),
+            )
+            .child(self.sides_of("padding", &t!("canvas-view-field-padding"), &c, cx))
+            .child(self.sides_of("margin", &t!("canvas-view-field-margin"), &c, cx));
+
+        // how it looks
+        let clip = c.get("overflow").is_some_and(|o| o != "visible");
+        let corners =
+            self.elements.fields.split.contains("border-radius") || uneven("border-radius", &c);
+        body = body
+            .child(heading("APPEARANCE"))
+            .child(self.slider("opacity", &c, cx))
+            .child(
+                div()
+                    .flex()
+                    .gap(ui::sp(8.))
+                    .child(cell(self.slider("border-radius", &c, cx)))
+                    .child(
+                        toggle(
+                            "inspect-corners",
+                            "dashboard-square01",
+                            t!("canvas-view-each-corner"),
+                            corners,
+                        )
+                        // action: none, opens more fields of this view's inspector.
+                        .on_click(cx.listener(|this, _, _, cx| split(this, "border-radius", cx))),
+                    )
+                    .child(
+                        // action: none, changes this view's selected element.
+                        toggle("inspect-clip", "artboard", t!("canvas-view-clip"), clip).on_click(
+                            cx.listener(move |this, _, _, cx| {
+                                let v = if clip { "visible" } else { "hidden" };
+                                this.set_styles(vec![("overflow", v.into())], cx);
+                            }),
+                        ),
+                    ),
+            )
+            .when(corners, |d| {
+                d.child(self.row(
+                    &[
+                        "border-top-left-radius",
+                        "border-top-right-radius",
+                        "border-bottom-right-radius",
+                        "border-bottom-left-radius",
+                    ],
+                    &c,
+                ))
+            })
+            .child(self.shadow(&c, cx))
+            .when(self.elements.fields.shadow_open, |d| {
+                d.child(self.boxed("box-shadow", &c))
+            });
+
+        // its text
+        body = body
+            .child(heading("TYPE"))
+            .child(self.boxed("font-family", &c))
+            .child(
+                div()
+                    .flex()
+                    .gap(ui::sp(8.))
+                    .child(cell(self.slider("font-size", &c, cx)))
+                    .child(cell(self.slider("font-weight", &c, cx))),
+            )
+            .child(
+                div()
+                    .flex()
+                    .gap(ui::sp(8.))
+                    .child(cell(self.slider("line-height", &c, cx)))
+                    .child(cell(self.slider("letter-spacing", &c, cx))),
+            )
+            .child(choice("text-align", TEXT_ALIGN, &c, cx))
+            .child(self.boxed("color", &c));
+
+        // fill and stroke: a line with + until there is one
+        let fill = has_fill(&c);
+        body = body.child(section(
+            "FILL",
+            fill,
+            t!("canvas-view-fill-add"),
+            t!("canvas-view-fill-remove"),
+            cx.listener(move |this, _, _, cx| {
+                let v = if fill { "transparent" } else { "#ffffff" };
+                this.set_styles(vec![("background-color", v.into())], cx);
+            }),
+        ));
+        if fill {
+            body = body.child(self.boxed("background-color", &c));
+        }
+        let stroke = has_border(&c);
+        body = body.child(section(
+            "STROKE",
+            stroke,
+            t!("canvas-view-border-add"),
+            t!("canvas-view-border-remove"),
+            cx.listener(move |this, _, _, cx| {
+                let decls = if stroke {
+                    vec![("border-width", "0".into())]
+                } else {
+                    vec![
+                        ("border-width", "1px".into()),
+                        ("border-style", "solid".into()),
+                        ("border-color", "#000000".into()),
+                    ]
+                };
+                this.set_styles(decls, cx);
+            }),
+        ));
+        if stroke {
+            body = body.child(
+                div()
+                    .flex()
+                    .gap(ui::sp(8.))
+                    .child(cell(self.slider("border-width", &c, cx)))
+                    .child(cell(self.boxed("border-color", &c))),
+            );
+        }
+
+        // what is rarely changed
+        let open = self.elements.fields.advanced;
+        body = body.child(
+            div()
+                .id("inspect-advanced")
+                .map(|d| ui::labelled(d, Role::Button, t!("canvas-view-advanced")))
+                .aria_expanded(open)
+                .flex()
+                .items_center()
+                .h(px(ui::BUTTON_H))
+                .mt(ui::sp(4.))
+                .cursor_pointer()
+                .child(ui::overline(&t!("canvas-view-advanced")).flex_1())
+                .child(
+                    ui::icon(
+                        if open {
+                            "arrow-down01"
+                        } else {
+                            "arrow-right01"
+                        },
+                        12.,
+                    )
+                    .text_color(theme::text_subtle()),
+                )
+                // action: none, opens more fields of this view's inspector.
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.elements.fields.advanced = !this.elements.fields.advanced;
+                    cx.notify();
+                })),
+        );
+        if open {
+            body = body
+                .child(self.boxed("z-index", &c))
+                .child(self.boxed("transform", &c));
+        }
+
+        let view = cx.entity().downgrade();
+        let dragging = self.elements.fields.scrub.is_some();
         Some(
             div()
                 .id("canvas-element-inspector")
@@ -538,6 +927,7 @@ impl CanvasView {
                 .border_l_1()
                 .border_color(theme::border_subtle())
                 .overflow_y_scroll()
+                .when(dragging, |d| d.child(scrub_listener(view)))
                 .child(
                     div()
                         .px(ui::sp(12.))
@@ -548,73 +938,479 @@ impl CanvasView {
                 .into_any_element(),
         )
     }
-}
 
-/// A field that holds words or a color, which need the whole row to be read.
-fn wide(p: &Prop) -> bool {
-    matches!(p.kind, Kind::Color | Kind::Plain)
-}
-
-/// The fields in rows: numbers two to a row, a wide field alone in its own.
-fn rows<'a, T>(fields: &'a [(&'static Prop, T)]) -> Vec<&'a [(&'static Prop, T)]> {
-    let mut out = Vec::new();
-    let mut i = 0;
-    while i < fields.len() {
-        let pair = i + 1 < fields.len() && !wide(fields[i].0) && !wide(fields[i + 1].0);
-        let n = if pair { 2 } else { 1 };
-        out.push(&fields[i..i + n]);
-        i += n;
+    /// A number as a row one drags: the label on the left, the value on the right and a
+    /// bar for where it sits in its range. A click types in it.
+    fn slider(
+        &self,
+        key: &'static str,
+        c: &HashMap<&str, String>,
+        cx: &mut Context<Self>,
+    ) -> gpui::AnyElement {
+        let p = at(key);
+        let Some((min, max, _)) = p.range else {
+            return self.boxed(key, c).into_any_element();
+        };
+        let fields = &self.elements.fields;
+        let input = fields.input(key).cloned();
+        if fields.editing == Some(key)
+            && let Some(input) = input
+        {
+            return ui::field()
+                .w_full()
+                .min_w_0()
+                .child(label(p.label.get()))
+                .child(div().flex_1().min_w_0().child(input))
+                .into_any_element();
+        }
+        let shown = value(p, c);
+        let now = fields
+            .scrub
+            .as_ref()
+            .filter(|s| s.key == key)
+            .and_then(|s| s.now);
+        let v = now.or_else(|| number(p, &shown));
+        let text: SharedString = match now {
+            Some(v) => typed(p, v).into(),
+            None => shown.into(),
+        };
+        let frac = v.map_or(0., |v| ((v - min) / (max - min)).clamp(0., 1.));
+        let v0 = v.unwrap_or(min.max(0.));
+        ui::field()
+            .id(key)
+            .map(|d| ui::labelled(d, Role::Slider, p.label.get()))
+            .aria_value(text.clone())
+            .relative()
+            .w_full()
+            .min_w_0()
+            .cursor(gpui::CursorStyle::ResizeLeftRight)
+            .child(
+                // the bar, under the words; its corners follow the field's inside
+                div()
+                    .absolute()
+                    .left_0()
+                    .top_0()
+                    .bottom_0()
+                    .w(relative(frac))
+                    .rounded_l(ui::nested(ui::RADIUS, 1.))
+                    .when(frac >= 1., |d| d.rounded(ui::nested(ui::RADIUS, 1.)))
+                    .bg(theme::fill_selected()),
+            )
+            .child(label(p.label.get()).relative())
+            .child(div().flex_1())
+            .child(
+                ui::text(Type::Label, theme::content(), text)
+                    .relative()
+                    .truncate(),
+            )
+            .on_mouse_down(
+                gpui::MouseButton::Left,
+                cx.listener(move |this, e: &gpui::MouseDownEvent, _, cx| {
+                    cx.stop_propagation();
+                    this.elements.fields.scrub = Some(Scrub {
+                        key,
+                        x0: e.position.x.as_f32(),
+                        v0,
+                        now: None,
+                    });
+                    cx.notify();
+                }),
+            )
+            // a quick click lets go before the window-wide listener is there
+            .on_mouse_up(
+                gpui::MouseButton::Left,
+                cx.listener(|this, _, window, cx| this.scrub_release(window, cx)),
+            )
+            .into_any_element()
     }
-    out
+
+    /// A field with its label inside, and a swatch of its color when it holds one.
+    fn boxed(&self, key: &'static str, c: &HashMap<&str, String>) -> gpui::Div {
+        let p = at(key);
+        let swatch = (p.kind == Kind::Color)
+            .then(|| props::parse_color(&value(p, c)))
+            .flatten();
+        ui::field()
+            .w_full()
+            .min_w_0()
+            .gap(ui::sp(6.))
+            .when(swatch.is_none(), |d| d.child(label(p.label.get())))
+            .when_some(swatch, |d, c| d.child(swatch_of(c)))
+            .when_some(self.elements.fields.input(key).cloned(), |d, input| {
+                d.child(div().flex_1().min_w_0().child(input))
+            })
+    }
+
+    /// A row of fields that share it.
+    fn row(&self, keys: &[&'static str], c: &HashMap<&str, String>) -> gpui::Div {
+        div()
+            .flex()
+            .gap(ui::sp(6.))
+            .children(keys.iter().map(|k| cell(self.boxed(k, c))))
+    }
+
+    /// Padding or margin: a vertical and a horizontal field, or one per side when they
+    /// differ or the button beside them asks.
+    fn sides_of(
+        &self,
+        shorthand: &'static str,
+        title: &str,
+        c: &HashMap<&str, String>,
+        cx: &mut Context<Self>,
+    ) -> gpui::Div {
+        let four = self.elements.fields.split.contains(shorthand) || uneven(shorthand, c);
+        let keys: Vec<&'static str> = PROPS
+            .iter()
+            .filter(|p| matches!(p.write, Write::Sides(s, w) if s == shorthand && (w.len() == 1) == four))
+            .map(|p| p.key)
+            .collect();
+        div()
+            .flex()
+            .flex_col()
+            .gap(ui::sp(4.))
+            .child(ui::text(
+                Type::Caption,
+                theme::text_subtle(),
+                title.to_string(),
+            ))
+            .child(
+                self.row(&keys, c).child(
+                    toggle(
+                        gpui::ElementId::Name(format!("inspect-sides-{shorthand}").into()),
+                        "dashboard-square01",
+                        t!("canvas-view-each-side"),
+                        four,
+                    )
+                    // action: none, opens more fields of this view's inspector.
+                    .on_click(cx.listener(move |this, _, _, cx| split(this, shorthand, cx))),
+                ),
+            )
+    }
+
+    /// The direction of a flex box's items, and whether they wrap.
+    fn direction(&self, c: &HashMap<&str, String>, cx: &mut Context<Self>) -> gpui::Div {
+        let column = c
+            .get("flex-direction")
+            .is_some_and(|d| d.starts_with("column"));
+        let wrap = c.get("flex-wrap").is_some_and(|w| w.starts_with("wrap"));
+        let dir = |id: &'static str,
+                   icon: &'static str,
+                   label: &'static str,
+                   v: &'static str,
+                   on: bool| {
+            ui::segment(id, Some(icon), label, on)
+                .flex_1()
+                .justify_center()
+                // action: none, changes this view's selected element.
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.set_styles(vec![("flex-direction", v.into())], cx);
+                }))
+        };
+        div()
+            .flex()
+            .gap(ui::sp(8.))
+            .child(
+                ui::segmented()
+                    .flex_1()
+                    .child(dir("inspect-row", "arrow-right01", "Row", "row", !column))
+                    .child(dir(
+                        "inspect-column",
+                        "arrow-down01",
+                        "Column",
+                        "column",
+                        column,
+                    )),
+            )
+            .child(
+                toggle(
+                    "inspect-wrap",
+                    "arrow-turn-backward",
+                    t!("canvas-view-wrap"),
+                    wrap,
+                )
+                // action: none, changes this view's selected element.
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    let v = if wrap { "nowrap" } else { "wrap" };
+                    this.set_styles(vec![("flex-wrap", v.into())], cx);
+                })),
+            )
+    }
+
+    /// The 3×3 pad: the cell lit is where the items sit, and a click puts them there.
+    /// Spread items light their whole line.
+    fn align_pad(
+        &self,
+        flex: bool,
+        c: &HashMap<&str, String>,
+        cx: &mut Context<Self>,
+    ) -> gpui::Div {
+        let column = flex
+            && c.get("flex-direction")
+                .is_some_and(|d| d.starts_with("column"));
+        let (main_key, cross_key) = if flex {
+            ("justify-content", "align-items")
+        } else {
+            ("justify-items", "align-items")
+        };
+        let get = |k: &str| c.get(k).map_or("", String::as_str);
+        let spread = flex && get(main_key) == "space-between";
+        let main = third(get(main_key));
+        let cross = third(get(cross_key));
+        let at_ = if flex { FLEX_AT } else { GRID_AT };
+        const CELL: f32 = 20.;
+        let mut pad = div()
+            .flex()
+            .flex_col()
+            .flex_none()
+            .justify_center()
+            .p(ui::sp(4.))
+            .rounded(ui::rad(ui::RADIUS))
+            .border_1()
+            .border_color(theme::border_strong())
+            .bg(theme::background());
+        for row in 0..3 {
+            let mut line = div().flex();
+            for col in 0..3 {
+                // a row box's main axis runs across, a column box's down
+                let (m, x) = if column { (row, col) } else { (col, row) };
+                let lit = cross == Some(x) && (spread || main == Some(m));
+                line = line.child(
+                    div()
+                        .id(("inspect-align", row * 3 + col))
+                        .map(|d| {
+                            ui::labelled(
+                                d,
+                                Role::Button,
+                                t!("canvas-view-align-cell", row = row + 1, column = col + 1),
+                            )
+                        })
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .size(px(CELL))
+                        .rounded(ui::rad(ui::RADIUS_SM))
+                        .cursor_pointer()
+                        .hover(|s| s.bg(theme::fill_hover()))
+                        .child(if lit {
+                            div()
+                                .w(px(if column { 4. } else { 10. }))
+                                .h(px(if column { 10. } else { 4. }))
+                                .rounded_full()
+                                .bg(theme::accent())
+                        } else {
+                            div().size(px(3.)).rounded_full().bg(theme::text_faint())
+                        })
+                        // action: none, changes this view's selected element.
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            let mut decls = vec![(cross_key, at_[x].to_string())];
+                            if !spread {
+                                decls.push((main_key, at_[m].to_string()));
+                            }
+                            this.set_styles(decls, cx);
+                        })),
+                );
+            }
+            pad = pad.child(line);
+        }
+        pad
+    }
+
+    /// The shadow in steps, none to large, and a button that opens its own field.
+    fn shadow(&self, c: &HashMap<&str, String>, cx: &mut Context<Self>) -> gpui::Div {
+        let step = shadow_step(c.get("box-shadow").map_or("", String::as_str));
+        let open = self.elements.fields.shadow_open;
+        div()
+            .flex()
+            .gap(ui::sp(8.))
+            .child(
+                ui::field()
+                    .flex_1()
+                    .min_w_0()
+                    .child(label(t!("canvas-view-shadow")))
+                    .child(div().flex_1())
+                    .children(SHADOWS.iter().enumerate().map(|(i, css)| {
+                        let on = i == step;
+                        div()
+                            .id(("inspect-shadow", i))
+                            .map(|d| {
+                                ui::labelled(
+                                    d,
+                                    Role::RadioButton,
+                                    t!("canvas-view-shadow-step", step = i),
+                                )
+                            })
+                            .aria_toggled(ui::toggled(on))
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .size(px(20.))
+                            .cursor_pointer()
+                            .child(div().size(px(if on { 12. } else { 4. })).rounded_full().bg(
+                                if on {
+                                    theme::content()
+                                } else {
+                                    theme::text_subtle()
+                                },
+                            ))
+                            // action: none, changes this view's selected element.
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.set_styles(vec![("box-shadow", (*css).into())], cx);
+                            }))
+                    })),
+            )
+            .child(
+                toggle(
+                    "inspect-shadow-adjust",
+                    "preference-horizontal",
+                    t!("canvas-view-shadow-adjust"),
+                    open,
+                )
+                // action: none, opens more fields of this view's inspector.
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.elements.fields.shadow_open = !this.elements.fields.shadow_open;
+                    cx.notify();
+                })),
+            )
+    }
 }
 
-/// The labels' column: wide enough for the longest, "Transform", on one line.
-const LABEL_W: f32 = 64.;
+/// Shows a shorthand one field per side, or back in a pair when its sides match.
+fn split(this: &mut CanvasView, shorthand: &'static str, cx: &mut Context<CanvasView>) {
+    let s = &mut this.elements.fields.split;
+    if !s.remove(shorthand) {
+        s.insert(shorthand);
+    }
+    cx.notify();
+}
 
-/// A labelled field, with a swatch of its color when it holds one.
-fn field(label: SharedString, input: Entity<TextInput>, swatch: Option<[u8; 4]>) -> gpui::Div {
+/// Listens to the whole window while a number is dragged: the pointer leaves its row.
+fn scrub_listener(view: gpui::WeakEntity<CanvasView>) -> impl IntoElement {
+    gpui::canvas(
+        |_, _, _| {},
+        move |_, _, window, _| {
+            let moves = view.clone();
+            window.on_mouse_event(move |e: &gpui::MouseMoveEvent, phase, window, cx| {
+                if phase != gpui::DispatchPhase::Capture {
+                    return;
+                }
+                // a release the window never heard (outside it) ends the drag too
+                let held = e.pressed_button == Some(gpui::MouseButton::Left);
+                let _ = moves.update(cx, |this, cx| {
+                    if held {
+                        this.scrub_to(e.position.x.as_f32(), cx)
+                    } else {
+                        this.scrub_release(window, cx)
+                    }
+                });
+            });
+            window.on_mouse_event(move |_: &gpui::MouseUpEvent, phase, window, cx| {
+                if phase == gpui::DispatchPhase::Capture {
+                    let _ = view.update(cx, |this, cx| this.scrub_release(window, cx));
+                }
+            });
+        },
+    )
+    .absolute()
+    .size_0()
+}
+
+/// A section's heading.
+fn heading(title: &str) -> gpui::Div {
+    ui::overline(title).mt(ui::sp(6.))
+}
+
+/// The heading of a part that may be empty, with + to add it or − to take it away.
+fn section(
+    title: &'static str,
+    on: bool,
+    add: SharedString,
+    remove: SharedString,
+    click: impl Fn(&gpui::ClickEvent, &mut Window, &mut gpui::App) + 'static,
+) -> gpui::Div {
     div()
         .flex()
-        .flex_1()
-        .min_w_0()
         .items_center()
-        .gap(ui::sp(6.))
+        .mt(ui::sp(6.))
+        .child(ui::overline(title).flex_1())
         .child(
-            ui::text(Type::Caption, theme::text_subtle(), label)
-                .w(px(LABEL_W))
-                .flex_none(),
-        )
-        .child(
-            ui::field()
-                .flex()
-                .items_center()
-                .gap(ui::sp(6.))
-                .flex_1()
-                .min_w_0()
-                .when_some(swatch, |d, c| {
-                    let color = gpui::Rgba {
-                        r: c[0] as f32 / 255.,
-                        g: c[1] as f32 / 255.,
-                        b: c[2] as f32 / 255.,
-                        a: c[3] as f32 / 255.,
-                    };
-                    d.child(
-                        div()
-                            .size(px(12.))
-                            .flex_none()
-                            .rounded(ui::rad(ui::RADIUS_SM))
-                            .border_1()
-                            .border_color(theme::border())
-                            .bg(color),
-                    )
-                })
-                .child(div().flex_1().min_w_0().child(input)),
+            ui::icon_button(
+                gpui::ElementId::Name(format!("inspect-section-{title}").into()),
+                if on { "minus-sign" } else { "add01" },
+                14.,
+                if on { remove } else { add },
+            )
+            // action: none, adds or removes a style of this view's selected element.
+            .on_click(click),
         )
 }
 
-/// A segmented control for a property picked from a few values.
+/// A field's label, inside it.
+fn label(text: impl Into<SharedString>) -> gpui::Div {
+    ui::text(Type::Caption, theme::text_subtle(), text.into()).flex_none()
+}
+
+/// A square button as tall as the fields beside it, lit while what it shows is on.
+fn toggle(
+    id: impl Into<gpui::ElementId>,
+    icon: &str,
+    name: SharedString,
+    on: bool,
+) -> gpui::Stateful<gpui::Div> {
+    let tip = ui::tip_text(name.clone());
+    div()
+        .id(id)
+        .map(|d| ui::labelled(d, Role::Button, name))
+        .aria_toggled(ui::toggled(on))
+        .tooltip(tip)
+        .flex()
+        .flex_none()
+        .items_center()
+        .justify_center()
+        .size(px(ui::INPUT_H))
+        .rounded(ui::rad(ui::RADIUS))
+        .border_1()
+        .border_color(theme::border_strong())
+        .cursor_pointer()
+        .map(ui::focusable)
+        .bg(if on {
+            theme::fill_selected()
+        } else {
+            theme::background()
+        })
+        .hover(|s| s.bg(theme::fill_hover()))
+        .child(ui::icon(icon, 14.).text_color(if on {
+            theme::content()
+        } else {
+            theme::text_subtle()
+        }))
+}
+
+/// A share of a row for a field, which fills it.
+fn cell(field: impl IntoElement) -> gpui::Div {
+    div().flex_1().min_w_0().child(field)
+}
+
+/// A small square of a color.
+fn swatch_of(c: [u8; 4]) -> gpui::Div {
+    let color = gpui::Rgba {
+        r: c[0] as f32 / 255.,
+        g: c[1] as f32 / 255.,
+        b: c[2] as f32 / 255.,
+        a: c[3] as f32 / 255.,
+    };
+    div()
+        .size(px(12.))
+        .flex_none()
+        .rounded(ui::rad(ui::RADIUS_SM))
+        .border_1()
+        .border_color(theme::border())
+        .bg(color)
+}
+
+/// A segmented control for a property picked from a few values, filling its row.
 fn choice(
-    (key, label, options): Choice,
+    key: &'static str,
+    options: Choice,
     computed: &HashMap<&str, String>,
     cx: &mut Context<CanvasView>,
 ) -> gpui::Div {
@@ -624,36 +1420,39 @@ fn choice(
         .map(|(v, _)| *v)
         .find(|v| *v == current || (key == "text-align" && current == "start" && *v == "left"))
         .unwrap_or("");
-    div()
-        .flex()
-        .items_center()
-        .gap(ui::sp(6.))
-        .child(
-            ui::text(Type::Caption, theme::text_subtle(), label)
-                .w(px(LABEL_W))
-                .flex_none(),
-        )
-        .child(
-            // the track fills the row and its segments share it, so every row ends
-            // where the fields do
-            ui::segmented()
+    // the track fills the row and its segments share it, so every row ends where the
+    // fields do
+    ui::segmented()
+        .flex_1()
+        .children(options.iter().cloned().enumerate().map(|(i, (v, label))| {
+            ui::segment((key, i), None, label, v == current)
                 .flex_1()
-                .children(options.iter().cloned().enumerate().map(|(i, (v, label))| {
-                    ui::segment((key, i), None, label, v == current)
-                        .flex_1()
-                        .justify_center()
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            this.element_edit(
-                                Cmd::Style {
-                                    prop: key,
-                                    value: v.to_string(),
-                                },
-                                cx,
-                            );
-                            cx.notify();
-                        }))
-                })),
-        )
+                .justify_center()
+                // action: none, changes this view's selected element.
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.set_styles(vec![(key, v.to_string())], cx);
+                }))
+        }))
+}
+
+/// Packed or spread: whether a flex box's items keep together or share out the room.
+fn spread(c: &HashMap<&str, String>, cx: &mut Context<CanvasView>) -> gpui::Div {
+    let spread = c
+        .get("justify-content")
+        .is_some_and(|j| j == "space-between");
+    let seg = |i: usize, label: SharedString, on: bool, v: &'static str| {
+        ui::segment(("inspect-spread", i), None, label, on)
+            .flex_1()
+            .justify_center()
+            // action: none, changes this view's selected element.
+            .on_click(cx.listener(move |this, _, _, cx| {
+                this.set_styles(vec![("justify-content", v.into())], cx);
+            }))
+    };
+    ui::segmented()
+        .w_full()
+        .child(seg(0, t!("canvas-view-packed"), !spread, "flex-start"))
+        .child(seg(1, t!("canvas-view-spread"), spread, "space-between"))
 }
 
 #[cfg(test)]
@@ -672,22 +1471,22 @@ mod tests {
             ("color", "rgb(255, 0, 0)"),
             ("border-color", "rgb(0, 0, 0) rgb(1, 2, 3)"),
             ("font-size", "14px"),
+            ("opacity", "0.5"),
         ]);
-        let all: Vec<&Prop> = SECTIONS.iter().flat_map(|(_, l)| l.iter()).collect();
-        let get = |k: &str| value(all.iter().find(|p| p.key == k).unwrap(), &computed);
-        assert_eq!(get("padding"), "8 16");
+        let get = |k: &str| value(at(k), &computed);
+        assert_eq!(get("padding-y"), "8");
+        assert_eq!(get("padding-x"), "16");
+        assert_eq!(get("padding-left"), "16");
         assert_eq!(get("color"), "#ff0000");
         assert_eq!(get("border-color"), "#000000");
         assert_eq!(get("font-size"), "14");
-        assert_eq!(get("margin"), "0");
+        assert_eq!(get("margin-top"), "0");
+        assert_eq!(get("opacity"), "50%");
     }
 
     #[test]
-    fn every_field_sets_a_distinct_property() {
-        let mut keys: Vec<&str> = SECTIONS
-            .iter()
-            .flat_map(|(_, l)| l.iter().map(|p| p.key))
-            .collect();
+    fn every_field_has_its_own_key() {
+        let mut keys: Vec<&str> = PROPS.iter().map(|p| p.key).collect();
         let n = keys.len();
         keys.sort_unstable();
         keys.dedup();
@@ -695,64 +1494,83 @@ mod tests {
     }
 
     #[test]
-    fn fields_come_in_five_groups_in_order() {
-        let titles: Vec<&str> = SECTIONS.iter().map(|(t, _)| *t).collect();
-        assert_eq!(
-            titles,
-            ["LAYOUT", "APPEARANCE", "TYPE", "FILL", "STROKE", "EFFECTS"]
-        );
-        let group = |k: &str| {
-            SECTIONS
-                .iter()
-                .find(|(_, l)| l.iter().any(|p| p.key == k))
-                .map(|(t, _)| *t)
+    fn a_pair_writes_the_shorthand_and_keeps_the_other_sides() {
+        let computed = c(&[("padding", "8px 16px 4px 16px")]);
+        let Some(Cmd::Styles(decls)) = edit(at("padding-y"), "12", &computed) else {
+            panic!("a style edit")
         };
-        assert_eq!(group("padding"), Some("LAYOUT"));
-        assert_eq!(group("margin"), Some("LAYOUT"));
-        assert_eq!(group("font-size"), Some("TYPE"));
-        assert_eq!(group("background-color"), Some("FILL"));
-        assert_eq!(group("border-radius"), Some("APPEARANCE"));
-        assert_eq!(group("border-color"), Some("STROKE"));
-        assert_eq!(group("box-shadow"), Some("EFFECTS"));
-        assert_eq!(group("opacity"), Some("APPEARANCE"));
-    }
-
-    #[test]
-    fn numbers_pair_up_and_words_and_colors_take_a_row() {
-        let all: Vec<(&'static Prop, ())> = SECTIONS
-            .iter()
-            .find(|(t, _)| *t == "TYPE")
-            .unwrap()
-            .1
-            .iter()
-            .map(|p| (p, ()))
-            .collect();
-        let keys: Vec<Vec<&str>> = rows(&all)
-            .iter()
-            .map(|r| r.iter().map(|(p, _)| p.key).collect())
-            .collect();
-        assert_eq!(
-            keys,
-            [
-                vec!["font-family"],
-                vec!["font-size", "font-weight"],
-                vec!["line-height", "letter-spacing"],
-                vec!["color"],
-            ]
+        assert_eq!(decls[0], ("padding", "12px 16px".to_string()));
+        // the longhands go, or one set before would still win
+        assert!(
+            decls[1..]
+                .iter()
+                .all(|(k, v)| k.starts_with("padding-") && v.is_empty())
         );
+        let Some(Cmd::Styles(decls)) = edit(at("padding-left"), "0", &computed) else {
+            panic!("a style edit")
+        };
+        assert_eq!(decls[0], ("padding", "8px 16px 4px 0px".to_string()));
     }
 
     #[test]
-    fn a_gap_needs_items_and_a_stroke_color_needs_a_width() {
-        let all: Vec<&Prop> = SECTIONS.iter().flat_map(|(_, l)| l.iter()).collect();
-        let at = |k: &str| *all.iter().find(|p| p.key == k).unwrap();
-        let block = c(&[("display", "block"), ("border-width", "0px")]);
-        assert!(!applies(at("gap"), &block));
-        assert!(!applies(at("border-color"), &block));
-        let flex = c(&[("display", "flex"), ("border-width", "0px 1px")]);
-        assert!(applies(at("gap"), &flex));
-        assert!(applies(at("border-color"), &flex));
-        assert!(applies(at("width"), &block));
+    fn opacity_reads_and_writes_in_percent() {
+        let computed = c(&[("opacity", "1")]);
+        assert_eq!(
+            edit(at("opacity"), "40%", &computed),
+            Some(Cmd::Style {
+                prop: "opacity",
+                value: "0.4".into()
+            })
+        );
+        assert_eq!(number(at("opacity"), "40%"), Some(0.4));
+        assert_eq!(typed(at("opacity"), 0.4), "40%");
+    }
+
+    #[test]
+    fn a_drag_moves_by_steps_inside_the_range() {
+        let r = (0., 64., 1.);
+        assert_eq!(scrubbed(r, 8., 0.), 8.);
+        assert_eq!(scrubbed(r, 8., SCRUB_SPAN / 4.), 24.);
+        assert_eq!(scrubbed(r, 8., -SCRUB_SPAN), 0.);
+        assert_eq!(scrubbed(r, 8., SCRUB_SPAN * 2.), 64.);
+        // a value typed past the range is not pulled back by a small drag
+        assert_eq!(scrubbed(r, 200., 0.), 200.);
+        assert_eq!(scrubbed((100., 900., 100.), 400., 40.), 500.);
+    }
+
+    #[test]
+    fn sides_that_differ_need_a_field_each() {
+        assert!(!uneven("padding", &c(&[("padding", "8px 16px")])));
+        assert!(uneven("margin", &c(&[("margin", "120px 0px 0px")])));
+        assert!(!uneven("border-radius", &c(&[("border-radius", "28px")])));
+        assert!(uneven(
+            "border-radius",
+            &c(&[("border-radius", "28px 28px 0px 0px")])
+        ));
+    }
+
+    #[test]
+    fn a_shadow_takes_the_step_of_its_blur() {
+        assert_eq!(shadow_step("none"), 0);
+        assert_eq!(shadow_step("rgba(0, 0, 0, 0.25) 0px 4px 12px 0px"), 2);
+        assert_eq!(shadow_step("rgba(0, 0, 0, 0.3) 0px 30px 60px 0px"), 4);
+        assert_eq!(shadow_step("rgb(0, 0, 0) 0px 0px 0px 0px"), 1);
+    }
+
+    #[test]
+    fn fill_and_stroke_show_once_there_is_one() {
+        assert!(!has_fill(&c(&[("background-color", "rgba(0, 0, 0, 0)")])));
+        assert!(has_fill(&c(&[("background-color", "rgb(42, 36, 32)")])));
+        assert!(!has_border(&c(&[("border-width", "0px")])));
+        assert!(has_border(&c(&[("border-width", "0px 1px")])));
+    }
+
+    #[test]
+    fn a_pad_cell_names_where_items_sit() {
+        assert_eq!(third("normal"), Some(0));
+        assert_eq!(third("center"), Some(1));
+        assert_eq!(third("flex-end"), Some(2));
+        assert_eq!(third("space-between"), None);
     }
 
     #[test]
@@ -771,12 +1589,12 @@ mod tests {
         let mut s = Session::open("f".into(), Arc::from(html), 200, 100, None, 1., 0.);
         let p = s.page();
         let n = p.children(p.body().unwrap())[0];
-        let shown = |p: &Page, n, key: &str| {
-            let all: Vec<&Prop> = SECTIONS.iter().flat_map(|(_, l)| l.iter()).collect();
-            value(all.iter().find(|q| q.key == key).unwrap(), &computed(p, n))
+        let shown = |p: &Page, n, key: &str| value(at(key), &computed(p, n));
+        assert_eq!(shown(p, n, "opacity"), "100%");
+        let Some(Cmd::Style { value: typed, .. }) = edit(at("opacity"), "50%", &computed(p, n))
+        else {
+            panic!("a style edit")
         };
-        assert_eq!(shown(p, n, "opacity"), "1");
-        let typed = props::css(Kind::Number, "0.5").unwrap();
         let edits: Vec<_> = p
             .set_inline_style(n, "opacity", &typed)
             .into_iter()
@@ -785,11 +1603,11 @@ mod tests {
         // the other declarations stay
         assert!(patch.html.contains("opacity:0.5") && patch.html.contains("color:red"));
         s.apply(Arc::from(patch.html.as_str()), 200, 100, None, 0.);
-        assert_eq!(shown(s.page(), n, "opacity"), "0.5");
+        assert_eq!(shown(s.page(), n, "opacity"), "50%");
         // the inverse patch is the undo
         let back = apply_edits(&patch.html, &patch.inverse).unwrap();
         assert_eq!(back, html);
         s.apply(Arc::from(back.as_str()), 200, 100, None, 0.);
-        assert_eq!(shown(s.page(), n, "opacity"), "1");
+        assert_eq!(shown(s.page(), n, "opacity"), "100%");
     }
 }

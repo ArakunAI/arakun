@@ -28,7 +28,6 @@ src/branches_view.rs 11
 src/canvas_view.rs 1
 src/canvas_view/edit.rs 9
 src/canvas_view/elements.rs 3
-src/canvas_view/inspect.rs 1
 src/canvas_view/present.rs 5
 src/cloudflare_view.rs 18
 src/cloudflare_view/overview.rs 15

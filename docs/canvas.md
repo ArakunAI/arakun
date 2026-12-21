@@ -157,11 +157,16 @@ to select it, hover one to see it on the stage. The frame's page is laid out on 
 threads as soon as the frame is selected, so hovering and clicking only read that layout;
 `arakun canvas --stats` has an `elements` line with what hit tests and layouts cost.
 
-The Element panel on the right edits the selected element: its text (Ctrl+Enter), color,
-font, line height, letter spacing and alignment, fill and opacity, size, display and
-flex settings, gap, padding, margin, radius and border. Padding and margin take the CSS
-shorthand: `8` for every side, `8 16` for top and bottom then the sides. Enter applies a
-value (a bare number is px), Esc puts the field back. Each change sets a declaration of the element's
+The Element panel on the right edits the selected element: its text (Ctrl+Enter), layout,
+size, padding and margin, opacity, radius and shadow, type, fill and border. A number with
+a range (gap, opacity, radius, font size and weight, line height, letter spacing, border
+width) is a row you drag left or right; a click on it types the value instead. A flex or
+grid box's items are placed with a 3×3 pad: click the cell where they go. Padding and
+margin show a vertical and a horizontal field, or one per side when the sides differ or
+the button beside them is on; the radius has the same button for its corners. The shadow
+goes in steps from none to large, and its button opens the CSS for it. Fill and border
+show a + until the element has one. Enter applies a typed value (a bare number is px),
+Esc puts the field back. Each change sets a declaration of the element's
 inline style (or its text) and goes to the server as a `patch_html` of exactly the bytes
 it changes, so it can't land on a frame that changed elsewhere; if it doesn't apply, the
 tab says so and loads the frame again. The frame shows the change at once: lienzo lays it
