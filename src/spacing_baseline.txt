@@ -20,7 +20,6 @@ src/arakun_teams/sign_in.rs 1
 src/arakun_teams/view.rs 12
 src/artifacts_view.rs 4
 src/branches_view.rs 1
-src/canvas_view.rs 2
 src/canvas_view/edit.rs 2
 src/canvas_view/home.rs 12
 src/canvas_view/inspect.rs 2

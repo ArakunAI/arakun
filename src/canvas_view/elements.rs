@@ -21,7 +21,7 @@ use gpui::{
 };
 use lienzo::embed::{NodeBoxes, NodeRef, Quad};
 
-use super::{CanvasView, Done, PAGES_W};
+use super::{CanvasView, Done};
 use crate::canvas::Frame;
 use crate::canvas::element::{self, Nudge, Row, Session, Up};
 use crate::canvas::model::Op;
@@ -692,7 +692,7 @@ impl CanvasView {
         true
     }
 
-    fn enter_frame(&mut self, f: &Frame) {
+    pub(super) fn enter_frame(&mut self, f: &Frame) {
         self.selection = vec![f.id.clone()];
         self.gesture = None;
         self.elements.frame = Some(f.id.clone());
@@ -958,11 +958,7 @@ impl CanvasView {
                 .id("canvas-layers-panel")
                 .flex()
                 .flex_col()
-                .flex_none()
-                .w(px(PAGES_W))
-                .h_full()
-                .border_r_1()
-                .border_color(theme::border_subtle())
+                .size_full()
                 .child(
                     div()
                         .flex()

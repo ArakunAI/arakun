@@ -70,6 +70,7 @@ impl Document {
             .unwrap_or(0)
     }
 
+    #[cfg(test)]
     pub fn frame_count(&self) -> usize {
         self.pages.iter().map(|p| p.frames.len()).sum()
     }
