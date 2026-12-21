@@ -244,3 +244,11 @@ panel button at the top of the panel hides only the panel on the left (the bar t
 the button that shows it). The point in the middle of the canvas stays there as it grows.
 Neither is saved, and Esc leaves them as they are. Shift+1 fits every frame, Shift+2 zooms
 to the selected frames, and Shift+0 shows 100 %.
+
+A right click on a frame opens its menu: Copy (Ctrl+C puts its HTML on the clipboard,
+which Ctrl+V pastes as a new frame), Duplicate (Ctrl+D), Rename (F2 puts the cursor in
+its name in the Frame panel), Present from here, Copy frame ID, Export, Lock and Delete
+frame. Export opens beside the menu: PNG at 1x or 2x and the HTML are saved to the
+downloads folder (`XDG_DOWNLOAD_DIR` on Linux, else `~/Downloads`), and Copy as PNG puts
+a 2x image on the clipboard. A right click on the empty canvas offers Paste, Add frame,
+Zoom to fit and Present. Esc or a click elsewhere closes the menu.

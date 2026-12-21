@@ -50,6 +50,7 @@ mod elements;
 mod home;
 mod inline;
 mod inspect;
+mod menu;
 mod present;
 mod reorder;
 mod scenes;
@@ -521,6 +522,12 @@ pub struct CanvasView {
     zoom_pending: bool,
     /// The bottom bar's zoom menu is open.
     zoom_menu: bool,
+    /// The menu a right click opened, and the export it asked for while the frame's
+    /// source loads.
+    menu: Option<menu::Menu>,
+    export: Option<menu::Export>,
+    /// A line that says what was saved or copied, and when it went up.
+    flash: Option<(String, Instant)>,
     wake: mpsc::UnboundedSender<()>,
     /// Renders and exact renders on the pool, of this canvas or one shown before (those
     /// stop early, `live`).
@@ -681,6 +688,9 @@ impl CanvasView {
             side: side::Side::default(),
             zoom_pending: false,
             zoom_menu: false,
+            menu: None,
+            export: None,
+            flash: None,
             wake,
             flight: schedule::Flight::default(),
             live: Arc::new(AtomicU64::new(0)),
@@ -2036,6 +2046,10 @@ impl CanvasView {
             return;
         }
         let Some(b) = self.stage.get() else { return };
+        if e.button == MouseButton::Right {
+            self.open_menu(e.position, cx);
+            return;
+        }
         let pan =
             e.button == MouseButton::Middle || (e.button == MouseButton::Left && self.panning());
         if pan {
@@ -2187,6 +2201,9 @@ impl CanvasView {
         if self.canvas.is_none() && self.loading.is_none() && self.home_key(ev, cx) {
             cx.notify();
             return;
+        }
+        if (self.menu.is_some() || self.zoom_menu) && ev.keystroke.key == "escape" {
+            return self.close_menu(cx);
         }
         if self.chrome_key(ev, cx) {
             return;
@@ -3089,6 +3106,8 @@ impl Render for CanvasView {
         // with the chrome hidden the stage has the tab to itself
         let hidden = self.chrome.hidden && self.canvas.is_some();
         let hint = self.chrome_hint(window);
+        let flash = self.flash_line();
+        let menu = self.menu_layer(window, cx);
         let show_chrome = self.show_chrome_button(cx);
         let notice = self
             .notice
@@ -3136,6 +3155,7 @@ impl Render for CanvasView {
                             .children(side)
                             .children(bar)
                             .when_some(notice, |d, text| d.child(self.notice_pill(text, cx)))
+                            .children(flash)
                             .children(hint)
                             .children(show_chrome),
                     )
@@ -3158,6 +3178,7 @@ impl Render for CanvasView {
                         }),
                     )
             }))
+            .children(menu)
             .children(leaving)
             .children(overlay)
     }

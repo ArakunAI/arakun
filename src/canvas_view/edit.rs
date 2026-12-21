@@ -899,14 +899,14 @@ impl CanvasView {
         }
     }
 
-    fn view_frame(&self, id: &str) -> Option<&cm::FrameState> {
+    pub(super) fn view_frame(&self, id: &str) -> Option<&cm::FrameState> {
         self.remote.as_ref()?.view.frames.get(id)
     }
 
     /// Runs `then` on `ids` once their sources are here (undoing a delete or making a
     /// duplicate needs them), fetching what's missing first. `then` gets the ids asked
     /// for, not the selection when the fetch lands: it may have changed meanwhile.
-    fn with_sources(
+    pub(super) fn with_sources(
         &mut self,
         ids: Vec<String>,
         then: fn(&mut Self, Vec<String>, &mut Context<Self>),
@@ -1554,6 +1554,7 @@ impl CanvasView {
         let cmd = m.control || m.platform;
         let remote = self.remote.is_some();
         match k.key.as_str() {
+            "c" if cmd && !m.shift => self.copy_selected(cx),
             "a" if cmd => {
                 self.selection = self
                     .canvas
@@ -1583,6 +1584,7 @@ impl CanvasView {
                 self.nudge(dx, dy, cx);
             }
             "enter" if self.selection.len() == 1 => self.open_html_editor(cx),
+            "f2" if self.selection.len() == 1 => self.rename_selected(cx),
             _ => return false,
         }
         cx.notify();
@@ -1590,6 +1592,16 @@ impl CanvasView {
     }
 
     // ── the inspector ───────────────────────────────────────────────────────
+
+    /// F2: the selected frame's name in the inspector takes the focus, all selected.
+    pub(super) fn rename_selected(&mut self, cx: &mut Context<Self>) {
+        self.ensure_inspector(cx);
+        if let Some(name) = self.inspector.name.clone() {
+            name.update(cx, |i, cx| i.select_all_text(cx));
+            self.inspector.focus = Some(name.focus_handle(cx));
+        }
+        cx.notify();
+    }
 
     /// Opens the HTML editor on the selected frame, loading its source first if needed.
     pub(super) fn open_html_editor(&mut self, cx: &mut Context<Self>) {
