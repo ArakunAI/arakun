@@ -1,9 +1,13 @@
 //! What sits around the stage, and hiding it: Ctrl+\ (Cmd+\ on macOS) or Ctrl+. hides
 //! the toolbar, the side panels and the notice so the stage fills the tab, as in Figma.
 //! It is the view's own state, not saved, and Escape leaves it as it is (Escape still
-//! clears the selection).
+//! clears the selection). Ctrl+Shift+\ or the toolbar's panel button hides only the
+//! Pages or Layers panel on the left.
 
-use gpui::{Context, IntoElement, ParentElement as _, Styled as _, Window, div, point};
+use gpui::{
+    Context, IntoElement, ParentElement as _, StatefulInteractiveElement as _, Styled as _, Window,
+    div, point,
+};
 
 use std::time::{Duration, Instant};
 
@@ -19,6 +23,8 @@ const HINT_FOR: Duration = Duration::from_secs(2);
 pub(super) struct Chrome {
     /// Everything but the stage hidden.
     pub hidden: bool,
+    /// The Pages or Layers panel on the left hidden.
+    pub left_hidden: bool,
     /// When the "interface hidden" hint went up.
     hint_at: Option<Instant>,
     hint_out: motion::Leaving<()>,
@@ -54,6 +60,12 @@ impl CanvasView {
                 }
                 true
             }
+            "\\" | "|" if cmd && m.shift && !m.alt => {
+                if !ev.is_held {
+                    self.toggle_left_panel(cx);
+                }
+                true
+            }
             _ => false,
         }
     }
@@ -72,6 +84,24 @@ impl CanvasView {
             .detach();
         }
         cx.notify();
+    }
+
+    pub(super) fn toggle_left_panel(&mut self, cx: &mut Context<Self>) {
+        self.chrome.left_hidden = !self.chrome.left_hidden;
+        self.chrome.keep_center = true;
+        cx.notify();
+    }
+
+    /// The toolbar's button that shows and hides the panel on the left.
+    pub(super) fn left_panel_button(&self, cx: &mut Context<Self>) -> gpui::Stateful<gpui::Div> {
+        let label = if self.chrome.left_hidden {
+            t!("canvas-view-panel-show")
+        } else {
+            t!("canvas-view-panel-hide")
+        };
+        ui::icon_button("canvas-left-panel", "sidebar-left01", 14., label)
+            // action: none, shows or hides a panel of this view, which is not saved.
+            .on_click(cx.listener(|this, _, _, cx| this.toggle_left_panel(cx)))
     }
 
     /// The "interface hidden" hint over the top of the stage, while it is up and as it

@@ -2361,7 +2361,8 @@ impl CanvasView {
         )
     }
 
-    fn toolbar(&self, cx: &mut Context<Self>) -> gpui::Div {
+    /// The bar over the stage; `side` when there is a panel on the left to hide.
+    fn toolbar(&self, side: bool, cx: &mut Context<Self>) -> gpui::Div {
         let mut tools = ui::segmented();
         for (i, (tool, icon, label)) in [
             (Tool::Hand, "hand", t!("canvas-view-tool-hand")),
@@ -2470,6 +2471,7 @@ impl CanvasView {
             .py(crate::ui::sp(8.))
             .border_b_1()
             .border_color(theme::border_subtle())
+            .when(side, |d| d.child(self.left_panel_button(cx)))
             .child(
                 div()
                     .flex()
@@ -3261,11 +3263,12 @@ impl Render for CanvasView {
             .map(|i| (i, self.present.as_ref().is_some_and(|p| p.actual)));
         let mut overlay = None;
         self.sync_elements();
-        let toolbar = self.toolbar(cx);
         let pages = match self.layers_panel(cx) {
             Some(layers) => Some(layers),
             None => self.pages_panel(cx),
         };
+        let toolbar = self.toolbar(pages.is_some(), cx);
+        let pages = pages.filter(|_| !self.chrome.left_hidden);
         let inspector = match self.element_inspector(window, cx) {
             Some(i) => Some(i),
             None => self.inspector_panel(window, cx),

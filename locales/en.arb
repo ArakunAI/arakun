@@ -9995,6 +9995,14 @@
   "@canvas-view-present-exit": {
     "description": "Canvas tab › presenting: the tooltip and screen reader name of the button that stops presenting. Keep the key in brackets."
   },
+  "canvas-view-panel-hide": "Hide the panel (Ctrl+Shift+\\)",
+  "@canvas-view-panel-hide": {
+    "description": "Canvas tab › toolbar: the tooltip and screen reader name of the button that hides the Pages or Layers panel on the left. Keep the keys in brackets."
+  },
+  "canvas-view-panel-show": "Show the panel (Ctrl+Shift+\\)",
+  "@canvas-view-panel-show": {
+    "description": "Canvas tab › toolbar: the tooltip and screen reader name of the button that shows the Pages or Layers panel on the left again. Keep the keys in brackets."
+  },
   "canvas-view-chrome-hidden": "Interface hidden · {key} to show",
   "@canvas-view-chrome-hidden": {
     "description": "Canvas tab: a hint shown for a moment after the toolbar and panels are hidden so the canvas fills the tab. {key} is the shortcut that shows them again, such as Ctrl+\\."
