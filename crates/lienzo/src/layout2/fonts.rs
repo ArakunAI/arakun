@@ -42,6 +42,8 @@ struct Declared {
     ranges: Ranges,
     /// font-stretch (a range for variable faces), percent
     stretch: (f32, f32),
+    /// text sets the optical size axis, if the file has one
+    optical: bool,
 }
 
 type PlanKey = (
@@ -60,6 +62,8 @@ pub struct FaceKey {
     pub stretch: f32,
     pub size: f32,
     pub synthetic_italic: bool,
+    /// the optical size axis follows the font size (font-optical-sizing: auto)
+    pub optical: bool,
 }
 
 impl Eq for FaceKey {}
@@ -205,8 +209,8 @@ fn covers(ranges: &Ranges, ch: char) -> bool {
 }
 
 /// A family's matched face: its subsets (file and characters, the last one declared
-/// first), the used weight, synthetic italic.
-type FamilyMatch = (Vec<(usize, Ranges)>, f32, bool);
+/// first), the used weight, synthetic italic, optical sizing.
+type FamilyMatch = (Vec<(usize, Ranges)>, f32, bool, bool);
 
 enum Pending {
     Bytes(Vec<u8>),
@@ -373,6 +377,7 @@ impl FontDb {
                         file,
                         ranges: Ranges::default(),
                         stretch: (100., 100.),
+                        optical: true,
                     });
                 }
             }
@@ -382,7 +387,15 @@ impl FontDb {
     /// Declares the faces of a Google Fonts stylesheet as Chrome receives it: one face
     /// per weight/style and unicode-range subset. A bundled family uses its bundled file;
     /// the files of any other come through `fetch` when text first uses them.
-    pub fn declare_google_css(&mut self, css: &str, fetch: Option<&crate::Fetcher>) {
+    pub fn declare_google_css(&mut self, css: &str, href: &str, fetch: Option<&crate::Fetcher>) {
+        // the bundled Inter has an optical size axis; Google's only if the link asks for it
+        let query = href.replace("&amp;", "&").replace('+', " ").to_lowercase();
+        let optical: Vec<&str> = query
+            .split(['?', '&'])
+            .filter_map(|p| p.strip_prefix("family=")?.split_once(':'))
+            .filter(|(_, axes)| axes.split(['@', ',']).any(|a| a == "opsz"))
+            .map(|(family, _)| family)
+            .collect();
         for block in css.split("@font-face").skip(1) {
             let body = block.split('}').next().unwrap_or("");
             let body = body.split_once('{').map(|b| b.1).unwrap_or(body);
@@ -415,6 +428,7 @@ impl FontDb {
             let ranges = sorted_ranges(&unicode_ranges(&get("unicode-range").unwrap_or_default()));
             if let Some(file) = self.local(&family, italic, weight.0) {
                 self.declared.push(Declared {
+                    optical: optical.contains(&family.as_str()),
                     family,
                     weight,
                     italic,
@@ -468,6 +482,7 @@ impl FontDb {
                 file,
                 ranges: Ranges::default(),
                 stretch: (100., 100.),
+                optical: true,
             });
         }
     }
@@ -515,6 +530,7 @@ impl FontDb {
             file,
             ranges: Ranges::default(),
             stretch: (100., 100.),
+            optical: true,
         });
         true
     }
@@ -552,6 +568,7 @@ impl FontDb {
             file,
             ranges: Ranges::default(),
             stretch: (100., 100.),
+            optical: true,
         });
     }
 
@@ -658,7 +675,7 @@ impl FontDb {
             // the system font: fontconfig's default (FontCache::SystemFontFamily)
             "system-ui" => "sans",
             "serif" => "Times New Roman",
-            "monospace" | "ui-monospace" => "Monospace",
+            "monospace" => "Monospace",
             "cursive" => "Comic Sans MS",
             "fantasy" => "Impact",
             _ => "",
@@ -798,7 +815,8 @@ impl FontDb {
             let file = self.system_family(&fam, weight, italic)?;
             let f = &self.files[file];
             let w = weight.clamp(f.weight.0, f.weight.1);
-            return Some((vec![(file, Ranges::default())], w, italic && !f.italic));
+            let subsets = vec![(file, Ranges::default())];
+            return Some((subsets, w, italic && !f.italic, true));
         }
         if faces.iter().any(|d| d.italic == italic) {
             faces.retain(|d| d.italic == italic);
@@ -841,7 +859,7 @@ impl FontDb {
             .filter(|d| d.weight == best.weight && d.italic == best.italic)
             .map(|d| (d.file, d.ranges.clone()))
             .collect();
-        Some((subsets, used, synthetic_italic))
+        Some((subsets, used, synthetic_italic, best.optical))
     }
 
     /// The faces `family` has for `chars`, each with the characters it is for. A web
@@ -853,7 +871,7 @@ impl FontDb {
         chars: &[char],
     ) -> Vec<(FaceKey, Ranges)> {
         let needed = |r: &Ranges| chars.iter().any(|&c| covers(r, c));
-        let (subsets, weight, synthetic_italic) = loop {
+        let (subsets, weight, synthetic_italic, optical) = loop {
             let found = self.match_family(family, spec.weight, spec.italic, spec.stretch);
             let Some(mut found) = found else {
                 return Vec::new();
@@ -875,6 +893,7 @@ impl FontDb {
                     stretch: spec.stretch,
                     size,
                     synthetic_italic,
+                    optical,
                 };
                 (key, ranges)
             })
@@ -907,8 +926,7 @@ impl FontDb {
             if has(b"wdth") && key.stretch != 100. {
                 vars.push(("wdth", key.stretch));
             }
-            // font-optical-sizing: auto
-            if has(b"opsz") {
+            if key.optical && has(b"opsz") {
                 vars.push(("opsz", key.size));
             }
             let (s, h) = if vars.is_empty() {
@@ -1087,17 +1105,17 @@ impl FontDb {
     /// The primary font's average and maximum character widths in px (OS/2
     /// xAvgCharWidth and the head bounding box's width, as Skia's SkFontMetrics gives
     /// fAvgCharWidth and fMaxCharWidth), for form controls' default sizes.
-    pub fn char_widths(&mut self, spec: &FontSpec) -> (f32, f32) {
+    pub fn char_widths(&mut self, spec: &FontSpec) -> (f32, Option<f32>) {
         use skrifa::raw::TableProvider;
         let Some(key) = self.primary(spec) else {
-            return (0., 0.);
+            return (0., None);
         };
         let file = &self.files[key.file];
         let Ok(fref) = skrifa::FontRef::from_index(file.bytes.as_slice(), file.index) else {
-            return (0., 0.);
+            return (0., None);
         };
         let Ok(head) = fref.head() else {
-            return (0., 0.);
+            return (0., None);
         };
         let upm = head.units_per_em() as f32;
         let k = key.size / upm;
@@ -1106,7 +1124,14 @@ impl FontDb {
             .map(|o| o.x_avg_char_width() as f32 * k)
             .unwrap_or(0.);
         let max = (head.x_max() as f32 - head.x_min() as f32) * k;
-        (avg, max)
+        // fonts that give the width of a full-width character are measured by their 0
+        // (HasValidAvgCharWidth)
+        let zero = Self::width_of(&self.shape("0", spec), 0..usize::MAX);
+        if avg > zero * 1.7 {
+            return (zero, None);
+        }
+        // the average is rounded up from a half and left as it is below
+        (avg.max(avg.round()), Some(max))
     }
 
     /// Advances of `text` in `spec`: one (char index, advance + letter-spacing) per glyph,
@@ -1145,23 +1170,20 @@ impl FontDb {
                 keys.push((k, r));
             }
         }
-        // the font of each character: the family list, then system fallback
+        // the font of each cluster: the family list, then system fallback
         let mut face: Vec<Option<FaceKey>> = vec![None; chars.len()];
-        for (k, ranges) in &keys {
-            for (i, &ch) in chars.iter().enumerate() {
-                if face[i].is_none() && covers(ranges, ch) && self.has_char(*k, ch) {
-                    face[i] = Some(*k);
+        let clusters = clusters(text, &chars);
+        for &(a, b, look) in &clusters {
+            for (k, ranges) in &keys {
+                if self.shows(*k, ranges, &chars[a..b], look, spec) {
+                    face[a..b].fill(Some(*k));
+                    break;
                 }
             }
         }
-        for (i, &ch) in chars.iter().enumerate() {
-            if face[i].is_none() && (ch.is_whitespace() || ch.is_control()) {
-                face[i] = Some(primary);
-            }
-        }
         // System fallback runs per segment (emoji presentation or text) over all the
-        // characters still unshaped: one font per hint character, applied to every
-        // remaining character it has (HarfBuzzShaper's reshape queue,
+        // clusters still unshaped: one font per hint character, applied to every
+        // remaining cluster it has (HarfBuzzShaper's reshape queue,
         // FontFallbackIterator). Emoji first get the emoji font (kFallbackPriorityFonts).
         let locale = self.locale.clone();
         let mut used: Vec<FaceKey> = keys.iter().map(|k| k.0).collect();
@@ -1169,8 +1191,10 @@ impl FontDb {
             let mut asked: Vec<char> = Vec::new();
             let mut priority_done = !emoji;
             loop {
-                let rem: Vec<usize> = (0..chars.len())
-                    .filter(|&i| face[i].is_none() && is_emoji_presentation(chars[i]) == emoji)
+                let rem: Vec<(usize, usize, Look)> = clusters
+                    .iter()
+                    .copied()
+                    .filter(|&(a, _, look)| face[a].is_none() && look.is_emoji() == emoji)
                     .collect();
                 if rem.is_empty() {
                     break;
@@ -1184,9 +1208,9 @@ impl FontDb {
                     let hint = rem
                         .iter()
                         .skip(1)
-                        .map(|&i| chars[i])
+                        .map(|&(a, ..)| chars[a])
                         .find(|c| c.is_alphabetic())
-                        .unwrap_or(chars[rem[0]]);
+                        .unwrap_or(chars[rem[0].0]);
                     if asked.contains(&hint) {
                         break;
                     }
@@ -1199,6 +1223,7 @@ impl FontDb {
                     file,
                     weight: spec.weight.clamp(lo, hi),
                     synthetic_italic: spec.italic && !self.files[file].italic,
+                    optical: true,
                     ..primary
                 };
                 // a font already tried shapes nothing new (UniqueOrNext)
@@ -1206,9 +1231,9 @@ impl FontDb {
                     continue;
                 }
                 used.push(key);
-                for &i in &rem {
-                    if self.has_char(key, chars[i]) {
-                        face[i] = Some(key);
+                for &(a, b, look) in &rem {
+                    if self.shows(key, &Ranges::default(), &chars[a..b], look, spec) {
+                        face[a..b].fill(Some(key));
                     }
                 }
             }
@@ -1230,53 +1255,9 @@ impl FontDb {
             for (ci, (bi, _)) in run.char_indices().enumerate() {
                 byte_to_char[bi] = s + ci;
             }
-            let size = key.size;
-            let (hfont, advances) = {
-                let i = self.instance(key);
-                (i.1.clone(), i.2.clone())
-            };
-            let funcs = BlinkAdvances {
-                advances: &advances,
-            };
-            let shaper = ShaperFont::new(&hfont)
-                .with_scale((size * 65536.0) as i32)
-                .with_font_funcs(Some(&funcs));
-            let mut buf = Buffer::new();
-            buf.push_str(&run);
-            buf.guess_segment_properties();
-            let wanted = spec.features();
-            let features: Vec<harfrust::Feature> = wanted
-                .iter()
-                .map(|(tag, on)| harfrust::Feature::new(harfrust::Tag::new(tag), *on, ..))
-                .collect();
-            // the plan depends on the face and segment properties only (hb_shape_plan_create_cached)
-            let pk = (
-                key,
-                buf.direction(),
-                buf.script(),
-                buf.language().cloned(),
-                wanted,
-            );
-            let plan = (buf.direction() != harfrust::Direction::Invalid).then(|| {
-                &*self.plans.entry(pk).or_insert_with(|| {
-                    harfrust::ShapePlan::new(
-                        &hfont,
-                        buf.direction(),
-                        buf.script(),
-                        buf.language(),
-                        &features,
-                    )
-                })
-            });
-            if harfrust::shape(
-                &shaper,
-                &mut buf,
-                ShapeOptions::new().features(&features).plan(plan),
-            )
-            .is_err()
-            {
+            let Some(buf) = self.shape_run(key, &run, spec) else {
                 continue;
-            }
+            };
             // letter-spacing as TextRunLayoutUnit(float) (truncated), once per cluster
             // (ShapeResultSpacing::SetSpacing, ApplySpacingOrExpansion)
             let ls = (spec.letter_spacing * 65536.0) as i32 as i64;
@@ -1303,6 +1284,96 @@ impl FontDb {
         let v = Arc::new(out);
         self.shaped.insert(cache_key, v.clone());
         v
+    }
+
+    /// Shapes a run of text in one face.
+    fn shape_run(&mut self, key: FaceKey, run: &str, spec: &FontSpec) -> Option<Buffer> {
+        let (hfont, advances) = {
+            let i = self.instance(key);
+            (i.1.clone(), i.2.clone())
+        };
+        let funcs = BlinkAdvances {
+            advances: &advances,
+        };
+        let shaper = ShaperFont::new(&hfont)
+            .with_scale((key.size * 65536.0) as i32)
+            .with_font_funcs(Some(&funcs));
+        let mut buf = Buffer::new();
+        buf.push_str(run);
+        buf.guess_segment_properties();
+        let wanted = spec.features();
+        let features: Vec<harfrust::Feature> = wanted
+            .iter()
+            .map(|(tag, on)| harfrust::Feature::new(harfrust::Tag::new(tag), *on, ..))
+            .collect();
+        // the plan depends on the face and segment properties only (hb_shape_plan_create_cached)
+        let pk = (
+            key,
+            buf.direction(),
+            buf.script(),
+            buf.language().cloned(),
+            wanted,
+        );
+        let plan = (buf.direction() != harfrust::Direction::Invalid).then(|| {
+            &*self.plans.entry(pk).or_insert_with(|| {
+                harfrust::ShapePlan::new(
+                    &hfont,
+                    buf.direction(),
+                    buf.script(),
+                    buf.language(),
+                    &features,
+                )
+            })
+        });
+        harfrust::shape(
+            &shaper,
+            &mut buf,
+            ShapeOptions::new().features(&features).plan(plan),
+        )
+        .is_ok()
+        .then_some(buf)
+    }
+
+    /// Whether a face can show a cluster: it has every character, on its own or composed
+    /// with the ones before it, and it is a color font if the cluster asks for one.
+    fn shows(
+        &mut self,
+        key: FaceKey,
+        ranges: &Ranges,
+        cluster: &[char],
+        look: Look,
+        spec: &FontSpec,
+    ) -> bool {
+        if matches!(look, Look::Color | Look::Plain)
+            && self.is_color(key.file) != (look == Look::Color)
+        {
+            return false;
+        }
+        let inside = |c: char| covers(ranges, c) || stands_in(c);
+        if !cluster.iter().all(|&c| inside(c)) {
+            return false;
+        }
+        if cluster
+            .iter()
+            .all(|&c| self.has_char(key, c) || stands_in(c))
+        {
+            return true;
+        }
+        // an accented letter the font has only as one character
+        cluster.len() > 1 && {
+            let text: String = cluster.iter().collect();
+            self.shape_run(key, &text, spec)
+                .is_some_and(|b| b.glyph_infos().iter().all(|g| g.glyph_id != 0))
+        }
+    }
+
+    /// Whether a font has glyphs in color.
+    fn is_color(&self, file: usize) -> bool {
+        use skrifa::raw::TableProvider;
+        let f = &self.files[file];
+        skrifa::FontRef::from_index(f.bytes.as_slice(), f.index).is_ok_and(|f| {
+            f.colr().is_ok() || f.cbdt().is_ok() || f.sbix().is_ok() || f.svg().is_ok()
+        })
     }
 
     /// The width of characters `range` of a shaped text as ShapeResult(View) has it:
@@ -1429,25 +1500,97 @@ fn fc_match_cached(args: &[&str]) -> Option<Vec<u8>> {
     Some(out.stdout)
 }
 
-/// Emoji_Presentation characters (an approximation of the UCD property): they get their
-/// own segment with emoji fallback priority (RunSegmenter, FontFallbackPriority).
-fn is_emoji_presentation(c: char) -> bool {
-    let c = c as u32;
-    matches!(c,
-        0x231A..=0x231B | 0x23E9..=0x23EC | 0x23F0 | 0x23F3 | 0x25FD..=0x25FE | 0x2614..=0x2615
-        | 0x2648..=0x2653 | 0x267F | 0x2693 | 0x26A1 | 0x26AA..=0x26AB | 0x26BD..=0x26BE
-        | 0x26C4..=0x26C5 | 0x26CE | 0x26D4 | 0x26EA | 0x26F2..=0x26F3 | 0x26F5 | 0x26FA | 0x26FD
-        | 0x2705 | 0x270A..=0x270B | 0x2728 | 0x274C | 0x274E | 0x2753..=0x2755 | 0x2757
-        | 0x2795..=0x2797 | 0x27B0 | 0x27BF | 0x2B1B..=0x2B1C | 0x2B50 | 0x2B55
-        | 0x1F004 | 0x1F0CF | 0x1F18E | 0x1F191..=0x1F19A | 0x1F1E6..=0x1F1FF | 0x1F201
-        | 0x1F21A | 0x1F22F | 0x1F232..=0x1F236 | 0x1F238..=0x1F23A | 0x1F250..=0x1F251
-        | 0x1F300..=0x1F320 | 0x1F32D..=0x1F335 | 0x1F337..=0x1F37C | 0x1F37E..=0x1F393
-        | 0x1F3A0..=0x1F3CA | 0x1F3CF..=0x1F3D3 | 0x1F3E0..=0x1F3F0 | 0x1F3F4 | 0x1F3F8..=0x1F43E
-        | 0x1F440 | 0x1F442..=0x1F4FC | 0x1F4FF..=0x1F53D | 0x1F54B..=0x1F54E | 0x1F550..=0x1F567
-        | 0x1F57A | 0x1F595..=0x1F596 | 0x1F5A4 | 0x1F5FB..=0x1F64F | 0x1F680..=0x1F6C5 | 0x1F6CC
-        | 0x1F6D0..=0x1F6D2 | 0x1F6D5..=0x1F6D7 | 0x1F6DC..=0x1F6DF | 0x1F6EB..=0x1F6EC
-        | 0x1F6F4..=0x1F6FC | 0x1F7E0..=0x1F7EB | 0x1F7F0 | 0x1F90C..=0x1F93A | 0x1F93C..=0x1F945
-        | 0x1F947..=0x1F9FF | 0x1FA70..=0x1FAFF)
+/// What a grapheme cluster asks of its font (Blink's FontFallbackPriority): emoji fall
+/// back to the emoji font first, and a variation selector accepts no other kind of font.
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Look {
+    Text,
+    Emoji,
+    /// ends in U+FE0E: text, not emoji
+    Plain,
+    /// has U+FE0F: emoji, not text
+    Color,
+}
+
+impl Look {
+    fn is_emoji(self) -> bool {
+        matches!(self, Look::Emoji | Look::Color)
+    }
+
+    /// The classes of Chrome's emoji segmenter (emoji_presentation_scanner.rl).
+    fn of(cluster: &[char]) -> Look {
+        use unicode_properties::{EmojiStatus, UnicodeEmoji};
+        let status = cluster[0].emoji_status();
+        if !cluster[0].is_emoji_char() {
+            return Look::Text;
+        }
+        if cluster.get(1) == Some(&'\u{FE0E}') {
+            return Look::Plain;
+        }
+        if cluster.contains(&'\u{FE0F}') {
+            return Look::Color;
+        }
+        let flag = |c: char| ('\u{1F1E6}'..='\u{1F1FF}').contains(&c);
+        if flag(cluster[0]) {
+            return if cluster.len() > 1 {
+                Look::Emoji
+            } else {
+                Look::Text
+            };
+        }
+        let joined = cluster.contains(&'\u{200D}') || cluster.get(1) == Some(&'\u{20E0}');
+        let by_default = matches!(
+            status,
+            EmojiStatus::EmojiPresentation
+                | EmojiStatus::EmojiModifierBase
+                | EmojiStatus::EmojiPresentationAndModifierBase
+                | EmojiStatus::EmojiPresentationAndEmojiComponent
+                | EmojiStatus::EmojiPresentationAndModifierAndEmojiComponent
+        );
+        if joined || by_default {
+            Look::Emoji
+        } else {
+            Look::Text
+        }
+    }
+}
+
+/// The grapheme clusters of a text, by character index: shaping never splits one between
+/// fonts, so an emoji sequence or an accented letter stays whole.
+fn clusters(text: &str, chars: &[char]) -> Vec<(usize, usize, Look)> {
+    use unicode_segmentation::UnicodeSegmentation;
+    // nothing below U+0300 joins its neighbors or is an emoji on its own
+    if chars.iter().all(|&c| c < '\u{300}') {
+        return (0..chars.len()).map(|i| (i, i + 1, Look::Text)).collect();
+    }
+    let mut at = 0;
+    text.graphemes(true)
+        .map(|g| {
+            let a = at;
+            at += g.chars().count();
+            (a, at, Look::of(&chars[a..at]))
+        })
+        .collect()
+}
+
+/// Characters HarfBuzz shows with any font that has a space: the spaces of a set width
+/// (Chrome leaves the ideographic one to a font that has it) and the ones with no mark of
+/// their own.
+fn stands_in(c: char) -> bool {
+    matches!(
+        c as u32,
+        0xA0 | 0x2000..=0x200A | 0x202F | 0x205F
+            | 0xAD
+            | 0x034F
+            | 0x061C
+            | 0x180B..=0x180E
+            | 0x200B..=0x200F
+            | 0x202A..=0x202E
+            | 0x2060..=0x206F
+            | 0xFE00..=0xFE0F
+            | 0xFEFF
+            | 0xE0000..=0xE0FFF
+    ) || c.is_control()
 }
 
 /// Characters letter-spacing skips (Character::TreatAsZeroWidthSpace).
@@ -1604,7 +1747,7 @@ mod tests {
         let css = face("Cut", "cyrillic", "U+0301, U+0400-045F")
             + &face("Cut", "latin", "U+0000-00FF, U+2000-206F")
             + &face("Gone", "gone", "U+0000-00FF");
-        db.declare_google_css(&css, Some(&fetch));
+        db.declare_google_css(&css, "https://fonts.googleapis.com/css2", Some(&fetch));
         let cut = spec(&["cut", "inter"]);
         let latin = db.shape("a b", &cut);
         assert_eq!(*asked.lock().unwrap(), ["https://f/latin"]);
@@ -1652,6 +1795,51 @@ mod tests {
         if cfg!(windows) {
             let glyphs = db.shape("\u{0915}", &spec(&["arial"]));
             assert!(glyphs.iter().all(|g| g.id != 0), "{glyphs:?}");
+        }
+    }
+
+    #[test]
+    fn a_grapheme_cluster_is_never_split_between_faces() {
+        // an accented letter, a family joined by U+200D, a flag and a letter
+        let text = "e\u{301}\u{1F468}\u{200D}\u{1F469}\u{200D}\u{1F467}\u{1F1E8}\u{1F1F1}a";
+        let chars: Vec<char> = text.chars().collect();
+        assert_eq!(
+            clusters(text, &chars),
+            [
+                (0, 2, Look::Text),
+                (2, 7, Look::Emoji),
+                (7, 9, Look::Emoji),
+                (9, 10, Look::Text),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_clusters_look_follows_its_presentation() {
+        for (cluster, want) in [
+            ("a", Look::Text),
+            // text by default, unless U+FE0F asks for the emoji
+            ("\u{2764}", Look::Text),
+            ("\u{2764}\u{FE0F}", Look::Color),
+            ("\u{1F600}", Look::Emoji),
+            ("\u{1F600}\u{FE0E}", Look::Plain),
+            // a lone regional indicator is a letter, a pair is a flag
+            ("\u{1F1E8}", Look::Text),
+            ("\u{1F1E8}\u{1F1F1}", Look::Emoji),
+        ] {
+            let chars: Vec<char> = cluster.chars().collect();
+            assert_eq!(Look::of(&chars), want, "{cluster:?}");
+        }
+    }
+
+    #[test]
+    fn spaces_and_invisible_characters_need_no_font_of_their_own() {
+        for c in ['\u{A0}', '\u{2003}', '\u{200D}', '\u{FE0F}', '\u{AD}', '\n'] {
+            assert!(stands_in(c), "{c:?}");
+        }
+        // the ideographic space is left to a font that has it
+        for c in ['a', ' ', '\u{3000}', '\u{1F600}'] {
+            assert!(!stands_in(c), "{c:?}");
         }
     }
 }

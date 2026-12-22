@@ -101,12 +101,14 @@ pub(super) enum TileClip {
     /// coverage itself, zero outside (intersect)
     /// `starts` marks where the clip's RLE runs begin: SkAAClip keeps the builder's runs
     /// unmerged, and SkAAClipBlitter hands them on, so shaders shade one span per run.
+    /// `bw`: still an SkRegion, no antialiased clip having joined it.
     Aa {
         bounds: IntRect,
         cov: Vec<u8>,
         starts: Vec<bool>,
         inside: bool,
         clip_bounds: IntRect,
+        bw: bool,
     },
 }
 
@@ -116,13 +118,19 @@ impl TileClip {
     pub(super) fn scan_clip(&self, device: IntRect) -> (IntRect, bool) {
         match self {
             TileClip::Hole(_) => (device, false),
-            TileClip::Aa { clip_bounds, .. } => (
+            TileClip::Aa {
+                clip_bounds, bw, ..
+            } => (
                 clip_bounds
                     .intersect(&device)
                     .unwrap_or(IntRect::new(0, 0, 0, 0)),
-                true,
+                !bw,
             ),
         }
+    }
+
+    fn is_bw(&self) -> bool {
+        matches!(self, TileClip::Hole(_) | TileClip::Aa { bw: true, .. })
     }
 
     /// SkRasterClip::quickContains, which SkDraw's clipHandlesSprite asks before blitting a
@@ -189,6 +197,7 @@ impl TileClip {
             starts,
             inside: true,
             clip_bounds,
+            bw: self.is_bw() && other.is_bw(),
         })
     }
 
@@ -261,7 +270,7 @@ impl Blitter for ClipBlit<'_> {
     fn blit_op(&mut self, op: Op, x: i32, y: i32, width: i32, a: u8) {
         // neither clip blitter overrides blitAntiH2/V2: they arrive as blitAntiH
         let op = if op == Op::Interp { Op::AntiH } else { op };
-        let aa = matches!(self.clip, TileClip::Aa { .. });
+        let aa = !self.clip.is_bw();
         // the clip blitters pass runs on: a region splits where its spans do, an AA clip
         // where its RLE runs begin
         let mut xx = x;
@@ -517,16 +526,18 @@ impl Device<'_> {
                 ir.intersect(&self.clip).map(|_| TileClip::Hole(ir))
             }
             OutClip::InRect(_) => None,
-            OutClip::InRRect(rr) | OutClip::RRect(rr) => self.aa_clip(
+            OutClip::InRRect(rr) | OutClip::RRect(rr) => self.path_clip(
                 &self.map_path(&rrect::rrect_path(rr)),
                 matches!(clip, OutClip::InRRect(_)),
+                true,
             ),
         }
     }
 
-    /// An SkAAClip of a device path within the device clip: `inside` keeps the path (an
-    /// intersect clip), otherwise its outside (a difference clip).
-    pub(super) fn aa_clip(&self, p: &Path, inside: bool) -> Option<TileClip> {
+    /// A device path as a clip within the device clip: `inside` keeps the path (an
+    /// intersect clip), otherwise its outside (a difference clip). It is an SkAAClip, or an
+    /// SkRegion for a polygon that isn't antialiased.
+    pub(super) fn path_clip(&self, p: &Path, inside: bool, aa: bool) -> Option<TileClip> {
         let b = p.bounds()?;
         let ib = round_out(&b).intersect(&self.clip)?;
         let mut built = Canvas8::new(ib, 0);
@@ -535,7 +546,11 @@ impl Device<'_> {
             bounds: ib,
             starts: vec![false; (ib.width() * ib.height()) as usize],
         };
-        fill_path_ex(p, ib, &mut rec, false, true);
+        if aa {
+            fill_path_ex(p, ib, &mut rec, false, true);
+        } else {
+            crate::raster::fill_polygon(p, ib, &mut rec);
+        }
         let starts = rec.starts;
         let nz = super::nonzero_bounds(&built);
         // SkAAClip::trimBounds: an intersect clip shrinks to its coverage
@@ -551,6 +566,7 @@ impl Device<'_> {
             starts,
             inside,
             clip_bounds,
+            bw: !aa,
         })
     }
 

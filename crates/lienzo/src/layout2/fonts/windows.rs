@@ -21,7 +21,7 @@ fn generic(name: &str) -> Option<&'static str> {
     Some(match name {
         "sans-serif" => "Arial",
         "serif" => "Times New Roman",
-        "monospace" | "ui-monospace" => "Consolas",
+        "monospace" => "Consolas",
         // the system font: the message font (FontCache::SystemFontFamily)
         "system-ui" => "Segoe UI",
         "cursive" => "Comic Sans MS",

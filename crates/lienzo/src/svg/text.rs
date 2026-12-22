@@ -386,8 +386,7 @@ impl<'a> Rec<'a> {
     ) -> Option<(RF, RF)> {
         let mut host = self.host?.borrow_mut();
         // SVGLayoutSupport::CalculateScreenFontSizeScalingFactor: from the transform to the
-        // root's layer, without SVGRootPainter's scale to the pixel-snapped size or the
-        // image's source-to-destination concat
+        // root's layer, without an image's source-to-destination concat
         let l = &ctm.0;
         let factor =
             (((l[0] * l[0] + l[1] * l[1]) + (l[2] * l[2] + l[3] * l[3])) / 2.).sqrt() as f32;

@@ -39,10 +39,12 @@ mod shadow;
 pub mod shape;
 mod solid;
 pub mod stroke;
+mod styled_stroke;
 pub mod text;
 
 use crate::layers::Area;
 use crate::raster::{Blitter, Canvas8, FillRule, IntRect, Op, Path, Rect, fill_path_ex};
+use crate::value::LineStyle;
 use rrect::{FloatRoundedRect, RRect, Radii};
 use shadow::{ClipBlit, TileClip};
 use std::sync::Arc;
@@ -339,6 +341,29 @@ pub struct BitmapShader {
     pub nearest: bool,
 }
 
+impl BitmapShader {
+    /// The same image for the raster pipeline.
+    fn pipeline(&self) -> image::ImageShader {
+        let tile = if self.repeat {
+            image::TileMode::Repeat
+        } else {
+            image::TileMode::Clamp
+        };
+        image::ImageShader {
+            image: self.image.clone(),
+            local: self.local,
+            tile: (tile, tile),
+            filter: if self.nearest {
+                image::Filter::Nearest
+            } else {
+                image::Filter::Linear
+            },
+            opaque: self.opaque,
+            mats: vec![],
+        }
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct Paint {
     pub color: Color,
@@ -437,20 +462,7 @@ impl Device<'_> {
         if self.is_translate() {
             return moved(r, self.dx, self.dy);
         }
-        let pts = [
-            (r.left, r.top),
-            (r.right, r.top),
-            (r.left, r.bottom),
-            (r.right, r.bottom),
-        ]
-        .map(|(x, y)| self.map(x, y));
-        let (xs, ys) = (pts.map(|p| p.0), pts.map(|p| p.1));
-        Rect {
-            left: xs.into_iter().fold(f32::MAX, f32::min),
-            top: ys.into_iter().fold(f32::MAX, f32::min),
-            right: xs.into_iter().fold(f32::MIN, f32::max),
-            bottom: ys.into_iter().fold(f32::MIN, f32::max),
-        }
+        map_corners(&self.ctm(), r)
     }
 
     /// The CTM keeps rects rects (no skew or rotation off the axes).
@@ -563,7 +575,34 @@ impl Device<'_> {
         let clip = self.out_clip.clone();
         let ctm = self.ctm();
         let (mut cb, mut gb, mut ib, mut lb, state, grad, img);
+        // legacy_shader_can_handle: the legacy sampler only knows scales and translates, a
+        // turned image goes through the raster pipeline
+        let turned = match paint.shader.as_deref() {
+            Some(Shader::Bitmap(b)) if !self.rect_stays_rect() => Some(b.pipeline()),
+            Some(Shader::Image(s)) => Some(s.clone()),
+            _ => None,
+        };
         let inner: &mut dyn Blitter = match paint.shader.as_deref() {
+            _ if turned.is_some() => {
+                let Some(pipe) = turned
+                    .as_ref()
+                    .and_then(|s| image::ImagePipeline::new(s, &ctm))
+                else {
+                    return;
+                };
+                img = pipe;
+                ib = gradient::ShaderBlit {
+                    px: self.px,
+                    stride: self.stride,
+                    ox: self.ox,
+                    oy: self.oy,
+                    keep: self.keep,
+                    pipe: &img,
+                    alpha: paint.color.a,
+                    interp_as_anti_h,
+                };
+                &mut ib
+            }
             Some(Shader::Bitmap(b)) => {
                 let total = matrix::Matrix::concat(&ctm, &b.local);
                 let alpha = (paint.color.a.clamp(0., 1.) * 255. + 0.5) as u8;
@@ -603,21 +642,7 @@ impl Device<'_> {
                 };
                 &mut gb
             }
-            Some(Shader::Image(s)) => {
-                img = image::ImagePipeline::new(s, &ctm);
-                ib = gradient::ShaderBlit {
-                    px: self.px,
-                    stride: self.stride,
-                    ox: self.ox,
-                    oy: self.oy,
-                    keep: self.keep,
-                    pipe: &img,
-                    alpha: paint.color.a,
-                    interp_as_anti_h,
-                };
-                &mut ib
-            }
-            None => {
+            Some(Shader::Image(_)) | None => {
                 cb = ColorBlit::new(self, paint.color.sk());
                 if cb.mode == Mode::Pipeline {
                     // the paint's float color, not its 8-bit SkColor
@@ -979,6 +1004,24 @@ fn map_rect(m: &matrix::Matrix, r: &Rect) -> Rect {
     }
 }
 
+/// SkMatrix::mapRect: the box around the mapped corners.
+pub(crate) fn map_corners(m: &matrix::Matrix, r: &Rect) -> Rect {
+    let pts = [
+        (r.left, r.top),
+        (r.right, r.top),
+        (r.left, r.bottom),
+        (r.right, r.bottom),
+    ]
+    .map(|(x, y)| m.map_point(x, y));
+    let (xs, ys) = (pts.map(|p| p.0), pts.map(|p| p.1));
+    Rect {
+        left: xs.into_iter().fold(f32::MAX, f32::min),
+        top: ys.into_iter().fold(f32::MAX, f32::min),
+        right: xs.into_iter().fold(f32::MIN, f32::max),
+        bottom: ys.into_iter().fold(f32::MIN, f32::max),
+    }
+}
+
 // ---------------------------------------------------------------------------------------
 // Display list and tiled playback
 
@@ -1035,6 +1078,38 @@ pub struct ClipPathOp {
     /// a ClipRectOp (anti-aliased) in the same space, applied first
     pub rect: Option<Rect>,
     pub path: Option<Path>,
+    /// whether the path is antialiased; one that isn't must be a polygon
+    pub aa: bool,
+}
+
+impl ClipPathOp {
+    /// A rounded rect or an oval, which clips on its own.
+    pub fn rounded(mats: Vec<matrix::Matrix>, path: Path) -> ClipPathOp {
+        ClipPathOp {
+            mats,
+            rect: None,
+            path: Some(path),
+            aa: true,
+        }
+    }
+
+    /// UpdateClipPathClip: a path that is a rect (SkPath::isRect) clips as one, any other
+    /// inside the whole pixels around it (cc: ClipRectOp, then ClipPathOp).
+    pub fn new(mats: Vec<matrix::Matrix>, path: Path) -> ClipPathOp {
+        let as_rect = path.as_rect();
+        let enclosing = |b: Rect| Rect {
+            left: b.left.floor(),
+            top: b.top.floor(),
+            right: b.right.ceil(),
+            bottom: b.bottom.ceil(),
+        };
+        ClipPathOp {
+            mats,
+            rect: as_rect.or_else(|| path.bounds().map(enclosing)),
+            path: as_rect.is_none().then_some(path),
+            aa: true,
+        }
+    }
 }
 
 /// An effect's SaveLayerAlphaOp.
@@ -1238,21 +1313,7 @@ pub(crate) fn op_bounds(op: &DrawOp) -> Option<Rect> {
                     },
                 });
             }
-            let b = acc?;
-            let pts = [
-                (b.left, b.top),
-                (b.right, b.top),
-                (b.left, b.bottom),
-                (b.right, b.bottom),
-            ]
-            .map(|(x, y)| m.map_point(x, y));
-            let (xs, ys) = (pts.map(|p| p.0), pts.map(|p| p.1));
-            let r = Rect {
-                left: xs.into_iter().fold(f32::MAX, f32::min),
-                top: ys.into_iter().fold(f32::MAX, f32::min),
-                right: xs.into_iter().fold(f32::MIN, f32::max),
-                bottom: ys.into_iter().fold(f32::MIN, f32::max),
-            };
+            let r = map_corners(m, &acc?);
             out(&r, 2.)
         }
         _ => return None,
@@ -1817,45 +1878,19 @@ fn play_tiled(
 /// contents op by op.
 fn run_all(dev: &mut Device, ops: &[DrawOp], full: IntRect) {
     for op in ops {
-        if dev.is_translate()
-            && let Some(b) = op_bounds(op)
-        {
-            // text masks sit at the floor of the translate: one more pixel of slack
+        // text masks sit in device pixels, the rest maps through the CTM
+        let b = match op {
+            DrawOp::Text(t) => t.placed_bounds(dev.dx, dev.dy),
+            _ => op_bounds(op).map(|b| dev.map_rect(&b)),
+        };
+        if let Some(d) = b {
             let c = dev.clip;
-            let (l, t) = (b.left + dev.dx - 2., b.top + dev.dy - 2.);
-            let (r, bt) = (b.right + dev.dx + 2., b.bottom + dev.dy + 2.);
-            if r < c.left as f32 || l > c.right as f32 || bt < c.top as f32 || t > c.bottom as f32 {
+            if d.right + 2. < c.left as f32
+                || d.left - 2. > c.right as f32
+                || d.bottom + 2. < c.top as f32
+                || d.top - 2. > c.bottom as f32
+            {
                 continue;
-            }
-        } else if dev.is_scale_translate()
-            && let Some(b) = op_bounds(op)
-        {
-            // under the device scale factor: text masks are recorded in device pixels
-            // (`text_device_bounds`), the rest maps through the CTM
-            let d = match op {
-                DrawOp::Text(t) => t.device_bounds().map(|b| {
-                    moved(
-                        &Rect {
-                            left: b.left as f32,
-                            top: b.top as f32,
-                            right: b.right as f32,
-                            bottom: b.bottom as f32,
-                        },
-                        dev.dx.floor(),
-                        dev.dy.floor(),
-                    )
-                }),
-                _ => Some(dev.map_rect(&b)),
-            };
-            if let Some(d) = d {
-                let c = dev.clip;
-                if d.right + 2. < c.left as f32
-                    || d.left - 2. > c.right as f32
-                    || d.bottom + 2. < c.top as f32
-                    || d.top - 2. > c.bottom as f32
-                {
-                    continue;
-                }
             }
         }
         run(dev, op, full);
@@ -1891,18 +1926,12 @@ fn run(dev: &mut Device, op: &DrawOp, full: IntRect) {
             eprintln!("paint2: composited effects inside a layer's ops are not supported")
         }
         DrawOp::Text(t) => {
-            // the tile's kept pixels in absolute coordinates; glyph masks under a
-            // fractional translate were placed by the recorder relative to its floor
-            // under a device scale factor's scale the recorder placed the masks in device
-            // pixels relative to the floor of the device translate, as under a translate
-            if !dev.is_scale_translate() {
-                eprintln!("paint2: text under a non-translate transform is not supported");
-                return;
-            }
+            // the recorder placed the glyph masks in device pixels from the whole pixels
+            // of the device translate
             let Some(k) = dev.keep.intersect(&dev.clip) else {
                 return;
             };
-            let (ax, ay) = (dev.dx.floor() as i32, dev.dy.floor() as i32);
+            let (ax, ay) = t.origin(dev.dx, dev.dy);
             let area = IntRect::new(k.left - ax, k.top - ay, k.right - ax, k.bottom - ay);
             let clip = dev.out_clip.as_deref().map(|c| (c, ax, ay));
             text::draw(
@@ -1922,19 +1951,21 @@ fn run(dev: &mut Device, op: &DrawOp, full: IntRect) {
     }
 }
 
-/// save + concat + ops + restore on one tile. A translate moves the device's CTM;
-/// other matrices are not supported yet.
+/// The CTM inside a transform op: SkMatrix::preConcat, which on a translate CTM is float
+/// adds for another translate (preTranslate).
+pub fn concat(ctm: &matrix::Matrix, m: &matrix::Matrix) -> matrix::Matrix {
+    if (ctm.type_mask() | m.type_mask()) & !matrix::TRANSLATE == 0 {
+        matrix::Matrix::translate(ctm.0[2] + m.0[2], ctm.0[5] + m.0[5])
+    } else {
+        matrix::Matrix::concat(ctm, m)
+    }
+}
+
+/// save + concat + ops + restore on one tile.
 fn transformed(dev: &mut Device, m: &matrix::Matrix, ops: &[DrawOp], full: IntRect) {
     let saved = (dev.dx, dev.dy, dev.lin);
-    if m.type_mask() & !matrix::TRANSLATE == 0 && dev.is_translate() {
-        // SkMatrix::preTranslate on a translate CTM: float adds
-        dev.dx += m.0[2];
-        dev.dy += m.0[5];
-    } else {
-        // SkMatrix::preConcat
-        let c = matrix::Matrix::concat(&dev.ctm(), m).0;
-        (dev.dx, dev.dy, dev.lin) = (c[2], c[5], [c[0], c[1], c[3], c[4]]);
-    }
+    let c = concat(&dev.ctm(), m);
+    (dev.dx, dev.dy, dev.lin) = (c.0[2], c.0[5], c.linear());
     run_all(dev, ops, full);
     (dev.dx, dev.dy, dev.lin) = saved;
 }
@@ -1968,7 +1999,7 @@ fn clip_ops(dev: &mut Device, clip: &RRect, ops: &[DrawOp], full: IntRect) {
         dev.clip = c;
     } else {
         let p = dev.map_path(&rrect::rrect_path(clip));
-        if !push_aa_clip(dev, &p) {
+        if !push_clip(dev, &p, true) {
             return;
         }
     }
@@ -1977,13 +2008,13 @@ fn clip_ops(dev: &mut Device, clip: &RRect, ops: &[DrawOp], full: IntRect) {
     dev.out_clip = saved_out;
 }
 
-/// clipPath(devPath, anti-aliased) onto the device's clip: false when nothing is left.
-fn push_aa_clip(dev: &mut Device, p: &Path) -> bool {
+/// clipPath(devPath, aa) onto the device's clip: false when nothing is left.
+fn push_clip(dev: &mut Device, p: &Path, aa: bool) -> bool {
     let saved = dev.clip;
     // SkRasterClip(devPath, getBounds(), aa): the new clip is scan-converted within
     // the current clip's bounds, which changes AAA where the path pokes out of them
     dev.clip = dev.clip_bounds();
-    let built = dev.aa_clip(p, true);
+    let built = dev.path_clip(p, true, aa);
     dev.clip = saved;
     let Some(c) = built else { return false };
     // SkRasterClip::updateCacheAndReturnNonEmpty: an AA clip that SkAAClip::isRect calls a
@@ -2040,7 +2071,7 @@ fn aa_clip_is_rect(c: &TileClip) -> Option<IntRect> {
 fn clip_out_ops(dev: &mut Device, rr: &RRect, ops: &[DrawOp], full: IntRect) {
     let (saved, saved_out) = (dev.clip, dev.out_clip.clone());
     let p = dev.map_path(&rrect::rrect_path(rr));
-    let built = dev.aa_clip(&p, false);
+    let built = dev.path_clip(&p, false, true);
     if let Some(c) = built {
         let c = match &dev.out_clip {
             None => Some(c),
@@ -2059,12 +2090,8 @@ fn clip_out_ops(dev: &mut Device, rr: &RRect, ops: &[DrawOp], full: IntRect) {
 /// save + clipPath(path, AA) + ops + restore on one tile, the path mapped as a shape's
 /// geometry is (the tile translate, then the chain).
 fn clip_path_ops(dev: &mut Device, c: &ClipPathOp, ops: &[DrawOp], full: IntRect) {
-    if !dev.is_translate() && !dev.is_scale_translate() {
-        eprintln!("paint2: clip paths under a non-translate transform are not supported");
-        return;
-    }
     let (saved, saved_out) = (dev.clip, dev.out_clip.clone());
-    // the device's CTM (the device scale factor's scale and the translate), then the chain
+    // the device's CTM, then the chain
     let mut ctm = if dev.is_translate() {
         matrix::Matrix::translate(dev.dx, dev.dy)
     } else {
@@ -2076,7 +2103,7 @@ fn clip_path_ops(dev: &mut Device, c: &ClipPathOp, ops: &[DrawOp], full: IntRect
     let ok = c.rect.is_none_or(|r| clip_rect_aa(dev, &r, &ctm))
         && c.path
             .as_ref()
-            .is_none_or(|p| push_aa_clip(dev, &shape::transformed(p, &ctm)));
+            .is_none_or(|p| push_clip(dev, &shape::transformed(p, &ctm), c.aa));
     if ok {
         run_all(dev, ops, full);
     }
@@ -2091,7 +2118,7 @@ fn clip_path_ops(dev: &mut Device, c: &ClipPathOp, ops: &[DrawOp], full: IntRect
 fn clip_rect_aa(dev: &mut Device, r: &Rect, ctm: &matrix::Matrix) -> bool {
     let v = &ctm.0;
     if v[1] != 0. || v[3] != 0. {
-        return push_aa_clip(dev, &shape::transformed(&rrect::rect_path(r), ctm));
+        return push_clip(dev, &shape::transformed(&rrect::rect_path(r), ctm), true);
     }
     let (a, b) = (svg_map(ctm, r.left, r.top), svg_map(ctm, r.right, r.bottom));
     let d = Rect {
@@ -2119,7 +2146,7 @@ fn clip_rect_aa(dev: &mut Device, r: &Rect, ctm: &matrix::Matrix) -> bool {
         dev.clip = c;
         return true;
     }
-    push_aa_clip(dev, &rrect::rect_path(&d))
+    push_clip(dev, &rrect::rect_path(&d), true)
 }
 
 fn svg_map(m: &matrix::Matrix, x: f32, y: f32) -> (f32, f32) {
@@ -2339,12 +2366,8 @@ fn single_op_in_tile<'a>(dev: &Device, ops: &'a [DrawOp]) -> Option<&'a DrawOp> 
     let mut found = None;
     for op in ops {
         let meets = match op {
-            DrawOp::Text(t) => t.device_bounds().is_none_or(|b| {
-                let (dx, dy) = (dev.dx.floor(), dev.dy.floor());
-                b.right as f32 + dx > c.left
-                    && b.left as f32 + dx < c.right
-                    && b.bottom as f32 + dy > c.top
-                    && b.top as f32 + dy < c.bottom
+            DrawOp::Text(t) => t.placed_bounds(dev.dx, dev.dy).is_none_or(|b| {
+                b.right > c.left && b.left < c.right && b.bottom > c.top && b.top < c.bottom
             }),
             _ => {
                 // the display item's visual rect: the drawing's own rect, enclosed in whole
@@ -2722,27 +2745,43 @@ impl Len {
     }
 }
 
-/// One solid border side (width 0 = none).
+/// One border side (width 0 = none).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Side {
     pub width: i32,
     pub color: Color,
-    /// border-style: dashed (otherwise solid)
-    pub dashed: bool,
+    pub style: LineStyle,
 }
 
 impl Side {
     pub const NONE: Side = Side {
         width: 0,
         color: Color::rgba(0, 0, 0, 0.),
-        dashed: false,
+        style: LineStyle::Solid,
     };
+
+    /// BorderEdge's constructor: a double border needs 3 px for its two lines and the gap,
+    /// a groove and a ridge 2 for their halves.
+    pub fn new(width: i32, color: Color, style: LineStyle) -> Side {
+        let style = match style {
+            LineStyle::Double if width < 3 => LineStyle::Solid,
+            LineStyle::Groove | LineStyle::Ridge if width < 2 => LineStyle::Solid,
+            _ => style,
+        };
+        Side {
+            width,
+            color,
+            style,
+        }
+    }
+
     fn present(&self) -> bool {
         self.width > 0
     }
-    /// BorderEdge::ObscuresBackgroundEdge: opaque and solid
+    /// BorderEdge::ObscuresBackgroundEdge: opaque all along its outer edge
     fn obscures(&self) -> bool {
-        self.present() && self.color.is_opaque() && !self.dashed
+        let gaps = matches!(self.style, LineStyle::Dashed | LineStyle::Dotted);
+        self.present() && self.color.is_opaque() && !gaps
     }
     /// BorderEdge::ShouldRender
     fn renders(&self) -> bool {
@@ -2811,9 +2850,39 @@ enum Bleed {
 }
 
 impl BoxStyle {
+    /// A box that paints nothing by itself, for what follows its shape. `layout`: its rect
+    /// (x, y, w, h) in 1/64 px.
+    pub fn shape(layout: [i32; 4], radii: [(Len, Len); 4]) -> BoxStyle {
+        let px = |v: i32| (v + 32).div_euclid(64);
+        let [x, y, w, h] = layout;
+        BoxStyle {
+            x: px(x),
+            y: px(y),
+            w: px(x + w) - px(x),
+            h: px(y + h) - px(y),
+            background: None,
+            border: [Side::NONE; 4],
+            radii,
+            padding: [0; 4],
+            layers: vec![],
+            color_clip: Area::Border,
+            text: vec![],
+            shadows: vec![],
+            layout: Some(layout),
+            strip: None,
+            inline: false,
+        }
+    }
+
     /// The border box with its radii (the backdrop-filter bounds).
     pub fn border_clip(&self) -> RRect {
         self.outer().to_sk()
+    }
+
+    /// The border box with its sides `by` (top, right, bottom, left, in 1/64 px) further in,
+    /// and its corners with them.
+    pub fn inset_clip(&self, by: [i32; 4]) -> RRect {
+        self.grown(by.map(|v| -v)).to_sk()
     }
 
     /// The overflow clip: the padding box with the inner border radii.
@@ -2849,43 +2918,36 @@ impl BoxStyle {
 
     /// ContouredBorderGeometry::PixelSnappedContouredInnerBorder
     fn inner(&self) -> FloatRoundedRect {
-        let [t, r, b, l] = self.border.map(|s| s.width);
-        let rect = Rect {
-            left: (self.x + l) as f32,
-            top: (self.y + t) as f32,
-            right: ((self.x + self.w - r).max(self.x + l)) as f32,
-            bottom: ((self.y + self.h - b).max(self.y + t)) as f32,
-        };
-        let mut f = FloatRoundedRect::new(rect, Radii::default());
-        if self.has_radius() {
-            let mut o = self.outer();
-            o.outset(-t as f32, -r as f32, -b as f32, -l as f32);
-            f.radii = o.radii;
-        }
-        f
+        self.grown(self.border.map(|s| -s.width * 64))
     }
 
-    /// The content box with the radii left inside the border and the padding
-    /// (PixelSnappedContouredBorderWithOutsets).
+    /// The content box with the radii left inside the border and the padding.
     fn content(&self) -> FloatRoundedRect {
+        self.grown(std::array::from_fn(|i| {
+            -self.border[i].width * 64 - self.padding[i]
+        }))
+    }
+
+    /// The border box with its sides moved out by `by` (top, right, bottom, left, in 1/64
+    /// px; negative ones move in), then snapped, and its rounded corners grown with them
+    /// (PixelSnappedContouredBorderWithOutsets).
+    fn grown(&self, [t, r, b, l]: [i32; 4]) -> FloatRoundedRect {
         let [x, y, w, h] = self
             .layout
             .unwrap_or([self.x, self.y, self.w, self.h].map(|v| v * 64));
-        let [t, r, b, l]: [i32; 4] =
-            std::array::from_fn(|i| self.border[i].width * 64 + self.padding[i]);
         let px = |v: i32| ((v + 32).div_euclid(64)) as f32;
-        let (left, top) = (px(x + l), px(y + t));
+        let (left, top) = (px(x - l), px(y - t));
         let rect = Rect {
             left,
             top,
-            right: px(x + w - r).max(left),
-            bottom: px(y + h - b).max(top),
+            right: px(x + w + r).max(left),
+            bottom: px(y + h + b).max(top),
         };
         let mut f = FloatRoundedRect::new(rect, Radii::default());
         if self.has_radius() {
             let mut o = self.outer();
             let [t, r, b, l] = [t, r, b, l].map(|v| v as f32 / 64.);
-            o.outset(-t, -r, -b, -l);
+            o.outset(t, r, b, l);
             f.radii = o.radii;
         }
         f
@@ -2944,11 +3006,26 @@ pub fn record_box_ex(s: &BoxStyle, background: bool) -> Vec<DrawOp> {
         vec![]
     };
     ops.extend(shadow::record_inset(s));
-    ops.extend(border(s, bleed));
+    ops.extend(border::border(s, bleed));
     if bleed == Bleed::ClipLayer {
         ops = vec![DrawOp::ClipLayer(s.outer().to_sk(), ops)];
     }
     [shadows, ops].concat()
+}
+
+/// An outline `offset` px out of the box's border edge.
+pub fn record_outline(s: &BoxStyle, line: Side, offset: i32) -> Vec<DrawOp> {
+    border::outline(s, line, offset)
+}
+
+/// A solid outline around several boxes (left, top, right, bottom in whole px) as one shape.
+pub fn record_joined_outline(boxes: &[[i32; 4]], line: Side, offset: i32) -> Vec<DrawOp> {
+    border::joined_outline(boxes, line, offset)
+}
+
+/// One edge of a table with collapsed borders over `r`: a straight side with square ends.
+pub fn straight_side(r: &Rect, side: usize, color: Color, style: LineStyle) -> Vec<DrawOp> {
+    border::straight(r, side, color, style, 0., 0.)
 }
 
 /// GraphicsContext::FillRoundedRect
@@ -2997,338 +3074,6 @@ fn is_simple_drrect(outer: &FloatRoundedRect, inner: &FloatRoundedRect) -> bool 
             }
             nearly_equal(o.0, o.1) && nearly_equal(i.0, i.1) && nearly_equal(o.0, i.0 + sx)
         })
-}
-
-/// BoxBorderPainter::Paint for solid borders.
-fn border(s: &BoxStyle, bleed: Bleed) -> Vec<DrawOp> {
-    let sides = s.border;
-    let visible: Vec<usize> = (0..4).filter(|&i| sides[i].renders()).collect();
-    if visible.is_empty() || s.w <= 0 || s.h <= 0 {
-        return vec![];
-    }
-    let first = sides[visible[0]];
-    let uniform_color = visible.iter().all(|&i| sides[i].color == first.color)
-        && sides.iter().all(|e| e.renders() || !e.present());
-    let uniform_width = visible.iter().all(|&i| sides[i].width == first.width)
-        && sides.iter().all(|e| e.renders() || !e.present());
-    let transparency = visible.iter().any(|&i| !sides[i].color.is_opaque());
-    let outer = s.outer();
-    let inner = s.inner();
-
-    if visible.iter().any(|&i| sides[i].dashed) {
-        if outer.is_rounded() {
-            return rounded_dashed_border(s, &outer, &inner, bleed);
-        }
-        // PaintSides: straight sides, each through DrawLineForBoxSide; a dashed one is
-        // DrawDashedOrDottedBoxSide (adjacent sides overdraw the corners: no miters)
-        let r = outer.rect;
-        let (l, t, rr, b) = (
-            r.left.round() as i32,
-            r.top.round() as i32,
-            r.right.round() as i32,
-            r.bottom.round() as i32,
-        );
-        return visible
-            .iter()
-            .map(|&i| {
-                let e = sides[i];
-                let sr = side_rect(&outer.rect, i, e.width);
-                if !e.dashed {
-                    return DrawOp::Rect(sr, Paint::fill(e.color));
-                }
-                let w = e.width;
-                let (p1, p2) = match i {
-                    0 => ((l, t + w / 2), (rr, t + w / 2)),
-                    2 => ((l, b - w + w / 2), (rr, b - w + w / 2)),
-                    1 => ((rr - w + w / 2, t), (rr - w + w / 2, b)),
-                    _ => ((l + w / 2, t), (l + w / 2, b)),
-                };
-                dashed_line(p1, p2, w, e.color)
-            })
-            .collect();
-    }
-
-    if uniform_color && inner.is_renderable() {
-        if visible.len() == 4 {
-            if uniform_width && !outer.is_rounded() {
-                // DrawSolidBorderRect → StrokeRect on the rect inset by half the width
-                let w = first.width as f32;
-                let r = outer.rect;
-                let sr = Rect {
-                    left: r.left + w / 2.,
-                    top: r.top + w / 2.,
-                    right: r.right - w / 2.,
-                    bottom: r.bottom - w / 2.,
-                };
-                if sr.right - sr.left > 0. && sr.bottom - sr.top > 0. {
-                    return vec![DrawOp::Rect(sr, Paint::stroke(first.color, w))];
-                }
-                return vec![];
-            }
-            // DrawBleedAdjustedDRRect
-            if bleed == Bleed::ClipLayer {
-                let mut p = Path::new(FillRule::Winding);
-                rrect::add_rrect(&mut p, &inner.to_sk(), rrect::Dir::Cw);
-                return vec![DrawOp::Path(p, first.color, true)];
-            }
-            return vec![fill_drrect(&outer, &inner, first.color)];
-        }
-        if !outer.is_rounded() && transparency {
-            // one path of the side rects, filled once
-            let mut p = Path::new(FillRule::Winding);
-            for i in 0..4 {
-                if sides[i].renders() {
-                    rrect::add_rect(
-                        &mut p,
-                        &side_rect(&outer.rect, i, sides[i].width),
-                        rrect::Dir::Cw,
-                        0,
-                    );
-                }
-            }
-            return vec![DrawOp::Path(p, first.color, false)];
-        }
-    }
-    if outer.is_rounded()
-        && uniform_color
-        && inner.is_renderable()
-        && let Some(ops) = border::rounded_solid_sides(s, &outer, &inner, bleed, &visible)
-    {
-        return ops;
-    }
-    if outer.is_rounded() {
-        eprintln!("paint2: complex rounded borders are not supported");
-        return vec![];
-    }
-    // the complex path for straight sides: each side a FillRect (opaque sides; sides of
-    // differing colors would need miters)
-    let mut order = visible.clone();
-    // kSidePriority: top, right, bottom, left all equal for solid; alpha sorts first
-    order.sort_by(|&a, &b| sides[a].color.a.partial_cmp(&sides[b].color.a).unwrap());
-    order
-        .into_iter()
-        .map(|i| {
-            DrawOp::Rect(
-                side_rect(&outer.rect, i, sides[i].width),
-                Paint::fill(sides[i].color),
-            )
-        })
-        .collect()
-}
-
-/// BoxBorderPainter::Paint for a rounded border of one dashed style, width and color whose
-/// sides all curve: the outer rounded rect clips (unless the background's bleed layer
-/// already did), the inner one clips out, and each side strokes the centerline path
-/// (DrawCurvedDashedDottedBoxSide) inside its side polygon. The polygons are non-AA (hard
-/// miters: the colors match) and tile the border, so the four strokes add up to one. A
-/// translucent color paints opaque in one opacity-group layer.
-fn rounded_dashed_border(
-    s: &BoxStyle,
-    outer: &FloatRoundedRect,
-    inner: &FloatRoundedRect,
-    bleed: Bleed,
-) -> Vec<DrawOp> {
-    let sides = s.border;
-    let first = sides[0];
-    if !sides
-        .iter()
-        .all(|e| e.renders() && e.dashed && e.width == first.width && e.color == first.color)
-    {
-        eprintln!("paint2: mixed rounded dashed borders are not supported");
-        return vec![];
-    }
-    // PaintSide: a side is straight only when neither of its corners arcs the inner edge
-    let r = &inner.radii.c;
-    let arcs = |a: (f32, f32), b: (f32, f32)| a != (0., 0.) || b != (0., 0.);
-    if !inner.is_renderable()
-        || !(arcs(r[0], r[1]) && arcs(r[1], r[2]) && arcs(r[2], r[3]) && arcs(r[3], r[0]))
-    {
-        eprintln!("paint2: rounded dashed borders with straight sides are not supported");
-        return vec![];
-    }
-    let w = first.width;
-    // CenterOutsets: PhysicalBoxStrut::FromInts(width · 0.5), truncated
-    let k = (w as f32 * 0.5) as i32 as f32;
-    let mut center = *outer;
-    center.outset(-k, -k, -k, -k);
-    let mut path = Path::new(FillRule::Winding);
-    rrect::add_rrect_raw(&mut path, &center.to_sk(), rrect::Dir::Cw, 0);
-    // StyledStrokeData: dashes sized by the border width over the closed path's length (an
-    // int); the stroke itself is 2.2× the width, half of it clipped off
-    let len = dash::length(&path) as i32 as f32;
-    let wf = w as f32;
-    let (dash_len, gap_len) = if wf >= 3. {
-        (wf * 2., wf)
-    } else {
-        (wf * 3., wf * 2.)
-    };
-    let intervals = if len <= dash_len * 2. {
-        None
-    } else if len <= 2. * dash_len + 2. * gap_len {
-        let m = len / (2. * dash_len + 2. * gap_len);
-        Some(vec![dash_len * m, gap_len * m])
-    } else {
-        // SelectBestDashGap for a closed path
-        let min_n = (len / (dash_len + gap_len)).floor();
-        let max_n = min_n + 1.;
-        let min_gap = (len - min_n * dash_len) / min_n;
-        let max_gap = (len - max_n * dash_len) / max_n;
-        let gap = if max_gap <= 0. || (min_gap - gap_len).abs() < (max_gap - gap_len).abs() {
-            min_gap
-        } else {
-            max_gap
-        };
-        Some(vec![dash_len, gap])
-    };
-    let layered = !first.color.is_opaque();
-    let color = if layered {
-        Color {
-            a: 1.,
-            ..first.color
-        }
-    } else {
-        first.color
-    };
-    let st = stroke::StrokeStyle {
-        width: wf * (2. * 1.1f32),
-        miter_limit: 4.,
-        cap: stroke::Cap::Butt,
-        join: stroke::Join::Miter,
-    };
-    let b = outer.rect;
-    let bounds = Rect {
-        left: b.left - wf * 2.,
-        top: b.top - wf * 2.,
-        right: b.right + wf * 2.,
-        bottom: b.bottom + wf * 2.,
-    };
-    let mut ops = vec![DrawOp::Shape(Box::new(shape::ShapeOp {
-        mats: vec![],
-        geom: shape::Geom::Path(path),
-        color,
-        shader: None,
-        stroke: Some((
-            st,
-            intervals.map(|i| shape::Dash {
-                intervals: i,
-                phase: 0.,
-            }),
-        )),
-        bounds,
-    }))];
-    if layered {
-        // the border is the box decoration's own record (a DrawRecordOp without text), so
-        // its opacity group stays a transparent layer whatever the cc layer draws
-        ops = vec![DrawOp::Record(vec![DrawOp::Layer(Box::new(AlphaLayer {
-            alpha: first.color.a,
-            bounds: b,
-            ops,
-            init_previous: false,
-        }))])];
-    }
-    ops = vec![DrawOp::ClipOut(inner.to_sk(), ops)];
-    if bleed != Bleed::ClipLayer {
-        ops = vec![DrawOp::Clip(outer.to_sk(), ops)];
-    }
-    ops
-}
-
-/// DrawLineWithStyle for a dashed side: StyledStrokeData's dash intervals for the line's
-/// length on a butt-capped stroke of the border width (odd widths centered on the pixel
-/// row or column). Drawn as a shape so SkDraw decides as Skia does: a stroke that maps to
-/// a pixel or less is a hairline first (dashed into segments, AntiHairLine at FDot6), a
-/// wider one goes through SkDashPath's SpecialLineRec (one rect per dash, filled).
-fn dashed_line(p1: (i32, i32), p2: (i32, i32), width: i32, color: Color) -> DrawOp {
-    let vertical = p1.0 == p2.0;
-    let len = ((p2.0 - p1.0) + (p2.1 - p1.1)) as f32;
-    let w = width as f32;
-    let (dash, gap) = if width >= 3 {
-        (w * 2., w)
-    } else {
-        (w * 3., w * 2.)
-    };
-    let intervals = if len <= dash * 2. {
-        // no room for dashes: no path effect, the plain stroke
-        None
-    } else if len <= 2. * dash + gap {
-        // exactly two dashes, proportionally sized
-        let m = len / (2. * dash + gap);
-        Some(vec![dash * m, gap * m])
-    } else {
-        // SelectBestDashGap (open path)
-        let min_n = ((len + gap) / (dash + gap)).floor();
-        let max_n = min_n + 1.;
-        let min_gap = (len - min_n * dash) / (min_n - 1.);
-        let max_gap = (len - max_n * dash) / (max_n - 1.);
-        let best = if max_gap <= 0. || (min_gap - gap).abs() < (max_gap - gap).abs() {
-            min_gap
-        } else {
-            max_gap
-        };
-        Some(vec![dash, best])
-    };
-    let (mut x0, mut y0, mut x1, mut y1) = (p1.0 as f32, p1.1 as f32, p2.0 as f32, p2.1 as f32);
-    if width % 2 == 1 {
-        if vertical {
-            x0 += 0.5;
-            x1 += 0.5;
-        } else {
-            y0 += 0.5;
-            y1 += 0.5;
-        }
-    }
-    let mut path = Path::new(FillRule::Winding);
-    path.move_to(x0, y0);
-    path.line_to(x1, y1);
-    let st = stroke::StrokeStyle {
-        width: w,
-        miter_limit: 4.,
-        cap: stroke::Cap::Butt,
-        join: stroke::Join::Miter,
-    };
-    let bounds = Rect {
-        left: x0.min(x1) - w,
-        top: y0.min(y1) - w,
-        right: x0.max(x1) + w,
-        bottom: y0.max(y1) + w,
-    };
-    DrawOp::Shape(Box::new(shape::ShapeOp {
-        mats: vec![],
-        geom: shape::Geom::Path(path),
-        color,
-        shader: None,
-        stroke: Some((
-            st,
-            intervals.map(|i| shape::Dash {
-                intervals: i,
-                phase: 0.,
-            }),
-        )),
-        bounds,
-    }))
-}
-
-/// CalculateSideRect
-fn side_rect(r: &Rect, side: usize, w: i32) -> Rect {
-    let w = w as f32;
-    match side {
-        0 => Rect {
-            bottom: r.top + w,
-            ..*r
-        },
-        1 => Rect {
-            left: r.right - w,
-            ..*r
-        },
-        2 => Rect {
-            top: r.bottom - w,
-            ..*r
-        },
-        _ => Rect {
-            right: r.left + w,
-            ..*r
-        },
-    }
 }
 
 /// A masked element's painting `ops` (visual bounds `v`): the mask clip (border box), the

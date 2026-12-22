@@ -555,6 +555,36 @@ pub fn draw_image_medium(image: &Bitmap, ctm: &Matrix, w: i32, h: i32) -> Vec<u3
         inv
     };
     let (iw, ih) = (image.width as f32, image.height as f32);
+    if inv.type_mask() & super::matrix::AFFINE != 0 {
+        // a turned image: the pixels whose centers it covers, through the raster pipeline
+        let (lw, lh) = (img.width as f32, img.height as f32);
+        let shader = super::image::ImageShader {
+            image: Arc::new(img),
+            local: Matrix::I,
+            tile: (super::image::TileMode::Clamp, super::image::TileMode::Clamp),
+            filter: super::image::Filter::Linear,
+            opaque: false,
+            mats: vec![],
+        };
+        let Some(pipe) = inv
+            .invert()
+            .and_then(|m| super::image::ImagePipeline::new(&shader, &m))
+        else {
+            return out;
+        };
+        for y in 0..h {
+            for x in 0..w {
+                let (u, v) = inv.map_point(x as f32 + 0.5, y as f32 + 0.5);
+                if u < 0. || v < 0. || u >= lw || v >= lh {
+                    continue;
+                }
+                let [r, g, b, a] = super::gradient::Source::shade(&pipe, x, y)
+                    .map(|c| (c.clamp(0., 1.) * 255. + 0.5) as u32);
+                out[(y * w + x) as usize] = a << 24 | r << 16 | g << 8 | b;
+            }
+        }
+        return out;
+    }
     let corners = [ctm.map_point(0., 0.), ctm.map_point(iw, ih)];
     let round = |v: f32| (v + 0.5).floor() as i32;
     let (l, r) = (

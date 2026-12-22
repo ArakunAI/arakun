@@ -21,6 +21,16 @@ address, cite, dfn, em, i, var { font-style: italic }
 tt, code, kbd, samp { font-family: monospace }
 listing, plaintext, xmp { white-space: pre; font-family: monospace; margin-top: 1em; margin-bottom: 1em }
 mark { background-color: yellow; color: black }
+h1 { font-size: 2em; font-weight: bold; margin-top: 0.67em; margin-bottom: 0.67em }
+h2 { font-size: 1.5em; font-weight: bold; margin-top: 0.83em; margin-bottom: 0.83em }
+h3 { font-size: 1.17em; font-weight: bold; margin-top: 1em; margin-bottom: 1em }
+h4 { font-weight: bold; margin-top: 1.33em; margin-bottom: 1.33em }
+h5 { font-size: 0.83em; font-weight: bold; margin-top: 1.67em; margin-bottom: 1.67em }
+h6 { font-size: 0.67em; font-weight: bold; margin-top: 2.33em; margin-bottom: 2.33em }
+blockquote, dl, figure, p, pre { margin-top: 1em; margin-bottom: 1em }
+blockquote, figure { margin-left: 40px; margin-right: 40px }
+dd { margin-left: 40px }
+hr { margin: 0.5em auto; border: 1px inset; color: gray; overflow: hidden }
 big { font-size: larger }
 small { font-size: smaller }
 s, strike, del { text-decoration: line-through }
@@ -45,19 +55,23 @@ ul, menu, dir { list-style-type: disc }
 ol { list-style-type: decimal }
 ul ul, ol ul { list-style-type: circle }
 ol ol ul, ol ul ul, ul ol ul, ul ul ul { list-style-type: square }
-menu, dir { margin-top: 1em; margin-bottom: 1em; padding-left: 40px }
-fieldset { margin-left: 2px; margin-right: 2px; padding: 0.35em 0.75em 0.625em; border: 2px groove rgb(192, 192, 192) }
+ul, ol, menu, dir { margin-top: 1em; margin-bottom: 1em; padding-left: 40px }
+ul ul, ul ol, ul menu, ul dir, ul dl, ol ul, ol ol, ol menu, ol dir, ol dl, menu ul, menu ol, menu menu, menu dir, menu dl,
+dir ul, dir ol, dir menu, dir dir, dir dl, dl ul, dl ol, dl menu, dl dir, dl dl { margin-top: 0; margin-bottom: 0 }
+fieldset { margin-left: 2px; margin-right: 2px; padding: 0.35em 0.75em 0.625em; border: 2px groove rgb(239, 239, 239) }
 legend { padding-left: 2px; padding-right: 2px }
 iframe { border: 2px inset rgb(118, 118, 118) }
+svg { overflow: hidden }
 input, textarea, select, button { margin: 0; font: 13.333333px Arial; letter-spacing: normal; word-spacing: normal; text-transform: none; text-indent: 0; text-shadow: none; text-align: start; color: black }
-input { display: inline-block; padding: 1px 2px; border: 2px inset rgb(118, 118, 118); background-color: white; white-space: pre; overflow: hidden }
+input { display: inline-block; padding: 1px 2px; border: 2px inset rgb(118, 118, 118); background-color: white; white-space: pre }
 input[type="hidden"] { display: none }
-input[type="submit"], input[type="button"], input[type="reset"], input[type="file"], input[type="color"], button { padding: 1px 6px; border: 2px outset black; background-color: rgb(239, 239, 239); text-align: center; white-space: pre }
+input[type="submit"], input[type="button"], input[type="reset"], input[type="file"], input[type="color"], button { padding: 1px 6px; border: 2px outset black; background-color: rgb(239, 239, 239); text-align: center }
+input[type="submit"], input[type="button"], input[type="reset"] { white-space: pre }
 button { display: inline-block }
-input[type="checkbox"] { margin: 3px 3px 3px 4px; padding: 0; border: none; background-color: transparent; width: 13px; height: 13px; box-sizing: border-box }
-input[type="radio"] { margin: 3px 3px 0 5px; padding: 0; border: none; background-color: transparent; width: 13px; height: 13px; box-sizing: border-box }
-select { display: inline-block; box-sizing: border-box; border: 1px solid rgb(118, 118, 118); background-color: rgb(239, 239, 239); white-space: pre; overflow: hidden }
-textarea { display: inline-block; font-family: monospace; padding: 2px; border: 1px solid rgb(118, 118, 118); background-color: white; white-space: pre-wrap; overflow-wrap: break-word; overflow: hidden; resize: both }
+input[type="checkbox"] { margin: 3px 3px 3px 4px; padding: 0; border: none; background-color: transparent; box-sizing: border-box }
+input[type="radio"] { margin: 3px 3px 0 5px; padding: 0; border: none; background-color: transparent; box-sizing: border-box }
+select { display: inline-block; box-sizing: border-box; border: 1px solid rgb(118, 118, 118); background-color: rgb(239, 239, 239); white-space: pre }
+textarea { display: inline-block; font-family: monospace; padding: 2px; border: 1px solid rgb(118, 118, 118); background-color: white; white-space: pre-wrap; overflow-wrap: break-word; resize: both }
 input:disabled, textarea:disabled { color: rgb(84, 84, 84); background-color: rgba(239, 239, 239, 0.3); border-color: rgba(118, 118, 118, 0.3) }
 input[type="submit"]:disabled, input[type="button"]:disabled, input[type="reset"]:disabled, button:disabled { color: rgba(16, 16, 16, 0.3); background-color: rgba(239, 239, 239, 0.3); border-color: rgba(118, 118, 118, 0.3) }
 select:disabled { color: rgb(128, 128, 128); border-color: rgba(118, 118, 118, 0.3); opacity: 0.7 }
@@ -208,9 +222,13 @@ fn hints(el: &ElementRef, out: &mut Vec<Decl<'static>>) {
     }
     // the page lays an <svg> out and paints its box: its presentation attributes are CSS
     if tag == "svg" {
-        for (k, v) in e.attrs().filter(|(k, _)| crate::svg::hints_box(k)) {
-            let bare =
-                matches!(k, "font-size" | "letter-spacing") && v.trim().parse::<f32>().is_ok();
+        let sizes = |k: &str| matches!(k, "width" | "height");
+        for (k, v) in e
+            .attrs()
+            .filter(|(k, _)| sizes(k) || crate::svg::hints_box(k))
+        {
+            let bare = (sizes(k) || matches!(k, "font-size" | "letter-spacing"))
+                && v.trim().parse::<f32>().is_ok();
             push(
                 out,
                 k,
@@ -262,7 +280,6 @@ fn hints(el: &ElementRef, out: &mut Vec<Decl<'static>>) {
             | "embed"
             | "object"
             | "video"
-            | "canvas"
             | "pre"
     ) && let Some(d) = attr("width").and_then(dimension)
     {
@@ -270,7 +287,7 @@ fn hints(el: &ElementRef, out: &mut Vec<Decl<'static>>) {
     }
     if matches!(
         tag,
-        "table" | "td" | "th" | "tr" | "img" | "iframe" | "embed" | "object" | "video" | "canvas"
+        "table" | "td" | "th" | "tr" | "img" | "iframe" | "embed" | "object" | "video"
     ) && let Some(d) = attr("height").and_then(dimension)
     {
         push(out, "height", d);
@@ -359,12 +376,18 @@ fn hints(el: &ElementRef, out: &mut Vec<Decl<'static>>) {
             push(out, "font-size", kw[n.clamp(1, 7) as usize].into());
         }
     }
+    // <table border bordercolor>: carved around it and its cells, solid with a color
+    let border = |table: &ElementRef, width: Option<f32>, style: &str| {
+        let e = table.value();
+        let own = e.attr("border")?.trim().parse().unwrap_or(1.);
+        let color = e.attr("bordercolor").map(legacy_color);
+        let style = color.as_ref().map_or(style, |_| "solid");
+        let w: f32 = width.unwrap_or(own);
+        (own > 0.).then(|| format!("{w}px {style} {}", color.unwrap_or_default()))
+    };
     if tag == "table" {
-        if let Some(b) = attr("border") {
-            let w = b.trim().parse::<f32>().unwrap_or(1.);
-            if w > 0. {
-                push(out, "border", format!("{w}px outset rgb(128, 128, 128)"));
-            }
+        if let Some(b) = border(el, None, "outset") {
+            push(out, "border", b);
         }
         if let Some(s) = attr("cellspacing").and_then(dimension) {
             push(out, "border-spacing", s);
@@ -380,23 +403,29 @@ fn hints(el: &ElementRef, out: &mut Vec<Decl<'static>>) {
         if let Some(p) = table.value().attr("cellpadding").and_then(dimension) {
             push(out, "padding", p);
         }
-        if table
-            .value()
-            .attr("border")
-            .and_then(|b| b.trim().parse::<f32>().ok())
-            .unwrap_or(0.)
-            > 0.
-        {
-            push(out, "border", "1px inset rgb(128, 128, 128)".into());
+        if let Some(b) = border(&table, Some(1.), "inset") {
+            push(out, "border", b);
         }
     }
     if tag == "hr" {
-        if let Some(c) = attr("color") {
-            push(out, "border-color", legacy_color(c));
-            push(out, "background-color", legacy_color(c));
+        let gray = || attr("noshade").map(|_| "rgb(128, 128, 128)".to_string());
+        if let Some(c) = attr("color").map(legacy_color).or_else(gray) {
+            push(out, "border-style", "solid".into());
+            push(out, "border-color", c.clone());
+            push(out, "background-color", c);
         }
-        if let Some(sz) = attr("size").and_then(|s| s.trim().parse::<f32>().ok()) {
-            push(out, "height", format!("{}px", (sz - 2.).max(0.)));
+        match attr("size").and_then(|s| s.trim().parse::<i32>().ok()) {
+            Some(size) if size > 1 => push(out, "height", format!("{}px", size - 2)),
+            Some(_) => push(out, "border-bottom-width", "0px".into()),
+            None => {}
+        }
+        match attr("align")
+            .map(|a| a.trim().to_ascii_lowercase())
+            .as_deref()
+        {
+            Some("left") => push(out, "margin-left", "0px".into()),
+            Some("right") => push(out, "margin-right", "0px".into()),
+            _ => {}
         }
     }
     if tag == "img"

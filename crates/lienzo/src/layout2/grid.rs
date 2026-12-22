@@ -6,7 +6,7 @@
 
 use super::flex::{Align, parse_align};
 use super::tree::Kind;
-use super::{Ctx, Frag, Lu, Space, borders, bp, len_lu, margins};
+use super::{Ctx, Frag, Lu, Sides, Space, borders, bp, len_lu, margins};
 use crate::style::Position;
 use crate::style::{GRID_FLOW_COLUMN, GRID_FLOW_DENSE, GridLine, Track};
 use crate::value::{Len, Sizing};
@@ -1058,7 +1058,10 @@ fn size_tracks(
         if extra <= Lu(0) {
             continue;
         }
-        let flex: Vec<usize> = (sp.0..sp.1).filter(|&i| sets[i].is_flex()).collect();
+        // minmax(0, 1fr) does not grow for its items
+        let flex: Vec<usize> = (sp.0..sp.1)
+            .filter(|&i| sets[i].is_flex() && sets[i].min_intrinsic())
+            .collect();
         let mut sum: f32 = flex.iter().map(|&i| sets[i].flex_factor()).sum();
         for &i in &flex {
             let f = sets[i].flex_factor();
@@ -1212,13 +1215,52 @@ fn find_fr_size(sets: &[Set], idx: Vec<usize>, space: Lu, gutter: Lu) -> f32 {
     0.
 }
 
+/// What the tracks an item spans let its automatic minimum size be.
+#[derive(Clone, Copy)]
+struct Spanned {
+    /// one has an `auto` minimum, and it does not span several with a flexible one: the
+    /// automatic minimum is the content's (CSS Grid 2 §6.6)
+    content_minimum: bool,
+    /// the room of tracks that all have a definite maximum, which caps it
+    room: Option<Lu>,
+}
+
+impl Spanned {
+    fn new(sets: &[Set], (a, b): (usize, usize), gutter: Lu, basis: Option<Lu>) -> Spanned {
+        let tracks: usize = sets[a..b].iter().map(|s| s.count).sum();
+        let flexible = sets[a..b].iter().any(Set::is_flex);
+        let room = sets[a..b].iter().try_fold(Lu(0), |sum, s| {
+            let max = match s.def.max {
+                Breadth::Fixed(l) | Breadth::FitContent(l) => len_lu(l, basis)?,
+                _ => return None,
+            };
+            Some(sum + max * s.count as i32)
+        });
+        Spanned {
+            content_minimum: sets[a..b].iter().any(|s| s.def.min == Breadth::Auto)
+                && !(flexible && tracks > 1),
+            room: room.map(|r| r + gutter * (tracks as i32 - 1).max(0)),
+        }
+    }
+
+    /// The minimum contribution of an item whose size there is automatic, or a share of
+    /// its area: `size` is its content's and `min` its own minimum, if any; `edges` its
+    /// borders and padding, all with the margins.
+    fn minimum(self, size: Lu, min: Option<Lu>, edges: Lu, scrolls: bool) -> Lu {
+        match min {
+            Some(min) => min,
+            None if !self.content_minimum || scrolls => edges,
+            None => self.room.map_or(size, |room| size.min(room.max(edges))),
+        }
+    }
+}
+
 fn contribution_w(
     ctx: &mut Ctx,
     n: usize,
     c: usize,
     area_h: Option<Lu>,
-    spans_auto_min: bool,
-    special: bool,
+    spanned: Spanned,
 ) -> Contrib {
     let s = ctx.style(c);
     let m = margins(s, Lu(0));
@@ -1227,14 +1269,26 @@ fn contribution_w(
         .map(|h| h - m.v());
     let (mn, mx) = ctx.contribution_at(c, Lu(0), area_h, stretch_h);
     let bpad = bp(s, Lu(0));
-    let imin = if s.width != Len::Auto && !matches!(s.width, Len::Pct(_)) {
-        mn
-    } else if s.min_width != Len::Auto || !spans_auto_min || special || s.overflow_hidden {
-        ctx.width_of(c, s.min_width, Lu(0), bpad).unwrap_or(Lu(0)) + m.h()
+    let imin = if depends_on_area(s.width) {
+        let min = (s.min_width != Len::Auto).then(|| {
+            ctx.width_of(c, s.min_width, Lu(0), bpad)
+                .unwrap_or(bpad.h())
+                + m.h()
+        });
+        spanned.minimum(mn, min, bpad.h() + m.h(), s.scrolls())
     } else {
         mn
     };
     (imin, mn, mx)
+}
+
+/// A size that is automatic or comes from the grid area: a minimum contribution takes
+/// the item's minimum size instead.
+fn depends_on_area(l: Len) -> bool {
+    matches!(
+        l,
+        Len::Auto | Len::Pct(_) | Len::Calc(..) | Len::Size(Sizing::Stretch | Sizing::FitContent)
+    )
 }
 
 fn gaps(ctx: &Ctx, n: usize, inner_w: Lu, inner_h: Option<Lu>) -> (Lu, Lu) {
@@ -1311,12 +1365,9 @@ fn column_sets(
             contribs.push((edge, edge, edge));
             continue;
         }
-        let sp = spans[k];
-        let auto_min = (sp.0..sp.1).any(|i| sets[i].def.min == Breadth::Auto);
-        let flex = (sp.0..sp.1).any(|i| sets[i].is_flex());
-        let tracks: usize = (sp.0..sp.1).map(|i| sets[i].count).sum();
+        let spanned = Spanned::new(&sets, spans[k], col_gap, avail);
         let area_h = heights.get(k).copied().flatten();
-        let (a, b, c) = contribution_w(ctx, n, node, area_h, auto_min, flex && tracks > 1);
+        let (a, b, c) = contribution_w(ctx, n, node, area_h, spanned);
         contribs.push((a + edge, b + edge, c + edge));
     }
     let s = ctx.style(n);
@@ -1469,6 +1520,30 @@ fn row_heights(ctx: &Ctx, n: usize, g: &Grid, axes: &Axes, row_gap: Lu) -> Vec<O
         .collect()
 }
 
+/// Whether an item shares a baseline with the others in its row: its last one (true) or
+/// its first (false). Auto margins take the place of align-self.
+fn shared_baseline(ctx: &Ctx, n: usize, c: usize) -> Option<bool> {
+    let s = ctx.style(c);
+    if s.margin[0] == Len::Auto || s.margin[2] == Len::Auto {
+        return None;
+    }
+    match self_align(s.align_self.as_deref(), ctx.style(n).align_items.as_deref())? {
+        Align::Baseline => Some(false),
+        Align::LastBaseline => Some(true),
+        _ => None,
+    }
+}
+
+/// From the top of an item's margin box to its first baseline.
+fn from_first(f: &Frag, m: &Sides) -> Lu {
+    m.top + f.first_baseline.unwrap_or(f.h)
+}
+
+/// From an item's last baseline to the bottom of its margin box.
+fn from_last(f: &Frag, m: &Sides) -> Lu {
+    f.h - f.last_baseline.unwrap_or(f.h) + m.bottom
+}
+
 /// Whether align-self stretches item `c`; normal does unless it is replaced.
 fn stretches(ctx: &Ctx, c: usize, align_items: Option<&str>) -> bool {
     let s = ctx.style(c);
@@ -1518,6 +1593,8 @@ fn size_axes(
     // the subgrids' items after the grid's own, so items keep their indices
     let mut virtual_lines = Vec::new();
     let mut virtual_contribs = Vec::new();
+    // what each item takes above (or, for the last baseline, below) its baseline
+    let mut to_baseline: Vec<Option<(usize, bool, Lu)>> = vec![None; g.items.len()];
     for (k, it) in g.items.iter().enumerate() {
         let (_, aw) = area_w(k);
         let cols = sub_axis(ctx, g, it, true, &csets, &col_off, col_step, aw);
@@ -1535,6 +1612,14 @@ fn size_axes(
         let f = ctx.layout(it.node, &sp).frag;
         let m = margins(ctx.style(it.node), aw);
         let h = f.h + m.v();
+        to_baseline[k] = shared_baseline(ctx, n, it.node).map(|last| {
+            let v = if last {
+                from_last(&f, &m)
+            } else {
+                from_first(&f, &m)
+            };
+            (if last { it.row.1 } else { it.row.0 }, last, v)
+        });
         match ctx
             .sub_contribs
             .get(&it.node)
@@ -1549,6 +1634,19 @@ fn size_axes(
                 }
             }
             None => contribs.push((h, h, h)),
+        }
+    }
+    // items that share a baseline need the room it moves them by (the baseline shim of
+    // GridLayoutAlgorithm::ContributionSizeForGridItem)
+    let mut groups: std::collections::HashMap<(usize, bool), Lu> = Default::default();
+    for &(line, last, v) in to_baseline.iter().flatten() {
+        let e = groups.entry((line, last)).or_insert(v);
+        *e = (*e).max(v);
+    }
+    for (c, own) in contribs.iter_mut().zip(&to_baseline) {
+        if let Some((line, last, v)) = own {
+            let h = c.0 + groups[&(*line, *last)] - *v;
+            *c = (h, h, h);
         }
     }
     row_spans_lines.extend(virtual_lines);
@@ -1584,6 +1682,22 @@ fn size_axes(
         .iter()
         .map(|l| (line_set[l.0], line_set[l.1]))
         .collect();
+    // an item's minimum contribution, where its height is automatic
+    for (k, it) in g.items.iter().enumerate() {
+        let s = ctx.style(it.node);
+        if !depends_on_area(s.height) || ctx.sub_contribs.contains_key(&it.node) {
+            continue;
+        }
+        let (_, aw) = area_w(k);
+        let (bpad, m) = (bp(s, aw), margins(s, aw));
+        let min = (s.min_height != Len::Auto).then(|| {
+            ctx.resolve_height(s.min_height, s, None, bpad)
+                .unwrap_or(bpad.v())
+                + m.v()
+        });
+        let spanned = Spanned::new(&rsets, rspans[k], row_gap, inner_h);
+        contribs[k].0 = spanned.minimum(contribs[k].0, min, bpad.v() + m.v(), s.scrolls());
+    }
     let stretch_rows = matches!(ac.as_deref(), None | Some("normal") | Some("stretch"));
     size_tracks(
         &mut rsets,
@@ -1711,21 +1825,17 @@ pub fn layout(ctx: &mut Ctx, n: usize, space: &Space) -> Frag {
     // largest descent
     let mut shared: std::collections::HashMap<(usize, bool), Lu> = Default::default();
     for (k, it) in g.items.iter().enumerate() {
-        let align_self = ctx.style(it.node).align_self.as_deref();
-        let last = match self_align(align_self, align_items.as_deref()) {
-            Some(Align::Baseline) => false,
-            Some(Align::LastBaseline) => true,
-            _ => continue,
+        let Some(last) = shared_baseline(ctx, n, it.node) else {
+            continue;
         };
         let (_, aw, _, ah) = areas[k];
         let sp = item_space(ctx, n, it.node, aw, Some(ah), Some(ah));
         let f = ctx.layout(it.node, &sp).frag;
         let m = margins(ctx.style(it.node), aw);
         let (key, v) = if last {
-            let lb = f.last_baseline.unwrap_or(f.h);
-            (rspans[k].1, f.h - lb + m.bottom)
+            (rspans[k].1, from_last(&f, &m))
         } else {
-            (rspans[k].0, m.top + f.first_baseline.unwrap_or(f.h))
+            (rspans[k].0, from_first(&f, &m))
         };
         let e = shared.entry((key, last)).or_insert(v);
         *e = (*e).max(v);
@@ -1738,18 +1848,14 @@ pub fn layout(ctx: &mut Ctx, n: usize, space: &Space) -> Frag {
         let m = margins(cs, aw);
         let js = self_align(cs.justify_self.as_deref(), justify_items.as_deref());
         let al = self_align(cs.align_self.as_deref(), align_items.as_deref());
-        let auto_v = cs.margin[0] == Len::Auto || cs.margin[2] == Len::Auto;
-        let baseline_y = match al {
-            Some(Align::Baseline) if !auto_v => {
-                let asc = m.top + f.first_baseline.unwrap_or(f.h);
-                Some(m.top + shared[&(rspans[k].0, false)] - asc)
+        let baseline_y = shared_baseline(ctx, n, it.node).map(|last| {
+            if last {
+                let room = shared[&(rspans[k].1, true)] - from_last(&f, &m);
+                ah - m.bottom - f.h - room
+            } else {
+                m.top + shared[&(rspans[k].0, false)] - from_first(&f, &m)
             }
-            Some(Align::LastBaseline) if !auto_v => {
-                let desc = f.h - f.last_baseline.unwrap_or(f.h) + m.bottom;
-                Some(ah - m.bottom - f.h - (shared[&(rspans[k].1, true)] - desc))
-            }
-            _ => None,
-        };
+        });
         let off = |a: Option<Align>,
                    area: Lu,
                    size: Lu,
@@ -2183,5 +2289,33 @@ mod tests {
         // the first item moves down by the second's padding
         assert_eq!(a[1], 30.);
         assert_eq!(b[1], 0.);
+    }
+
+    #[test]
+    fn an_item_that_hides_its_overflow_has_no_automatic_minimum() {
+        let width = |css: &str| {
+            let p = grid(
+                "width:100px;grid-template-columns:1fr 1fr",
+                &format!(
+                    "<div id=x style='{css}'><p style='margin:0;width:200px'></p></div><div></div>"
+                ),
+            );
+            rect(&p, "x")[2]
+        };
+        assert_eq!(width(""), 200.);
+        assert_eq!(width("overflow:hidden"), 50.);
+    }
+
+    #[test]
+    fn a_row_makes_room_for_the_shift_of_its_baselines() {
+        let height = |align: &str| {
+            let html = format!(
+                "<body style='margin:0'><div id=g style='display:grid;grid-template-columns:100px 100px;line-height:20px;align-items:{align}'><p style='margin:0;padding-bottom:30px'>a</p><p style='margin:0;padding-top:30px'>b</p></div>"
+            );
+            rect(&html, "g")[3]
+        };
+        assert_eq!(height("start"), 50.);
+        // the first item moves 30px down to share the second's baseline
+        assert_eq!(height("baseline"), 80.);
     }
 }

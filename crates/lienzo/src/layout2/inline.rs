@@ -15,7 +15,7 @@ use super::{
     Clamp, Ctx, Deco, DecoBox, Frag, FragKind, Placed, Space, bp, font_spec, len_lu, margins,
 };
 use crate::style::{
-    Computed, Display, LineHeight, OverflowWrap, SKIP_ALL, SKIP_END, SKIP_START, TabSize,
+    Computed, Display, LineHeight, OverflowWrap, Position, SKIP_ALL, SKIP_END, SKIP_START, TabSize,
     WordBreak, WrapStyle,
 };
 use crate::value::Len;
@@ -755,14 +755,8 @@ impl FontHeight {
 /// LayoutUnit, rounded); lengths round to a LayoutUnit; normal is the font's spacing.
 pub fn line_height(s: &Computed, m: &Metrics) -> Lu {
     match s.line_height {
-        None => m.line_spacing,
-        Some(LineHeight::Factor(f)) => {
-            // a number is a percentage computed in double from the decimal the author
-            // wrote; recover that decimal from the f32 before scaling
-            let pct = ((f as f64 * 100.0 * 1e4).round() / 1e4) as f32;
-            let fs = Lu::from_f32_round(s.font_size);
-            Lu::from_f32(fs.to_f32() * pct / 100.0)
-        }
+        None | Some(LineHeight::AsNormal(_)) => m.line_spacing,
+        Some(LineHeight::Factor(f)) => LineHeight::factor_px(f, s.font_size),
         Some(LineHeight::Px(px)) => Lu::from_f32_round(px),
         Some(LineHeight::NoGap) => m.ascent + m.descent,
     }
@@ -861,19 +855,16 @@ fn atomic_baseline(ctx: &Ctx, c: usize, f: &Frag, mt: Lu, mb: Lu) -> Lu {
     if matches!(ctx.tree.boxes[c].kind, Kind::Replaced(_)) {
         return margin_box;
     }
-    // a checkbox and a radio sit on the baseline whatever their bottom margins
-    if matches!(s.control, 3 | 4) {
+    // the theme's checkbox and radio sit on the baseline whatever their bottom margins
+    if matches!(s.control, 3 | 4) && !s.appearance_none {
         return mt + f.h;
     }
     let b = match s.display {
-        Display::InlineBlock => f.last_baseline,
+        Display::InlineBlock if s.scrolls() => None,
+        Display::InlineBlock => f.line_baseline,
         _ => f.first_baseline,
     };
-    match b {
-        // a box that clips takes its margin edge as its baseline, except a form control
-        Some(b) if !s.overflow_hidden || s.control != 0 => mt + b,
-        _ => margin_box,
-    }
+    b.map_or(margin_box, |b| mt + b)
 }
 
 /// The inline formatting context's content, shaped: the same at every width, so measuring
@@ -1253,11 +1244,19 @@ fn build_line(
             frags[k].y += d + ry;
             frags[k].x += rx;
         }
+        let top = d - m.ascent - bv.top + ry;
+        if has_fragment(ctx, c) {
+            for k in &mut frags[st.frag_start..] {
+                if k.frag.kind == FragKind::Text {
+                    k.frag.in_line.get_or_insert(k.y - top);
+                }
+            }
+        }
         frags.insert(
             st.frag_start,
             Placed {
                 x: st.x + rx,
-                y: d - m.ascent - bv.top + ry,
+                y: top,
                 frag: f,
             },
         );
@@ -1517,6 +1516,48 @@ fn build_line(
     }
 }
 
+/// Whether inline box `n` gets a fragment of its own in Blink, which the texts in it are
+/// placed from, instead of being culled (LayoutInline::ComputeInitialShouldCreateBoxFragment,
+/// InlineItemsBuilder's ShouldCreateBoxFragmentForChild).
+fn has_fragment(ctx: &mut Ctx, n: usize) -> bool {
+    let set = |l: &Len| !matches!(l, Len::Px(0.));
+    let s = ctx.style(n);
+    if s.background_color.a > 0.
+        || s.background.has_image()
+        || !s.box_shadow.is_empty()
+        || s.border_width.iter().any(|w| *w > 0.)
+        || s.outline.drawn_width() > 0
+        || s.padding.iter().any(set)
+        || s.margin.iter().any(set)
+        || s.position != Position::Static
+        || s.opacity < 1.
+        || s.filter.is_some()
+        || s.clip_path.is_some()
+        || s.backdrop_blur > 0.
+        || s.mix_blend_mode.is_some()
+        || s.mask.has_image()
+        || s.deco_line != 0
+    {
+        return true;
+    }
+    // a child that moves off this box's baseline, or whose box is another height
+    let own = ctx.fonts.metrics(&font_spec(s));
+    ctx.tree.boxes[n].children.iter().any(|&c| {
+        let node = &ctx.tree.boxes[c];
+        if matches!(node.kind, Kind::Text(_) | Kind::Br) || node.is_oof() {
+            return false;
+        }
+        let s = &node.style;
+        let moved =
+            s.valign != 0 || s.valign_base != 0 || s.vertical_align.is_some_and(|l| set(&l));
+        if s.display != Display::Inline || s.margin.iter().any(set) || moved {
+            return true;
+        }
+        let m = ctx.fonts.metrics(&font_spec(s));
+        (m.ascent, m.descent) != (own.ascent, own.descent)
+    })
+}
+
 /// A decoration skips spaces (IsDecorationSkipSpace): ASCII whitespace and Unicode space
 /// separators.
 fn skip_space(c: char) -> bool {
@@ -1615,7 +1656,7 @@ fn decorating_boxes(
                     |d| d.blank,
                 ),
                 FragKind::InlineBox => true,
-                FragKind::Box => false,
+                FragKind::Box | FragKind::InlineLayer => false,
             })
         };
         let first = blank_side(&frags[..j]);
@@ -1932,7 +1973,7 @@ fn truncates(ctx: &Ctx, n: usize) -> bool {
         n
     };
     let s = ctx.style(owner);
-    s.text_ellipsis && s.overflow_hidden
+    s.text_ellipsis && s.clips()
 }
 
 /// Ends a line in an ellipsis within `avail` (LineTruncator::TruncateLine): what lies past
@@ -1943,7 +1984,7 @@ fn truncate_line(ctx: &mut Ctx, n: usize, frags: &mut Vec<Placed>, avail: Lu) {
     let leaves: Vec<usize> = (0..frags.len())
         .filter(|&i| match frags[i].frag.kind {
             FragKind::Text => frags[i].frag.glyphs.is_some(),
-            FragKind::Box => true,
+            FragKind::Box | FragKind::InlineLayer => true,
             FragKind::InlineBox => false,
         })
         .collect();
@@ -2463,6 +2504,9 @@ pub fn layout(
             out.has_lines = true;
             for f in frags {
                 let mut f = f;
+                if f.frag.kind == FragKind::Text {
+                    f.frag.in_line.get_or_insert(f.y + baseline);
+                }
                 f.x += offset;
                 f.y += y + baseline;
                 let Placed { x, y, frag } = f;
@@ -2829,5 +2873,11 @@ pub(crate) mod tests {
         // Both are smaller than the span, so on the baseline their tops would sit lower.
         assert!(sub[1] > span[1] + 4., "{sub:?} {span:?}");
         assert!(sup[1] < span[1], "{sup:?} {span:?}");
+    }
+
+    #[test]
+    fn an_ideographic_space_advances_one_em() {
+        let html = "<span id=s style='font:40px sans-serif'>\u{3000}</span>";
+        assert_eq!(rect(html, "s")[2], 40.);
     }
 }
