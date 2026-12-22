@@ -228,6 +228,11 @@ impl Timing {
         self.dur.min(INDEFINITE)
     }
 
+    /// Whether it repeats with no end.
+    fn loops(&self) -> bool {
+        finite(self.simple()) && !finite(self.repeating())
+    }
+
     /// SVGSMILElement::RepeatingDuration
     fn repeating(&self) -> SmilTime {
         let simple = self.simple();
@@ -658,6 +663,10 @@ pub fn sample(el: &ElementRef, t: SmilTime) -> Animated {
             continue;
         }
         let timing = Timing::parse(c.value());
+        // a settled page shows what loops forever as it is without the animation
+        if t == LATEST && timing.loops() {
+            continue;
+        }
         let Some(p) = timing.progress(t) else {
             continue;
         };
@@ -739,6 +748,34 @@ pub fn sample(el: &ElementRef, t: SmilTime) -> Animated {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn keyframes_without_an_end_blend_with_the_initial_value() {
+        let frames = [(
+            "in".to_string(),
+            vec![(
+                0.,
+                vec![
+                    ("opacity".to_string(), "0".to_string()),
+                    ("transform".to_string(), "translateY(8px)".to_string()),
+                ],
+            )],
+        )]
+        .into_iter()
+        .collect();
+        let of = |extra: &[(&str, &str)], ms: f64| {
+            let mut decls = vec![("animation".to_string(), "in 1s linear both".to_string())];
+            decls.extend(extra.iter().map(|(k, v)| (k.to_string(), v.to_string())));
+            css_sample(&decls, &frames, ms)
+                .into_iter()
+                .map(|(_, v)| v)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(of(&[], 0.), ["0", "translateY(8px)"]);
+        assert_eq!(of(&[], 250.), ["0.25", "translateY(6px)"]);
+        assert_eq!(of(&[("opacity", "0.5")], 500.)[0], "0.25");
+        assert_eq!(of(&[], f64::INFINITY), ["1", "none"]);
+    }
 
     #[test]
     fn numbers_as_blink_writes_them() {
@@ -1049,6 +1086,10 @@ pub fn css_animations(decls: &[(String, String)]) -> Vec<CssAnim> {
 fn css_progress(a: &CssAnim, t: f64) -> Option<f64> {
     // a paused animation holds at its start
     let t = if a.paused { 0. } else { t };
+    // a settled page shows what loops forever as it is without the animation
+    if t.is_infinite() && a.iterations.is_infinite() {
+        return None;
+    }
     let ad = if a.duration == 0. || a.iterations == 0. {
         0.
     } else {
@@ -1274,6 +1315,20 @@ fn interpolate(from: &str, to: &str, p: f64) -> String {
     discrete()
 }
 
+/// The initial value of a property that keyframes blend with when they leave out an end
+/// (`from { opacity: 0 }`) and the element does not set it; empty when it depends on more
+/// than the property, which changes halfway.
+fn initial(prop: &str) -> &'static str {
+    match prop {
+        "opacity" | "fill-opacity" | "stroke-opacity" => "1",
+        "transform" | "filter" => "none",
+        "background-color" => "transparent",
+        "stroke-dashoffset" | "letter-spacing" | "word-spacing" | "border-radius" => "0",
+        _ if prop.starts_with("margin") || prop.starts_with("padding") => "0",
+        _ => "",
+    }
+}
+
 /// The declarations the element's CSS animations contribute at document time `t_ms`,
 /// given its cascaded declarations (in cascade order) and the sheet's keyframes.
 pub fn css_sample(
@@ -1305,14 +1360,7 @@ pub fn css_sample(
                 .rev()
                 .chain(decls.iter().rev())
                 .find(|d| d.0 == prop)
-                .map(|d| d.1.clone())
-                .unwrap_or_else(|| {
-                    if prop == "transform" {
-                        "none".into()
-                    } else {
-                        String::new()
-                    }
-                });
+                .map_or_else(|| initial(&prop).to_string(), |d| d.1.clone());
             let mut ks: Vec<(f64, String, Easing)> = frames
                 .iter()
                 .filter_map(|(o, d)| {
@@ -1366,6 +1414,9 @@ pub fn css_activity(
     t_ms: f64,
 ) -> Act {
     let mut act = Act::default();
+    if t_ms.is_infinite() {
+        return act;
+    }
     for a in css_animations(decls) {
         if !keyframes.contains_key(&a.name) || a.paused || a.duration <= 0. || a.iterations <= 0. {
             continue;
@@ -1430,6 +1481,9 @@ pub fn subtree_activity(
     t_ms: f64,
 ) -> Act {
     let mut act = Act::default();
+    if t_ms.is_infinite() {
+        return act;
+    }
     let t = from_ms(t_ms);
     for e in root.descendants().filter_map(ElementRef::wrap) {
         match e.value().name() {

@@ -17,6 +17,8 @@ pub mod source;
 pub use inspect::{LayoutMode, NodeBoxes, NodeRef, Quad, Slot, StyleRange};
 pub use source::{Edit, SourceAttr, SourceElement, apply_edits};
 
+pub use crate::anim::SETTLED;
+
 /// Where fonts and fetched sub-resources live, and what relative URLs resolve against.
 #[derive(Clone, Debug)]
 pub struct Options {
@@ -240,7 +242,8 @@ pub fn render_html(html: &str, width: u32, height: u32, opts: &Options) -> Rende
 }
 
 /// `render_html` at document time `time_ms`: CSS and SMIL animations and animated images
-/// as Chrome shows them `time_ms` milliseconds after the page loaded.
+/// as Chrome shows them `time_ms` milliseconds after the page loaded, or at rest
+/// ([`SETTLED`](crate::anim::SETTLED)).
 pub fn render_html_at(
     html: &str,
     width: u32,
@@ -819,6 +822,30 @@ mod tests {
             "{:?}",
             seen.0.borrow()
         );
+    }
+
+    #[test]
+    fn a_page_at_rest_has_its_animations_done_and_its_loops_not_started() {
+        let at = |html: &str| render_html_at(html, 4, 4, &Options::default(), SETTLED).pixels[0];
+        let css = |timing: &str| {
+            at(&format!(
+                "<style>body{{margin:0}} @keyframes x{{from{{background:#f00}}to{{background:#0f0}}}}
+                 p{{margin:0;height:4px;background:#00f;animation:x 1s {timing}}}</style><p>"
+            ))
+        };
+        assert_eq!(css("both"), 0xFF00FF00);
+        // without a fill it goes back to its own color
+        assert_eq!(css(""), 0xFF0000FF);
+        assert_eq!(css("infinite both"), 0xFF0000FF);
+        let smil = |repeat: &str| {
+            at(&format!(
+                "<body style='margin:0'><svg width=4 height=4 style='display:block'>\
+                 <rect width=4 height=4 fill='#00f'><animate attributeName='fill' from='#f00' \
+                 to='#0f0' dur='1s' fill='freeze' repeatCount='{repeat}'/></rect></svg>"
+            ))
+        };
+        assert_eq!(smil("2"), 0xFF00FF00);
+        assert_eq!(smil("indefinite"), 0xFF0000FF);
     }
 
     #[test]

@@ -105,6 +105,8 @@ arakun canvas scene shot <frame> --t 1.5 --scale 2 # one moment of a scene frame
   server. The PNG goes to `arakun-canvas/` in the system temp folder (`$TMPDIR`, else
   `/tmp`; `%TEMP%` on Windows) unless `-o` says otherwise; the command prints its path. With
   `--el <path>` it paints only the element's border box and `--pad` px around it.
+  Animations are drawn finished, and those that loop forever as if they had not started;
+  `--t 0.5` draws the frame half a second after it loads instead.
   With `--page <page> --canvas <canvas>` (page id, name or number) it renders every HTML
   frame of the page and tiles them into one PNG, top to bottom and left to right, each
   with its frame id and name above it; the default scale is 0.5, a third of the bytes of a

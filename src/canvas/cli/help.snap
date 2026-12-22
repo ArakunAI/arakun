@@ -261,12 +261,13 @@ arakun canvas comp set <canvas> <comp> [--name N] [same flags] [< source.html]
   The source comes from stdin when it is not a terminal.
 ==== arakun canvas help shot
 arakun canvas shot <frame|file.html> [--scale S] [-o out.png] [--size WxH] [--canvas C]
-                   [--el <path> [--pad PX]]
+                   [--el <path> [--pad PX]] [--t SECONDS]
   Renders with lienzo on this machine (no browser) and prints: path WxH size.
   Scale 1 by default (2 for @2x); the PNG goes to $TMPDIR/arakun-canvas/.
   A local .html renders at --size (default 1440x900), assets from the server:
   check a frame before you send it. --el: only the element at that path (from
   find), its border box and --pad px around it (default 16), inside the frame.
+  Animations are drawn finished; --t: that many seconds after the page loads.
 arakun canvas shot --page P --canvas C [--scale S] [-o sheet.png]
   One contact sheet of every HTML frame on page P (id, name or number): frames
   tiled top to bottom, left to right, each labeled with its frame id and name.
@@ -274,12 +275,13 @@ arakun canvas shot --page P --canvas C [--scale S] [-o sheet.png]
   WxH size, then one line per frame: id name. Scene frames are skipped.
 ==== arakun canvas shot --help
 arakun canvas shot <frame|file.html> [--scale S] [-o out.png] [--size WxH] [--canvas C]
-                   [--el <path> [--pad PX]]
+                   [--el <path> [--pad PX]] [--t SECONDS]
   Renders with lienzo on this machine (no browser) and prints: path WxH size.
   Scale 1 by default (2 for @2x); the PNG goes to $TMPDIR/arakun-canvas/.
   A local .html renders at --size (default 1440x900), assets from the server:
   check a frame before you send it. --el: only the element at that path (from
   find), its border box and --pad px around it (default 16), inside the frame.
+  Animations are drawn finished; --t: that many seconds after the page loads.
 arakun canvas shot --page P --canvas C [--scale S] [-o sheet.png]
   One contact sheet of every HTML frame on page P (id, name or number): frames
   tiled top to bottom, left to right, each labeled with its frame id and name.
