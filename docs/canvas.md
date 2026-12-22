@@ -167,15 +167,24 @@ Inside a frame, as in Figma: with a frame selected, double-click it (or Ctrl/Cmd
 any frame) to enter it and select the element under the pointer. A click then selects
 the deepest element there that stands on its own (a paragraph rather than a `b` in it),
 Alt-click goes down the stack under the pointer, and Esc selects the parent, then leaves
-the frame. While a frame is entered the Layers list replaces the Pages list: click a layer
-to select it, hover one to see it on the stage. The frame's page is laid out on the render
+the frame. Shift+click adds an element to the selection or takes it out, and a drag over
+an empty part of the frame selects what it meets (with Shift, as well as what was
+selected). While a frame is entered the Layers list replaces the Pages list: click a layer
+to select it, Shift or Ctrl/Cmd+click it to add it, hover one to see it on the stage. The
+frame's page is laid out on the render
 threads as soon as the frame is selected, so hovering and clicking only read that layout;
 `arakun canvas --stats` has an `elements` line with what hit tests and layouts cost.
 
-The Element panel on the right edits the selected element: its text (Ctrl+Enter), color,
-font, line height, letter spacing and alignment, fill and opacity, size, display and
-flex settings, gap, padding, margin, radius and border. Enter applies a value (a bare
-number is px), Esc puts the field back. Each change sets a declaration of the element's
+The Element panel on the right edits the selected element: its text (Ctrl+Enter), layout,
+size, padding and margin, opacity, radius and shadow, type, fill and border. A number with
+a range (gap, opacity, radius, font size and weight, line height, letter spacing, border
+width) is a row you drag left or right; a click on it types the value instead. A flex or
+grid box's items are placed with a 3×3 pad: click the cell where they go. Padding and
+margin show a vertical and a horizontal field, or one per side when the sides differ or
+the button beside them is on; the radius has the same button for its corners. The shadow
+goes in steps from none to large, and its button opens the CSS for it. Fill and border
+show a + until the element has one. Enter applies a typed value (a bare number is px),
+Esc puts the field back. Each change sets a declaration of the element's
 inline style (or its text) and goes to the server as a `patch_html` of exactly the bytes
 it changes, so it can't land on a frame that changed elsewhere; if it doesn't apply, the
 tab says so and loads the frame again. The frame shows the change at once: lienzo lays it
@@ -183,6 +192,20 @@ out again on the render threads and only the tiles it changes are painted and up
 again (the `elements` line of `--stats` says how long that took, the share of the frame
 it repainted and the tiles). Ctrl+Z and Ctrl+Shift+Z undo and redo each change. Edits from
 the CLI or an agent repaint the same way while the frame is selected.
+
+With several elements selected, a change in the panel goes to all of them in one edit that
+one Ctrl+Z undoes. Each keeps what the field doesn't show, such as the other sides of its
+padding, and one that has the value already is left as it was written. A field that says
+Mixed holds more than one value among them; a value typed or dragged in it replaces them
+all.
+
+A text, fill or border color that comes from a design token shows the token's name, such
+as `--color-accent`. The button in the field lists the color tokens: the custom
+properties the frame declares, then the canvas's tokens the frame lacks. A click on one
+writes `var(--name)`; a token the frame doesn't declare takes its value along
+(`var(--name, #d97706)`), so the frame looks right without it. Typing in the field
+searches the list, and Enter takes the first match. Every other field takes a token's
+name too, such as `--space-4` for a padding.
 
 Double-click a text element inside the entered frame (or press Enter with it selected) to
 edit its text where it is drawn, in its size at the zoom and its colors: Enter or a click
@@ -205,11 +228,28 @@ trades places with the sibling before it (left, up) or after it (right, down), a
 auto layout. Each is one edit that Ctrl/Cmd+Z undoes. `arakun canvas rm-el` and `dup-el`
 remove and duplicate elements the same way.
 
-Ask an agent, at the top of the Element panel, sends what you type (Enter) to the agent
-of the environment in front, with the canvas and frame ids, the element's path and HTML,
-and the instruction to edit only with `arakun canvas cat`/`edit`/`shot`. Its latest
-session takes it, so the canvas stays in front and shows the edit as it lands; without a
-session, a new one starts.
+Ask an agent, at the top of the Element panel, sends what you type (Enter; Shift+Enter
+breaks the line) to the agent of the environment in front, with the canvas and frame ids,
+the path and HTML of each selected element, and the instruction to edit only with `arakun
+canvas cat`/`edit`/`shot`. Its latest session takes it, so the canvas stays in front and shows
+the edit as it lands; without a session, a new one starts.
+
+The Frame panel has the same field for whole frames, one or several: a change to them, or
+new ones made from them. Under it are common requests: 3 variants, a phone or a desktop
+version, a dark or a light one and other states for one frame, and Make them match for
+several. They fill the field, so you can make them exact before Enter. The agent gets
+each frame's id, name, size and place, and where the page has room: a request for another
+version makes new frames beside the original and leaves it as it is. A, or Ask an agent…
+in a frame's right-click menu, puts the cursor in the field.
+
+The clock button in the Frame panel, or History in a frame's right-click menu, lists what
+changed on the selected frames, newest first: edits made with `arakun canvas` show as an
+agent's, those made in a Canvas tab as by hand, and edits less than five minutes apart are
+one change. A click on a change, or Up and Down, shows the frames on the canvas as they
+were after it, with the time beside their names; nothing changes until Restore this
+version, which puts their HTML and size back as one undoable edit. Esc, or a press on the
+canvas, goes back to the frames as they are. The list grows while an agent works. It goes
+back as far as the canvas's log does: the last 1,000 edits, or the last import.
 
 In the Canvas tab, Shift+Space (or the play button in the toolbar or by a selected
 frame's name) presents the selected frame, or the page's first without one, over the
@@ -228,11 +268,44 @@ at, so a step shows them sharp. While presenting, `arakun canvas --stats` says t
 scale of the frame's render, the scale the screen wants, and whether a render of it
 failed.
 
-Ctrl+/ or Ctrl+. (Cmd+/ on macOS), or the eye button at the right of the toolbar, hides
-the toolbar, the side panels and the notice so the canvas fills the tab; a hint says so
-for a moment, and the same keys or the eye button in the corner show them again.
-Ctrl+Alt+/ or the panel button at the left of the toolbar hides only the Pages or Layers
-panel. The
-point in the middle of the canvas stays there as it grows. Neither is saved, and Esc
-leaves them as they are. Shift+1 fits every frame, Shift+2 zooms to the selected frames,
-and Shift+0 shows 100 %.
+The canvas fills the tab, and the rest floats over it. The panel on the left has the
+canvas's name and whether it is live, a search over the frames, the pages, and the page's
+frames numbered in the order Present shows them, each with a small picture: a click
+selects a frame and zooms to it, a double-click enters it. The same number starts each
+frame's name on the canvas. The bar at the bottom has the tools, new frames, undo and
+redo, the zoom (its menu zooms in and out, fits, shows 100 % or the selection), the eye
+button and Present; on a narrow canvas it drops its labels and the new-frame buttons. The
+Frame panel floats on the right while something is selected, as tall as what it holds;
+with a frame's HTML open in it, or an element selected, it is wider and takes the whole
+height. Fitting leaves the floating panels and bar clear.
+
+Ctrl+/ or Ctrl+. (Cmd+/ on macOS), or the eye button in the bottom bar, hides the bar,
+the side panels and the notice so the canvas fills the tab; a hint says so for a moment,
+and the same keys or the eye button in the corner show them again. Ctrl+Alt+/ or the
+panel button at the top of the panel hides only the panel on the left (the bar then has
+the button that shows it). The point in the middle of the canvas stays there as it grows.
+Neither is saved, and Esc leaves them as they are. Shift+1 fits every frame, Shift+2 zooms
+to the selected frames, and Shift+0 shows 100 %.
+
+A right click on a frame opens its menu: Ask an agent… (A), Copy (Ctrl+C puts its HTML
+on the clipboard, which Ctrl+V pastes as a new frame), Duplicate (Ctrl+D), Rename (F2
+puts the cursor in its name in the Frame panel), History, Present from here, Copy frame
+ID, Export, Lock and Delete frame. Export opens beside the menu: PNG at 1x or 2x and the
+HTML are saved to the downloads folder (`XDG_DOWNLOAD_DIR` on Linux, else
+`~/Downloads`), and Copy as PNG puts a 2x image on the clipboard. A right click on the
+empty canvas offers Paste, Add frame, Zoom to fit and Present. Esc or a click elsewhere
+closes the menu.
+
+Drag a frame to move it with the rest of the selection, or a handle of the one selected
+to resize it. Its edges and center snap to those of the other frames on screen, and its
+distance to a neighbor to a gap the row or column has already, or to the middle between
+two. Lines show what it is lined up with, and equal gaps show their size. Hold Ctrl (Cmd
+on macOS) while you drag to place it freely.
+
+With one frame selected, the bottom bar shows its device and width. Its button opens the
+device popover: size the frame to a desktop (1440 × 900), laptop (1280 × 800), tablet
+(834 × 1194) or phone (390 × 844), or turn it; type its width and height, with the lock
+keeping the ratio; set the zoom with the slider or a typed percentage; and set Start, how
+far down a tall frame Present begins (not saved). Each resize is one step Ctrl+Z takes
+back. The map on the right shows the frame with the part on the canvas outlined: press or
+drag on it to move there.

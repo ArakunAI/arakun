@@ -283,6 +283,14 @@ impl TextInput {
         cx.notify();
     }
 
+    /// Puts the caret at the start, so a value longer than the field shows its
+    /// beginning until someone clicks in.
+    pub fn caret_to_start(&mut self, cx: &mut Context<Self>) {
+        self.selected_range = 0..0;
+        self.selection_reversed = false;
+        cx.notify();
+    }
+
     pub fn select_all_text(&mut self, cx: &mut Context<Self>) {
         self.selected_range = 0..self.content.len();
         self.selection_reversed = false;
