@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 use lienzo::embed::SETTLED;
 use serde_json::json;
 
+use super::undrawn::{self, Undrawn};
 use super::{
     Args, Ctx, Fail, For, Res, canvas_id, fetch_frame, need_size, num, one_pos, parse, size,
 };
@@ -22,7 +23,9 @@ pub(super) const HELP: &str =
 pub(super) const COMMAND_HELP: &[(&str, &str)] = &[(
     "shot",
     "arakun canvas shot <frame|file.html> [--scale S] [-o out.png] [--size WxH] [--canvas C]\n                   [--el <path> [--pad PX]] [--t SECONDS]\n  Renders with lienzo on this machine (no browser) and prints: path WxH size.\n  Scale 1 by default (2 for @2x); the PNG goes to $TMPDIR/arakun-canvas/.\n  A local .html renders at --size (default 1440x900), assets from the server:\n  check a frame before you send it. --el: only the element at that path (from\n  find), its border box and --pad px around it (default 16), inside the frame.\n  \
-Animations are drawn finished; --t: that many seconds after the page loads.\n\
+Animations are drawn finished; --t: that many seconds after the page loads.\n  \
+A warning on stderr lists what is not drawn as asked, CSS lienzo does not\n  \
+take or a font nobody brings: the first element, the CSS as written, and why.\n\
 arakun canvas shot --page P --canvas C [--scale S] [-o sheet.png]\n  \
 One contact sheet of every HTML frame on page P (id, name or number): frames\n  \
 tiled top to bottom, left to right, each labeled with its frame id and name.\n  \
@@ -164,8 +167,10 @@ pub(super) fn shot<W: std::io::Write>(ctx: &mut Ctx<W>, args: &[String]) -> Res 
             "height": png.h,
             "bytes": png.bytes,
             "ms": t0.elapsed().as_millis() as u64,
+            "undrawn": png.undrawn.iter().map(Undrawn::json).collect::<Vec<_>>(),
         }));
     }
+    undrawn::warn(&png.undrawn);
     ctx.print(&format!(
         "{} {}x{} {}\n",
         out.display(),
@@ -193,13 +198,15 @@ struct Png {
     w: u32,
     h: u32,
     bytes: u64,
+    undrawn: Vec<Undrawn>,
 }
 
 /// Draws `view` with assets from `base` into a PNG at `out`.
 fn render(view: &View, base: &str, out: &Path) -> Result<Png, String> {
     // lienzo is young: a page it chokes on must end in an error, not a crash.
-    let rendered = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| draw(view, base)))
-        .map_err(|_| "lienzo could not render this frame (it panicked)".to_string())??;
+    let (rendered, undrawn) =
+        std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| draw(view, base)))
+            .map_err(|_| "lienzo could not render this frame (it panicked)".to_string())??;
     if let Some(dir) = out.parent().filter(|d| !d.as_os_str().is_empty()) {
         std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     }
@@ -216,14 +223,16 @@ fn render(view: &View, base: &str, out: &Path) -> Result<Png, String> {
         w: rendered.width,
         h: rendered.height,
         bytes: std::fs::metadata(out).map(|m| m.len()).unwrap_or(0),
+        undrawn,
     })
 }
 
-/// The pixels of `view`.
-fn draw(view: &View, base: &str) -> Result<lienzo::embed::Rendered, String> {
+/// The pixels of `view`, and what lienzo left out of the frame.
+fn draw(view: &View, base: &str) -> Result<(lienzo::embed::Rendered, Vec<Undrawn>), String> {
     let mut page = lienzo::embed::Page::new(view.html, &raster::options(Some(base), view.scale));
+    let undrawn = undrawn::of(&page, view.w as f64, view.h as f64);
     let Some((path, pad)) = view.el else {
-        return Ok(page.render(view.w, view.h, view.time_ms).0);
+        return Ok((page.render(view.w, view.h, view.time_ms).0, undrawn));
     };
     let rec = page.record(view.w, view.h, view.time_ms, view.scale);
     let n = page.node_at_path(path).ok_or_else(|| {
@@ -245,7 +254,7 @@ fn draw(view: &View, base: &str) -> Result<lienzo::embed::Rendered, String> {
     if x1 <= x0 || y1 <= y0 {
         return Err("the element is outside the frame".to_string());
     }
-    Ok(rec.render_region([x0, y0, x1 - x0, y1 - y0]))
+    Ok((rec.render_region([x0, y0, x1 - x0, y1 - y0]), undrawn))
 }
 
 #[cfg(test)]
@@ -290,20 +299,20 @@ mod tests {
     }
 
     #[test]
-    fn shot_draws_animations_finished_unless_told_when() {
+    fn shot_draws_animations_finished_and_says_what_is_not_drawn() {
         let dir = std::env::temp_dir().join(format!("arakun-canvas-rest-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let html = dir.join("p.html");
         std::fs::write(
             &html,
             "<style>body{margin:0} @keyframes in{from{opacity:0}}
-             p{margin:0;height:50px;background:#000;animation:in 1s both}</style><p>",
+             p{margin:0;height:50px;background:#000;animation:in 1s both;zoom:2}</style><p>",
         )
         .unwrap();
         let out = dir.join("p.png");
         let taken = |t: &[&str]| {
             let mut ctx = Ctx {
-                json: false,
+                json: true,
                 client: None,
                 known: Default::default(),
                 out: Vec::new(),
@@ -312,11 +321,17 @@ mod tests {
             args.extend(s(&["-o", out.to_str().unwrap()]));
             args.extend(s(t));
             shot(&mut ctx, &args).unwrap();
-            image::open(&out).unwrap().to_rgba8().get_pixel(5, 5).0[0]
+            let printed: serde_json::Value = serde_json::from_slice(&ctx.out).unwrap();
+            let img = image::open(&out).unwrap().to_rgba8();
+            (img.get_pixel(5, 5).0[0], printed["undrawn"].clone())
         };
-        assert_eq!(taken(&[]), 0);
-        assert_eq!(taken(&["--t", "0"]), 255);
-        let halfway = taken(&["--t", "0.5"]);
+        let found = json!([{
+            "path": "1.0", "element": "p", "count": 1,
+            "css": "zoom: 2", "problem": "not supported",
+        }]);
+        assert_eq!(taken(&[]), (0, found.clone()));
+        assert_eq!(taken(&["--t", "0"]), (255, found));
+        let halfway = taken(&["--t", "0.5"]).0;
         assert!((1..255).contains(&halfway), "{halfway}");
         let _ = std::fs::remove_dir_all(dir);
     }

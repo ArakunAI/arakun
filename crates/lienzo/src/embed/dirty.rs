@@ -71,6 +71,7 @@ fn paint_hash(s: &Computed, text: bool, replaced: bool) -> u64 {
     if text {
         c4(&mut h, &s.color);
         hd(&mut h, &s.text_shadow);
+        hd(&mut h, &(s.text_fill, s.text_stroke, s.stroke_first));
         s.font_family.hash(&mut h);
         hf(&mut h, s.font_size);
         s.font_weight.hash(&mut h);
@@ -101,24 +102,15 @@ fn paint_hash(s: &Computed, text: bool, replaced: bool) -> u64 {
     for v in s.border_width.iter().chain(&s.border_radius) {
         hf(&mut h, *v);
     }
-    s.border_dashed.hash(&mut h);
-    if !s.background_images.is_empty() {
-        hd(&mut h, &s.background_images);
-    }
-    hd(&mut h, &s.background_size);
-    hf(&mut h, s.background_position.0);
-    hf(&mut h, s.background_position.1);
-    s.background_repeat.hash(&mut h);
+    s.border_style.hash(&mut h);
+    hd(&mut h, &s.background);
     hd(&mut h, &s.box_shadow);
+    if s.outline.drawn_width() > 0 {
+        hd(&mut h, &s.outline);
+        c4(&mut h, &s.color);
+    }
     s.object_fit.hash(&mut h);
-    hf(&mut h, s.object_position.0);
-    hf(&mut h, s.object_position.1);
-    for l in [
-        s.background_position_len.0,
-        s.background_position_len.1,
-        s.object_position_len.0,
-        s.object_position_len.1,
-    ] {
+    for l in [s.object_position.0, s.object_position.1] {
         let (a, b) = match l {
             crate::value::Len::Px(v) => (0., v),
             crate::value::Len::Pct(p) => (p, 0.),
@@ -137,60 +129,36 @@ fn paint_hash(s: &Computed, text: bool, replaced: bool) -> u64 {
 fn has_effects(s: &Computed) -> bool {
     s.opacity < 1.
         || s.filter.is_some()
-        || s.mask_image.is_some()
+        || s.clip_path.is_some()
+        || s.mask.has_image()
         || s.mix_blend_mode.is_some()
         || s.backdrop_blur > 0.
         || s.isolate
         || s.transform.is_some()
-        || s.overflow_hidden
+        || s.clips()
         || s.position != Position::Static
 }
 
 fn effects_hash(s: &Computed, h: &mut FxHasher) {
     hf(h, s.opacity);
     s.filter.hash(h);
-    if s.mask_image.is_some() {
-        hd(h, &s.mask_image);
-        s.mask_size.hash(h);
-        s.mask_position_raw.hash(h);
-        s.mask_repeat.hash(h);
+    if let Some(p) = &s.clip_path {
+        hd(h, p);
+    }
+    if s.mask.has_image() {
+        hd(h, &s.mask);
     }
     s.mix_blend_mode.hash(h);
     hf(h, s.backdrop_blur);
-    (s.isolate, s.overflow_hidden, s.z_index, s.z_auto).hash(h);
+    (s.isolate, s.overflow, s.z_index, s.z_auto).hash(h);
     hd(h, &s.position);
     s.transform.hash(h);
     s.transform_origin.hash(h);
-    if s.overflow_hidden {
+    if s.clips() {
         for v in s.border_width.iter().chain(&s.border_radius) {
             hf(h, *v);
         }
     }
-}
-
-/// How far a filter can move pixels (CSS px), roughly and on the safe side; `font_size`
-/// for `em` lengths.
-pub(crate) fn filter_reach(f: &str, font_size: f32) -> f32 {
-    let mut reach = 0f32;
-    for part in f.split(')') {
-        let Some((name, args)) = part.split_once('(') else {
-            continue;
-        };
-        let name = name.trim();
-        let nums: Vec<f32> = args
-            .split(|c: char| c.is_whitespace() || c == ',')
-            .filter_map(|t| crate::value::parse_px(t, font_size))
-            .collect();
-        match name {
-            "blur" => reach += 3. * nums.first().copied().unwrap_or(0.),
-            "drop-shadow" => {
-                reach += nums.iter().take(2).map(|v| v.abs()).sum::<f32>()
-                    + 3. * nums.get(2).copied().unwrap_or(0.)
-            }
-            _ => {}
-        }
-    }
-    reach
 }
 
 impl Sigs {
@@ -214,7 +182,7 @@ impl Sigs {
                 let mut h = FxHasher::default();
                 pc.hash(&mut h);
                 effects_hash(s, &mut h);
-                if s.overflow_hidden
+                if s.clips()
                     && let Some(i) = box_rec[b]
                 {
                     let r = &snap.hits[i];
@@ -225,7 +193,7 @@ impl Sigs {
                 reach[b] = pr
                     + s.filter
                         .as_deref()
-                        .map_or(0., |f| filter_reach(f, s.font_size));
+                        .map_or(0., |f| crate::filters::reach(f, s.font_size));
             } else {
                 ctx[b] = pc;
                 reach[b] = pr;
@@ -240,10 +208,11 @@ impl Sigs {
             let bx = &tree.boxes[r.node];
             let s = &bx.style;
             let replaced = matches!(bx.kind, Kind::Replaced(_));
+            let symbol = matches!(bx.kind, Kind::Symbol(_));
             let text = r.kind == FragKind::Text;
             let ph = *styles
                 .entry((std::rc::Rc::as_ptr(s), text))
-                .or_insert_with(|| paint_hash(s, text, replaced));
+                .or_insert_with(|| paint_hash(s, text, replaced || symbol));
             let owner = *owner_of_box[r.node]
                 .get_or_insert_with(|| map.node_of_box(snap, r.node).map(|n| n.0));
             let ident = owner.map_or((u64::MAX, 0), |o| map.ident(o));
@@ -267,16 +236,18 @@ impl Sigs {
             }
             let paints = !s.visibility_hidden
                 && match r.kind {
-                    FragKind::Text => {
-                        s.color.a > 0. && r.glyphs.as_ref().is_some_and(|g| !g.is_empty())
-                    }
+                    // text without a color of its own can still cast a shadow or cut a
+                    // background
+                    FragKind::Text => r.glyphs.as_ref().is_some_and(|g| !g.is_empty()),
                     _ => {
                         replaced
+                            || symbol
                             || (s.control != 0 && !s.appearance_none)
                             || s.resize
                             || s.background_color.a > 0.
-                            || !s.background_images.is_empty()
+                            || s.background.has_image()
                             || !s.box_shadow.is_empty()
+                            || s.outline.drawn_width() > 0
                             || s.border_width.iter().any(|&w| w > 0.)
                     }
                 };
@@ -297,6 +268,9 @@ impl Sigs {
             ctx[r.node].hash(&mut h);
             r.rect.iter().for_each(|v| hf(&mut h, *v));
             hd(&mut h, &r.xform);
+            if let Kind::Symbol(shape) = bx.kind {
+                hd(&mut h, &shape);
+            }
             if let Some(g) = &r.glyphs {
                 for gl in g.iter() {
                     (
@@ -317,7 +291,7 @@ impl Sigs {
                     None => ident.hash(&mut h),
                 }
             }
-            // ink: shadows around the box, a little around glyphs
+            // ink: shadows and an outline around the box, a little around glyphs
             let [x, y, w, hh] = r.rect;
             let (mut l, mut t, mut rr, mut b) = (x, y, x + w, y + hh);
             let shadows = if r.kind == FragKind::Text {
@@ -325,7 +299,11 @@ impl Sigs {
             } else {
                 &s.box_shadow
             };
-            let base = if r.kind == FragKind::Text { 2. } else { 0. };
+            let base = if r.kind == FragKind::Text {
+                2. + s.text_stroke.0
+            } else {
+                s.outline.reach()
+            };
             l -= base;
             t -= base;
             rr += base;
@@ -514,20 +492,6 @@ mod tests {
     }
 
     #[test]
-    fn filters_reach_past_the_box() {
-        assert_eq!(filter_reach("blur(4px)", 16.), 12.);
-        assert_eq!(
-            filter_reach("drop-shadow(2px -3px 4px #000) blur(1px)", 16.),
-            20.
-        );
-        assert_eq!(filter_reach("grayscale(1)", 16.), 0.);
-        // other units than px
-        assert_eq!(filter_reach("blur(1em)", 10.), 30.);
-        assert_eq!(filter_reach("blur(3pt)", 16.), 12.);
-        assert_eq!(filter_reach("drop-shadow(0 0.5em 0 #000)", 20.), 10.);
-    }
-
-    #[test]
     fn device_rects_merge_and_clip() {
         let r = to_device(
             &[[0., 0., 10., 10.], [5., 5., 20., 20.], [50., 50., 60., 60.]],
@@ -536,5 +500,65 @@ mod tests {
             100,
         );
         assert_eq!(r, vec![[0, 0, 41, 41], [99, 99, 1, 1]]);
+    }
+
+    /// What changing `before` into `after` repaints in a 200×200 page.
+    fn repainted(before: &str, after: &str) -> Vec<[u32; 4]> {
+        let page = |body: &str| format!("<body style='margin:0;height:200px'>{body}");
+        let mut p = crate::embed::Page::new(&page(before), &Default::default());
+        p.record(200, 200, 0., 1.);
+        p.edit(&page(after), 200, 200, 0., 1.).dirty
+    }
+
+    fn covered(rects: &[[u32; 4]], x: u32, y: u32) -> bool {
+        rects
+            .iter()
+            .any(|&[l, t, w, h]| x >= l && x < l + w && y >= t && y < t + h)
+    }
+
+    #[test]
+    fn a_changed_outline_repaints_as_far_as_it_reached_and_reaches() {
+        let boxed =
+            |css: &str| format!("<div style='margin:50px;width:20px;height:20px;{css}'></div>");
+        let ringed = boxed("outline:5px solid red;outline-offset:5px");
+        for (a, b) in [(ringed.clone(), boxed("")), (boxed(""), ringed)] {
+            let dirty = repainted(&a, &b);
+            // the line is from 40 to 80
+            assert!(
+                covered(&dirty, 41, 41) && covered(&dirty, 78, 78),
+                "{dirty:?}"
+            );
+            assert!(!covered(&dirty, 150, 150), "{dirty:?}");
+        }
+    }
+
+    #[test]
+    fn a_changed_clip_path_repaints_what_it_covered_and_covers() {
+        let boxed = |inset: &str| {
+            format!(
+                "<div style='width:100px;height:100px;background:red;clip-path:inset({inset})'></div>"
+            )
+        };
+        for (a, b) in [("0", "40px"), ("40px", "0")] {
+            let dirty = repainted(&boxed(a), &boxed(b));
+            assert!(
+                covered(&dirty, 5, 5) && covered(&dirty, 95, 95),
+                "{dirty:?}"
+            );
+            assert!(!covered(&dirty, 150, 150), "{dirty:?}");
+        }
+    }
+
+    #[test]
+    fn a_list_bullet_counts_as_painting() {
+        let list = |color: &str| {
+            format!(
+                "<ul style='margin:0;font:16px/20px sans-serif'><li style='color:{color}'></ul>"
+            )
+        };
+        // nothing but the bullet, in the list's 40px of padding
+        let dirty = repainted(&list("black"), &list("red"));
+        assert!((20..40).any(|x| covered(&dirty, x, 10)), "{dirty:?}");
+        assert!(!covered(&dirty, 100, 100), "{dirty:?}");
     }
 }

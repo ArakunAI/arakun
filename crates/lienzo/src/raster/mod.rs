@@ -9,6 +9,7 @@
 mod aaa;
 mod blit;
 mod builder;
+mod bw;
 mod clip;
 mod edge;
 pub mod fixed;
@@ -16,7 +17,7 @@ pub(crate) mod geometry;
 pub use geometry::find_unit_quad_roots;
 pub(crate) mod path;
 
-pub use blit::{Blitter, Canvas8, Ink, IntRect, Op};
+pub use blit::{Blitter, Canvas8, IntRect, Op};
 pub use path::{FillRule, Path, Point, Rect, Verb};
 
 /// The most pixels one raster buffer may hold: 2^27 (16384×8192, 512 MB at 32 bits a
@@ -59,6 +60,12 @@ pub fn fill_path_ex(
     aaa::anti_fill_path_ex(path, clip, dst, inverse, force_rle);
 }
 
+/// Fills a path of straight lines without antialiasing: whole pixels, those whose center it
+/// holds.
+pub fn fill_polygon(path: &Path, clip: IntRect, dst: &mut dyn Blitter) {
+    bw::fill_polygon(&path.pts, clip, dst);
+}
+
 /// The A8 coverage of `path` over its pixel bounds (clipped to `clip`): what Skia would
 /// leave in a zeroed A8 mask. Returns None when nothing is covered.
 pub fn fill_path_coverage(path: &Path, clip: IntRect) -> Option<(IntRect, Vec<u8>)> {
@@ -70,7 +77,7 @@ pub fn fill_path_coverage(path: &Path, clip: IntRect) -> Option<(IntRect, Vec<u8
         b.bottom.ceil() as i32,
     );
     let bounds = ir.intersect(&clip)?;
-    let mut mask = Canvas8::new(bounds, 0, Ink::Coverage);
+    let mut mask = Canvas8::new(bounds, 0);
     aaa::anti_fill_path(path, clip, &mut mask);
     Some((bounds, mask.data))
 }
@@ -134,6 +141,31 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn a_polygon_without_antialiasing_takes_whole_pixels() {
+        // the corner of a 10 px border: its two halves share no pixel and miss none
+        let quad = |pts: [(f32, f32); 4]| {
+            let mut p = Path::new(FillRule::Winding);
+            p.move_to(pts[0].0, pts[0].1);
+            for q in &pts[1..] {
+                p.line_to(q.0, q.1);
+            }
+            let mut c = Canvas8::new(IntRect::new(0, 0, 40, 40), 0);
+            fill_polygon(&p, c.bounds, &mut c);
+            c.data
+        };
+        let top = quad([(0., 0.), (10., 10.), (30., 10.), (40., 0.)]);
+        let left = quad([(0., 40.), (10., 30.), (10., 10.), (0., 0.)]);
+        assert!(top.iter().chain(&left).all(|&a| a == 0 || a == 255));
+        for y in 0..10 {
+            for x in 0..10 {
+                let i = y * 40 + x;
+                assert_eq!(top[i] as i32 + left[i] as i32, 255, "({x},{y})");
+            }
+        }
+        assert_eq!((top[5 * 40 + 20], left[20 * 40 + 5]), (255, 255));
     }
 
     #[test]

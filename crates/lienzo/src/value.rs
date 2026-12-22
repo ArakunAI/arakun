@@ -1,6 +1,8 @@
 //! Parsing of the CSS values lienzo's dialect allows: lengths, colors, gradients,
 //! shadows. Anything outside the dialect parses to `None` and the declaration is dropped.
 
+use crate::transform2::{angle, degrees_as_px};
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Color {
     pub r: f32,
@@ -47,16 +49,6 @@ impl Color {
             a: self.a * k,
             ..self
         }
-    }
-
-    pub fn to_skia(self) -> tiny_skia::Color {
-        tiny_skia::Color::from_rgba(
-            self.r.clamp(0., 1.),
-            self.g.clamp(0., 1.),
-            self.b.clamp(0., 1.),
-            self.a.clamp(0., 1.),
-        )
-        .unwrap_or(tiny_skia::Color::TRANSPARENT)
     }
 }
 
@@ -206,49 +198,13 @@ pub fn parse_len(s: &str, font_size: f32) -> Option<Len> {
     if s == "auto" {
         return Some(Len::Auto);
     }
-    // clamp(min, v, max) = max(min, min(v, max)) of absolute lengths
-    if let Some(inner) = s.strip_prefix("clamp(").and_then(|r| r.strip_suffix(')')) {
-        let parts = split_top(inner, ',');
-        if let [a, b, c] = parts.as_slice() {
-            let px = |t: &str| match parse_len(t, font_size)? {
-                Len::Px(v) => Some(v),
-                _ => None,
-            };
-            return Some(Len::Px(px(a)?.max(px(b)?.min(px(c)?))));
-        }
-        return None;
-    }
-    // max(a, b) / min(a, b) of absolute lengths
-    for (f, pick) in [
-        ("max(", f32::max as fn(f32, f32) -> f32),
-        ("min(", f32::min),
-    ] {
-        if let Some(inner) = s.strip_prefix(f).and_then(|r| r.strip_suffix(')')) {
-            let vals: Option<Vec<f32>> = split_top(inner, ',')
-                .iter()
-                .map(|t| match parse_len(t, font_size)? {
-                    Len::Px(v) => Some(v),
-                    _ => None,
-                })
-                .collect();
-            return vals.and_then(|v| v.into_iter().reduce(pick)).map(Len::Px);
-        }
-    }
-    if let Some(inner) = s.strip_prefix("calc(").and_then(|r| r.strip_suffix(')')) {
-        // `*` and `/` need no white space around them (`12.5%*2`)
-        let spaced;
-        let inner = if inner.contains(['*', '/']) {
-            spaced = inner.replace('*', " * ").replace('/', " / ");
-            spaced.as_str()
-        } else {
-            inner
+    if is_math(s) {
+        return match math(s, font_size)? {
+            Math::Length(0., px) => Some(Len::Px(clamped(px))),
+            Math::Length(pct, px) => Some(Len::Calc(pct as f32, clamped(px))),
+            // a bare number is only a length when it is zero
+            Math::Number(n) => (n == 0.).then_some(Len::Px(0.)),
         };
-        let (pct, px) = parse_calc_pct(inner, font_size)?;
-        return Some(if pct == 0. {
-            Len::Px(px)
-        } else {
-            Len::Calc(pct, px)
-        });
     }
     if let Some(v) = s.strip_suffix('%') {
         return v.trim().parse().ok().map(Len::Pct);
@@ -293,101 +249,153 @@ pub fn parse_px(s: &str, font_size: f32) -> Option<f32> {
     s.parse::<f32>().ok().filter(|v| *v == 0.).map(|_| 0.)
 }
 
-/// `a% + b - c` with percentage and length terms: (sum of %, sum of px).
-fn parse_calc_pct(s: &str, font_size: f32) -> Option<(f32, f32)> {
-    let (mut pct, mut px) = (0f32, 0f32);
-    let mut sign = 1.;
-    // terms split at the top level (min(a, b) is one term); a term is a product of
-    // numbers and at most one length (`3 * 14px * -1`, `100% / 2`)
-    let parts = split_top(s, ' ');
-    let toks: Vec<&str> = parts
-        .iter()
-        .map(|t| t.trim())
-        .filter(|t| !t.is_empty())
-        .collect();
-    let mut i = 0;
-    while i < toks.len() {
-        match toks[i] {
-            "+" => {
-                sign = 1.;
-                i += 1;
-                continue;
-            }
-            "-" => {
-                sign = -1.;
-                i += 1;
-                continue;
-            }
-            _ => {}
-        }
-        let (mut k, mut len, mut divide) = (1f32, None::<(f32, f32)>, false);
-        loop {
-            let t = toks[i];
-            match t.parse::<f32>() {
-                Ok(n) if divide => {
-                    if n == 0. {
-                        return None;
-                    }
-                    k /= n;
-                }
-                Ok(n) => k *= n,
-                Err(_) => {
-                    if divide || len.is_some() {
-                        return None;
-                    }
-                    len = Some(match parse_len(t, font_size)? {
-                        Len::Px(v) => (0., v),
-                        Len::Pct(p) => (p, 0.),
-                        Len::Calc(p, v) => (p, v),
-                        Len::Auto | Len::Size(_) => return None,
-                    });
-                }
-            }
-            i += 1;
-            match toks.get(i) {
-                Some(&"*") | Some(&"/") => {
-                    divide = toks[i] == "/";
-                    i += 1;
-                    if i >= toks.len() {
-                        return None;
-                    }
-                }
-                _ => break,
-            }
-        }
-        // a bare number is only a length when it is zero
-        let (p, v) = match len {
-            Some(l) => l,
-            None if k == 0. => (0., 0.),
-            None => return None,
-        };
-        pct += sign * k * p;
-        px += sign * k * v;
-        sign = 1.;
-    }
-    Some((pct, px))
+/// What a math function comes to: a number, or a percentage and px.
+#[derive(Clone, Copy, Debug)]
+enum Math {
+    Number(f64),
+    Length(f64, f64),
 }
 
-#[allow(dead_code)]
-fn parse_calc(s: &str, font_size: f32) -> Option<f32> {
-    // `a + b - c`; terms are lengths
-    let mut total = 0.;
+const MATH: [&str; 4] = ["calc(", "min(", "max(", "clamp("];
+
+fn is_math(s: &str) -> bool {
+    s.ends_with(')') && MATH.iter().any(|f| s.starts_with(f))
+}
+
+/// `calc(infinity * 1px)` is the longest length layout knows, as in Blink.
+fn clamped(px: f64) -> f32 {
+    px.clamp(-33554428., 33554428.) as f32
+}
+
+/// A math function, or a sum inside one, in doubles as Blink works it out. `min()`, `max()`
+/// and `clamp()` compare numbers or px, not percentages, whose base is not known here.
+fn math(s: &str, font_size: f32) -> Option<Math> {
+    let s = s.trim();
+    let arguments = |f: &str| {
+        let inner = s.strip_prefix(f)?.strip_suffix(')')?;
+        // the parenthesis at the end is the one the function opens
+        (crate::style::closing_paren(&s[f.len()..]) == Some(inner.len())).then_some(inner)
+    };
+    if let Some(inner) = arguments("calc(").or_else(|| arguments("(")) {
+        return math(inner, font_size);
+    }
+    for f in ["min(", "max(", "clamp("] {
+        let Some(inner) = arguments(f) else { continue };
+        let (mut values, mut length) = (Vec::new(), false);
+        for a in split_top(inner, ',') {
+            values.push(match math(&a, font_size)? {
+                Math::Number(n) => n,
+                Math::Length(0., px) => {
+                    length = true;
+                    px
+                }
+                Math::Length(..) => return None,
+            });
+        }
+        let v = match (f, values.as_slice()) {
+            ("min(", v) => v.iter().copied().reduce(f64::min)?,
+            ("max(", v) => v.iter().copied().reduce(f64::max)?,
+            (_, [low, v, high]) => low.max(v.min(*high)),
+            _ => return None,
+        };
+        return Some(if length {
+            Math::Length(0., v)
+        } else {
+            Math::Number(v)
+        });
+    }
+    // `*` and `/` need no white space around them (`12.5%*2`)
+    let spaced = s.replace('*', " * ").replace('/', " / ");
+    let terms = split_top(&spaced, ' ');
+    let mut terms = terms.iter().map(|t| t.trim()).filter(|t| !t.is_empty());
+    let value = |t: &str| {
+        if let Ok(n) = t.parse::<f64>() {
+            return Some(Math::Number(n));
+        }
+        if t.starts_with('(') || is_math(t) {
+            return math(t, font_size);
+        }
+        match parse_len(t, font_size)? {
+            Len::Px(px) => Some(Math::Length(0., px as f64)),
+            Len::Pct(pct) => Some(Math::Length(pct as f64, 0.)),
+            _ => None,
+        }
+    };
+    // the sum so far, and the product being read with its sign
+    let mut sum: Option<Math> = None;
+    let mut product = value(terms.next()?)?;
     let mut sign = 1.;
-    for tok in s.split_whitespace() {
-        match tok {
-            "+" => sign = 1.,
-            "-" => sign = -1.,
-            _ => {
-                total += sign * parse_px(tok, font_size)?;
-                sign = 1.;
+    let add = |sum: Option<Math>, sign: f64, v: Math| {
+        Some(match (sum, v) {
+            (None, v) => scaled(v, sign),
+            (Some(Math::Number(a)), Math::Number(b)) => Math::Number(a + sign * b),
+            (Some(Math::Length(p, a)), Math::Length(q, b)) => {
+                Math::Length(p + sign * q, a + sign * b)
             }
+            // a bare zero passes for a length
+            (Some(Math::Number(0.)), v @ Math::Length(..)) => scaled(v, sign),
+            (Some(v @ Math::Length(..)), Math::Number(0.)) => v,
+            _ => return None,
+        })
+    };
+    while let Some(op) = terms.next() {
+        let next = value(terms.next()?)?;
+        match (op, product, next) {
+            ("*", v, Math::Number(n)) | ("*", Math::Number(n), v) => product = scaled(v, n),
+            ("/", v, Math::Number(n)) if n != 0. => {
+                product = match v {
+                    Math::Number(a) => Math::Number(a / n),
+                    Math::Length(p, a) => Math::Length(p / n, a / n),
+                }
+            }
+            ("+" | "-", ..) => {
+                sum = add(sum, sign, product);
+                sum?;
+                (product, sign) = (next, if op == "-" { -1. } else { 1. });
+            }
+            _ => return None,
         }
     }
-    Some(total)
+    add(sum, sign, product)
+}
+
+fn scaled(v: Math, k: f64) -> Math {
+    // no part of a length stays none of it, times infinity too
+    let times = |a: f64| if a == 0. { 0. } else { a * k };
+    match v {
+        Math::Number(n) => Math::Number(times(n)),
+        Math::Length(pct, px) => Math::Length(times(pct), times(px)),
+    }
 }
 
 pub fn parse_number(s: &str) -> Option<f32> {
-    s.trim().parse().ok()
+    let s = s.trim();
+    if is_math(s) {
+        return number(s).map(|n| n as f32);
+    }
+    s.parse().ok()
+}
+
+/// A number, written out or as a math function.
+pub fn number(s: &str) -> Option<f64> {
+    let s = s.trim();
+    if is_math(s) {
+        return match math(s, 16.)? {
+            Math::Number(n) => Some(n),
+            Math::Length(..) => None,
+        };
+    }
+    s.parse().ok()
+}
+
+/// A whole number, as `z-index` and `order` take: a math function's rounds.
+pub fn parse_integer(s: &str) -> Option<i32> {
+    let s = s.trim();
+    s.parse().ok().or_else(|| {
+        is_math(s)
+            .then(|| number(s))?
+            .map(|n| (n + 0.5).floor() as i32)
+    })
 }
 
 /// A color function's components: up to `n` numbers (percentages as given fractions of
@@ -833,6 +841,10 @@ pub fn parse_color(s: &str) -> Option<Color> {
         return Some(c);
     }
     if let Some(hex) = s.strip_prefix('#') {
+        // the digits are cut out by bytes
+        if !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
+            return None;
+        }
         let h = |i: usize, n: usize| u8::from_str_radix(&hex[i..i + n], 16).ok();
         return match hex.len() {
             3 => Some(Color::rgba8(
@@ -1047,14 +1059,27 @@ pub fn parse_color(s: &str) -> Option<Color> {
     })
 }
 
-#[derive(Clone, Debug)]
+/// A gradient's color stop, or a color hint between two of them.
+#[derive(Clone, Debug, PartialEq)]
 pub struct Stop {
-    pub color: Color,
+    /// None: a hint, the point where its neighbours mix evenly
+    pub color: Option<Color>,
     /// where along the gradient line, when given: a percentage or a length
     pub pos: Option<Len>,
 }
 
-#[derive(Clone, Debug)]
+/// How far a radial gradient reaches.
+#[derive(Clone, Debug, PartialEq)]
+pub enum RadialSize {
+    ClosestSide,
+    ClosestCorner,
+    FarthestSide,
+    FarthestCorner,
+    /// a circle's radius, or an ellipse's two
+    Explicit(Len, Option<Len>),
+}
+
+#[derive(Clone, Debug, PartialEq)]
 pub enum Image {
     /// angle in degrees, CSS convention (0 = to top, 90 = to right)
     /// `corner`: `to <x> <y>` as (right, bottom), whose angle depends on the box
@@ -1064,12 +1089,21 @@ pub enum Image {
         repeating: bool,
         corner: Option<(bool, bool)>,
     },
-    /// ellipse at `at` (fractions of the box); `circle` when true
+    /// ellipse at `at`; `circle` when true
     Radial {
-        at: (f32, f32),
+        at: (Len, Len),
         circle: bool,
-        size: Option<(Len, Len)>,
+        size: RadialSize,
         stops: Vec<Stop>,
+        repeating: bool,
+    },
+    /// around `at` from `from` degrees (0 = the top), clockwise; stops as percentages of a
+    /// turn
+    Conic {
+        from: f32,
+        at: (Len, Len),
+        stops: Vec<Stop>,
+        repeating: bool,
     },
     Url(String),
 }
@@ -1101,6 +1135,14 @@ fn stops_in_space(stops: Vec<Stop>, space: &str, hue: &str) -> Vec<Stop> {
     if space.is_empty() || space == "srgb" || stops.len() < 2 {
         return stops;
     }
+    // hints keep the sRGB mix
+    let Some(colors) = stops
+        .iter()
+        .map(|s| s.color)
+        .collect::<Option<Vec<Color>>>()
+    else {
+        return stops;
+    };
     let as_calc = |l: Len| match l {
         Len::Pct(p) => (p, 0.),
         Len::Px(v) => (0., v),
@@ -1142,16 +1184,15 @@ fn stops_in_space(stops: Vec<Stop>, space: &str, hue: &str) -> Vec<Stop> {
     for k in 0..n {
         let p = pos[k].unwrap();
         out.push(Stop {
-            color: stops[k].color,
+            color: Some(colors[k]),
             pos: Some(len(p)),
         });
         if k + 1 < n {
             let q = pos[k + 1].unwrap();
             for step in 1..16 {
                 let t = step as f32 / 16.;
-                let color = mix_in(&stops[k].color, &stops[k + 1].color, t, space, hue);
                 out.push(Stop {
-                    color,
+                    color: Some(mix_in(&colors[k], &colors[k + 1], t, space, hue)),
                     pos: Some(len((p.0 + (q.0 - p.0) * t, p.1 + (q.1 - p.1) * t))),
                 });
             }
@@ -1160,167 +1201,211 @@ fn stops_in_space(stops: Vec<Stop>, space: &str, hue: &str) -> Vec<Stop> {
     out
 }
 
-fn parse_stops(parts: &[String]) -> Option<Vec<Stop>> {
-    let mut stops = Vec::new();
+/// The color stops and hints of a gradient; `angles`: a conic one's, whose positions come out
+/// as percentages of a turn.
+fn parse_stops(
+    parts: &[String],
+    angles: bool,
+    font_size: f32,
+    color: impl Fn(&str) -> Option<Color>,
+) -> Option<Vec<Stop>> {
+    let place = |t: &str| {
+        if angles && let Some(a) = angle(t) {
+            return Some(Len::Pct((a / 3.6) as f32));
+        }
+        let t = if angles { &degrees_as_px(t) } else { t };
+        match parse_len(t, font_size)? {
+            Len::Px(_) if angles => None,
+            Len::Calc(p, degrees) if angles => Some(Len::Pct(p + degrees / 3.6)),
+            l @ (Len::Px(_) | Len::Pct(_) | Len::Calc(..)) => Some(l),
+            Len::Auto | Len::Size(_) => None,
+        }
+    };
+    let mut stops: Vec<Stop> = Vec::new();
     for p in parts {
         let toks = tokens(p);
-        let color = parse_color(toks.first()?)?;
-        let positions: Vec<Option<Len>> = toks[1..].iter().map(|t| parse_len(t, 16.)).collect();
-        if positions.is_empty() {
-            stops.push(Stop { color, pos: None });
-        }
-        for pos in positions {
-            stops.push(Stop { color, pos });
+        let (color, at) = match color(toks.first()?) {
+            Some(c) => (Some(c), &toks[1..]),
+            None => (None, &toks[..]),
+        };
+        let at: Vec<Len> = at.iter().map(|t| place(t)).collect::<Option<_>>()?;
+        match (color, &at[..]) {
+            (Some(_), []) => stops.push(Stop { color, pos: None }),
+            (Some(_), [_] | [_, _]) => {
+                stops.extend(at.iter().map(|&l| Stop {
+                    color,
+                    pos: Some(l),
+                }));
+            }
+            // a hint sits between two colors
+            (None, [l]) if stops.last().is_some_and(|s| s.color.is_some()) => stops.push(Stop {
+                color,
+                pos: Some(*l),
+            }),
+            _ => return None,
         }
     }
-    (stops.len() >= 2).then_some(stops)
+    (stops.len() >= 2 && stops.last()?.color.is_some()).then_some(stops)
 }
 
-pub fn parse_image(s: &str) -> Option<Image> {
-    let s = s.trim();
-    if let Some(inner) = s.strip_prefix("url(").and_then(|r| r.strip_suffix(')')) {
-        return Some(Image::Url(
-            inner
-                .trim()
-                .trim_matches(|c| c == '"' || c == '\'')
-                .to_string(),
-        ));
+/// A linear gradient's angle, or the corner it runs to as (right, bottom).
+fn linear_direction(s: &str) -> Option<(f32, Option<(bool, bool)>)> {
+    if s.is_empty() {
+        return Some((180., None));
     }
-    let (repeating, rest) = match s.strip_prefix("repeating-") {
-        Some(r) => (true, r),
-        None => (false, s),
+    let Some(to) = s.strip_prefix("to ") else {
+        return Some((angle(s)? as f32, None));
     };
-    if let Some(inner) = rest
-        .strip_prefix("linear-gradient(")
-        .and_then(|r| r.strip_suffix(')'))
-    {
-        let mut parts: Vec<String> = split_top(inner, ',')
-            .into_iter()
-            .map(|p| p.trim().to_string())
-            .collect();
-        let (first, (space, hue)) = interpolation(parts.first()?);
-        if first.is_empty() {
-            parts.remove(0);
-        } else {
-            parts[0] = first;
-        }
-        let first = parts.first()?;
-        let mut corner = None;
-        let (angle, stops_from) = if let Some(d) = first.strip_suffix("deg") {
-            (d.trim().parse().ok()?, 1)
-        } else if let Some(dir) = first.strip_prefix("to ") {
-            let a = match dir.trim() {
-                "top" => 0.,
-                "right" => 90.,
-                "bottom" => 180.,
-                "left" => 270.,
-                "top right" | "right top" => 45.,
-                "bottom right" | "right bottom" => 135.,
-                "bottom left" | "left bottom" => 225.,
-                "top left" | "left top" => 315.,
-                _ => 180.,
-            };
-            if a % 90. != 0. {
-                corner = Some((a < 180., a > 90. && a < 270.));
-            }
-            (a, 1)
-        } else {
-            (180., 0)
+    let (mut right, mut bottom) = (None, None);
+    for t in to.split_whitespace() {
+        let (axis, end) = match t {
+            "left" => (&mut right, false),
+            "right" => (&mut right, true),
+            "top" => (&mut bottom, false),
+            "bottom" => (&mut bottom, true),
+            _ => return None,
         };
-        let stops = stops_in_space(parse_stops(&parts[stops_from..])?, &space, &hue);
-        return Some(Image::Linear {
-            angle,
-            stops,
-            repeating,
-            corner,
-        });
-    }
-    if let Some(inner) = rest
-        .strip_prefix("radial-gradient(")
-        .and_then(|r| r.strip_suffix(')'))
-    {
-        let mut parts: Vec<String> = split_top(inner, ',')
-            .into_iter()
-            .map(|p| p.trim().to_string())
-            .collect();
-        let (first, (space, hue)) = interpolation(parts.first()?);
-        if first.is_empty() {
-            parts.remove(0);
-        } else {
-            parts[0] = first;
+        if axis.replace(end).is_some() {
+            return None;
         }
-        let first = parts.first()?;
-        let starts_with_color = parse_color(tokens(first).first()?).is_some();
-        let (mut at, mut circle, mut size) = ((0.5, 0.5), false, None);
-        let stops_from = if starts_with_color {
-            0
-        } else {
-            let (shape, pos) = match first.split_once(" at ") {
-                Some((a, b)) => (a.trim().to_string(), Some(b.trim().to_string())),
-                None if first.starts_with("at ") => (String::new(), Some(first[3..].to_string())),
-                None => (first.clone(), None),
-            };
-            circle = shape.contains("circle");
-            let dims: Vec<Len> = tokens(&shape)
-                .iter()
-                .filter_map(|t| parse_len(t, 16.))
-                .collect();
-            if dims.len() == 2 {
-                size = Some((dims[0], dims[1]));
-            } else if dims.len() == 1 {
-                size = Some((dims[0], dims[0]));
-                circle = true;
-            }
-            if let Some(pos) = pos {
-                at = parse_position(&pos);
-            }
-            1
-        };
-        let stops = stops_in_space(parse_stops(&parts[stops_from..])?, &space, &hue);
-        return Some(Image::Radial {
-            at,
-            circle,
-            size,
-            stops,
-        });
     }
-    None
+    match (right, bottom) {
+        (Some(r), Some(b)) => Some((0., Some((r, b)))),
+        (Some(r), None) => Some((if r { 90. } else { 270. }, None)),
+        (None, Some(b)) => Some((if b { 180. } else { 0. }, None)),
+        (None, None) => None,
+    }
 }
 
-/// `background-position`-like keywords and percentages, as fractions of the box.
-pub fn parse_position(s: &str) -> (f32, f32) {
+const CENTER: (Len, Len) = (Len::Pct(50.), Len::Pct(50.));
+
+/// A radial gradient's `[<shape> || <size>]? [at <position>]?`.
+fn radial_shape(s: &str, font_size: f32) -> Option<(bool, RadialSize, (Len, Len))> {
     let toks = tokens(s);
-    let frac = |t: &str, horizontal: bool| -> Option<f32> {
-        Some(match t {
-            "left" | "top" => 0.,
-            "right" | "bottom" => 1.,
-            "center" => 0.5,
-            // a zero length is 0% whatever the box
-            "0" | "0px" => 0.,
-            _ => {
-                let _ = horizontal;
-                t.strip_suffix('%')?.parse::<f32>().ok()? / 100.
-            }
-        })
+    let at = toks.iter().position(|t| t == "at").unwrap_or(toks.len());
+    let center = match toks.get(at + 1..) {
+        Some(p) => parse_position_len(&p.join(" "), font_size)?,
+        None => CENTER,
     };
-    match toks.as_slice() {
-        [a] => match a.as_str() {
-            "top" | "bottom" => (0.5, frac(a, false).unwrap_or(0.5)),
-            _ => (frac(a, true).unwrap_or(0.5), 0.5),
-        },
-        [a, b, ..] => {
-            // keywords may come in either order
-            let (h, v) = if matches!(a.as_str(), "top" | "bottom")
-                || matches!(b.as_str(), "left" | "right")
-            {
-                (b, a)
-            } else {
-                (a, b)
-            };
-            (frac(h, true).unwrap_or(0.5), frac(v, false).unwrap_or(0.5))
+    let (mut circle, mut size, mut radii) = (None, None, Vec::new());
+    for t in &toks[..at] {
+        let named = match t.as_str() {
+            "circle" | "ellipse" => {
+                if circle.replace(t == "circle").is_some() {
+                    return None;
+                }
+                continue;
+            }
+            "closest-side" => RadialSize::ClosestSide,
+            "closest-corner" => RadialSize::ClosestCorner,
+            "farthest-side" => RadialSize::FarthestSide,
+            "farthest-corner" => RadialSize::FarthestCorner,
+            _ => {
+                radii.push(parse_len(t, font_size)?);
+                continue;
+            }
+        };
+        if size.replace(named).is_some() {
+            return None;
         }
-        _ => (0.5, 0.5),
     }
+    let size = match (size, &radii[..], circle) {
+        (size, [], _) => size.unwrap_or(RadialSize::FarthestCorner),
+        (None, [r], None | Some(true)) => {
+            circle = Some(true);
+            RadialSize::Explicit(*r, None)
+        }
+        (None, [x, y], None | Some(false)) => RadialSize::Explicit(*x, Some(*y)),
+        _ => return None,
+    };
+    Some((circle.unwrap_or(false), size, center))
+}
+
+/// A conic gradient's `[from <angle>]? [at <position>]?`.
+fn conic_shape(s: &str, font_size: f32) -> Option<(f32, (Len, Len))> {
+    let toks = tokens(s);
+    let (from, rest) = match &toks[..] {
+        [f, a, rest @ ..] if f == "from" => (angle(a)? as f32, rest),
+        rest => (0., rest),
+    };
+    let at = match rest {
+        [] => CENTER,
+        [a, p @ ..] if a == "at" => parse_position_len(&p.join(" "), font_size)?,
+        _ => return None,
+    };
+    Some((from, at))
+}
+
+/// A CSS `<image>`: `url()` or a gradient. `current` is the element's color.
+pub fn parse_image(s: &str, font_size: f32, current: Color) -> Option<Image> {
+    let (name, inner) = s.trim().strip_suffix(')')?.split_once('(')?;
+    let name = name.to_ascii_lowercase();
+    if name == "url" {
+        let url = inner.trim().trim_matches(|c| c == '"' || c == '\'');
+        return Some(Image::Url(url.to_string()));
+    }
+    let (name, repeating) = match name.strip_prefix("repeating-") {
+        Some(n) => (n, true),
+        None => (name.as_str(), false),
+    };
+    if !matches!(
+        name,
+        "linear-gradient" | "radial-gradient" | "conic-gradient"
+    ) {
+        return None;
+    }
+    let color = |t: &str| {
+        if t.eq_ignore_ascii_case("currentcolor") {
+            Some(current)
+        } else {
+            parse_color(t)
+        }
+    };
+    let mut parts: Vec<String> = split_top(inner, ',')
+        .into_iter()
+        .map(|p| p.trim().to_string())
+        .collect();
+    let (first, (space, hue)) = interpolation(parts.first()?);
+    // the first argument says the shape, unless it is a stop already
+    let shape = if tokens(&first).first().is_some_and(|t| color(t).is_some()) {
+        parts[0] = first;
+        String::new()
+    } else {
+        parts.remove(0);
+        first
+    };
+    let stops = parse_stops(&parts, name == "conic-gradient", font_size, color)?;
+    let stops = stops_in_space(stops, &space, &hue);
+    Some(match name {
+        "linear-gradient" => {
+            let (angle, corner) = linear_direction(&shape)?;
+            Image::Linear {
+                angle,
+                stops,
+                repeating,
+                corner,
+            }
+        }
+        "radial-gradient" => {
+            let (circle, size, at) = radial_shape(&shape, font_size)?;
+            Image::Radial {
+                at,
+                circle,
+                size,
+                stops,
+                repeating,
+            }
+        }
+        _ => {
+            let (from, at) = conic_shape(&shape, font_size)?;
+            Image::Conic {
+                from,
+                at,
+                stops,
+                repeating,
+            }
+        }
+    })
 }
 
 /// A `<position>` (css-values-4, with the 3- and 4-value `<bg-position>` forms) as
@@ -1463,6 +1548,65 @@ pub fn parse_shadows(s: &str, font_size: f32) -> Vec<Shadow> {
         .collect()
 }
 
+/// The line of a border or an outline.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
+pub enum LineStyle {
+    #[default]
+    Solid,
+    Dashed,
+    Dotted,
+    Double,
+    // the carved ones: lit from the top left
+    Inset,
+    Outset,
+    Groove,
+    Ridge,
+}
+
+impl LineStyle {
+    /// border-style and outline-style: `Some(None)` draws nothing, None isn't a style.
+    pub fn parse(s: &str) -> Option<Option<LineStyle>> {
+        Some(Some(match s {
+            "none" | "hidden" => return Some(None),
+            "solid" => LineStyle::Solid,
+            "groove" => LineStyle::Groove,
+            "ridge" => LineStyle::Ridge,
+            "inset" => LineStyle::Inset,
+            "outset" => LineStyle::Outset,
+            "dashed" => LineStyle::Dashed,
+            "dotted" => LineStyle::Dotted,
+            "double" => LineStyle::Double,
+            _ => return None,
+        }))
+    }
+
+    pub fn css(self) -> &'static str {
+        match self {
+            LineStyle::Solid => "solid",
+            LineStyle::Dashed => "dashed",
+            LineStyle::Dotted => "dotted",
+            LineStyle::Double => "double",
+            LineStyle::Inset => "inset",
+            LineStyle::Outset => "outset",
+            LineStyle::Groove => "groove",
+            LineStyle::Ridge => "ridge",
+        }
+    }
+
+    /// Whether a side of it covers all of its width.
+    pub fn fills(self) -> bool {
+        !matches!(
+            self,
+            LineStyle::Dashed | LineStyle::Dotted | LineStyle::Double
+        )
+    }
+
+    /// Whether its sides are lighter or darker than its color.
+    pub fn is_carved(self) -> bool {
+        self.fills() && self != LineStyle::Solid
+    }
+}
+
 /// Expands a 1-4 value box shorthand (margin, padding, inset) to top, right, bottom, left.
 pub fn four<T: Clone>(v: &[T]) -> Option<[T; 4]> {
     Some(match v {
@@ -1548,6 +1692,44 @@ mod tests {
             Some(Len::Calc(50., -3.))
         );
         assert_eq!(parse_len("calc(10px/2)", 16.), Some(Len::Px(5.)));
+    }
+
+    #[test]
+    fn math_functions_nest_and_take_sums() {
+        let len = |s: &str| parse_len(s, 16.);
+        assert_eq!(len("calc((100% - 20px) / 2)"), Some(Len::Calc(50., -10.)));
+        assert_eq!(len("calc((1 - .5) * 100%)"), Some(Len::Calc(50., 0.)));
+        assert_eq!(len("calc(2 * (3px + (1em - 4px)))"), Some(Len::Px(30.)));
+        assert_eq!(len("calc(calc(2px * 3) - 1px)"), Some(Len::Px(5.)));
+        assert_eq!(len("calc(10px - (4px - 1px) - 2px)"), Some(Len::Px(5.)));
+        assert_eq!(len("clamp(1rem, 8px + 1em, 3rem)"), Some(Len::Px(24.)));
+        assert_eq!(len("clamp(20px, 8px, 30px)"), Some(Len::Px(20.)));
+        assert_eq!(len("max(10px, calc(4px * 3), 1px)"), Some(Len::Px(12.)));
+        assert_eq!(len("calc(infinity * 1px)"), Some(Len::Px(33554428.)));
+        // not a length, or not one yet
+        for bad in [
+            "calc(2 + 3)",
+            "calc(1px + 1)",
+            "calc(2px * 3px)",
+            "calc(1px / 0)",
+            "calc(1px +)",
+            "calc()",
+            "min(100%, 640px)",
+            "calc(1px) solid (2px)",
+        ] {
+            assert_eq!(len(bad), None, "{bad}");
+        }
+    }
+
+    #[test]
+    fn numbers_may_be_math_functions() {
+        assert_eq!(parse_number("calc(.5 + .25)"), Some(0.75));
+        assert_eq!(parse_number("clamp(0, 4, 1)"), Some(1.));
+        assert_eq!(parse_number("calc(1px * 2)"), None);
+        assert_eq!(parse_integer("calc(9 + 1)"), Some(10));
+        assert_eq!(parse_integer("calc(-1 * 2.5)"), Some(-2));
+        assert_eq!(parse_integer("-3"), Some(-3));
+        assert_eq!(parse_integer("1.5"), None);
     }
 
     #[test]

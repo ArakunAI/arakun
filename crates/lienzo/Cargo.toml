@@ -23,12 +23,6 @@ turbojpeg = []
 # HTML parsing and selector matching (html5ever + Servo's selectors)
 scraper = "0.29"
 ego-tree = "0.11"
-# layout: block, flex and grid (the version GPUI uses)
-taffy = "0.15"
-# text shaping and rasterization (the version GPUI uses)
-cosmic-text = "0.19"
-# painting
-tiny-skia = "0.12.0"
 image = { workspace = true, features = ["jpeg", "webp", "gif"] }
 # animated GIF frame counts (the decoder image uses)
 gif = "0.14"
@@ -40,8 +34,8 @@ harfrust = "0.16"
 # grapheme clusters: ::first-letter, breaks inside a word; line breaks outside ASCII
 unicode-segmentation.workspace = true
 unicode-linebreak = "0.1.5"
-# general categories: ::first-letter, capitalize
-unicode-properties = { version = "0.1.3", default-features = false, features = ["general-category"] }
+# general categories: ::first-letter, capitalize; emoji: which font shows them
+unicode-properties = { version = "0.1.3", default-features = false, features = ["general-category", "emoji"] }
 # parallel tile raster
 rayon = "1.11"
 # PNG output: deflate strips in parallel
@@ -53,6 +47,10 @@ wuff = "0.2"
 rustc-hash = "2"
 # images and web fonts that frames link to, over kept-alive connections
 ureq.workspace = true
+
+# the installed fonts on Windows (the version GPUI uses)
+[target.'cfg(windows)'.dependencies]
+cosmic-text = "0.19"
 
 [[bin]]
 name = "lienzo"

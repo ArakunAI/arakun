@@ -251,16 +251,9 @@ fn touches(ctm: &Matrix, r: &Rect, canvas: Rect) -> bool {
 fn op_misses(op: &DrawOp, ctm: &Matrix, canvas: Rect) -> bool {
     match op {
         DrawOp::Text(t) => {
-            // text masks sit in device pixels (under the CTM's whole-pixel translate)
-            let Some(b) = t.device_bounds() else {
+            // text masks sit in device pixels
+            let Some(d) = t.placed_bounds(ctm.0[2], ctm.0[5]) else {
                 return true;
-            };
-            let (dx, dy) = (ctm.0[2].floor(), ctm.0[5].floor());
-            let d = Rect {
-                left: b.left as f32 + dx,
-                top: b.top as f32 + dy,
-                right: b.right as f32 + dx,
-                bottom: b.bottom as f32 + dy,
             };
             !(d.right > canvas.left - 1.
                 && d.left < canvas.right + 1.

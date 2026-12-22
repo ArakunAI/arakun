@@ -22,7 +22,7 @@ use super::blend;
 use super::filter::{blur_8888, clamp_sigma, sigma_radius};
 use super::image::Bitmap;
 use super::rrect::{RRect, rrect_path};
-use crate::raster::{Canvas8, Ink, IntRect, Rect, fill_path_ex};
+use crate::raster::{Canvas8, IntRect, Rect, fill_path_ex};
 
 /// SkTileMode::kMirror: index `i` folded into [0, n).
 pub fn mirror(i: i32, n: i32) -> i32 {
@@ -82,7 +82,7 @@ pub fn filtered(
             src.px[(y * src_b.width() + x) as usize] = fb[(sy * fw + sx) as usize];
         }
     }
-    let (ob, blurred) = blur_8888(&src, src_b, sigma)?;
+    let (ob, blurred) = blur_8888(&src, src_b, (sigma, sigma))?;
     let mut img = Bitmap::new(w, h);
     for y in 0..h {
         for x in 0..w {
@@ -137,7 +137,7 @@ fn clip_to(r: IntRect, img: Bitmap, clip: &RRect, pass: (i32, i32)) -> Option<(I
         .translated(fo.0, fo.1)
         .translated((pass.0 - r.left) as f32, (pass.1 - r.top) as f32);
     let full = IntRect::new(0, 0, w, h);
-    let mut cov = Canvas8::new(full, 0, Ink::Coverage);
+    let mut cov = Canvas8::new(full, 0);
     fill_path_ex(&path, full, &mut cov, false, true);
     let mut out = Bitmap::new(w, h);
     for i in 0..(w * h) as usize {
